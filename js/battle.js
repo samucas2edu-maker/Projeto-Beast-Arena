@@ -1,0 +1,2106 @@
+'use strict';
+// =============================================================
+// Motor de batalha automática em tempo real.
+// O jogador não interfere: cada monstro decide sozinho com base
+// nos seus traços, energia, habilidades e no cenário.
+// Não depende do DOM (roda também em Node para simulações).
+// =============================================================
+
+const ARENA_W = 480, ARENA_H = 360;
+const ARENA = { x0: 30, y0: 62, x1: 450, y1: 334 };
+const SIM_DT = 1 / 60;
+const OVERTIME_START = 50;   // após isso o dano cresce ("Fúria da Arena")
+const OVERTIME_RATE = 0.05;  // +5% de dano por segundo de prorrogação
+const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
+const START_ENERGY = 20;
+const ENERGY_MAX = 100;
+
+// Multiplicador de dano por atributo (Força ou Elemento). 15 -> 1.0x
+function dmgMult(stat) { return 0.5 + stat / 30; }
+
+// Habilidades "virtuais" usadas por interações de cenário
+const PROP_THROW_AB = { id: 'propThrow', slot: 'special', name: 'Arremesso de Objeto', kind: 'projectile', dmg: 'physical', power: 16, knock: 70, crit: { stun: 0.6 }, vfx: 'rock' };
+const PSY_ORB_AB = { id: 'psyOrb', slot: 'special', name: 'Orbe Psíquico', kind: 'projectile', dmg: 'elemental', power: 20, speed: 220, range: 170, crit: { stun: 0.6 }, vfx: 'orb' };
+
+class Battle {
+  constructor(opts) {
+    this.opts = opts;
+    this.seed = opts.seed != null ? opts.seed >>> 0 : randomSeed();
+    this.rng = makeRng(this.seed);
+    this.biomeId = BIOMES[opts.biome] ? opts.biome : 'forest';
+    this.biome = BIOMES[this.biomeId];
+    this.mode = opts.mode || 'test';
+    this.headless = !!opts.headless;
+    this.time = 0;          // tempo total da simulação
+    this.fightTime = 0;     // tempo de luta (reinicia na revanche de docilização)
+    this.state = 'intro';
+    this.introT = opts.introTime != null ? opts.introTime : 1.6;
+    this.endT = 0;
+    this.fighters = [];
+    this.props = [];
+    this.zones = [];
+    this.projectiles = [];
+    this.aoes = [];
+    this.fx = [];
+    this.particles = [];
+    this.texts = [];
+    this.log = [];
+    this.nextId = 1;
+    this.bonds = opts.bonds || {};
+    this.winner = null;
+    this.endReason = null;
+    this.lastAction = null;
+    this.shake = 0;
+    this.stats = { reactions: {}, crits: 0, kos: 0, dodges: 0, joint: 0, propUses: 0, abilityUses: {} };
+    this.trainerName = opts.trainerName || null;
+
+    this.buildArena(opts.arenaSeed != null ? opts.arenaSeed : this.seed);
+    (opts.teamA || []).forEach((m, i, arr) => this.spawnFighter(m, 0, i, arr.length));
+    (opts.teamB || []).forEach((m, i, arr) => this.spawnFighter(m, 1, i, arr.length));
+    const lv = this.fighters.reduce((s, f) => s + f.level, 0) / Math.max(1, this.fighters.length);
+    this.envStat = 14 + lv; // atributo "do ambiente" para explosões/raios
+    this.initPassives();
+  }
+
+  // -----------------------------------------------------------
+  // Arena
+  // -----------------------------------------------------------
+  buildArena(seed) {
+    const rng = makeRng((seed ^ 0xA5A5A5) >>> 0);
+    this.arenaSeed = seed;
+    const b = this.biome, B = ARENA;
+    for (const zc of b.zones) {
+      const n = rng.int(zc.count[0], zc.count[1]);
+      for (let i = 0; i < n; i++) {
+        for (let tries = 0; tries < 40; tries++) {
+          const r = rng.range(zc.size[0], zc.size[1]);
+          const x = rng.range(B.x0 + r + 6, B.x1 - r - 6);
+          const y = rng.range(B.y0 + 48 + r * 0.4, B.y1 - 48 - r * 0.4);
+          if (this.zones.some((z) => dist(x, y, z.x, z.y) < z.r + r + 14)) continue;
+          this.zones.push(this.makeZone({ type: zc.type, x, y, r, rng, duration: Infinity }));
+          break;
+        }
+      }
+    }
+    const count = rng.int(b.propCount[0], b.propCount[1]);
+    for (let i = 0; i < count; i++) {
+      const type = rng.weighted(b.props);
+      const def = PROP_DEFS[type];
+      for (let tries = 0; tries < 50; tries++) {
+        const x = rng.range(B.x0 + 14, B.x1 - 14);
+        const y = rng.range(B.y0 + 14, B.y1 - 10);
+        // mantém livres as áreas de entrada das equipes
+        if (Math.abs(x - ARENA_W / 2) < 115 && (y > B.y1 - 52 || y < B.y0 + 48)) continue;
+        if (this.props.some((p) => dist(x, y, p.x, p.y) < p.radius + def.radius + 16)) continue;
+        if (this.zones.some((z) => dist(x, y, z.x, z.y) < z.r + def.radius + (def.solid ? 4 : -4))) continue;
+        this.addProp(type, x, y, rng);
+        break;
+      }
+    }
+  }
+
+  makeZone({ type, x, y, r, rng, duration, owner, ab, element }) {
+    rng = rng || this.rng;
+    const blobs = [{ x, y, r: r * 0.72 }];
+    const n = 3 + Math.floor(rng() * 3);
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2, d = r * rng.range(0.25, 0.55);
+      blobs.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, r: r * rng.range(0.35, 0.55) });
+    }
+    return {
+      id: this.nextId++, type, x, y, r, blobs, duration, t: 0, tickT: rng() * 0.5,
+      owner: owner || null, side: owner ? owner.side : null, ab: ab || null,
+      element: element || (ZONE_DEFS[type] ? ZONE_DEFS[type].element : null),
+      seed: Math.floor(rng() * 1e9),
+    };
+  }
+
+  zoneContains(z, x, y, pad = 0) {
+    for (const b of z.blobs) if (dist2(x, y, b.x, b.y) <= (b.r + pad) * (b.r + pad)) return true;
+    return false;
+  }
+
+  addProp(type, x, y, rng) {
+    const def = PROP_DEFS[type];
+    const p = {
+      id: this.nextId++, type, def, x, y, radius: def.radius, hp: def.hp || 0,
+      solid: !!def.solid, gone: false, carriedBy: null, lifted: false,
+      variant: Math.floor((rng || this.rng)() * 4), rodT: def.rod ? (rng || this.rng).range(2, def.rod.every) : 0,
+      hitFlash: 0,
+    };
+    this.props.push(p);
+    return p;
+  }
+
+  // -----------------------------------------------------------
+  // Lutadores
+  // -----------------------------------------------------------
+  spawnFighter(mon, side, idx, total) {
+    const st = computeStats(mon);
+    const ab = monsterAbilities(mon);
+    const mods = Object.assign({}, (ab.passive && ab.passive.mods) || {});
+    const B = ARENA;
+    const spread = total === 1 ? [0] : total === 2 ? [-45, 45] : [-80, 0, 80];
+    const x = ARENA_W / 2 + spread[idx] + (side === 0 ? -10 : 10);
+    const y = side === 0 ? B.y1 - 26 - (idx === 1 && total === 3 ? 10 : 0) : B.y0 + 30 + (idx === 1 && total === 3 ? 10 : 0);
+    const maxHp = st.hp * (mods.hpMult || 1);
+    const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
+    const f = {
+      id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
+      level: mon.level, size: mon.size, traits: mon.traits.slice(), ai: traitAi(mon.traits),
+      basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
+      radius: 8.5 + 5 * mon.size,
+      x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, facing: side === 0 ? 1 : -1,
+      maxHp, hp: maxHp * startFrac, energy: START_ENERGY, energyMax: ENERGY_MAX,
+      base: {
+        regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd, move: st.moveSpd,
+        elem: st.elem, str: st.str, def: st.def, edef: st.edef, crit: st.crit,
+        weight: mon.weight * (mods.weightMult || 1),
+      },
+      statuses: [], shield: 0, shieldT: 0,
+      ko: mon.ko || startFrac <= 0, cast: null, action: null, dodge: null, threat: null,
+      basicCd: 0.3 + this.rng() * 0.6, aiT: this.rng() * 0.2, target: null, intent: null, intentT: 0, intentStale: 0,
+      prop: { goal: null, cd: 1 + this.rng() * 2.5, carrying: null, interacting: null },
+      strafe: this.rng() < 0.5 ? -1 : 1, strafeT: 1 + this.rng() * 3,
+      anim: { hit: 0, attack: 0, attackDx: 0, attackDy: 0, bob: this.rng() * 10, castGlow: 0 },
+      stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, uses: {} },
+      nextCrit: false, lastAttacker: null, lastHitT: -99, slamCd: 0, isClone: false, dead: false,
+      jointGlow: 0, zone: null,
+    };
+    if (f.ko) f.hp = 0;
+    this.fighters.push(f);
+    return f;
+  }
+
+  initPassives() {
+    for (const f of this.fighters) {
+      if (f.mods.unstable) {
+        const keys = ['str', 'elem', 'atkSpd', 'move', 'regen', 'crit'];
+        const k = this.rng.pick(keys);
+        f.base[k] *= 1 + f.mods.unstable;
+        f.unstableStat = k;
+      }
+    }
+  }
+
+  alive(f) { return f && !f.ko && !f.dead; }
+  targetable(f) {
+    if (!this.alive(f)) return false;
+    if (this.hasStatus(f, 'stealth')) return false;
+    if (f.action && (f.action.type === 'leap' || f.action.type === 'dive' || f.action.type === 'swoop' || f.action.type === 'thrown')) return false;
+    return true;
+  }
+  realFighters(side) { return this.fighters.filter((f) => !f.isClone && (side == null || f.side === side)); }
+  alliesOf(f, includeSelf = true) {
+    return this.fighters.filter((o) => o.side === f.side && !o.isClone && this.alive(o) && (includeSelf || o !== f));
+  }
+  enemiesOf(f, includeClones = true) {
+    return this.fighters.filter((o) => o.side !== f.side && this.targetable(o) && (includeClones || !o.isClone));
+  }
+  koAllies(f) { return this.fighters.filter((o) => o.side === f.side && !o.isClone && o.ko).length; }
+  edgeDist(a, b) { return Math.hypot(b.x - a.x, b.y - a.y) - a.radius - b.radius; }
+  bondOf(a, b) {
+    if (!a || !b || !a.uid || !b.uid) return null;
+    const key = a.uid < b.uid ? a.uid + '|' + b.uid : b.uid + '|' + a.uid;
+    return this.bonds[key] || null;
+  }
+
+  // ----------------- status -----------------
+  hasStatus(f, id) { for (const s of f.statuses) if (s.id === id) return s; return null; }
+  removeStatus(f, id) { f.statuses = f.statuses.filter((s) => s.id !== id); }
+  addStatus(f, id, dur, data) {
+    if (!this.alive(f) || f.isClone) return null;
+    const def = STATUS_DEFS[id];
+    if (!def) return null;
+    if (def.kind === 'cc' || id === 'silenced') {
+      if (f.mods.ccReduce) dur *= 1 - f.mods.ccReduce;
+    }
+    if (def.kind === 'mark' && f.mods.immuneOwnMark && ELEMENTS[f.element].status === id) return null;
+    let s = this.hasStatus(f, id);
+    if (s) {
+      s.dur = Math.max(s.dur - s.t, dur);
+      s.t = 0;
+      s.done = 0; // efeitos ao longo do tempo recomeçam a contagem (o restante já entra no novo total)
+      if (data) Object.assign(s, data);
+    } else {
+      s = Object.assign({ id, t: 0, dur, tick: 0 }, data || {});
+      f.statuses.push(s);
+    }
+    if (def.kind === 'cc') {
+      if (f.cast) this.interruptCast(f);
+      if (f.prop.interacting) f.prop.interacting = null;
+      if (f.action && f.action.type !== 'thrown') this.endAction(f, true);
+      f.dodge = null;
+    }
+    if (id === 'silenced' && f.cast && f.cast.kind === 'special') this.interruptCast(f);
+    return s;
+  }
+  isCC(f) { return !!(this.hasStatus(f, 'stunned') || this.hasStatus(f, 'petrified')); }
+
+  // Efeitos ao longo do tempo (queimadura, sangramento, regeneração):
+  // aplicados a cada 0,5s e, ao expirar, o restante — o total é sempre exato.
+  dotRate(f, s) {
+    if (s.id === 'burning') return s.dps;
+    if (s.id === 'bleeding') return f.maxHp * 0.015;
+    return f.maxHp * 0.02;
+  }
+
+  updateStatuses(f, dt) {
+    for (const s of f.statuses) {
+      s.t += dt;
+      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen') {
+        s.tick += dt;
+        const finished = s.t >= s.dur;
+        if (s.tick >= 0.5 || finished) {
+          s.tick = 0;
+          const due = this.dotRate(f, s) * Math.min(s.t, s.dur) - (s.done || 0);
+          if (due > 1e-6) {
+            s.done = (s.done || 0) + due;
+            if (s.id === 'burning') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: ELEMENTS.fire.color });
+            else if (s.id === 'bleeding') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#e0445a' });
+            else this.heal(f, f, due, { silent: true });
+          }
+          if (!this.alive(f)) return;
+        }
+      }
+    }
+    f.statuses = f.statuses.filter((s) => s.t < s.dur);
+  }
+
+  // ----------------- atributos efetivos -----------------
+  moveSpeed(f) {
+    let v = f.base.move * (f.mods.moveMult || 1);
+    if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
+    if (this.hasStatus(f, 'slowed')) v *= 0.65;
+    if (this.hasStatus(f, 'hasted')) v *= 1.2;
+    if (this.hasStatus(f, 'enraged')) v *= 1.2;
+    if (this.hasStatus(f, 'trailing')) v *= 1.3;
+    if (this.hasStatus(f, 'stealth')) v *= 1.3;
+    if (f.prop.carrying) v *= 0.85;
+    if (f.zone === 'water') v *= f.family === 'fish' ? 1.25 : 0.75;
+    else if (f.zone === 'mud') v *= 0.65;
+    return v;
+  }
+  atkSpeed(f) {
+    let v = f.base.atkSpd * (f.mods.atkSpdMult || 1) * ((f.basic && f.basic.atkSpdMult) || 1);
+    if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
+    if (this.hasStatus(f, 'hasted')) v *= 1.25;
+    if (this.hasStatus(f, 'enraged')) v *= 1.25;
+    if (f.mods.lowHpAtkSpd && f.hp < f.maxHp * 0.5) v *= 1 + f.mods.lowHpAtkSpd;
+    return Math.max(0.2, v);
+  }
+  energyRegen(f) {
+    let v = f.base.regen * (f.mods.regenMult || 1);
+    if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
+    for (const o of this.fighters) {
+      if (o !== f && o.side === f.side && !o.isClone && this.alive(o) && o.mods.auraEnergy && dist2(o.x, o.y, f.x, f.y) < 95 * 95) v += o.mods.auraEnergy;
+    }
+    return v;
+  }
+  castTime(f, ab) { return (ab.cast || 0) * (1 - clamp(f.base.castSpd, 0, 0.6)); }
+  strPower(f) { return f.base.str; }
+  elemPower(f) { return f.base.elem * (f.mods.elemMult || 1); }
+  defense(f) {
+    let d = f.base.def + (f.mods.defAdd || 0);
+    if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
+    return clamp(d, 0, 0.8);
+  }
+  edefense(f) {
+    let d = f.base.edef + (f.mods.edefAdd || 0);
+    if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
+    return clamp(d, 0, 0.8);
+  }
+  dmgDealtMult(src) {
+    if (!src || src.isClone) return 1;
+    let m = 1;
+    if (this.hasStatus(src, 'weakened')) m *= 0.8;
+    if (this.hasStatus(src, 'enraged')) m *= 1.35;
+    if (src.mods.allyKoDmg) m *= 1 + src.mods.allyKoDmg * this.koAllies(src);
+    return m;
+  }
+  dmgTakenMult(tgt) {
+    let m = 1;
+    if (this.hasStatus(tgt, 'fortified')) m *= 0.65;
+    return m;
+  }
+  overtimeMult() {
+    return this.fightTime > OVERTIME_START ? 1 + OVERTIME_RATE * (this.fightTime - OVERTIME_START) : 1;
+  }
+  // Tamanho: maior -> causa e recebe críticos mais facilmente
+  critChance(src, tgt) {
+    if (!src || src.isClone) return 0;
+    let c = src.base.crit + (src.mods.critAdd || 0) + (src.size - 1) * 0.1;
+    if (tgt) {
+      c += (tgt.size - 1) * 0.1;
+      if (src.mods.lowHpCrit && tgt.hp < tgt.maxHp * 0.5) c += src.mods.lowHpCrit;
+    }
+    return clamp(c, 0, 0.9);
+  }
+
+  // -----------------------------------------------------------
+  // Loop principal
+  // -----------------------------------------------------------
+  update(dt) {
+    this.time += dt;
+    this.updateVisuals(dt);
+    if (this.state === 'intro') {
+      this.introT -= dt;
+      if (this.introT <= 0) {
+        this.state = 'running';
+        if (this.fightTime === 0) this.addLog('A batalha começou!', 'sys');
+      }
+      return;
+    }
+    if (this.state === 'ended') { this.endT += dt; return; }
+
+    this.fightTime += dt;
+    this.updateZones(dt);
+    this.updateProps(dt);
+    for (const f of this.fighters) {
+      if (f.dead) continue;
+      if (f.isClone) this.stepClone(f, dt);
+      else this.stepFighter(f, dt);
+    }
+    this.updateProjectiles(dt);
+    this.updateAoes(dt);
+    if (this.fighters.some((f) => f.dead)) this.fighters = this.fighters.filter((f) => !f.dead);
+    this.checkVictory();
+    if (this.state === 'running' && this.fightTime >= MAX_FIGHT_TIME) this.timeoutEnd();
+  }
+
+  stepFighter(f, dt) {
+    if (f.ko) return;
+    this.updateStatuses(f, dt);
+    if (f.ko) return;
+    if (f.mods.regenPct) this.heal(f, f, f.maxHp * f.mods.regenPct * dt, { silent: true });
+    f.energy = Math.min(f.energyMax, f.energy + this.energyRegen(f) * dt);
+    f.basicCd -= dt; f.prop.cd -= dt; f.slamCd -= dt;
+    if (f.shield > 0) { f.shieldT -= dt; if (f.shieldT <= 0) f.shield = 0; }
+    if (this.hasStatus(f, 'trailing')) this.dropTrail(f, dt);
+    f.strafeT -= dt;
+    if (f.strafeT <= 0) { f.strafe = -f.strafe; f.strafeT = 1.5 + this.rng() * 3; }
+
+    // zona fixa do mapa em que está
+    f.zone = null;
+    if (!f.action || f.action.type === 'spin' || f.action.type === 'dash') {
+      for (const z of this.zones) if (!z.owner && this.zoneContains(z, f.x, f.y)) { f.zone = z.type; break; }
+    }
+
+    if (f.action) { this.updateAction(f, dt); return; }
+    if (this.isCC(f)) {
+      if (f.cast) this.interruptCast(f);
+      this.physics(f, dt, false);
+      return;
+    }
+    if (f.cast) {
+      f.cast.t += dt;
+      if (f.cast.kind === 'special' && this.hasStatus(f, 'silenced')) this.interruptCast(f);
+      else if (f.cast.t >= f.cast.total) this.finishCast(f);
+      this.physics(f, dt, false);
+      return;
+    }
+    if (f.prop.interacting) {
+      const it = f.prop.interacting;
+      it.t += dt;
+      if (it.prop.gone || it.prop.carriedBy) f.prop.interacting = null;
+      else if (it.t >= it.dur) this.finishInteract(f, it.prop);
+      this.physics(f, dt, false);
+      return;
+    }
+
+    f.aiT -= dt;
+    if (f.aiT <= 0) {
+      this.think(f);
+      f.aiT = 0.18 + this.rng() * 0.08;
+    }
+    this.checkThreats(f);
+    this.tryAct(f);
+    if (!f.cast && !f.action) this.moveFighter(f, dt);
+    this.physics(f, dt, !f.cast && !f.action);
+  }
+
+  // -----------------------------------------------------------
+  // IA
+  // -----------------------------------------------------------
+  think(f) {
+    const enemies = this.enemiesOf(f, true);
+    if (!enemies.length) { f.target = null; return; }
+    f.target = this.chooseTarget(f, enemies);
+    f.intentT -= 0.2;
+    if (f.intent && f.energy >= f.intent.cost && this.abilityTarget(f, f.intent) === null) f.intentStale += 0.2;
+    else f.intentStale = 0;
+    if (!f.intent || f.intentT <= 0 || f.intentStale > 1.5 || !this.intentStillValid(f)) {
+      f.intent = this.chooseIntent(f);
+      f.intentT = 3 + this.rng() * 1.5;
+      f.intentStale = 0;
+    }
+    this.thinkProps(f);
+  }
+
+  chooseTarget(f, enemies) {
+    const ai = f.ai;
+    const weak = ai.protect > 0.5 ? this.weakestAlly(f, false) : null;
+    let best = null, bestS = -Infinity;
+    for (const e of enemies) {
+      const d = Math.hypot(e.x - f.x, e.y - f.y);
+      let s = -d / 90 * (0.6 + ai.approach);
+      const hpf = e.isClone ? 1 : e.hp / e.maxHp;
+      s += ai.focusLow * (1 - hpf) * 2;
+      if (this.hasReactableMark(e, f.element)) s += ai.strat * 1.4;
+      if (f.lastAttacker === e && this.time - f.lastHitT < 3) s += 0.4 + (ai.dodge > 0.6 ? 0.6 : 0);
+      if (weak && weak !== f) {
+        const dw = Math.hypot(e.x - weak.x, e.y - weak.y);
+        if (dw < 70) s += ai.protect * 1.2;
+      }
+      if (e === f.target) s += 0.35;
+      s += this.rng() * 0.15;
+      if (s > bestS) { bestS = s; best = e; }
+    }
+    return best;
+  }
+
+  hasReactableMark(e, element) {
+    if (!e || e.isClone || !element) return false;
+    return REACTIONS.some((r) => r.trigger === element && this.hasStatus(e, r.on));
+  }
+
+  weakestAlly(f, includeSelf = true) {
+    let best = null, bestF = 2;
+    for (const a of this.alliesOf(f, includeSelf)) {
+      const hf = a.hp / a.maxHp;
+      if (hf < bestF) { bestF = hf; best = a; }
+    }
+    return best;
+  }
+
+  nearestEnemyTo(f, pt) {
+    let best = null, bd = Infinity;
+    for (const e of this.enemiesOf(f, true)) {
+      const d = dist2(e.x, e.y, pt.x, pt.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  enemyWithin(f, r) {
+    for (const e of this.enemiesOf(f, false)) if (this.edgeDist(f, e) < r) return e;
+    return null;
+  }
+
+  chooseIntent(f) {
+    if (!f.specials.length) return null;
+    const allies = this.alliesOf(f, true);
+    const enemies = this.enemiesOf(f, false);
+    const lowAlly = allies.reduce((m, a) => Math.min(m, a.hp / a.maxHp), 1);
+    const koCount = this.koAllies(f);
+    const hpFrac = f.hp / f.maxHp;
+    const t = f.target && !f.target.isClone ? f.target : null;
+    const negStatuses = allies.reduce((n, a) => n + a.statuses.filter((s) => STATUS_DEFS[s.id].kind !== 'buff').length, 0);
+    let best = null, bestS = -Infinity;
+    for (const ab of f.specials) {
+      const tags = ab.tags || [];
+      let s = 1;
+      if (tags.includes('damage')) s *= 1 + 0.3 * f.ai.approach;
+      if (tags.includes('aoe')) s *= 1 + 0.25 * Math.max(0, enemies.length - 1);
+      if (tags.includes('heal')) {
+        const need = 1 - lowAlly;
+        s *= (need < 0.2 && koCount === 0 ? 0.1 : 0.5 + need * 2.5) * f.ai.heal;
+      }
+      if (tags.includes('revive')) s *= koCount > 0 ? 4 * f.ai.heal : 0.3 + (1 - lowAlly) * f.ai.heal;
+      if (tags.includes('cleanse')) s *= 1 + 0.4 * Math.min(4, negStatuses);
+      if (tags.includes('selfheal')) s *= 0.7 + (1 - hpFrac) * 1.5;
+      if (tags.includes('defensive')) s *= (hpFrac < 0.6 || this.enemyWithin(f, 45) ? 1.6 : 0.45) * f.ai.defensive;
+      if (tags.includes('buff')) s *= 0.6 + 0.35 * allies.length;
+      if (tags.includes('control')) s *= 1.1 + (t && t.cast ? 0.6 : 0);
+      if (tags.includes('zone')) s *= 1 + f.ai.prop * 0.5;
+      if (tags.includes('prop')) s *= this.nearestThrowable(f, 170) ? 1.6 : 0.8;
+      if (tags.includes('mobility')) s *= t && Math.hypot(t.x - f.x, t.y - f.y) > 70 ? 1.3 : 0.8;
+      if (tags.includes('trick')) s *= 0.8 + f.ai.dodge;
+      if (ab.dmg === 'elemental' && t && this.hasReactableMark(t, f.element)) s *= 1 + 1.2 * f.ai.strat;
+      // variedade: evita repetir a mesma habilidade seguidas vezes
+      if (f.lastSpecialId === ab.id) s *= 0.55;
+      s *= 0.75 + 0.25 * (40 / ab.cost);
+      s *= 0.85 + this.rng() * 0.3;
+      if (s > bestS) { bestS = s; best = ab; }
+    }
+    return best;
+  }
+
+  intentStillValid(f) {
+    const ab = f.intent;
+    if (!ab) return false;
+    if (ab.kind === 'heal' || ab.kind === 'healAoe') {
+      return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.8);
+    }
+    if (ab.kind === 'revive') return this.koAllies(f) > 0 || this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.7);
+    return true;
+  }
+
+  // Alvo de uma habilidade (null = não há alvo útil agora)
+  abilityTarget(f, ab) {
+    const t = f.target && this.targetable(f.target) ? f.target : null;
+    switch (ab.kind) {
+      case 'heal': {
+        const a = this.weakestAlly(f, true);
+        return a && a.hp / a.maxHp < 0.85 ? a : null;
+      }
+      case 'healAoe': {
+        const need = this.alliesOf(f, true).some((a) => Math.hypot(a.x - f.x, a.y - f.y) < ab.radius &&
+          (a.hp / a.maxHp < 0.8 || a.statuses.some((s) => STATUS_DEFS[s.id].kind !== 'buff')));
+        return need ? f : null;
+      }
+      case 'revive': {
+        const ko = this.fighters.find((o) => o.side === f.side && !o.isClone && o.ko);
+        if (ko) return ko;
+        const a = this.weakestAlly(f, true);
+        return a && a.hp / a.maxHp < 0.7 ? a : null;
+      }
+      case 'buffAllies': return t && this.alliesOf(f, true).some((a) => !this.hasStatus(a, 'hasted')) ? f : null;
+      case 'selfBuff': return !this.hasStatus(f, 'fortified') && (this.enemyWithin(f, 50) || f.hp / f.maxHp < 0.6) ? f : null;
+      case 'retreat': return this.enemyWithin(f, 38) ? f : null;
+      case 'clones': {
+        if (this.fighters.some((c) => c.isClone && c.cloneOf === f && !c.dead)) return null;
+        return t && (this.enemyWithin(f, 90) || this.enemiesOf(f, false).some((e) => e.target === f)) ? f : null;
+      }
+      case 'stealth': return t && !this.hasStatus(f, 'stealth') ? f : null;
+      case 'trail': return t && !this.hasStatus(f, 'trailing') ? f : null;
+      case 'gaze': return t && !t.isClone && !this.isCC(t) ? t : null;
+      case 'aoeSelf': {
+        const r = ab.radius;
+        return this.enemiesOf(f, true).some((e) => this.edgeDist(f, e) < r - 4) ? f : null;
+      }
+      case 'spin': return this.enemiesOf(f, true).some((e) => this.edgeDist(f, e) < ab.radius + 8) ? f : null;
+      default: return t;
+    }
+  }
+
+  inAbilityRange(f, ab, tgt) {
+    if (!tgt) return false;
+    if (tgt === f) return true;
+    const d = Math.hypot(tgt.x - f.x, tgt.y - f.y);
+    switch (ab.kind) {
+      case 'melee': case 'grab': return this.edgeDist(f, tgt) <= ab.range;
+      case 'cone': return this.edgeDist(f, tgt) <= ab.range * 0.85;
+      case 'heal': case 'revive': return d <= ab.range;
+      case 'projectile': case 'multiProjectile':
+        return d <= ab.range * (f.mods.rangeMult || 1);
+      default: return d <= (ab.range || 60);
+    }
+  }
+
+  wantsBasic(f) {
+    if (!f.intent || this.hasStatus(f, 'silenced')) return true;
+    if (f.energy - f.basic.cost >= f.intent.cost) return true;
+    // "Dependendo do traço ele pode optar por esperar a energia carregar"
+    return this.rng() >= f.ai.hold;
+  }
+
+  inBasicRange(f, t) {
+    const b = f.basic;
+    if (b.kind === 'projectile') return Math.hypot(t.x - f.x, t.y - f.y) <= b.range * (f.mods.rangeMult || 1);
+    return this.edgeDist(f, t) <= b.range;
+  }
+
+  tryAct(f) {
+    const t = f.target && this.targetable(f.target) ? f.target : null;
+    // 1) interação com o cenário (não gasta energia)
+    if (f.prop.goal) {
+      const p = f.prop.goal;
+      if (p.gone || p.carriedBy) f.prop.goal = null;
+      else if (Math.hypot(p.x - f.x, p.y - f.y) <= f.radius + p.radius + 5) {
+        f.prop.goal = null;
+        f.prop.interacting = { prop: p, t: 0, dur: 0.35 };
+        return true;
+      }
+    }
+    // 2) arremessar objeto carregado
+    if (f.prop.carrying && t && Math.hypot(t.x - f.x, t.y - f.y) <= 150) {
+      this.throwCarried(f, t);
+      return true;
+    }
+    // 3) habilidade especial (quando a energia chega ao custo)
+    const ab = f.intent;
+    if (ab && !this.hasStatus(f, 'silenced') && f.energy >= ab.cost) {
+      const tgt = this.abilityTarget(f, ab);
+      if (tgt && this.inAbilityRange(f, ab, tgt)) {
+        this.startCast(f, ab, tgt, 'special');
+        return true;
+      }
+    }
+    // 4) ataque básico
+    if (t && f.basicCd <= 0 && f.energy >= f.basic.cost && this.inBasicRange(f, t)) {
+      if (this.wantsBasic(f)) this.doBasic(f, t);
+      else f.basicCd = 1 / this.atkSpeed(f);
+      return true;
+    }
+    return false;
+  }
+
+  // Reação a ameaças (projéteis lentos, áreas marcadas, golpes carregados)
+  checkThreats(f) {
+    const th = f.threat;
+    if (!th) return;
+    if (this.time < th.at) return;
+    f.threat = null;
+    if (f.cast || f.action || f.dodge || this.isCC(f)) return;
+    const speedF = clamp(this.moveSpeed(f) / 60, 0.5, 1.5);
+    if (this.rng() >= f.ai.dodge * speedF) return;
+    let dx, dy;
+    if (th.type === 'proj') {
+      // passo lateral perpendicular ao projétil
+      const side = ((f.x - th.ox) * th.dy - (f.y - th.oy) * th.dx) >= 0 ? 1 : -1;
+      dx = -th.dy * side; dy = th.dx * side;
+    } else {
+      dx = f.x - th.x; dy = f.y - th.y;
+      const l = Math.hypot(dx, dy);
+      if (l < 1) { const a = this.rng() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); }
+      else { dx /= l; dy /= l; }
+    }
+    f.dodge = { dx, dy, t: th.type === 'area' ? 0.5 : 0.35 };
+    f.dodgeAttempt = true;
+  }
+
+  notifyThreat(tgt, info) {
+    if (!tgt || tgt.isClone || !this.alive(tgt)) return;
+    tgt.threat = Object.assign({ at: this.time + 0.1 + this.rng() * 0.12 }, info);
+  }
+
+  // Objetos do cenário: Agitado usa muito mais
+  thinkProps(f) {
+    if (f.prop.cd > 0 || f.prop.goal || f.prop.carrying || f.cast) return;
+    const hpFrac = f.hp / f.maxHp;
+    const chance = f.ai.prop + (f.mods.propUse || 0);
+    const desperate = hpFrac < 0.35;
+    if (this.rng() >= chance && !(desperate && this.rng() < 0.12)) return;
+    let best = null, bestS = 0.5;
+    for (const p of this.props) {
+      if (p.gone || p.carriedBy || p.lifted) continue;
+      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      if (d > 220) continue;
+      let s = 0;
+      const def = p.def;
+      if (def.use === 'heal') s = (1 - hpFrac) * (f.ai.prop > 0.3 ? 3.2 : 2.2) - 0.4;
+      else if (def.use === 'energy') s = f.energy < 60 ? (1 - f.energy / 100) * 1.8 : 0;
+      else if (def.throwable && f.target) s = 1.1 + f.ai.prop + (this.strPower(f) / 40);
+      else if (def.cover && (f.ai.dodge > 0.5) && this.enemiesOf(f, false).some((e) => e.basic.kind === 'projectile')) s = 0.7;
+      s /= 1 + d / 90;
+      if (s > bestS) { bestS = s; best = p; }
+    }
+    if (best) {
+      f.prop.goal = best;
+      f.prop.cd = 3 + this.rng() * 3;
+    } else {
+      f.prop.cd = 1 + this.rng();
+    }
+  }
+
+  nearestThrowable(f, maxD) {
+    let best = null, bd = maxD;
+    for (const p of this.props) {
+      if (p.gone || p.carriedBy || p.lifted || !p.def.throwable) continue;
+      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  finishInteract(f, p) {
+    f.prop.interacting = null;
+    const def = p.def;
+    const bonus = 1 + (f.mods.propBonus || 0);
+    this.stats.propUses++;
+    f.stats.props = (f.stats.props || 0) + 1;
+    if (def.use === 'heal') {
+      const amt = f.maxHp * def.amount * bonus;
+      this.heal(f, f, amt);
+      this.removeProp(p);
+      this.addLog(`${f.name} comeu ${def.label} e recuperou vida.`, 'prop', f.side);
+      this.spawnParticles(p.x, p.y, '#ff9f43', 10);
+    } else if (def.use === 'energy') {
+      f.energy = Math.min(f.energyMax, f.energy + def.amount * bonus);
+      this.removeProp(p);
+      this.addText(f.x, f.y - 24, '+' + Math.round(def.amount * bonus) + ' EN', '#ffd43b');
+      this.addLog(`${f.name} absorveu ${def.label} (+energia).`, 'prop', f.side);
+      this.spawnParticles(p.x, p.y, '#7de3ff', 12);
+    } else if (def.throwable) {
+      p.carriedBy = f;
+      f.prop.carrying = p;
+      this.addLog(`${f.name} ergueu ${def.label}!`, 'prop', f.side);
+    }
+  }
+
+  removeProp(p) {
+    p.gone = true;
+    if (p.carriedBy) { p.carriedBy.prop.carrying = null; p.carriedBy = null; }
+    this.props = this.props.filter((q) => q !== p);
+  }
+
+  throwCarried(f, t) {
+    const p = f.prop.carrying;
+    f.prop.carrying = null;
+    p.carriedBy = null;
+    this.props = this.props.filter((q) => q !== p);
+    const ab = Object.assign({}, PROP_THROW_AB, { power: p.def.power * (0.8 + 0.4 * (p.def.weight || 1)), name: 'Arremesso de ' + p.def.name });
+    this.faceTo(f, t.x);
+    f.anim.attack = 0.25; f.anim.attackDx = Math.sign(t.x - f.x); f.anim.attackDy = Math.sign(t.y - f.y);
+    this.spawnProjectile(f, ab, t.x, t.y, { speed: 230, range: 200, prop: p, radius: 6 });
+    this.setLastAction(f, ab.name);
+    this.addLog(`${f.name} arremessou ${p.def.label}!`, 'prop', f.side);
+  }
+
+  // -----------------------------------------------------------
+  // Movimento
+  // -----------------------------------------------------------
+  movementGoal(f) {
+    const enemies = this.enemiesOf(f, true);
+    if (!enemies.length) return null;
+    const hpFrac = f.hp / f.maxHp;
+    const readySoon = f.intent && f.energy >= f.intent.cost - this.energyRegen(f) * 0.6;
+    // Fugir (Covarde etc.)
+    if (f.ai.flee > 0 && hpFrac < f.ai.flee && !readySoon) {
+      let cx = 0, cy = 0;
+      for (const e of enemies) { cx += e.x; cy += e.y; }
+      cx /= enemies.length; cy /= enemies.length;
+      let dx = f.x - cx, dy = f.y - cy;
+      const l = Math.hypot(dx, dy) || 1;
+      dx /= l; dy /= l;
+      return { x: clamp(f.x + dx * 70, ARENA.x0 + 20, ARENA.x1 - 20), y: clamp(f.y + dy * 70, ARENA.y0 + 20, ARENA.y1 - 20), stop: 4 };
+    }
+    if (f.prop.goal && !f.prop.goal.gone) return { x: f.prop.goal.x, y: f.prop.goal.y, stop: f.radius + f.prop.goal.radius + 2 };
+    const t = f.target && this.targetable(f.target) ? f.target : null;
+    if (!t) return null;
+    if (f.prop.carrying) return this.rangeGoal(f, t, 105);
+
+    const ab = f.intent;
+    if (ab && (ab.kind === 'heal' || ab.kind === 'revive')) {
+      const tgt = this.abilityTarget(f, ab);
+      if (tgt && tgt !== f) return this.rangeGoal(f, tgt, Math.min(ab.range * 0.6, 80));
+    }
+    if (ab && ab.kind === 'healAoe' && this.abilityTarget(f, ab) === null) {
+      const w = this.weakestAlly(f, false);
+      if (w && w.hp / w.maxHp < 0.8) return this.rangeGoal(f, w, 30);
+    }
+    // Protetor: fica entre o aliado mais fraco e a ameaça
+    if (f.ai.protect > 0.6) {
+      const w = this.weakestAlly(f, false);
+      if (w && w.hp / w.maxHp < 0.75) {
+        const threat = this.nearestEnemyTo(f, w);
+        if (threat && Math.hypot(threat.x - w.x, threat.y - w.y) > 45) {
+          return { x: (w.x * 0.6 + threat.x * 0.4), y: (w.y * 0.6 + threat.y * 0.4), stop: 6 };
+        }
+      }
+    }
+    // Cuidador sem ninguém para curar: fica atrás dos aliados
+    if (f.ai.heal > 2 && !readySoon) {
+      const allies = this.alliesOf(f, false);
+      if (allies.length) {
+        let ax = 0, ay = 0;
+        for (const a of allies) { ax += a.x; ay += a.y; }
+        ax /= allies.length; ay /= allies.length;
+        let dx = ax - t.x, dy = ay - t.y;
+        const l = Math.hypot(dx, dy) || 1;
+        return { x: clamp(ax + dx / l * 35, ARENA.x0 + 15, ARENA.x1 - 15), y: clamp(ay + dy / l * 35, ARENA.y0 + 15, ARENA.y1 - 15), stop: 8 };
+      }
+    }
+    return this.rangeGoal(f, t, this.engageDistance(f, t, readySoon));
+  }
+
+  engageDistance(f, t, readySoon) {
+    let d;
+    if (readySoon && f.intent) d = this.abilityEngageDist(f, f.intent, t);
+    else d = this.basicEngageDist(f, t);
+    if (!readySoon) {
+      if (f.basic.kind === 'projectile') d = Math.max(d, Math.min(f.basic.range * 0.9, d + f.ai.keepDist));
+      else if (f.basicCd > 0.3 && f.ai.keepDist > 25) d += f.ai.keepDist * 0.7; // bate e recua
+    }
+    return Math.max(f.radius + t.radius, d);
+  }
+
+  basicEngageDist(f, t) {
+    const b = f.basic;
+    if (b.kind === 'projectile') return b.range * (f.mods.rangeMult || 1) * 0.7;
+    return f.radius + t.radius + b.range * 0.55;
+  }
+
+  abilityEngageDist(f, ab, t) {
+    switch (ab.kind) {
+      case 'melee': case 'grab': case 'blink':
+        return f.radius + t.radius + Math.min(ab.range || 12, 30) * 0.55;
+      case 'cone': return f.radius + t.radius + ab.range * 0.5;
+      case 'aoeSelf': case 'spin': return f.radius + t.radius + ab.radius * 0.35;
+      case 'selfBuff': case 'retreat': case 'clones': case 'stealth': case 'trail': case 'buffAllies':
+        return this.basicEngageDist(f, t);
+      default: return Math.min((ab.range || 80) * 0.75, 115);
+    }
+  }
+
+  // Posição a uma distância d do alvo. Aliados que miram o mesmo alvo
+  // se espalham em ângulos diferentes (cercam o alvo em vez de se amontoar).
+  rangeGoal(f, t, d) {
+    let base = Math.atan2(f.y - t.y, f.x - t.x);
+    if (t.side !== f.side && !f.isClone) {
+      const mates = this.fighters.filter((a) => a.side === f.side && !a.isClone && this.alive(a) && a.target === t);
+      if (mates.length > 1) {
+        mates.sort((a, b) => a.id - b.id);
+        const idx = mates.indexOf(f);
+        if (idx >= 0) {
+          let cx = 0, cy = 0;
+          for (const a of mates) { cx += a.x; cy += a.y; }
+          base = Math.atan2(cy / mates.length - t.y, cx / mates.length - t.x) + (idx - (mates.length - 1) / 2) * 0.95;
+        }
+      }
+    }
+    const ang = base + f.strafe * 0.3;
+    return {
+      x: clamp(t.x + Math.cos(ang) * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius),
+      y: clamp(t.y + Math.sin(ang) * d, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
+      stop: 3,
+    };
+  }
+
+  moveFighter(f, dt) {
+    const sp = this.moveSpeed(f);
+    let dvx = 0, dvy = 0;
+    if (f.dodge) {
+      dvx = f.dodge.dx * sp * 1.4; dvy = f.dodge.dy * sp * 1.4;
+      f.dodge.t -= dt;
+      if (f.dodge.t <= 0) f.dodge = null;
+    } else {
+      const g = this.movementGoal(f);
+      if (g) {
+        const dx = g.x - f.x, dy = g.y - f.y, dd = Math.hypot(dx, dy);
+        const stop = g.stop || 3;
+        if (dd > stop) {
+          const k = dd < stop + 10 ? (dd - stop) / 10 : 1;
+          dvx = dx / dd * sp * k; dvy = dy / dd * sp * k;
+        }
+      }
+      const av = this.avoidance(f, dvx, dvy);
+      dvx += av.x * sp; dvy += av.y * sp;
+      const l = Math.hypot(dvx, dvy);
+      if (l > sp) { dvx = dvx / l * sp; dvy = dvy / l * sp; }
+    }
+    const k = 1 - Math.exp(-12 * dt);
+    f.vx += (dvx - f.vx) * k;
+    f.vy += (dvy - f.vy) * k;
+    if (Math.abs(f.vx) > 4) f.facing = f.vx > 0 ? 1 : -1;
+    else if (f.target) f.facing = f.target.x >= f.x ? 1 : -1;
+  }
+
+  avoidance(f, dvx, dvy) {
+    let ax = 0, ay = 0;
+    const moving = Math.hypot(dvx, dvy) > 1;
+    for (const p of this.props) {
+      if (!p.solid || p.carriedBy || p.gone) continue;
+      const dx = f.x - p.x, dy = f.y - p.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const R = f.radius + p.radius + 12;
+      if (d < R) {
+        const w = (1 - d / R) * 1.6;
+        ax += dx / d * w; ay += dy / d * w;
+        if (moving) {
+          // contorna: componente tangencial na direção do movimento
+          let tx = -dy / d, ty = dx / d;
+          if (tx * dvx + ty * dvy < 0) { tx = -tx; ty = -ty; }
+          ax += tx * w * 0.9; ay += ty * w * 0.9;
+        }
+      }
+    }
+    if (f.ai.approach < 1.1) {
+      for (const z of this.zones) {
+        const harmful = z.owner ? z.side !== f.side : (ZONE_DEFS[z.type] && ZONE_DEFS[z.type].harmful);
+        if (!harmful) continue;
+        const dx = f.x - z.x, dy = f.y - z.y;
+        const d = Math.hypot(dx, dy) || 0.01;
+        const R = z.r + f.radius + 8;
+        if (d < R) { const w = (1 - d / R) * 1.2; ax += dx / d * w; ay += dy / d * w; }
+      }
+    }
+    for (const o of this.fighters) {
+      if (o === f || !this.alive(o) || o.action) continue;
+      const dx = f.x - o.x, dy = f.y - o.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const R = f.radius + o.radius + 10;
+      if (d < R) { const w = (1 - d / R) * 1.4; ax += dx / d * w; ay += dy / d * w; }
+    }
+    return { x: ax, y: ay };
+  }
+
+  physics(f, dt, useVel) {
+    const mvx = useVel ? f.vx : 0, mvy = useVel ? f.vy : 0;
+    if (!useVel) { f.vx *= 0.8; f.vy *= 0.8; }
+    const immovable = this.hasStatus(f, 'fortified') || this.hasStatus(f, 'petrified');
+    if (immovable) { f.kx = 0; f.ky = 0; }
+    f.x += (mvx + f.kx) * dt;
+    f.y += (mvy + f.ky) * dt;
+    const fr = Math.exp(-7 * dt);
+    f.kx *= fr; f.ky *= fr;
+    this.collide(f);
+  }
+
+  collide(f) {
+    const kspeed = Math.hypot(f.kx, f.ky);
+    for (const p of this.props) {
+      if (!p.solid || p.carriedBy || p.gone) continue;
+      const dx = f.x - p.x, dy = f.y - p.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const minD = f.radius + p.radius;
+      if (d < minD) {
+        f.x = p.x + dx / d * minD;
+        f.y = p.y + dy / d * minD;
+        if (kspeed > 110) this.slam(f, kspeed, p);
+        // cancela a componente da velocidade de empurrão contra o objeto
+        const dot = (f.kx * dx + f.ky * dy) / d;
+        if (dot < 0) { f.kx -= dot * dx / d; f.ky -= dot * dy / d; }
+      }
+    }
+    const B = ARENA;
+    let hitWall = false;
+    if (f.x < B.x0 + f.radius) { f.x = B.x0 + f.radius; if (f.kx < 0) { hitWall = true; } }
+    if (f.x > B.x1 - f.radius) { f.x = B.x1 - f.radius; if (f.kx > 0) { hitWall = true; } }
+    if (f.y < B.y0 + f.radius * 0.5) { f.y = B.y0 + f.radius * 0.5; if (f.ky < 0) { hitWall = true; } }
+    if (f.y > B.y1 - f.radius * 0.3) { f.y = B.y1 - f.radius * 0.3; if (f.ky > 0) { hitWall = true; } }
+    if (hitWall) {
+      if (kspeed > 110) this.slam(f, kspeed, null);
+      f.kx *= -0.2; f.ky *= -0.2;
+    }
+    for (const o of this.fighters) {
+      if (o === f || !this.alive(o) || o.action || f.action) continue;
+      const dx = f.x - o.x, dy = f.y - o.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const minD = (f.radius + o.radius) * 0.95;
+      if (d < minD) {
+        const push = (minD - d) * 0.5;
+        f.x += dx / d * push; f.y += dy / d * push;
+        o.x -= dx / d * push * 0.5; o.y -= dy / d * push * 0.5;
+      }
+    }
+  }
+
+  // Bater em obstáculo/parede com força
+  slam(f, speed, prop) {
+    if (f.slamCd > 0 || !this.alive(f)) return;
+    f.slamCd = 0.5;
+    const amt = f.maxHp * 0.04 * clamp(speed / 200, 0.5, 2);
+    this.dealDamage(f.lastAttacker || null, f, amt, { type: 'true', color: '#ffffff', slam: true });
+    this.addStatus(f, 'stunned', 0.3);
+    this.addText(f.x, f.y - 26, 'IMPACTO!', '#ffffff');
+    this.shake = Math.max(this.shake, 3);
+    this.spawnParticles(f.x, f.y, '#c9b28a', 8);
+    if (prop) this.damageProp(prop, 20, f.lastAttacker || null);
+  }
+
+  faceTo(f, x) { if (Math.abs(x - f.x) > 1) f.facing = x > f.x ? 1 : -1; }
+
+  // -----------------------------------------------------------
+  // Ataques e habilidades
+  // -----------------------------------------------------------
+  doBasic(f, t) {
+    const ab = f.basic;
+    f.energy -= ab.cost;
+    f.basicCd = 1 / this.atkSpeed(f);
+    this.faceTo(f, t.x);
+    const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+    f.anim.attack = 0.2; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l;
+    f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
+    this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
+    if (ab.kind === 'projectile') {
+      this.spawnProjectile(f, ab, t.x, t.y, { isBasic: true });
+    } else {
+      this.meleeHit(f, t, ab, { isBasic: true });
+    }
+  }
+
+  meleeHit(f, t, ab, o = {}) {
+    if (!this.targetable(t)) return false;
+    const grace = o.isBasic ? 4 : 7;
+    if (this.edgeDist(f, t) > (ab.range || 12) + grace) {
+      this.addText(t.x, t.y - 20, f.dodgeFrom === t ? 'ESQUIVOU' : 'ERROU', '#9aa7b8');
+      if (t.dodgeAttempt) { t.stats.dodges++; this.stats.dodges++; }
+      return false;
+    }
+    this.fxMelee(f, t, ab);
+    return this.applyAbilityHit(f, t, ab, Object.assign({ melee: true, fromX: f.x, fromY: f.y }, o));
+  }
+
+  startCast(f, ab, tgt, kind, extra = {}) {
+    if (!extra.noEnergy) f.energy = Math.max(0, f.energy - ab.cost);
+    const total = this.castTime(f, ab);
+    f.cast = { ab, tgt, t: 0, total, kind, joint: !!extra.joint, x: tgt.x, y: tgt.y };
+    f.vx *= 0.3; f.vy *= 0.3;
+    f.dodge = null;
+    if (tgt !== f) this.faceTo(f, tgt.x);
+    f.anim.castGlow = total + 0.2;
+    f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
+    this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
+    // Golpes carregados podem ser esquivados por quem é atento/rápido
+    if (tgt && tgt.side !== f.side && !tgt.isClone && total >= 0.3) {
+      if (ab.kind === 'melee' || ab.kind === 'cone' || ab.kind === 'grab') {
+        if (this.rng() < 0.6) this.notifyThreat(tgt, { type: 'area', x: f.x, y: f.y, r: 30 });
+      }
+    }
+    if (kind === 'special' && ab.tags && ab.tags.includes('damage') && tgt && tgt.side !== f.side && !extra.joint) {
+      this.maybeJoint(f, ab, tgt);
+    }
+    if (total <= 0.02) this.finishCast(f);
+  }
+
+  interruptCast(f) {
+    if (!f.cast) return;
+    if (f.cast.kind === 'special') f.energy = Math.min(f.energyMax, f.energy + f.cast.ab.cost * 0.5);
+    this.addText(f.x, f.y - 26, 'INTERROMPIDO', '#c9c9c9');
+    f.cast = null;
+    f.anim.castGlow = 0;
+  }
+
+  // "Ataque Conjunto": aliados agem juntos em momentos-chave.
+  // Companheiros têm 5x mais chance.
+  maybeJoint(f, ab, T) {
+    if (!T || T.isClone) return;
+    const allies = this.alliesOf(f, false);
+    const lowAlly = allies.concat([f]).some((a) => a.hp / a.maxHp < 0.3);
+    const keyMoment = T.hp / T.maxHp < 0.5 || lowAlly || (T.cast && T.cast.kind === 'special');
+    if (!keyMoment) return;
+    for (const a of allies) {
+      if (a.cast || a.action || a.prop.interacting || this.isCC(a) || this.hasStatus(a, 'silenced')) continue;
+      const bond = this.bondOf(f, a);
+      // mesma regra para todos; Companheiros só têm a chance multiplicada (5x)
+      const chance = BOND_TUNING.jointBaseChance * (bond === 'companions' ? BOND_TUNING.jointCompanionMult : 1);
+      if (this.rng() >= chance) continue;
+      const options = a.specials.filter((s) => s.tags && s.tags.includes('damage') && a.energy >= s.cost * BOND_TUNING.jointMinEnergy && this.inAbilityRange(a, s, T));
+      if (!options.length) continue;
+      const s = options[0];
+      a.energy = Math.max(0, a.energy - s.cost);
+      a.target = T;
+      this.startCast(a, s, T, 'special', { joint: true, noEnergy: true });
+      if (f.cast) f.cast.joint = true;
+      this.stats.joint++;
+      a.jointGlow = 1.2; f.jointGlow = 1.2;
+      this.addFx({ type: 'link', a: f, b: a, dur: 0.9 });
+      this.addText((f.x + a.x) / 2, Math.min(f.y, a.y) - 30, 'ATAQUE CONJUNTO!', '#5fd4c4', true);
+      this.addLog(`Ataque Conjunto: ${f.name} + ${a.name}${bond === 'companions' ? ' (Companheiros)' : ''}!`, 'joint', f.side);
+      break;
+    }
+  }
+
+  finishCast(f) {
+    const c = f.cast;
+    f.cast = null;
+    f.anim.castGlow = 0;
+    const ab = c.ab;
+    let tgt = c.tgt;
+    // alvo sumiu? tenta outro no alcance
+    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin'].includes(ab.kind);
+    if (needsEnemy && !this.targetable(tgt)) {
+      const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
+      if (!alt) {
+        f.energy = Math.min(f.energyMax, f.energy + ab.cost * 0.5);
+        this.addText(f.x, f.y - 26, 'SEM ALVO', '#c9c9c9');
+        return;
+      }
+      tgt = alt;
+    }
+    const nm = abilityName(ab, f.element);
+    this.setLastAction(f, nm);
+    if (c.kind === 'special') {
+      f.lastSpecialId = ab.id;
+      this.addLog(`${f.name} usou ${nm}!`, 'ability', f.side);
+    }
+    this.executeAbility(f, ab, tgt, c);
+  }
+
+  executeAbility(f, ab, tgt, c) {
+    const joint = c && c.joint;
+    const mult = joint ? 1 + BOND_TUNING.jointDamageBonus : 1;
+    const o = { mult, joint };
+    const dx = tgt.x - f.x, dy = tgt.y - f.y, l = Math.hypot(dx, dy) || 1;
+    if (tgt !== f) { f.anim.attack = 0.25; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l; }
+    switch (ab.kind) {
+      case 'melee':
+        this.meleeHit(f, tgt, ab, o);
+        break;
+      case 'projectile':
+        this.spawnProjectile(f, ab, tgt.x, tgt.y, o);
+        break;
+      case 'multiProjectile': {
+        const base = Math.atan2(dy, dx);
+        const n = ab.count || 3;
+        for (let i = 0; i < n; i++) {
+          const a = base + ((i - (n - 1) / 2) * (ab.spread || 12)) * Math.PI / 180;
+          this.spawnProjectile(f, ab, f.x + Math.cos(a) * 100, f.y + Math.sin(a) * 100, o);
+        }
+        break;
+      }
+      case 'cone': {
+        const base = Math.atan2(dy, dx);
+        const half = (ab.angle || 50) * Math.PI / 360;
+        this.addFx({ type: 'cone', x: f.x, y: f.y - 6, ang: base, half, r: ab.range + f.radius, color: this.abColor(f, ab), dur: 0.35, vfx: ab.vfx });
+        for (const e of this.enemiesOf(f, true)) {
+          const ex = e.x - f.x, ey = e.y - f.y;
+          const d = Math.hypot(ex, ey) - e.radius;
+          if (d > ab.range + f.radius) continue;
+          const da = Math.abs(normAngle(Math.atan2(ey, ex) - base));
+          if (da <= half + Math.atan2(e.radius, Math.max(1, d))) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+        }
+        break;
+      }
+      case 'aoeSelf': {
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius + f.radius, color: this.abColor(f, ab), dur: 0.4, vfx: ab.vfx });
+        if (ab.vfx === 'quake') this.shake = Math.max(this.shake, 3);
+        for (const e of this.enemiesOf(f, true)) {
+          if (this.edgeDist(f, e) <= ab.radius) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+        }
+        break;
+      }
+      case 'aoeTarget': {
+        const x = clamp(tgt.x, ARENA.x0, ARENA.x1), y = clamp(tgt.y, ARENA.y0, ARENA.y1);
+        const aoe = { id: this.nextId++, x, y, r: ab.radius, t: 0, delay: ab.delay || 1, src: f, ab, side: f.side, joint, mult, element: f.element, kind: 'meteor' };
+        this.aoes.push(aoe);
+        for (const e of this.enemiesOf(f, false)) {
+          if (dist(e.x, e.y, x, y) < ab.radius + e.radius + 12) this.notifyThreat(e, { type: 'area', x, y, r: ab.radius });
+        }
+        break;
+      }
+      case 'beam': case 'gaze': {
+        this.addFx({ type: 'beam', x1: f.x, y1: f.y - 8, x2: tgt.x, y2: tgt.y - 6, color: this.abColor(f, ab), dur: 0.3, vfx: ab.vfx });
+        this.applyAbilityHit(f, tgt, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+        break;
+      }
+      case 'telekinesis': {
+        const p = this.nearestThrowable(f, 170);
+        if (p) {
+          this.props = this.props.filter((q) => q !== p);
+          p.lifted = true;
+          const pab = Object.assign({}, ab, { power: ab.power + (p.def.power || 12) * 0.5, kind: 'projectile' });
+          this.addFx({ type: 'psyLift', x: p.x, y: p.y, dur: 0.4 });
+          this.spawnProjectile(f, pab, tgt.x, tgt.y, Object.assign({ fromX: p.x, fromY: p.y - 10, prop: p, radius: 7, speed: ab.speed || 230, range: 260 }, o));
+          this.addLog(`${f.name} ergueu ${p.def.label} com a mente!`, 'prop', f.side);
+        } else {
+          this.spawnProjectile(f, PSY_ORB_AB, tgt.x, tgt.y, Object.assign({ scaleElem: true }, o));
+        }
+        break;
+      }
+      case 'heal': {
+        const crit = this.rng() < this.critChance(f, null);
+        let amt = ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1);
+        this.heal(f, tgt, amt, { crit });
+        if (crit && ab.crit && ab.crit.regen) this.addStatus(tgt, 'regen', ab.crit.regen);
+        this.addFx({ type: 'heal', x: tgt.x, y: tgt.y, dur: 0.6 });
+        break;
+      }
+      case 'healAoe': {
+        const crit = this.rng() < this.critChance(f, null);
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius, color: '#6dff8b', dur: 0.6, vfx: 'song' });
+        for (const a of this.alliesOf(f, true)) {
+          if (Math.hypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
+          this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit });
+          a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
+          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.maxHp * ab.crit.shieldPct, 4);
+          this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
+        }
+        break;
+      }
+      case 'revive': {
+        const crit = this.rng() < this.critChance(f, null);
+        if (tgt.ko) {
+          this.revive(tgt, 0.35);
+          this.addLog(`${f.name} reviveu ${tgt.name}!`, 'heal', f.side);
+        } else {
+          this.heal(f, tgt, ab.power * dmgMult(this.elemPower(f)), { crit });
+          this.addShield(tgt, tgt.maxHp * 0.12, 4);
+        }
+        if (crit && ab.crit && ab.crit.shieldPct) this.addShield(tgt, tgt.maxHp * ab.crit.shieldPct, 4);
+        this.addFx({ type: 'holy', x: tgt.x, y: tgt.y, dur: 0.8 });
+        break;
+      }
+      case 'buffAllies': {
+        const crit = this.rng() < this.critChance(f, null);
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius * 0.6, color: '#7dffb0', dur: 0.5, vfx: 'roar' });
+        for (const a of this.alliesOf(f, true)) {
+          if (Math.hypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
+          this.addStatus(a, ab.apply.status, ab.apply.dur);
+          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.maxHp * ab.crit.shieldPct, 4);
+        }
+        break;
+      }
+      case 'selfBuff': {
+        this.addStatus(f, ab.apply.status, ab.apply.dur);
+        if (ab.apply.healPct) this.heal(f, f, f.maxHp * ab.apply.healPct);
+        this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
+        break;
+      }
+      case 'retreat': {
+        const e = this.enemyWithin(f, 80) || tgt;
+        let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
+        const ll = Math.hypot(ddx, ddy) || 1;
+        f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
+        this.addShield(f, f.maxHp * (ab.shieldPct || 0.15), 4);
+        break;
+      }
+      case 'clones': this.makeClones(f, ab); break;
+      case 'stealth': {
+        this.addStatus(f, 'stealth', ab.duration || 2);
+        f.nextCrit = true;
+        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.5 });
+        for (const e of this.fighters) if (e.target === f) e.target = null;
+        break;
+      }
+      case 'trail': this.addStatus(f, 'trailing', ab.duration || 4, { ab, dropT: 0 }); break;
+      case 'zone': {
+        const crit = this.rng() < this.critChance(f, null);
+        const dur = (ab.duration || 5) * (crit && ab.crit && ab.crit.durMult ? ab.crit.durMult : 1);
+        const z = this.makeZone({ type: 'ability', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius, duration: dur, owner: f, ab, element: f.element });
+        z.power = ab.power * dmgMult(this.elemPower(f));
+        this.zones.push(z);
+        this.addFx({ type: 'ring', x: z.x, y: z.y, r: z.r, color: ELEMENTS[f.element].color, dur: 0.4 });
+        break;
+      }
+      case 'dash': {
+        f.action = { type: 'dash', tgt, t: 0, max: 0.6, speed: Math.max(170, this.moveSpeed(f) * 3.2), ab, o };
+        break;
+      }
+      case 'leap': {
+        const tx = clamp(tgt.x, ARENA.x0 + f.radius, ARENA.x1 - f.radius), ty = clamp(tgt.y, ARENA.y0 + f.radius, ARENA.y1 - f.radius);
+        const aoe = { id: this.nextId++, x: tx, y: ty, r: ab.radius, t: 0, delay: 0.6, src: f, ab, side: f.side, joint, mult, visualOnly: true, kind: 'leap' };
+        this.aoes.push(aoe);
+        f.action = { type: 'leap', fx: f.x, fy: f.y, tx, ty, t: 0, dur: 0.6, ab, o, aoe };
+        for (const e of this.enemiesOf(f, false)) {
+          if (dist(e.x, e.y, tx, ty) < ab.radius + e.radius + 10) this.notifyThreat(e, { type: 'area', x: tx, y: ty, r: ab.radius });
+        }
+        break;
+      }
+      case 'dive': {
+        f.action = { type: 'dive', tgt, t: 0, dur: ab.duration || 0.8, ab, o };
+        this.addFx({ type: 'splash', x: f.x, y: f.y, dur: 0.4 });
+        break;
+      }
+      case 'swoop': {
+        f.action = { type: 'swoop', tgt, phase: 'out', fx: f.x, fy: f.y, t: 0, speed: Math.max(210, this.moveSpeed(f) * 3.5), ab, o, hit: false };
+        break;
+      }
+      case 'spin': {
+        f.action = { type: 'spin', t: 0, dur: ab.duration || 1.2, tick: 0, ab, o };
+        break;
+      }
+      case 'grab': this.grabThrow(f, tgt, ab, o); break;
+      case 'blink': {
+        const ddx = tgt.x - f.x, ddy = tgt.y - f.y, ll = Math.hypot(ddx, ddy) || 1;
+        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+        f.x = clamp(tgt.x + ddx / ll * (tgt.radius + f.radius + 2), ARENA.x0 + f.radius, ARENA.x1 - f.radius);
+        f.y = clamp(tgt.y + ddy / ll * (tgt.radius + f.radius + 2), ARENA.y0 + f.radius, ARENA.y1 - f.radius);
+        this.faceTo(f, tgt.x);
+        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+        this.meleeHit(f, tgt, Object.assign({}, ab, { range: 24 }), o);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  abColor(f, ab) {
+    if (ab.dmg === 'elemental' || ab.kind === 'zone') return ELEMENTS[f.element].color;
+    if (ab.vfx === 'psy' || ab.vfx === 'gaze' || ab.vfx === 'curse') return '#c08bff';
+    if (ab.vfx === 'heal' || ab.vfx === 'song') return '#6dff8b';
+    if (ab.vfx === 'sonic' || ab.vfx === 'roar') return '#e8f1f2';
+    return '#ffffff';
+  }
+
+  // Aplica o golpe de uma habilidade em um alvo (crítico, dano, efeitos)
+  applyAbilityHit(src, tgt, ab, o = {}) {
+    if (!this.targetable(tgt)) return false;
+    if (tgt.isClone) { this.popClone(tgt); return true; }
+    if (o.projectile) {
+      let ev = tgt.mods.evadeProj || 0;
+      for (const p of this.props) if (p.def.cover && !p.gone && dist(p.x, p.y, tgt.x, tgt.y) < p.radius + 2) ev += p.def.cover;
+      if (ev > 0 && this.rng() < ev) {
+        this.addText(tgt.x, tgt.y - 20, 'DESVIOU', '#9aa7b8');
+        tgt.stats.dodges++; this.stats.dodges++;
+        return false;
+      }
+    }
+    if (o.isBasic && o.melee) {
+      const ev = tgt.ai.evade + (tgt.mods.evadeAdd || 0);
+      if (ev > 0 && this.rng() < ev) {
+        this.addText(tgt.x, tgt.y - 20, 'ESQUIVA', '#9aa7b8');
+        tgt.stats.dodges++; this.stats.dodges++;
+        const dx = tgt.x - src.x, dy = tgt.y - src.y, l = Math.hypot(dx, dy) || 1;
+        tgt.kx += dx / l * 60; tgt.ky += dy / l * 60;
+        return false;
+      }
+    }
+    let mult = o.mult || 1;
+    let isCrit = !o.noCrit && (src.nextCrit || this.rng() < this.critChance(src, tgt));
+    if (src.nextCrit && !o.noCrit) {
+      mult *= 1.5;
+      src.nextCrit = false;
+      this.removeStatus(src, 'stealth');
+    }
+    if (isCrit) { src.stats.crits++; this.stats.crits++; }
+    let done = 0;
+    if (ab.dmg && ab.power > 0) {
+      const element = ab.dmg === 'elemental' ? src.element : null;
+      const useElem = ab.dmg === 'elemental' || ab.scale === 'elem' || o.scaleElem;
+      const stat = useElem ? this.elemPower(src) : this.strPower(src);
+      let amount = ab.power * dmgMult(stat) * mult * this.rng.range(0.92, 1.08);
+      if (isCrit) amount *= 1.25;
+      const markMult = isCrit && ab.crit && ab.crit.statusDurMult ? ab.crit.statusDurMult : 1;
+      done = this.dealDamage(src, tgt, amount, { type: ab.dmg === 'elemental' ? 'elemental' : 'physical', element, crit: isCrit, melee: !!o.melee, markMult, ab });
+    }
+    if (!this.alive(tgt)) return true;
+    if (ab.apply) this.applyEffects(src, tgt, ab.apply, isCrit, ab);
+    if (isCrit && ab.crit) this.applyCritEffect(src, tgt, ab, o);
+    if (ab.knock) {
+      const km = isCrit && ab.crit && ab.crit.knockMult ? ab.crit.knockMult : 1;
+      this.knockback(src, tgt, ab.knock * km, o.fromX != null ? o.fromX : src.x, o.fromY != null ? o.fromY : src.y);
+    }
+    if (ab.lifesteal && done > 0) this.heal(src, src, done * ab.lifesteal);
+    return true;
+  }
+
+  applyEffects(src, tgt, ap, isCrit, ab) {
+    if (ap.stun) {
+      const d = isCrit && ab.crit && ab.crit.stun ? Math.max(ab.crit.stun, ap.stun) : ap.stun;
+      this.addStatus(tgt, 'stunned', d);
+    }
+    if (ap.status && ap.status !== 'hasted' && ap.status !== 'fortified') this.addStatus(tgt, ap.status, ap.dur);
+    if (ap.status2) this.addStatus(tgt, ap.status2, ap.dur2);
+  }
+
+  applyCritEffect(src, tgt, ab, o) {
+    const c = ab.crit;
+    if (c.status) this.addStatus(tgt, c.status, c.dur, c.status === 'bleeding' ? { src } : null);
+    if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun);
+    if (c.pull) {
+      const dx = src.x - tgt.x, dy = src.y - tgt.y, l = Math.hypot(dx, dy) || 1;
+      tgt.kx += dx / l * c.pull * 4; tgt.ky += dy / l * c.pull * 4;
+    }
+    if (c.doubleHit && !o.noCrit) {
+      this.applyAbilityHit(src, tgt, ab, Object.assign({}, o, { noCrit: true }));
+    }
+    if (c.splash && !o.noCrit) {
+      for (const e of this.enemiesOf(src, false)) {
+        if (e !== tgt && dist(e.x, e.y, tgt.x, tgt.y) < c.splash + e.radius) {
+          this.applyAbilityHit(src, e, ab, Object.assign({}, o, { noCrit: true, mult: (o.mult || 1) * 0.5 }));
+        }
+      }
+      this.addFx({ type: 'ring', x: tgt.x, y: tgt.y, r: c.splash, color: ELEMENTS[src.element].color, dur: 0.3 });
+    }
+  }
+
+  // Força aumenta empurrões; Peso do alvo reduz
+  knockback(src, tgt, force, fromX, fromY) {
+    if (!this.alive(tgt) || tgt.action || this.hasStatus(tgt, 'fortified') || this.hasStatus(tgt, 'petrified')) return;
+    const strF = src && !src.isClone ? Math.sqrt(Math.max(1, this.strPower(src)) / 15) : 1;
+    const wF = Math.sqrt(Math.max(1, tgt.base.weight) / 50);
+    const imp = clamp(force * strF / wF * 2.2, 0, 420);
+    let dx = tgt.x - fromX, dy = tgt.y - fromY;
+    const l = Math.hypot(dx, dy);
+    if (l < 0.5) { dx = tgt.side === 0 ? 0 : 0; dy = tgt.side === 0 ? 1 : -1; } else { dx /= l; dy /= l; }
+    tgt.kx += dx * imp; tgt.ky += dy * imp;
+    tgt.lastAttacker = src || tgt.lastAttacker;
+  }
+
+  // -----------------------------------------------------------
+  // Dano, reações elementais, cura
+  // -----------------------------------------------------------
+  dealDamage(src, tgt, amount, o = {}) {
+    if (!this.alive(tgt) || tgt.isClone) return 0;
+    if (o.type === 'physical' && tgt.mods.ignorePhys && this.rng() < tgt.mods.ignorePhys) {
+      this.addText(tgt.x, tgt.y - 22, 'ATRAVESSOU', '#c8c8ff');
+      return 0;
+    }
+    let reactions = [];
+    let dotConvert = false;
+    const resist = tgt.mods.reactionResist || 0;
+    if (o.element && !o.noReact) {
+      reactions = reactionsFor(o.element, tgt.statuses);
+      for (const r of reactions) {
+        this.removeStatus(tgt, r.on);
+        switch (r.id) {
+          case 'electrocute': amount *= 1 + (ELEMENT_TUNING.electrocuteMult - 1) * (1 - resist); break;
+          case 'steam': this.addStatus(tgt, 'tired', ELEMENT_TUNING.tiredDuration * (1 - resist)); break;
+          case 'magma': dotConvert = true; break;
+          case 'petrify': this.addStatus(tgt, 'petrified', ELEMENT_TUNING.petrifyDuration * (1 - resist)); break;
+          case 'overload': this.addStatus(tgt, 'silenced', ELEMENT_TUNING.silenceDuration * (1 - resist)); break;
+          case 'fracture': this.addStatus(tgt, 'armorBreak', ELEMENT_TUNING.armorBreakDuration * (1 - resist)); break;
+        }
+        this.stats.reactions[r.id] = (this.stats.reactions[r.id] || 0) + 1;
+        if (src && !src.isClone) src.stats.reactions++;
+        this.addText(tgt.x, tgt.y - 34, r.name.toUpperCase() + '!', ELEMENTS[o.element].light, true);
+        this.addFx({ type: 'reaction', x: tgt.x, y: tgt.y - 6, color: ELEMENTS[o.element].color, color2: ELEMENTS[ELEMENT_IDS.find((e) => ELEMENTS[e].status === r.on)].color, dur: 0.5 });
+        this.addLog(`Reação ${r.name}${src ? ' de ' + src.name : ''} em ${tgt.name}!`, 'reaction', src ? src.side : null);
+      }
+    }
+    if (!this.alive(tgt)) return 0;
+    if (o.type === 'physical') amount *= 1 - this.defense(tgt);
+    else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt);
+    if (!o.dot) {
+      amount *= this.dmgDealtMult(src) * this.dmgTakenMult(tgt) * this.overtimeMult();
+    }
+    if (dotConvert) {
+      // "recebe o dobro de dano, porém ao longo de 4 segundos"
+      const total = amount * (1 + (2 - 1) * (1 - resist));
+      const dur = ELEMENT_TUNING.magmaDuration;
+      const ex = this.hasStatus(tgt, 'burning');
+      const prevLeft = ex ? Math.max(0, ex.dps * ex.dur - (ex.done || 0)) : 0;
+      this.addStatus(tgt, 'burning', dur, { dps: (total + prevLeft) / dur, src });
+      amount = 0;
+    }
+    if (amount > 0 && tgt.shield > 0) {
+      const ab = Math.min(tgt.shield, amount);
+      tgt.shield -= ab;
+      amount -= ab;
+      if (ab >= 1) this.addText(tgt.x + 8, tgt.y - 18, '(' + Math.round(ab) + ')', '#9fd8ff');
+    }
+    if (amount > 0) {
+      tgt.hp -= amount;
+      tgt.stats.dmgTaken += amount;
+      if (src && !src.isClone && src !== tgt) src.stats.dmgDealt += amount;
+      tgt.anim.hit = 0.15;
+      const col = o.color || (o.crit ? '#ffe066' : o.element ? ELEMENTS[o.element].light : '#ffffff');
+      const shown = Math.max(1, Math.round(amount));
+      if (!o.dot || shown >= 2) this.addText(tgt.x + (Math.random() - 0.5) * 10, tgt.y - 20, String(shown) + (o.crit ? '!' : ''), col, !!o.crit);
+      if (o.crit) this.shake = Math.max(this.shake, 2);
+    }
+    if (src && src !== tgt && !src.isClone) { tgt.lastAttacker = src; tgt.lastHitT = this.time; }
+    // marca elemental (se o golpe não foi consumido por uma reação)
+    if (o.element && !reactions.length && !o.noMark) {
+      const st = ELEMENTS[o.element].status;
+      if (st) this.addStatus(tgt, st, ELEMENT_TUNING.markDuration * ((src && src.mods && src.mods.statusDurMult) || 1) * (o.markMult || 1));
+    }
+    // Espinhos
+    if (o.melee && tgt.mods.thorns && src && !src.isClone && this.alive(src) && amount > 0) {
+      this.dealDamage(tgt, src, amount * tgt.mods.thorns, { type: 'true', color: '#c9a86b', noThorns: true });
+    }
+    if (tgt.hp <= 0.001) this.knockOut(tgt, src);
+    return amount;
+  }
+
+  heal(src, tgt, amount, o = {}) {
+    if (!this.alive(tgt) || tgt.isClone) return 0;
+    const real = Math.min(amount, tgt.maxHp - tgt.hp);
+    if (real <= 0) return 0;
+    tgt.hp += real;
+    if (src && !src.isClone) src.stats.healed += real;
+    if (!o.silent && real >= 1) this.addText(tgt.x, tgt.y - 22, '+' + Math.round(real) + (o.crit ? '!' : ''), '#6dff8b', !!o.crit);
+    return real;
+  }
+
+  addShield(tgt, amount, dur) {
+    if (!this.alive(tgt)) return;
+    tgt.shield = Math.max(tgt.shield, amount);
+    tgt.shieldT = Math.max(tgt.shieldT, dur);
+  }
+
+  knockOut(tgt, src) {
+    if (tgt.ko) return;
+    tgt.ko = true;
+    tgt.hp = 0;
+    tgt.cast = null;
+    tgt.action = null;
+    tgt.dodge = null;
+    tgt.statuses = [];
+    tgt.shield = 0;
+    tgt.kx *= 0.3; tgt.ky *= 0.3;
+    if (tgt.prop.carrying) {
+      const p = tgt.prop.carrying;
+      p.carriedBy = null;
+      tgt.prop.carrying = null;
+      p.x = tgt.x; p.y = tgt.y + 4;
+    }
+    tgt.prop.goal = null; tgt.prop.interacting = null;
+    this.stats.kos++;
+    if (src && !src.isClone && src !== tgt) src.stats.kos++;
+    this.addText(tgt.x, tgt.y - 30, 'NOCAUTE!', '#ff5d5d', true);
+    this.addLog(`${tgt.name} foi nocauteado!`, 'ko', tgt.side);
+    this.shake = Math.max(this.shake, 5);
+    this.spawnParticles(tgt.x, tgt.y, '#ffffff', 14);
+    // clones somem
+    for (const c of this.fighters) if (c.isClone && c.cloneOf === tgt) this.popClone(c);
+    // Apaixonados: o parceiro se enfurece
+    for (const a of this.alliesOf(tgt, false)) {
+      if (this.bondOf(tgt, a) === 'lovers') {
+        this.addStatus(a, 'enraged', 9999);
+        this.addText(a.x, a.y - 34, 'ENFURECIDO!', '#ff3b3b', true);
+        this.addLog(`${a.name} ficou Enfurecido ao ver ${tgt.name} cair!`, 'rage', a.side);
+      }
+    }
+    for (const e of this.fighters) if (e.target === tgt) e.target = null;
+  }
+
+  revive(tgt, frac) {
+    tgt.ko = false;
+    tgt.hp = tgt.maxHp * frac;
+    tgt.statuses = [];
+    tgt.energy = 0;
+    tgt.cast = null; tgt.action = null;
+    this.addText(tgt.x, tgt.y - 30, 'REVIVIDO!', '#6dff8b', true);
+  }
+
+  // -----------------------------------------------------------
+  // Ações de movimento especiais
+  // -----------------------------------------------------------
+  endAction(f, interrupted) {
+    const a = f.action;
+    if (!a) return;
+    f.action = null;
+    f.z = 0;
+    if (a.type === 'leap' && a.aoe) this.aoes = this.aoes.filter((x) => x !== a.aoe);
+    if (interrupted && a.type === 'dive') this.addFx({ type: 'splash', x: f.x, y: f.y, dur: 0.4 });
+  }
+
+  updateAction(f, dt) {
+    const a = f.action;
+    a.t += dt;
+    switch (a.type) {
+      case 'dash': {
+        const t = a.tgt;
+        if (!this.targetable(t)) { this.endAction(f); break; }
+        const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+        f.x += dx / l * a.speed * dt; f.y += dy / l * a.speed * dt;
+        this.faceTo(f, t.x);
+        if (this.time % 0.05 < dt) this.spawnParticles(f.x, f.y + f.radius * 0.6, '#d8c8a8', 1);
+        if (this.edgeDist(f, t) <= 4) {
+          this.fxMelee(f, t, a.ab);
+          this.applyAbilityHit(f, t, a.ab, Object.assign({ melee: true, fromX: f.x - dx / l * 10, fromY: f.y - dy / l * 10 }, a.o));
+          this.endAction(f);
+        } else if (a.t >= a.max) {
+          this.addText(f.x, f.y - 24, 'ERROU', '#9aa7b8');
+          this.endAction(f);
+        }
+        this.collide(f);
+        break;
+      }
+      case 'leap': {
+        const k = clamp(a.t / a.dur, 0, 1);
+        f.x = lerp(a.fx, a.tx, k); f.y = lerp(a.fy, a.ty, k);
+        f.z = Math.sin(k * Math.PI) * 28;
+        if (k >= 1) {
+          f.z = 0;
+          this.aoes = this.aoes.filter((x) => x !== a.aoe);
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: a.ab.radius + f.radius, color: '#d8c8a8', dur: 0.4, vfx: 'quake' });
+          this.shake = Math.max(this.shake, 4);
+          this.spawnParticles(f.x, f.y, '#c9b28a', 12);
+          for (const e of this.enemiesOf(f, true)) {
+            if (dist(e.x, e.y, f.x, f.y) <= a.ab.radius + e.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y }, a.o));
+          }
+          f.action = null;
+          this.collide(f);
+        }
+        break;
+      }
+      case 'dive': {
+        const t = a.tgt;
+        if (this.targetable(t)) {
+          const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
+          const sp = this.moveSpeed(f) * 1.8;
+          if (l > 2) { f.x += dx / l * Math.min(l, sp * dt); f.y += dy / l * Math.min(l, sp * dt); }
+        }
+        if (a.t >= a.dur) {
+          f.action = null;
+          this.addFx({ type: 'splash', x: f.x, y: f.y, dur: 0.5 });
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: a.ab.radius + f.radius, color: '#a9dcff', dur: 0.35 });
+          for (const e of this.enemiesOf(f, true)) {
+            if (dist(e.x, e.y, f.x, f.y) <= a.ab.radius + e.radius + f.radius * 0.5) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y + 20 }, a.o));
+          }
+          this.collide(f);
+        }
+        break;
+      }
+      case 'swoop': {
+        if (a.phase === 'out') {
+          const t = a.tgt;
+          const tx = this.alive(t) ? t.x : f.x, ty = this.alive(t) ? t.y : f.y;
+          const dx = tx - f.x, dy = ty - f.y, l = Math.hypot(dx, dy) || 1;
+          f.x += dx / l * a.speed * dt; f.y += dy / l * a.speed * dt;
+          f.z = 10;
+          this.faceTo(f, tx);
+          if (!a.hit && this.alive(t) && dist(f.x, f.y, t.x, t.y) < f.radius + t.radius + 3) {
+            a.hit = true;
+            this.fxMelee(f, t, a.ab);
+            f.action = null; // precisa estar "no chão" para o golpe acertar corretamente
+            this.applyAbilityHit(f, t, a.ab, Object.assign({ melee: true, fromX: f.x - dx / l * 10, fromY: f.y - dy / l * 10 }, a.o));
+            f.action = a;
+            a.phase = 'back';
+          }
+          if (a.t > 0.7 || !this.alive(t)) a.phase = 'back';
+        } else {
+          const dx = a.fx - f.x, dy = a.fy - f.y, l = Math.hypot(dx, dy);
+          if (l < 6 || a.t > 1.6) { f.z = 0; f.action = null; this.collide(f); break; }
+          f.x += dx / l * a.speed * 0.8 * dt; f.y += dy / l * a.speed * 0.8 * dt;
+          this.faceTo(f, a.fx);
+        }
+        break;
+      }
+      case 'spin': {
+        const t = f.target && this.targetable(f.target) ? f.target : null;
+        if (t) {
+          const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+          if (this.edgeDist(f, t) > 2) { f.x += dx / l * this.moveSpeed(f) * 0.8 * dt; f.y += dy / l * this.moveSpeed(f) * 0.8 * dt; }
+        }
+        a.tick -= dt;
+        if (a.tick <= 0) {
+          a.tick = a.ab.tick || 0.3;
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: a.ab.radius + f.radius, color: '#ffffff', dur: 0.2, vfx: 'swipe' });
+          for (const e of this.enemiesOf(f, true)) {
+            if (this.edgeDist(f, e) <= a.ab.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y, melee: true }, a.o));
+          }
+        }
+        f.facing = Math.floor(a.t * 8) % 2 ? 1 : -1;
+        if (a.t >= a.dur) f.action = null;
+        this.collide(f);
+        break;
+      }
+      case 'retreat': {
+        f.x += a.dx * a.speed * dt; f.y += a.dy * a.speed * dt;
+        f.z = Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * 8;
+        if (a.t >= a.dur) { f.action = null; f.z = 0; }
+        this.collide(f);
+        break;
+      }
+      case 'thrown': {
+        const k = clamp(a.t / a.dur, 0, 1);
+        const nx = lerp(a.fx, a.tx, k), ny = lerp(a.fy, a.ty, k);
+        // colisão com objetos sólidos no caminho => impacto
+        let blocked = null;
+        for (const p of this.props) {
+          if (!p.solid || p.gone || p.carriedBy) continue;
+          if (dist(nx, ny, p.x, p.y) < f.radius + p.radius - 2) { blocked = p; break; }
+        }
+        const B = ARENA;
+        const outX = nx < B.x0 + f.radius || nx > B.x1 - f.radius, outY = ny < B.y0 + f.radius * 0.5 || ny > B.y1 - f.radius * 0.3;
+        f.x = clamp(nx, B.x0 + f.radius, B.x1 - f.radius);
+        f.y = clamp(ny, B.y0 + f.radius * 0.5, B.y1 - f.radius * 0.3);
+        f.z = Math.sin(k * Math.PI) * 22;
+        if (blocked || outX || outY || k >= 1) {
+          f.action = null;
+          f.z = 0;
+          const by = a.by;
+          const slamHit = !!(blocked || outX || outY);
+          this.shake = Math.max(this.shake, slamHit ? 5 : 3);
+          this.spawnParticles(f.x, f.y, '#c9b28a', 10);
+          if (this.alive(by)) {
+            this.applyAbilityHit(by, f, a.ab, Object.assign({ fromX: a.fx, fromY: a.fy, noCrit: true }, a.o));
+            if (this.alive(f) && slamHit) {
+              this.dealDamage(by, f, a.ab.power * dmgMult(this.strPower(by)) * 0.6, { type: 'physical' });
+              if (this.alive(f)) this.addStatus(f, 'stunned', a.crit ? 0.8 : 0.6);
+              this.addText(f.x, f.y - 30, 'ARREMESSADO!', '#ffffff', true);
+              if (blocked) this.damageProp(blocked, 25, by);
+            } else if (this.alive(f) && a.crit) this.addStatus(f, 'stunned', 0.8);
+          }
+          this.collide(f);
+        }
+        break;
+      }
+      default:
+        f.action = null;
+    }
+  }
+
+  grabThrow(f, t, ab, o) {
+    if (!this.targetable(t) || this.edgeDist(f, t) > (ab.range || 16) + 8) {
+      this.addText(t.x, t.y - 20, 'ERROU', '#9aa7b8');
+      return;
+    }
+    // Força define a efetividade do arremesso; Peso a dificuldade de ser arremessado
+    const d = clamp(75 * Math.sqrt(this.strPower(f) / 15) / Math.sqrt(Math.max(1, t.base.weight) / 50), 0, 180);
+    if (d < 22 || this.hasStatus(t, 'fortified')) {
+      this.addText(t.x, t.y - 26, 'PESADO DEMAIS!', '#ffb84d');
+      this.applyAbilityHit(f, t, Object.assign({}, ab, { power: ab.power * 0.5 }), Object.assign({ melee: true }, o));
+      return;
+    }
+    // mira em um obstáculo próximo para causar impacto; senão, para longe
+    let dirX = t.x - f.x, dirY = t.y - f.y;
+    let l = Math.hypot(dirX, dirY) || 1;
+    dirX /= l; dirY /= l;
+    let bestP = null, bestD = d + 30;
+    for (const p of this.props) {
+      if (!p.solid || p.gone || p.carriedBy) continue;
+      const pd = dist(t.x, t.y, p.x, p.y);
+      if (pd < bestD && pd > 10) { bestD = pd; bestP = p; }
+    }
+    if (bestP) { dirX = bestP.x - t.x; dirY = bestP.y - t.y; l = Math.hypot(dirX, dirY) || 1; dirX /= l; dirY /= l; }
+    const isCrit = this.rng() < this.critChance(f, t);
+    if (isCrit) { f.stats.crits++; this.stats.crits++; }
+    if (t.cast) this.interruptCast(t);
+    t.prop.interacting = null;
+    t.dodge = null;
+    t.action = { type: 'thrown', fx: t.x, fy: t.y, tx: t.x + dirX * d, ty: t.y + dirY * d, t: 0, dur: 0.3 + d / 450, by: f, ab, o, crit: isCrit };
+    this.fxMelee(f, t, ab);
+    this.addText(t.x, t.y - 26, 'AGARRADO!', '#ffffff');
+  }
+
+  // Duplicata: 2 ilusões que confundem os inimigos
+  makeClones(f, ab) {
+    this.addFx({ type: 'flash', x: f.x, y: f.y, dur: 0.4 });
+    const offs = [[-28, -6], [28, 6]];
+    const clones = [];
+    for (const [ox, oy] of offs) {
+      const c = Object.assign({}, f, {
+        id: this.nextId++, isClone: true, cloneOf: f, dead: false,
+        x: clamp(f.x + ox, ARENA.x0 + f.radius, ARENA.x1 - f.radius), y: clamp(f.y + oy, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
+        hp: 1, maxHp: 1, statuses: [], cast: null, action: null, shield: 0, kx: 0, ky: 0, vx: 0, vy: 0,
+        prop: { goal: null, cd: 99, carrying: null, interacting: null },
+        anim: { hit: 0, attack: 0, attackDx: 0, attackDy: 0, bob: this.rng() * 10, castGlow: 0 },
+        expire: this.time + (ab.duration || 5), basicCd: 0.5 + this.rng() * 0.5, stats: f.stats,
+      });
+      clones.push(c);
+      this.fighters.push(c);
+    }
+    // o original também se reposiciona
+    const a = this.rng() * Math.PI * 2;
+    f.x = clamp(f.x + Math.cos(a) * 18, ARENA.x0 + f.radius, ARENA.x1 - f.radius);
+    f.y = clamp(f.y + Math.sin(a) * 12, ARENA.y0 + f.radius, ARENA.y1 - f.radius);
+    for (const e of this.fighters) {
+      if (e.side !== f.side && e.target === f && this.rng() < 0.5) e.target = this.rng.pick(clones);
+    }
+  }
+
+  stepClone(c, dt) {
+    if (this.time >= c.expire || !this.alive(c.cloneOf)) { this.popClone(c); return; }
+    const enemies = this.enemiesOf(c, false);
+    let t = c.target && this.targetable(c.target) ? c.target : null;
+    if (!t && enemies.length) t = c.target = this.rng.pick(enemies);
+    let dvx = 0, dvy = 0;
+    const sp = c.base.move;
+    if (t) {
+      const g = this.rangeGoal(c, t, c.radius + t.radius + 8);
+      const dx = g.x - c.x, dy = g.y - c.y, d = Math.hypot(dx, dy);
+      if (d > 4) { dvx = dx / d * sp; dvy = dy / d * sp; }
+      c.basicCd -= dt;
+      if (c.basicCd <= 0 && this.edgeDist(c, t) < 20) {
+        c.basicCd = 1 / Math.max(0.3, c.base.atkSpd);
+        c.anim.attack = 0.2; c.anim.attackDx = Math.sign(dx); c.anim.attackDy = Math.sign(dy);
+        this.faceTo(c, t.x);
+      }
+    }
+    const k = 1 - Math.exp(-10 * dt);
+    c.vx += (dvx - c.vx) * k; c.vy += (dvy - c.vy) * k;
+    if (Math.abs(c.vx) > 4) c.facing = c.vx > 0 ? 1 : -1;
+    c.strafeT -= dt;
+    if (c.strafeT <= 0) { c.strafe = -c.strafe; c.strafeT = 1 + this.rng() * 2; }
+    c.x += (c.vx + c.kx) * dt; c.y += (c.vy + c.ky) * dt;
+    c.kx *= Math.exp(-7 * dt); c.ky *= Math.exp(-7 * dt);
+    c.x = clamp(c.x, ARENA.x0 + c.radius, ARENA.x1 - c.radius);
+    c.y = clamp(c.y, ARENA.y0 + c.radius * 0.5, ARENA.y1 - c.radius * 0.3);
+  }
+
+  popClone(c) {
+    if (c.dead) return;
+    c.dead = true;
+    this.addFx({ type: 'poof', x: c.x, y: c.y, dur: 0.4 });
+    for (const e of this.fighters) if (e.target === c) e.target = null;
+  }
+
+  dropTrail(f, dt) {
+    const s = this.hasStatus(f, 'trailing');
+    s.dropT = (s.dropT || 0) - dt;
+    if (s.dropT > 0) return;
+    s.dropT = 0.28;
+    const ab = s.ab || ABILITIES.elementalTrail;
+    const z = this.makeZone({ type: 'ability', x: f.x, y: f.y + 2, r: 11, duration: 2.5, owner: f, ab, element: f.element });
+    z.power = (ab.power || 4) * dmgMult(this.elemPower(f));
+    z.small = true;
+    this.zones.push(z);
+  }
+
+  // -----------------------------------------------------------
+  // Projéteis e áreas
+  // -----------------------------------------------------------
+  spawnProjectile(f, ab, tx, ty, o = {}) {
+    const sx = o.fromX != null ? o.fromX : f.x, sy = o.fromY != null ? o.fromY : f.y - 6;
+    let dx = tx - sx, dy = ty - sy;
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    const speed = o.speed || ab.speed || 240;
+    const range = (o.range || ab.range || 150) * (o.isBasic ? (f.mods.rangeMult || 1) : 1) + 30;
+    const p = {
+      id: this.nextId++, x: sx, y: sy, dx, dy, speed, range, traveled: 0, src: f, side: f.side, ab,
+      radius: o.radius || 3, element: ab.dmg === 'elemental' ? f.element : null, isBasic: !!o.isBasic,
+      mult: o.mult || 1, joint: !!o.joint, prop: o.prop || null, scaleElem: !!o.scaleElem, vfx: ab.vfx || 'orb', trail: [],
+    };
+    this.projectiles.push(p);
+    // aviso para quem pode esquivar de projéteis lentos
+    for (const e of this.enemiesOf(f, false)) {
+      const ex = e.x - sx, ey = e.y - sy;
+      const along = ex * dx + ey * dy;
+      if (along <= 0) continue;
+      const perp = Math.abs(ex * dy - ey * dx);
+      if (perp < e.radius + p.radius + 6) {
+        const tti = along / speed;
+        if (tti > 0.28) this.notifyThreat(e, { type: 'proj', ox: sx, oy: sy, dx, dy });
+      }
+    }
+    return p;
+  }
+
+  updateProjectiles(dt) {
+    const B = ARENA;
+    for (const p of this.projectiles) {
+      if (p.dead) continue;
+      const step = p.speed * dt;
+      p.x += p.dx * step; p.y += p.dy * step;
+      p.traveled += step;
+      if (!this.headless) { p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 6) p.trail.shift(); }
+      if (p.traveled > p.range || p.x < B.x0 - 20 || p.x > B.x1 + 20 || p.y < B.y0 - 30 || p.y > B.y1 + 20) {
+        this.projectileEnd(p, null);
+        continue;
+      }
+      // obstáculos
+      for (const pr of this.props) {
+        if (!pr.solid || pr.gone || pr.carriedBy) continue;
+        if (dist(p.x, p.y, pr.x, pr.y - 4) < pr.radius + p.radius) {
+          this.damageProp(pr, p.prop ? 30 : 8, p.src);
+          this.projectileEnd(p, pr);
+          break;
+        }
+      }
+      if (p.dead) continue;
+      for (const e of this.fighters) {
+        if (e.side === p.side || !this.targetable(e)) continue;
+        if (dist(p.x, p.y, e.x, e.y - 6) < e.radius + p.radius) {
+          if (this.alive(p.src) || p.src) {
+            this.applyAbilityHit(p.src, e, p.ab, { projectile: true, fromX: p.x - p.dx * 10, fromY: p.y - p.dy * 10, mult: p.mult, joint: p.joint, isBasic: p.isBasic, scaleElem: p.scaleElem });
+          }
+          if (!this.headless) this.addFx({ type: 'impact', x: p.x, y: p.y, color: p.element ? ELEMENTS[p.element].color : '#ffffff', dur: 0.25 });
+          this.projectileEnd(p, null);
+          break;
+        }
+      }
+    }
+    if (this.projectiles.some((p) => p.dead)) this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  projectileEnd(p, hitProp) {
+    p.dead = true;
+    if (p.prop) {
+      // objeto arremessado se despedaça
+      this.spawnParticles(p.x, p.y, p.prop.type === 'crate' ? '#a0703c' : '#8a8f86', 10);
+      if (p.prop.def.explosive) this.explode(p.x, p.y, p.prop.def.explosive, p.src);
+      if (p.prop.def.drop && this.rng() < 0.4) this.addProp(p.prop.def.drop, clamp(p.x, ARENA.x0 + 10, ARENA.x1 - 10), clamp(p.y, ARENA.y0 + 10, ARENA.y1 - 10));
+    }
+  }
+
+  damageProp(pr, amount, src) {
+    if (!pr || pr.gone) return;
+    pr.hitFlash = 0.15;
+    if (pr.def.explosive) { this.removeProp(pr); this.explode(pr.x, pr.y, pr.def.explosive, src); return; }
+    if (!pr.def.hp) return;
+    pr.hp -= amount;
+    if (pr.hp <= 0) {
+      this.removeProp(pr);
+      this.spawnParticles(pr.x, pr.y, pr.type === 'crate' ? '#a0703c' : '#8a8f86', 12);
+      if (pr.def.drop && this.rng() < 0.5) this.addProp(pr.def.drop, pr.x, pr.y);
+    }
+  }
+
+  // Rocha vulcânica: explosão de fogo que atinge todos ao redor
+  explode(x, y, ex, src) {
+    this.addFx({ type: 'explosion', x, y, r: ex.radius, dur: 0.5 });
+    this.shake = Math.max(this.shake, 6);
+    this.spawnParticles(x, y, '#ff8a3d', 18);
+    this.addLog('Uma Rocha Vulcânica explodiu!', 'prop', null);
+    for (const f of this.fighters) {
+      if (!this.targetable(f) || f.isClone) continue;
+      const d = dist(f.x, f.y, x, y);
+      if (d > ex.radius + f.radius) continue;
+      const amt = ex.power * dmgMult(this.envStat);
+      this.dealDamage(src && src.side !== f.side ? src : null, f, amt, { type: 'elemental', element: 'fire' });
+      if (this.alive(f)) this.knockback(null, f, 80, x, y);
+    }
+  }
+
+  updateAoes(dt) {
+    for (const a of this.aoes) {
+      a.t += dt;
+      if (a.visualOnly) continue;
+      if (a.t >= a.delay) {
+        a.done = true;
+        this.addFx({ type: 'meteorHit', x: a.x, y: a.y, r: a.r, color: ELEMENTS[a.element].color, element: a.element, dur: 0.5 });
+        this.shake = Math.max(this.shake, 4);
+        if (this.alive(a.src)) {
+          for (const e of this.fighters) {
+            if (e.side === a.side || !this.targetable(e)) continue;
+            if (dist(e.x, e.y, a.x, a.y) <= a.r + e.radius) this.applyAbilityHit(a.src, e, a.ab, { fromX: a.x, fromY: a.y, mult: a.mult, joint: a.joint });
+          }
+        }
+      }
+    }
+    if (this.aoes.some((a) => a.done)) this.aoes = this.aoes.filter((a) => !a.done);
+  }
+
+  updateZones(dt) {
+    for (const z of this.zones) {
+      z.t += dt;
+      if (z.t >= z.duration) { z.done = true; continue; }
+      z.tickT -= dt;
+      if (z.tickT > 0) continue;
+      z.tickT += 0.5;
+      for (const f of this.fighters) {
+        if (!this.targetable(f) || f.isClone) continue;
+        if (!this.zoneContains(z, f.x, f.y, f.radius * 0.4)) continue;
+        if (z.owner) {
+          if (f.side === z.side) continue;
+          this.dealDamage(this.alive(z.owner) ? z.owner : null, f, (z.power || 5), { type: 'elemental', element: z.element, color: ELEMENTS[z.element].light });
+          if (this.alive(f) && z.element === 'earth') this.addStatus(f, 'slowed', 0.8);
+          continue;
+        }
+        switch (z.type) {
+          case 'water': this.addStatus(f, 'wet', 2.5); break;
+          case 'mud': this.addStatus(f, 'earthed', 2.5); break;
+          case 'lava': this.dealDamage(null, f, f.maxHp * 0.03, { type: 'elemental', element: 'fire' }); break;
+          case 'storm': this.dealDamage(null, f, f.maxHp * 0.015, { type: 'elemental', element: 'electric' }); break;
+          case 'spring': this.heal(null, f, f.maxHp * 0.015); break;
+        }
+      }
+    }
+    if (this.zones.some((z) => z.done)) this.zones = this.zones.filter((z) => !z.done);
+  }
+
+  updateProps(dt) {
+    for (const p of this.props) {
+      if (p.hitFlash > 0) p.hitFlash -= dt;
+      if (p.def.rod) {
+        p.rodT -= dt;
+        if (p.rodT <= 0) {
+          p.rodT = p.def.rod.every;
+          this.addFx({ type: 'lightning', x: p.x, y: p.y - 14, r: p.def.rod.radius, dur: 0.4 });
+          for (const f of this.fighters) {
+            if (!this.targetable(f) || f.isClone) continue;
+            if (dist(f.x, f.y, p.x, p.y) > p.def.rod.radius + f.radius) continue;
+            this.dealDamage(null, f, p.def.rod.power * dmgMult(this.envStat), { type: 'elemental', element: 'electric' });
+          }
+        }
+      }
+    }
+    // objetos carregados acompanham quem carrega
+    for (const f of this.fighters) {
+      if (f.prop.carrying) { f.prop.carrying.x = f.x; f.prop.carrying.y = f.y - f.radius * 2 - 4; }
+    }
+  }
+
+  // -----------------------------------------------------------
+  // Fim de batalha
+  // -----------------------------------------------------------
+  checkVictory() {
+    if (this.state !== 'running') return;
+    const a = this.realFighters(0).some((f) => !f.ko);
+    const b = this.realFighters(1).some((f) => !f.ko);
+    if (a && b) return;
+    this.state = 'ended';
+    this.endT = 0;
+    this.winner = a ? 0 : 1;
+    this.endReason = 'ko';
+    this.addLog(this.winner === 0 ? 'Vitória!' : 'Derrota...', 'sys');
+  }
+
+  timeoutEnd() {
+    const frac = (side) => {
+      const fs = this.realFighters(side);
+      return fs.reduce((s, f) => s + f.hp / f.maxHp, 0) / Math.max(1, fs.length);
+    };
+    this.state = 'ended';
+    this.endT = 0;
+    this.winner = frac(0) > frac(1) ? 0 : 1;
+    this.endReason = 'time';
+    this.addLog('Tempo esgotado! Vence quem tem mais vida.', 'sys');
+  }
+
+  // Docilização falhou: o monstro volta com 15% da vida
+  refight(frac) {
+    for (const f of this.realFighters(1)) {
+      f.ko = false;
+      f.hp = f.maxHp * frac;
+      f.statuses = []; f.shield = 0; f.cast = null; f.action = null; f.dodge = null; f.z = 0;
+      f.energy = START_ENERGY;
+      f.intent = null;
+    }
+    for (const f of this.realFighters(0)) { f.cast = null; f.action = null; f.z = 0; f.target = null; }
+    this.projectiles = [];
+    this.aoes = [];
+    this.winner = null;
+    this.endReason = null;
+    this.state = 'intro';
+    this.introT = 1.2;
+    this.fightTime = 0;
+    this.addLog('O monstro recusou a docilização e voltou a lutar!', 'sys');
+  }
+
+  summary() {
+    return {
+      winner: this.winner,
+      reason: this.endReason,
+      time: this.fightTime,
+      stats: this.stats,
+      fighters: this.realFighters().map((f) => ({
+        uid: f.uid, side: f.side, name: f.name, ko: f.ko, hpFrac: f.maxHp > 0 ? clamp(f.hp / f.maxHp, 0, 1) : 0, stats: f.stats,
+      })),
+    };
+  }
+
+  // -----------------------------------------------------------
+  // Visual (textos, efeitos, partículas) e log
+  // -----------------------------------------------------------
+  setLastAction(f, text) { this.lastAction = { name: f.name, text, side: f.side, t: this.time }; }
+
+  addLog(text, cls, side) {
+    this.logSeq = (this.logSeq || 0) + 1;
+    this.log.push({ seq: this.logSeq, t: this.fightTime, text, cls: cls || '', side: side == null ? null : side });
+    if (this.log.length > 400) this.log.splice(0, 100);
+  }
+
+  addText(x, y, text, color, big) {
+    if (this.headless) return;
+    this.texts.push({ x, y, text, color, big: !!big, t: 0, dur: big ? 1.1 : 0.8 });
+  }
+
+  addFx(fx) {
+    if (this.headless) return;
+    fx.t = 0;
+    this.fx.push(fx);
+  }
+
+  fxMelee(f, t, ab) {
+    if (this.headless) return;
+    const vfx = ab.vfx || 'slash';
+    const color = this.abColor(f, ab);
+    this.addFx({ type: vfx === 'bite' ? 'bite' : vfx === 'impact' ? 'impactStar' : vfx === 'whip' ? 'whip' : vfx === 'burst' ? 'burst' : 'slash',
+      x: t.x, y: t.y - 8, x0: f.x, y0: f.y - 8, color, dur: 0.25, flip: f.facing });
+  }
+
+  spawnParticles(x, y, color, n) {
+    if (this.headless) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 20 + Math.random() * 60;
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, life: 0.4 + Math.random() * 0.4, t: 0, color, size: Math.random() < 0.3 ? 2 : 1 });
+    }
+  }
+
+  updateVisuals(dt) {
+    if (this.headless) return;
+    for (const t of this.texts) { t.t += dt; t.y -= (t.big ? 14 : 22) * dt; }
+    this.texts = this.texts.filter((t) => t.t < t.dur);
+    for (const fx of this.fx) fx.t += dt;
+    this.fx = this.fx.filter((fx) => fx.t < fx.dur);
+    for (const p of this.particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; }
+    this.particles = this.particles.filter((p) => p.t < p.life);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 18);
+    for (const f of this.fighters) {
+      f.anim.bob += dt;
+      if (f.anim.hit > 0) f.anim.hit -= dt;
+      if (f.anim.attack > 0) f.anim.attack -= dt;
+      if (f.anim.castGlow > 0) f.anim.castGlow -= dt;
+      if (f.jointGlow > 0) f.jointGlow -= dt;
+    }
+  }
+}
+
+// Simula uma batalha inteira sem visual (Arena de Testes e ferramentas)
+function simulateBattle(opts, maxSteps) {
+  const b = new Battle(Object.assign({ headless: true, introTime: 0 }, opts));
+  const limit = maxSteps || Math.ceil((MAX_FIGHT_TIME + 5) / SIM_DT);
+  let steps = 0;
+  while (b.state !== 'ended' && steps < limit) { b.update(SIM_DT); steps++; }
+  return b;
+}

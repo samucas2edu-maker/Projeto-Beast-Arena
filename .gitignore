@@ -1,0 +1,9 @@
+# artefatos de ferramentas de teste
+.playwright-mcp/
+node_modules/
+*.log
+
+# sistema operacional
+Thumbs.db
+Desktop.ini
+.DS_Store

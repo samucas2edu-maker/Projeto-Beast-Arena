@@ -1,0 +1,217 @@
+'use strict';
+// =============================================================
+// Tela de batalha: loop de simulação + renderização, controles
+// (pausar, velocidade, detalhes, pular), registro de eventos e a
+// animação da poção de docilização.
+// =============================================================
+
+const BattleView = {
+  battle: null,
+  renderer: null,
+  raf: 0,
+  speed: 1,
+  paused: false,
+  showDetails: false,
+  notified: false,
+  lastSeq: 0,
+  listT: 0,
+  potionAnim: null,
+
+  start(battle, opts = {}) {
+    this.stop();
+    this.battle = battle;
+    this.opts = opts;
+    this.notified = false;
+    this.paused = false;
+    this.lastSeq = 0;
+    this.potionAnim = null;
+
+    const canvas = el('canvas', { width: String(RW), height: String(RH), 'aria-label': 'Arena de batalha' });
+    this.canvas = canvas;
+    this.logEl = el('div', { class: 'battle-log', 'aria-live': 'polite' });
+    this.listEl = el('div', { class: 'fighter-list' });
+    this.pauseBtn = el('button', { class: 'btn small', onclick: () => this.togglePause(), title: 'Espaço' }, 'Pausar');
+    this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
+    this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D' }, 'Detalhes');
+    this.skipBtn = el('button', { class: 'btn small', onclick: () => this.skip() }, 'Pular');
+    const controls = el('div', { class: 'battle-controls' }, [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
+    const title = opts.title ? el('div', { class: 'tiny gold-text' }, opts.title) : null;
+    const main = el('div', { class: 'battle-main' }, [title, el('div', { class: 'battle-canvas-box' }, canvas), controls,
+      el('div', { class: 'small muted' }, 'O jogador não controla a luta: os monstros decidem sozinhos pelos seus traços.')]);
+    const side = el('div', { class: 'battle-side' }, [el('h3', null, 'Registro'), this.logEl, el('h3', null, 'Lutadores'), this.listEl]);
+    UI.setScreen(el('div', { class: 'battle-wrap' }, [main, side]), { full: true, keepBattle: true });
+
+    this.renderer = new BattleRenderer(canvas, battle, {
+      showDetails: this.showDetails,
+      rightLabel: opts.rightLabel,
+      playerTrainerSeed: opts.playerTrainerSeed,
+      enemyTrainerSeed: opts.enemyTrainerSeed,
+    });
+    this.fitCanvas();
+    this._onResize = () => this.fitCanvas();
+    this._onKey = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (document.querySelector('#modal-root .overlay')) return;
+      if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+      else if (e.key === '1') this.setSpeed(1);
+      else if (e.key === '2') this.setSpeed(2);
+      else if (e.key === '3') this.setSpeed(4);
+      else if (e.key === 'd' || e.key === 'D') this.toggleDetails();
+    };
+    window.addEventListener('resize', this._onResize);
+    document.addEventListener('keydown', this._onKey);
+    this.renderFighterList();
+    this.last = performance.now();
+    this.acc = 0;
+    this.raf = requestAnimationFrame((t) => this.loop(t));
+  },
+
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    if (this._onResize) window.removeEventListener('resize', this._onResize);
+    if (this._onKey) document.removeEventListener('keydown', this._onKey);
+    this._onResize = null; this._onKey = null;
+    this.battle = null;
+    this.renderer = null;
+  },
+
+  fitCanvas() {
+    if (!this.canvas) return;
+    const wide = window.innerWidth > 1100;
+    const availW = window.innerWidth - (wide ? 340 : 32);
+    const top = document.getElementById('topbar');
+    const topH = top && !top.classList.contains('hidden') ? top.offsetHeight : 0;
+    const availH = window.innerHeight - topH - (wide ? 90 : 130);
+    let s = Math.min(availW / RW, availH / RH);
+    if (s >= 2) s = Math.floor(s);
+    else if (s >= 1) s = Math.floor(s * 2) / 2;
+    s = Math.max(0.5, s);
+    this.canvas.style.width = Math.round(RW * s) + 'px';
+    this.canvas.style.height = Math.round(RH * s) + 'px';
+  },
+
+  setSpeed(s) {
+    this.speed = s;
+    this.speedBtns.forEach((b, i) => b.classList.toggle('active', [1, 2, 4][i] === s));
+  },
+
+  togglePause() {
+    this.paused = !this.paused;
+    this.pauseBtn.textContent = this.paused ? 'Continuar' : 'Pausar';
+    this.pauseBtn.classList.toggle('active', this.paused);
+  },
+
+  toggleDetails() {
+    this.showDetails = !this.showDetails;
+    if (this.renderer) this.renderer.showDetails = this.showDetails;
+    this.detailBtn.classList.toggle('active', this.showDetails);
+  },
+
+  skip() {
+    const b = this.battle;
+    if (!b || b.state === 'ended') return;
+    let n = 0;
+    while (b.state !== 'ended' && n < 30000) { b.update(SIM_DT); n++; }
+  },
+
+  // A revanche após a docilização falhar
+  resume() {
+    this.notified = false;
+    this.skipBtn.disabled = false;
+  },
+
+  loop(now) {
+    if (!this.battle) return;
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const b = this.battle;
+    if (!this.paused) {
+      this.acc += dt * this.speed;
+      let steps = 0;
+      while (this.acc >= SIM_DT && steps < 400) { b.update(SIM_DT); this.acc -= SIM_DT; steps++; }
+      if (steps >= 400) this.acc = 0;
+    }
+    this.renderer.render();
+    if (this.potionAnim) this.drawPotion(now);
+    this.updateLog();
+    this.listT -= dt;
+    if (this.listT <= 0) { this.listT = 0.25; this.renderFighterList(); }
+    if (b.state === 'ended') this.skipBtn.disabled = true;
+    if (b.state === 'ended' && b.endT > 1.3 && !this.notified) {
+      this.notified = true;
+      if (this.opts.onEnd) this.opts.onEnd(b);
+    }
+    this.raf = requestAnimationFrame((t) => this.loop(t));
+  },
+
+  updateLog() {
+    const b = this.battle;
+    const fresh = b.log.filter((e) => e.seq > this.lastSeq);
+    if (!fresh.length) return;
+    const atBottom = this.logEl.scrollTop + this.logEl.clientHeight >= this.logEl.scrollHeight - 30;
+    for (const e of fresh) {
+      this.lastSeq = e.seq;
+      const cls = e.cls === 'ability' ? 's' + e.side : e.cls;
+      this.logEl.appendChild(el('div', { class: cls }, [el('span', { class: 't' }, fmtTime(e.t)), e.text]));
+    }
+    while (this.logEl.childNodes.length > 250) this.logEl.removeChild(this.logEl.firstChild);
+    if (atBottom) this.logEl.scrollTop = this.logEl.scrollHeight;
+  },
+
+  renderFighterList() {
+    const b = this.battle;
+    if (!b || !this.listEl) return;
+    this.listEl.innerHTML = '';
+    for (const side of [0, 1]) {
+      this.listEl.appendChild(el('div', { class: 'tiny', style: { color: side === 0 ? '#5fd4ff' : '#ff6b6b', margin: side ? '8px 0 4px' : '0 0 4px' } }, side === 0 ? 'SUA EQUIPE' : (b.mode === 'wild' ? 'SELVAGEM' : b.mode === 'trainer' ? 'OPONENTE' : 'LADO B')));
+      for (const f of b.realFighters(side)) {
+        const traits = f.traits.map((t) => el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name));
+        const sts = f.statuses.filter((s) => s.id !== 'trailing').map((s) => el('span', { class: 'chip', style: { color: STATUS_DEFS[s.id].color }, title: STATUS_DEFS[s.id].desc }, STATUS_DEFS[s.id].name));
+        const intent = f.ko ? 'nocauteado' : b.state === 'ended' ? '' : f.cast ? 'conjurando ' + abilityName(f.cast.ab, f.element) : f.intent ? 'próxima: ' + abilityName(f.intent, f.element) + ' (' + Math.floor(f.energy) + '/' + f.intent.cost + ')' : '';
+        this.listEl.appendChild(el('div', { class: 'fl' }, [
+          el('span', { style: { color: ELEMENTS[f.element].color } }, '■'),
+          el('b', { style: { fontWeight: 'normal' } }, f.name),
+          el('span', { class: 'muted' }, 'Nv ' + f.level),
+          ...traits,
+          el('span', { class: 'muted' }, intent),
+          ...sts,
+        ]));
+      }
+    }
+  },
+
+  // ---------- Animação da poção de docilização ----------
+  playPotion(potionId, success, cb) {
+    const b = this.battle;
+    const target = b.realFighters(1)[0];
+    this.potionAnim = {
+      t0: performance.now(), dur: 900, color: POTIONS[potionId].color, success, cb,
+      fx: 18, fy: ARENA.y1 - 40, tx: target.x, ty: target.y - 16, done: false, target,
+    };
+  },
+
+  drawPotion(now) {
+    const a = this.potionAnim;
+    const ctx = this.renderer.ctx;
+    const k = (now - a.t0) / a.dur;
+    if (k < 1) {
+      const x = Math.round(lerp(a.fx, a.tx, k) * RS), y = Math.round(lerp(a.fy, a.ty, k) * RS - Math.sin(k * Math.PI) * 38);
+      ctx.fillStyle = '#081014'; ctx.fillRect(x - 2, y - 3, 5, 7);
+      ctx.fillStyle = a.color; ctx.fillRect(x - 1, y, 3, 3);
+      ctx.fillStyle = '#e8f1f2'; ctx.fillRect(x - 1, y - 2, 3, 1);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y, 1, 1);
+      return;
+    }
+    if (!a.done) {
+      a.done = true;
+      const b = this.battle;
+      for (let i = 0; i < 26; i++) {
+        const an = Math.random() * Math.PI * 2, s = 30 + Math.random() * 60;
+        b.particles.push({ x: a.tx, y: a.ty, vx: Math.cos(an) * s, vy: Math.sin(an) * s - 40, life: 0.8, t: 0, color: i % 2 ? a.color : '#ffffff', size: 2 });
+      }
+      b.texts.push({ x: a.tx, y: a.ty - 20, text: a.success ? 'DOCILIZADO!' : 'RECUSOU!', color: a.success ? '#6dff8b' : '#ff6b6b', big: true, t: 0, dur: 1.4 });
+      setTimeout(() => { this.potionAnim = null; if (a.cb) a.cb(); }, 1100);
+    }
+  },
+};

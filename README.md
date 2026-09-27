@@ -1,0 +1,151 @@
+# Beast Arena — versão inicial para testes (v0.2 · arte nova)
+
+Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
+Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+## Como abrir
+
+- **Dê dois cliques em `index.html`** (Chrome, Edge ou Firefox). Não precisa instalar nada nem de servidor.
+- Funciona offline. Só as fontes da interface vêm do Google Fonts; sem internet o jogo usa uma fonte monoespaçada (a arena usa uma fonte pixel própria).
+- O progresso fica salvo **no navegador** (localStorage). Outro navegador/computador começa do zero. Para zerar: *Menu → Apagar progresso*.
+
+### Controles na batalha
+
+O jogador não controla a luta — só escolhe quem vai lutar. Durante a batalha:
+`Espaço` pausa · `1`/`2`/`3` velocidade 1x/2x/4x · `D` mostra a próxima habilidade e a energia de cada monstro · botão **Pular** resolve a luta na hora.
+
+## O que dá para testar
+
+| Área | Onde |
+|---|---|
+| Ciclo principal: explorar → vencer → docilizar → evoluir | Novo jogo → Mapa → Explorar |
+| Batalhas contra treinadores (1 a 3 monstros) | Mapa → Treinadores (3 por local) |
+| Docilização com poções (e revanche a 15% da vida quando o monstro recusa) | Após vencer um selvagem |
+| Equipe ativa (até 3) e reserva | Equipe |
+| Troca de partes do corpo | Mutação |
+| Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas | **Arena de Testes** (também na tela inicial) |
+
+## Regras do documento e como foram implementadas
+
+| Documento | Implementação |
+|---|---|
+| Equipe de 1 a 3 contra NPC de 1 a 3 ou **um** selvagem | Pré-batalha escolhe 1–3; selvagem é sempre 1; treinadores têm 1–3 |
+| Batalha automática; jogador só escolhe os monstros | IA por traço em tempo real (`js/battle.js`) |
+| Terreno muda objetos e espaços interativos | 8 locais, 12 tipos de objeto (pedras/caixotes arremessáveis, abóboras que curam, cristais e cogumelos de energia, arbustos/juncos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, lápides, pilares) e 5 zonas (água, lama, lava, campo elétrico, fonte curativa) |
+| Traços Agressivo, Defensivo, Agitado, Cuidador "e por aí vai" | Os 4 + **Covarde, Estrategista e Protetor**. Medido em simulação: Agitado usa o cenário ~2x mais; Defensivo esquiva ~12x mais que o Agressivo; Agressivo faz mais ataques básicos e luta mais perto; Estrategista guarda energia |
+| Vínculos Companheiros (5x mais ações em conjunto em momentos-chave) e Apaixonados (se um cai, o outro se enfurece) | Surgem após lutarem juntos várias vezes (ver abaixo) |
+| Atributos (vida, energia, energia/s, vel. de conjuração, vel. de ataque, vel. de movimento, elemento, força, defesa, defesa elemental, peso, tamanho, criticidade) | Todos existem e afetam a batalha |
+| Energia: ao atingir o custo da habilidade planejada, ela é usada; mover/usar cenário não gasta | Sim; o ataque básico gasta um pouco de energia e o traço decide se vale gastar ou esperar |
+| Vel. de conjuração reduz só o tempo até disparar | Sim (não altera duração de efeitos) |
+| Tamanho: maior recebe e causa mais crítico; influencia o peso; aparece no visual | Sim (o modelo do sprite é escalado pelo tamanho) |
+| Crítico: +25% de dano e efeito especial por habilidade | Sim; cada habilidade descreve o seu efeito crítico na ficha |
+| 4 habilidades: básico, passiva e 2 especiais, definidas pelas partes do corpo | Braços → básico · Corpo → passiva · Cabeça → especial · Pernas/cauda → especial |
+| 4 elementos e 6 interações | Todas as 6 reações (tabela abaixo) |
+| Docilização (não "captura") após vencer; poções; recusa → volta ao combate com 15% da vida; repetir até conseguir ou acabarem as poções | Sim |
+| Geração: atributos e habilidades variam dentro do leque; mesma biologia pode ter habilidades diferentes | Cada parte oferece 2 habilidades possíveis; atributos sorteados dentro da faixa da família |
+| Famílias com 5 corpos, 5 cabeças, 5 braços, 5 pernas e 4 partes especiais (definem o elemento) | **11 famílias** (Peixes, Aves, Répteis, Caninos, Felinos, Fantasmas, Deuses, Aberrações, Elementais, Humanoides, Criaturas Míticas) = 264 partes, 2.500 combinações de biologia por família. **O corpo é a base do monstro**: cada um dos 5 corpos tem silhueta e esqueleto próprios (tabela abaixo) e as outras partes se encaixam nele |
+| Loja de mutação para trocar partes | Sim |
+| Níveis 1–100; atributos nunca passam do teto da família (ex.: teto 50% e +0,25%/nível ⇒ nível 1 no máx. 25%) | Sim — é exatamente o teto de Defesa das Criaturas Míticas, e há teste automático para isso |
+| Spawn por local (peixe de fogo impossível no rio; nenhum peixe na montanha) | Sim, e testado com 20.000 sorteios |
+
+### Reações elementais
+
+Golpes elementais deixam marcas: Água → **Molhado**, Eletricidade → **Eletrizado**, Terra → **Enlameado** (Fogo não deixa marca; ele "detona").
+
+| Reação | Documento |
+|---|---|
+| Eletrocutar | Eletricidade em Molhado: dano elétrico em dobro |
+| Vapor Exaustivo | Fogo em Molhado: Cansado (−30% movimento, ataque e recarga de energia) |
+| Magma | Fogo em alvo com Terra: dobro de dano, ao longo de 4 s |
+| Petrificar | Água em alvo com Terra: petrificado (não age) por 2 s |
+| Sobrecarga | Fogo em Eletrizado: silenciado (sem especiais) por 3 s |
+| Fratura | Eletricidade em alvo com Terra: defesas reduzidas pela metade por 5 s |
+
+## Interpretações e acréscimos (decisões minhas — revisem!)
+
+O documento deixava estes pontos em aberto; escolhi o seguinte para o protótipo funcionar. Tudo é fácil de mudar nos arquivos de dados.
+
+1. **Elemento das habilidades**: habilidades "elementais" usam o elemento do próprio monstro (ex.: *Sopro* vira *Sopro Flamejante* num monstro de Fogo); habilidades físicas não têm elemento.
+2. **Magma**: todo o dano (2x) vai para a queimadura de 4 s, nada é instantâneo. Se houver mais de uma marca, todas as reações possíveis disparam; o golpe que reagiu não deixa a própria marca.
+3. **Chance de docilização** = docilidade do monstro × eficácia da poção (Dócil 65%, Serena 85%, Harmonia 100%). A docilidade depende da raridade da família e cai um pouco com o nível.
+4. **Vínculos**: podem surgir a partir de 6 batalhas lutando juntos (35% de chance por batalha, 50/50 entre os dois tipos). Momento-chave = alvo abaixo de 50% da vida, um aliado abaixo de 30% ou o alvo conjurando um especial. Chance de ataque conjunto: 6% normal, 30% para Companheiros (5x). Enfurecido: +35% de dano, +25% vel. de ataque e +20% de movimento até o fim da luta.
+5. **Fúria da Arena** (não está no documento): após 50 s o dano cresce 5% por segundo, e aos 200 s vence quem tem mais vida — evita lutas infinitas entre monstros muito defensivos.
+6. **Economia e progressão** (não estão no documento): monstro inicial à escolha (nível 5), ouro por vitória, loja de poções, cura grátis na Base, 3 treinadores por local, XP dividido entre quem lutou (levar menos monstros = mais XP para cada).
+7. **Tamanho**: de 0,7x a 1,5x; cada 0,1 de tamanho acima de 1,0 dá +1% de chance de crítico causado e +1% de recebido (abaixo de 1,0, o inverso).
+8. **Arte**: todos os monstros, objetos e cenários são **pixel art procedural** (gerada por código a partir das partes do corpo). A referência de estilo foi o vídeo, mas nenhum personagem de outra franquia foi usado. Detalhes na seção *Arte* abaixo.
+
+### Corpos (bases) de cada família
+
+Cada corpo é uma base completamente diferente; a passiva do monstro sai do corpo.
+
+| Família | Corpos (bases) |
+|---|---|
+| Peixes | Peixe · Enguia · Polvo · Tubarão · Baleia |
+| Aves | Pássaro · Pinguim · Avestruz · Águia · Beija-flor (paira no ar) |
+| Répteis | Lagarto · Tartaruga · Serpente (enrolada, cabeça erguida) · Crocodilo · Dinossauro (bípede) |
+| Caninos | Lobo · Buldogue · Galgo · Felpudo (bola de pelo) · Lobisomem (bípede) |
+| Felinos | Gato · Leão · Guepardo · Esfinge (sentada) · Gatuno (bípede) |
+| Fantasmas | Lençol · Névoa · Armadura Vazia · Esqueleto · Espectro Serpente |
+| Deuses | Divino (túnica) · Colosso · Seráfico (orbe com anéis) · Árvore Sagrada · Estelar |
+| Aberrações | Massa Pulsante · Aranha · Verme · Gosma · Olho Gigante (flutua) |
+| Elementais | Núcleo Orbital · Golem · Vórtice · Monólito · Aglomerado de Cristais |
+| Humanoides | Aventureiro · Anão · Ogro · Goblin · Centauro |
+| Criaturas Míticas | Dragão · Grifo · Unicórnio · Quimera (cabeça de cabra nas costas) · Fênix (bípede) |
+
+As outras partes se adaptam à base: no polvo a "cauda" define o estilo dos tentáculos; na baleia a cauda vira nadadeira horizontal; na serpente os "braços" viram bracinhos no pescoço; no lobisomem e no gatuno as patas dianteiras viram braços. Os nomes e as passivas dos corpos antigos mudaram — saves antigos continuam funcionando (a passiva é ajustada ao novo corpo ao carregar).
+
+## Arte (v0.2)
+
+O estilo foi refeito para ficar próximo do `Modelo Visual.mp4` (paleta amostrada dos pixels do vídeo):
+
+- **Monstros**: cada monstro vira um pequeno modelo 3D montado a partir das partes do corpo (`js/models/`) e é "fotografado" em pixel art pela Forja (`js/forge.js`): contorno preto, sombreamento em faixas (estilo "toon"), olhos desenhados pixel a pixel. Por isso há **6 direções** (frente, costas e lado, para os dois lados), **passos de caminhada** e **pose de ataque**; nocauteado aparece deitado e cinza.
+- **Arena** em 288×216 pixels (pixels grandes, como no vídeo): grama em manchas suaves com tufos, caminhos de terra de borda irregular, **sombra salpicada das copas** entrando pelas bordas, mata com folhas e troncos nas laterais, poças em "degraus" com ondinhas. Cada local tem a sua versão (pântano, montanha com rochedos, cratera com lava, ruínas com tijolos e musgo, santuário com nuvens...).
+- **Objetos** sem contorno preto, com musgo e capim na base: arbustos densos (alguns com olhinhos), pedras facetadas (o material muda por local: basalto na cratera, mármore no santuário), caixotes de tábuas, cristais, abóboras.
+- **HUD** translúcido azul-petróleo com barras de vida verde-água (salmão para o lado inimigo); números de dano em fonte pixel pequena; treinadores "chibi" de boné nas bordas.
+- A tela inicial (clareira com monstros), as cartas e fichas (monstro sobre um pedaço de grama) e as miniaturas do mapa usam a mesma arte.
+- `tools/gerador.html` é uma tabela para gerar vários monstros (filtros por família, corpo e elemento; modo "um de cada corpo" mostra as 55 bases). `tools/galeria.html` mostra as partes de cada família, as 6 vistas e sorteios.
+
+Consequência na jogabilidade: como os sprites ficaram maiores, o raio de colisão dos monstros passou de 7 + 4,5×tamanho para **8,5 + 5×tamanho** e os raios dos objetos foram ajustados ao tamanho da nova arte (`js/data/biomes.js`). Os 80 testes continuam passando e 300 lutas simuladas rodam sem erros (duração média ≈ 20 s); os números de balanceamento abaixo foram medidos antes dessa mudança.
+
+## Pontos de balanceamento observados (para discutirmos)
+
+Medido com `node tools/sim.js` e a Arena de Testes:
+
+- Duração (mediana): 1v1 ≈ 21 s, 3v3 ≈ 29 s; 10–13% das lutas chegam à Fúria da Arena (20% quando os dois lados são defensivos/cuidadores).
+- **3 contra 1 selvagem vence ~100% das vezes** (o documento prevê equipe de até 3 contra um selvagem). A divisão de XP compensa um pouco, mas talvez selvagens precisem ser mais fortes (ex.: "alfa").
+- Famílias raras (Deuses, Criaturas Míticas) vencem bem mais — é intencional, mas o tamanho da vantagem é para discutir.
+- Monstro 3 níveis abaixo vence ~32% dos 1v1.
+
+## Limitações conhecidas desta versão
+
+- Sem som/música.
+- Pensado para computador: em celular a arena encolhe e o HUD fica difícil de ler.
+- Animação simples (2 quadros de caminhada, pose de ataque e balanço parado); em brigas corpo a corpo com 6 monstros ainda há sobreposição.
+- A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
+- Todos os locais já vêm liberados (bom para testar; não há progressão por história).
+- O save é só local (por navegador).
+
+## Estrutura
+
+```
+index.html            abre o jogo
+css/style.css         interface
+js/util.js            RNG com semente, matemática, cores
+js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens
+js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
+js/battle.js          motor da batalha automática + IA (não depende do navegador)
+js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
+js/models.js          núcleo dos modelos: paletas, olhos, encaixes das partes e registro das famílias
+js/models/*.js        uma família por arquivo: as 5 bases (corpos) e como cabeça/braços/pernas/especial se encaixam
+js/sprites.js         quadros dos monstros (6 vistas × 4 poses) com cache
+js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e treinadores
+js/render.js          desenho da arena: monstros, efeitos e HUD
+js/font.js            fonte pixel da arena (normal e pequena)
+js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo
+tools/test.js         testes das regras do documento (node tools/test.js)
+tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
+tools/gerador.html    tabela para gerar vários monstros e comparar as bases (abrir no navegador)
+tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
+```
+
+Para ajustar números (vida, custos, chances, tetos por família, spawn por local), edite os arquivos em `js/data/`.

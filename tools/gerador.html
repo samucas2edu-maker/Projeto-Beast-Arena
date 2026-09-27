@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Monstros</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230e1621'/%3E%3Crect x='3' y='4' width='10' height='9' fill='%235fd4c4'/%3E%3Crect x='5' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='9' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='4' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3Crect x='10' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3C/svg%3E">
+<style>
+  :root { --bg: #0e1621; --panel: #1c2b3a; --border: #3c5a73; --text: #e8f1f2; --muted: #8aa3b5; --gold: #ffcc4d; --teal: #5fd4c4; }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; margin: 0; padding: 14px; }
+  h1 { font-size: 18px; color: var(--gold); margin: 0 0 4px; }
+  p.hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 2px solid var(--border); padding: 10px; position: sticky; top: 0; z-index: 2; }
+  label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  select, button { font: inherit; font-size: 13px; background: #22364a; color: var(--text); border: 1px solid #5d7a8c; padding: 4px 8px; }
+  button.primary { background: #1f5a52; border-color: var(--teal); font-weight: bold; }
+  button:hover { border-color: var(--gold); }
+  #info { color: var(--muted); font-size: 12px; margin-left: auto; }
+  table { border-collapse: collapse; margin-top: 12px; width: 100%; }
+  th { position: sticky; top: 58px; background: #142131; color: var(--teal); font-size: 12px; text-align: left; padding: 6px; border-bottom: 2px solid var(--border); z-index: 1; }
+  td { border-bottom: 1px solid #22364a; padding: 4px 6px; font-size: 13px; vertical-align: middle; }
+  tr:hover td { background: #152436; }
+  td.spr { background: #7d9a3f; text-align: center; padding: 4px; }
+  td.spr canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; margin: 0 auto; }
+  td .nm { color: var(--gold); font-weight: bold; }
+  td .base { color: #ffb86b; font-weight: bold; }
+  .el { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; font-size: 11px; }
+  td.num { color: var(--muted); text-align: right; }
+  .small { color: var(--muted); font-size: 11px; }
+  button.re { font-size: 11px; padding: 2px 6px; }
+</style>
+</head>
+<body>
+<h1>Gerador de Monstros</h1>
+<p class="hint">Cada linha é um monstro gerado por partes do corpo. O <b>corpo</b> é a base (silhueta/esqueleto); cabeça, braços, pernas/cauda e parte especial (elemento) se encaixam nela. Use "Um de cada corpo" para ver todas as bases.</p>
+<div class="bar">
+  <label>Família <select id="fam"></select></label>
+  <label>Corpo <select id="body"></select></label>
+  <label>Elemento <select id="el"></select></label>
+  <label>Modo <select id="mode"><option value="random">Aleatório</option><option value="bodies">Um de cada corpo</option></select></label>
+  <label>Quantidade <select id="qty"><option>12</option><option selected>24</option><option>48</option><option>96</option></select></label>
+  <label>Zoom <select id="zoom"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+  <label><input type="checkbox" id="anim" checked> Animar</label>
+  <button id="go" class="primary">Gerar</button>
+  <span id="info"></span>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Frente</th><th>Lado</th><th>Costas</th><th>Nome</th><th>Corpo (base)</th><th>Cabeça</th><th>Braços</th><th>Pernas/Cauda</th><th>Elemento</th><th>Tamanho</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/models.js"></script>
+<script src="../js/models/fish.js"></script>
+<script src="../js/models/bird.js"></script>
+<script src="../js/models/reptile.js"></script>
+<script src="../js/models/canine.js"></script>
+<script src="../js/models/feline.js"></script>
+<script src="../js/models/ghost.js"></script>
+<script src="../js/models/god.js"></script>
+<script src="../js/models/aberration.js"></script>
+<script src="../js/models/elemental.js"></script>
+<script src="../js/models/humanoid.js"></script>
+<script src="../js/models/mythic.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const famSel = $('fam'), bodySel = $('body'), elSel = $('el');
+famSel.appendChild(new Option('Todas', ''));
+for (const f of FAMILY_IDS) famSel.appendChild(new Option(FAMILIES[f].plural, f));
+elSel.appendChild(new Option('Todos', ''));
+for (const e of ELEMENT_IDS) elSel.appendChild(new Option(ELEMENTS[e].name, e));
+function fillBodies() {
+  const f = famSel.value;
+  bodySel.innerHTML = '';
+  bodySel.appendChild(new Option('Todos', ''));
+  if (f) FAMILIES[f].parts.body.forEach((b, i) => bodySel.appendChild(new Option(b.name, String(i))));
+  bodySel.disabled = !f;
+}
+famSel.onchange = fillBodies;
+fillBodies();
+
+// quadros com cache (o mesmo monstro/vista/pose não é renderizado de novo)
+const frameCache = new Map();
+function frame(mon, view, pose) {
+  const key = mon.id + '|' + view + '|' + pose;
+  let c = frameCache.get(key);
+  if (!c) {
+    const poses = { idle: {}, walkA: { walk: 1 }, walkB: { walk: -1 }, atk: { atk: 1 } };
+    const r = Forge.render(Models.build(mon, poses[pose]), Models.viewYaw(mon, view));
+    c = { canvas: Forge.toCanvas(r), r };
+    frameCache.set(key, c);
+  }
+  return c;
+}
+// célula com tamanho fixo (monstros alinhados pelo chão)
+function cellCanvas(mon, view, pose, zoom) {
+  const W = 54, H = 58;
+  const c = document.createElement('canvas');
+  c.width = W * zoom; c.height = H * zoom;
+  c.style.width = W * zoom + 'px'; c.style.height = H * zoom + 'px';
+  drawInto(c, mon, view, pose, zoom);
+  return c;
+}
+function drawInto(c, mon, view, pose, zoom) {
+  const W = 54, H = 58;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, c.width, c.height);
+  const f = frame(mon, view, pose);
+  const hov = Models.hovers(mon);
+  // sombra
+  ctx.fillStyle = hov ? 'rgba(18,40,20,0.25)' : 'rgba(18,40,20,0.38)';
+  const sw = Math.max(5, (f.r.right - f.r.left) * 0.36);
+  ctx.beginPath(); ctx.ellipse((W / 2) * zoom, (H - 5) * zoom, sw * zoom, 2.2 * zoom, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.drawImage(f.canvas, Math.round(W / 2 - f.r.ax) * zoom, Math.round(H - 6 - f.r.ay) * zoom, f.r.w * zoom, f.r.h * zoom);
+}
+
+let animTimer = null;
+const animated = [];
+function run() {
+  clearInterval(animTimer); animated.length = 0; frameCache.clear();
+  const tb = $('rows'); tb.innerHTML = '';
+  const fam = famSel.value, body = bodySel.value, el = elSel.value, zoom = +$('zoom').value, mode = $('mode').value;
+  const qty = +$('qty').value;
+  const rng = makeRng(randomSeed());
+  const list = [];
+  if (mode === 'bodies') {
+    for (const f of fam ? [fam] : FAMILY_IDS) for (let b = 0; b < 5; b++) {
+      if (body !== '' && fam && +body !== b) continue;
+      list.push({ family: f, parts: { body: b }, element: el || undefined });
+    }
+  } else {
+    for (let i = 0; i < qty; i++) {
+      const f = fam || rng.pick(FAMILY_IDS);
+      list.push({ family: f, parts: body !== '' && fam ? { body: +body } : undefined, element: el || undefined });
+    }
+  }
+  const t0 = performance.now();
+  list.forEach((opts, i) => tb.appendChild(row(i + 1, opts, rng, zoom)));
+  $('info').textContent = list.length + ' monstros em ' + (performance.now() - t0).toFixed(0) + ' ms';
+  startAnim();
+}
+function startAnim() {
+  clearInterval(animTimer);
+  if (!$('anim').checked) { for (const a of animated) drawInto(a.canvas, a.mon, 'side', 'idle', a.zoom); return; }
+  let t = 0;
+  animTimer = setInterval(() => {
+    t++;
+    const pose = ['idle', 'walkA', 'idle', 'walkB'][t % 4];
+    for (const a of animated) if (a.canvas.isConnected) drawInto(a.canvas, a.mon, 'side', pose, a.zoom);
+  }, 180);
+}
+function row(n, opts, rng, zoom) {
+  const mon = generateMonster(Object.assign({ level: 10, rng }, opts));
+  const fam = FAMILIES[mon.family], P = fam.parts;
+  const tr = document.createElement('tr');
+  const td = (html, cls) => { const d = document.createElement('td'); if (cls) d.className = cls; if (html instanceof Node) d.appendChild(html); else d.innerHTML = html; tr.appendChild(d); return d; };
+  td(String(n), 'num');
+  td(cellCanvas(mon, 'front', 'idle', zoom), 'spr');
+  const side = cellCanvas(mon, 'side', 'idle', zoom);
+  td(side, 'spr');
+  animated.push({ canvas: side, mon, zoom });
+  td(cellCanvas(mon, 'back', 'idle', zoom), 'spr');
+  td('<span class="nm">' + mon.name + '</span><br><span class="small">' + fam.name + ' · ' + (Models.hovers(mon) ? 'flutua' : 'no chão') + '</span>');
+  td('<span class="base">' + P.body[mon.parts.body].name + '</span><br><span class="small">passiva: ' + ABILITIES[mon.abilities.passive].name + '</span>');
+  td(P.head[mon.parts.head].name);
+  td(P.arms[mon.parts.arms].name);
+  td(P.legs[mon.parts.legs].name);
+  const E = ELEMENTS[mon.element];
+  td('<span class="el" style="color:' + E.color + '">' + E.name + '</span><br><span class="small">' + P.special[mon.parts.special].name + '</span>');
+  td(mon.size.toFixed(2) + 'x', 'num');
+  const b = document.createElement('button'); b.className = 're'; b.textContent = 'outro';
+  b.title = 'Gerar outro monstro com o mesmo filtro nesta linha';
+  b.onclick = () => { const nt = row(n, opts, makeRng(randomSeed()), +$('zoom').value); tr.replaceWith(nt); };
+  td(b);
+  return tr;
+}
+$('go').onclick = run;
+$('anim').onchange = startAnim;
+run();
+</script>
+</body>
+</html>

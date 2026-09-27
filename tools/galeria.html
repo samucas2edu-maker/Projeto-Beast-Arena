@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galeria de Sprites</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230e1621'/%3E%3Crect x='3' y='4' width='10' height='9' fill='%235fd4c4'/%3E%3Crect x='5' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='9' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='4' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3Crect x='10' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3C/svg%3E">
+<style>
+  :root { --bg: #16202c; --text: #dfe8ee; --muted: #8aa3b5; }
+  body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; margin: 12px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 6px 0 14px; }
+  .cell { background: #7da04a; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .cell small { color: #13210c; font-size: 11px; }
+  h2 { font-size: 15px; margin: 14px 0 4px; color: #ffcc4d; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; background: #22364a; color: var(--text); border: 1px solid #5d7a8c; padding: 3px 8px; }
+  #info { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <label>Família <select id="fam"></select></label>
+  <label>Zoom <select id="zoom"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label>
+  <label>Modo <select id="mode"><option value="parts">Variações de partes</option><option value="random">Aleatórios</option><option value="views">Vistas e poses</option><option value="all">Todas as famílias</option></select></label>
+  <button id="go">Gerar</button>
+  <span id="info"></span>
+</div>
+<div id="out"></div>
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/models.js"></script>
+<script src="../js/models/fish.js"></script>
+<script src="../js/models/bird.js"></script>
+<script src="../js/models/reptile.js"></script>
+<script src="../js/models/canine.js"></script>
+<script src="../js/models/feline.js"></script>
+<script src="../js/models/ghost.js"></script>
+<script src="../js/models/god.js"></script>
+<script src="../js/models/aberration.js"></script>
+<script src="../js/models/elemental.js"></script>
+<script src="../js/models/humanoid.js"></script>
+<script src="../js/models/mythic.js"></script>
+<script>
+const famSel = document.getElementById('fam');
+for (const f of FAMILY_IDS) famSel.appendChild(new Option(FAMILIES[f].plural, f));
+famSel.value = new URLSearchParams(location.search).get('fam') || 'canine';
+function sprite(mon, yaw, pose, zoom) {
+  if (typeof yaw === 'string') yaw = Models.viewYaw(mon, yaw);
+  const r = Forge.render(Models.build(mon, pose), yaw);
+  const c = Forge.toCanvas(r);
+  c.style.width = r.w * zoom + 'px'; c.style.height = r.h * zoom + 'px';
+  return c;
+}
+function cell(mon, yaw, pose, zoom, label) {
+  const d = document.createElement('div'); d.className = 'cell';
+  d.appendChild(sprite(mon, yaw, pose, zoom));
+  if (label) { const s = document.createElement('small'); s.textContent = label; d.appendChild(s); }
+  return d;
+}
+function run() {
+  const out = document.getElementById('out'); out.innerHTML = '';
+  const fam = famSel.value, zoom = +document.getElementById('zoom').value, mode = document.getElementById('mode').value;
+  const rng = makeRng(1234 + FAMILY_IDS.indexOf(fam));
+  const t0 = performance.now(); let frames = 0;
+  const count = () => frames++;
+  if (mode === 'parts') {
+    for (const slot of ['body', 'head', 'arms', 'legs']) {
+      const h = document.createElement('h2'); h.textContent = PART_SLOT_NAMES[slot]; out.appendChild(h);
+      const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+      for (let i = 0; i < 5; i++) {
+        const parts = { body: 0, head: 0, arms: 0, legs: 0 }; parts[slot] = i;
+        const m = generateMonster({ family: fam, level: 5, rng: makeRng(77), parts, element: ELEMENT_IDS[i % 4] });
+        m.size = 1.0;
+        row.appendChild(cell(m, 'front', {}, zoom, FAMILIES[fam].parts[slot][i].name)); count();
+        row.appendChild(cell(m, 'side', {}, zoom, 'lado')); count();
+      }
+    }
+    const h = document.createElement('h2'); h.textContent = 'Parte especial (elemento)'; out.appendChild(h);
+    const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+    for (const e of ELEMENT_IDS) {
+      const m = generateMonster({ family: fam, level: 5, rng: makeRng(78), element: e }); m.size = 1.0;
+      row.appendChild(cell(m, 'front', {}, zoom, ELEMENTS[e].name)); count();
+      row.appendChild(cell(m, 'back', {}, zoom, 'costas')); count();
+    }
+  } else if (mode === 'random') {
+    const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+    for (let i = 0; i < 18; i++) {
+      const m = generateMonster({ family: fam, level: 5, rng });
+      row.appendChild(cell(m, 'front', {}, zoom, m.name + ' ' + m.size.toFixed(2))); count();
+    }
+  } else if (mode === 'all') {
+    for (const f of FAMILY_IDS) {
+      const h = document.createElement('h2'); h.textContent = FAMILIES[f].plural; out.appendChild(h);
+      const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+      const r2 = makeRng(4321 + FAMILY_IDS.indexOf(f) * 17);
+      for (let i = 0; i < 4; i++) {
+        const m = generateMonster({ family: f, level: 5, rng: r2 });
+        row.appendChild(cell(m, 'front', {}, zoom, m.name)); count();
+        if (i < 2) { row.appendChild(cell(m, 'side', {}, zoom, 'lado')); count(); row.appendChild(cell(m, 'back', {}, zoom, 'costas')); count(); }
+      }
+    }
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const m = generateMonster({ family: fam, level: 5, rng });
+      const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+      for (const [yaw, lab] of [['front', 'frente'], ['side', 'lado'], ['back', 'costas'], [-90, 'lado esq.']]) { row.appendChild(cell(m, yaw, {}, zoom, lab)); count(); }
+      row.appendChild(cell(m, 'side', { walk: 1 }, zoom, 'passo A')); count();
+      row.appendChild(cell(m, 'side', { walk: -1 }, zoom, 'passo B')); count();
+      row.appendChild(cell(m, 'front', { atk: 1 }, zoom, 'ataque')); count();
+    }
+  }
+  const ms = performance.now() - t0;
+  document.getElementById('info').textContent = frames + ' sprites em ' + ms.toFixed(0) + ' ms (' + (ms / frames).toFixed(1) + ' ms cada)';
+}
+document.getElementById('go').onclick = run;
+run();
+</script>
+</body>
+</html>

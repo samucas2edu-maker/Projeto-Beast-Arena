@@ -1,0 +1,52 @@
+Auto Battler - Gerenciador de equipes - Tactics
+
+Estilo pokemon aonde temos o loop principal de gameplay de capturar monstros selvagens e colocar eles para batalhar contra outros
+As batalhas do jogo funcionam da seguinte forma: Temos de um lado o jogador com uma equipe de 1 até 3 monstros e do outro lado o NPC com uma equipe de 1 até 3 monstros ou um único monstro selvagem, ambos batalham em uma arena, aonde dependendo de como for o terreno do mapa aonde estão localizados, tem diferenças tanto de objetos interativos quanto de espaços interativos.
+As batalhas são feitas automáticamente, o jogador não interfere em nada, ele apenas escolhe os monstros que vão batalhar
+Cada monstro tem traços diferentes que são ditos em seu próprio perfil, como por exemplo: Agressivo (O monstro tende a atacar mais e ser mais linha de frente), Defensivo (O monstro tende a optar por se esquivar mais de ataques e batalhar de forma reativa), Agitado (O monstro tende a utilizar mais os objetos do cenário para se beneficiar na batalha), Cuidador (O Monstro tende a optar por curar mais seus aliados ou a si mesmo do quê atacar em uma batalha) e por ai vai
+Os monstros podem desenvolver traços especiais se lutarem demais com outros monstros na mesma equipe durante muito tempo como por exemplo: Companheiros (Os monstros tem 5x mais costume de utilizar habilidades em conjunto em momentos chave), apaixonados (Sempre que um dos monstros morre, o outro se enfurece)
+
+Os monstros tem os seguintes atributos:
+
+Vida -> Se chegar a 0 o monstro é nocauteado, ainda pode ser revivido
+Energia -> Quando chega a X pontos de energia (Definido pelo custo da habilidade em andamento) o monstro executa uma ação (Ataque ou magia, movimentações ou interações com o cenário não gastam energia)
+Energia por segundo -> Define quantos pontos de energia por segundo um monstro ganha
+Velocidade de conjuração -> Define em quantos % a velocidade de conjuração de uma habilidade é reduzida (Exemplo: Se um monstro tem 50% de velocidade de conjuração, uma habilidade que demoraria 2 segundos para ser conjurada demora apenas 1 segundo MAS ISSO NÂO INTERFERE O TEMPO QUE A HABILIDADE DURA OU PERMANECE ATIVA, apenas o tempo que demora para ser acionada depois do preenchimento da energia)
+Velocidade de ataque -> Define quantos ataques básicos por segundo um monstro efetua se estiver com um alvo no alcance (Ataques básicos funcionam da seguinte forma: Quando um alvo estiver ao alcance o monstro pode ou não optar por acionar um ataque básico (Dependendo do traço do monstro ele pode optar por esperar a energia carregar para utilizar uma habilidade ao invés de gastar energia com um ataque básico) o ataque básico consome uma pequena quantidade de energia e utiliza a habilidade de ataque básico do monstro)
+Velocidade de movimento -> Define o quão rápido o monstro se movimenta pela arena (Monstros mais rápidos e com traços específicos tem boas chances de desviar de habilidades lentas)
+Elemento -> Define o quão bem um monstro escala seu dano com ataques que causam dano elemental
+Força -> Define o quão bem um monstro escala seu dano com ataques que causam dano físico e em algumas habilidades define a efetividade de empurrões/arremessos
+Defesa -> Define em % o quanto um monstro recebe a menos de ataques físicos
+Defesa elemental -> Define em % o quanto um monstro recebe a menos de ataques elementais
+Peso -> O peso define a dificuldade que um alvo tem de ser arremessado/empurrado, quanto maior o peso mais difícil de ser arremessado/empurrado
+Tamanho -> Define o quão fácil um monstro recebe um acerto crítico, quanto maior o monstro mais facilmente ele recebe e causa um acerto crítico (O tamanho influencia diretamente no peso, quanto maior, mais peso)
+Criticidade -> Define o quão fácil um monstro causa um acerto crítico (Acertos críticos causam efeitos especiais de cada habilidade e dão 25% a mais de dano)
+
+Elemento: Cada monstro tem um elemento específico, isso não diz que o monstro recebe mais dano de outro monstro que tem um outro elemento, isso só diz que esse monstro é capaz de ativar efeitos especiais de habilidades específicas daquele elemento
+
+Cada monstro tem 4 habilidades atuais, sendo um ataque básico, uma passiva e dois ataques especiais. As habilidades são definidas pelas partes do corpo de um monstro
+Existem 4 elementos: Água, Eletricidade, Fogo e Terra. Cada elemento possui uma interação própria com outro: Utilizar Eletricidade em um alvo molhado faz com que ele receba o dobro de dano do ataque elétrico, utilizar fogo em um alvo molhado faz com que ele fique cansado (Cansaço reduz a velocidade de movimento, de ataque e recarga de energia em uma %)
+Utilizar fogo em um alvo que foi atingido por terra faz com que ele receba o dobro de dano, porém ao longo de 4 segundos, utilizar água em um alvo com terra faz com que ele fique petrificado por um período de tempo, utilizar fogo em um alvo com eletricidade faz com que ele receba silenciamento que faz com que ele não possa utilizar habilidades especiais por x segundos,
+Utilizar eletricidade em um alvo com terra faz com que ele receba uma redução de suas defesas
+
+Para capturar um monstro selvagem você primeiro deve vencer a batalha contra ele, em seguida se você tiver poções de captura em seu inventário você será perguntado se você quer utilizar no monstro, cada monstro e cada poção tem uma porcentagem de chance de serem efetivas, se o monstro não aceitar a captura pela poção, você voltara ao combate contra ele (Com 15% da vida do monstro), você pode repetir esse processo até capturar o monstro ou até ficar sem poções (Não iremos chamar esse processo de captura, chamaremos de docilização)
+
+Monstros são gerados da seguinte forma:
+
+Todos os atributos e habilidades (Dentro do leque de possibilidades) são sempre variados, você pode ter um monstro com a mesma biologia (partes do corpo) e elemento mas com habilidades diferentes e atributos diferentes
+A biologia do monstro funciona da seguinte forma: Cada monstro tem partes do corpo (Nós montaremos um gerador de partes do corpo) que são aleatórias com base em um modelo base, por exemplo:
+
+Temos os peixes -> Cada peixe tem 5 possibilidades de corpos, 5 possibilidades de cabeças, 5 possibilidades de braços (Nadadeiras), 5 possibilidades de pernas (Caudas) e 4 possibilidades de partes especiais (Essas definem de qual elemento o monstro é)
+
+E isso se repete para cada tipo de monstro
+
+Aves, Répteis, caninos, felinos, fantasmas, deuses, aberrações, elementais, humanóides e criaturas míticas
+
+As partes do corpo influenciam em quais habilidades um monstro tem (Partes do corpo podem ser alteradas posteriormente em um monstro comprando na loja de mutação)
+E o tamanho de um monstro é refletido diretamente em seu visual, tanto em combate quanto fora de combate
+
+Os monstros tem níveis (De 1 a 100) e aumentar um nível do seu monstro melhora os atributos dele, cada batalha vencida aumenta a experiência de um monstro, quando a experiência bate um limite o monstro passa de nível
+Os atributos de um monstro nunca podem passar o range máximo que aquele tipo de monstro possui, exemplo: Se uma criatura mítica tem o máximo de defesa em 50% e ele recebe 0,25% de defesa por nível, esse monstro no nível 1 nunca pode ter mais de 25% de defesa
+
+Tipos de monstros e elementos diferentes de monstros aparecem de acordo com locais, exemplo: Um peixe de água é muito comum em rios, um peixe elétrico ou de terra é menos comum mas ainda pode aparecer, um peixe de fogo é impossível de aparecer em um rio, assim como QUALQUER peixe é impossível de aparecer em uma montanha.
+
