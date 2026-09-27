@@ -37,13 +37,13 @@
   function wings(B, P, W, pose) {
     if (!(P.arms === 0 || P.arms === 1 || P.arms === 4)) return;
     const flap = pose.walk ? Math.abs(pose.walk) * 12 : 0;
-    const wingMat = P.arms === 4 ? M.glow : P.arms === 1 ? M.white : M.body2;
+    const wingMat = P.arms === 4 ? M.glow : P.arms === 1 ? M.white : M.mark;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
       B.push(W.at(sd), 0, 0, 0, W.k || 1);
       B.E(sd * 2.4, 4.0, -1.2, 0.5, 5.6, 4.0, wingMat, { k: 0.6, g, rot: [sd * 22, 0, sd * (-46 - flap)] });
       if (P.arms === 0) { spike(B, sd * -1.0, -0.2, 0, sd * 5.6, 8.0, -2.2, 0.75, M.body, { g }); spike(B, sd * 4.4, 6.6, -1.8, sd * 6.4, 1.2, -3.2, 0.4, M.body, { g }); }
-      if (P.arms === 1) B.E(sd * 3.4, 5.6, -1.4, 0.45, 4.2, 3.0, M.body2, { k: 0.5, g, rot: [sd * 22, 0, sd * (-50 - flap)] });
+      if (P.arms === 1) B.E(sd * 3.4, 5.6, -1.4, 0.45, 4.2, 3.0, M.mark, { k: 0.5, g, rot: [sd * 22, 0, sd * (-50 - flap)] });
       B.pop();
     }
   }
@@ -51,11 +51,11 @@
     const sway = pose.walk || 0;
     B.push(T.o, 0, T.pitch || 0, 0, T.k || 1);
     switch (P.legs) {
-      case 1: B.limb([[0, 1, 0], [sway, 3, -3], [sway * 1.5, 6, -4]], 1.0, 0.7, M.body, { k: 0.8, g: G.tail }); B.E(sway * 1.6, 6.8, -4.2, 1.5, 1.8, 1.5, M.body2, { k: 0.8, g: G.tail }); break;
+      case 1: B.limb([[0, 1, 0], [sway, 3, -3], [sway * 1.5, 6, -4]], 1.0, 0.7, M.body, { k: 0.8, g: G.tail }); B.E(sway * 1.6, 6.8, -4.2, 1.5, 1.8, 1.5, M.mark, { k: 0.8, g: G.tail }); break;
       case 2: B.limb([[0, 0, 0], [sway, -2, -3.6], [sway * 2, 2 - T.y, -6.4], [sway * 3, 2.4 - T.y, -9.6]], 2, 0.8, M.body, { k: 0.9, g: G.tail }); break;
-      case 3: for (let i = -1; i <= 1; i++) B.E(i * 1.8 + sway, 3 - Math.abs(i), -3.6, 1.1, 1.4, 4.4, i === 0 ? M.acc : M.body2, { k: 0.6, g: G.tail, rot: [i * 18, -35, 0] }); break;
+      case 3: for (let i = -1; i <= 1; i++) B.E(i * 1.8 + sway, 3 - Math.abs(i), -3.6, 1.1, 1.4, 4.4, i === 0 ? M.acc : M.mark, { k: 0.6, g: G.tail, rot: [i * 18, -35, 0] }); break;
       case 4: B.limb([[0, 1.2, 0], [sway * 0.6, -1, -2.6], [sway, -3, -3.4]], 1.8, 1.0, M.body2, { k: 0.8, g: G.tail }); break;
-      default: B.limb([[0, 0, 0], [sway, -1.2, -3.8], [sway * 2, 2.4 - T.y, -7]], 2.0, 0.8, M.body, { k: 0.9, g: G.tail }); spike(B, sway * 2, 2.4 - T.y, -7, sway * 2.4, 3.8 - T.y, -9.4, 1.4, M.body2, { g: G.tail }); break;
+      default: B.limb([[0, 0, 0], [sway, -1.2, -3.8], [sway * 2, 2.4 - T.y, -7]], 2.0, 0.8, M.body, { k: 0.9, g: G.tail }); spike(B, sway * 2, 2.4 - T.y, -7, sway * 2.4, 3.8 - T.y, -9.4, 1.4, M.mark, { g: G.tail }); break;
     }
     B.pop();
   }
@@ -68,57 +68,57 @@
 
   // ---------------- bases ----------------
   function baseDragao(B, P, pose, lean) {
-    const by = 8.4 + (pose.walk ? 0.4 : 0);
-    B.E(0, by, -1.4, 5.6, 5.0, 7.0, M.body, { g: G.body });
-    B.E(0, by + 0.8, 3.0 + lean * 0.4, 5.4, 5.2, 4.6, M.body, { k: 2.4, g: G.body });
-    for (let i = 0; i < 4; i++) B.E(0, by - 3.6, 2.8 - i * 2.2, 2.8, 0.55, 0.85, M.belly, { k: 0.4, g: G.body });
-    for (let i = 0; i < 5; i++) spike(B, 0, by + 4.6 - Math.abs(i - 1) * 0.3, 1.6 - i * 2.2, 0, by + 6.8 - Math.abs(i - 1) * 0.5, 0.8 - i * 2.2, 1.1, M.body2, { k: 0.6, g: G.body });
-    B.limb([[0, by + 2.4, 4.0], [0, by + 6.0, 6.2 + lean * 0.5], [0, by + 8.4, 6.8 + lean]], 3.0, 2.4, M.body, { k: 1.6, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 3.3, fz: 3.6, hx: 3.6, hz: -5.4, k: 1.12 });
-    return { head: { c: [0, by + 10.2, 7.8 + lean], k: 1, neck: [0, by + 5.6, 5.6] }, wings: { at: (sd) => [sd * 4.2, by + 3.6, -1.6], k: 1.1 }, tail: { o: [0, by, -8.0], y: by, k: 1.1 }, back: { o: [0, by + 4.6, -1.8], k: 1 }, chest: [0, by + 1.6, 6.8 + lean * 0.4] };
+    const by = 6.2 + (-Math.abs(pose.walk || 0) * 0.4);
+    B.E(0, by, -1.2, 5.4, 5.0, 5.8, M.body, { g: G.body });
+    B.E(0, by + 0.8, 2.6 + lean * 0.4, 5.4, 5.2, 4.4, M.body, { k: 2.4, g: G.body });
+    for (let i = 0; i < 4; i++) B.E(0, by - 3.6, 2.6 - i * 2.0, 2.8, 0.55, 0.85, M.belly, { k: 0.4, g: G.body });
+    for (let i = 0; i < 5; i++) spike(B, 0, by + 4.6 - Math.abs(i - 1) * 0.3, 1.4 - i * 2.0, 0, by + 6.8 - Math.abs(i - 1) * 0.5, 0.6 - i * 2.0, 1.2, M.mark, { k: 0.6, g: G.body });
+    B.limb([[0, by + 2.4, 3.6], [0, by + 4.8, 5.2 + lean * 0.5], [0, by + 6.4, 5.6 + lean]], 3.2, 2.8, M.body, { k: 1.6, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 3.3, fz: 3.0, hx: 3.6, hz: -4.4, k: 1.22 });
+    return { head: { c: [0, by + 8.4, 6.6 + lean], k: 1.3, neck: [0, by + 4.4, 5.0] }, wings: { at: (sd) => [sd * 4.0, by + 3.4, -1.4], k: 1.0 }, tail: { o: [0, by, -6.6], y: by, k: 1.0 }, back: { o: [0, by + 4.6, -1.6], k: 1 }, chest: [0, by + 1.6, 6.2 + lean * 0.4] };
   }
   function baseGrifo(B, P, pose, lean) {
-    const by = 8.6 + (pose.walk ? 0.4 : 0);
-    B.E(0, by, -1.6, 4.8, 4.4, 6.4, M.body, { g: G.body, rot: [0, -10, 0] });
+    const by = 6.4 + (-Math.abs(pose.walk || 0) * 0.4);
+    B.E(0, by, -1.4, 4.8, 4.4, 5.4, M.body, { g: G.body, rot: [0, -10, 0] });
     B.E(0, by + 1.8, 3.2 + lean * 0.4, 4.2, 4.8, 2.8, M.white, { k: 2.0, g: G.body });                            // peito de penas
     for (let i = -2; i <= 2; i++) spike(B, i * 1.4, by - 1.4, 4.6, i * 1.6, by - 3.8, 4.4, 1.0, M.white, { k: 0.6, g: G.body });
-    for (const sd of [1, -1]) B.E(sd * 4.6, by + 2.4, -2.0, 0.6, 2.8, 4.6, M.body2, { k: 0.6, g: sd > 0 ? G.wingL : G.wingR, rot: [0, -14, sd * -10] });   // asas dobradas
-    B.C(0, by + 3.4, 3.4, 0, by + 6.2, 5.0 + lean * 0.5, 3.0, 2.6, M.white, { k: 1.6, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 2.9, fz: 3.4, hx: 3.1, hz: -5.2, k: 1.05 });
-    return { head: { c: [0, by + 8.2, 5.8 + lean], k: 1, neck: [0, by + 3.6, 3.6] }, wings: { at: (sd) => [sd * 4.0, by + 3.8, -1.4], k: 1.05 }, tail: { o: [0, by + 0.6, -7.6], y: by, k: 1 }, back: { o: [0, by + 4.2, -2.4], k: 0.9 }, chest: [0, by + 2.0, 6.0 + lean * 0.4] };
+    for (const sd of [1, -1]) B.E(sd * 4.6, by + 2.4, -2.0, 0.6, 2.8, 4.6, M.mark, { k: 0.6, g: sd > 0 ? G.wingL : G.wingR, rot: [0, -14, sd * -10] });   // asas dobradas
+    B.C(0, by + 3.2, 3.2, 0, by + 5.2, 4.4 + lean * 0.5, 3.2, 2.9, M.white, { k: 1.6, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 2.9, fz: 2.8, hx: 3.1, hz: -4.2, k: 1.15 });
+    return { head: { c: [0, by + 7.4, 5.4 + lean], k: 1.3, neck: [0, by + 3.4, 3.4] }, wings: { at: (sd) => [sd * 4.0, by + 3.8, -1.4], k: 1.05 }, tail: { o: [0, by + 0.6, -7.6], y: by, k: 1 }, back: { o: [0, by + 4.2, -2.4], k: 0.9 }, chest: [0, by + 2.0, 6.0 + lean * 0.4] };
   }
   function baseUnicornio(B, P, pose, lean) {
-    const by = 10.6 + (pose.walk ? 0.4 : 0);
-    B.E(0, by, -1.6, 3.8, 4.0, 6.4, M.body, { g: G.body });
-    B.E(0, by + 0.6, 3.2 + lean * 0.3, 3.6, 4.0, 3.4, M.body, { k: 2.0, g: G.body });
-    B.limb([[0, by + 2.6, 4.0], [0, by + 6.6, 5.4 + lean * 0.5], [0, by + 8.8, 5.4 + lean]], 2.6, 2.0, M.body, { k: 1.4, g: G.body });
-    for (let i = 0; i < 5; i++) B.E(0, by + 3.4 + i * 1.5, 2.6 + i * 0.35 + lean * 0.6, 1.0, 1.7, 1.5, M.acc, { k: 0.6, g: G.deco });   // crina
-    quadrupede(B, P, pose, { by, fx: 2.4, fz: 3.4, hx: 2.6, hz: -5.6, k: 0.8 });
-    return { head: { c: [0, by + 10.4, 6.8 + lean], k: 0.88, neck: [0, by + 3.2, 4.0] }, wings: { at: (sd) => [sd * 3.4, by + 3.2, -1.4], k: 0.95 }, tail: { o: [0, by + 1.2, -7.6], y: by, k: 0.9 }, back: { o: [0, by + 3.8, -2.0], k: 0.85 }, chest: [0, by + 1.0, 6.4 + lean * 0.3] };
+    const by = 7.6 + (-Math.abs(pose.walk || 0) * 0.4);
+    B.E(0, by, -1.4, 4.0, 4.2, 5.4, M.body, { g: G.body });
+    B.E(0, by + 0.6, 2.8 + lean * 0.3, 3.8, 4.2, 3.4, M.body, { k: 2.0, g: G.body });
+    B.limb([[0, by + 2.6, 3.6], [0, by + 5.4, 4.8 + lean * 0.5], [0, by + 7.2, 5.0 + lean]], 2.8, 2.4, M.body, { k: 1.4, g: G.body });
+    for (let i = 0; i < 5; i++) B.E(0, by + 3.2 + i * 1.3, 2.4 + i * 0.3 + lean * 0.6, 1.1, 1.8, 1.6, M.acc, { k: 0.6, g: G.deco });   // crina
+    quadrupede(B, P, pose, { by, fx: 2.5, fz: 3.0, hx: 2.7, hz: -4.6, k: 0.98 });
+    return { head: { c: [0, by + 8.8, 6.0 + lean], k: 1.2, neck: [0, by + 3.2, 3.6] }, wings: { at: (sd) => [sd * 3.4, by + 3.2, -1.4], k: 0.95 }, tail: { o: [0, by + 1.2, -7.6], y: by, k: 0.9 }, back: { o: [0, by + 3.8, -2.0], k: 0.85 }, chest: [0, by + 1.0, 6.4 + lean * 0.3] };
   }
   function baseQuimera(B, P, pose, lean) {
-    const by = 8.6 + (pose.walk ? 0.4 : 0);
-    B.E(0, by, -1.4, 5.0, 4.6, 6.6, M.body, { g: G.body });
-    B.E(0, by + 0.9, 2.9 + lean * 0.4, 5.4, 5.4, 4.6, M.body, { k: 2.6, g: G.body });
+    const by = 6.4 + (-Math.abs(pose.walk || 0) * 0.4);
+    B.E(0, by, -1.2, 5.0, 4.6, 5.4, M.body, { g: G.body });
+    B.E(0, by + 0.9, 2.5 + lean * 0.4, 5.4, 5.4, 4.4, M.body, { k: 2.6, g: G.body });
     // cabeça de cabra nas costas
     B.C(0, by + 3.8, -2.6, 0, by + 7.2, -3.4, 1.9, 1.6, M.body2, { k: 1.2, g: G.neck2 });
     B.E(0, by + 8.6, -2.8, 2.4, 2.2, 2.9, M.body2, { k: 1.0, g: G.neck2 });
     B.E(0, by + 7.9, -0.4, 1.3, 1.1, 1.6, M.belly, { k: 0.8, g: G.neck2 });
     for (const sd of [1, -1]) B.limb([[sd * 1.4, by + 10.2, -3.2], [sd * 3.6, by + 11.2, -5.2], [sd * 3.8, by + 9.4, -6.4]], 0.8, 0.3, M.horn, { k: 0.4, g: G.neck2 });
     B.headEyes(0, by + 8.6, -2.8, 2.4, 2.2, 2.9, 40, 0.4, eyePattern('normal', B.s, 0, 0));
-    B.C(0, by + 2.0, 4.2, 0, by + 4.8, 5.4 + lean * 0.5, 3.4, 3.0, M.body, { k: 1.8, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 3.1, fz: 3.6, hx: 3.3, hz: -5.2, k: 1.1 });
-    return { head: { c: [0, by + 7.4, 6.0 + lean], k: 1, neck: [0, by + 2.4, 3.6] }, wings: { at: (sd) => [sd * 4.2, by + 3.4, -1.0], k: 1 }, tail: { o: [0, by + 0.4, -7.8], y: by, k: 1 }, back: { o: [0, by + 4.2, 0.2], k: 0.85 }, chest: [0, by + 1.4, 6.4 + lean * 0.4] };
+    B.C(0, by + 2.0, 3.6, 0, by + 4.2, 4.8 + lean * 0.5, 3.6, 3.2, M.body, { k: 1.8, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 3.1, fz: 3.0, hx: 3.3, hz: -4.2, k: 1.2 });
+    return { head: { c: [0, by + 6.8, 5.6 + lean], k: 1.3, neck: [0, by + 2.4, 3.4] }, wings: { at: (sd) => [sd * 4.2, by + 3.4, -1.0], k: 1 }, tail: { o: [0, by + 0.4, -7.8], y: by, k: 1 }, back: { o: [0, by + 4.2, 0.2], k: 0.85 }, chest: [0, by + 1.4, 6.4 + lean * 0.4] };
   }
   function baseFenix(B, P, pose, lean) {
     const sw = pose.walk || 0, bob = pose.walk ? 0.4 : 0;
-    const hipY = 8.0 + bob;
+    const hipY = 6.2 + bob;
     B.E(0, hipY + 3.8, 0, 4.4, 5.4, 4.2, M.body, { g: G.body, rot: [0, 18, 0] });
     B.E(0, hipY + 3.4, 2.6 + lean * 0.3, 3.2, 4.2, 1.8, M.belly, { k: 1.4, g: G.body });
     for (let i = -2; i <= 2; i++) B.C(i * 1.4, hipY + 6.8, -1.4, i * 2.0, hipY + 9.2, -3.6, 1.0, 0.3, M.acc, { k: 0.6, g: G.body });   // plumas nas costas
     for (const sd of [1, -1]) birdLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 1.9, hipY, 0.2], sw);
     B.C(0, hipY + 7.0, 1.4, 0, hipY + 10.0, 3.0 + lean * 0.5, 2.3, 1.8, M.body, { k: 1.2, g: G.body });
-    return { head: { c: [0, hipY + 11.6, 3.8 + lean], k: 0.88, neck: [0, hipY + 7.0, 1.6] }, wings: { at: (sd) => [sd * 3.8, hipY + 5.8, -0.8], k: 1.05 }, tail: { o: [0, hipY + 1.4, -3.4], pitch: 12, y: hipY, k: 0.95 }, back: { o: [0, hipY + 7.6, -2.6], k: 0.85 }, chest: [0, hipY + 4.2, 4.2 + lean * 0.3], biped: true };
+    return { head: { c: [0, hipY + 11.0, 3.6 + lean], k: 1.2, neck: [0, hipY + 7.0, 1.6] }, wings: { at: (sd) => [sd * 3.8, hipY + 5.8, -0.8], k: 1.05 }, tail: { o: [0, hipY + 1.4, -3.4], pitch: 12, y: hipY, k: 0.95 }, back: { o: [0, hipY + 7.6, -2.6], k: 0.85 }, chest: [0, hipY + 4.2, 4.2 + lean * 0.3], biped: true };
   }
   const BASES = [baseDragao, baseGrifo, baseUnicornio, baseQuimera, baseFenix];
 
@@ -129,10 +129,10 @@
       case 0: B.E(x, y - 1.3 * sc, z + 3.4 * sc, 2.8 * sc, 1.9 * sc, 2.8 * sc, M.body, { k: 1.1, g }); for (const sd of [1, -1]) spike(B, x + sd * 2 * sc, y + 3 * sc, z - 1.4 * sc, x + sd * 3 * sc, y + 5.6 * sc, z - 5 * sc, 0.9 * sc, M.horn, { g }); break;
       case 1: B.C(x, y - 0.2 * sc, z + 3.4 * sc, x, y - 2.4 * sc, z + 6.2 * sc, 1.5 * sc, 0.3 * sc, M.beak, { k: 0.3, g }); break;
       case 2: B.E(x, y - 1.2 * sc, z + 3.6 * sc, 2.4 * sc, 2.2 * sc, 3 * sc, M.body, { k: 1.1, g }); B.C(x, y + 3.6 * sc, z + 1.4 * sc, x, y + 9 * sc, z + 3 * sc, 0.9 * sc, 0.12 * sc, M.metal, { k: 0.3, g }); for (let i = 0; i < 4; i++) B.E(x, y + 2 - i * 1.4, z - 3.4 * sc, 1.2, 1.6, 1.6, M.body2, { k: 0.6, g }); break;
-      case 4: B.E(x, y + 0.2, z - 1.2, 6.2 * sc, 6 * sc, 4 * sc, M.body2, { k: 1.0, g: G.ear }); B.E(x, y - 1.2 * sc, z + 3.4 * sc, 2.3 * sc, 1.6 * sc, 1.8 * sc, M.belly, { k: 1, g }); break;
+      case 4: B.E(x, y + 0.2, z - 1.2, 6.2 * sc, 6 * sc, 4 * sc, M.mark, { k: 1.0, g: G.ear }); B.E(x, y - 1.2 * sc, z + 3.4 * sc, 2.3 * sc, 1.6 * sc, 1.8 * sc, M.belly, { k: 1, g }); break;
       default: B.E(x, y - 1.2 * sc, z + 3.2 * sc, 2.2 * sc, 1.6 * sc, 2.4 * sc, M.belly, { k: 1, g }); break;
     }
-    B.headEyes(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, 34, 0.8 * sc, eyePattern(P.head === 1 || P.head === 0 ? 'angry' : 'normal', s * sc, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
+    B.headEyes(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, 32, 0.1 * sc, eyePattern(P.head === 1 || P.head === 0 ? 'angry' : 'normal', s * sc, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
   }
   function heads(B, P, h, s, pal) {
     const [hx, hy, hz] = h.c, k = h.k;
@@ -153,7 +153,7 @@
 
   function mythic(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const lean = pose.atk ? 1.8 : 0;
+    const lean = (pose.atk || 0) * 1.8;
     const K = (BASES[P.body] || baseDragao)(B, P, pose, lean);
     wings(B, P, K.wings, pose);
     tail(B, P, K.tail, pose);

@@ -6,7 +6,7 @@
 // lâminas, pedra, tentáculos; pernas = base (anéis, pernas de pedra...).
 // =============================================================
 (() => {
-  const { M, G, eyePattern, builder, flame, elementBits } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, flame, elementBits } = Models.kit;
 
   // ---------------- bases ----------------
   function baseNucleo(B, P, pose, cy, lean) {
@@ -58,13 +58,17 @@
     const glow = pal[M.glow].ramp[4];
     switch (P.head) {
       case 0: B.X(tx, ty, tz, 2.4, 2.4, 2.4, 0.3, M.body, { g: G.head, rot: [45, 30, 0], k: 0.4 }); B.headEyes(tx, ty, tz, 2.8, 2.8, 2.8, 24, 0, eyePattern('glow', s, glow, 0)); break;
-      case 1: flame(B, tx, ty - 3.4, tz, 9, 3.6, { g: G.head }); B.headEyes(tx, ty - 1.0, tz + 0.4, 3, 2.6, 2.6, 26, 0, eyePattern('dot', s, 0, 0)); break;
+      case 1: flame(B, tx, ty - 3.4, tz, 9, 3.6, { g: G.head }); B.headEyes(tx, ty - 1.0, tz + 0.4, 3, 2.6, 2.6, 26, 0, eyePattern('normal', s, 0, 0)); break;
       case 3: B.X(tx, ty - 0.4, tz, 3.4, 2.6, 3, 0.6, M.stone, { g: G.head, k: 0.6 }); B.headEyes(tx, ty - 0.4, tz, 3.4, 2.6, 3, 28, 0.2, eyePattern('glow', s, glow, 0)); break;
       case 4:
         for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; B.X(tx + Math.cos(a) * 4, ty + 1, Math.sin(a) * 4 + tz, 0.8, 0.8, 0.8, 0.2, M.core, { k: 0, g: G.deco, rot: [0, i * 60, 45] }); }
-        B.headEyes(cx, cy, cz, r, r, r, 26, r * 0.28, eyePattern('glow', s, glow, 0));
+        B.headEyes(cx, cy, cz, r, r, r, 24, r * 0.2, eyePattern('normal', s * 1.1, 0, 0));
+        B.mouth(cx, cy - r * 0.3, cz + r * 0.95, mouthPattern('smile', s), 0.5);
         break;
-      default: B.headEyes(cx, cy, cz, r, r, r, 26, r * 0.28, eyePattern('glow', s * 1.2, glow, 0)); break;
+      default:
+        B.headEyes(cx, cy, cz, r, r, r, 24, r * 0.2, eyePattern('normal', s * 1.2, 0, 0));
+        B.mouth(cx, cy - r * 0.3, cz + r * 0.95, mouthPattern(P.arms === 3 ? 'teeth' : 'open', s), 0.5);
+        break;
     }
   }
   function arms(B, P, A, pose, lean) {
@@ -96,7 +100,7 @@
 
   function elemental(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const lean = pose.atk ? 1.4 : 0, wob = pose.walk || 0;
+    const lean = (pose.atk || 0) * 1.4, wob = pose.walk || 0;
     const cy = 10.4 + (pose.walk ? Math.abs(wob) * 0.6 : 0);
     const K = (BASES[P.body] || baseNucleo)(B, P, pose, cy, lean);
     legs(B, P, K.legsY, pose);

@@ -56,7 +56,8 @@
       case 3: B.E(sway, 4.4, -2, 2.2, 4.4, 2.2, M.body, { k: 1.3, g: G.tail, rot: [0, 30, 0] }); tip = [sway * 1.5, 7.6, -3.2]; break;
       default: B.limb([[0, 1, 0], [sway, 3.5, -2.6], [sway * 1.5, 6.8, -3.2]], 1.1, 0.75, M.body, { k: 0.8, g: G.tail }); tip = [sway * 1.5, 7.6, -3.2]; break;
     }
-    if (T.tuft && !T.wrap && P.legs !== 3) B.E(tip[0], tip[1] - 0.6, tip[2], 1.4, 1.6, 1.4, M.body2, { k: 0.8, g: G.tail });
+    if (!T.wrap && P.legs !== 3) B.E(tip[0], tip[1] - 0.6, tip[2], T.tuft ? 1.6 : 1.1, T.tuft ? 1.8 : 1.3, T.tuft ? 1.6 : 1.1, M.mark, { k: 0.8, g: G.tail });
+    if (T.wrap) B.E(tip[0], tip[1], tip[2], 1.3, 1.3, 1.3, M.mark, { k: 0.6, g: G.tail });
     if (el === 'fire') flame(B, tip[0], tip[1] - 0.2, tip[2], 4, 1.4, { back: 0.4 });
     B.pop();
   }
@@ -69,75 +70,74 @@
   const bodyOpt = (P, s, by, extra) => Object.assign({ g: G.body }, P.arms === 3 ? { mat2: M.body2, pat: stripePat(s, by * 0.95) } : {}, extra || {});
 
   // ---------------- bases ----------------
+  // proporções "chibi": cabeça grande, corpo curto e redondo, pernas curtas
   function baseGato(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 2 : 0, by = 7.2 + (pose.walk ? 0.35 : 0);
-    const bw = 4.0, bh = 3.7, bl = 6.4;
-    B.E(0, by, -1.4, bw, bh, bl, M.body, bodyOpt(P, s, by));
-    B.E(0, by + 0.5, 2.8 + lean * 0.4, bw * 0.95, bh * 1.05, bh, M.body, { k: 2.2, g: G.body });
-    B.E(0, by - 1.3, 1.2, bw * 0.6, bh * 0.5, bl * 0.6, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 6.8, hz = 5.2 + lean;
-    B.C(0, by + 1.5, 3.8, 0, hy - 2.6, hz - 1.2, 2.8, 2.6, M.body, { k: 1.6, g: G.body });
-    quadrupede(B, P, pose, { by, fx: bw * 0.55, fz: 3.4, hx: bw * 0.62, hz: -4.9, k: 1 });
-    return { head: { c: [0, hy, hz], k: 1 }, tail: { o: [0, by, -bl - 0.6], k: 1 }, back: [0, by + bh * 0.72, -1.2], spots: [[1.8, by + bh * 0.7, 0], [-1.4, by + bh * 0.6, -3]] };
+    const s = B.s, lean = (pose.atk || 0) * 2, by = 5.4 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, by, -1.0, 4.2, 3.9, 4.8, M.body, bodyOpt(P, s, by));
+    B.E(0, by + 0.5, 2.4 + lean * 0.4, 4.0, 4.1, 3.6, M.body, { k: 2.2, g: G.body });
+    B.E(0, by - 1.3, 1.4, 2.6, 2.0, 3.0, M.belly, { k: 1.2, g: G.body });
+    const hy = by + 6.2, hz = 4.4 + lean;
+    B.C(0, by + 1.4, 3.0, 0, hy - 3.2, hz - 1.6, 2.9, 2.7, M.body, { k: 1.6, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 2.3, fz: 2.6, hx: 2.6, hz: -3.6, k: 1.15 });
+    return { head: { c: [0, hy, hz], k: 1.3 }, tail: { o: [0, by + 0.2, -5.6], k: 1.05 }, back: [0, by + 2.8, -1.0], spots: [[1.8, by + 2.6, 0], [-1.4, by + 2.2, -2.4]] };
   }
 
   function baseLeao(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 2 : 0, by = 8.6 + (pose.walk ? 0.35 : 0);
-    const bw = 4.8, bh = 4.4, bl = 6.6;
-    B.E(0, by, -1.4, bw, bh, bl, M.body, bodyOpt(P, s, by));
-    B.E(0, by + 0.9, 2.8 + lean * 0.4, bw * 1.12, bh * 1.2, bh * 1.05, M.body, { k: 2.6, g: G.body });   // ombros largos
-    B.E(0, by - 1.1, 2.4, bw * 0.7, bh * 0.6, bl * 0.5, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 7.4, hz = 5.8 + lean;
-    B.C(0, by + 2.0, 4.2, 0, hy - 2.8, hz - 1.4, 3.6, 3.2, M.body, { k: 1.8, g: G.body });
-    for (let i = 0; i < 10; i++) {                                                      // juba curta emoldurando a cabeça
-      const a = (i / 9) * Math.PI * 1.3 - Math.PI * 0.65, ux = Math.sin(a), uy = Math.cos(a);
-      B.C(ux * 3.6, hy - 0.6 + uy * 3.4, hz - 2.4, ux * 6.4, hy - 0.8 + uy * 5.4, hz - 3.6, 1.9, 0.5, M.body2, { k: 0.8, g: G.ear });
+    const s = B.s, lean = (pose.atk || 0) * 2, by = 6.2 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, by, -1.0, 5.0, 4.6, 5.2, M.body, bodyOpt(P, s, by));
+    B.E(0, by + 0.9, 2.4 + lean * 0.4, 5.4, 5.2, 4.6, M.body, { k: 2.6, g: G.body });     // ombros largos
+    B.E(0, by - 1.1, 2.2, 3.4, 2.6, 2.8, M.belly, { k: 1.2, g: G.body });
+    const hy = by + 6.8, hz = 5.0 + lean;
+    B.C(0, by + 1.8, 3.4, 0, hy - 3.4, hz - 1.8, 3.8, 3.4, M.body, { k: 1.8, g: G.body });
+    for (let i = 0; i < 11; i++) {                                                      // juba emoldurando a cabeça
+      const a = (i / 10) * Math.PI * 1.4 - Math.PI * 0.7, ux = Math.sin(a), uy = Math.cos(a);
+      B.C(ux * 4.6, hy - 0.8 + uy * 4.4, hz - 2.8, ux * 8.2, hy - 1.0 + uy * 7.0, hz - 4.0, 2.4, 0.6, M.mark, { k: 0.8, g: G.ear });
     }
-    quadrupede(B, P, pose, { by, fx: bw * 0.6, fz: 3.6, hx: bw * 0.64, hz: -5.2, k: 1.25 });
-    return { head: { c: [0, hy, hz], k: 1.1 }, tail: { o: [0, by + 0.4, -bl - 0.6], k: 1.05, tuft: true }, back: [0, by + bh * 0.75, -1.4], spots: [[2.2, by + bh * 0.7, 0], [-1.8, by + bh * 0.6, -3.2]] };
+    quadrupede(B, P, pose, { by, fx: 3.0, fz: 2.8, hx: 3.2, hz: -4.0, k: 1.35 });
+    return { head: { c: [0, hy, hz], k: 1.35 }, tail: { o: [0, by + 0.4, -6.0], k: 1.05, tuft: true }, back: [0, by + 3.4, -1.0], spots: [[2.2, by + 3.0, 0], [-1.8, by + 2.6, -2.6]] };
   }
 
   function baseGuepardo(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 2.2 : 0, by = 9.8 + (pose.walk ? 0.35 : 0);
-    B.E(0, by, 1.4 + lean * 0.3, 3.3, 3.8, 3.8, M.body, { g: G.body, mat2: M.dark, pat: spotPat(s) });   // peito fundo
-    B.E(0, by + 0.6, -3.6, 2.6, 2.6, 4.8, M.body, { k: 2.2, g: G.body, mat2: M.dark, pat: spotPat(s) }); // lombo longo e fino
-    B.E(0, by - 1.4, 1.6, 2.2, 2.0, 2.6, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 5.8, hz = 5.8 + lean;
-    B.C(0, by + 1.6, 3.4, 0, hy - 2.2, hz - 1.0, 2.2, 2.0, M.body, { k: 1.4, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 2.0, fz: 2.8, hx: 2.3, hz: -6.4, k: 0.82 });
-    return { head: { c: [0, hy, hz], k: 0.84 }, tail: { o: [0, by + 0.4, -8.4], pitch: 12, k: 0.95 }, back: [0, by + 3.0, -2.8], spots: [[1.4, by + 2.6, 0.4], [-1.2, by + 2.2, -4.2]] };
+    const s = B.s, lean = (pose.atk || 0) * 2.2, by = 7.0 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, by, 1.2 + lean * 0.3, 3.4, 3.8, 3.4, M.body, { g: G.body, mat2: M.dark, pat: spotPat(s) });   // peito fundo
+    B.E(0, by + 0.6, -3.0, 2.7, 2.7, 4.0, M.body, { k: 2.2, g: G.body, mat2: M.dark, pat: spotPat(s) }); // lombo esguio
+    B.E(0, by - 1.4, 1.4, 2.3, 2.0, 2.4, M.belly, { k: 1.2, g: G.body });
+    const hy = by + 5.8, hz = 5.2 + lean;
+    B.C(0, by + 1.6, 3.0, 0, hy - 2.8, hz - 1.4, 2.4, 2.2, M.body, { k: 1.4, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 2.1, fz: 2.6, hx: 2.3, hz: -5.2, k: 1.0 });
+    return { head: { c: [0, hy, hz], k: 1.12 }, tail: { o: [0, by + 0.5, -7.0], pitch: 12, k: 1.0 }, back: [0, by + 3.0, -2.4], spots: [[1.4, by + 2.6, 0.4], [-1.2, by + 2.2, -3.6]] };
   }
 
   function baseEsfinge(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 1.6 : 0;
+    const s = B.s, lean = (pose.atk || 0) * 1.6;
     const th = legTh(P);
-    B.E(0, 7.4, -0.8, 4.2, 5.8, 3.9, M.body, bodyOpt(P, s, 5, { rot: [0, -32, 0] }));   // tronco sentado (inclinado para trás)
-    B.E(0, 8.8, 1.8 + lean * 0.3, 3.4, 4.4, 2.4, M.belly, { k: 1.4, g: G.body });
+    B.E(0, 6.2, -0.8, 4.3, 5.0, 3.9, M.body, bodyOpt(P, s, 4, { rot: [0, -32, 0] }));   // tronco sentado
+    B.E(0, 7.4, 1.8 + lean * 0.3, 3.4, 3.8, 2.4, M.belly, { k: 1.4, g: G.body });
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.hl : G.hr;
-      B.E(sd * 3.1, 3.4, -2.2, 2.4 * th, 3.2 * th, 3.6 * th, M.body, { k: 1.4, g: G.body });   // coxas dobradas
-      B.E(sd * 3.0, 0.9, 1.4, 1.5, 0.9, 2.0, M.body, { k: 0.6, g });                          // pés traseiros
-      frontLeg(B, P, sd > 0 ? G.fl : G.fr, [sd * 2.1, 8.2, 2.6], 3.2 + (pose.walk || 0) * sd * 0.6, 0, 1);
+      B.E(sd * 3.1, 3.0, -2.0, 2.5 * th, 3.0 * th, 3.4 * th, M.body, { k: 1.4, g: G.body });   // coxas dobradas
+      B.E(sd * 3.0, 0.9, 1.4, 1.6, 0.9, 2.0, M.body, { k: 0.6, g });                          // pés traseiros
+      frontLeg(B, P, sd > 0 ? G.fl : G.fr, [sd * 2.2, 6.8, 2.6], 3.0 + (pose.walk || 0) * sd * 0.6, 0, 1.12);
     }
-    const hy = 14.8, hz = 2.8 + lean;
-    B.C(0, 10.4, 1.4, 0, hy - 2.6, hz - 1.0, 2.9, 2.7, M.body, { k: 1.6, g: G.body });
-    return { head: { c: [0, hy, hz], k: 1 }, tail: { o: [0, 2.4, -4.8], wrap: true, k: 1 }, back: [0, 11.2, -2.6], spots: [[1.8, 9.6, -2.0], [-1.6, 7.4, -3.0]] };
+    const hy = 12.8, hz = 2.8 + lean;
+    B.C(0, 8.8, 1.4, 0, hy - 3.2, hz - 1.4, 3.0, 2.8, M.body, { k: 1.6, g: G.body });
+    return { head: { c: [0, hy, hz], k: 1.3 }, tail: { o: [0, 2.2, -4.4], wrap: true, k: 1 }, back: [0, 9.6, -2.4], spots: [[1.8, 8.2, -2.0], [-1.6, 6.4, -2.8]] };
   }
 
   function baseGatuno(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 1.6 : 0, sw = pose.walk || 0;
-    const hipY = 8.2 + (pose.walk ? 0.4 : 0);
-    B.E(0, hipY + 2.6, 0, 2.9, 3.2, 2.5, M.body, bodyOpt(P, s, hipY + 1));
-    B.E(0, hipY + 6.4, 0.4 + lean * 0.3, 3.7, 3.6, 2.9, M.body, { k: 1.8, g: G.body });
-    B.E(0, hipY + 6.0, 2.4 + lean * 0.3, 2.4, 2.8, 1.2, M.belly, { k: 1.2, g: G.body });
+    const s = B.s, lean = (pose.atk || 0) * 1.6, sw = pose.walk || 0;
+    const hipY = 6.0 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, hipY + 2.4, 0, 2.9, 3.0, 2.5, M.body, bodyOpt(P, s, hipY + 1));
+    B.E(0, hipY + 5.6, 0.4 + lean * 0.3, 3.7, 3.4, 2.9, M.body, { k: 1.8, g: G.body });
+    B.E(0, hipY + 5.2, 2.4 + lean * 0.3, 2.4, 2.6, 1.2, M.belly, { k: 1.2, g: G.body });
     for (const sd of [1, -1]) bipedLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 2.1, hipY, -0.4], sw);
     for (const sd of [1, -1]) {
-      const swing = -sd * sw * 1.4 + (pose.atk && sd > 0 ? 2.8 : 0);
-      armLimb(B, P, sd > 0 ? G.armL : G.armR, [sd * 3.6, hipY + 7.6, 0.4], [sd * 4.8, hipY + 4.4, 1.4 + swing * 0.5], [sd * 4.6, hipY + 1.4, 2.6 + swing], 1);
+      const swing = -sd * sw * 1.4 + (pose.atk > 0 && sd > 0 ? 2.8 : 0);
+      armLimb(B, P, sd > 0 ? G.armL : G.armR, [sd * 3.6, hipY + 6.8, 0.4], [sd * 4.6, hipY + 4.0, 1.4 + swing * 0.5], [sd * 4.4, hipY + 1.6, 2.6 + swing], 1.05);
     }
-    const hy = hipY + 11.8, hz = 1.8 + lean;
-    B.C(0, hipY + 8.0, 0.8, 0, hy - 2.6, hz - 1.0, 2.2, 2.0, M.body, { k: 1.4, g: G.body });
-    return { head: { c: [0, hy, hz], k: 0.98 }, tail: { o: [0, hipY + 0.6, -2.2], k: 1 }, back: [0, hipY + 7.4, -2.4], spots: [[1.6, hipY + 6.8, 2.0], [-1.4, hipY + 3.0, 1.8]] };
+    const hy = hipY + 10.6, hz = 1.8 + lean;
+    B.C(0, hipY + 7.2, 0.8, 0, hy - 3.0, hz - 1.2, 2.4, 2.2, M.body, { k: 1.4, g: G.body });
+    return { head: { c: [0, hy, hz], k: 1.28 }, tail: { o: [0, hipY + 0.6, -2.2], k: 1.05 }, back: [0, hipY + 6.6, -2.4], spots: [[1.6, hipY + 6.0, 2.0], [-1.4, hipY + 2.8, 1.8]] };
   }
 
   const BASES = [baseGato, baseLeao, baseGuepardo, baseEsfinge, baseGatuno];
@@ -146,7 +146,7 @@
   function head(B, P, h, el, pal) {
     const s = B.s;
     B.push(h.c, 0, 0, 0, h.k);
-    if (P.head === 1) B.E(0, -0.2, -1.3, 6.6, 6.3, 4.6, M.body2, { k: 1, g: G.ear });
+    if (P.head === 1) B.E(0, -0.2, -1.3, 6.6, 6.3, 4.6, M.mark, { k: 1, g: G.ear });
     B.E(0, 0, 0, 5.0, 4.6, 4.5, M.body, { k: 1.3, g: G.head });
     B.E(0, -1.6, 3.6, 2.4, 1.6, 1.7, M.belly, { k: 1.1, g: G.head });
     B.E(0, -0.8, 4.8, 0.8, 0.6, 0.6, M.pink, { k: 0, g: G.head });
@@ -161,9 +161,9 @@
       }
     }
     if (P.head === 4) B.E(0, 2.6, 3.6, 0.9, 1.1, 0.5, M.core, { k: 0, g: G.head });
-    const ep = eyePattern(P.head === 4 ? 'glow' : 'slit', s, pal[M.glow].ramp[4], packRgba(214, 190, 60, 255));
-    B.headEyes(0, 0, 0, 5.0, 4.6, 4.5, 30, 0.5, ep);
-    if (P.head === 1 || P.head === 3) B.mouth(0, -2.7, 4.2, mouthPattern('fangs', s));
+    const ep = eyePattern(P.head === 4 ? 'glow' : P.head === 0 ? 'slit' : 'normal', s, pal[M.glow].ramp[4], P.head === 0 ? packRgba(214, 190, 60, 255) : 0);
+    B.headEyes(0, 0, 0, 5.0, 4.6, 4.5, 28, -0.2, ep);
+    B.mouth(0, -2.7, 4.2, mouthPattern(P.head === 1 || P.head === 3 ? 'fangs' : 'cat', s), 0.5);
     if (el === 'electric') for (let i = -1; i <= 1; i++) spike(B, i * 1.8, 2.2, -3, i * 2.6, 5, -5.6, 1.1, M.acc);
     if (el === 'water') B.E(0, 3.6, -1.2, 0.7, 1.6, 1.6, M.acc, { k: 0.6, g: G.head });
     B.pop();

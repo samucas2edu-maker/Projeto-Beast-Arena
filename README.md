@@ -1,4 +1,4 @@
-# Beast Arena — versão inicial para testes (v0.2 · arte nova)
+# Beast Arena — versão inicial para testes (v0.3 · criaturas fofas e animações novas)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
@@ -98,7 +98,7 @@ As outras partes se adaptam à base: no polvo a "cauda" define o estilo dos tent
 
 O estilo foi refeito para ficar próximo do `Modelo Visual.mp4` (paleta amostrada dos pixels do vídeo):
 
-- **Monstros**: cada monstro vira um pequeno modelo 3D montado a partir das partes do corpo (`js/models/`) e é "fotografado" em pixel art pela Forja (`js/forge.js`): contorno preto, sombreamento em faixas (estilo "toon"), olhos desenhados pixel a pixel. Por isso há **6 direções** (frente, costas e lado, para os dois lados), **passos de caminhada** e **pose de ataque**; nocauteado aparece deitado e cinza.
+- **Monstros**: cada monstro vira um pequeno modelo 3D montado a partir das partes do corpo (`js/models/`) e é "fotografado" em pixel art pela Forja (`js/forge.js`): contorno preto, sombreamento em faixas (estilo "toon"), olhos desenhados pixel a pixel. Por isso há **6 direções** (frente, costas e lado, para os dois lados) e várias poses (ver *Estilo das criaturas e animações*).
 - **Arena** em 288×216 pixels (pixels grandes, como no vídeo): grama em manchas suaves com tufos, caminhos de terra de borda irregular, **sombra salpicada das copas** entrando pelas bordas, mata com folhas e troncos nas laterais, poças em "degraus" com ondinhas. Cada local tem a sua versão (pântano, montanha com rochedos, cratera com lava, ruínas com tijolos e musgo, santuário com nuvens...).
 - **Objetos** sem contorno preto, com musgo e capim na base: arbustos densos (alguns com olhinhos), pedras facetadas (o material muda por local: basalto na cratera, mármore no santuário), caixotes de tábuas, cristais, abóboras.
 - **HUD** translúcido azul-petróleo com barras de vida verde-água (salmão para o lado inimigo); números de dano em fonte pixel pequena; treinadores "chibi" de boné nas bordas.
@@ -106,6 +106,29 @@ O estilo foi refeito para ficar próximo do `Modelo Visual.mp4` (paleta amostrad
 - `tools/gerador.html` é uma tabela para gerar vários monstros (filtros por família, corpo e elemento; modo "um de cada corpo" mostra as 55 bases). `tools/galeria.html` mostra as partes de cada família, as 6 vistas e sorteios.
 
 Consequência na jogabilidade: como os sprites ficaram maiores, o raio de colisão dos monstros passou de 7 + 4,5×tamanho para **8,5 + 5×tamanho** e os raios dos objetos foram ajustados ao tamanho da nova arte (`js/data/biomes.js`). Os 80 testes continuam passando e 300 lutas simuladas rodam sem erros (duração média ≈ 20 s); os números de balanceamento abaixo foram medidos antes dessa mudança.
+
+## Estilo das criaturas e animações (v0.3)
+
+**Estilo "criatura de jogo"** (na linha de Pokémon, Palworld e Temtem, sem copiar nenhum personagem): as 55 bases saíram do visual realista e ganharam proporções *chibi* — cabeça bem maior, corpo mais curto e redondo, pernas curtas e grossas, focinho e bico curtos.
+
+- **Olhos fofos**: maiores e mais baixos na cara, com íris colorida (8 cores sorteadas pelo monstro), brilho branco e contorno; bocas pequenas (sorriso, "boquinha de gato", presinhas). Olhos de fenda ficaram só para as cabeças que combinam (Capuz de Naja, Mandíbula de Crocodilo, Cabeça de Pantera).
+- **Segunda cor de marcação**: nadadeiras, penas das asas e da cauda, cristas, jubas, listras, espinhos e membranas usam uma cor que combina com a cor do corpo (ex.: corpo azul → marcações douradas).
+- As partes continuam se encaixando na base; nada mudou na jogabilidade (tamanho de colisão, atributos e habilidades são os mesmos).
+
+**Animações** (antes eram só 2 quadros de passo, uma pose de ataque e um balanço de 1 pixel):
+
+| Momento | Como fica |
+|---|---|
+| Parado | respira (o corpo achata e volta, mais rápido quando enfurecido/acelerado, mais lento quando cansado) e pisca de vez em quando |
+| Andando | ciclo de 4 quadros (passo, passagem com o corpo esticado, passo, passagem) na velocidade do deslocamento, para os pés não "patinarem" |
+| Ataque | estica e avança na direção do alvo, depois assenta (achata) e volta |
+| Conjurando especial | concentra e depois se prepara para o golpe (inclina para trás, achatado), tremendo quando está para soltar |
+| Recebendo dano | pisca em branco, encolhe com os olhos fechados e recua para longe de quem bateu |
+| Atordoado | olhos fechados, cambaleando |
+| Pulo / recuo / arremessado | estica no ar e achata ao pousar; arremessado e o golpe giratório passam por todas as direções |
+| Nocaute | sobressalto, tomba de lado com os olhos fechados, quica e perde a cor |
+
+Como funciona: a Forja agora faz *squash & stretch* (achatar/esticar o modelo a partir do chão, com luz, contorno e olhos corretos) e cada pose é um quadro próprio (11 poses × 6 direções). Só a pose parada é desenhada na hora; as outras são feitas aos poucos em segundo plano (~4 ms por quadro de tela) sem travar a luta. O gerador (`tools/gerador.html`) tem um seletor de **Animação** para ver cada uma em loop.
 
 ## Pontos de balanceamento observados (para discutirmos)
 
@@ -120,7 +143,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 - Sem som/música.
 - Pensado para computador: em celular a arena encolhe e o HUD fica difícil de ler.
-- Animação simples (2 quadros de caminhada, pose de ataque e balanço parado); em brigas corpo a corpo com 6 monstros ainda há sobreposição.
+- Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
 - Todos os locais já vêm liberados (bom para testar; não há progressão por história).
 - O save é só local (por navegador).
@@ -137,14 +160,14 @@ js/battle.js          motor da batalha automática + IA (não depende do navegad
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
 js/models.js          núcleo dos modelos: paletas, olhos, encaixes das partes e registro das famílias
 js/models/*.js        uma família por arquivo: as 5 bases (corpos) e como cabeça/braços/pernas/especial se encaixam
-js/sprites.js         quadros dos monstros (6 vistas × 4 poses) com cache
+js/sprites.js         quadros dos monstros (6 vistas × 11 poses) com cache e fila de segundo plano
 js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e treinadores
-js/render.js          desenho da arena: monstros, efeitos e HUD
+js/render.js          desenho da arena: monstros (máquina de estados da animação), efeitos e HUD
 js/font.js            fonte pixel da arena (normal e pequena)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo
 tools/test.js         testes das regras do documento (node tools/test.js)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
-tools/gerador.html    tabela para gerar vários monstros e comparar as bases (abrir no navegador)
+tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
 ```
 

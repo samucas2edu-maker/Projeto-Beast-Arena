@@ -72,19 +72,19 @@
 
   // ---------------- bases ----------------
   function baseLagarto(B, mon, pose, P) {
-    const lean = pose.atk ? 1.8 : 0, bob = pose.walk ? 0.25 : 0;
-    const bw = 5.8, bh = 3.8, bl = 7.2, by = 5.4 + bob;
-    B.E(0, by, -1, bw, bh, bl, M.body, { g: G.body });
+    const s = B.s, lean = (pose.atk || 0) * 1.8, bob = -Math.abs(pose.walk || 0) * 0.25;
+    const bw = 5.4, bh = 3.8, bl = 5.6, by = 4.4 + bob;
+    B.E(0, by, -1, bw, bh, bl, M.body, { g: G.body, mat2: M.mark, pat: (x, y) => Math.abs(x / s) < 1.1 && y > (by + bh * 0.62) * s });
     B.E(0, by - 1.2, 0.6, bw * 0.72, bh * 0.55, bl * 0.72, M.belly, { k: 1.1, g: G.body });
-    quadBody(B, P, pose, { by, fx: bw * 0.72, fz: 3.4, hx: bw * 0.74, hz: -4.6, splay: 1.28, k: 1, tz: -bl + 0.6, tl: 8, tr: 2.6 });
+    quadBody(B, P, pose, { by, fx: bw * 0.72, fz: 2.8, hx: bw * 0.74, hz: -3.6, splay: 1.25, k: 1.1, tz: -bl + 0.6, tl: 6.5, tr: 2.6 });
     return {
-      head: { c: [0, by + 3.8, bl - 0.6 + lean], k: 1 },
+      head: { c: [0, by + 4.2, bl + 0.4 + lean], k: 1.35 },
       back: { o: [0, by + bh, -1], k: 1 },
     };
   }
 
   function baseTartaruga(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 1.4 : 0, bob = pose.walk ? 0.2 : 0;
+    const s = B.s, lean = (pose.atk || 0) * 1.4, bob = pose.walk ? 0.2 : 0;
     const by = 4.6 + bob, sw = pose.walk || 0;
     B.E(0, by + 1.4, -0.6, 6.6, 4.8, 7.2, M.shell, { k: 0.5, g: G.deco, mat2: M.shellLine, pat: shellPat(s, -0.6) });
     B.T(0, by - 1.0, -0.6, 6.5, 0.9, M.belly, { k: 0.4, g: G.deco });
@@ -98,13 +98,13 @@
     });
     if (!tuck) tail(B, P, [[0, by - 1.4, -6.6], [sw, 1.6, -9.2]], 1.3, 0.5, 0.7);
     return {
-      head: { c: [0, by + 0.8, 7.6 + lean], k: 0.85 },
+      head: { c: [0, by + 1.6, 8.0 + lean], k: 1.2 },
       back: { o: [0, by + 6.1, -0.8], k: 0.9 },
     };
   }
 
   function baseSerpente(B, mon, pose, P) {
-    const s = B.s, lean = pose.atk ? 2.2 : 0, sw = pose.walk || 0;
+    const s = B.s, lean = (pose.atk || 0) * 2.2, sw = pose.walk || 0;
     const cr = P.legs === 0 ? 2.5 : 2.1;
     const bellyPat = (x, y, z) => z > 0.6 * s && y > 2.8 * s;
     B.T(0, cr, -1.4, 4.6, cr, M.body, { k: 1, g: G.body });                       // espiral no chão
@@ -119,49 +119,49 @@
     if (P.legs === 2) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; spike(B, Math.cos(a) * 4.6, cr * 2, -1.4 + Math.sin(a) * 4.6, Math.cos(a) * 5.2, cr * 2 + 2.2, -1.4 + Math.sin(a) * 5.2, 0.8, M.horn, { g: G.tail }); }
     if (P.legs === 3) for (const sd of [1, -1]) hindLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 4.2, 2.4, -2.2], -2.2 + sd * sw * 1.4, 0, 0.8, 1.12);   // perninhas sob a espiral
     return {
-      head: { c: [0, 13.6, 3.4 + lean], k: 0.9 },
+      head: { c: [0, 13.4, 3.8 + lean], k: 1.3 },
       arms: { at: (sd) => [sd * 1.9, 10.0, 2.8 + lean * 0.5], k: 0.72 },
       back: { o: [0, 9.2, 0.4], pitch: -70, k: 0.72 },
     };
   }
 
   function baseCrocodilo(B, mon, pose, P) {
-    const lean = pose.atk ? 2 : 0, bob = pose.walk ? 0.2 : 0;
-    const bw = 6.4, bh = 2.9, bl = 8.6, by = 3.6 + bob;
+    const lean = (pose.atk || 0) * 2, bob = pose.walk ? 0.2 : 0;
+    const bw = 5.8, bh = 3.2, bl = 6.8, by = 3.6 + bob;
     B.E(0, by, -1.2, bw, bh, bl, M.body, { g: G.body });
     B.E(0, by - 1.0, 0, bw * 0.8, bh * 0.5, bl * 0.8, M.belly, { k: 1.0, g: G.body });
-    for (let i = 0; i < 6; i++) for (const sd of [1, -1]) B.E(sd * 1.7, by + bh * 0.9, 4.2 - i * 2.3, 0.8, 0.55, 0.9, M.body2, { k: 0.4, g: G.body });
-    quadBody(B, P, pose, { by: by + 0.6, fx: bw * 0.78, fz: 4.2, hx: bw * 0.8, hz: -5.2, splay: 1.4, k: 0.78, tz: -bl + 1, tl: 11, tr: 2.8 });
+    for (let i = 0; i < 5; i++) for (const sd of [1, -1]) B.E(sd * 1.7, by + bh * 0.9, 3.4 - i * 2.3, 0.9, 0.6, 0.9, M.mark, { k: 0.4, g: G.body });
+    quadBody(B, P, pose, { by: by + 0.6, fx: bw * 0.78, fz: 3.4, hx: bw * 0.8, hz: -4.2, splay: 1.35, k: 0.9, tz: -bl + 1, tl: 8, tr: 2.8 });
     return {
-      head: { c: [0, by + 1.4, bl + 0.4 + lean], k: 1.0, snout: 1.5 },
+      head: { c: [0, by + 2.0, bl + 1.0 + lean], k: 1.25, snout: 1.15 },
       back: { o: [0, by + bh + 0.3, -1.8], k: 1.05 },
     };
   }
 
   function baseDinossauro(B, mon, pose, P) {
-    const lean = pose.atk ? 1.8 : 0, sw = pose.walk || 0;
-    const by = 9.6 + (pose.walk ? 0.4 : 0);
-    B.E(0, by, -0.6, 4.6, 4.8, 6.0, M.body, { g: G.body, rot: [0, -20, 0] });
-    B.E(0, by - 0.8, 1.8, 3.6, 3.4, 3.8, M.belly, { k: 1.4, g: G.body, rot: [0, -20, 0] });
-    B.C(0, by + 2.2, 3.2, 0, by + 4.6, 5.0 + lean * 0.5, 2.9, 2.4, M.body, { k: 1.6, g: G.body });   // pescoço
-    // pernas traseiras fortes (bípede)
+    const s = B.s, lean = (pose.atk || 0) * 1.8, sw = pose.walk || 0;
+    const by = 7.4 + (-Math.abs(pose.walk || 0) * 0.4);
+    B.E(0, by, -0.6, 4.8, 4.8, 5.0, M.body, { g: G.body, rot: [0, -20, 0], mat2: M.mark, pat: (x, y) => Math.abs(x / s) < 1.1 && y > (by + 3.2) * s });
+    B.E(0, by - 0.8, 1.8, 3.6, 3.4, 3.4, M.belly, { k: 1.4, g: G.body, rot: [0, -20, 0] });
+    B.C(0, by + 2.0, 2.8, 0, by + 3.8, 4.4 + lean * 0.5, 3.0, 2.6, M.body, { k: 1.6, g: G.body });   // pescoço
     const th = P.legs === 3 ? 1.3 : 1;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.hl : G.hr;
-      const ph = sd * sw, fz = 0.4 + ph * 2.2, lift = Math.max(0, ph) * 1.2;
-      B.E(sd * 3.2, by - 1.6, -1.2, 2.4 * th, 3.4 * th, 3.0 * th, M.body, { k: 1.4, g: G.body });
-      B.C(sd * 3.4, by - 3.6, -0.6, sd * 3.5, 4.2 + lift, -2.2 + ph, 1.7 * th, 1.3, M.body, { k: 0.9, g });
-      B.C(sd * 3.5, 4.2 + lift, -2.2 + ph, sd * 3.5, 1.2 + lift, fz, 1.3, 1.1, M.body, { k: 0.6, g });
-      B.E(sd * 3.5, 0.9 + lift, fz + 1.0, 1.7, 0.9, 2.2, M.body, { k: 0.6, g });
-      for (const d of [-0.7, 0, 0.7]) B.C(sd * 3.5 + d, 0.7 + lift, fz + 2.6, sd * 3.5 + d * 1.2, 0.2 + lift, fz + 3.6, 0.4, 0.12, M.claw, { k: 0, g });
+      const ph = sd * sw, fz = 0.4 + ph * 2.0, lift = Math.max(0, ph) * 1.1;
+      const knee = by * 0.45 + lift;
+      B.E(sd * 3.2, by - 1.4, -1.0, 2.5 * th, 3.2 * th, 3.0 * th, M.body, { k: 1.4, g: G.body });
+      B.C(sd * 3.4, by - 3.0, -0.6, sd * 3.5, knee, -1.8 + ph, 1.8 * th, 1.4, M.body, { k: 0.9, g });
+      B.C(sd * 3.5, knee, -1.8 + ph, sd * 3.5, 1.2 + lift, fz, 1.4, 1.2, M.body, { k: 0.6, g });
+      B.E(sd * 3.5, 0.9 + lift, fz + 1.0, 1.8, 0.9, 2.2, M.body, { k: 0.6, g });
+      for (const d of [-0.7, 0, 0.7]) B.C(sd * 3.5 + d, 0.7 + lift, fz + 2.6, sd * 3.5 + d * 1.2, 0.2 + lift, fz + 3.4, 0.4, 0.12, M.claw, { k: 0, g });
     }
-    const tl = [[0, by + 0.2, -5.2], [sw, by - 0.8, -9.4], [sw * 2, by - 2.6, -13.2]];
-    if (P.legs === 4) { tail(B, P, tl.slice(0, 2), 2.8, 1.8, 1); B.T(sw * 1.4, by - 2.4, -10.6, 2.4, 1.2, M.body, { k: 0.8, g: G.tail, rot: [90, 90, 0] }); }
-    else tail(B, P, tl, 2.8, 0.8, 1);
+    const tl = [[0, by + 0.2, -4.4], [sw, by - 0.8, -7.8], [sw * 2, by - 2.2, -10.6]];
+    if (P.legs === 4) { tail(B, P, tl.slice(0, 2), 2.8, 1.8, 1); B.T(sw * 1.4, by - 2.2, -9.0, 2.4, 1.2, M.body, { k: 0.8, g: G.tail, rot: [90, 90, 0] }); }
+    else tail(B, P, tl, 2.8, 0.9, 1);
     return {
-      head: { c: [0, by + 6.4, 6.4 + lean], k: 1.05 },
-      arms: { at: (sd) => [sd * 3.0, by + 1.8, 4.0 + lean * 0.4], k: 0.8 },
-      back: { o: [0, by + 4.4, -1.6], pitch: 15, k: 1 },
+      head: { c: [0, by + 5.8, 5.4 + lean], k: 1.4 },
+      arms: { at: (sd) => [sd * 3.0, by + 1.6, 3.6 + lean * 0.4], k: 0.85 },
+      back: { o: [0, by + 4.0, -1.6], pitch: 15, k: 1 },
     };
   }
 
@@ -183,10 +183,12 @@
       for (const sd of [1, -1]) spike(B, sd * 2.3, 2.8, 0.8, sd * 3.2, 7, 2.4, 1.1, M.horn, { g: G.head });
       spike(B, 0, 0.8, 3 + snL * 0.9, 0, 3.4, 4 + snL * 0.9, 0.8, M.horn, { g: G.head });
     }
-    const eyeY = P.head === 1 ? 2.8 : 1.4;
+    const eyeY = P.head === 1 ? 2.8 : 0.8;
     if (P.head === 1) for (const sd of [1, -1]) B.E(sd * 2.4, 2.6, 0.6, 1.5, 1.4, 1.5, M.body, { k: 0.8, g: G.head });
-    B.headEyes(0, 0, 0, hw, 3.8, 4.6, P.head === 1 ? 32 : 42, eyeY, eyePattern('slit', s, pal[M.glow].ramp[4], packRgba(226, 196, 58, 255)));
+    const slit = P.head === 1 || P.head === 4;
+    B.headEyes(0, 0, 0, hw, 3.8, 4.6, P.head === 1 ? 32 : 38, eyeY, eyePattern(slit ? 'slit' : 'normal', s, pal[M.glow].ramp[4], slit ? packRgba(226, 196, 58, 255) : 0));
     if (P.head === 1) B.mouth(0, -1.7, 3 + snL * 0.95, mouthPattern('teeth', s), 0.4);
+    else if (P.head !== 4) B.mouth(0, -1.9, 3 + snL * 0.95, mouthPattern(P.head === 3 ? 'fangs' : P.head === 2 ? 'open' : 'smile', s), 0.45);
     if (P.head === 4) B.mouth(0, -2.6, 3 + snL * 0.9, () => pat(['.R.', '.R.', 'R.R'], { R }), 0.4);
     if (el === 'fire') for (const sd of [1, -1]) { spike(B, sd * 2.4, 2.6, -1.4, sd * 3.6, 6.4, -3, 1.1, M.dark, { g: G.head }); B.E(sd * 3.6, 6.4, -3, 0.7, 0.8, 0.7, M.core, { k: 0, g: G.head }); }
     B.pop();

@@ -41,7 +41,7 @@
   <label>Modo <select id="mode"><option value="random">Aleatório</option><option value="bodies">Um de cada corpo</option></select></label>
   <label>Quantidade <select id="qty"><option>12</option><option selected>24</option><option>48</option><option>96</option></select></label>
   <label>Zoom <select id="zoom"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-  <label><input type="checkbox" id="anim" checked> Animar</label>
+  <label>Animação <select id="anim"><option value="walk">Andar</option><option value="idle">Parado (respira e pisca)</option><option value="attack">Ataque</option><option value="hurt">Dano</option><option value="jump">Pulo</option><option value="all" selected>Tudo</option><option value="off">Nenhuma</option></select></label>
   <button id="go" class="primary">Gerar</button>
   <span id="info"></span>
 </div>
@@ -71,6 +71,7 @@
 <script src="../js/models/elemental.js"></script>
 <script src="../js/models/humanoid.js"></script>
 <script src="../js/models/mythic.js"></script>
+<script src="../js/sprites.js"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -89,19 +90,29 @@ function fillBodies() {
 famSel.onchange = fillBodies;
 fillBodies();
 
-// quadros com cache (o mesmo monstro/vista/pose não é renderizado de novo)
+// quadros com cache (o mesmo monstro/vista/pose não é renderizado de novo); poses = as do jogo (sprites.js)
 const frameCache = new Map();
 function frame(mon, view, pose) {
   const key = mon.id + '|' + view + '|' + pose;
   let c = frameCache.get(key);
   if (!c) {
-    const poses = { idle: {}, walkA: { walk: 1 }, walkB: { walk: -1 }, atk: { atk: 1 } };
-    const r = Forge.render(Models.build(mon, poses[pose]), Models.viewYaw(mon, view));
+    const P = MonsterSprites.POSES[pose] || MonsterSprites.POSES.idle;
+    const r = Forge.render(Models.build(mon, P.p), Models.viewYaw(mon, view), P.sq ? { sx: P.sq[0], sy: P.sq[1] } : undefined);
     c = { canvas: Forge.toCanvas(r), r };
     frameCache.set(key, c);
   }
   return c;
 }
+// sequências de animação (vista de lado, olhando para a direita): [pose, quadros de 90 ms, dx, dy]
+const SEQ = {
+  walk: [['walkA', 1], ['pass', 1, 0, -1], ['walkB', 1], ['pass', 1, 0, -1]],
+  idle: [['idle', 7], ['breath', 7], ['idle', 7], ['breath', 3], ['blink', 1], ['breath', 3]],
+  attack: [['idle', 4], ['windup', 2], ['windup', 2, -1], ['atk', 1, 3], ['atk', 1, 4], ['atk', 1, 2], ['land', 2], ['idle', 5]],
+  hurt: [['idle', 5], ['hurt', 1, -3], ['hurt', 1, -2], ['hurt', 1, -1], ['idle', 6]],
+  jump: [['idle', 4], ['land', 2], ['jump', 1, 0, -4], ['jump', 1, 0, -7], ['jump', 2, 0, -8], ['jump', 1, 0, -6], ['jump', 1, 0, -3], ['land', 2], ['idle', 5]],
+};
+SEQ.all = [].concat(SEQ.idle, SEQ.walk, SEQ.walk, SEQ.walk, SEQ.attack, SEQ.hurt, SEQ.jump);
+const expand = (seq) => { const out = []; for (const [p, n, dx, dy] of seq) for (let i = 0; i < n; i++) out.push([p, dx || 0, dy || 0]); return out; };
 // célula com tamanho fixo (monstros alinhados pelo chão)
 function cellCanvas(mon, view, pose, zoom) {
   const W = 54, H = 58;
@@ -111,7 +122,7 @@ function cellCanvas(mon, view, pose, zoom) {
   drawInto(c, mon, view, pose, zoom);
   return c;
 }
-function drawInto(c, mon, view, pose, zoom) {
+function drawInto(c, mon, view, pose, zoom, dx = 0, dy = 0) {
   const W = 54, H = 58;
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -122,7 +133,7 @@ function drawInto(c, mon, view, pose, zoom) {
   ctx.fillStyle = hov ? 'rgba(18,40,20,0.25)' : 'rgba(18,40,20,0.38)';
   const sw = Math.max(5, (f.r.right - f.r.left) * 0.36);
   ctx.beginPath(); ctx.ellipse((W / 2) * zoom, (H - 5) * zoom, sw * zoom, 2.2 * zoom, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.drawImage(f.canvas, Math.round(W / 2 - f.r.ax) * zoom, Math.round(H - 6 - f.r.ay) * zoom, f.r.w * zoom, f.r.h * zoom);
+  ctx.drawImage(f.canvas, Math.round(W / 2 - f.r.ax + dx) * zoom, Math.round(H - 6 - f.r.ay + dy) * zoom, f.r.w * zoom, f.r.h * zoom);
 }
 
 let animTimer = null;
@@ -152,13 +163,15 @@ function run() {
 }
 function startAnim() {
   clearInterval(animTimer);
-  if (!$('anim').checked) { for (const a of animated) drawInto(a.canvas, a.mon, 'side', 'idle', a.zoom); return; }
+  const mode = $('anim').value;
+  if (mode === 'off') { for (const a of animated) drawInto(a.canvas, a.mon, 'side', 'idle', a.zoom); return; }
+  const seq = expand(SEQ[mode] || SEQ.all);
   let t = 0;
   animTimer = setInterval(() => {
     t++;
-    const pose = ['idle', 'walkA', 'idle', 'walkB'][t % 4];
-    for (const a of animated) if (a.canvas.isConnected) drawInto(a.canvas, a.mon, 'side', pose, a.zoom);
-  }, 180);
+    const [pose, dx, dy] = seq[t % seq.length];
+    for (const a of animated) if (a.canvas.isConnected) drawInto(a.canvas, a.mon, 'side', pose, a.zoom, dx, dy);
+  }, 90);
 }
 function row(n, opts, rng, zoom) {
   const mon = generateMonster(Object.assign({ level: 10, rng }, opts));

@@ -15,7 +15,7 @@ const Models = (() => {
   const { ell, cone, box, torus, ramp, rampHex, rotMat } = Forge;
 
   // índices de material
-  const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24 };
+  const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24, mark: 25 };
   // grupos (linhas internas aparecem entre grupos diferentes)
   const G = { body: 0, head: 1, fl: 2, fr: 3, hl: 4, hr: 5, tail: 6, ear: 7, wingL: 8, wingR: 9, deco: 10, armL: 11, armR: 12, neck2: 13, neck3: 14, seg: 20 };
 
@@ -48,6 +48,20 @@ const Models = (() => {
     const a = hslToRgb(h, s, l), b = hexToRgb(towardHex);
     const m = mixRgb(a, b, amt);
     return rgbToHsl(m[0], m[1], m[2]);
+  }
+
+  // cor de marcação: 2ª cor forte do monstro (orelhas, pontas de cauda, nadadeiras, cristas...),
+  // escolhida entre pares harmônicos conforme a faixa de matiz da pelagem
+  function markColor(h, s, c) {
+    const pick = Math.abs(Math.floor((c.h2 || 0) * 1.9 + (c.l2 || 0) * 13)) % 2;
+    if (s < 0.22) return pick ? [22, 0.72, 0.56] : [185, 0.55, 0.5];
+    const hh = ((h % 360) + 360) % 360;
+    if (hh < 20 || hh >= 330) return pick ? [48, 0.85, 0.6] : [210, 0.55, 0.55];
+    if (hh < 45) return pick ? [52, 0.85, 0.62] : [8, 0.6, 0.45];
+    if (hh < 70) return pick ? [18, 0.75, 0.52] : [200, 0.6, 0.52];
+    if (hh < 170) return pick ? [48, 0.85, 0.62] : [335, 0.6, 0.62];
+    if (hh < 250) return pick ? [45, 0.9, 0.62] : [15, 0.75, 0.56];
+    return pick ? [50, 0.85, 0.62] : [330, 0.6, 0.62];
   }
 
   function palette(mon) {
@@ -84,6 +98,7 @@ const Models = (() => {
     mats[M.wood] = rampHex('#7a5534');
     mats[M.leaf] = ramp(mixHue(110, h, 0.15), 0.5, 0.42);
     mats[M.steel] = rampHex('#a9b3bd', { shiny: true });
+    mats[M.mark] = ramp(...markColor(h, s, c));
     return mats;
   }
 
@@ -94,26 +109,46 @@ const Models = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y * w + x] = map[rows[y][x]] || 0;
     return { w, h, px };
   }
+  // íris colorida (uma por monstro) e piscar: definidos a cada montagem em build()
+  const IRIS = ['#f0a82e', '#e0483c', '#3aae5a', '#3f8fe6', '#9a5ae0', '#e8c43a', '#2fb5a8', '#c0602a'].map((hx) => { const [r, g, b] = hexToRgb(hx); return packRgba(r, g, b, 255); });
+  const CUR = { iris: IRIS[0], blink: false };
+  function irisOf(mon) { const c = mon.colors || {}; return IRIS[Math.abs(Math.floor((c.h3 || 0) * 3.7 + (c.s2 || 0) * 11 + (c.l2 || 0) * 7)) % IRIS.length]; }
+  const mirror = (rows) => rows.map((r) => r.split('').reverse().join(''));
+  // olhos no estilo das criaturas de jogo: grandes, com contorno, brilho e íris colorida.
+  // O padrão recebe (lado da vista, lado do olho): sobrancelhas "bravas" espelham em cada olho.
   function eyePattern(style, s, glow, iris) {
-    const map = { K, W, G: glow, Y: iris, R };
-    const big = s >= 1.2;
-    return (side) => {
+    const map = { K, W, G: glow, Y: iris || CUR.iris, I: iris || CUR.iris, R };
+    const big = s >= 1.15;
+    return (side, eye) => {
       let rows;
       switch (style) {
         case 'glow': rows = big ? ['GG', 'GG', 'GG'] : ['GG', 'GG']; break;
-        case 'dot': rows = big ? ['K', 'K'] : ['K']; break;
+        case 'dot': rows = big ? ['KK', 'KK'] : ['K', 'K']; break;
         case 'closed': rows = big ? ['KKK'] : ['KK']; break;
-        case 'slit': rows = side ? (side > 0 ? ['YK', 'YK'] : ['KY', 'KY']) : (big ? ['YKY', 'YKY'] : ['YK', 'YK']); break;
-        case 'hslit': rows = big ? ['YYY', 'KKK', 'YYY'] : ['YY', 'KK']; break;
-        case 'angry': rows = side ? (side > 0 ? ['KK.', '.WK', '.KK'] : ['.KK', 'KW.', 'KK.']) : (big ? ['KK.', 'WKK', 'KKK'] : ['K.', 'WK', 'KK']); break;
+        case 'slit':
+          if (side) rows = side > 0 ? ['KKK', 'WKY', 'YKY', 'KKK'] : ['KKK', 'YKW', 'YKY', 'KKK'];
+          else rows = big ? ['.KKK.', 'KWKYK', 'KYKYK', '.KKK.'] : ['KKK', 'WKY', 'KKK'];
+          break;
+        case 'hslit': rows = big ? ['.KKK.', 'KYYYK', 'KKKKK', 'KYYYK', '.KKK.'] : ['KKK', 'YYY', 'KKK']; break;
+        case 'angry': {
+          let r = side ? ['KK.', 'KKK', 'WKK', 'KIK', '.KK'] : big ? ['KK..', '.KKK', 'KWKK', 'KIIK', '.KK.'] : ['K..', 'KKK', 'WKI', 'KKK'];
+          if (side < 0 || (!side && eye < 0)) r = mirror(r);
+          rows = r;
+          break;
+        }
         case 'big': rows = side ? (side > 0 ? ['.W.', 'WWK', 'WKK'] : ['.W.', 'KWW', 'KKW']) : (big ? ['.WW.', 'WWKK', 'WKKK', '.KK.'] : ['WWK', 'WKK', '.K.']); break;
         case 'void': rows = big ? ['KKK', 'KGK', 'KKK'] : ['KK', 'GK']; break;
         case 'small': rows = ['K']; break;
-        default: rows = side ? (side > 0 ? ['WK', 'KK'] : ['KW', 'KK']) : (big ? ['WK', 'KK', 'KK'] : ['WK', 'KK']); break;
+        default: {   // 'normal' / 'cute'
+          let r = side ? ['.KK', 'KWK', 'KII', '.KK'] : big ? ['.KK.', 'KWKK', 'KIIK', '.KK.'] : ['KKK', 'WKI', 'KII'];
+          if (side < 0) r = mirror(r);
+          rows = r;
+        }
       }
       return pat(rows, map);
     };
   }
+  const closedEye = (p) => { const w = Math.max(2, Math.min(4, p.w)); return pat(['K'.repeat(w)], { K }); };
   function mouthPattern(style, s) {
     const map = { K, W, R };
     return () => {
@@ -123,6 +158,8 @@ const Models = (() => {
         case 'teeth': return pat(['KKKK', 'WKWK'], map);
         case 'bigteeth': return pat(['KKKKK', 'WKWKW', 'KWKWK'], map);
         case 'smile': return pat(['K..K', '.KK.'], map);
+        case 'cat': return pat(['K.K', '.K.'], map);
+        case 'w': return pat(['K.K.K', '.K.K.'], map);
         case 'maw': return pat(['KKKKK', 'KWKWK', 'KRRRK', '.KKK.'], map);
         default: return pat(s >= 1.2 ? ['KKK'] : ['KK'], map);
       }
@@ -201,12 +238,14 @@ const Models = (() => {
           B.C(pts[i][0], pts[i][1], pts[i][2], pts[i + 1][0], pts[i + 1][1], pts[i + 1][2], ra, rb, mat, o);
         }
       },
-      eye(x, y, z, nx, ny, nz, patFn, minFacing) {
+      eye(x, y, z, nx, ny, nz, patFn, minFacing, isMouth, eyeSd) {
         const p = P(x, y, z);
         let n = [nx, ny, nz];
         if (F.R) n = mulv(F.R, n);
         const l = Math.hypot(n[0], n[1], n[2]) || 1;
-        decals.push({ x: p[0], y: p[1], z: p[2], nx: n[0] / l, ny: n[1] / l, nz: n[2] / l, pattern: patFn, minFacing });
+        let pf = (side) => patFn(side, eyeSd || 0);
+        if (CUR.blink && !isMouth) { const base = pf; pf = (side) => closedEye(base(side)); }
+        decals.push({ x: p[0], y: p[1], z: p[2], nx: n[0] / l, ny: n[1] / l, nz: n[2] / l, pattern: pf, minFacing });
       },
       // olhos na superfície de uma cabeça elipsoide; ang = ângulo lateral (graus a partir da frente)
       headEyes(hx, hy, hz, rx, ry, rz, ang, dy, patFn, only) {
@@ -215,10 +254,10 @@ const Models = (() => {
           const nx = Math.sin(a) * sd, nz = Math.cos(a);
           const yy = dy / ry;
           const f = Math.sqrt(Math.max(0.05, 1 - yy * yy));
-          B.eye(hx + nx * rx * f * 0.98, hy + dy, hz + nz * rz * f * 0.98, nx, yy * 0.8 + 0.1, nz, patFn);
+          B.eye(hx + nx * rx * f * 0.98, hy + dy, hz + nz * rz * f * 0.98, nx, yy * 0.8 + 0.1, nz, patFn, undefined, false, sd);
         }
       },
-      mouth(x, y, z, patFn, minFacing) { B.eye(x, y, z, 0, 0.1, 1, patFn, minFacing != null ? minFacing : 0.55); },
+      mouth(x, y, z, patFn, minFacing) { B.eye(x, y, z, 0, 0.1, 1, patFn, minFacing != null ? minFacing : 0.55, true); },
     };
     return B;
   }
@@ -315,6 +354,8 @@ const Models = (() => {
   function build(mon, pose) {
     const d = DEFS[mon.family] || DEFS.canine;
     const pal = palette(mon);
+    CUR.iris = irisOf(mon);
+    CUR.blink = !!(pose && pose.blink);
     const m2 = Object.assign({}, mon, { size: mon.size * famScale(mon) * SPRITE_SCALE });
     const B = d.build(m2, pose || {}, pal);
     return { prims: B.prims, decals: B.decals, mats: pal, hover: (B.hover || 0) * m2.size };

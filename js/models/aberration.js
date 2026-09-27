@@ -113,7 +113,7 @@
 
   function aberration(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const lean = pose.atk ? 1.4 : 0;
+    const lean = (pose.atk || 0) * 1.4;
     const K = (BASES[P.body] || baseMassa)(B, P, pose, lean);
     legs(B, P, K.legs, pose);
     face(B, P, K.face, pal);

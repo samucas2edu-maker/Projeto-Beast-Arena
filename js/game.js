@@ -324,11 +324,14 @@ const Screens = {
     const draw = (t) => {
       ctx.drawImage(bg, sx, sy, W, H, 0, 0, W, H);
       for (const m of mons) {
-        const fr = MonsterSprites.frame(m.mon, m.view, 'idle');
+        // respira (quadro achatado) e pisca de vez em quando
+        let pose = 'idle';
+        if (!reduce) pose = (t + m.ph * 7) % 19 === 0 ? 'blink' : (t + m.ph) % 4 < 2 ? 'idle' : 'breath';
+        const fr = MonsterSprites.frame(m.mon, m.view, pose);
+        const base = MonsterSprites.frame(m.mon, m.view, 'idle');
         ctx.fillStyle = 'rgba(18,40,20,0.36)';
-        pxEllipse(ctx, m.x, m.y + 1, Math.max(5, (fr.right - fr.left) * 0.36), 2.2);
-        const bob = reduce ? 0 : ((t + m.ph) % 4 < 2 ? 0 : 1);
-        ctx.drawImage(fr.canvas, m.x - fr.ax, m.y - fr.ay - bob);
+        pxEllipse(ctx, m.x, m.y + 1, Math.max(5, (base.right - base.left) * 0.36), 2.2);
+        ctx.drawImage(fr.canvas, m.x - fr.ax, m.y - fr.ay);
       }
     };
     let t = 0;

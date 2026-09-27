@@ -10,23 +10,23 @@
 
   // ---------------- bases ----------------
   function baseLencol(B, mon, pose) {
-    const lean = pose.atk ? 1.4 : 0, sway = (pose.walk || 0) * 1.2;
-    const cy = 10.6 + (pose.walk ? 0.5 : 0), hy = cy + 2.6;
+    const lean = (pose.atk || 0) * 1.4, sway = (pose.walk || 0) * 1.2;
+    const cy = 10.6 + (-Math.abs(pose.walk || 0) * 0.5), hy = cy + 2.6;
     B.C(0, hy - 1.6, lean * 0.7, sway * 0.4, cy - 3.6, -0.6, 5.3, 3.8, M.body, { k: 2.2, g: G.body });   // manto
     return { head: { c: [0, hy, lean], k: 1, mat: M.body }, arms: { at: (sd) => [sd * 6.4, cy, 0], k: 1 }, lower: { o: [0, cy - 4.6, 0], k: 1 }, aura: { c: [0, cy, 0], k: 1 }, hover: 3.4 };
   }
 
   function baseNevoa(B, mon, pose) {
-    const lean = pose.atk ? 1.4 : 0, sway = (pose.walk || 0) * 1.2;
-    const cy = 10.4 + (pose.walk ? 0.5 : 0), hy = cy + 2.6;
+    const lean = (pose.atk || 0) * 1.4, sway = (pose.walk || 0) * 1.2;
+    const cy = 10.4 + (-Math.abs(pose.walk || 0) * 0.5), hy = cy + 2.6;
     const puffs = [[-3.9, -1.2, 0.2, 3.1], [3.9, -1.0, 0, 3.1], [-2.3, 3.2, -0.8, 2.9], [2.5, 3.1, -0.6, 2.8], [-2.8, -4.6, -0.2, 2.8], [2.9, -4.9, 0.3, 2.6], [0.2, -6.6, -0.4, 2.4], [0, -3.2, -2.0, 3.4]];
     puffs.forEach(([x, y, z, r], i) => B.E(x + sway * (i % 2 ? 0.3 : -0.3), hy + y, z + lean, r, r * 0.9, r, M.body, { k: 1.8, g: G.body }));
     return { head: { c: [0, hy, lean], k: 0.96, mat: M.body }, arms: { at: (sd) => [sd * 6.8, cy - 0.4, 0], k: 0.95 }, lower: { o: [0, cy - 7.2, 0], k: 0.85 }, aura: { c: [0, cy, 0], k: 1.05 }, hover: 3.2 };
   }
 
   function baseArmadura(B, mon, pose) {
-    const lean = pose.atk ? 1.4 : 0, sw = pose.walk || 0;
-    const cy = 9.8 + (pose.walk ? 0.5 : 0);
+    const lean = (pose.atk || 0) * 1.4, sw = pose.walk || 0;
+    const cy = 9.8 + (-Math.abs(pose.walk || 0) * 0.5);
     B.X(0, cy + 1.0, lean * 0.5, 4.6, 4.2, 3.2, 1.6, M.steel, { k: 0.8, g: G.body, rot: [0, 8, 0] });   // peitoral
     B.C(0, cy + 4.2, 3.0 + lean * 0.5, 0, cy - 2.0, 3.4 + lean * 0.5, 0.5, 0.5, M.steel, { k: 0.4, g: G.deco });
     for (const sd of [1, -1]) {
@@ -36,12 +36,12 @@
     }
     B.T(0, cy - 2.8, lean * 0.4, 4.2, 0.8, M.dark, { k: 0.4, g: G.body });                            // cinturão
     B.E(0, cy + 5.4, lean * 0.4, 2.2, 1.0, 2.0, M.glow, { k: 0, g: G.deco });                           // brilho no colarinho
-    return { head: { c: [0, cy + 9.4, lean], k: 0.74, mat: M.body }, arms: { at: (sd) => [sd * 6.4, cy + 1.2, 0], k: 0.95 }, lower: { o: [0, cy - 5.8, 0], k: 0.9 }, aura: { c: [0, cy + 1, 0], k: 1 }, hover: 2.6 };
+    return { head: { c: [0, cy + 10.2, lean], k: 0.95, mat: M.body }, arms: { at: (sd) => [sd * 6.4, cy + 1.2, 0], k: 0.95 }, lower: { o: [0, cy - 5.8, 0], k: 0.9 }, aura: { c: [0, cy + 1, 0], k: 1 }, hover: 2.6 };
   }
 
   function baseEsqueleto(B, mon, pose) {
-    const lean = pose.atk ? 1.4 : 0;
-    const cy = 10.2 + (pose.walk ? 0.5 : 0);
+    const lean = (pose.atk || 0) * 1.4;
+    const cy = 10.2 + (-Math.abs(pose.walk || 0) * 0.5);
     B.limb([[0, cy - 5.6, -1.6], [0, cy - 1, -1.9], [0, cy + 4.8, -1.2]], 0.85, 0.7, M.bone, { k: 0.4, g: G.body });   // coluna
     for (let i = 0; i < 4; i++) {                                                                        // costelas
       const y = cy + 3.4 - i * 1.9, w = 3.5 - i * 0.25;
@@ -51,12 +51,12 @@
     B.C(-4.2, cy + 5.2, -0.4, 4.2, cy + 5.2, -0.4, 0.55, 0.55, M.bone, { k: 0.3, g: G.body });          // clavículas
     B.E(0, cy - 5.8, -0.6, 3.2, 1.6, 2.2, M.bone, { k: 0.6, g: G.body });                               // bacia
     B.E(0, cy + 1.2, 0.4, 1.4, 1.6, 1.2, M.glow, { k: 0, g: G.deco });                                  // coração fantasma
-    return { head: { c: [0, cy + 9.4, lean], k: 0.74, mat: M.bone }, arms: { at: (sd) => [sd * 6.0, cy + 4.4, 0], k: 0.9 }, lower: { o: [0, cy - 7.2, -0.6], k: 0.85 }, aura: { c: [0, cy + 1, 0], k: 1 }, hover: 2.8 };
+    return { head: { c: [0, cy + 10.4, lean], k: 1.02, mat: M.bone }, arms: { at: (sd) => [sd * 6.0, cy + 4.4, 0], k: 0.9 }, lower: { o: [0, cy - 7.2, -0.6], k: 0.85 }, aura: { c: [0, cy + 1, 0], k: 1 }, hover: 2.8 };
   }
 
   function baseSerpente(B, mon, pose) {
-    const lean = pose.atk ? 1.4 : 0, ph = (pose.walk || 0) * 0.35;
-    const cy = 11.4 + (pose.walk ? 0.4 : 0);
+    const lean = (pose.atk || 0) * 1.4, ph = (pose.walk || 0) * 0.35;
+    const cy = 11.4 + (-Math.abs(pose.walk || 0) * 0.4);
     B.E(0, cy + 1.0, lean * 0.5, 4.2, 4.4, 3.6, M.body, { g: G.body });                               // tronco
     const pts = [];
     for (let i = 0; i < 9; i++) {                                                                        // cauda em espiral no ar
@@ -66,7 +66,7 @@
     for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; B.C(a.x, a.y, a.z, b.x, b.y, b.z, a.r, b.r, M.body, { k: 1.2, g: G.seg + (i % 6) }); }
     const n = pts.length;
     return {
-      head: { c: [0, cy + 7.0, 0.6 + lean], k: 0.86, mat: M.body },
+      head: { c: [0, cy + 7.6, 0.6 + lean], k: 1.05, mat: M.body },
       arms: { at: (sd) => [sd * 5.8, cy + 1.6, 0.6], k: 0.85 },
       lower: { o: [pts[n - 1].x, pts[n - 1].y, pts[n - 1].z], yaw: yawOf(pts[n - 1], pts[n - 2]) + 180, k: 0.62 },
       aura: { c: [0, cy + 1, 0], k: 1 }, hover: 3.0,
@@ -81,7 +81,7 @@
     B.push(h.c, 0, 0, 0, h.k);
     B.E(0, 0, 0, 5.6, 5.5, 5.2, h.mat, { g: G.body });
     switch (P.head) {
-      case 0: B.E(0, 0.2, 3.6, 3.9, 3.4, 1.4, M.white, { k: 0.4, g: G.head }); B.headEyes(0, 0.2, 3.9, 3.9, 3.4, 1.5, 32, 0.7, eyePattern('dot', s, 0, 0)); B.mouth(0, -1.6, 4.8, mouthPattern('smile', s), 0.4); break;
+      case 0: B.E(0, 0.2, 3.6, 3.9, 3.4, 1.4, M.white, { k: 0.4, g: G.head }); B.headEyes(0, 0.2, 3.9, 3.9, 3.4, 1.5, 32, 0.5, eyePattern('normal', s, 0, 0)); B.mouth(0, -1.6, 4.8, mouthPattern('smile', s), 0.4); break;
       case 1: B.E(0, 0.6, 3.4, 3.6, 3.2, 1.8, M.claw, { k: 0.4, g: G.head }); B.E(0, -2.2, 3.2, 2.3, 1.2, 1.4, M.claw, { k: 0.4, g: G.head }); B.headEyes(0, 0.6, 3.9, 3.6, 3.2, 1.8, 34, 0.4, eyePattern('void', s, pal[M.glow].ramp[4], 0)); B.mouth(0, -2.1, 4.6, mouthPattern('teeth', s), 0.4); break;
       case 2: B.headEyes(0, 0, 0, 5.6, 5.5, 5.2, 28, 0.6, eyePattern('glow', s, pal[M.glow].ramp[4], 0)); B.C(0, 5.2, -0.6, 0.6, 7.4, 0.4, 0.3, 0.3, M.stone, { k: 0, g: G.deco }); B.X(0.9, 8.8, 0.9, 1.3, 1.7, 1.3, 0.3, M.metal, { k: 0, g: G.deco }); B.E(0.9, 8.8, 1.6, 0.9, 1.1, 0.8, M.core, { k: 0, g: G.deco }); break;
       case 3: B.E(0, 1.2, -1, 6.2, 6.3, 5.8, M.dark, { k: 0.4, g: G.head }); B.E(0, -0.2, 3.8, 3.7, 3.3, 1.2, M.dark, { k: 0, g: G.head }); B.headEyes(0, -0.2, 4.1, 3.7, 3.3, 1.2, 30, 0.2, eyePattern('glow', s, pal[M.glow].ramp[4], 0)); break;
@@ -136,7 +136,7 @@
 
   function ghost(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const lean = pose.atk ? 1.4 : 0;
+    const lean = (pose.atk || 0) * 1.4;
     const K = (BASES[P.body] || baseLencol)(B, mon, pose);
     head(B, P, K.head, pal);
     arms(B, P, K.arms, pose, lean);

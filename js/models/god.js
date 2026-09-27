@@ -6,7 +6,7 @@
 // flutuante, pedestal, túnica, pernas titânicas, cauda de cometa.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, builder, flame, drop, spike, bolt } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt } = Models.kit;
 
   const barkPat = (s) => (x, y, z) => Math.sin(x * 2.6 / s + Math.sin(y * 0.9 / s) * 1.4) > 0.55;
 
@@ -14,14 +14,14 @@
   function baseDivino(B, P, ty, lean) {
     B.C(0, ty + 3.4, lean * 0.3, 0, ty - 3, 0, 3.4, 4.4, M.white, { k: 1, g: G.body });
     B.T(0, ty - 0.4, 0, 3.8, 0.55, M.metal, { k: 0.2, g: G.body });
-    return { head: { c: [0, ty + 8, lean * 0.4], k: 1 }, sh: (sd) => [sd * 3.6, ty + 3.4, lean * 0.3], armK: 1, lower: { ty, mat: M.white } };
+    return { head: { c: [0, ty + 8.6, lean * 0.4], k: 1.25 }, sh: (sd) => [sd * 3.6, ty + 3.4, lean * 0.3], armK: 1, lower: { ty, mat: M.white } };
   }
   function baseColosso(B, P, ty, lean) {
     B.X(0, ty + 1.4, lean * 0.3, 5.8, 5.0, 3.8, 2.2, M.stone, { k: 1, g: G.body });
     B.E(0, ty + 2.4, 2.6 + lean * 0.3, 3.8, 3.0, 1.4, M.metal, { k: 0.8, g: G.body });
     for (const sd of [1, -1]) B.E(sd * 6.0, ty + 4.2, 0, 2.8, 2.2, 2.8, M.stone, { k: 0.8, g: G.body });
     B.T(0, ty - 2.8, 0, 5.0, 0.9, M.metal, { k: 0.3, g: G.body });
-    return { head: { c: [0, ty + 7.8, 0.8 + lean * 0.4], k: 0.8 }, sh: (sd) => [sd * 6.2, ty + 3.6, lean * 0.3], armK: 1.25, lower: { ty: ty - 0.6, mat: M.stone } };
+    return { head: { c: [0, ty + 8.2, 0.8 + lean * 0.4], k: 1.02 }, sh: (sd) => [sd * 6.2, ty + 3.6, lean * 0.3], armK: 1.25, lower: { ty: ty - 0.6, mat: M.stone } };
   }
   function baseSerafico(B, P, ty, lean, pose) {
     const spin = (pose.walk || 0) * 12;
@@ -29,7 +29,7 @@
     B.E(0, ty + 1.2, 2.6, 2.0, 2.0, 1.4, M.white, { k: 0.4, g: G.body });
     B.T(0, ty + 1, 0, 7.4, 0.85, M.metal, { k: 0, g: G.deco, rot: [spin, 90, 0] });
     B.T(0, ty + 1, 0, 6.9, 0.8, M.metal, { k: 0, g: G.deco, rot: [70 + spin, 80, 20] });
-    return { head: { c: [0, ty + 7.6, lean * 0.4], k: 0.9 }, sh: (sd) => [sd * 4.6, ty + 2.4, 0], armK: 0.95, lower: { ty: ty - 1.6, mat: M.white } };
+    return { head: { c: [0, ty + 8.2, lean * 0.4], k: 1.15 }, sh: (sd) => [sd * 4.6, ty + 2.4, 0], armK: 0.95, lower: { ty: ty - 1.6, mat: M.white } };
   }
   function baseArvore(B, P, ty, lean) {
     const s = B.s;
@@ -39,7 +39,7 @@
     for (const sd of [1, -1]) B.E(sd * 5.8, ty + 7.6, -1.8, 3.4, 2.8, 3.0, M.leaf, { k: 1.4, g: G.deco });
     for (const [x, y, z] of [[-3.6, ty + 10.8, -1.2], [2.8, ty + 11.4, -2.0], [5.8, ty + 8.8, 0.4], [-6.0, ty + 8.4, 0.2]]) B.E(x, y, z, 0.8, 0.8, 0.8, M.pink, { k: 0, g: G.deco });   // flores
     if (P.legs !== 1 && P.legs !== 3) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.4; B.C(Math.cos(a) * 1.6, ty - 3.2, Math.sin(a) * 1.6, Math.cos(a) * 4.4, ty - 6.2, Math.sin(a) * 4.4, 1.2, 0.4, M.wood, { k: 0.6, g: G.tail }); }   // raízes
-    return { head: { c: [0, ty + 7.0, 1.8 + lean * 0.4], k: 0.88 }, sh: (sd) => [sd * 3.0, ty + 2.6, 0.2], armK: 1, lower: { ty: ty - 0.8, mat: M.wood } };
+    return { head: { c: [0, ty + 7.2, 2.0 + lean * 0.4], k: 1.1 }, sh: (sd) => [sd * 3.0, ty + 2.6, 0.2], armK: 1, lower: { ty: ty - 0.8, mat: M.wood } };
   }
   function baseEstelar(B, P, ty, lean, pose) {
     const tw = (pose.walk || 0) * 8;
@@ -49,7 +49,7 @@
       B.C(Math.cos(a) * 1.6, ty + 1 + Math.sin(a) * 1.6, 0, Math.cos(a) * 8.0, ty + 1 + Math.sin(a) * 8.0, -0.2, 2.9, 0.4, M.metal, { k: 1.0, g: G.body });
     }
     for (const [x, y, z, r] of [[-8.2, ty + 6.4, -1.4, 0.9], [8.4, ty - 2.4, -1.0, 1.1], [-6.2, ty - 5.0, 1.4, 0.7]]) B.E(x, y, z, r, r, r, M.acc, { k: 0, g: G.deco });   // planetinhas
-    return { head: { c: [0, ty + 8.6, 0.8 + lean * 0.4], k: 0.92 }, sh: (sd) => [sd * 5.2, ty + 3.2, 0], armK: 0.95, lower: { ty: ty - 1.2, mat: M.white } };
+    return { head: { c: [0, ty + 9.2, 0.8 + lean * 0.4], k: 1.15 }, sh: (sd) => [sd * 5.2, ty + 3.2, 0], armK: 0.95, lower: { ty: ty - 1.2, mat: M.white } };
   }
   const BASES = [baseDivino, baseColosso, baseSerafico, baseArvore, baseEstelar];
 
@@ -87,11 +87,11 @@
     if (P.head === 2) for (const sd of [1, -1]) { B.E(sd * 3.6, -0.4, -1, 3.2, 3.6, 3.2, M.skin, { k: 1, g: G.ear }); B.eye(sd * 6, -0.2, -0.2, sd, 0.1, 0.6, eyePattern('closed', s, 0, 0)); }
     B.E(0, 0, 0, 4.2, 4.3, 4, M.skin, { k: 1, g: G.head });
     switch (P.head) {
-      case 0: for (let i = 0; i < 7; i++) { const a = Math.PI * (0.1 + 0.8 * i / 6); spike(B, Math.cos(a) * 3.4, Math.sin(a) * 3.4, -1.4, Math.cos(a) * 7, Math.sin(a) * 7, -2.4, 0.9, M.metal); } B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, 0.2, eyePattern('normal', s, 0, 0)); break;
+      case 0: for (let i = 0; i < 7; i++) { const a = Math.PI * (0.1 + 0.8 * i / 6); spike(B, Math.cos(a) * 3.4, Math.sin(a) * 3.4, -1.4, Math.cos(a) * 7, Math.sin(a) * 7, -2.4, 0.9, M.metal); } B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, -0.3, eyePattern('normal', s, 0, 0)); B.mouth(0, -2.4, 3.7, mouthPattern('cat', s), 0.5); break;
       case 1: B.E(0, 0, 1.8, 3.8, 4, 2.6, M.metal, { k: 0.3, g: G.head }); B.headEyes(0, 0.4, 1.8, 3.8, 4, 2.6, 26, 0, eyePattern('glow', s, pal[M.glow].ramp[4], 0)); break;
-      case 3: B.T(0, 5.6, -0.6, 3.4, 0.6, M.metal, { k: 0, g: G.deco }); B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, 0.2, eyePattern('normal', s, 0, 0)); break;
+      case 3: B.T(0, 5.6, -0.6, 3.4, 0.6, M.metal, { k: 0, g: G.deco }); B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, -0.3, eyePattern('normal', s, 0, 0)); B.mouth(0, -2.4, 3.7, mouthPattern('smile', s), 0.5); break;
       case 4: B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, -0.4, eyePattern('closed', s, 0, 0)); B.eye(0, 2.2, 3.6, 0, 0.3, 1, eyePattern('big', s, 0, 0)); break;
-      default: B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, 0.2, eyePattern('normal', s, 0, 0)); break;
+      default: B.headEyes(0, 0, 0, 4.2, 4.3, 4, 26, -0.3, eyePattern('normal', s, 0, 0)); B.mouth(0, -2.4, 3.7, mouthPattern('cat', s), 0.5); break;
     }
     switch (el) {
       case 'fire': for (let i = 0; i < 5; i++) { const a = Math.PI * (0.15 + 0.7 * i / 4); flame(B, Math.cos(a) * 6.2, -1 + Math.sin(a) * 5, -3, 3, 1, {}); } break;
@@ -104,7 +104,7 @@
 
   function god(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const lean = pose.atk ? 1.2 : 0;
+    const lean = (pose.atk || 0) * 1.2;
     const bobv = pose.walk ? Math.abs(pose.walk) * 0.6 : 0;
     const base = P.legs === 1 ? 3.2 : P.legs === 3 ? 6 : 4;
     const ty = base + 6 + bobv;

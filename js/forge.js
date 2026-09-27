@@ -138,20 +138,26 @@ const Forge = (() => {
 
   // ---------------- renderização ----------------
   // yaw em graus: 0 = de frente, 180 = de costas, 90 = de lado (olhando para a direita)
-  function render(model, yawDeg) {
+  // opt.sx / opt.sy: "squash & stretch" (escala no espaço do modelo, a partir do chão).
+  // O raio é levado de volta ao modelo original, então luz, contorno e olhos continuam corretos.
+  function render(model, yawDeg, opt) {
     const prims = model.prims;
+    const SX = (opt && opt.sx) || 1, SY = (opt && opt.sy) || 1, SZ = (opt && opt.sz) || SX;
+    const scaled = SX !== 1 || SY !== 1 || SZ !== 1;
+    const smin = Math.min(SX, SY, SZ), smax = Math.max(SX, SY, SZ);
     const a = yawDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     // mundo -> modelo: Ry(-a)
     const toM = (x, y, z) => [x * ca - z * sa, y, x * sa + z * ca];
     const toW = (x, y, z) => [x * ca + z * sa, y, -x * sa + z * ca];
     const dm = toM(DW[0], DW[1], DW[2]);
+    const dmu = scaled ? [dm[0] / SX, dm[1] / SY, dm[2] / SZ] : dm;   // direção do raio no modelo sem escala
     // projeção de cada primitiva (esfera envolvente) na tela
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const proj = prims.map((p) => {
-      const w = toW(p.bc[0], p.bc[1], p.bc[2]);
+      const w = scaled ? toW(p.bc[0] * SX, p.bc[1] * SY, p.bc[2] * SZ) : toW(p.bc[0], p.bc[1], p.bc[2]);
       const sx = w[0], sy = -(w[1] * CP - w[2] * SP);
       const tc = FAR + (w[0] * DW[0] + w[1] * DW[1] + w[2] * DW[2]);
-      const R = p.br + Math.max(0, p.k) + 0.6;
+      const R = (p.br + Math.max(0, p.k) + 0.6) * smax;
       minX = Math.min(minX, sx - R); maxX = Math.max(maxX, sx + R);
       minY = Math.min(minY, sy - R); maxY = Math.max(maxY, sy + R);
       return { sx, sy, tc, R };
@@ -178,13 +184,14 @@ const Forge = (() => {
         if (!n) continue;
         // origem do raio no mundo -> modelo
         const ow = [X, -Y * CP + SP * FAR, Y * SP + CP * FAR];
-        const om = toM(ow[0], ow[1], ow[2]);
+        let om = toM(ow[0], ow[1], ow[2]);
+        if (scaled) om = [om[0] / SX, om[1] / SY, om[2] / SZ];
         let t = t0, hit = false, px = 0, py = 0, pz = 0;
         for (let s = 0; s < 90 && t < t1; s++) {
-          px = om[0] + dm[0] * t; py = om[1] + dm[1] * t; pz = om[2] + dm[2] * t;
+          px = om[0] + dmu[0] * t; py = om[1] + dmu[1] * t; pz = om[2] + dmu[2] * t;
           const d = sceneDist(local, n, px, py, pz);
           if (d < 0.03) { hit = true; break; }
-          t += Math.max(d * 0.9, 0.02);
+          t += Math.max(d * 0.9 * smin, 0.02);
         }
         if (!hit) continue;
         // material = primitiva mais próxima
@@ -198,6 +205,7 @@ const Forge = (() => {
         const f1 = sceneDist(local, n, px + e, py - e, pz - e), f2 = sceneDist(local, n, px - e, py - e, pz + e);
         const f3 = sceneDist(local, n, px - e, py + e, pz - e), f4 = sceneDist(local, n, px + e, py + e, pz + e);
         let nx = f1 - f2 - f3 + f4, ny = -f1 - f2 + f3 + f4, nz = -f1 + f2 - f3 + f4;
+        if (scaled) { nx /= SX; ny /= SY; nz /= SZ; }   // normal no espaço escalado
         const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
         const nw = toW(nx, ny, nz);
         const m = mats[mi];
@@ -270,7 +278,7 @@ const Forge = (() => {
     }
     for (let k = 0; k < N; k++) if (line[k]) col[k] = mats[matb[k]].ramp[0];
     // olhos e detalhes desenhados em pixel
-    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW);
+    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ]);
     // contorno externo (preto levemente tingido)
     const out = new Uint32Array(col);
     for (let j = 0; j < H; j++) {
@@ -292,10 +300,12 @@ const Forge = (() => {
   }
 
   // Olhos, boca etc. (padrões de pixels) projetados a partir de âncoras 3D
-  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW) {
+  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW, S) {
     for (const d of model.decals) {
-      const w = toW(d.x, d.y, d.z);
-      const nw = toW(d.nx, d.ny, d.nz);
+      const w = toW(d.x * S[0], d.y * S[1], d.z * S[2]);
+      const nw = toW(d.nx / S[0], d.ny / S[1], d.nz / S[2]);
+      const nl = Math.hypot(nw[0], nw[1], nw[2]) || 1;
+      nw[0] /= nl; nw[1] /= nl; nw[2] /= nl;
       const facing = nw[0] * VIEW[0] + nw[1] * VIEW[1] + nw[2] * VIEW[2];
       if (facing < (d.minFacing != null ? d.minFacing : 0.2)) continue;
       const sx = w[0], sy = -(w[1] * CP - w[2] * SP);

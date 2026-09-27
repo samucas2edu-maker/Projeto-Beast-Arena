@@ -76,7 +76,8 @@ class BattleRenderer {
     this.battle = b;
     this.bg = Scenery.background(b.biomeId, b.arenaSeed);
     this.fs = new Map();
-    for (const f of b.fighters) MonsterSprites.prewarm(f.mon);
+    // quadros parados já prontos; as outras poses são renderizadas aos poucos (MonsterSprites.pump)
+    for (const f of b.fighters) MonsterSprites.warm(f.mon);
   }
 
   // ---------------- estado visual de cada lutador ----------------
@@ -84,7 +85,8 @@ class BattleRenderer {
     let st = this.fs.get(f.id);
     if (!st) {
       const src = f.isClone && f.cloneOf ? this.fs.get(f.cloneOf.id) : null;
-      st = { view: src ? src.view : f.side === 0 ? 'br' : 'fl', hx: src ? src.hx : f.side === 0 ? 1 : -1, off: Math.random() * 10 };
+      st = { view: src ? src.view : f.side === 0 ? 'br' : 'fl', hx: src ? src.hx : f.side === 0 ? 1 : -1, off: Math.random() * 10,
+        atkT: -9, atkDur: 0.2, hitT: -9, landT: -9, koT: null, walkPh: 0 };
       this.fs.set(f.id, st);
     }
     return st;
@@ -93,6 +95,12 @@ class BattleRenderer {
   updateView(f, b, st) {
     let dx = 0, dy = 0;
     const a = f.action;
+    // giro (habilidade) e arremessado: passa por todas as vistas
+    if (a && (a.type === 'spin' || a.type === 'thrown')) {
+      const ring = ['fr', 'sr', 'br', 'bl', 'sl', 'fl'];
+      st.view = ring[Math.floor(b.time * (a.type === 'spin' ? 16 : 11)) % 6];
+      return;
+    }
     const speed = Math.hypot(f.vx, f.vy);
     if (a && (a.type === 'dash' || a.type === 'swoop' || a.type === 'dive') && a.tgt) { dx = a.tgt.x - f.x; dy = a.tgt.y - f.y; }
     else if (a && a.type === 'leap') { dx = a.tx - a.fx; dy = a.ty - a.fy; }
@@ -111,18 +119,90 @@ class BattleRenderer {
     st.view = kind + (st.hx > 0 ? 'r' : 'l');
   }
 
-  poseOf(f, b, st) {
-    if (f.anim.attack > 0 || (f.cast && f.cast.total > 0.05 && f.cast.t > f.cast.total * 0.55)) return 'atk';
+  // ---------------- animação ----------------
+  // Lê o estado da simulação e escolhe a pose (quadro) e o deslocamento do sprite.
+  // Os temporizadores da simulação (anim.attack / anim.hit) só diminuem: se subiram, começou um evento novo.
+  animate(f, b, st) {
+    const t = b.time;
+    const dt = st.lastT != null ? clamp(t - st.lastT, 0, 0.1) : 0;
+    st.lastT = t;
+    const moved = st.px != null ? Math.hypot(f.x - st.px, f.y - st.py) : 0;
+    st.px = f.x; st.py = f.y;
+    if (f.anim.attack > (st.prevAtk || 0) + 0.001) { st.atkT = t; st.atkDur = Math.max(0.12, f.anim.attack); st.atkDx = f.anim.attackDx; st.atkDy = f.anim.attackDy; }
+    st.prevAtk = f.anim.attack;
+    if (f.anim.hit > (st.prevHit || 0) + 0.001 && t - st.hitT > 0.3) {
+      st.hitT = t;
+      const s = f.lastAttacker && f.lastAttacker !== f ? f.lastAttacker : null;
+      const dx = s ? f.x - s.x : -st.hx, dy = s ? f.y - s.y : 0, l = Math.hypot(dx, dy) || 1;
+      st.hitDx = dx / l; st.hitDy = dy / l;
+    }
+    st.prevHit = f.anim.hit;
+    const z = f.z || 0;
+    if ((st.prevZ || 0) > 1.5 && z <= 0.5) st.landT = t;
+    st.prevZ = z;
+
+    const out = { pose: 'idle', ox: 0, oy: 0 };
     const a = f.action;
-    const moving = Math.hypot(f.vx, f.vy) > 12 || (a && ['dash', 'swoop', 'retreat', 'spin', 'leap'].includes(a.type));
-    if (!moving) return 'idle';
-    const ph = Math.floor(b.time * 7.5 + st.off) % 4;
-    return ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'idle';
+    if (b.hasStatus(f, 'petrified')) return out;
+    if (a && a.type === 'thrown') { out.pose = 'hurt'; return out; }
+    // golpe: estica e avança na direção do alvo, depois assenta (achata) e volta
+    const ae = t - st.atkT;
+    if (ae < st.atkDur * 1.5) {
+      const k = ae / st.atkDur;
+      if (k < 0.75) {
+        out.pose = 'atk';
+        const e = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.55;
+        out.ox = Math.round(st.atkDx * 4 * e); out.oy = Math.round(st.atkDy * 2.5 * e);
+      } else out.pose = 'land';
+      return out;
+    }
+    // dano: encolhe, fecha os olhos e recua para longe de quem bateu
+    const he = t - st.hitT;
+    if (he < 0.24) {
+      out.pose = 'hurt';
+      const e = 1 - he / 0.24;
+      out.ox = Math.round(st.hitDx * 2.5 * e); out.oy = Math.round(st.hitDy * 1.5 * e);
+      return out;
+    }
+    // atordoado: olhos fechados, cambaleando
+    if (b.hasStatus(f, 'stunned')) { out.pose = 'blink'; out.ox = Math.round(Math.sin(t * 7) * 1.2); return out; }
+    // conjuração: concentra, prepara o golpe e treme no fim
+    if (f.cast && f.cast.total > 0.05) {
+      const p = f.cast.t / f.cast.total;
+      out.pose = p < 0.3 ? 'breath' : 'windup';
+      if (p > 0.6) out.ox = Math.floor(t * 24) % 2;
+      return out;
+    }
+    // investidas
+    if (a && (a.type === 'dash' || a.type === 'spin' || (a.type === 'swoop' && a.phase === 'out'))) { out.pose = 'atk'; return out; }
+    // no ar (salto, recuo) e pouso
+    if (z > 1.5) { out.pose = 'jump'; return out; }
+    if (t - st.landT < 0.14) { out.pose = 'land'; return out; }
+    // andando: o ciclo acompanha a distância percorrida (os pés não "patinam")
+    if (Math.hypot(f.vx, f.vy) > 12 || (dt > 0 && moved / dt > 14)) {
+      const rate = clamp(moved / 22 / (dt || 1 / 60), 1.3, 3.2);   // ciclos de passo por segundo
+      st.walkPh += rate * dt;
+      const ph = Math.floor(st.walkPh * 4) % 4;
+      out.pose = ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
+      return out;
+    }
+    // parado: respira e pisca de vez em quando
+    if (st.nextBlink == null) st.nextBlink = t + 1 + Math.random() * 3;
+    if (t >= st.nextBlink) {
+      if (t - st.nextBlink < 0.13) { out.pose = 'blink'; return out; }
+      st.nextBlink = t + 2.2 + Math.random() * 2.8;
+    }
+    let period = 1.3;
+    if (b.hasStatus(f, 'tired')) period = 1.9;
+    else if (b.hasStatus(f, 'enraged') || b.hasStatus(f, 'hasted')) period = 0.9;
+    out.pose = ((t + st.off) % period) / period < 0.5 ? 'idle' : 'breath';
+    return out;
   }
 
   // ---------------- quadro ----------------
   render() {
     const ctx = this.ctx, b = this.battle;
+    MonsterSprites.pump(4);   // poses restantes, alguns quadros por vez
     ctx.save();
     if (b.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * b.shake * 0.7), Math.round((Math.random() - 0.5) * b.shake * 0.7));
     ctx.drawImage(this.bg, 0, 0);
@@ -277,29 +357,29 @@ class BattleRenderer {
       return;
     }
     if (f.ko) {
-      // deitado de lado, sem cor
-      const fr = MonsterSprites.frame(f.mon, st.hx > 0 ? 'sr' : 'sl', 'idle');
-      const img = MonsterSprites.variant(fr, 'gray');
+      // nocaute: sobressalto, tomba de lado (olhos fechados), quica e perde a cor
+      if (st.koT == null) st.koT = b.time;
+      const e = b.time - st.koT;
+      const fr = MonsterSprites.get(f.mon, st.hx > 0 ? 'sr' : 'sl', 'hurt');
+      const k = clamp((e - 0.12) / 0.3, 0, 1), fk = k * k;
+      const hop = e < 0.12 ? Math.round(Math.sin(e / 0.12 * Math.PI) * 2) : e > 0.42 && e < 0.54 ? 1 : 0;
       const midH = (fr.top + fr.bottom) / 2 - fr.ay;
+      const gray = clamp((e - 0.35) / 0.35, 0, 1);
       ctx.save();
-      ctx.globalAlpha = 0.85;
-      if (st.hx > 0) { ctx.translate(Math.round(gx - midH), Math.round(gy - (fr.ax - fr.left) + 1)); ctx.rotate(-Math.PI / 2); }
-      else { ctx.translate(Math.round(gx + midH), Math.round(gy - (fr.right - fr.ax) + 1)); ctx.rotate(Math.PI / 2); }
-      ctx.drawImage(img, -fr.ax, -fr.ay);
+      if (st.hx > 0) { ctx.translate(Math.round(gx - midH * fk), Math.round(gy - (fr.ax - fr.left - 1) * fk - hop)); ctx.rotate(-fk * Math.PI / 2); }
+      else { ctx.translate(Math.round(gx + midH * fk), Math.round(gy - (fr.right - fr.ax - 1) * fk - hop)); ctx.rotate(fk * Math.PI / 2); }
+      ctx.globalAlpha = 1 - gray * 0.15;
+      ctx.drawImage(fr.canvas, -fr.ax, -fr.ay);
+      if (gray > 0) { ctx.globalAlpha = gray * 0.85; ctx.drawImage(MonsterSprites.variant(fr, 'gray'), -fr.ax, -fr.ay); }
       ctx.restore();
       return;
     }
-    const pose = this.poseOf(f, b, st);
-    const fr = MonsterSprites.frame(f.mon, st.view, pose);
-    let ox = 0, oy = 0;
-    if (f.anim.attack > 0) {
-      const k = Math.sin(clamp(1 - f.anim.attack / 0.25, 0, 1) * Math.PI);
-      ox = Math.round(f.anim.attackDx * 3 * k); oy = Math.round(f.anim.attackDy * 2 * k);
-    }
+    st.koT = null;
+    const an = this.animate(f, b, st);
+    const fr = MonsterSprites.get(f.mon, st.view, an.pose);
+    const ox = an.ox, oy = an.oy;
     const floats = Models.hovers(f.mon);
-    let bob = 0;
-    if (floats) bob = Math.round(Math.sin(b.time * 3 + st.off) * 1.2);
-    else if (pose === 'idle' && !(Math.hypot(f.vx, f.vy) > 12)) bob = ((b.time * 1.8 + st.off) % 2) < 1 ? 0 : 1;
+    const bob = floats ? Math.round(Math.sin(b.time * 3 + st.off) * 1.2) : 0;
     const z = px(f.z || 0);
     const dx = gx - fr.ax + ox, dy = gy - fr.ay + oy + bob - z;
     const petrified = b.hasStatus(f, 'petrified');
