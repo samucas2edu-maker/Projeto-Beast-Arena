@@ -1,18 +1,32 @@
-# Beast Arena — versão inicial para testes (v0.4 · partes do corpo bem distintas)
+# Beast Arena — versão inicial para testes (v0.5 · versão mobile)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+Desde a v0.5 o jogo é pensado primeiro para **celular** (em pé ou deitado) e pode ser **instalado como app** que funciona sem internet — no computador continua igual.
 
 ## Como abrir
 
-- **Dê dois cliques em `index.html`** (Chrome, Edge ou Firefox). Não precisa instalar nada nem de servidor.
-- Funciona offline. Só as fontes da interface vêm do Google Fonts; sem internet o jogo usa uma fonte monoespaçada (a arena usa uma fonte pixel própria).
-- O progresso fica salvo **no navegador** (localStorage). Outro navegador/computador começa do zero. Para zerar: *Menu → Apagar progresso*.
+- **No computador: dê dois cliques em `index.html`** (Chrome, Edge ou Firefox). Não precisa instalar nada nem de servidor.
+- **No celular:** veja [Como jogar no celular](#como-jogar-no-celular) abaixo.
+- Funciona offline: as fontes agora vêm embutidas no projeto (`fonts/`).
+- O progresso fica salvo **no aparelho** (localStorage do navegador). Outro navegador/aparelho começa do zero. Para zerar: *Menu → Apagar progresso*.
 
 ### Controles na batalha
 
-O jogador não controla a luta — só escolhe quem vai lutar. Durante a batalha:
-`Espaço` pausa · `1`/`2`/`3` velocidade 1x/2x/4x · `D` mostra a próxima habilidade e a energia de cada monstro · botão **Pular** resolve a luta na hora.
+O jogador não controla a luta — só escolhe quem vai lutar. Durante a batalha, abaixo da arena:
+**Pausar** · velocidade **1x/2x/4x** · **Detalhes** (próxima habilidade e energia de cada monstro) · **Pular** (resolve a luta na hora).
+No teclado: `Espaço` pausa · `1`/`2`/`3` velocidade · `D` detalhes.
+
+## Como jogar no celular
+
+**Só para testar (mesma rede Wi-Fi):** na pasta do projeto, rode `python -m http.server 8000` (ou `npx serve`) no computador e abra `http://IP-DO-COMPUTADOR:8000` no navegador do celular. O jogo funciona completo, mas **não instala** — os navegadores só instalam apps servidos por HTTPS.
+
+**Como app instalado (tela cheia, ícone na tela inicial, funciona sem internet):** publique a pasta em um site HTTPS. Por exemplo: [Netlify Drop](https://app.netlify.com/drop) (arrastar a pasta), Cloudflare Pages ou GitHub Pages (este repositório é privado; o Pages em repositório privado exige plano pago do GitHub). Depois, no celular:
+
+- **Android (Chrome):** abra o site e toque em *Instalar app* (tela inicial do jogo ou *Mais → Instalar app*).
+- **iPhone/iPad (Safari):** *Compartilhar → Adicionar à Tela de Início* (o jogo mostra essas instruções no botão *Instalar app*).
+
+**Ao publicar uma versão nova, mude `VERSION` em `sw.js`** (ex.: `beast-arena-v0.5.1`). O app instalado baixa a versão nova em segundo plano e passa a usá-la na próxima vez que for aberto. `node tools/test.js` confere se o `sw.js` guarda todos os arquivos que o jogo carrega.
 
 ## O que dá para testar
 
@@ -153,6 +167,29 @@ Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e i
 
 Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
 
+## Versão mobile (v0.5)
+
+Antes, no celular, a barra de 8 botões ocupava ~20% da tela, a arena ficava em 288 px de largura e o registro tomava o resto. Agora:
+
+| Área | Como ficou |
+|---|---|
+| Navegação | Cabeçalho compacto (logo, ouro, total de poções) e **barra de abas embaixo**: Mapa · Equipe · Loja · Mutação · Mais. Em *Mais*: curar na Base, Arena de Testes, Como jogar, Instalar app, Tela cheia, salvar e apagar progresso. No computador a barra de botões do topo continua |
+| Batalha em pé | Arena na **largura toda da tela**, botões grandes logo abaixo e abas **Lutadores / Registro** ocupando o resto; sem cabeçalho nem abas durante a luta |
+| Batalha deitado | Arena na **altura toda** e controles/painel ao lado — gire o celular para ver a arena maior |
+| Janelas | No celular viram **folhas que sobem da borda de baixo** (ficha do monstro, docilização, resultado, menu) |
+| Toque | Botões com pelo menos ~44 px, sem zoom de toque duplo, efeitos de *hover* só com mouse, botões **Lutar!/Fugir** fixos no pé da tela na pré-batalha, atributos da ficha em duas linhas |
+| Mapa | Equipe em 3 cartas pequenas; os detalhes de cada local (monstros e cenário) ficam recolhidos em *Monstros e cenário* |
+| Mutação | A escolha do monstro vira uma fileira que rola para o lado; escolher uma parte não joga a tela para o topo |
+| Botão voltar (Android) | Fecha a janela aberta ou volta ao Mapa; no Mapa, um segundo toque sai do jogo; durante a luta ele não abandona a batalha |
+| Telas com entalhe | Respeita as áreas seguras (entalhe da câmera, barra de gestos) em pé e deitado |
+| App instalável (PWA) | `manifest.webmanifest`, ícones gerados com a arte do jogo (`icons/`, feitos por `tools/icones.html`), `sw.js` guarda o jogo no aparelho para abrir rápido e **jogar sem internet** |
+
+**Durante a luta não dá mais para sair pelo menu** (no computador os botões do topo somem enquanto a luta acontece): antes era possível abandonar uma luta perdida pela barra de cima, sem perder nada. Para terminar na hora, use *Pular*.
+
+**Desempenho** (medido com a CPU 4x mais lenta, parecido com um celular intermediário): abrir o Mapa travava ~2,3 s (as 8 miniaturas eram desenhadas de uma vez) e agora abre em ~0,07 s — as miniaturas aparecem uma a uma logo depois; começar uma luta 3v3 levava ~1,1 s e agora ~0,5 s (na hora só é desenhada a vista inicial de cada monstro; o resto vai para a fila de segundo plano). A luta continua a 60 quadros por segundo (mediana).
+
+Verificado com a emulação de aparelhos do Chromium (Pixel 7 em pé e deitado, iPhone SE, Galaxy S9+ e iPad Mini): nenhuma tela passa da largura da tela, a arena cabe inteira e o botão voltar funciona. O service worker foi testado sem internet num servidor local (título, mapa e uma luta inteira). Ainda falta testar em aparelhos de verdade, principalmente no Safari do iPhone.
+
 ## Pontos de balanceamento observados (para discutirmos)
 
 Medido com `node tools/sim.js` e a Arena de Testes:
@@ -164,18 +201,23 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ## Limitações conhecidas desta versão
 
-- Sem som/música.
-- Pensado para computador: em celular a arena encolhe e o HUD fica difícil de ler.
+- Sem som/música e sem vibração.
+- Instalar como app exige o jogo publicado em um site HTTPS (aberto com duplo clique ou pela rede local ele funciona, mas não instala).
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
 - Todos os locais já vêm liberados (bom para testar; não há progressão por história).
-- O save é só local (por navegador).
+- O save é só local (por aparelho/navegador); não há nuvem nem troca de aparelho.
+- Dicas que aparecem ao passar o mouse (ex.: descrição do traço no card) não existem no toque; no celular a explicação completa está na ficha do monstro.
 
 ## Estrutura
 
 ```
 index.html            abre o jogo
-css/style.css         interface
+manifest.webmanifest  dados do app instalável (nome, cores, ícones)
+sw.js                 service worker: guarda o jogo no aparelho (offline); mude VERSION a cada publicação
+css/style.css         interface (computador e celular: barra de abas, folhas, batalha em pé/deitado)
+fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css com elas embutidas
+icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
 js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
@@ -187,11 +229,14 @@ js/sprites.js         quadros dos monstros (6 vistas × 11 poses) com cache e fi
 js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e treinadores
 js/render.js          desenho da arena: monstros (máquina de estados da animação), efeitos e HUD
 js/font.js            fonte pixel da arena (normal e pequena)
-js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo
-tools/test.js         testes das regras do documento (node tools/test.js)
+js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
+js/pwa.js             instalação (botão Instalar, instruções do iPhone), service worker e tela cheia
+tools/test.js         testes das regras do documento e do app instalável (node tools/test.js)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
 tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
+tools/icones.html     gera os ícones do app com a arte do jogo (abrir no navegador e baixar)
+tools/fontes.js       gera fonts/fonts.css a partir dos .woff2 (node tools/fontes.js)
 ```
 
 Para ajustar números (vida, custos, chances, tetos por família, spawn por local), edite os arquivos em `js/data/`.

@@ -76,8 +76,8 @@ class BattleRenderer {
     this.battle = b;
     this.bg = Scenery.background(b.biomeId, b.arenaSeed);
     this.fs = new Map();
-    // quadros parados já prontos; as outras poses são renderizadas aos poucos (MonsterSprites.pump)
-    for (const f of b.fighters) MonsterSprites.warm(f.mon);
+    // só a vista inicial de cada um fica pronta agora; o resto é renderizado aos poucos (MonsterSprites.pump)
+    MonsterSprites.warmBattle(b.fighters.map((f) => ({ mon: f.mon, view: f.side === 0 ? 'br' : 'fl' })));
   }
 
   // ---------------- estado visual de cada lutador ----------------

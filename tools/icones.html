@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ícones do app</title>
+<style>
+  body { background: #16202c; color: #dfe8ee; font-family: 'Courier New', monospace; margin: 16px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  a { color: #5fd4c4; }
+  p { color: #8aa3b5; max-width: 760px; }
+</style>
+</head>
+<body>
+<h2>Ícones do app (PWA)</h2>
+<p>Gerados com a própria arte do jogo (fundo de grama + um monstro fixo). Clique em cada link para baixar e salve em <code>icons/</code> com o nome indicado.
+O ícone "maskable" deixa o monstro dentro da área segura (círculo central de 80%) porque o Android recorta o ícone em formatos diferentes.</p>
+<div class="row" id="out"></div>
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/battle.js"></script>
+<script src="../js/font.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/models.js"></script>
+<script src="../js/models/fish.js"></script>
+<script src="../js/models/bird.js"></script>
+<script src="../js/models/reptile.js"></script>
+<script src="../js/models/canine.js"></script>
+<script src="../js/models/feline.js"></script>
+<script src="../js/models/ghost.js"></script>
+<script src="../js/models/god.js"></script>
+<script src="../js/models/aberration.js"></script>
+<script src="../js/models/elemental.js"></script>
+<script src="../js/models/humanoid.js"></script>
+<script src="../js/models/mythic.js"></script>
+<script src="../js/sprites.js"></script>
+<script src="../js/scenery.js"></script>
+<script src="../js/render.js"></script>
+<script>
+'use strict';
+// o mascote do ícone: felino de Fogo (orelhas com pontas em chamas)
+const ICON_MON = { family: 'feline', element: 'fire', level: 5, seed: 144 };
+const ART = 64;   // arte em 64x64 pixels, ampliada sem suavizar
+
+function mascot(size) {
+  const mon = generateMonster({ family: ICON_MON.family, element: ICON_MON.element, level: ICON_MON.level, rng: makeRng(ICON_MON.seed) });
+  mon.size = size;
+  return mon;
+}
+
+// arte base: grama + sombra + monstro (pés em footY). frame: moldura de pixel
+function art(size, footY, frame) {
+  const c = document.createElement('canvas');
+  c.width = ART; c.height = ART;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.drawImage(Scenery.groundTile(ART, ART, 5), 0, 0);
+  const f = MonsterSprites.frame(mascot(size), 'fr', 'idle');
+  x.fillStyle = 'rgba(18,40,20,0.36)';
+  pxEllipse(x, ART / 2, footY + 1, Math.max(5, (f.right - f.left) * 0.36), 2.2);
+  x.drawImage(f.canvas, Math.round(ART / 2 - f.ax), Math.round(footY - f.ay));
+  if (frame) {
+    x.fillStyle = '#081014';
+    x.fillRect(0, 0, ART, 2); x.fillRect(0, ART - 2, ART, 2); x.fillRect(0, 0, 2, ART); x.fillRect(ART - 2, 0, 2, ART);
+    x.fillStyle = '#5fd4c4';
+    x.fillRect(2, 2, ART - 4, 1); x.fillRect(2, ART - 3, ART - 4, 1); x.fillRect(2, 2, 1, ART - 4); x.fillRect(ART - 3, 2, 1, ART - 4);
+  }
+  return c;
+}
+
+// amplia (vizinho mais próximo); crop = pixels da arte cortados em cada borda
+function scaled(src, px, crop = 0) {
+  const c = document.createElement('canvas');
+  c.width = px; c.height = px;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.drawImage(src, crop, crop, ART - crop * 2, ART - crop * 2, 0, 0, px, px);
+  return c;
+}
+
+const ICONS = [
+  // nome do arquivo, canvas
+  ['icon-512.png', () => scaled(art(1.5, 57, true), 512)],
+  ['icon-192.png', () => scaled(art(1.5, 57, true), 192)],
+  ['icon-maskable-512.png', () => scaled(art(1.1, 50, false), 512)],
+  ['icon-180.png', () => scaled(art(1.5, 55, false), 180, 2)],   // iPhone: o sistema arredonda os cantos
+];
+
+const out = document.getElementById('out');
+window.ICON_DATA = {};
+for (const [name, make] of ICONS) {
+  const c = make();
+  const url = c.toDataURL('image/png');
+  window.ICON_DATA[name] = url;
+  const view = document.createElement('canvas');
+  view.width = c.width; view.height = c.height;
+  view.getContext('2d').drawImage(c, 0, 0);
+  view.style.width = Math.min(256, c.width) + 'px';
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.textContent = 'Baixar ' + name + ' (' + c.width + 'x' + c.height + ')';
+  cell.appendChild(view); cell.appendChild(a);
+  out.appendChild(cell);
+}
+</script>
+</body>
+</html>

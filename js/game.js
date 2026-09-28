@@ -3,6 +3,7 @@
 // Estado do jogo, salvamento e todas as telas/fluxos.
 // =============================================================
 
+const GAME_VERSION = '0.5';
 const SAVE_KEY = 'beastArena.save.v1';
 const MAX_TEAM = 3;
 
@@ -30,7 +31,7 @@ const Game = {
   save() {
     if (!this.s) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); }
-    catch (e) { console.warn('Falha ao salvar', e); UI.toast('Não foi possível salvar o progresso neste navegador.', 'warn'); }
+    catch (e) { console.warn('Falha ao salvar', e); UI.toast('Não foi possível salvar o progresso neste aparelho.', 'warn'); }
   },
   wipe() {
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignora */ }
@@ -154,6 +155,7 @@ const Game = {
     });
     ctx.battle = battle;
     this.lastCtx = ctx; // útil para depurar pelo console (F12)
+    Screens.current = 'battle';
     BattleView.start(battle, {
       title: ctx.mode === 'wild' ? 'Monstro selvagem · ' + BIOMES[ctx.biomeId].name : ctx.trainer.fullName + ' · ' + BIOMES[ctx.biomeId].name,
       rightLabel: () => ctx.mode === 'wild' ? 'POÇÕES: ' + this.potionCount() : ctx.trainer.fullName.toUpperCase(),
@@ -256,34 +258,81 @@ const Game = {
 // Telas
 // =============================================================
 const Screens = {
+  // abas da navegação do celular: [id, rótulo, ícone]
+  NAV_TABS: [['hub', 'Mapa', 'map'], ['team', 'Equipe', 'team'], ['shop', 'Loja', 'shop'], ['lab', 'Mutação', 'lab'], ['more', 'Mais', 'more']],
+  tabOf(screen) { return ({ hub: 'hub', trainers: 'hub', prebattle: 'hub', team: 'team', shop: 'shop', lab: 'lab' })[screen] || 'more'; },
+  go(tab) {
+    if (tab === 'hub') Screens.hub();
+    else if (tab === 'team') Screens.team();
+    else if (tab === 'shop') Screens.shop();
+    else if (tab === 'lab') Screens.lab();
+    else Screens.more();
+  },
+  heal() {
+    Game.healAll();
+    UI.toast('Sua equipe descansou na Base e foi totalmente curada!');
+    Screens.topbar();
+    if (Screens.current === 'hub') Screens.hub();
+    if (Screens.current === 'team') Screens.team();
+  },
+
+  // Cabeçalho (logo, ouro e poções) + navegação: botões no topo no computador,
+  // barra de abas embaixo no celular (o CSS escolhe qual aparece)
   topbar() {
-    const tb = UI.topbarEl;
+    const tb = UI.topbarEl, bar = UI.tabbarEl;
     tb.innerHTML = '';
-    if (!Game.s) { tb.classList.add('hidden'); return; }
+    bar.innerHTML = '';
+    if (!Game.s) { UI.hideChrome(); return; }
     tb.classList.remove('hidden');
-    const s = Game.s;
+    bar.classList.remove('hidden');
+    const s = Game.s, cur = Screens.current;
     const nav = [
-      ['Mapa', () => Screens.hub()],
-      ['Equipe', () => Screens.team()],
-      ['Loja', () => Screens.shop()],
-      ['Mutação', () => Screens.lab()],
-      ['Base (curar)', () => { Game.healAll(); UI.toast('Sua equipe descansou na Base e foi totalmente curada!'); Screens.topbar(); if (Screens.current === 'hub') Screens.hub(); if (Screens.current === 'team') Screens.team(); }],
-      ['Arena de Testes', () => Screens.sandbox()],
-      ['Ajuda', () => Screens.help()],
-      ['Menu', () => Screens.menu()],
+      ['hub', 'Mapa', () => Screens.hub()],
+      ['team', 'Equipe', () => Screens.team()],
+      ['shop', 'Loja', () => Screens.shop()],
+      ['lab', 'Mutação', () => Screens.lab()],
+      [null, 'Base (curar)', () => Screens.heal()],
+      ['sandbox', 'Arena de Testes', () => Screens.sandbox()],
+      ['help', 'Ajuda', () => Screens.help()],
+      [null, 'Menu', () => Screens.more()],
     ];
-    tb.appendChild(el('div', { class: 'logo', onclick: () => Screens.hub(), title: 'Voltar ao mapa' }, 'BEAST ARENA'));
+    const isActive = (id) => id && (id === cur || (id === 'hub' && Screens.tabOf(cur) === 'hub'));
+    tb.appendChild(el('div', { class: 'logo', onclick: () => { if (Screens.current !== 'battle') Screens.hub(); }, title: 'Voltar ao mapa' }, 'BEAST ARENA'));
     tb.appendChild(el('div', { class: 'res' }, [
-      el('span', null, ['Ouro ', el('b', null, String(s.gold))]),
-      el('span', { class: 'small' }, POTION_IDS.map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
+      el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, String(s.gold))]),
+      el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
+        el('span', { class: 'pots-detail' }, POTION_IDS.map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
+        el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
     ]));
-    tb.appendChild(el('nav', null, nav.map(([label, fn]) => el('button', { class: 'btn small', onclick: fn }, label))));
+    tb.appendChild(el('nav', null, nav.map(([id, label, fn]) => el('button', { class: 'btn small' + (isActive(id) ? ' active' : ''), onclick: fn }, label))));
+    const tab = Screens.tabOf(cur);
+    for (const [id, label, icon] of Screens.NAV_TABS) {
+      bar.appendChild(el('button', { class: tab === id ? 'active' : '', onclick: () => Screens.go(id), 'aria-label': label }, [UI.icon(icon), el('span', null, label)]));
+    }
+  },
+
+  // Botão "voltar" do celular: true = tratado aqui; false = deixa sair do jogo (pede um segundo toque)
+  back() {
+    switch (Screens.current) {
+      case 'battle':
+        UI.toast('A luta está acontecendo! Use PULAR para ver o resultado agora.', 'warn');
+        return true;
+      case 'hub':
+      case 'title':
+        return false;
+      case 'starter':
+        Screens.title();
+        return true;
+      default:
+        if (Game.s) Screens.hub(); else Screens.title();
+        return true;
+    }
   },
 
   // ---------------- Título ----------------
   title() {
     Screens.current = 'title';
-    UI.topbarEl.classList.add('hidden');
+    UI.hideChrome();
     const box = el('div', { class: 'title-screen' });
     box.appendChild(UI.logoCanvas(window.innerWidth < 600 ? 4 : 7));
     box.appendChild(el('div', { class: 'tiny muted' }, 'AUTO BATTLER · GERENCIADOR DE EQUIPES · TÁTICO'));
@@ -292,13 +341,14 @@ const Screens = {
     const hasSave = Game.hasSave();
     if (hasSave) menu.appendChild(el('button', { class: 'btn primary', onclick: () => { if (Game.load()) Screens.hub(); else UI.toast('Não foi possível carregar o progresso.', 'bad'); } }, 'Continuar'));
     menu.appendChild(el('button', { class: 'btn' + (hasSave ? '' : ' primary'), onclick: async () => {
-      if (hasSave && !(await UI.confirm('Começar um novo jogo apaga o progresso salvo neste navegador. Continuar?', 'Novo jogo', true))) return;
+      if (hasSave && !(await UI.confirm('Começar um novo jogo apaga o progresso salvo neste aparelho. Continuar?', 'Novo jogo', true))) return;
       Screens.starter();
     } }, 'Novo jogo'));
     menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
     menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
+    menu.appendChild(el('button', { class: 'btn gold' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, 'Instalar app'));
     box.appendChild(menu);
-    box.appendChild(el('p', { class: 'foot' }, 'Versão inicial para testes. Os monstros são gerados por partes do corpo; as batalhas são automáticas. O progresso fica salvo neste navegador.'));
+    box.appendChild(el('p', { class: 'foot' }, 'Versão ' + GAME_VERSION + ' para testes. Os monstros são gerados por partes do corpo; as batalhas são automáticas. O progresso fica salvo neste aparelho.'));
     UI.setScreen(box);
   },
 
@@ -348,14 +398,14 @@ const Screens = {
   // ---------------- Escolha inicial ----------------
   starter() {
     Screens.current = 'starter';
-    UI.topbarEl.classList.add('hidden');
+    UI.hideChrome();
     const rng = makeRng(randomSeed());
     const fams = rng.shuffle(['fish', 'bird', 'canine', 'feline', 'reptile']).slice(0, 3);
     const els = rng.shuffle(ELEMENT_IDS.slice());
     const options = fams.map((f, i) => generateMonster({ family: f, level: 5, element: els[i], rng }));
     const box = el('div', null, [
       el('h1', null, 'Escolha seu primeiro monstro'),
-      el('p', { class: 'muted' }, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Clique em um card para ver a ficha completa.'),
+      el('p', { class: 'muted' }, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Toque em um card para ver a ficha completa.'),
     ]);
     const grid = el('div', { class: 'grid cols-3' });
     for (const m of options) {
@@ -387,12 +437,27 @@ const Screens = {
 
   // ---------------- Mapa ----------------
   thumbCache: {},
+  thumbQueue: [],
   biomeThumb(biomeId) {
-    if (!this.thumbCache[biomeId]) this.thumbCache[biomeId] = ScenePreview(biomeId, hashString('thumb-' + biomeId));
-    const c = el('canvas', { class: 'thumb', width: String(RW), height: String(RH) });
-    const ctx = c.getContext('2d');
-    ctx.drawImage(this.thumbCache[biomeId], 0, 0);
+    const c = el('canvas', { class: 'thumb', width: String(RW), height: String(RH), 'aria-label': 'Arena: ' + BIOMES[biomeId].name });
+    const paint = () => c.getContext('2d').drawImage(this.thumbCache[biomeId], 0, 0);
+    if (this.thumbCache[biomeId]) paint();
+    else {
+      // cada miniatura custa ~0,25 s num celular: são desenhadas depois, uma por vez,
+      // para a tela aparecer na hora e continuar respondendo ao toque
+      this.thumbQueue.push({ biomeId, paint });
+      if (this.thumbQueue.length === 1) setTimeout(() => this.pumpThumbs(), 30);
+    }
     return c;
+  },
+  pumpThumbs() {
+    // saiu do mapa: o resto fica para a próxima visita (não disputa a CPU com a batalha)
+    if (Screens.current !== 'hub') { this.thumbQueue.length = 0; return; }
+    const job = this.thumbQueue.shift();
+    if (!job) return;
+    if (!this.thumbCache[job.biomeId]) this.thumbCache[job.biomeId] = ScenePreview(job.biomeId, hashString('thumb-' + job.biomeId));
+    job.paint();
+    if (this.thumbQueue.length) setTimeout(() => this.pumpThumbs(), 16);
   },
 
   spawnText(biomeId) {
@@ -412,7 +477,7 @@ const Screens = {
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Sua equipe'), el('div', { class: 'spacer' }),
         el('button', { class: 'btn small', onclick: () => Screens.team() }, 'Gerenciar'),
         el('button', { class: 'btn small gold', onclick: () => { Game.healAll(); UI.toast('Equipe curada na Base!'); Screens.hub(); } }, 'Curar na Base')]),
-      el('div', { class: 'grid cols-3', style: { marginTop: '10px' } }, Game.teamMons().map((m) => UI.monsterCard(m, { detailOpts: Game.detailOpts(m) }))),
+      el('div', { class: 'grid cols-3 mgrid compact', style: { marginTop: '10px' } }, Game.teamMons().map((m) => UI.monsterCard(m, { detailOpts: Game.detailOpts(m) }))),
     ]);
     box.appendChild(teamPanel);
     box.appendChild(el('h1', { style: { marginTop: '18px' } }, 'Mapa'));
@@ -429,9 +494,12 @@ const Screens = {
         this.biomeThumb(id),
         el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, b.name), el('div', { class: 'spacer' }), el('span', { class: 'lv' }, 'Nv ' + b.levels[0] + '–' + b.levels[1])]),
         el('div', { class: 'small' }, b.desc),
-        el('div', { class: 'spawns' }, 'Aparecem: ' + this.spawnText(id)),
-        notes.length ? el('div', { class: 'spawns', style: { color: '#ffb84d' } }, notes.join(' ')) : null,
-        el('div', { class: 'spawns' }, 'Cenário: ' + Object.keys(b.props).map((p) => PROP_DEFS[p].name).join(', ') + (zones.length ? ' · Zonas: ' + zones.join(', ') : '')),
+        el('details', null, [
+          el('summary', null, 'Monstros e cenário'),
+          el('div', { class: 'spawns' }, 'Aparecem: ' + this.spawnText(id)),
+          notes.length ? el('div', { class: 'spawns', style: { color: '#ffb84d' } }, notes.join(' ')) : null,
+          el('div', { class: 'spawns' }, 'Cenário: ' + Object.keys(b.props).map((p) => PROP_DEFS[p].name).join(', ') + (zones.length ? ' · Zonas: ' + zones.join(', ') : '')),
+        ]),
         el('div', { class: 'btn-row' }, [
           el('button', { class: 'btn primary', onclick: () => Game.startWild(id) }, 'Explorar'),
           el('button', { class: 'btn', onclick: () => Screens.trainers(id) }, 'Treinadores ' + beaten + '/3'),
@@ -456,7 +524,7 @@ const Screens = {
       grid.appendChild(el('div', { class: 'panel' }, [
         el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, info.fullName), info.leader ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'LÍDER') : null, el('div', { class: 'spacer' }), beaten ? el('span', { class: 'tiny ok-text' }, 'DERROTADO') : null]),
         el('div', { class: 'small muted' }, team.length + ' monstro(s) · Nv ' + info.levels[0] + '–' + info.levels[1]),
-        el('div', { class: 'grid', style: { marginTop: '8px' } }, team.map((m) => UI.monsterCard(m, { hideHp: true }))),
+        el('div', { class: 'grid mgrid', style: { marginTop: '8px' } }, team.map((m) => UI.monsterCard(m, { hideHp: true }))),
         el('div', { class: 'btn-row', style: { marginTop: '8px' } }, [el('button', { class: 'btn primary', onclick: () => Game.startTrainer(biomeId, i) }, beaten ? 'Revanche' : 'Desafiar')]),
       ]));
     }
@@ -477,10 +545,10 @@ const Screens = {
     box.appendChild(el('p', { class: 'muted' }, BIOMES[ctx.biomeId].name + ' · ' + (ctx.mode === 'wild'
       ? 'Vença a batalha para tentar a docilização (você tem ' + Game.potionCount() + ' poção(ões)).'
       : 'Vença para ganhar ouro e experiência.')));
-    const enemyGrid = el('div', { class: 'grid cols-3' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' } })));
+    const enemyGrid = el('div', { class: 'grid cols-3 mgrid' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' } })));
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? 'Selvagem' : 'Equipe do oponente'), enemyGrid,
       ctx.mode === 'wild' ? el('div', { class: 'small', style: { marginTop: '6px' } }, 'Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).') : null]));
-    const myGrid = el('div', { class: 'grid cols-3' });
+    const myGrid = el('div', { class: 'grid cols-3 mgrid' });
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
     const renderMine = () => {
       myGrid.innerHTML = '';
@@ -488,7 +556,7 @@ const Screens = {
         const sel = selected.has(m.id);
         myGrid.appendChild(UI.monsterCard(m, {
           selected: sel,
-          title: m.ko ? 'Nocauteado — cure na Base' : 'Clique para incluir/remover da batalha',
+          title: m.ko ? 'Nocauteado — cure na Base' : 'Toque para incluir/remover da batalha',
           onclick: () => {
             if (m.ko) { UI.toast(m.name + ' está nocauteado. Cure na Base.', 'warn'); return; }
             if (sel) selected.delete(m.id); else if (selected.size < MAX_TEAM) selected.add(m.id);
@@ -507,7 +575,8 @@ const Screens = {
       el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre os participantes: levar menos monstros dá mais XP para cada um.'),
       myGrid,
     ]));
-    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [fightBtn, el('button', { class: 'btn', onclick: () => Screens.hub() }, ctx.mode === 'wild' ? 'Fugir' : 'Voltar')]));
+    // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
+    box.appendChild(el('div', { class: 'btn-row sticky-actions' }, [fightBtn, el('button', { class: 'btn', onclick: () => Screens.hub() }, ctx.mode === 'wild' ? 'Fugir' : 'Voltar')]));
     UI.setScreen(box);
   },
 
@@ -527,7 +596,7 @@ const Screens = {
       const chance = base * POTIONS[p].efficacy;
       body.appendChild(el('div', { class: 'potion-opt' }, [
         el('span', { class: 'potion-dot', style: { background: POTIONS[p].color } }),
-        el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' → chance ' + fmtPct(chance, 1))]),
+        el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
         el('button', { class: 'btn primary small', disabled: n <= 0 || null, onclick: () => { m.close(); Game.tryDocilize(ctx, p); } }, 'Usar'),
       ]));
     }
@@ -563,7 +632,7 @@ const Screens = {
         if (!m) continue;
         body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(m, 1), el('div', { style: { flex: 1 } }, [
           el('div', { class: 'tiny' }, m.name + ' +' + x.amount + ' XP'),
-          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' → ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + ' · XP ' + m.xp + '/' + xpToNext(m.level)),
+          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' » ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + ' · XP ' + m.xp + '/' + xpToNext(m.level)),
           UI.hpBar(m.hpFrac, m.ko),
         ])]));
       }
@@ -589,7 +658,7 @@ const Screens = {
     Screens.current = 'team';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Equipe'), el('p', { class: 'muted' }, 'Até 3 monstros na equipe ativa; o resto fica na reserva. Clique em um monstro para ver a ficha e as ações.')]);
+    const box = el('div', null, [el('h1', null, 'Equipe'), el('p', { class: 'muted' }, 'Até 3 monstros na equipe ativa; o resto fica na reserva. Toque em um monstro para ver a ficha e as ações.')]);
     const actionsFor = (m) => {
       const inTeam = s.team.includes(m.id);
       const acts = [];
@@ -611,12 +680,12 @@ const Screens = {
     box.appendChild(el('div', { class: 'panel' }, [
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Equipe ativa (' + s.team.length + '/' + MAX_TEAM + ')'), el('div', { class: 'spacer' }),
         el('button', { class: 'btn small gold', onclick: () => { Game.healAll(); UI.toast('Equipe curada!'); Screens.team(); } }, 'Curar na Base')]),
-      el('div', { class: 'grid cols-3', style: { marginTop: '10px' } }, Game.teamMons().map(card)),
+      el('div', { class: 'grid cols-3 mgrid', style: { marginTop: '10px' } }, Game.teamMons().map(card)),
     ]));
     const res = Game.reserveMons();
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, 'Reserva (' + res.length + ')'),
-      res.length ? el('div', { class: 'grid cols-3' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva. Docilize monstros selvagens para aumentar sua coleção.'),
+      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva. Docilize monstros selvagens para aumentar sua coleção.'),
     ]));
     const st = s.stats;
     box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized));
@@ -626,7 +695,7 @@ const Screens = {
   swapPicker(mon) {
     const s = Game.s;
     const body = el('div', null, [el('p', null, 'Trocar ' + mon.name + ' por qual monstro da equipe?')]);
-    body.appendChild(el('div', { class: 'grid' }, Game.teamMons().map((t) => UI.monsterCard(t, { onclick: () => {
+    body.appendChild(el('div', { class: 'grid mgrid' }, Game.teamMons().map((t) => UI.monsterCard(t, { onclick: () => {
       s.team = s.team.map((x) => (x === t.id ? mon.id : x));
       s.reserve = s.reserve.filter((x) => x !== mon.id);
       s.reserve.push(t.id);
@@ -666,13 +735,15 @@ const Screens = {
 
   // ---------------- Laboratório de Mutação ----------------
   lab(selId, pending) {
+    const again = Screens.current === 'lab';   // escolhendo partes: a tela não volta para o topo
     Screens.current = 'lab';
     Screens.topbar();
     const s = Game.s;
     const all = Game.teamMons().concat(Game.reserveMons());
     const mon = Game.mon(selId) || all[0];
     const box = el('div', null, [el('h1', null, 'Loja de Mutação'), el('p', { class: 'muted' }, 'Troque uma parte do corpo por outra da mesma família. A habilidade daquela parte é sorteada de novo dentro do novo leque; trocar a parte especial muda o elemento.')]);
-    const picker = el('div', { class: 'grid cols-3' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id) })));
+    // no celular a escolha vira uma fileira que rola para o lado
+    const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id) })));
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Escolha o monstro'), picker]));
     if (!mon) { UI.setScreen(box); return; }
     const fam = FAMILIES[mon.family];
@@ -683,13 +754,13 @@ const Screens = {
       preview.parts[pending.slot] = pending.idx;
       if (pending.slot === 'special') preview.element = fam.parts.special[pending.idx].element;
     }
-    panel.appendChild(el('div', { class: 'row' }, [
+    panel.appendChild(el('div', { class: 'row lab-preview' }, [
       el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(mon, 3, 'sprite-big'), el('div', { class: 'tiny muted' }, 'ATUAL')]),
       preview ? el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(preview, 3, 'sprite-big'), el('div', { class: 'tiny gold-text' }, 'PRÉVIA')]) : null,
     ]));
     for (const slot of PART_SLOTS) {
       const opts = fam.parts[slot];
-      const row = el('div', { style: { marginTop: '10px' } }, [el('h3', { style: { marginBottom: '6px' } }, PART_SLOT_NAMES[slot] + (SLOT_ABILITY[slot] ? ' → ' + ({ basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' })[SLOT_ABILITY[slot]] : ' → elemento'))]);
+      const row = el('div', { style: { marginTop: '10px' } }, [el('h3', { style: { marginBottom: '6px' } }, PART_SLOT_NAMES[slot] + (SLOT_ABILITY[slot] ? ' » ' + ({ basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' })[SLOT_ABILITY[slot]] : ' » elemento'))]);
       const list = el('div', { class: 'row', style: { gap: '6px' } });
       opts.forEach((p, idx) => {
         const current = mon.parts[slot] === idx;
@@ -704,13 +775,14 @@ const Screens = {
       row.appendChild(list);
       panel.appendChild(row);
     }
+    let confirmBox = null;
     if (pending) {
       const p = fam.parts[pending.slot][pending.idx];
       const cost = mutationCost(mon, pending.slot);
       const info = pending.slot === 'special'
         ? 'Novo elemento: ' + ELEMENTS[p.element].name + '. As habilidades elementais passam a usar esse elemento.'
         : 'Nova habilidade sorteada entre: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou ') + '. (Atual: ' + abilityName(ABILITIES[mon.abilities[SLOT_ABILITY[pending.slot]]], mon.element) + ')';
-      panel.appendChild(el('div', { class: 'panel', style: { marginTop: '12px', background: '#16263a' } }, [
+      confirmBox = el('div', { class: 'panel', style: { marginTop: '12px', background: '#16263a' } }, [
         el('p', null, 'Trocar ' + PART_SLOT_NAMES[pending.slot].toLowerCase() + ' por "' + p.name + '"'),
         el('p', { class: 'small' }, info),
         el('p', null, ['Custo: ', el('span', { class: 'gold-text' }, cost + ' ouro'), ' (você tem ' + s.gold + ')']),
@@ -725,34 +797,48 @@ const Screens = {
           } }, 'Aplicar mutação'),
           el('button', { class: 'btn', onclick: () => Screens.lab(mon.id) }, 'Cancelar'),
         ]),
-      ]));
+      ]);
+      panel.appendChild(confirmBox);
     }
     panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
     panel.appendChild(UI.abilityList(mon));
     box.appendChild(panel);
-    UI.setScreen(box);
+    UI.setScreen(box, { keepScroll: again });
+    // fileira do celular: o monstro escolhido fica visível; a confirmação da troca aparece na tela
+    const sel = picker.querySelector('.mcard.selected');
+    if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
+    if (confirmBox && confirmBox.scrollIntoView) confirmBox.scrollIntoView({ block: 'nearest' });
   },
 
-  // ---------------- Menu ----------------
-  menu() {
-    const body = el('div', null, [
-      el('p', { class: 'small' }, 'O progresso é salvo automaticamente neste navegador após cada ação.'),
-      el('div', { class: 'btn-row' }, [
-        el('button', { class: 'btn', onclick: () => { Game.save(); UI.toast('Progresso salvo.'); m.close(); } }, 'Salvar agora'),
-        el('button', { class: 'btn', onclick: () => { m.close(); Screens.title(); } }, 'Tela inicial'),
-        el('button', { class: 'btn danger', onclick: async () => {
-          m.close();
-          if (await UI.confirm('Apagar todo o progresso salvo? Esta ação não pode ser desfeita.', 'Apagar', true)) { Game.wipe(); Screens.title(); }
-        } }, 'Apagar progresso'),
-      ]),
-    ]);
-    const m = UI.modal(body, { title: 'Menu', narrow: true });
+  // ---------------- Menu ("Mais" no celular) ----------------
+  more() {
+    const s = Game.s;
+    const items = [];
+    const add = (label, fn, cls) => items.push(el('button', { class: 'btn block ' + (cls || ''), onclick: () => { m.close(); fn(); } }, label));
+    if (s) {
+      add('Curar na Base', () => Screens.heal(), 'gold');
+      items.push(el('div', { class: 'note' }, 'Vida e nocautes continuam depois das batalhas. A cura na Base é grátis.'));
+    }
+    add('Arena de Testes', () => Screens.sandbox());
+    add('Como jogar', () => Screens.help());
+    items.push(el('div', { class: 'menu-sep' }));
+    items.push(el('button', { class: 'btn block primary' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => { m.close(); PWA.install(); } }, 'Instalar app'));
+    if (PWA.canFullscreen()) add(PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
+    if (s) add('Salvar agora', () => { Game.save(); UI.toast('Progresso salvo.'); });
+    add('Tela inicial', () => Screens.title());
+    if (s) {
+      add('Apagar progresso', async () => {
+        if (await UI.confirm('Apagar todo o progresso salvo? Esta ação não pode ser desfeita.', 'Apagar', true)) { Game.wipe(); Screens.title(); }
+      }, 'danger');
+    }
+    items.push(el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'O progresso é salvo automaticamente neste aparelho após cada ação. Beast Arena v' + GAME_VERSION + '.'));
+    const m = UI.modal(el('div', { class: 'menu-list' }, items), { title: 'Menu', narrow: true });
   },
 
   // ---------------- Ajuda ----------------
   help() {
     Screens.current = 'help';
-    if (Game.s) Screens.topbar(); else UI.topbarEl.classList.add('hidden');
+    if (Game.s) Screens.topbar(); else UI.hideChrome();
     const reactionItems = REACTIONS.map((r) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: ELEMENTS[r.trigger].color } }, r.name + ': '), r.desc]));
     const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc]));
     const statItems = STAT_KEYS.map((k) => el('li', null, STAT_DEFS[k].name + ': ' + ({
@@ -791,8 +877,15 @@ const Screens = {
       el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos em momentos-chave) ou Apaixonados (se um cair, o outro se enfurece).'),
       el('h3', null, 'Cenário'),
       el('p', null, 'Cada local tem objetos e zonas próprios: pedras e caixotes para arremessar, abóboras que curam, cristais e cogumelos que dão energia, arbustos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, poças de água, lama, lava e fontes curativas. Monstros Agitados usam muito mais o cenário.'),
-      el('h3', null, 'Atalhos na batalha'),
-      el('p', null, [el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade 1x/2x/4x · ', el('span', { class: 'kbd' }, 'D'), ' mostrar detalhes (próxima habilidade e energia de cada monstro)']),
+      el('h3', null, 'Na batalha'),
+      el('p', null, 'Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve a luta na hora) ficam logo abaixo da arena.'),
+      el('p', { class: 'keys-only' }, ['Teclado: ', el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade · ', el('span', { class: 'kbd' }, 'D'), ' detalhes']),
+      el('h3', null, 'No celular'),
+      el('ul', null, [
+        el('li', null, 'Deite o celular durante a luta para ver a arena maior.'),
+        el('li', null, 'O botão voltar do aparelho fecha a janela aberta ou volta ao Mapa.'),
+        el('li', null, 'Instale o jogo (Menu » Instalar app ou, no iPhone, Compartilhar » Adicionar à Tela de Início) para jogar em tela cheia e sem internet.'),
+      ]),
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.hub() : Screens.title()) }, 'Voltar')]),
     ]);
     UI.setScreen(box);
@@ -802,7 +895,7 @@ const Screens = {
   sandboxState: null,
   sandbox() {
     Screens.current = 'sandbox';
-    if (Game.s) Screens.topbar(); else UI.topbarEl.classList.add('hidden');
+    if (Game.s) Screens.topbar(); else UI.hideChrome();
     const st = this.sandboxState || (this.sandboxState = {
       A: { source: 'random', size: 3, level: 10, family: 'any', element: 'any', trait: 'any' },
       B: { source: 'random', size: 3, level: 10, family: 'any', element: 'any', trait: 'any' },
@@ -840,17 +933,17 @@ const Screens = {
     box.appendChild(el('div', { class: 'panel' }, [
       el('div', { class: 'form-grid', style: { maxWidth: '520px' } }, [
         el('span', null, 'Arena'), sel(st.biome, BIOME_IDS.map((b) => [b, BIOMES[b].name]), (v) => { st.biome = v; }),
-        el('span', null, 'Vínculo (Lado A, 2 primeiros)'), sel(st.bond, [['none', 'Nenhum'], ['companions', 'Companheiros'], ['lovers', 'Apaixonados']], (v) => { st.bond = v; }),
+        el('span', { title: 'Entre os 2 primeiros monstros do Lado A' }, 'Vínculo (Lado A)'), sel(st.bond, [['none', 'Nenhum'], ['companions', 'Companheiros'], ['lovers', 'Apaixonados']], (v) => { st.bond = v; }),
       ]),
       el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [
         el('button', { class: 'btn', onclick: () => { this.sandboxGenerate(); Screens.sandbox(); } }, 'Gerar equipes'),
         el('button', { class: 'btn primary', onclick: () => { if (!st.teams) this.sandboxGenerate(); this.sandboxWatch(); } }, 'Assistir batalha'),
         el('button', { class: 'btn', onclick: () => { if (!st.teams) this.sandboxGenerate(); this.sandboxSim(100); } }, 'Simular 100x (mesmas equipes)'),
-        el('button', { class: 'btn', onclick: () => this.sandboxSim(200, true) }, 'Simular 200x (equipes novas a cada luta)'),
+        el('button', { class: 'btn', onclick: () => this.sandboxSim(200, true), title: 'Equipes novas a cada luta' }, 'Simular 200x (equipes novas)'),
       ]),
     ]));
     if (st.teams) {
-      const mk = (list) => el('div', { class: 'grid cols-3' }, list.map((m) => UI.monsterCard(m, { hideHp: true })));
+      const mk = (list) => el('div', { class: 'grid cols-3 mgrid' }, list.map((m) => UI.monsterCard(m, { hideHp: true })));
       box.appendChild(el('div', { class: 'grid cols-2', style: { marginTop: '12px' } }, [
         el('div', { class: 'panel' }, [el('h2', null, 'Lado A'), mk(st.teams.A)]),
         el('div', { class: 'panel' }, [el('h2', null, 'Lado B'), mk(st.teams.B)]),
@@ -896,6 +989,7 @@ const Screens = {
     const clone = (list) => list.map((m) => Object.assign(JSON.parse(JSON.stringify(m)), { hpFrac: 1, ko: false }));
     const A = clone(st.teams.A), B = clone(st.teams.B);
     const battle = new Battle({ teamA: A, teamB: B, biome: st.biome, mode: 'test', bonds: this.sandboxBonds(A) });
+    Screens.current = 'battle';
     BattleView.start(battle, {
       title: 'Arena de Testes · ' + BIOMES[st.biome].name,
       rightLabel: () => 'ARENA DE TESTES',
@@ -911,7 +1005,7 @@ const Screens = {
         const body = el('div', null, [
           el('p', null, (b.winner === 0 ? 'Lado A venceu' : 'Lado B venceu') + ' em ' + fmtTime(sm.time) + (b.endReason === 'time' ? ' (por tempo)' : '') + '.'),
           el('p', { class: 'small muted' }, 'Reações: ' + reacts + ' · Ataques conjuntos: ' + sm.stats.joint + ' · Usos do cenário: ' + sm.stats.propUses),
-          el('table', { class: 'sim-table' }, [el('tr', null, ['Monstro', 'Dano', 'Recebido', 'Cura', 'Críticos', 'Esquivas', 'Final'].map((h) => el('th', null, h))), ...rows]),
+          el('div', { class: 'table-scroll' }, el('table', { class: 'sim-table' }, [el('tr', null, ['Monstro', 'Dano', 'Recebido', 'Cura', 'Críticos', 'Esquivas', 'Final'].map((h) => el('th', null, h))), ...rows])),
           el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
             el('button', { class: 'btn', onclick: () => { m.close(); this.sandboxWatch(); } }, 'Assistir de novo'),
             el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.sandbox(); } }, 'Voltar à Arena de Testes'),

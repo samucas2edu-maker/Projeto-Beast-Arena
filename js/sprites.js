@@ -94,6 +94,14 @@ const MonsterSprites = (() => {
     for (const v in VIEWS) frame(mon, v, 'idle');
     for (const p of WARM_ORDER) for (const v in VIEWS) enqueue(mon, v, p, false);
   }
+  // início de batalha: na hora só a vista em que cada um começa; depois as outras vistas
+  // paradas de todos e então as poses, pose por pose (todos ficam prontos juntos).
+  // Num celular cada quadro leva ~20-50 ms: isso tira ~1 s de espera antes da luta.
+  function warmBattle(list) {
+    for (const { mon, view } of list) frame(mon, view, 'idle');
+    for (const { mon } of list) for (const v in VIEWS) enqueue(mon, v, 'idle', false);
+    for (const p of WARM_ORDER) for (const { mon } of list) for (const v in VIEWS) enqueue(mon, v, p, false);
+  }
   // tudo de uma vez (ferramentas / testes)
   function prewarm(mon) {
     for (const v in VIEWS) for (const p in POSES) frame(mon, v, p);
@@ -120,7 +128,7 @@ const MonsterSprites = (() => {
     return c;
   }
 
-  return { frame, get, pump, warm, prewarm, variant, VIEWS, POSES, pending: () => queue.length };
+  return { frame, get, pump, warm, warmBattle, prewarm, variant, VIEWS, POSES, pending: () => queue.length };
 })();
 
 // Canvas ampliado para a interface (cards, fichas, tela inicial)

@@ -10,5 +10,6 @@ window.addEventListener('error', (e) => {
 
 window.addEventListener('DOMContentLoaded', () => {
   UI.init();
+  PWA.init();
   Screens.title();
 });

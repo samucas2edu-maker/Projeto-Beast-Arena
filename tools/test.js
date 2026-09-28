@@ -272,5 +272,38 @@ section('Estabilidade (batalhas aleatórias em vários níveis)');
   check('todas terminam', unfinished === 0, unfinished + '');
 }
 
+section('App instalável (PWA): service worker, manifesto, ícones e fontes');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const exists = (f) => fs.existsSync(path.join(ROOT, f));
+  const html = read('index.html');
+  const sw = read('sw.js');
+  const listMatch = sw.match(/const FILES = \[([\s\S]*?)\];/);
+  const swFiles = listMatch ? [...listMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  const pageFiles = [...html.matchAll(/<script src="([^"]+)"/g), ...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+  const missingInSw = pageFiles.filter((f) => !swFiles.includes(f));
+  check('sw.js guarda tudo o que o index.html carrega', swFiles.length > 0 && missingInSw.length === 0, missingInSw.join(', '));
+  const missingOnDisk = swFiles.filter((f) => f !== './' && !exists(f));
+  check('todos os arquivos do sw.js existem', missingOnDisk.length === 0, missingOnDisk.join(', '));
+  check('sw.js tem VERSION', /const VERSION = 'beast-arena-v[\w.-]+';/.test(sw));
+  // tamanho de um PNG lido do cabeçalho (IHDR)
+  const pngSize = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return b.toString('ascii', 1, 4) === 'PNG' ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) : null; };
+  let manifest = null;
+  try { manifest = JSON.parse(read('manifest.webmanifest')); } catch (e) { /* inválido */ }
+  check('manifesto é JSON válido com nome e ícones', !!(manifest && manifest.name && manifest.start_url && manifest.icons && manifest.icons.length));
+  if (manifest) {
+    const badIcons = manifest.icons.filter((i) => !exists(i.src) || pngSize(i.src) !== i.sizes || !swFiles.includes(i.src));
+    check('ícones do manifesto existem, têm o tamanho declarado e ficam no cache', badIcons.length === 0, badIcons.map((i) => i.src).join(', '));
+    check('há ícone "maskable" (Android) e ícone de 512 px', manifest.icons.some((i) => i.purpose === 'maskable') && manifest.icons.some((i) => i.sizes === '512x512'));
+  }
+  const apple = (html.match(/rel="apple-touch-icon" href="([^"]+)"/) || [])[1];
+  check('ícone do iPhone (180 px) existe', !!apple && exists(apple) && pngSize(apple) === '180x180');
+  // fonts/fonts.css precisa estar em dia com os .woff2 (gerado por tools/fontes.js)
+  const fcss = exists('fonts/fonts.css') ? read('fonts/fonts.css') : '';
+  const stale = ['press-start-2p-latin.woff2', 'vt323-latin.woff2'].filter((f) => !fcss.includes(fs.readFileSync(path.join(ROOT, 'fonts', f)).toString('base64')));
+  check('fonts/fonts.css embute as fontes atuais (node tools/fontes.js)', stale.length === 0, stale.join(', '));
+  check('licenças das fontes presentes', exists('fonts/OFL-PressStart2P.txt') && exists('fonts/OFL-VT323.txt'));
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exitCode = fail ? 1 : 0;

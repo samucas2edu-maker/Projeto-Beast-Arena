@@ -29,52 +29,159 @@ function el(tag, attrs, children) {
   return node;
 }
 
+// Ícones em pixel art (SVG nítido em qualquer tamanho).
+// '#' usa a cor do texto (currentColor); outras letras usam a paleta do ícone.
+const PIXEL_ICONS = {
+  map: ['..#####..', '.#######.', '###...###', '###...###', '###...###', '.#######.', '..#####..', '...###...', '....#....'],
+  team: ['..##.##..', '..##.##..', '#.......#', '##.....##', '##.###.##', '..#####..', '.#######.', '.#######.', '..##.##..'],
+  shop: ['...###...', '....#....', '...#.#...', '..#...#..', '.#.....#.', '#########', '#########', '#########', '.#######.'],
+  lab: ['##.....##', '.##...##.', '..#####..', '...#.#...', '....#....', '...#.#...', '..#####..', '.##...##.', '##.....##'],
+  more: ['.........', '#########', '#########', '.........', '#########', '#########', '.........', '#########', '#########'],
+  coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
+    rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
+  potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },
+    rows: ['...oo...', '...oo...', '..o..o..', '.o....o.', 'oaaaaaao', 'oaabaaao', 'oaaaaaao', '.oooooo.'] },
+};
+
+// Consultas do layout de celular (as mesmas do CSS)
+const MOBILE_QUERY = '(max-width: 820px), (max-height: 520px)';
+const MOBILE_LANDSCAPE_QUERY = '(max-height: 520px) and (orientation: landscape)';
+
 const UI = {
   screenEl: null,
   topbarEl: null,
+  tabbarEl: null,
+  _modals: [],
 
   init() {
     this.screenEl = document.getElementById('screen');
     this.topbarEl = document.getElementById('topbar');
+    this.tabbarEl = document.getElementById('tabbar');
+    this._mq = window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
+    this._mqLand = window.matchMedia ? window.matchMedia(MOBILE_LANDSCAPE_QUERY) : null;
+    this._coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+    this.initBack();
   },
+
+  // layout de celular (tela estreita ou celular deitado)?
+  isMobile() { return !!(this._mq && this._mq.matches); },
+  // celular deitado (arena ao lado dos controles)?
+  isMobileLandscape() { return !!(this._mqLand && this._mqLand.matches); },
+  // tela de toque como entrada principal?
+  isTouch() { return !!(this._coarse && this._coarse.matches); },
 
   setScreen(node, opts = {}) {
     if (typeof BattleView !== 'undefined' && !opts.keepBattle) BattleView.stop();
+    const y = window.scrollY || 0;   // trocar o conteúdo encolhe a página e perderia a posição
     this.closeAllModals();
     this.screenEl.innerHTML = '';
     this.screenEl.classList.toggle('full', !!opts.full);
     this.screenEl.appendChild(node);
-    window.scrollTo(0, 0);
+    document.body.classList.toggle('in-battle', !!opts.battle);
+    document.body.classList.toggle('has-tabbar', !opts.battle && !!this.tabbarEl && !this.tabbarEl.classList.contains('hidden'));
+    window.scrollTo(0, opts.keepScroll ? y : 0);
+    this.armBack();
   },
 
-  // ---------- Modais ----------
+  // esconde cabeçalho e barra de abas (tela inicial, escolha do monstro inicial)
+  hideChrome() {
+    this.topbarEl.classList.add('hidden');
+    this.tabbarEl.classList.add('hidden');
+    document.body.classList.remove('has-tabbar');
+  },
+
+  icon(name, size) {
+    const def = PIXEL_ICONS[name];
+    if (!def) return null;
+    const rows = Array.isArray(def) ? def : def.rows;
+    const pal = Array.isArray(def) ? {} : def.pal;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    const w = rows[0].length, h = rows.length;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    if (size) { svg.setAttribute('width', String(size)); svg.setAttribute('height', String(Math.round(size * h / w))); }
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('class', 'px-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    rows.forEach((row, y) => {
+      // pixels vizinhos da mesma cor viram um retângulo só
+      for (let x = 0; x < w;) {
+        const ch = row[x];
+        let n = 1;
+        while (x + n < w && row[x + n] === ch) n++;
+        if (ch !== '.') {
+          const r = document.createElementNS(NS, 'rect');
+          r.setAttribute('x', String(x)); r.setAttribute('y', String(y));
+          r.setAttribute('width', String(n)); r.setAttribute('height', '1');
+          r.setAttribute('fill', ch === '#' ? 'currentColor' : pal[ch] || 'currentColor');
+          svg.appendChild(r);
+        }
+        x += n;
+      }
+    });
+    return svg;
+  },
+
+  // ---------- Botão "voltar" (Android / navegador) ----------
+  // Uma entrada extra no histórico faz o "voltar" chegar aqui em vez de sair do jogo:
+  // fecha a folha aberta, volta ao mapa ou (na tela principal) pede um segundo toque para sair.
+  initBack() {
+    this._guarded = false;
+    if (!window.history || !history.pushState) return;
+    window.addEventListener('popstate', () => this.onBack());
+  },
+  armBack() {
+    if (this._guarded || !window.history || !history.pushState) return;
+    try { history.pushState({ beastArena: 1 }, ''); this._guarded = true; } catch (e) { /* ignora */ }
+  },
+  onBack() {
+    this._guarded = false;
+    const top = this._modals[this._modals.length - 1];
+    if (top) {
+      if (top.closable) top.close();
+      this.armBack();
+      return;
+    }
+    if (typeof Screens !== 'undefined' && Screens.back && Screens.back()) { this.armBack(); return; }
+    this.toast('Toque em voltar de novo para sair do jogo.');
+  },
+
+  // ---------- Modais (no celular viram folhas que sobem da borda) ----------
   modal(content, opts = {}) {
     const root = document.getElementById('modal-root');
-    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : '') });
+    const closable = opts.closable !== false;
+    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : ''), role: 'dialog', 'aria-modal': 'true' });
     const overlay = el('div', { class: 'overlay' }, box);
     if (opts.title) {
       box.appendChild(el('div', { class: 'modal-head' }, [
         el('h2', null, opts.title),
-        opts.closable === false ? null : el('button', { class: 'btn small', onclick: () => close() }, 'Fechar'),
+        closable ? el('button', { class: 'btn small', onclick: () => close() }, 'Fechar') : null,
       ]));
     }
     box.appendChild(content);
+    const entry = { closable, close: () => close() };
     const close = () => {
       if (!overlay.parentNode) return;
       overlay.remove();
+      this._modals = this._modals.filter((m) => m !== entry);
       document.removeEventListener('keydown', onKey);
       if (opts.onClose) opts.onClose();
     };
-    const onKey = (e) => { if (e.key === 'Escape' && opts.closable !== false) close(); };
-    if (opts.closable !== false) {
-      overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+    const onKey = (e) => { if (e.key === 'Escape' && closable) close(); };
+    if (closable) {
+      overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close(); });
       document.addEventListener('keydown', onKey);
     }
     root.appendChild(overlay);
+    this._modals.push(entry);
+    this.armBack();
     return { close, box };
   },
 
   closeAllModals() {
+    // fechar pela função de cada um solta os atalhos de teclado e resolve confirmações pendentes
+    for (const m of this._modals.slice()) m.close();
+    this._modals = [];
     const root = document.getElementById('modal-root');
     if (root) root.innerHTML = '';
   },
@@ -113,11 +220,12 @@ const UI = {
     });
   },
 
-  toast(text, kind) {
+  toast(text, kind, ms = 2600) {
     const root = document.getElementById('toast-root');
-    const t = el('div', { class: 'toast' + (kind ? ' ' + kind : '') }, text);
+    const t = el('div', { class: 'toast' + (kind ? ' ' + kind : ''), role: 'status' }, text);
     root.appendChild(t);
-    setTimeout(() => t.remove(), 2600);
+    while (root.childNodes.length > 3) root.removeChild(root.firstChild);
+    setTimeout(() => t.remove(), ms);
   },
 
   // ---------- Componentes ----------
@@ -193,23 +301,25 @@ const UI = {
     return card;
   },
 
+  // Atributos: nome, valor, barra até o teto da família e o teto
+  // (no celular cada atributo ocupa duas linhas: nome e valor / barra e teto)
   statTable(mon) {
     const st = computeStats(mon);
-    const t = el('table', { class: 'stat-table' });
+    const list = el('div', { class: 'stat-list' });
     for (const k of STAT_KEYS) {
       const d = familyStatDef(mon.family, k);
       const v = st[k];
       const frac = clamp(v / d.cap, 0, 1);
-      t.appendChild(el('tr', null, [
-        el('td', { title: STAT_DEFS[k].name }, STAT_DEFS[k].name),
-        el('td', { class: 'v' }, fmtStat(k, v)),
-        el('td', null, el('div', { class: 'bar en' }, el('i', { style: { width: (frac * 100).toFixed(1) + '%', background: '#5fd4c4' } }))),
-        el('td', { class: 'cap', title: 'Teto da família (' + FAMILIES[mon.family].plural + ') e ganho por nível' }, 'teto ' + fmtStat(k, d.cap)),
+      list.appendChild(el('div', { class: 'stat-row' }, [
+        el('span', { class: 'st-name' }, STAT_DEFS[k].name),
+        el('span', { class: 'st-v' }, fmtStat(k, v)),
+        el('div', { class: 'bar en st-bar' }, el('i', { style: { width: (frac * 100).toFixed(1) + '%', background: '#5fd4c4' } })),
+        el('span', { class: 'st-cap', title: 'Teto da família (' + FAMILIES[mon.family].plural + ')' }, 'teto ' + fmtStat(k, d.cap)),
       ]));
     }
-    t.appendChild(el('tr', null, [el('td', null, 'Tamanho'), el('td', { class: 'v' }, mon.size.toFixed(2) + 'x'), el('td', { colspan: '2', class: 'cap' }, 'maior = recebe e causa mais críticos')]));
-    t.appendChild(el('tr', null, [el('td', null, 'Peso'), el('td', { class: 'v' }, mon.weight.toFixed(1) + ' kg'), el('td', { colspan: '2', class: 'cap' }, 'mais peso = difícil de empurrar/arremessar')]));
-    return t;
+    list.appendChild(el('div', { class: 'stat-row' }, [el('span', { class: 'st-name' }, 'Tamanho'), el('span', { class: 'st-v' }, mon.size.toFixed(2) + 'x'), el('span', { class: 'st-note' }, 'maior = recebe e causa mais críticos')]));
+    list.appendChild(el('div', { class: 'stat-row' }, [el('span', { class: 'st-name' }, 'Peso'), el('span', { class: 'st-v' }, mon.weight.toFixed(1) + ' kg'), el('span', { class: 'st-note' }, 'mais peso = difícil de empurrar/arremessar')]));
+    return list;
   },
 
   abilityBlock(ab, slotLabel, element, partLabel) {

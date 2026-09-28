@@ -16,6 +16,7 @@ const BattleView = {
   lastSeq: 0,
   listT: 0,
   potionAnim: null,
+  tab: 'list',   // aba aberta no celular: 'list' (Lutadores) ou 'log' (Registro)
 
   start(battle, opts = {}) {
     this.stop();
@@ -32,14 +33,24 @@ const BattleView = {
     this.listEl = el('div', { class: 'fighter-list' });
     this.pauseBtn = el('button', { class: 'btn small', onclick: () => this.togglePause(), title: 'Espaço' }, 'Pausar');
     this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
-    this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D' }, 'Detalhes');
-    this.skipBtn = el('button', { class: 'btn small', onclick: () => this.skip() }, 'Pular');
-    const controls = el('div', { class: 'battle-controls' }, [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
-    const title = opts.title ? el('div', { class: 'tiny gold-text' }, opts.title) : null;
-    const main = el('div', { class: 'battle-main' }, [title, el('div', { class: 'battle-canvas-box' }, canvas), controls,
-      el('div', { class: 'small muted' }, 'O jogador não controla a luta: os monstros decidem sozinhos pelos seus traços.')]);
-    const side = el('div', { class: 'battle-side' }, [el('h3', null, 'Registro'), this.logEl, el('h3', null, 'Lutadores'), this.listEl]);
-    UI.setScreen(el('div', { class: 'battle-wrap' }, [main, side]), { full: true, keepBattle: true });
+    this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D: próxima habilidade e energia de cada monstro' }, 'Detalhes');
+    this.skipBtn = el('button', { class: 'btn small', onclick: () => this.skip(), title: 'Resolve a luta na hora' }, 'Pular');
+    this.controlsEl = el('div', { class: 'battle-controls' }, [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
+    this.titleEl = el('div', { class: 'battle-title tiny gold-text' }, opts.title || '');
+    // painel: no computador mostra Registro e Lutadores juntos; no celular vira duas abas
+    this.tabBtns = {
+      list: el('button', { class: 'btn small', onclick: () => this.setTab('list') }, 'Lutadores'),
+      log: el('button', { class: 'btn small', onclick: () => this.setTab('log') }, 'Registro'),
+    };
+    this.secs = {
+      log: el('section', { class: 'bs-sec bs-log' }, [el('h3', null, 'Registro'), this.logEl]),
+      list: el('section', { class: 'bs-sec bs-list' }, [el('h3', null, 'Lutadores'), this.listEl]),
+    };
+    const side = el('div', { class: 'battle-side' }, [el('div', { class: 'bs-tabs' }, [this.tabBtns.list, this.tabBtns.log]), this.secs.log, this.secs.list]);
+    this.wrapEl = el('div', { class: 'battle-wrap' }, [this.titleEl, el('div', { class: 'battle-canvas-box' }, canvas), this.controlsEl,
+      el('div', { class: 'battle-hint small muted' }, 'O jogador não controla a luta: os monstros decidem sozinhos pelos seus traços.'), side]);
+    UI.setScreen(this.wrapEl, { full: true, keepBattle: true, battle: true });
+    this.setTab(this.tab);
 
     this.renderer = new BattleRenderer(canvas, battle, {
       showDetails: this.showDetails,
@@ -76,19 +87,48 @@ const BattleView = {
     this.renderer = null;
   },
 
+  // Tamanho da arena na tela
   fitCanvas() {
     if (!this.canvas) return;
-    const wide = window.innerWidth > 1100;
-    const availW = window.innerWidth - (wide ? 340 : 32);
-    const top = document.getElementById('topbar');
-    const topH = top && !top.classList.contains('hidden') ? top.offsetHeight : 0;
-    const availH = window.innerHeight - topH - (wide ? 90 : 130);
-    let s = Math.min(availW / RW, availH / RH);
-    if (s >= 2) s = Math.floor(s);
-    else if (s >= 1) s = Math.floor(s * 2) / 2;
+    let s;
+    if (UI.isMobile() && this.wrapEl) {
+      const W = this.wrapEl.clientWidth, H = this.wrapEl.clientHeight;
+      if (UI.isMobileLandscape()) {
+        // deitado: a arena ocupa a altura; sobra uma coluna para controles e painel
+        const side = clamp(W * 0.36, 220, 320);
+        s = Math.min((W - side - 10) / RW, (H - 4) / RH);
+      } else {
+        // em pé: a arena ocupa a largura; deixa ~150 px para Lutadores/Registro
+        const used = (this.controlsEl.offsetHeight || 44) + (this.titleEl.offsetHeight || 10) + 150 + 20;
+        s = Math.min((W - 2) / RW, (H - used) / RH);
+      }
+      // celulares têm telas densas (2x ou mais) e qualquer escala fica nítida;
+      // nas telas comuns a escala fica inteira em pixels do aparelho
+      const dpr = window.devicePixelRatio || 1;
+      if (dpr < 2) s = Math.max(1, Math.floor(s * dpr)) / dpr;
+    } else {
+      const wide = window.innerWidth > 1100;
+      const availW = window.innerWidth - (wide ? 340 : 32);
+      const top = document.getElementById('topbar');
+      const topH = top && !top.classList.contains('hidden') ? top.offsetHeight : 0;
+      const availH = window.innerHeight - topH - (wide ? 90 : 130);
+      s = Math.min(availW / RW, availH / RH);
+      if (s >= 2) s = Math.floor(s);
+      else if (s >= 1) s = Math.floor(s * 2) / 2;
+    }
     s = Math.max(0.5, s);
     this.canvas.style.width = Math.round(RW * s) + 'px';
     this.canvas.style.height = Math.round(RH * s) + 'px';
+  },
+
+  setTab(t) {
+    this.tab = t;
+    if (!this.secs) return;
+    for (const k of ['list', 'log']) {
+      this.secs[k].classList.toggle('active', k === t);
+      this.tabBtns[k].classList.toggle('active', k === t);
+    }
+    if (t === 'log') this.logEl.scrollTop = this.logEl.scrollHeight;
   },
 
   setSpeed(s) {
