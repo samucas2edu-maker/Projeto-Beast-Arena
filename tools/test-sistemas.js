@@ -1,0 +1,440 @@
+// =============================================================
+// Testes dos sistemas base (servidor): bolsa, drops, loja, bestiário,
+// conquistas, títulos, recompensa diária, correio, amigos, bloqueio,
+// denúncia, sussurro, grupo, troca e duelo.
+// Vários "aparelhos" (HTTP + WebSocket) jogando ao mesmo tempo, e
+// tentativas de trapaça em cada sistema.
+// Uso:  node tools/test-sistemas.js
+// =============================================================
+'use strict';
+const { startServer, clientCode, scoreboard, sleep } = require('./test-lib');
+
+const S = scoreboard();
+const { check, section } = S;
+const CL = clientCode();
+
+(async () => {
+  const T = await startServer();
+  const { cmd, grant, db } = T;
+  const sb = S;
+  try {
+    const A = await T.newPlayer('ana', 'Ana');
+    const B = await T.newPlayer('bia', 'Bia Luz');
+    const C = await T.newPlayer('caio', 'Caio');
+    await T.online(A); await T.online(B); await T.online(C);
+    const strong = (p) => { for (const id of p.team) { const m = p.monsters[id]; m.level = 100; m.hpFrac = 1; m.ko = false; } };
+    grant('ana', strong);
+
+    // ---------------------------------------------------------
+    section('Bolsa: drops dos monstros do mapa');
+    const bosque = T.content().maps.bosque;
+    await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    let r = null, drops = {};
+    for (let i = 0; i < 4 && !Object.keys(drops).length; i++) {
+      r = await T.fightNearest(A);
+      if (r && r.status === 200) {
+        drops = r.json.result.rewards.drops || {};
+        if (r.json.result.canDocilize) await cmd(A.token, 'battle.release', { battleId: r.json.battle.id });
+      }
+    }
+    check('vitória contra selvagem pode deixar itens (sorteio do servidor)', Object.keys(drops).length > 0, JSON.stringify(r && r.json && r.json.result && r.json.result.rewards));
+    let st = await T.state(A);
+    check('itens que caíram estão na bolsa', Object.entries(drops).every(([id, n]) => st.items[id] >= n));
+    check('só itens conhecidos caem', Object.keys(drops).every((id) => T.G.ITEMS[id]));
+    r = await cmd(A.token, 'bag.list');
+    check('bolsa lista nome, tipo e preço de venda', r.status === 200 && r.json.items.length > 0 && r.json.items.every((x) => x.name && x.kind && x.qty > 0));
+    check('estatística de vitórias conta', st.stats.wins >= 1);
+
+    // ---------------------------------------------------------
+    section('Consumíveis (usados fora da luta)');
+    grant('ana', (p) => { p.items.tonic = 2; p.items.revive = 1; p.monsters[A.mon].hpFrac = 0.3; });
+    r = await cmd(A.token, 'item.use', { item: 'tonic', monster: A.mon });
+    check('Tônico cura metade da vida', r.status === 200 && Math.abs(r.json.state.monsters[A.mon].hpFrac - 0.8) < 1e-9 && r.json.state.items.tonic === 1);
+    r = await cmd(A.token, 'item.use', { item: 'revive', monster: A.mon });
+    check('Semente da Vida em monstro que não está nocauteado: recusada', r.status === 409);
+    grant('ana', (p) => { p.monsters[A.mon].hpFrac = 0; p.monsters[A.mon].ko = true; });
+    r = await cmd(A.token, 'item.use', { item: 'tonic', monster: A.mon });
+    check('Tônico não revive', r.status === 409);
+    r = await cmd(A.token, 'item.use', { item: 'revive', monster: A.mon });
+    check('Semente da Vida revive com metade da vida', r.status === 200 && !r.json.state.monsters[A.mon].ko && r.json.state.monsters[A.mon].hpFrac === 0.5 && !r.json.state.items.revive);
+    r = await cmd(A.token, 'item.use', { item: 'revive', monster: A.mon });
+    check('item que acabou: recusado', r.status === 409);
+    r = await cmd(A.token, 'item.use', { item: 'scale', monster: A.mon });
+    check('material não é usável', r.status === 400);
+    r = await cmd(A.token, 'item.use', { item: '__proto__', monster: A.mon });
+    check('item "__proto__": recusado', r.status === 400);
+    r = await cmd(A.token, 'item.use', { item: 'tonic', monster: B.mon });
+    check('usar item em monstro de outra conta: recusado', r.status === 404);
+    grant('ana', strong);
+    r = await cmd(A.token, 'item.use', { item: 'tonic', monster: A.mon });
+    check('vida cheia: recusado (não gasta o item)', r.status === 409 && (await T.state(A)).items.tonic === 1);
+
+    // ---------------------------------------------------------
+    section('Loja: comprar e vender');
+    r = await cmd(A.token, 'shop.sell', { item: 'tonic', qty: 1 });
+    check('vender longe do vendedor: recusado', r.status === 409);
+    await T.goToNpc(A, 'vendedor');
+    r = await cmd(A.token, 'shop.list');
+    check('catálogo tem poções e consumíveis com preço', r.status === 200 && r.json.catalog.some((x) => x.type === 'potion') && r.json.catalog.some((x) => x.id === 'tonic' && x.price === T.G.ITEMS.tonic.price));
+    grant('ana', (p) => { p.gold = 1000; p.items.scale = 5; p.items.carta_do_guia = 1; });
+    r = await cmd(A.token, 'shop.buy', { item: 'elixir', qty: 2 });
+    check('comprar Elixir', r.status === 200 && r.json.state.items.elixir === 2 && r.json.state.gold === 1000 - 2 * T.G.ITEMS.elixir.price);
+    r = await cmd(A.token, 'shop.buy', { item: 'scale', qty: 1 });
+    check('material não está à venda', r.status === 400);
+    r = await cmd(A.token, 'shop.buy', { item: 'bossToken', qty: 1 });
+    check('insígnia não está à venda', r.status === 400);
+    const g0 = (await T.state(A)).gold;
+    r = await cmd(A.token, 'shop.sell', { item: 'scale', qty: 3 });
+    check('vender 3 Escamas', r.status === 200 && r.json.state.gold === g0 + 3 * T.G.ITEMS.scale.sell && r.json.state.items.scale === 2);
+    r = await cmd(A.token, 'shop.sell', { item: 'scale', qty: 3 });
+    check('vender mais do que tem: recusado', r.status === 409);
+    r = await cmd(A.token, 'shop.sell', { item: 'carta_do_guia', qty: 1 });
+    check('item de história não pode ser vendido', r.status === 400);
+    r = await cmd(A.token, 'shop.sell', { item: 'scale', qty: 1.5 });
+    check('quantidade quebrada: recusada', r.status === 400);
+    check('venda conta na estatística', (await T.state(A)).stats.itemsSold === 3);
+
+    // ---------------------------------------------------------
+    section('Bestiário');
+    r = await cmd(A.token, 'dex.list');
+    const starterMon = (await T.state(A)).monsters[A.mon];
+    check('monstro inicial conta como docilizado', r.status === 200 && r.json.dex[starterMon.family] && r.json.dex[starterMon.family].tamed[starterMon.element] >= 1);
+    check('monstros enfrentados contam como vistos', Object.values(r.json.dex).reduce((s, e) => s + Object.keys(e.seen).length, 0) >= 2);
+    check('total do bestiário = famílias x elementos', r.json.total === T.G.FAMILY_IDS.length * T.G.ELEMENT_IDS.length);
+
+    // ---------------------------------------------------------
+    section('Conquistas e títulos');
+    r = await cmd(A.token, 'achievements.list');
+    const pv = r.json.achievements.find((a) => a.id === 'primeira_vitoria');
+    check('"Primeira vitória" ganha depois de vencer', r.status === 200 && pv && pv.done > 0);
+    check('conquistas escondidas não aparecem antes de ganhar', !r.json.achievements.some((a) => a.id === 'completo'));
+    check('progresso de cada conquista (valor/alvo)', r.json.achievements.every((a) => a.value <= a.target));
+    grant('ana', (p) => { p.stats.wins = 24; });
+    const goldBefore = (await T.state(A)).gold;
+    await T.goToNpc(A, 'vendedor');
+    grant('ana', (p) => { p.stats.wins = 25; p.items.scale = (p.items.scale || 0) + 1; });
+    r = await cmd(A.token, 'shop.sell', { item: 'scale', qty: 1 });
+    check('conquista conferida depois de qualquer ação (Caçador + título)', r.status === 200 && (r.json.notes || []).some((n) => /Caçador/.test(n)) && r.json.state.titles.includes('Caçador'), JSON.stringify(r.json.notes));
+    check('recompensa da conquista aplicada', r.json.state.gold === goldBefore + T.G.ITEMS.scale.sell + 150);
+    r = await cmd(A.token, 'shop.sell', { item: 'scale', qty: 1 });
+    check('conquista não é ganha duas vezes', !(r.json.notes || []).some((n) => /Caçador/.test(n)));
+    r = await cmd(A.token, 'char.title', { title: 'Lenda do Bestiário' });
+    check('título que não tem: recusado', r.status === 409);
+    B.c.drain();
+    r = await cmd(A.token, 'char.title', { title: 'Caçador' });
+    check('escolher título', r.status === 200 && r.json.character.title === 'Caçador');
+    await T.teleport(B, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1]);
+    await T.teleport(A, 'vila', T.content().maps.vila.spawn[0] + 1, T.content().maps.vila.spawn[1]);
+    const seenTitle = B.c.msgs.some((m) => (m.t === '+' && m.name === 'Ana' && m.title === 'Caçador') || (m.t === 'map' && m.players.some((p) => p.name === 'Ana' && p.title === 'Caçador')));
+    check('os outros jogadores veem o título', seenTitle);
+    r = await cmd(A.token, 'char.title', { title: null });
+    check('tirar o título', r.status === 200 && r.json.character.title === null);
+
+    // ---------------------------------------------------------
+    section('Recompensa diária');
+    const daily = T.content().world.daily;
+    st = await T.state(C);
+    r = await cmd(C.token, 'daily.claim');
+    check('dia 1', r.status === 200 && r.json.day === 1 && r.json.streak === 1 && r.json.state.gold === st.gold + (daily[0].gold || 0));
+    r = await cmd(C.token, 'daily.claim');
+    check('só uma vez por dia', r.status === 409);
+    const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+    grant('caio', (p) => { p.daily.last = dayOf(Date.now() - 86400e3); });
+    r = await cmd(C.token, 'daily.claim');
+    check('dia seguinte: sequência continua (dia 2)', r.status === 200 && r.json.day === 2 && r.json.streak === 2);
+    grant('caio', (p) => { p.daily.last = dayOf(Date.now() - 3 * 86400e3); });
+    r = await cmd(C.token, 'daily.claim');
+    check('pulou dias: sequência recomeça', r.status === 200 && r.json.streak === 1 && r.json.day === 1);
+    grant('caio', (p) => { p.daily.last = dayOf(Date.now() - 86400e3); p.daily.streak = daily.length; });
+    r = await cmd(C.token, 'daily.claim');
+    check('depois do último dia, o ciclo recomeça', r.status === 200 && r.json.day === 1 && r.json.streak === daily.length + 1);
+
+    // ---------------------------------------------------------
+    section('Correio');
+    C.c.drain();
+    T.game.sendMail(C.id, { sender: 'Equipe', subject: 'Presente', body: 'Obrigado por jogar!', attach: { gold: 100, items: { tonic: 2 }, titles: ['Pioneiro'] } });
+    T.game.sendMail(C.id, { subject: 'Aviso', body: 'Só texto.' });
+    let m = await C.c.waitFor((x) => x.t === 'mail');
+    check('carta nova avisa quem está online', m && m.unread >= 1);
+    r = await cmd(C.token, 'mail.list');
+    check('caixa de correio com 2 cartas não lidas', r.status === 200 && r.json.mail.length === 2 && r.json.unread === 2);
+    const gift = r.json.mail.find((x) => x.subject === 'Presente');
+    const note = r.json.mail.find((x) => x.subject === 'Aviso');
+    r = await cmd(C.token, 'mail.read', { id: note.id });
+    check('ler marca como lida', r.status === 200 && r.json.unread === 1);
+    r = await cmd(C.token, 'mail.delete', { id: gift.id });
+    check('apagar carta com anexos sem pegar: recusado', r.status === 409);
+    st = await T.state(C);
+    r = await cmd(C.token, 'mail.claim', { id: gift.id });
+    check('pegar anexos (ouro, itens, título)', r.status === 200 && r.json.state.gold === st.gold + 100 && r.json.state.items.tonic === (st.items.tonic || 0) + 2 && r.json.state.titles.includes('Pioneiro'));
+    r = await cmd(C.token, 'mail.claim', { id: gift.id });
+    check('anexos só uma vez', r.status === 409);
+    r = await cmd(A.token, 'mail.read', { id: note.id });
+    check('carta de outra conta: 404', r.status === 404);
+    r = await cmd(C.token, 'mail.read', { id: '1' });
+    check('id que não é número: 404', r.status === 404);
+    r = await cmd(C.token, 'mail.delete', { id: gift.id });
+    check('apagar carta', r.status === 200 && (await cmd(C.token, 'mail.list')).json.mail.length === 1);
+
+    // ---------------------------------------------------------
+    section('Amigos');
+    B.c.drain();
+    r = await cmd(A.token, 'friend.request', { name: 'bia luz' });
+    check('pedido de amizade pelo nome (sem diferenciar maiúsculas)', r.status === 200 && r.json.status === 'pending' && r.json.name === 'Bia Luz');
+    m = await B.c.waitFor((x) => x.t === 'friend' && x.kind === 'request');
+    check('quem recebe o pedido é avisado na hora', m && m.name === 'Ana');
+    r = await cmd(A.token, 'friend.request', { name: 'Bia Luz' });
+    check('pedido repetido: recusado', r.status === 409);
+    r = await cmd(A.token, 'friend.request', { name: 'Ana' });
+    check('amizade consigo mesmo: recusada', r.status === 400);
+    r = await cmd(A.token, 'friend.request', { name: 'Ninguém Aqui' });
+    check('jogador inexistente: 404', r.status === 404);
+    r = await cmd(B.token, 'friend.list');
+    check('pedido aparece como "recebido"', r.status === 200 && r.json.incoming.length === 1 && r.json.incoming[0].name === 'Ana');
+    check('a lista não mostra ids internos', !JSON.stringify([r.json.friends, r.json.incoming, r.json.outgoing]).includes('"id"'));
+    A.c.drain();
+    r = await cmd(B.token, 'friend.accept', { name: 'Ana' });
+    check('aceitar', r.status === 200);
+    m = await A.c.waitFor((x) => x.t === 'friend' && x.kind === 'accepted');
+    check('quem pediu é avisado', !!m);
+    r = await cmd(A.token, 'friend.list');
+    const fb = r.json.friends.find((f) => f.name === 'Bia Luz');
+    check('amiga online e em qual mapa', fb && fb.online && fb.map === T.content().maps.vila.name);
+    r = await cmd(C.token, 'friend.accept', { name: 'Ana' });
+    check('aceitar pedido que não existe: 404', r.status === 404);
+    await cmd(C.token, 'friend.request', { name: 'Ana' });
+    r = await cmd(A.token, 'friend.request', { name: 'Caio' });
+    check('pedir quem já tinha pedido: vira amizade direto', r.status === 200 && r.json.status === 'accepted');
+    r = await cmd(A.token, 'friend.remove', { name: 'Caio' });
+    check('desfazer amizade', r.status === 200 && !(await cmd(A.token, 'friend.list')).json.friends.some((f) => f.name === 'Caio'));
+
+    // ---------------------------------------------------------
+    section('Sussurro (mensagem privada)');
+    B.c.drain(); A.c.drain();
+    A.c.send({ t: 'whisper', to: 'bia luz', text: 'segredo <b>123</b>' });
+    m = await B.c.waitFor((x) => x.t === 'whisper');
+    check('sussurro chega só para a pessoa', m && m.from === 'Ana' && m.text === 'segredo <b>123</b>');
+    m = await A.c.waitFor((x) => x.t === 'whisper' && x.to === 'Bia Luz');
+    check('quem mandou vê a própria mensagem', !!m);
+    await sleep(100);
+    check('ninguém mais recebe', !C.c.msgs.some((x) => x.t === 'whisper'));
+    A.c.send({ t: 'say', text: '/w Bia Luz tudo bem?' });
+    m = await B.c.waitFor((x) => x.t === 'whisper' && x.text === 'tudo bem?');
+    check('/w com nome de duas palavras', !!m);
+    B.c.send({ t: 'say', text: '/r tudo ótimo' });
+    m = await A.c.waitFor((x) => x.t === 'whisper' && x.from === 'Bia Luz' && x.text === 'tudo ótimo');
+    check('/r responde a quem sussurrou por último', !!m);
+    A.c.send({ t: 'whisper', to: 'Ninguém', text: 'oi' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('sussurro para quem não está online: aviso', m && /online/.test(m.text));
+    A.c.send({ t: 'say', text: '/comando_inventado' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('comando de chat desconhecido: aviso', m && /desconhecido/.test(m.text));
+
+    // ---------------------------------------------------------
+    section('Bloquear');
+    r = await cmd(C.token, 'block.add', { name: 'Ana' });
+    check('bloquear', r.status === 200);
+    await T.teleport(C, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1] + 1);
+    C.c.drain(); B.c.drain(); A.c.drain();
+    A.c.send({ t: 'say', text: 'mensagem para todos' });
+    await B.c.waitFor((x) => x.t === 'say' && x.text === 'mensagem para todos');
+    await sleep(150);
+    check('quem bloqueou não recebe o chat de quem foi bloqueado', !C.c.got((x) => x.t === 'say' && x.text === 'mensagem para todos'));
+    A.c.send({ t: 'whisper', to: 'Caio', text: 'oi' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('sussurro para quem bloqueou: não vai', m && !C.c.got((x) => x.t === 'whisper'));
+    r = await cmd(A.token, 'friend.request', { name: 'Caio' });
+    check('pedido de amizade para quem bloqueou: recusado', r.status === 409);
+    r = await cmd(C.token, 'block.list');
+    check('lista de bloqueados', r.status === 200 && r.json.blocked.length === 1 && r.json.blocked[0].name === 'Ana');
+    r = await cmd(C.token, 'block.remove', { name: 'Ana' });
+    C.c.drain();
+    await sleep(6100);   // a mesma frase em seguida é ignorada pelo chat
+    A.c.send({ t: 'say', text: 'mensagem para todos' });
+    m = await C.c.waitFor((x) => x.t === 'say' && x.text === 'mensagem para todos');
+    check('desbloquear: volta a receber', r.status === 200 && !!m);
+
+    // ---------------------------------------------------------
+    section('Denunciar e perfil');
+    r = await cmd(C.token, 'report.player', { name: 'Ana', reason: 'spam', note: 'mandou muitas mensagens' });
+    check('denúncia registrada com o chat recente como contexto', r.status === 200 && r.json.id > 0);
+    const rep = db.listReports('open').find((x) => x.id === r.json.id);
+    check('contexto guarda as falas da pessoa denunciada', rep && JSON.parse(rep.context).chat.some((c) => c.text === 'mensagem para todos'));
+    r = await cmd(C.token, 'report.player', { name: 'Ana', reason: 'spam' });
+    check('denunciar a mesma pessoa de novo logo em seguida: 429', r.status === 429);
+    r = await cmd(C.token, 'report.player', { name: 'Bia Luz', reason: 'motivo_inventado' });
+    check('motivo inválido: 400', r.status === 400);
+    r = await cmd(C.token, 'char.profile', { name: 'ana' });
+    check('perfil público', r.status === 200 && r.json.profile.name === 'Ana' && r.json.profile.online && r.json.profile.top.length >= 1 && r.json.profile.achievements >= 1);
+    check('perfil não mostra atributos internos dos monstros', r.json.profile.top.every((x) => !x.baseStats && !x.abilities && !x.id));
+
+    // ---------------------------------------------------------
+    section('Grupo');
+    B.c.drain(); A.c.drain();
+    A.c.send({ t: 'party.invite', name: 'Bia Luz' });
+    m = await B.c.waitFor((x) => x.t === 'party.invite');
+    check('convite para o grupo', m && m.from === 'Ana');
+    B.c.send({ t: 'party.accept' });
+    m = await A.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 2);
+    check('entrou no grupo (os dois veem os membros e o líder)', m && m.party.leader === 'Ana' && m.party.members.some((x) => x.name === 'Bia Luz'));
+    C.c.drain();
+    A.c.send({ t: 'say', text: '/g só para o grupo' });
+    m = await B.c.waitFor((x) => x.t === 'say' && x.ch === 'party');
+    await sleep(100);
+    check('chat do grupo chega só aos membros', m && m.text === 'só para o grupo' && !C.c.got((x) => x.t === 'say' && x.ch === 'party'));
+    B.c.send({ t: 'party.accept' });
+    m = await B.c.waitFor((x) => x.t === 'err');
+    check('aceitar convite que não existe: aviso', !!m);
+    C.c.drain();
+    B.c.send({ t: 'party.invite', name: 'Caio' });
+    m = await B.c.waitFor((x) => x.t === 'info' || x.t === 'err');
+    C.c.send({ t: 'party.accept' });
+    m = await C.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 3);
+    check('membro também convida (grupo com 3)', !!m);
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'party.kick', name: 'Caio' });
+    m = await C.c.waitFor((x) => x.t === 'party' && x.party === null);
+    check('líder tira alguém do grupo', !!m);
+    A.c.send({ t: 'party.leave' });
+    m = await B.c.waitFor((x) => x.t === 'party' && x.party === null);
+    check('grupo com 1 pessoa acaba', !!m);
+
+    // ---------------------------------------------------------
+    section('Troca entre jogadores (conferida no servidor)');
+    const vila = T.content().maps.vila;
+    const cells = T.freeCells('vila', 400);
+    await T.teleport(A, 'vila', cells[0][0], cells[0][1]);
+    const far = cells.find(([x, y]) => Math.max(Math.abs(x - cells[0][0]), Math.abs(y - cells[0][1])) > 6);
+    await T.teleport(B, 'vila', far[0], far[1]);
+    const bEnt = () => B.c.me;
+    A.c.drain();
+    A.c.send({ t: 'trade.request', id: bEnt() });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('trocar de longe: recusado', m && /perto/.test(m.text));
+    await T.teleport(B, 'vila', cells[1][0], cells[1][1]);
+    // A precisa de 2 monstros para oferecer 1
+    const extra = JSON.parse(JSON.stringify((await T.state(A)).monsters[A.mon]));
+    extra.id = 'mExtraTroca1'; extra.name = 'Trocado';
+    grant('ana', (p) => { p.monsters[extra.id] = extra; p.reserve.push(extra.id); p.gold = 500; p.items.scale = 4; });
+    grant('bia', (p) => { p.gold = 50; p.items.tonic = 3; p.potions.serene = 2; });
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'trade.request', id: bEnt() });
+    m = await B.c.waitFor((x) => x.t === 'trade.request');
+    check('pedido de troca chega', m && m.from === 'Ana');
+    B.c.send({ t: 'trade.accept' });
+    m = await A.c.waitFor((x) => x.t === 'trade' && x.trade);
+    check('janela de troca aberta para os dois', m && m.trade.them.name === 'Bia Luz');
+    A.c.send({ t: 'trade.offer', gold: 99999 });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('oferecer ouro que não tem: recusado', m && /ouro/.test(m.text));
+    A.c.send({ t: 'trade.offer', monsters: [B.mon] });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('oferecer monstro de outra conta: recusado', !!m);
+    A.c.send({ t: 'trade.offer', monsters: [A.mon, extra.id] });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('oferecer todos os monstros: recusado', m && /pelo menos 1/.test(m.text));
+    A.c.send({ t: 'trade.offer', items: { carta_do_guia: 1 } });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('item de história não pode ser trocado', !!m);
+    A.c.send({ t: 'trade.offer', monsters: [extra.id], gold: 120, items: { scale: 2 } });
+    m = await B.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.gold === 120);
+    check('o outro vê a oferta (monstro completo para conferir)', m && m.trade.them.offer.monsters.length === 1 && m.trade.them.offer.monsters[0].name === 'Trocado' && m.trade.them.offer.items.scale.qty === 2);
+    B.c.send({ t: 'trade.offer', items: { tonic: 2 }, potions: { serene: 1 } });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.items.tonic);
+    A.c.send({ t: 'trade.confirm' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('confirmar antes dos dois marcarem "pronto": recusado', m && /pronto/.test(m.text));
+    A.c.send({ t: 'trade.ready' });
+    B.c.send({ t: 'trade.ready' });
+    m = await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.phase === 'confirm');
+    check('os dois prontos: fase de confirmação', !!m);
+    B.c.send({ t: 'trade.offer', items: { tonic: 3 }, potions: { serene: 1 } });
+    m = await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.items.tonic && x.trade.them.offer.items.tonic.qty === 3);
+    check('mudou a oferta: "pronto" dos dois volta a falso', m && m.trade.phase === 'offer' && !m.trade.you.ready);
+    A.c.send({ t: 'trade.ready' }); B.c.send({ t: 'trade.ready' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.phase === 'confirm');
+    // antes de confirmar, A gasta o ouro em outra coisa: a troca confere tudo de novo
+    grant('ana', (p) => { p.gold = 100; });
+    A.c.send({ t: 'trade.confirm' }); B.c.send({ t: 'trade.confirm' });
+    m = await A.c.waitFor((x) => x.t === 'trade' && x.trade === null);
+    check('ouro sumiu antes de confirmar: troca cancelada (nada muda)', m && /ouro/.test(m.why || ''), JSON.stringify(m));
+    st = await T.state(A);
+    check('nada foi trocado', st.monsters[extra.id] && st.gold === 100);
+    grant('ana', (p) => { p.gold = 500; });
+    const a0 = await T.state(A), b0 = await T.state(B);
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'trade.request', id: bEnt() });
+    await B.c.waitFor((x) => x.t === 'trade.request');
+    B.c.send({ t: 'trade.accept' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade);
+    A.c.send({ t: 'trade.offer', monsters: [extra.id], gold: 120, items: { scale: 2 } });
+    B.c.send({ t: 'trade.offer', items: { tonic: 3 }, potions: { serene: 1 } });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.items.tonic);
+    await B.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.gold === 120);
+    A.c.send({ t: 'trade.ready' }); B.c.send({ t: 'trade.ready' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.phase === 'confirm');
+    A.c.send({ t: 'trade.confirm' }); B.c.send({ t: 'trade.confirm' });
+    const doneA = await A.c.waitFor((x) => x.t === 'trade.done');
+    const doneB = await B.c.waitFor((x) => x.t === 'trade.done');
+    check('troca feita (os dois recebem o estado novo)', doneA && doneB);
+    const sa = await T.state(A), sbb = await T.state(B);
+    check('monstro mudou de dono', !sa.monsters[extra.id] && Object.values(sbb.monsters).some((x) => x.name === 'Trocado'));
+    check('ouro, itens e poções trocados', sa.gold === 380 && sbb.gold === 170 && sa.items.scale === 2 && sbb.items.scale === 2
+      && sa.items.tonic === (a0.items.tonic || 0) + 3 && !sbb.items.tonic && sa.potions.serene === a0.potions.serene + 1 && sbb.potions.serene === b0.potions.serene - 1);
+    check('monstro de nível alto recebido em troca não dá conquista de nível', sbb.stats.maxLevel < 100);
+    check('monstro recebido entra no bestiário de quem recebeu', Object.values(sbb.dex).some((e) => Object.keys(e.seen).length));
+    check('troca registrada no banco', db.raw.prepare('SELECT COUNT(*) AS n FROM trades').get().n === 1);
+    // troca cancelada ao mudar de mapa
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'trade.request', id: bEnt() });
+    await B.c.waitFor((x) => x.t === 'trade.request');
+    B.c.send({ t: 'trade.accept' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade);
+    await T.teleport(B, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    m = await A.c.waitFor((x) => x.t === 'trade' && x.trade === null);
+    check('alguém mudou de mapa: troca cancelada', !!m);
+
+    // ---------------------------------------------------------
+    section('Duelo amistoso');
+    await T.teleport(B, 'vila', cells[1][0], cells[1][1]);
+    grant('ana', (p) => { p.monsters[A.mon].hpFrac = 0.4; });
+    const hpBefore = (await T.state(A)).monsters[A.mon].hpFrac;
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'duel.invite', id: bEnt() });
+    m = await B.c.waitFor((x) => x.t === 'duel.invite');
+    check('desafio chega', m && m.from === 'Ana');
+    B.c.send({ t: 'duel.accept' });
+    const da = await A.c.waitFor((x) => x.t === 'duel');
+    const db2 = await B.c.waitFor((x) => x.t === 'duel');
+    check('duelo simulado no servidor para os dois (mesma luta)', da && db2 && da.battle.id === db2.battle.id && da.side === 0 && db2.side === 1);
+    const bd = CL.replay(da.battle.setup);
+    check('o aparelho reproduz o duelo igual ao servidor', CL.battleChecksum(bd) === da.result.checksum && bd.winner === da.result.winner);
+    check('duelo usa vida cheia e não mexe na vida dos monstros', da.battle.setup.teamA.every((x) => x.hpFrac === 1) && (await T.state(A)).monsters[A.mon].hpFrac === hpBefore);
+    check('duelos contam na estatística', (await T.state(A)).stats.duels === 1 && (await T.state(B)).stats.duels === 1);
+    B.c.send({ t: 'duel.accept' });
+    m = await B.c.waitFor((x) => x.t === 'err');
+    check('aceitar desafio que não existe: aviso', !!m);
+
+    // ---------------------------------------------------------
+    section('Saída do jogo');
+    A.c.send({ t: 'party.invite', name: 'Bia Luz' });
+    await B.c.waitFor((x) => x.t === 'party.invite');
+    B.c.send({ t: 'party.accept' });
+    await A.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 2);
+    B.c.drain();
+    A.c.ws.close();
+    m = await B.c.waitFor((x) => x.t === 'party' && x.party === null);
+    check('quem sai do jogo sai do grupo', !!m);
+    r = await cmd(B.token, 'friend.list');
+    check('amiga aparece offline', r.json.friends.find((f) => f.name === 'Ana') && !r.json.friends.find((f) => f.name === 'Ana').online);
+  } catch (e) {
+    sb.fail++;
+    console.log('ERRO', e);
+  } finally {
+    T.close();
+  }
+  console.log(`\n${sb.pass} passaram, ${sb.fail} falharam`);
+  process.exitCode = sb.fail ? 1 : 0;
+  setTimeout(() => process.exit(process.exitCode), 300).unref();
+})();

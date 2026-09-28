@@ -14,6 +14,8 @@
 const crypto = require('crypto');
 const { HttpError } = require('./auth');
 const { createStory } = require('./story');
+const { createProgress } = require('./progress');
+const { createSocial } = require('./social');
 
 const MAX_TEAM = 3;
 const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
@@ -25,10 +27,7 @@ const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
 const CHAR_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{2,15}$/u;
 const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sistema', 'servidor', 'suporte', 'beastarena', 'staff'];
 
-// chave de unicidade: sem acentos, sem maiúsculas, sem espaço/_/- ("João Silva" = "joaosilva")
-function nameKey(name) {
-  return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_-]+/g, '');
-}
+const { nameKey } = require('./names');
 
 function createGame({ db, G, dev, content, world }) {
   const E = G.ECONOMY;
@@ -38,7 +37,12 @@ function createGame({ db, G, dev, content, world }) {
   const newId = (prefix) => prefix + crypto.randomBytes(9).toString('base64url');
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const fail = (status, msg) => { throw new HttpError(status, msg); };
-  const story = createStory({ G, content, fail });
+  // H: ferramentas compartilhadas com os módulos (progresso, social, PvP, bosses, moderação)
+  const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM };
+  const progress = createProgress(H);
+  H.progress = progress;
+  const story = createStory({ G, content, fail, progress });
+  H.story = story;
 
   // ---------------- validação de argumentos ----------------
   const str = (v, what, max = 64) => {
@@ -84,6 +88,7 @@ function createGame({ db, G, dev, content, world }) {
     if (!p.given) p.given = {};
     if (p.world === undefined) p.world = null;
     if (p.talk === undefined) p.talk = null;
+    progress.init(p);
     p.v = STATE_VERSION;
     return p;
   }
@@ -124,7 +129,9 @@ function createGame({ db, G, dev, content, world }) {
       trainerSeed: newSeed() % 100000, encounter: null,
       flags: {}, quests: {}, given: {}, world: null, talk: null,
     };
+    progress.init(p);
     addMonster(p, starter);
+    progress.tamed(p, starter);
     return p;
   }
   function starterOptions() {
@@ -204,6 +211,7 @@ function createGame({ db, G, dev, content, world }) {
       const amount = Math.round(share * (f && f.ko ? E.xpKoMult : 1));
       const before = m.level;
       const r = G.addXp(m, amount);
+      progress.leveled(p, m);
       return { id: m.id, name: m.name, amount, before, after: m.level, gained: r.levelsGained };
     });
     const avgLv = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
@@ -212,8 +220,8 @@ function createGame({ db, G, dev, content, world }) {
       : E.goldWildBase + E.goldWildPerLevel * avgLv;
     if (beatenBefore) gold *= E.rematchGoldMult;
     out.gold = Math.round(gold);
-    p.gold += out.gold;
-    if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; }
+    progress.gainGold(p, out.gold);
+    if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
     return out;
   }
   function ownBattle(ctx, id) {
@@ -400,15 +408,28 @@ function createGame({ db, G, dev, content, world }) {
   };
 
   // loja e laboratório são NPCs: é preciso estar perto deles
+  // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis
+  const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
+    : G.POTION_IDS.concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+  Cmd['shop.list'] = (ctx) => {
+    need(ctx);
+    const npc = needRole(ctx, 'shop', 'um vendedor');
+    return { catalog: shopCatalog(npc).map((id) => (G.POTIONS[id]
+      ? { id, type: 'potion', name: G.POTIONS[id].name, price: G.POTIONS[id].price, desc: G.POTIONS[id].desc, color: G.POTIONS[id].color }
+      : { id, type: 'item', name: G.ITEMS[id].name, price: G.ITEMS[id].price, desc: G.ITEMS[id].desc, color: G.ITEMS[id].color })) };
+  };
   Cmd['shop.buy'] = (ctx, a) => {
     const p = need(ctx);
-    needRole(ctx, 'shop', 'um vendedor');
-    const po = G.POTIONS[oneOf(a.potion, G.POTION_IDS, 'Poção')];
+    const npc = needRole(ctx, 'shop', 'um vendedor');
+    const id = a.potion != null ? a.potion : a.item;
+    if (typeof id !== 'string' || !shopCatalog(npc).includes(id)) fail(400, 'Esse vendedor não tem isso.');
+    const isPotion = has(G.POTIONS, id);
+    const def = isPotion ? G.POTIONS[id] : G.ITEMS[id];
     const n = int(a.qty, 'Quantidade', 1, 10);
-    const cost = po.price * n;
+    const cost = def.price * n;
     if (p.gold < cost) fail(409, 'Ouro insuficiente.');
     p.gold -= cost;
-    p.potions[a.potion] = (p.potions[a.potion] || 0) + n;
+    if (isPotion) p.potions[id] = (p.potions[id] || 0) + n; else progress.addItem(p, id, n);
     ctx.dirty = true;
     return { bought: n };
   };
@@ -500,6 +521,7 @@ function createGame({ db, G, dev, content, world }) {
       db.closeOpenBattles(account.id);
       p.encounter = { id: newId('e'), kind: 'wild', biome: wm.biome, map: wm.map, monster: clone(wm.mon), worldMon: wm.id, spawn: wm.spawn, arena: wm.arena, created: Date.now() };
       p.talk = null;
+      progress.seen(p, wm.mon);
       db.savePlayer(account.id, p, Date.now());
       return { encounter: p.encounter, state: p };
     });
@@ -551,6 +573,8 @@ function createGame({ db, G, dev, content, world }) {
     };
     persistHp(p, b);
     const rewards = reward(p, rec, b);
+    if (enc.kind === 'trainer') for (const m of enemies) progress.seen(p, m);
+    if (rewards.won && enc.kind === 'wild') rewards.drops = progress.drops(p, enemies, rand);
     rec.status = rewards.won && enc.kind === 'wild' ? 'docilize' : 'done';
     db.insertBattle(rec, rec.created);
     p.encounter = null;
@@ -587,6 +611,7 @@ function createGame({ db, G, dev, content, world }) {
       if (p.monsters[mon.id]) mon.id = newId('m');
       const where = addMonster(p, mon);
       p.stats.docilized++;
+      progress.tamed(p, mon);
       rec.status = 'docilized';
       db.saveBattle(rec);
       const notes = questNotes(ctx, { type: 'docilize', map: rec.map, family: mon.family, element: mon.element });
@@ -665,9 +690,19 @@ function createGame({ db, G, dev, content, world }) {
     return { sim: res };
   };
   Cmd['dev.arenas'] = () => ({ arenas: Object.values(C().arenas).map((a) => ({ id: a.id, name: a.name, biome: a.biome })) });
+  // ---------- módulos (cada um acrescenta os seus comandos) ----------
+  Object.assign(H, {
+    str, int, oneOf, has, own, need, cleanName, teamMons, addMonster, bondKey, battleBonds, character, here, needWorld, needRole,
+    storyCtx, simulate, outcome, persistHp, reward, arenaLayout, checkFighters, questNotes, upgrade, dropEncounter,
+  });
+  const social = createSocial(H);
+  H.social = social;
+  progress.register(Cmd);
+  social.register(Cmd);
+  social.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas']);
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -679,6 +714,13 @@ function createGame({ db, G, dev, content, world }) {
       const exec = () => {
         ctx.p = upgrade(db.loadPlayer(account.id));
         const out = h(ctx, argv) || {};
+        // conquistas conferidas depois de toda ação que mudou o progresso
+        if (ctx.dirty && ctx.p && ctx.p.phase === 'playing') {
+          const notes = [];
+          story.event(ctx.p, { type: 'items' }, notes, null);   // missões de juntar itens
+          notes.push(...progress.check(ctx.p));
+          if (notes.length) out.notes = (out.notes || []).concat(notes);
+        }
         if (ctx.dirty && ctx.p) db.savePlayer(account.id, ctx.p, Date.now());
         out.state = ctx.p;
         return out;
@@ -700,6 +742,8 @@ function createGame({ db, G, dev, content, world }) {
     character: (accountId) => db.characterByAccount(accountId),
     engage,
     visit,
+    // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
+    sendMail: (accountId, m) => progress.sendMail(accountId, m),
     // monstros da tela inicial (só enfeite, mas também gerados aqui)
     showcase() {
       const rng = G.makeRng(newSeed());

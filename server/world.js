@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { findPath, nearestWalkable } = require('./path');
 const { publicMap } = require('./content');
+const { nameKey } = require('./names');
 
 const TICK_MS = 100;
 const HELLO_TIMEOUT = 8000;
@@ -38,6 +39,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const sessions = new Map();         // accountId -> sessão
   const channels = new Map();         // mapId -> [instância]
   let hooks = { engage: null, visit: null };
+  // extensões (social, bosses, moderação): mensagens novas e ganchos
+  const handlers = {};            // tipo de mensagem -> fn(sessão, mensagem)
+  const endHooks = [];            // sessão saiu do jogo
+  const enterHooks = [];          // sessão entrou num mapa
+  const sayHooks = [];            // antes de publicar uma fala: false = barra; string = texto novo
+  const commandHooks = [];        // fala começando com "/": true = tratado
+  const byName = new Map();       // chave do nome -> sessão
   let tickTimer = null, pingTimer = null;
   let wss = null;
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;
@@ -118,9 +126,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   const mapOf = (inst) => C.maps[inst.mapId];
 
-  function broadcast(inst, msg, except) {
+  function broadcast(inst, msg, except, filter) {
     const data = JSON.stringify(msg);
-    for (const s of inst.players.values()) if (s !== except) sendRaw(s, data);
+    for (const s of inst.players.values()) if (s !== except && (!filter || filter(s))) sendRaw(s, data);
   }
   function sendRaw(s, data) { if (s.ws.readyState === 1) s.ws.send(data); }
   const send = (s, msg) => sendRaw(s, JSON.stringify(msg));
@@ -200,8 +208,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
 
   // ---------------- jogadores ----------------
   function playerPublic(s, t) {
-    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, st: s.status || '' }, motionOut(s.ent, t));
+    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '' }, motionOut(s.ent, t));
   }
+  const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
     const map = C.maps[mapId];
@@ -215,9 +224,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       t: 'map', map: publicMap(map, C.npcs), channel: inst.n, channels: channelsOf(mapId).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
-      me: playerPublic(s, t), chat: inst.chat,
+      me: playerPublic(s, t), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
+    for (const f of enterHooks) { try { f(s); } catch (e) { console.error('[mundo] entrada', e); } }
     if (hooks.visit) {
       try { const notes = hooks.visit(s.account, mapId); if (notes && notes.length) send(s, { t: 'note', notes, refresh: true }); }
       catch (e) { console.error('[mundo] visita', e); }
@@ -333,20 +343,43 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     send(s, { t: 'enc', encounter: r.encounter, state: r.state });
   }
   const CTRL_RE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
-  function onSay(s, a) {
-    if (typeof a.text !== 'string') return;
-    const text = a.text.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
-    if (!text) return;
+  const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '');
+  // limite de fala (vale para chat do mapa, grupo e sussurro)
+  function chatBudget(s) {
     const t = Date.now();
     s.chatTimes = s.chatTimes.filter((x) => t - x < 10e3);
-    if (s.chatTimes.length >= 5) { send(s, { t: 'err', text: 'Calma! Espere um pouco para falar de novo.' }); return; }
-    if (text === s.lastChat && t - s.lastChatT < 6e3) return;
+    if (s.chatTimes.length >= 5) { send(s, { t: 'err', text: 'Calma! Espere um pouco para falar de novo.' }); return false; }
     s.chatTimes.push(t);
+    return true;
+  }
+  // ganchos de fala (silenciado? palavrão?): devolve o texto final ou null
+  function passSay(s, text) {
+    for (const f of sayHooks) {
+      const r = f(s, text);
+      if (r === false) return null;
+      if (typeof r === 'string') text = r;
+    }
+    return text;
+  }
+  function onSay(s, a) {
+    let text = cleanText(a.text);
+    if (!text) return;
+    if (text[0] === '/') {
+      for (const f of commandHooks) { try { if (f(s, text)) return; } catch (e) { console.error('[mundo] comando', e); return; } }
+      send(s, { t: 'err', text: 'Comando desconhecido. Use /ajuda.' });
+      return;
+    }
+    const t = Date.now();
+    if (text === s.lastChat && t - s.lastChatT < 6e3) return;
+    if (!chatBudget(s)) return;
+    text = passSay(s, text);
+    if (text == null) return;
     s.lastChat = text; s.lastChatT = t;
     const msg = { t: 'say', id: s.id, name: s.char.name, text, at: t };
-    s.inst.chat.push({ name: s.char.name, text, at: t });
+    s.inst.chat.push({ name: s.char.name, text, at: t, acc: s.accountId });
     if (s.inst.chat.length > CHAT_HISTORY) s.inst.chat.shift();
-    broadcast(s.inst, msg);
+    // quem bloqueou quem fala não recebe
+    broadcast(s.inst, msg, null, (o) => !(o.blocked && o.blocked.has(s.accountId)));
   }
   function onEmote(s, a) {
     if (!G.EMOTE_IDS.includes(a.e)) return;
@@ -395,7 +428,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
           case 'channel': onChannel(s, a); break;
           case 'idle': if (s.status === 'fight') setStatus(s, ''); break;   // voltou da tela de luta
           case 'ping': send(s, { t: 'pong', c: typeof a.c === 'number' ? a.c : 0, now: Date.now() }); break;
-          default: break;
+          default: if (Object.prototype.hasOwnProperty.call(handlers, a.t)) handlers[a.t](s, a); break;
         }
       } catch (e) {
         console.error('[mundo] mensagem', a && a.t, e);
@@ -406,11 +439,17 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       if (!s.accountId) return;
       if (sessions.get(s.accountId) === s) {
         savePosition(s);
-        leaveMap(s);
-        sessions.delete(s.accountId);
+        endSession(s);
       }
     });
     ws.on('error', () => { /* 'close' vem em seguida */ });
+  }
+  // a sessão sai do jogo (desconectou, foi derrubada ou entrou em outro aparelho)
+  function endSession(s) {
+    for (const f of endHooks) { try { f(s); } catch (e) { console.error('[mundo] saída', e); } }
+    leaveMap(s);
+    if (sessions.get(s.accountId) === s) sessions.delete(s.accountId);
+    if (s.char && byName.get(nameKey(s.char.name)) === s) byName.delete(nameKey(s.char.name));
   }
   function bye(ws, reason, text) {
     try { ws.send(JSON.stringify({ t: 'bye', reason, text })); } catch (e) { /* já caiu */ }
@@ -427,14 +466,15 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const old = sessions.get(account.id);
     if (old) {
       savePosition(old);
-      leaveMap(old);
-      sessions.delete(account.id);
+      endSession(old);
       bye(old.ws, 'other', 'Sua conta entrou no jogo em outro aparelho.');
     }
     s.accountId = account.id;
     s.account = account;
-    s.char = { name: ch.name, look: ch.look };
+    s.char = { name: ch.name, look: ch.look, title: ch.title || null };
+    s.blocked = new Set(db.blockedIds(account.id));
     sessions.set(account.id, s);
+    byName.set(nameKey(ch.name), s);
     send(s, { t: 'welcome', you: s.id, name: ch.name, now: Date.now() });
     const w = p.world;
     const ok = w && C.maps[w.map] && Number.isInteger(w.x) && Number.isInteger(w.y);
@@ -584,6 +624,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       return Date.now() - (s.lastRecall || 0) > RECALL_COOLDOWN;
     },
     markRecall(accountId) { const s = sessions.get(accountId); if (s) s.lastRecall = Date.now(); },
+    // mensagem qualquer para um jogador conectado (correio novo, convite, luta...)
+    pushTo(accountId, msg) {
+      const s = sessions.get(accountId);
+      if (s) send(s, msg);
+      return !!s;
+    },
+    isOnline: (accountId) => sessions.has(accountId),
     notify(accountId, notes, refresh) {
       const s = sessions.get(accountId);
       if (s && notes && notes.length) send(s, { t: 'note', notes, refresh: !!refresh });
@@ -591,15 +638,43 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     kick(accountId, reason, text) {
       const s = sessions.get(accountId);
       if (!s) return;
-      leaveMap(s);
-      sessions.delete(accountId);
+      savePosition(s);
+      endSession(s);
       bye(s.ws, reason, text);
     },
+    // ---------- extensões ----------
+    handle(type, fn) { handlers[type] = fn; },
+    onEnd(fn) { endHooks.push(fn); },
+    onEnter(fn) { enterHooks.push(fn); },
+    onSay(fn) { sayHooks.push(fn); },
+    onCommand(fn) { commandHooks.push(fn); },
+    sessionOf: (accountId) => sessions.get(accountId) || null,
+    sessionByName: (name) => byName.get(nameKey(name)) || null,
+    allSessions: () => sessions.values(),
+    sendTo: (s, msg) => send(s, msg),
+    chatBudget, cleanText, passSay,
+    // distância em células entre dois jogadores (mesmo mapa e canal), senão Infinity
+    distance(a, b) {
+      if (!a.inst || a.inst !== b.inst) return Infinity;
+      const t = Date.now(), p = cellAt(a.ent, t), q = cellAt(b.ent, t);
+      return G.cellDist(p[0], p[1], q[0], q[1]);
+    },
+    // jogador do mesmo canal pelo id de entidade (o que o aparelho conhece)
+    sessionByEntity(s, entityId) {
+      if (!s.inst || typeof entityId !== 'string') return null;
+      for (const o of s.inst.players.values()) if (o.id === entityId) return o;
+      return null;
+    },
+    mapInfo: (s) => (s.inst ? { id: s.inst.mapId, name: C.maps[s.inst.mapId].name, channel: s.inst.n } : null),
+    // falas recentes de uma conta no canal de quem denuncia (contexto da denúncia)
+    recentChat(s, accountId) { return s.inst ? s.inst.chat.filter((c) => c.acc === accountId).map((c) => ({ text: c.text, at: c.at })) : []; },
+    announce(text) { for (const s of sessions.values()) send(s, { t: 'sys', text }); },
+    setBlocked(accountId, set) { const s = sessions.get(accountId); if (s) s.blocked = set; },
     // personagem mudou (nome/aparência): atualiza para quem está vendo
     refreshCharacter(accountId, ch) {
       const s = sessions.get(accountId);
       if (!s) return;
-      s.char = { name: ch.name, look: ch.look };
+      s.char = { name: ch.name, look: ch.look, title: ch.title || null };
       if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
     },
     stats() {

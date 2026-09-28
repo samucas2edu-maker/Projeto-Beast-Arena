@@ -8,7 +8,7 @@
 // aplicados aqui. O conteúdo fica em conteudo/ (ver CONTEUDO.md).
 // =============================================================
 
-function createStory({ G, content, fail }) {
+function createStory({ G, content, fail, progress }) {
   const C = () => content();
   const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -39,6 +39,9 @@ function createStory({ G, content, fail }) {
         case 'monsters': if (Object.keys(p.monsters).length < v) return false; break;
         case 'level': if (maxLevel(p) < v) return false; break;
         case 'beaten': { const n = C().npcs[v]; if (!n || !n.trainer || !p.trainersBeaten[n.trainer.key]) return false; break; }
+        case 'item': if (progress.count(p, v) < (c.qty || 1)) return false; break;
+        case 'qty': break;   // acompanha "item"
+        case 'title': if (!p.titles.includes(v)) return false; break;
         case 'selfBeaten': if (!npc || !npc.trainer || !!p.trainersBeaten[npc.trainer.key] !== v) return false; break;
         case 'all': if (!v.every((x) => test(p, x, npc))) return false; break;
         case 'any': if (!v.some((x) => test(p, x, npc))) return false; break;
@@ -63,10 +66,9 @@ function createStory({ G, content, fail }) {
     st.done = true;
     st.finished = Date.now();
     const r = q.rewards;
-    const got = [];
-    if (r.gold) { p.gold += r.gold; got.push('+' + r.gold + ' ouro'); }
-    for (const [po, n] of Object.entries(r.potions)) { p.potions[po] = (p.potions[po] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[po].name); }
+    const got = progress.applyRewards(p, r);
     for (const f of r.flags) p.flags[f] = true;
+    p.stats.questsDone++;
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
   }
   const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)
@@ -82,9 +84,16 @@ function createStory({ G, content, fail }) {
       if (!step) continue;
       const g = step.goal;
       let hit = false;
-      if (g.type !== ev.type) continue;
+      if (g.type !== ev.type && !(g.type === 'collect' && ev.type === 'items')) continue;
       if (g.type === 'talk' || g.type === 'trainer') hit = g.npc === ev.npc;
       else if (g.type === 'visit') hit = g.map === ev.map;
+      else if (g.type === 'collect') {
+        // juntar itens na bolsa: conta o que o jogador tem agora ("consume" tira os itens ao cumprir)
+        const have = progress.count(p, g.item);
+        if (have !== st.n) { st.n = Math.min(g.count, have); changed = true; }
+        hit = have >= g.count;
+        if (hit && g.consume) progress.takeItem(p, g.item, g.count);
+      }
       else if (matches(g, ev)) {
         st.n = Math.min(g.count, st.n + (ev.count || 1));
         changed = true;
@@ -104,9 +113,13 @@ function createStory({ G, content, fail }) {
     st.n = 0;
     if (st.step >= q.steps.length) { finishQuest(p, id, notes); return; }
     notes.push(q.name + ': ' + q.steps[st.step].desc);
-    // etapa "vá até o mapa X" já cumprida se o jogador está lá
+    // etapa já cumprida ao começar: "vá até o mapa X" estando lá, ou "junte N itens" já tendo
     const g = q.steps[st.step].goal;
     if (g.type === 'visit' && here && here.map === g.map) advance(p, id, notes, here);
+    else if (g.type === 'collect' && progress.count(p, g.item) >= g.count) {
+      if (g.consume) progress.takeItem(p, g.item, g.count);
+      advance(p, id, notes, here);
+    }
   }
   function log(p) {
     const out = [];
@@ -120,9 +133,9 @@ function createStory({ G, content, fail }) {
         step: st.done ? q.steps.length : st.step, steps: q.steps.length,
         stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
         // para a interface marcar o NPC/mapa da etapa atual
-        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null } : null,
+        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null } : null,
         started: st.started || 0, finished: st.finished || 0,
-        rewards: { gold: q.rewards.gold, potions: q.rewards.potions },
+        rewards: { gold: q.rewards.gold, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
       });
     }
     out.sort((a, b) => (a.done - b.done) || (b.main - a.main) || (b.started - a.started));
@@ -160,14 +173,24 @@ function createStory({ G, content, fail }) {
         case 'flag': if (fx.value === false) delete p.flags[v]; else p.flags[v] = true; break;
         case 'quest': startQuest(p, v, out.notes); break;
         case 'gold':
-        case 'potion': {
-          const key = onceKey + ':' + k + ':' + (k === 'potion' ? v : '');
+        case 'potion':
+        case 'item': {
+          const key = onceKey + ':' + k + ':' + (k === 'gold' ? '' : v);
           if (p.given[key]) break;
           p.given[key] = true;
-          if (k === 'gold') { p.gold += v; out.notes.push('+' + v + ' ouro'); }
-          else { const n = fx.qty || 1; p.potions[v] = (p.potions[v] || 0) + n; out.notes.push('+' + n + ' ' + G.POTIONS[v].name); }
+          const n = fx.qty || 1;
+          const r = k === 'gold' ? { gold: v } : k === 'potion' ? { potions: { [v]: n } } : { items: { [v]: n } };
+          out.notes.push(...progress.applyRewards(p, r));
           break;
         }
+        case 'take': {
+          // entregar itens ao NPC (a opção deve ter a condição "item" para aparecer só com eles)
+          const n = fx.qty || 1;
+          progress.takeItem(p, v, n);
+          out.notes.push('-' + n + ' ' + progress.itemName(v));
+          break;
+        }
+        case 'title': if (progress.grantTitle(p, v)) out.notes.push('Novo título: "' + v + '"'); break;
         case 'heal':
           for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
           out.healed = true;

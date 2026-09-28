@@ -63,6 +63,59 @@ const MIGRATIONS = [
     look TEXT NOT NULL,
     created INTEGER NOT NULL
   );`,
+  // 2: sistemas base (v0.8): moderação e recuperação de conta, título público, correio,
+  //    amigos, bloqueios, denúncias, trocas, ranking PvP, histórico de PvP e registro de moderação
+  `ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player';
+  ALTER TABLE accounts ADD COLUMN muted_until INTEGER;
+  ALTER TABLE accounts ADD COLUMN banned_until INTEGER;
+  ALTER TABLE accounts ADD COLUMN ban_reason TEXT;
+  ALTER TABLE accounts ADD COLUMN recovery_hash TEXT;
+  ALTER TABLE characters ADD COLUMN title TEXT;
+  CREATE TABLE IF NOT EXISTS mail (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, attach TEXT,
+    created INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS mail_account ON mail(account_id, created);
+  CREATE TABLE IF NOT EXISTS friends (
+    a INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    b INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    status TEXT NOT NULL, created INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
+  );
+  CREATE INDEX IF NOT EXISTS friends_b ON friends(b);
+  CREATE TABLE IF NOT EXISTS blocks (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    blocked_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (account_id, blocked_id)
+  );
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter INTEGER NOT NULL, target INTEGER NOT NULL, reason TEXT NOT NULL, context TEXT,
+    created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', handled_by INTEGER, handled_at INTEGER, note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS reports_status ON reports(status, created);
+  CREATE TABLE IF NOT EXISTS trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS ratings (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    season INTEGER NOT NULL, rating REAL NOT NULL, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0,
+    best REAL NOT NULL, defense INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ratings_season ON ratings(season, rating);
+  CREATE TABLE IF NOT EXISTS pvp_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, attacker INTEGER NOT NULL, defender INTEGER NOT NULL, winner INTEGER NOT NULL,
+    delta_a REAL NOT NULL, delta_d REAL NOT NULL, battle_id TEXT, created INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS pvp_log_def ON pvp_log(defender, created);
+  CREATE INDEX IF NOT EXISTS pvp_log_att ON pvp_log(attacker, created);
+  CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS mod_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, actor INTEGER, action TEXT NOT NULL, target INTEGER, detail TEXT, created INTEGER NOT NULL
+  );`,
 ];
 
 function openDb(file) {
@@ -96,7 +149,72 @@ function openDb(file) {
     closeOpenBattles: db.prepare("UPDATE battles SET status = 'closed' WHERE account_id = ? AND status = 'docilize'"),
     deleteBattles: db.prepare('DELETE FROM battles WHERE account_id = ?'),
     deleteOldBattles: db.prepare("DELETE FROM battles WHERE created < ? AND status <> 'docilize'"),
-    charByAccount: db.prepare('SELECT name, look FROM characters WHERE account_id = ?'),
+    charByAccount: db.prepare('SELECT name, look, title FROM characters WHERE account_id = ?'),
+    charByNameKey: db.prepare('SELECT c.account_id AS id, c.name, c.look, c.title FROM characters c WHERE c.name_key = ?'),
+    setCharTitle: db.prepare('UPDATE characters SET title = ? WHERE account_id = ?'),
+    accountFull: db.prepare('SELECT id, username, created, last_login, role, muted_until, banned_until, ban_reason FROM accounts WHERE id = ?'),
+    setRole: db.prepare('UPDATE accounts SET role = ? WHERE id = ?'),
+    setMute: db.prepare('UPDATE accounts SET muted_until = ? WHERE id = ?'),
+    setBan: db.prepare('UPDATE accounts SET banned_until = ?, ban_reason = ? WHERE id = ?'),
+    setPass: db.prepare('UPDATE accounts SET pass_hash = ? WHERE id = ?'),
+    recoveryHash: db.prepare('SELECT recovery_hash FROM accounts WHERE id = ?'),
+    setRecovery: db.prepare('UPDATE accounts SET recovery_hash = ? WHERE id = ?'),
+    deleteSessionsOf: db.prepare('DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?'),
+    // correio
+    insertMail: db.prepare('INSERT INTO mail (account_id, sender, subject, body, attach, created) VALUES (?, ?, ?, ?, ?, ?)'),
+    listMail: db.prepare('SELECT id, sender, subject, body, attach, created, read, claimed FROM mail WHERE account_id = ? ORDER BY created DESC, id DESC LIMIT ?'),
+    mailById: db.prepare('SELECT id, account_id, sender, subject, body, attach, created, read, claimed FROM mail WHERE id = ?'),
+    markMailRead: db.prepare('UPDATE mail SET read = 1 WHERE id = ?'),
+    markMailClaimed: db.prepare('UPDATE mail SET claimed = 1, read = 1 WHERE id = ?'),
+    deleteMail: db.prepare('DELETE FROM mail WHERE id = ?'),
+    unreadMail: db.prepare('SELECT COUNT(*) AS n FROM mail WHERE account_id = ? AND read = 0'),
+    countMail: db.prepare('SELECT COUNT(*) AS n FROM mail WHERE account_id = ?'),
+    deleteOldMail: db.prepare("DELETE FROM mail WHERE created < ? AND (claimed = 1 OR attach IS NULL)"),
+    // amigos e bloqueios
+    friendRow: db.prepare('SELECT a, b, status, created FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)'),
+    insertFriend: db.prepare("INSERT INTO friends (a, b, status, created) VALUES (?, ?, 'pending', ?)"),
+    acceptFriend: db.prepare("UPDATE friends SET status = 'accepted' WHERE a = ? AND b = ?"),
+    deleteFriend: db.prepare('DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)'),
+    friendsOf: db.prepare(`SELECT f.a, f.b, f.status, f.created, c.name, c.look, c.title, CASE WHEN f.a = ? THEN f.b ELSE f.a END AS other
+      FROM friends f JOIN characters c ON c.account_id = (CASE WHEN f.a = ? THEN f.b ELSE f.a END)
+      WHERE f.a = ? OR f.b = ? ORDER BY c.name LIMIT 200`),
+    countFriends: db.prepare("SELECT COUNT(*) AS n FROM friends WHERE (a = ? OR b = ?) AND status = 'accepted'"),
+    insertBlock: db.prepare('INSERT OR IGNORE INTO blocks (account_id, blocked_id, created) VALUES (?, ?, ?)'),
+    deleteBlock: db.prepare('DELETE FROM blocks WHERE account_id = ? AND blocked_id = ?'),
+    blocksOf: db.prepare('SELECT b.blocked_id AS id, c.name FROM blocks b JOIN characters c ON c.account_id = b.blocked_id WHERE b.account_id = ? ORDER BY c.name'),
+    blockedIds: db.prepare('SELECT blocked_id AS id FROM blocks WHERE account_id = ?'),
+    isBlocked: db.prepare('SELECT 1 AS x FROM blocks WHERE account_id = ? AND blocked_id = ?'),
+    // denúncias, trocas e moderação
+    insertReport: db.prepare('INSERT INTO reports (reporter, target, reason, context, created) VALUES (?, ?, ?, ?, ?)'),
+    listReports: db.prepare(`SELECT r.id, r.reporter, r.target, r.reason, r.context, r.created, r.status, r.note, rc.name AS reporter_name, tc.name AS target_name
+      FROM reports r LEFT JOIN characters rc ON rc.account_id = r.reporter LEFT JOIN characters tc ON tc.account_id = r.target
+      WHERE r.status = ? ORDER BY r.created DESC LIMIT 100`),
+    updateReport: db.prepare('UPDATE reports SET status = ?, handled_by = ?, handled_at = ?, note = ? WHERE id = ?'),
+    recentReport: db.prepare('SELECT COUNT(*) AS n FROM reports WHERE reporter = ? AND target = ? AND created > ?'),
+    insertTrade: db.prepare('INSERT INTO trades (a, b, data, created) VALUES (?, ?, ?, ?)'),
+    insertModLog: db.prepare('INSERT INTO mod_log (actor, action, target, detail, created) VALUES (?, ?, ?, ?, ?)'),
+    listModLog: db.prepare(`SELECT m.id, m.action, m.detail, m.created, ac.name AS actor_name, tc.name AS target_name
+      FROM mod_log m LEFT JOIN characters ac ON ac.account_id = m.actor LEFT JOIN characters tc ON tc.account_id = m.target
+      ORDER BY m.id DESC LIMIT ?`),
+    // ranking PvP
+    ratingOf: db.prepare('SELECT account_id, season, rating, wins, losses, best, defense, updated FROM ratings WHERE account_id = ?'),
+    upsertRating: db.prepare(`INSERT INTO ratings (account_id, season, rating, wins, losses, best, defense, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET season = excluded.season, rating = excluded.rating, wins = excluded.wins, losses = excluded.losses,
+      best = excluded.best, defense = excluded.defense, updated = excluded.updated`),
+    topRatings: db.prepare(`SELECT r.account_id AS id, r.rating, r.wins, r.losses, c.name, c.title, c.look
+      FROM ratings r JOIN characters c ON c.account_id = r.account_id
+      WHERE r.season = ? AND (r.wins + r.losses) > 0 ORDER BY r.rating DESC, r.updated ASC LIMIT ?`),
+    rankAbove: db.prepare('SELECT COUNT(*) AS n FROM ratings WHERE season = ? AND (wins + losses) > 0 AND rating > ?'),
+    pvpCandidates: db.prepare(`SELECT r.account_id AS id, r.rating FROM ratings r
+      WHERE r.defense = 1 AND r.account_id <> ? AND r.rating BETWEEN ? AND ? ORDER BY ABS(r.rating - ?) LIMIT ?`),
+    seasonRatings: db.prepare('SELECT account_id, rating, wins, losses, best FROM ratings WHERE season = ?'),
+    insertPvpLog: db.prepare('INSERT INTO pvp_log (attacker, defender, winner, delta_a, delta_d, battle_id, created) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    pvpLogOf: db.prepare(`SELECT l.id, l.attacker, l.defender, l.winner, l.delta_a, l.delta_d, l.created, ac.name AS attacker_name, dc.name AS defender_name
+      FROM pvp_log l LEFT JOIN characters ac ON ac.account_id = l.attacker LEFT JOIN characters dc ON dc.account_id = l.defender
+      WHERE l.attacker = ? OR l.defender = ? ORDER BY l.id DESC LIMIT ?`),
+    recentAttack: db.prepare('SELECT COUNT(*) AS n FROM pvp_log WHERE attacker = ? AND defender = ? AND created > ?'),
+    getKv: db.prepare('SELECT v FROM kv WHERE k = ?'),
+    setKv: db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
     charByKey: db.prepare('SELECT account_id FROM characters WHERE name_key = ?'),
     insertChar: db.prepare('INSERT INTO characters (account_id, name, name_key, look, created) VALUES (?, ?, ?, ?, ?)'),
     updateCharLook: db.prepare('UPDATE characters SET look = ? WHERE account_id = ?'),
@@ -133,11 +251,66 @@ function openDb(file) {
     saveBattle: (rec) => q.updateBattle.run(rec.status, JSON.stringify(rec), rec.id),
     closeOpenBattles: (accountId) => q.closeOpenBattles.run(accountId),
     deleteOldBattles: (before) => q.deleteOldBattles.run(before),
-    // personagem: { name, look }
+    // personagem: { name, look, title }
     characterByAccount(accountId) {
       const row = q.charByAccount.get(accountId);
-      return row ? { name: row.name, look: JSON.parse(row.look) } : null;
+      return row ? { name: row.name, look: JSON.parse(row.look), title: row.title || null } : null;
     },
+    // personagem pelo nome (chave sem acento/maiúscula): { id, name, look, title }
+    characterByKey(key) {
+      const row = q.charByNameKey.get(key);
+      return row ? { id: row.id, name: row.name, look: JSON.parse(row.look), title: row.title || null } : null;
+    },
+    setCharacterTitle: (accountId, title) => q.setCharTitle.run(title, accountId),
+    accountFull: (id) => q.accountFull.get(id),
+    setRole: (id, role) => q.setRole.run(role, id),
+    setMute: (id, until) => q.setMute.run(until, id),
+    setBan: (id, until, reason) => q.setBan.run(until, reason, id),
+    setPassword: (id, hash) => q.setPass.run(hash, id),
+    recoveryHash: (id) => (q.recoveryHash.get(id) || {}).recovery_hash || null,
+    setRecovery: (id, hash) => q.setRecovery.run(hash, id),
+    deleteOtherSessions: (id, keepHash) => q.deleteSessionsOf.run(id, keepHash || ''),
+    // correio: attach = { gold, potions: {}, items: {}, titles: [] }
+    insertMail: (accountId, m, now) => Number(q.insertMail.run(accountId, m.sender, m.subject, m.body, m.attach ? JSON.stringify(m.attach) : null, now).lastInsertRowid),
+    listMail: (accountId, limit) => q.listMail.all(accountId, limit || 50).map((r) => Object.assign(r, { attach: r.attach ? JSON.parse(r.attach) : null, read: !!r.read, claimed: !!r.claimed })),
+    mailById(id) { const r = q.mailById.get(id); return r ? Object.assign(r, { attach: r.attach ? JSON.parse(r.attach) : null, read: !!r.read, claimed: !!r.claimed }) : null; },
+    markMailRead: (id) => q.markMailRead.run(id),
+    markMailClaimed: (id) => q.markMailClaimed.run(id),
+    deleteMail: (id) => q.deleteMail.run(id),
+    unreadMail: (accountId) => q.unreadMail.get(accountId).n,
+    countMail: (accountId) => q.countMail.get(accountId).n,
+    deleteOldMail: (before) => q.deleteOldMail.run(before),
+    // amigos: pedido de a para b ('pending') ou amizade ('accepted')
+    friendRow: (a, b) => q.friendRow.get(a, b, b, a) || null,
+    insertFriend: (a, b, now) => q.insertFriend.run(a, b, now),
+    acceptFriend: (a, b) => q.acceptFriend.run(a, b),
+    deleteFriend: (a, b) => q.deleteFriend.run(a, b, b, a),
+    friendsOf: (id) => q.friendsOf.all(id, id, id, id).map((r) => ({ id: r.other, name: r.name, look: JSON.parse(r.look), title: r.title || null, status: r.status, incoming: r.status === 'pending' && r.b === id, created: r.created })),
+    countFriends: (id) => q.countFriends.get(id, id).n,
+    insertBlock: (id, other, now) => q.insertBlock.run(id, other, now),
+    deleteBlock: (id, other) => q.deleteBlock.run(id, other),
+    blocksOf: (id) => q.blocksOf.all(id),
+    blockedIds: (id) => q.blockedIds.all(id).map((r) => r.id),
+    isBlocked: (id, other) => !!q.isBlocked.get(id, other),
+    insertReport: (reporter, target, reason, context, now) => Number(q.insertReport.run(reporter, target, reason, context, now).lastInsertRowid),
+    listReports: (status) => q.listReports.all(status || 'open'),
+    updateReport: (id, status, handler, now, note) => q.updateReport.run(status, handler, now, note || null, id),
+    recentReport: (reporter, target, since) => q.recentReport.get(reporter, target, since).n,
+    insertTrade: (a, b, data, now) => q.insertTrade.run(a, b, JSON.stringify(data), now),
+    insertModLog: (actor, action, target, detail, now) => q.insertModLog.run(actor, action, target, detail || null, now),
+    listModLog: (limit) => q.listModLog.all(limit || 50),
+    // ranking PvP
+    ratingOf: (id) => q.ratingOf.get(id) || null,
+    saveRating: (r, now) => q.upsertRating.run(r.account_id, r.season, r.rating, r.wins, r.losses, r.best, r.defense ? 1 : 0, now),
+    topRatings: (season, limit) => q.topRatings.all(season, limit || 50).map((r) => Object.assign(r, { look: JSON.parse(r.look) })),
+    rankAbove: (season, rating) => q.rankAbove.get(season, rating).n,
+    pvpCandidates: (self, lo, hi, center, limit) => q.pvpCandidates.all(self, lo, hi, center, limit),
+    seasonRatings: (season) => q.seasonRatings.all(season),
+    insertPvpLog: (e, now) => q.insertPvpLog.run(e.attacker, e.defender, e.winner, e.deltaA, e.deltaD, e.battleId || null, now),
+    pvpLogOf: (id, limit) => q.pvpLogOf.all(id, id, limit || 20),
+    recentAttack: (a, d, since) => q.recentAttack.get(a, d, since).n,
+    getKv(k) { const r = q.getKv.get(k); return r ? JSON.parse(r.v) : null; },
+    setKv: (k, v) => q.setKv.run(k, JSON.stringify(v)),
     characterNameTaken: (key) => !!q.charByKey.get(key),
     insertCharacter: (accountId, name, key, look, now) => q.insertChar.run(accountId, name, key, JSON.stringify(look), now),
     updateCharacterLook: (accountId, look) => q.updateCharLook.run(JSON.stringify(look), accountId),

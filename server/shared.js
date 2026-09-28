@@ -40,6 +40,7 @@ const EXPORTS = [
   'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED',
   'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK',
+  'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
 ];
 
 function loadShared() {

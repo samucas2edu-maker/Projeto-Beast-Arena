@@ -1,0 +1,287 @@
+'use strict';
+// =============================================================
+// Progresso do jogador além da equipe (tudo decidido aqui):
+//  - bolsa: consumíveis (curar/reviver fora da luta), materiais que caem
+//    dos monstros, insígnias e itens de história; venda ao Vendedor
+//  - bestiário: famílias/elementos vistos e docilizados
+//  - conquistas (conteudo/conquistas.json) e títulos
+//  - recompensa diária com sequência de dias
+//  - correio (cartas com anexos: ouro, poções, itens, títulos)
+// Recompensas em qualquer lugar usam o mesmo formato:
+//   { gold, potions: { id: n }, items: { id: n }, titles: [ ... ] }
+// =============================================================
+
+const DAY = 86400e3;
+const MAIL_KEEP = 60;          // cartas guardadas por jogador
+const dayOf = (t) => new Date(t).toISOString().slice(0, 10);    // dia UTC
+
+function createProgress(H) {
+  // as ferramentas de H são preenchidas depois (pelo núcleo): acessadas na hora do uso
+  const { G, db, fail } = H;
+  const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const int = (...a) => H.int(...a);
+  const str = (...a) => H.str(...a);
+  const C = () => H.C();
+
+  // ---------------- estado ----------------
+  function init(p) {
+    if (!p.items) p.items = {};
+    if (!p.dex) p.dex = {};
+    if (!p.achievements) p.achievements = {};
+    if (!p.titles) p.titles = [];
+    if (!p.daily) p.daily = { last: null, streak: 0 };
+    const s = p.stats;
+    for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades']) if (s[k] == null) s[k] = 0;
+    // maior nível que um monstro alcançou treinando com este jogador (monstro recebido em troca não conta)
+    if (s.maxLevel == null) s.maxLevel = Object.values(p.monsters || {}).reduce((m, x) => Math.max(m, x.level || 1), 1);
+  }
+  // um monstro do jogador subiu de nível lutando
+  function leveled(p, m) { if (m.level > p.stats.maxLevel) p.stats.maxLevel = m.level; }
+
+  // ---------------- itens ----------------
+  // definição de um item: da lista do jogo (js/data/items.js) ou de conteudo/itens.json (história)
+  const itemDef = (id) => (has(G.ITEMS, id) ? G.ITEMS[id] : has(C().items, id) ? C().items[id] : null);
+  const itemName = (id) => { const d = itemDef(id); return d ? d.name : id; };
+  const count = (p, id) => (has(p.items, id) ? p.items[id] : 0);
+  function addItem(p, id, n) {
+    if (!itemDef(id) || !(n > 0)) return;
+    p.items[id] = Math.min(9999, count(p, id) + n);
+  }
+  function takeItem(p, id, n) {
+    const c = count(p, id);
+    if (c < n) fail(409, 'Você não tem ' + n + 'x ' + itemName(id) + '.');
+    if (c === n) delete p.items[id]; else p.items[id] = c - n;
+  }
+  function gainGold(p, n) {
+    if (!(n > 0)) return;
+    p.gold += n;
+    p.stats.goldEarned += n;
+  }
+  // aplica uma recompensa e descreve o que foi ganho (para os avisos)
+  function applyRewards(p, r, got) {
+    if (!r) return got || [];
+    got = got || [];
+    if (r.gold) { gainGold(p, r.gold); got.push('+' + r.gold + ' ouro'); }
+    for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
+    for (const [id, n] of Object.entries(r.items || {})) { if (!itemDef(id)) continue; addItem(p, id, n); got.push('+' + n + ' ' + itemName(id)); }
+    for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
+    return got;
+  }
+  // o que um selvagem vencido deixa cair (sorteio do servidor)
+  function drops(p, enemies, rand) {
+    const got = {};
+    const R = G.DROP_RATES;
+    for (const m of enemies) {
+      if (rand() < R.material) got[G.FAMILY_DROP[m.family]] = (got[G.FAMILY_DROP[m.family]] || 0) + 1;
+      if (rand() < R.essence) got[G.ELEMENT_DROP[m.element]] = (got[G.ELEMENT_DROP[m.element]] || 0) + 1;
+      if (rand() < R.consumable) {
+        const entries = Object.entries(R.consumables);
+        let x = rand() * entries.reduce((s, [, w]) => s + w, 0), pick = entries[0][0];
+        for (const [id, w] of entries) { if ((x -= w) < 0) { pick = id; break; } }
+        got[pick] = (got[pick] || 0) + 1;
+      }
+    }
+    for (const [id, n] of Object.entries(got)) addItem(p, id, n);
+    return got;
+  }
+
+  // ---------------- bestiário ----------------
+  function dexEntry(p, fam) {
+    if (!has(p.dex, fam)) p.dex[fam] = { seen: {}, tamed: {}, look: null };
+    return p.dex[fam];
+  }
+  const lookOf = (m) => ({ family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors });
+  function seen(p, m) {
+    if (!G.FAMILIES[m.family]) return;
+    const e = dexEntry(p, m.family);
+    e.seen[m.element] = (e.seen[m.element] || 0) + 1;
+    if (!e.look) e.look = lookOf(m);
+  }
+  function tamed(p, m) {
+    if (!G.FAMILIES[m.family]) return;
+    const e = dexEntry(p, m.family);
+    e.tamed[m.element] = (e.tamed[m.element] || 0) + 1;
+    if (!e.seen[m.element]) e.seen[m.element] = 1;
+    e.look = lookOf(m);
+  }
+  const dexTamedCount = (p) => Object.values(p.dex).reduce((s, e) => s + Object.keys(e.tamed).length, 0);
+  const dexFamilies = (p) => Object.values(p.dex).filter((e) => Object.keys(e.tamed).length > 0).length;
+  const familyComplete = (p, fam) => has(p.dex, fam) && G.ELEMENT_IDS.every((el) => p.dex[fam].tamed[el] > 0);
+
+  // ---------------- títulos e conquistas ----------------
+  function grantTitle(p, t) {
+    if (typeof t !== 'string' || !t || p.titles.includes(t)) return false;
+    p.titles.push(t);
+    return true;
+  }
+  function goalValue(p, g) {
+    switch (g.type) {
+      case 'stat': return p.stats[g.stat] || 0;
+      case 'dexTamed': return dexTamedCount(p);
+      case 'dexFamilies': return dexFamilies(p);
+      case 'familyComplete': return familyComplete(p, g.family) ? 1 : 0;
+      case 'level': return p.stats.maxLevel || 0;
+      case 'monsters': return Object.keys(p.monsters).length;
+      case 'trainers': return Object.keys(p.trainersBeaten).length;
+      case 'quests': return Object.values(p.quests).filter((q) => q.done).length;
+      default: return 0;
+    }
+  }
+  const goalTarget = (g) => (g.type === 'familyComplete' ? 1 : g.count);
+  // confere todas as conquistas ainda não ganhas; devolve avisos
+  function check(p) {
+    const notes = [];
+    if (!p || p.phase !== 'playing') return notes;
+    for (const [id, a] of Object.entries(C().achievements)) {
+      if (p.achievements[id]) continue;
+      if (goalValue(p, a.goal) < goalTarget(a.goal)) continue;
+      p.achievements[id] = Date.now();
+      const got = applyRewards(p, a.rewards);
+      if (a.title && grantTitle(p, a.title)) got.push('título "' + a.title + '"');
+      notes.push('Conquista: ' + a.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
+    }
+    return notes;
+  }
+
+  // ---------------- correio ----------------
+  const cleanAttach = (a) => {
+    if (!a) return null;
+    const out = {};
+    if (a.gold > 0) out.gold = Math.floor(a.gold);
+    for (const k of ['potions', 'items']) if (a[k] && Object.keys(a[k]).length) out[k] = Object.assign({}, a[k]);
+    if (a.titles && a.titles.length) out.titles = a.titles.slice();
+    return Object.keys(out).length ? out : null;
+  };
+  // carta para uma conta (com ou sem anexos); avisa se ela estiver no mundo
+  function sendMail(accountId, m) {
+    const id = db.insertMail(accountId, { sender: m.sender || 'Beast Arena', subject: String(m.subject).slice(0, 80), body: String(m.body || '').slice(0, 2000), attach: cleanAttach(m.attach) }, Date.now());
+    H.world.pushTo(accountId, { t: 'mail', unread: db.unreadMail(accountId), subject: m.subject });
+    return id;
+  }
+
+  // ---------------- comandos ----------------
+  function register(Cmd) {
+    // usar um consumível num monstro (fora da luta)
+    Cmd['item.use'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const id = str(a.item, 'Item', 30);
+      const def = has(G.ITEMS, id) ? G.ITEMS[id] : null;
+      if (!def || def.kind !== 'consumable') fail(400, 'Esse item não pode ser usado assim.');
+      if (count(p, id) < 1) fail(409, 'Você não tem ' + def.name + '.');
+      const m = H.own(p, a.monster);
+      if (def.use.revive) {
+        if (!m.ko) fail(409, m.name + ' não está nocauteado.');
+        m.ko = false;
+        m.hpFrac = def.use.revive;
+      } else {
+        if (m.ko) fail(409, m.name + ' está nocauteado: use uma Semente da Vida ou vá à Curandeira.');
+        if (m.hpFrac >= 1) fail(409, m.name + ' já está com a vida cheia.');
+        m.hpFrac = Math.min(1, (m.hpFrac || 0) + def.use.heal);
+      }
+      takeItem(p, id, 1);
+      ctx.dirty = true;
+      return { monster: m };
+    };
+    // vender itens (perto de um vendedor)
+    Cmd['shop.sell'] = (ctx, a) => {
+      const p = H.need(ctx);
+      H.needRole(ctx, 'shop', 'um vendedor');
+      const id = str(a.item, 'Item', 30);
+      const def = itemDef(id);
+      if (!def || !(def.sell > 0) || def.kind === 'quest') fail(400, 'Esse item não pode ser vendido.');
+      const n = int(a.qty, 'Quantidade', 1, 999);
+      takeItem(p, id, n);
+      gainGold(p, def.sell * n);
+      p.stats.itemsSold += n;
+      ctx.dirty = true;
+      return { gold: def.sell * n };
+    };
+    // a bolsa com a descrição de cada item (inclusive os de história, que vêm do conteúdo)
+    Cmd['bag.list'] = (ctx) => {
+      const p = H.need(ctx);
+      const list = Object.entries(p.items).map(([id, n]) => {
+        const d = itemDef(id) || { name: id, kind: 'quest', desc: '' };
+        return { id, qty: n, name: d.name, kind: d.kind, desc: d.desc || '', sell: d.sell || 0, color: d.color || null, use: d.use || null };
+      });
+      return { items: list };
+    };
+
+    Cmd['dex.list'] = (ctx) => {
+      const p = H.need(ctx);
+      return { dex: p.dex, tamed: dexTamedCount(p), total: G.FAMILY_IDS.length * G.ELEMENT_IDS.length, families: dexFamilies(p) };
+    };
+
+    Cmd['achievements.list'] = (ctx) => {
+      const p = H.need(ctx);
+      const list = Object.entries(C().achievements).map(([id, a]) => ({
+        id, name: a.name, desc: a.desc, title: a.title || null, rewards: a.rewards || null, hidden: !!a.hidden,
+        done: p.achievements[id] || 0, value: Math.min(goalValue(p, a.goal), goalTarget(a.goal)), target: goalTarget(a.goal),
+      })).filter((a) => !a.hidden || a.done);
+      return { achievements: list, titles: p.titles };
+    };
+    // escolhe o título mostrado com o nome (ou nenhum)
+    Cmd['char.title'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const t = a.title == null || a.title === '' ? null : str(a.title, 'Título', 40);
+      if (t && !p.titles.includes(t)) fail(409, 'Você ainda não tem esse título.');
+      db.setCharacterTitle(ctx.account.id, t);
+      const ch = H.character(ctx);
+      if (ch) ctx.char = Object.assign({}, ch, { title: t });
+      ctx.after = () => H.world.refreshCharacter(ctx.account.id, ctx.char);
+      return { character: ctx.char };
+    };
+
+    // recompensa diária (dia UTC do servidor)
+    Cmd['daily.claim'] = (ctx) => {
+      const p = H.need(ctx);
+      const list = C().world.daily || [];
+      if (!list.length) fail(404, 'Não há recompensa diária.');
+      const today = dayOf(Date.now());
+      if (p.daily.last === today) fail(409, 'Você já pegou a recompensa de hoje.');
+      const yesterday = dayOf(Date.now() - DAY);
+      p.daily.streak = p.daily.last === yesterday ? p.daily.streak + 1 : 1;
+      p.daily.last = today;
+      const r = list[(p.daily.streak - 1) % list.length];
+      const got = applyRewards(p, r);
+      ctx.dirty = true;
+      return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
+    };
+
+    // ---------- correio ----------
+    Cmd['mail.list'] = (ctx) => ({ mail: db.listMail(ctx.account.id, MAIL_KEEP), unread: db.unreadMail(ctx.account.id) });
+    const ownMail = (ctx, id) => {
+      const m = Number.isInteger(id) ? db.mailById(id) : null;
+      if (!m || m.account_id !== ctx.account.id) fail(404, 'Carta não encontrada.');
+      return m;
+    };
+    Cmd['mail.read'] = (ctx, a) => {
+      const m = ownMail(ctx, a.id);
+      if (!m.read) db.markMailRead(m.id);
+      return { unread: db.unreadMail(ctx.account.id) };
+    };
+    Cmd['mail.claim'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const m = ownMail(ctx, a.id);
+      if (!m.attach) fail(409, 'Essa carta não tem anexos.');
+      if (m.claimed) fail(409, 'Você já pegou os anexos dessa carta.');
+      const got = applyRewards(p, m.attach);
+      db.markMailClaimed(m.id);
+      ctx.dirty = true;
+      return { got, unread: db.unreadMail(ctx.account.id) };
+    };
+    Cmd['mail.delete'] = (ctx, a) => {
+      const m = ownMail(ctx, a.id);
+      if (m.attach && !m.claimed) fail(409, 'Pegue os anexos antes de apagar a carta.');
+      db.deleteMail(m.id);
+      return { unread: db.unreadMail(ctx.account.id) };
+    };
+  }
+
+  return {
+    init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, applyRewards, drops,
+    seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
+    READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list'],
+  };
+}
+
+module.exports = { createProgress, dayOf };

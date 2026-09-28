@@ -1,0 +1,510 @@
+'use strict';
+// =============================================================
+// Social: tudo decidido e conferido no servidor.
+//  - amigos (pedido, aceitar, remover; quem está online e onde)
+//  - bloquear (some o chat, sussurros e convites da pessoa) e denunciar
+//  - perfil público de um jogador
+//  - sussurro (mensagem privada), grupo de até 4 com chat próprio
+//  - troca entre jogadores próximos: cada um oferece monstros, ouro,
+//    poções e itens; os dois marcam "pronto" e depois "confirmar"; a
+//    troca acontece numa transação só, conferindo tudo de novo
+//  - duelo amistoso: luta simulada no servidor com as equipes dos dois,
+//    sem prêmio e sem mexer na vida dos monstros
+// =============================================================
+
+const { nameKey } = require('./names');
+
+const MAX_FRIENDS = 100;
+const MAX_PENDING = 30;
+const PARTY_MAX = 4;
+const INVITE_MS = 90e3;
+const TRADE_RANGE = 3;
+const DUEL_RANGE = 5;
+const REPORT_REASONS = ['ofensa', 'spam', 'trapaca', 'nome', 'outro'];
+
+function createSocial(H) {
+  const { db, fail, world } = H;
+  const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const str = (...a) => H.str(...a);
+  const now = () => Date.now();
+
+  // ---------------- apoio ----------------
+  // personagem pelo nome digitado (sem acento/maiúscula)
+  function charByName(name) {
+    if (typeof name !== 'string' || name.length > 40) fail(400, 'Nome inválido.');
+    const c = db.characterByKey(nameKey(name));
+    if (!c) fail(404, 'Não existe jogador com esse nome.');
+    return c;
+  }
+  const blockedEither = (a, b) => db.isBlocked(a, b) || db.isBlocked(b, a);
+  const onlineInfo = (id) => {
+    const s = world.sessionOf(id);
+    const m = s && world.mapInfo(s);
+    return { online: !!s, map: m ? m.name : null };
+  };
+
+  // ---------------- comandos (HTTP) ----------------
+  function register(Cmd) {
+    Cmd['friend.request'] = (ctx, a) => {
+      H.need(ctx);
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      if (other.id === me) fail(400, 'Você não pode ser amigo de si mesmo.');
+      if (blockedEither(me, other.id)) fail(409, 'Não é possível adicionar esse jogador.');
+      const row = db.friendRow(me, other.id);
+      if (row && row.status === 'accepted') fail(409, 'Vocês já são amigos.');
+      if (row && row.a === me) fail(409, 'Pedido já enviado. Espere a resposta.');
+      if (db.countFriends(me) >= MAX_FRIENDS) fail(409, 'Sua lista de amigos está cheia.');
+      if (row) {
+        // o outro já tinha pedido: aceitar direto
+        db.acceptFriend(other.id, me);
+        world.pushTo(other.id, { t: 'friend', kind: 'accepted', name: H.character(ctx).name });
+        return { status: 'accepted', name: other.name };
+      }
+      const pending = db.friendsOf(me).filter((f) => f.status === 'pending' && !f.incoming).length;
+      if (pending >= MAX_PENDING) fail(409, 'Muitos pedidos esperando resposta.');
+      db.insertFriend(me, other.id, now());
+      world.pushTo(other.id, { t: 'friend', kind: 'request', name: H.character(ctx).name });
+      return { status: 'pending', name: other.name };
+    };
+    Cmd['friend.accept'] = (ctx, a) => {
+      H.need(ctx);
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      const row = db.friendRow(me, other.id);
+      if (!row || row.status !== 'pending' || row.b !== me) fail(404, 'Não há pedido de amizade desse jogador.');
+      if (db.countFriends(me) >= MAX_FRIENDS) fail(409, 'Sua lista de amigos está cheia.');
+      db.acceptFriend(other.id, me);
+      world.pushTo(other.id, { t: 'friend', kind: 'accepted', name: H.character(ctx).name });
+      return { name: other.name };
+    };
+    Cmd['friend.remove'] = (ctx, a) => {
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      const row = db.friendRow(me, other.id);
+      if (!row) fail(404, 'Esse jogador não está na sua lista.');
+      db.deleteFriend(me, other.id);
+      return {};
+    };
+    Cmd['friend.list'] = (ctx) => {
+      const me = ctx.account.id;
+      const list = db.friendsOf(me).map((f) => Object.assign(f, f.status === 'accepted' ? onlineInfo(f.id) : { online: false, map: null }));
+      for (const f of list) delete f.id;
+      return { friends: list.filter((f) => f.status === 'accepted'), incoming: list.filter((f) => f.incoming), outgoing: list.filter((f) => f.status === 'pending' && !f.incoming) };
+    };
+
+    Cmd['block.add'] = (ctx, a) => {
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      if (other.id === me) fail(400, 'Você não pode bloquear a si mesmo.');
+      db.insertBlock(me, other.id, now());
+      db.deleteFriend(me, other.id);
+      world.setBlocked(me, new Set(db.blockedIds(me)));
+      return { name: other.name };
+    };
+    Cmd['block.remove'] = (ctx, a) => {
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      db.deleteBlock(me, other.id);
+      world.setBlocked(me, new Set(db.blockedIds(me)));
+      return {};
+    };
+    Cmd['block.list'] = (ctx) => ({ blocked: db.blocksOf(ctx.account.id).map((b) => ({ name: b.name })) });
+
+    Cmd['report.player'] = (ctx, a) => {
+      const me = ctx.account.id;
+      const other = charByName(a.name);
+      if (other.id === me) fail(400, 'Denúncia inválida.');
+      if (!REPORT_REASONS.includes(a.reason)) fail(400, 'Motivo inválido.');
+      if (db.recentReport(me, other.id, now() - 3600e3) > 0) fail(429, 'Você já denunciou esse jogador há pouco. A equipe vai analisar.');
+      const note = a.note == null ? '' : str(a.note, 'Descrição', 300);
+      const s = world.sessionOf(me);
+      const chat = s ? world.recentChat(s, other.id) : [];
+      const id = db.insertReport(me, other.id, a.reason, JSON.stringify({ note, chat, map: s ? world.mapInfo(s) : null }), now());
+      if (H.moderation) H.moderation.notifyMods('Nova denúncia contra ' + other.name + ' (' + a.reason + ').');
+      return { id };
+    };
+
+    // perfil público (o que qualquer jogador pode ver)
+    Cmd['char.profile'] = (ctx, a) => {
+      const c = charByName(a.name);
+      const p = H.upgrade(db.loadPlayer(c.id));
+      const r = db.ratingOf(c.id);
+      const top = p && p.phase === 'playing'
+        ? Object.values(p.monsters).sort((x, y) => y.level - x.level).slice(0, 3).map((m) => ({ name: m.name, family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors, level: m.level, traits: m.traits }))
+        : [];
+      return {
+        profile: {
+          name: c.name, title: c.title, look: c.look, online: !!world.sessionOf(c.id),
+          monsters: p && p.monsters ? Object.keys(p.monsters).length : 0, top,
+          achievements: p && p.achievements ? Object.keys(p.achievements).length : 0,
+          dex: p ? H.progress.dexTamedCount(p) : 0,
+          pvp: r && r.wins + r.losses > 0 ? { rating: Math.round(r.rating), wins: r.wins, losses: r.losses } : null,
+          friend: (() => { const row = db.friendRow(ctx.account.id, c.id); return row ? row.status : null; })(),
+          blocked: db.isBlocked(ctx.account.id, c.id),
+        },
+      };
+    };
+  }
+
+  // =============================================================
+  // tempo real (WebSocket)
+  // =============================================================
+  const parties = new Map();       // id -> { id, leader, members: [accountId] }
+  const trades = new Map();        // id -> troca em andamento
+  let seq = 1;
+  const send = (s, msg) => world.sendTo(s, msg);
+  const err = (s, text) => send(s, { t: 'err', text });
+  const info = (s, text) => send(s, { t: 'info', text });
+  const busy = (s) => s.status === 'fight' || !!s.tradeId;
+
+  // ---------------- sussurro ----------------
+  function whisper(s, name, raw) {
+    const text = world.cleanText(raw);
+    if (!text) return;
+    const o = world.sessionByName(name);
+    if (!o || o === s) { err(s, (o ? 'Você não pode sussurrar para si mesmo.' : (name + ' não está online.'))); return; }
+    if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível enviar a mensagem.'); return; }
+    if (!world.chatBudget(s)) return;
+    const final = world.passSay(s, text);
+    if (final == null) return;
+    const at = now();
+    send(o, { t: 'whisper', from: s.char.name, text: final, at });
+    send(s, { t: 'whisper', to: o.char.name, text: final, at });
+    o.lastWhisper = s.char.name;
+  }
+
+  // ---------------- grupo ----------------
+  function partyView(p) {
+    return {
+      id: p.id, leader: (world.sessionOf(p.leader) || {}).char ? world.sessionOf(p.leader).char.name : '?',
+      members: p.members.map((id) => { const o = world.sessionOf(id); const m = o && world.mapInfo(o); return { name: o ? o.char.name : '?', map: m ? m.name : null, channel: m ? m.channel : null, leader: id === p.leader }; }),
+    };
+  }
+  function partySync(p) {
+    const v = p ? partyView(p) : null;
+    for (const id of p.members) { const o = world.sessionOf(id); if (o) send(o, { t: 'party', party: v }); }
+  }
+  function partyLeave(s, quiet) {
+    const p = s.partyId && parties.get(s.partyId);
+    s.partyId = null;
+    if (!p) return;
+    p.members = p.members.filter((id) => id !== s.accountId);
+    if (!quiet) send(s, { t: 'party', party: null });
+    if (p.members.length <= 1) {
+      for (const id of p.members) { const o = world.sessionOf(id); if (o) { o.partyId = null; send(o, { t: 'party', party: null }); info(o, 'O grupo acabou.'); } }
+      parties.delete(p.id);
+      return;
+    }
+    if (p.leader === s.accountId) p.leader = p.members[0];
+    partySync(p);
+  }
+  function partySay(s, raw) {
+    const p = s.partyId && parties.get(s.partyId);
+    if (!p) { err(s, 'Você não está em um grupo.'); return; }
+    const text = world.cleanText(raw);
+    if (!text || !world.chatBudget(s)) return;
+    const final = world.passSay(s, text);
+    if (final == null) return;
+    const msg = { t: 'say', ch: 'party', name: s.char.name, text: final, at: now() };
+    for (const id of p.members) { const o = world.sessionOf(id); if (o) send(o, msg); }
+  }
+
+  // ---------------- troca ----------------
+  const emptyOffer = () => ({ monsters: [], gold: 0, potions: {}, items: {} });
+  function tradeOther(tr, id) { return tr.a === id ? tr.b : tr.a; }
+  function tradeView(tr, me) {
+    const other = tradeOther(tr, me);
+    const os = world.sessionOf(other);
+    return {
+      id: tr.id, phase: tr.ready[tr.a] && tr.ready[tr.b] ? 'confirm' : 'offer',
+      you: { offer: tr.shown[me], ready: tr.ready[me], confirm: tr.confirm[me] },
+      them: { name: os ? os.char.name : '?', offer: tr.shown[other], ready: tr.ready[other], confirm: tr.confirm[other] },
+    };
+  }
+  function tradeSync(tr) {
+    for (const id of [tr.a, tr.b]) { const o = world.sessionOf(id); if (o) send(o, { t: 'trade', trade: tradeView(tr, id) }); }
+  }
+  function tradeCancel(tr, why) {
+    if (!trades.has(tr.id)) return;
+    trades.delete(tr.id);
+    for (const id of [tr.a, tr.b]) {
+      const o = world.sessionOf(id);
+      if (o) { o.tradeId = null; send(o, { t: 'trade', trade: null, why: why || 'Troca cancelada.' }); }
+    }
+  }
+  // confere uma oferta contra o progresso atual do jogador; devolve a oferta "limpa" e o que o outro vê
+  function checkOffer(p, a) {
+    const off = emptyOffer();
+    const ids = Array.isArray(a.monsters) ? a.monsters : [];
+    if (ids.length > 6 || new Set(ids).size !== ids.length) fail(400, 'Até 6 monstros por troca.');
+    for (const id of ids) { H.own(p, id); off.monsters.push(id); }
+    if (Object.keys(p.monsters).length - ids.length < 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
+    const gold = a.gold == null ? 0 : a.gold;
+    if (!Number.isInteger(gold) || gold < 0 || gold > 10000000) fail(400, 'Ouro inválido.');
+    if (gold > p.gold) fail(409, 'Você não tem esse ouro.');
+    off.gold = gold;
+    for (const [k, list] of [['potions', a.potions], ['items', a.items]]) {
+      if (list == null) continue;
+      if (typeof list !== 'object' || Array.isArray(list) || Object.keys(list).length > 20) fail(400, 'Oferta inválida.');
+      for (const [id, n] of Object.entries(list)) {
+        if (!Number.isInteger(n) || n < 1 || n > 9999) fail(400, 'Quantidade inválida.');
+        if (k === 'potions') { if (!has(H.G.POTIONS, id) || !(p.potions[id] >= n)) fail(409, 'Você não tem essas poções.'); }
+        else {
+          const def = H.progress.itemDef(id);
+          if (!def || def.kind === 'quest') fail(400, 'Esse item não pode ser trocado.');
+          if (H.progress.count(p, id) < n) fail(409, 'Você não tem esses itens.');
+        }
+        off[k][id] = n;
+      }
+    }
+    const shown = { monsters: off.monsters.map((id) => H.clone(p.monsters[id])), gold: off.gold, potions: off.potions, items: Object.fromEntries(Object.entries(off.items).map(([id, n]) => [id, { qty: n, name: H.progress.itemName(id) }])) };
+    return { off, shown };
+  }
+  function removeMonster(p, id) {
+    delete p.monsters[id];
+    p.team = p.team.filter((x) => x !== id);
+    p.reserve = p.reserve.filter((x) => x !== id);
+    for (const k of Object.keys(p.bonds)) if (k.split('|').includes(id)) delete p.bonds[k];
+    if (!p.team.length && p.reserve.length) p.team.push(p.reserve.shift());
+  }
+  // os dois confirmaram: tudo numa transação, conferindo de novo
+  function tradeExecute(tr) {
+    let states;
+    try {
+      states = db.tx(() => {
+        const pa = H.upgrade(db.loadPlayer(tr.a)), pb = H.upgrade(db.loadPlayer(tr.b));
+        if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Troca cancelada.');
+        const oa = checkOffer(pa, tr.offer[tr.a]).off, ob = checkOffer(pb, tr.offer[tr.b]).off;
+        const move = (from, to, off) => {
+          for (const id of off.monsters) {
+            const m = from.monsters[id];
+            removeMonster(from, id);
+            if (to.monsters[m.id]) m.id = H.newId('m');
+            H.addMonster(to, m);
+            H.progress.seen(to, m);
+          }
+          from.gold -= off.gold; to.gold += off.gold;
+          for (const [id, n] of Object.entries(off.potions)) { from.potions[id] -= n; to.potions[id] = (to.potions[id] || 0) + n; }
+          for (const [id, n] of Object.entries(off.items)) { H.progress.takeItem(from, id, n); H.progress.addItem(to, id, n); }
+        };
+        move(pa, pb, oa);
+        move(pb, pa, ob);
+        pa.stats.trades++; pb.stats.trades++;
+        const notesA = H.progress.check(pa), notesB = H.progress.check(pb);
+        db.savePlayer(tr.a, pa, now());
+        db.savePlayer(tr.b, pb, now());
+        db.insertTrade(tr.a, tr.b, { a: oa, b: ob }, now());
+        return { [tr.a]: { state: pa, notes: notesA }, [tr.b]: { state: pb, notes: notesB } };
+      });
+    } catch (e) {
+      tradeCancel(tr, e.status ? e.message : 'Troca cancelada por um erro.');
+      if (!e.status) console.error('[troca]', e);
+      return;
+    }
+    trades.delete(tr.id);
+    for (const id of [tr.a, tr.b]) {
+      const o = world.sessionOf(id);
+      if (o) { o.tradeId = null; send(o, { t: 'trade.done', state: states[id].state, notes: states[id].notes }); }
+    }
+  }
+
+  // ---------------- duelo amistoso ----------------
+  function duel(sa, sb) {
+    const map = H.C().maps[sa.inst.mapId];
+    let res;
+    try {
+      res = db.tx(() => {
+        const pa = H.upgrade(db.loadPlayer(sa.accountId)), pb = H.upgrade(db.loadPlayer(sb.accountId));
+        if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Duelo cancelado.');
+        const team = (p) => p.team.slice(0, H.MAX_TEAM).map((id) => Object.assign(H.clone(p.monsters[id]), { hpFrac: 1, ko: false }));
+        const A = team(pa), B = team(pb);
+        const arena = H.arenaLayout(map.arena);
+        const setup = H.clone({
+          teamA: A, teamB: B, biome: arena ? arena.biome : map.biome, mode: 'duel', seed: H.newSeed(),
+          bonds: Object.assign({}, H.battleBonds(pa, pa.team.slice(0, 3)), H.battleBonds(pb, pb.team.slice(0, 3))),
+          trainerName: sb.char.name, arena, arenaSeed: arena ? arena.bgSeed : undefined,
+        });
+        const b = H.simulate(setup);
+        pa.stats.duels++; pb.stats.duels++;
+        db.savePlayer(sa.accountId, pa, now());
+        db.savePlayer(sb.accountId, pb, now());
+        return { setup, result: H.outcome(b) };
+      });
+    } catch (e) {
+      err(sa, e.status ? e.message : 'Duelo cancelado.'); err(sb, e.status ? e.message : 'Duelo cancelado.');
+      if (!e.status) console.error('[duelo]', e);
+      return;
+    }
+    const battle = { id: 'd' + (seq++), setup: res.setup };
+    send(sa, { t: 'duel', battle, result: res.result, side: 0, opponent: { name: sb.char.name, look: sb.char.look } });
+    send(sb, { t: 'duel', battle, result: res.result, side: 1, opponent: { name: sa.char.name, look: sa.char.look } });
+  }
+
+  // ---------------- mensagens ----------------
+  function attach() {
+    world.handle('whisper', (s, a) => { if (typeof a.to === 'string') whisper(s, a.to, a.text); });
+    world.handle('party.say', (s, a) => partySay(s, a.text));
+    world.handle('party.invite', (s, a) => {
+      const o = typeof a.name === 'string' ? world.sessionByName(a.name) : null;
+      if (!o || o === s) { err(s, 'Esse jogador não está online.'); return; }
+      if (o.partyId) { err(s, o.char.name + ' já está em um grupo.'); return; }
+      if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível convidar.'); return; }
+      let p = s.partyId && parties.get(s.partyId);
+      if (p && p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio (máximo ' + PARTY_MAX + ').'); return; }
+      if (!p) { p = { id: 'g' + (seq++), leader: s.accountId, members: [s.accountId] }; parties.set(p.id, p); s.partyId = p.id; partySync(p); }
+      o.partyInvite = { partyId: p.id, from: s.accountId, at: now() };
+      send(o, { t: 'party.invite', from: s.char.name });
+      info(s, 'Convite enviado para ' + o.char.name + '.');
+    });
+    world.handle('party.accept', (s) => {
+      const inv = s.partyInvite;
+      s.partyInvite = null;
+      const p = inv && now() - inv.at < INVITE_MS && parties.get(inv.partyId);
+      if (!p) { err(s, 'O convite expirou.'); return; }
+      if (p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio.'); return; }
+      if (s.partyId) partyLeave(s, true);
+      p.members.push(s.accountId);
+      s.partyId = p.id;
+      partySync(p);
+    });
+    world.handle('party.decline', (s) => {
+      const inv = s.partyInvite;
+      s.partyInvite = null;
+      const o = inv && world.sessionOf(inv.from);
+      if (o) info(o, s.char.name + ' recusou o convite.');
+    });
+    world.handle('party.leave', (s) => partyLeave(s));
+    world.handle('party.kick', (s, a) => {
+      const p = s.partyId && parties.get(s.partyId);
+      if (!p || p.leader !== s.accountId) { err(s, 'Só o líder pode tirar alguém do grupo.'); return; }
+      const o = typeof a.name === 'string' ? world.sessionByName(a.name) : null;
+      if (!o || o.partyId !== p.id || o === s) return;
+      partyLeave(o);
+      info(o, 'Você saiu do grupo.');
+    });
+
+    world.handle('trade.request', (s, a) => {
+      const o = world.sessionByEntity(s, a.id);
+      if (!o || o === s) { err(s, 'Esse jogador não está aqui.'); return; }
+      if (world.distance(s, o) > TRADE_RANGE) { err(s, 'Chegue mais perto para trocar.'); return; }
+      if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
+      if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível pedir a troca.'); return; }
+      o.tradeInvite = { from: s.accountId, at: now() };
+      send(o, { t: 'trade.request', from: s.char.name });
+      info(s, 'Pedido de troca enviado.');
+    });
+    world.handle('trade.accept', (s) => {
+      const inv = s.tradeInvite;
+      s.tradeInvite = null;
+      const o = inv && now() - inv.at < INVITE_MS && world.sessionOf(inv.from);
+      if (!o) { err(s, 'O pedido de troca expirou.'); return; }
+      if (world.distance(s, o) > TRADE_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
+      if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
+      const tr = { id: 't' + (seq++), a: o.accountId, b: s.accountId, offer: {}, shown: {}, ready: {}, confirm: {}, created: now() };
+      for (const id of [tr.a, tr.b]) { tr.offer[id] = emptyOffer(); tr.shown[id] = { monsters: [], gold: 0, potions: {}, items: {} }; tr.ready[id] = false; tr.confirm[id] = false; }
+      trades.set(tr.id, tr);
+      s.tradeId = tr.id; o.tradeId = tr.id;
+      tradeSync(tr);
+    });
+    world.handle('trade.decline', (s) => {
+      const inv = s.tradeInvite;
+      s.tradeInvite = null;
+      const o = inv && world.sessionOf(inv.from);
+      if (o) info(o, s.char.name + ' recusou a troca.');
+    });
+    const myTrade = (s) => { const tr = s.tradeId && trades.get(s.tradeId); if (!tr) err(s, 'Nenhuma troca em andamento.'); return tr; };
+    world.handle('trade.offer', (s, a) => {
+      const tr = myTrade(s);
+      if (!tr) return;
+      let r;
+      try { r = checkOffer(H.upgrade(db.loadPlayer(s.accountId)), a); }
+      catch (e) { err(s, e.status ? e.message : 'Oferta inválida.'); return; }
+      tr.offer[s.accountId] = r.off;
+      tr.shown[s.accountId] = r.shown;
+      for (const id of [tr.a, tr.b]) { tr.ready[id] = false; tr.confirm[id] = false; }   // mudou a oferta: todos conferem de novo
+      tradeSync(tr);
+    });
+    world.handle('trade.ready', (s) => {
+      const tr = myTrade(s);
+      if (!tr) return;
+      tr.ready[s.accountId] = true;
+      tradeSync(tr);
+    });
+    world.handle('trade.confirm', (s) => {
+      const tr = myTrade(s);
+      if (!tr) return;
+      if (!tr.ready[tr.a] || !tr.ready[tr.b]) { err(s, 'Os dois precisam marcar "pronto" antes.'); return; }
+      tr.confirm[s.accountId] = true;
+      if (tr.confirm[tr.a] && tr.confirm[tr.b]) tradeExecute(tr);
+      else tradeSync(tr);
+    });
+    world.handle('trade.cancel', (s) => { const tr = s.tradeId && trades.get(s.tradeId); if (tr) tradeCancel(tr, s.char.name + ' cancelou a troca.'); });
+
+    world.handle('duel.invite', (s, a) => {
+      const o = world.sessionByEntity(s, a.id);
+      if (!o || o === s) { err(s, 'Esse jogador não está aqui.'); return; }
+      if (world.distance(s, o) > DUEL_RANGE) { err(s, 'Chegue mais perto para desafiar.'); return; }
+      if (busy(s) || busy(o)) { err(s, 'Não dá para duelar agora.'); return; }
+      if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível desafiar.'); return; }
+      o.duelInvite = { from: s.accountId, at: now() };
+      send(o, { t: 'duel.invite', from: s.char.name });
+      info(s, 'Desafio enviado para ' + o.char.name + '.');
+    });
+    world.handle('duel.accept', (s) => {
+      const inv = s.duelInvite;
+      s.duelInvite = null;
+      const o = inv && now() - inv.at < INVITE_MS && world.sessionOf(inv.from);
+      if (!o) { err(s, 'O desafio expirou.'); return; }
+      if (world.distance(s, o) > DUEL_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
+      if (busy(s) || busy(o)) { err(s, 'Não dá para duelar agora.'); return; }
+      duel(o, s);
+    });
+    world.handle('duel.decline', (s) => {
+      const inv = s.duelInvite;
+      s.duelInvite = null;
+      const o = inv && world.sessionOf(inv.from);
+      if (o) info(o, s.char.name + ' recusou o duelo.');
+    });
+
+    // comandos de chat: /w nome texto · /r texto · /g texto · /ajuda
+    world.onCommand((s, text) => {
+      const m = text.match(/^\/(\S+)\s*(.*)$/);
+      if (!m) return false;
+      const cmd = m[1].toLowerCase(), rest = m[2];
+      if (cmd === 'w' || cmd === 's' || cmd === 'sussurro') {
+        // nomes podem ter espaço: tenta "Ana", "Ana Clara"... entre quem está online
+        const words = rest.split(' ');
+        for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
+          const name = words.slice(0, n).join(' ');
+          if (world.sessionByName(name)) { whisper(s, name, words.slice(n).join(' ')); return true; }
+        }
+        err(s, 'Use /w nome mensagem (o jogador precisa estar online).');
+        return true;
+      }
+      if (cmd === 'r') { if (s.lastWhisper) whisper(s, s.lastWhisper, rest); else err(s, 'Ninguém sussurrou para você ainda.'); return true; }
+      if (cmd === 'g' || cmd === 'grupo') { partySay(s, rest); return true; }
+      if (cmd === 'ajuda' || cmd === 'help') {
+        info(s, '/w nome mensagem: sussurro · /r mensagem: responder · /g mensagem: chat do grupo' + (H.moderation && H.moderation.isMod(s) ? ' · /mod: comandos de moderação' : ''));
+        return true;
+      }
+      return false;
+    });
+
+    world.onEnter((s) => {
+      const p = s.partyId && parties.get(s.partyId);
+      if (p) partySync(p);
+      const tr = s.tradeId && trades.get(s.tradeId);
+      if (tr) tradeCancel(tr, 'Troca cancelada: alguém mudou de mapa.');
+    });
+    world.onEnd((s) => {
+      const tr = s.tradeId && trades.get(s.tradeId);
+      if (tr) tradeCancel(tr, 'Troca cancelada: ' + s.char.name + ' saiu.');
+      partyLeave(s, true);
+    });
+  }
+
+  return { register, attach, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
+}
+
+module.exports = { createSocial, REPORT_REASONS };

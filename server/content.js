@@ -22,7 +22,11 @@ const ID_RE = /^[a-z0-9_]{1,40}$/;
 const DIRS8 = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const ROLES = ['healer', 'shop', 'lab', 'trainer'];
 const OPEN_UI = ['shop', 'lab', 'team'];
-const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer'];
+const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
+// objetivos de conquista e contadores (p.stats) que elas podem usar
+const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
+const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades'];
+const ITEM_KINDS = ['quest', 'material', 'token'];
 
 function loadContent(G, dir = DIR) {
   const errors = [];
@@ -75,6 +79,55 @@ function loadContent(G, dir = DIR) {
     });
     if (props.length > 30 || zones.length > 8) E('arena cheia demais (até 30 objetos e 8 zonas)');
     arenas[id] = { id, name: a.name, biome: a.biome, bgSeed: a.bgSeed != null ? a.bgSeed : G.hashString('arena:' + id) % 100000, zones: zones.map((z) => ({ type: z.type, x: z.x, y: z.y, r: z.r })), props: props.map((p) => [p[0], p[1], p[2]]), placeholder: !!a.placeholder };
+  }
+
+  // ---------------- itens de história (conteudo/itens.json) ----------------
+  const items = {};
+  const itemsFile = path.join(dir, 'itens.json');
+  const itemsRaw = fs.existsSync(itemsFile) ? readJson(itemsFile) || {} : {};
+  for (const id of Object.keys(itemsRaw)) {
+    const it = itemsRaw[id];
+    const E = (m) => errors.push('conteudo/itens.json › ' + id + ': ' + m);
+    if (!ID_RE.test(id)) { E('id inválido'); continue; }
+    if (own(G.ITEMS, id)) { E('já existe um item do jogo com esse id (js/data/items.js)'); continue; }
+    if (!isObj(it) || !isStr(it.name, 40)) { E('"name" obrigatório (até 40 letras)'); continue; }
+    const kind = it.kind || 'quest';
+    if (!ITEM_KINDS.includes(kind)) E('"kind": ' + ITEM_KINDS.join(' | '));
+    if (it.sell != null && !isInt(it.sell, 0, 100000)) E('"sell": preço de venda (inteiro)');
+    if (it.desc != null && !isStr(it.desc, 200, 0)) E('"desc" até 200 letras');
+    items[id] = { name: it.name, kind, desc: it.desc || '', sell: kind === 'quest' ? 0 : it.sell || 0, color: isStr(it.color, 9) ? it.color : null, placeholder: !!it.placeholder };
+  }
+  const itemExists = (id) => own(G.ITEMS, id) || own(items, id);
+  // recompensa: { gold, potions: {}, items: {}, titles: [] } (+ flags nas missões)
+  function checkRewards(r, E, allowFlags) {
+    if (!isObj(r)) return E('recompensa deve ser um objeto');
+    for (const k of Object.keys(r)) {
+      const v = r[k];
+      if (k === 'gold') { if (!isInt(v, 1, 1000000)) E('gold: de 1 a 1000000'); }
+      else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.join(', ') + ')'); }
+      else if (k === 'items') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => itemExists(id) && isInt(n, 1, 999))) E('items: { "tonic": 2 } com itens existentes'); }
+      else if (k === 'titles') { if (!Array.isArray(v) || !v.every((t) => isStr(t, 30))) E('titles: lista de títulos (até 30 letras)'); }
+      else if (k === 'flags' && allowFlags) { if (!Array.isArray(v) || !v.every((x) => ID_RE.test(String(x)))) E('flags: lista de marcadores'); }
+      else E('recompensa desconhecida: "' + k + '"');
+    }
+  }
+  // ---------------- conquistas (conteudo/conquistas.json) ----------------
+  const achievements = {};
+  const achFile = path.join(dir, 'conquistas.json');
+  const achRaw = fs.existsSync(achFile) ? readJson(achFile) || {} : {};
+  for (const id of Object.keys(achRaw)) {
+    const a = achRaw[id];
+    const E = (m) => errors.push('conteudo/conquistas.json › ' + id + ': ' + m);
+    if (!ID_RE.test(id)) { E('id inválido'); continue; }
+    if (!isObj(a) || !isStr(a.name, 40) || !isStr(a.desc, 160)) { E('"name" (até 40) e "desc" (até 160) obrigatórios'); continue; }
+    const g = a.goal;
+    if (!isObj(g) || !ACH_GOALS.includes(g.type)) { E('"goal.type": ' + ACH_GOALS.join(' | ')); continue; }
+    if (g.type === 'stat' && !STATS.includes(g.stat)) E('"goal.stat": ' + STATS.join(', '));
+    if (g.type === 'familyComplete') { if (!own(G.FAMILIES, g.family)) E('"goal.family": família válida'); }
+    else if (!isInt(g.count, 1, 1e9)) E('"goal.count": número inteiro');
+    if (a.rewards != null) checkRewards(a.rewards, E, false);
+    if (a.title != null && !isStr(a.title, 30)) E('"title": até 30 letras');
+    achievements[id] = { name: a.name, desc: a.desc, goal: Object.assign({}, g), rewards: a.rewards || null, title: a.title || null, hidden: !!a.hidden };
   }
 
   // ---------------- missões ----------------
@@ -134,6 +187,12 @@ function loadContent(G, dir = DIR) {
     let look;
     if (n.look != null) { if (!G.validLook(n.look)) E('"look" inválido (veja js/data/avatar.js)'); look = n.look; }
     else look = G.lookFromSeed(n.seed != null ? n.seed : trainer && trainer.seed != null ? trainer.seed * 7 + 3 : G.hashString('npc:' + id));
+    // catálogo próprio de um vendedor (sem ele: todas as poções e consumíveis com preço)
+    let shop = null;
+    if (n.shop != null) {
+      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => G.POTION_IDS.includes(x) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções e itens com preço');
+      else shop = n.shop.slice();
+    }
     const role = n.role != null ? n.role : trainer ? 'trainer' : null;
     if (role != null && !ROLES.includes(role)) E('"role" deve ser um de: ' + ROLES.join(', '));
     if (role === 'trainer' && !trainer) E('role "trainer" precisa de "trainer"');
@@ -144,7 +203,7 @@ function loadContent(G, dir = DIR) {
       else lines = n.lines.slice();
     }
     if (n.dialogue == null && !lines) E('precisa de "dialogue" ou "lines"');
-    npcs[id] = { id, name, look, role, dialogue: n.dialogue || null, lines, trainer, arena: n.arena || null, placeholder: !!n.placeholder, map: null, x: 0, y: 0, dir: 's' };
+    npcs[id] = { id, name, look, role, dialogue: n.dialogue || null, lines, trainer, shop, arena: n.arena || null, placeholder: !!n.placeholder, map: null, x: 0, y: 0, dir: 's' };
   }
 
   // ---------------- condições e efeitos (diálogos) ----------------
@@ -161,6 +220,9 @@ function loadContent(G, dir = DIR) {
         case 'gold': case 'monsters': case 'level': if (!isInt(v, 0, 1e7)) E(k + ': número inteiro'); break;
         case 'beaten': if (!own(npcs, v) || !npcs[v].trainer) E('beaten: NPC treinador desconhecido: ' + v); break;
         case 'selfBeaten': if (typeof v !== 'boolean') E('selfBeaten: true | false (o próprio NPC treinador já foi vencido)'); break;
+        case 'item': if (!itemExists(v)) E('item desconhecido: ' + v); break;
+        case 'qty': if (!isInt(v, 1, 999) || c.item == null) E('"qty" (número) acompanha "item"'); break;
+        case 'title': if (!isStr(v, 30)) E('title: nome do título'); break;
         case 'all': case 'any': if (!Array.isArray(v) || !v.length) E(k + ': lista de condições'); else v.forEach((x) => checkCond(x, E)); break;
         case 'not': checkCond(v, E); break;
         default: E('condição desconhecida: "' + k + '"');
@@ -178,6 +240,8 @@ function loadContent(G, dir = DIR) {
         case 'quest': if (!questIds.has(v)) E('missão desconhecida: ' + v); break;
         case 'gold': if (!isInt(v, 1, 100000)) E('gold: de 1 a 100000'); break;
         case 'potion': if (!G.POTION_IDS.includes(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.join('/') + ' e "qty" de 1 a 50'); break;
+        case 'item': case 'take': if (!itemExists(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 999)) E(k + ': item existente e "qty" de 1 a 999'); break;
+        case 'title': if (!isStr(v, 30)) E('title: nome do título (até 30 letras)'); break;
         case 'heal': break;
         case 'open': if (!OPEN_UI.includes(v)) E('open: ' + OPEN_UI.join(' | ')); break;
         case 'battle': if (!npcId || !npcs[npcId] || !npcs[npcId].trainer) E('battle: só em diálogo de NPC treinador'); break;
@@ -249,6 +313,11 @@ function loadContent(G, dir = DIR) {
       if (g.type === 'talk' && !own(npcs, g.npc)) ES('NPC desconhecido: ' + g.npc);
       if (g.type === 'trainer' && (!own(npcs, g.npc) || !npcs[g.npc].trainer)) ES('NPC treinador desconhecido: ' + g.npc);
       if (g.type === 'visit' && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
+      if (g.type === 'collect') {
+        if (!itemExists(g.item)) ES('item desconhecido: ' + g.item);
+        if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+        if (g.consume != null && typeof g.consume !== 'boolean') ES('"consume": true | false');
+      }
       if (g.type === 'defeat' || g.type === 'docilize') {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.map != null && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
@@ -258,13 +327,9 @@ function loadContent(G, dir = DIR) {
       }
     });
     const r = q.rewards || {};
-    if (!isObj(r)) E('"rewards" deve ser um objeto');
-    else {
-      if (r.gold != null && !isInt(r.gold, 1, 100000)) E('rewards.gold de 1 a 100000');
-      if (r.potions != null && (!isObj(r.potions) || !Object.entries(r.potions).every(([k, v]) => G.POTION_IDS.includes(k) && isInt(v, 1, 50)))) E('rewards.potions: { "docile": 3, ... }');
-      if (r.flags != null && (!Array.isArray(r.flags) || !r.flags.every((x) => ID_RE.test(String(x))))) E('rewards.flags: lista de marcadores');
-    }
-    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })), rewards: { gold: r.gold || 0, potions: Object.assign({}, r.potions || {}), flags: (r.flags || []).slice() } };
+    checkRewards(r, (m) => E('rewards: ' + m), true);
+    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
+      rewards: { gold: r.gold || 0, potions: Object.assign({}, r.potions || {}), items: Object.assign({}, r.items || {}), titles: (r.titles || []).slice(), flags: (r.flags || []).slice() } };
   }
 
   // ---------------- mapas: conferência ----------------
@@ -398,6 +463,10 @@ function loadContent(G, dir = DIR) {
   else if (okMaps[world.startMap].safe !== true) warnings.push('conteudo/mundo.json: o mapa inicial deveria ser seguro ("safe": true)');
   if (!okMaps[world.recallMap]) errors.push('conteudo/mundo.json: "recallMap" deve ser um mapa existente');
   if (!isInt(world.instanceCapacity, 2, 500)) errors.push('conteudo/mundo.json: "instanceCapacity" de 2 a 500');
+  if (world.daily != null) {
+    if (!Array.isArray(world.daily) || !world.daily.length || world.daily.length > 31) errors.push('conteudo/mundo.json: "daily": lista de 1 a 31 recompensas (uma por dia seguido)');
+    else world.daily.forEach((r, i) => checkRewards(r, (m) => errors.push('conteudo/mundo.json: daily[' + i + ']: ' + m), false));
+  }
   if (world.startQuest != null && !own(quests, world.startQuest)) errors.push('conteudo/mundo.json: "startQuest" deve ser uma missão existente');
 
   if (errors.length) {
@@ -406,7 +475,7 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, warnings };
 }
 
 // Mapa como o aparelho recebe (sem a grade calculada nem dados internos)
@@ -426,6 +495,12 @@ function publicMap(map, npcs) {
 // listas curtas numa linha só (fica fácil de ler e de comparar no git)
 function stringifyContent(data) {
   const prim = (v) => v === null || typeof v !== 'object';
+  const inline = (v) => {
+    if (prim(v)) return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(inline).join(', ') + ']';
+    const ks = Object.keys(v).filter((k) => v[k] !== undefined);
+    return ks.length ? '{ ' + ks.map((k) => JSON.stringify(k) + ': ' + inline(v[k])).join(', ') + ' }' : '{}';
+  };
   const fmt = (v, ind) => {
     if (prim(v)) return JSON.stringify(v);
     const pad = '  '.repeat(ind + 1), end = '  '.repeat(ind);
@@ -441,10 +516,9 @@ function stringifyContent(data) {
     }
     const keys = Object.keys(v).filter((k) => v[k] !== undefined);
     if (!keys.length) return '{}';
-    if (keys.every((k) => prim(v[k]) || (Array.isArray(v[k]) && v[k].every(prim) && v[k].length <= 6))) {
-      const one = '{ ' + keys.map((k) => JSON.stringify(k) + ': ' + fmt(v[k], 0)).join(', ') + ' }';
-      if (one.length <= 100) return one;
-    }
+    // objeto pequeno (mesmo com objetos/listas curtos dentro) numa linha só
+    const one = inline(v);
+    if (one.length <= 100) return one;
     return '{\n' + keys.map((k) => pad + JSON.stringify(k) + ': ' + fmt(v[k], ind + 1)).join(',\n') + '\n' + end + '}';
   };
   return fmt(data, 0) + '\n';
