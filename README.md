@@ -227,7 +227,9 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 - **Rosto de verdade:** cabeça grande com olhos de brilho (a cor da íris vem da opção de olhos), boquinha e bochechas rosadas. A câmera do personagem é mais de frente que a dos monstros (15° contra 27°), para o rosto aparecer; a pele tem sombras suaves no próprio tom.
 - **Braços e pernas individuais:** coxa e canela, braço e antebraço, com joelho e cotovelo que dobram; vão entre as pernas, braços afastados do tronco e contorno entre as partes.
-- **Caminhada em 4 poses:** passada larga (pernas em "V"), joelho que sobe na passagem e braço balançando ao contrário da perna. Parado, o personagem respira e pisca (cada um num ritmo, para não piscarem juntos).
+- **Caminhada em 4 poses:** passada larga (pernas em "V"), joelho que sobe na passagem e braço balançando ao contrário da perna. Parado, o personagem respira (da cintura para cima desce exatamente 1 pixel, sem nada mudar de formato) e pisca, cada um num ritmo, para não piscarem juntos.
+- **Roupas compridas** (vestido, túnica, jaleco, avental, manto) terminam acima do joelho: as duas pernas sempre aparecem separadas.
+- **Câmera do mundo** acompanha o jogador pixel a pixel: andando (inclusive na diagonal), o personagem fica parado na tela e só o mundo rola, sem tremer.
 - **Opções novas** (acrescentadas no fim das listas, então as contas salvas continuam valendo): cabelos franja, cacheado e maria-chiquinha; acessórios touca, óculos, elmo e laço; roupas jaleco, avental, armadura (com capa) e manto. A jaqueta ganhou mochila de aventureiro.
 - **NPCs com cara de profissão:** Curandeira de touca com cruz e avental, Cientista de jaleco e óculos, Vendedor de avental e boné, Guia de chapéu de aba com mochila, Mestra do Coliseu de armadura e capa, moradores com visual próprio.
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.

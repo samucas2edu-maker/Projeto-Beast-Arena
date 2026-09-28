@@ -318,14 +318,16 @@ const WorldView = {
     const m = World.map;
     if (!me || !m) return;
     const T = WORLD_TILE, MW = m.width * T, MH = m.height * T;
-    let tx = me.x * T + 8 - this.VW / 2, ty = me.y * T + 4 - this.VH / 2;
-    tx = MW <= this.VW ? (MW - this.VW) / 2 : clamp(tx, 0, MW - this.VW);
-    ty = MH <= this.VH ? (MH - this.VH) / 2 : clamp(ty, 0, MH - this.VH);
+    // alvo em pixels inteiros a partir da posição do jogador JÁ arredondada (a mesma do desenho): andando,
+    // o jogador fica parado na tela e só o mundo rola. Antes, câmera e jogador eram arredondados cada um
+    // por conta própria e o jogador ia e voltava 1 px (na diagonal, nos dois eixos: a tela "tremia").
+    let tx = Math.round(me.x * T + 8) - Math.round(this.VW / 2), ty = Math.round(me.y * T + 4) - Math.round(this.VH / 2);
+    tx = MW <= this.VW ? Math.round((MW - this.VW) / 2) : clamp(tx, 0, MW - this.VW);
+    ty = MH <= this.VH ? Math.round((MH - this.VH) / 2) : clamp(ty, 0, MH - this.VH);
     if (!this.camInit) { this.cx = tx; this.cy = ty; this.camInit = true; }
-    this.cx += (tx - this.cx) * 0.2;
-    this.cy += (ty - this.cy) * 0.2;
-    if (Math.abs(tx - this.cx) < 0.3) this.cx = tx;
-    if (Math.abs(ty - this.cy) < 0.3) this.cy = ty;
+    // longe (portal, teletransporte): desliza até lá; perto: acompanha exatamente
+    if (Math.abs(tx - this.cx) > 24 || Math.abs(ty - this.cy) > 24) { this.cx += (tx - this.cx) * 0.2; this.cy += (ty - this.cy) * 0.2; }
+    else { this.cx = tx; this.cy = ty; }
     this.camX = Math.round(this.cx); this.camY = Math.round(this.cy);
   },
   draw(t) {

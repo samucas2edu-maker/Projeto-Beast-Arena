@@ -12,8 +12,10 @@ const Avatar = (() => {
   const DIRS = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'];
   const YAW = { s: 0, se: 45, e: 90, ne: 135, n: 180, nw: -135, w: -90, sw: -45 };
   const POSES = ['idle', 'walkA', 'passA', 'walkB', 'passB', 'breath', 'blink'];
-  const SQUASH = { breath: [1.035, 0.965] };
+  const SQUASH = {};
   const PITCH = 15;   // câmera mais de frente que a dos monstros (27°): o rosto aparece
+  // respiração: o corpo da cintura para cima desce exatamente 1 pixel na tela (nada muda de formato)
+  const BREATH_DY = -1 / Math.cos(PITCH * Math.PI / 180);
   const cache = new Map();
 
   const key = (look) => AVATAR_KEYS.map((k) => look[k]).join('.');
@@ -96,11 +98,12 @@ const Avatar = (() => {
   function build(look, pose) {
     const cyc = CYCLE[pose] || 0;
     const bob = cyc === 2 || cyc === -2 ? 0.8 : 0;
+    let up = 0;   // deslocamento da parte de cima (respiração); pernas e pés ficam no lugar
     const prims = [], decals = [];
-    const E = (x, y, z, rx, ry, rz, m, o) => prims.push(Forge.ell(x, y + bob, z, rx, ry, rz, m, Object.assign({ k: 0.9 }, o || {})));
-    const C = (ax, ay, az, bx, by, bz, r1, r2, m, o) => prims.push(Forge.cone(ax, ay + bob, az, bx, by + bob, bz, r1, r2, m, Object.assign({ k: 0.8 }, o || {})));
-    const T = (x, y, z, R, r, m, o) => prims.push(Forge.torus(x, y + bob, z, R, r, m, Object.assign({ k: 0.3 }, o || {})));
-    const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob, z: p.z, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
+    const E = (x, y, z, rx, ry, rz, m, o) => prims.push(Forge.ell(x, y + bob + up, z, rx, ry, rz, m, Object.assign({ k: 0.9 }, o || {})));
+    const C = (ax, ay, az, bx, by, bz, r1, r2, m, o) => prims.push(Forge.cone(ax, ay + bob + up, az, bx, by + bob + up, bz, r1, r2, m, Object.assign({ k: 0.8 }, o || {})));
+    const T = (x, y, z, R, r, m, o) => prims.push(Forge.torus(x, y + bob + up, z, R, r, m, Object.assign({ k: 0.3 }, o || {})));
+    const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob + up, z: p.z, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
     const hair = pick('hair', look), hat = pick('hat', look), outfit = pick('outfit', look);
     const skirt = outfit === 'vestido', robe = outfit === 'manto';
     const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto'].includes(outfit);
@@ -117,7 +120,8 @@ const Avatar = (() => {
     }
     // ---- quadril e tronco (por roupa) ----
     const TY = 10.8;
-    if (!robe) E(0, 7.7, 0, 3.1, 1.7, 2.2, skirt ? MT.cloth : MT.pants, { g: 0 });
+    if (!robe) E(0, 7.8, 0, 3.1, 1.6, 2.2, skirt ? MT.cloth : MT.pants, { g: 0, k: 0.3 });
+    up = pose === 'breath' ? BREATH_DY : 0;
     switch (outfit) {
       case 'jaqueta':
         E(0, TY, 0, 3.6, 3.5, 2.7, MT.cloth, { g: 0 });
@@ -129,27 +133,27 @@ const Avatar = (() => {
         break;
       case 'vestido':
         E(0, TY + 0.4, 0, 3.2, 3.1, 2.4, MT.cloth, { g: 0 });
-        C(0, 9.6, 0, 0, 4.6, 0, 3.0, 4.4, MT.cloth, { g: 9, k: 0.6 });                     // saia rodada
-        T(0, 4.8, 0, 4.1, 0.5, MT.detail, { g: 9 });                                      // barra da saia
+        C(0, 9.6, 0, 0, 6.6 - up, 0, 3.0, 3.5, MT.cloth, { g: 9, k: 0.6 });               // saia (acima do joelho: as pernas aparecem)
+        T(0, 6.8 - up, 0, 3.2, 0.5, MT.detail, { g: 9 });                                 // barra da saia
         T(0, 9.4, 0, 3.1, 0.6, MT.detail, { g: 0 });                                      // faixa na cintura
         break;
       case 'tunica':
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
-        C(0, 9.2, 0, 0, 5.2, 0, 3.3, 4.0, MT.cloth, { g: 9, k: 0.6 });
+        C(0, 9.2, 0, 0, 6.6 - up, 0, 3.3, 3.6, MT.cloth, { g: 9, k: 0.6 });                // barra no meio da coxa
         T(0, 8.8, 0, 3.4, 0.6, MT.detail, { g: 0 });                                      // cinto
         E(0, 8.8, 3.3, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });                           // fivela
         break;
       case 'jaleco':
         E(0, TY, 0, 3.5, 3.5, 2.6, MT.white, { g: 0 });
         E(0, TY + 0.4, 2.3, 1.2, 2.8, 0.8, MT.cloth, { g: 0, k: 0.3 });                   // camisa na abertura
-        C(0, 9.0, 0, 0, 4.8, -0.2, 3.5, 4.1, MT.white, { g: 9, k: 0.6 });                  // aba até o joelho
-        C(0, 8.6, 3.5, 0, 5.0, 3.9, 0.4, 0.45, MT.pants, { g: 9, k: 0 });                  // abertura da aba
+        C(0, 9.0, 0, 0, 6.4 - up, -0.2, 3.5, 3.7, MT.white, { g: 9, k: 0.6 });            // aba até o meio da coxa
+        C(0, 8.6, 3.5, 0, 6.2 - up, 3.8, 0.4, 0.45, MT.pants, { g: 9, k: 0 });            // abertura da aba
         E(-1.9, 11.2, 2.3, 0.9, 0.7, 0.3, MT.detail, { g: 0, k: 0 });                      // bolso
         break;
       case 'avental':
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
-        E(0, 8.6, 2.0, 2.9, 4.6, 0.9, MT.white, { g: 8, k: 0.4 });                         // avental
-        E(0, 7.2, 2.8, 1.5, 0.9, 0.3, MT.detail, { g: 8, k: 0 });                          // bolso
+        E(0, 9.4, 2.0, 2.8, 3.6, 0.9, MT.white, { g: 8, k: 0.4 });                         // avental
+        E(0, 8.0, 2.8, 1.5, 0.9, 0.3, MT.detail, { g: 8, k: 0 });                          // bolso
         T(0, 9.6, 0, 3.4, 0.4, MT.white, { g: 0 });                                        // laço na cintura
         break;
       case 'armadura':
@@ -160,9 +164,9 @@ const Avatar = (() => {
         E(0, 9.6, -3.0, 3.8, 5.4, 0.7, MT.cloth, { g: 8, k: 0.5 });                        // capa
         break;
       case 'manto':
-        C(0, 12.6, 0, 0, 2.8, 0, 3.3, 4.6, MT.cloth, { g: 9, k: 0.9 });                    // manto até as canelas
+        C(0, 12.6, 0, 0, 5.8 - up, 0, 3.3, 3.7, MT.cloth, { g: 9, k: 0.9 });              // manto até o joelho
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
-        C(0, 12.8, 2.5, 0, 3.2, 4.3, 0.6, 1.0, MT.detail, { g: 9, k: 0 });                 // faixa da frente
+        C(0, 12.8, 2.5, 0, 6.0 - up, 3.5, 0.6, 0.9, MT.detail, { g: 9, k: 0 });           // faixa da frente
         T(0, 9.2, 0, 3.8, 0.6, MT.detail, { g: 0 });                                       // cinto
         E(0, 9.2, 3.8, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });                            // fivela
         T(0, 13.6, -0.8, 2.9, 1.1, MT.cloth, { g: 0 });                                     // capuz caído
