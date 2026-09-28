@@ -111,7 +111,11 @@ function createServer(opts = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
     res.end(body);
   };
-  const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  // editor de conteúdo: só pedidos feitos neste computador, direto (sem proxy) e para "localhost"
+  // (o Host confere contra "DNS rebinding": um site malicioso apontando o próprio nome para 127.0.0.1)
+  const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+    && !req.headers['x-forwarded-for'] && !cfg.trustProxy
+    && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req.headers.host || ''));
   // lê o corpo JSON (até `max`) (até MAX_BODY). Corpo grande demais é descartado até o fim e só
   // então respondido com 413 (responder no meio do envio derrubaria a conexão do aparelho)
   const readJson = (req, max = MAX_BODY) => new Promise((resolve, reject) => {

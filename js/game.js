@@ -611,8 +611,9 @@ const Screens = {
       }
       const r = await Game.cmd('char.create', { name: nameIn.value, look });
       Game.character = r.character;
-      UI.toast('Prazer, ' + r.character.name + '! Agora escolha o seu primeiro monstro.');
-      Screens.starter();
+      // conta nova escolhe o primeiro monstro; quem já jogava (v0.6) vai direto para o mundo
+      UI.toast('Prazer, ' + r.character.name + '!' + (Game.s ? '' : ' Agora escolha o seu primeiro monstro.'));
+      Game.continueGame();
     });
     const box = el('div', { class: 'char-screen' }, [
       el('h1', null, edit ? 'Seu visual' : 'Crie seu personagem'),

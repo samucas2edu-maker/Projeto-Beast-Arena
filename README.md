@@ -1,7 +1,9 @@
-# Beast Arena — versão inicial para testes (v0.6 · jogo online com servidor autoritativo)
+# Beast Arena — versão para testes (v0.7 · mundo online: mapas, personagem, NPCs e missões)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.7 o mundo virou compartilhado, como num MMO.** Você cria o seu personagem, anda pelos mapas tocando no chão e vê os outros jogadores, com chat e emotes. Os monstros aparecem e passeiam pelos mapas no estilo Wakfu, e os NPCs têm conversas e missões. As batalhas continuam sendo só suas. A base está pronta para a próxima fase: criar os mapas, as arenas, o personagem, os NPCs e a história. O guia do formato e dos editores está em [CONTEUDO.md](CONTEUDO.md).
 
 **Desde a v0.6 o Beast Arena é um jogo online** e nunca roda sem internet. O **servidor é a autoridade**: ele gera os monstros, decide as lutas, as docilizações e as recompensas e guarda o progresso de cada conta. O aparelho só mostra e pede. Isso impede trapaças e é a base para o MMO, o PvP e o ranking. A arquitetura e o roteiro MMO (mundo compartilhado, spawns estilo Wakfu, Bosses Regionais) estão em [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -9,17 +11,30 @@ O jogo foi pensado primeiro para **celular**, em pé ou deitado (v0.5), e pode s
 
 ## Como rodar
 
-Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). Não há dependências para instalar.
+Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). A única dependência é o `ws` (WebSocket do mundo em tempo real).
 
 ```
+npm install        uma vez (instala o ws)
 npm start          servidor em http://localhost:8080
-npm run dev        o mesmo, com a Arena de Testes e as ferramentas (tools/) liberadas
-npm test           testes das regras + testes do servidor (trapaças, contas, lutas)
+npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
+npm test           testes das regras e do conteúdo + testes do servidor (vários jogadores pelo WebSocket, trapaças, lutas)
 ```
+
+Também dá para usar Docker: `docker build -t beast-arena .` e `docker run -p 8080:8080 -v beast-dados:/app/data beast-arena`.
 
 Abra http://localhost:8080 e crie uma conta. O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
 
-Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db` e `--trust-proxy` (quando estiver atrás de um proxy HTTPS). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH` e `TRUST_PROXY=1`.
+Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta` e `--trust-proxy` (quando estiver atrás de um proxy HTTPS). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR` e `TRUST_PROXY=1`. `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
+
+### Controles no mundo
+
+- **Tocar no chão:** anda até lá. O servidor calcula o caminho.
+- **Tocar num NPC:** vai até ele e conversa.
+- **Tocar num monstro:** vai até ele e começa o encontro.
+- **Tocar num jogador:** mostra o nome e deixa acenar.
+- **Chat e emotes:** botões no canto de baixo. O botão **Canal** troca de cópia do mapa.
+- **No computador:** setas/WASD andam e Enter abre o chat.
+- **Menu » Voltar à vila:** leva de volta à vila, onde fica a Curandeira.
 
 ### Controles na batalha
 
@@ -42,11 +57,16 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 
 | Área | Onde |
 |---|---|
-| Ciclo principal: explorar → vencer → docilizar → evoluir | Criar conta → escolher o monstro inicial → Mapa → Explorar |
-| Batalhas contra treinadores (1 a 3 monstros) | Mapa → Treinadores (3 por local) |
+| Criar personagem (nome único, cabelo, chapéu, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
+| Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
+| Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
+| NPCs: Curandeira (cura), Vendedor (loja), Cientista (mutação), Guia (história e missões), moradores | Vila Inicial |
+| Missões e diário | Converse com o Guia → aba Missões |
+| Batalhas contra treinadores (1 a 3 monstros) | 3 treinadores NPC em cada região |
 | Docilização com poções (e revanche a 15% da vida quando o monstro recusa) | Após vencer um selvagem |
 | Equipe ativa (até 3) e reserva | Equipe |
-| Troca de partes do corpo | Mutação |
+| Troca de partes do corpo | Cientista (vila) |
+| Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
 | Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
 | Contas: criar, entrar, sair; o progresso fica na conta | Tela inicial |
 
@@ -178,6 +198,46 @@ Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e i
 
 Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
 
+## Mundo online (v0.7)
+
+| Antes (v0.6) | Agora |
+|---|---|
+| "Mapa" era uma lista de locais com o botão *Explorar* | **Mapas exploráveis**, um por região mais a Vila Inicial. Você anda tocando no chão e passa de um mapa a outro pelas saídas nas bordas |
+| Encontro selvagem sorteado por menu | **Monstros visíveis no mapa**, no estilo Wakfu: cada área tem população máxima, os monstros passeiam e reaparecem depois de um tempo. Tocou, lutou: enquanto isso o monstro fica "em combate" e ninguém mais pega |
+| Jogadores não se viam | **Todos se veem** no mesmo mapa e canal, com nome, balões de chat, emotes e marca de "em combate". As batalhas continuam de um jogador só |
+| Loja, Mutação e Base eram abas | São **NPCs** da vila: Vendedor, Cientista e Curandeira. O servidor confere se você está perto deles |
+| Treinadores numa lista | **Treinadores NPC** espalhados pelas regiões, com conversa, desafio e revanche |
+| Sem personagem | **Personagem** com nome único e visual escolhido (8 direções, caminhada); ele aparece no mundo e na arena de batalha |
+| Sem história | **Diálogos e missões** conferidos pelo servidor: condições, efeitos, marcadores da história, diário e "!" no NPC que você procura |
+| Arena sorteada por local | Continua, e agora também há **arenas desenhadas**. Os mapas só apontam para elas: arena é o palco da luta, e mapa é onde se explora |
+
+Como o servidor controla o mundo:
+- **Posição.** O aparelho envia só "quero ir para x,y". O servidor calcula o caminho (A*, 8 direções) e o horário e avisa a todos do mapa.
+- **Distância.** Encontrar um monstro, falar com um NPC, comprar e fazer mutação exigem estar perto, conferido pelo servidor.
+- **Arquivos do mundo.** Mapas, NPCs, falas e missões ficam no servidor (`conteudo/`) e vão para o aparelho só quando precisam.
+
+Detalhes do protocolo e da segurança em [ARQUITETURA.md](ARQUITETURA.md).
+
+Pronto para a próxima fase (criação do mundo):
+- **Formato do conteúdo.** Tudo em JSON, conferido ao ligar o servidor com mensagens claras (ex.: `mapas/vila.json: portal 2: chegada 5,3 em "bosque" bloqueada`).
+- **Editores** no navegador (modo dev):
+  - de mapas: terrenos, objetos, NPCs, portais, áreas de monstros e chegada;
+  - de arenas: objetos e zonas.
+  - Os dois gravam direto no projeto, e o mundo recarrega na hora.
+- **Prévias** de todos os mapas e de todas as opções de personagem.
+- **Conteúdo provisório** marcado como PROVISÓRIO: vila, 8 regiões, 24 treinadores, Guia, Curandeira, Vendedor, Cientista, 3 missões e 2 arenas de exemplo. É só para o jogo ficar jogável até o conteúdo de verdade chegar.
+
+Testes novos:
+- **`tools/test-server.js`** joga com vários jogadores ao mesmo tempo pelo WebSocket: entrar, se ver, andar, chat, canais, portais, reconexão, NPCs, missões, monstros do mapa, treinadores e o editor. Também tenta trapacear no mundo:
+  - token falso;
+  - versão velha;
+  - mensagem binária ou grande demais;
+  - enxurrada de mensagens;
+  - falar de longe;
+  - opção escondida;
+  - pegar monstro de outro.
+- **`tools/test.js`** confere todo o conteúdo e mostra que o conferidor aponta cada tipo de erro. Também testa os caminhos e as lutas em arenas desenhadas.
+
 ## Jogo online com servidor autoritativo (v0.6)
 
 | Antes (até v0.5) | Agora |
@@ -242,26 +302,41 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ## Limitações conhecidas desta versão
 
-- Ainda não há mundo compartilhado: o "Mapa" é uma lista de locais, e os jogadores não se veem. É a próxima etapa (ver [ARQUITETURA.md](ARQUITETURA.md)).
+- **O conteúdo do mundo é provisório.** Mapas, NPCs, falas e missões foram gerados só para testar, e a criação de verdade é a próxima fase ([CONTEUDO.md](CONTEUDO.md)).
+- **Ainda não existem:**
+  - Bosses Regionais (batalha de vários jogadores);
+  - PvP e ranking;
+  - troca de monstros, amigos e grupos.
+- **Chat sem filtro de palavras.** Há só limite de tamanho e de frequência.
+- **Monstros do mapa ficam só na memória do servidor.** Ao reiniciar, cada área é povoada de novo; a posição dos jogadores fica gravada.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms.
 - Sem recuperação de senha, e-mail ou login com Google/Apple; sem filtro de nomes ofensivos.
 - Os limites de tentativas ficam na memória do processo (zeram ao reiniciar).
 - Sem som/música e sem vibração.
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
-- Todos os locais já vêm liberados (não há progressão por história).
+- Todas as regiões ficam liberadas desde o começo (a progressão por história virá com o conteúdo de verdade).
+- Testado só no Chromium (emulação de celular). Faltam aparelhos de verdade, principalmente o Safari do iPhone.
 - Dicas que aparecem ao passar o mouse (ex.: descrição do traço no card) não existem no toque; no celular a explicação completa está na ficha do monstro.
 
 ## Estrutura
 
 ```
-package.json          npm start / npm run dev / npm test (sem dependências)
+package.json          npm start / npm run dev / npm test (dependência: ws)
+Dockerfile            imagem do servidor (dados no volume /app/data)
+CLAUDE.md             regras do projeto para quem for mexer no código
+CONTEUDO.md           como criar mapas, arenas, NPCs, diálogos e missões
 server/               servidor autoritativo (ver ARQUITETURA.md)
-  index.js            HTTP: arquivos do jogo (lista de permissão), API, segurança, limites
-  game.js             regras: todos os comandos (lutas, docilização, loja, mutação, equipe...)
+  index.js            HTTP: arquivos do jogo (lista de permissão), API, editor (dev), saúde, desligamento
+  world.js            mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, chat, portais
+  game.js             regras: todos os comandos (personagem, lutas, docilização, NPCs, loja, mutação, equipe...)
+  story.js            diálogos (condições e efeitos), marcadores da história e missões
+  content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões)
+  path.js             caminhos no mapa (A*)
   auth.js             contas (scrypt) e sessões (token)
-  db.js               banco SQLite (node:sqlite)
+  db.js               banco SQLite (node:sqlite), com migrações
   shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
+conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json (ver CONTEUDO.md)
 data/                 banco de dados (criado ao rodar; fora do Git)
 index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)
@@ -270,7 +345,7 @@ css/style.css         interface (computador e celular: barra de abas, folhas, ba
 fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css com elas embutidas
 icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
-js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens
+js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens, mundo (terrenos e objetos), opções do personagem
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
 js/battle.js          motor da batalha automática + IA (roda igual no servidor e no aparelho: determinístico)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
@@ -281,10 +356,19 @@ js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e
 js/render.js          desenho da arena: monstros (máquina de estados da animação), efeitos e HUD
 js/font.js            fonte pixel da arena (normal e pequena)
 js/net.js             conversa com o servidor (token da sessão e comandos)
+js/world.js           conexão do mundo em tempo real e o espelho do mapa (jogadores, NPCs, monstros)
+js/worldview.js       tela do mundo: câmera, toque para andar/falar/lutar, nomes, balões, chat, canais
+js/worldart.js        arte dos mapas: terrenos com bordas orgânicas, água, lava, penhascos, casas, árvores...
+js/avatar.js          personagem (modelo 3D em pixel art, 8 direções, caminhada)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
 js/pwa.js             instalação (botão Instalar, instruções do iPhone), service worker e tela cheia
-tools/test.js         testes das regras do documento, do determinismo e do app (node tools/test.js)
-tools/test-server.js  testes do servidor: contas, lutas reproduzidas, trapaças (node tools/test-server.js)
+tools/test.js         testes das regras do documento, do determinismo, do conteúdo do mundo e do app (node tools/test.js)
+tools/test-server.js  testes do servidor: contas, mundo com vários jogadores, NPCs, missões, lutas reproduzidas, trapaças
+tools/editor-mapas.html   editor de mapas exploráveis (modo dev; grava em conteudo/mapas)
+tools/editor-arenas.html  editor de arenas de batalha (modo dev; grava em conteudo/arenas)
+tools/mapas.html      prévia de todos os mapas com a arte do jogo
+tools/personagens.html    prévia de todas as opções de personagem (8 direções e caminhada)
+tools/gerar-mundo.js  gera o conteúdo provisório (só cria o que falta; --forcar sobrescreve)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
 tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)

@@ -266,8 +266,15 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   // ---------------- pedidos do aparelho ----------------
+  // pedidos de caminho: no máximo um a cada 80 ms por jogador (o A* é o trabalho mais caro)
+  function pathBudget(s, t) {
+    if (t - (s.lastPathReq || 0) < 80) return false;
+    s.lastPathReq = t;
+    return true;
+  }
   function onGo(s, a) {
     const t = Date.now();
+    if (!pathBudget(s, t)) return;
     const map = mapOf(s.inst);
     if (!Number.isInteger(a.x) || !Number.isInteger(a.y) || a.x < 0 || a.y < 0 || a.x >= map.width || a.y >= map.height) return;
     if (s.status === 'fight') setStatus(s, '');
@@ -283,6 +290,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   function onEngage(s, a) {
     const t = Date.now();
+    if (!pathBudget(s, t)) return;
     const inst = s.inst, map = mapOf(inst);
     const m = typeof a.id === 'string' ? inst.monsters.get(a.id) : null;
     if (!m) { send(s, { t: 'err', text: 'Esse monstro não está mais aqui.' }); return; }

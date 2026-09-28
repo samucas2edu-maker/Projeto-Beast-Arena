@@ -102,8 +102,13 @@ const WorldArt = (() => {
           case 'grass': case 'tall': {
             const g = (S.fbm(px, py, 15, sd + 3) - 0.5) * 1.0 + (S.vnoise(px, py, 3.1, sd + 4) - 0.5) * 0.8 + (hash2(px, py, sd + 5) - 0.5) * 0.22;
             if (art === 'tall') {
-              const blade = hash2(px, py >> 1, sd + 6) < 0.3;
-              c = SH[clamp(Math.round(5.2 + g * 3 + (blade ? 1.6 : 0)), 0, 8)];
+              // capim alto: lâminas verticais de 4 px, claras na ponta, com sombra entre elas
+              const off = (hash2(px, 0, sd + 7) * 4) | 0;
+              const seg = (py + off) >> 2, tip = ((py + off) & 3) === 0;
+              const h = hash2(px, seg, sd + 6);
+              let k = 2.6 + g * 4;
+              if (h < 0.5) k += tip ? 3.6 : 1.8;
+              c = h > 0.88 ? SH[clamp(Math.round(4 + g * 2), 0, 8)] : GR[clamp(Math.round(k), 0, 8)];
             } else c = GR[clamp(Math.round(4.2 + g * 7), 0, 8)];
             break;
           }

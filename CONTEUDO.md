@@ -1,0 +1,279 @@
+# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos e missões
+
+Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos JSON. O **servidor** carrega, confere e usa esses arquivos. O aparelho recebe só o que precisa na hora: o mapa em que o jogador entrou, a fala atual do NPC e o diário de missões. Nada da história vaza antes da hora, e ninguém consegue trapacear editando arquivos no aparelho.
+
+```
+conteudo/
+  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão
+  mapas/<id>.json       mapas exploráveis (andar, NPCs, portais, monstros)
+  arenas/<id>.json      arenas de batalha desenhadas (só o palco das lutas)
+  npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
+  dialogos/<id>.json    conversas (falas, opções, condições e efeitos)
+  missoes.json          missões da história e secundárias
+```
+
+> **Mapas e arenas são coisas diferentes.**
+> - O **mapa** é onde se explora: o jogador anda, encontra outros jogadores, conversa com NPCs, e os monstros aparecem e passeiam.
+> - A **arena** é só o palco da batalha. Quando o jogador toca num monstro do mapa (ou aceita o desafio de um treinador), a luta acontece numa arena.
+>
+> O mapa só diz *qual* arena usar.
+
+## Fluxo de trabalho
+
+1. `npm run dev` e abra no computador:
+   - `http://localhost:8080/tools/editor-mapas.html`: pinta terrenos, coloca objetos, NPCs, portais, áreas de monstros e o ponto de chegada.
+   - `http://localhost:8080/tools/editor-arenas.html`: coloca objetos e zonas da arena de batalha.
+   - `http://localhost:8080/tools/mapas.html` e `tools/personagens.html`: prévias de todos os mapas e de todas as opções de personagem.
+2. **Salvar no projeto** grava o arquivo em `conteudo/`. O servidor confere tudo na hora:
+   - se algo ficou errado, **nada é gravado** e aparece a lista de problemas;
+   - se deu certo, o mundo recarrega ao vivo e quem está no mapa já vê a mudança.
+3. No jogo (modo dev), **Menu » Teleportar (dev)** leva direto a qualquer mapa para testar.
+4. `npm test` confere todo o conteúdo: alcance de portais e NPCs, referências entre arquivos, diálogos e missões.
+
+NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (formato abaixo). Só os editores de mapas e de arenas são visuais.
+
+---
+
+## `mundo.json`
+
+```json
+{ "startMap": "vila", "recallMap": "vila", "instanceCapacity": 40, "startQuest": "boas_vindas" }
+```
+
+| campo | o que é |
+|---|---|
+| `startMap` | onde o jogador novo aparece (use um mapa `"safe": true`) |
+| `recallMap` | para onde **Menu » Voltar à vila** leva |
+| `instanceCapacity` | quantos jogadores por canal (cópia) de cada mapa; lotou, abre outro canal |
+| `startQuest` | missão dada ao escolher o primeiro monstro (opcional) |
+
+## Mapas (`mapas/<id>.json`)
+
+O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome do arquivo e usar só `a-z`, `0-9` e `_`.
+
+```json
+{
+  "id": "bosque", "name": "Bosque Verdejante", "biome": "forest",
+  "width": 40, "height": 30, "spawn": [2, 15],
+  "safe": false, "placeholder": true, "arena": "clareira_do_bosque",
+  "ground": ["gggggdddggg...", "..."],
+  "objects": [["tree", 3, 4], ["house", 10, 8]],
+  "portals": [{ "x": 0, "y": 14, "w": 1, "h": 3, "to": "vila", "tx": 37, "ty": 15, "label": "Vila Inicial" }],
+  "npcs": [{ "id": "treinador_bosque_0", "x": 12, "y": 9, "dir": "s" }],
+  "spawns": [{ "id": "clareira", "area": [24, 18, 35, 25], "max": 5, "respawn": [25, 60], "levels": [1, 4], "families": { "canine": 30, "bird": 10 }, "arena": "clareira_do_bosque" }]
+}
+```
+
+| campo | o que é |
+|---|---|
+| `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`) |
+| `spawn` | célula de chegada (teleporte, novo jogador, **Voltar à vila**) |
+| `safe` | mapa seguro: sem áreas de monstros |
+| `arena` | arena desenhada usada nas lutas deste mapa (opcional; sem ela a arena é sorteada do bioma) |
+| `ground` | uma linha de texto por fileira, uma letra por célula (tabela abaixo) |
+| `objects` | `[tipo, x, y]`, onde x,y é a célula do **pé** do objeto (canto de baixo à esquerda nos objetos grandes) |
+| `portals` | saídas: área `x,y,w,h` → mapa `to`, chegando na célula `tx,ty`. A chegada não pode cair em cima de outro portal |
+| `npcs` | onde cada NPC fica (o NPC é cadastrado em `npcs.json`); `dir` = para onde olha (`s n e w se sw ne nw`) |
+| `spawns` | áreas de monstros, ver abaixo |
+| `placeholder` | conteúdo provisório (aparece como PROVISÓRIO no jogo) |
+
+**Terrenos (letra no `ground`)**
+
+| letra | terreno | anda? |
+|---|---|---|
+| `g` | grama | sim |
+| `G` | grama alta | sim |
+| `d` | terra (trilha) | sim |
+| `s` | areia | sim |
+| `p` | calçamento | sim |
+| `m` | lama | sim |
+| `b` | ponte | sim |
+| `w` | água | não |
+| `l` | lava | não |
+| `c` | penhasco | não |
+| `v` | vazio/nuvens (borda de ilha flutuante) | não |
+
+**Objetos** (largura×altura em células; todos bloqueiam, exceto os marcados)
+
+| objetos | tamanho |
+|---|---|
+| `tree`, `pine`, `deadTree`, `palm`, `bush`, `rock`, `crystal`, `pillar`, `tombstone`, `crate`, `barrel`, `fence`, `lamp`, `sign`, `rod`, `volcanic`, `stump` | 1×1 |
+| `bigRock` | 2×2 |
+| `well`, `statue` | 2×1 |
+| `house` | 4×2 |
+| `tent` | 3×2 |
+| `bigHouse` | 6×3 |
+| `reeds`, `flowers`, `mushroom` | 1×1 (**não** bloqueiam) |
+
+As cercas (`fence`) se ligam sozinhas com as vizinhas. Para criar um tipo novo de terreno ou de objeto, é preciso mudar o código em dois lugares:
+- as regras, em `js/data/world.js`;
+- o desenho, em `js/worldart.js`.
+
+### Áreas de monstros (estilo Wakfu)
+
+Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e são vistos por todos os jogadores do canal. Quando um jogador toca num monstro, ele fica **em combate** e ninguém mais pega. Se o jogador vence, o monstro some e outro reaparece depois do tempo `respawn`. Se o jogador perde ou foge, o monstro volta a passear.
+
+| campo | o que é |
+|---|---|
+| `id` | nome único da área no mapa |
+| `area` | retângulo `[x0, y0, x1, y1]` (células) |
+| `max` | população máxima (1 a 30) |
+| `respawn` | `[mínimo, máximo]` em segundos para reaparecer |
+| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma) |
+| `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma) |
+| `arena` | arena desenhada das lutas desta área (opcional) |
+
+Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
+
+## Arenas de batalha (`arenas/<id>.json`)
+
+```json
+{ "id": "margem_do_rio", "name": "Margem do Rio", "biome": "river", "bgSeed": 777,
+  "zones": [{ "type": "water", "x": 240, "y": 198, "r": 42 }],
+  "props": [["reeds", 150, 200], ["rock", 400, 270]] }
+```
+
+- As coordenadas são da simulação da luta, e não pixels da tela:
+  - a arena vai de x 30 a 450 e de y 62 a 334;
+  - as equipes entram no meio de cima e no meio de baixo, então **não** coloque objetos ali (o editor mostra essas faixas em vermelho).
+- `biome` define as cores e o fundo. `bgSeed` escolhe a variação do fundo.
+- `props` (objetos da arena):
+  - obstáculos: `rock`, `bigRock`, `crate`, `tombstone`, `pillar`;
+  - cobertura: `bush`, `reeds`;
+  - itens de efeito: `crystal`, `fruit`, `mushroom`;
+  - especiais: `volcanic` (explode), `rod` (para-raios).
+- `zones`: `water`, `mud`, `lava`, `storm`, `spring`, com raio `r` de 10 a 70.
+- Para ver uma luta nela: Arena de Testes (modo dev) » "Arena desenhada".
+
+## NPCs (`npcs.json`)
+
+```json
+{
+  "curandeira": { "name": "Curandeira Alma", "role": "healer", "dialogue": "curandeira",
+                  "look": { "skin": 1, "hair": 2, "hairColor": 5, "hat": 0, "hatColor": 0, "outfit": 2, "color": 7, "color2": 2, "eyes": 1 } },
+  "morador_1":  { "name": "Dona Cida", "lines": ["Bom dia!", "Cuidado com a Cratera Vulcânica!"] },
+  "treinador_bosque_0": { "trainer": { "biome": "forest", "idx": 0 }, "dialogue": "treinador" },
+  "mestre_ze":  { "name": "Mestre Zé", "dialogue": "treinador", "arena": "margem_do_rio",
+                  "trainer": { "team": [{ "family": "canine", "level": 12, "element": "fire" }, { "family": "bird", "level": 11 }] } }
+}
+```
+
+| campo | o que é |
+|---|---|
+| `name` | nome mostrado (treinador gerado já vem com nome e título) |
+| `look` | aparência (índices das listas de `js/data/avatar.js`); sem ela, é sorteada pela `seed` ou pelo id |
+| `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja), `lab` (mutação), `trainer` |
+| `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
+| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional). A equipe é sempre a mesma para o mesmo NPC |
+| `arena` | arena da luta contra este treinador (opcional) |
+
+O NPC é colocado num mapa pelo `npcs` do mapa (editor de mapas » NPC), no máximo em um lugar. A célula dele fica bloqueada. Para falar com ele, o jogador precisa estar ao lado (o servidor confere).
+
+## Diálogos (`dialogos/<id>.json`)
+
+```json
+{
+  "id": "guia",
+  "start": [
+    { "if": { "quest": "primeiros_passos", "state": "none" }, "node": "boas_vindas" },
+    { "node": "fim" }
+  ],
+  "nodes": {
+    "boas_vindas": {
+      "text": ["Olá, {player}! Eu sou o {npc}.", "Quer uma missão?"],
+      "choices": [
+        { "text": "Quero!", "do": [{ "quest": "primeiros_passos" }] },
+        { "text": "Onde fica a cura?", "next": "cura" },
+        { "text": "Tenho a Pedra Lunar", "if": { "flag": "pedra_lunar" }, "next": "pedra" }
+      ]
+    },
+    "cura": { "text": "A Curandeira fica a oeste da praça.", "next": "boas_vindas" },
+    "fim": { "text": "Até mais, {player}!" }
+  }
+}
+```
+
+- **Como a conversa começa.** `start` é o primeiro nó, ou uma lista de `{ "if", "node" }`. Vale a primeira da lista cuja condição for verdadeira; a última pode ficar sem condição, como padrão.
+- **Nó.**
+  - `text`: uma fala ou uma lista de páginas. `{player}` vira o nome do personagem e `{npc}` o nome do NPC.
+  - `choices`: até 6 opções.
+  - `next`: nó seguinte, para quando não há opções (aparece "Continuar").
+  - `do`: efeitos aplicados ao **entrar** no nó.
+- **Opção.** `text`, `if` (só aparece se a condição for verdadeira), `do` (efeitos ao escolher) e `next`. Sem `next`, a conversa termina.
+
+O servidor confere de novo a condição na hora da escolha. O aparelho não consegue escolher uma opção escondida.
+
+**Condições (`if`)**, todas precisam valer:
+
+| condição | verdadeira quando |
+|---|---|
+| `{ "flag": "x" }` / `{ "notFlag": "x" }` | o marcador `x` está / não está ligado |
+| `{ "quest": "id" }` | a missão já começou (ativa ou concluída) |
+| `{ "quest": "id", "state": "none" \| "active" \| "done" }` | a missão está nesse estado |
+| `{ "quest": "id", "step": 1 }` | a missão está ativa nessa etapa (0 = primeira) |
+| `{ "gold": 100 }`, `{ "monsters": 3 }`, `{ "level": 10 }` | tem pelo menos isso de ouro / monstros / nível do melhor monstro |
+| `{ "beaten": "npc_id" }` | já venceu aquele NPC treinador |
+| `{ "selfBeaten": true }` | já venceu **este** NPC treinador (útil em diálogo compartilhado) |
+| `{ "all": [...] }`, `{ "any": [...] }`, `{ "not": {...} }` | combinações |
+
+**Efeitos (`do`)**, lista aplicada em ordem:
+
+| efeito | faz |
+|---|---|
+| `{ "flag": "x" }` / `{ "flag": "x", "value": false }` | liga / desliga um marcador da história |
+| `{ "quest": "id" }` | começa a missão (se ainda não começou) |
+| `{ "gold": 50 }`, `{ "potion": "docile", "qty": 3 }` | presente. **Cada presente de diálogo é dado uma vez só por jogador**; para recompensas repetidas, use missões |
+| `{ "heal": true }` | cura toda a equipe |
+| `{ "open": "shop" \| "lab" \| "team" }` | abre a loja / o laboratório / a equipe (loja e laboratório só funcionam perto de NPC com esse papel) |
+| `{ "battle": true }` | desafio do NPC treinador (só em diálogo de NPC com `trainer`) |
+| `{ "teleport": { "map": "rio", "x": 36, "y": 15 } }` | leva o jogador para outro lugar |
+
+## Missões (`missoes.json`)
+
+```json
+{
+  "primeiros_passos": {
+    "name": "Primeiros passos", "desc": "O Guia quer ver você em ação.", "main": true,
+    "steps": [
+      { "desc": "Vença 2 monstros selvagens no Bosque", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
+      { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
+      { "desc": "Volte e fale com o Guia", "goal": { "type": "talk", "npc": "guia" } }
+    ],
+    "rewards": { "gold": 150, "potions": { "docile": 2 }, "flags": ["guia_confia"] }
+  }
+}
+```
+
+- As etapas acontecem **em ordem**: só conta o objetivo da etapa atual.
+- Quando a última etapa termina, a missão é concluída e a recompensa entra na hora, conferida pelo servidor.
+- `main: true` marca a missão como história principal. Ela aparece acompanhada na tela do mundo, e o NPC alvo ganha um "!" no mapa.
+
+| objetivo (`goal.type`) | campos |
+|---|---|
+| `talk` | `npc`: conversar com ele |
+| `defeat` | `count` e, se quiser, `map`, `family`, `element`, `kind` (`wild` ou `trainer`). Conta cada monstro inimigo vencido |
+| `docilize` | `count` e, se quiser, `map`, `family`, `element` |
+| `visit` | `map`: entrar no mapa (se o jogador já estiver lá quando a etapa começar, ela conta na hora) |
+| `trainer` | `npc`: vencer aquele NPC treinador |
+
+## Conteúdo provisório
+
+O conteúdo atual foi gerado por `tools/gerar-mundo.js` só para o jogo ficar jogável:
+- uma vila, 8 regiões e 24 treinadores;
+- Guia, Curandeira, Vendedor e Cientista, mais 2 moradores;
+- 3 missões e 2 arenas de exemplo.
+
+Tudo tem `"placeholder": true`. Na criação do mundo de verdade:
+- troque os arquivos à vontade (o gerador **não** sobrescreve arquivos existentes; só com `--forcar`);
+- ao substituir algo, apague o `"placeholder": true` para o aviso PROVISÓRIO sumir.
+
+## Receita: região nova
+
+1. Editor de mapas » **Novo**. Escolha o bioma, pinte os terrenos, coloque objetos e marque a **Chegada**.
+2. Desenhe as **áreas de monstros** (arraste um retângulo) e defina população, níveis e famílias.
+3. Ligue os mapas pelos dois lados:
+   - crie um **portal** do mapa novo para um mapa existente;
+   - no mapa existente, crie um portal de volta.
+4. Cadastre os NPCs em `npcs.json` (e os diálogos em `dialogos/`) e coloque-os no mapa pelo editor.
+5. **Salvar no projeto**. Depois, no jogo, **Menu » Teleportar (dev)** e teste.
+6. `npm test` antes do commit.
