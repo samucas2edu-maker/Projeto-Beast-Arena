@@ -445,9 +445,9 @@ const CL = clientCode();
       copy.close();
       for (let i = 0; i < 9; i++) srv2.backups.now();
       check('guarda só as 7 mais recentes', srv2.backups.list().length === 7);
-      srv2.shutdown();
-      srv2.server.close();
-      fs.rmSync(tmp, { recursive: true, force: true });
+      // espera o servidor fechar: o banco só é fechado no 'close' (no Windows, apagar arquivo aberto dá EPERM)
+      await new Promise((resolve) => srv2.shutdown(resolve));
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   } catch (e) {
     S.fail++;

@@ -485,10 +485,12 @@ const WorldView = {
       ctx.globalAlpha = 1;
       return;
     }
-    const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : 'idle';
+    // parado: respira e pisca (cada personagem numa fase própria, para não piscarem juntos)
+    if (e.idlePh == null) e.idlePh = (hashString(String(e.id)) % 997) / 997 * 3.7;
+    const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
-    pxEllipse(ctx, fx, fy + 1, 5, 2);
+    pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
   },
   icon(ctx, name, x, y, color) {

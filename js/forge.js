@@ -11,13 +11,17 @@
 // =============================================================
 
 const Forge = (() => {
-  const PITCH = 27 * Math.PI / 180;       // câmera 3/4 levemente de cima (como os sprites da referência)
-  const SP = Math.sin(PITCH), CP = Math.cos(PITCH);
-  const DW = [0, -SP, -CP];                // direção do raio (mundo)
   const FAR = 400;
   const LIGHT = (() => { const v = [-0.5, 0.82, 0.55]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
-  const VIEW = [0, SP, CP];                 // direção para a câmera
-  const HALF = (() => { const v = [LIGHT[0] + VIEW[0], LIGHT[1] + VIEW[1], LIGHT[2] + VIEW[2]]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
+  // câmera: inclinação em graus (27 = 3/4 levemente de cima, como os sprites da referência; os personagens
+  // usam uma câmera mais de frente para o rosto aparecer). DW = direção do raio, VIEW = direção para a câmera.
+  function camera(pitchDeg) {
+    const a = pitchDeg * Math.PI / 180, SP = Math.sin(a), CP = Math.cos(a);
+    const VIEW = [0, SP, CP];
+    const hv = [LIGHT[0] + VIEW[0], LIGHT[1] + VIEW[1], LIGHT[2] + VIEW[2]], hl = Math.hypot(...hv);
+    return { SP, CP, DW: [0, -SP, -CP], VIEW, HALF: hv.map((x) => x / hl) };
+  }
+  const CAM = camera(27);
 
   // ---------------- materiais ----------------
   // rampa: [contorno, profundo, sombra, base, luz, brilho]
@@ -140,8 +144,11 @@ const Forge = (() => {
   // yaw em graus: 0 = de frente, 180 = de costas, 90 = de lado (olhando para a direita)
   // opt.sx / opt.sy: "squash & stretch" (escala no espaço do modelo, a partir do chão).
   // O raio é levado de volta ao modelo original, então luz, contorno e olhos continuam corretos.
+  // opt.pitch: inclinação da câmera em graus (padrão 27).
   function render(model, yawDeg, opt) {
     const prims = model.prims;
+    const cam = opt && opt.pitch != null ? camera(opt.pitch) : CAM;
+    const { SP, CP, DW, VIEW, HALF } = cam;
     const SX = (opt && opt.sx) || 1, SY = (opt && opt.sy) || 1, SZ = (opt && opt.sz) || SX;
     const scaled = SX !== 1 || SY !== 1 || SZ !== 1;
     const smin = Math.min(SX, SY, SZ), smax = Math.max(SX, SY, SZ);
@@ -278,7 +285,7 @@ const Forge = (() => {
     }
     for (let k = 0; k < N; k++) if (line[k]) col[k] = mats[matb[k]].ramp[0];
     // olhos e detalhes desenhados em pixel
-    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ]);
+    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ], cam);
     // contorno externo (preto levemente tingido)
     const out = new Uint32Array(col);
     for (let j = 0; j < H; j++) {
@@ -300,7 +307,8 @@ const Forge = (() => {
   }
 
   // Olhos, boca etc. (padrões de pixels) projetados a partir de âncoras 3D
-  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW, S) {
+  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW, S, cam) {
+    const { SP, CP, DW, VIEW } = cam;
     for (const d of model.decals) {
       const w = toW(d.x * S[0], d.y * S[1], d.z * S[2]);
       const nw = toW(d.nx / S[0], d.ny / S[1], d.nz / S[2]);

@@ -9,26 +9,26 @@
 const AVATAR_OPTIONS = {
   // tom de pele [matiz, saturação, luz]
   skin: [[28, 0.55, 0.78], [26, 0.5, 0.68], [24, 0.45, 0.58], [22, 0.42, 0.48], [20, 0.45, 0.38], [18, 0.4, 0.3]],
-  // estilos de cabelo
-  hair: ['curto', 'espetado', 'longo', 'rabo', 'coque', 'careca'],
+  // estilos de cabelo (opções novas entram sempre no FIM das listas: os índices salvos não podem mudar)
+  hair: ['curto', 'espetado', 'longo', 'rabo', 'coque', 'careca', 'franja', 'cacheado', 'chiquinhas'],
   hairColor: [[220, 0.25, 0.14], [25, 0.45, 0.22], [30, 0.5, 0.36], [40, 0.25, 0.72], [12, 0.62, 0.38], [0, 0, 0.82], [200, 0.55, 0.5], [320, 0.45, 0.55]],
-  // chapéus e a cor deles
-  hat: ['nenhum', 'bone', 'gorro', 'faixa', 'chapeu'],
+  // acessório de cabeça (chapéus, óculos...) e a cor dele
+  hat: ['nenhum', 'bone', 'gorro', 'faixa', 'chapeu', 'touca', 'oculos', 'elmo', 'laco'],
   hatColor: [[0, 0, 0.93], [4, 0.62, 0.45], [210, 0.6, 0.45], [140, 0.45, 0.4], [45, 0.7, 0.5], [0, 0, 0.18], [280, 0.4, 0.45], [25, 0.45, 0.35]],
   // roupa: estilo e cores
-  outfit: ['camiseta', 'jaqueta', 'vestido', 'tunica'],
+  outfit: ['camiseta', 'jaqueta', 'vestido', 'tunica', 'jaleco', 'avental', 'armadura', 'manto'],
   color: [[4, 0.62, 0.45], [210, 0.6, 0.45], [140, 0.45, 0.4], [45, 0.7, 0.5], [280, 0.4, 0.45], [180, 0.5, 0.4], [20, 0.55, 0.35], [0, 0, 0.9], [0, 0, 0.2], [330, 0.55, 0.55]],
   color2: [[220, 0.25, 0.22], [30, 0.35, 0.3], [0, 0, 0.85], [210, 0.4, 0.35], [120, 0.25, 0.25], [0, 0, 0.12]],
   eyes: [[230, 0.2, 0.1], [200, 0.6, 0.35], [120, 0.45, 0.3], [30, 0.6, 0.25]],
 };
 const AVATAR_LABELS = {
-  skin: 'Pele', hair: 'Cabelo', hairColor: 'Cor do cabelo', hat: 'Chapéu', hatColor: 'Cor do chapéu', outfit: 'Roupa', color: 'Cor da roupa', color2: 'Cor da calça', eyes: 'Olhos',
+  skin: 'Pele', hair: 'Cabelo', hairColor: 'Cor do cabelo', hat: 'Acessório', hatColor: 'Cor do acessório', outfit: 'Roupa', color: 'Cor da roupa', color2: 'Cor da calça', eyes: 'Olhos',
 };
 const AVATAR_KEYS = Object.keys(AVATAR_OPTIONS);
 const AVATAR_NAMES = {
-  hair: ['Curto', 'Espetado', 'Longo', 'Rabo de cavalo', 'Coque', 'Careca'],
-  hat: ['Nenhum', 'Boné', 'Gorro', 'Faixa', 'Chapéu de aba'],
-  outfit: ['Camiseta', 'Jaqueta', 'Vestido', 'Túnica'],
+  hair: ['Curto', 'Espetado', 'Longo', 'Rabo de cavalo', 'Coque', 'Careca', 'Franja', 'Cacheado', 'Maria-chiquinha'],
+  hat: ['Nenhum', 'Boné', 'Gorro', 'Faixa', 'Chapéu de aba', 'Touca', 'Óculos', 'Elmo', 'Laço'],
+  outfit: ['Camiseta', 'Jaqueta com mochila', 'Vestido', 'Túnica', 'Jaleco', 'Avental', 'Armadura', 'Manto'],
 };
 
 // aparência válida? (todos os campos, índices inteiros dentro das listas)

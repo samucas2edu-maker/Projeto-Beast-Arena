@@ -2,103 +2,309 @@
 // =============================================================
 // Personagem do jogador (e dos NPCs): modelo 3D em pixel art feito
 // pela Forja a partir da aparência escolhida (js/data/avatar.js).
-// 8 direções (s, se, e, ne, n, nw, w, sw) e poses de caminhada.
-// Os quadros são renderizados sob demanda e guardados em cache.
+// Estilo "chibi" das criaturas: cabeça grande, rosto com olhos de
+// brilho, franja, corpo curto com ombros, mãos e sapatos bem
+// separados. 8 direções (s, se, e, ne, n, nw, w, sw), caminhada,
+// respiração e piscada. Os quadros são feitos sob demanda (cache).
 // =============================================================
 
 const Avatar = (() => {
   const DIRS = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'];
   const YAW = { s: 0, se: 45, e: 90, ne: 135, n: 180, nw: -135, w: -90, sw: -45 };
-  const POSES = ['idle', 'walkA', 'pass', 'walkB'];
+  const POSES = ['idle', 'walkA', 'passA', 'walkB', 'passB', 'breath', 'blink'];
+  const SQUASH = { breath: [1.035, 0.965] };
+  const PITCH = 15;   // câmera mais de frente que a dos monstros (27°): o rosto aparece
   const cache = new Map();
 
   const key = (look) => AVATAR_KEYS.map((k) => look[k]).join('.');
-  const opt = (k, look) => AVATAR_OPTIONS[k][clamp(look[k] | 0, 0, AVATAR_OPTIONS[k].length - 1)];
+  const pick = (k, look) => AVATAR_OPTIONS[k][clamp(look[k] | 0, 0, AVATAR_OPTIONS[k].length - 1)];
 
-  // modelo: unidade = 1 pixel do sprite; chão em y = 0; frente = +z
-  function build(look, pose) {
-    const walk = pose === 'walkA' ? 1 : pose === 'walkB' ? -1 : 0;
-    const bob = pose === 'pass' ? 0.5 : 0;
-    const E = (x, y, z, rx, ry, rz, m, o) => Forge.ell(x, y + bob, z, rx, ry, rz, m, Object.assign({ k: 0.9 }, o || {}));
-    const Cn = (ax, ay, az, bx, by, bz, r1, r2, m, o) => Forge.cone(ax, ay + bob, az, bx, by + bob, bz, r1, r2, m, Object.assign({ k: 0.8 }, o || {}));
-    const skin = opt('skin', look), hairC = opt('hairColor', look), c1 = opt('color', look), c2 = opt('color2', look);
-    const hair = AVATAR_OPTIONS.hair[look.hair], hat = AVATAR_OPTIONS.hat[look.hat], outfit = AVATAR_OPTIONS.outfit[look.outfit];
-    // materiais: 0 pele, 1 roupa, 2 calça, 3 chapéu, 4 cabelo, 5 sapato, 6 detalhe
-    const hatC = opt('hatColor', look);
-    const mats = [
-      Forge.ramp(...skin), Forge.ramp(...c1), Forge.ramp(...c2), Forge.ramp(...hatC),
-      Forge.ramp(...hairC), Forge.ramp(0, 0, 0.14),
-      // detalhe (faixa do boné, cinto, gola): contraste com a cor principal
-      Forge.ramp(c1[0], clamp(c1[1] * 0.6, 0, 1), c1[2] > 0.6 ? c1[2] - 0.45 : clamp(c1[2] + 0.35, 0, 0.95)),
-    ];
-    const prims = [];
-    const dress = outfit === 'vestido';
-    const longSleeve = outfit === 'jaqueta' || outfit === 'tunica';
-    for (const sd of [1, -1]) {
-      const sw = walk * sd;                     // perna que vai para a frente
-      const fz = sw * 1.5, fy = sw > 0 ? 0.5 : 0;
-      if (!dress) prims.push(Cn(sd * 1.2, 4.6, 0, sd * 1.3, 1.3 + fy, fz, 1.2, 1.1, 2, { g: sd > 0 ? 1 : 2 }));    // pernas
-      else prims.push(Cn(sd * 1.1, 3, 0, sd * 1.2, 1.3 + fy, fz, 0.9, 0.85, 0, { g: sd > 0 ? 1 : 2 }));
-      prims.push(E(sd * 1.3, 0.8 + fy, 0.5 + fz, 1.3, 0.9, 1.7, 5, { g: sd > 0 ? 1 : 2 }));                          // sapatos
-      const az = -sw * 1.3;                                                                                       // braços balançam ao contrário
-      prims.push(Cn(sd * 2.7, 8.8, 0, sd * 3.3, 5.4, 0.8 + az, 1, 0.9, longSleeve ? 1 : 0, { g: sd > 0 ? 3 : 4 }));
-      if (!longSleeve) prims.push(E(sd * 2.8, 8.4, 0, 1.25, 1.1, 1.2, 1, { g: sd > 0 ? 3 : 4 }));             // manga curta
-      prims.push(E(sd * 3.4, 5 , 0.9 + az, 1, 1, 1, 0, { g: sd > 0 ? 3 : 4 }));                                  // mãos
-    }
-    // tronco
-    if (dress) prims.push(Cn(0, 8.4, 0, 0, 2.2, 0, 2.6, 4.1, 1, { g: 0 }));
-    prims.push(E(0, 7.2, 0, 3.1, 3.1, 2.4, 1, { g: 0 }));
-    if (outfit === 'tunica') { prims.push(Cn(0, 6.4, 0, 0, 3.4, 0, 3.2, 3.6, 1, { g: 0 })); prims.push(E(0, 5.6, 0, 3.3, 0.7, 2.6, 6, { g: 0, k: 0.3 })); }
-    if (outfit === 'jaqueta') prims.push(E(0, 7.6, 1.3, 1.3, 2.4, 1.2, 6, { g: 0, k: 0.3 }));    // camiseta por baixo
-    // cabeça
-    prims.push(E(0, 12.8, 0.6, 4.4, 4.1, 4.0, 0, { g: 5 }));
-    // cabelo
-    if (hair === 'curto') prims.push(E(0, 14, -1.4, 4.6, 3.6, 3.4, 4, { g: 5 }));
-    else if (hair === 'espetado') {
-      prims.push(E(0, 14.2, -1.2, 4.6, 3.4, 3.4, 4, { g: 5 }));
-      for (const [x, z] of [[-2.4, 0.6], [0, 1.2], [2.4, 0.6], [-1.3, -1.8], [1.3, -1.8]]) prims.push(Cn(x * 0.9, 15.6, z, x * 1.25, 19, z * 1.2, 1.6, 0.3, 4, { g: 5, k: 0.5 }));
-    } else if (hair === 'longo') {
-      prims.push(E(0, 14, -1.4, 4.7, 3.7, 3.5, 4, { g: 5 }));
-      prims.push(E(0, 10.2, -2.6, 4.2, 4.2, 2.2, 4, { g: 5 }));
-    } else if (hair === 'rabo') {
-      prims.push(E(0, 14, -1.4, 4.6, 3.6, 3.4, 4, { g: 5 }));
-      prims.push(Cn(0, 14.6, -4.2, 0, 9.8, -5.4, 1.6, 0.9, 4, { g: 5 }));
-    } else if (hair === 'coque') {
-      prims.push(E(0, 14, -1.4, 4.6, 3.6, 3.4, 4, { g: 5 }));
-      prims.push(E(0, 17.6, -1.6, 2.1, 2, 2.1, 4, { g: 5 }));
-    }
-    // chapéu
-    if (hat === 'bone') {
-      prims.push(E(0, 16.6, -0.4, 4.6, 2.4, 4.3, 3, { g: 6 }));
-      prims.push(E(0, 16.9, 2, 3.1, 1.5, 2.2, 6, { g: 6, k: 0.5 }));
-      prims.push(E(0, 15.7, 3.7, 3.5, 0.55, 1.8, 3, { g: 6, k: 0.4 }));
-    } else if (hat === 'gorro') {
-      prims.push(E(0, 16.2, -0.2, 4.7, 3.1, 4.4, 3, { g: 6 }));
-      prims.push(E(0, 14.4, 0, 4.8, 0.9, 4.5, 6, { g: 6, k: 0.4 }));
-      prims.push(E(0, 19.4, -0.6, 1.2, 1.2, 1.2, 6, { g: 6 }));
-    } else if (hat === 'faixa') {
-      prims.push(E(0, 15.2, 0.4, 4.7, 0.9, 4.3, 3, { g: 6, k: 0.4 }));
-    } else if (hat === 'chapeu') {
-      prims.push(E(0, 15.6, 0.4, 7.2, 0.6, 7, 3, { g: 6, k: 0.4 }));
-      prims.push(E(0, 17.4, 0.2, 3.9, 2.2, 3.8, 3, { g: 6 }));
-      prims.push(E(0, 16.2, 0.2, 4, 0.6, 3.9, 6, { g: 6, k: 0.3 }));
-    }
-    const eye = opt('eyes', look);
-    const er = hslToRgb(eye[0], eye[1], eye[2]);
-    const K = packRgba(er[0], er[1], er[2], 255);
-    const pattern = () => ({ w: 1, h: 2, px: [K, K] });
-    const decals = [1, -1].map((sd) => ({ x: sd * 1.5, y: 12.4 + bob, z: 4.4, nx: sd * 0.32, ny: 0.05, nz: 0.95, pattern }));
-    return { prims, mats, decals };
+  // ---------------- materiais ----------------
+  // pele: sombras suaves no mesmo tom (a rampa padrão, feita para os monstros, puxa a sombra para o vermelho)
+  function skinRamp(h, s, l) {
+    const c = (hh, ss, ll) => { const [r, g, b] = hslToRgb(hh, clamp(ss, 0, 1), clamp(ll, 0, 1)); return packRgba(r, g, b, 255); };
+    return { ramp: [c(h - 6, s * 0.55, 0.12), c(h - 5, s * 0.95, l * 0.68), c(h - 3, s * 0.95, l * 0.85), c(h, s, l), c(h + 3, s * 0.85, l + (1 - l) * 0.35), c(h + 5, s * 0.5, l + (1 - l) * 0.7)], shiny: false, emissive: false, flat: false };
   }
+  const MT = { skin: 0, cloth: 1, pants: 2, hat: 3, hair: 4, shoe: 5, detail: 6, white: 7, dark: 8, metal: 9, gold: 10 };
+  function materials(look) {
+    const c1 = pick('color', look);
+    const m = [];
+    m[MT.skin] = skinRamp(...pick('skin', look));
+    m[MT.cloth] = Forge.ramp(...c1);
+    m[MT.pants] = Forge.ramp(...pick('color2', look));
+    m[MT.hat] = Forge.ramp(...pick('hatColor', look));
+    m[MT.hair] = Forge.ramp(...pick('hairColor', look));
+    m[MT.shoe] = Forge.ramp(18, 0.32, 0.2);
+    // detalhe (gola, cinto, mochila, barra): contraste com a cor principal
+    m[MT.detail] = Forge.ramp(c1[0], clamp(c1[1] * 0.6, 0, 1), c1[2] > 0.6 ? c1[2] - 0.45 : clamp(c1[2] + 0.35, 0, 0.95));
+    m[MT.white] = Forge.rampHex('#eeeae2');
+    m[MT.dark] = Forge.rampHex('#2e2a36');
+    m[MT.metal] = Forge.rampHex('#b4bec8', { shiny: true });
+    m[MT.gold] = Forge.rampHex('#e8b94a', { shiny: true });
+    return m;
+  }
+
+  // ---------------- rosto (padrões de pixels) ----------------
+  const px = (r, g, b) => packRgba(r, g, b, 255);
+  const K = px(30, 22, 34), W = px(252, 252, 246), P = px(240, 138, 150), M = px(150, 62, 72), R = px(214, 58, 64);
+  function pat(rows, map) {
+    const h = rows.length, w = rows[0].length, out = new Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = map[rows[y][x]] || 0;
+    return { w, h, px: out };
+  }
+  const mirror = (rows) => rows.map((r) => r.split('').reverse().join(''));
+  function irisOf(look) {
+    const [h, s, l] = pick('eyes', look);
+    const [r, g, b] = hslToRgb(h, clamp(s + 0.15, 0, 1), clamp(l + 0.22, 0, 0.62));
+    return px(r, g, b);
+  }
+
+  // ---------------- modelo ----------------
+  // unidade = 1 pixel do sprite; chão em y = 0; frente = +z
+  const HY = 19.4, HZ = 0.4, HR = [5.9, 5.5, 5.3];   // cabeça (centro e raios)
+  function onHead(x, y) {
+    const dx = x / HR[0], dy = (y - HY) / HR[1];
+    const z = HZ + HR[2] * Math.sqrt(Math.max(0.04, 1 - dx * dx - dy * dy));
+    const nx = x / (HR[0] * HR[0]), ny = (y - HY) / (HR[1] * HR[1]), nz = (z - HZ) / (HR[2] * HR[2]), l = Math.hypot(nx, ny, nz) || 1;
+    return { x, y, z, nx: nx / l, ny: ny / l, nz: nz / l };
+  }
+
+  // ciclo de caminhada: walkA (perna direita à frente) -> passA (esquerda passando, joelho erguido) ->
+  // walkB (esquerda à frente) -> passB (direita passando). 'pass' (antigo) = passA.
+  const CYCLE = { walkA: 1, walkB: -1, passA: 2, pass: 2, passB: -2 };
+  // joelho e tornozelo de cada perna (sd = +1 direita, -1 esquerda)
+  function legPose(sd, cyc) {
+    const x = sd * 1.95;
+    if (cyc === 1 || cyc === -1) {
+      if (sd * cyc > 0) return { knee: [x, 4.6, 1.6], ank: [x * 1.02, 1.7, 3.1] };      // perna da frente pisando
+      return { knee: [x, 4.3, -1.4], ank: [x * 1.02, 2.3, -2.9] };                         // perna de trás, calcanhar erguido
+    }
+    if (cyc === 2 || cyc === -2) {
+      if ((cyc === 2) === (sd < 0)) return { knee: [x, 5.3, 2.0], ank: [x * 1.02, 3.3, 0.2] };   // passando: joelho sobe
+      return { knee: [x, 4.5, 0.2], ank: [x * 1.02, 1.7, -0.2] };                                 // apoiada
+    }
+    return { knee: [x, 4.5, 0.25], ank: [x * 1.02, 1.7, 0.3] };                                    // parado
+  }
+  // cotovelo e mão: cada braço balança ao contrário da perna do mesmo lado
+  function armPose(sd, cyc) {
+    const sw = cyc === 1 || cyc === -1 ? -sd * cyc : 0;
+    if (sw > 0) return { el: [sd * 4.6, 10.7, 1.4], hd: [sd * 5.0, 9.2, 3.2] };
+    if (sw < 0) return { el: [sd * 4.7, 10.5, -1.4], hd: [sd * 5.1, 8.7, -2.8] };
+    return { el: [sd * 4.8, 10.4, 0.3], hd: [sd * 5.3, 8.4, 0.8] };
+  }
+
+  function build(look, pose) {
+    const cyc = CYCLE[pose] || 0;
+    const bob = cyc === 2 || cyc === -2 ? 0.8 : 0;
+    const prims = [], decals = [];
+    const E = (x, y, z, rx, ry, rz, m, o) => prims.push(Forge.ell(x, y + bob, z, rx, ry, rz, m, Object.assign({ k: 0.9 }, o || {})));
+    const C = (ax, ay, az, bx, by, bz, r1, r2, m, o) => prims.push(Forge.cone(ax, ay + bob, az, bx, by + bob, bz, r1, r2, m, Object.assign({ k: 0.8 }, o || {})));
+    const T = (x, y, z, R, r, m, o) => prims.push(Forge.torus(x, y + bob, z, R, r, m, Object.assign({ k: 0.3 }, o || {})));
+    const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob, z: p.z, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
+    const hair = pick('hair', look), hat = pick('hat', look), outfit = pick('outfit', look);
+    const skirt = outfit === 'vestido', robe = outfit === 'manto';
+    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto'].includes(outfit);
+    const sleeveMat = outfit === 'jaleco' ? MT.white : MT.cloth;
+
+    // ---- pernas: coxa + canela + sapato, separadas (vão entre as pernas) e sem se fundir ----
+    for (const sd of [1, -1]) {
+      const g = sd > 0 ? 1 : 2, L = legPose(sd, cyc);
+      const hip = [sd * 1.85, 7.6, 0], legMat = skirt ? MT.skin : MT.pants;
+      C(hip[0], hip[1], hip[2], L.knee[0], L.knee[1], L.knee[2], 1.3, 1.15, legMat, { g, k: 0.2 });
+      C(L.knee[0], L.knee[1], L.knee[2], L.ank[0], L.ank[1], L.ank[2], 1.15, 1.0, legMat, { g, k: 0.2 });
+      E(L.ank[0], L.ank[1] - 0.55, L.ank[2] + 0.75, 1.35, 0.95, 1.85, outfit === 'armadura' ? MT.dark : MT.shoe, { g, k: 0.25 });
+      if (outfit === 'armadura') T(lerp(L.knee[0], L.ank[0], 0.45), lerp(L.knee[1], L.ank[1], 0.45), lerp(L.knee[2], L.ank[2], 0.45), 1.3, 0.45, MT.metal, { g });   // caneleira
+    }
+    // ---- quadril e tronco (por roupa) ----
+    const TY = 10.8;
+    if (!robe) E(0, 7.7, 0, 3.1, 1.7, 2.2, skirt ? MT.cloth : MT.pants, { g: 0 });
+    switch (outfit) {
+      case 'jaqueta':
+        E(0, TY, 0, 3.6, 3.5, 2.7, MT.cloth, { g: 0 });
+        E(0, TY + 0.3, 2.2, 1.3, 2.8, 0.9, MT.white, { g: 0, k: 0.3 });                  // camiseta na abertura
+        E(0, 8.1, 0, 3.8, 1.1, 2.9, MT.cloth, { g: 0 });                                   // barra
+        E(0, 11.0, -3.1, 2.8, 3.1, 1.7, MT.detail, { g: 8, k: 0.5 });                      // mochila
+        E(0, 9.2, -4.1, 2.1, 1.1, 0.8, MT.detail, { g: 8, k: 0.3 });                       // bolso da mochila
+        for (const sd of [1, -1]) C(sd * 1.9, 13.6, 1.2, sd * 2.1, 9.8, 2.4, 0.42, 0.42, MT.dark, { g: 0, k: 0 });   // alças
+        break;
+      case 'vestido':
+        E(0, TY + 0.4, 0, 3.2, 3.1, 2.4, MT.cloth, { g: 0 });
+        C(0, 9.6, 0, 0, 4.6, 0, 3.0, 4.4, MT.cloth, { g: 9, k: 0.6 });                     // saia rodada
+        T(0, 4.8, 0, 4.1, 0.5, MT.detail, { g: 9 });                                      // barra da saia
+        T(0, 9.4, 0, 3.1, 0.6, MT.detail, { g: 0 });                                      // faixa na cintura
+        break;
+      case 'tunica':
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
+        C(0, 9.2, 0, 0, 5.2, 0, 3.3, 4.0, MT.cloth, { g: 9, k: 0.6 });
+        T(0, 8.8, 0, 3.4, 0.6, MT.detail, { g: 0 });                                      // cinto
+        E(0, 8.8, 3.3, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });                           // fivela
+        break;
+      case 'jaleco':
+        E(0, TY, 0, 3.5, 3.5, 2.6, MT.white, { g: 0 });
+        E(0, TY + 0.4, 2.3, 1.2, 2.8, 0.8, MT.cloth, { g: 0, k: 0.3 });                   // camisa na abertura
+        C(0, 9.0, 0, 0, 4.8, -0.2, 3.5, 4.1, MT.white, { g: 9, k: 0.6 });                  // aba até o joelho
+        C(0, 8.6, 3.5, 0, 5.0, 3.9, 0.4, 0.45, MT.pants, { g: 9, k: 0 });                  // abertura da aba
+        E(-1.9, 11.2, 2.3, 0.9, 0.7, 0.3, MT.detail, { g: 0, k: 0 });                      // bolso
+        break;
+      case 'avental':
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
+        E(0, 8.6, 2.0, 2.9, 4.6, 0.9, MT.white, { g: 8, k: 0.4 });                         // avental
+        E(0, 7.2, 2.8, 1.5, 0.9, 0.3, MT.detail, { g: 8, k: 0 });                          // bolso
+        T(0, 9.6, 0, 3.4, 0.4, MT.white, { g: 0 });                                        // laço na cintura
+        break;
+      case 'armadura':
+        E(0, TY, 0, 3.5, 3.4, 2.6, MT.cloth, { g: 0 });
+        E(0, TY + 0.5, 0.5, 3.7, 2.9, 2.5, MT.metal, { g: 0, k: 0.4 });                    // peitoral
+        T(0, 8.4, 0, 3.2, 0.75, MT.dark, { g: 0 });                                        // cinto
+        E(0, 8.4, 3.2, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });
+        E(0, 9.6, -3.0, 3.8, 5.4, 0.7, MT.cloth, { g: 8, k: 0.5 });                        // capa
+        break;
+      case 'manto':
+        C(0, 12.6, 0, 0, 2.8, 0, 3.3, 4.6, MT.cloth, { g: 9, k: 0.9 });                    // manto até as canelas
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
+        C(0, 12.8, 2.5, 0, 3.2, 4.3, 0.6, 1.0, MT.detail, { g: 9, k: 0 });                 // faixa da frente
+        T(0, 9.2, 0, 3.8, 0.6, MT.detail, { g: 0 });                                       // cinto
+        E(0, 9.2, 3.8, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });                            // fivela
+        T(0, 13.6, -0.8, 2.9, 1.1, MT.cloth, { g: 0 });                                     // capuz caído
+        break;
+      default: // camiseta
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
+        E(0, 13.3, 1.6, 1.8, 0.7, 0.9, MT.detail, { g: 0, k: 0.3 });                       // gola
+        break;
+    }
+    // ---- braços: braço + antebraço (cotovelo dobra) + mão, afastados do tronco ----
+    for (const sd of [1, -1]) {
+      const g = sd > 0 ? 3 : 4, A = armPose(sd, cyc);
+      const sh = [sd * 3.9, 12.5, 0], el = A.el, hd = A.hd;
+      const upper = longSleeve || robe ? sleeveMat : MT.cloth, fore = longSleeve || robe ? sleeveMat : MT.skin;
+      C(sh[0], sh[1], sh[2], el[0], el[1], el[2], 1.15, 1.05, upper, { g, k: 0.2 });
+      if (robe) C(el[0], el[1], el[2], hd[0], hd[1] + 0.3, hd[2], 1.05, 1.7, MT.cloth, { g, k: 0.2 });   // manga larga
+      else C(el[0], el[1], el[2], hd[0], hd[1], hd[2], 1.0, 0.9, fore, { g, k: 0.2 });
+      if (outfit === 'armadura') E(sd * 4.0, 13.0, 0, 1.9, 1.3, 1.9, MT.metal, { g, k: 0.3 });   // ombreira
+      E(hd[0], hd[1] - 0.25, hd[2], 1.15, 1.15, 1.15, MT.skin, { g, k: 0.2 });                  // mão
+    }
+    // ---- cabeça ----
+    E(0, HY, HZ, HR[0], HR[1], HR[2], MT.skin, { g: 5, k: 1.0 });
+    for (const sd of [1, -1]) E(sd * 5.7, HY - 0.8, HZ - 0.4, 0.9, 1.3, 1.0, MT.skin, { g: 5, k: 0.4 });   // orelhas
+    // ---- cabelo ----
+    const cap = () => E(0, HY + 1.6, HZ - 0.9, 6.3, 5.2, 5.6, MT.hair, { g: 7 });
+    const fringe = (n) => { for (let i = 0; i < n; i++) { const x = n === 1 ? 0 : lerp(-2.9, 2.9, i / (n - 1)); E(x, HY + 3.1 - Math.abs(x) * 0.15, HZ + 4.1, 2.4, 1.8, 1.6, MT.hair, { g: 7, k: 0.6 }); } };
+    switch (hair) {
+      case 'curto': cap(); fringe(3); E(1.2, HY + 6.2, HZ - 0.4, 1.6, 1.2, 1.6, MT.hair, { g: 7, k: 0.5 }); break;
+      case 'espetado':
+        cap(); fringe(2);
+        for (const [x, z, h] of [[-3.0, 1.2, 3.6], [0, 1.8, 4.4], [3.0, 1.2, 3.6], [-1.8, -2.4, 3.8], [1.8, -2.4, 3.8], [0, -4.2, 3.0]]) C(x * 0.9, HY + 4.4, HZ + z * 0.8, x * 1.35, HY + 4.4 + h, HZ + z * 1.2 - 0.8, 1.9, 0.3, MT.hair, { g: 7, k: 0.5 });
+        break;
+      case 'longo':
+        cap(); fringe(3);
+        E(0, HY - 3.4, HZ - 2.8, 5.8, 5.4, 2.6, MT.hair, { g: 7, k: 0.8 });
+        for (const sd of [1, -1]) E(sd * 5.4, HY - 2.0, HZ + 1.2, 1.5, 4.4, 1.9, MT.hair, { g: 7, k: 0.6 });
+        break;
+      case 'rabo':
+        cap(); fringe(3);
+        E(0, HY + 2.6, HZ - 5.4, 1.2, 1.2, 1.0, MT.detail, { g: 7, k: 0.3 });
+        C(0, HY + 2.4, HZ - 5.6, 0, HY - 4.4, HZ - 7.4, 2.0, 0.9, MT.hair, { g: 7, k: 0.5 });
+        break;
+      case 'coque':
+        cap(); fringe(3);
+        E(0, HY + 6.6, HZ - 2.2, 2.6, 2.4, 2.6, MT.hair, { g: 7, k: 0.5 });
+        T(0, HY + 5.4, HZ - 2.0, 1.9, 0.5, MT.detail, { g: 7, rot: [0, 20, 0] });
+        break;
+      case 'franja':
+        E(0, HY + 1.2, HZ - 0.6, 6.4, 5.6, 5.8, MT.hair, { g: 7 });
+        E(0, HY + 2.8, HZ + 4.4, 5.2, 1.9, 1.5, MT.hair, { g: 7, k: 0.5 });              // franja reta
+        for (const sd of [1, -1]) E(sd * 5.6, HY - 2.2, HZ + 0.8, 1.7, 3.4, 2.4, MT.hair, { g: 7, k: 0.6 });
+        break;
+      case 'cacheado': {
+        // volume redondo de cachos: bolinhas espalhadas numa casca em volta da cabeça (menos no rosto)
+        E(0, HY + 2.2, HZ - 1.2, 6.4, 5.6, 5.8, MT.hair, { g: 7 });
+        for (let i = 0; i < 16; i++) {
+          const th = (i / 16) * Math.PI * 2, el = (i % 4) * 0.42 - 0.2;
+          const nx = Math.sin(th) * Math.cos(el), ny = Math.sin(el) + 0.25, nz = Math.cos(th) * Math.cos(el);
+          if (nz > 0.55 && ny < 0.5) continue;
+          E(nx * 6.4, HY + 2.2 + ny * 5.6, HZ - 1.2 + nz * 5.8, 2.3, 2.3, 2.3, MT.hair, { g: 7, k: 0.7 });
+        }
+        for (let i = 0; i < 4; i++) E(lerp(-3.3, 3.3, i / 3), HY + 3.0, HZ + 4.1, 1.6, 1.5, 1.4, MT.hair, { g: 7, k: 0.5 });   // cachinhos na testa
+        break;
+      }
+      case 'chiquinhas':
+        cap(); fringe(3);
+        for (const sd of [1, -1]) {
+          E(sd * 5.4, HY + 3.4, HZ - 1.8, 0.9, 0.9, 0.9, MT.detail, { g: 7, k: 0.3 });
+          C(sd * 6.0, HY + 3.2, HZ - 2.0, sd * 7.6, HY - 3.2, HZ - 2.6, 2.0, 0.9, MT.hair, { g: 7, k: 0.5 });
+        }
+        break;
+      default: break;   // careca
+    }
+    // ---- acessório de cabeça ----
+    switch (hat) {
+      case 'bone':
+        E(0, HY + 5.2, HZ - 0.6, 6.0, 2.7, 5.6, MT.hat, { g: 6 });
+        E(0, HY + 3.9, HZ + 5.4, 3.8, 0.55, 2.4, MT.hat, { g: 6, k: 0.4 });              // aba
+        E(0, HY + 5.6, HZ + 3.9, 1.6, 1.2, 0.8, MT.detail, { g: 6, k: 0.3 });            // emblema
+        break;
+      case 'gorro':
+        E(0, HY + 4.4, HZ - 0.2, 6.6, 3.9, 6.2, MT.hat, { g: 6 });
+        T(0, HY + 2.2, HZ, 6.0, 1.05, MT.detail, { g: 6 });                                // barra dobrada
+        E(0, HY + 8.6, HZ - 0.6, 1.6, 1.6, 1.6, MT.detail, { g: 6 });                     // pompom
+        break;
+      case 'faixa':
+        T(0, HY + 2.6, HZ, 6.1, 0.8, MT.hat, { g: 6 });
+        for (const sd of [1, -1]) C(sd * 0.6, HY + 2.6, HZ - 6.0, sd * 1.8, HY + 0.2, HZ - 7.8, 0.8, 0.3, MT.hat, { g: 6, k: 0.3 });   // pontas do nó
+        break;
+      case 'chapeu':
+        E(0, HY + 3.8, HZ, 9.2, 0.7, 8.8, MT.hat, { g: 6, k: 0.4 });                      // aba larga
+        E(0, HY + 5.8, HZ - 0.3, 5.1, 2.8, 4.9, MT.hat, { g: 6 });
+        T(0, HY + 4.4, HZ - 0.2, 5.0, 0.6, MT.detail, { g: 6 });                          // fita
+        break;
+      case 'touca':
+        E(0, HY + 5.4, HZ + 0.8, 4.4, 1.9, 3.4, MT.hat, { g: 6, k: 0.5 });
+        E(0, HY + 4.6, HZ + 3.6, 3.6, 1.4, 0.8, MT.hat, { g: 6, k: 0.3 });
+        break;
+      case 'elmo':
+        E(0, HY + 2.6, HZ - 0.4, 6.7, 5.1, 6.3, MT.metal, { g: 6 });
+        for (let i = 0; i < 4; i++) E(0, HY + 7.6 - i * 0.2, HZ + 2.6 - i * 2.2, 0.8, 1.6, 1.4, MT.hat, { g: 6, k: 0.5 });   // crista
+        break;
+      case 'laco':
+        for (const sd of [1, -1]) E(sd * 2.2, HY + 6.4, HZ - 0.4, 2.1, 1.5, 0.9, MT.hat, { g: 6, k: 0.5, rot: [0, 0, sd * -18] });
+        E(0, HY + 6.4, HZ - 0.2, 0.9, 0.9, 0.9, MT.detail, { g: 6, k: 0.3 });
+        break;
+      default: break;
+    }
+    // ---- rosto (decalques) ----
+    const iris = irisOf(look);
+    const blink = pose === 'blink';
+    const eyeRows = blink ? ['KK'] : ['KK', 'KW', 'KI'];
+    const eyeSide = blink ? ['K'] : ['K', 'W', 'I'];
+    for (const sd of [1, -1]) {
+      const p = onHead(sd * 2.3, HY - 0.8);
+      decal(p, (side) => (side ? pat(eyeSide, { K, W, I: iris }) : pat(sd > 0 ? eyeRows : mirror(eyeRows), { K, W, I: iris })));
+    }
+    decal(onHead(0, HY - 3.1), () => pat(['MM'], { M }), 0.55);                                     // boca
+    for (const sd of [1, -1]) decal(onHead(sd * 3.8, HY - 2.3), () => pat(['PP'], { P }), 0.45);   // bochechas
+    if (hat === 'oculos') {
+      const hc = pick('hatColor', look), [fr, fg, fb] = hslToRgb(hc[0], clamp(hc[1], 0.2, 0.8), clamp(hc[2], 0.35, 0.6));
+      const F = px(fr, fg, fb);
+      for (const sd of [1, -1]) decal(onHead(sd * 2.3, HY - 0.6), (side) => pat(side ? ['FF', 'F.', 'F.', 'F.', 'FF'] : ['FFFF', 'F..F', 'F..F', 'F..F', 'FFFF'], { F }));
+    }
+    if (hat === 'touca') decal({ x: 0, y: HY + 4.7, z: HZ + 4.5, nx: 0, ny: 0.15, nz: 0.99 }, () => pat(['.R.', 'RRR', '.R.'], { R }), 0.4);
+    // lineDepth baixo: contorno interno entre braço/perna e o que está atrás (as partes ficam individuais)
+    return { prims, mats: materials(look), decals, lineDepth: 1.3 };
+  }
+
+  function render(look, yaw, pose) {
+    const o = { pitch: PITCH };
+    if (SQUASH[pose]) { o.sx = SQUASH[pose][0]; o.sy = SQUASH[pose][1]; }
+    try { return Forge.render(build(look, pose), yaw, o); }
+    catch (e) { console.error('Falha ao desenhar personagem', e); return { buf: new Uint32Array(1), w: 1, h: 1, ax: 0, ay: 0, top: 0, bottom: 0, left: 0, right: 0 }; }
+  }
+  const pack = (r) => ({ canvas: Forge.toCanvas(r), w: r.w, h: r.h, ax: r.ax, ay: r.ay, top: r.top, bottom: r.bottom });
 
   function frame(look, dir = 's', pose = 'idle') {
     const k = key(look) + '|' + dir + '|' + pose;
     let f = cache.get(k);
     if (f) return f;
-    let r;
-    try { r = Forge.render(build(look, pose), YAW[dir] != null ? YAW[dir] : 0); }
-    catch (e) { console.error('Falha ao desenhar personagem', e); r = { buf: new Uint32Array(1), w: 1, h: 1, ax: 0, ay: 0, top: 0, bottom: 0, left: 0, right: 0 }; }
-    f = { canvas: Forge.toCanvas(r), w: r.w, h: r.h, ax: r.ax, ay: r.ay, top: r.top, bottom: r.bottom };
+    f = pack(render(look, YAW[dir] != null ? YAW[dir] : 0, pose));
     cache.set(k, f);
     if (cache.size > 1500) cache.delete(cache.keys().next().value);
     return f;
@@ -108,8 +314,7 @@ const Avatar = (() => {
     const k = key(look) + '|yaw' + yaw;
     let f = cache.get(k);
     if (f) return f;
-    const r = Forge.render(build(look, 'idle'), yaw);
-    f = { canvas: Forge.toCanvas(r), w: r.w, h: r.h, ax: r.ax, ay: r.ay, top: r.top, bottom: r.bottom };
+    f = pack(render(look, yaw, 'idle'));
     cache.set(k, f);
     return f;
   }
@@ -130,6 +335,12 @@ const Avatar = (() => {
     }
     return queue.length;
   }
+  // pose de quem está parado: respira devagar e pisca de vez em quando (fase própria por personagem)
+  function idlePose(t, phase) {
+    const s = t / 1000 + (phase || 0);
+    if (s % 3.7 < 0.13) return 'blink';
+    return s % 1.6 < 0.8 ? 'idle' : 'breath';
+  }
   // direção pela diferença de posição (tela: y para baixo = sul)
   function dirOf(dx, dy) {
     if (!dx && !dy) return null;
@@ -137,16 +348,18 @@ const Avatar = (() => {
     const idx = ((Math.round(a / 45) % 8) + 8) % 8;
     return ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][idx];
   }
-  // retrato para a interface (canvas ampliado)
-  function portrait(look, scale = 3, dir = 's') {
+  // retrato para a interface (canvas ampliado); bust = só cabeça e ombros (conversas)
+  function portrait(look, scale = 3, dir = 's', bust = false) {
     const f = frame(look, dir, 'idle');
+    const y0 = bust ? Math.max(0, f.top - 1) : 0;
+    const y1 = bust ? clamp(Math.round(f.ay - 9), y0 + 1, f.h) : f.h;
     const c = document.createElement('canvas');
-    c.width = f.w * scale; c.height = f.h * scale;
+    c.width = f.w * scale; c.height = (y1 - y0) * scale;
     c.className = 'avatar-portrait';
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(f.canvas, 0, 0, f.w * scale, f.h * scale);
+    ctx.drawImage(f.canvas, 0, y0, f.w, y1 - y0, 0, 0, f.w * scale, (y1 - y0) * scale);
     return c;
   }
-  return { build, frame, frameYaw, get, pump, dirOf, portrait, DIRS, POSES, YAW };
+  return { build, frame, frameYaw, get, pump, idlePose, dirOf, portrait, DIRS, POSES, YAW };
 })();

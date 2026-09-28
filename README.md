@@ -1,4 +1,4 @@
-# Beast Arena — versão para testes (v0.8 · sistemas base: bolsa, social, Coliseu, Bosses Regionais, moderação)
+# Beast Arena — versão para testes (v0.8 · sistemas base e visual novo do personagem e dos NPCs)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
@@ -66,7 +66,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 
 | Área | Onde |
 |---|---|
-| Criar personagem (nome único, cabelo, chapéu, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
+| Criar personagem (nome único, cabelo, acessório, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
 | NPCs: Curandeira (cura), Vendedor (loja), Cientista (mutação), Guia (história e missões), moradores | Vila Inicial |
@@ -220,6 +220,19 @@ Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e i
 | Míticas | Pérola do Oceano: pérola na testa e barbatanas d'água | Chifres de Tempestade: chifres em forma de raio | Coração de Magma: núcleo de magma no peito e crista de fogo | Escamas de Montanha: coroa e chifres de pedra com neve |
 
 Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
+
+## Personagem e NPCs (visual)
+
+O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pela mesma Forja dos monstros e no mesmo estilo *chibi*:
+
+- **Rosto de verdade:** cabeça grande com olhos de brilho (a cor da íris vem da opção de olhos), boquinha e bochechas rosadas. A câmera do personagem é mais de frente que a dos monstros (15° contra 27°), para o rosto aparecer; a pele tem sombras suaves no próprio tom.
+- **Braços e pernas individuais:** coxa e canela, braço e antebraço, com joelho e cotovelo que dobram; vão entre as pernas, braços afastados do tronco e contorno entre as partes.
+- **Caminhada em 4 poses:** passada larga (pernas em "V"), joelho que sobe na passagem e braço balançando ao contrário da perna. Parado, o personagem respira e pisca (cada um num ritmo, para não piscarem juntos).
+- **Opções novas** (acrescentadas no fim das listas, então as contas salvas continuam valendo): cabelos franja, cacheado e maria-chiquinha; acessórios touca, óculos, elmo e laço; roupas jaleco, avental, armadura (com capa) e manto. A jaqueta ganhou mochila de aventureiro.
+- **NPCs com cara de profissão:** Curandeira de touca com cruz e avental, Cientista de jaleco e óculos, Vendedor de avental e boné, Guia de chapéu de aba com mochila, Mestra do Coliseu de armadura e capa, moradores com visual próprio.
+- **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
+
+Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
 ## Sistemas base (v0.8)
 
@@ -414,7 +427,7 @@ js/net.js             conversa com o servidor (token da sessão e comandos)
 js/world.js           conexão do mundo em tempo real e o espelho do mapa (jogadores, NPCs, monstros)
 js/worldview.js       tela do mundo: câmera, toque para andar/falar/lutar, nomes, balões, chat, canais
 js/worldart.js        arte dos mapas: terrenos com bordas orgânicas, água, lava, penhascos, casas, árvores...
-js/avatar.js          personagem (modelo 3D em pixel art, 8 direções, caminhada)
+js/avatar.js          personagem e NPCs (modelo 3D em pixel art, 8 direções, caminhada, respiração e piscada)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
 js/social.js          aparelho: perfil, amigos, grupo, correio, convites, troca e duelo
 js/systems.js         aparelho: bolsa, loja, diário (bestiário, conquistas), diária, Coliseu, chefes, configurações, conta, moderação
@@ -429,7 +442,7 @@ tools/admin.js        administração pelo terminal (cargos, punições, senha, 
 tools/editor-mapas.html   editor de mapas exploráveis (modo dev; grava em conteudo/mapas)
 tools/editor-arenas.html  editor de arenas de batalha (modo dev; grava em conteudo/arenas)
 tools/mapas.html      prévia de todos os mapas com a arte do jogo
-tools/personagens.html    prévia de todas as opções de personagem (8 direções e caminhada)
+tools/personagens.html    prévia de todas as opções de personagem (8 direções, caminhada, respiração e piscada)
 tools/gerar-mundo.js  gera o conteúdo provisório (só cria o que falta; --forcar sobrescreve)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
 tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)

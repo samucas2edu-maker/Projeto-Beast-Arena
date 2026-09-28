@@ -674,7 +674,7 @@ const Screens = {
     Screens.closeDialog(true);
     let page = 0;
     const npcEnt = World.ents.get('npc:' + d.npc.id);
-    const portrait = npcEnt ? Avatar.portrait(npcEnt.look, 3) : null;
+    const portrait = npcEnt ? Avatar.portrait(npcEnt.look, 5, 's', true) : null;
     const textEl = el('p', { class: 'dlg-text' });
     const choicesEl = el('div', { class: 'dlg-choices' });
     const render = () => {

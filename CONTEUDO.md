@@ -176,7 +176,7 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 ```json
 {
   "curandeira": { "name": "Curandeira Alma", "role": "healer", "dialogue": "curandeira",
-                  "look": { "skin": 1, "hair": 2, "hairColor": 5, "hat": 0, "hatColor": 0, "outfit": 2, "color": 7, "color2": 2, "eyes": 1 } },
+                  "look": { "skin": 1, "hair": 2, "hairColor": 7, "hat": 5, "hatColor": 0, "outfit": 5, "color": 9, "color2": 2, "eyes": 1 } },
   "morador_1":  { "name": "Dona Cida", "lines": ["Bom dia!", "Cuidado com a Cratera Vulcânica!"] },
   "treinador_bosque_0": { "trainer": { "biome": "forest", "idx": 0 }, "dialogue": "treinador" },
   "mestre_ze":  { "name": "Mestre Zé", "dialogue": "treinador", "arena": "margem_do_rio",
@@ -193,6 +193,22 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
 | `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional). A equipe é sempre a mesma para o mesmo NPC |
 | `arena` | arena da luta contra este treinador (opcional) |
+
+Índices de `look` (listas de `js/data/avatar.js`; a prévia de todos está em `tools/personagens.html`):
+
+| campo | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `skin` | mais clara | | | | | mais escura | | | | |
+| `hair` | curto | espetado | longo | rabo de cavalo | coque | careca | franja | cacheado | maria-chiquinha | |
+| `hairColor` | preto | castanho-escuro | castanho | loiro | ruivo | branco | azul | rosa | | |
+| `hat` (acessório) | nenhum | boné | gorro | faixa | chapéu de aba | touca (com cruz) | óculos | elmo | laço | |
+| `hatColor` | branco | vermelho | azul | verde | amarelo | preto | roxo | marrom | | |
+| `outfit` | camiseta | jaqueta com mochila | vestido | túnica | jaleco | avental | armadura (com capa) | manto | | |
+| `color` (roupa) | vermelho | azul | verde | amarelo | roxo | turquesa | marrom | branco | preto | rosa |
+| `color2` (calça) | azul-escuro | marrom | branco | azul | verde-escuro | preto | | | | |
+| `eyes` | escuros | azuis | verdes | castanhos | | | | | | |
+
+Opções novas entram sempre no **fim** das listas (os índices salvos nas contas não podem mudar).
 
 O NPC é colocado num mapa pelo `npcs` do mapa (editor de mapas » NPC), no máximo em um lugar. A célula dele fica bloqueada. Para falar com ele, o jogador precisa estar ao lado (o servidor confere).
 
