@@ -560,6 +560,8 @@ body.in-world #toast-root { top: calc(var(--header-h) + var(--safe-t) + 92px); b
    troca, bestiário, conquistas, recompensa diária, Coliseu, chefes,
    configurações, conta e moderação
    ============================================================= */
+/* com uma janela aberta (no celular ela sobe do pé da tela), os avisos vão para o alto */
+body.has-modal #toast-root, body.has-modal.has-tabbar #toast-root, body.has-modal.in-world #toast-root { top: calc(10px + var(--safe-t)); bottom: auto; }
 /* botões fixos dentro das janelas: sempre no pé da janela (a barra de abas fica atrás dela) */
 body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; background: linear-gradient(rgba(28, 43, 58, 0), var(--panel) 35%); }
 .subtabs { display: flex; gap: 6px; margin: -4px 0 12px; overflow-x: auto; scrollbar-width: none; }

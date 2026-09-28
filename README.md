@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.7 · mundo online: mapas, personagem, NPCs e missões)
+# Beast Arena — versão para testes (v0.8 · sistemas base: bolsa, social, Coliseu, Bosses Regionais, moderação)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.8 o jogo ganhou todos os sistemas base de um MMO**: bolsa com itens que caem dos monstros, loja que compra e vende, bestiário, conquistas e títulos, recompensa diária, correio, amigos, sussurros, grupos, troca e duelo entre jogadores, o **Coliseu** (PvP com ranking e temporadas), os **Bosses Regionais** (luta de até 6 jogadores), portais e NPCs que dependem da história, moderação com filtro de palavras e punições, segurança da conta (trocar senha, código de recuperação, apagar conta), cópias de segurança do banco, sons e músicas. Tudo decidido pelo servidor. Detalhes na seção [Sistemas base (v0.8)](#sistemas-base-v08).
 
 **Na v0.7 o mundo virou compartilhado, como num MMO.** Você cria o seu personagem, anda pelos mapas tocando no chão e vê os outros jogadores, com chat e emotes. Os monstros aparecem e passeiam pelos mapas no estilo Wakfu, e os NPCs têm conversas e missões. As batalhas continuam sendo só suas. A base está pronta para a próxima fase: criar os mapas, as arenas, o personagem, os NPCs e a história. O guia do formato e dos editores está em [CONTEUDO.md](CONTEUDO.md).
 
@@ -17,24 +19,31 @@ Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). A únic
 npm install        uma vez (instala o ws)
 npm start          servidor em http://localhost:8080
 npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
-npm test           testes das regras e do conteúdo + testes do servidor (vários jogadores pelo WebSocket, trapaças, lutas)
+npm test           4 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca...) e MMO (Coliseu, chefes, moderação)
+npm run admin      administração pelo terminal (cargos, punições, correio, cópia do banco): node tools/admin.js
 ```
 
 Também dá para usar Docker: `docker build -t beast-arena .` e `docker run -p 8080:8080 -v beast-dados:/app/data beast-arena`.
 
 Abra http://localhost:8080 e crie uma conta. O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
 
-Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta` e `--trust-proxy` (quando estiver atrás de um proxy HTTPS). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR` e `TRUST_PROXY=1`. `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
+Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`, `--trust-proxy` (quando estiver atrás de um proxy HTTPS), `--admins=usuario1,usuario2` (contas que viram administradoras) e `--backups=pasta` (cópias do banco; padrão `data/backups`). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR`, `TRUST_PROXY=1`, `ADMIN_USERS`, `BACKUP_DIR` e `BACKUP_KEEP` (quantas cópias guardar; padrão 7). `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
+
+**Primeiro administrador:** rode com `ADMIN_USERS=seu_usuario` (vale para a conta que já existe ou que for criada com esse nome) ou use `node tools/admin.js papel seu_usuario admin`. A equipe vê *Mais › Moderação* no jogo e os comandos `/mod` no chat.
+
+**Cópias de segurança:** o servidor copia o banco uma vez por dia para `data/backups/` (guarda as 7 mais recentes). Para uma cópia na hora: `node tools/admin.js backup`. Para restaurar, desligue o servidor e copie o arquivo por cima de `data/beast-arena.db` (apague os arquivos `-wal` e `-shm`).
 
 ### Controles no mundo
 
 - **Tocar no chão:** anda até lá. O servidor calcula o caminho.
 - **Tocar num NPC:** vai até ele e conversa.
 - **Tocar num monstro:** vai até ele e começa o encontro.
-- **Tocar num jogador:** mostra o nome e deixa acenar.
-- **Chat e emotes:** botões no canto de baixo. O botão **Canal** troca de cópia do mapa.
+- **Tocar num jogador:** perfil, sussurro, convite para o grupo, troca, duelo, amizade, acenar, bloquear e denunciar.
+- **Tocar num chefe (coroa):** painel do Boss Regional; escolha o monstro e entre na sala de espera.
+- **Chat, emotes e Log:** botões no canto de baixo. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
+- **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Coliseu, visual, configurações, conta, moderação).
 - **No computador:** setas/WASD andam e Enter abre o chat.
-- **Menu » Voltar à vila:** leva de volta à vila, onde fica a Curandeira.
+- **Mais » Voltar à vila:** leva de volta à vila, onde fica a Curandeira.
 
 ### Controles na batalha
 
@@ -69,6 +78,20 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
 | Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
 | Contas: criar, entrar, sair; o progresso fica na conta | Tela inicial |
+| Bolsa (consumíveis, materiais, insígnias), usar Tônico/Elixir/Semente da Vida | Equipe › Bolsa |
+| Vender materiais e comprar consumíveis | Vendedor Bento (vila) › Loja › Comprar / Vender |
+| Bestiário, conquistas e títulos | Diário › Bestiário / Conquistas |
+| Recompensa diária (sequência de 7 dias) | Abre sozinha ao entrar; depois em Mais |
+| Correio (cartas com anexos: prêmios, presentes, avisos) | Social › Correio |
+| Amigos, bloqueio, denúncia, perfil | Social › Amigos, ou tocando em outro jogador |
+| Sussurro, grupo (até 4) e chat do grupo | Tocando em outro jogador; chat com /w, /r e /g |
+| Troca e duelo amistoso (dois aparelhos perto) | Tocando em outro jogador |
+| Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Leona (vila) ou Mais › Coliseu |
+| Boss Regional (1 a 6 jogadores) | Rei do Bosque, no Bosque Verdejante |
+| Portais e NPCs que dependem da história | Conteúdo: `requires` nos portais e `if` nos NPCs ([CONTEUDO.md](CONTEUDO.md)) |
+| Moderação (denúncias, silenciar, suspender, renomear, anúncios) | Mais › Moderação (conta com cargo de moderador/admin) e `/mod` no chat |
+| Trocar senha, código de recuperação, apagar conta, "esqueci a senha" | Mais › Conta e segurança; tela de Entrar |
+| Som, música e vibração | Mais › Configurações |
 
 ## Regras do documento e como foram implementadas
 
@@ -198,6 +221,34 @@ Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e i
 
 Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
 
+## Sistemas base (v0.8)
+
+Todos seguem a regra de ouro: **o servidor decide e confere; o aparelho só pede e mostra.**
+
+| Sistema | Como funciona |
+|---|---|
+| **Bolsa e drops** | Monstros selvagens vencidos deixam materiais (um por família: escama, pena, garra...), às vezes uma essência do elemento ou um consumível — sorteio do servidor. Tônico (cura 50%), Elixir (cura tudo) e Semente da Vida (revive com 50%) são usados fora da luta. Itens de história vêm de `conteudo/itens.json` e não podem ser vendidos nem trocados |
+| **Loja** | O Vendedor vende poções e consumíveis (catálogo por NPC, opcional) e compra materiais e insígnias |
+| **Bestiário** | Cada família × elemento (44 combinações): visto ao enfrentar, registrado de vez ao docilizar (com retrato) |
+| **Conquistas e títulos** | `conteudo/conquistas.json` (32 prontas): vitórias, docilizações, bestiário, famílias completas, níveis, missões, chefes, Coliseu, trocas. Dão ouro, itens e títulos; o título escolhido aparece no perfil. Conquistas de nível contam só monstros que você treinou (receber um nível 100 numa troca não vale) |
+| **Recompensa diária** | Ciclo de 7 dias em `conteudo/mundo.json` (`daily`), pelo dia UTC do servidor; pular um dia recomeça do dia 1 |
+| **Correio** | Cartas com anexos (ouro, poções, itens, títulos), pegos uma vez só. Usado pelos prêmios de temporada, pela moderação e pela administração |
+| **Amigos e bloqueio** | Pedido/aceite pelo nome do personagem, lista com quem está online e onde. Bloquear esconde chat, sussurros e convites da pessoa |
+| **Sussurro e grupo** | Mensagem privada (com o mesmo filtro e limite do chat) e grupo de até 4 com chat próprio (`/g`) e quadro no mapa |
+| **Troca** | Os dois jogadores, perto um do outro, montam a oferta (até 6 monstros, ouro, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo e troca numa transação só; mudou a oferta, volta a etapa |
+| **Duelo amistoso** | Luta simulada no servidor com as equipes dos dois, vida cheia, sem prêmio e sem mexer na vida dos monstros; os dois assistem à mesma luta |
+| **Coliseu (PvP)** | Cada um escolhe uma **defesa** (até 3 monstros). O servidor oferece 3 oponentes perto da sua pontuação (ninguém escolhe o adversário, o que dificulta combinar resultados). Pontuação estilo Elo (±16 contra alguém igual; quem defende ganha/perde metade), 10 entradas por dia, no máximo 3 ataques por dia contra a mesma pessoa, histórico com replay. Com poucos jogadores, **Gladiadores** do Coliseu completam a lista (valem metade dos pontos) |
+| **Temporadas** | 28 dias (configurável). No fim, quem lutou 5+ vezes recebe prêmio pelo correio por faixa (Bronze, Prata 1100, Ouro 1250, Diamante 1400, Mestre 1600) e títulos (Campeão e Pódio); a pontuação volta metade do caminho até 1000 |
+| **Bosses Regionais** | Chefes em `conteudo/bosses.json`, parados no mapa. Quem toca anda até lá e abre a **sala de espera**; outros jogadores perto entram até o tempo acabar (ou a sala encher). Uma luta só, simulada no servidor, com 1 monstro de cada jogador contra o chefe (vida extra por participante, mais dano e resistência a atordoamento) e seus ajudantes. Vitória: experiência, recompensa, Insígnia de Chefe, conquistas e missões; o chefe some e volta depois de um tempo |
+| **Progressão da história** | Portais com requisito (`requires`, mesmo formato das condições de diálogo) aparecem com cadeado e só deixam passar quem cumpre; NPCs com `if` só aparecem para quem cumpre. Tudo recalculado na hora em que o progresso muda |
+| **Moderação** | Cargos jogador/moderador/administrador; filtro de palavras (`conteudo/filtro.json`) no chat, sussurros e nomes (pega maiúsculas, acentos, letras repetidas, plural e números no lugar de letras); silenciar, expulsar, suspender (moderador até 7 dias; admin para sempre), avisar (vai pelo correio), renomear personagem, anúncio para todos; fila de denúncias com as falas recentes da pessoa; tudo registrado |
+| **Segurança da conta** | Trocar senha (os outros aparelhos saem), código de recuperação (vale uma vez; o banco guarda só o hash) e apagar a conta |
+| **Som** | Efeitos e músicas chiptune gerados na hora (WebAudio, sem arquivos): mundo, luta, chefe, vitória/derrota, nocaute, reações, docilização, moedas, avisos. Volume, música e vibração em *Mais › Configurações* |
+
+O motor de batalha passou a aceitar **até 6 monstros por lado** e **chefes** (vida multiplicada, dano extra, menos tempo atordoado, danos em "% da vida" calculados sobre a vida de um monstro normal). As lutas normais continuam idênticas bit a bit (conferido com 150 lutas de semente fixa antes e depois).
+
+Testes novos: `tools/test-sistemas.js` (bolsa, drops, loja, bestiário, conquistas, títulos, diária, correio, amigos, sussurro, bloqueio, denúncia, perfil, grupo, troca e duelo, com vários aparelhos ao mesmo tempo e tentativas de trapaça) e `tools/test-mmo.js` (Coliseu, ranking, temporadas, Bosses Regionais, portais e NPCs da história, filtro, moderação, segurança da conta e cópias do banco).
+
 ## Mundo online (v0.7)
 
 | Antes (v0.6) | Agora |
@@ -302,42 +353,46 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ## Limitações conhecidas desta versão
 
-- **O conteúdo do mundo é provisório.** Mapas, NPCs, falas e missões foram gerados só para testar, e a criação de verdade é a próxima fase ([CONTEUDO.md](CONTEUDO.md)).
-- **Ainda não existem:**
-  - Bosses Regionais (batalha de vários jogadores);
-  - PvP e ranking;
-  - troca de monstros, amigos e grupos.
-- **Chat sem filtro de palavras.** Há só limite de tamanho e de frequência.
-- **Monstros do mapa ficam só na memória do servidor.** Ao reiniciar, cada área é povoada de novo; a posição dos jogadores fica gravada.
-- Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms.
-- Sem recuperação de senha, e-mail ou login com Google/Apple; sem filtro de nomes ofensivos.
+- **O conteúdo do mundo é provisório.** Mapas, NPCs, falas, missões, o chefe de exemplo e as conquistas foram criados só para testar, e a criação de verdade é a próxima fase ([CONTEUDO.md](CONTEUDO.md)). A história ainda não fecha nenhum portal (o recurso existe e está testado).
+- **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops e recompensas diárias. Todos os números ficam em `js/data/items.js`, `server/pvp.js` e nos arquivos de `conteudo/`.
+- **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
+- Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
+- Sem e-mail nem login com Google/Apple: a recuperação da conta depende do código de recuperação que o jogador gerou antes.
 - Os limites de tentativas ficam na memória do processo (zeram ao reiniciar).
-- Sem som/música e sem vibração.
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
-- Todas as regiões ficam liberadas desde o começo (a progressão por história virá com o conteúdo de verdade).
-- Testado só no Chromium (emulação de celular). Faltam aparelhos de verdade, principalmente o Safari do iPhone.
+- No duelo e no replay de defesa, quem é o "lado B" vê a própria equipe no alto da arena (a luta é a mesma para os dois; a arena não é espelhada).
+- Testado só no Chromium (emulação de celular). Faltam aparelhos de verdade, principalmente o Safari do iPhone (som e vibração dependem do navegador).
 - Dicas que aparecem ao passar o mouse (ex.: descrição do traço no card) não existem no toque; no celular a explicação completa está na ficha do monstro.
 
 ## Estrutura
 
 ```
-package.json          npm start / npm run dev / npm test (dependência: ws)
+package.json          npm start / npm run dev / npm test / npm run admin (dependência: ws)
 Dockerfile            imagem do servidor (dados no volume /app/data)
 CLAUDE.md             regras do projeto para quem for mexer no código
 CONTEUDO.md           como criar mapas, arenas, NPCs, diálogos e missões
 server/               servidor autoritativo (ver ARQUITETURA.md)
   index.js            HTTP: arquivos do jogo (lista de permissão), API, editor (dev), saúde, desligamento
-  world.js            mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, chat, portais
-  game.js             regras: todos os comandos (personagem, lutas, docilização, NPCs, loja, mutação, equipe...)
+  world.js            mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, chefes e salas de espera,
+                      chat, portais (com requisito), o que cada jogador vê; ganchos para os módulos
+  game.js             regras: comandos do núcleo (personagem, lutas, docilização, NPCs, loja, mutação, equipe...) e os módulos:
+  progress.js           bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
+  social.js             amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo
+  pvp.js                Coliseu: defesa, oponentes, pontuação, ranking, temporadas, replays
+  bosses.js             luta dos Bosses Regionais (a sala de espera fica em world.js)
+  moderation.js         cargos, filtro de palavras, punições, denúncias, comandos /mod
   story.js            diálogos (condições e efeitos), marcadores da história e missões
-  content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões)
+  content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões, itens, conquistas, chefes, filtro)
   path.js             caminhos no mapa (A*)
-  auth.js             contas (scrypt) e sessões (token)
-  db.js               banco SQLite (node:sqlite), com migrações
+  auth.js             contas (scrypt), sessões (token), troca de senha, código de recuperação, banimento
+  db.js               banco SQLite (node:sqlite), com migrações; transações dentro de transações (savepoint)
+  backup.js           cópias de segurança diárias do banco (VACUUM INTO)
+  names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)
   shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
-conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json (ver CONTEUDO.md)
-data/                 banco de dados (criado ao rodar; fora do Git)
+conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json, itens.json,
+                      conquistas.json, bosses.json, filtro.json (ver CONTEUDO.md)
+data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)
 index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)
 sw.js                 service worker: não guarda o jogo; só permite instalar e avisa quando não há internet
@@ -361,9 +416,16 @@ js/worldview.js       tela do mundo: câmera, toque para andar/falar/lutar, nome
 js/worldart.js        arte dos mapas: terrenos com bordas orgânicas, água, lava, penhascos, casas, árvores...
 js/avatar.js          personagem (modelo 3D em pixel art, 8 direções, caminhada)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
+js/social.js          aparelho: perfil, amigos, grupo, correio, convites, troca e duelo
+js/systems.js         aparelho: bolsa, loja, diário (bestiário, conquistas), diária, Coliseu, chefes, configurações, conta, moderação
+js/audio.js           som e música gerados na hora (WebAudio) e as configurações do aparelho
 js/pwa.js             instalação (botão Instalar, instruções do iPhone), service worker e tela cheia
 tools/test.js         testes das regras do documento, do determinismo, do conteúdo do mundo e do app (node tools/test.js)
 tools/test-server.js  testes do servidor: contas, mundo com vários jogadores, NPCs, missões, lutas reproduzidas, trapaças
+tools/test-sistemas.js  testes dos sistemas: bolsa, loja, bestiário, conquistas, diária, correio, social, troca, duelo
+tools/test-mmo.js     testes de MMO: Coliseu, temporadas, chefes, história, filtro, moderação, conta, cópias do banco
+tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)
+tools/admin.js        administração pelo terminal (cargos, punições, senha, correio, denúncias, cópia do banco)
 tools/editor-mapas.html   editor de mapas exploráveis (modo dev; grava em conteudo/mapas)
 tools/editor-arenas.html  editor de arenas de batalha (modo dev; grava em conteudo/arenas)
 tools/mapas.html      prévia de todos os mapas com a arte do jogo

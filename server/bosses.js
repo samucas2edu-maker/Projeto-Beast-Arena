@@ -86,6 +86,7 @@ function createBosses(H) {
           rewards = { xp: { id: m.id, name: m.name, amount, before, after: m.level }, got, first };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: def.mon.family, element: def.mon.element }, notes, { map: mapId });
         } else p.stats.losses++;
+        H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens
         notes.push(...H.progress.check(p));
         db.savePlayer(x.accountId, p, Date.now());
         out[x.accountId] = { state: p, rewards, notes, monsterId: x.uid };

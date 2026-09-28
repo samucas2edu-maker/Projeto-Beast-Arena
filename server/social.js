@@ -291,7 +291,12 @@ function createSocial(H) {
         move(pa, pb, oa);
         move(pb, pa, ob);
         pa.stats.trades++; pb.stats.trades++;
-        const notesA = H.progress.check(pa), notesB = H.progress.check(pb);
+        // missões de juntar itens e conquistas (como depois de qualquer comando)
+        const notesA = [], notesB = [];
+        H.story.event(pa, { type: 'items' }, notesA, null);
+        H.story.event(pb, { type: 'items' }, notesB, null);
+        notesA.push(...H.progress.check(pa));
+        notesB.push(...H.progress.check(pb));
         db.savePlayer(tr.a, pa, now());
         db.savePlayer(tr.b, pb, now());
         db.insertTrade(tr.a, tr.b, { a: oa, b: ob }, now());
@@ -306,6 +311,7 @@ function createSocial(H) {
     for (const id of [tr.a, tr.b]) {
       const o = world.sessionOf(id);
       if (o) { o.tradeId = null; send(o, { t: 'trade.done', state: states[id].state, notes: states[id].notes }); }
+      world.refreshVisibility(id, states[id].state);
     }
   }
 
@@ -350,20 +356,28 @@ function createSocial(H) {
       if (!o || o === s) { err(s, 'Esse jogador não está online.'); return; }
       if (o.partyId) { err(s, o.char.name + ' já está em um grupo.'); return; }
       if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível convidar.'); return; }
-      let p = s.partyId && parties.get(s.partyId);
+      const p = s.partyId && parties.get(s.partyId);
       if (p && p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio (máximo ' + PARTY_MAX + ').'); return; }
-      if (!p) { p = { id: 'g' + (seq++), leader: s.accountId, members: [s.accountId] }; parties.set(p.id, p); s.partyId = p.id; partySync(p); }
-      o.partyInvite = { partyId: p.id, from: s.accountId, at: now() };
+      // o convite é para o grupo de quem convidou; sem grupo ainda, ele nasce quando alguém aceitar
+      o.partyInvite = { from: s.accountId, at: now() };
       send(o, { t: 'party.invite', from: s.char.name });
       info(s, 'Convite enviado para ' + o.char.name + '.');
     });
     world.handle('party.accept', (s) => {
       const inv = s.partyInvite;
       s.partyInvite = null;
-      const p = inv && now() - inv.at < INVITE_MS && parties.get(inv.partyId);
-      if (!p) { err(s, 'O convite expirou.'); return; }
-      if (p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio.'); return; }
+      const from = inv && now() - inv.at < INVITE_MS ? world.sessionOf(inv.from) : null;
+      if (!from) { err(s, 'O convite expirou.'); return; }
+      // entra no grupo em que quem convidou está agora (se saiu do grupo, não leva ninguém para lá)
+      let p = from.partyId ? parties.get(from.partyId) : null;
+      if (p && p.members.includes(s.accountId)) return;
+      if (p && p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio.'); return; }
       if (s.partyId) partyLeave(s, true);
+      if (!p) {
+        p = { id: 'g' + (seq++), leader: from.accountId, members: [from.accountId] };
+        parties.set(p.id, p);
+        from.partyId = p.id;
+      }
       p.members.push(s.accountId);
       s.partyId = p.id;
       partySync(p);

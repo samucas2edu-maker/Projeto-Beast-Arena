@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.7) e roteiro MMO
+# Beast Arena — arquitetura online (v0.8) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -6,7 +6,8 @@ O **servidor** controla o mundo e guarda o progresso:
 - onde cada jogador está e os caminhos que ele faz;
 - os monstros dos mapas;
 - as conversas e as missões;
-- cada luta, a docilização e as recompensas.
+- cada luta (inclusive PvP, duelos e Bosses Regionais), a docilização e as recompensas;
+- itens, trocas, correio, amizades, grupos, ranking e punições.
 
 O **aparelho** do jogador só **mostra** o que o servidor decidiu e **pede** ações.
 
@@ -23,37 +24,75 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro e vínculos, grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
 | Docilização | sorteia o resultado da poção; se o monstro recusar, simula a revanche | anima a poção e reproduz a revanche |
 | Loja, mutação, cura | valida posse, ouro, limites **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
+| Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
+| Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só) e **duelo** (simulado aqui) | mostra listas, convites e a janela de troca; reproduz o duelo |
+| Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, entradas do dia, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
+| Bosses Regionais | chefe no mapa, sala de espera, quem continua perto, **uma luta para todos**, recompensas, reaparecimento | mostra o chefe e a sala; pede para entrar/sair; reproduz a luta |
+| Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
 
 Arquivos:
 
 ```
-server/index.js    HTTP: arquivos do jogo (lista de permissão), API, editor de conteúdo (dev), saúde, desligamento gracioso
-server/world.js    mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, portais, chat
-server/game.js     regras autoritativas: todos os comandos do jogo
-server/story.js    diálogos, marcadores da história e missões
-server/content.js  carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões)
-server/path.js     caminhos (A*, 8 direções, sem cortar quina)
-server/auth.js     contas e sessões
-server/db.js       banco SQLite (node:sqlite) com migrações (PRAGMA user_version)
-server/shared.js   carrega os MESMOS arquivos de regras do jogo que o aparelho usa
-js/net.js          cliente da API (comandos, pedido e resposta)
-js/world.js        cliente do mundo (WebSocket) e espelho do mapa
+server/index.js       HTTP: arquivos do jogo (lista de permissão), API, conta, editor de conteúdo (dev), saúde,
+                      tarefas de hora em hora (limpeza, temporada, cópia do banco), desligamento gracioso
+server/world.js       mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, chefes e salas de espera,
+                      portais com requisito, o que cada jogador vê, chat; API de extensão para os módulos
+server/game.js        núcleo das regras e montagem dos módulos (objeto H com as ferramentas comuns)
+server/progress.js    bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
+server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca, duelo
+server/pvp.js         Coliseu: defesa, oponentes, Elo, entradas, temporadas, replays
+server/bosses.js      a luta dos Bosses Regionais
+server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
+server/story.js       diálogos, marcadores da história e missões
+server/content.js     carrega e confere conteudo/
+server/path.js        caminhos (A*, 8 direções, sem cortar quina)
+server/auth.js        contas, sessões, senha, código de recuperação, mensagem de banimento
+server/db.js          banco SQLite (node:sqlite) com migrações (PRAGMA user_version); transação aninhada = savepoint
+server/backup.js      cópia diária do banco (VACUUM INTO) com rodízio
+server/shared.js      carrega os MESMOS arquivos de regras do jogo que o aparelho usa
+js/net.js             cliente da API (comandos, pedido e resposta)
+js/world.js           cliente do mundo (WebSocket) e espelho do mapa
+tools/admin.js        administração pelo terminal
 ```
+
+### Módulos do servidor
+
+`server/game.js` monta um objeto `H` com as ferramentas comuns (banco, dados do jogo, validação `str/int/oneOf/has`, `need`, `own`, simulação da luta, recompensas...) e cria os módulos com ele. Cada módulo registra os próprios comandos (`register(Cmd)`) e, quando precisa do tempo real, pendura mensagens e ganchos no mundo (`attach()`):
+
+- `world.handle(tipo, fn)` — mensagem nova do aparelho (ex.: `trade.offer`);
+- `world.onSay(fn)` — antes de publicar uma fala (silêncio, filtro); `world.onCommand(fn)` — falas que começam com `/`;
+- `world.onEnter(fn)`, `world.onEnd(fn)`, `world.onHello(fn)` — entrou num mapa, saiu do jogo, conectou;
+- `world.pushTo(conta, msg)`, `sessionByName`, `sessionByEntity`, `distance`, `refreshVisibility`...
+
+Todo comando HTTP roda numa transação; depois de qualquer comando que muda o progresso, o núcleo confere as conquistas e as missões de "juntar itens" e recalcula o que o jogador vê no mapa (NPCs e portais que dependem da história). `db.tx` dentro de outra transação vira um *savepoint*, então um módulo pode chamar outro sem se preocupar.
 
 ## Dois canais de comunicação
 
-- **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso. Exemplos: `battle.start`, `npc.talk`, `npc.choose`, `shop.buy`, `lab.mutate`, `world.recall`, `char.create`.
+- **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
+  - Núcleo: `char.create/look`, `starter.*`, `team.*`, `monster.*`, `shop.list/buy`, `lab.mutate`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
+  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `mail.list/read/claim/delete`.
+  - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile`.
+  - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
+  - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
+- **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}`.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
     - `hello` (token e versão), `go {x, y}`, `engage {id}`;
-    - `say {text}`, `emote {e}`, `channel {n}`, `idle`, `ping`.
+    - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
+    - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
+    - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, potions, items}`, `trade.ready/confirm/cancel`;
+    - `duel.invite {id}`, `duel.accept/decline`; `boss.join {id, monster}`, `boss.leave`.
   - O servidor envia:
-    - `welcome` e `map` (mapa público, jogadores, monstros, chat recente);
+    - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
     - chegadas e saídas de jogadores (`+`/`-`) e caminhos (`mv`);
     - estado "em combate" (`st`);
-    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`);
-    - `say`, `emo`, `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo).
+    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala de espera), `boss.fight` (a luta de todos);
+    - `vis` (NPCs e portais que este jogador vê mudaram);
+    - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `info`;
+    - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite`, `duel`;
+    - `friend`, `mail`, `pvp.defense` (alguém enfrentou sua defesa);
+    - `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo: `auth`, `ban`, `kick`, `rename`, `other`, `restart`...).
 
 Os comandos HTTP consultam o mundo, por exemplo para conferir a distância até um NPC ou se o monstro do encontro ainda está travado para quem pediu. O mundo, por sua vez, chama o jogo: quando o jogador chega perto do monstro, `game.engage` cria o encontro numa transação.
 
@@ -72,6 +111,42 @@ escolhe a equipe -> battle.start (HTTP)       confere o encontro e a trava de M;
                    <- montagem + resultado    venceu: M some (m-) e reaparece depois;
 reproduz a luta                               perdeu/fugiu: M volta a passear
 ```
+
+### Troca entre jogadores
+
+```
+A: trade.request {id de B}          confere: os dois perto (3 células), livres, sem bloqueio
+B: trade.accept                  -> abre a troca (em memória) e manda "trade" para os dois
+A/B: trade.offer {...}           -> confere a oferta contra o progresso de quem oferece (monstros seus,
+                                    ouro, poções, itens; ninguém fica sem monstro); qualquer mudança
+                                    desmarca "pronto" e "confirmar" dos dois
+A/B: trade.ready, trade.confirm  -> os dois confirmaram: UMA transação carrega os dois progressos,
+                                    confere as ofertas DE NOVO, move tudo, grava e registra (trades)
+                                 <- trade.done com o estado novo de cada um
+```
+Mudar de mapa ou sair do jogo cancela a troca.
+
+### Boss Regional
+
+```
+tocar no chefe  -> boss.join {id, monstro}   confere o monstro (seu, na equipe, sem nocaute) e a distância;
+                                             longe: anda até lá e entra ao chegar
+                <- boss (sala de espera)     todos do canal veem a sala e o tempo
+... outros entram até o tempo acabar (ou a sala encher: começa já)
+                                             quem se afastou fica de fora; UMA transação carrega todos os
+                                             participantes, monta a luta (1 monstro de cada, com a vida
+                                             que tem agora) contra o chefe (vida x participantes, dano,
+                                             resistência) e simula; aplica vida, XP, recompensas, missões
+                <- boss.fight (para cada um) todos reproduzem a mesma luta; o chefe some e volta depois
+```
+
+### Coliseu (PvP assíncrono)
+
+- **Defesa**: até 3 monstros; quem não tem defesa não aparece como oponente. Se os monstros da defesa saírem da coleção, a defesa deixa de valer sozinha.
+- **Oponentes**: o servidor procura contas com defesa perto da pontuação (±100, ±250, ±600...), tira quem já foi atacado 3 vezes hoje por você e contas suspensas, sorteia 3 e guarda a lista por 10 minutos. Ninguém escolhe contra quem lutar (difícil combinar resultados entre contas amigas).
+- **Luta**: as duas equipes com vida cheia (a vida real não muda); simulada aqui; o aparelho reproduz.
+- **Pontuação**: Elo com K=32 (contra Gladiadores K=16); quem defende recebe metade da variação. 10 entradas por dia (dia UTC).
+- **Temporada** (`conteudo/mundo.json` › `pvp.seasonDays`): a virada roda de hora em hora; prêmios por faixa e pódio pelo correio para quem lutou 5+ vezes; pontuação de todos volta metade do caminho até 1000.
 
 ## Batalhas
 
@@ -103,11 +178,12 @@ A arena desenhada (quando há) vai inteira na montagem da luta: o aparelho não 
 - Testes:
   - comparação servidor x aparelho em 40 lutas, nas revanches e em lutas em arenas desenhadas;
   - reprodução de todas as lutas vindas da API, na mão de vários jogadores.
+- O motor aceita até 6 lutadores por lado (só em Boss Regional) e chefes com `boss: { hp, dmg, cc }` na montagem: vida multiplicada, dano extra e menos tempo atordoado; danos "em % da vida" (queimadura, sangramento, lava, tempestade, impacto) usam a vida de um monstro normal. Tempo esgotado em luta de chefe: o chefe vence. As lutas de 1 a 3 por lado continuam idênticas bit a bit às da v0.7.
 - **Falta testar no Safari do iPhone e no Firefox de verdade.**
 
 ## Conteúdo do mundo
 
-Mapas, arenas, NPCs, diálogos e missões são arquivos JSON em `conteudo/`. O formato e o passo a passo estão em [CONTEUDO.md](CONTEUDO.md).
+Mapas, arenas, NPCs, diálogos, missões, itens de história, conquistas, chefes e o filtro de palavras são arquivos JSON em `conteudo/`. O formato e o passo a passo estão em [CONTEUDO.md](CONTEUDO.md).
 
 `server/content.js` confere tudo ao ligar o servidor:
 - tipos, limites e referências entre arquivos;
@@ -119,11 +195,12 @@ Mapas, arenas, NPCs, diálogos e missões são arquivos JSON em `conteudo/`. O f
 
 Com erro, o servidor não liga e diz exatamente o quê e onde. No modo dev, os editores gravam pelo servidor. Se o conteúdo ficar inválido, a gravação é desfeita e a lista de problemas volta para o editor; se ficar válido, o mundo recarrega ao vivo.
 
-Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs com nome e aparência). Ficam no servidor:
+Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs com nome e aparência), **montado para cada jogador**: NPCs com `if` só aparecem para quem cumpre a condição e portais com `requires` vão marcados como fechados. Ficam no servidor:
 - as áreas de monstros;
-- os destinos dos portais;
+- os destinos dos portais e as condições (requisitos);
 - as falas que ainda não apareceram;
-- as condições e as missões futuras.
+- as condições e as missões futuras;
+- os atributos dos chefes (o aparelho recebe só a aparência até a luta).
 
 ## Segurança já implementada
 
@@ -140,10 +217,22 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Pedido de caminho no máximo a cada 80 ms; caminho de até 90 passos e busca limitada.
   - Batimento (ping/pong) derruba conexões mortas.
   - A versão do aparelho precisa ser a do servidor (senão ele recarrega).
-- **Chat.**
+- **Chat, sussurros e grupo.**
   - Até 140 caracteres, sem caracteres de controle ou invisíveis.
-  - Até 5 mensagens a cada 10 s e sem repetir a mesma mensagem em seguida.
+  - Até 5 mensagens a cada 10 s (somando mapa, grupo e sussurros) e sem repetir a mesma mensagem em seguida.
+  - **Filtro de palavras** (`conteudo/filtro.json`): palavrões viram `***`, inclusive com maiúsculas, acentos, letras repetidas, plural e números no lugar de letras; palavras que só contêm um palavrão ("computador") não mudam. Nomes de personagem e de monstro com palavrão são recusados.
+  - Silenciado não fala, não sussurra e não fala no grupo. Quem bloqueou não recebe nada da pessoa bloqueada.
   - Na tela, sempre como texto (nunca como HTML).
+- **Social.**
+  - Troca: conferida na oferta e **de novo na hora de trocar**, numa transação só; ninguém fica sem monstros; itens de história não são trocáveis; distância conferida no servidor.
+  - Denúncia: no máximo uma por hora contra a mesma pessoa; o contexto (falas recentes da pessoa no canal, mapa) é juntado pelo servidor.
+  - Convites (grupo, troca, duelo) expiram em 90 s.
+- **Coliseu.** Oponentes escolhidos pelo servidor; limite por dia e por adversário; luta simulada no servidor; conta suspensa fora da lista.
+- **Moderação e conta.**
+  - Cargos lidos do banco a cada comando da equipe; moderador não pune a equipe e suspende no máximo 7 dias; tudo vai para o registro (`mod_log`).
+  - Conta suspensa: não entra, as sessões são apagadas, a conexão do mundo cai com o motivo.
+  - Trocar senha derruba as outras sessões; o código de recuperação é guardado só como hash scrypt e vale uma vez; `recover` leva o mesmo tempo com ou sem conta.
+  - Apagar a conta apaga tudo em cascata (personagem, progresso, correio, amigos, ranking).
 - **Mundo.**
   - Distância conferida no servidor para falar, comprar, fazer mutação e enfrentar monstros.
   - Opção de diálogo escondida não pode ser escolhida.
@@ -160,13 +249,14 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - **Cabeçalhos:** Content-Security-Policy (`script-src 'self'`), `nosniff`, `X-Frame-Options: DENY`, sem CORS.
 - **Service worker:** não guarda o jogo; sem internet ele só mostra um aviso.
 
+**Feito na v0.8 para produção:** cópia diária do banco (`data/backups`, rodízio de 7), filtro de palavras, moderação com registro, recuperação de conta por código, administração pelo terminal (`tools/admin.js`) e primeiro administrador por `ADMIN_USERS`.
+
 **Para produção** (ainda não feito):
 - HTTPS obrigatório com proxy reverso (Caddy, nginx, Render, Fly.io…) e `--trust-proxy`;
-- backup do volume `data/`;
+- guardar as cópias do banco também fora do servidor (outro disco ou nuvem);
 - monitoramento de `/api/health`;
-- recuperação de senha por e-mail;
-- filtro de nomes e de palavras no chat;
-- ferramentas de moderação (silenciar, banir).
+- recuperação de senha por e-mail (hoje só por código de recuperação);
+- limites de tentativa gravados fora da memória (hoje zeram ao reiniciar).
 
 O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde.
 
@@ -177,40 +267,31 @@ Direção definida:
 - as batalhas são de um jogador só, exceto batalhas especiais como os Bosses Regionais;
 - monstros e bosses aparecem no mapa como no Wakfu.
 
-Feito até a v0.7:
-- mundo compartilhado em tempo real;
-- canais;
-- monstros visíveis por área com reaparecimento;
-- personagem;
-- NPCs, diálogos e missões;
-- arenas desenhadas;
-- editores.
+Feito até a v0.8:
+- mundo compartilhado em tempo real, canais, monstros visíveis por área com reaparecimento;
+- personagem; NPCs, diálogos e missões; arenas desenhadas; editores;
+- bolsa, drops, loja de compra e venda, bestiário, conquistas, títulos, recompensa diária, correio;
+- amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo amistoso;
+- Coliseu (PvP assíncrono) com ranking e temporadas;
+- Bosses Regionais (até 6 jogadores);
+- portais e NPCs que dependem da história;
+- moderação, filtro de palavras, segurança da conta, cópias do banco.
 
 ### Próxima fase: criar o mundo (conteúdo)
 - Mapas definitivos das regiões e da vila, com as arenas de cada lugar.
 - Personagem: mais opções de visual (e roupas ganhas no jogo).
-- NPCs e história: capítulos da história principal (missões `main`), missões secundárias, marcadores e desbloqueio de regiões por história. As condições (`if`) já permitem, por exemplo, liberar um portal via diálogo de um guarda.
+- NPCs e história: capítulos da história principal (missões `main`), missões secundárias, marcadores e **desbloqueio de regiões por história** (portais com `requires`, NPCs com `if`, itens de missão).
+- Chefes de cada região (`conteudo/bosses.json`), conquistas e itens de história de verdade.
 
 ### Depois
-1. **Bosses Regionais (vários jogadores).**
-   - Área de spawn especial com horário ou condição.
-   - Jogadores próximos entram juntos (cada um com 1 a 3 monstros) contra um boss com mais vida e fases.
-   - O servidor simula uma luta e todos reproduzem; recompensa por participação.
-   - O motor precisa de posições de entrada para mais de 3 lutadores por lado e de escala de vida/fases do boss.
-2. **Interação entre jogadores:**
-   - amigos e grupos;
-   - troca de monstros com confirmação dupla feita no servidor;
-   - moderação do chat.
-3. **PvP e ranking:**
-   - PvP assíncrono (contra a "equipe de defesa" de outro jogador) e/ou ao vivo (luta simulada no servidor e reproduzida nos dois aparelhos);
-   - ranking Elo/Glicko com temporadas;
-   - proteção contra conluio e contas múltiplas.
-4. **Ecossistema estilo Wakfu (opcional).** A população de uma família cai quando os jogadores caçam demais e pode ser reintroduzida. O formato das áreas já tem população e famílias por área.
-5. **Infraestrutura para muitos jogadores:**
+1. **PvP ao vivo** (os dois online, luta simulada no servidor e reproduzida nos dois aparelhos) e proteção contra contas múltiplas (hoje: oponente escolhido pelo servidor e limite por adversário).
+2. **Chefes com fases** (mudar de comportamento abaixo de X% da vida) e com horário/evento.
+3. **Ecossistema estilo Wakfu (opcional).** A população de uma família cai quando os jogadores caçam demais e pode ser reintroduzida. O formato das áreas já tem população e famílias por área.
+4. **Infraestrutura para muitos jogadores:**
    - PostgreSQL no lugar do SQLite (as funções de `server/db.js` ficam iguais);
    - simulação das lutas em *worker threads* (hoje cada luta ocupa o processo por ~20–30 ms);
    - área de interesse (cada jogador recebe só o que está perto) em mapas grandes;
-   - Redis para presença e mensagens entre servidores; métricas, logs e backups automáticos.
+   - Redis para presença, grupos e mensagens entre servidores; métricas e logs.
 
 ### Decisões tomadas nesta versão (revisem!)
 1. **Mapas em vista de cima (3/4)**, como as arenas, em grade de células de 16 px, e não isométricos como no Wakfu. O formato lógico (grade, objetos, portais) não depende da projeção.
@@ -219,8 +300,14 @@ Feito até a v0.7:
 4. **Monstros do mapa ficam na memória**: ao reiniciar o servidor, as áreas são povoadas de novo.
 5. **Loja, laboratório e cura são NPCs.** É preciso ir até eles, e **Voltar à vila** leva até eles de qualquer lugar.
 
+6. **Boss Regional**: 1 monstro por jogador, de 1 a 6 jogadores (por chefe, no conteúdo); o chefe fica parado no mapa e volta minutos depois de vencido; cada participante vencedor recebe a recompensa inteira (não é dividida).
+7. **PvP assíncrono** contra a equipe de defesa, com temporadas de 28 dias; os dois lados lutam de vida cheia e a vida real não muda.
+8. **Troca** de monstros, ouro, poções e itens entre jogadores perto um do outro, com dupla confirmação; itens de história não são trocáveis.
+9. **Recuperação de conta por código** (sem e-mail por enquanto).
+
 ### Decisões ainda em aberto
-1. Bosses Regionais: quantos jogadores por luta, como aparecem (horário fixo? evento?) e como dividem as recompensas.
-2. PvP: assíncrono, ao vivo ou os dois? O ranking é por temporada?
-3. Contas: só usuário e senha, ou também login com Google/Apple? E recuperação de senha por e-mail?
+1. Bosses Regionais: horário fixo/evento, fases, e se a recompensa deve depender do dano de cada um.
+2. PvP ao vivo: entra? O ranking separa por faixa de nível?
+3. Contas: login com Google/Apple? E recuperação por e-mail?
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?
+5. Economia: limite de ouro/itens por troca ou taxa, para frear comércio com dinheiro de verdade.

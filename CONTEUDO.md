@@ -1,15 +1,19 @@
-# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos e missões
+# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos, missões, chefes, itens e conquistas
 
 Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos JSON. O **servidor** carrega, confere e usa esses arquivos. O aparelho recebe só o que precisa na hora: o mapa em que o jogador entrou, a fala atual do NPC e o diário de missões. Nada da história vaza antes da hora, e ninguém consegue trapacear editando arquivos no aparelho.
 
 ```
 conteudo/
-  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão
+  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu
   mapas/<id>.json       mapas exploráveis (andar, NPCs, portais, monstros)
   arenas/<id>.json      arenas de batalha desenhadas (só o palco das lutas)
   npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
   dialogos/<id>.json    conversas (falas, opções, condições e efeitos)
   missoes.json          missões da história e secundárias
+  bosses.json           Bosses Regionais (chefe no mapa; luta de até 6 jogadores)
+  itens.json            itens de história (chaves, cartas, relíquias...)
+  conquistas.json       conquistas (objetivo, prêmio e título)
+  filtro.json           palavras proibidas no chat e nos nomes
 ```
 
 > **Mapas e arenas são coisas diferentes.**
@@ -37,15 +41,23 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 ## `mundo.json`
 
 ```json
-{ "startMap": "vila", "recallMap": "vila", "instanceCapacity": 40, "startQuest": "boas_vindas" }
+{
+  "startMap": "vila", "recallMap": "vila", "instanceCapacity": 40, "startQuest": "boas_vindas",
+  "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "items": { "revive": 1 } }],
+  "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 }
+}
 ```
 
 | campo | o que é |
 |---|---|
 | `startMap` | onde o jogador novo aparece (use um mapa `"safe": true`) |
-| `recallMap` | para onde **Menu » Voltar à vila** leva |
+| `recallMap` | para onde **Mais » Voltar à vila** leva |
 | `instanceCapacity` | quantos jogadores por canal (cópia) de cada mapa; lotou, abre outro canal |
 | `startQuest` | missão dada ao escolher o primeiro monstro (opcional) |
+| `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
+| `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
+
+**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Poções: `docile`, `serene`, `harmony`. Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
 ## Mapas (`mapas/<id>.json`)
 
@@ -72,8 +84,8 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `arena` | arena desenhada usada nas lutas deste mapa (opcional; sem ela a arena é sorteada do bioma) |
 | `ground` | uma linha de texto por fileira, uma letra por célula (tabela abaixo) |
 | `objects` | `[tipo, x, y]`, onde x,y é a célula do **pé** do objeto (canto de baixo à esquerda nos objetos grandes) |
-| `portals` | saídas: área `x,y,w,h` → mapa `to`, chegando na célula `tx,ty`. A chegada não pode cair em cima de outro portal |
-| `npcs` | onde cada NPC fica (o NPC é cadastrado em `npcs.json`); `dir` = para onde olha (`s n e w se sw ne nw`) |
+| `portals` | saídas: área `x,y,w,h` → mapa `to`, chegando na célula `tx,ty`. A chegada não pode cair em cima de outro portal. Opcional: `requires` (condição para passar, formato das condições de diálogo) e `lockedText` (aviso quando fechado) |
+| `npcs` | onde cada NPC fica (o NPC é cadastrado em `npcs.json`); `dir` = para onde olha (`s n e w se sw ne nw`). Opcional: `if` (condição: o NPC só aparece para quem cumpre) |
 | `spawns` | áreas de monstros, ver abaixo |
 | `placeholder` | conteúdo provisório (aparece como PROVISÓRIO no jogo) |
 
@@ -125,6 +137,20 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 
 Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
 
+### Progressão pela história: portais fechados e NPCs que aparecem depois
+
+```json
+"portals": [{ "x": 19, "y": 29, "w": 3, "h": 1, "to": "ruinas", "tx": 20, "ty": 2, "label": "Ruínas Assombradas",
+              "requires": { "quest": "explorador", "state": "done" }, "lockedText": "Um guarda bloqueia o caminho. Termine a missão do Guia." }],
+"npcs": [{ "id": "guarda_ruinas", "x": 20, "y": 27, "dir": "s", "if": { "notFlag": "ruinas_abertas" } },
+         { "id": "viajante", "x": 22, "y": 18, "dir": "w", "if": { "flag": "ruinas_abertas" } }]
+```
+
+- Portal com `requires` aparece **vermelho com cadeado** para quem não cumpre; ao andar até ele, o servidor mostra o `lockedText` e não deixa passar.
+- NPC com `if` só aparece (e só conversa) para quem cumpre a condição. Ele **não bloqueia** a célula (para ninguém esbarrar num NPC invisível).
+- Tudo é recalculado na hora em que o progresso muda (missão concluída, marcador ligado, item recebido): o portal abre e o NPC aparece sem precisar sair do mapa.
+- No editor de mapas, o botão **editar** do portal pergunta o requisito, e o do NPC pergunta a condição (um marcador simples ou a condição em JSON).
+
 ## Arenas de batalha (`arenas/<id>.json`)
 
 ```json
@@ -162,7 +188,8 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 |---|---|
 | `name` | nome mostrado (treinador gerado já vem com nome e título) |
 | `look` | aparência (índices das listas de `js/data/avatar.js`); sem ela, é sorteada pela `seed` ou pelo id |
-| `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja), `lab` (mutação), `trainer` |
+| `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `trainer` |
+| `shop` | catálogo deste vendedor (lista de poções e itens com preço, ex.: `["docile", "tonic"]`); sem ele, vende todas as poções e consumíveis |
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
 | `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional). A equipe é sempre a mesma para o mesmo NPC |
 | `arena` | arena da luta contra este treinador (opcional) |
@@ -214,6 +241,9 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `{ "gold": 100 }`, `{ "monsters": 3 }`, `{ "level": 10 }` | tem pelo menos isso de ouro / monstros / nível do melhor monstro |
 | `{ "beaten": "npc_id" }` | já venceu aquele NPC treinador |
 | `{ "selfBeaten": true }` | já venceu **este** NPC treinador (útil em diálogo compartilhado) |
+| `{ "item": "id" }`, `{ "item": "id", "qty": 3 }` | tem o item na bolsa (pelo menos `qty`) |
+| `{ "title": "Explorador" }` | já ganhou o título |
+| `{ "boss": "rei_do_bosque" }` | já venceu aquele Boss Regional |
 | `{ "all": [...] }`, `{ "any": [...] }`, `{ "not": {...} }` | combinações |
 
 **Efeitos (`do`)**, lista aplicada em ordem:
@@ -222,9 +252,11 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 |---|---|
 | `{ "flag": "x" }` / `{ "flag": "x", "value": false }` | liga / desliga um marcador da história |
 | `{ "quest": "id" }` | começa a missão (se ainda não começou) |
-| `{ "gold": 50 }`, `{ "potion": "docile", "qty": 3 }` | presente. **Cada presente de diálogo é dado uma vez só por jogador**; para recompensas repetidas, use missões |
+| `{ "gold": 50 }`, `{ "potion": "docile", "qty": 3 }`, `{ "item": "carta_do_guia", "qty": 1 }` | presente. **Cada presente de diálogo é dado uma vez só por jogador**; para recompensas repetidas, use missões |
+| `{ "take": "carta_do_guia", "qty": 1 }` | o jogador entrega o item ao NPC (use na opção com a condição `item`, para ela só aparecer com o item) |
+| `{ "title": "Amigo da Vila" }` | dá um título |
 | `{ "heal": true }` | cura toda a equipe |
-| `{ "open": "shop" \| "lab" \| "team" }` | abre a loja / o laboratório / a equipe (loja e laboratório só funcionam perto de NPC com esse papel) |
+| `{ "open": "shop" \| "lab" \| "team" \| "pvp" }` | abre a loja / o laboratório / a equipe / o Coliseu (loja, laboratório e Coliseu só funcionam perto de NPC com esse papel) |
 | `{ "battle": true }` | desafio do NPC treinador (só em diálogo de NPC com `trainer`) |
 | `{ "teleport": { "map": "rio", "x": 36, "y": 15 } }` | leva o jogador para outro lugar |
 
@@ -251,17 +283,85 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | objetivo (`goal.type`) | campos |
 |---|---|
 | `talk` | `npc`: conversar com ele |
-| `defeat` | `count` e, se quiser, `map`, `family`, `element`, `kind` (`wild` ou `trainer`). Conta cada monstro inimigo vencido |
+| `defeat` | `count` e, se quiser, `map`, `family`, `element`, `kind` (`wild`, `trainer` ou `boss`) e `boss` (id de um Boss Regional). Conta cada monstro inimigo vencido (no chefe, conta 1 por vitória) |
 | `docilize` | `count` e, se quiser, `map`, `family`, `element` |
 | `visit` | `map`: entrar no mapa (se o jogador já estiver lá quando a etapa começar, ela conta na hora) |
 | `trainer` | `npc`: vencer aquele NPC treinador |
+| `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir |
+
+A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
+
+## Bosses Regionais (`bosses.json`)
+
+```json
+{
+  "rei_do_bosque": {
+    "name": "Rei do Bosque", "map": "bosque", "x": 9, "y": 6,
+    "monster": { "family": "canine", "element": "earth", "level": 9, "size": 1.9 },
+    "minions": [{ "family": "canine", "level": 5 }],
+    "scale": { "hpPerPlayer": 2, "dmg": 1.2, "cc": 0.5 },
+    "players": [1, 6], "lobby": 20, "respawn": [300, 600],
+    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } },
+    "arena": "clareira_do_bosque", "placeholder": true
+  }
+}
+```
+
+| campo | o que é |
+|---|---|
+| `map`, `x`, `y` | onde o chefe fica parado (célula livre; ela passa a bloquear a passagem) |
+| `monster` | `family`, `level` (1–100), `element` (opcional) e `size` (0,7 a 2,4; só visual e raio). O chefe é sempre o mesmo monstro (gerado da semente do id) e usa o `name` do chefe |
+| `minions` | até 3 ajudantes (`family`, `level`, `element` opcional) que lutam ao lado do chefe |
+| `scale.hpPerPlayer` | vida do chefe = vida normal × este número × participantes (0,5 a 30) |
+| `scale.dmg` | multiplicador do dano do chefe (0,3 a 6) |
+| `scale.cc` | quanto o chefe resiste a atordoamento/silêncio (0 a 0,9 = até 90% menos tempo) |
+| `players` | `[mínimo, máximo]` de jogadores (1 a 6); sala cheia começa na hora |
+| `lobby` | segundos de espera por mais jogadores depois que o primeiro entra (5 a 180) |
+| `respawn` | `[mínimo, máximo]` em segundos para o chefe voltar depois de vencido |
+| `rewards` | **Recompensa** de cada vencedor (inteira para cada um) |
+| `arena` | arena desenhada da luta (opcional; sem ela, a do mapa ou a do bioma) |
+
+Cada jogador entra com **1 monstro** da equipe ativa, com a vida que ele tem. Se o tempo da luta acabar, o chefe vence. Vencer dá experiência ao monstro, a recompensa, conta em `bossWins` (conquistas) e nas missões `defeat` com `kind: "boss"`.
+
+## Itens de história (`itens.json`)
+
+```json
+{ "carta_do_guia": { "name": "Carta do Guia", "kind": "quest", "desc": "Uma carta do Guia Tomé para a Curandeira." } }
+```
+
+`kind`: `quest` (item de história: não vende, não troca), `material` ou `token` (esses dois podem ter `sell`, preço de venda). O id não pode repetir um item do jogo. Use com os efeitos `item`/`take`, a condição `item` e o objetivo `collect`.
+
+## Conquistas (`conquistas.json`)
+
+```json
+{
+  "cacador": { "name": "Caçador", "desc": "Vença 25 batalhas.", "goal": { "type": "stat", "stat": "wins", "count": 25 },
+               "rewards": { "gold": 150 }, "title": "Caçador" },
+  "fam_fish": { "name": "Mestre dos Peixes", "desc": "Docilize peixes dos 4 elementos.", "goal": { "type": "familyComplete", "family": "fish" } }
+}
+```
+
+| `goal.type` | conta |
+|---|---|
+| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades` |
+| `dexTamed` / `dexFamilies` | combinações família × elemento docilizadas / famílias com pelo menos uma docilizada |
+| `familyComplete` | `family` docilizada nos 4 elementos |
+| `level` | maior nível que um monstro **treinado pelo jogador** alcançou |
+| `monsters`, `trainers`, `quests` | monstros na coleção, treinadores vencidos, missões concluídas |
+
+`rewards` (Recompensa), `title` (título ganho) e `hidden: true` (só aparece depois de ganha). As conquistas são conferidas pelo servidor depois de toda ação que muda o progresso.
+
+## Filtro de palavras (`filtro.json`)
+
+`{ "palavras": ["..."] }` — palavras escondidas no chat, sussurros e chat do grupo (viram `***`) e proibidas em nomes de personagem e de monstro. Escreva sem acento e em minúsculas; o servidor também pega maiúsculas, acentos, letras repetidas ("poooorra"), plural e números no lugar de letras ("p0rr4"). Palavras que só **contêm** um palavrão não são afetadas.
 
 ## Conteúdo provisório
 
 O conteúdo atual foi gerado por `tools/gerar-mundo.js` só para o jogo ficar jogável:
 - uma vila, 8 regiões e 24 treinadores;
-- Guia, Curandeira, Vendedor e Cientista, mais 2 moradores;
-- 3 missões e 2 arenas de exemplo.
+- Guia, Curandeira, Vendedor, Cientista e a Mestra do Coliseu, mais 2 moradores;
+- 3 missões e 2 arenas de exemplo;
+- (escritos à mão) o Rei do Bosque (`bosses.json`), 32 conquistas, 1 item de história e a lista do filtro.
 
 Tudo tem `"placeholder": true`. Na criação do mundo de verdade:
 - troque os arquivos à vontade (o gerador **não** sobrescreve arquivos existentes; só com `--forcar`);

@@ -111,6 +111,14 @@ const CL = clientCode();
     r = await cmd(A.token, 'pvp.fight', { index: bot.i, monsters: [A.mon] });
     check('luta contra Gladiador vale menos pontos', r.status === 200 && Math.abs(r.json.result.pvp.delta) <= 16 && r.json.result.pvp.opponent.bot);
     check('o aparelho reproduz a luta contra Gladiador', replayOk(r.json.battle.setup, r.json.result));
+    { const row = db.ratingOf(A.id); row.rating = 1300; db.saveRating(row, Date.now()); }
+    await sleep(3100);
+    r = await cmd(A.token, 'pvp.search');
+    const bot2 = r.json.offers.find((o) => o && o.bot);
+    r = await cmd(A.token, 'pvp.fight', { index: bot2.i, monsters: [A.mon] });
+    const pv2 = r.json.result.pvp;
+    check('Gladiadores não levam além da faixa Ouro (vitória acima de 1250 não dá pontos)', r.status === 200 && ((pv2.won && pv2.delta === 0) || (!pv2.won && pv2.delta < 0)), JSON.stringify(pv2));
+    { const row = db.ratingOf(A.id); row.rating = 1000 + pv.delta; db.saveRating(row, Date.now()); }
     // limite por dia
     grant('ana', (p) => { p.pvp.used = 10; });
     await sleep(3100);
@@ -183,6 +191,7 @@ const CL = clientCode();
     check('longe do chefe: anda até ele e entra na sala de espera', upd && upd.lobby.names.length === 1 && upd.lobby.names[0] === 'Ana');
     const posA = T.world.presence(A.id);
     check('entrou perto do chefe', posA && Math.max(Math.abs(posA.x - bossDef.x), Math.abs(posA.y - bossDef.y)) <= 4);
+    await sleep(100);   // pedidos de caminho: no máximo um a cada 80 ms
     A.c.send({ t: 'engage', id: 'qualquer' });
     e = await A.c.waitFor((x) => x.t === 'err');
     check('na sala do chefe não dá para enfrentar outro monstro', !!e);

@@ -162,6 +162,7 @@ async function startServer(opts = {}, prepare) {
   };
   // luta contra o monstro do mapa mais perto (vence com certeza se a equipe for forte)
   T.fightNearest = async (pl, monsterIds) => {
+    await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
     const pos = T.world.presence(pl.id);
     const list = [...T.world._debug.channels.get(pos.map).find((i) => i.n === pos.channel).monsters.values()]
       .filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y));

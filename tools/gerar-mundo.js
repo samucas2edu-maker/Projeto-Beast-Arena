@@ -188,6 +188,7 @@ const dialogs = {};
     { id: 'cientista', x: cx + 10, y: cy + 5, dir: 'n' },
     { id: 'morador_1', x: cx - 4, y: cy + 3, dir: 'e' },
     { id: 'morador_2', x: cx + 5, y: cy - 2, dir: 'w' },
+    { id: 'coliseu', x: cx - 6, y: cy - 2, dir: 'e' },
   ];
   maps.vila = {
     id: 'vila', name: 'Vila Inicial', biome: 'forest', placeholder: true, safe: true, width: R.W, height: R.H,
@@ -292,7 +293,25 @@ Object.assign(npcs, {
   cientista: { name: 'Cientista Ivo', role: 'lab', look: { skin: 0, hair: 1, hairColor: 5, hat: 0, hatColor: 0, outfit: 1, color: 7, color2: 0, eyes: 1 }, dialogue: 'cientista', placeholder: true },
   morador_1: { name: 'Dona Cida', lines: ['Dizem que no Bosque aparecem monstros bem mansinhos. Ótimo para começar!', 'Cuidado com a Cratera Vulcânica: lá as rochas explodem!'], placeholder: true },
   morador_2: { name: 'Pedrinho', lines: ['Um dia eu vou ter um monstro Mítico!', 'Você já viu um peixe de fogo? Eu não. Dizem que no rio é impossível.'], placeholder: true },
+  coliseu: { name: 'Mestra Leona', role: 'pvp', look: { skin: 2, hair: 4, hairColor: 3, hat: 0, hatColor: 0, outfit: 3, color: 1, color2: 5, eyes: 2 }, dialogue: 'coliseu', placeholder: true },
 });
+dialogs.coliseu = {
+  start: 'oi',
+  nodes: {
+    oi: {
+      text: 'Bem-vindo ao Coliseu, {player}! Aqui você enfrenta a equipe de defesa de outros domadores e sobe no ranking da temporada.',
+      choices: [{ text: 'Entrar no Coliseu', do: [{ open: 'pvp' }] }, { text: 'Como funciona?', next: 'ajuda' }, { text: 'Até mais!' }],
+    },
+    ajuda: {
+      text: [
+        'Escolha uma equipe de DEFESA: outros domadores lutam contra ela mesmo quando você não está jogando.',
+        'Você tem 10 entradas por dia. Vencer dá pontos e perder tira. Os oponentes são escolhidos pelo Coliseu, perto da sua pontuação.',
+        'No fim de cada temporada, quem lutou pelo menos 5 vezes recebe um prêmio pelo correio, conforme a faixa: Bronze, Prata, Ouro, Diamante ou Mestre.',
+      ],
+      next: 'oi',
+    },
+  },
+};
 
 // ----- diálogos (provisórios) -----
 dialogs.curandeira = {
@@ -410,7 +429,11 @@ const arenas = {
 };
 
 // ---------------- grava ----------------
-save('mundo.json', { startMap: 'vila', recallMap: 'vila', instanceCapacity: 40, startQuest: 'boas_vindas' });
+save('mundo.json', {
+  startMap: 'vila', recallMap: 'vila', instanceCapacity: 40, startQuest: 'boas_vindas',
+  daily: [{ gold: 50 }, { potions: { docile: 2 } }, { items: { tonic: 2 } }, { gold: 100 }, { items: { elixir: 1 } }, { potions: { serene: 1 } }, { gold: 200, items: { revive: 1 } }],
+  pvp: { biome: 'plains', seasonDays: 28 },
+});
 for (const id of Object.keys(maps)) save('mapas/' + id + '.json', maps[id]);
 save('npcs.json', npcs);
 for (const id of Object.keys(dialogs)) save('dialogos/' + id + '.json', Object.assign({ id }, dialogs[id]));

@@ -432,6 +432,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       const me2 = world.presence(db.accountByName('ana_teste').id);
       const list = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me2.x, a.y - me2.y) - Math.hypot(b.x - me2.x, b.y - me2.y));
       ca.drain();
+      await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
       ca.send({ t: 'engage', id: list[0].id });
       const e2 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
       if (!e2 || e2.t !== 'enc') continue;

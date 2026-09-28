@@ -18,6 +18,7 @@ const DAY = 86400e3;
 const START = 1000;               // pontuação inicial
 const K_PLAYER = 32;              // quanto uma luta mexe na pontuação
 const K_BOT = 16;                 // contra Gladiadores vale metade
+const BOT_CAP = 1250;             // vitórias contra Gladiadores não levam além da faixa Ouro
 const DEF_FACTOR = 0.5;           // quem defende ganha/perde metade (estava fora do jogo)
 const TICKETS = 10;               // entradas por dia (dia UTC)
 const SAME_TARGET = 3;            // ataques por dia contra a mesma pessoa
@@ -251,6 +252,8 @@ function createPvp(H) {
       const K = defRow ? K_PLAYER : K_BOT;
       let dA = Math.round(K * ((won ? 1 : 0) - expected(mine.rating, oppRating)));
       if (dA === 0) dA = won ? 1 : -1;
+      // Gladiadores completam a lista quando há poucos jogadores: não servem para subir até o topo
+      if (!defRow && dA > 0) dA = Math.max(0, Math.min(dA, Math.floor(BOT_CAP - mine.rating)));
       const before = mine.rating;
       mine.rating = Math.max(0, mine.rating + dA);
       mine.best = Math.max(mine.best, mine.rating);

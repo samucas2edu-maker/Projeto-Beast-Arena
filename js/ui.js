@@ -167,6 +167,7 @@ const UI = {
       if (!overlay.parentNode) return;
       overlay.remove();
       this._modals = this._modals.filter((m) => m !== entry);
+      document.body.classList.toggle('has-modal', this._modals.length > 0);
       document.removeEventListener('keydown', onKey);
       if (opts.onClose) opts.onClose();
     };
@@ -177,6 +178,7 @@ const UI = {
     }
     root.appendChild(overlay);
     this._modals.push(entry);
+    document.body.classList.add('has-modal');
     this.armBack();
     return { close, box };
   },
@@ -185,6 +187,7 @@ const UI = {
     // fechar pela função de cada um solta os atalhos de teclado e resolve confirmações pendentes
     for (const m of this._modals.slice()) m.close();
     this._modals = [];
+    document.body.classList.remove('has-modal');
     const root = document.getElementById('modal-root');
     if (root) root.innerHTML = '';
   },

@@ -400,6 +400,7 @@ const Screens = {
   title() {
     Screens.current = 'title';
     UI.hideChrome();
+    Sound.music('title');
     const box = el('div', { class: 'title-screen' });
     box.appendChild(UI.logoCanvas(window.innerWidth < 600 ? 4 : 7));
     box.appendChild(el('div', { class: 'tiny muted' }, 'AUTO BATTLER · GERENCIADOR DE EQUIPES · TÁTICO'));

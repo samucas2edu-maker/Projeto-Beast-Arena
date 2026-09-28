@@ -30,9 +30,11 @@ const CL = clientCode();
     const bosque = T.content().maps.bosque;
     await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
     let r = null, drops = {};
-    for (let i = 0; i < 4 && !Object.keys(drops).length; i++) {
+    const fought = [];   // monstros enfrentados (para o bestiário)
+    for (let i = 0; i < 6 && !Object.keys(drops).length; i++) {
       r = await T.fightNearest(A);
       if (r && r.status === 200) {
+        fought.push(...r.json.battle.setup.teamB);
         drops = r.json.result.rewards.drops || {};
         if (r.json.result.canDocilize) await cmd(A.token, 'battle.release', { battleId: r.json.battle.id });
       }
@@ -99,7 +101,9 @@ const CL = clientCode();
     r = await cmd(A.token, 'dex.list');
     const starterMon = (await T.state(A)).monsters[A.mon];
     check('monstro inicial conta como docilizado', r.status === 200 && r.json.dex[starterMon.family] && r.json.dex[starterMon.family].tamed[starterMon.element] >= 1);
-    check('monstros enfrentados contam como vistos', Object.values(r.json.dex).reduce((s, e) => s + Object.keys(e.seen).length, 0) >= 2);
+    // o selvagem pode ser da mesma família e elemento do inicial (sorteio): confere cada um e a contagem
+    const seenTotal = Object.values(r.json.dex).reduce((s, e) => s + Object.values(e.seen).reduce((a, b) => a + b, 0), 0);
+    check('monstros enfrentados contam como vistos', fought.length > 0 && fought.every((m) => r.json.dex[m.family] && r.json.dex[m.family].seen[m.element] >= 1) && seenTotal >= 1 + fought.length);
     check('total do bestiário = famílias x elementos', r.json.total === T.G.FAMILY_IDS.length * T.G.ELEMENT_IDS.length);
 
     // ---------------------------------------------------------
@@ -134,10 +138,14 @@ const CL = clientCode();
     section('Recompensa diária');
     const daily = T.content().world.daily;
     st = await T.state(C);
+    r = await cmd(C.token, 'daily.info');
+    check('ciclo da recompensa diária (textos) e dia 1 disponível', r.status === 200 && r.json.ready && r.json.next === 1 && r.json.list.length === daily.length && r.json.list[0] === '50 ouro');
     r = await cmd(C.token, 'daily.claim');
     check('dia 1', r.status === 200 && r.json.day === 1 && r.json.streak === 1 && r.json.state.gold === st.gold + (daily[0].gold || 0));
     r = await cmd(C.token, 'daily.claim');
     check('só uma vez por dia', r.status === 409);
+    r = await cmd(C.token, 'daily.info');
+    check('depois de pegar: não disponível até amanhã', r.status === 200 && !r.json.ready && r.json.streak === 1);
     const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
     grant('caio', (p) => { p.daily.last = dayOf(Date.now() - 86400e3); });
     r = await cmd(C.token, 'daily.claim');
@@ -299,6 +307,12 @@ const CL = clientCode();
     A.c.send({ t: 'party.leave' });
     m = await B.c.waitFor((x) => x.t === 'party' && x.party === null);
     check('grupo com 1 pessoa acaba', !!m);
+    A.c.drain(); C.c.drain();
+    A.c.send({ t: 'party.invite', name: 'Caio' });
+    await C.c.waitFor((x) => x.t === 'party.invite');
+    C.c.send({ t: 'party.decline' });
+    m = await A.c.waitFor((x) => x.t === 'info' && /recusou/.test(x.text));
+    check('convite recusado: nenhum grupo é criado', m && !A.c.got((x) => x.t === 'party' && x.party));
 
     // ---------------------------------------------------------
     section('Troca entre jogadores (conferida no servidor)');

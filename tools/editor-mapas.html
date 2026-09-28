@@ -175,11 +175,29 @@ function draw() {
 function repaintSoon() { clearTimeout(repaintTimer); repaintTimer = setTimeout(() => { fast = false; draw(); }, 200); }
 function refreshLists() {
   const lp = $('lPortals'); lp.innerHTML = '';
-  (map.portals || []).forEach((p, i) => lp.appendChild(item(p.x + ',' + p.y + ' ' + (p.w || 1) + '×' + (p.h || 1) + ' » ' + p.to + ' (' + p.tx + ',' + p.ty + ')' + (p.label ? ' "' + p.label + '"' : ''), () => editPortal(i), () => { snap(); map.portals.splice(i, 1); changed(); })));
+  (map.portals || []).forEach((p, i) => lp.appendChild(item(p.x + ',' + p.y + ' ' + (p.w || 1) + '×' + (p.h || 1) + ' » ' + p.to + ' (' + p.tx + ',' + p.ty + ')' + (p.label ? ' "' + p.label + '"' : '') + (p.requires ? ' [requisito: ' + condText(p.requires) + ']' : ''), () => editPortal(i), () => { snap(); map.portals.splice(i, 1); changed(); })));
   const ls = $('lSpawns'); ls.innerHTML = '';
   (map.spawns || []).forEach((s, i) => ls.appendChild(item(s.id + ' [' + s.area.join(',') + '] máx ' + s.max + ' nv ' + (s.levels || ['bioma']).join('-') + (s.arena ? ' arena ' + s.arena : ''), () => editArea(i), () => { snap(); map.spawns.splice(i, 1); changed(); })));
   const ln = $('lNpcs'); ln.innerHTML = '';
-  (map.npcs || []).forEach((n, i) => ln.appendChild(item((npcs[n.id] ? npcs[n.id].name : '?') + ' (' + n.id + ') ' + n.x + ',' + n.y + ' ' + (n.dir || 's'), null, () => { snap(); map.npcs.splice(i, 1); changed(); })));
+  (map.npcs || []).forEach((n, i) => ln.appendChild(item((npcs[n.id] ? npcs[n.id].name : '?') + ' (' + n.id + ') ' + n.x + ',' + n.y + ' ' + (n.dir || 's') + (n.if ? ' [aparece se: ' + condText(n.if) + ']' : ''), () => editNpc(i), () => { snap(); map.npcs.splice(i, 1); changed(); })));
+}
+// condição (mesmo formato dos diálogos): marcador simples ou JSON
+const condText = (c) => (c && Object.keys(c).length === 1 && c.flag ? c.flag : JSON.stringify(c));
+function askCond(text, cur) {
+  const v = prompt(text + '\nVazio = sem condição. Um marcador (ex.: ponte_aberta) ou uma condição em JSON (ex.: {"quest":"explorador","state":"done"}).', cur ? condText(cur) : '');
+  if (v == null) return undefined;          // cancelou: não muda
+  const t = v.trim();
+  if (!t) return null;
+  if (t[0] === '{') { try { return JSON.parse(t); } catch (e) { alert('JSON inválido: ' + e.message); return undefined; } }
+  return { flag: t };
+}
+function editNpc(i) {
+  const n = map.npcs[i];
+  const c = askCond('Condição para o NPC aparecer (só para quem cumpre):', n.if);
+  if (c === undefined) return;
+  snap();
+  if (c) n.if = c; else delete n.if;
+  changed();
 }
 function item(text, onEdit, onDel) {
   const d = document.createElement('div'); d.className = 'item';
@@ -247,8 +265,9 @@ cv.addEventListener('pointerdown', (e) => {
   if (tool.kind === 'spawn') { map.spawn = [x, y]; changed(); return; }
   if (tool.kind === 'npc') {
     if (!tool.value) return;
+    const prev = (map.npcs || []).find((n) => n.id === tool.value);
     map.npcs = (map.npcs || []).filter((n) => n.id !== tool.value);
-    map.npcs.push({ id: tool.value, x, y, dir: tool.dir || 's' });
+    map.npcs.push(Object.assign({ id: tool.value, x, y, dir: tool.dir || 's' }, prev && prev.if ? { if: prev.if } : {}));
     changed(); return;
   }
   dragging = { right };
@@ -288,6 +307,14 @@ function editPortal(i) {
   const [tx, ty] = txy.split(',').map((v) => parseInt(v, 10));
   Object.assign(p, { to: to.trim(), tx: tx | 0, ty: ty | 0, label: label || undefined });
   if (!p.label) delete p.label;
+  const req = askCond('Requisito para passar (portal fechado até cumprir):', p.requires);
+  if (req !== undefined) {
+    if (req) {
+      p.requires = req;
+      const lt = prompt('Aviso quando estiver fechado (opcional):', p.lockedText || '');
+      if (lt) p.lockedText = lt; else delete p.lockedText;
+    } else { delete p.requires; delete p.lockedText; }
+  }
   changed();
 }
 function editArea(i) {

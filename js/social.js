@@ -311,7 +311,7 @@ Object.assign(Screens, {
 
   async friendsView() {
     const [r, bl] = await Promise.all([Net.cmd('friend.list'), Net.cmd('block.list')]);
-    Game.badges.friends = r.incoming.length;
+    if (Game.badges.friends !== r.incoming.length) { Game.badges.friends = r.incoming.length; Screens.topbar(); }
     const out = [];
     const name = el('input', { type: 'text', maxlength: '16', placeholder: 'Nome do personagem', autocomplete: 'off', spellcheck: 'false' });
     out.push(el('div', { class: 'panel' }, [
