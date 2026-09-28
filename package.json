@@ -1,6 +1,6 @@
 {
   "name": "beast-arena",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Beast Arena — auto battler de monstros gerados por partes do corpo (servidor autoritativo + cliente web/celular)",
   "license": "UNLICENSED",
@@ -12,5 +12,8 @@
     "dev": "node server/index.js --dev",
     "test": "node tools/test.js && node tools/test-server.js",
     "sim": "node tools/sim.js"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
   }
 }

@@ -1,0 +1,206 @@
+{
+  "treinador_bosque_0": {
+    "trainer": { "biome": "forest", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_bosque_1": {
+    "trainer": { "biome": "forest", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_bosque_2": {
+    "trainer": { "biome": "forest", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_pantano_0": {
+    "trainer": { "biome": "swamp", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_pantano_1": {
+    "trainer": { "biome": "swamp", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_pantano_2": {
+    "trainer": { "biome": "swamp", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_rio_0": {
+    "trainer": { "biome": "river", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_rio_1": {
+    "trainer": { "biome": "river", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_rio_2": {
+    "trainer": { "biome": "river", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true,
+    "arena": "margem_do_rio"
+  },
+  "treinador_planicie_0": {
+    "trainer": { "biome": "plains", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_planicie_1": {
+    "trainer": { "biome": "plains", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_planicie_2": {
+    "trainer": { "biome": "plains", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_montanha_0": {
+    "trainer": { "biome": "mountain", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_montanha_1": {
+    "trainer": { "biome": "mountain", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_montanha_2": {
+    "trainer": { "biome": "mountain", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_vulcao_0": {
+    "trainer": { "biome": "volcano", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_vulcao_1": {
+    "trainer": { "biome": "volcano", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_vulcao_2": {
+    "trainer": { "biome": "volcano", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_ruinas_0": {
+    "trainer": { "biome": "ruins", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_ruinas_1": {
+    "trainer": { "biome": "ruins", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_ruinas_2": {
+    "trainer": { "biome": "ruins", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_santuario_0": {
+    "trainer": { "biome": "sanctuary", "idx": 0 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_santuario_1": {
+    "trainer": { "biome": "sanctuary", "idx": 1 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "treinador_santuario_2": {
+    "trainer": { "biome": "sanctuary", "idx": 2 },
+    "dialogue": "treinador",
+    "placeholder": true
+  },
+  "guia": {
+    "name": "Guia Tomé",
+    "look": {
+      "skin": 2,
+      "hair": 3,
+      "hairColor": 2,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 3,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "guia",
+    "placeholder": true
+  },
+  "curandeira": {
+    "name": "Curandeira Alma",
+    "role": "healer",
+    "look": {
+      "skin": 1,
+      "hair": 2,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 2,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "curandeira",
+    "placeholder": true
+  },
+  "vendedor": {
+    "name": "Vendedor Bento",
+    "role": "shop",
+    "look": {
+      "skin": 3,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 1,
+      "hatColor": 2,
+      "outfit": 1,
+      "color": 3,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "vendedor",
+    "placeholder": true
+  },
+  "cientista": {
+    "name": "Cientista Ivo",
+    "role": "lab",
+    "look": {
+      "skin": 0,
+      "hair": 1,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 7,
+      "color2": 0,
+      "eyes": 1
+    },
+    "dialogue": "cientista",
+    "placeholder": true
+  },
+  "morador_1": {
+    "name": "Dona Cida",
+    "lines": [
+      "Dizem que no Bosque aparecem monstros bem mansinhos. Ótimo para começar!",
+      "Cuidado com a Cratera Vulcânica: lá as rochas explodem!"
+    ],
+    "placeholder": true
+  },
+  "morador_2": {
+    "name": "Pedrinho",
+    "lines": [
+      "Um dia eu vou ter um monstro Mítico!",
+      "Você já viu um peixe de fogo? Eu não. Dizem que no rio é impossível."
+    ],
+    "placeholder": true
+  }
+}

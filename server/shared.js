@@ -21,6 +21,8 @@ const FILES = [
   'js/data/families.js',
   'js/data/biomes.js',
   'js/data/items.js',
+  'js/data/world.js',
+  'js/data/avatar.js',
   'js/monster.js',
   'js/battle.js',
 ];
@@ -34,6 +36,10 @@ const EXPORTS = [
   'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'computeStats',
   'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart',
   'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',
+  'ARENA', 'ARENA_W', 'ARENA_H', 'PROP_DEFS', 'ZONE_DEFS',
+  'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED',
+  'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
+  'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK',
 ];
 
 function loadShared() {

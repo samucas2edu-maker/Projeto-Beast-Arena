@@ -57,6 +57,8 @@ const BattleView = {
       rightLabel: opts.rightLabel,
       playerTrainerSeed: opts.playerTrainerSeed,
       enemyTrainerSeed: opts.enemyTrainerSeed,
+      playerLook: opts.playerLook,
+      enemyLook: opts.enemyLook,
     });
     this.fitCanvas();
     this._onResize = () => this.fitCanvas();

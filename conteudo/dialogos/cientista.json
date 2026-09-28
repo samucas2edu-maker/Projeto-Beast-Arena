@@ -1,0 +1,21 @@
+{
+  "id": "cientista",
+  "start": "oi",
+  "nodes": {
+    "oi": {
+      "text": [
+        "Bem-vindo ao meu laboratório!",
+        "Aqui eu troco partes do corpo dos seus monstros. Cada parte muda uma habilidade — e a parte especial muda o elemento."
+      ],
+      "choices": [
+        {
+          "text": "Quero fazer uma mutação",
+          "do": [
+            { "open": "lab" }
+          ]
+        },
+        { "text": "Talvez depois." }
+      ]
+    }
+  }
+}

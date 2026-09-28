@@ -69,6 +69,9 @@ class BattleRenderer {
     this.showDetails = !!opts.showDetails;
     this.playerTrainerSeed = opts.playerTrainerSeed || 7;
     this.enemyTrainerSeed = opts.enemyTrainerSeed != null ? opts.enemyTrainerSeed : null;
+    // aparência do personagem do jogador e do NPC treinador (js/avatar.js)
+    this.playerLook = opts.playerLook || null;
+    this.enemyLook = opts.enemyLook || null;
     this.setBattle(battle);
   }
 
@@ -289,10 +292,10 @@ class BattleRenderer {
   }
 
   drawTrainers(ctx, b) {
-    const tp = Scenery.trainer(this.playerTrainerSeed, true, 38);
+    const tp = this.playerLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.playerLook, 38) : Scenery.trainer(this.playerTrainerSeed, true, 38);
     ctx.drawImage(tp.canvas, 9 - tp.ax, RH - 26 - tp.ay);
-    if (this.enemyTrainerSeed != null && b.mode === 'trainer') {
-      const te = Scenery.trainer(this.enemyTrainerSeed, false, -38);
+    if (b.mode === 'trainer' && (this.enemyLook || this.enemyTrainerSeed != null)) {
+      const te = this.enemyLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.enemyLook, -38) : Scenery.trainer(this.enemyTrainerSeed, false, -38);
       ctx.drawImage(te.canvas, RW - 10 - te.ax, 78 - te.ay);
     }
   }

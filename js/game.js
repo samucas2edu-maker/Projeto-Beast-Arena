@@ -2,16 +2,19 @@
 // =============================================================
 // Estado do jogo (espelho do servidor) e todas as telas/fluxos.
 // O servidor é a autoridade: gera os monstros, decide as lutas, as
-// docilizações e as recompensas e guarda o progresso. O aparelho só
-// mostra o estado recebido e envia pedidos (Net.cmd).
+// docilizações e as recompensas, controla o mundo e guarda o
+// progresso. O aparelho só mostra o estado recebido e envia pedidos
+// (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.6.0';
+const GAME_VERSION = '0.7.0';
 const MAX_TEAM = 3;
 
 const Game = {
   s: null,          // estado do jogador vindo do servidor (null = ainda sem jogo)
   account: null,    // { username }
+  character: null,  // { name, look } — personagem do jogador
+  quests: [],       // diário de missões (servidor)
   config: { dev: false },
   _busy: 0,
   _loading: 0,
@@ -30,11 +33,13 @@ const Game = {
       if (Net.token) {
         const me = await Net.me();
         this.account = me.account;
+        this.character = me.character || null;
         this.s = me.state && me.state.phase === 'playing' ? me.state : null;
       }
+      this.initWorld();
       Screens.title();
     } catch (e) {
-      if (e.kind === 'auth') { this.account = null; this.s = null; Screens.title(); return; }
+      if (e.kind === 'auth') { this.account = null; this.s = null; this.character = null; Screens.title(); return; }
       Screens.offline(() => this.boot());
     }
   },
@@ -60,7 +65,7 @@ const Game = {
   },
   fail(e) {
     if (!(e instanceof NetError)) { console.error(e); UI.toast('Erro: ' + (e && e.message ? e.message : e), 'bad'); return; }
-    if (e.kind === 'auth') { this.account = null; this.s = null; UI.toast(e.message, 'warn'); Screens.login(); return; }
+    if (e.kind === 'auth') { World.stop(); this.account = null; this.s = null; this.character = null; UI.toast(e.message, 'warn'); Screens.login(); return; }
     if (e.kind === 'offline') { UI.toast(e.message, 'bad', 4000); return; }
     UI.toast(e.message, 'bad', 3200);
   },
@@ -72,10 +77,19 @@ const Game = {
   },
 
   async logout() {
+    World.stop();
     await Net.logout();
     this.account = null;
     this.s = null;
+    this.character = null;
+    this.quests = [];
     Screens.title();
+  },
+  // próximo passo depois de entrar: personagem -> primeiro monstro -> mundo
+  continueGame() {
+    if (!this.character) return Screens.character();
+    if (!this.s) return Screens.starter();
+    return Screens.world();
   },
 
   // ---------- consultas (só leitura do estado recebido) ----------
@@ -112,42 +126,109 @@ const Game = {
     return { owned, bonds: owned ? this.bondsOf(mon) : [], bondProgress: owned ? this.bondProgress(mon) : [] };
   },
 
-  // ---------- ações simples ----------
-  heal() {
+  // ---------- missões ----------
+  async refreshQuests() {
+    if (!this.s) return;
+    try { const r = await Net.cmd('quests.log'); this.quests = r.quests || []; } catch (e) { /* tenta de novo depois */ }
+    if (WorldView.isMounted()) WorldView.refreshQuest();
+  },
+  // missão acompanhada na tela do mundo: a principal ativa, senão a mais recente
+  trackedQuest() {
+    const active = this.quests.filter((q) => !q.done);
+    return active.find((q) => q.main) || active[0] || null;
+  },
+  // NPCs que alguma missão ativa pede para visitar (ganham um "!" no mapa)
+  questTargets() {
+    const set = new Set();
+    for (const q of this.quests) if (!q.done && q.target && q.target.npc) set.add(q.target.npc);
+    return set;
+  },
+  notes(list) {
+    for (const n of list || []) UI.toast(n, n.startsWith('Missão concluída') ? 'ok' : undefined, 4200);
+    if (list && list.length) this.refreshQuests();
+  },
+
+  // ---------- mundo ----------
+  initWorld() {
+    if (this._worldReady) return;
+    this._worldReady = true;
+    World.on('status', () => WorldView.refreshHud());
+    World.on('map', (m) => {
+      WorldView.warm();
+      WorldView.refreshHud();
+      if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.channels > 1 ? ' · canal ' + World.channel : ''));
+    });
+    World.on('chat', () => WorldView.refreshChat());
+    World.on('poof', (e) => WorldView.poof(e));
+    World.on('err', (text) => UI.toast(text, 'warn'));
+    World.on('note', (m) => { this.notes(m.notes); if (m.refresh) this.cmd('state').then(() => Screens.topbar()).catch(() => {}); });
+    World.on('arrived', (npcId) => { if (Screens.current === 'world') this.talk(npcId); });
+    World.on('encounter', (m) => this.onEncounter(m));
+    World.on('bye', (b) => {
+      if (b.reason === 'version') { location.reload(); return; }
+      if (b.reason === 'auth') { this.account = null; this.s = null; UI.toast(b.text, 'warn'); Screens.login(); return; }
+      if (b.reason === 'setup' || b.reason === 'reset') { this.continueGame(); return; }
+      if (b.reason === 'restart') { UI.toast(b.text, 'warn', 4000); setTimeout(() => { if (World.wanted) World.start(); }, 4000); return; }
+      UI.toast(b.text || 'Desconectado do mundo.', 'warn', 5000);
+    });
+    setInterval(() => { if (WorldView.isMounted()) WorldView.refreshChat(); }, 4000);
+  },
+  engage(e) {
+    if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
+    World.engage(e.id);
+  },
+  // monstro do mapa alcançado: o servidor já criou o encontro
+  onEncounter(m) {
+    if (m.state) this.s = m.state;
+    const enc = m.encounter;
+    if (Screens.current === 'battle') return;
+    UI.closeAllModals();
+    Screens.prebattle({ mode: 'wild', biomeId: enc.biome, enemies: [enc.monster], encounter: enc });
+  },
+  // conversa com NPC (o servidor confere se está perto e escolhe as falas)
+  talk(npcId) {
     return this.act(async () => {
-      await this.cmd('base.heal');
-      UI.toast('Sua equipe descansou na Base e foi totalmente curada!');
+      const r = await this.cmd('npc.talk', { npc: npcId });
       Screens.topbar();
-      if (Screens.current === 'hub') Screens.hub();
-      if (Screens.current === 'team') Screens.team();
+      this.notes(r.notes);
+      if (r.dialog) Screens.dialog(r.dialog);
+    });
+  },
+  choose(i) {
+    return this.act(async () => {
+      const r = await this.cmd('npc.choose', { i });
+      Screens.topbar();
+      this.notes(r.notes);
+      if (r.encounter) {
+        const enc = r.encounter;
+        Screens.prebattle({ mode: 'trainer', biomeId: enc.biome, enemies: enc.team, encounter: enc, trainer: { fullName: enc.name, leader: enc.leader, look: enc.look } });
+        return;
+      }
+      if (r.dialog) { Screens.dialog(r.dialog); return; }
+      Screens.closeDialog();
+      if (r.open === 'shop') Screens.shop();
+      else if (r.open === 'lab') Screens.lab();
+      else if (r.open === 'team') Screens.team();
+    });
+  },
+  recall() {
+    return this.act(async () => {
+      await this.cmd('world.recall');
+      Screens.world();
     });
   },
 
   // ---------- batalhas ----------
-  // encontro selvagem: o servidor sorteia o monstro
-  startWild(biomeId) {
-    if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
-    return this.act(async () => {
-      const r = await this.cmd('wild.explore', { biome: biomeId });
-      Screens.prebattle({ mode: 'wild', biomeId, enemies: [r.encounter.monster], encounter: r.encounter });
-    });
-  },
-  startTrainer(biomeId, idx, trainer) {
-    if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
-    Screens.prebattle({ mode: 'trainer', biomeId, trainerIdx: idx, enemies: trainer.team, trainer: trainer.info });
-  },
   needHeal() {
-    UI.toast('Todos os monstros da equipe estão nocauteados. Cure-os na Base!', 'warn');
+    UI.toast('Todos os monstros da equipe estão nocauteados. Volte à vila e fale com a Curandeira.', 'warn', 4000);
   },
 
   // O servidor decide a luta e devolve a montagem + semente; o aparelho a reproduz
   // (mesmo motor, mesmos números) e confere a impressão digital no fim.
   fight(ctx, ids) {
     return this.act(async () => {
-      const args = ctx.mode === 'wild'
-        ? { kind: 'wild', encounterId: ctx.encounter.id, monsterIds: ids }
-        : { kind: 'trainer', biome: ctx.biomeId, idx: ctx.trainerIdx, monsterIds: ids };
-      const r = await Net.cmd('battle.start', args);
+      const r = await Net.cmd('battle.start', { encounterId: ctx.encounter.id, monsterIds: ids });
+      this.notesAfter = r.notes || [];
       ctx.battleId = r.battle.id;
       ctx.result = r.result;
       ctx.refights = 0;
@@ -157,12 +238,14 @@ const Game = {
       ctx.battle = battle;
       this.lastCtx = ctx; // útil para depurar pelo console (F12)
       Screens.current = 'battle';
+      const place = battle.arenaName || (World.map ? World.map.name : BIOMES[ctx.biomeId].name);
       BattleView.start(battle, {
-        title: ctx.mode === 'wild' ? 'Monstro selvagem · ' + BIOMES[ctx.biomeId].name : ctx.trainer.fullName + ' · ' + BIOMES[ctx.biomeId].name,
+        title: ctx.mode === 'wild' ? 'Monstro selvagem · ' + place : ctx.trainer.fullName + ' · ' + place,
         rightLabel: () => ctx.mode === 'wild' ? 'POÇÕES: ' + this.potionCount() : ctx.trainer.fullName.toUpperCase(),
         onEnd: (b) => this.onBattleEnd(ctx, b),
         playerTrainerSeed: this.s.trainerSeed,
-        enemyTrainerSeed: ctx.trainer ? ctx.trainer.colorSeed : null,
+        playerLook: this.character ? this.character.look : null,
+        enemyLook: ctx.trainer ? ctx.trainer.look : null,
       });
     });
   },
@@ -181,6 +264,7 @@ const Game = {
     this.verifyReplay(b, expected);
     if (ctx.pendingState) { this.s = ctx.pendingState; ctx.pendingState = null; }
     const won = expected.winner === 0;
+    if (!ctx.notesShown) { ctx.notesShown = true; this.notes(this.notesAfter); }
     if (expected.canDocilize && this.potionCount() > 0) {
       Screens.docilize(ctx);
     } else {
@@ -201,6 +285,7 @@ const Game = {
       ctx.docilized = true;
       ctx.docilWhere = r.where;
       ctx.docilMonster = r.monster;
+      this.notes(r.notes);
       const nm = await UI.prompt(r.monster.name + ' foi docilizado! Quer dar um nome? (Enter para manter)', r.monster.name);
       if (nm && nm !== r.monster.name && await this.act(() => this.cmd('monster.rename', { id: r.monster.id, name: nm }))) {
         ctx.docilMonster = this.mon(r.monster.id) || ctx.docilMonster;
@@ -221,16 +306,16 @@ const Game = {
 // =============================================================
 const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
-  NAV_TABS: [['hub', 'Mapa', 'map'], ['team', 'Equipe', 'team'], ['shop', 'Loja', 'shop'], ['lab', 'Mutação', 'lab'], ['more', 'Mais', 'more']],
-  tabOf(screen) { return ({ hub: 'hub', trainers: 'hub', prebattle: 'hub', team: 'team', shop: 'shop', lab: 'lab' })[screen] || 'more'; },
+  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['quests', 'Missões', 'quest'], ['more', 'Mais', 'more']],
+  tabOf(screen) { return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', team: 'team', quests: 'quests' })[screen] || 'more'; },
   go(tab) {
-    if (tab === 'hub') Screens.hub();
+    if (tab === 'world') Screens.world();
     else if (tab === 'team') Screens.team();
-    else if (tab === 'shop') Screens.shop();
-    else if (tab === 'lab') Screens.lab();
+    else if (tab === 'quests') Screens.quests();
     else Screens.more();
   },
-  heal() { return Game.heal(); },
+  // saídas das telas de loja/laboratório/equipe: de volta ao mundo
+  backToWorld() { return el('button', { class: 'btn', onclick: () => Screens.world() }, 'Voltar ao mundo'); },
 
   // Cabeçalho (logo, ouro e poções) + navegação: botões no topo no computador,
   // barra de abas embaixo no celular (o CSS escolhe qual aparece)
@@ -243,17 +328,15 @@ const Screens = {
     bar.classList.remove('hidden');
     const s = Game.s, cur = Screens.current;
     const nav = [
-      ['hub', 'Mapa', () => Screens.hub()],
+      ['world', 'Mundo', () => Screens.world()],
       ['team', 'Equipe', () => Screens.team()],
-      ['shop', 'Loja', () => Screens.shop()],
-      ['lab', 'Mutação', () => Screens.lab()],
-      [null, 'Base (curar)', () => Screens.heal()],
+      ['quests', 'Missões', () => Screens.quests()],
       Game.config.dev ? ['sandbox', 'Arena de Testes', () => Screens.sandbox()] : null,
       ['help', 'Ajuda', () => Screens.help()],
       [null, 'Menu', () => Screens.more()],
     ];
-    const isActive = (id) => id && (id === cur || (id === 'hub' && Screens.tabOf(cur) === 'hub'));
-    tb.appendChild(el('div', { class: 'logo', onclick: () => { if (Screens.current !== 'battle') Screens.hub(); }, title: 'Voltar ao mapa' }, 'BEAST ARENA'));
+    const isActive = (id) => id && (id === cur || (id === 'world' && Screens.tabOf(cur) === 'world'));
+    tb.appendChild(el('div', { class: 'logo', onclick: () => { if (Screens.current !== 'battle') Screens.world(); }, title: 'Voltar ao mundo' }, 'BEAST ARENA'));
     tb.appendChild(el('div', { class: 'res' }, [
       el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, String(s.gold))]),
       el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
@@ -273,16 +356,20 @@ const Screens = {
       case 'battle':
         UI.toast('A luta está acontecendo! Use PULAR para ver o resultado agora.', 'warn');
         return true;
-      case 'hub':
+      case 'world':
       case 'title':
       case 'offline':
         return false;
       case 'starter':
       case 'login':
+      case 'character':
         Screens.title();
         return true;
+      case 'prebattle':
+        UI.toast('Escolha quem vai lutar ou toque em Fugir.', 'warn');
+        return true;
       default:
-        if (Game.s) Screens.hub(); else Screens.title();
+        if (Game.s) Screens.world(); else Screens.title();
         return true;
     }
   },
@@ -298,7 +385,7 @@ const Screens = {
     const menu = el('div', { class: 'menu' });
     const install = el('button', { class: 'btn gold' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, 'Instalar app');
     if (Game.account) {
-      menu.appendChild(el('button', { class: 'btn primary', onclick: () => (Game.s ? Screens.hub() : Screens.starter()) }, Game.s ? 'Jogar' : 'Começar'));
+      menu.appendChild(el('button', { class: 'btn primary', onclick: () => Game.continueGame() }, Game.s ? 'Jogar' : 'Começar'));
       if (Game.config.dev) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
       menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
       menu.appendChild(install);
@@ -330,9 +417,10 @@ const Screens = {
         const r = reg ? await Net.register(user.value.trim(), pass.value) : await Net.login(user.value.trim(), pass.value);
         Game.account = r.account;
         const me = await Net.me();
+        Game.character = me.character || null;
         Game.s = me.state && me.state.phase === 'playing' ? me.state : null;
-        UI.toast(reg ? 'Conta criada! Bem-vindo, ' + r.account.username + '.' : 'Bem-vindo de volta, ' + r.account.username + '!');
-        if (Game.s) Screens.hub(); else Screens.starter();
+        UI.toast(reg ? 'Conta criada! Agora crie o seu personagem.' : 'Bem-vindo de volta' + (Game.character ? ', ' + Game.character.name : '') + '!');
+        Game.continueGame();
       });
     };
     const form = el('form', { class: 'panel login-form', onsubmit: submit }, [
@@ -447,9 +535,10 @@ const Screens = {
         el('button', { class: 'btn primary', onclick: async () => {
           const nm = await UI.prompt('Dê um nome ao seu monstro (ou mantenha o sugerido):', m.name);
           Game.act(async () => {
-            await Game.cmd('starter.choose', { index: i, name: nm && nm !== m.name ? nm : undefined });
+            const r = await Game.cmd('starter.choose', { index: i, name: nm && nm !== m.name ? nm : undefined });
             UI.toast('Você recebeu 5 Poções Dócil, 1 Poção Serena e ' + ECONOMY.startGold + ' de ouro.');
-            Screens.hub();
+            Screens.world();
+            Game.notes(r.notes);
           });
         } }, 'Escolher ' + m.name),
       ]));
@@ -462,106 +551,162 @@ const Screens = {
     UI.setScreen(box);
   },
 
-  // ---------------- Mapa ----------------
-  thumbCache: {},
-  thumbQueue: [],
-  biomeThumb(biomeId) {
-    const c = el('canvas', { class: 'thumb', width: String(RW), height: String(RH), 'aria-label': 'Arena: ' + BIOMES[biomeId].name });
-    const paint = () => c.getContext('2d').drawImage(this.thumbCache[biomeId], 0, 0);
-    if (this.thumbCache[biomeId]) paint();
-    else {
-      // cada miniatura custa ~0,25 s num celular: são desenhadas depois, uma por vez,
-      // para a tela aparecer na hora e continuar respondendo ao toque
-      this.thumbQueue.push({ biomeId, paint });
-      if (this.thumbQueue.length === 1) setTimeout(() => this.pumpThumbs(), 30);
-    }
-    return c;
-  },
-  pumpThumbs() {
-    // saiu do mapa: o resto fica para a próxima visita (não disputa a CPU com a batalha)
-    if (Screens.current !== 'hub') { this.thumbQueue.length = 0; return; }
-    const job = this.thumbQueue.shift();
-    if (!job) return;
-    if (!this.thumbCache[job.biomeId]) this.thumbCache[job.biomeId] = ScenePreview(job.biomeId, hashString('thumb-' + job.biomeId));
-    job.paint();
-    if (this.thumbQueue.length) setTimeout(() => this.pumpThumbs(), 16);
-  },
-
-  spawnText(biomeId) {
-    const b = BIOMES[biomeId];
-    const tot = Object.values(b.spawns).reduce((a, v) => a + v, 0);
-    const parts = Object.entries(b.spawns).sort((x, y) => y[1] - x[1]).map(([f, w]) => FAMILIES[f].plural + ' ' + (w / tot * 100).toFixed(w / tot < 0.05 ? 1 : 0) + '%');
-    return parts.join(' · ');
-  },
-
-  hub() {
-    if (!Game.s) return Screens.title();
-    Screens.current = 'hub';
+  // ---------------- Mundo ----------------
+  world() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'world';
     Screens.topbar();
-    const s = Game.s;
-    const box = el('div', null);
-    const teamPanel = el('div', { class: 'panel' }, [
-      el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Sua equipe'), el('div', { class: 'spacer' }),
-        el('button', { class: 'btn small', onclick: () => Screens.team() }, 'Gerenciar'),
-        el('button', { class: 'btn small gold', onclick: () => Game.heal() }, 'Curar na Base')]),
-      el('div', { class: 'grid cols-3 mgrid compact', style: { marginTop: '10px' } }, Game.teamMons().map((m) => UI.monsterCard(m, { detailOpts: Game.detailOpts(m) }))),
+    UI.setScreen(WorldView.mount(), { full: true, world: true });
+    World.start();
+    World.idle();
+    WorldView.refreshHud();
+    if (!Game.quests.length) Game.refreshQuests();
+  },
+
+  // ---------------- Personagem (criação e aparência) ----------------
+  character(edit) {
+    Screens.current = 'character';
+    if (edit && Game.s) Screens.topbar(); else UI.hideChrome();
+    const look = Object.assign({}, edit && Game.character ? Game.character.look : lookFromSeed(randomSeed()));
+    const nameIn = el('input', { type: 'text', maxlength: '16', autocomplete: 'off', spellcheck: 'false', value: edit && Game.character ? Game.character.name : '', placeholder: 'Nome do personagem' });
+    if (edit) nameIn.disabled = true;
+    const stage = el('div', { class: 'char-stage' });
+    let dirI = 0;
+    const paint = () => {
+      stage.innerHTML = '';
+      const dir = Avatar.DIRS[dirI % 8];
+      stage.appendChild(Avatar.portrait(look, UI.isMobile() ? 5 : 6, dir));
+    };
+    const rows = el('div', { class: 'char-opts' });
+    const label = (k) => (AVATAR_NAMES[k] ? AVATAR_NAMES[k][look[k]] : (look[k] + 1) + '/' + AVATAR_OPTIONS[k].length);
+    const swatch = (k) => {
+      const c = AVATAR_OPTIONS[k][look[k]];
+      if (!Array.isArray(c)) return null;
+      const [r, g, b] = hslToRgb(c[0], c[1], c[2]);
+      return el('span', { class: 'swatch', style: { background: 'rgb(' + r + ',' + g + ',' + b + ')' } });
+    };
+    const renderRows = () => {
+      rows.innerHTML = '';
+      for (const k of AVATAR_KEYS) {
+        const step = (d) => { look[k] = (look[k] + d + AVATAR_OPTIONS[k].length) % AVATAR_OPTIONS[k].length; renderRows(); paint(); };
+        rows.appendChild(el('div', { class: 'char-row' }, [
+          el('span', { class: 'char-lab' }, AVATAR_LABELS[k]),
+          el('button', { class: 'btn small', onclick: () => step(-1), 'aria-label': 'Anterior' }, '<'),
+          el('span', { class: 'char-val' }, [swatch(k), label(k)]),
+          el('button', { class: 'btn small', onclick: () => step(1), 'aria-label': 'Próximo' }, '>'),
+        ]));
+      }
+    };
+    renderRows();
+    paint();
+    clearInterval(Screens._charTimer);
+    Screens._charTimer = setInterval(() => { if (!stage.isConnected) { clearInterval(Screens._charTimer); return; } dirI++; paint(); }, 900);
+    const submit = () => Game.act(async () => {
+      if (edit) {
+        const r = await Game.cmd('char.look', { look });
+        Game.character = r.character;
+        UI.toast('Visual atualizado!');
+        Screens.world();
+        return;
+      }
+      const r = await Game.cmd('char.create', { name: nameIn.value, look });
+      Game.character = r.character;
+      UI.toast('Prazer, ' + r.character.name + '! Agora escolha o seu primeiro monstro.');
+      Screens.starter();
+    });
+    const box = el('div', { class: 'char-screen' }, [
+      el('h1', null, edit ? 'Seu visual' : 'Crie seu personagem'),
+      el('p', { class: 'muted' }, edit ? 'Troque o visual quando quiser. O nome não muda.' : 'É assim que os outros jogadores vão ver você no mundo. O nome é único e aparece para todos.'),
+      el('div', { class: 'char-body' }, [
+        el('div', { class: 'panel char-preview' }, [stage, el('div', { class: 'btn-row', style: { justifyContent: 'center' } }, [
+          el('button', { class: 'btn small', onclick: () => { Object.assign(look, lookFromSeed(randomSeed())); renderRows(); paint(); } }, 'Sortear visual'),
+        ])]),
+        el('div', { class: 'panel' }, [
+          el('label', { class: 'char-name' }, [el('span', null, 'Nome'), nameIn]),
+          edit ? null : el('p', { class: 'small muted' }, '3 a 16 letras, números, espaço, _ ou -.'),
+          rows,
+        ]),
+      ]),
+      el('div', { class: 'btn-row sticky-actions' }, [
+        el('button', { class: 'btn big primary', onclick: submit }, edit ? 'Salvar visual' : 'Criar personagem'),
+        el('button', { class: 'btn', onclick: () => (edit ? Screens.world() : Screens.title()) }, 'Voltar'),
+      ]),
     ]);
-    box.appendChild(teamPanel);
-    box.appendChild(el('h1', { style: { marginTop: '18px' } }, 'Mapa'));
-    box.appendChild(el('p', { class: 'muted' }, 'Cada local tem monstros, elementos e arenas diferentes (objetos e zonas interativas). Explore para encontrar monstros selvagens ou desafie treinadores.'));
-    const grid = el('div', { class: 'grid cols-3' });
-    for (const id of BIOME_IDS) {
-      const b = BIOMES[id];
-      const beaten = [0, 1, 2].filter((i) => s.trainersBeaten[id + ':' + i]).length;
-      const notes = [];
-      if (id === 'river') notes.push('Peixes de Fogo nunca aparecem aqui.');
-      if (id === 'mountain') notes.push('Nenhum peixe aparece na montanha.');
-      const zones = b.zones.map((z) => ZONE_DEFS[z.type].name);
-      const card = el('div', { class: 'panel loc-card' }, [
-        this.biomeThumb(id),
-        el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, b.name), el('div', { class: 'spacer' }), el('span', { class: 'lv' }, 'Nv ' + b.levels[0] + '–' + b.levels[1])]),
-        el('div', { class: 'small' }, b.desc),
-        el('details', null, [
-          el('summary', null, 'Monstros e cenário'),
-          el('div', { class: 'spawns' }, 'Aparecem: ' + this.spawnText(id)),
-          notes.length ? el('div', { class: 'spawns', style: { color: '#ffb84d' } }, notes.join(' ')) : null,
-          el('div', { class: 'spawns' }, 'Cenário: ' + Object.keys(b.props).map((p) => PROP_DEFS[p].name).join(', ') + (zones.length ? ' · Zonas: ' + zones.join(', ') : '')),
-        ]),
-        el('div', { class: 'btn-row' }, [
-          el('button', { class: 'btn primary', onclick: () => Game.startWild(id) }, 'Explorar'),
-          el('button', { class: 'btn', onclick: () => Screens.trainers(id) }, 'Treinadores ' + beaten + '/3'),
-        ]),
-      ]);
-      grid.appendChild(card);
-    }
-    box.appendChild(grid);
     UI.setScreen(box);
+    if (!edit) setTimeout(() => nameIn.focus(), 60);
   },
 
-  trainers(biomeId) {
-    Screens.current = 'trainers';
+  // ---------------- Conversa com NPC ----------------
+  // d: { npc: {id, name, role}, text: [páginas], choices: [{i, text}], end }
+  dialog(d) {
+    Screens.closeDialog(true);
+    let page = 0;
+    const npcEnt = World.ents.get('npc:' + d.npc.id);
+    const portrait = npcEnt ? Avatar.portrait(npcEnt.look, 3) : null;
+    const textEl = el('p', { class: 'dlg-text' });
+    const choicesEl = el('div', { class: 'dlg-choices' });
+    const render = () => {
+      textEl.textContent = d.text[page];
+      choicesEl.innerHTML = '';
+      if (page < d.text.length - 1) {
+        choicesEl.appendChild(el('button', { class: 'btn primary', onclick: () => { page++; render(); } }, 'Continuar »'));
+        return;
+      }
+      for (const c of d.choices) choicesEl.appendChild(el('button', { class: 'btn primary', onclick: () => Game.choose(c.i) }, c.text));
+      if (!d.choices.length) choicesEl.appendChild(el('button', { class: 'btn', onclick: () => Screens.closeDialog() }, 'Tchau'));
+    };
+    render();
+    const body = el('div', { class: 'dlg' }, [
+      el('div', { class: 'dlg-head' }, [portrait ? el('div', { class: 'dlg-portrait' }, portrait) : null, el('div', { class: 'dlg-name' }, d.npc.name)]),
+      textEl, choicesEl,
+    ]);
+    Screens._dialog = UI.modal(body, { narrow: true, cls: 'npc-dialog', onClose: () => {
+      if (Screens._dialogSilent) return;
+      Net.cmd('npc.leave').catch(() => { /* a conversa expira sozinha */ });
+    } });
+  },
+  closeDialog(silent) {
+    const d = Screens._dialog;
+    Screens._dialog = null;
+    if (!d) return;
+    Screens._dialogSilent = !!silent;
+    d.close();
+    Screens._dialogSilent = false;
+  },
+
+  // ---------------- Missões ----------------
+  quests() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'quests';
     Screens.topbar();
-    const b = BIOMES[biomeId];
-    const grid = el('div', { class: 'grid cols-2' }, el('p', { class: 'muted' }, 'Carregando treinadores...'));
+    const list = el('div', null, el('p', { class: 'muted' }, 'Carregando missões...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Treinadores · ' + b.name),
-      el('p', { class: 'muted' }, 'Equipes de 1 a 3 monstros. A equipe do oponente é revelada antes da luta para você montar a sua estratégia.'),
-      grid,
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => Screens.hub() }, 'Voltar ao mapa')]),
+      el('h1', null, 'Missões'),
+      el('p', { class: 'muted' }, 'A história e as tarefas dos moradores. O progresso é conferido pelo servidor: vencer monstros, docilizar, visitar lugares e conversar com NPCs.'),
+      list,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
     Game.load(async () => {
-      const r = await Game.cmd('trainers.list', { biome: biomeId });
-      if (Screens.current !== 'trainers') return;
-      grid.innerHTML = '';
-      r.trainers.forEach((t, i) => {
-        const info = t.info;
-        grid.appendChild(el('div', { class: 'panel' }, [
-          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, info.fullName), info.leader ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'LÍDER') : null, el('div', { class: 'spacer' }), t.beaten ? el('span', { class: 'tiny ok-text' }, 'DERROTADO') : null]),
-          el('div', { class: 'small muted' }, t.team.length + ' monstro(s) · Nv ' + info.levels[0] + '–' + info.levels[1]),
-          el('div', { class: 'grid mgrid', style: { marginTop: '8px' } }, t.team.map((m) => UI.monsterCard(m, { hideHp: true }))),
-          el('div', { class: 'btn-row', style: { marginTop: '8px' } }, [el('button', { class: 'btn primary', onclick: () => Game.startTrainer(biomeId, i, t) }, t.beaten ? 'Revanche' : 'Desafiar')]),
+      await Game.refreshQuests();
+      if (Screens.current !== 'quests') return;
+      list.innerHTML = '';
+      const active = Game.quests.filter((q) => !q.done), done = Game.quests.filter((q) => q.done);
+      if (!Game.quests.length) list.appendChild(el('p', { class: 'panel' }, 'Nenhuma missão ainda. Converse com os moradores da vila!'));
+      for (const q of active) {
+        const pct = q.count ? Math.round(q.n / q.count * 100) : null;
+        const rw = [q.rewards.gold ? q.rewards.gold + ' ouro' : null].concat(Object.entries(q.rewards.potions || {}).map(([k, v]) => v + ' ' + POTIONS[k].name)).filter(Boolean);
+        list.appendChild(el('div', { class: 'panel quest' + (q.main ? ' main' : '') }, [
+          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
+          q.desc ? el('p', { class: 'small muted' }, q.desc) : null,
+          el('p', null, ['Etapa ' + (q.step + 1) + '/' + q.steps + ': ', el('b', { class: 'gold-text' }, q.stepDesc), q.count ? ' (' + q.n + '/' + q.count + ')' : '']),
+          pct != null ? el('div', { class: 'qbar' }, el('span', { style: { width: pct + '%' } })) : null,
+          rw.length ? el('p', { class: 'small muted' }, 'Recompensa: ' + rw.join(', ')) : null,
         ]));
-      });
+      }
+      if (done.length) {
+        list.appendChild(el('h3', { style: { marginTop: '16px' } }, 'Concluídas'));
+        for (const q of done) list.appendChild(el('div', { class: 'panel quest done' }, [el('div', { class: 'row' }, [el('span', { class: 'tiny ok-text' }, 'FEITA'), el('span', null, q.name)])]));
+      }
     });
   },
 
@@ -574,7 +719,7 @@ const Screens = {
     const box = el('div', null);
     const title = ctx.mode === 'wild' ? 'Um monstro selvagem apareceu!' : 'Desafio: ' + ctx.trainer.fullName;
     box.appendChild(el('h1', null, title));
-    box.appendChild(el('p', { class: 'muted' }, BIOMES[ctx.biomeId].name + ' · ' + (ctx.mode === 'wild'
+    box.appendChild(el('p', { class: 'muted' }, (World.map ? World.map.name : BIOMES[ctx.biomeId].name) + ' · ' + (ctx.mode === 'wild'
       ? 'Vença a batalha para tentar a docilização (você tem ' + Game.potionCount() + ' poção(ões)).'
       : 'Vença para ganhar ouro e experiência.')));
     const enemyGrid = el('div', { class: 'grid cols-3 mgrid' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' } })));
@@ -588,9 +733,9 @@ const Screens = {
         const sel = selected.has(m.id);
         myGrid.appendChild(UI.monsterCard(m, {
           selected: sel,
-          title: m.ko ? 'Nocauteado — cure na Base' : 'Toque para incluir/remover da batalha',
+          title: m.ko ? 'Nocauteado — cure com a Curandeira' : 'Toque para incluir/remover da batalha',
           onclick: () => {
-            if (m.ko) { UI.toast(m.name + ' está nocauteado. Cure na Base.', 'warn'); return; }
+            if (m.ko) { UI.toast(m.name + ' está nocauteado. Cure com a Curandeira da vila.', 'warn'); return; }
             if (sel) selected.delete(m.id); else if (selected.size < MAX_TEAM) selected.add(m.id);
             renderMine();
           },
@@ -603,15 +748,13 @@ const Screens = {
     renderMine();
     fightBtn.addEventListener('click', () => Game.fight(ctx, team.filter((m) => selected.has(m.id)).map((m) => m.id)));
     box.appendChild(el('div', { class: 'panel' }, [
-      el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)'), el('div', { class: 'spacer' }), el('button', { class: 'btn small', onclick: () => Screens.team() }, 'Gerenciar equipe')]),
+      el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)')]),
       el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre os participantes: levar menos monstros dá mais XP para cada um.'),
       myGrid,
     ]));
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
-    const leave = ctx.mode === 'wild'
-      ? () => Game.act(async () => { await Game.cmd('wild.flee'); Screens.hub(); })
-      : () => Screens.hub();
-    box.appendChild(el('div', { class: 'btn-row sticky-actions' }, [fightBtn, el('button', { class: 'btn', onclick: leave }, ctx.mode === 'wild' ? 'Fugir' : 'Voltar')]));
+    const leave = () => Game.act(async () => { await Game.cmd('encounter.leave'); Screens.world(); });
+    box.appendChild(el('div', { class: 'btn-row sticky-actions' }, [fightBtn, el('button', { class: 'btn', onclick: leave }, ctx.mode === 'wild' ? 'Fugir' : 'Desistir')]));
     UI.setScreen(box);
   },
 
@@ -679,7 +822,9 @@ const Screens = {
         ])]));
       }
     }
-    if (!won) body.appendChild(el('p', { class: 'small' }, 'Seus monstros foram nocauteados (eles podem ser revividos). Cure a equipe na Base — é grátis — antes de explorar de novo.'));
+    const allKo = !Game.teamMons().some((m) => !m.ko);
+    if (!won) body.appendChild(el('p', { class: 'small' }, 'Seus monstros foram nocauteados (eles podem ser revividos). A Curandeira da vila cuida deles de graça.'));
+    else if (allKo) body.appendChild(el('p', { class: 'small' }, 'Sua equipe está toda nocauteada. Volte à vila para curá-la.'));
     for (const nb of rw.newBonds || []) {
       const bt = BOND_TRAITS[nb.type];
       body.appendChild(el('div', { class: 'result-row' }, [el('span', { class: 'trait', style: { color: bt.color } }, bt.name), el('span', { class: 'small' }, nb.a + ' e ' + nb.b + ' lutaram juntos tantas vezes que se tornaram ' + bt.name + '! ' + bt.desc)]));
@@ -687,8 +832,8 @@ const Screens = {
     const summary = b.summary();
     const reacts = Object.entries(summary.stats.reactions).map(([k, v]) => REACTIONS.find((r) => r.id === k).name + ' ×' + v).join(', ');
     body.appendChild(el('p', { class: 'small muted' }, 'Duração ' + fmtTime(summary.time) + ' · Críticos ' + summary.stats.crits + ' · Esquivas ' + summary.stats.dodges + (summary.stats.joint ? ' · Ataques conjuntos ' + summary.stats.joint : '') + (reacts ? ' · Reações: ' + reacts : '')));
-    const actions = [el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.hub(); } }, 'Voltar ao mapa')];
-    if (ctx.mode === 'wild') actions.unshift(el('button', { class: 'btn', onclick: () => { m.close(); Game.startWild(ctx.biomeId); } }, 'Explorar de novo'));
+    const actions = [el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mapa')];
+    if (!won || allKo) actions.unshift(el('button', { class: 'btn gold', onclick: () => { m.close(); Game.recall(); } }, 'Voltar à vila'));
     body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, actions));
     Screens.topbar();
     const m = UI.modal(body, { title: won ? 'Vitória!' : 'Derrota', narrow: true, closable: false });
@@ -720,8 +865,7 @@ const Screens = {
     };
     const card = (m) => UI.monsterCard(m, { onclick: () => UI.monsterDetail(m, Object.assign(Game.detailOpts(m), { actions: actionsFor(m) })), bonds: Game.bondsOf(m) });
     box.appendChild(el('div', { class: 'panel' }, [
-      el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Equipe ativa (' + s.team.length + '/' + MAX_TEAM + ')'), el('div', { class: 'spacer' }),
-        el('button', { class: 'btn small gold', onclick: () => Game.heal() }, 'Curar na Base')]),
+      el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Equipe ativa (' + s.team.length + '/' + MAX_TEAM + ')')]),
       el('div', { class: 'grid cols-3 mgrid', style: { marginTop: '10px' } }, Game.teamMons().map(card)),
     ]));
     const res = Game.reserveMons();
@@ -730,7 +874,9 @@ const Screens = {
       res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva. Docilize monstros selvagens para aumentar sua coleção.'),
     ]));
     const st = s.stats;
-    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized));
+    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized
+      + '. Vida e nocautes continuam depois das lutas: a Curandeira da vila cura a equipe de graça.'));
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
   },
 
@@ -748,7 +894,7 @@ const Screens = {
     Screens.current = 'shop';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Loja'), el('p', { class: 'muted' }, 'Poções de docilização. A chance final é a docilidade do monstro multiplicada pela eficácia da poção.')]);
+    const box = el('div', null, [el('h1', null, 'Loja'), el('p', { class: 'muted' }, 'Poções de docilização. A chance final é a docilidade do monstro multiplicada pela eficácia da poção. (Só compra quem está perto do vendedor.)')]);
     const grid = el('div', { class: 'grid cols-3' });
     for (const p of POTION_IDS) {
       const po = POTIONS[p];
@@ -768,6 +914,7 @@ const Screens = {
       ]));
     }
     box.appendChild(grid);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
   },
 
@@ -838,6 +985,7 @@ const Screens = {
     panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
     panel.appendChild(UI.abilityList(mon));
     box.appendChild(panel);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box, { keepScroll: again });
     // fileira do celular: o monstro escolhido fica visível; a confirmação da troca aparece na tela
     const sel = picker.querySelector('.mcard.selected');
@@ -851,10 +999,14 @@ const Screens = {
     const items = [];
     const add = (label, fn, cls) => items.push(el('button', { class: 'btn block ' + (cls || ''), onclick: () => { m.close(); fn(); } }, label));
     if (s) {
-      add('Curar na Base', () => Screens.heal(), 'gold');
-      items.push(el('div', { class: 'note' }, 'Vida e nocautes continuam depois das batalhas. A cura na Base é grátis.'));
+      add('Voltar à vila', () => Game.recall(), 'gold');
+      items.push(el('div', { class: 'note' }, 'Leva você de volta à vila (fora de combate). Lá a Curandeira cura a equipe de graça.'));
+      if (Game.character) add('Meu visual', () => Screens.character(true));
     }
-    if (Game.config.dev) add('Arena de Testes', () => Screens.sandbox());
+    if (Game.config.dev) {
+      add('Arena de Testes', () => Screens.sandbox());
+      if (s) add('Teleportar (dev)', () => Screens.devTeleport());
+    }
     add('Como jogar', () => Screens.help());
     items.push(el('div', { class: 'menu-sep' }));
     items.push(el('button', { class: 'btn block primary' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => { m.close(); PWA.install(); } }, 'Instalar app'));
@@ -893,16 +1045,23 @@ const Screens = {
     const box = el('div', { class: 'panel help' }, [
       el('h1', null, 'Como jogar'),
       el('p', null, 'Beast Arena é um auto battler: você monta a equipe (1 a 3 monstros) e as batalhas acontecem sozinhas. Cada monstro decide o que fazer de acordo com os seus traços, energia, habilidades e o cenário.'),
+      el('h3', null, 'O mundo'),
+      el('ul', null, [
+        el('li', null, 'Toque no chão para andar. Os monstros selvagens andam pelos mapas: toque em um para ir até ele e enfrentá-lo (sempre 1 monstro). Enquanto você luta, ele fica "em combate" para os outros.'),
+        el('li', null, 'Toque nos NPCs para conversar: a Curandeira cura a equipe de graça, o Vendedor vende poções, o Cientista faz mutações e os treinadores desafiam você (1 a 3 monstros).'),
+        el('li', null, 'As saídas nas bordas do mapa (setas brilhando) levam a outras regiões. Menu » Voltar à vila leva você de volta para a vila.'),
+        el('li', null, 'Outros jogadores aparecem no mapa: use o Chat e os emotes. As batalhas são só suas (as batalhas especiais, como os Bosses Regionais, vêm depois).'),
+        el('li', null, 'Missões mostram a história e as tarefas; o NPC com "!" é quem você procura.'),
+      ]),
       el('h3', null, 'Ciclo principal'),
       el('ul', null, [
-        el('li', null, 'Explore locais do Mapa para enfrentar monstros selvagens (sempre 1) ou desafie treinadores (1 a 3 monstros).'),
         el('li', null, 'Vença um selvagem e use uma poção para tentar a docilização. Se ele recusar, a luta recomeça com ele a 15% da vida. Repita até conseguir ou acabarem as poções.'),
         el('li', null, 'Vitórias dão experiência (dividida entre quem lutou) e ouro. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
-        el('li', null, 'Vida e nocautes continuam após a batalha. Cure a equipe na Base (grátis).'),
-        el('li', null, 'Na Loja de Mutação você troca partes do corpo — e com elas as habilidades ou o elemento.'),
+        el('li', null, 'Vida e nocautes continuam após a batalha. Cure a equipe com a Curandeira (grátis).'),
+        el('li', null, 'No laboratório de mutação você troca partes do corpo — e com elas as habilidades ou o elemento.'),
       ]),
       el('h3', null, 'Jogo online'),
-      el('p', null, 'O Beast Arena roda no servidor: é ele que sorteia os monstros, decide cada luta, a docilização e as recompensas e guarda o progresso na sua conta. O aparelho mostra a luta que o servidor decidiu, por isso o jogo precisa de internet e é igual para todos.'),
+      el('p', null, 'O Beast Arena roda no servidor: é ele que controla o mundo (onde cada um está, os monstros do mapa), sorteia os monstros, decide cada luta, a docilização e as recompensas e guarda o progresso na sua conta. O aparelho mostra o que o servidor decidiu, por isso o jogo precisa de internet e é igual para todos.'),
       el('h3', null, 'Energia e habilidades'),
       el('p', null, 'Cada monstro tem 4 habilidades definidas pelas partes do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
       el('h3', null, 'Atributos'),
@@ -922,25 +1081,38 @@ const Screens = {
       el('h3', null, 'No celular'),
       el('ul', null, [
         el('li', null, 'Deite o celular durante a luta para ver a arena maior.'),
-        el('li', null, 'O botão voltar do aparelho fecha a janela aberta ou volta ao Mapa.'),
+        el('li', null, 'O botão voltar do aparelho fecha a janela aberta ou volta ao Mundo.'),
         el('li', null, 'Instale o jogo (Menu » Instalar app ou, no iPhone, Compartilhar » Adicionar à Tela de Início) para abrir pelo ícone, em tela cheia.'),
       ]),
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.hub() : Screens.title()) }, 'Voltar')]),
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]);
     UI.setScreen(box);
+  },
+
+  // ---------------- Desenvolvimento: teleporte para testar mapas ----------------
+  devTeleport() {
+    Game.load(async () => {
+      const r = await Net.call('GET', 'api/dev/content/maps');
+      const body = el('div', { class: 'menu-list' }, r.list.map((id) => el('button', { class: 'btn block', onclick: () => {
+        m.close();
+        Game.act(async () => { await Game.cmd('dev.teleport', { map: id }); Screens.world(); });
+      } }, id)));
+      const m = UI.modal(body, { title: 'Teleportar (dev)', narrow: true });
+    });
   },
 
   // ---------------- Arena de Testes ----------------
   sandboxState: null,
   sandbox() {
-    if (!Game.config.dev) return Game.s ? Screens.hub() : Screens.title();
+    if (!Game.config.dev) return Game.s ? Screens.world() : Screens.title();
     Screens.current = 'sandbox';
     if (Game.s) Screens.topbar(); else UI.hideChrome();
     const st = this.sandboxState || (this.sandboxState = {
       A: { source: 'random', size: 3, level: 10, family: 'any', element: 'any', trait: 'any' },
       B: { source: 'random', size: 3, level: 10, family: 'any', element: 'any', trait: 'any' },
-      biome: 'forest', bond: 'none', teams: null, sim: null,
+      biome: 'forest', bond: 'none', teams: null, sim: null, arena: '', arenas: null,
     });
+    if (!st.arenas) Net.cmd('dev.arenas').then((r) => { st.arenas = r.arenas; if (Screens.current === 'sandbox') Screens.sandbox(); }).catch(() => { st.arenas = []; });
     const box = el('div', null, [
       el('h1', null, 'Arena de Testes'),
       el('p', { class: 'muted' }, 'Ferramenta de desenvolvimento (servidor em modo dev). Monte duas equipes (aleatórias ou filtradas), assista à luta ou simule muitas batalhas no servidor para testar o balanceamento. Nada aqui afeta o seu progresso.'),
@@ -972,7 +1144,8 @@ const Screens = {
     box.appendChild(el('div', { class: 'grid cols-2' }, [sideForm('A', 'Lado A (azul)'), sideForm('B', 'Lado B (vermelho)')]));
     box.appendChild(el('div', { class: 'panel' }, [
       el('div', { class: 'form-grid', style: { maxWidth: '520px' } }, [
-        el('span', null, 'Arena'), sel(st.biome, BIOME_IDS.map((b) => [b, BIOMES[b].name]), (v) => { st.biome = v; }),
+        el('span', null, 'Local'), sel(st.biome, BIOME_IDS.map((b) => [b, BIOMES[b].name]), (v) => { st.biome = v; }),
+        el('span', { title: 'Arenas desenhadas de conteudo/arenas (só para "Assistir")' }, 'Arena desenhada'), sel(st.arena, [['', 'Sorteada do local']].concat((st.arenas || []).map((a) => [a.id, a.name])), (v) => { st.arena = v; }),
         el('span', { title: 'Entre os 2 primeiros monstros do Lado A' }, 'Vínculo (Lado A)'), sel(st.bond, [['none', 'Nenhum'], ['companions', 'Companheiros'], ['lovers', 'Apaixonados']], (v) => { st.bond = v; }),
       ]),
       el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [
@@ -990,7 +1163,7 @@ const Screens = {
       ]));
     }
     if (st.sim) box.appendChild(this.sandboxSimView(st.sim));
-    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.hub() : Screens.title()) }, 'Voltar')]));
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]));
     UI.setScreen(box);
   },
 
@@ -1004,11 +1177,11 @@ const Screens = {
 
   async sandboxWatch() {
     const st = this.sandboxState;
-    const r = await Net.cmd('dev.sandbox.watch', { A: st.teams.A, B: st.teams.B, biome: st.biome, bond: st.bond });
+    const r = await Net.cmd('dev.sandbox.watch', { A: st.teams.A, B: st.teams.B, biome: st.biome, bond: st.bond, arena: st.arena || undefined });
     const battle = new Battle(JSON.parse(JSON.stringify(r.setup)));
     Screens.current = 'battle';
     BattleView.start(battle, {
-      title: 'Arena de Testes · ' + BIOMES[st.biome].name,
+      title: 'Arena de Testes · ' + (battle.arenaName || BIOMES[battle.biomeId].name),
       rightLabel: () => 'ARENA DE TESTES',
       playerTrainerSeed: Game.s ? Game.s.trainerSeed : 7,
       onEnd: (b) => {

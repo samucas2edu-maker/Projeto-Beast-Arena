@@ -1,0 +1,20 @@
+{
+  "id": "curandeira",
+  "start": "oi",
+  "nodes": {
+    "oi": {
+      "text": "Olá, {player}! Seus monstros parecem cansados. Quer que eu cuide deles? É de graça.",
+      "choices": [
+        {
+          "text": "Sim, por favor!",
+          "do": [
+            { "heal": true }
+          ],
+          "next": "curados"
+        },
+        { "text": "Agora não, obrigado." }
+      ]
+    },
+    "curados": { "text": "Prontinho! Todos estão novinhos em folha. Volte sempre que precisar." }
+  }
+}

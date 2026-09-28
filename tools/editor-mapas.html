@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beast Arena — Editor de mapas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background: #0e1621; color: #d8e6ee; font: 13px/1.35 system-ui, sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+  #side { width: 320px; flex-shrink: 0; overflow-y: auto; padding: 10px; background: #142131; border-right: 2px solid #2a3a4e; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #bar { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #142131; border-bottom: 2px solid #2a3a4e; flex-wrap: wrap; }
+  #wrap { flex: 1; overflow: auto; position: relative; background: #0b1118; }
+  canvas { image-rendering: pixelated; display: block; cursor: crosshair; }
+  h1 { font-size: 15px; margin: 0 0 6px; color: #ffcc4d; }
+  h2 { font-size: 12px; margin: 14px 0 6px; color: #9fd3c7; text-transform: uppercase; letter-spacing: 0.5px; }
+  button, select, input { background: #1a2636; color: #d8e6ee; border: 1px solid #3a4e66; border-radius: 3px; padding: 4px 7px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #5fd4c4; }
+  button.on { background: #1f5c55; border-color: #5fd4c4; }
+  .pal { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pal button { display: flex; align-items: center; gap: 5px; padding: 3px 6px; }
+  .sw { width: 14px; height: 14px; border: 1px solid #000; display: inline-block; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .row label { min-width: 70px; color: #8aa3b5; }
+  .list { display: flex; flex-direction: column; gap: 3px; }
+  .item { display: flex; gap: 6px; align-items: center; background: #1a2636; padding: 3px 6px; border-radius: 3px; }
+  .item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .muted { color: #8aa3b5; }
+  #msg { white-space: pre-wrap; font-size: 12px; margin-top: 8px; }
+  .bad { color: #ff8a7a; } .ok { color: #6dff8b; } .warn { color: #ffcc4d; }
+  #hover { color: #8aa3b5; min-width: 180px; }
+  a { color: #7fd8ff; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Editor de mapas</h1>
+  <div class="muted">Mapas exploráveis de <b>conteudo/mapas/</b> (servidor em modo dev). Arenas de batalha ficam no <a href="editor-arenas.html">Editor de arenas</a>. Formato em CONTEUDO.md.</div>
+  <div class="row"><select id="mapSel"></select><button id="btnLoad">Abrir</button><button id="btnNew">Novo</button></div>
+  <h2>Ferramenta</h2>
+  <div class="pal" id="tools"></div>
+  <div class="row"><label>Pincel</label><select id="brush"><option value="1">1×1</option><option value="2">2×2</option><option value="3">3×3</option><option value="5">5×5</option></select></div>
+  <div id="toolOpts"></div>
+  <h2>Mapa</h2>
+  <div class="row"><label>id</label><input id="fId" size="14" disabled></div>
+  <div class="row"><label>Nome</label><input id="fName" size="22" maxlength="40"></div>
+  <div class="row"><label>Bioma</label><select id="fBiome"></select></div>
+  <div class="row"><label>Arena</label><select id="fArena"></select></div>
+  <div class="row"><label></label><label style="min-width:0"><input type="checkbox" id="fSafe"> seguro (sem monstros)</label></div>
+  <div class="row"><label></label><label style="min-width:0"><input type="checkbox" id="fProv"> provisório</label></div>
+  <div class="row"><label>Tamanho</label><input id="fW" type="number" min="8" max="200" style="width:64px"> × <input id="fH" type="number" min="8" max="200" style="width:64px"><button id="btnResize">Aplicar</button></div>
+  <h2>Portais (saídas)</h2><div class="list" id="lPortals"></div>
+  <h2>Áreas de monstros</h2><div class="list" id="lSpawns"></div>
+  <h2>NPCs neste mapa</h2><div class="list" id="lNpcs"></div>
+  <h2>Gravar</h2>
+  <div class="row"><button id="btnSave">Salvar no projeto</button><button id="btnCheck">Conferir tudo</button><button id="btnDown">Baixar JSON</button></div>
+  <div id="msg" class="muted"></div>
+</div>
+<div id="main">
+  <div id="bar">
+    <span>Zoom</span><select id="zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+    <label><input type="checkbox" id="grid" checked> grade</label>
+    <label><input type="checkbox" id="zones" checked> áreas/portais</label>
+    <button id="btnUndo" title="Ctrl+Z">Desfazer</button>
+    <span id="hover"></span>
+    <span class="muted">Clique/arraste para pintar · botão direito: apagar objeto · Ctrl+Z desfaz</span>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+</div>
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/data/world.js"></script>
+<script src="../js/data/avatar.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/battle.js"></script>
+<script src="../js/font.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/scenery.js"></script>
+<script src="../js/avatar.js"></script>
+<script src="../js/worldart.js"></script>
+<script src="mapview.js"></script>
+<script>
+'use strict';
+const T = WORLD_TILE;
+const $ = (id) => document.getElementById(id);
+let map = null, npcs = {}, arenas = [], mapsList = [];
+let tool = { kind: 'terrain', value: 'g' };
+let undo = [];
+let dragging = null, fast = false, repaintTimer = 0;
+const cv = $('cv'), ctx = cv.getContext('2d');
+const TCOL = { g: '#8aa846', G: '#4a7040', d: '#d8b46a', s: '#e4d29c', p: '#9a968c', m: '#53402b', b: '#a0703c', w: '#2e69a3', l: '#f7801f', c: '#4b3f3d', v: '#c5dcf1' };
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let j = null; try { j = await r.json(); } catch (e) { /* vazio */ }
+  return { status: r.status, json: j };
+}
+function msg(text, cls) { $('msg').className = cls || 'muted'; $('msg').textContent = text; }
+
+// ---------------- ferramentas ----------------
+function buildTools() {
+  const box = $('tools'); box.innerHTML = '';
+  const add = (label, t, sw) => {
+    const b = document.createElement('button');
+    if (sw) { const s = document.createElement('span'); s.className = 'sw'; s.style.background = sw; b.appendChild(s); }
+    b.appendChild(document.createTextNode(label));
+    b.onclick = () => { tool = t; buildTools(); toolOpts(); };
+    if (tool.kind === t.kind && tool.value === t.value) b.classList.add('on');
+    box.appendChild(b);
+  };
+  for (const id of TERRAIN_IDS) add(TERRAIN[id].name + ' (' + id + ')', { kind: 'terrain', value: id }, TCOL[id]);
+  add('Balde (preencher)', { kind: 'fill', value: 'g' });
+  add('Objeto', { kind: 'object', value: tool.kind === 'object' ? tool.value : 'tree' });
+  add('Apagar objeto', { kind: 'erase' });
+  add('NPC', { kind: 'npc', value: tool.kind === 'npc' ? tool.value : null });
+  add('Chegada', { kind: 'spawn' });
+  add('Portal (arraste)', { kind: 'portal' });
+  add('Área de monstros (arraste)', { kind: 'area' });
+}
+function toolOpts() {
+  const box = $('toolOpts'); box.innerHTML = '';
+  if (tool.kind === 'object') {
+    const s = document.createElement('select');
+    for (const id of WORLD_OBJECT_IDS) { const o = document.createElement('option'); o.value = id; o.textContent = WORLD_OBJECTS[id].name + ' (' + WORLD_OBJECTS[id].foot.join('×') + ')' + (WORLD_OBJECTS[id].block === false ? ' · não bloqueia' : ''); if (tool.value === id) o.selected = true; s.appendChild(o); }
+    s.onchange = () => { tool.value = s.value; };
+    box.appendChild(row('Objeto', s));
+  } else if (tool.kind === 'fill') {
+    const s = document.createElement('select');
+    for (const id of TERRAIN_IDS) { const o = document.createElement('option'); o.value = id; o.textContent = TERRAIN[id].name; if (tool.value === id) o.selected = true; s.appendChild(o); }
+    s.onchange = () => { tool.value = s.value; };
+    box.appendChild(row('Terreno', s));
+  } else if (tool.kind === 'npc') {
+    const s = document.createElement('select');
+    const placed = placedElsewhere();
+    for (const id of Object.keys(npcs).sort()) { const o = document.createElement('option'); o.value = id; o.textContent = (npcs[id].name || id) + ' (' + id + ')' + (placed[id] ? ' — em ' + placed[id] : ''); if (tool.value === id) o.selected = true; s.appendChild(o); }
+    if (!tool.value) tool.value = s.value;
+    s.onchange = () => { tool.value = s.value; };
+    const d = document.createElement('select');
+    for (const dir of ['s', 'n', 'e', 'w', 'se', 'sw', 'ne', 'nw']) { const o = document.createElement('option'); o.value = dir; o.textContent = 'olhando ' + dir; d.appendChild(o); }
+    d.onchange = () => { tool.dir = d.value; };
+    box.appendChild(row('NPC', s));
+    box.appendChild(row('Direção', d));
+    const n = document.createElement('div'); n.className = 'muted'; n.textContent = 'NPCs novos são cadastrados em conteudo/npcs.json (nome, aparência, papel, diálogo).'; box.appendChild(n);
+  }
+}
+function row(label, elx) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('label'); l.textContent = label; r.appendChild(l); r.appendChild(elx); return r; }
+let otherMaps = {};
+function placedElsewhere() {
+  const out = {};
+  for (const [id, m] of Object.entries(otherMaps)) if (id !== (map && map.id)) for (const n of m.npcs || []) out[n.id] = id;
+  return out;
+}
+
+// ---------------- desenho ----------------
+function draw() {
+  if (!map) return;
+  const z = +$('zoom').value;
+  cv.width = map.width * T; cv.height = map.height * T;
+  cv.style.width = (cv.width * z) + 'px'; cv.style.height = (cv.height * z) + 'px';
+  if (fast) {
+    // pintura rápida enquanto arrasta (a arte completa volta ao soltar)
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) { ctx.fillStyle = TCOL[map.ground[y][x]] || '#f0f'; ctx.fillRect(x * T, y * T, T, T); }
+    for (const o of WorldArt.objectsOf(map)) ctx.drawImage(o.sp.canvas, o.px, o.py);
+    MapView.draw(ctx, Object.assign({}, map, { objects: [] }), { skipGround: true, npcs, zones: $('zones').checked, grid: $('grid').checked });
+    return;
+  }
+  MapView.draw(ctx, map, { npcs, zones: $('zones').checked, grid: $('grid').checked });
+}
+function repaintSoon() { clearTimeout(repaintTimer); repaintTimer = setTimeout(() => { fast = false; draw(); }, 200); }
+function refreshLists() {
+  const lp = $('lPortals'); lp.innerHTML = '';
+  (map.portals || []).forEach((p, i) => lp.appendChild(item(p.x + ',' + p.y + ' ' + (p.w || 1) + '×' + (p.h || 1) + ' » ' + p.to + ' (' + p.tx + ',' + p.ty + ')' + (p.label ? ' "' + p.label + '"' : ''), () => editPortal(i), () => { snap(); map.portals.splice(i, 1); changed(); })));
+  const ls = $('lSpawns'); ls.innerHTML = '';
+  (map.spawns || []).forEach((s, i) => ls.appendChild(item(s.id + ' [' + s.area.join(',') + '] máx ' + s.max + ' nv ' + (s.levels || ['bioma']).join('-') + (s.arena ? ' arena ' + s.arena : ''), () => editArea(i), () => { snap(); map.spawns.splice(i, 1); changed(); })));
+  const ln = $('lNpcs'); ln.innerHTML = '';
+  (map.npcs || []).forEach((n, i) => ln.appendChild(item((npcs[n.id] ? npcs[n.id].name : '?') + ' (' + n.id + ') ' + n.x + ',' + n.y + ' ' + (n.dir || 's'), null, () => { snap(); map.npcs.splice(i, 1); changed(); })));
+}
+function item(text, onEdit, onDel) {
+  const d = document.createElement('div'); d.className = 'item';
+  const s = document.createElement('span'); s.textContent = text; s.title = text; d.appendChild(s);
+  if (onEdit) { const b = document.createElement('button'); b.textContent = 'editar'; b.onclick = onEdit; d.appendChild(b); }
+  const x = document.createElement('button'); x.textContent = 'x'; x.onclick = onDel; d.appendChild(x);
+  return d;
+}
+function fillProps() {
+  $('fId').value = map.id; $('fName').value = map.name || ''; $('fSafe').checked = !!map.safe; $('fProv').checked = !!map.placeholder;
+  $('fW').value = map.width; $('fH').value = map.height;
+  $('fBiome').innerHTML = BIOME_IDS.map((b) => '<option value="' + b + '"' + (b === map.biome ? ' selected' : '') + '>' + BIOMES[b].name + '</option>').join('');
+  $('fArena').innerHTML = '<option value="">(sorteada do bioma)</option>' + arenas.map((a) => '<option value="' + a + '"' + (a === map.arena ? ' selected' : '') + '>' + a + '</option>').join('');
+}
+function changed() { refreshLists(); if (fast) draw(); else { fast = true; draw(); repaintSoon(); } }
+function snap() { undo.push(JSON.stringify(map)); if (undo.length > 60) undo.shift(); }
+
+// ---------------- edição ----------------
+function setCell(x, y, ch) {
+  if (x < 0 || y < 0 || x >= map.width || y >= map.height) return;
+  const r = map.ground[y];
+  if (r[x] === ch) return;
+  map.ground[y] = r.slice(0, x) + ch + r.slice(x + 1);
+}
+function objAt(x, y) {
+  return map.objects.findIndex((o) => { const [fw, fh] = WORLD_OBJECTS[o[0]].foot; return x >= o[1] && x < o[1] + fw && y <= o[2] && y > o[2] - fh; });
+}
+function floodFill(x, y, ch) {
+  const from = map.ground[y][x];
+  if (from === ch) return;
+  const q = [[x, y]], seen = new Set();
+  while (q.length) {
+    const [cx, cy] = q.pop();
+    const k = cx + ',' + cy;
+    if (seen.has(k) || cx < 0 || cy < 0 || cx >= map.width || cy >= map.height || map.ground[cy][cx] !== from) continue;
+    seen.add(k);
+    setCell(cx, cy, ch);
+    q.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+}
+function cellOf(e) {
+  const r = cv.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) / r.width * map.width), Math.floor((e.clientY - r.top) / r.height * map.height)];
+}
+function paintAt(x, y, right) {
+  if (right || tool.kind === 'erase') { const i = objAt(x, y); if (i >= 0) map.objects.splice(i, 1); return; }
+  if (tool.kind === 'terrain') {
+    const n = +$('brush').value, h = Math.floor(n / 2);
+    for (let j = -h; j < n - h; j++) for (let i = -h; i < n - h; i++) setCell(x + i, y + j, tool.value);
+  } else if (tool.kind === 'object') {
+    const [fw, fh] = WORLD_OBJECTS[tool.value].foot;
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) if (objAt(x + i, y - j) >= 0) return;
+    if (x + fw > map.width || y - fh + 1 < 0) return;
+    map.objects.push([tool.value, x, y]);
+  }
+}
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('pointerdown', (e) => {
+  if (!map) return;
+  const [x, y] = cellOf(e);
+  const right = e.button === 2;
+  snap();
+  if (tool.kind === 'portal' || tool.kind === 'area') { dragging = { x0: x, y0: y, x1: x, y1: y, rect: true }; return; }
+  if (tool.kind === 'fill') { floodFill(x, y, tool.value); fast = false; changed(); draw(); return; }
+  if (tool.kind === 'spawn') { map.spawn = [x, y]; changed(); return; }
+  if (tool.kind === 'npc') {
+    if (!tool.value) return;
+    map.npcs = (map.npcs || []).filter((n) => n.id !== tool.value);
+    map.npcs.push({ id: tool.value, x, y, dir: tool.dir || 's' });
+    changed(); return;
+  }
+  dragging = { right };
+  fast = true;
+  paintAt(x, y, right);
+  draw();
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!map) return;
+  const [x, y] = cellOf(e);
+  const t = map.ground[y] ? map.ground[y][x] : '';
+  const oi = objAt(x, y);
+  $('hover').textContent = x + ',' + y + ' · ' + (TERRAIN[t] ? TERRAIN[t].name : '') + (oi >= 0 ? ' · ' + WORLD_OBJECTS[map.objects[oi][0]].name : '');
+  if (!dragging) return;
+  if (dragging.rect) { dragging.x1 = x; dragging.y1 = y; draw(); ctx.strokeStyle = '#fff'; const [a, b, c2, d] = rectOf(dragging); ctx.strokeRect(a * T + 0.5, b * T + 0.5, (c2 - a + 1) * T - 1, (d - b + 1) * T - 1); return; }
+  paintAt(x, y, dragging.right);
+  draw();
+});
+window.addEventListener('pointerup', () => {
+  if (!dragging) return;
+  const d = dragging; dragging = null;
+  if (d.rect) {
+    const [x0, y0, x1, y1] = rectOf(d);
+    if (tool.kind === 'portal') { map.portals = map.portals || []; map.portals.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, to: '', tx: 0, ty: 0, label: '' }); editPortal(map.portals.length - 1); }
+    else { map.spawns = map.spawns || []; map.spawns.push({ id: 'area_' + (map.spawns.length + 1), area: [x0, y0, x1, y1], max: 4, respawn: [30, 60] }); editArea(map.spawns.length - 1); }
+  }
+  fast = false; changed(); draw();
+});
+function rectOf(d) { return [Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.max(d.x0, d.x1), Math.max(d.y0, d.y1)]; }
+function editPortal(i) {
+  const p = map.portals[i];
+  const to = prompt('Mapa de destino (id):\n' + mapsList.join(', '), p.to || '');
+  if (to == null) return;
+  const txy = prompt('Célula de chegada no destino (x,y):', p.tx + ',' + p.ty);
+  if (txy == null) return;
+  const label = prompt('Nome mostrado na saída (opcional):', p.label || '');
+  const [tx, ty] = txy.split(',').map((v) => parseInt(v, 10));
+  Object.assign(p, { to: to.trim(), tx: tx | 0, ty: ty | 0, label: label || undefined });
+  if (!p.label) delete p.label;
+  changed();
+}
+function editArea(i) {
+  const s = map.spawns[i];
+  const id = prompt('id da área (a-z, 0-9, _):', s.id); if (id == null) return;
+  const max = prompt('População máxima (1 a 30):', s.max); if (max == null) return;
+  const rs = prompt('Reaparecimento em segundos (mínimo,máximo):', (s.respawn || [30, 60]).join(',')); if (rs == null) return;
+  const lv = prompt('Níveis (mínimo,máximo) — vazio = níveis do bioma:', (s.levels || []).join(','));
+  const fam = prompt('Famílias e pesos (ex.: canine:30,bird:10) — vazio = tabela do bioma:', s.families ? Object.entries(s.families).map(([k, v]) => k + ':' + v).join(',') : '');
+  const ar = prompt('Arena desenhada (id) — vazio = sorteada:\n' + arenas.join(', '), s.arena || '');
+  s.id = id.trim(); s.max = parseInt(max, 10) || 1; s.respawn = rs.split(',').map((v) => parseInt(v, 10));
+  if (lv && lv.trim()) s.levels = lv.split(',').map((v) => parseInt(v, 10)); else delete s.levels;
+  if (fam && fam.trim()) { s.families = {}; for (const kv of fam.split(',')) { const [k, v] = kv.split(':'); if (k) s.families[k.trim()] = parseFloat(v) || 1; } } else delete s.families;
+  if (ar && ar.trim()) s.arena = ar.trim(); else delete s.arena;
+  changed();
+}
+
+// ---------------- propriedades ----------------
+$('fName').oninput = () => { map.name = $('fName').value; };
+$('fBiome').onchange = () => { snap(); map.biome = $('fBiome').value; fast = false; draw(); };
+$('fArena').onchange = () => { if ($('fArena').value) map.arena = $('fArena').value; else delete map.arena; };
+$('fSafe').onchange = () => { map.safe = $('fSafe').checked; if (!map.safe) delete map.safe; };
+$('fProv').onchange = () => { map.placeholder = $('fProv').checked; if (!map.placeholder) delete map.placeholder; };
+$('btnResize').onclick = () => {
+  const W = clamp(+$('fW').value | 0, 8, 200), H = clamp(+$('fH').value | 0, 8, 200);
+  snap();
+  const g = [];
+  for (let y = 0; y < H; y++) { let r = (map.ground[y] || '').slice(0, W); while (r.length < W) r += 'g'; g.push(r); }
+  map.ground = g; map.width = W; map.height = H;
+  map.objects = map.objects.filter((o) => o[1] + WORLD_OBJECTS[o[0]].foot[0] <= W && o[2] < H);
+  map.npcs = (map.npcs || []).filter((n) => n.x < W && n.y < H);
+  changed(); draw();
+};
+for (const id of ['zoom', 'grid', 'zones']) $(id).onchange = () => draw();
+$('btnUndo').onclick = () => { if (!undo.length) return; map = JSON.parse(undo.pop()); fillProps(); changed(); draw(); };
+window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('btnUndo').click(); } });
+
+// ---------------- arquivos ----------------
+function clean(m) {
+  const out = { id: m.id, name: m.name, biome: m.biome };
+  if (m.placeholder) out.placeholder = true;
+  if (m.safe) out.safe = true;
+  out.width = m.width; out.height = m.height; out.spawn = m.spawn;
+  if (m.arena) out.arena = m.arena;
+  out.ground = m.ground; out.objects = m.objects; out.portals = m.portals || []; out.npcs = m.npcs || []; out.spawns = m.spawns || [];
+  return out;
+}
+$('btnSave').onclick = async () => {
+  const r = await api('POST', '/api/dev/content/maps/' + map.id, { data: clean(map) });
+  if (r.status === 200) { msg('Salvo em conteudo/mapas/' + map.id + '.json. O mundo recarregou.' + (r.json.warnings && r.json.warnings.length ? '\nAvisos:\n- ' + r.json.warnings.join('\n- ') : ''), r.json.warnings && r.json.warnings.length ? 'warn' : 'ok'); await loadAll(); }
+  else msg((r.json && r.json.error || 'Erro ' + r.status) + (r.json && r.json.problems ? '\n- ' + r.json.problems.join('\n- ') : ''), 'bad');
+};
+$('btnCheck').onclick = async () => {
+  const r = await api('GET', '/api/dev/content/check');
+  if (r.json.ok) msg('Todo o conteúdo salvo está válido.' + (r.json.warnings.length ? '\nAvisos:\n- ' + r.json.warnings.join('\n- ') : ''), r.json.warnings.length ? 'warn' : 'ok');
+  else msg('Problemas no conteúdo salvo:\n- ' + r.json.problems.join('\n- '), 'bad');
+};
+$('btnDown').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(clean(map), null, 2)], { type: 'application/json' }));
+  a.download = map.id + '.json'; a.click();
+};
+$('btnLoad').onclick = () => openMap($('mapSel').value);
+$('btnNew').onclick = () => {
+  const id = prompt('id do mapa novo (a-z, 0-9, _):');
+  if (!id || !/^[a-z0-9_]{1,40}$/.test(id)) return;
+  const W = 40, H = 30;
+  map = { id, name: 'Mapa novo', biome: 'forest', placeholder: true, width: W, height: H, spawn: [W >> 1, H >> 1], ground: Array.from({ length: H }, () => 'g'.repeat(W)), objects: [], portals: [], npcs: [], spawns: [] };
+  undo = [];
+  fillProps(); changed(); draw();
+  msg('Mapa novo (ainda não salvo). Para entrar nele no jogo, ligue um portal de outro mapa até ele.', 'warn');
+};
+async function openMap(id) {
+  const r = await api('GET', '/api/dev/content/maps/' + id);
+  if (r.status !== 200) { msg('Não consegui abrir ' + id, 'bad'); return; }
+  map = r.json.data; undo = [];
+  map.objects = map.objects || []; map.portals = map.portals || []; map.npcs = map.npcs || []; map.spawns = map.spawns || [];
+  fillProps(); refreshLists(); fast = false; draw();
+  msg('Aberto: ' + id);
+  history.replaceState(null, '', '?mapa=' + id);
+}
+async function loadAll() {
+  const r = await api('GET', '/api/dev/content/maps');
+  if (r.status !== 200) { msg('O editor precisa do servidor em modo dev, aberto neste computador (npm run dev e http://localhost:8080/tools/editor-mapas.html).', 'bad'); return false; }
+  mapsList = r.json.list;
+  $('mapSel').innerHTML = mapsList.map((m) => '<option>' + m + '</option>').join('');
+  const nr = (await api('GET', '/api/dev/content/npcs')).json || {};
+  npcs = nr.data || {};
+  for (const [id, look] of Object.entries(nr.looks || {})) if (npcs[id]) npcs[id] = Object.assign({}, npcs[id], { look });
+  arenas = ((await api('GET', '/api/dev/content/arenas')).json || { list: [] }).list;
+  otherMaps = {};
+  for (const id of mapsList) otherMaps[id] = (await api('GET', '/api/dev/content/maps/' + id)).json.data;
+  return true;
+}
+(async () => {
+  buildTools(); toolOpts();
+  if (!(await loadAll())) return;
+  const want = new URLSearchParams(location.search).get('mapa');
+  const first = want && mapsList.includes(want) ? want : mapsList[0];
+  if (first) { $('mapSel').value = first; openMap(first); }
+})();
+</script>
+</body>
+</html>

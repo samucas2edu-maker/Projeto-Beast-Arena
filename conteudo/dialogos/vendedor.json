@@ -1,0 +1,18 @@
+{
+  "id": "vendedor",
+  "start": "oi",
+  "nodes": {
+    "oi": {
+      "text": "Bem-vindo à loja, {player}! Tenho poções de docilização fresquinhas.",
+      "choices": [
+        {
+          "text": "Ver as poções",
+          "do": [
+            { "open": "shop" }
+          ]
+        },
+        { "text": "Até mais!" }
+      ]
+    }
+  }
+}

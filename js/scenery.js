@@ -975,5 +975,9 @@ const Scenery = (() => {
     return out;
   }
 
-  return { background, prop, zoneCanvas, zoneStyleOf, trainer, groundTile, PAL, C, buf, put, toCanvas };
+  return {
+    background, prop, zoneCanvas, zoneStyleOf, trainer, groundTile, PAL, C, buf, put, get, toCanvas,
+    // pincéis reaproveitados pela arte do mundo (js/worldart.js)
+    vnoise, fbm, worley, smoothRamp, mixHex, rampAt, bayer, drawTuft, stoneFacets, mossPatch, darkBase, groundShadow, deadTree, dome,
+  };
 })();

@@ -1,0 +1,64 @@
+{
+  "id": "guia",
+  "start": [
+    {
+      "if": { "quest": "primeiros_passos", "state": "none" },
+      "node": "boas_vindas"
+    },
+    {
+      "if": { "quest": "primeiros_passos", "state": "active" },
+      "node": "andamento"
+    },
+    {
+      "if": { "quest": "explorador", "state": "none" },
+      "node": "explorar"
+    },
+    {
+      "if": { "quest": "explorador", "state": "active" },
+      "node": "explorando"
+    },
+    { "node": "fim" }
+  ],
+  "nodes": {
+    "boas_vindas": {
+      "text": [
+        "[História provisória] Olá, {player}! Eu sou o {npc}, e cuido de quem está começando por aqui.",
+        "Monstros selvagens andam pelos mapas. Toque em um para enfrentá-lo e, se vencer, tente docilizá-lo com uma poção.",
+        "Que tal começar pelo Bosque Verdejante, a leste da vila? Vença 2 monstros de lá e docilize 1 monstro. Depois volte aqui."
+      ],
+      "choices": [
+        {
+          "text": "Pode deixar!",
+          "do": [
+            { "quest": "primeiros_passos" }
+          ]
+        },
+        { "text": "Onde eu curo meus monstros?", "next": "cura" }
+      ]
+    },
+    "cura": {
+      "text": "A Curandeira Alma, na casa grande a oeste da praça, cura sua equipe de graça. A loja e o laboratório ficam a leste.",
+      "next": "boas_vindas"
+    },
+    "andamento": { "text": "O Bosque Verdejante fica a leste da vila. Boa sorte, {player}!" },
+    "explorar": {
+      "text": [
+        "Muito bem, {player}! Você já é um treinador de verdade.",
+        "O mundo é grande: há um rio a oeste, montanhas ao norte e ruínas ao sul. Visite os três e volte para me contar!"
+      ],
+      "choices": [
+        {
+          "text": "Partiu explorar!",
+          "do": [
+            { "quest": "explorador" }
+          ]
+        },
+        { "text": "Depois." }
+      ]
+    },
+    "explorando": { "text": "Rio a oeste, Montanha ao norte e Ruínas ao sul. Estou esperando suas histórias!" },
+    "fim": {
+      "text": "[Fim da história provisória] Obrigado por testar, {player}! A história de verdade vem aí."
+    }
+  }
+}

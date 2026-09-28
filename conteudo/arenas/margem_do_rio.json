@@ -1,0 +1,18 @@
+{
+  "id": "margem_do_rio",
+  "name": "Margem do Rio",
+  "biome": "river",
+  "placeholder": true,
+  "bgSeed": 777,
+  "zones": [
+    { "type": "water", "x": 240, "y": 198, "r": 42 },
+    { "type": "water", "x": 96, "y": 140, "r": 26 }
+  ],
+  "props": [
+    ["reeds", 150, 200],
+    ["reeds", 330, 196],
+    ["rock", 400, 270],
+    ["rock", 80, 260],
+    ["fruit", 420, 120]
+  ]
+}

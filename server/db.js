@@ -51,12 +51,32 @@ CREATE TABLE IF NOT EXISTS battles (
 CREATE INDEX IF NOT EXISTS battles_account ON battles(account_id, created);
 `;
 
+// Mudanças no banco depois da primeira versão: cada item roda uma vez
+// (PRAGMA user_version guarda quantas já rodaram). Nunca edite um item
+// antigo; acrescente um novo no fim.
+const MIGRATIONS = [
+  // 1: personagem do jogador (nome público único, sem diferenciar acentos/maiúsculas)
+  `CREATE TABLE IF NOT EXISTS characters (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    look TEXT NOT NULL,
+    created INTEGER NOT NULL
+  );`,
+];
+
 function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  const version = db.prepare('PRAGMA user_version').get().user_version;
+  for (let i = version; i < MIGRATIONS.length; i++) {
+    db.exec('BEGIN');
+    try { db.exec(MIGRATIONS[i]); db.exec('PRAGMA user_version = ' + (i + 1)); db.exec('COMMIT'); }
+    catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
 
   const q = {
     accountByName: db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ?'),
@@ -76,6 +96,11 @@ function openDb(file) {
     closeOpenBattles: db.prepare("UPDATE battles SET status = 'closed' WHERE account_id = ? AND status = 'docilize'"),
     deleteBattles: db.prepare('DELETE FROM battles WHERE account_id = ?'),
     deleteOldBattles: db.prepare("DELETE FROM battles WHERE created < ? AND status <> 'docilize'"),
+    charByAccount: db.prepare('SELECT name, look FROM characters WHERE account_id = ?'),
+    charByKey: db.prepare('SELECT account_id FROM characters WHERE name_key = ?'),
+    insertChar: db.prepare('INSERT INTO characters (account_id, name, name_key, look, created) VALUES (?, ?, ?, ?, ?)'),
+    updateCharLook: db.prepare('UPDATE characters SET look = ? WHERE account_id = ?'),
+    countAccounts: db.prepare('SELECT COUNT(*) AS n FROM accounts'),
   };
 
   return {
@@ -108,6 +133,15 @@ function openDb(file) {
     saveBattle: (rec) => q.updateBattle.run(rec.status, JSON.stringify(rec), rec.id),
     closeOpenBattles: (accountId) => q.closeOpenBattles.run(accountId),
     deleteOldBattles: (before) => q.deleteOldBattles.run(before),
+    // personagem: { name, look }
+    characterByAccount(accountId) {
+      const row = q.charByAccount.get(accountId);
+      return row ? { name: row.name, look: JSON.parse(row.look) } : null;
+    },
+    characterNameTaken: (key) => !!q.charByKey.get(key),
+    insertCharacter: (accountId, name, key, look, now) => q.insertChar.run(accountId, name, key, JSON.stringify(look), now),
+    updateCharacterLook: (accountId, look) => q.updateCharLook.run(JSON.stringify(look), accountId),
+    countAccounts: () => q.countAccounts.get().n,
     close: () => db.close(),
   };
 }

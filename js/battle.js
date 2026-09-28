@@ -69,6 +69,15 @@ class Battle {
     const rng = makeRng((seed ^ 0xA5A5A5) >>> 0);
     this.arenaSeed = seed;
     const b = this.biome, B = ARENA;
+    // arena desenhada (conteudo/arenas): zonas e objetos nos lugares escolhidos
+    const L = this.opts.arena;
+    if (L && Array.isArray(L.props) && Array.isArray(L.zones)) {
+      this.arenaId = L.id || null;
+      this.arenaName = L.name || null;
+      for (const z of L.zones) if (ZONE_DEFS[z.type]) this.zones.push(this.makeZone({ type: z.type, x: z.x, y: z.y, r: z.r, rng, duration: Infinity }));
+      for (const p of L.props) if (PROP_DEFS[p[0]]) this.addProp(p[0], p[1], p[2], rng);
+      return;
+    }
     for (const zc of b.zones) {
       const n = rng.int(zc.count[0], zc.count[1]);
       for (let i = 0; i < n; i++) {

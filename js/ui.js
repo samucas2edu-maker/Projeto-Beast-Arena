@@ -36,6 +36,7 @@ const PIXEL_ICONS = {
   shop: ['...###...', '....#....', '...#.#...', '..#...#..', '.#.....#.', '#########', '#########', '#########', '.#######.'],
   lab: ['##.....##', '.##...##.', '..#####..', '...#.#...', '....#....', '...#.#...', '..#####..', '.##...##.', '##.....##'],
   more: ['.........', '#########', '#########', '.........', '#########', '#########', '.........', '#########', '#########'],
+  quest: ['.#######.', '#.......#', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.##..#.', '#.......#', '.#######.'],
   coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
     rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
   potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },
@@ -77,6 +78,8 @@ const UI = {
     this.screenEl.classList.toggle('full', !!opts.full);
     this.screenEl.appendChild(node);
     document.body.classList.toggle('in-battle', !!opts.battle);
+    document.body.classList.toggle('in-world', !!opts.world);
+    if (!opts.world && typeof WorldView !== 'undefined') WorldView.unmount();
     document.body.classList.toggle('has-tabbar', !opts.battle && !!this.tabbarEl && !this.tabbarEl.classList.contains('hidden'));
     window.scrollTo(0, opts.keepScroll ? y : 0);
     this.armBack();
@@ -149,8 +152,8 @@ const UI = {
   modal(content, opts = {}) {
     const root = document.getElementById('modal-root');
     const closable = opts.closable !== false;
-    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : ''), role: 'dialog', 'aria-modal': 'true' });
-    const overlay = el('div', { class: 'overlay' }, box);
+    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : '') + (opts.cls ? ' ' + opts.cls : ''), role: 'dialog', 'aria-modal': 'true' });
+    const overlay = el('div', { class: 'overlay' + (opts.cls ? ' ' + opts.cls + '-overlay' : '') }, box);
     if (opts.title) {
       box.appendChild(el('div', { class: 'modal-head' }, [
         el('h2', null, opts.title),

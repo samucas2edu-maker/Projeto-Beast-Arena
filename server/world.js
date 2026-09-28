@@ -1,0 +1,615 @@
+'use strict';
+// =============================================================
+// Mundo em tempo real (WebSocket em /ws).
+//
+// Os jogadores se veem e interagem nos mapas; o servidor controla
+// tudo o que acontece no mundo:
+//  - posição: o aparelho só pede "quero ir para x,y"; o servidor
+//    calcula o caminho (A*), guarda o horário de partida e avisa a
+//    todos do mapa. Onde cada um está é sempre conta do servidor.
+//  - instâncias (canais): cada mapa tem 1 ou mais cópias com lotação
+//    máxima; jogadores e monstros de um canal não veem os de outro.
+//  - monstros no mapa (estilo Wakfu): áreas com população máxima,
+//    reaparecimento com tempo, passeio dentro da área. Tocar num
+//    monstro leva o jogador até ele e começa o encontro; enquanto a
+//    luta acontece o monstro fica "em combate" (ninguém mais pega).
+//  - portais entre mapas, chat do mapa com limites e emotes.
+// Batalhas continuam de um jogador só (decididas em server/game.js).
+// =============================================================
+
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { findPath, nearestWalkable } = require('./path');
+const { publicMap } = require('./content');
+
+const TICK_MS = 100;
+const HELLO_TIMEOUT = 8000;
+const PING_EVERY = 25e3;
+const LOCK_MS = 5 * 60e3;         // monstro "em combate" sem notícia do jogador: volta a ficar livre
+const FIGHT_MS = 8 * 60e3;        // jogador marcado "em combate" por no máximo isso
+const RESERVE_MS = 3500;          // folga para chegar até o monstro depois do caminho
+const EMPTY_CHANNEL_MS = 5 * 60e3;
+const CHAT_MAX = 140;
+const CHAT_HISTORY = 20;
+const RECALL_COOLDOWN = 20e3;
+
+function createWorld({ db, auth, G, version, clientIp, connLimit }) {
+  let C = null;                       // conteúdo (server/content.js); trocado em reload()
+  const sessions = new Map();         // accountId -> sessão
+  const channels = new Map();         // mapId -> [instância]
+  let hooks = { engage: null, visit: null };
+  let tickTimer = null, pingTimer = null;
+  let wss = null;
+  const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;
+  const newId = (p) => p + crypto.randomBytes(6).toString('base64url');
+  const randInt = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
+
+  // ---------------- movimento (servidor manda) ----------------
+  // entidade: { x, y, path, times, t0, speed } — path[0] é onde ela está em t0 (ms)
+  function setPath(e, path, at) {
+    e.path = path.length > 1 ? path : null;
+    e.times = e.path ? G.pathTimes(path, e.speed) : null;
+    e.t0 = at;
+    e.x = path[0][0]; e.y = path[0][1];
+  }
+  const elapsed = (e, t) => (t - e.t0) / 1000;
+  // de onde sai um caminho novo: se está no meio de um passo, termina o passo primeiro
+  function nextStart(e, t) {
+    if (!e.path) return { x: e.x, y: e.y, at: t };
+    const el = elapsed(e, t), T = e.times, n = e.path.length;
+    if (el >= T[n - 1]) { const l = e.path[n - 1]; return { x: l[0], y: l[1], at: t }; }
+    if (el <= 0) return { x: e.path[0][0], y: e.path[0][1], at: e.t0 };
+    let i = 0;
+    while (i + 1 < n && T[i + 1] <= el) i++;
+    return { x: e.path[i + 1][0], y: e.path[i + 1][1], at: e.t0 + T[i + 1] * 1000 };
+  }
+  // célula ocupada agora (para conferir distâncias)
+  function cellAt(e, t) {
+    if (!e.path) return [e.x, e.y];
+    const el = elapsed(e, t), T = e.times, n = e.path.length;
+    if (el >= T[n - 1]) return e.path[n - 1];
+    if (el <= 0) return e.path[0];
+    let i = 0;
+    while (i + 1 < n && T[i + 1] <= el) i++;
+    return (el - T[i]) / (T[i + 1] - T[i]) < 0.5 ? e.path[i] : e.path[i + 1];
+  }
+  // terminou o caminho? fixa a posição final
+  function settle(e, t) {
+    if (!e.path || elapsed(e, t) < e.times[e.times.length - 1]) return false;
+    const l = e.path[e.path.length - 1];
+    e.x = l[0]; e.y = l[1]; e.path = null; e.times = null;
+    return true;
+  }
+  // o que o aparelho recebe: posição de partida + resto do caminho
+  function motionOut(e, t) {
+    const s = nextStart(e, t);
+    if (!e.path || elapsed(e, t) >= e.times[e.times.length - 1]) return { x: s.x, y: s.y };
+    const el = elapsed(e, t);
+    let i = 0;
+    while (i + 1 < e.path.length && e.times[i + 1] <= el) i++;
+    const rest = e.path.slice(el <= 0 ? 0 : i + 1);
+    return { x: rest[0][0], y: rest[0][1], p: rest.length > 1 ? rest : undefined };
+  }
+
+  const walker = (map) => (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.grid[y * map.width + x] === 1;
+  const inPortal = (map, x, y) => map.portals.find((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) || null;
+
+  // ---------------- instâncias (canais) ----------------
+  function channelsOf(mapId) {
+    let list = channels.get(mapId);
+    if (!list) { list = []; channels.set(mapId, list); }
+    return list;
+  }
+  function newInstance(mapId) {
+    const list = channelsOf(mapId);
+    let n = 1;
+    while (list.some((i) => i.n === n)) n++;
+    const inst = { mapId, n, players: new Map(), monsters: new Map(), spawns: new Map(), chat: [], emptySince: Date.now() };
+    list.push(inst);
+    list.sort((a, b) => a.n - b.n);
+    fillSpawns(inst, Date.now(), true);
+    return inst;
+  }
+  function pickInstance(mapId, prefer) {
+    const cap = C.world.instanceCapacity;
+    const list = channelsOf(mapId);
+    const want = list.find((i) => i.n === prefer && i.players.size < cap);
+    return want || list.find((i) => i.players.size < cap) || newInstance(mapId);
+  }
+  const mapOf = (inst) => C.maps[inst.mapId];
+
+  function broadcast(inst, msg, except) {
+    const data = JSON.stringify(msg);
+    for (const s of inst.players.values()) if (s !== except) sendRaw(s, data);
+  }
+  function sendRaw(s, data) { if (s.ws.readyState === 1) s.ws.send(data); }
+  const send = (s, msg) => sendRaw(s, JSON.stringify(msg));
+
+  // ---------------- monstros do mapa ----------------
+  function monsterPublic(m) {
+    const x = m.mon;
+    return { id: m.id, mon: { family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, st: m.state === 'fight' ? 'fight' : '' };
+  }
+  function spawnMonster(inst, area, t) {
+    const map = mapOf(inst);
+    const cell = area.cells[randInt(0, area.cells.length - 1)];
+    const rng = G.makeRng(crypto.randomBytes(4).readUInt32LE(0));
+    const weights = area.families || G.BIOMES[area.biome].spawns;
+    const family = rng.weighted(weights);
+    const level = rng.int(area.levels[0], area.levels[1]);
+    const mon = JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
+    const m = { id: newId('w'), area, mon, x: cell[0], y: cell[1], path: null, times: null, t0: t, speed: G.MONSTER_SPEED, state: 'idle', lockedBy: null, lockUntil: 0, reservedBy: null, reserveUntil: 0, nextWander: t + randInt(1500, 6000) };
+    inst.monsters.set(m.id, m);
+    return m;
+  }
+  function fillSpawns(inst, t, initial) {
+    const map = mapOf(inst);
+    for (const area of map.spawns) {
+      let st = inst.spawns.get(area.id);
+      if (!st) { st = { count: 0, due: [] }; inst.spawns.set(area.id, st); }
+      if (initial) {
+        while (st.count < area.max) { spawnMonster(inst, area, t); st.count++; }
+      } else {
+        // reaparece um de cada vez, no horário sorteado quando o anterior saiu
+        while (st.due.length && st.due[0] <= t && st.count < area.max) {
+          st.due.shift();
+          const m = spawnMonster(inst, area, t);
+          st.count++;
+          broadcast(inst, Object.assign({ t: 'm+' }, monsterPublic(m), motionOut(m, t)));
+        }
+      }
+    }
+  }
+  function removeMonster(inst, m, t) {
+    if (!inst.monsters.delete(m.id)) return;
+    const st = inst.spawns.get(m.area.id);
+    if (st) {
+      st.count--;
+      st.due.push(t + randInt(m.area.respawn[0], m.area.respawn[1]) * 1000);
+      st.due.sort((a, b) => a - b);
+    }
+    broadcast(inst, { t: 'm-', id: m.id });
+  }
+  function wander(inst, m, t) {
+    const map = mapOf(inst);
+    const walk = walker(map);
+    const a = m.area.area;
+    const inArea = (x, y) => x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3] && walk(x, y);
+    for (let tries = 0; tries < 6; tries++) {
+      const tx = m.x + randInt(-4, 4), ty = m.y + randInt(-3, 3);
+      if ((tx === m.x && ty === m.y) || !inArea(tx, ty)) continue;
+      const path = findPath(map.width, map.height, inArea, m.x, m.y, tx, ty, { maxLen: 10, maxNodes: 300 });
+      if (!path || path.length < 2) continue;
+      setPath(m, path, t);
+      broadcast(inst, { t: 'mmv', id: m.id, p: path });
+      m.nextWander = t + (m.times[m.times.length - 1] * 1000) + randInt(2500, 9000);
+      return;
+    }
+    m.nextWander = t + randInt(3000, 8000);
+  }
+  function setMonsterState(inst, m, state) {
+    m.state = state;
+    broadcast(inst, { t: 'mst', id: m.id, st: state === 'fight' ? 'fight' : '' });
+  }
+  function stopMonster(inst, m, t) {
+    const s = nextStart(m, t);
+    if (!m.path) return;
+    setPath(m, [[s.x, s.y]], s.at);
+    broadcast(inst, { t: 'mmv', id: m.id, p: [[s.x, s.y]] });
+  }
+
+  // ---------------- jogadores ----------------
+  function playerPublic(s, t) {
+    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, st: s.status || '' }, motionOut(s.ent, t));
+  }
+  function enterMap(s, mapId, x, y, prefer) {
+    const t = Date.now();
+    const map = C.maps[mapId];
+    const inst = pickInstance(mapId, prefer);
+    const pos = nearestWalkable(map.width, map.height, walker(map), x, y) || map.spawn;
+    s.ent = { x: pos[0], y: pos[1], path: null, times: null, t0: t, speed: G.WORLD_SPEED };
+    s.inst = inst;
+    s.pendingEngage = null;
+    inst.players.set(s.accountId, s);
+    send(s, {
+      t: 'map', map: publicMap(map, C.npcs), channel: inst.n, channels: channelsOf(mapId).length, you: s.id,
+      players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
+      monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
+      me: playerPublic(s, t), chat: inst.chat,
+    });
+    broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
+    if (hooks.visit) {
+      try { const notes = hooks.visit(s.account, mapId); if (notes && notes.length) send(s, { t: 'note', notes, refresh: true }); }
+      catch (e) { console.error('[mundo] visita', e); }
+    }
+  }
+  function leaveMap(s) {
+    const inst = s.inst;
+    if (!inst) return;
+    inst.players.delete(s.accountId);
+    if (!inst.players.size) inst.emptySince = Date.now();
+    broadcast(inst, { t: '-', id: s.id });
+    for (const m of inst.monsters.values()) if (m.reservedBy === s.accountId) { m.reservedBy = null; m.reserveUntil = 0; }
+    s.inst = null;
+  }
+  // posição fica salva no progresso do jogador (volta ao mesmo lugar ao reconectar)
+  function savePosition(s) {
+    if (!s.inst || !s.ent) return;
+    const c = cellAt(s.ent, Date.now());
+    const pos = { map: s.inst.mapId, x: c[0], y: c[1], channel: s.inst.n };
+    try {
+      db.tx(() => {
+        const p = db.loadPlayer(s.accountId);
+        if (p && p.phase === 'playing') { p.world = pos; db.savePlayer(s.accountId, p, Date.now()); }
+      });
+    } catch (e) { console.error('[mundo] salvar posição', e); }
+  }
+  function transfer(s, mapId, x, y) {
+    savePositionTo(s, mapId, x, y);
+    s.status = '';
+    leaveMap(s);
+    enterMap(s, mapId, x, y, 1);
+  }
+  function savePositionTo(s, mapId, x, y) {
+    try {
+      db.tx(() => {
+        const p = db.loadPlayer(s.accountId);
+        if (p && p.phase === 'playing') { p.world = { map: mapId, x, y, channel: 1 }; db.savePlayer(s.accountId, p, Date.now()); }
+      });
+    } catch (e) { console.error('[mundo] salvar posição', e); }
+  }
+  function setStatus(s, st) {
+    if ((s.status || '') === st) return;
+    s.status = st;
+    s.fightUntil = st === 'fight' ? Date.now() + FIGHT_MS : 0;
+    if (s.inst) broadcast(s.inst, { t: 'st', id: s.id, st });
+  }
+
+  // ---------------- pedidos do aparelho ----------------
+  function onGo(s, a) {
+    const t = Date.now();
+    const map = mapOf(s.inst);
+    if (!Number.isInteger(a.x) || !Number.isInteger(a.y) || a.x < 0 || a.y < 0 || a.x >= map.width || a.y >= map.height) return;
+    if (s.status === 'fight') setStatus(s, '');
+    s.pendingEngage = null;
+    const walk = walker(map);
+    const from = nextStart(s.ent, t);
+    // destino bloqueado (árvore, NPC...): vai até o lado
+    const near = walk(a.x, a.y) ? 0 : 1;
+    const path = findPath(map.width, map.height, walk, from.x, from.y, a.x, a.y, { near, maxLen: G.MAX_PATH });
+    if (!path) { send(s, { t: 'err', text: 'Não dá para chegar lá.' }); return; }
+    setPath(s.ent, path, from.at);
+    broadcast(s.inst, { t: 'mv', id: s.id, p: path });
+  }
+  function onEngage(s, a) {
+    const t = Date.now();
+    const inst = s.inst, map = mapOf(inst);
+    const m = typeof a.id === 'string' ? inst.monsters.get(a.id) : null;
+    if (!m) { send(s, { t: 'err', text: 'Esse monstro não está mais aqui.' }); return; }
+    if (m.state === 'fight') { send(s, { t: 'err', text: 'Esse monstro já está em combate.' }); return; }
+    if (m.reservedBy && m.reservedBy !== s.accountId && m.reserveUntil > t) { send(s, { t: 'err', text: 'Outro jogador está indo enfrentar esse monstro.' }); return; }
+    if (s.status === 'fight') setStatus(s, '');
+    // o monstro para de passear e espera
+    stopMonster(inst, m, t);
+    const mc = [m.x, m.y];
+    const from = nextStart(s.ent, t);
+    const walk = walker(map);
+    const path = findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: 1, maxLen: G.MAX_PATH });
+    if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até esse monstro.' }); return; }
+    setPath(s.ent, path, from.at);
+    broadcast(inst, { t: 'mv', id: s.id, p: path });
+    const dur = s.ent.times ? s.ent.times[s.ent.times.length - 1] * 1000 : 0;
+    m.reservedBy = s.accountId;
+    m.reserveUntil = from.at + dur + RESERVE_MS;
+    m.nextWander = m.reserveUntil;
+    s.pendingEngage = m.id;
+    if (!s.ent.path) tryEngage(s, t);
+  }
+  // chegou perto do monstro: o jogo cria o encontro (server/game.js)
+  function tryEngage(s, t) {
+    const inst = s.inst;
+    const m = inst.monsters.get(s.pendingEngage);
+    s.pendingEngage = null;
+    if (!m || m.state === 'fight') { send(s, { t: 'err', text: 'Esse monstro não está mais disponível.' }); return; }
+    const me = cellAt(s.ent, t);
+    const mc = cellAt(m, t);
+    if (G.cellDist(me[0], me[1], mc[0], mc[1]) > G.ENGAGE_RANGE) { send(s, { t: 'err', text: 'O monstro se afastou.' }); m.reservedBy = null; return; }
+    let r;
+    try { r = hooks.engage(s.account, { id: m.id, mon: m.mon, map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null, spawn: m.area.id }); }
+    catch (e) { m.reservedBy = null; send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível começar o encontro.' }); if (!e.status) console.error('[mundo] encontro', e); return; }
+    m.reservedBy = null;
+    m.lockedBy = s.accountId;
+    m.lockUntil = t + LOCK_MS;
+    setMonsterState(inst, m, 'fight');
+    setStatus(s, 'fight');
+    send(s, { t: 'enc', encounter: r.encounter, state: r.state });
+  }
+  const CTRL_RE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
+  function onSay(s, a) {
+    if (typeof a.text !== 'string') return;
+    const text = a.text.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!text) return;
+    const t = Date.now();
+    s.chatTimes = s.chatTimes.filter((x) => t - x < 10e3);
+    if (s.chatTimes.length >= 5) { send(s, { t: 'err', text: 'Calma! Espere um pouco para falar de novo.' }); return; }
+    if (text === s.lastChat && t - s.lastChatT < 6e3) return;
+    s.chatTimes.push(t);
+    s.lastChat = text; s.lastChatT = t;
+    const msg = { t: 'say', id: s.id, name: s.char.name, text, at: t };
+    s.inst.chat.push({ name: s.char.name, text, at: t });
+    if (s.inst.chat.length > CHAT_HISTORY) s.inst.chat.shift();
+    broadcast(s.inst, msg);
+  }
+  function onEmote(s, a) {
+    if (!G.EMOTE_IDS.includes(a.e)) return;
+    const t = Date.now();
+    if (t - (s.lastEmote || 0) < 1500) return;
+    s.lastEmote = t;
+    broadcast(s.inst, { t: 'emo', id: s.id, e: a.e });
+  }
+  function onChannel(s, a) {
+    const list = channelsOf(s.inst.mapId);
+    if (!Number.isInteger(a.n) || a.n < 1 || a.n > list.length + 1 || a.n === s.inst.n) return;
+    if (s.status === 'fight') { send(s, { t: 'err', text: 'Termine o combate antes de trocar de canal.' }); return; }
+    const target = list.find((i) => i.n === a.n);
+    if (target && target.players.size >= C.world.instanceCapacity) { send(s, { t: 'err', text: 'Esse canal está cheio.' }); return; }
+    const c = cellAt(s.ent, Date.now());
+    const mapId = s.inst.mapId;
+    leaveMap(s);
+    const inst = target || newInstance(mapId);
+    enterMap(s, mapId, c[0], c[1], inst.n);
+  }
+
+  // ---------------- conexão ----------------
+  function onConnection(ws, req) {
+    const s = { ws, id: newId('p'), accountId: null, account: null, char: null, inst: null, ent: null, status: '', chatTimes: [], bucket: 40, bucketT: Date.now(), ip: clientIp(req) };
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    const helloTimer = setTimeout(() => { if (!s.accountId) ws.close(4000, 'hello'); }, HELLO_TIMEOUT);
+    ws.on('message', (data, isBinary) => {
+      // limite de mensagens por conexão (balde que enche 20 por segundo, até 40)
+      const t = Date.now();
+      s.bucket = Math.min(40, s.bucket + (t - s.bucketT) / 50);
+      s.bucketT = t;
+      if (--s.bucket < 0) { ws.close(4008, 'rate'); return; }
+      if (isBinary) { ws.close(4003, 'binary'); return; }
+      let a;
+      try { a = JSON.parse(data.toString('utf8')); } catch (e) { ws.close(4003, 'json'); return; }
+      if (!a || typeof a !== 'object' || typeof a.t !== 'string') return;
+      try {
+        if (!s.accountId) { if (a.t === 'hello') { clearTimeout(helloTimer); hello(s, a); } else ws.close(4001, 'hello'); return; }
+        if (!s.inst) return;
+        switch (a.t) {
+          case 'go': onGo(s, a); break;
+          case 'engage': onEngage(s, a); break;
+          case 'say': onSay(s, a); break;
+          case 'emote': onEmote(s, a); break;
+          case 'channel': onChannel(s, a); break;
+          case 'idle': if (s.status === 'fight') setStatus(s, ''); break;   // voltou da tela de luta
+          case 'ping': send(s, { t: 'pong', c: typeof a.c === 'number' ? a.c : 0, now: Date.now() }); break;
+          default: break;
+        }
+      } catch (e) {
+        console.error('[mundo] mensagem', a && a.t, e);
+      }
+    });
+    ws.on('close', () => {
+      clearTimeout(helloTimer);
+      if (!s.accountId) return;
+      if (sessions.get(s.accountId) === s) {
+        savePosition(s);
+        leaveMap(s);
+        sessions.delete(s.accountId);
+      }
+    });
+    ws.on('error', () => { /* 'close' vem em seguida */ });
+  }
+  function bye(ws, reason, text) {
+    try { ws.send(JSON.stringify({ t: 'bye', reason, text })); } catch (e) { /* já caiu */ }
+    ws.close(4100, reason);
+  }
+  function hello(s, a) {
+    if (a.v !== version) return bye(s.ws, 'version', 'O jogo foi atualizado. Recarregando...');
+    const account = typeof a.token === 'string' && a.token.length < 200 ? auth.accountForToken(a.token) : null;
+    if (!account) return bye(s.ws, 'auth', 'Sessão expirada. Entre de novo.');
+    const ch = db.characterByAccount(account.id);
+    if (!ch) return bye(s.ws, 'setup', 'Crie seu personagem primeiro.');
+    const p = db.loadPlayer(account.id);
+    if (!p || p.phase !== 'playing') return bye(s.ws, 'setup', 'Escolha seu primeiro monstro primeiro.');
+    const old = sessions.get(account.id);
+    if (old) {
+      savePosition(old);
+      leaveMap(old);
+      sessions.delete(account.id);
+      bye(old.ws, 'other', 'Sua conta entrou no jogo em outro aparelho.');
+    }
+    s.accountId = account.id;
+    s.account = account;
+    s.char = { name: ch.name, look: ch.look };
+    sessions.set(account.id, s);
+    send(s, { t: 'welcome', you: s.id, name: ch.name, now: Date.now() });
+    const w = p.world;
+    const ok = w && C.maps[w.map] && Number.isInteger(w.x) && Number.isInteger(w.y);
+    const mapId = ok ? w.map : C.world.startMap;
+    const map = C.maps[mapId];
+    enterMap(s, mapId, ok ? w.x : map.spawn[0], ok ? w.y : map.spawn[1], ok ? w.channel : 1);
+  }
+
+  // ---------------- relógio do mundo ----------------
+  function tick() {
+    const t = Date.now();
+    for (const [mapId, list] of channels) {
+      for (const inst of list.slice()) {
+        // canal extra vazio há um tempo: fecha
+        if (!inst.players.size) {
+          if (inst.n > 1 && t - inst.emptySince > EMPTY_CHANNEL_MS) { list.splice(list.indexOf(inst), 1); continue; }
+        }
+        const map = mapOf(inst);
+        if (!map) continue;
+        for (const s of [...inst.players.values()]) {
+          if (s.status === 'fight' && s.fightUntil && t > s.fightUntil) setStatus(s, '');
+          if (!settle(s.ent, t)) continue;
+          if (s.pendingEngage) { tryEngage(s, t); continue; }
+          const portal = inPortal(map, s.ent.x, s.ent.y);
+          if (portal) transfer(s, portal.to, portal.tx, portal.ty);
+        }
+        if (!inst.players.size) continue;        // ninguém vendo: monstros ficam parados
+        for (const m of inst.monsters.values()) {
+          settle(m, t);
+          if (m.state === 'fight') {
+            if (t > m.lockUntil) { m.lockedBy = null; setMonsterState(inst, m, 'idle'); m.nextWander = t + 3000; }
+            continue;
+          }
+          if (m.reservedBy && t > m.reserveUntil) m.reservedBy = null;
+          if (!m.path && !m.reservedBy && t >= m.nextWander) wander(inst, m, t);
+        }
+        fillSpawns(inst, t, false);
+      }
+      void mapId;
+    }
+  }
+
+  // ---------------- API para o resto do servidor ----------------
+  const api = {
+    // liga o WebSocket no servidor HTTP (caminho /ws)
+    attach(server) {
+      wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false, clientTracking: true });
+      wss.on('connection', onConnection);
+      server.on('upgrade', (req, socket, head) => {
+        let url;
+        try { url = new URL(req.url, 'http://localhost'); } catch (e) { socket.destroy(); return; }
+        if (url.pathname !== '/ws') { socket.destroy(); return; }
+        if (connLimit && !connLimit(clientIp(req))) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
+        wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+      });
+      tickTimer = setInterval(() => { try { tick(); } catch (e) { console.error('[mundo] tick', e); } }, TICK_MS);
+      tickTimer.unref();
+      pingTimer = setInterval(() => {
+        for (const ws of wss.clients) {
+          if (!ws.isAlive) { ws.terminate(); continue; }
+          ws.isAlive = false;
+          try { ws.ping(); } catch (e) { /* ignora */ }
+        }
+      }, PING_EVERY);
+      pingTimer.unref();
+    },
+    setContent(content) {
+      const first = !C;
+      C = content;
+      if (first) return;
+      // conteúdo recarregado (editor no modo dev): reenvia os mapas e recria os monstros
+      for (const [mapId, list] of channels) {
+        for (const inst of list) {
+          const players = [...inst.players.values()];
+          for (const s of players) leaveMap(s);
+          list.splice(list.indexOf(inst), 1);
+          if (!C.maps[mapId]) { for (const s of players) enterMap(s, C.world.startMap, C.maps[C.world.startMap].spawn[0], C.maps[C.world.startMap].spawn[1], 1); continue; }
+          for (const s of players) { const c = cellAt(s.ent, Date.now()); enterMap(s, mapId, c[0], c[1], inst.n); }
+        }
+      }
+    },
+    setHooks(h) { hooks = Object.assign(hooks, h); },
+    // onde o jogador está agora (só com o mundo aberto)
+    presence(accountId) {
+      const s = sessions.get(accountId);
+      if (!s || !s.inst) return null;
+      const c = cellAt(s.ent, Date.now());
+      return { map: s.inst.mapId, x: c[0], y: c[1], channel: s.inst.n };
+    },
+    // NPC ao alcance (mesmo mapa, até TALK_RANGE células)
+    nearNpc(accountId, npcId, range) {
+      const pos = api.presence(accountId);
+      const npc = C.npcs[npcId];
+      if (!pos || !npc || npc.map !== pos.map) return false;
+      return G.cellDist(pos.x, pos.y, npc.x, npc.y) <= (range || G.TALK_RANGE) + 0;
+    },
+    nearRole(accountId, role) {
+      const pos = api.presence(accountId);
+      if (!pos) return null;
+      const map = C.maps[pos.map];
+      for (const n of map.npcs) {
+        const d = C.npcs[n.id];
+        if (d.role === role && G.cellDist(pos.x, pos.y, n.x, n.y) <= G.TALK_RANGE + 1) return d;
+      }
+      return null;
+    },
+    // o encontro deste jogador ainda vale? (monstro do mapa travado para ele)
+    holdsMonster(accountId, monsterId) {
+      for (const list of channels.values()) for (const inst of list) {
+        const m = inst.monsters.get(monsterId);
+        if (m) return m.state === 'fight' && m.lockedBy === accountId;
+      }
+      return false;
+    },
+    // luta começou (ou o jogador saiu do encontro): atualiza monstro e estado no mapa
+    battleStarted(accountId) {
+      const s = sessions.get(accountId);
+      if (s) setStatus(s, 'fight');
+    },
+    monsterDefeated(accountId, monsterId) {
+      const t = Date.now();
+      for (const list of channels.values()) for (const inst of list) {
+        const m = inst.monsters.get(monsterId);
+        if (m && m.lockedBy === accountId) removeMonster(inst, m, t);
+      }
+    },
+    releaseMonster(accountId, monsterId) {
+      for (const list of channels.values()) for (const inst of list) {
+        const m = inst.monsters.get(monsterId);
+        if (m && m.lockedBy === accountId) { m.lockedBy = null; setMonsterState(inst, m, 'idle'); m.nextWander = Date.now() + 2500; }
+      }
+      const s = sessions.get(accountId);
+      if (s && s.status === 'fight') setStatus(s, '');
+    },
+    teleport(accountId, mapId, x, y) {
+      const s = sessions.get(accountId);
+      if (!s || !s.inst) {
+        // fora do mundo agora: fica gravado para a próxima conexão
+        return false;
+      }
+      transfer(s, mapId, x, y);
+      return true;
+    },
+    canRecall(accountId) {
+      const s = sessions.get(accountId);
+      if (!s) return true;
+      return Date.now() - (s.lastRecall || 0) > RECALL_COOLDOWN;
+    },
+    markRecall(accountId) { const s = sessions.get(accountId); if (s) s.lastRecall = Date.now(); },
+    notify(accountId, notes, refresh) {
+      const s = sessions.get(accountId);
+      if (s && notes && notes.length) send(s, { t: 'note', notes, refresh: !!refresh });
+    },
+    kick(accountId, reason, text) {
+      const s = sessions.get(accountId);
+      if (!s) return;
+      leaveMap(s);
+      sessions.delete(accountId);
+      bye(s.ws, reason, text);
+    },
+    // personagem mudou (nome/aparência): atualiza para quem está vendo
+    refreshCharacter(accountId, ch) {
+      const s = sessions.get(accountId);
+      if (!s) return;
+      s.char = { name: ch.name, look: ch.look };
+      if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
+    },
+    stats() {
+      let inst = 0, monsters = 0;
+      for (const list of channels.values()) { inst += list.length; for (const i of list) monsters += i.monsters.size; }
+      return { online: sessions.size, instances: inst, monsters };
+    },
+    // desligamento: grava a posição de todos e avisa os aparelhos
+    shutdown(text) {
+      clearInterval(tickTimer); clearInterval(pingTimer);
+      for (const s of sessions.values()) { savePosition(s); try { send(s, { t: 'bye', reason: 'restart', text: text || 'O servidor está reiniciando. Volte em instantes.' }); s.ws.close(1012, 'restart'); } catch (e) { /* ignora */ } }
+      sessions.clear();
+      if (wss) wss.close();
+    },
+    // testes
+    _debug: { sessions, channels, tick },
+  };
+  return api;
+}
+
+module.exports = { createWorld };

@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/monster.js', 'js/battle.js']) {
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -343,6 +343,126 @@ section('Jogo online (nada roda sem o servidor) e app instalável');
   const stale = ['press-start-2p-latin.woff2', 'vt323-latin.woff2'].filter((f) => !fcss.includes(fs.readFileSync(path.join(ROOT, 'fonts', f)).toString('base64')));
   check('fonts/fonts.css embute as fontes atuais (node tools/fontes.js)', stale.length === 0, stale.join(', '));
   check('licenças das fontes presentes', exists('fonts/OFL-PressStart2P.txt') && exists('fonts/OFL-VT323.txt'));
+}
+
+section('Mundo: conteúdo (conteudo/) conferido');
+{
+  const os = require('os');
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const G = loadShared();
+  let c = null, err = null;
+  try { c = loadContent(G); } catch (e) { err = e; }
+  check('todo o conteúdo do mundo é válido', !!c, err && err.message);
+  if (c) {
+    check('sem avisos (tudo alcançável, todo NPC colocado)', c.warnings.length === 0, c.warnings.join(' | '));
+    check('o mapa inicial é seguro', c.maps[c.world.startMap].safe === true);
+    const npcRoles = new Set(Object.values(c.npcs).map((n) => n.role));
+    check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
+    check('todo bioma tem pelo menos um mapa com monstros', G.BIOME_IDS.every((b) => Object.values(c.maps).some((m) => m.biome === b && m.spawns.length)));
+    const trainers = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.biome != null && n.trainer.idx != null);
+    check('os 24 treinadores dos 8 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 24);
+  }
+  // conteúdo quebrado de propósito: o conferidor aponta cada problema
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-ruim-'));
+  fs.cpSync(path.join(ROOT, 'conteudo'), dir, { recursive: true });
+  const J = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const W = (f, d) => fs.writeFileSync(path.join(dir, f), JSON.stringify(d));
+  const vila = J('mapas/vila.json');
+  vila.ground[5] = vila.ground[5].slice(0, 3) + 'Q' + vila.ground[5].slice(4);
+  W('mapas/vila.json', vila);
+  const bosque = J('mapas/bosque.json');
+  bosque.portals.push({ x: bosque.spawn[0], y: bosque.spawn[1] + 1, to: 'lugar_nenhum', tx: 1, ty: 1 });
+  const blocked = bosque.objects.find((o) => o[0] === 'tree');
+  bosque.npcs.push({ id: 'morador_1', x: blocked[1], y: blocked[2] });
+  bosque.npcs.push({ id: 'treinador_rio_0', x: bosque.spawn[0] + 1, y: bosque.spawn[1] });
+  W('mapas/bosque.json', bosque);
+  const dlg = J('dialogos/guia.json');
+  dlg.nodes.boas_vindas.choices[0].next = 'no_que_nao_existe';
+  dlg.nodes.cura.do = [{ gold: 10 }, { voar: true }];
+  W('dialogos/guia.json', dlg);
+  const quests = J('missoes.json');
+  quests.primeiros_passos.steps[2].goal.npc = 'npc_fantasma';
+  W('missoes.json', quests);
+  const ar = J('arenas/clareira_do_bosque.json');
+  ar.props.push(['rock', 240, 320]);
+  ar.props.push(['dragao', 200, 200]);
+  W('arenas/clareira_do_bosque.json', ar);
+  let bad = null;
+  try { loadContent(G, dir); } catch (e) { bad = e; }
+  const has = (re) => !!bad && bad.errors.some((m) => re.test(m));
+  check('conteúdo com problemas não carrega', !!bad);
+  check('aponta terreno desconhecido (com a posição)', has(/mapas\/vila\.json: ground 3,5: terreno desconhecido "Q"/));
+  check('aponta portal para mapa inexistente', has(/lugar_nenhum/));
+  check('aponta NPC em célula bloqueada', has(/npc morador_1: célula \d+,\d+ bloqueada/));
+  check('aponta NPC colocado em dois mapas', has(/npc treinador_rio_0: já colocado em bosque/));
+  check('aponta opção de diálogo para nó inexistente', has(/dialogos\/guia\.json: nó "boas_vindas": opção 0: next: nó desconhecido no_que_nao_existe/));
+  check('aponta efeito de diálogo desconhecido', has(/efeito desconhecido: "voar"/));
+  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 2: NPC desconhecido: npc_fantasma/));
+  check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+section('Mundo: caminhos (A*) e grade de passagem');
+{
+  const { findPath, nearestWalkable } = require('../server/path');
+  // 10x8 com uma parede em x=4 (passagem só em y=6)
+  const W = 10, H = 8;
+  const wall = (x, y) => x === 4 && y !== 6;
+  const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !wall(x, y);
+  const p = findPath(W, H, walk, 1, 1, 8, 1);
+  const okSteps = p && p.every(([x, y], i) => walk(x, y) && (i === 0 || Math.max(Math.abs(x - p[i - 1][0]), Math.abs(y - p[i - 1][1])) === 1));
+  check('caminho contorna a parede passo a passo', !!p && okSteps && p.some(([x, y]) => x === 4 && y === 6));
+  const cut = p && p.some(([x, y], i) => i > 0 && x !== p[i - 1][0] && y !== p[i - 1][1] && (!walk(x, p[i - 1][1]) || !walk(p[i - 1][0], y)));
+  check('não corta quina de obstáculo na diagonal', !cut);
+  check('destino bloqueado com "near": para ao lado', (() => { const q = findPath(W, H, walk, 1, 1, 4, 2, { near: 1 }); const e = q && q[q.length - 1]; return !!e && walk(e[0], e[1]) && Math.max(Math.abs(e[0] - 4), Math.abs(e[1] - 2)) <= 1; })());
+  const closed = (x, y) => walk(x, y) && x !== 4;
+  check('sem passagem: sem caminho', findPath(W, H, closed, 1, 1, 8, 1) === null);
+  check('caminho maior que o limite é recusado', findPath(W, H, walk, 1, 1, 8, 1, { maxLen: 5 }) === null);
+  check('célula livre mais próxima', JSON.stringify(nearestWalkable(W, H, walk, 4, 2)) !== 'null' && walk(...nearestWalkable(W, H, walk, 4, 2)));
+  const m = { width: 4, height: 3, ground: ['gggg', 'gwgg', 'gggg'], objects: [['tree', 3, 0], ['flowers', 3, 2], ['tent', 0, 2]] };
+  const g = buildWalkGrid(m);
+  check('água e objetos bloqueiam; flores não; tenda (3x2) bloqueia a área dela', g[1 * 4 + 1] === 0 && g[0 * 4 + 3] === 0 && g[2 * 4 + 3] === 1 && g[2 * 4 + 0] === 0 && g[1 * 4 + 2] === 0 && g[1 * 4 + 3] === 1 && g[0 * 4 + 0] === 1);
+  const t = pathTimes([[0, 0], [1, 0], [2, 1]], 2);
+  check('tempo do caminho: passo reto 1/v, diagonal raiz(2)/v', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - (0.5 + Math.SQRT2 / 2)) < 1e-9);
+}
+
+section('Arenas desenhadas: mesma luta no servidor e no aparelho');
+{
+  const layout = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo', 'arenas', 'margem_do_rio.json'), 'utf8'));
+  let same = 0, total = 0, placed = true;
+  for (let i = 0; i < 12; i++) {
+    const rng = makeRng(900 + i);
+    const setup = { teamA: [generateMonster({ level: 12, rng })], teamB: [generateMonster({ level: 12, rng })], biome: layout.biome, seed: 5000 + i, arena: layout, arenaSeed: layout.bgSeed };
+    const server = runToEnd(new Battle(Object.assign(JSON.parse(JSON.stringify(setup)), { headless: true })));
+    const client = new Battle(JSON.parse(JSON.stringify(setup)));
+    runToEnd(client);
+    if (i === 0) placed = client.props.length >= 1 && client.zones.filter((z) => z.duration === Infinity).length === layout.zones.length && client.arenaId === layout.id;
+    total++;
+    if (battleChecksum(server) === battleChecksum(client)) same++;
+  }
+  check('objetos e zonas nos lugares do arquivo', placed);
+  check('12 lutas numa arena desenhada: idênticas nos dois lados', same === total, same + '/' + total);
+}
+
+section('Personagem: aparência');
+{
+  check('aparência padrão é válida', validLook(DEFAULT_LOOK));
+  check('aparência sorteada é válida', [1, 2, 3, 99999].every((sd) => validLook(lookFromSeed(sd))));
+  check('valor fora da lista é inválido', !validLook(Object.assign({}, DEFAULT_LOOK, { hair: AVATAR_OPTIONS.hair.length })));
+  check('campo faltando ou a mais é inválido', !validLook({ skin: 0 }) && !validLook(Object.assign({ x: 1 }, DEFAULT_LOOK)));
+  check('valor não inteiro é inválido', !validLook(Object.assign({}, DEFAULT_LOOK, { skin: 1.5 })));
+}
+
+section('Cliente do mundo só pede (não decide)');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const src = read('js/world.js') + read('js/worldview.js');
+  const gen = src.match(/\b(generateMonster|generateWild|findPath|addXp|docilityChance)\s*\(/g);
+  check('o cliente do mundo não gera monstros nem calcula caminhos', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  check('o cliente só envia pedidos ao mundo (go, engage, say, emote, channel, idle, ping, hello)', [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)'/g)].every((m) => ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello'].includes(m[1])));
+  const html = read('index.html');
+  check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beast Arena — Prévia dos mapas (ferramenta)</title>
+<style>
+  body { background: #0e1621; color: #d8e6ee; font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 22px 0 6px; color: #9fd3c7; }
+  .muted { color: #8aa3b5; }
+  canvas { image-rendering: pixelated; display: block; max-width: 100%; border: 1px solid #2a3a4e; }
+  .tag { display: inline-block; font-size: 11px; background: #3a2a10; color: #ffcc4d; padding: 1px 6px; border-radius: 3px; margin-left: 6px; }
+  label { margin-right: 12px; }
+</style>
+</head>
+<body>
+<h1>Prévia dos mapas do mundo</h1>
+<p class="muted">Ferramenta de desenvolvimento (servidor em modo dev). Mostra cada mapa de <b>conteudo/mapas/</b> com a mesma arte do jogo, os portais, os NPCs e as áreas de monstros. Para editar, use o <a href="editor-mapas.html" style="color:#7fd8ff">Editor de mapas</a>.</p>
+<p><label><input type="checkbox" id="grid"> grade</label><label><input type="checkbox" id="zones" checked> áreas e portais</label><label>zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option></select></label></p>
+<div id="out"></div>
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/data/world.js"></script>
+<script src="../js/data/avatar.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/battle.js"></script>
+<script src="../js/font.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/scenery.js"></script>
+<script src="../js/avatar.js"></script>
+<script src="../js/worldart.js"></script>
+<script src="mapview.js"></script>
+<script>
+  const out = document.getElementById('out');
+  let maps = [];
+  async function load() {
+    const list = (await (await fetch('/api/dev/content/maps')).json()).list;
+    const npcs = await (await fetch('/api/dev/content/npcs')).json().catch(() => ({}));
+    maps = [];
+    for (const id of list) maps.push((await (await fetch('/api/dev/content/maps/' + id)).json()).data);
+    const defs = npcs.data || {};
+    for (const [id, look] of Object.entries(npcs.looks || {})) if (defs[id]) defs[id] = Object.assign({}, defs[id], { look });
+    draw(defs);
+  }
+  function draw(npcs) {
+    out.innerHTML = '';
+    const zoom = +document.getElementById('zoom').value;
+    for (const m of maps) {
+      const h = document.createElement('h2');
+      h.textContent = m.name + ' (' + m.id + ') · ' + m.width + '×' + m.height + ' · bioma ' + m.biome + (m.safe ? ' · seguro' : '');
+      if (m.placeholder) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'PROVISÓRIO'; h.appendChild(t); }
+      out.appendChild(h);
+      const t0 = performance.now();
+      const c = MapView.render(m, { npcs, grid: document.getElementById('grid').checked, zones: document.getElementById('zones').checked });
+      c.style.width = (c.width * zoom) + 'px';
+      out.appendChild(c);
+      const p = document.createElement('div'); p.className = 'muted';
+      p.textContent = 'desenhado em ' + Math.round(performance.now() - t0) + ' ms · ' + m.objects.length + ' objetos · ' + (m.npcs || []).length + ' NPCs · ' + (m.spawns || []).length + ' áreas de monstros · ' + (m.portals || []).length + ' portais';
+      out.appendChild(p);
+    }
+  }
+  for (const id of ['grid', 'zones', 'zoom']) document.getElementById(id).onchange = () => load();
+  load();
+</script>
+</body>
+</html>

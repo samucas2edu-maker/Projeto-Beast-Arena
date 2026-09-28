@@ -9,7 +9,7 @@ Desktop.ini
 .DS_Store
 
 # banco de dados do servidor (progresso dos jogadores)
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal

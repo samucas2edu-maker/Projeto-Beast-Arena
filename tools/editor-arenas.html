@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beast Arena — Editor de arenas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background: #0e1621; color: #d8e6ee; font: 13px/1.35 system-ui, sans-serif; margin: 0; display: flex; min-height: 100vh; }
+  #side { width: 320px; flex-shrink: 0; padding: 10px; background: #142131; border-right: 2px solid #2a3a4e; overflow-y: auto; max-height: 100vh; }
+  #main { flex: 1; padding: 12px; overflow: auto; }
+  canvas { image-rendering: pixelated; display: block; cursor: crosshair; border: 2px solid #2a3a4e; }
+  h1 { font-size: 15px; margin: 0 0 6px; color: #ffcc4d; }
+  h2 { font-size: 12px; margin: 14px 0 6px; color: #9fd3c7; text-transform: uppercase; letter-spacing: 0.5px; }
+  button, select, input { background: #1a2636; color: #d8e6ee; border: 1px solid #3a4e66; border-radius: 3px; padding: 4px 7px; font: inherit; }
+  button { cursor: pointer; } button.on { background: #1f5c55; border-color: #5fd4c4; }
+  .pal { display: flex; flex-wrap: wrap; gap: 4px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .row label { min-width: 70px; color: #8aa3b5; }
+  .list { display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow-y: auto; }
+  .item { display: flex; gap: 6px; align-items: center; background: #1a2636; padding: 3px 6px; border-radius: 3px; cursor: pointer; }
+  .item.sel { outline: 1px solid #ffcc4d; }
+  .item span { flex: 1; }
+  .muted { color: #8aa3b5; }
+  #msg { white-space: pre-wrap; font-size: 12px; margin-top: 8px; }
+  .bad { color: #ff8a7a; } .ok { color: #6dff8b; } .warn { color: #ffcc4d; }
+  a { color: #7fd8ff; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Editor de arenas</h1>
+  <div class="muted">Arenas são só o <b>palco das batalhas</b> (conteudo/arenas/). Os mapas exploráveis apontam para elas (arena do mapa, de uma área de monstros ou de um NPC treinador). Mapas: <a href="editor-mapas.html">Editor de mapas</a>.</div>
+  <div class="row"><select id="sel"></select><button id="btnOpen">Abrir</button><button id="btnNew">Nova</button></div>
+  <h2>Arena</h2>
+  <div class="row"><label>id</label><input id="fId" disabled size="18"></div>
+  <div class="row"><label>Nome</label><input id="fName" size="22" maxlength="40"></div>
+  <div class="row"><label>Bioma</label><select id="fBiome"></select></div>
+  <div class="row"><label>Fundo</label><input id="fSeed" type="number" style="width:100px"><button id="btnSeed">Sortear</button></div>
+  <div class="row"><label></label><label style="min-width:0"><input type="checkbox" id="fProv"> provisória</label></div>
+  <h2>Colocar</h2>
+  <div class="pal" id="pal"></div>
+  <div class="row" id="radiusRow"><label>Raio da zona</label><input id="fR" type="range" min="10" max="70" value="30"><span id="rv">30</span></div>
+  <h2>Na arena</h2>
+  <div class="list" id="list"></div>
+  <div class="row"><button id="btnDel">Remover selecionado (Del)</button></div>
+  <h2>Gravar</h2>
+  <div class="row"><button id="btnSave">Salvar no projeto</button><button id="btnDown">Baixar JSON</button></div>
+  <div id="msg" class="muted"></div>
+  <p class="muted">Para ver uma luta nela: no jogo (modo dev) abra a Arena de Testes e escolha a arena em "Arena desenhada".</p>
+</div>
+<div id="main">
+  <canvas id="cv"></canvas>
+  <p class="muted">Clique para colocar o item escolhido · clique num item para selecionar e arraste para mover · as faixas vermelhas são as entradas das equipes (sem objetos).</p>
+</div>
+<script src="../js/util.js"></script>
+<script src="../js/data/elements.js"></script>
+<script src="../js/data/traits.js"></script>
+<script src="../js/data/abilities.js"></script>
+<script src="../js/data/families.js"></script>
+<script src="../js/data/biomes.js"></script>
+<script src="../js/data/items.js"></script>
+<script src="../js/monster.js"></script>
+<script src="../js/battle.js"></script>
+<script src="../js/font.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/models.js"></script>
+<script src="../js/sprites.js"></script>
+<script src="../js/scenery.js"></script>
+<script src="../js/render.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const Z = 3;
+let arena = null, list = [], pick = { kind: 'prop', type: 'rock' }, sel = null, drag = null;
+const cv = $('cv'), ctx = cv.getContext('2d');
+cv.width = RW; cv.height = RH;
+cv.style.width = RW * Z + 'px'; cv.style.height = RH * Z + 'px';
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let j = null; try { j = await r.json(); } catch (e) { /* vazio */ }
+  return { status: r.status, json: j };
+}
+const msg = (t, c) => { $('msg').className = c || 'muted'; $('msg').textContent = t; };
+
+function palette() {
+  const box = $('pal'); box.innerHTML = '';
+  const add = (label, p) => {
+    const b = document.createElement('button'); b.textContent = label;
+    if (pick.kind === p.kind && pick.type === p.type) b.classList.add('on');
+    b.onclick = () => { pick = p; palette(); };
+    box.appendChild(b);
+  };
+  for (const t of Object.keys(PROP_DEFS)) add(PROP_DEFS[t].name, { kind: 'prop', type: t });
+  for (const t of Object.keys(ZONE_DEFS)) add('Zona: ' + ZONE_DEFS[t].name, { kind: 'zone', type: t });
+}
+function battle() {
+  return new Battle({ teamA: [], teamB: [], biome: arena.biome, seed: 1, headless: true, arena: { props: arena.props, zones: arena.zones }, arenaSeed: arena.bgSeed });
+}
+function draw() {
+  if (!arena) return;
+  const b = battle();
+  const r = new BattleRenderer(document.createElement('canvas'), b, {});
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(r.bg, 0, 0);
+  r.drawZones(ctx, b);
+  b.props.slice().sort((p, q) => p.y - q.y).forEach((p) => r.drawProp(ctx, p));
+  // entradas das equipes e limites
+  ctx.fillStyle = 'rgba(255,60,60,0.18)';
+  const A = ARENA;
+  const x0 = (ARENA_W / 2 - 115) * RS, w = 230 * RS;
+  ctx.fillRect(x0, (A.y1 - 52) * RS, w, (ARENA_H - A.y1 + 52) * RS);
+  ctx.fillRect(x0, 0, w, (A.y0 + 48) * RS);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.strokeRect(A.x0 * RS + 0.5, A.y0 * RS + 0.5, (A.x1 - A.x0) * RS, (A.y1 - A.y0) * RS);
+  if (sel) {
+    const it = sel.kind === 'prop' ? arena.props[sel.i] : arena.zones[sel.i];
+    if (it) {
+      const x = (sel.kind === 'prop' ? it[1] : it.x) * RS, y = (sel.kind === 'prop' ? it[2] : it.y) * RS;
+      const rr = (sel.kind === 'prop' ? PROP_DEFS[it[0]].radius : it.r) * RS;
+      ctx.strokeStyle = '#ffcc4d';
+      ctx.beginPath(); ctx.ellipse(x, y, rr + 2, (rr + 2) * 0.7, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  refreshList();
+}
+function refreshList() {
+  const box = $('list'); box.innerHTML = '';
+  arena.zones.forEach((z, i) => box.appendChild(item('Zona ' + ZONE_DEFS[z.type].name + ' (' + Math.round(z.x) + ',' + Math.round(z.y) + ') r' + z.r, { kind: 'zone', i })));
+  arena.props.forEach((p, i) => box.appendChild(item(PROP_DEFS[p[0]].name + ' (' + Math.round(p[1]) + ',' + Math.round(p[2]) + ')', { kind: 'prop', i })));
+}
+function item(text, s) {
+  const d = document.createElement('div'); d.className = 'item' + (sel && sel.kind === s.kind && sel.i === s.i ? ' sel' : '');
+  const sp = document.createElement('span'); sp.textContent = text; d.appendChild(sp);
+  d.onclick = () => { sel = s; if (s.kind === 'zone') { $('fR').value = arena.zones[s.i].r; $('rv').textContent = arena.zones[s.i].r; } draw(); };
+  return d;
+}
+const sim = (e) => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * RW / RS), Math.round((e.clientY - r.top) / r.height * RH / RS)]; };
+function hit(x, y) {
+  for (let i = arena.props.length - 1; i >= 0; i--) { const p = arena.props[i]; if (Math.hypot(p[1] - x, p[2] - y) <= PROP_DEFS[p[0]].radius + 3) return { kind: 'prop', i }; }
+  for (let i = arena.zones.length - 1; i >= 0; i--) { const z = arena.zones[i]; if (Math.hypot(z.x - x, z.y - y) <= z.r) return { kind: 'zone', i }; }
+  return null;
+}
+cv.addEventListener('pointerdown', (e) => {
+  if (!arena) return;
+  const [x, y] = sim(e);
+  const h = hit(x, y);
+  if (h) { sel = h; drag = h; draw(); return; }
+  const A = ARENA;
+  const cx = clamp(x, A.x0 + 12, A.x1 - 12), cy = clamp(y, A.y0 + 12, A.y1 - 8);
+  if (pick.kind === 'prop') { arena.props.push([pick.type, cx, cy]); sel = { kind: 'prop', i: arena.props.length - 1 }; }
+  else { arena.zones.push({ type: pick.type, x: cx, y: cy, r: +$('fR').value }); sel = { kind: 'zone', i: arena.zones.length - 1 }; }
+  drag = sel;
+  draw();
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const [x, y] = sim(e);
+  const A = ARENA;
+  const cx = clamp(x, A.x0 + 12, A.x1 - 12), cy = clamp(y, A.y0 + 12, A.y1 - 8);
+  if (drag.kind === 'prop') { arena.props[drag.i][1] = cx; arena.props[drag.i][2] = cy; }
+  else { arena.zones[drag.i].x = cx; arena.zones[drag.i].y = cy; }
+  draw();
+});
+window.addEventListener('pointerup', () => { drag = null; });
+function removeSel() {
+  if (!sel) return;
+  if (sel.kind === 'prop') arena.props.splice(sel.i, 1); else arena.zones.splice(sel.i, 1);
+  sel = null; draw();
+}
+$('btnDel').onclick = removeSel;
+window.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); removeSel(); } });
+$('fR').oninput = () => { $('rv').textContent = $('fR').value; if (sel && sel.kind === 'zone') { arena.zones[sel.i].r = +$('fR').value; draw(); } };
+$('fName').oninput = () => { arena.name = $('fName').value; };
+$('fBiome').onchange = () => { arena.biome = $('fBiome').value; draw(); };
+$('fSeed').onchange = () => { arena.bgSeed = +$('fSeed').value | 0; draw(); };
+$('btnSeed').onclick = () => { arena.bgSeed = Math.floor(Math.random() * 99999); $('fSeed').value = arena.bgSeed; draw(); };
+$('fProv').onchange = () => { if ($('fProv').checked) arena.placeholder = true; else delete arena.placeholder; };
+function fill() {
+  $('fId').value = arena.id; $('fName').value = arena.name || ''; $('fSeed').value = arena.bgSeed || 0; $('fProv').checked = !!arena.placeholder;
+  $('fBiome').innerHTML = BIOME_IDS.map((b) => '<option value="' + b + '"' + (b === arena.biome ? ' selected' : '') + '>' + BIOMES[b].name + '</option>').join('');
+}
+const clean = () => {
+  const out = { id: arena.id, name: arena.name, biome: arena.biome };
+  if (arena.placeholder) out.placeholder = true;
+  out.bgSeed = arena.bgSeed | 0;
+  out.zones = arena.zones.map((z) => ({ type: z.type, x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.r) }));
+  out.props = arena.props.map((p) => [p[0], Math.round(p[1]), Math.round(p[2])]);
+  return out;
+};
+$('btnSave').onclick = async () => {
+  const r = await api('POST', '/api/dev/content/arenas/' + arena.id, { data: clean() });
+  if (r.status === 200) { msg('Salva em conteudo/arenas/' + arena.id + '.json.', 'ok'); loadList(); }
+  else msg((r.json && r.json.error || 'Erro ' + r.status) + (r.json && r.json.problems ? '\n- ' + r.json.problems.join('\n- ') : ''), 'bad');
+};
+$('btnDown').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(clean(), null, 2)], { type: 'application/json' }));
+  a.download = arena.id + '.json'; a.click();
+};
+$('btnOpen').onclick = () => open($('sel').value);
+$('btnNew').onclick = () => {
+  const id = prompt('id da arena nova (a-z, 0-9, _):');
+  if (!id || !/^[a-z0-9_]{1,40}$/.test(id)) return;
+  arena = { id, name: 'Arena nova', biome: 'forest', placeholder: true, bgSeed: Math.floor(Math.random() * 99999), zones: [], props: [] };
+  sel = null; fill(); draw();
+  msg('Arena nova (ainda não salva).', 'warn');
+};
+async function open(id) {
+  const r = await api('GET', '/api/dev/content/arenas/' + id);
+  if (r.status !== 200) { msg('Não consegui abrir ' + id, 'bad'); return; }
+  arena = r.json.data; arena.zones = arena.zones || []; arena.props = arena.props || [];
+  sel = null; fill(); draw(); msg('Aberta: ' + id);
+}
+async function loadList() {
+  const r = await api('GET', '/api/dev/content/arenas');
+  if (r.status !== 200) { msg('O editor precisa do servidor em modo dev, aberto neste computador (npm run dev).', 'bad'); return []; }
+  list = r.json.list;
+  $('sel').innerHTML = list.map((a) => '<option>' + a + '</option>').join('');
+  return list;
+}
+(async () => {
+  palette();
+  const l = await loadList();
+  if (l[0]) open(l[0]);
+})();
+</script>
+</body>
+</html>

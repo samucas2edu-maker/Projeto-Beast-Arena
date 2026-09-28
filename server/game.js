@@ -2,30 +2,43 @@
 // =============================================================
 // Regras autoritativas do jogo.
 // O aparelho só PEDE ("lutar com estes monstros contra este encontro",
-// "usar esta poção"); o servidor confere tudo, sorteia, simula a luta,
-// aplica as recompensas e grava. Nada que o aparelho envia é aceito
-// como resultado. Cada comando roda inteiro numa transação do banco.
+// "usar esta poção", "escolhi a opção 2 da conversa"); o servidor
+// confere tudo, sorteia, simula a luta, aplica as recompensas e grava.
+// Nada que o aparelho envia é aceito como resultado. Cada comando roda
+// inteiro numa transação do banco.
 //
-// Comandos independem do transporte (hoje HTTP; o mundo em tempo real
-// vai chamar os mesmos comandos por WebSocket).
+// Mundo: monstros vêm do mapa (server/world.js), lojas, laboratório e
+// cura são NPCs — o servidor confere se o jogador está perto deles.
 // =============================================================
 
 const crypto = require('crypto');
 const { HttpError } = require('./auth');
+const { createStory } = require('./story');
 
 const MAX_TEAM = 3;
 const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
 const SANDBOX_MAX_SIMS = 200;
+const STATE_VERSION = 2;
 // nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
+// nome do personagem (público, único): 3 a 16 letras, números, espaço, _ ou -
+const CHAR_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{2,15}$/u;
+const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sistema', 'servidor', 'suporte', 'beastarena', 'staff'];
 
-function createGame({ db, G, dev }) {
+// chave de unicidade: sem acentos, sem maiúsculas, sem espaço/_/- ("João Silva" = "joaosilva")
+function nameKey(name) {
+  return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function createGame({ db, G, dev, content, world }) {
   const E = G.ECONOMY;
+  const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
   const newSeed = () => crypto.randomBytes(4).readUInt32LE(0);
   const newId = (prefix) => prefix + crypto.randomBytes(9).toString('base64url');
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const fail = (status, msg) => { throw new HttpError(status, msg); };
+  const story = createStory({ G, content, fail });
 
   // ---------------- validação de argumentos ----------------
   const str = (v, what, max = 64) => {
@@ -46,8 +59,34 @@ function createGame({ db, G, dev }) {
     if (!NAME_RE.test(n)) fail(400, 'Nome: de 1 a 14 letras, números, espaço, hífen ou apóstrofo.');
     return n;
   };
+  const cleanCharName = (v) => {
+    if (typeof v !== 'string') fail(400, 'Nome inválido.');
+    const n = v.normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (!CHAR_NAME_RE.test(n)) fail(400, 'Nome do personagem: de 3 a 16 letras, números, espaço, _ ou -.');
+    const key = nameKey(n);
+    if (key.length < 3) fail(400, 'Nome curto demais.');
+    if (RESERVED_NAMES.some((r) => key === r || key.startsWith(r))) fail(400, 'Esse nome é reservado. Escolha outro.');
+    return { name: n, key };
+  };
+  const checkLook = (look) => {
+    if (!G.validLook(look)) fail(400, 'Aparência inválida.');
+    const out = {};
+    for (const k of G.AVATAR_KEYS) out[k] = look[k];
+    return out;
+  };
 
   // ---------------- jogador ----------------
+  // progresso de versões antigas ganha os campos novos
+  function upgrade(p) {
+    if (!p || p.phase !== 'playing') return p;
+    if (!p.flags) p.flags = {};
+    if (!p.quests) p.quests = {};
+    if (!p.given) p.given = {};
+    if (p.world === undefined) p.world = null;
+    if (p.talk === undefined) p.talk = null;
+    p.v = STATE_VERSION;
+    return p;
+  }
   const need = (ctx) => {
     if (!ctx.p || ctx.p.phase !== 'playing') fail(409, 'Escolha seu primeiro monstro antes.');
     return ctx.p;
@@ -79,10 +118,11 @@ function createGame({ db, G, dev }) {
   }
   function newPlayer(starter) {
     const p = {
-      phase: 'playing', created: Date.now(), gold: E.startGold, potions: clone(E.startPotions),
+      v: STATE_VERSION, phase: 'playing', created: Date.now(), gold: E.startGold, potions: clone(E.startPotions),
       monsters: {}, team: [], reserve: [], bonds: {}, trainersBeaten: {},
       stats: { battles: 0, wins: 0, losses: 0, docilized: 0 },
       trainerSeed: newSeed() % 100000, encounter: null,
+      flags: {}, quests: {}, given: {}, world: null, talk: null,
     };
     addMonster(p, starter);
     return p;
@@ -93,6 +133,21 @@ function createGame({ db, G, dev }) {
     const els = rng.shuffle(G.ELEMENT_IDS.slice());
     return fams.map((f, i) => clone(G.generateMonster({ family: f, level: 5, element: els[i], rng })));
   }
+  const character = (ctx) => (ctx.char !== undefined ? ctx.char : (ctx.char = db.characterByAccount(ctx.account.id)));
+  // presença no mundo (mapa/célula atuais); sem o mundo aberto não dá para interagir com ele
+  const here = (ctx) => world.presence(ctx.account.id);
+  const needWorld = (ctx) => {
+    const pos = here(ctx);
+    if (!pos) fail(409, 'Você precisa estar no mundo para isso (conectando...).');
+    return pos;
+  };
+  const needRole = (ctx, role, what) => {
+    needWorld(ctx);
+    const npc = world.nearRole(ctx.account.id, role);
+    if (!npc) fail(409, 'Vá até ' + what + ' para isso.');
+    return npc;
+  };
+  const storyCtx = (ctx) => ({ charName: (character(ctx) || {}).name, rand, here: here(ctx) });
 
   // ---------------- batalhas ----------------
   // A luta roda com as mesmas opções que o aparelho usa para reproduzi-la
@@ -172,10 +227,42 @@ function createGame({ db, G, dev }) {
     for (const id of ids) {
       const m = own(p, id);
       if (!p.team.includes(id)) fail(409, m.name + ' não está na equipe ativa.');
-      if (m.ko || !(m.hpFrac > 0)) fail(409, m.name + ' está nocauteado. Cure na Base.');
+      if (m.ko || !(m.hpFrac > 0)) fail(409, m.name + ' está nocauteado. Cure com a Curandeira.');
     }
   }
   const checkBiome = (b) => oneOf(b, G.BIOME_IDS, 'Local');
+  // arena desenhada (conteudo/arenas) vai inteira na montagem da luta: o aparelho reproduz igual
+  function arenaLayout(id) {
+    const a = id && C().arenas[id];
+    return a ? { id: a.id, name: a.name, biome: a.biome, bgSeed: a.bgSeed, zones: clone(a.zones), props: clone(a.props) } : null;
+  }
+  // equipe de um NPC treinador (sempre a mesma para o mesmo NPC)
+  function npcTeam(npc) {
+    const t = npc.trainer;
+    if (!t.team) return clone(G.generateTrainerTeam(t.biome, t.idx));
+    const rng = G.makeRng(t.seed);
+    const biome = t.biome || (npc.map && C().maps[npc.map] ? C().maps[npc.map].biome : 'forest');
+    return t.team.map((m) => clone(G.generateMonster({ family: m.family, level: m.level, element: m.element || null, biome, rng })));
+  }
+  function trainerEncounter(npc) {
+    const map = npc.map ? C().maps[npc.map] : null;
+    return {
+      id: newId('e'), kind: 'trainer', npc: npc.id, trainerKey: npc.trainer.key, name: npc.name, look: npc.look,
+      leader: !!npc.trainer.leader, team: npcTeam(npc), biome: npc.trainer.biome || (map ? map.biome : 'forest'),
+      map: npc.map, arena: npc.arena || (map && map.arena) || null, created: Date.now(),
+    };
+  }
+  // sai do encontro atual (o monstro do mapa volta a ficar livre)
+  function dropEncounter(ctx) {
+    const enc = ctx.p && ctx.p.encounter;
+    if (enc && enc.worldMon) world.releaseMonster(ctx.account.id, enc.worldMon);
+    if (ctx.p) ctx.p.encounter = null;
+  }
+  function questNotes(ctx, ev) {
+    const notes = [];
+    if (story.event(ctx.p, ev, notes, here(ctx))) ctx.dirty = true;
+    return notes;
+  }
 
   // ---------------- Arena de Testes (só no modo de desenvolvimento) ----------------
   function sandboxTeam(p, cfg, rng) {
@@ -213,12 +300,33 @@ function createGame({ db, G, dev }) {
   }
 
   // ---------------- comandos ----------------
-  const C = {};
+  const Cmd = {};
 
-  C['state'] = () => ({});
+  Cmd['state'] = () => ({});
+
+  // personagem do jogador (antes do primeiro monstro)
+  Cmd['char.create'] = (ctx, a) => {
+    if (character(ctx)) fail(409, 'Você já tem um personagem.');
+    const { name, key } = cleanCharName(a.name);
+    const look = checkLook(a.look);
+    if (db.characterNameTaken(key)) fail(409, 'Esse nome já está em uso. Escolha outro.');
+    db.insertCharacter(ctx.account.id, name, key, look, Date.now());
+    ctx.char = { name, look };
+    return { character: ctx.char };
+  };
+  Cmd['char.look'] = (ctx, a) => {
+    const ch = character(ctx);
+    if (!ch) fail(409, 'Crie seu personagem primeiro.');
+    const look = checkLook(a.look);
+    db.updateCharacterLook(ctx.account.id, look);
+    ctx.char = { name: ch.name, look };
+    ctx.after = () => world.refreshCharacter(ctx.account.id, ctx.char);
+    return { character: ctx.char };
+  };
 
   // escolha do monstro inicial (3 opções sorteadas pelo servidor)
-  C['starter.options'] = (ctx, a) => {
+  Cmd['starter.options'] = (ctx, a) => {
+    if (!character(ctx)) fail(409, 'Crie seu personagem primeiro.');
     if (ctx.p && ctx.p.phase === 'playing') fail(409, 'Você já tem um jogo em andamento.');
     if (!ctx.p) { ctx.p = { phase: 'starter', starter: { options: starterOptions(), rerolls: 0 } }; ctx.dirty = true; }
     else if (a.reroll) {
@@ -228,28 +336,24 @@ function createGame({ db, G, dev }) {
     }
     return { options: ctx.p.starter.options, rerollsLeft: STARTER_REROLLS - ctx.p.starter.rerolls };
   };
-  C['starter.choose'] = (ctx, a) => {
+  Cmd['starter.choose'] = (ctx, a) => {
     if (!ctx.p || ctx.p.phase !== 'starter') fail(409, 'Não há escolha de monstro inicial pendente.');
     const m = clone(ctx.p.starter.options[int(a.index, 'Opção', 0, 2)]);
     if (a.name != null && a.name !== '') m.name = cleanName(a.name);
     ctx.p = newPlayer(m);
+    const notes = [];
+    if (C().world.startQuest) story.startQuest(ctx.p, C().world.startQuest, notes);
     ctx.dirty = true;
-    return { monster: m };
+    return { monster: m, notes };
   };
-  C['account.reset'] = (ctx) => {
+  Cmd['account.reset'] = (ctx) => {
     db.deletePlayer(ctx.account.id);
     ctx.p = null;
+    ctx.after = () => world.kick(ctx.account.id, 'reset', 'Progresso apagado.');
     return {};
   };
 
-  C['base.heal'] = (ctx) => {
-    const p = need(ctx);
-    for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
-    ctx.dirty = true;
-    return {};
-  };
-
-  C['team.move'] = (ctx, a) => {
+  Cmd['team.move'] = (ctx, a) => {
     const p = need(ctx);
     own(p, a.id);
     if (a.to === 'reserve') {
@@ -266,7 +370,7 @@ function createGame({ db, G, dev }) {
     ctx.dirty = true;
     return {};
   };
-  C['team.swap'] = (ctx, a) => {
+  Cmd['team.swap'] = (ctx, a) => {
     const p = need(ctx);
     own(p, a.inId); own(p, a.outId);
     if (!p.reserve.includes(a.inId) || !p.team.includes(a.outId)) fail(409, 'Troca inválida.');
@@ -276,13 +380,13 @@ function createGame({ db, G, dev }) {
     ctx.dirty = true;
     return {};
   };
-  C['monster.rename'] = (ctx, a) => {
+  Cmd['monster.rename'] = (ctx, a) => {
     const p = need(ctx);
     own(p, a.id).name = cleanName(a.name);
     ctx.dirty = true;
     return {};
   };
-  C['monster.release'] = (ctx, a) => {
+  Cmd['monster.release'] = (ctx, a) => {
     const p = need(ctx);
     own(p, a.id);
     if (Object.keys(p.monsters).length <= 1) fail(409, 'Você não pode ficar sem monstros.');
@@ -295,8 +399,10 @@ function createGame({ db, G, dev }) {
     return {};
   };
 
-  C['shop.buy'] = (ctx, a) => {
+  // loja e laboratório são NPCs: é preciso estar perto deles
+  Cmd['shop.buy'] = (ctx, a) => {
     const p = need(ctx);
+    needRole(ctx, 'shop', 'um vendedor');
     const po = G.POTIONS[oneOf(a.potion, G.POTION_IDS, 'Poção')];
     const n = int(a.qty, 'Quantidade', 1, 10);
     const cost = po.price * n;
@@ -306,9 +412,9 @@ function createGame({ db, G, dev }) {
     ctx.dirty = true;
     return { bought: n };
   };
-
-  C['lab.mutate'] = (ctx, a) => {
+  Cmd['lab.mutate'] = (ctx, a) => {
     const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
     const slot = oneOf(a.slot, G.PART_SLOTS, 'Parte');
     const opts = G.FAMILIES[m.family].parts[slot];
@@ -322,72 +428,151 @@ function createGame({ db, G, dev }) {
     return { monster: m, cost };
   };
 
-  // encontro selvagem: o servidor sorteia o monstro e guarda o encontro
-  C['wild.explore'] = (ctx, a) => {
+  // ---------------- NPCs e história ----------------
+  Cmd['npc.talk'] = (ctx, a) => {
     const p = need(ctx);
-    const biome = checkBiome(a.biome);
-    if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os na Base!');
-    db.closeOpenBattles(ctx.account.id);
-    const wild = clone(G.generateWild(biome, G.makeRng(newSeed())));
-    p.encounter = { id: newId('e'), kind: 'wild', biome, monster: wild, created: Date.now() };
+    const id = str(a.npc, 'NPC', 40);
+    if (!has(C().npcs, id)) fail(404, 'NPC desconhecido.');
+    needWorld(ctx);
+    if (!world.nearNpc(ctx.account.id, id)) fail(409, 'Chegue mais perto para conversar.');
+    const out = story.talk(p, storyCtx(ctx), id);
     ctx.dirty = true;
-    return { encounter: p.encounter };
+    return { dialog: out.dialog, notes: out.notes, healed: !!out.healed };
   };
-  C['wild.flee'] = (ctx) => {
+  Cmd['npc.choose'] = (ctx, a) => {
     const p = need(ctx);
-    p.encounter = null;
+    if (!p.talk || !p.talk.npc) fail(409, 'Nenhuma conversa em andamento.');
+    if (!world.nearNpc(ctx.account.id, p.talk.npc)) {
+      p.talk = null;
+      ctx.dirty = true;
+      ctx.keepOnFail = true;
+      fail(409, 'Você se afastou da conversa.');
+    }
+    const out = story.choose(p, storyCtx(ctx), int(a.i, 'Opção', 0, 20));
+    ctx.dirty = true;
+    const res = { dialog: out.dialog, notes: out.notes, healed: !!out.healed, open: out.open || null };
+    if (out.battle) {
+      if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os antes de lutar.');
+      dropEncounter(ctx);
+      db.closeOpenBattles(ctx.account.id);
+      p.encounter = trainerEncounter(out.npc);
+      p.talk = null;
+      res.dialog = null;
+      res.encounter = p.encounter;
+    }
+    if (out.teleport) {
+      const t = out.teleport;
+      p.talk = null;
+      res.dialog = null;
+      p.world = { map: t.map, x: t.x, y: t.y, channel: 1 };
+      ctx.after = () => world.teleport(ctx.account.id, t.map, t.x, t.y);
+    }
+    return res;
+  };
+  Cmd['npc.leave'] = (ctx) => {
+    const p = need(ctx);
+    if (p.talk) { p.talk = null; ctx.dirty = true; }
+    return {};
+  };
+  Cmd['quests.log'] = (ctx) => ({ quests: story.log(need(ctx)) });
+
+  // volta para a cidade (ponto de retorno) — fora de combate
+  Cmd['world.recall'] = (ctx) => {
+    const p = need(ctx);
+    if (p.encounter) fail(409, 'Termine ou saia do encontro antes.');
+    if (!world.canRecall(ctx.account.id)) fail(429, 'Espere um pouco para voltar de novo.');
+    const map = C().maps[C().world.recallMap];
+    p.world = { map: map.id, x: map.spawn[0], y: map.spawn[1], channel: 1 };
+    p.talk = null;
+    ctx.dirty = true;
+    ctx.after = () => { world.markRecall(ctx.account.id); world.teleport(ctx.account.id, map.id, map.spawn[0], map.spawn[1]); };
+    return { map: map.id };
+  };
+
+  // ---------------- encontros e batalhas ----------------
+  // encontro com um monstro do mapa: chamado pelo mundo quando o jogador chega perto dele
+  function engage(account, wm) {
+    return db.tx(() => {
+      const ctx = { account, p: upgrade(db.loadPlayer(account.id)), dirty: false };
+      const p = need(ctx);
+      if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os antes de lutar.');
+      if (p.encounter && p.encounter.worldMon && p.encounter.worldMon !== wm.id) world.releaseMonster(account.id, p.encounter.worldMon);
+      db.closeOpenBattles(account.id);
+      p.encounter = { id: newId('e'), kind: 'wild', biome: wm.biome, map: wm.map, monster: clone(wm.mon), worldMon: wm.id, spawn: wm.spawn, arena: wm.arena, created: Date.now() };
+      p.talk = null;
+      db.savePlayer(account.id, p, Date.now());
+      return { encounter: p.encounter, state: p };
+    });
+  }
+  // o jogador entrou num mapa (missões do tipo "vá até...")
+  function visit(account, mapId) {
+    return db.tx(() => {
+      const p = upgrade(db.loadPlayer(account.id));
+      if (!p || p.phase !== 'playing') return [];
+      const notes = [];
+      if (story.event(p, { type: 'visit', map: mapId }, notes, { map: mapId })) db.savePlayer(account.id, p, Date.now());
+      return notes;
+    });
+  }
+
+  Cmd['encounter.leave'] = (ctx) => {
+    need(ctx);
+    dropEncounter(ctx);
     ctx.dirty = true;
     return {};
   };
 
-  C['trainers.list'] = (ctx, a) => {
-    const p = need(ctx);
-    const biome = checkBiome(a.biome);
-    return {
-      trainers: [0, 1, 2].map((i) => {
-        const info = clone(G.trainerInfo(biome, i));
-        return { info, team: clone(G.generateTrainerTeam(biome, i)), beaten: !!p.trainersBeaten[info.id] };
-      }),
-    };
-  };
-
   // luta decidida aqui; o aparelho recebe a montagem + semente para reproduzi-la
-  C['battle.start'] = (ctx, a) => {
+  Cmd['battle.start'] = (ctx, a) => {
     const p = need(ctx);
+    const enc = p.encounter;
+    if (!enc || enc.id !== a.encounterId) fail(409, 'Esse encontro não existe mais.');
     checkFighters(p, a.monsterIds);
-    let enemies, biome, trainer = null;
-    if (a.kind === 'wild') {
-      const enc = p.encounter;
-      if (!enc || enc.id !== a.encounterId) fail(409, 'Esse encontro não existe mais. Explore de novo.');
-      enemies = [enc.monster];
-      biome = enc.biome;
+    if (enc.kind === 'wild' && enc.worldMon && !world.holdsMonster(ctx.account.id, enc.worldMon)) {
       p.encounter = null;
-    } else if (a.kind === 'trainer') {
-      biome = checkBiome(a.biome);
-      trainer = G.trainerInfo(biome, int(a.idx, 'Treinador', 0, 2));
-      enemies = G.generateTrainerTeam(biome, a.idx);
-    } else fail(400, 'Tipo de batalha inválido.');
+      ctx.dirty = true;
+      ctx.keepOnFail = true;
+      fail(409, 'Esse monstro não está mais esperando por você.');
+    }
+    const enemies = enc.kind === 'wild' ? [enc.monster] : enc.team;
+    const arena = arenaLayout(enc.arena);
     db.closeOpenBattles(ctx.account.id);
     const ids = a.monsterIds.slice();
     const setup = clone({
-      teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome, mode: a.kind,
-      bonds: battleBonds(p, ids), seed: newSeed(), trainerName: trainer ? trainer.fullName : null,
+      teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome: arena ? arena.biome : enc.biome, mode: enc.kind,
+      bonds: battleBonds(p, ids), seed: newSeed(), trainerName: enc.kind === 'trainer' ? enc.name : null,
+      arena, arenaSeed: arena ? arena.bgSeed : undefined,
     });
     const b = simulate(setup);
     const rec = {
-      id: newId('b'), accountId: ctx.account.id, kind: a.kind, biome, trainerId: trainer ? trainer.id : null,
+      id: newId('b'), accountId: ctx.account.id, kind: enc.kind, biome: setup.biome, map: enc.map || null,
+      trainerId: enc.kind === 'trainer' ? enc.trainerKey : null, npc: enc.npc || null, worldMon: enc.worldMon || null,
       participants: ids, setup, refights: 0, created: Date.now(),
     };
     persistHp(p, b);
     const rewards = reward(p, rec, b);
-    rec.status = rewards.won && a.kind === 'wild' ? 'docilize' : 'done';
+    rec.status = rewards.won && enc.kind === 'wild' ? 'docilize' : 'done';
     db.insertBattle(rec, rec.created);
+    p.encounter = null;
+    const notes = [];
+    if (rewards.won) {
+      for (const m of enemies) notes.push(...questNotes(ctx, { type: 'defeat', kind: enc.kind, map: enc.map, family: m.family, element: m.element }));
+      if (enc.kind === 'trainer') notes.push(...questNotes(ctx, { type: 'trainer', npc: enc.npc }));
+    }
     ctx.dirty = true;
-    return { battle: { id: rec.id, setup }, result: Object.assign(outcome(b), { rewards, canDocilize: rec.status === 'docilize' }) };
+    // mundo: monstro vencido some do mapa (volta depois); se perdeu, ele fica livre de novo
+    ctx.after = () => {
+      if (enc.worldMon) {
+        if (rewards.won) world.monsterDefeated(ctx.account.id, enc.worldMon);
+        else world.releaseMonster(ctx.account.id, enc.worldMon);
+      }
+      world.battleStarted(ctx.account.id);
+    };
+    return { battle: { id: rec.id, setup }, result: Object.assign(outcome(b), { rewards, canDocilize: rec.status === 'docilize' }), notes };
   };
 
   // docilização: o sorteio é do servidor; se o monstro recusar, a revanche também
-  C['battle.docilize'] = (ctx, a) => {
+  Cmd['battle.docilize'] = (ctx, a) => {
     const p = need(ctx);
     const rec = ownBattle(ctx, a.battleId);
     if (rec.kind !== 'wild' || rec.status !== 'docilize') fail(409, 'Não há monstro para docilizar nesta batalha.');
@@ -404,7 +589,8 @@ function createGame({ db, G, dev }) {
       p.stats.docilized++;
       rec.status = 'docilized';
       db.saveBattle(rec);
-      return { success: true, monster: mon, where };
+      const notes = questNotes(ctx, { type: 'docilize', map: rec.map, family: mon.family, element: mon.element });
+      return { success: true, monster: mon, where, notes };
     }
     // recusou: volta a lutar com 15% da vida (mesma arena, mesmo estado)
     const b = replay(rec);
@@ -416,23 +602,45 @@ function createGame({ db, G, dev }) {
     db.saveBattle(rec);
     return { success: false, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
   };
-  C['battle.release'] = (ctx, a) => {
+  Cmd['battle.release'] = (ctx, a) => {
     need(ctx);
     const rec = ownBattle(ctx, a.battleId);
     if (rec.status === 'docilize') { rec.status = 'released'; db.saveBattle(rec); }
     return {};
   };
 
+  // ---------- desenvolvimento: teleporte e cura para testar mapas ----------
+  Cmd['dev.teleport'] = (ctx, a) => {
+    const p = need(ctx);
+    const map = has(C().maps, a.map) ? C().maps[a.map] : fail(404, 'Mapa desconhecido.');
+    const x = a.x != null ? int(a.x, 'x', 0, map.width - 1) : map.spawn[0];
+    const y = a.y != null ? int(a.y, 'y', 0, map.height - 1) : map.spawn[1];
+    dropEncounter(ctx);
+    p.world = { map: map.id, x, y, channel: 1 };
+    p.talk = null;
+    ctx.dirty = true;
+    ctx.after = () => world.teleport(ctx.account.id, map.id, x, y);
+    return {};
+  };
+  Cmd['dev.heal'] = (ctx) => {
+    const p = need(ctx);
+    for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
+    ctx.dirty = true;
+    return {};
+  };
+
   // ---------- Arena de Testes: gera e simula no servidor, não mexe no progresso ----------
-  C['dev.sandbox.teams'] = (ctx, a) => {
+  Cmd['dev.sandbox.teams'] = (ctx, a) => {
     const rng = G.makeRng(newSeed());
     return { A: sandboxTeam(ctx.p, a.A, rng), B: sandboxTeam(ctx.p, a.B, rng) };
   };
-  C['dev.sandbox.watch'] = (ctx, a) => {
+  Cmd['dev.sandbox.watch'] = (ctx, a) => {
     const A = sandboxTeamArg(a.A), B = sandboxTeamArg(a.B);
-    return { setup: { teamA: A, teamB: B, biome: checkBiome(a.biome), mode: 'test', bonds: sandboxBonds(A, a.bond), seed: newSeed() } };
+    const arena = a.arena != null ? arenaLayout(str(a.arena, 'Arena', 40)) : null;
+    if (a.arena != null && !arena) fail(404, 'Arena desconhecida.');
+    return { setup: { teamA: A, teamB: B, biome: arena ? arena.biome : checkBiome(a.biome), mode: 'test', bonds: sandboxBonds(A, a.bond), seed: newSeed(), arena, arenaSeed: arena ? arena.bgSeed : undefined } };
   };
-  C['dev.sandbox.simulate'] = (ctx, a) => {
+  Cmd['dev.sandbox.simulate'] = (ctx, a) => {
     const n = int(a.n, 'Quantidade', 1, SANDBOX_MAX_SIMS);
     const biome = checkBiome(a.biome);
     const fixed = !a.fresh ? { A: sandboxTeamArg(a.teamA), B: sandboxTeamArg(a.teamB) } : null;
@@ -456,25 +664,42 @@ function createGame({ db, G, dev }) {
     }
     return { sim: res };
   };
-  for (const k of Object.keys(C)) if (k.startsWith('dev.')) C[k].dev = true;
+  Cmd['dev.arenas'] = () => ({ arenas: Object.values(C().arenas).map((a) => ({ id: a.id, name: a.name, biome: a.biome })) });
+  for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'trainers.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate']);
+  const READ_ONLY = new Set(['state', 'quests.log', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas']);
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
     run(account, cmd, args) {
-      const h = Object.prototype.hasOwnProperty.call(C, cmd) ? C[cmd] : null;
+      const h = Object.prototype.hasOwnProperty.call(Cmd, cmd) ? Cmd[cmd] : null;
       if (!h || (h.dev && !dev)) fail(404, 'Comando desconhecido.');
       const argv = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+      const ctx = { account, p: null, dirty: false, after: null, keepOnFail: false };
       const exec = () => {
-        const ctx = { account, p: db.loadPlayer(account.id), dirty: false };
+        ctx.p = upgrade(db.loadPlayer(account.id));
         const out = h(ctx, argv) || {};
         if (ctx.dirty && ctx.p) db.savePlayer(account.id, ctx.p, Date.now());
         out.state = ctx.p;
         return out;
       };
-      return READ_ONLY.has(cmd) ? exec() : db.tx(exec);
+      let out;
+      if (READ_ONLY.has(cmd)) out = exec();
+      else {
+        try { out = db.tx(exec); }
+        catch (e) {
+          // algumas recusas também limpam estado que ficou inválido (ex.: encontro vencido)
+          if (ctx.keepOnFail && ctx.dirty && ctx.p) db.tx(() => db.savePlayer(account.id, ctx.p, Date.now()));
+          throw e;
+        }
+      }
+      // ações no mundo só depois de gravar (teleporte, monstro vencido...)
+      if (ctx.after) ctx.after();
+      return out;
     },
+    character: (accountId) => db.characterByAccount(accountId),
+    engage,
+    visit,
     // monstros da tela inicial (só enfeite, mas também gerados aqui)
     showcase() {
       const rng = G.makeRng(newSeed());
@@ -485,4 +710,4 @@ function createGame({ db, G, dev }) {
   };
 }
 
-module.exports = { createGame };
+module.exports = { createGame, nameKey };

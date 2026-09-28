@@ -1,0 +1,539 @@
+'use strict';
+// =============================================================
+// Tela do mundo: desenha o mapa (câmera seguindo o personagem),
+// jogadores, NPCs e monstros, e trata o toque:
+//  - tocar no chão: anda até lá (o servidor calcula o caminho)
+//  - tocar num NPC: vai até ele e conversa
+//  - tocar num monstro: vai até ele e começa o encontro
+//  - tocar num jogador: cartão com o nome (e acenar)
+// Pixel art ampliada por número inteiro (nítida em qualquer tela).
+// =============================================================
+
+const WorldView = {
+  root: null, canvas: null, ctx: null, hud: {},
+  VW: 240, VH: 160, scale: 3,
+  camX: 0, camY: 0, camInit: false,
+  raf: 0, last: 0,
+  marker: null,
+  fx: [],
+  keys: new Set(), keyT: 0,
+  bubbles: new Map(),
+
+  MON_VIEW: { se: 'fr', e: 'sr', ne: 'br', nw: 'bl', w: 'sl', sw: 'fl' },
+  ICONS: {
+    plus: ['..#..', '..#..', '#####', '..#..', '..#..'],
+    coin: ['.###.', '##.##', '#.#.#', '##.##', '.###.'],
+    flask: ['.###.', '..#..', '.#.#.', '#####', '.###.'],
+    swords: ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+    bang: ['.##.', '.##.', '.##.', '....', '.##.'],
+  },
+
+  // ---------------- montar / desmontar ----------------
+  mount() {
+    this.unmount();
+    const root = el('div', { class: 'world' });
+    const canvas = el('canvas', { class: 'world-canvas', 'aria-label': 'Mapa do mundo' });
+    root.appendChild(canvas);
+    const hud = el('div', { class: 'world-hud' });
+    this.hud = {
+      mapName: el('div', { class: 'wh-map' }),
+      quest: el('button', { class: 'wh-quest hidden', onclick: () => Screens.quests() }),
+      channel: el('button', { class: 'wh-chan', onclick: () => this.channelPicker(), title: 'Trocar de canal' }),
+      net: el('span', { class: 'wh-net', title: 'Conexão' }),
+      banner: el('div', { class: 'wh-banner hidden' }),
+      chatlog: el('div', { class: 'wh-chatlog' }),
+      bubbles: el('div', { class: 'wh-bubbles' }),
+    };
+    hud.appendChild(this.hud.bubbles);
+    hud.appendChild(el('div', { class: 'wh-top' }, [
+      el('div', { class: 'wh-left' }, [this.hud.mapName, this.hud.quest]),
+      el('div', { class: 'wh-right' }, [this.hud.channel, this.hud.net]),
+    ]));
+    hud.appendChild(this.hud.banner);
+    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', placeholder: 'Mensagem para quem está no mapa', enterkeyhint: 'send', autocomplete: 'off' });
+    chatInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = chatInput.value.trim(); if (t) World.say(t); chatInput.value = ''; this.toggleChat(false); }
+      else if (e.key === 'Escape') this.toggleChat(false);
+    });
+    this.hud.input = chatInput;
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [
+      this.hud.chatlog,
+      el('div', { class: 'wh-actions' }, [
+        el('button', { class: 'wh-btn', onclick: () => this.emotePicker(), 'aria-label': 'Emotes' }, ':)'),
+        el('button', { class: 'wh-btn', onclick: () => this.toggleChat(), 'aria-label': 'Conversar' }, 'Chat'),
+      ]),
+    ]));
+    hud.appendChild(chatInput);
+    root.appendChild(hud);
+    this.root = root; this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.camInit = false;
+    this.fx = [];
+    // toque / clique
+    let down = null;
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    canvas.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      if (moved < 14 && performance.now() - down.t < 700) this.tap(e.clientX, e.clientY);
+      down = null;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._onKey = (e) => this.onKey(e);
+    this._onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
+    window.addEventListener('keydown', this._onKey);
+    window.addEventListener('keyup', this._onKeyUp);
+    this._onResize = () => this.fit();
+    window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onResize);
+    this.last = performance.now();
+    const loop = (t) => {
+      if (!this.root) return;
+      this.raf = requestAnimationFrame(loop);
+      this.frame(t);
+    };
+    this.raf = requestAnimationFrame(loop);
+    setTimeout(() => this.fit(), 0);
+    this.refreshHud();
+    return root;
+  },
+  unmount() {
+    if (!this.root) return;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this._onKey);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onResize);
+    this.root = null;
+    this.bubbles.clear();
+    this.keys.clear();
+  },
+  isMounted() { return !!this.root && this.root.isConnected; },
+
+  // canvas do tamanho da área livre, com ampliação inteira (pixels nítidos)
+  fit() {
+    if (!this.root) return;
+    const top = UI.topbarEl && !UI.topbarEl.classList.contains('hidden') ? UI.topbarEl.getBoundingClientRect().bottom : 0;
+    const tab = UI.tabbarEl && !UI.tabbarEl.classList.contains('hidden') && getComputedStyle(UI.tabbarEl).display !== 'none' ? UI.tabbarEl.getBoundingClientRect().top : window.innerHeight;
+    const h = Math.max(120, Math.floor(tab - top));
+    const w = Math.max(160, window.innerWidth);
+    this.root.style.top = Math.round(top) + 'px';
+    this.root.style.height = h + 'px';
+    const dpr = window.devicePixelRatio || 1;
+    const short = Math.min(w, h) * dpr;
+    // ~11 células no lado menor do celular; mais no computador
+    const cells = UI.isMobile() ? 11.5 : 14;
+    this.scale = Math.max(1, Math.round(short / (cells * WORLD_TILE)));
+    this.VW = Math.ceil(w * dpr / this.scale);
+    this.VH = Math.ceil(h * dpr / this.scale);
+    this.canvas.width = this.VW; this.canvas.height = this.VH;
+    this.canvas.style.width = (this.VW * this.scale / dpr) + 'px';
+    this.canvas.style.height = (this.VH * this.scale / dpr) + 'px';
+    this.ctx.imageSmoothingEnabled = false;
+    this.camInit = false;
+  },
+
+  // ---------------- HUD ----------------
+  refreshHud() {
+    if (!this.root) return;
+    const m = World.map;
+    const h = this.hud;
+    h.mapName.innerHTML = '';
+    if (m) {
+      h.mapName.appendChild(document.createTextNode(m.name));
+      if (m.placeholder) h.mapName.appendChild(el('span', { class: 'tag-prov' }, 'PROVISÓRIO'));
+      if (m.safe) h.mapName.appendChild(el('span', { class: 'tag-safe' }, 'SEGURO'));
+    } else h.mapName.textContent = 'Conectando...';
+    h.channel.textContent = 'Canal ' + World.channel;
+    h.channel.classList.toggle('hidden', !m);
+    const st = World.status;
+    h.net.className = 'wh-net ' + (st === 'online' ? 'ok' : st === 'reconnecting' || st === 'connecting' ? 'wait' : 'bad');
+    h.net.title = st === 'online' ? 'Conectado' + (World.rtt ? ' (' + World.rtt + ' ms)' : '') : 'Sem conexão';
+    const text = st === 'connecting' ? 'Entrando no mundo...' : st === 'reconnecting' ? 'Conexão perdida. Reconectando...' : st === 'closed' ? (World.bye && World.bye.text) || 'Desconectado do mundo.' : '';
+    h.banner.classList.toggle('hidden', !text);
+    h.banner.innerHTML = '';
+    if (text) {
+      h.banner.appendChild(document.createTextNode(text));
+      if (st === 'closed') h.banner.appendChild(el('button', { class: 'btn small', onclick: () => { World.start(); } }, 'Reconectar'));
+    }
+    this.refreshQuest();
+    this.refreshChat();
+  },
+  refreshQuest() {
+    const q = Game.trackedQuest();
+    const h = this.hud.quest;
+    if (!h) return;
+    h.classList.toggle('hidden', !q);
+    if (!q) return;
+    h.innerHTML = '';
+    h.appendChild(el('b', null, q.name));
+    h.appendChild(el('span', null, q.stepDesc + (q.count ? ' (' + q.n + '/' + q.count + ')' : '')));
+  },
+  refreshChat() {
+    const box = this.hud.chatlog;
+    if (!box) return;
+    box.innerHTML = '';
+    const now = Date.now();
+    const recent = World.chat.filter((c) => !c.old && now - c.at < 20000).slice(-4);
+    for (const c of recent) box.appendChild(el('div', { class: 'wh-line' + (c.me ? ' me' : '') }, [el('b', null, c.name + ': '), c.text]));
+  },
+  toggleChat(on) {
+    const inp = this.hud.input;
+    if (!inp) return;
+    const show = on != null ? on : inp.classList.contains('hidden');
+    inp.classList.toggle('hidden', !show);
+    if (show) setTimeout(() => inp.focus(), 20); else inp.blur();
+  },
+  emotePicker() {
+    const body = el('div', { class: 'emote-grid' }, EMOTE_IDS.map((id) => el('button', { class: 'btn', onclick: () => { World.emote(id); m.close(); } }, EMOTES[id])));
+    const m = UI.modal(body, { title: 'Emotes', narrow: true });
+  },
+  channelPicker() {
+    const n = World.channels;
+    const items = [];
+    for (let i = 1; i <= n + 1; i++) {
+      items.push(el('button', { class: 'btn block' + (i === World.channel ? ' active' : ''), disabled: i === World.channel || null, onclick: () => { m.close(); World.setChannel(i); } }, i <= n ? 'Canal ' + i : 'Abrir canal ' + i));
+    }
+    const m = UI.modal(el('div', { class: 'menu-list' }, [el('p', { class: 'small muted' }, 'Cada canal é uma cópia deste mapa com outros jogadores e monstros.')].concat(items)), { title: 'Canais', narrow: true });
+  },
+
+  // ---------------- entrada ----------------
+  toWorld(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: (clientX - r.left) / r.width * this.VW + this.camX, y: (clientY - r.top) / r.height * this.VH + this.camY };
+  },
+  entRect(e) {
+    const T = WORLD_TILE;
+    const fx = e.x * T + 8, fy = e.y * T + 12;
+    let f;
+    if (e.kind === 'monster') f = MonsterSprites.frame(e.mon, 'fr', 'idle');
+    else f = Avatar.frame(e.look, 's', 'idle');
+    const w = Math.max(16, f.w), h = Math.max(22, f.h);
+    return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2, y1: fy + 4, sort: fy, hh: h };
+  },
+  tap(cx, cy) {
+    if (!World.map || World.status !== 'online') return;
+    const p = this.toWorld(cx, cy);
+    let best = null;
+    for (const e of World.ents.values()) {
+      if (e.me) continue;
+      const r = this.entRect(e);
+      if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+      const pri = (e.kind === 'monster' ? 3 : e.kind === 'npc' ? 2 : 1) * 10000 + r.sort;
+      if (!best || pri > best.pri) best = { e, pri };
+    }
+    if (best) {
+      const e = best.e;
+      if (e.kind === 'monster') {
+        if (e.st === 'fight') { UI.toast('Esse monstro já está em combate.', 'warn'); return; }
+        if (World.map.safe) return;
+        Game.engage(e);
+      } else if (e.kind === 'npc') {
+        this.marker = { x: e.x, y: e.y, t: performance.now(), npc: true };
+        World.talkTo(e);
+      } else this.playerCard(e);
+      return;
+    }
+    const x = Math.floor(p.x / WORLD_TILE), y = Math.floor(p.y / WORLD_TILE);
+    if (x < 0 || y < 0 || x >= World.map.width || y >= World.map.height) return;
+    this.marker = { x, y, t: performance.now(), bad: !World.isWalkable(x, y) };
+    World.go(x, y);
+  },
+  onKey(e) {
+    if (!this.isMounted() || UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'enter') { this.toggleChat(true); e.preventDefault(); return; }
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { this.keys.add(k); e.preventDefault(); }
+  },
+  keyMove(t) {
+    if (!this.keys.size || t - this.keyT < 140) return;
+    const me = World.me();
+    if (!me) return;
+    let dx = 0, dy = 0;
+    for (const k of this.keys) {
+      if (k === 'arrowup' || k === 'w') dy = -1;
+      if (k === 'arrowdown' || k === 's') dy = 1;
+      if (k === 'arrowleft' || k === 'a') dx = -1;
+      if (k === 'arrowright' || k === 'd') dx = 1;
+    }
+    if (!dx && !dy) return;
+    this.keyT = t;
+    const bx = me.path ? me.path[me.path.length - 1][0] : Math.round(me.x), by = me.path ? me.path[me.path.length - 1][1] : Math.round(me.y);
+    if (me.path && Math.hypot(bx - me.x, by - me.y) > 1.2) return;   // ainda longe do fim do passo
+    World.go(bx + dx, by + dy);
+  },
+  playerCard(e) {
+    const body = el('div', { class: 'row', style: { alignItems: 'center', gap: '14px' } }, [
+      Avatar.portrait(e.look, 4),
+      el('div', null, [
+        el('div', { class: 'tiny' }, e.name),
+        el('p', { class: 'small muted' }, e.st === 'fight' ? 'Em combate agora.' : 'Treinador(a) explorando o mapa.'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => { World.emote('wave'); m.close(); } }, 'Acenar')]),
+      ]),
+    ]);
+    const m = UI.modal(body, { title: 'Jogador', narrow: true });
+  },
+
+  // ---------------- quadro ----------------
+  frame(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - this.last) / 1000));
+    this.last = t;
+    World.update(dt);
+    this.keyMove(t);
+    Avatar.pump(4);
+    MonsterSprites.pump(4);
+    this.draw(t);
+  },
+  follow() {
+    const me = World.me();
+    const m = World.map;
+    if (!me || !m) return;
+    const T = WORLD_TILE, MW = m.width * T, MH = m.height * T;
+    let tx = me.x * T + 8 - this.VW / 2, ty = me.y * T + 4 - this.VH / 2;
+    tx = MW <= this.VW ? (MW - this.VW) / 2 : clamp(tx, 0, MW - this.VW);
+    ty = MH <= this.VH ? (MH - this.VH) / 2 : clamp(ty, 0, MH - this.VH);
+    if (!this.camInit) { this.cx = tx; this.cy = ty; this.camInit = true; }
+    this.cx += (tx - this.cx) * 0.2;
+    this.cy += (ty - this.cy) * 0.2;
+    if (Math.abs(tx - this.cx) < 0.3) this.cx = tx;
+    if (Math.abs(ty - this.cy) < 0.3) this.cy = ty;
+    this.camX = Math.round(this.cx); this.camY = Math.round(this.cy);
+  },
+  draw(t) {
+    const ctx = this.ctx, VW = this.VW, VH = this.VH, T = WORLD_TILE;
+    const m = World.map;
+    ctx.fillStyle = m && m.biome === 'sanctuary' ? '#b2cfea' : '#0b1118';
+    ctx.fillRect(0, 0, VW, VH);
+    if (!m) return;
+    this.follow();
+    const cx = this.camX, cy = this.camY;
+    const g = WorldArt.ground(m);
+    const sx = Math.max(0, cx), sy = Math.max(0, cy);
+    const sw = Math.min(g.width - sx, VW - (sx - cx)), sh = Math.min(g.height - sy, VH - (sy - cy));
+    if (sw > 0 && sh > 0) ctx.drawImage(g, sx, sy, sw, sh, sx - cx, sy - cy, sw, sh);
+    this.drawWater(ctx, m, t);
+    this.drawPortals(ctx, m, t);
+    this.drawMarker(ctx, t);
+    // objetos + personagens ordenados pela base
+    const items = [];
+    for (const o of World.objs) {
+      if (o.px - cx > VW || o.px + o.sp.w - cx < 0 || o.py - cy > VH || o.py + o.sp.h - cy < 0) continue;
+      items.push({ s: o.sort, o });
+    }
+    for (const e of World.ents.values()) items.push({ s: e.y * T + 12, e });
+    items.sort((a, b) => a.s - b.s);
+    for (const it of items) {
+      if (it.o) ctx.drawImage(it.o.sp.canvas, it.o.px - cx, it.o.py - cy);
+      else this.drawEnt(ctx, it.e, t);
+    }
+    this.drawFx(ctx, t);
+    this.labels = [];
+    this.drawPortalLabels(ctx, m);
+    for (const it of items) if (it.e) this.drawTags(ctx, it.e, t);
+    this.placeBubbles(t);
+  },
+  drawWater(ctx, m, t) {
+    // brilhos na água e na lava (animação leve por cima do chão)
+    const T = WORLD_TILE, cx = this.camX, cy = this.camY;
+    const x0 = Math.max(0, Math.floor(cx / T)), y0 = Math.max(0, Math.floor(cy / T));
+    const x1 = Math.min(m.width - 1, Math.ceil((cx + this.VW) / T)), y1 = Math.min(m.height - 1, Math.ceil((cy + this.VH) / T));
+    const ph = Math.floor(t / 260);
+    for (let y = y0; y <= y1; y++) {
+      const row = m.ground[y];
+      for (let x = x0; x <= x1; x++) {
+        const ch = row[x];
+        if (ch !== 'w' && ch !== 'l') continue;
+        const h = hash2(x, y, ph);
+        if (ch === 'w') {
+          if (h > 0.35) continue;
+          ctx.fillStyle = h < 0.12 ? '#e2f6ff' : '#9fd0ee';
+          const px = x * T + ((h * 97) | 0) % 14, py = y * T + ((h * 53) | 0) % 14;
+          ctx.fillRect(px - cx, py - cy, h < 0.2 ? 2 : 1, 1);
+        } else {
+          if (h > 0.5) continue;
+          ctx.fillStyle = h < 0.2 ? '#fff6c8' : '#ffb13b';
+          ctx.fillRect(x * T + ((h * 97) | 0) % 15 - cx, y * T + ((h * 53) | 0) % 15 - cy, 1, 1);
+        }
+      }
+    }
+  },
+  drawPortals(ctx, m, t) {
+    const T = WORLD_TILE, cx = this.camX, cy = this.camY;
+    for (const p of m.portals) {
+      const edgeX = p.x === 0 ? -1 : p.x + p.w >= m.width ? 1 : 0;
+      const edgeY = p.y === 0 ? -1 : p.y + p.h >= m.height ? 1 : 0;
+      const k = (Math.sin(t / 300) + 1) / 2;
+      ctx.globalAlpha = 0.25 + k * 0.25;
+      ctx.fillStyle = '#7fe8ff';
+      ctx.fillRect(p.x * T - cx, p.y * T - cy, p.w * T, p.h * T);
+      ctx.globalAlpha = 1;
+      // setas apontando para fora
+      const mx = (p.x + p.w / 2) * T - cx, my = (p.y + p.h / 2) * T - cy;
+      const off = Math.round(k * 2);
+      ctx.fillStyle = '#eaffff';
+      for (let i = -1; i <= 1; i++) {
+        const ax = mx + edgeX * off + (edgeY ? i * 5 : 0), ay = my + edgeY * off + (edgeX ? i * 5 : 0);
+        if (edgeX) { ctx.fillRect(ax + edgeX * 1, ay, 1, 1); ctx.fillRect(ax, ay - 1, 1, 3); ctx.fillRect(ax - edgeX, ay - 2, 1, 5); }
+        else if (edgeY) { ctx.fillRect(ax, ay + edgeY, 1, 1); ctx.fillRect(ax - 1, ay, 3, 1); ctx.fillRect(ax - 2, ay - edgeY, 5, 1); }
+      }
+    }
+  },
+  // nome do destino de cada saída, encostado nela (depois dos objetos: árvores não cobrem)
+  drawPortalLabels(ctx, m) {
+    const T = WORLD_TILE, cx = this.camX, cy = this.camY;
+    for (const p of m.portals) {
+      if (!p.label) continue;
+      const edgeX = p.x === 0 ? -1 : p.x + p.w >= m.width ? 1 : 0;
+      const edgeY = p.y === 0 ? -1 : p.y + p.h >= m.height ? 1 : 0;
+      const top = p.y * T - cy, bottom = (p.y + p.h) * T - cy, mx = (p.x + p.w / 2) * T - cx;
+      let lx = mx, ly = top - 9, align = 'center';
+      if (edgeX === -1) { lx = p.x * T - cx + 2; align = 'left'; }
+      else if (edgeX === 1) { lx = (p.x + p.w) * T - cx - 2; align = 'right'; }
+      else if (edgeY === -1) ly = bottom + 3;
+      ctx.globalAlpha = 0.92;
+      PixelFont.draw(ctx, p.label, lx, ly, '#eaffff', { align, small: true, outline: '#0b2430', shadow: null });
+      ctx.globalAlpha = 1;
+      this.labels.push({ x: align === 'left' ? lx + PixelFont.measure(p.label, 1, true) / 2 : align === 'right' ? lx - PixelFont.measure(p.label, 1, true) / 2 : lx, y: ly, w: PixelFont.measure(p.label, 1, true) + 4 });
+    }
+  },
+  drawMarker(ctx, t) {
+    const mk = this.marker;
+    if (!mk) return;
+    const age = (t - mk.t) / 1000;
+    if (age > 1.2) { this.marker = null; return; }
+    const T = WORLD_TILE;
+    const x = mk.x * T + 8 - this.camX, y = mk.y * T + 11 - this.camY;
+    const r = 3 + age * 5;
+    ctx.globalAlpha = 1 - age / 1.2;
+    ctx.fillStyle = mk.bad ? '#ff7a6a' : '#ffe07a';
+    for (let a = 0; a < 8; a++) { const an = a / 8 * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(an) * r), Math.round(y + Math.sin(an) * r * 0.5), 1, 1); }
+    ctx.globalAlpha = 1;
+  },
+  drawEnt(ctx, e, t) {
+    const T = WORLD_TILE;
+    const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
+    if (fx < -40 || fy < -10 || fx > this.VW + 40 || fy > this.VH + 60) return;
+    const moving = !!e.path;
+    if (e.kind === 'monster') {
+      if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
+      const hx = e.hx || 1;
+      const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
+      const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
+      const f = MonsterSprites.get(e.mon, view, pose);
+      const base = MonsterSprites.frame(e.mon, view, 'idle');
+      const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
+      ctx.globalAlpha = (e.st === 'fight' ? 0.55 : 1) * born;
+      ctx.fillStyle = 'rgba(12,24,12,0.35)';
+      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * 0.34), 2.2);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : 'idle';
+    const f = Avatar.get(e.look, e.dir, pose);
+    ctx.fillStyle = 'rgba(12,24,12,0.35)';
+    pxEllipse(ctx, fx, fy + 1, 5, 2);
+    ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+  },
+  icon(ctx, name, x, y, color) {
+    const rows = this.ICONS[name];
+    ctx.fillStyle = '#10141c';
+    for (let j = -1; j <= rows.length; j++) for (let i = -1; i <= rows[0].length; i++) {
+      const on = (a, b) => rows[b] && rows[b][a] === '#';
+      if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) ctx.fillRect(x + i, y + j, 1, 1);
+    }
+    ctx.fillStyle = color;
+    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') ctx.fillRect(x + i, y + j, 1, 1); });
+  },
+  drawTags(ctx, e, t) {
+    const T = WORLD_TILE;
+    const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
+    if (fx < -60 || fy < -20 || fx > this.VW + 60 || fy > this.VH + 60) return;
+    if (e.kind === 'monster') {
+      const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
+      const top = fy - f.ay + f.top - 6;
+      PixelFont.draw(ctx, 'NV' + e.level, fx, top, '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
+      return;
+    }
+    const f = Avatar.frame(e.look, 's', 'idle');
+    let top = fy - f.ay + f.top - 7;
+    // nomes vizinhos não se sobrepõem: o da frente sobe um pouco
+    const w = PixelFont.measure(e.name, 1, true) + 4;
+    for (let tries = 0; tries < 4; tries++) {
+      const hit = this.labels.find((l) => Math.abs(l.x - fx) < (l.w + w) / 2 && Math.abs(l.y - top) < 8);
+      if (!hit) break;
+      top = hit.y - 8;
+    }
+    this.labels.push({ x: fx, y: top, w });
+    const col = e.me ? '#ffe07a' : e.kind === 'npc' ? '#9ff5e8' : '#ffffff';
+    PixelFont.draw(ctx, e.name, fx, top, col, { align: 'center', small: true, outline: '#0b1118', shadow: null });
+    let iy = top - 8;
+    if (e.kind === 'npc') {
+      const target = Game.questTargets();
+      const ic = target.has(e.npcId) ? ['bang', '#ffcc4d'] : e.role === 'healer' ? ['plus', '#6dff8b'] : e.role === 'shop' ? ['coin', '#ffcc4d'] : e.role === 'lab' ? ['flask', '#b58cff'] : null;
+      if (ic) {
+        this.icon(ctx, ic[0], fx - 2, iy + (ic[0] === 'bang' ? Math.floor(t / 300) % 2 : 0), ic[1]);
+        this.labels.push({ x: fx, y: iy, w: 8 });
+        iy -= 7;
+      }
+    }
+    if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, iy, '#ffcc4d');
+    if (e.emote && performance.now() < e.emote.until) {
+      const txt = EMOTES[e.emote.id] || '';
+      const w = PixelFont.measure(txt, 1, true) + 6;
+      const by = iy - 8;
+      ctx.fillStyle = '#10141c'; ctx.fillRect(fx - w / 2 - 1, by - 1, w + 2, 9);
+      ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - w / 2, by, w, 7);
+      PixelFont.draw(ctx, txt, fx, by + 1, '#3a2a10', { align: 'center', small: true, shadow: null });
+    }
+  },
+  // balões de fala em HTML (texto legível, com acentos) posicionados sobre o canvas
+  placeBubbles() {
+    const layer = this.hud.bubbles;
+    if (!layer) return;
+    const now = performance.now();
+    const r = this.canvas.getBoundingClientRect();
+    const k = r.width / this.VW;
+    const seen = new Set();
+    for (const e of World.ents.values()) {
+      if (!e.bubble || now > e.bubble.until) { if (e.bubble && now > e.bubble.until) e.bubble = null; continue; }
+      seen.add(e.id);
+      let b = this.bubbles.get(e.id);
+      if (!b || b.text !== e.bubble.text) {
+        if (b) b.node.remove();
+        const node = el('div', { class: 'wbubble' }, e.bubble.text);
+        layer.appendChild(node);
+        b = { node, text: e.bubble.text };
+        this.bubbles.set(e.id, b);
+      }
+      const T = WORLD_TILE;
+      const x = (e.x * T + 8 - this.camX) * k, y = (e.y * T - 19 - this.camY) * k;
+      b.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%, -100%)';
+    }
+    for (const [id, b] of this.bubbles) if (!seen.has(id)) { b.node.remove(); this.bubbles.delete(id); }
+  },
+  // fumacinha quando um monstro some do mapa
+  poof(e) {
+    for (let i = 0; i < 10; i++) this.fx.push({ x: e.x * WORLD_TILE + 8, y: e.y * WORLD_TILE + 6, vx: (Math.random() - 0.5) * 30, vy: -Math.random() * 20, t: performance.now(), life: 500 + Math.random() * 300 });
+  },
+  drawFx(ctx) {
+    const now = performance.now();
+    this.fx = this.fx.filter((p) => now - p.t < p.life);
+    for (const p of this.fx) {
+      const a = (now - p.t) / 1000;
+      ctx.globalAlpha = 1 - (now - p.t) / p.life;
+      ctx.fillStyle = '#f0f4f8';
+      ctx.fillRect(Math.round(p.x + p.vx * a - this.camX), Math.round(p.y + p.vy * a - this.camY), 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  },
+  // pré-aquece os sprites de quem está no mapa (quadro parado já; o resto aos poucos)
+  warm() {
+    for (const e of World.ents.values()) {
+      if (e.kind === 'monster') MonsterSprites.frame(e.mon, 'fr', 'idle');
+      else Avatar.frame(e.look, e.dir || 's', 'idle');
+    }
+  },
+};
