@@ -1,97 +1,37 @@
 'use strict';
 // =============================================================
-// Service worker do Beast Arena: guarda o jogo no aparelho para
-// abrir rápido e jogar sem internet (app instalado).
-//
-// AO PUBLICAR UMA VERSÃO NOVA, MUDE `VERSION`: o navegador compara
-// este arquivo byte a byte; com a versão nova ele baixa TODOS os
-// arquivos de uma vez (nunca mistura arquivos de versões diferentes)
-// e a atualização vale na próxima vez que o jogo for aberto.
-// `node tools/test.js` confere se a lista abaixo cobre tudo o que o
-// index.html carrega.
+// Service worker do Beast Arena.
+// O Beast Arena é um jogo ONLINE com servidor autoritativo: nada do
+// jogo roda sem o servidor, então este service worker NÃO guarda o jogo
+// no aparelho. Ele existe só para o app poder ser instalado e para
+// mostrar um aviso amigável quando não há internet.
+// Ao ativar, apaga os caches da v0.5 (que guardava o jogo para offline).
 // =============================================================
 
-const VERSION = 'beast-arena-v0.5.0';
-const FILES = [
-  './',
-  'index.html',
-  'manifest.webmanifest',
-  'fonts/fonts.css',
-  'css/style.css',
-  'icons/icon-180.png',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
-  'js/util.js',
-  'js/data/elements.js',
-  'js/data/traits.js',
-  'js/data/abilities.js',
-  'js/data/families.js',
-  'js/data/biomes.js',
-  'js/data/items.js',
-  'js/monster.js',
-  'js/battle.js',
-  'js/font.js',
-  'js/forge.js',
-  'js/models.js',
-  'js/models/fish.js',
-  'js/models/bird.js',
-  'js/models/reptile.js',
-  'js/models/canine.js',
-  'js/models/feline.js',
-  'js/models/ghost.js',
-  'js/models/god.js',
-  'js/models/aberration.js',
-  'js/models/elemental.js',
-  'js/models/humanoid.js',
-  'js/models/mythic.js',
-  'js/sprites.js',
-  'js/scenery.js',
-  'js/render.js',
-  'js/ui.js',
-  'js/pwa.js',
-  'js/battleview.js',
-  'js/game.js',
-  'js/main.js',
-];
+const VERSION = 'beast-arena-v0.6.0';
 
-self.addEventListener('install', (event) => {
-  // cache: 'reload' ignora o cache HTTP do navegador: a versão nova vem mesmo do servidor
-  event.waitUntil(
-    caches.open(VERSION)
-      .then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
-  );
-});
+const OFFLINE_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Beast Arena</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0e1621;color:#e8f1f2;
+font-family:monospace;text-align:center;padding:24px;box-sizing:border-box}h1{color:#ffcc4d;font-size:20px}
+a{display:inline-block;margin-top:14px;padding:12px 18px;border:2px solid #5fd4c4;color:#eafffb;background:#1f5c55;text-decoration:none}</style>
+</head><body><div><h1>BEAST ARENA</h1><p>Sem conexão com a internet.</p>
+<p>O Beast Arena é um jogo online: conecte-se para jogar.</p><a href="./">Tentar de novo</a></div></body></html>`;
+
+self.addEventListener('install', (event) => { event.waitUntil(self.skipWaiting()); });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('beast-arena-') && k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('beast-arena-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// Arquivos do jogo: primeiro o que está guardado (funciona offline); o resto vai para a rede.
+// tudo vai direto para a rede; só a abertura da página ganha um aviso quando não há internet
 self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    caches.open(VERSION).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreSearch: true });
-      if (hit) return hit;
-      try {
-        return await fetch(req);
-      } catch (err) {
-        // sem internet: qualquer página do jogo abre o index guardado
-        if (req.mode === 'navigate') {
-          const page = await cache.match('index.html');
-          if (page) return page;
-        }
-        throw err;
-      }
-    }),
-  );
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE_PAGE, {
+    status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  })));
 });

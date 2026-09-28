@@ -68,10 +68,62 @@ function uid(prefix = 'm') {
   return prefix + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36) + _uidCounter.toString(36);
 }
 
+// ---------- Matemática determinística (simulação de batalha) ----------
+// O servidor decide cada luta e o aparelho do jogador a reproduz a partir da mesma
+// semente: a simulação precisa dar o MESMO resultado, bit a bit, em qualquer navegador.
+// Math.sin/cos/atan2/exp/hypot não têm precisão garantida pela especificação e podem
+// variar entre motores JavaScript (Chrome, Safari, Firefox); estas versões usam só
+// + - * / e Math.sqrt, que o padrão IEEE 754 arredonda sempre igual.
+// Regra: js/battle.js não usa Math.sin/cos/tan/atan/atan2/exp/log/pow/hypot/random
+// (conferido por tools/test.js).
+const HALF_PI = Math.PI / 2, TWO_PI = Math.PI * 2;
+function dsin(x) {
+  x -= TWO_PI * Math.round(x / TWO_PI);            // [-π, π]
+  if (x > HALF_PI) x = Math.PI - x;                 // sin(π - x) = sin(x)
+  else if (x < -HALF_PI) x = -Math.PI - x;          // [-π/2, π/2]
+  const x2 = x * x;                                 // série de Taylor até x^21 (erro < 1e-15)
+  const r = x * (1 + x2 * (-1 / 6 + x2 * (1 / 120 + x2 * (-1 / 5040 + x2 * (1 / 362880 + x2 * (-1 / 39916800
+    + x2 * (1 / 6227020800 + x2 * (-1 / 1307674368000 + x2 * (1 / 355687428096000
+    + x2 * (-1 / 121645100408832000 + x2 * (1 / 51090942171709440000)))))))))));
+  return r > 1 ? 1 : r < -1 ? -1 : r;
+}
+function dcos(x) { return dsin(x + HALF_PI); }
+function datan(t) {
+  let sign = 1, inv = false;
+  if (t < 0) { t = -t; sign = -1; }
+  if (t > 1) { t = 1 / t; inv = true; }
+  // atan(t) = 2·atan(t / (1 + √(1 + t²))), duas vezes: |t| ≤ tan(π/16) ≈ 0,2
+  t = t / (1 + Math.sqrt(1 + t * t));
+  t = t / (1 + Math.sqrt(1 + t * t));
+  const t2 = t * t;                                  // série até t^19 (erro < 1e-15)
+  let r = 4 * t * (1 + t2 * (-1 / 3 + t2 * (1 / 5 + t2 * (-1 / 7 + t2 * (1 / 9 + t2 * (-1 / 11
+    + t2 * (1 / 13 + t2 * (-1 / 15 + t2 * (1 / 17 - t2 / 19)))))))));
+  if (inv) r = HALF_PI - r;
+  return sign * r;
+}
+function datan2(y, x) {
+  if (x > 0) return datan(y / x);
+  if (x < 0) return y >= 0 ? datan(y / x) + Math.PI : datan(y / x) - Math.PI;
+  return y > 0 ? HALF_PI : y < 0 ? -HALF_PI : 0;
+}
+function dexp(x) {
+  const k = Math.round(x / Math.LN2);
+  const r = x - k * Math.LN2;                        // |r| ≤ ln2/2
+  let s = 1, term = 1;
+  for (let i = 1; i <= 14; i++) { term = term * r / i; s += term; }
+  let p = 1;                                         // 2^k exato
+  if (k > 0) for (let i = 0; i < k; i++) p *= 2;
+  else for (let i = 0; i < -k; i++) p *= 0.5;
+  return s * p;
+}
+function dhypot(x, y) { return Math.sqrt(x * x + y * y); }
+// aleatório só para efeitos visuais (partículas, posição dos números): não mexe na semente da luta
+const vrand = () => Math.random();
+
 // ---------- Matemática ----------
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
-const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+const dist = (ax, ay, bx, by) => dhypot(bx - ax, by - ay);
 const dist2 = (ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay; return dx * dx + dy * dy; };
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -88,7 +140,7 @@ function distPointSeg(px, py, ax, ay, bx, by) {
   const len2 = dx * dx + dy * dy;
   let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
   t = clamp(t, 0, 1);
-  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  return dhypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
 function fmtTime(sec) {

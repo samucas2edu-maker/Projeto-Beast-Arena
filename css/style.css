@@ -283,10 +283,28 @@ p { margin: 0 0 8px; }
 .part-opt.chosen { border-color: var(--teal); background: #173a38; }
 @media (hover: hover) { .part-opt:hover { border-color: var(--teal); } }
 .form-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
-select, input[type=number], input[type=text] {
+select, input[type=number], input[type=text], input[type=password] {
   font-family: var(--body); font-size: 19px; background: #0f1a26; color: var(--text);
   border: 2px solid var(--border); padding: 3px 6px; min-width: 0; border-radius: 0;
 }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+
+/* ---------- Entrar / criar conta e avisos ---------- */
+.login-form { width: min(100%, 420px); display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.login-form h1 { margin-bottom: 4px; }
+.login-form label { display: flex; flex-direction: column; gap: 4px; font-size: 18px; }
+.login-form input { width: 100%; padding: 8px 10px; }
+.login-form .btn.small { align-self: flex-start; }
+.panel.notice { max-width: 560px; text-align: left; }
+
+/* pedido ao servidor em andamento: faixa animada no topo */
+body.busy { cursor: progress; }
+body.busy::after {
+  content: ''; position: fixed; left: 0; right: 0; top: var(--safe-t); height: 3px; z-index: 100; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--teal), transparent); background-size: 40% 100%; background-repeat: no-repeat;
+  animation: busyBar 0.9s linear infinite;
+}
+@keyframes busyBar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .sim-table { width: 100%; border-collapse: collapse; font-size: 17px; }
 .sim-table td, .sim-table th { border-bottom: 1px solid var(--border); padding: 3px 6px; text-align: left; }
 .sim-table th { font-family: var(--pixel); font-size: 8px; color: var(--teal); font-weight: normal; }
@@ -313,7 +331,7 @@ select, input[type=number], input[type=text] {
   .btn { min-height: 44px; padding: 11px 14px; }
   .btn.small { min-height: 40px; padding: 9px 10px; font-size: 9px; }
   .part-opt { padding: 10px 12px; }
-  select, input[type=number], input[type=text] { min-height: 42px; font-size: 20px; }
+  select, input[type=number], input[type=text], input[type=password] { min-height: 42px; font-size: 20px; }
   .loc-card details summary { padding: 10px 0; }
   .keys-only { display: none; }
 }

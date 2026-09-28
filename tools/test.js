@@ -272,28 +272,68 @@ section('Estabilidade (batalhas aleatórias em vários níveis)');
   check('todas terminam', unfinished === 0, unfinished + '');
 }
 
-section('App instalável (PWA): service worker, manifesto, ícones e fontes');
+section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8');
+  const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
+  check('battle.js só usa matemática determinística (sem Math.sin/cos/atan2/exp/hypot/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
+  // "servidor": sem visual; "aparelho": com visual, monstros vindos por JSON e passos extras
+  // depois do fim (animação de vitória e da poção) antes da revanche
+  const viaJson = (x) => JSON.parse(JSON.stringify(x));
+  let same = 0, total = 0, refSame = 0, refTotal = 0, firstDiff = '';
+  for (let i = 0; i < 40; i++) {
+    const rng = makeRng(31337 + i);
+    const L = rng.pick([1, 5, 12, 30, 60]);
+    const wild = i % 3 === 0;
+    const A = Array.from({ length: rng.int(1, 3) }, () => generateMonster({ level: L, rng }));
+    const B = Array.from({ length: wild ? 1 : rng.int(1, 3) }, () => generateMonster({ level: L, rng }));
+    const bonds = {};
+    if (A.length >= 2 && rng.chance(0.5)) bonds[A[0].id < A[1].id ? A[0].id + '|' + A[1].id : A[1].id + '|' + A[0].id] = rng.pick(['companions', 'lovers']);
+    const setup = { teamA: A, teamB: B, biome: rng.pick(BIOME_IDS), mode: wild ? 'wild' : 'trainer', seed: rng.int(1, 2e9), bonds };
+    const server = runToEnd(new Battle(Object.assign(viaJson(setup), { headless: true })));
+    const client = new Battle(viaJson(setup));
+    runToEnd(client);
+    for (let k = 0; k < 97; k++) client.update(SIM_DT);   // animação do fim
+    total++;
+    if (battleChecksum(server) === battleChecksum(client) && server.winner === client.winner) same++;
+    else if (!firstDiff) firstDiff = 'luta ' + i;
+    // revanche da docilização (selvagem vencido volta com 15% da vida)
+    if (wild && server.winner === 0) {
+      server.refight(0.15); runToEnd(server);
+      for (let k = 0; k < 211; k++) client.update(SIM_DT); // animação da poção
+      client.refight(0.15); runToEnd(client);
+      refTotal++;
+      if (battleChecksum(server) === battleChecksum(client)) refSame++;
+      else if (!firstDiff) firstDiff = 'revanche ' + i;
+    }
+  }
+  check('40 lutas: servidor (sem visual) e aparelho (com visual) terminam idênticos', same === total, same + '/' + total + ' ' + firstDiff);
+  check('revanches da docilização também idênticas', refTotal > 0 && refSame === refTotal, refSame + '/' + refTotal + ' ' + firstDiff);
+}
+
+section('Jogo online (nada roda sem o servidor) e app instalável');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const exists = (f) => fs.existsSync(path.join(ROOT, f));
   const html = read('index.html');
   const sw = read('sw.js');
-  const listMatch = sw.match(/const FILES = \[([\s\S]*?)\];/);
-  const swFiles = listMatch ? [...listMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  check('service worker não guarda o jogo no aparelho (sem cache offline)', !/cache\.addAll|caches\.open|cache\.put/.test(sw));
+  check('service worker apaga os caches antigos da v0.5', /caches\.delete/.test(sw));
   const pageFiles = [...html.matchAll(/<script src="([^"]+)"/g), ...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
-  const missingInSw = pageFiles.filter((f) => !swFiles.includes(f));
-  check('sw.js guarda tudo o que o index.html carrega', swFiles.length > 0 && missingInSw.length === 0, missingInSw.join(', '));
-  const missingOnDisk = swFiles.filter((f) => f !== './' && !exists(f));
-  check('todos os arquivos do sw.js existem', missingOnDisk.length === 0, missingOnDisk.join(', '));
-  check('sw.js tem VERSION', /const VERSION = 'beast-arena-v[\w.-]+';/.test(sw));
+  const missing = pageFiles.filter((f) => !exists(f));
+  check('todo arquivo que o index.html carrega existe', missing.length === 0, missing.join(', '));
+  check('o cliente não salva progresso no aparelho', !/localStorage\.setItem\(\s*SAVE_KEY|beastArena\.save\.v1'\s*,/.test(read('js/game.js')) && !/setItem\('beastArena\.save/.test(read('js/net.js')));
+  const gameSrc = read('js/game.js');
+  const gen = gameSrc.match(/\b(generateMonster|generateWild|generateTrainerTeam|mutatePart|addXp)\s*\(/g);
+  check('o cliente não gera monstros nem aplica recompensas (só o servidor)', !gen, gen ? [...new Set(gen)].join(', ') : '');
   // tamanho de um PNG lido do cabeçalho (IHDR)
   const pngSize = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return b.toString('ascii', 1, 4) === 'PNG' ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) : null; };
   let manifest = null;
   try { manifest = JSON.parse(read('manifest.webmanifest')); } catch (e) { /* inválido */ }
   check('manifesto é JSON válido com nome e ícones', !!(manifest && manifest.name && manifest.start_url && manifest.icons && manifest.icons.length));
   if (manifest) {
-    const badIcons = manifest.icons.filter((i) => !exists(i.src) || pngSize(i.src) !== i.sizes || !swFiles.includes(i.src));
-    check('ícones do manifesto existem, têm o tamanho declarado e ficam no cache', badIcons.length === 0, badIcons.map((i) => i.src).join(', '));
+    const badIcons = manifest.icons.filter((i) => !exists(i.src) || pngSize(i.src) !== i.sizes);
+    check('ícones do manifesto existem e têm o tamanho declarado', badIcons.length === 0, badIcons.map((i) => i.src).join(', '));
     check('há ícone "maskable" (Android) e ícone de 512 px', manifest.icons.some((i) => i.purpose === 'maskable') && manifest.icons.some((i) => i.sizes === '512x512'));
   }
   const apple = (html.match(/rel="apple-touch-icon" href="([^"]+)"/) || [])[1];

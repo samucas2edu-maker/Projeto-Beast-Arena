@@ -105,7 +105,7 @@ class Battle {
     const n = 3 + Math.floor(rng() * 3);
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2, d = r * rng.range(0.25, 0.55);
-      blobs.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, r: r * rng.range(0.35, 0.55) });
+      blobs.push({ x: x + dcos(a) * d, y: y + dsin(a) * d * 0.8, r: r * rng.range(0.35, 0.55) });
     }
     return {
       id: this.nextId++, type, x, y, r, blobs, duration, t: 0, tickT: rng() * 0.5,
@@ -198,7 +198,7 @@ class Battle {
     return this.fighters.filter((o) => o.side !== f.side && this.targetable(o) && (includeClones || !o.isClone));
   }
   koAllies(f) { return this.fighters.filter((o) => o.side === f.side && !o.isClone && o.ko).length; }
-  edgeDist(a, b) { return Math.hypot(b.x - a.x, b.y - a.y) - a.radius - b.radius; }
+  edgeDist(a, b) { return dhypot(b.x - a.x, b.y - a.y) - a.radius - b.radius; }
   bondOf(a, b) {
     if (!a || !b || !a.uid || !b.uid) return null;
     const key = a.uid < b.uid ? a.uid + '|' + b.uid : b.uid + '|' + a.uid;
@@ -442,14 +442,14 @@ class Battle {
     const weak = ai.protect > 0.5 ? this.weakestAlly(f, false) : null;
     let best = null, bestS = -Infinity;
     for (const e of enemies) {
-      const d = Math.hypot(e.x - f.x, e.y - f.y);
+      const d = dhypot(e.x - f.x, e.y - f.y);
       let s = -d / 90 * (0.6 + ai.approach);
       const hpf = e.isClone ? 1 : e.hp / e.maxHp;
       s += ai.focusLow * (1 - hpf) * 2;
       if (this.hasReactableMark(e, f.element)) s += ai.strat * 1.4;
       if (f.lastAttacker === e && this.time - f.lastHitT < 3) s += 0.4 + (ai.dodge > 0.6 ? 0.6 : 0);
       if (weak && weak !== f) {
-        const dw = Math.hypot(e.x - weak.x, e.y - weak.y);
+        const dw = dhypot(e.x - weak.x, e.y - weak.y);
         if (dw < 70) s += ai.protect * 1.2;
       }
       if (e === f.target) s += 0.35;
@@ -514,7 +514,7 @@ class Battle {
       if (tags.includes('control')) s *= 1.1 + (t && t.cast ? 0.6 : 0);
       if (tags.includes('zone')) s *= 1 + f.ai.prop * 0.5;
       if (tags.includes('prop')) s *= this.nearestThrowable(f, 170) ? 1.6 : 0.8;
-      if (tags.includes('mobility')) s *= t && Math.hypot(t.x - f.x, t.y - f.y) > 70 ? 1.3 : 0.8;
+      if (tags.includes('mobility')) s *= t && dhypot(t.x - f.x, t.y - f.y) > 70 ? 1.3 : 0.8;
       if (tags.includes('trick')) s *= 0.8 + f.ai.dodge;
       if (ab.dmg === 'elemental' && t && this.hasReactableMark(t, f.element)) s *= 1 + 1.2 * f.ai.strat;
       // variedade: evita repetir a mesma habilidade seguidas vezes
@@ -545,7 +545,7 @@ class Battle {
         return a && a.hp / a.maxHp < 0.85 ? a : null;
       }
       case 'healAoe': {
-        const need = this.alliesOf(f, true).some((a) => Math.hypot(a.x - f.x, a.y - f.y) < ab.radius &&
+        const need = this.alliesOf(f, true).some((a) => dhypot(a.x - f.x, a.y - f.y) < ab.radius &&
           (a.hp / a.maxHp < 0.8 || a.statuses.some((s) => STATUS_DEFS[s.id].kind !== 'buff')));
         return need ? f : null;
       }
@@ -577,7 +577,7 @@ class Battle {
   inAbilityRange(f, ab, tgt) {
     if (!tgt) return false;
     if (tgt === f) return true;
-    const d = Math.hypot(tgt.x - f.x, tgt.y - f.y);
+    const d = dhypot(tgt.x - f.x, tgt.y - f.y);
     switch (ab.kind) {
       case 'melee': case 'grab': return this.edgeDist(f, tgt) <= ab.range;
       case 'cone': return this.edgeDist(f, tgt) <= ab.range * 0.85;
@@ -597,7 +597,7 @@ class Battle {
 
   inBasicRange(f, t) {
     const b = f.basic;
-    if (b.kind === 'projectile') return Math.hypot(t.x - f.x, t.y - f.y) <= b.range * (f.mods.rangeMult || 1);
+    if (b.kind === 'projectile') return dhypot(t.x - f.x, t.y - f.y) <= b.range * (f.mods.rangeMult || 1);
     return this.edgeDist(f, t) <= b.range;
   }
 
@@ -607,14 +607,14 @@ class Battle {
     if (f.prop.goal) {
       const p = f.prop.goal;
       if (p.gone || p.carriedBy) f.prop.goal = null;
-      else if (Math.hypot(p.x - f.x, p.y - f.y) <= f.radius + p.radius + 5) {
+      else if (dhypot(p.x - f.x, p.y - f.y) <= f.radius + p.radius + 5) {
         f.prop.goal = null;
         f.prop.interacting = { prop: p, t: 0, dur: 0.35 };
         return true;
       }
     }
     // 2) arremessar objeto carregado
-    if (f.prop.carrying && t && Math.hypot(t.x - f.x, t.y - f.y) <= 150) {
+    if (f.prop.carrying && t && dhypot(t.x - f.x, t.y - f.y) <= 150) {
       this.throwCarried(f, t);
       return true;
     }
@@ -652,8 +652,8 @@ class Battle {
       dx = -th.dy * side; dy = th.dx * side;
     } else {
       dx = f.x - th.x; dy = f.y - th.y;
-      const l = Math.hypot(dx, dy);
-      if (l < 1) { const a = this.rng() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); }
+      const l = dhypot(dx, dy);
+      if (l < 1) { const a = this.rng() * Math.PI * 2; dx = dcos(a); dy = dsin(a); }
       else { dx /= l; dy /= l; }
     }
     f.dodge = { dx, dy, t: th.type === 'area' ? 0.5 : 0.35 };
@@ -675,7 +675,7 @@ class Battle {
     let best = null, bestS = 0.5;
     for (const p of this.props) {
       if (p.gone || p.carriedBy || p.lifted) continue;
-      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      const d = dhypot(p.x - f.x, p.y - f.y);
       if (d > 220) continue;
       let s = 0;
       const def = p.def;
@@ -698,7 +698,7 @@ class Battle {
     let best = null, bd = maxD;
     for (const p of this.props) {
       if (p.gone || p.carriedBy || p.lifted || !p.def.throwable) continue;
-      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      const d = dhypot(p.x - f.x, p.y - f.y);
       if (d < bd) { bd = d; best = p; }
     }
     return best;
@@ -762,7 +762,7 @@ class Battle {
       for (const e of enemies) { cx += e.x; cy += e.y; }
       cx /= enemies.length; cy /= enemies.length;
       let dx = f.x - cx, dy = f.y - cy;
-      const l = Math.hypot(dx, dy) || 1;
+      const l = dhypot(dx, dy) || 1;
       dx /= l; dy /= l;
       return { x: clamp(f.x + dx * 70, ARENA.x0 + 20, ARENA.x1 - 20), y: clamp(f.y + dy * 70, ARENA.y0 + 20, ARENA.y1 - 20), stop: 4 };
     }
@@ -785,7 +785,7 @@ class Battle {
       const w = this.weakestAlly(f, false);
       if (w && w.hp / w.maxHp < 0.75) {
         const threat = this.nearestEnemyTo(f, w);
-        if (threat && Math.hypot(threat.x - w.x, threat.y - w.y) > 45) {
+        if (threat && dhypot(threat.x - w.x, threat.y - w.y) > 45) {
           return { x: (w.x * 0.6 + threat.x * 0.4), y: (w.y * 0.6 + threat.y * 0.4), stop: 6 };
         }
       }
@@ -798,7 +798,7 @@ class Battle {
         for (const a of allies) { ax += a.x; ay += a.y; }
         ax /= allies.length; ay /= allies.length;
         let dx = ax - t.x, dy = ay - t.y;
-        const l = Math.hypot(dx, dy) || 1;
+        const l = dhypot(dx, dy) || 1;
         return { x: clamp(ax + dx / l * 35, ARENA.x0 + 15, ARENA.x1 - 15), y: clamp(ay + dy / l * 35, ARENA.y0 + 15, ARENA.y1 - 15), stop: 8 };
       }
     }
@@ -837,7 +837,7 @@ class Battle {
   // Posição a uma distância d do alvo. Aliados que miram o mesmo alvo
   // se espalham em ângulos diferentes (cercam o alvo em vez de se amontoar).
   rangeGoal(f, t, d) {
-    let base = Math.atan2(f.y - t.y, f.x - t.x);
+    let base = datan2(f.y - t.y, f.x - t.x);
     if (t.side !== f.side && !f.isClone) {
       const mates = this.fighters.filter((a) => a.side === f.side && !a.isClone && this.alive(a) && a.target === t);
       if (mates.length > 1) {
@@ -846,14 +846,14 @@ class Battle {
         if (idx >= 0) {
           let cx = 0, cy = 0;
           for (const a of mates) { cx += a.x; cy += a.y; }
-          base = Math.atan2(cy / mates.length - t.y, cx / mates.length - t.x) + (idx - (mates.length - 1) / 2) * 0.95;
+          base = datan2(cy / mates.length - t.y, cx / mates.length - t.x) + (idx - (mates.length - 1) / 2) * 0.95;
         }
       }
     }
     const ang = base + f.strafe * 0.3;
     return {
-      x: clamp(t.x + Math.cos(ang) * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius),
-      y: clamp(t.y + Math.sin(ang) * d, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
+      x: clamp(t.x + dcos(ang) * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius),
+      y: clamp(t.y + dsin(ang) * d, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
       stop: 3,
     };
   }
@@ -868,7 +868,7 @@ class Battle {
     } else {
       const g = this.movementGoal(f);
       if (g) {
-        const dx = g.x - f.x, dy = g.y - f.y, dd = Math.hypot(dx, dy);
+        const dx = g.x - f.x, dy = g.y - f.y, dd = dhypot(dx, dy);
         const stop = g.stop || 3;
         if (dd > stop) {
           const k = dd < stop + 10 ? (dd - stop) / 10 : 1;
@@ -877,10 +877,10 @@ class Battle {
       }
       const av = this.avoidance(f, dvx, dvy);
       dvx += av.x * sp; dvy += av.y * sp;
-      const l = Math.hypot(dvx, dvy);
+      const l = dhypot(dvx, dvy);
       if (l > sp) { dvx = dvx / l * sp; dvy = dvy / l * sp; }
     }
-    const k = 1 - Math.exp(-12 * dt);
+    const k = 1 - dexp(-12 * dt);
     f.vx += (dvx - f.vx) * k;
     f.vy += (dvy - f.vy) * k;
     if (Math.abs(f.vx) > 4) f.facing = f.vx > 0 ? 1 : -1;
@@ -889,11 +889,11 @@ class Battle {
 
   avoidance(f, dvx, dvy) {
     let ax = 0, ay = 0;
-    const moving = Math.hypot(dvx, dvy) > 1;
+    const moving = dhypot(dvx, dvy) > 1;
     for (const p of this.props) {
       if (!p.solid || p.carriedBy || p.gone) continue;
       const dx = f.x - p.x, dy = f.y - p.y;
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = dhypot(dx, dy) || 0.01;
       const R = f.radius + p.radius + 12;
       if (d < R) {
         const w = (1 - d / R) * 1.6;
@@ -911,7 +911,7 @@ class Battle {
         const harmful = z.owner ? z.side !== f.side : (ZONE_DEFS[z.type] && ZONE_DEFS[z.type].harmful);
         if (!harmful) continue;
         const dx = f.x - z.x, dy = f.y - z.y;
-        const d = Math.hypot(dx, dy) || 0.01;
+        const d = dhypot(dx, dy) || 0.01;
         const R = z.r + f.radius + 8;
         if (d < R) { const w = (1 - d / R) * 1.2; ax += dx / d * w; ay += dy / d * w; }
       }
@@ -919,7 +919,7 @@ class Battle {
     for (const o of this.fighters) {
       if (o === f || !this.alive(o) || o.action) continue;
       const dx = f.x - o.x, dy = f.y - o.y;
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = dhypot(dx, dy) || 0.01;
       const R = f.radius + o.radius + 10;
       if (d < R) { const w = (1 - d / R) * 1.4; ax += dx / d * w; ay += dy / d * w; }
     }
@@ -933,17 +933,17 @@ class Battle {
     if (immovable) { f.kx = 0; f.ky = 0; }
     f.x += (mvx + f.kx) * dt;
     f.y += (mvy + f.ky) * dt;
-    const fr = Math.exp(-7 * dt);
+    const fr = dexp(-7 * dt);
     f.kx *= fr; f.ky *= fr;
     this.collide(f);
   }
 
   collide(f) {
-    const kspeed = Math.hypot(f.kx, f.ky);
+    const kspeed = dhypot(f.kx, f.ky);
     for (const p of this.props) {
       if (!p.solid || p.carriedBy || p.gone) continue;
       const dx = f.x - p.x, dy = f.y - p.y;
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = dhypot(dx, dy) || 0.01;
       const minD = f.radius + p.radius;
       if (d < minD) {
         f.x = p.x + dx / d * minD;
@@ -967,7 +967,7 @@ class Battle {
     for (const o of this.fighters) {
       if (o === f || !this.alive(o) || o.action || f.action) continue;
       const dx = f.x - o.x, dy = f.y - o.y;
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = dhypot(dx, dy) || 0.01;
       const minD = (f.radius + o.radius) * 0.95;
       if (d < minD) {
         const push = (minD - d) * 0.5;
@@ -1000,7 +1000,7 @@ class Battle {
     f.energy -= ab.cost;
     f.basicCd = 1 / this.atkSpeed(f);
     this.faceTo(f, t.x);
-    const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+    const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
     f.anim.attack = 0.2; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l;
     f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
     this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
@@ -1113,7 +1113,7 @@ class Battle {
     const joint = c && c.joint;
     const mult = joint ? 1 + BOND_TUNING.jointDamageBonus : 1;
     const o = { mult, joint };
-    const dx = tgt.x - f.x, dy = tgt.y - f.y, l = Math.hypot(dx, dy) || 1;
+    const dx = tgt.x - f.x, dy = tgt.y - f.y, l = dhypot(dx, dy) || 1;
     if (tgt !== f) { f.anim.attack = 0.25; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l; }
     switch (ab.kind) {
       case 'melee':
@@ -1123,24 +1123,24 @@ class Battle {
         this.spawnProjectile(f, ab, tgt.x, tgt.y, o);
         break;
       case 'multiProjectile': {
-        const base = Math.atan2(dy, dx);
+        const base = datan2(dy, dx);
         const n = ab.count || 3;
         for (let i = 0; i < n; i++) {
           const a = base + ((i - (n - 1) / 2) * (ab.spread || 12)) * Math.PI / 180;
-          this.spawnProjectile(f, ab, f.x + Math.cos(a) * 100, f.y + Math.sin(a) * 100, o);
+          this.spawnProjectile(f, ab, f.x + dcos(a) * 100, f.y + dsin(a) * 100, o);
         }
         break;
       }
       case 'cone': {
-        const base = Math.atan2(dy, dx);
+        const base = datan2(dy, dx);
         const half = (ab.angle || 50) * Math.PI / 360;
         this.addFx({ type: 'cone', x: f.x, y: f.y - 6, ang: base, half, r: ab.range + f.radius, color: this.abColor(f, ab), dur: 0.35, vfx: ab.vfx });
         for (const e of this.enemiesOf(f, true)) {
           const ex = e.x - f.x, ey = e.y - f.y;
-          const d = Math.hypot(ex, ey) - e.radius;
+          const d = dhypot(ex, ey) - e.radius;
           if (d > ab.range + f.radius) continue;
-          const da = Math.abs(normAngle(Math.atan2(ey, ex) - base));
-          if (da <= half + Math.atan2(e.radius, Math.max(1, d))) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+          const da = Math.abs(normAngle(datan2(ey, ex) - base));
+          if (da <= half + datan2(e.radius, Math.max(1, d))) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
         }
         break;
       }
@@ -1192,7 +1192,7 @@ class Battle {
         const crit = this.rng() < this.critChance(f, null);
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius, color: '#6dff8b', dur: 0.6, vfx: 'song' });
         for (const a of this.alliesOf(f, true)) {
-          if (Math.hypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
+          if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit });
           a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
           if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.maxHp * ab.crit.shieldPct, 4);
@@ -1217,7 +1217,7 @@ class Battle {
         const crit = this.rng() < this.critChance(f, null);
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius * 0.6, color: '#7dffb0', dur: 0.5, vfx: 'roar' });
         for (const a of this.alliesOf(f, true)) {
-          if (Math.hypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
+          if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.addStatus(a, ab.apply.status, ab.apply.dur);
           if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.maxHp * ab.crit.shieldPct, 4);
         }
@@ -1232,7 +1232,7 @@ class Battle {
       case 'retreat': {
         const e = this.enemyWithin(f, 80) || tgt;
         let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
-        const ll = Math.hypot(ddx, ddy) || 1;
+        const ll = dhypot(ddx, ddy) || 1;
         f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
         this.addShield(f, f.maxHp * (ab.shieldPct || 0.15), 4);
         break;
@@ -1284,7 +1284,7 @@ class Battle {
       }
       case 'grab': this.grabThrow(f, tgt, ab, o); break;
       case 'blink': {
-        const ddx = tgt.x - f.x, ddy = tgt.y - f.y, ll = Math.hypot(ddx, ddy) || 1;
+        const ddx = tgt.x - f.x, ddy = tgt.y - f.y, ll = dhypot(ddx, ddy) || 1;
         this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
         f.x = clamp(tgt.x + ddx / ll * (tgt.radius + f.radius + 2), ARENA.x0 + f.radius, ARENA.x1 - f.radius);
         f.y = clamp(tgt.y + ddy / ll * (tgt.radius + f.radius + 2), ARENA.y0 + f.radius, ARENA.y1 - f.radius);
@@ -1324,7 +1324,7 @@ class Battle {
       if (ev > 0 && this.rng() < ev) {
         this.addText(tgt.x, tgt.y - 20, 'ESQUIVA', '#9aa7b8');
         tgt.stats.dodges++; this.stats.dodges++;
-        const dx = tgt.x - src.x, dy = tgt.y - src.y, l = Math.hypot(dx, dy) || 1;
+        const dx = tgt.x - src.x, dy = tgt.y - src.y, l = dhypot(dx, dy) || 1;
         tgt.kx += dx / l * 60; tgt.ky += dy / l * 60;
         return false;
       }
@@ -1372,7 +1372,7 @@ class Battle {
     if (c.status) this.addStatus(tgt, c.status, c.dur, c.status === 'bleeding' ? { src } : null);
     if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun);
     if (c.pull) {
-      const dx = src.x - tgt.x, dy = src.y - tgt.y, l = Math.hypot(dx, dy) || 1;
+      const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
       tgt.kx += dx / l * c.pull * 4; tgt.ky += dy / l * c.pull * 4;
     }
     if (c.doubleHit && !o.noCrit) {
@@ -1395,7 +1395,7 @@ class Battle {
     const wF = Math.sqrt(Math.max(1, tgt.base.weight) / 50);
     const imp = clamp(force * strF / wF * 2.2, 0, 420);
     let dx = tgt.x - fromX, dy = tgt.y - fromY;
-    const l = Math.hypot(dx, dy);
+    const l = dhypot(dx, dy);
     if (l < 0.5) { dx = tgt.side === 0 ? 0 : 0; dy = tgt.side === 0 ? 1 : -1; } else { dx /= l; dy /= l; }
     tgt.kx += dx * imp; tgt.ky += dy * imp;
     tgt.lastAttacker = src || tgt.lastAttacker;
@@ -1460,7 +1460,7 @@ class Battle {
       tgt.anim.hit = 0.15;
       const col = o.color || (o.crit ? '#ffe066' : o.element ? ELEMENTS[o.element].light : '#ffffff');
       const shown = Math.max(1, Math.round(amount));
-      if (!o.dot || shown >= 2) this.addText(tgt.x + (Math.random() - 0.5) * 10, tgt.y - 20, String(shown) + (o.crit ? '!' : ''), col, !!o.crit);
+      if (!o.dot || shown >= 2) this.addText(tgt.x + (vrand() - 0.5) * 10, tgt.y - 20, String(shown) + (o.crit ? '!' : ''), col, !!o.crit);
       if (o.crit) this.shake = Math.max(this.shake, 2);
     }
     if (src && src !== tgt && !src.isClone) { tgt.lastAttacker = src; tgt.lastHitT = this.time; }
@@ -1557,7 +1557,7 @@ class Battle {
       case 'dash': {
         const t = a.tgt;
         if (!this.targetable(t)) { this.endAction(f); break; }
-        const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+        const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
         f.x += dx / l * a.speed * dt; f.y += dy / l * a.speed * dt;
         this.faceTo(f, t.x);
         if (this.time % 0.05 < dt) this.spawnParticles(f.x, f.y + f.radius * 0.6, '#d8c8a8', 1);
@@ -1575,7 +1575,7 @@ class Battle {
       case 'leap': {
         const k = clamp(a.t / a.dur, 0, 1);
         f.x = lerp(a.fx, a.tx, k); f.y = lerp(a.fy, a.ty, k);
-        f.z = Math.sin(k * Math.PI) * 28;
+        f.z = dsin(k * Math.PI) * 28;
         if (k >= 1) {
           f.z = 0;
           this.aoes = this.aoes.filter((x) => x !== a.aoe);
@@ -1593,7 +1593,7 @@ class Battle {
       case 'dive': {
         const t = a.tgt;
         if (this.targetable(t)) {
-          const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
+          const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy);
           const sp = this.moveSpeed(f) * 1.8;
           if (l > 2) { f.x += dx / l * Math.min(l, sp * dt); f.y += dy / l * Math.min(l, sp * dt); }
         }
@@ -1612,7 +1612,7 @@ class Battle {
         if (a.phase === 'out') {
           const t = a.tgt;
           const tx = this.alive(t) ? t.x : f.x, ty = this.alive(t) ? t.y : f.y;
-          const dx = tx - f.x, dy = ty - f.y, l = Math.hypot(dx, dy) || 1;
+          const dx = tx - f.x, dy = ty - f.y, l = dhypot(dx, dy) || 1;
           f.x += dx / l * a.speed * dt; f.y += dy / l * a.speed * dt;
           f.z = 10;
           this.faceTo(f, tx);
@@ -1626,7 +1626,7 @@ class Battle {
           }
           if (a.t > 0.7 || !this.alive(t)) a.phase = 'back';
         } else {
-          const dx = a.fx - f.x, dy = a.fy - f.y, l = Math.hypot(dx, dy);
+          const dx = a.fx - f.x, dy = a.fy - f.y, l = dhypot(dx, dy);
           if (l < 6 || a.t > 1.6) { f.z = 0; f.action = null; this.collide(f); break; }
           f.x += dx / l * a.speed * 0.8 * dt; f.y += dy / l * a.speed * 0.8 * dt;
           this.faceTo(f, a.fx);
@@ -1636,7 +1636,7 @@ class Battle {
       case 'spin': {
         const t = f.target && this.targetable(f.target) ? f.target : null;
         if (t) {
-          const dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy) || 1;
+          const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
           if (this.edgeDist(f, t) > 2) { f.x += dx / l * this.moveSpeed(f) * 0.8 * dt; f.y += dy / l * this.moveSpeed(f) * 0.8 * dt; }
         }
         a.tick -= dt;
@@ -1654,7 +1654,7 @@ class Battle {
       }
       case 'retreat': {
         f.x += a.dx * a.speed * dt; f.y += a.dy * a.speed * dt;
-        f.z = Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * 8;
+        f.z = dsin(clamp(a.t / a.dur, 0, 1) * Math.PI) * 8;
         if (a.t >= a.dur) { f.action = null; f.z = 0; }
         this.collide(f);
         break;
@@ -1672,7 +1672,7 @@ class Battle {
         const outX = nx < B.x0 + f.radius || nx > B.x1 - f.radius, outY = ny < B.y0 + f.radius * 0.5 || ny > B.y1 - f.radius * 0.3;
         f.x = clamp(nx, B.x0 + f.radius, B.x1 - f.radius);
         f.y = clamp(ny, B.y0 + f.radius * 0.5, B.y1 - f.radius * 0.3);
-        f.z = Math.sin(k * Math.PI) * 22;
+        f.z = dsin(k * Math.PI) * 22;
         if (blocked || outX || outY || k >= 1) {
           f.action = null;
           f.z = 0;
@@ -1712,7 +1712,7 @@ class Battle {
     }
     // mira em um obstáculo próximo para causar impacto; senão, para longe
     let dirX = t.x - f.x, dirY = t.y - f.y;
-    let l = Math.hypot(dirX, dirY) || 1;
+    let l = dhypot(dirX, dirY) || 1;
     dirX /= l; dirY /= l;
     let bestP = null, bestD = d + 30;
     for (const p of this.props) {
@@ -1720,7 +1720,7 @@ class Battle {
       const pd = dist(t.x, t.y, p.x, p.y);
       if (pd < bestD && pd > 10) { bestD = pd; bestP = p; }
     }
-    if (bestP) { dirX = bestP.x - t.x; dirY = bestP.y - t.y; l = Math.hypot(dirX, dirY) || 1; dirX /= l; dirY /= l; }
+    if (bestP) { dirX = bestP.x - t.x; dirY = bestP.y - t.y; l = dhypot(dirX, dirY) || 1; dirX /= l; dirY /= l; }
     const isCrit = this.rng() < this.critChance(f, t);
     if (isCrit) { f.stats.crits++; this.stats.crits++; }
     if (t.cast) this.interruptCast(t);
@@ -1750,8 +1750,8 @@ class Battle {
     }
     // o original também se reposiciona
     const a = this.rng() * Math.PI * 2;
-    f.x = clamp(f.x + Math.cos(a) * 18, ARENA.x0 + f.radius, ARENA.x1 - f.radius);
-    f.y = clamp(f.y + Math.sin(a) * 12, ARENA.y0 + f.radius, ARENA.y1 - f.radius);
+    f.x = clamp(f.x + dcos(a) * 18, ARENA.x0 + f.radius, ARENA.x1 - f.radius);
+    f.y = clamp(f.y + dsin(a) * 12, ARENA.y0 + f.radius, ARENA.y1 - f.radius);
     for (const e of this.fighters) {
       if (e.side !== f.side && e.target === f && this.rng() < 0.5) e.target = this.rng.pick(clones);
     }
@@ -1766,7 +1766,7 @@ class Battle {
     const sp = c.base.move;
     if (t) {
       const g = this.rangeGoal(c, t, c.radius + t.radius + 8);
-      const dx = g.x - c.x, dy = g.y - c.y, d = Math.hypot(dx, dy);
+      const dx = g.x - c.x, dy = g.y - c.y, d = dhypot(dx, dy);
       if (d > 4) { dvx = dx / d * sp; dvy = dy / d * sp; }
       c.basicCd -= dt;
       if (c.basicCd <= 0 && this.edgeDist(c, t) < 20) {
@@ -1775,13 +1775,13 @@ class Battle {
         this.faceTo(c, t.x);
       }
     }
-    const k = 1 - Math.exp(-10 * dt);
+    const k = 1 - dexp(-10 * dt);
     c.vx += (dvx - c.vx) * k; c.vy += (dvy - c.vy) * k;
     if (Math.abs(c.vx) > 4) c.facing = c.vx > 0 ? 1 : -1;
     c.strafeT -= dt;
     if (c.strafeT <= 0) { c.strafe = -c.strafe; c.strafeT = 1 + this.rng() * 2; }
     c.x += (c.vx + c.kx) * dt; c.y += (c.vy + c.ky) * dt;
-    c.kx *= Math.exp(-7 * dt); c.ky *= Math.exp(-7 * dt);
+    c.kx *= dexp(-7 * dt); c.ky *= dexp(-7 * dt);
     c.x = clamp(c.x, ARENA.x0 + c.radius, ARENA.x1 - c.radius);
     c.y = clamp(c.y, ARENA.y0 + c.radius * 0.5, ARENA.y1 - c.radius * 0.3);
   }
@@ -1811,7 +1811,7 @@ class Battle {
   spawnProjectile(f, ab, tx, ty, o = {}) {
     const sx = o.fromX != null ? o.fromX : f.x, sy = o.fromY != null ? o.fromY : f.y - 6;
     let dx = tx - sx, dy = ty - sy;
-    const l = Math.hypot(dx, dy) || 1;
+    const l = dhypot(dx, dy) || 1;
     dx /= l; dy /= l;
     const speed = o.speed || ab.speed || 240;
     const range = (o.range || ab.range || 150) * (o.isBasic ? (f.mods.rangeMult || 1) : 1) + 30;
@@ -1990,6 +1990,7 @@ class Battle {
     if (a && b) return;
     this.state = 'ended';
     this.endT = 0;
+    this.endedAt = this.time;
     this.winner = a ? 0 : 1;
     this.endReason = 'ko';
     this.addLog(this.winner === 0 ? 'Vitória!' : 'Derrota...', 'sys');
@@ -2002,13 +2003,18 @@ class Battle {
     };
     this.state = 'ended';
     this.endT = 0;
+    this.endedAt = this.time;
     this.winner = frac(0) > frac(1) ? 0 : 1;
     this.endReason = 'time';
     this.addLog('Tempo esgotado! Vence quem tem mais vida.', 'sys');
   }
 
-  // Docilização falhou: o monstro volta com 15% da vida
+  // Docilização falhou: o monstro volta com 15% da vida.
+  // O relógio volta ao instante em que a luta acabou: no aparelho do jogador a luta
+  // "parada" continua atualizando o visual (fim, animação da poção) e isso não pode
+  // mudar a simulação — servidor e aparelho precisam continuar do mesmo estado.
   refight(frac) {
+    if (this.endedAt != null) this.time = this.endedAt;
     for (const f of this.realFighters(1)) {
       f.ko = false;
       f.hp = f.maxHp * frac;
@@ -2072,8 +2078,8 @@ class Battle {
   spawnParticles(x, y, color, n) {
     if (this.headless) return;
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, s = 20 + Math.random() * 60;
-      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, life: 0.4 + Math.random() * 0.4, t: 0, color, size: Math.random() < 0.3 ? 2 : 1 });
+      const a = vrand() * Math.PI * 2, s = 20 + vrand() * 60;
+      this.particles.push({ x, y, vx: dcos(a) * s, vy: dsin(a) * s - 30, life: 0.4 + vrand() * 0.4, t: 0, color, size: vrand() < 0.3 ? 2 : 1 });
     }
   }
 
@@ -2094,6 +2100,31 @@ class Battle {
       if (f.jointGlow > 0) f.jointGlow -= dt;
     }
   }
+}
+
+// Impressão digital do estado da luta (bits exatos de vida, posição e energia de cada
+// monstro, tempo, vencedor). O servidor decide a luta e envia a impressão; o aparelho
+// reproduz a luta com a mesma semente e confere se chegou exatamente ao mesmo estado.
+const _ckView = new DataView(new ArrayBuffer(8));
+function battleChecksum(b) {
+  let h = 2166136261 >>> 0;
+  const mix = (v) => { h = Math.imul((h ^ (v >>> 0)) >>> 0, 16777619) >>> 0; };
+  const num = (x) => { _ckView.setFloat64(0, x, true); mix(_ckView.getUint32(0, true)); mix(_ckView.getUint32(4, true)); };
+  mix(b.winner == null ? 9 : b.winner);
+  mix(b.endReason === 'time' ? 2 : b.endReason === 'ko' ? 1 : 0);
+  num(b.fightTime);
+  mix(b.stats.crits); mix(b.stats.kos); mix(b.stats.dodges);
+  for (const f of b.realFighters()) { mix(f.ko ? 1 : 0); num(f.hp); num(f.x); num(f.y); num(f.energy); }
+  return h.toString(36);
+}
+
+// Roda a luta até o fim com as MESMAS opções usadas no aparelho (inclusive a contagem
+// inicial), só sem o visual. É o que o servidor usa para decidir as lutas.
+function runToEnd(b, maxSteps) {
+  const limit = maxSteps || Math.ceil((MAX_FIGHT_TIME + 10) / SIM_DT);
+  let steps = 0;
+  while (b.state !== 'ended' && steps < limit) { b.update(SIM_DT); steps++; }
+  return b;
 }
 
 // Simula uma batalha inteira sem visual (Arena de Testes e ferramentas)

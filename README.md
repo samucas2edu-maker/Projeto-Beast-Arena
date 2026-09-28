@@ -1,43 +1,54 @@
-# Beast Arena — versão inicial para testes (v0.5 · versão mobile)
+# Beast Arena — versão inicial para testes (v0.6 · jogo online com servidor autoritativo)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
-Desde a v0.5 o jogo é pensado primeiro para **celular** (em pé ou deitado) e pode ser **instalado como app** que funciona sem internet — no computador continua igual.
 
-## Como abrir
+**Desde a v0.6 o Beast Arena é um jogo online** e nunca roda sem internet. O **servidor é a autoridade**: ele gera os monstros, decide as lutas, as docilizações e as recompensas e guarda o progresso de cada conta. O aparelho só mostra e pede. Isso impede trapaças e é a base para o MMO, o PvP e o ranking. A arquitetura e o roteiro MMO (mundo compartilhado, spawns estilo Wakfu, Bosses Regionais) estão em [ARQUITETURA.md](ARQUITETURA.md).
 
-- **No computador: dê dois cliques em `index.html`** (Chrome, Edge ou Firefox). Não precisa instalar nada nem de servidor.
-- **No celular:** veja [Como jogar no celular](#como-jogar-no-celular) abaixo.
-- Funciona offline: as fontes agora vêm embutidas no projeto (`fonts/`).
-- O progresso fica salvo **no aparelho** (localStorage do navegador). Outro navegador/aparelho começa do zero. Para zerar: *Menu → Apagar progresso*.
+O jogo foi pensado primeiro para **celular**, em pé ou deitado (v0.5), e pode ser instalado como app; no computador continua igual.
+
+## Como rodar
+
+Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). Não há dependências para instalar.
+
+```
+npm start          servidor em http://localhost:8080
+npm run dev        o mesmo, com a Arena de Testes e as ferramentas (tools/) liberadas
+npm test           testes das regras + testes do servidor (trapaças, contas, lutas)
+```
+
+Abra http://localhost:8080 e crie uma conta. O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
+
+Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db` e `--trust-proxy` (quando estiver atrás de um proxy HTTPS). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH` e `TRUST_PROXY=1`.
 
 ### Controles na batalha
 
 O jogador não controla a luta — só escolhe quem vai lutar. Durante a batalha, abaixo da arena:
-**Pausar** · velocidade **1x/2x/4x** · **Detalhes** (próxima habilidade e energia de cada monstro) · **Pular** (resolve a luta na hora).
+**Pausar** · velocidade **1x/2x/4x** · **Detalhes** (próxima habilidade e energia de cada monstro) · **Pular** (mostra o resultado na hora; o servidor já decidiu a luta).
 No teclado: `Espaço` pausa · `1`/`2`/`3` velocidade · `D` detalhes.
 
 ## Como jogar no celular
 
-**Só para testar (mesma rede Wi-Fi):** na pasta do projeto, rode `python -m http.server 8000` (ou `npx serve`) no computador e abra `http://IP-DO-COMPUTADOR:8000` no navegador do celular. O jogo funciona completo, mas **não instala** — os navegadores só instalam apps servidos por HTTPS.
+**Na mesma rede Wi-Fi:** rode `npm start` no computador e abra `http://IP-DO-COMPUTADOR:8080` no navegador do celular. O jogo funciona completo. Ele não instala como app porque os navegadores só instalam sites com HTTPS.
 
-**Como app instalado (tela cheia, ícone na tela inicial, funciona sem internet):** publique a pasta em um site HTTPS. Por exemplo: [Netlify Drop](https://app.netlify.com/drop) (arrastar a pasta), Cloudflare Pages ou GitHub Pages (este repositório é privado; o Pages em repositório privado exige plano pago do GitHub). Depois, no celular:
+**Como app instalado** (ícone na tela inicial, tela cheia): publique o servidor com HTTPS, por exemplo Render, Fly.io, Railway ou uma VPS com Caddy/nginx. Use `--trust-proxy` e um disco persistente para a pasta `data/`. Depois, no celular:
 
 - **Android (Chrome):** abra o site e toque em *Instalar app* (tela inicial do jogo ou *Mais → Instalar app*).
 - **iPhone/iPad (Safari):** *Compartilhar → Adicionar à Tela de Início* (o jogo mostra essas instruções no botão *Instalar app*).
 
-**Ao publicar uma versão nova, mude `VERSION` em `sw.js`** (ex.: `beast-arena-v0.5.1`). O app instalado baixa a versão nova em segundo plano e passa a usá-la na próxima vez que for aberto. `node tools/test.js` confere se o `sw.js` guarda todos os arquivos que o jogo carrega.
+O app instalado continua precisando de internet. Sem conexão, ele mostra um aviso em vez do jogo.
 
 ## O que dá para testar
 
 | Área | Onde |
 |---|---|
-| Ciclo principal: explorar → vencer → docilizar → evoluir | Novo jogo → Mapa → Explorar |
+| Ciclo principal: explorar → vencer → docilizar → evoluir | Criar conta → escolher o monstro inicial → Mapa → Explorar |
 | Batalhas contra treinadores (1 a 3 monstros) | Mapa → Treinadores (3 por local) |
 | Docilização com poções (e revanche a 15% da vida quando o monstro recusa) | Após vencer um selvagem |
 | Equipe ativa (até 3) e reserva | Equipe |
 | Troca de partes do corpo | Mutação |
-| Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas | **Arena de Testes** (também na tela inicial) |
+| Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
+| Contas: criar, entrar, sair; o progresso fica na conta | Tela inicial |
 
 ## Regras do documento e como foram implementadas
 
@@ -55,7 +66,7 @@ No teclado: `Espaço` pausa · `1`/`2`/`3` velocidade · `D` detalhes.
 | Crítico: +25% de dano e efeito especial por habilidade | Sim; cada habilidade descreve o seu efeito crítico na ficha |
 | 4 habilidades: básico, passiva e 2 especiais, definidas pelas partes do corpo | Braços → básico · Corpo → passiva · Cabeça → especial · Pernas/cauda → especial |
 | 4 elementos e 6 interações | Todas as 6 reações (tabela abaixo) |
-| Docilização (não "captura") após vencer; poções; recusa → volta ao combate com 15% da vida; repetir até conseguir ou acabarem as poções | Sim |
+| Docilização (não "captura") após vencer; poções; recusa → volta ao combate com 15% da vida; repetir até conseguir ou acabarem as poções | Sim — o sorteio e a revanche acontecem no servidor |
 | Geração: atributos e habilidades variam dentro do leque; mesma biologia pode ter habilidades diferentes | Cada parte oferece 2 habilidades possíveis; atributos sorteados dentro da faixa da família |
 | Famílias com 5 corpos, 5 cabeças, 5 braços, 5 pernas e 4 partes especiais (definem o elemento) | **11 famílias** (Peixes, Aves, Répteis, Caninos, Felinos, Fantasmas, Deuses, Aberrações, Elementais, Humanoides, Criaturas Míticas) = 264 partes, 2.500 combinações de biologia por família. **O corpo é a base do monstro**: cada um dos 5 corpos tem silhueta e esqueleto próprios (tabela abaixo) e as outras partes se encaixam nele |
 | Loja de mutação para trocar partes | Sim |
@@ -167,6 +178,36 @@ Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e i
 
 Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
 
+## Jogo online com servidor autoritativo (v0.6)
+
+| Antes (até v0.5) | Agora |
+|---|---|
+| O jogo inteiro rodava no navegador e o progresso ficava no aparelho | Contas no servidor; o progresso fica na conta (troque de aparelho e continue) |
+| Monstros, encontros e lutas eram sorteados no aparelho (fácil de trapacear) | O servidor gera os monstros, sorteia os encontros, **simula cada luta**, sorteia a docilização e aplica XP, ouro e vínculos |
+| Funcionava offline (v0.5) | **Nunca roda sem internet**. O app instalado só mostra um aviso quando não há conexão |
+
+Como o aparelho mostra a luta que o servidor decidiu: o servidor devolve a montagem da luta e a semente, e o aparelho roda o mesmo motor com os mesmos números. No fim ele confere a "impressão digital" do estado final. Para isso o motor ficou **determinístico em qualquer navegador**: seno, cosseno, arco-tangente, exponencial e distância foram trocados por versões que dão o mesmo resultado bit a bit (detalhes em [ARQUITETURA.md](ARQUITETURA.md)). Nos testes, 40 lutas e todas as revanches bateram entre servidor e aparelho. No teste de ponta a ponta no navegador, todas as lutas e revanches também bateram.
+
+Mudanças que o jogador percebe:
+
+- A tela inicial tem **Entrar / Criar conta**.
+- O **monstro inicial** é sorteado pelo servidor, com até 3 novos sorteios (antes eram infinitos).
+- *Apagar progresso* reinicia a conta no servidor.
+- A **Arena de Testes** só existe no modo de desenvolvimento.
+- Progresso salvo no navegador pelas versões antigas não é importado, porque aceitar saves vindos do aparelho permitiria trapaça.
+
+Testes novos:
+
+- `tools/test-server.js` joga pela API como um aparelho: conta, escolha inicial, lutas, docilização e revanche, loja, mutação e equipe.
+- Ele também tenta trapacear:
+  - monstro de outra conta;
+  - encontro inventado ou repetido;
+  - comprar sem ouro e quantidade negativa;
+  - id `__proto__`;
+  - JSON quebrado e pedido grande demais;
+  - arquivos do servidor e `..` codificado;
+  - excesso de tentativas de login.
+
 ## Versão mobile (v0.5)
 
 Antes, no celular, a barra de 8 botões ocupava ~20% da tela, a arena ficava em 288 px de largura e o registro tomava o resto. Agora:
@@ -182,13 +223,13 @@ Antes, no celular, a barra de 8 botões ocupava ~20% da tela, a arena ficava em 
 | Mutação | A escolha do monstro vira uma fileira que rola para o lado; escolher uma parte não joga a tela para o topo |
 | Botão voltar (Android) | Fecha a janela aberta ou volta ao Mapa; no Mapa, um segundo toque sai do jogo; durante a luta ele não abandona a batalha |
 | Telas com entalhe | Respeita as áreas seguras (entalhe da câmera, barra de gestos) em pé e deitado |
-| App instalável (PWA) | `manifest.webmanifest`, ícones gerados com a arte do jogo (`icons/`, feitos por `tools/icones.html`), `sw.js` guarda o jogo no aparelho para abrir rápido e **jogar sem internet** |
+| App instalável (PWA) | `manifest.webmanifest`, ícones gerados com a arte do jogo (`icons/`, feitos por `tools/icones.html`) e `sw.js`. **Desde a v0.6 o service worker não guarda o jogo**: sem internet ele só mostra um aviso |
 
 **Durante a luta não dá mais para sair pelo menu** (no computador os botões do topo somem enquanto a luta acontece): antes era possível abandonar uma luta perdida pela barra de cima, sem perder nada. Para terminar na hora, use *Pular*.
 
 **Desempenho** (medido com a CPU 4x mais lenta, parecido com um celular intermediário): abrir o Mapa travava ~2,3 s (as 8 miniaturas eram desenhadas de uma vez) e agora abre em ~0,07 s — as miniaturas aparecem uma a uma logo depois; começar uma luta 3v3 levava ~1,1 s e agora ~0,5 s (na hora só é desenhada a vista inicial de cada monstro; o resto vai para a fila de segundo plano). A luta continua a 60 quadros por segundo (mediana).
 
-Verificado com a emulação de aparelhos do Chromium (Pixel 7 em pé e deitado, iPhone SE, Galaxy S9+ e iPad Mini): nenhuma tela passa da largura da tela, a arena cabe inteira e o botão voltar funciona. O service worker foi testado sem internet num servidor local (título, mapa e uma luta inteira). Ainda falta testar em aparelhos de verdade, principalmente no Safari do iPhone.
+Verificado com a emulação de aparelhos do Chromium (Pixel 7 em pé e deitado, iPhone SE, Galaxy S9+ e iPad Mini), também na v0.6 com o servidor: nenhuma tela passa da largura da tela, a arena cabe inteira e o botão voltar funciona. Ainda falta testar em aparelhos de verdade, principalmente no Safari do iPhone.
 
 ## Pontos de balanceamento observados (para discutirmos)
 
@@ -201,27 +242,37 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ## Limitações conhecidas desta versão
 
+- Ainda não há mundo compartilhado: o "Mapa" é uma lista de locais, e os jogadores não se veem. É a próxima etapa (ver [ARQUITETURA.md](ARQUITETURA.md)).
+- Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms.
+- Sem recuperação de senha, e-mail ou login com Google/Apple; sem filtro de nomes ofensivos.
+- Os limites de tentativas ficam na memória do processo (zeram ao reiniciar).
 - Sem som/música e sem vibração.
-- Instalar como app exige o jogo publicado em um site HTTPS (aberto com duplo clique ou pela rede local ele funciona, mas não instala).
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
-- Todos os locais já vêm liberados (bom para testar; não há progressão por história).
-- O save é só local (por aparelho/navegador); não há nuvem nem troca de aparelho.
+- Todos os locais já vêm liberados (não há progressão por história).
 - Dicas que aparecem ao passar o mouse (ex.: descrição do traço no card) não existem no toque; no celular a explicação completa está na ficha do monstro.
 
 ## Estrutura
 
 ```
-index.html            abre o jogo
+package.json          npm start / npm run dev / npm test (sem dependências)
+server/               servidor autoritativo (ver ARQUITETURA.md)
+  index.js            HTTP: arquivos do jogo (lista de permissão), API, segurança, limites
+  game.js             regras: todos os comandos (lutas, docilização, loja, mutação, equipe...)
+  auth.js             contas (scrypt) e sessões (token)
+  db.js               banco SQLite (node:sqlite)
+  shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
+data/                 banco de dados (criado ao rodar; fora do Git)
+index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)
-sw.js                 service worker: guarda o jogo no aparelho (offline); mude VERSION a cada publicação
+sw.js                 service worker: não guarda o jogo; só permite instalar e avisa quando não há internet
 css/style.css         interface (computador e celular: barra de abas, folhas, batalha em pé/deitado)
 fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css com elas embutidas
 icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
 js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
-js/battle.js          motor da batalha automática + IA (não depende do navegador)
+js/battle.js          motor da batalha automática + IA (roda igual no servidor e no aparelho: determinístico)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
 js/models.js          núcleo dos modelos: paletas, olhos, encaixes das partes e registro das famílias
 js/models/*.js        uma família por arquivo: as 5 bases (corpos), cabeças/braços/pernas e as 4 partes de elemento
@@ -229,9 +280,11 @@ js/sprites.js         quadros dos monstros (6 vistas × 11 poses) com cache e fi
 js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e treinadores
 js/render.js          desenho da arena: monstros (máquina de estados da animação), efeitos e HUD
 js/font.js            fonte pixel da arena (normal e pequena)
+js/net.js             conversa com o servidor (token da sessão e comandos)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
 js/pwa.js             instalação (botão Instalar, instruções do iPhone), service worker e tela cheia
-tools/test.js         testes das regras do documento e do app instalável (node tools/test.js)
+tools/test.js         testes das regras do documento, do determinismo e do app (node tools/test.js)
+tools/test-server.js  testes do servidor: contas, lutas reproduzidas, trapaças (node tools/test-server.js)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
 tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
@@ -239,4 +292,4 @@ tools/icones.html     gera os ícones do app com a arte do jogo (abrir no navega
 tools/fontes.js       gera fonts/fonts.css a partir dos .woff2 (node tools/fontes.js)
 ```
 
-Para ajustar números (vida, custos, chances, tetos por família, spawn por local), edite os arquivos em `js/data/`.
+Para ajustar números (vida, custos, chances, tetos por família, spawn por local), edite os arquivos em `js/data/`. Eles valem para o servidor e para o aparelho: reinicie o servidor depois de mudar.

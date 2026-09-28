@@ -10,6 +10,7 @@ window.addEventListener('error', (e) => {
 
 window.addEventListener('DOMContentLoaded', () => {
   UI.init();
+  Net.init();
   PWA.init();
-  Screens.title();
+  Game.boot();   // confere o servidor e a sessão antes de mostrar qualquer coisa
 });

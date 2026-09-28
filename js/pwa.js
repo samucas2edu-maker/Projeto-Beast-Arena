@@ -1,12 +1,9 @@
 'use strict';
 // =============================================================
-// App instalável (PWA): service worker (funciona sem internet),
-// botão "Instalar" e tela cheia.
-// - Aberto com duplo clique (file://) o jogo funciona igual, só não
-//   instala nem registra o service worker.
-// - O service worker só é registrado em HTTPS (site publicado). Em
-//   localhost/rede local ele fica desligado para não servir arquivos
-//   antigos enquanto o jogo está sendo desenvolvido.
+// App instalável (PWA): botão "Instalar" e tela cheia.
+// O Beast Arena é ONLINE: o service worker não guarda o jogo no aparelho
+// (nada roda sem o servidor); ele só permite instalar o app e mostra um
+// aviso quando não há internet. Só é registrado em HTTPS (site publicado).
 // =============================================================
 
 const PWA = {
@@ -45,7 +42,7 @@ const PWA = {
           w.addEventListener('statechange', () => {
             // já havia uma versão controlando a página: a nova entra na próxima abertura
             if (w.state === 'activated' && navigator.serviceWorker.controller) {
-              UI.toast('Nova versão baixada. Feche e abra o jogo para atualizar.', null, 5000);
+              UI.toast('O app foi atualizado.', null, 3000);
             }
           });
         });
@@ -73,7 +70,7 @@ const PWA = {
         el('ol', { class: 'small', style: { margin: '0 0 8px 20px', padding: 0 } }, [
           el('li', null, 'Toque no botão Compartilhar (quadrado com uma seta para cima).'),
           el('li', null, 'Escolha "Adicionar à Tela de Início".'),
-          el('li', null, 'Abra o Beast Arena pelo ícone novo: ele roda em tela cheia e funciona sem internet.'),
+          el('li', null, 'Abra o Beast Arena pelo ícone novo: ele roda em tela cheia (e precisa de internet, como todo jogo online).'),
         ]),
       ]), { title: 'Instalar no iPhone', narrow: true });
       return;

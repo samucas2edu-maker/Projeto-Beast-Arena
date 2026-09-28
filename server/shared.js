@@ -1,0 +1,50 @@
+'use strict';
+// =============================================================
+// Código do jogo que roda nos dois lados: dados (famílias, habilidades,
+// locais, itens), geração de monstros e o motor de batalha.
+// O servidor carrega EXATAMENTE os mesmos arquivos que o aparelho, num
+// contexto isolado do Node: a luta decidida aqui é a mesma que o
+// aparelho reproduz (ver battleChecksum em js/battle.js).
+// =============================================================
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const FILES = [
+  'js/util.js',
+  'js/data/elements.js',
+  'js/data/traits.js',
+  'js/data/abilities.js',
+  'js/data/families.js',
+  'js/data/biomes.js',
+  'js/data/items.js',
+  'js/monster.js',
+  'js/battle.js',
+];
+
+// o que o servidor usa do código compartilhado
+const EXPORTS = [
+  'makeRng', 'hashString', 'clamp', 'round2',
+  'ELEMENTS', 'ELEMENT_IDS', 'TRAITS', 'TRAIT_IDS', 'BOND_TUNING', 'ABILITIES',
+  'FAMILIES', 'FAMILY_IDS', 'PART_SLOTS', 'SLOT_ABILITY', 'STAT_KEYS', 'MAX_LEVEL',
+  'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'ECONOMY', 'mutationCost',
+  'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'computeStats',
+  'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart',
+  'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',
+];
+
+function loadShared() {
+  const ctx = vm.createContext({ console });
+  for (const f of FILES) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  // no servidor, sementes e identificadores vêm do gerador criptográfico (imprevisíveis)
+  ctx.__seed = () => crypto.randomBytes(4).readUInt32LE(0);
+  ctx.__id = () => crypto.randomBytes(9).toString('base64url');
+  vm.runInContext('randomSeed = function () { return __seed(); }; uid = function (p) { return (p || "m") + __id(); };', ctx);
+  // declarações const/class do topo dos scripts não viram propriedades do contexto: lê por expressão
+  return vm.runInContext('({' + EXPORTS.join(',') + '})', ctx);
+}
+
+module.exports = { loadShared, SHARED_FILES: FILES };

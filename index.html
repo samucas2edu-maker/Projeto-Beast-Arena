@@ -7,8 +7,8 @@
   <meta name="description" content="Beast Arena — auto battler de monstros gerados por partes do corpo. Protótipo jogável.">
   <meta name="theme-color" content="#0e1621">
   <meta name="color-scheme" content="dark">
-  <!-- app instalável (PWA): ver manifest.webmanifest, sw.js e js/pwa.js (o manifesto é
-       ligado por js/pwa.js só quando o jogo é servido por um site; em file:// ele daria erro) -->
+  <!-- app instalável (PWA): ver manifest.webmanifest, sw.js e js/pwa.js. O jogo é online:
+       roda servido pelo servidor do Beast Arena (npm start), nunca sem internet -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Beast Arena">
@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230e1621'/%3E%3Crect x='3' y='4' width='10' height='9' fill='%235fd4c4'/%3E%3Crect x='5' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='9' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='4' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3Crect x='10' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3C/svg%3E">
-  <!-- fontes embutidas no projeto (fonts/fonts.css, gerado por tools/fontes.js): funcionam sem internet -->
+  <!-- fontes embutidas no projeto (fonts/fonts.css, gerado por tools/fontes.js) -->
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -57,6 +57,7 @@
   <script src="js/scenery.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/battleview.js"></script>
   <script src="js/game.js"></script>
