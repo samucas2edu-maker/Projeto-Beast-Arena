@@ -15,7 +15,9 @@ const Models = (() => {
   const { ell, cone, box, torus, ramp, rampHex, rotMat } = Forge;
 
   // índices de material
-  const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24, mark: 25 };
+  const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24, mark: 25,
+    // materiais fixos das partes de elemento (não dependem do elemento do monstro)
+    water: 26, foam: 27, volt: 28, spark: 29, rock: 30, moss: 31, crystal: 32, pearl: 33, magma: 34 };
   // grupos (linhas internas aparecem entre grupos diferentes)
   const G = { body: 0, head: 1, fl: 2, fr: 3, hl: 4, hr: 5, tail: 6, ear: 7, wingL: 8, wingR: 9, deco: 10, armL: 11, armR: 12, neck2: 13, neck3: 14, seg: 20 };
 
@@ -42,6 +44,11 @@ const Models = (() => {
     if (!list) return EL_BODY[mon.element];
     const idx = Math.abs(Math.floor(c.h * 7.31 + c.l * 97.3 + (c.s || 0) * 13.7)) % list.length;
     return list[idx];
+  }
+
+  // rampa com cores explícitas: [contorno, profundo, sombra, base, luz, brilho]
+  function rampList(hexes, o = {}) {
+    return { ramp: hexes.map((hx) => { const [r, g, b] = hexToRgb(hx); return packRgba(r, g, b, 255); }), shiny: !!o.shiny, emissive: !!o.emissive, flat: !!o.flat };
   }
 
   function tintRgb(h, s, l, towardHex, amt) {
@@ -90,8 +97,9 @@ const Models = (() => {
     mats[M.skin] = ramp(h, s, l);
     mats[M.beak] = rampHex('#f0a830');
     mats[M.cloth2] = ramp(mixHue(c.h2 || 200, 40, 0.5), 0.4, 0.3);
-    mats[M.flame] = rampHex('#ff6a1f', { emissive: true });
-    mats[M.flameCore] = rampHex('#ffe45c', { emissive: true });
+    // fogo saturado (o emissivo usa as faixas 3-5: vermelho-alaranjado -> laranja -> dourado)
+    mats[M.flame] = rampList(['#4a0d05', '#9c1c0c', '#dc3a16', '#ff5a1a', '#ff8a22', '#ffbe3a'], { emissive: true });
+    mats[M.flameCore] = rampList(['#5a2e05', '#b8620e', '#ffa62a', '#ffcc3a', '#ffe36e', '#fff1a8'], { emissive: true });
     mats[M.shell] = ramp(mixHue(38, c.h3 || 40, 0.2), 0.42, 0.42);
     mats[M.shellLine] = ramp(30, 0.35, 0.25);
     mats[M.bone] = rampHex('#e9e1c8');
@@ -99,6 +107,15 @@ const Models = (() => {
     mats[M.leaf] = ramp(mixHue(110, h, 0.15), 0.5, 0.42);
     mats[M.steel] = rampHex('#a9b3bd', { shiny: true });
     mats[M.mark] = ramp(...markColor(h, s, c));
+    mats[M.water] = rampList(['#0b2748', '#1b5596', '#2b7fcc', '#48a6ee', '#8fd0ff', '#e6f7ff'], { shiny: true });
+    mats[M.foam] = rampList(['#274a66', '#7fa8c6', '#bcdcf0', '#e4f4ff', '#f6fcff', '#ffffff']);
+    mats[M.volt] = rampList(['#3a2c05', '#8a6a0c', '#d4a514', '#f5cc1c', '#ffe45c', '#fff6b0']);
+    mats[M.spark] = rampList(['#5a4a05', '#c7a212', '#ffdc2e', '#fff06a', '#fff9b8', '#ffffff'], { emissive: true });
+    mats[M.rock] = rampList(['#2a1d12', '#4f3a26', '#735638', '#94724c', '#b8966a', '#d8bf94']);
+    mats[M.moss] = rampList(['#152610', '#2f4f1c', '#46702a', '#5f8f36', '#86b450', '#b8d884']);
+    mats[M.crystal] = rampList(['#2a1648', '#5a3a96', '#8a64c8', '#b08ee6', '#d8c2ff', '#f6efff'], { shiny: true });
+    mats[M.pearl] = rampList(['#4a4038', '#a0948a', '#d2c8bc', '#f0e9e0', '#fffaf2', '#ffffff'], { shiny: true });
+    mats[M.magma] = rampList(['#140806', '#2e1510', '#44221a', '#5a3024', '#7a4230', '#9a5a40']);
     return mats;
   }
 
@@ -263,43 +280,149 @@ const Models = (() => {
   }
 
   // ---------------- enfeites elementais ----------------
+  // As partes especiais (que definem o elemento) usam estas peças grandes, com materiais fixos:
+  // fogo = M.flame/M.flameCore, água = M.water/M.foam, eletricidade = M.volt/M.spark, terra = M.rock/M.stone/M.moss/M.crystal.
   function flame(B, x, y, z, h, w, o = {}) {
     const g = o.g != null ? o.g : G.deco;
-    B.C(x, y, z, x + (o.lean || 0), y + h, z - (o.back || 0), w, 0.2, M.flame, { k: 0.6, g });
+    B.C(x, y, z, x + (o.lean || 0), y + h, z - (o.back || 0), w, 0.2, M.flame, { k: o.k != null ? o.k : 0.6, g });
     B.C(x, y + 0.2, z + w * 0.55, x + (o.lean || 0) * 0.5, y + h * 0.55, z - (o.back || 0) * 0.5 + w * 0.5, w * 0.58, 0.15, M.flameCore, { k: 0, g });
   }
   function drop(B, x, y, z, r, g) {
-    B.E(x, y, z, r, r, r, M.acc, { k: 0, g: g != null ? g : G.deco });
-    B.C(x, y + r * 0.5, z, x, y + r * 2.2, z, r * 0.7, 0.12, M.acc, { k: 0.6, g: g != null ? g : G.deco });
+    const gg = g != null ? g : G.deco;
+    B.E(x, y, z, r, r, r, M.water, { k: 0, g: gg });
+    B.C(x, y + r * 0.5, z, x, y + r * 2.2, z, r * 0.7, 0.12, M.water, { k: 0.6, g: gg });
   }
   function spike(B, x, y, z, tx, ty, tz, r, mat, o = {}) {
     B.C(x, y, z, tx, ty, tz, r, 0.15, mat, Object.assign({ k: 0.6, g: G.deco }, o));
   }
-  function bolt(B, x, y, z, h, dir = 1, g) {
-    const w = 0.85, gg = g != null ? g : G.deco;
-    B.C(x, y, z, x + 1.7 * dir, y + h * 0.42, z, w, w * 0.9, M.acc, { k: 0.3, g: gg });
-    B.C(x + 1.7 * dir, y + h * 0.42, z, x - 0.3 * dir, y + h * 0.62, z, w * 0.9, w * 0.8, M.acc, { k: 0.3, g: gg });
-    B.C(x - 0.3 * dir, y + h * 0.62, z, x + 1.3 * dir, y + h, z, w * 0.8, 0.2, M.acc, { k: 0.3, g: gg });
+  // raio em zigue-zague de altura h (dir = lado para onde abre)
+  function bolt(B, x, y, z, h, dir = 1, g, width) {
+    const q = h / 4.8, w = (width || 0.85) * Math.max(1, q * 0.9), gg = g != null ? g : G.deco;
+    B.C(x, y, z, x + 1.9 * dir * q, y + h * 0.42, z, w, w * 0.9, M.volt, { k: 0.15, g: gg });
+    B.C(x + 1.9 * dir * q, y + h * 0.42, z, x - 0.4 * dir * q, y + h * 0.6, z, w * 0.9, w * 0.8, M.volt, { k: 0.15, g: gg });
+    B.C(x - 0.4 * dir * q, y + h * 0.6, z, x + 1.5 * dir * q, y + h, z, w * 0.8, 0.2, M.volt, { k: 0.15, g: gg });
   }
   function rockPlate(B, x, y, z, w, h, d, rot, mat) {
     B.X(x, y, z, w, h, d, Math.min(w, h, d) * 0.45, mat != null ? mat : M.stone, { k: 0.5, g: G.deco, rot: rot || [0, 0, 0] });
   }
+  // --- fogo ---
+  // leque de chamas: n línguas ao longo do eixo (ax, az), altura em "sino", pontas abrindo para fora
+  function flameFan(B, x, y, z, size, n, o = {}) {
+    const ax = o.ax != null ? o.ax : 1, az = o.az != null ? o.az : 0;
+    const span = (o.span != null ? o.span : 2.6) * size;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5;
+      const h = size * (o.h != null ? o.h : 3.2) * (1 - Math.abs(t) * (o.taper != null ? o.taper : 0.75));
+      const flare = t * size * (o.flare != null ? o.flare : 2.2);
+      flame(B, x + ax * t * span, y - Math.abs(t) * 0.5 * size, z + az * t * span, h, size * (o.w != null ? o.w : 1.0),
+        { lean: ax * flare, back: (o.back != null ? o.back : 0.6) * size - az * flare, g: o.g, k: 0.25 });
+    }
+  }
+  // anel (juba/auréola) de chamas em volta de (cx, cy, cz), no plano de frente; ângulo 0 = para cima
+  function flameRing(B, cx, cy, cz, R, n, size, o = {}) {
+    const a0 = o.a0 != null ? o.a0 : -2.3, a1 = o.a1 != null ? o.a1 : 2.3, g = o.g != null ? o.g : G.deco;
+    for (let i = 0; i < n; i++) {
+      const a = n === 1 ? (a0 + a1) / 2 : lerp(a0, a1, i / (n - 1));
+      const ux = Math.sin(a), uy = Math.cos(a);
+      const len = size * (o.len != null ? o.len : 3) * (i % 2 ? 0.72 : 1);
+      const bx = cx + ux * R, by = cy + uy * R;
+      const tx = cx + ux * (R + len), ty = cy + uy * (R + len) + len * 0.35, tz = cz - len * (o.back != null ? o.back : 0.25);
+      B.C(bx, by, cz, tx, ty, tz, size, 0.2, M.flame, { k: 0.6, g });
+      B.C(bx, by, cz + size * 0.5, lerp(bx, tx, 0.55), lerp(by, ty, 0.55), lerp(cz, tz, 0.55) + size * 0.5, size * 0.55, 0.15, M.flameCore, { k: 0, g });
+    }
+  }
+  // brasa: mancha luminosa
+  function ember(B, x, y, z, r, g) {
+    B.E(x, y, z, r, r, r, M.flame, { k: 0, g: g != null ? g : G.deco });
+    B.E(x, y + r * 0.15, z + r * 0.35, r * 0.6, r * 0.6, r * 0.6, M.flameCore, { k: 0, g: g != null ? g : G.deco });
+  }
+  // --- água ---
+  function bubble(B, x, y, z, r, g) { B.E(x, y, z, r, r, r, M.water, { k: 0, g: g != null ? g : G.deco }); }
+  // fila de bolhas subindo (diminuem para cima)
+  function bubbles(B, x, y, z, n, r, o = {}) {
+    for (let i = 0; i < n; i++) bubble(B, x + Math.sin(i * 2.1) * r * 0.8 + (o.dx || 0) * i, y + i * r * 2.3, z + (o.dz || 0) * i, r * (1 - i * 0.17), o.g);
+  }
+  // vela/barbatana de água: membrana fina (x) de altura h e comprimento len (ao longo de z), com raios de espuma
+  function waterSail(B, x, y, z, h, len, o = {}) {
+    const g = o.g != null ? o.g : G.deco, n = o.ribs != null ? o.ribs : 4;
+    B.E(x, y + h * 0.45, z, o.th || 0.55, h * 0.55, len * 0.5, M.water, { k: 0.8, g });
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5;
+      B.C(x, y, z + t * len * 0.75, x, y + h * (1.02 - Math.abs(t) * 0.85), z + t * len * 0.8 - h * 0.12, 0.5, 0.2, M.foam, { k: 0, g });
+    }
+  }
+  // crista de onda: sobe e enrola para a frente (dir = +1) com espuma na ponta
+  function waveCrest(B, x, y, z, size, o = {}) {
+    const g = o.g != null ? o.g : G.deco, d = o.dir || 1;
+    const pts = [[x, y, z - d * 1.2 * size], [x, y + 1.8 * size, z - d * 0.6 * size], [x, y + 3.0 * size, z + d * 0.6 * size], [x, y + 2.6 * size, z + d * 1.7 * size], [x, y + 1.5 * size, z + d * 1.9 * size]];
+    B.limb(pts, 1.1 * size, 0.35 * size, M.water, { k: 0.6, g });
+    B.E(pts[3][0], pts[3][1] + 0.35 * size, pts[3][2], 0.75 * size, 0.6 * size, 0.75 * size, M.foam, { k: 0, g });
+  }
+  // --- eletricidade ---
+  // espeto em zigue-zague (pelo estático, juba elétrica)
+  function zigSpike(B, x, y, z, tx, ty, tz, r, o = {}) {
+    const g = o.g != null ? o.g : G.deco, mat = o.mat != null ? o.mat : M.volt;
+    const dx = tx - x, dy = ty - y, dz = tz - z, l = Math.hypot(dx, dy, dz) || 1;
+    let px = -dy / l, py = dx / l;
+    const pl = Math.hypot(px, py);
+    if (pl < 0.35) { px = 1; py = 0; } else { px /= pl; py /= pl; }
+    const kk = 0.36 * l * (o.dir || 1);
+    const a = [x + dx * 0.36 + px * kk, y + dy * 0.36 + py * kk, z + dz * 0.36];
+    const b = [x + dx * 0.6 - px * kk, y + dy * 0.6 - py * kk, z + dz * 0.6];
+    B.C(x, y, z, a[0], a[1], a[2], r, r * 0.85, mat, { k: 0.12, g });
+    B.C(a[0], a[1], a[2], b[0], b[1], b[2], r * 0.85, r * 0.7, mat, { k: 0.12, g });
+    B.C(b[0], b[1], b[2], tx, ty, tz, r * 0.7, 0.15, mat, { k: 0.12, g });
+  }
+  // antena com bulbo luminoso
+  function antenna(B, x, y, z, pts, r, bulb, g) {
+    const gg = g != null ? g : G.deco, all = [[x, y, z]].concat(pts), e = all[all.length - 1];
+    B.limb(all, r, r * 0.7, M.dark, { k: 0.3, g: gg });
+    B.E(e[0], e[1], e[2], bulb, bulb, bulb, M.spark, { k: 0, g: gg });
+  }
+  // faísca em cruz
+  function spark(B, x, y, z, r, g) {
+    const gg = g != null ? g : G.deco, w = Math.max(0.32, r * 0.3);
+    B.C(x - r, y, z, x + r, y, z, w, w, M.spark, { k: 0, g: gg });
+    B.C(x, y - r, z, x, y + r, z, w, w, M.spark, { k: 0, g: gg });
+  }
+  // --- terra ---
+  // aglomerado de pedras (alterna terra e pedra) em volta de (x, y, z)
+  function rockCluster(B, x, y, z, size, n, o = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (o.phase != null ? o.phase : 0.6);
+      const rr = n === 1 ? 0 : size * (o.spread != null ? o.spread : 1.1);
+      const s = size * (0.75 + 0.2 * ((i * 5) % 3));
+      rockPlate(B, x + Math.cos(a) * rr * (o.sx != null ? o.sx : 1), y + s * 0.35, z + Math.sin(a) * rr * (o.sz != null ? o.sz : 1), s, s * 0.78, s * 0.92,
+        [((i * 37) % 50) - 25, (i * 53) % 90, ((i * 29) % 40) - 20], o.mat != null ? o.mat : i % 2 ? M.stone : M.rock);
+    }
+  }
+  function crystal(B, x, y, z, tx, ty, tz, r, mat, g) { B.C(x, y, z, tx, ty, tz, r, 0.12, mat != null ? mat : M.crystal, { k: 0.2, g: g != null ? g : G.deco }); }
+  // leque de cristais pontudos ao longo de (ax, az)
+  function crystalCluster(B, x, y, z, size, n, o = {}) {
+    const ax = o.ax != null ? o.ax : 1, az = o.az != null ? o.az : 0;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5;
+      const h = size * (o.h != null ? o.h : 3) * (1 - Math.abs(t) * 0.55);
+      crystal(B, x + ax * t * size * 1.4, y, z + az * t * size * 1.4, x + ax * t * size * 3.0, y + h, z + az * t * size * 3.0 - (o.back || 0) * size, size * 0.8, o.mat, o.g);
+    }
+  }
+  function moss(B, x, y, z, r, g) { B.E(x, y, z, r * 1.2, r * 0.6, r, M.moss, { k: 0.4, g: g != null ? g : G.deco }); }
   // decoração elemental genérica num ponto (topo da cabeça, costas, ponta da cauda); size = escala
   function elementCrest(B, el, x, y, z, size, o = {}) {
     switch (el) {
-      case 'fire': flame(B, x, y, z, 4.6 * size, 1.5 * size, { back: 1.2 * size }); flame(B, x + 1.6 * size, y - 0.5, z - 0.8, 3 * size, 1.0 * size, { lean: 0.8, back: 1 }); flame(B, x - 1.6 * size, y - 0.5, z - 0.8, 3 * size, 1.0 * size, { lean: -0.8, back: 1 }); break;
-      case 'electric': bolt(B, x + 1.1 * size, y, z, 4.8 * size, 1); bolt(B, x - 1.1 * size, y, z, 4.8 * size, -1); break;
-      case 'water': B.E(x, y + 1.6 * size, z - 0.8, 0.9 * size, 2.6 * size, 2.6 * size, M.acc, { k: 0.8, g: G.deco }); drop(B, x, y + 4.4 * size, z + 0.8, 0.9 * size); break;
-      default: rockPlate(B, x, y + 0.8 * size, z, 1.5 * size, 1.1 * size, 1.5 * size, [20, 0, 10]); rockPlate(B, x + 1.8 * size, y, z - 0.6, 1.1 * size, 0.9 * size, 1.1 * size, [40, 0, -15]); rockPlate(B, x - 1.8 * size, y, z - 0.6, 1.1 * size, 0.9 * size, 1.1 * size, [-30, 0, 15]); break;
+      case 'fire': flameFan(B, x, y, z, size * 1.2, 3, { h: 3.4, back: 0.8 }); break;
+      case 'electric': bolt(B, x + 1.1 * size, y, z, 5.4 * size, 1); bolt(B, x - 1.1 * size, y, z, 5.4 * size, -1); break;
+      case 'water': waveCrest(B, x, y, z, size * 1.1); break;
+      default: rockCluster(B, x, y, z, size * 1.2, 3, { sz: 0.7 }); break;
     }
   }
-  // pequenos enfeites espalhados (brasas, gotas, raios, pedrinhas) — aura dos flutuantes
+  // enfeites espalhados (brasas, gotas, raios, pedrinhas) — aura dos flutuantes
   function elementBits(B, el, pts, size = 1) {
     for (const [x, y, z] of pts) {
-      if (el === 'fire') flame(B, x, y, z, 2.8 * size, 0.95 * size);
-      else if (el === 'water') drop(B, x, y, z, 0.8 * size);
-      else if (el === 'electric') bolt(B, x - 0.6 * size, y - 1.4 * size, z, 3 * size, 1);
-      else rockPlate(B, x, y, z, 0.9 * size, 0.7 * size, 0.9 * size, [30, 20, 10]);
+      if (el === 'fire') flame(B, x, y, z, 3.4 * size, 1.15 * size);
+      else if (el === 'water') bubble(B, x, y, z, 1.1 * size);
+      else if (el === 'electric') bolt(B, x - 0.6 * size, y - 1.6 * size, z, 3.8 * size, 1);
+      else rockPlate(B, x, y, z, 1.2 * size, 0.95 * size, 1.1 * size, [30, 20, 10], M.rock);
     }
   }
 
@@ -372,6 +495,7 @@ const Models = (() => {
 
   const kit = {
     M, G, K, W, R, pat, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
+    flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
     quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
   };
   return { build, viewYaw, hovers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS };

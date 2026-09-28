@@ -5,49 +5,73 @@
 // braços = patas dianteiras; pernas = patas traseiras e cauda.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, quadLegs } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, quadLegs, flame, bolt,
+    flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss } = Models.kit;
+  let EL = 'water';   // elemento do monstro em montagem (para a ponta da cauda)
 
   // ---------------- peças compartilhadas ----------------
+  // braços: 0 garras curtas · 1 patas escamosas (placas) · 2 braços espinhosos · 3 garras largas · 4 membros atarracados
+  const legRof = (P) => (P.arms === 4 ? 2.3 : P.arms === 1 ? 1.9 : 1.55);
   function frontLeg(B, P, sd, g, hip, foot, lift, k, splay) {
-    const legR = (P.arms === 1 || P.arms === 4 ? 1.9 : 1.55) * k;
+    const legR = legRof(P) * k;
     const [x, y, z] = hip, fz = foot, xo = x * splay;
-    B.C(x * 0.9, y, z, xo, 1.2 * k + lift, fz + 0.6 * k, legR, legR * 0.9, M.body, { k: 1.0, g });
-    B.E(xo, 0.9 * k + lift, fz + 1 * k, legR * 1.15, 0.9 * k, legR * 1.3, M.body, { k: 0.6, g });
-    const cl = (P.arms === 3 ? 1.5 : 1) * k;
-    for (const d of [-0.7, 0, 0.7]) B.C(xo + d * k, 0.7 * k + lift, fz + 2.1 * k, xo + d * 1.2 * k, 0.2 + lift, fz + 2.1 * k + cl, 0.4 * k, 0.12, M.claw, { k: 0, g });
-    if (P.arms === 2) spike(B, xo, y - 0.6, z - 0.4, xo + sd * 2 * k, y - 0.2, z - 1.6 * k, 0.7 * k, M.horn, { g });
+    const footY = P.arms === 4 ? 1.3 * k : 1.2 * k;
+    B.C(x * 0.9, y, z, xo, footY + lift, fz + 0.6 * k, legR, legR * 0.9, M.body, { k: 1.0, g });
+    if (P.arms === 4) B.E(xo, 0.9 * k + lift, fz + 0.8 * k, legR * 1.15, 1.0 * k, legR * 1.15, M.dark, { k: 0.5, g });
+    else B.E(xo, 0.9 * k + lift, fz + 1 * k, legR * 1.15, 0.9 * k, legR * 1.3, M.body, { k: 0.6, g });
+    if (P.arms === 1) for (const t of [0.15, 0.55]) rockPlate(B, lerp(x * 0.9, xo, t) + sd * 1.0 * k, lerp(y, footY, t) + 0.8, lerp(z, fz, t), 1.8 * k, 1.1 * k, 1.8 * k, [0, 0, sd * 40], M.body2);
+    const cl = (P.arms === 3 ? 3.2 : P.arms === 4 ? 0.6 : 1) * k;
+    if (P.arms !== 4) for (const d of [-0.75, 0, 0.75]) B.C(xo + d * k, 0.7 * k + lift, fz + 2.1 * k, xo + d * 1.4 * k, 0.2 + lift, fz + 2.1 * k + cl, (P.arms === 3 ? 0.7 : 0.4) * k, 0.12, M.claw, { k: 0, g });
+    if (P.arms === 2) for (let i = 0; i < 3; i++) spike(B, lerp(x * 0.9, xo, 0.1 + i * 0.25), lerp(y, footY, 0.1 + i * 0.25) + 0.4, z - 0.4, lerp(x * 0.9, xo, 0.1 + i * 0.25) + sd * 3.8 * k, lerp(y, footY, 0.1 + i * 0.25) + 2.6 * k, z - 2.4 * k, 1.0 * k, M.horn, { g });
   }
   // braço que não toca o chão (dinossauro, serpente)
   function arm(B, P, sd, g, sh, k) {
-    const legR = (P.arms === 1 || P.arms === 4 ? 1.3 : 1.05) * k;
+    const legR = (P.arms === 4 ? 1.6 : P.arms === 1 ? 1.3 : 1.05) * k;
     const [x, y, z] = sh;
     const el = [x + sd * 0.9 * k, y - 1.8 * k, z + 1.2 * k], hd = [x + sd * 0.7 * k, y - 3.0 * k, z + 2.6 * k];
     B.C(x, y, z, el[0], el[1], el[2], legR, legR * 0.85, M.body, { k: 0.6, g });
     B.C(el[0], el[1], el[2], hd[0], hd[1], hd[2], legR * 0.85, legR * 0.8, M.body, { k: 0.5, g });
-    const cl = (P.arms === 3 ? 1.4 : 0.9) * k;
-    for (const d of [-0.5, 0.5]) B.C(hd[0] + d * k, hd[1], hd[2], hd[0] + d * 1.3 * k, hd[1] - cl * 0.6, hd[2] + cl, 0.35 * k, 0.1, M.claw, { k: 0, g });
-    if (P.arms === 2) spike(B, el[0], el[1] + 0.4, el[2] - 0.6, el[0] + sd * 1.6 * k, el[1] + 0.9, el[2] - 1.6 * k, 0.55 * k, M.horn, { g });
+    if (P.arms === 1) rockPlate(B, el[0] + sd * 0.6 * k, el[1], el[2], 1.0 * k, 0.8 * k, 1.1 * k, [0, 0, sd * 40], M.body2);
+    if (P.arms === 4) B.E(hd[0], hd[1], hd[2], legR * 1.1, legR, legR * 1.1, M.dark, { k: 0.4, g });
+    const cl = (P.arms === 3 ? 2.2 : 0.9) * k;
+    if (P.arms !== 4) for (const d of [-0.5, 0.5]) B.C(hd[0] + d * k, hd[1], hd[2], hd[0] + d * 1.3 * k, hd[1] - cl * 0.6, hd[2] + cl, (P.arms === 3 ? 0.5 : 0.35) * k, 0.1, M.claw, { k: 0, g });
+    if (P.arms === 2) for (const t of [0, 1]) spike(B, el[0], el[1] + 0.4 - t * 1.2, el[2] - 0.6, el[0] + sd * 2.4 * k, el[1] + 1.0 - t * 1.2, el[2] - 2.0 * k, 0.6 * k, M.horn, { g });
   }
+  const hindTh = (P) => (P.legs === 3 ? 1.4 : 1);
   function hindLeg(B, P, sd, g, hip, foot, lift, k, splay) {
-    const th = (P.legs === 3 ? 1.3 : 1) * k;
+    const th = hindTh(P) * k;
     const [x, y, z] = hip, xo = x * splay;
     B.E(x * 0.95, y + 1.6 * k, z, 2.2 * th, 2.6 * th, 2.6 * th, M.body, { k: 1.4, g: G.body });
     B.C(x, y, z + 0.3, xo, 1.2 * k + lift, foot + 0.8 * k, 1.5 * th, 1.3 * k, M.body, { k: 0.9, g });
-    B.E(xo, 0.9 * k + lift, foot + 1.4 * k, 1.6 * k, 0.9 * k, 1.8 * k, M.body, { k: 0.6, g });
+    B.E(xo, 0.9 * k + lift, foot + 1.4 * k, 1.6 * k * (P.legs === 3 ? 1.2 : 1), 0.9 * k, 1.8 * k, P.legs === 3 ? M.dark : M.body, { k: 0.6, g });
+    if (P.legs === 3) for (const d of [-0.7, 0, 0.7]) B.C(xo + d * k, 0.7 * k + lift, foot + 2.6 * k, xo + d * 1.3 * k, 0.2 + lift, foot + 4.0 * k, 0.5 * k, 0.12, M.claw, { k: 0, g });
   }
-  // cauda: pontos [x,y,z]; variantes da parte "pernas"
+  // cauda: pontos [x,y,z]; variantes da parte "pernas": 0 grossa com anéis · 1 clava · 2 espinhosa · 3 (pernas robustas) · 4 enrolada
   function tail(B, P, pts, r0, r1, k = 1) {
-    const rr = P.legs === 0 ? 1.25 : 1;
+    const rr = P.legs === 0 ? 1.3 : 1;
     B.limb(pts, r0 * rr, r1 * rr, M.body, { k: 1, g: G.tail });
     const e = pts[pts.length - 1], p = pts[pts.length - 2];
-    if (P.legs === 1) B.E(e[0], e[1] + 0.4 * k, e[2] + (e[2] - p[2]) * 0.08, 2.3 * k, 2 * k, 2.3 * k, M.horn, { k: 0.4, g: G.tail });
+    const at = (t) => { const a = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1))), f = t * (pts.length - 1) - a; return [lerp(pts[a][0], pts[a + 1][0], f), lerp(pts[a][1], pts[a + 1][1], f), lerp(pts[a][2], pts[a + 1][2], f)]; };
+    if (P.legs === 0) for (const t of [0.35, 0.6, 0.82]) { const q = at(t), r = lerp(r0, r1, t) * rr; B.E(q[0], q[1], q[2], r * 1.08, r * 1.08, r * 0.45, M.mark, { k: 0.2, g: G.tail }); }
+    if (P.legs === 1) {
+      B.E(e[0], e[1] + 0.4 * k, e[2] + (e[2] - p[2]) * 0.08, 2.8 * k, 2.4 * k, 2.8 * k, M.horn, { k: 0.4, g: G.tail });
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) spike(B, e[0] + dx * 2.2 * k, e[1] + 0.4 * k + dy * 2.0 * k, e[2], e[0] + dx * 3.8 * k, e[1] + 0.4 * k + dy * 3.6 * k, e[2], 0.8 * k, M.horn, { g: G.tail });
+    }
     if (P.legs === 2) {
-      for (let i = 1; i <= 3; i++) {
-        const t = i / 4, a = Math.floor(t * (pts.length - 1)), f = t * (pts.length - 1) - a;
-        const q = [lerp(pts[a][0], pts[a + 1][0], f), lerp(pts[a][1], pts[a + 1][1], f), lerp(pts[a][2], pts[a + 1][2], f)];
-        const r = lerp(r0, r1, t);
-        spike(B, q[0], q[1] + r * 0.6, q[2], q[0], q[1] + r + 1.8 * k, q[2] - 1.0 * k, 0.9 * k, M.horn, { g: G.tail });
+      for (let i = 1; i <= 4; i++) {
+        const t = i / 5, q = at(t), r = lerp(r0, r1, t);
+        spike(B, q[0], q[1] + r * 0.6, q[2], q[0], q[1] + r + 2.6 * k, q[2] - 1.0 * k, 1.05 * k, M.horn, { g: G.tail });
       }
+    }
+    tailTip(B, e, k);
+  }
+  function tailTip(B, e, k) {
+    const [x, y, z] = e;
+    switch (EL) {
+      case 'fire': flameFan(B, x, y, z, 1.1 * k, 3, { h: 3.2, back: 0.9 }); break;
+      case 'electric': spark(B, x, y + 1.2 * k, z, 1.6 * k); break;
+      case 'water': bubble(B, x, y + 2.0 * k, z, 1.3 * k); break;
+      default: break;
     }
   }
   const shellPat = (s, zc) => (x, y, z) => {
@@ -167,21 +191,35 @@
 
   const BASES = [baseLagarto, baseTartaruga, baseSerpente, baseCrocodilo, baseDinossauro];
 
-  // ---------------- cabeça e parte especial ----------------
+  // ---------------- cabeça ----------------
+  // 0 lagarto (papo colorido + cristinha) · 1 crocodilo (focinho longo com dentes) · 2 gola de babados ·
+  // 3 chifruda (três chifres) · 4 capuz de naja (capuz com "óculos")
   function head(B, P, h, el, pal) {
     const s = B.s;
     B.push(h.c, 0, 0, 0, h.k);
     const hw = P.head === 1 ? 4.8 : P.head === 4 ? 3.9 : 4.4;
-    if (P.head === 2) B.E(0, 0.8, -1.6, 7.2, 5.4, 1.2, M.acc, { k: 0.8, g: G.ear });
-    if (P.head === 4) { B.E(0, 1, -1.6, 6, 5.6, 1.6, M.body2, { k: 0.8, g: G.ear }); B.E(0, 0.6, -1.2, 3.2, 3.6, 1.2, M.belly, { k: 0.2, g: G.ear }); }
+    if (P.head === 2) {
+      B.E(0, 0.8, -1.6, 7.6, 5.8, 1.2, M.mark, { k: 0.8, g: G.ear });
+      for (let i = 0; i < 7; i++) { const a = lerp(-1.4, 1.4, i / 6); spike(B, Math.sin(a) * 4.0, 0.8 + Math.cos(a) * 3.2, -1.9, Math.sin(a) * 8.4, 0.8 + Math.cos(a) * 6.6, -2.2, 0.7, M.body2, { g: G.ear }); }
+    }
+    if (P.head === 4) {
+      B.E(0, 1, -1.6, 6.2, 5.8, 1.6, M.body2, { k: 0.8, g: G.ear });
+      B.E(0, 0.6, -1.0, 3.2, 3.6, 1.2, M.belly, { k: 0.2, g: G.ear });
+      for (const sd of [1, -1]) B.E(sd * 3.6, 2.8, -0.9, 1.0, 1.1, 0.6, M.dark, { k: 0, g: G.ear });   // "óculos"
+    }
     B.E(0, 0, 0, hw, 3.8, 4.6, M.body, { k: 1.4, g: G.head });
-    const snL = (P.head === 1 ? 5.2 : 3) * (h.snout || 1);
+    const snL = (P.head === 1 ? 5.4 : 3) * (h.snout || 1);
     B.E(0, -0.8, 3 + snL * 0.4, hw * 0.78, 2.3, snL, M.body, { k: 1.2, g: G.head });
     B.E(0, -2.1, 2.4 + snL * 0.3, hw * 0.65, 0.9, snL * 0.9, M.belly, { k: 0.8, g: G.head });
     for (const sd of [1, -1]) B.E(sd * 1.2, 0.9, 3 + snL * 1.05, 0.35, 0.35, 0.3, M.dark, { k: 0, g: G.head });
+    if (P.head === 0) {                                                      // papo e cristinha
+      B.E(0, -4.0, 2.2, 1.0, 2.6, 2.6, M.mark, { k: 0.6, g: G.ear });
+      for (let i = 0; i < 3; i++) spike(B, 0, 3.2 - i * 0.5, 1.4 - i * 1.6, 0, 5.4 - i * 0.7, 0.6 - i * 1.7, 0.8, M.mark, { g: G.head });
+    }
+    if (P.head === 1) for (const sd of [1, -1]) for (let i = 0; i < 4; i++) B.C(sd * hw * 0.66, -1.9, 3.4 + i * 1.3, sd * hw * 0.7, -3.0, 3.6 + i * 1.3, 0.4, 0.1, M.claw, { k: 0, g: G.head });   // dentes
     if (P.head === 3) {
-      for (const sd of [1, -1]) spike(B, sd * 2.3, 2.8, 0.8, sd * 3.2, 7, 2.4, 1.1, M.horn, { g: G.head });
-      spike(B, 0, 0.8, 3 + snL * 0.9, 0, 3.4, 4 + snL * 0.9, 0.8, M.horn, { g: G.head });
+      for (const sd of [1, -1]) spike(B, sd * 2.3, 2.8, 0.8, sd * 3.6, 8.2, 2.6, 1.3, M.horn, { g: G.head });
+      spike(B, 0, 0.8, 3 + snL * 0.9, 0, 4.2, 4 + snL * 0.9, 1.0, M.horn, { g: G.head });
     }
     const eyeY = P.head === 1 ? 2.8 : 0.8;
     if (P.head === 1) for (const sd of [1, -1]) B.E(sd * 2.4, 2.6, 0.6, 1.5, 1.4, 1.5, M.body, { k: 0.8, g: G.head });
@@ -190,23 +228,55 @@
     if (P.head === 1) B.mouth(0, -1.7, 3 + snL * 0.95, mouthPattern('teeth', s), 0.4);
     else if (P.head !== 4) B.mouth(0, -1.9, 3 + snL * 0.95, mouthPattern(P.head === 3 ? 'fangs' : P.head === 2 ? 'open' : 'smile', s), 0.45);
     if (P.head === 4) B.mouth(0, -2.6, 3 + snL * 0.9, () => pat(['.R.', '.R.', 'R.R'], { R }), 0.4);
-    if (el === 'fire') for (const sd of [1, -1]) { spike(B, sd * 2.4, 2.6, -1.4, sd * 3.6, 6.4, -3, 1.1, M.dark, { g: G.head }); B.E(sd * 3.6, 6.4, -3, 0.7, 0.8, 0.7, M.core, { k: 0, g: G.head }); }
+    headSpecial(B, el);
     B.pop();
   }
 
+  // ---------------- parte especial (define o elemento) ----------------
+  // Água "Vela Aquática": vela alta de água no dorso (com raios de espuma) e bolha na cauda.
+  // Eletricidade "Espinhos Condutores": fileira de espinhos de metal com pontas elétricas, faíscas no rosto.
+  // Fogo "Chifres de Magma": chifres de rocha vulcânica com pontas em chamas, brasas nas costas, chama na cauda.
+  // Terra "Placas de Granito": placas altas de granito alternadas no dorso, com musgo.
+  function headSpecial(B, el) {
+    switch (el) {
+      case 'fire':
+        for (const sd of [1, -1]) {
+          B.limb([[sd * 2.2, 2.4, -0.6], [sd * 4.0, 5.4, -2.0], [sd * 4.6, 8.6, -2.4]], 1.4, 0.5, M.magma, { k: 0.4, g: G.deco });
+          flame(B, sd * 4.6, 7.6, -2.4, 3.6, 1.1, { lean: sd * 0.4, back: 0.4 });
+          ember(B, sd * 3.2, 4.2, -1.0, 0.6);
+        }
+        break;
+      case 'electric': for (const sd of [1, -1]) spark(B, sd * 4.6, -0.6, 2.4, 1.3); break;
+      default: break;
+    }
+  }
   function back(B, el, bk) {
-    if (el === 'fire') return;   // o fogo fica nos chifres da cabeça
     B.push(bk.o, 0, bk.pitch || 0, 0, bk.k || 1);
     switch (el) {
-      case 'water': B.E(0, 1.8, 0, 0.8, 3.2, 5.2, M.acc, { k: 0.8, g: G.deco }); break;
-      case 'electric': for (let i = 0; i < 3; i++) { spike(B, 0, -0.4, 2.5 - i * 3, 0, 3.2, 1.6 - i * 3, 1.1, M.acc); B.E(0, 3.3, 1.6 - i * 3, 0.5, 0.5, 0.5, M.core, { k: 0, g: G.deco }); } break;
-      default: for (let i = 0; i < 3; i++) rockPlate(B, 0, 0.3, 3 - i * 3.2, 2.2 - i * 0.2, 1.1, 1.4, [0, 0, i % 2 ? 12 : -12]); break;
+      case 'water': waterSail(B, 0, -0.4, -0.6, 8.0, 10.0, { ribs: 5, th: 0.6 }); break;
+      case 'electric':
+        for (let i = 0; i < 5; i++) {
+          const z = 3.6 - i * 1.9, h = 4.6 - Math.abs(i - 2) * 0.8;
+          spike(B, 0, -0.4, z, 0, h, z - 0.8, 1.0, M.steel);
+          B.E(0, h + 0.2, z - 0.8, 0.75, 0.75, 0.75, M.spark, { k: 0, g: G.deco });
+        }
+        bolt(B, 0.4, 2.0, -1.0, 4.4, 1);
+        break;
+      case 'fire': for (const [x, y, z] of [[1.6, 0.4, 1.8], [-1.4, 0.6, -0.6], [1.0, 0.5, -3.0]]) ember(B, x, y, z, 1.2); break;
+      default:
+        for (let i = 0; i < 5; i++) {
+          const z = 3.8 - i * 2.0, h = 4.2 - Math.abs(i - 2) * 0.7, sd = i % 2 ? 1 : -1;
+          rockPlate(B, sd * 0.7, h * 0.6, z, 0.9, h, 1.8, [0, 0, sd * 16], i % 2 ? M.stone : M.rock);
+        }
+        moss(B, 0.2, 1.6, 0.4, 1.3);
+        break;
     }
     B.pop();
   }
 
   function reptile(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
+    EL = mon.element;
     const K = (BASES[P.body] || baseLagarto)(B, mon, pose, P);
     if (K.arms) for (const sd of [1, -1]) arm(B, P, sd, sd > 0 ? G.armL : G.armR, K.arms.at(sd), K.arms.k);
     head(B, P, K.head, mon.element, pal);

@@ -5,16 +5,20 @@
 // braços = asas ou patas dianteiras; pernas = patas traseiras e cauda.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, builder, flame, spike, bolt, rockPlate, quadLegs } = Models.kit;
+  const { M, G, eyePattern, builder, flame, spike, bolt, rockPlate, quadLegs,
+    flameFan, ember, bubble, zigSpike, spark, rockCluster, moss } = Models.kit;
 
   // ---------------- membros ----------------
   function frontLeg(B, P, g, hip, fz, fy, k) {
-    const legR = (P.arms === 2 ? 1.8 : 1.55) * k, [x, y, z] = hip;
+    const legR = (P.arms === 2 ? 1.9 : 1.55) * k, [x, y, z] = hip;
     B.C(x, y, z, x, 1.3 * k + fy, fz + 0.5 * k, legR, legR * 0.92, M.body, { k: 1.1, g });
-    if (P.arms === 3) B.E(x, 0.9 * k + fy, fz + 0.8 * k, 1.6 * k, 1.0 * k, 1.6 * k, M.dark, { k: 0.4, g });
-    else {
-      B.E(x, 0.9 * k + fy, fz + 1 * k, 1.6 * k, 0.95 * k, 1.8 * k, M.body, { k: 0.6, g });
-      for (const d of [-0.6, 0, 0.6]) B.C(x + d * k, 0.7 * k + fy, fz + 2.2 * k, x + d * k, 0.2 + fy, fz + (P.arms === 2 ? 3.4 : 2.8) * k, 0.38 * k, 0.12, M.claw, { k: 0, g });
+    if (P.arms === 3) {                                                   // cascos com tufo branco
+      B.E(x, 0.9 * k + fy, fz + 0.8 * k, 1.7 * k, 1.1 * k, 1.7 * k, M.dark, { k: 0.4, g });
+      B.E(x, 2.3 * k + fy, fz + 0.4 * k, 1.9 * k, 1.1 * k, 1.9 * k, M.white, { k: 0.8, g });
+    } else {
+      B.E(x, 0.9 * k + fy, fz + 1 * k, 1.6 * k, 0.95 * k, 1.8 * k, P.arms === 2 ? M.metal : M.body, { k: 0.6, g });
+      const L = P.arms === 2 ? 4.2 : 2.8, r = P.arms === 2 ? 0.6 : 0.38;
+      for (const d of [-0.6, 0, 0.6]) B.C(x + d * k, 0.7 * k + fy, fz + 2.2 * k, x + d * 1.2 * k, 0.2 + fy, fz + L * k, r * k, 0.12, M.claw, { k: 0, g });
     }
   }
   function hindLeg(B, P, g, hip, fz, fy, k) {
@@ -47,16 +51,21 @@
       B.pop();
     }
   }
-  function tail(B, P, T, pose) {
+  function tail(B, P, T, pose, el) {
     const sway = pose.walk || 0;
     B.push(T.o, 0, T.pitch || 0, 0, T.k || 1);
+    const tips = [[sway * 2.2, 3.4 - T.y, -9.0], [sway * 1.6, 8.6, -4.2], [sway * 3, 3.2 - T.y, -9.8], [sway, 4.4, -9.4], [sway * 1.4, -5.0, -3.4]];
     switch (P.legs) {
-      case 1: B.limb([[0, 1, 0], [sway, 3, -3], [sway * 1.5, 6, -4]], 1.0, 0.7, M.body, { k: 0.8, g: G.tail }); B.E(sway * 1.6, 6.8, -4.2, 1.5, 1.8, 1.5, M.mark, { k: 0.8, g: G.tail }); break;
+      case 1: B.limb([[0, 1, 0], [sway, 3, -3], [sway * 1.5, 6, -4]], 1.0, 0.7, M.body, { k: 0.8, g: G.tail }); B.E(sway * 1.6, 6.8, -4.2, 2.0, 2.3, 2.0, M.mark, { k: 0.8, g: G.tail }); break;
       case 2: B.limb([[0, 0, 0], [sway, -2, -3.6], [sway * 2, 2 - T.y, -6.4], [sway * 3, 2.4 - T.y, -9.6]], 2, 0.8, M.body, { k: 0.9, g: G.tail }); break;
-      case 3: for (let i = -1; i <= 1; i++) B.E(i * 1.8 + sway, 3 - Math.abs(i), -3.6, 1.1, 1.4, 4.4, i === 0 ? M.acc : M.mark, { k: 0.6, g: G.tail, rot: [i * 18, -35, 0] }); break;
-      case 4: B.limb([[0, 1.2, 0], [sway * 0.6, -1, -2.6], [sway, -3, -3.4]], 1.8, 1.0, M.body2, { k: 0.8, g: G.tail }); break;
-      default: B.limb([[0, 0, 0], [sway, -1.2, -3.8], [sway * 2, 2.4 - T.y, -7]], 2.0, 0.8, M.body, { k: 0.9, g: G.tail }); spike(B, sway * 2, 2.4 - T.y, -7, sway * 2.4, 3.8 - T.y, -9.4, 1.4, M.mark, { g: G.tail }); break;
+      case 3: for (let i = -1; i <= 1; i++) { B.E(i * 2.0 + sway, 3.4 - Math.abs(i), -4.4, 1.2, 1.5, 5.6, i === 0 ? M.white : M.mark, { k: 0.6, g: G.tail, rot: [i * 18, -35, 0] }); B.E(i * 3.0 + sway * 1.6, 6.6 - Math.abs(i) * 1.6, -8.4, 1.1, 1.1, 1.1, M.body2, { k: 0.4, g: G.tail }); } break;
+      case 4: B.limb([[0, 1.2, 0], [sway * 0.6, -1, -2.6], [sway, -3.4, -3.6], [sway * 1.4, -5.2, -3.2]], 2.2, 1.2, M.body2, { k: 0.8, g: G.tail }); break;
+      default:
+        B.limb([[0, 0, 0], [sway, -1.2, -3.8], [sway * 2, 2.4 - T.y, -7]], 2.0, 0.8, M.body, { k: 0.9, g: G.tail });
+        B.E(sway * 2.2, 2.9 - T.y, -8.6, 0.5, 1.9, 2.0, M.mark, { k: 0.4, g: G.tail, rot: [0, 0, 45] });   // ponta em pá
+        break;
     }
+    tailSpecial(B, el, tips[P.legs] || tips[0]);
     B.pop();
   }
   function quadrupede(B, P, pose, d) {
@@ -122,32 +131,96 @@
   }
   const BASES = [baseDragao, baseGrifo, baseUnicornio, baseQuimera, baseFenix];
 
-  // ---------------- cabeça e elemento ----------------
-  function headAt(B, P, x, y, z, sc, g, s, pal) {
+  // ---------------- cabeça ----------------
+  // 0 dragão (chifres varridos e barbatanas) · 1 águia (penacho branco para trás) · 2 unicórnio (chifre dourado e crina) ·
+  // 3 três cabeças · 4 leão alado (juba em raios)
+  function headAt(B, P, x, y, z, sc, g, s, pal, main, el) {
     B.E(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, P.head === 1 ? M.white : M.body, { k: 1.3, g });
     switch (P.head) {
-      case 0: B.E(x, y - 1.3 * sc, z + 3.4 * sc, 2.8 * sc, 1.9 * sc, 2.8 * sc, M.body, { k: 1.1, g }); for (const sd of [1, -1]) spike(B, x + sd * 2 * sc, y + 3 * sc, z - 1.4 * sc, x + sd * 3 * sc, y + 5.6 * sc, z - 5 * sc, 0.9 * sc, M.horn, { g }); break;
-      case 1: B.C(x, y - 0.2 * sc, z + 3.4 * sc, x, y - 2.4 * sc, z + 6.2 * sc, 1.5 * sc, 0.3 * sc, M.beak, { k: 0.3, g }); break;
-      case 2: B.E(x, y - 1.2 * sc, z + 3.6 * sc, 2.4 * sc, 2.2 * sc, 3 * sc, M.body, { k: 1.1, g }); B.C(x, y + 3.6 * sc, z + 1.4 * sc, x, y + 9 * sc, z + 3 * sc, 0.9 * sc, 0.12 * sc, M.metal, { k: 0.3, g }); for (let i = 0; i < 4; i++) B.E(x, y + 2 - i * 1.4, z - 3.4 * sc, 1.2, 1.6, 1.6, M.body2, { k: 0.6, g }); break;
-      case 4: B.E(x, y + 0.2, z - 1.2, 6.2 * sc, 6 * sc, 4 * sc, M.mark, { k: 1.0, g: G.ear }); B.E(x, y - 1.2 * sc, z + 3.4 * sc, 2.3 * sc, 1.6 * sc, 1.8 * sc, M.belly, { k: 1, g }); break;
+      case 0:
+        B.E(x, y - 1.3 * sc, z + 3.4 * sc, 2.8 * sc, 1.9 * sc, 2.8 * sc, M.body, { k: 1.1, g });
+        for (const sd of [1, -1]) {
+          if (el !== 'electric') B.limb([[x + sd * 2 * sc, y + 3 * sc, z - 1.4 * sc], [x + sd * 3.2 * sc, y + 5.6 * sc, z - 4.0 * sc], [x + sd * 3.4 * sc, y + 5.4 * sc, z - 6.8 * sc]], 1.0 * sc, 0.2 * sc, M.horn, { k: 0.3, g });
+          B.E(x + sd * 4.6 * sc, y + 0.6 * sc, z - 1.0 * sc, 0.4 * sc, 2.2 * sc, 1.8 * sc, M.mark, { k: 0.4, g: G.ear, rot: [0, sd * 25, sd * -30] });
+        }
+        break;
+      case 1:
+        B.C(x, y - 0.2 * sc, z + 3.4 * sc, x, y - 2.4 * sc, z + 6.2 * sc, 1.5 * sc, 0.3 * sc, M.beak, { k: 0.3, g });
+        for (let i = -1; i <= 1; i++) spike(B, x + i * 1.2 * sc, y + 2.4 * sc, z - 2.0 * sc, x + i * 2.0 * sc, y + 4.0 * sc, z - 6.4 * sc, 1.0 * sc, M.white, { g: G.ear });
+        break;
+      case 2:
+        B.E(x, y - 1.2 * sc, z + 3.6 * sc, 2.4 * sc, 2.2 * sc, 3 * sc, M.body, { k: 1.1, g });
+        if (el !== 'electric') {
+          B.C(x, y + 3.6 * sc, z + 1.4 * sc, x, y + 10 * sc, z + 3.4 * sc, 1.0 * sc, 0.12 * sc, M.metal, { k: 0.3, g });
+          for (const t of [0.25, 0.5, 0.75]) B.T(x, y + (3.6 + 6.4 * t) * sc, z + (1.4 + 2.0 * t) * sc, (1.0 - t * 0.8) * sc, 0.25 * sc, M.horn, { k: 0, g, rot: [0, 0, -18] });
+        }
+        for (let i = 0; i < 4; i++) B.E(x, y + 2 - i * 1.4, z - 3.4 * sc, 1.3, 1.8, 1.8, M.mark, { k: 0.6, g });
+        break;
+      case 4:
+        for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, ux = Math.sin(a), uy = Math.cos(a); B.C(x + ux * 3.4 * sc, y + uy * 3.2 * sc, z - 1.4 * sc, x + ux * 6.6 * sc, y + uy * 6.2 * sc, z - 2.4 * sc, 2.0 * sc, 0.6 * sc, M.mark, { k: 0.6, g: G.ear }); }
+        B.E(x, y - 1.2 * sc, z + 3.4 * sc, 2.3 * sc, 1.6 * sc, 1.8 * sc, M.belly, { k: 1, g });
+        break;
       default: B.E(x, y - 1.2 * sc, z + 3.2 * sc, 2.2 * sc, 1.6 * sc, 2.4 * sc, M.belly, { k: 1, g }); break;
     }
     B.headEyes(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, 32, 0.1 * sc, eyePattern(P.head === 1 || P.head === 0 ? 'angry' : 'normal', s * sc, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
+    if (main) headSpecial(B, el, x, y, z, sc, g);
   }
-  function heads(B, P, h, s, pal) {
+  function heads(B, P, h, s, pal, el) {
     const [hx, hy, hz] = h.c, k = h.k;
     if (P.head === 3) {
       const necks = [[-4.4 * k, hy - 0.6 * k, hz - 1.2 * k, G.neck2], [0, hy + 1.6 * k, hz, G.head], [4.4 * k, hy - 0.6 * k, hz - 1.2 * k, G.neck3]];
-      for (const [x, y, z, g] of necks) { B.C(x * 0.3, h.neck[1], h.neck[2], x, y - 2 * k, z - 1, 1.9 * k, 1.6 * k, M.body, { k: 1.4, g }); headAt(B, P, x, y, z, 0.62 * k, g, s, pal); }
-    } else headAt(B, P, hx, hy, hz, k, G.head, s, pal);
+      for (const [x, y, z, g] of necks) { B.C(x * 0.3, h.neck[1], h.neck[2], x, y - 2 * k, z - 1, 1.9 * k, 1.6 * k, M.body, { k: 1.4, g }); headAt(B, P, x, y, z, 0.62 * k, g, s, pal, g === G.head, el); }
+    } else headAt(B, P, hx, hy, hz, k, G.head, s, pal, true, el);
+  }
+
+  // ---------------- parte especial (define o elemento) ----------------
+  // Água "Pérola do Oceano": pérola grande na testa com concha, barbatanas d'água e bolhas.
+  // Eletricidade "Chifres de Tempestade": chifres em forma de raio e faíscas ao longo das costas.
+  // Fogo "Coração de Magma": núcleo de magma brilhando no peito e crista de chamas nas costas.
+  // Terra "Escamas de Montanha": cordilheira de picos de pedra (com neve) ao longo da espinha.
+  function headSpecial(B, el, x, y, z, sc, g) {
+    switch (el) {
+      case 'water':
+        B.E(x, y + 3.2 * sc, z + 2.6 * sc, 2.4 * sc, 1.6 * sc, 1.0 * sc, M.shell, { k: 0.4, g: G.deco });
+        B.E(x, y + 3.6 * sc, z + 3.2 * sc, 1.7 * sc, 1.7 * sc, 1.7 * sc, M.pearl, { k: 0, g: G.deco });
+        for (const sd of [1, -1]) B.E(x + sd * 5.0 * sc, y + 1.0 * sc, z - 1.4 * sc, 0.5 * sc, 2.8 * sc, 2.2 * sc, M.water, { k: 0.4, g: G.deco, rot: [0, sd * 20, sd * -30] });
+        break;
+      case 'electric':
+        for (const sd of [1, -1]) zigSpike(B, x + sd * 2.0 * sc, y + 2.8 * sc, z - 1.0 * sc, x + sd * 4.4 * sc, y + 10.0 * sc, z - 3.4 * sc, 1.3 * sc, { dir: sd });
+        break;
+      case 'fire': flameFan(B, x, y + 2.6 * sc, z - 2.8 * sc, 1.3 * sc, 4, { ax: 0, az: 1, h: 3.4, back: 1.2, span: 2.4 }); break;
+      default:
+        rockPlate(B, x, y + 3.8 * sc, z - 0.4 * sc, 2.6 * sc, 1.2 * sc, 2.4 * sc, [15, 0, 0], M.rock);
+        for (const sd of [1, -1]) B.C(x + sd * 2.2 * sc, y + 3.4 * sc, z - 1.2 * sc, x + sd * 3.6 * sc, y + 8.2 * sc, z - 2.6 * sc, 1.4 * sc, 0.3, M.stone, { k: 0.4, g: G.deco });
+        B.C(x, y + 4.4 * sc, z - 0.4 * sc, x, y + 7.0 * sc, z - 1.0 * sc, 0.9 * sc, 0.2, M.white, { k: 0.2, g: G.deco });
+        break;
+    }
   }
   function deco(B, el, P, K) {
-    const [hx, hy, hz] = K.head.c;
+    const [cx, cy, cz] = K.chest, nk = K.head.neck;
     switch (el) {
-      case 'water': B.E(hx, hy + (P.head === 3 ? 3 : 4.8) * K.head.k, hz + 1.2, 1.2, 1.2, 1.2, M.core, { k: 0, g: G.deco }); break;
-      case 'electric': for (const sd of [1, -1]) bolt(B, hx + sd * 2.2, hy + 3.4 * K.head.k, hz - 1.8, 5 * K.head.k, sd); break;
-      case 'fire': B.E(K.chest[0], K.chest[1], K.chest[2], 1.8, 1.8, 1.2, M.core, { k: 0, g: G.body }); B.at(K.back.o, 0, 0, 0, K.back.k, () => flame(B, 0, 0, 0.2, 4.4, 1.6, { back: 1.8 })); break;
-      default: B.at(K.back.o, 0, 0, 0, K.back.k, () => { for (let i = 0; i < 3; i++) rockPlate(B, 0, 0, 3.4 - i * 2.8, 2, 1, 1.3, [0, 0, i % 2 ? 14 : -14]); }); break;
+      case 'water': bubble(B, cx + 1.4, cy + 0.6, cz + 1.0, 1.1); bubble(B, cx - 1.6, cy + 2.8, cz + 0.4, 0.8); break;
+      case 'electric': spark(B, cx, cy + 0.6, cz + 0.8, 1.7); break;
+      case 'fire':
+        B.E(cx, cy, cz, 2.8, 2.8, 1.8, M.magma, { k: 0.4, g: G.deco });
+        B.E(cx, cy + 0.1, cz + 0.9, 2.0, 2.0, 1.2, M.flameCore, { k: 0, g: G.deco });
+        for (const d of [-1, 1]) B.C(cx + d * 0.6, cy - 1.6, cz + 1.4, cx + d * 2.0, cy - 2.6, cz + 1.0, 0.4, 0.2, M.flame, { k: 0, g: G.deco });   // rachaduras
+        flame(B, nk[0], nk[1] + 1.6, nk[2] - 1.0, 4.2, 1.5, { back: 1.4 });
+        break;
+      default:
+        rockPlate(B, cx, cy + 0.8, cz, 2.8, 2.0, 1.2, [10, 0, 0], M.rock);
+        for (const sd of [1, -1]) rockPlate(B, cx + sd * 2.6, cy - 0.6, cz - 1.0, 1.6, 1.8, 1.4, [10, sd * 25, sd * 20], M.stone);
+        moss(B, cx, cy + 2.6, cz - 0.2, 1.3);
+        break;
+    }
+  }
+  function tailSpecial(B, el, tip) {
+    const [x, y, z] = tip;
+    switch (el) {
+      case 'fire': flameFan(B, x, y - 0.6, z, 1.3, 3, { h: 3.6, back: 1.0 }); break;
+      case 'electric': bolt(B, x - 1.0, y - 0.8, z, 6.0, 1, G.tail, 1.0); break;
+      case 'water': bubble(B, x, y + 1.2, z, 1.4); bubble(B, x + 1.2, y + 3.6, z + 0.6, 0.9); break;
+      default: rockCluster(B, x, y - 1.2, z, 1.5, 3, { spread: 0.8 }); break;
     }
   }
 
@@ -156,8 +229,8 @@
     const lean = (pose.atk || 0) * 1.8;
     const K = (BASES[P.body] || baseDragao)(B, P, pose, lean);
     wings(B, P, K.wings, pose);
-    tail(B, P, K.tail, pose);
-    heads(B, P, K.head, B.s, pal);
+    tail(B, P, K.tail, pose, mon.element);
+    heads(B, P, K.head, B.s, pal, mon.element);
     deco(B, mon.element, P, K);
     return B;
   }

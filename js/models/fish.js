@@ -5,7 +5,8 @@
 // braços = nadadeiras; pernas = cauda (no polvo: estilo dos tentáculos).
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, spine, drawSpine, yawOf, pitchOf } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, spine, drawSpine, yawOf, pitchOf,
+    flameFan, ember, bubble, bubbles, waterSail, antenna, spark, rockCluster, moss } = Models.kit;
 
   // escamas (coordenadas do modelo, já multiplicadas pelo tamanho s)
   const scalePat = (cy, s) => (x, y, z) => Math.sin(z * 1.7 / s + (Math.floor(y * 0.9 / s) % 2) * 1.7) > 0.7 && y > (cy - 1.2) * s;
@@ -139,33 +140,43 @@
   const BASES = [basePeixe, baseEnguia, basePolvo, baseTubarao, baseBaleia];
 
   // ---------------- partes ----------------
-  function head(B, P, f, pal) {
+  // cabeça: 0 bocuda (lábios grandes) · 1 lanterna (isca luminosa) · 2 serrilhada (focinho-serra) ·
+  //         3 bigoduda (barbilhões longos) · 4 martelo
+  function head(B, P, f, pal, el) {
     const s = B.s;
     const [mx, my, mz] = f.mouth, [tx, ty, tz] = f.top;
     let eyeStyle = f.eyeStyle || 'big';
     switch (P.head) {
       case 1: // Lanterna: haste com isca luminosa à frente
-        B.limb([[tx, ty - 0.6, tz - 1.4], [tx, ty + 2.8, tz], [tx, ty + 3.4, tz + 2.6]], 0.45, 0.38, M.body2, { k: 0.4, g: G.deco });
-        B.E(tx, ty + 2.6, tz + 3.4, 1.5, 1.5, 1.5, M.core, { k: 0, g: G.deco });
+        B.limb([[tx, ty - 0.6, tz - 1.4], [tx, ty + 3.4, tz], [tx, ty + 4.2, tz + 3.0]], 0.5, 0.4, M.body2, { k: 0.4, g: G.deco });
+        B.E(tx, ty + 3.4, tz + 3.9, 1.7, 1.7, 1.7, M.core, { k: 0, g: G.deco });
         break;
-      case 2: // Serrilhada: fileira de espinhos
-        for (let i = 0; i < 4; i++) spike(B, tx, ty - 0.2 - i * 0.2, tz - i * 1.7, tx, ty + 1.8, tz - 0.8 - i * 1.7, 0.8, M.horn);
+      case 2: // Serrilhada: focinho em serra com dentes dos dois lados + espinhos na testa
+        B.E(mx, my + 0.4, mz + 3.2, 1.4, 0.55, 3.6, M.horn, { k: 0.4, g: G.head });
+        for (const sd of [1, -1]) for (let i = 0; i < 4; i++) B.C(mx + sd * 1.1, my + 0.4, mz + 1.2 + i * 1.5, mx + sd * 2.1, my + 0.4, mz + 1.5 + i * 1.5, 0.35, 0.1, M.claw, { k: 0, g: G.head });
+        for (let i = 0; i < 3; i++) spike(B, tx, ty - 0.2 - i * 0.2, tz - i * 1.7, tx, ty + 1.8, tz - 0.8 - i * 1.7, 0.8, M.horn);
         eyeStyle = 'angry';
         break;
-      case 3: // Bigoduda: barbilhões
-        for (const sd of [1, -1]) B.limb([[mx + sd * 1.4, my - 0.4, mz - 0.6], [mx + sd * 3.2, my - 1.8, mz + 0.8], [mx + sd * 4, my - 3.8, mz + 1.2]], 0.42, 0.28, M.horn, { k: 0.3, g: G.deco });
+      case 3: // Bigoduda: barbilhões longos e grossos
+        for (const sd of [1, -1]) {
+          B.limb([[mx + sd * 1.4, my - 0.2, mz - 0.6], [mx + sd * 3.8, my - 1.6, mz + 1.0], [mx + sd * 5.4, my - 4.0, mz + 1.4], [mx + sd * 5.8, my - 6.0, mz + 0.4]], 0.6, 0.3, M.horn, { k: 0.3, g: G.deco });
+          B.limb([[mx + sd * 1.0, my - 0.8, mz - 0.2], [mx + sd * 2.0, my - 2.8, mz + 0.6], [mx + sd * 2.4, my - 4.4, mz + 0.4]], 0.45, 0.25, M.horn, { k: 0.3, g: G.deco });
+        }
         break;
       case 4: // Martelo: barra larga com os olhos nas pontas
-        B.E(tx, ty - 0.8, tz, f.w + 4.4, 1.7, 2.1, M.body, { k: 1.2, g: G.head });
-        for (const sd of [1, -1]) B.eye(tx + sd * (f.w + 4.2), ty - 0.7, tz + 0.2, sd * 0.6, 0.35, 0.72, eyePattern('normal', s, 0, 0));
+        B.E(tx, ty - 0.8, tz, f.w + 4.6, 1.8, 2.2, M.body, { k: 1.2, g: G.head });
+        for (const sd of [1, -1]) B.eye(tx + sd * (f.w + 4.4), ty - 0.7, tz + 0.2, sd * 0.6, 0.35, 0.72, eyePattern('normal', s, 0, 0));
         eyeStyle = null;
         break;
-      default: // Bocuda
-        B.E(mx, my, mz - 0.2, f.w * 0.62, f.h * 0.36, 1.2, M.pink, { k: 0.6, g: G.head });
+      default: // Bocuda: lábios grossos
+        B.E(mx, my + 0.4, mz - 0.1, f.w * 0.72, f.h * 0.22, 1.4, M.pink, { k: 0.6, g: G.head });
+        B.E(mx, my - 0.8, mz - 0.1, f.w * 0.66, f.h * 0.2, 1.3, M.pink, { k: 0.6, g: G.head });
     }
     if (eyeStyle && f.eyes) f.eyes(eyePattern(eyeStyle, s, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
     const ms = P.head === 0 ? 'open' : P.head === 2 ? 'teeth' : f.mouthStyle || 'line';
-    B.mouth(mx, my, mz, mouthPattern(ms, s), 0.3);
+    B.mouth(mx, my, mz + (P.head === 0 ? 0.6 : 0), mouthPattern(ms, s), 0.3);
+    // Antenas Voltaicas saem da testa
+    if (el === 'electric') for (const sd of [1, -1]) antenna(B, tx + sd * 1.0, ty - 0.2, tz - 1.0, [[tx + sd * 2.6, ty + 3.6, tz - 0.4], [tx + sd * 3.4, ty + 6.8, tz + 1.2]], 0.45, 1.35);
   }
 
   function fins(B, P, fk, wig) {
@@ -202,24 +213,36 @@
     B.pop();
   }
 
+  // ---------------- parte especial (define o elemento) ----------------
+  // Água "Barbatana de Bolhas": grande barbatana d'água no dorso com bolhas subindo.
+  // Eletricidade "Antenas Voltaicas": duas antenas com bulbos luminosos (na cabeça) e pintas elétricas no dorso.
+  // Fogo "Crista Flamejante": crista de chamas ao longo das costas.
+  // Terra "Placas de Rocha": placas de rocha cobrindo o dorso, com musgo.
   function dorsal(B, el, list) {
-    for (const d of list) {
+    list.forEach((d, i) => {
+      const main = i === 0;
       B.push(d.o, 0, 0, 0, d.k || 1);
       switch (el) {
-        case 'fire': flame(B, 0, 0, 0.6, 4.6, 1.7, { back: 2.2 }); flame(B, 0, -0.8, -2.6, 3.2, 1.3, { back: 1.6 }); break;
-        case 'electric': for (const sd of [1, -1]) bolt(B, sd * 0.9, 0, 0.4, 4.8, sd); B.E(0, 0.4, -2, 0.45, 1.6, 2.4, M.acc, { k: 0.6, g: G.deco }); break;
-        case 'water': B.E(0, 1.7, -0.8, 0.45, 2.6, 3.6, M.acc, { k: 0.6, g: G.deco, rot: [0, -18, 0] }); drop(B, 0, 5.2, 1.6, 0.8); break;
-        default: for (let i = 0; i < 3; i++) rockPlate(B, 0, 0.9 - Math.abs(i - 1) * 0.6, 2 - i * 2.6, 1.2, 1.2, 1.1, [0, 0, i % 2 ? 14 : -14]); break;
+        case 'fire': flameFan(B, 0, -0.2, -0.6, main ? 1.45 : 1.1, main ? 4 : 3, { ax: 0, az: 1, h: 3.4, back: 0.9, span: 2.6 }); break;
+        case 'electric': for (let j = 0; j < (main ? 3 : 2); j++) B.E(0, 0.2, 1.6 - j * 2.2, 0.8, 0.8, 0.8, M.spark, { k: 0, g: G.deco }); break;
+        case 'water':
+          waterSail(B, 0, -0.6, -0.8, main ? 6.8 : 4.6, main ? 7.6 : 5.2, { ribs: main ? 4 : 3 });
+          if (main) bubbles(B, 0.4, 7.4, 1.0, 3, 1.25, { dz: 0.5 });
+          break;
+        default:
+          rockCluster(B, 0, -0.4, -0.4, main ? 1.7 : 1.3, main ? 4 : 3, { sx: 0.6, sz: 1.3, spread: 1.0 });
+          if (main) moss(B, 0, 1.8, -0.4, 1.5);
+          break;
       }
       B.pop();
-    }
+    });
   }
 
   function fish(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const K = (BASES[P.body] || basePeixe)(B, mon, pose, P);
     const wig = pose.walk || 0;
-    head(B, P, K.face, pal);
+    head(B, P, K.face, pal, mon.element);
     fins(B, P, K.fins, wig);
     if (K.tail) tail(B, P, K.tail, wig);
     dorsal(B, mon.element, K.dorsal);

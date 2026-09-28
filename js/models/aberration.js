@@ -6,7 +6,8 @@
 // pernas = base de tentáculos, patas de aranha, rastejante etc.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, spike, rockPlate } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, spike, rockPlate, flame, drop, bolt,
+    ember, bubble, zigSpike, spark, rockCluster, crystalCluster, moss } = Models.kit;
 
   // ---------------- bases ----------------
   function baseMassa(B, P, pose, lean) {
@@ -111,6 +112,30 @@
     }
   }
 
+  // ---------------- parte especial (define o elemento) ----------------
+  // Água "Bolsas de Muco": bolsas d'água translúcidas grandes, pingando.
+  // Eletricidade "Nódulos Elétricos": nódulos luminosos ligados por raios.
+  // Fogo "Glândulas de Fogo": glândulas em brasa soltando chamas.
+  // Terra "Crostas Minerais": cristais e crostas de pedra brotando do corpo.
+  function special(B, el, K) {
+    const pts = K.spots;
+    switch (el) {
+      case 'water': pts.forEach(([x, y, z], i) => { bubble(B, x, y + 0.4, z, i === 0 ? 2.1 : 1.7); if (i === 0) drop(B, x + 0.4, y - 2.8, z + 0.6, 0.8); }); break;
+      case 'electric':
+        pts.forEach(([x, y, z]) => { B.E(x, y, z, 1.35, 1.35, 1.35, M.spark, { k: 0, g: G.deco }); B.T(x, y, z, 1.6, 0.3, M.volt, { k: 0, g: G.deco, rot: [30, 0, 20] }); });
+        zigSpike(B, pts[0][0], pts[0][1] + 1.2, pts[0][2], pts[0][0] + 0.8, pts[0][1] + 5.6, pts[0][2] - 0.6, 0.8);
+        zigSpike(B, pts[1][0], pts[1][1] + 1.2, pts[1][2], pts[1][0] - 0.8, pts[1][1] + 5.0, pts[1][2] - 0.6, 0.8, { dir: -1 });
+        break;
+      case 'fire': pts.forEach(([x, y, z]) => { ember(B, x, y, z, 1.5); flame(B, x, y + 0.8, z - 0.2, 3.6, 1.1, { back: 0.5 }); }); break;
+      default:
+        pts.forEach(([x, y, z], i) => {
+          rockCluster(B, x, y - 1.0, z, 1.3, 3, { spread: 0.9 });
+          if (i < 2) crystalCluster(B, x, y + 0.2, z, 1.5, 3, { h: 3.6, ax: i ? -0.6 : 0.6, az: 0.4 });
+        });
+        break;
+    }
+  }
+
   function aberration(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const lean = (pose.atk || 0) * 1.4;
@@ -118,10 +143,7 @@
     legs(B, P, K.legs, pose);
     face(B, P, K.face, pal);
     arms(B, P, K.arms, pose, lean);
-    for (const [x, y, z] of K.spots) {
-      if (mon.element === 'earth') rockPlate(B, x, y, z, 0.9, 1.3, 0.9, [20, 30, 25]);
-      else { B.E(x, y, z, 1.2, 1.2, 1.2, M.acc, { k: 0, g: G.deco }); B.E(x - 0.3, y + 0.3, z + 0.7, 0.5, 0.5, 0.5, M.core, { k: 0, g: G.deco }); }
-    }
+    special(B, mon.element, K);
     B.hover = K.hover;
     return B;
   }

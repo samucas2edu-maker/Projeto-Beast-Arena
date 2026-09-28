@@ -1,4 +1,4 @@
-# Beast Arena — versão inicial para testes (v0.3 · criaturas fofas e animações novas)
+# Beast Arena — versão inicial para testes (v0.4 · partes do corpo bem distintas)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
@@ -130,6 +130,29 @@ Consequência na jogabilidade: como os sprites ficaram maiores, o raio de colis�
 
 Como funciona: a Forja agora faz *squash & stretch* (achatar/esticar o modelo a partir do chão, com luz, contorno e olhos corretos) e cada pose é um quadro próprio (11 poses × 6 direções). Só a pose parada é desenhada na hora; as outras são feitas aos poucos em segundo plano (~4 ms por quadro de tela) sem travar a luta. O gerador (`tools/gerador.html`) tem um seletor de **Animação** para ver cada uma em loop.
 
+## Partes do corpo e partes de elemento (v0.4)
+
+Antes, a parte especial (a que define o elemento) era só um enfeite pequeno e igual em todas as famílias, e várias cabeças, braços e pernas diferiam em 1–2 pixels. Agora:
+
+- **Cada uma das 44 partes especiais tem uma peça própria, grande e fiel ao nome**, com cores fixas do elemento: fogo saturado (laranja/dourado), água "brilhante" azul com espuma, amarelo elétrico com faíscas e pedra/terra/musgo/cristal.
+- **Cabeças, braços e pernas mudam a silhueta ou a cor**. Exemplos: caninos (orelhonas de raposa, orelhas caídas do farejador, moicano e pintas da hiena, coleira de cravos do buldogue); humanoides (faixas nos punhos, lâminas, mãos de luz com orbes, bíceps enormes, luvas com adaga; meias listradas, calça larga, tornozeleiras com asinhas, joelheiras, botas pesadas).
+
+| Família | Água | Eletricidade | Fogo | Terra |
+|---|---|---|---|---|
+| Peixes | Barbatana de Bolhas: grande barbatana d'água com bolhas subindo | Antenas Voltaicas: duas antenas com bulbos luminosos | Crista Flamejante: crista de chamas ao longo das costas | Placas de Rocha: placas de rocha e musgo no dorso |
+| Aves | Plumas Gotejantes: plumas d'água caídas com gotas | Crista Relampejante: crista de raios, asas eletrizadas | Penas de Brasa: crista, pontas das asas e cauda em chamas | Plumagem de Pedra: peitoral de pedra, crista de pedras |
+| Répteis | Vela Aquática: vela alta de água no dorso | Espinhos Condutores: espinhos de metal com pontas elétricas | Chifres de Magma: chifres de rocha vulcânica em chamas | Placas de Granito: placas altas alternadas no dorso |
+| Caninos | Pelagem Orvalhada: gola de nadadeiras d'água e orvalho | Pelos Estáticos: tufos em zigue-zague, raio na cauda | Juba Flamejante: juba de chamas em volta da cabeça | Couraça de Barro: elmo e placas de pedra com musgo |
+| Felinos | Pelagem Aquática: barbatanas nas orelhas, vela d'água, cauda-nadadeira | Juba Elétrica: juba de espetos elétricos | Manchas Ígneas: manchas de brasa, orelhas e cauda em chamas | Manchas de Pedra: placas de pedra no corpo |
+| Fantasmas | Lágrimas Fantasmas: riachos de lágrimas e gotas | Aura Estática: anel elétrico com raios | Fogo-Fátuo: chamas-fantasma orbitando, coroa de fogo | Poeira Tumular: lápide flutuante e poeira |
+| Deuses | Cálice das Marés: cálice transbordando e anel d'água | Coroa de Raios: coroa de raios | Halo Solar: disco de sol com raios de fogo | Orbe Terrestre: pequeno planeta com anel de pedras |
+| Aberrações | Bolsas de Muco: bolsas d'água translúcidas | Nódulos Elétricos: nódulos luminosos com raios | Glândulas de Fogo: glândulas em brasa soltando chamas | Crostas Minerais: cristais e crostas de pedra |
+| Elementais | Essência Aquática: crista de onda e bolhas orbitando | Essência Voltaica: anel elétrico, raios e topo em zigue-zague | Essência Ígnea: coroa de chamas e brasas | Essência Telúrica: pedras orbitando e cristais |
+| Humanoides | Amuleto das Águas: amuleto, capa e anel d'água | Luvas Voltaicas: manoplas elétricas enormes | Tatuagens Ígneas: tatuagens luminosas e cabelo em chamas | Braceletes de Pedra: braceletes e ombreiras de rocha |
+| Míticas | Pérola do Oceano: pérola na testa e barbatanas d'água | Chifres de Tempestade: chifres em forma de raio | Coração de Magma: núcleo de magma no peito e crista de fogo | Escamas de Montanha: coroa e chifres de pedra com neve |
+
+Custo: o quadro médio ficou ~18% mais caro de renderizar (as peças novas somam primitivas); a fila de segundo plano absorve isso.
+
 ## Pontos de balanceamento observados (para discutirmos)
 
 Medido com `node tools/sim.js` e a Arena de Testes:
@@ -159,7 +182,7 @@ js/monster.js         geração procedural, atributos por nível, XP, mutação,
 js/battle.js          motor da batalha automática + IA (não depende do navegador)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
 js/models.js          núcleo dos modelos: paletas, olhos, encaixes das partes e registro das famílias
-js/models/*.js        uma família por arquivo: as 5 bases (corpos) e como cabeça/braços/pernas/especial se encaixam
+js/models/*.js        uma família por arquivo: as 5 bases (corpos), cabeças/braços/pernas e as 4 partes de elemento
 js/sprites.js         quadros dos monstros (6 vistas × 11 poses) com cache e fila de segundo plano
 js/scenery.js         cenário pintado: chão, sombras, bordas, objetos, zonas e treinadores
 js/render.js          desenho da arena: monstros (máquina de estados da animação), efeitos e HUD

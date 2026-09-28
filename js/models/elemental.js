@@ -6,7 +6,8 @@
 // lâminas, pedra, tentáculos; pernas = base (anéis, pernas de pedra...).
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, flame, elementBits } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, flame, elementBits, bolt, rockPlate,
+    flameFan, ember, bubble, waveCrest, zigSpike, spark, crystalCluster } = Models.kit;
 
   // ---------------- bases ----------------
   function baseNucleo(B, P, pose, cy, lean) {
@@ -98,6 +99,34 @@
     }
   }
 
+  // ---------------- parte especial (define o elemento) ----------------
+  // O corpo já é feito do elemento; cada essência ganha uma forma própria:
+  // Água: crista de onda no topo e bolhas orbitando. Eletricidade: anel elétrico, raios e topo em zigue-zague.
+  // Fogo: coroa de chamas e brasas orbitando. Terra: pedras orbitando e cristais no topo.
+  function special(B, el, K, pose) {
+    const [tx, ty, tz] = K.top, [cx, cy, cz] = K.core.c, r = K.core.r;
+    const spin = (pose.walk || 0) * 0.6;
+    switch (el) {
+      case 'water':
+        waveCrest(B, tx, ty + 0.2, tz - 1.2, 1.5);
+        for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4 + spin; bubble(B, cx + Math.cos(a) * (r + 3.4), cy + Math.sin(a * 2) * 1.6, cz + Math.sin(a) * (r + 2.4) * 0.6, 1.3 - (i % 2) * 0.35); }
+        break;
+      case 'electric':
+        B.T(cx, cy, cz, r + 3.2, 0.5, M.volt, { k: 0, g: G.deco, rot: [20, 0, 15] });
+        bolt(B, cx - r - 3.8, cy - 1.6, cz, 5.6, -1); bolt(B, cx + r + 3.6, cy - 3.0, cz, 5.6, 1);
+        for (const i of [-1, 0, 1]) zigSpike(B, tx + i * 1.8, ty - 0.8, tz - 0.4, tx + i * 3.0, ty + 5.2 - Math.abs(i) * 1.2, tz - 1.4, 1.0, { dir: i || 1 });
+        break;
+      case 'fire':
+        flameFan(B, tx, ty - 1.0, tz - 0.4, 1.45, 3, { h: 3.8, back: 0.8 });
+        for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.9 + spin; ember(B, cx + Math.cos(a) * (r + 3.2), cy + 1.0 + Math.sin(a) * 1.4, cz + Math.sin(a) * (r + 2) * 0.6, 1.1); }
+        break;
+      default:
+        for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3 + spin; rockPlate(B, cx + Math.cos(a) * (r + 3.4), cy + Math.sin(a * 3) * 1.2, cz + Math.sin(a) * (r + 2.4) * 0.7, 1.3, 1.1, 1.2, [a * 40, a * 70, 10], i % 2 ? M.stone : M.rock); }
+        crystalCluster(B, tx, ty - 1.4, tz - 0.4, 1.3, 3, { h: 3.6 });
+        break;
+    }
+  }
+
   function elemental(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const lean = (pose.atk || 0) * 1.4, wob = pose.walk || 0;
@@ -106,7 +135,7 @@
     legs(B, P, K.legsY, pose);
     head(B, P, K, lean, pal);
     arms(B, P, K.arms, pose, lean);
-    elementBits(B, mon.element, [[-6.2, cy + 6, -1], [6.4, cy + 5.4, -1.4], [0, cy + 10, -2]], 0.85);
+    special(B, mon.element, K, pose);
     B.hover = P.legs === 1 || P.legs === 4 ? 0 : 3.2;
     return B;
   }
