@@ -19,8 +19,11 @@ const World = {
   meId: null,
   channel: 1,
   channels: 1,
-  ents: new Map(),        // id -> entidade (jogador, NPC ou monstro)
-  chat: [],               // últimas mensagens do mapa
+  ents: new Map(),        // id -> entidade (jogador, NPC, monstro ou chefe)
+  chat: [],               // últimas mensagens (mapa, grupo, sussurros e avisos)
+  party: null,            // grupo atual { id, leader, members: [{ name, map, channel, leader }] }
+  trade: null,            // troca em andamento (visão do servidor)
+  lastWhisper: null,      // quem sussurrou por último (para responder)
   handlers: {},
   pingT: 0,
   rtt: 0,
@@ -46,6 +49,8 @@ const World = {
     this.status = 'off';
     this.map = null;
     this.ents.clear();
+    this.party = null;
+    this.trade = null;
   },
   connect() {
     clearTimeout(this.timer);
@@ -105,20 +110,63 @@ const World = {
         break;
       }
       case 'say': {
+        if (m.ch === 'party') { this.pushChat({ kind: 'party', name: m.name, text: m.text }); break; }
         const e = this.ents.get(m.id);
-        if (e) e.bubble = { text: m.text, until: performance.now() + 5000 + m.text.length * 60 };
+        if (e && Settings.v.bubbles) e.bubble = { text: m.text, until: performance.now() + 5000 + m.text.length * 60 };
         this.pushChat({ name: m.name, text: m.text, me: m.id === this.meId });
         break;
       }
       case 'emo': { const e = this.ents.get(m.id); if (e) e.emote = { id: m.e, until: performance.now() + 2600 }; break; }
       case 'enc': this.emit('encounter', m); break;
       case 'note': this.emit('note', m); break;
-      case 'err': this.pendingTalk = null; this.emit('err', m.text); break;
+      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.emit('err', m.text); break;
+      case 'info': this.emit('info', m.text); break;
+      case 'sys': this.pushChat({ kind: 'sys', name: 'Aviso', text: m.text }); this.emit('sys', m.text); break;
       case 'pong': this.rtt = Math.round(performance.now() - (m.c || 0)); break;
       case 'bye': this.bye = { reason: m.reason, text: m.text }; this.emit('bye', this.bye); break;
+      // ---------- social ----------
+      case 'whisper':
+        if (m.from) this.lastWhisper = m.from;
+        this.pushChat({ kind: 'whisper', name: m.from || m.to, out: !m.from, text: m.text });
+        if (m.from) this.emit('whisper', m);
+        break;
+      case 'party': this.party = m.party; this.emit('party', m.party); break;
+      case 'party.invite': this.emit('invite', { kind: 'party', from: m.from }); break;
+      case 'trade.request': this.emit('invite', { kind: 'trade', from: m.from }); break;
+      case 'duel.invite': this.emit('invite', { kind: 'duel', from: m.from }); break;
+      case 'trade': this.trade = m.trade; this.emit('trade', m); break;
+      case 'trade.done': this.trade = null; this.emit('tradeDone', m); break;
+      case 'duel': this.emit('duel', m); break;
+      case 'friend': this.emit('friend', m); break;
+      case 'mail': this.emit('mail', m); break;
+      case 'pvp.defense': this.emit('pvpDefense', m); break;
+      // ---------- Bosses Regionais ----------
+      case 'boss': this.upsertBoss(m); this.emit('boss', m); break;
+      case 'boss.fight': this.pendingBoss = null; this.emit('bossFight', m); break;
+      // ---------- o que este jogador vê mudou (história): NPCs e portais ----------
+      case 'vis': this.applyVis(m); break;
       default: break;
     }
   },
+  upsertBoss(b) {
+    const id = 'boss:' + b.id;
+    let e = this.ents.get(id);
+    if (!e) { e = { id, kind: 'boss', path: null, k: 0, speed: 0, dir: 's', walkPh: 0 }; this.ents.set(id, e); }
+    Object.assign(e, { bossId: b.id, name: b.name, mon: b.mon, level: b.mon.level, x: b.x, y: b.y, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players, rewards: b.rewards, minions: b.minions });
+    if (this.walk && this.map) this.walk[b.y * this.map.width + b.x] = 0;
+  },
+  applyVis(m) {
+    if (!this.map) return;
+    for (const [id, e] of this.ents) if (e.kind === 'npc') this.ents.delete(id);
+    this.map.npcs = m.npcs;
+    this.map.portals.forEach((p, i) => { p.locked = !!m.locked[i]; });
+    for (const n of m.npcs) this.addNpc(n);
+    this.emit('vis', m);
+  },
+  addNpc(n) {
+    this.ents.set('npc:' + n.id, { id: 'npc:' + n.id, npcId: n.id, kind: 'npc', name: n.name, look: n.look, role: n.role, x: n.x, y: n.y, path: null, k: 0, speed: 0, dir: n.dir || 's', walkPh: 0, st: '' });
+  },
+  bosses() { return [...this.ents.values()].filter((e) => e.kind === 'boss'); },
   pushChat(entry) {
     entry.at = Date.now();
     this.chat.push(entry);
@@ -136,12 +184,11 @@ const World = {
     this.walk = buildWalkGrid(m.map);
     for (const n of m.map.npcs) this.walk[n.y * m.map.width + n.x] = 0;
     this.ents.clear();
-    for (const n of m.map.npcs) {
-      this.ents.set('npc:' + n.id, { id: 'npc:' + n.id, npcId: n.id, kind: 'npc', name: n.name, look: n.look, role: n.role, x: n.x, y: n.y, path: null, k: 0, speed: 0, dir: n.dir || 's', walkPh: 0, st: '' });
-    }
+    for (const n of m.map.npcs) this.addNpc(n);
     this.upsertPlayer(m.me);
     for (const p of m.players) this.upsertPlayer(p);
     for (const mo of m.monsters) this.addMonster(mo);
+    for (const b of m.bosses || []) this.upsertBoss(b);
     if (first) this.chat = (m.chat || []).map((c) => ({ name: c.name, text: c.text, at: c.at, old: true }));
     this.pendingTalk = null;
     this.emit('map', { first });
@@ -154,6 +201,7 @@ const World = {
     }
     e.name = p.name;
     e.look = p.look;
+    e.title = p.title || null;
     e.st = p.st || '';
     e.me = p.id === this.meId;
     if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
@@ -184,7 +232,11 @@ const World = {
     this.pendingTalk = npc.npcId;
   },
   say(text) { return this.send({ t: 'say', text }); },
+  whisper(to, text) { return this.send({ t: 'whisper', to, text }); },
   emote(id) { return this.send({ t: 'emote', e: id }); },
+  // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)
+  bossJoin(id, monster) { this.pendingTalk = null; this.pendingBoss = id; return this.send({ t: 'boss.join', id, monster }); },
+  bossLeave() { this.pendingBoss = null; return this.send({ t: 'boss.leave' }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"
   idle() { return this.send({ t: 'idle' }); },

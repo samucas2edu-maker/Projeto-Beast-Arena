@@ -1,0 +1,762 @@
+'use strict';
+// =============================================================
+// Telas dos sistemas do jogo:
+//  - Equipe › Bolsa (consumíveis, materiais, insígnias, itens de história)
+//  - Loja (comprar e vender), Diário (missões, bestiário, conquistas e títulos)
+//  - Recompensa diária, Coliseu (PvP, ranking, histórico com replay)
+//  - Bosses Regionais (sala de espera e a luta de vários jogadores)
+//  - Configurações (som, vibração), Conta (senha, código de recuperação,
+//    apagar conta) e o painel de Moderação (só para a equipe)
+// O servidor decide tudo; estas telas mostram o que ele devolve e pedem.
+// =============================================================
+
+Object.assign(Game, {
+  badges: { mail: 0, friends: 0 },
+  today() { return new Date().toISOString().slice(0, 10); },   // dia UTC (o mesmo do servidor)
+  isStaff() { return !!Game.account && (Game.account.role === 'mod' || Game.account.role === 'admin'); },
+  isAdmin() { return !!Game.account && Game.account.role === 'admin'; },
+  dailyReady() { return !!(Game.s && Game.s.daily && Game.s.daily.last !== Game.today()); },
+  async refreshBadges() {
+    if (!Game.s) return;
+    try {
+      const [m, f] = await Promise.all([Net.cmd('mail.list'), Net.cmd('friend.list')]);
+      Game.badges.mail = m.unread;
+      Game.badges.friends = f.incoming.length;
+      Screens.topbar();
+    } catch (e) { /* tenta de novo depois */ }
+  },
+  // Boss Regional: o servidor já decidiu a luta de todos; o aparelho reproduz
+  onBossFight(m) {
+    Screens.closeBossPanel();
+    UI.closeAllModals();
+    const battle = new Battle(JSON.parse(JSON.stringify(m.battle.setup)));
+    Screens.current = 'battle';
+    Sound.play('boss');
+    Sound.vibrate(60);
+    BattleView.start(battle, {
+      title: 'Boss Regional · ' + m.boss,
+      rightLabel: () => 'BOSS REGIONAL',
+      sideNames: ['Jogadores', m.boss], side: 0, music: 'boss',
+      playerLook: Game.character ? Game.character.look : null,
+      onEnd: (b) => {
+        Game.verifyReplay(b, m.result);
+        if (m.state) Game.s = m.state;
+        Screens.topbar();
+        const won = m.result.winner === 0;
+        const body = el('div', null);
+        const mine = Game.mon(m.you);
+        if (mine) body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(mine, 1), el('div', { style: { flex: 1 } }, [
+          el('div', { class: 'tiny' }, mine.name + (m.rewards ? ' +' + m.rewards.xp.amount + ' XP' : '')),
+          m.rewards && m.rewards.xp.after > m.rewards.xp.before ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + m.rewards.xp.before + ' » ' + m.rewards.xp.after) : null,
+          UI.hpBar(mine.hpFrac, mine.ko),
+        ])]));
+        if (won && m.rewards) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, m.rewards.got.join(', ') || '—'), m.rewards.first ? ' (primeira vez contra este chefe!)' : '']));
+        if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Tentem de novo com mais gente!' : 'O chefe venceu desta vez. Curem os monstros e tentem de novo!'));
+        body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mapa')]));
+        const md = UI.modal(body, { title: won ? 'Chefe derrotado!' : 'Derrota', narrow: true, closable: false });
+        if (won) Sound.play('coin');
+        Game.notes(m.notes);
+      },
+    });
+  },
+});
+
+// texto de uma recompensa { gold, potions, items, titles }
+function rewardText(r) {
+  if (!r) return '';
+  const out = [];
+  if (r.gold) out.push(r.gold + ' ouro');
+  for (const [id, n] of Object.entries(r.potions || {})) out.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
+  for (const [id, n] of Object.entries(r.items || {})) out.push(n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
+  for (const t of r.titles || []) out.push('título "' + t + '"');
+  return out.join(', ');
+}
+
+Object.assign(Screens, {
+  // abas dentro de uma tela (Equipe › Monstros/Bolsa, Diário › ...)
+  subTabs(list, cur, go) {
+    return el('div', { class: 'subtabs', role: 'tablist' }, list.map(([id, label]) => el('button', { class: 'btn small' + (id === cur ? ' active' : ''), role: 'tab', 'aria-selected': id === cur ? 'true' : 'false', onclick: () => { if (id !== cur) go(id); } }, label)));
+  },
+  // formulário rápido numa janela: fields [{ key, label, type, value, max, options }] => valores ou null
+  form(title, fields, okLabel, danger) {
+    return new Promise((resolve) => {
+      let done = false;
+      const inputs = {};
+      const rows = fields.map((f) => {
+        let inp;
+        if (f.type === 'select') inp = el('select', null, f.options.map(([v, l]) => el('option', { value: v, selected: v === f.value ? true : null }, l)));
+        else if (f.type === 'textarea') inp = el('textarea', { class: 'textarea', rows: '3', maxlength: String(f.max || 300) }, f.value || '');
+        else inp = el('input', { type: f.type || 'text', value: f.value != null ? String(f.value) : '', maxlength: f.max ? String(f.max) : null, autocomplete: f.type === 'password' ? 'current-password' : 'off', spellcheck: 'false' });
+        inputs[f.key] = inp;
+        return el('label', { class: 'form-field' }, [el('span', null, f.label), inp]);
+      });
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        const out = {};
+        for (const f of fields) out[f.key] = f.type === 'number' ? Number(inputs[f.key].value) : inputs[f.key].value.trim();
+        m.close();
+        resolve(ok ? out : null);
+      };
+      const m = UI.modal(el('div', null, rows.concat([el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
+        el('button', { class: 'btn', onclick: () => finish(false) }, 'Cancelar'),
+        el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => finish(true) }, okLabel || 'OK'),
+      ])])), { title, narrow: true, onClose: () => { if (!done) { done = true; resolve(null); } } });
+      setTimeout(() => { const first = inputs[fields[0].key]; if (first && first.focus) first.focus(); }, 40);
+    });
+  },
+  // escolher monstros (defesa do Coliseu, luta, uso de item)
+  pickMonsters({ title, list, max, min, selected, note, okLabel, allowKo }) {
+    return new Promise((resolve) => {
+      let done = false;
+      const pick = new Set(selected || []);
+      const grid = el('div', { class: 'grid mgrid compact' });
+      const ok = el('button', { class: 'btn primary' }, okLabel || 'Confirmar');
+      const render = () => {
+        grid.innerHTML = '';
+        for (const m of list) {
+          grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: !!allowKo, onclick: () => {
+            if (!allowKo && m.ko) { UI.toast(m.name + ' está nocauteado.', 'warn'); return; }
+            if (pick.has(m.id)) pick.delete(m.id);
+            else if (max === 1) { pick.clear(); pick.add(m.id); }
+            else if (pick.size < max) pick.add(m.id);
+            render();
+          } }));
+        }
+        ok.disabled = pick.size < (min || 1) || null;
+      };
+      render();
+      ok.addEventListener('click', () => { done = true; md.close(); resolve(list.filter((m) => pick.has(m.id)).map((m) => m.id)); });
+      const md = UI.modal(el('div', null, [note ? el('p', { class: 'small muted' }, note) : null, grid,
+        el('div', { class: 'btn-row sticky-actions' }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Cancelar'), ok])]),
+      { title, onClose: () => { if (!done) { done = true; resolve(null); } } });
+    });
+  },
+
+  // ---------------- Equipe › Bolsa ----------------
+  bag() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'bag';
+    Screens.topbar();
+    const list = el('div', null, el('p', { class: 'muted' }, 'Carregando a bolsa...'));
+    UI.setScreen(el('div', null, [
+      el('h1', null, 'Equipe'),
+      Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa']], 'bag', () => Screens.team()),
+      list,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
+    ]));
+    Game.load(async () => {
+      const r = await Game.cmd('bag.list');
+      if (Screens.current !== 'bag') return;
+      list.innerHTML = '';
+      const s = Game.s;
+      list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.map((id) => el('div', { class: 'item-row' }, [
+        el('span', { class: 'potion-dot', style: { background: POTIONS[id].color } }),
+        el('div', { class: 'it-info' }, [el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), el('span', { class: 'small muted' }, POTIONS[id].desc)]),
+      ])))));
+      const groups = [['consumable', 'Consumíveis', 'Use fora da luta: toque em Usar e escolha o monstro.'], ['material', 'Materiais', 'Caem dos monstros selvagens. Venda no Vendedor ou guarde para missões.'], ['token', 'Insígnias', 'Provas de vitórias especiais.'], ['quest', 'Itens de história', 'Importantes para as missões; não podem ser vendidos nem trocados.']];
+      for (const [kind, title, note] of groups) {
+        const items = r.items.filter((x) => x.kind === kind);
+        if (!items.length) continue;
+        list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title), el('p', { class: 'small muted' }, note)].concat(items.map((it) => el('div', { class: 'item-row' }, [
+          el('span', { class: 'item-dot', style: { background: it.color || '#8aa3b5' } }),
+          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, it.desc + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : ''))]),
+          kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar') : null,
+        ])))));
+      }
+      if (!r.items.length) list.appendChild(el('p', { class: 'panel muted' }, 'Nenhum item ainda. Monstros selvagens vencidos deixam materiais; o Vendedor vende Tônicos, Elixires e Sementes da Vida.'));
+    });
+  },
+  async useItem(it) {
+    const all = Game.teamMons().concat(Game.reserveMons());
+    const revive = it.use && it.use.revive;
+    const list = all.filter((m) => (revive ? m.ko : !m.ko && m.hpFrac < 1));
+    if (!list.length) { UI.toast(revive ? 'Nenhum monstro nocauteado.' : 'Todos os monstros estão com a vida cheia (ou nocauteados).', 'warn'); return; }
+    const ids = await Screens.pickMonsters({ title: 'Usar ' + it.name, list, max: 1, min: 1, allowKo: !!revive, note: it.desc, okLabel: 'Usar' });
+    if (!ids || !ids.length) return;
+    Game.act(async () => {
+      const r = await Game.cmd('item.use', { item: it.id, monster: ids[0] });
+      UI.toast(r.monster.name + (revive ? ' voltou à luta!' : ' recuperou vida.'), 'ok');
+      Game.notes(r.notes);
+      Screens.bag();
+    });
+  },
+
+  // ---------------- Loja (comprar e vender, perto do Vendedor) ----------------
+  shop(tab) {
+    tab = tab || 'buy';
+    Screens.current = 'shop';
+    Screens.topbar();
+    const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
+    UI.setScreen(el('div', null, [
+      el('h1', null, 'Loja'),
+      Screens.subTabs([['buy', 'Comprar'], ['sell', 'Vender']], tab, (t) => Screens.shop(t)),
+      body,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
+    ]));
+    Game.load(async () => {
+      const s = Game.s;
+      if (tab === 'buy') {
+        const r = await Game.cmd('shop.list');
+        if (Screens.current !== 'shop') return;
+        body.innerHTML = '';
+        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização (chance final = docilidade do monstro × eficácia da poção) e remédios para usar fora da luta.'));
+        const grid = el('div', { class: 'grid cols-3' });
+        for (const it of r.catalog) {
+          const have = it.type === 'potion' ? (s.potions[it.id] || 0) : ((s.items || {})[it.id] || 0);
+          const buy = (n) => Game.act(async () => {
+            await Game.cmd('shop.buy', it.type === 'potion' ? { potion: it.id, qty: n } : { item: it.id, qty: n });
+            UI.toast('Comprou ' + n + 'x ' + it.name + '.', 'ok');
+            Sound.play('coin');
+            Screens.shop('buy');
+          });
+          grid.appendChild(el('div', { class: 'panel' }, [
+            el('div', { class: 'row' }, [el('span', { class: it.type === 'potion' ? 'potion-dot' : 'item-dot', style: { background: it.color } }), el('h2', { style: { margin: 0 } }, it.name)]),
+            el('p', { class: 'small', style: { marginTop: '8px' } }, it.desc),
+            el('p', { class: 'small' }, ['Preço: ', el('span', { class: 'gold-text' }, it.price + ' ouro'), ' · Você tem: ' + have]),
+            el('div', { class: 'btn-row' }, [
+              el('button', { class: 'btn primary', disabled: s.gold < it.price || null, onclick: () => buy(1) }, 'Comprar 1'),
+              el('button', { class: 'btn', disabled: s.gold < it.price * 5 || null, onclick: () => buy(5) }, 'Comprar 5'),
+            ]),
+          ]));
+        }
+        body.appendChild(grid);
+        return;
+      }
+      const r = await Game.cmd('bag.list');
+      if (Screens.current !== 'shop') return;
+      body.innerHTML = '';
+      const sellable = r.items.filter((x) => x.sell > 0 && x.kind !== 'quest');
+      if (!sellable.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nada para vender. Materiais caem dos monstros selvagens que você vence.')); return; }
+      body.appendChild(el('div', { class: 'panel' }, sellable.map((it) => {
+        const sell = (n) => Game.act(async () => {
+          const res = await Game.cmd('shop.sell', { item: it.id, qty: n });
+          UI.toast('Vendeu ' + n + 'x ' + it.name + ' por ' + res.gold + ' ouro.', 'ok');
+          Sound.play('coin');
+          Game.notes(res.notes);
+          Screens.shop('sell');
+        });
+        return el('div', { class: 'item-row' }, [
+          el('span', { class: 'item-dot', style: { background: it.color || '#8aa3b5' } }),
+          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, it.sell + ' ouro cada')]),
+          el('button', { class: 'btn small', onclick: () => sell(1) }, 'Vender 1'),
+          it.qty > 1 ? el('button', { class: 'btn small gold', onclick: () => sell(it.qty) }, 'Todos (' + it.sell * it.qty + ')') : null,
+        ]);
+      })));
+    });
+  },
+
+  // ---------------- Diário: missões, bestiário, conquistas ----------------
+  diaryTabs(cur) {
+    return Screens.subTabs([['quests', 'Missões'], ['dex', 'Bestiário'], ['ach', 'Conquistas']], cur, (t) => (t === 'quests' ? Screens.quests() : t === 'dex' ? Screens.dex() : Screens.achievements()));
+  },
+  dex() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'dex';
+    Screens.topbar();
+    const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
+    UI.setScreen(el('div', null, [el('h1', null, 'Diário'), Screens.diaryTabs('dex'), body, el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()])]));
+    Game.load(async () => {
+      const r = await Net.cmd('dex.list');
+      if (Screens.current !== 'dex') return;
+      body.innerHTML = '';
+      body.appendChild(el('p', null, ['Docilizados: ', el('b', { class: 'gold-text' }, r.tamed + '/' + r.total), ' · Famílias: ' + r.families + '/' + FAMILY_IDS.length]));
+      body.appendChild(el('p', { class: 'small muted' }, 'Cada família tem os 4 elementos. Enfrentar um monstro registra que você o viu; docilizar registra de vez (e mostra o retrato).'));
+      const table = el('div', { class: 'dex' });
+      const SHORT = { water: 'Água', electric: 'Elétr.', fire: 'Fogo', earth: 'Terra' };
+      table.appendChild(el('div', { class: 'dex-row dex-head' }, [el('span', null, '')].concat(ELEMENT_IDS.map((e) => el('span', { class: 'el el-' + e + ' dex-el', title: ELEMENTS[e].name }, SHORT[e] || ELEMENTS[e].name)))));
+      for (const f of FAMILY_IDS) {
+        const d = r.dex[f];
+        const face = d && d.look ? UI.portrait(Object.assign({ name: FAMILIES[f].name }, d.look), 1, 40) : el('div', { class: 'dex-unknown' }, '?');
+        const cells = ELEMENT_IDS.map((e) => {
+          const tamed = d && d.tamed[e], seen = d && d.seen[e];
+          return el('span', { class: 'dex-cell' + (tamed ? ' tamed' : seen ? ' seen' : ''), title: tamed ? 'Docilizado ' + tamed + 'x' : seen ? 'Visto ' + seen + 'x' : 'Nunca visto' }, tamed ? '✓' : seen ? 'visto' : '—');
+        });
+        table.appendChild(el('div', { class: 'dex-row' }, [el('span', { class: 'dex-fam' }, [face, el('span', null, d ? FAMILIES[f].plural : '???')])].concat(cells)));
+      }
+      body.appendChild(el('div', { class: 'panel' }, table));
+    });
+  },
+  achievements() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'ach';
+    Screens.topbar();
+    const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
+    UI.setScreen(el('div', null, [el('h1', null, 'Diário'), Screens.diaryTabs('ach'), body, el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()])]));
+    Game.load(async () => {
+      const r = await Net.cmd('achievements.list');
+      if (Screens.current !== 'ach') return;
+      body.innerHTML = '';
+      const cur = Game.character ? Game.character.title : null;
+      const titleSel = el('select', null, [el('option', { value: '' }, 'Sem título')].concat(r.titles.map((t) => el('option', { value: t, selected: t === cur ? true : null }, t))));
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('h2', null, 'Título'),
+        el('p', { class: 'small muted' }, 'O título aparece no seu perfil e para quem toca em você no mapa. Ganhe títulos com conquistas, missões e temporadas do Coliseu.'),
+        el('div', { class: 'row' }, [titleSel, el('button', { class: 'btn primary', disabled: !r.titles.length || null, onclick: () => Game.act(async () => {
+          const res = await Game.cmd('char.title', { title: titleSel.value || null });
+          Game.character = res.character;
+          UI.toast(res.character.title ? 'Título: ' + res.character.title : 'Sem título.', 'ok');
+        }) }, 'Usar')]),
+      ]));
+      const done = r.achievements.filter((a) => a.done).length;
+      body.appendChild(el('p', null, ['Conquistas: ', el('b', { class: 'gold-text' }, done + '/' + r.achievements.length)]));
+      const list = r.achievements.slice().sort((a, b) => (!!a.done - !!b.done) || (b.value / b.target - a.value / a.target));
+      body.appendChild(el('div', { class: 'grid cols-2' }, list.map((a) => el('div', { class: 'panel ach' + (a.done ? ' done' : '') }, [
+        el('div', { class: 'row' }, [el('h3', { style: { margin: 0 } }, a.name), a.done ? el('span', { class: 'tiny ok-text' }, 'FEITA') : null]),
+        el('p', { class: 'small' }, a.desc),
+        a.done ? null : el('div', { class: 'qbar' }, el('span', { style: { width: Math.round(a.value / a.target * 100) + '%' } })),
+        a.done ? null : el('p', { class: 'small muted' }, a.value + '/' + a.target),
+        (a.rewards || a.title) ? el('p', { class: 'small gold-text' }, 'Prêmio: ' + [rewardText(a.rewards), a.title ? 'título "' + a.title + '"' : ''].filter(Boolean).join(', ')) : null,
+      ]))));
+    });
+  },
+
+  // ---------------- Recompensa diária ----------------
+  daily(auto) {
+    Game.load(async () => {
+      const r = await Net.cmd('daily.info');
+      if (auto && !r.ready) return;
+      const cells = r.list.map((txt, i) => el('div', { class: 'daily-cell' + (i + 1 === r.next ? ' next' : '') + (i + 1 < r.next ? ' past' : '') }, [el('b', null, 'Dia ' + (i + 1)), el('span', null, txt)]));
+      const btn = el('button', { class: 'btn big gold', disabled: !r.ready || null, onclick: () => Game.act(async () => {
+        const res = await Game.cmd('daily.claim');
+        md.close();
+        Sound.play('coin');
+        UI.toast(res.notes[0], 'ok', 4200);
+        Game.notes((res.notes || []).slice(1));
+        Screens.topbar();
+      }) }, r.ready ? 'Pegar recompensa do dia ' + r.next : 'Volte amanhã!');
+      const md = UI.modal(el('div', null, [
+        el('p', { class: 'small muted' }, 'Entre todo dia para seguir a sequência (dias seguidos: ' + r.streak + '). Se pular um dia, ela recomeça do dia 1.'),
+        el('div', { class: 'daily-grid' }, cells),
+        el('div', { class: 'btn-row', style: { justifyContent: 'center', marginTop: '12px' } }, [btn]),
+      ]), { title: 'Recompensa diária', narrow: true });
+    });
+  },
+
+  // ---------------- Coliseu (PvP) ----------------
+  pvpOffers: null,
+  pvp() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'pvp';
+    Screens.topbar();
+    const body = el('div', null, el('p', { class: 'muted' }, 'Carregando o Coliseu...'));
+    UI.setScreen(el('div', null, [
+      el('h1', null, 'Coliseu'),
+      el('p', { class: 'muted' }, 'Enfrente a equipe de defesa de outros domadores e suba no ranking da temporada. As lutas são simuladas no servidor com as duas equipes de vida cheia (a vida dos seus monstros não muda).'),
+      body,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
+    ]));
+    Game.load(async () => {
+      const r = await Game.cmd('pvp.info');
+      if (Screens.current !== 'pvp') return;
+      const P = r.pvp;
+      body.innerHTML = '';
+      const days = Math.max(0, Math.ceil((P.season.end - Date.now()) / 86400e3));
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Temporada ' + P.season.n), el('span', { class: 'chip' }, 'termina em ' + days + ' dia(s)')]),
+        el('p', { style: { marginTop: '8px' } }, ['Pontuação: ', el('b', { class: 'gold-text' }, String(P.rating)), ' · Faixa ', el('b', null, P.tier), P.rank ? ' · ' + P.rank + 'º lugar' : '', ' · ' + P.wins + ' vitórias, ' + P.losses + ' derrotas']),
+        el('p', { class: 'small muted' }, 'Entradas hoje: ' + P.tickets + '/' + P.maxTickets + '. Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).'),
+        el('div', { class: 'btn-row' }, [
+          el('button', { class: 'btn', onclick: () => Screens.pvpRanking() }, 'Ranking'),
+          el('button', { class: 'btn', onclick: () => Screens.pvpLog(P.log) }, 'Histórico'),
+        ]),
+      ]));
+      const def = P.defense.map((id) => Game.mon(id)).filter(Boolean);
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('h2', null, 'Sua defesa'),
+        el('p', { class: 'small muted' }, 'Outros domadores enfrentam esta equipe quando quiserem (mesmo com você fora do jogo). Sem defesa, você não aparece como oponente.'),
+        def.length ? el('div', { class: 'grid mgrid compact' }, def.map((m) => UI.monsterCard(m, { hideHp: true, ignoreKo: true }))) : el('p', { class: 'danger-text small' }, 'Nenhuma equipe de defesa escolhida.'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', onclick: async () => {
+          const ids = await Screens.pickMonsters({ title: 'Equipe de defesa', list: Object.values(Game.s.monsters), max: 3, min: 0, selected: P.defense, allowKo: true, note: 'Até 3 monstros (lutam de vida cheia).', okLabel: 'Salvar defesa' });
+          if (!ids) return;
+          Game.act(async () => { await Game.cmd('pvp.defense', { monsters: ids }); UI.toast(ids.length ? 'Defesa salva!' : 'Defesa removida.', 'ok'); Screens.pvp(); });
+        } }, 'Escolher defesa')]),
+      ]));
+      const offersBox = el('div', null);
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('h2', null, 'Oponentes'),
+        el('p', { class: 'small muted' }, 'O Coliseu escolhe 3 oponentes perto da sua pontuação. Para lutar, esteja perto da Mestra do Coliseu (na vila).'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', disabled: P.tickets <= 0 || null, onclick: () => Game.act(async () => {
+          const res = await Game.cmd('pvp.search');
+          Screens.pvpOffers = { at: Date.now(), list: res.offers };
+          Screens.pvpOffersView(offersBox);
+        }) }, P.tickets > 0 ? 'Procurar oponentes' : 'Sem entradas hoje')]),
+        offersBox,
+      ]));
+      Screens.pvpOffersView(offersBox);
+    });
+  },
+  pvpOffersView(box) {
+    box.innerHTML = '';
+    const o = Screens.pvpOffers;
+    if (!o || Date.now() - o.at > 9.5 * 60e3) return;
+    for (const x of o.list) {
+      if (!x) continue;
+      box.appendChild(el('div', { class: 'offer' }, [
+        el('div', { class: 'row' }, [
+          x.look ? Avatar.portrait(x.look, 2) : null,
+          el('div', { class: 'fr-info' }, [el('b', null, x.name), x.title ? el('span', { class: 'small gold-text' }, x.title) : null, el('span', { class: 'small muted' }, x.rating + ' pontos · ' + x.tier + (x.bot ? ' · vale metade dos pontos' : ''))]),
+          el('button', { class: 'btn primary', onclick: () => Screens.pvpFight(x) }, 'Lutar'),
+        ]),
+        el('div', { class: 'grid mgrid compact' }, x.team.map((m) => UI.monsterCard(Object.assign({ hpFrac: 1 }, m), { hideHp: true, onclick: () => {} }))),
+      ]));
+    }
+  },
+  async pvpFight(offer) {
+    const team = Game.teamMons();
+    const all = team.concat(Game.reserveMons());
+    const ids = await Screens.pickMonsters({ title: 'Quem vai lutar? (1 a 3)', list: all, max: 3, min: 1, selected: team.map((m) => m.id).slice(0, 3), allowKo: true, note: 'No Coliseu todos lutam de vida cheia.', okLabel: 'Lutar!' });
+    if (!ids) return;
+    Game.act(async () => {
+      const r = await Net.cmd('pvp.fight', { index: offer.i, monsters: ids });
+      Screens.pvpOffers = { at: Date.now(), list: r.offers };
+      const battle = new Battle(JSON.parse(JSON.stringify(r.battle.setup)));
+      Screens.current = 'battle';
+      const pv = r.result.pvp;
+      BattleView.start(battle, {
+        title: 'Coliseu · ' + pv.opponent.name,
+        rightLabel: () => pv.opponent.name.toUpperCase(),
+        sideNames: [Game.character ? Game.character.name : 'Você', pv.opponent.name],
+        playerLook: Game.character ? Game.character.look : null, enemyLook: pv.opponent.look,
+        onEnd: (b) => {
+          Game.verifyReplay(b, r.result);
+          Game.s = r.state;
+          Screens.topbar();
+          const body = el('div', null, [
+            el('p', null, pv.won ? 'Você venceu ' + pv.opponent.name + '!' : pv.opponent.name + ' venceu.'),
+            el('p', null, ['Pontuação: ' + pv.before + ' » ', el('b', { class: pv.delta >= 0 ? 'ok-text' : 'danger-text' }, pv.after + ' (' + (pv.delta >= 0 ? '+' : '') + pv.delta + ')'), ' · Faixa ' + pv.tier]),
+            pv.gold ? el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + pv.gold)]) : null,
+            el('p', { class: 'small muted' }, 'Entradas restantes hoje: ' + r.tickets),
+            el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [
+              el('button', { class: 'btn', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mundo'),
+              el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Coliseu'),
+            ]),
+          ]);
+          const md = UI.modal(body, { title: pv.won ? 'Vitória no Coliseu!' : 'Derrota no Coliseu', narrow: true, closable: false });
+          Game.notes(r.notes);
+        },
+      });
+    });
+  },
+  pvpRanking() {
+    Game.act(async () => {
+      const r = await Net.cmd('pvp.ranking');
+      const rows = r.ranking.map((x) => el('tr', { class: x.me ? 'me' : '' }, [el('td', null, x.pos + 'º'), el('td', null, [x.name, x.title ? el('span', { class: 'small gold-text' }, ' ' + x.title) : null]), el('td', null, String(x.rating)), el('td', null, x.tier), el('td', null, x.wins + '/' + x.losses)]));
+      UI.modal(el('div', null, [
+        el('p', { class: 'small muted' }, 'Temporada ' + r.season.n + (r.me ? ' · Você: ' + r.me.pos + 'º (' + r.me.rating + ')' : ' · Você ainda não está no ranking.')),
+        rows.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'sim-table ranking' }, [el('tr', null, ['#', 'Domador', 'Pontos', 'Faixa', 'V/D'].map((h) => el('th', null, h))), ...rows])) : el('p', { class: 'muted' }, 'Ninguém lutou nesta temporada ainda.'),
+      ]), { title: 'Ranking do Coliseu' });
+    });
+  },
+  pvpLog(log) {
+    const rows = log.map((l) => el('div', { class: 'friend-row' }, [
+      el('div', { class: 'fr-info' }, [
+        el('b', { class: l.won ? 'ok-text' : 'danger-text' }, (l.won ? 'Vitória' : 'Derrota') + (l.attacking ? ' atacando ' : ' defendendo de ') + l.other),
+        el('span', { class: 'small muted' }, fmtDateShort(l.at) + ' · ' + (l.delta >= 0 ? '+' : '') + l.delta + ' pontos'),
+      ]),
+      l.replay ? el('button', { class: 'btn small', onclick: () => { md.close(); Screens.pvpReplay(l.replay); } }, 'Assistir') : null,
+    ]));
+    const md = UI.modal(el('div', null, rows.length ? rows : el('p', { class: 'muted' }, 'Nenhuma luta ainda.')), { title: 'Histórico do Coliseu', narrow: true });
+  },
+  pvpReplay(id) {
+    Game.act(async () => {
+      const r = await Net.cmd('pvp.replay', { id });
+      const battle = new Battle(JSON.parse(JSON.stringify(r.battle.setup)));
+      Screens.current = 'battle';
+      BattleView.start(battle, {
+        title: 'Replay · ' + r.names.a + ' x ' + r.names.b,
+        rightLabel: () => 'REPLAY',
+        side: r.side, sideNames: [r.names.a, r.names.b],
+        onEnd: (b) => {
+          Game.verifyReplay(b, r.result);
+          const md = UI.modal(el('div', null, [
+            el('p', null, (r.result.winner === r.side ? 'Você venceu' : 'Você perdeu') + ' esta luta.'),
+            el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Voltar ao Coliseu')]),
+          ]), { title: 'Fim do replay', narrow: true, closable: false });
+        },
+      });
+    });
+  },
+
+  // ---------------- Boss Regional: painel do chefe ----------------
+  _bossModal: null,
+  closeBossPanel() {
+    const b = Screens._bossModal;
+    Screens._bossModal = null;
+    if (b) { clearInterval(b.timer); b.m.close(); }
+  },
+  bossPanel(bossId) {
+    Screens.closeBossPanel();
+    const body = el('div', { class: 'boss-panel' });
+    const m = UI.modal(body, { title: 'Boss Regional', narrow: true, onClose: () => { if (Screens._bossModal && Screens._bossModal.m === m) { clearInterval(Screens._bossModal.timer); Screens._bossModal = null; } } });
+    const st = { id: bossId, m, body, choice: null };
+    st.timer = setInterval(() => Screens.renderBossPanel(), 1000);
+    Screens._bossModal = st;
+    Screens.renderBossPanel();
+  },
+  refreshBossPanel(id) { if (Screens._bossModal && Screens._bossModal.id === id) Screens.renderBossPanel(); },
+  renderBossPanel() {
+    const st = Screens._bossModal;
+    if (!st) return;
+    const e = World.ents.get('boss:' + st.id);
+    const b = st.body;
+    b.innerHTML = '';
+    if (!e) { b.appendChild(el('p', { class: 'muted' }, 'Esse chefe não está neste mapa.')); return; }
+    const me = Game.character ? Game.character.name : '';
+    const inLobby = e.st === 'lobby' && e.lobby && e.lobby.names.includes(me);
+    b.appendChild(el('div', { class: 'row', style: { alignItems: 'center' } }, [
+      UI.spriteBox(e.mon, 2),
+      el('div', { style: { flex: 1 } }, [
+        el('div', { class: 'tiny gold-text' }, e.name + ' · Nv ' + e.level),
+        el('div', { class: 'small' }, [UI.elementBadge(e.mon.element), ' ' + FAMILIES[e.mon.family].name + (e.minions.length ? ' + ' + e.minions.length + ' ajudante(s)' : '')]),
+        el('div', { class: 'small muted' }, 'De ' + e.players[0] + ' a ' + e.players[1] + ' jogadores · 1 monstro cada'),
+        e.rewards ? el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(e.rewards)) : null,
+      ]),
+    ]));
+    if (e.st === 'dead') {
+      const s = Math.max(0, Math.ceil((e.respawnAt - Date.now()) / 1000));
+      b.appendChild(el('p', { class: 'small' }, 'Derrotado! Volta em ' + (s > 90 ? Math.ceil(s / 60) + ' min' : s + ' s') + '.'));
+      return;
+    }
+    if (e.st === 'fight') { b.appendChild(el('p', { class: 'small' }, 'Em combate agora. Espere a próxima vez.')); return; }
+    if (e.st === 'lobby') {
+      const s = Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000));
+      b.appendChild(el('div', { class: 'panel', style: { background: '#16263a' } }, [
+        el('h3', null, 'Sala de espera · começa em ' + s + ' s'),
+        el('p', { class: 'small' }, e.lobby.names.join(', ') + ' (' + e.lobby.names.length + '/' + e.players[1] + ')'),
+      ]));
+    } else b.appendChild(el('p', { class: 'small muted' }, 'Toque em Entrar: você anda até o chefe e abre a sala de espera. Outros jogadores perto podem entrar até o tempo acabar. A vida do chefe cresce com cada participante.'));
+    const team = Game.teamMons().filter((x) => !x.ko);
+    if (!team.length) { b.appendChild(el('p', { class: 'danger-text small' }, 'Sua equipe está nocauteada. Cure-a com a Curandeira.')); return; }
+    if (!st.choice || !team.some((x) => x.id === st.choice)) st.choice = team.slice().sort((x, y) => y.level - x.level)[0].id;
+    b.appendChild(el('h3', null, 'Seu monstro nesta luta'));
+    b.appendChild(el('div', { class: 'grid mgrid compact' }, team.map((x) => UI.monsterCard(x, { selected: x.id === st.choice, onclick: () => {
+      st.choice = x.id;
+      if (inLobby) World.bossJoin(e.bossId, x.id);   // troca o monstro na sala
+      Screens.renderBossPanel();
+    } }))));
+    b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, inLobby
+      ? [el('button', { class: 'btn danger', onclick: () => { World.bossLeave(); } }, 'Sair da sala')]
+      : [el('button', { class: 'btn gold', onclick: () => { World.bossJoin(e.bossId, st.choice); UI.toast('Indo até o chefe...'); } }, 'Entrar na luta')]));
+  },
+
+  // ---------------- Configurações (deste aparelho) ----------------
+  settings() {
+    Screens.current = 'settings';
+    if (Game.s) Screens.topbar(); else UI.hideChrome();
+    const range = (key, label) => {
+      const val = el('span', { class: 'small' }, Math.round(Settings.v[key] * 100) + '%');
+      const r = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(Settings.v[key] * 100)), oninput: (ev) => { Settings.set(key, Number(ev.target.value) / 100); val.textContent = ev.target.value + '%'; } });
+      return el('div', { class: 'set-row' }, [el('span', null, label), r, val]);
+    };
+    const toggle = (key, label, note) => el('label', { class: 'set-row toggle' }, [
+      el('input', { type: 'checkbox', checked: Settings.v[key] ? true : null, onchange: (ev) => Settings.set(key, ev.target.checked) }),
+      el('span', null, [label, note ? el('span', { class: 'small muted' }, ' — ' + note) : null]),
+    ]);
+    UI.setScreen(el('div', { class: 'narrow-screen' }, [
+      el('h1', null, 'Configurações'),
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Som'),
+        range('sfx', 'Efeitos'),
+        range('music', 'Música'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => { Sound.play('win'); } }, 'Testar som')]),
+      ]),
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Aparelho'),
+        toggle('vibrate', 'Vibrar', 'convites, sussurros e nocautes'),
+        toggle('bubbles', 'Balões de fala no mapa'),
+        el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
+      ]),
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
+    ]));
+  },
+
+  // ---------------- Conta e segurança ----------------
+  account() {
+    if (!Game.account) return Screens.login();
+    Screens.current = 'account';
+    if (Game.s) Screens.topbar(); else UI.hideChrome();
+    const oldP = el('input', { type: 'password', autocomplete: 'current-password', maxlength: '72' });
+    const newP = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
+    const newP2 = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
+    UI.setScreen(el('div', { class: 'narrow-screen' }, [
+      el('h1', null, 'Conta'),
+      el('p', { class: 'muted' }, 'Usuário: ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : '')),
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Trocar senha'),
+        el('label', { class: 'form-field' }, [el('span', null, 'Senha atual'), oldP]),
+        el('label', { class: 'form-field' }, [el('span', null, 'Senha nova (6 ou mais)'), newP]),
+        el('label', { class: 'form-field' }, [el('span', null, 'Repita a senha nova'), newP2]),
+        el('p', { class: 'small muted' }, 'Os outros aparelhos conectados nesta conta saem na hora.'),
+        el('button', { class: 'btn primary', onclick: () => {
+          if (newP.value !== newP2.value) { UI.toast('As senhas novas não são iguais.', 'warn'); return; }
+          Game.act(async () => {
+            await Net.call('POST', 'api/account/password', { old: oldP.value, password: newP.value });
+            oldP.value = newP.value = newP2.value = '';
+            UI.toast('Senha trocada!', 'ok');
+          });
+        } }, 'Trocar senha'),
+      ]),
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Código de recuperação'),
+        el('p', { class: 'small' }, 'Se esquecer a senha, o código de recuperação permite criar uma nova (na tela de entrar, "Esqueci a senha"). Guarde-o em lugar seguro: ele aparece uma vez só. Gerar outro invalida o anterior.'),
+        el('button', { class: 'btn', onclick: async () => {
+          const f = await Screens.form('Gerar código', [{ key: 'password', label: 'Sua senha', type: 'password', max: 72 }], 'Gerar');
+          if (!f) return;
+          Game.act(async () => {
+            const r = await Net.call('POST', 'api/account/recovery', { password: f.password });
+            const code = el('div', { class: 'recovery-code' }, r.code);
+            const md = UI.modal(el('div', null, [
+              el('p', null, 'Anote este código (vale uma vez só):'), code,
+              el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
+                el('button', { class: 'btn', onclick: () => { try { navigator.clipboard.writeText(r.code); UI.toast('Copiado!'); } catch (e) { UI.toast('Não foi possível copiar.', 'warn'); } } }, 'Copiar'),
+                el('button', { class: 'btn primary', onclick: () => md.close() }, 'Guardei'),
+              ]),
+            ]), { title: 'Código de recuperação', narrow: true });
+          });
+        } }, 'Gerar código de recuperação'),
+      ]),
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Apagar conta'),
+        el('p', { class: 'small' }, 'Apaga tudo desta conta no servidor: personagem, monstros, itens, amigos e correio. Não dá para desfazer.'),
+        el('button', { class: 'btn danger', onclick: async () => {
+          const f = await Screens.form('Apagar conta', [{ key: 'password', label: 'Sua senha', type: 'password', max: 72 }], 'Continuar', true);
+          if (!f) return;
+          if (!(await UI.confirm('Tem certeza? Tudo desta conta será apagado para sempre.', 'Apagar para sempre', true))) return;
+          Game.act(async () => {
+            await Net.call('POST', 'api/account/delete', { password: f.password });
+            World.stop();
+            Net.setToken(null);
+            Game.account = null; Game.s = null; Game.character = null;
+            UI.toast('Conta apagada.');
+            Screens.title();
+          });
+        } }, 'Apagar minha conta'),
+      ]),
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
+    ]));
+  },
+  // esqueceu a senha (na tela de entrar)
+  recover() {
+    Screens.current = 'login';
+    UI.hideChrome();
+    const user = el('input', { type: 'text', autocomplete: 'username', maxlength: '16', autocapitalize: 'none', spellcheck: 'false' });
+    const code = el('input', { type: 'text', autocomplete: 'off', maxlength: '40', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX-XXXX' });
+    const pass = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
+    const form = el('form', { class: 'panel login-form', onsubmit: (e) => {
+      e.preventDefault();
+      Game.act(async () => {
+        const r = await Net.call('POST', 'api/auth/recover', { username: user.value.trim(), code: code.value, password: pass.value });
+        Net.setToken(r.token);
+        const me = await Net.me();
+        Game.account = me.account;
+        Game.character = me.character || null;
+        Game.s = me.state && me.state.phase === 'playing' ? me.state : null;
+        UI.toast('Senha nova definida! Gere outro código de recuperação em Mais › Conta.', 'ok', 5000);
+        Game.continueGame();
+      });
+    } }, [
+      el('h1', null, 'Esqueci a senha'),
+      el('p', { class: 'small muted' }, 'Use o código de recuperação que você gerou em Mais › Conta. Ele vale uma vez só.'),
+      el('label', null, [el('span', null, 'Usuário'), user]),
+      el('label', null, [el('span', null, 'Código de recuperação'), code]),
+      el('label', null, [el('span', null, 'Senha nova'), pass]),
+      el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', type: 'submit' }, 'Definir senha nova'), el('button', { class: 'btn', type: 'button', onclick: () => Screens.login() }, 'Voltar')]),
+    ]);
+    UI.setScreen(el('div', { class: 'title-screen login-screen' }, [UI.logoCanvas(4), form]));
+    setTimeout(() => user.focus(), 60);
+  },
+
+  // ---------------- Moderação (só equipe) ----------------
+  modTab: 'reports',
+  moderation(tab, arg) {
+    if (!Game.isStaff()) return Screens.more();
+    tab = tab || Screens.modTab;
+    Screens.modTab = tab;
+    Screens.current = 'moderation';
+    if (Game.s) Screens.topbar(); else UI.hideChrome();
+    const body = el('div', null);
+    UI.setScreen(el('div', null, [
+      el('h1', null, 'Moderação'),
+      Screens.subTabs([['reports', 'Denúncias'], ['player', 'Jogador'], ['log', 'Registro']].concat(Game.isAdmin() ? [['admin', 'Admin']] : []), tab, (t) => Screens.moderation(t)),
+      body,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
+    ]));
+    const show = (nodes) => { if (Screens.current !== 'moderation' || Screens.modTab !== tab) return; body.innerHTML = ''; for (const n of [].concat(nodes)) if (n) body.appendChild(n); };
+    if (tab === 'reports') Game.load(async () => show(await Screens.modReports(arg || 'open')));
+    else if (tab === 'player') show(Screens.modPlayer(arg));
+    else if (tab === 'log') Game.load(async () => {
+      const r = await Net.cmd('mod.log');
+      show(el('div', { class: 'panel' }, r.log.length ? r.log.map((l) => el('div', { class: 'mod-log' }, [el('span', { class: 'small muted' }, fmtDateShort(l.created) + ' '), el('b', null, (l.actor_name || 'terminal') + ' '), l.action + (l.target_name ? ' · ' + l.target_name : '') + (l.detail ? ' · ' + l.detail : '')])) : el('p', { class: 'muted' }, 'Nada registrado ainda.')));
+    });
+    else if (tab === 'admin') show(Screens.modAdmin());
+  },
+  async modReports(status) {
+    const r = await Net.cmd('mod.reports', { status });
+    const head = Screens.subTabs([['open', 'Abertas'], ['resolved', 'Resolvidas'], ['dismissed', 'Arquivadas']], status, (s) => Screens.moderation('reports', s));
+    const cards = r.reports.map((x) => {
+      const ctx = x.context || {};
+      return el('div', { class: 'panel' }, [
+        el('div', { class: 'row' }, [el('b', null, (x.reporter || '?') + ' » ' + (x.target || '?')), el('span', { class: 'chip' }, x.reason), el('span', { class: 'small muted' }, fmtDateShort(x.created))]),
+        ctx.note ? el('p', { class: 'small' }, '"' + ctx.note + '"') : null,
+        ctx.map ? el('p', { class: 'small muted' }, 'Mapa: ' + ctx.map.name + ' (canal ' + ctx.map.channel + ')') : null,
+        ctx.chat && ctx.chat.length ? el('div', { class: 'mod-chat' }, ctx.chat.map((c) => el('div', { class: 'small' }, [el('span', { class: 'muted' }, fmtDateShort(c.at) + ' '), c.text]))) : null,
+        x.note ? el('p', { class: 'small gold-text' }, 'Nota: ' + x.note) : null,
+        el('div', { class: 'btn-row' }, [
+          x.target ? el('button', { class: 'btn small', onclick: () => Screens.moderation('player', x.target) }, 'Ver jogador') : null,
+          status === 'open' ? el('button', { class: 'btn small primary', onclick: () => Screens.modResolve(x.id, 'resolved') }, 'Resolver') : null,
+          status === 'open' ? el('button', { class: 'btn small', onclick: () => Screens.modResolve(x.id, 'dismissed') }, 'Arquivar') : null,
+        ]),
+      ]);
+    });
+    return [head].concat(cards.length ? cards : [el('p', { class: 'panel muted' }, 'Nenhuma denúncia aqui.')]);
+  },
+  async modResolve(id, status) {
+    const f = await Screens.form(status === 'resolved' ? 'Resolver denúncia' : 'Arquivar denúncia', [{ key: 'note', label: 'Nota (o que foi feito)', type: 'textarea', max: 300 }], 'Salvar');
+    if (!f) return;
+    Game.act(async () => { await Net.cmd('mod.resolve', { id, status, note: f.note || undefined }); UI.toast('Denúncia atualizada.', 'ok'); Screens.moderation('reports'); });
+  },
+  modPlayer(name) {
+    const inp = el('input', { type: 'text', maxlength: '16', value: name || '', placeholder: 'Nome do personagem', autocomplete: 'off', spellcheck: 'false' });
+    const out = el('div', null);
+    const search = () => { if (inp.value.trim()) Game.act(async () => Screens.modPlayerInfo(out, (await Net.cmd('mod.player', { name: inp.value.trim() })).player)); };
+    if (name) setTimeout(search, 0);
+    return [el('div', { class: 'panel' }, el('div', { class: 'row' }, [inp, el('button', { class: 'btn primary', onclick: search }, 'Buscar')])), out];
+  },
+  modPlayerInfo(box, p) {
+    box.innerHTML = '';
+    const doIt = (cmd, args, msg) => Game.act(async () => { await Net.cmd(cmd, Object.assign({ name: p.name }, args)); UI.toast(msg, 'ok'); Screens.moderation('player', args && args.to ? args.to : p.name); });
+    const acts = [
+      el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Silenciar ' + p.name, [{ key: 'minutes', label: 'Minutos', type: 'number', value: 30 }, { key: 'reason', label: 'Motivo', max: 200 }], 'Silenciar'); if (f) doIt('mod.mute', { minutes: Math.round(f.minutes), reason: f.reason || undefined }, p.name + ' silenciado.'); } }, 'Silenciar'),
+      p.mutedUntil ? el('button', { class: 'btn small', onclick: () => doIt('mod.unmute', {}, 'Silêncio retirado.') }, 'Tirar silêncio') : null,
+      p.online ? el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Expulsar ' + p.name, [{ key: 'reason', label: 'Motivo', max: 200 }], 'Expulsar', true); if (f) doIt('mod.kick', { reason: f.reason || undefined }, p.name + ' foi desconectado.'); } }, 'Expulsar') : null,
+      el('button', { class: 'btn small danger', onclick: async () => { const f = await Screens.form('Suspender ' + p.name, [{ key: 'hours', label: 'Horas' + (Game.isAdmin() ? ' (0 = para sempre)' : ' (até 168)'), type: 'number', value: 24 }, { key: 'reason', label: 'Motivo', max: 200 }], 'Suspender', true); if (f) doIt('mod.ban', { hours: Math.round(f.hours), reason: f.reason || undefined }, p.name + ' suspenso.'); } }, 'Suspender'),
+      p.bannedUntil ? el('button', { class: 'btn small', onclick: () => doIt('mod.unban', {}, 'Suspensão retirada.') }, 'Tirar suspensão') : null,
+      el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Avisar ' + p.name, [{ key: 'text', label: 'Aviso (vai também pelo correio)', type: 'textarea', max: 300 }], 'Enviar'); if (f && f.text) doIt('mod.warn', { text: f.text }, 'Aviso enviado.'); } }, 'Avisar'),
+      el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Renomear ' + p.name, [{ key: 'to', label: 'Nome novo', max: 16 }], 'Renomear'); if (f && f.to) doIt('mod.rename', { to: f.to }, 'Personagem renomeado.'); } }, 'Renomear'),
+    ];
+    if (Game.isAdmin()) {
+      acts.push(el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Cargo de ' + p.name, [{ key: 'role', label: 'Cargo', type: 'select', value: p.role, options: [['player', 'Jogador'], ['mod', 'Moderador'], ['admin', 'Administrador']] }], 'Salvar'); if (f) doIt('mod.role', { role: f.role }, 'Cargo atualizado.'); } }, 'Cargo'));
+      acts.push(el('button', { class: 'btn small gold', onclick: async () => { const f = await Screens.form('Presente para ' + p.name, [{ key: 'subject', label: 'Assunto', max: 80, value: 'Presente da equipe' }, { key: 'body', label: 'Texto', type: 'textarea', max: 2000 }, { key: 'gold', label: 'Ouro', type: 'number', value: 100 }], 'Enviar'); if (f) doIt('mod.mail', { subject: f.subject, body: f.body || undefined, gold: f.gold > 0 ? Math.round(f.gold) : undefined }, 'Presente enviado.'); } }, 'Presente'));
+    }
+    box.appendChild(el('div', { class: 'panel' }, [
+      el('h2', null, p.name + (p.title ? ' · ' + p.title : '')),
+      el('p', { class: 'small' }, 'Cargo: ' + p.role + ' · ' + (p.online ? 'online em ' + p.map : 'offline') + ' · conta criada ' + fmtDateShort(p.created) + (p.lastLogin ? ' · último login ' + fmtDateShort(p.lastLogin) : '')),
+      p.mutedUntil ? el('p', { class: 'small gold-text' }, 'Silenciado até ' + fmtDateShort(p.mutedUntil)) : null,
+      p.bannedUntil ? el('p', { class: 'small danger-text' }, 'Suspenso até ' + (p.bannedUntil > 3e13 ? 'sempre' : fmtDateShort(p.bannedUntil)) + (p.banReason ? ' · ' + p.banReason : '')) : null,
+      el('div', { class: 'btn-row' }, acts),
+      el('h3', { style: { marginTop: '10px' } }, 'Denúncias contra (' + p.reports.length + ')'),
+      p.reports.length ? el('div', null, p.reports.map((x) => el('div', { class: 'small' }, fmtDateShort(x.created) + ' · ' + x.reason + ' · ' + x.status + ' · por ' + (x.by || '?')))) : el('p', { class: 'small muted' }, 'Nenhuma.'),
+      el('h3', { style: { marginTop: '10px' } }, 'Histórico da moderação'),
+      p.log.length ? el('div', null, p.log.map((l) => el('div', { class: 'small' }, fmtDateShort(l.created) + ' · ' + l.action + (l.detail ? ' · ' + l.detail : '') + ' · ' + (l.actor_name || 'terminal')))) : el('p', { class: 'small muted' }, 'Nada.'),
+    ]));
+  },
+  modAdmin() {
+    const text = el('input', { type: 'text', maxlength: '200', placeholder: 'Texto do anúncio para todos os jogadores online' });
+    return el('div', { class: 'panel' }, [
+      el('h2', null, 'Anúncio'),
+      el('div', { class: 'row' }, [text, el('button', { class: 'btn gold', onclick: () => { if (text.value.trim()) Game.act(async () => { await Net.cmd('mod.announce', { text: text.value.trim() }); text.value = ''; UI.toast('Anúncio enviado.', 'ok'); }); } }, 'Anunciar')]),
+      el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'No chat do mapa, a equipe também pode usar /mod para ver os comandos rápidos.'),
+    ]);
+  },
+});

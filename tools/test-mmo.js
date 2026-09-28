@@ -26,6 +26,21 @@ const CL = clientCode();
     const quests = JSON.parse(fs.readFileSync(qf, 'utf8'));
     quests.teste_boss = { name: 'Teste do Chefe', steps: [{ desc: 'Vença o Rei do Bosque', goal: { type: 'defeat', kind: 'boss', boss: 'rei_do_bosque', count: 1 } }], rewards: { gold: 5 } };
     fs.writeFileSync(qf, JSON.stringify(quests));
+    // progressão: o portal para as Ruínas fecha até ganhar o marcador; um NPC só aparece depois
+    const vf = path.join(dir, 'mapas', 'vila.json');
+    const vila = JSON.parse(fs.readFileSync(vf, 'utf8'));
+    const pr = vila.portals.find((pt) => pt.to === 'ruinas');
+    pr.requires = { flag: 'teste_ruinas' };
+    pr.lockedText = 'Um guarda bloqueia o caminho para as Ruínas.';
+    vila.npcs.push({ id: 'teste_chave', x: vila.spawn[0] + 3, y: vila.spawn[1] + 2, dir: 's' });
+    vila.npcs.push({ id: 'teste_secreto', x: vila.spawn[0] - 3, y: vila.spawn[1] + 2, dir: 's', if: { flag: 'teste_ruinas' } });
+    fs.writeFileSync(vf, JSON.stringify(vila));
+    const nf = path.join(dir, 'npcs.json');
+    const npcs = JSON.parse(fs.readFileSync(nf, 'utf8'));
+    npcs.teste_chave = { name: 'Guarda', dialogue: 'teste_chave' };
+    npcs.teste_secreto = { name: 'Viajante Secreto', lines: ['Você abriu o caminho!'] };
+    fs.writeFileSync(nf, JSON.stringify(npcs));
+    fs.writeFileSync(path.join(dir, 'dialogos', 'teste_chave.json'), JSON.stringify({ id: 'teste_chave', start: 'oi', nodes: { oi: { text: 'Pode passar.', do: [{ flag: 'teste_ruinas' }] } } }));
   });
   const { cmd, grant, db } = T;
   const replayOk = (setup, result) => {
@@ -230,6 +245,201 @@ const CL = clientCode();
     await A.c.waitFor((x) => x.t === 'boss' && x.st === 'lobby', 15000);
     await T.teleport(A, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1]);
     check('quem sai do mapa sai da sala do chefe', T.world.bossState('bosque', 'rei_do_bosque').st === 'idle');
+
+    // ---------------------------------------------------------
+    section('Progressão da história: portais e NPCs que dependem dela');
+    {
+      const vila = T.content().maps.vila;
+      const pr = vila.portals.find((pt) => pt.to === 'ruinas');
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+      const mp = A.c.map.map;
+      check('portal com requisito aparece fechado para quem não cumpre', mp.portals.find((pt) => pt.x === pr.x && pt.y === pr.y).locked === true);
+      check('NPC que depende da história não aparece antes', !mp.npcs.some((n) => n.id === 'teste_secreto') && mp.npcs.some((n) => n.id === 'teste_chave'));
+      check('o aparelho não recebe a condição (só o resultado)', mp.portals.every((pt) => pt.requires === undefined));
+      check('NPC escondido não bloqueia a passagem', vila.grid[(vila.spawn[1] + 2) * vila.width + vila.spawn[0] - 3] === 1);
+      await T.teleport(A, 'vila', pr.x + 1, pr.y - 2);
+      A.c.drain();
+      await sleep(100);   // pedidos de caminho: no máximo um a cada 80 ms (o último foi na sala do chefe)
+      A.c.send({ t: 'go', x: pr.x + 1, y: pr.y });
+      const locked = await A.c.waitFor((x) => x.t === 'err', 5000);
+      await sleep(200);
+      check('andar até o portal fechado: aviso e continua no mapa', locked && /guarda/.test(locked.text) && T.world.presence(A.id).map === 'vila');
+      let rr = await cmd(A.token, 'npc.talk', { npc: 'teste_secreto' });
+      check('conversar com NPC que ainda não aparece: recusado', rr.status === 409);
+      await T.goToNpc(A, 'teste_chave');
+      A.c.drain();
+      rr = await cmd(A.token, 'npc.talk', { npc: 'teste_chave' });
+      const vis = await A.c.waitFor((x) => x.t === 'vis');
+      check('ganhou o marcador: o NPC aparece e o portal abre na hora', rr.status === 200 && vis && vis.npcs.some((n) => n.id === 'teste_secreto') && vis.locked.every((l) => !l));
+      await T.goToNpc(A, 'teste_secreto');
+      rr = await cmd(A.token, 'npc.talk', { npc: 'teste_secreto' });
+      check('agora dá para conversar com ele', rr.status === 200 && /caminho/.test(rr.json.dialog.text[0]));
+      await T.teleport(A, 'vila', pr.x + 1, pr.y - 2);
+      A.c.drain();
+      await sleep(100);
+      A.c.send({ t: 'go', x: pr.x + 1, y: pr.y });
+      const moved = await A.c.waitFor((x) => x.t === 'map' && x.map.id === 'ruinas', 5000);
+      check('portal aberto: passa para o outro mapa', !!moved);
+    }
+
+    // ---------------------------------------------------------
+    section('Filtro de palavras (chat e nomes)');
+    const vila = T.content().maps.vila;
+    for (const pl of [A, B, Cc]) { await T.teleport(pl, 'vila', vila.spawn[0], vila.spawn[1]); await sleep(120); }
+    const sayAndGet = async (from, to, text) => {
+      to.c.drain();
+      await sleep(250);
+      from.c.send({ t: 'say', text });
+      const got = await to.c.waitFor((x) => x.t === 'say' && x.name === from.name, 2000);
+      return got ? got.text : null;
+    };
+    check('palavrão vira ***', (await sayAndGet(A, B, 'que porra é essa')) === 'que ***** é essa');
+    check('com números no lugar de letras e maiúsculas também', (await sayAndGet(A, B, 'P0RR4 meu')) === '***** meu');
+    check('letras repetidas e plural também', (await sayAndGet(A, B, 'porrraaa caralhos')) === '******** ********');
+    check('palavras normais que contêm um palavrão não mudam', (await sayAndGet(A, B, 'computador e cultura')) === 'computador e cultura');
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'whisper', to: 'Bia', text: 'sua merda' });
+    let wm = await B.c.waitFor((x) => x.t === 'whisper');
+    check('sussurro também passa pelo filtro', wm && wm.text === 'sua *****');
+    r = await T.req('POST', '/api/auth/register', { username: 'ofensivo', password: 'segredo1' });
+    const tokO = r.json.token;
+    r = await cmd(tokO, 'char.create', { name: 'Porra Louca', look: { skin: 1, hair: 0, hairColor: 0, hat: 1, hatColor: 0, outfit: 0, color: 0, color2: 0, eyes: 0 } });
+    check('nome de personagem com palavrão: recusado', r.status === 400 && /permitido/.test(r.json.error));
+    r = await cmd(A.token, 'monster.rename', { id: A.mon, name: 'Merda' });
+    check('nome de monstro com palavrão: recusado', r.status === 400);
+
+    // ---------------------------------------------------------
+    section('Moderação');
+    r = await cmd(B.token, 'mod.reports');
+    check('quem não é da equipe não vê os comandos de moderação', r.status === 404);
+    B.c.drain();
+    B.c.send({ t: 'say', text: '/silenciar Caio 5' });
+    let me2 = await B.c.waitFor((x) => x.t === 'err');
+    check('comando de moderação no chat: "desconhecido" para jogador comum', me2 && /desconhecido/.test(me2.text));
+    db.setRole(A.id, 'admin');
+    A.c.drain();
+    r = await cmd(B.token, 'report.player', { name: 'Caio', reason: 'ofensa', note: 'xingou' });
+    let note = await A.c.waitFor((x) => x.t === 'sys' && /denúncia/.test(x.text));
+    check('moderador online é avisado de denúncia nova', !!note);
+    r = await cmd(A.token, 'mod.reports');
+    const rep = r.json.reports.find((x) => x.target === 'Caio');
+    check('fila de denúncias para a equipe', r.status === 200 && rep && rep.reporter === 'Bia' && rep.reason === 'ofensa');
+    Cc.c.drain();
+    A.c.send({ t: 'say', text: '/silenciar Caio 5 falou palavrão' });
+    note = await Cc.c.waitFor((x) => x.t === 'sys' && /silenciado/.test(x.text));
+    check('silenciar pelo chat (/silenciar nome minutos motivo)', !!note);
+    B.c.drain();
+    await sleep(250);
+    Cc.c.send({ t: 'say', text: 'oi gente' });
+    me2 = await Cc.c.waitFor((x) => x.t === 'err' && /silenciado/.test(x.text));
+    await sleep(150);
+    check('silenciado não fala (ninguém recebe)', !!me2 && !B.c.got((x) => x.t === 'say' && x.name === 'Caio'));
+    Cc.c.send({ t: 'whisper', to: 'Bia', text: 'oi' });
+    await sleep(200);
+    check('silenciado também não sussurra', !B.c.got((x) => x.t === 'whisper'));
+    r = await cmd(A.token, 'mod.unmute', { name: 'Caio' });
+    await sleep(250);
+    Cc.c.send({ t: 'say', text: 'voltei' });
+    const back = await B.c.waitFor((x) => x.t === 'say' && x.text === 'voltei');
+    check('tirar o silêncio', r.status === 200 && !!back);
+    r = await cmd(A.token, 'mod.player', { name: 'caio' });
+    check('ficha do jogador (denúncias e histórico da moderação)', r.status === 200 && r.json.player.reports.length >= 1 && r.json.player.log.some((l) => l.action === 'silenciar') && r.json.player.online);
+    r = await cmd(A.token, 'mod.resolve', { id: rep.id, status: 'resolved', note: 'silenciado' });
+    const resolved = (await cmd(A.token, 'mod.reports', { status: 'resolved' })).json.reports;
+    check('resolver denúncia', r.status === 200 && resolved.some((x) => x.id === rep.id) && !(await cmd(A.token, 'mod.reports')).json.reports.some((x) => x.id === rep.id));
+    r = await cmd(A.token, 'mod.warn', { name: 'Caio', text: 'Respeite os outros jogadores.' });
+    const warnMail = (await cmd(Cc.token, 'mail.list')).json.mail.find((x) => x.sender === 'Moderação');
+    check('aviso chega pelo correio', r.status === 200 && warnMail && /Respeite/.test(warnMail.body));
+    // cargos: moderador tem limites
+    r = await cmd(A.token, 'mod.role', { name: 'Bia', role: 'mod' });
+    check('admin promove moderador', r.status === 200);
+    r = await cmd(B.token, 'mod.ban', { name: 'Ana', hours: 1 });
+    check('moderador não pune alguém da equipe', r.status === 403);
+    r = await cmd(B.token, 'mod.ban', { name: 'Caio', hours: 0 });
+    check('moderador não bane para sempre', r.status === 403);
+    r = await cmd(B.token, 'mod.ban', { name: 'Caio', hours: 500 });
+    check('moderador suspende no máximo 7 dias', r.status === 403);
+    r = await cmd(B.token, 'mod.announce', { text: 'oi' });
+    check('anúncio é só para administrador', r.status === 404);
+    // expulsar e banir
+    Cc.c.drain();
+    r = await cmd(B.token, 'mod.kick', { name: 'Caio', reason: 'teste' });
+    let bye = await Cc.c.waitFor((x) => x.t === 'bye');
+    check('expulsar desconecta do mundo', r.status === 200 && bye && bye.reason === 'kick');
+    await T.online(Cc);
+    r = await cmd(B.token, 'mod.ban', { name: 'Caio', hours: 2, reason: 'ofensas' });
+    bye = await Cc.c.waitFor((x) => x.t === 'bye');
+    check('suspender derruba o jogador', r.status === 200 && bye && bye.reason === 'ban' && /suspensa/.test(bye.text));
+    r = await cmd(Cc.token, 'state');
+    check('conta suspensa: sessão antiga não vale mais', r.status === 401 || r.status === 403);
+    r = await T.req('POST', '/api/auth/login', { username: 'caio', password: 'segredo1' });
+    check('conta suspensa não entra (mostra até quando e o motivo)', r.status === 403 && /ofensas/.test(r.json.error));
+    r = await cmd(A.token, 'mod.unban', { name: 'Caio' });
+    r = await T.req('POST', '/api/auth/login', { username: 'caio', password: 'segredo1' });
+    check('tirar a suspensão', r.status === 200);
+    Cc.token = r.json.token;
+    r = await cmd(A.token, 'mod.rename', { name: 'Caio', to: 'Merda' });
+    check('renomear para nome proibido: recusado', r.status === 400);
+    r = await cmd(A.token, 'mod.rename', { name: 'Caio', to: 'Caio Renomeado' });
+    check('renomear personagem com nome ofensivo', r.status === 200 && (await T.req('GET', '/api/me', undefined, Cc.token)).json.character.name === 'Caio Renomeado');
+    r = await cmd(A.token, 'mod.mail', { name: 'Caio Renomeado', subject: 'Compensação', body: 'Desculpe o transtorno.', gold: 100 });
+    const comp = (await cmd(Cc.token, 'mail.list')).json.mail.find((x) => x.subject === 'Compensação');
+    check('admin manda presente pelo correio', r.status === 200 && comp && comp.attach.gold === 100);
+    A.c.drain(); B.c.drain();
+    r = await cmd(A.token, 'mod.announce', { text: 'Manutenção às 22h' });
+    note = await B.c.waitFor((x) => x.t === 'sys' && /Manutenção/.test(x.text));
+    check('anúncio para todos', r.status === 200 && !!note);
+    r = await cmd(A.token, 'mod.log');
+    check('tudo fica registrado', r.status === 200 && ['silenciar', 'banir', 'desbanir', 'renomear', 'anúncio', 'cargo'].every((a) => r.json.log.some((l) => l.action === a)));
+
+    // ---------------------------------------------------------
+    section('Segurança da conta');
+    const other = (await T.req('POST', '/api/auth/login', { username: 'bia', password: 'segredo1' })).json.token;
+    r = await T.req('POST', '/api/account/password', { old: 'errada', password: 'novaSenha9' }, B.token);
+    check('trocar senha com a senha atual errada: recusado', r.status === 401);
+    r = await T.req('POST', '/api/account/password', { old: 'segredo1', password: 'novaSenha9' }, B.token);
+    check('trocar senha', r.status === 200);
+    check('os outros aparelhos saem (sessão antiga não vale)', (await cmd(other, 'state')).status === 401);
+    check('este aparelho continua', (await cmd(B.token, 'state')).status === 200);
+    check('senha nova funciona', (await T.req('POST', '/api/auth/login', { username: 'bia', password: 'novaSenha9' })).status === 200);
+    r = await T.req('POST', '/api/account/recovery', { password: 'novaSenha9' }, B.token);
+    const code = r.json && r.json.code;
+    check('código de recuperação (mostrado uma vez)', r.status === 200 && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code));
+    r = await T.req('POST', '/api/auth/recover', { username: 'bia', code: 'AAAA-BBBB-CCCC-DDDD', password: 'outraSenha7' });
+    check('código errado: recusado', r.status === 401);
+    r = await T.req('POST', '/api/auth/recover', { username: 'bia', code: code.toLowerCase().replace(/-/g, ' '), password: 'outraSenha7' });
+    check('esqueceu a senha: código certo define senha nova e entra', r.status === 200 && r.json.token);
+    B.token = r.json.token;
+    r = await T.req('POST', '/api/auth/recover', { username: 'bia', code, password: 'maisUma55' });
+    check('o código vale uma vez só', r.status === 401);
+    r = await T.req('POST', '/api/account/delete', { password: 'errada' }, tokO);
+    check('apagar conta com senha errada: recusado', r.status === 401);
+    r = await T.req('POST', '/api/account/delete', { password: 'segredo1' }, tokO);
+    check('apagar a conta', r.status === 200 && (await T.req('POST', '/api/auth/login', { username: 'ofensivo', password: 'segredo1' })).status === 401);
+    r = await T.req('POST', '/api/auth/register', { username: 'ofensivo', password: 'segredo1' });
+    check('o nome de usuário fica livre de novo', r.status === 200);
+
+    // ---------------------------------------------------------
+    section('Cópias de segurança do banco');
+    {
+      const os = require('os');
+      const { createServer } = require('../server/index.js');
+      const { openDb } = require('../server/db');
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-backup-'));
+      const srv2 = createServer({ port: 0, host: '127.0.0.1', dbPath: path.join(tmp, 'jogo.db'), dev: false, contentDir: T.dir });
+      srv2.db.insertAccount('copiado', 'x', Date.now());
+      const f1 = srv2.backups.maybe();
+      check('cópia do dia feita (VACUUM INTO)', f1 && fs.existsSync(f1));
+      check('não repete antes de 24 h', srv2.backups.maybe() === null);
+      const copy = openDb(f1);
+      check('a cópia abre e tem os dados', !!copy.accountByName('copiado'));
+      copy.close();
+      for (let i = 0; i < 9; i++) srv2.backups.now();
+      check('guarda só as 7 mais recentes', srv2.backups.list().length === 7);
+      srv2.shutdown();
+      srv2.server.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   } catch (e) {
     S.fail++;
     console.log('ERRO', e);

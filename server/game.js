@@ -18,6 +18,7 @@ const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
 const { createBosses } = require('./bosses');
+const { createModeration } = require('./moderation');
 
 const MAX_TEAM = 3;
 const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
@@ -48,6 +49,8 @@ function createGame({ db, G, dev, content, world }) {
   const pvp = createPvp(H);
   H.pvp = pvp;
   const bosses = createBosses(H);
+  const moderation = createModeration(H);
+  H.moderation = moderation;
 
   // ---------------- validação de argumentos ----------------
   const str = (v, what, max = 64) => {
@@ -66,6 +69,7 @@ function createGame({ db, G, dev, content, world }) {
     if (typeof v !== 'string') fail(400, 'Nome inválido.');
     const n = v.normalize('NFC').trim().replace(/\s+/g, ' ');
     if (!NAME_RE.test(n)) fail(400, 'Nome: de 1 a 14 letras, números, espaço, hífen ou apóstrofo.');
+    if (!moderation.nameOk(n)) fail(400, 'Esse nome não é permitido. Escolha outro.');
     return n;
   };
   const cleanCharName = (v) => {
@@ -75,6 +79,7 @@ function createGame({ db, G, dev, content, world }) {
     const key = nameKey(n);
     if (key.length < 3) fail(400, 'Nome curto demais.');
     if (RESERVED_NAMES.some((r) => key === r || key.startsWith(r))) fail(400, 'Esse nome é reservado. Escolha outro.');
+    if (!moderation.nameOk(n)) fail(400, 'Esse nome não é permitido. Escolha outro.');
     return { name: n, key };
   };
   const checkLook = (look) => {
@@ -699,7 +704,7 @@ function createGame({ db, G, dev, content, world }) {
   Cmd['dev.arenas'] = () => ({ arenas: Object.values(C().arenas).map((a) => ({ id: a.id, name: a.name, biome: a.biome })) });
   // ---------- módulos (cada um acrescenta os seus comandos) ----------
   Object.assign(H, {
-    str, int, oneOf, has, own, need, cleanName, teamMons, addMonster, bondKey, battleBonds, character, here, needWorld, needRole,
+    str, int, oneOf, has, own, need, cleanName, cleanCharName, teamMons, addMonster, bondKey, battleBonds, character, here, needWorld, needRole,
     storyCtx, simulate, outcome, persistHp, reward, arenaLayout, checkFighters, questNotes, upgrade, dropEncounter,
   });
   const social = createSocial(H);
@@ -707,10 +712,12 @@ function createGame({ db, G, dev, content, world }) {
   progress.register(Cmd);
   social.register(Cmd);
   pvp.register(Cmd);
+  moderation.register(Cmd);
   social.attach();
+  moderation.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, moderation.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -733,6 +740,7 @@ function createGame({ db, G, dev, content, world }) {
         out.state = ctx.p;
         return out;
       };
+      const refresh = () => { if (ctx.dirty && ctx.p && ctx.p.phase === 'playing') world.refreshVisibility(account.id, ctx.p); };
       let out;
       if (READ_ONLY.has(cmd)) out = exec();
       else {
@@ -745,7 +753,17 @@ function createGame({ db, G, dev, content, world }) {
       }
       // ações no mundo só depois de gravar (teleporte, monstro vencido...)
       if (ctx.after) ctx.after();
+      refresh();
       return out;
+    },
+    // o que um jogador vê num mapa: NPCs escondidos pela história e portais fechados
+    visibility(account, map, p) {
+      const st = p || upgrade(db.loadPlayer(account.id));
+      if (!st || st.phase !== 'playing') return { hidden: map.npcs.filter((n) => n.if).map((n) => n.id), locked: map.portals.map((pt) => !!pt.requires) };
+      return {
+        hidden: map.npcs.filter((n) => n.if && !story.test(st, n.if)).map((n) => n.id),
+        locked: map.portals.map((pt) => !!pt.requires && !story.test(st, pt.requires)),
+      };
     },
     character: (accountId) => db.characterByAccount(accountId),
     engage,

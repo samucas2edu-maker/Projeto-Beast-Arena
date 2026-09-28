@@ -26,6 +26,9 @@ const WorldView = {
     flask: ['.###.', '..#..', '.#.#.', '#####', '.###.'],
     swords: ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
     bang: ['.##.', '.##.', '.##.', '....', '.##.'],
+    lock: ['.###.', '#...#', '#####', '##.##', '#####'],
+    crown: ['#.#.#', '#####', '#####'],
+    arena: ['#...#', '##.##', '.###.', '##.##', '#...#'],
   },
 
   // ---------------- montar / desmontar ----------------
@@ -38,6 +41,7 @@ const WorldView = {
     this.hud = {
       mapName: el('div', { class: 'wh-map' }),
       quest: el('button', { class: 'wh-quest hidden', onclick: () => Screens.quests() }),
+      party: el('button', { class: 'wh-party hidden', onclick: () => Screens.social('party') }),
       channel: el('button', { class: 'wh-chan', onclick: () => this.channelPicker(), title: 'Trocar de canal' }),
       net: el('span', { class: 'wh-net', title: 'Conexão' }),
       banner: el('div', { class: 'wh-banner hidden' }),
@@ -46,11 +50,11 @@ const WorldView = {
     };
     hud.appendChild(this.hud.bubbles);
     hud.appendChild(el('div', { class: 'wh-top' }, [
-      el('div', { class: 'wh-left' }, [this.hud.mapName, this.hud.quest]),
+      el('div', { class: 'wh-left' }, [this.hud.mapName, this.hud.quest, this.hud.party]),
       el('div', { class: 'wh-right' }, [this.hud.channel, this.hud.net]),
     ]));
     hud.appendChild(this.hud.banner);
-    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', placeholder: 'Mensagem para quem está no mapa', enterkeyhint: 'send', autocomplete: 'off' });
+    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', placeholder: 'Mensagem (/w nome: sussurro · /g: grupo · /r: responder)', enterkeyhint: 'send', autocomplete: 'off' });
     chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { const t = chatInput.value.trim(); if (t) World.say(t); chatInput.value = ''; this.toggleChat(false); }
@@ -60,6 +64,7 @@ const WorldView = {
     hud.appendChild(el('div', { class: 'wh-bottom' }, [
       this.hud.chatlog,
       el('div', { class: 'wh-actions' }, [
+        el('button', { class: 'wh-btn', onclick: () => this.chatHistory(), 'aria-label': 'Histórico do chat' }, 'Log'),
         el('button', { class: 'wh-btn', onclick: () => this.emotePicker(), 'aria-label': 'Emotes' }, ':)'),
         el('button', { class: 'wh-btn', onclick: () => this.toggleChat(), 'aria-label': 'Conversar' }, 'Chat'),
       ]),
@@ -158,7 +163,37 @@ const WorldView = {
       if (st === 'closed') h.banner.appendChild(el('button', { class: 'btn small', onclick: () => { World.start(); } }, 'Reconectar'));
     }
     this.refreshQuest();
+    this.refreshParty();
     this.refreshChat();
+  },
+  // quadro do grupo: quem está junto e em qual mapa
+  refreshParty() {
+    const h = this.hud.party;
+    if (!h) return;
+    const p = World.party;
+    h.classList.toggle('hidden', !p);
+    if (!p) return;
+    h.innerHTML = '';
+    h.appendChild(el('b', null, 'Grupo (' + p.members.length + ')'));
+    const me = Game.character ? Game.character.name : '';
+    for (const m of p.members) {
+      if (m.name === me) continue;
+      h.appendChild(el('span', { class: m.map ? '' : 'off' }, (m.leader ? '★ ' : '') + m.name + (m.map ? ' · ' + m.map : ' · fora do jogo')));
+    }
+  },
+  chatLine(c) {
+    const cls = 'wh-line' + (c.me ? ' me' : '') + (c.kind ? ' ' + c.kind : '');
+    if (c.kind === 'whisper') return el('div', { class: cls }, [el('b', null, (c.out ? 'Para ' : 'De ') + c.name + ': '), c.text]);
+    if (c.kind === 'party') return el('div', { class: cls }, [el('b', null, '[Grupo] ' + c.name + ': '), c.text]);
+    if (c.kind === 'sys') return el('div', { class: cls }, [el('b', null, '[Aviso] '), c.text]);
+    return el('div', { class: cls }, [el('b', null, c.name + ': '), c.text]);
+  },
+  chatHistory() {
+    const list = el('div', { class: 'chat-history' }, World.chat.length ? World.chat.slice().reverse().map((c) => this.chatLine(c)) : el('p', { class: 'muted' }, 'Nenhuma mensagem ainda.'));
+    const reply = World.lastWhisper ? el('button', { class: 'btn small', onclick: () => { m.close(); this.toggleChat(true, '/w ' + World.lastWhisper + ' '); } }, 'Responder a ' + World.lastWhisper) : null;
+    const m = UI.modal(el('div', null, [list, el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [
+      el('button', { class: 'btn small primary', onclick: () => { m.close(); this.toggleChat(true); } }, 'Escrever'), reply,
+    ])]), { title: 'Conversas', narrow: true });
   },
   refreshQuest() {
     const q = Game.trackedQuest();
@@ -175,15 +210,16 @@ const WorldView = {
     if (!box) return;
     box.innerHTML = '';
     const now = Date.now();
-    const recent = World.chat.filter((c) => !c.old && now - c.at < 20000).slice(-4);
-    for (const c of recent) box.appendChild(el('div', { class: 'wh-line' + (c.me ? ' me' : '') }, [el('b', null, c.name + ': '), c.text]));
+    const recent = World.chat.filter((c) => !c.old && now - c.at < (c.kind === 'whisper' || c.kind === 'sys' ? 40000 : 20000)).slice(-4);
+    for (const c of recent) box.appendChild(this.chatLine(c));
   },
-  toggleChat(on) {
+  toggleChat(on, prefill) {
     const inp = this.hud.input;
     if (!inp) return;
     const show = on != null ? on : inp.classList.contains('hidden');
     inp.classList.toggle('hidden', !show);
-    if (show) setTimeout(() => inp.focus(), 20); else inp.blur();
+    if (prefill != null) inp.value = prefill;
+    if (show) setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 20); else inp.blur();
   },
   emotePicker() {
     const body = el('div', { class: 'emote-grid' }, EMOTE_IDS.map((id) => el('button', { class: 'btn', onclick: () => { World.emote(id); m.close(); } }, EMOTES[id])));
@@ -207,7 +243,7 @@ const WorldView = {
     const T = WORLD_TILE;
     const fx = e.x * T + 8, fy = e.y * T + 12;
     let f;
-    if (e.kind === 'monster') f = MonsterSprites.frame(e.mon, 'fr', 'idle');
+    if (e.kind === 'monster' || e.kind === 'boss') f = MonsterSprites.frame(e.mon, 'fr', 'idle');
     else f = Avatar.frame(e.look, 's', 'idle');
     const w = Math.max(16, f.w), h = Math.max(22, f.h);
     return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2, y1: fy + 4, sort: fy, hh: h };
@@ -217,14 +253,15 @@ const WorldView = {
     const p = this.toWorld(cx, cy);
     let best = null;
     for (const e of World.ents.values()) {
-      if (e.me) continue;
+      if (e.me || (e.kind === 'boss' && e.st === 'dead')) continue;
       const r = this.entRect(e);
       if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
-      const pri = (e.kind === 'monster' ? 3 : e.kind === 'npc' ? 2 : 1) * 10000 + r.sort;
+      const pri = (e.kind === 'boss' ? 4 : e.kind === 'monster' ? 3 : e.kind === 'npc' ? 2 : 1) * 10000 + r.sort;
       if (!best || pri > best.pri) best = { e, pri };
     }
     if (best) {
       const e = best.e;
+      if (e.kind === 'boss') { Screens.bossPanel(e.bossId); return; }
       if (e.kind === 'monster') {
         if (e.st === 'fight') { UI.toast('Esse monstro já está em combate.', 'warn'); return; }
         if (World.map.safe) return;
@@ -263,17 +300,8 @@ const WorldView = {
     if (me.path && Math.hypot(bx - me.x, by - me.y) > 1.2) return;   // ainda longe do fim do passo
     World.go(bx + dx, by + dy);
   },
-  playerCard(e) {
-    const body = el('div', { class: 'row', style: { alignItems: 'center', gap: '14px' } }, [
-      Avatar.portrait(e.look, 4),
-      el('div', null, [
-        el('div', { class: 'tiny' }, e.name),
-        el('p', { class: 'small muted' }, e.st === 'fight' ? 'Em combate agora.' : 'Treinador(a) explorando o mapa.'),
-        el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => { World.emote('wave'); m.close(); } }, 'Acenar')]),
-      ]),
-    ]);
-    const m = UI.modal(body, { title: 'Jogador', narrow: true });
-  },
+  // tocar em outro jogador: ações sociais (perfil, sussurro, grupo, troca, duelo...)
+  playerCard(e) { Screens.playerMenu(e); },
 
   // ---------------- quadro ----------------
   frame(t) {
@@ -364,6 +392,15 @@ const WorldView = {
       const edgeX = p.x === 0 ? -1 : p.x + p.w >= m.width ? 1 : 0;
       const edgeY = p.y === 0 ? -1 : p.y + p.h >= m.height ? 1 : 0;
       const k = (Math.sin(t / 300) + 1) / 2;
+      if (p.locked) {
+        // caminho fechado (a história ainda não liberou): vermelho parado com cadeado
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = '#ff7a6a';
+        ctx.fillRect(p.x * T - cx, p.y * T - cy, p.w * T, p.h * T);
+        ctx.globalAlpha = 1;
+        this.icon(ctx, 'lock', Math.round((p.x + p.w / 2) * T - cx - 2), Math.round((p.y + p.h / 2) * T - cy - 2), '#ffd0c4');
+        continue;
+      }
       ctx.globalAlpha = 0.25 + k * 0.25;
       ctx.fillStyle = '#7fe8ff';
       ctx.fillRect(p.x * T - cx, p.y * T - cy, p.w * T, p.h * T);
@@ -392,7 +429,7 @@ const WorldView = {
       else if (edgeX === 1) { lx = (p.x + p.w) * T - cx - 2; align = 'right'; }
       else if (edgeY === -1) ly = bottom + 3;
       ctx.globalAlpha = 0.92;
-      PixelFont.draw(ctx, p.label, lx, ly, '#eaffff', { align, small: true, outline: '#0b2430', shadow: null });
+      PixelFont.draw(ctx, p.label, lx, ly, p.locked ? '#ffb4a4' : '#eaffff', { align, small: true, outline: p.locked ? '#2a0e0e' : '#0b2430', shadow: null });
       ctx.globalAlpha = 1;
       this.labels.push({ x: align === 'left' ? lx + PixelFont.measure(p.label, 1, true) / 2 : align === 'right' ? lx - PixelFont.measure(p.label, 1, true) / 2 : lx, y: ly, w: PixelFont.measure(p.label, 1, true) + 4 });
     }
@@ -415,6 +452,24 @@ const WorldView = {
     const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
     if (fx < -40 || fy < -10 || fx > this.VW + 40 || fy > this.VH + 60) return;
     const moving = !!e.path;
+    if (e.kind === 'boss') {
+      if (e.st === 'dead') return;
+      // chefe: maior, parado, com uma aura pulsando no chão (vermelha; azul na sala de espera)
+      const pose = (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+      const f = MonsterSprites.get(e.mon, 'fr', pose);
+      const base = MonsterSprites.frame(e.mon, 'fr', 'idle');
+      const rx = Math.max(8, (base.right - base.left) * 0.45);
+      const k = (Math.sin(t / 260) + 1) / 2;
+      ctx.globalAlpha = 0.25 + k * 0.2;
+      ctx.fillStyle = e.st === 'lobby' ? '#5fd4ff' : '#ff4d3a';
+      pxEllipse(ctx, fx, fy + 1, rx + 3 + k * 2, 3.5 + k);
+      ctx.globalAlpha = e.st === 'fight' ? 0.55 : 1;
+      ctx.fillStyle = 'rgba(12,24,12,0.4)';
+      pxEllipse(ctx, fx, fy + 1, rx, 2.6);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (e.kind === 'monster') {
       if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
       const hx = e.hx || 1;
@@ -450,6 +505,18 @@ const WorldView = {
     const T = WORLD_TILE;
     const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
     if (fx < -60 || fy < -20 || fx > this.VW + 60 || fy > this.VH + 60) return;
+    if (e.kind === 'boss') {
+      if (e.st === 'dead') return;
+      const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
+      const top = fy - f.ay + f.top - 7;
+      const left = e.st === 'lobby' && e.lobby ? Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000)) : 0;
+      const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : 'CHEFE NV' + e.level;
+      PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : '#ffcc4d', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      PixelFont.draw(ctx, e.name, fx, top - 8, '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      this.icon(ctx, e.st === 'fight' ? 'swords' : 'crown', fx - 2, top - (e.st === 'fight' ? 15 : 12), '#ffcc4d');
+      this.labels.push({ x: fx, y: top, w: PixelFont.measure(info, 1, true) + 4 }, { x: fx, y: top - 8, w: PixelFont.measure(e.name, 1, true) + 4 });
+      return;
+    }
     if (e.kind === 'monster') {
       const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
       const top = fy - f.ay + f.top - 6;
@@ -472,7 +539,7 @@ const WorldView = {
     let iy = top - 8;
     if (e.kind === 'npc') {
       const target = Game.questTargets();
-      const ic = target.has(e.npcId) ? ['bang', '#ffcc4d'] : e.role === 'healer' ? ['plus', '#6dff8b'] : e.role === 'shop' ? ['coin', '#ffcc4d'] : e.role === 'lab' ? ['flask', '#b58cff'] : null;
+      const ic = target.has(e.npcId) ? ['bang', '#ffcc4d'] : e.role === 'healer' ? ['plus', '#6dff8b'] : e.role === 'shop' ? ['coin', '#ffcc4d'] : e.role === 'lab' ? ['flask', '#b58cff'] : e.role === 'pvp' ? ['arena', '#ff9a7a'] : null;
       if (ic) {
         this.icon(ctx, ic[0], fx - 2, iy + (ic[0] === 'bang' ? Math.floor(t / 300) % 2 : 0), ic[1]);
         this.labels.push({ x: fx, y: iy, w: 8 });
@@ -532,7 +599,7 @@ const WorldView = {
   // pré-aquece os sprites de quem está no mapa (quadro parado já; o resto aos poucos)
   warm() {
     for (const e of World.ents.values()) {
-      if (e.kind === 'monster') MonsterSprites.frame(e.mon, 'fr', 'idle');
+      if (e.kind === 'monster' || e.kind === 'boss') MonsterSprites.frame(e.mon, 'fr', 'idle');
       else Avatar.frame(e.look, e.dir || 's', 'idle');
     }
   },

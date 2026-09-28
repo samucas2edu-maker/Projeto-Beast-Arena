@@ -294,7 +294,7 @@ class BattleRenderer {
   drawTrainers(ctx, b) {
     const tp = this.playerLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.playerLook, 38) : Scenery.trainer(this.playerTrainerSeed, true, 38);
     ctx.drawImage(tp.canvas, 9 - tp.ax, RH - 26 - tp.ay);
-    if (b.mode === 'trainer' && (this.enemyLook || this.enemyTrainerSeed != null)) {
+    if (this.enemyLook || (b.mode === 'trainer' && this.enemyTrainerSeed != null)) {
       const te = this.enemyLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.enemyLook, -38) : Scenery.trainer(this.enemyTrainerSeed, false, -38);
       ctx.drawImage(te.canvas, RW - 10 - te.ax, 78 - te.ay);
     }
@@ -776,8 +776,10 @@ class BattleRenderer {
     } else if (b.state === 'running' && b.fightTime < 0.6) {
       text = 'LUTEM!'; color = '#ffd87a';
     } else if (b.state === 'ended') {
-      text = b.winner === 0 ? 'VITÓRIA!' : 'DERROTA';
-      color = b.winner === 0 ? '#8ff0c8' : '#ff7a6a';
+      // quem assiste pode ser do lado B (duelo, defesa no Coliseu): vitória é do ponto de vista dele
+      const won = b.winner === (this.opts.side || 0);
+      text = won ? 'VITÓRIA!' : 'DERROTA';
+      color = won ? '#8ff0c8' : '#ff7a6a';
     }
     if (!text) return;
     ctx.fillStyle = 'rgba(8,16,20,0.6)';

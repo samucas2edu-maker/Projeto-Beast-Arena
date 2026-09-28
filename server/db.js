@@ -135,7 +135,9 @@ function openDb(file) {
 
   const q = {
     accountByName: db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ?'),
-    accountById: db.prepare('SELECT id, username, created FROM accounts WHERE id = ?'),
+    accountById: db.prepare('SELECT id, username, created, role, muted_until, banned_until, ban_reason FROM accounts WHERE id = ?'),
+    deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
+    accountsByRole: db.prepare("SELECT id, username FROM accounts WHERE role <> 'player'"),
     insertAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created) VALUES (?, ?, ?)'),
     touchLogin: db.prepare('UPDATE accounts SET last_login = ? WHERE id = ?'),
     insertSession: db.prepare('INSERT INTO sessions (token_hash, account_id, created, expires) VALUES (?, ?, ?, ?)'),
@@ -195,6 +197,12 @@ function openDb(file) {
     recentReport: db.prepare('SELECT COUNT(*) AS n FROM reports WHERE reporter = ? AND target = ? AND created > ?'),
     insertTrade: db.prepare('INSERT INTO trades (a, b, data, created) VALUES (?, ?, ?, ?)'),
     insertModLog: db.prepare('INSERT INTO mod_log (actor, action, target, detail, created) VALUES (?, ?, ?, ?, ?)'),
+    reportById: db.prepare('SELECT id, reporter, target, reason, status FROM reports WHERE id = ?'),
+    reportsAgainst: db.prepare(`SELECT r.id, r.reason, r.status, r.created, rc.name AS reporter_name FROM reports r
+      LEFT JOIN characters rc ON rc.account_id = r.reporter WHERE r.target = ? ORDER BY r.id DESC LIMIT ?`),
+    modLogFor: db.prepare(`SELECT m.id, m.action, m.detail, m.created, ac.name AS actor_name FROM mod_log m
+      LEFT JOIN characters ac ON ac.account_id = m.actor WHERE m.target = ? ORDER BY m.id DESC LIMIT ?`),
+    renameChar: db.prepare('UPDATE characters SET name = ?, name_key = ? WHERE account_id = ?'),
     listModLog: db.prepare(`SELECT m.id, m.action, m.detail, m.created, ac.name AS actor_name, tc.name AS target_name
       FROM mod_log m LEFT JOIN characters ac ON ac.account_id = m.actor LEFT JOIN characters tc ON tc.account_id = m.target
       ORDER BY m.id DESC LIMIT ?`),
@@ -244,6 +252,8 @@ function openDb(file) {
     },
     accountByName: (name) => q.accountByName.get(name),
     accountById: (id) => q.accountById.get(id),
+    deleteAccount: (id) => q.deleteAccount.run(id),
+    staff: () => q.accountsByRole.all(),
     insertAccount: (name, hash, now) => Number(q.insertAccount.run(name, hash, now).lastInsertRowid),
     touchLogin: (id, now) => q.touchLogin.run(now, id),
     insertSession: (hash, accountId, now, expires) => q.insertSession.run(hash, accountId, now, expires),
@@ -311,6 +321,10 @@ function openDb(file) {
     recentReport: (reporter, target, since) => q.recentReport.get(reporter, target, since).n,
     insertTrade: (a, b, data, now) => q.insertTrade.run(a, b, JSON.stringify(data), now),
     insertModLog: (actor, action, target, detail, now) => q.insertModLog.run(actor, action, target, detail || null, now),
+    reportById: (id) => q.reportById.get(id) || null,
+    reportsAgainst: (id, limit) => q.reportsAgainst.all(id, limit || 20),
+    modLogFor: (id, limit) => q.modLogFor.all(id, limit || 20),
+    renameCharacter: (id, name, key) => q.renameChar.run(name, key, id),
     listModLog: (limit) => q.listModLog.all(limit || 50),
     // ranking PvP
     ratingOf: (id) => q.ratingOf.get(id) || null,

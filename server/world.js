@@ -23,8 +23,9 @@
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { findPath, nearestWalkable } = require('./path');
-const { publicMap } = require('./content');
+const { publicMap, publicNpc } = require('./content');
 const { nameKey } = require('./names');
+const { banMessage } = require('./auth');
 
 const TICK_MS = 100;
 const HELLO_TIMEOUT = 8000;
@@ -42,13 +43,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
   const sessions = new Map();         // accountId -> sessão
   const channels = new Map();         // mapId -> [instância]
-  let hooks = { engage: null, visit: null, bossCheck: null, bossFight: null };
+  let hooks = { engage: null, visit: null, bossCheck: null, bossFight: null, visibility: null };
   // extensões (social, bosses, moderação): mensagens novas e ganchos
   const handlers = {};            // tipo de mensagem -> fn(sessão, mensagem)
   const endHooks = [];            // sessão saiu do jogo
   const enterHooks = [];          // sessão entrou num mapa
   const sayHooks = [];            // antes de publicar uma fala: false = barra; string = texto novo
   const commandHooks = [];        // fala começando com "/": true = tratado
+  const helloHooks = [];          // sessão entrou no jogo (antes de entrar no mapa)
   const byName = new Map();       // chave do nome -> sessão
   let tickTimer = null, pingTimer = null;
   let wss = null;
@@ -312,6 +314,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       if (!o || !mine) continue;
       setStatus(o, 'fight');
       send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, you: mine.monsterId, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      api.refreshVisibility(m.accountId, mine.state);
     }
   }
   function bossTick(inst, t) {
@@ -340,8 +343,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.pendingEngage = null;
     s.pendingBoss = null;
     inst.players.set(s.accountId, s);
+    // o que este jogador vê (NPCs que dependem da história, portais fechados)
+    s.vis = visibilityFor(s, map, null);
     send(s, {
-      t: 'map', map: publicMap(map, C.npcs), channel: inst.n, channels: channelsOf(mapId).length, you: s.id,
+      t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: channelsOf(mapId).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map(bossPublic),
@@ -350,9 +355,21 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
     for (const f of enterHooks) { try { f(s); } catch (e) { console.error('[mundo] entrada', e); } }
     if (hooks.visit) {
-      try { const notes = hooks.visit(s.account, mapId); if (notes && notes.length) send(s, { t: 'note', notes, refresh: true }); }
+      try {
+        const notes = hooks.visit(s.account, mapId);
+        if (notes && notes.length) { send(s, { t: 'note', notes, refresh: true }); api.refreshVisibility(s.accountId, null); }
+      }
       catch (e) { console.error('[mundo] visita', e); }
     }
+  }
+  // p: progresso já carregado (ou null: carrega do banco)
+  function visibilityFor(s, map, p) {
+    const needs = map.npcs.some((n) => n.if) || map.portals.some((pt) => pt.requires);
+    if (!needs || !hooks.visibility) return { hidden: new Set(), locked: map.portals.map(() => false), key: '' };
+    let v;
+    try { v = hooks.visibility(s.account, map, p); }
+    catch (e) { console.error('[mundo] visibilidade', e); v = { hidden: [], locked: map.portals.map(() => false) }; }
+    return { hidden: new Set(v.hidden), locked: v.locked, key: v.hidden.join(',') + '|' + v.locked.map(Number).join('') };
   }
   function leaveMap(s) {
     const inst = s.inst;
@@ -586,6 +603,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (a.v !== version) return bye(s.ws, 'version', 'O jogo foi atualizado. Recarregando...');
     const account = typeof a.token === 'string' && a.token.length < 200 ? auth.accountForToken(a.token) : null;
     if (!account) return bye(s.ws, 'auth', 'Sessão expirada. Entre de novo.');
+    const ban = banMessage(account);
+    if (ban) return bye(s.ws, 'ban', ban);
     const ch = db.characterByAccount(account.id);
     if (!ch) return bye(s.ws, 'setup', 'Crie seu personagem primeiro.');
     const p = db.loadPlayer(account.id);
@@ -600,6 +619,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.account = account;
     s.char = { name: ch.name, look: ch.look, title: ch.title || null };
     s.blocked = new Set(db.blockedIds(account.id));
+    for (const f of helloHooks) { try { f(s, account); } catch (e) { console.error('[mundo] entrada no jogo', e); } }
     sessions.set(account.id, s);
     byName.set(nameKey(ch.name), s);
     send(s, { t: 'welcome', you: s.id, name: ch.name, now: Date.now() });
@@ -627,7 +647,15 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
           if (s.pendingEngage) { tryEngage(s, t); continue; }
           if (s.pendingBoss) { tryBossJoin(s, t); continue; }
           const portal = inPortal(map, s.ent.x, s.ent.y);
-          if (portal) transfer(s, portal.to, portal.tx, portal.ty);
+          if (portal) {
+            // portal com requisito: confere o progresso de agora (não o que o aparelho acha)
+            if (portal.requires) {
+              const v = visibilityFor(s, map, null);
+              s.vis = v;
+              if (v.locked[map.portals.indexOf(portal)]) { send(s, { t: 'err', text: portal.lockedText || 'O caminho está fechado por enquanto.' }); continue; }
+            }
+            transfer(s, portal.to, portal.tx, portal.ty);
+          }
         }
         bossTick(inst, t);
         if (!inst.players.size) continue;        // ninguém vendo: monstros ficam parados
@@ -698,17 +726,31 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       const pos = api.presence(accountId);
       const npc = C.npcs[npcId];
       if (!pos || !npc || npc.map !== pos.map) return false;
+      const s = sessions.get(accountId);
+      if (s && s.vis && s.vis.hidden.has(npcId)) return false;     // NPC que este jogador ainda não vê
       return G.cellDist(pos.x, pos.y, npc.x, npc.y) <= (range || G.TALK_RANGE) + 0;
     },
     nearRole(accountId, role) {
       const pos = api.presence(accountId);
       if (!pos) return null;
       const map = C.maps[pos.map];
+      const s = sessions.get(accountId);
       for (const n of map.npcs) {
         const d = C.npcs[n.id];
+        if (s && s.vis && s.vis.hidden.has(n.id)) continue;
         if (d.role === role && G.cellDist(pos.x, pos.y, n.x, n.y) <= G.TALK_RANGE + 1) return d;
       }
       return null;
+    },
+    // o progresso mudou (missão, marcador...): NPCs e portais que dependem da história se atualizam
+    refreshVisibility(accountId, p) {
+      const s = sessions.get(accountId);
+      if (!s || !s.inst) return;
+      const map = mapOf(s.inst);
+      const v = visibilityFor(s, map, p);
+      if (s.vis && v.key === s.vis.key) return;
+      s.vis = v;
+      send(s, { t: 'vis', npcs: map.npcs.filter((n) => !v.hidden.has(n.id)).map((n) => publicNpc(n, C.npcs)), locked: v.locked });
     },
     // o encontro deste jogador ainda vale? (monstro do mapa travado para ele)
     holdsMonster(accountId, monsterId) {
@@ -777,6 +819,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     onEnter(fn) { enterHooks.push(fn); },
     onSay(fn) { sayHooks.push(fn); },
     onCommand(fn) { commandHooks.push(fn); },
+    onHello(fn) { helloHooks.push(fn); },
     sessionOf: (accountId) => sessions.get(accountId) || null,
     sessionByName: (name) => byName.get(nameKey(name)) || null,
     allSessions: () => sessions.values(),

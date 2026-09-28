@@ -44,6 +44,23 @@ async function verifyPassword(password, stored) {
 }
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+// banimento "para sempre" (ano 3000)
+const FOREVER = 32503680000000;
+const fmtDate = (t) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// mensagem para conta suspensa (ou null se pode entrar)
+function banMessage(acc, now = Date.now()) {
+  if (!acc || !acc.banned_until || acc.banned_until <= now) return null;
+  return (acc.banned_until >= FOREVER ? 'Esta conta foi banida.' : 'Esta conta está suspensa até ' + fmtDate(acc.banned_until) + '.') + (acc.ban_reason ? ' Motivo: ' + acc.ban_reason : '');
+}
+// código de recuperação: 16 letras/números fáceis de ler (sem 0/O, 1/I)
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newRecoveryCode() {
+  const b = crypto.randomBytes(16);
+  let out = '';
+  for (let i = 0; i < 16; i++) out += CODE_ABC[b[i] % CODE_ABC.length] + (i % 4 === 3 && i < 15 ? '-' : '');
+  return out;
+}
+const normCode = (c) => String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function createAuth(db) {
   // hash de uma senha qualquer: login de usuário inexistente leva o mesmo tempo
@@ -77,8 +94,52 @@ function createAuth(db) {
       const acc = db.accountByName(username);
       const ok = await verifyPassword(password, acc ? acc.pass_hash : await dummyHash);
       if (!acc || !ok) throw new HttpError(401, 'Usuário ou senha incorretos.');
+      const ban = banMessage(db.accountFull(acc.id));
+      if (ban) throw new HttpError(403, ban);
       db.touchLogin(acc.id, Date.now());
       return { token: newSession(acc.id), account: { id: acc.id, username: acc.username } };
+    },
+
+    // ---------- segurança da conta ----------
+    async changePassword(account, oldPass, newPass, token) {
+      if (typeof oldPass !== 'string' || oldPass.length > 72) throw new HttpError(400, 'Senha atual inválida.');
+      validateCredentials(account.username, newPass);
+      const acc = db.accountByName(account.username);
+      if (!acc || !(await verifyPassword(oldPass, acc.pass_hash))) throw new HttpError(401, 'A senha atual está incorreta.');
+      db.setPassword(acc.id, await hashPassword(newPass));
+      // as outras sessões (outros aparelhos) saem
+      db.deleteOtherSessions(acc.id, hashToken(token));
+    },
+    // novo código de recuperação (mostrado uma vez só); o banco guarda só o hash
+    async newRecovery(account, password) {
+      if (typeof password !== 'string' || password.length > 72) throw new HttpError(400, 'Senha inválida.');
+      const acc = db.accountByName(account.username);
+      if (!acc || !(await verifyPassword(password, acc.pass_hash))) throw new HttpError(401, 'Senha incorreta.');
+      const code = newRecoveryCode();
+      db.setRecovery(acc.id, await hashPassword(normCode(code)));
+      return code;
+    },
+    // esqueceu a senha: usuário + código de recuperação => senha nova (o código vale uma vez)
+    async recover(username, code, newPass) {
+      if (typeof username !== 'string' || username.length > 32 || typeof code !== 'string' || code.length > 40) throw new HttpError(400, 'Dados inválidos.');
+      validateCredentials(username, newPass);
+      const acc = db.accountByName(username);
+      const stored = acc ? db.recoveryHash(acc.id) : null;
+      const ok = await verifyPassword(normCode(code), stored || await dummyHash);
+      if (!acc || !stored || !ok) throw new HttpError(401, 'Usuário ou código de recuperação incorretos.');
+      db.setPassword(acc.id, await hashPassword(newPass));
+      db.setRecovery(acc.id, null);
+      db.deleteOtherSessions(acc.id, null);
+      const ban = banMessage(db.accountFull(acc.id));
+      if (ban) throw new HttpError(403, ban);
+      return { token: newSession(acc.id), account: { id: acc.id, username: acc.username } };
+    },
+    // apagar a conta (tudo: personagem, monstros, correio, amigos...)
+    async deleteAccount(account, password) {
+      if (typeof password !== 'string' || password.length > 72) throw new HttpError(400, 'Senha inválida.');
+      const acc = db.accountByName(account.username);
+      if (!acc || !(await verifyPassword(password, acc.pass_hash))) throw new HttpError(401, 'Senha incorreta.');
+      db.deleteAccount(acc.id);
     },
 
     // conta dona do token (ou null se inválido/expirado)
@@ -94,4 +155,4 @@ function createAuth(db) {
   };
 }
 
-module.exports = { createAuth, HttpError, validateCredentials };
+module.exports = { createAuth, HttpError, validateCredentials, banMessage, fmtDate, FOREVER, hashPassword };

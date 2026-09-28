@@ -14,6 +14,7 @@
 //   bosses.json         Bosses Regionais (chefes no mapa, luta de vários jogadores)
 //   itens.json          itens de história (chaves, cartas...)
 //   conquistas.json     conquistas e títulos
+//   filtro.json         palavras proibidas no chat e nos nomes
 //   mundo.json          mapa inicial, ponto de retorno, lotação, recompensa diária, Coliseu
 // =============================================================
 
@@ -131,6 +132,15 @@ function loadContent(G, dir = DIR) {
     if (a.rewards != null) checkRewards(a.rewards, E, false);
     if (a.title != null && !isStr(a.title, 30)) E('"title": até 30 letras');
     achievements[id] = { name: a.name, desc: a.desc, goal: Object.assign({}, g), rewards: a.rewards || null, title: a.title || null, hidden: !!a.hidden };
+  }
+
+  // ---------------- filtro de palavras (chat e nomes) ----------------
+  const filterFile = path.join(dir, 'filtro.json');
+  const filterRaw = fs.existsSync(filterFile) ? readJson(filterFile) || {} : {};
+  const filter = [];
+  if (filterRaw.palavras != null) {
+    if (!Array.isArray(filterRaw.palavras) || filterRaw.palavras.length > 5000 || !filterRaw.palavras.every((w) => isStr(w, 30, 2))) errors.push('conteudo/filtro.json: "palavras": lista de palavras (2 a 30 letras)');
+    else filter.push(...filterRaw.palavras);
   }
 
   // ---------------- Bosses Regionais (conferidos depois dos mapas) ----------------
@@ -375,14 +385,15 @@ function loadContent(G, dir = DIR) {
     const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < H && walk0[y * W + x] === 1;
     if (!Array.isArray(m.spawn) || !walkable(m.spawn[0], m.spawn[1])) E('"spawn": [x, y] numa célula livre (chegada ao mapa)');
     else map.spawn = [m.spawn[0], m.spawn[1]];
-    // NPCs colocados neste mapa
+    // NPCs colocados neste mapa ("if": só aparece para quem cumpre a condição)
     for (const [i, n] of (Array.isArray(m.npcs) ? m.npcs : []).entries()) {
       if (!isObj(n) || !own(npcs, n.id)) { E('npc ' + i + ': NPC desconhecido (' + (n && n.id) + ') — cadastre em conteudo/npcs.json'); continue; }
       if (placedNpc[n.id]) { E('npc ' + n.id + ': já colocado em ' + placedNpc[n.id]); continue; }
       if (!walkable(n.x, n.y)) { E('npc ' + n.id + ': célula ' + n.x + ',' + n.y + ' bloqueada ou fora do mapa'); continue; }
       if (n.dir != null && !DIRS8.includes(n.dir)) E('npc ' + n.id + ': dir inválida (' + DIRS8.join(', ') + ')');
+      if (n.if != null) checkCond(n.if, (msg) => E('npc ' + n.id + ': if: ' + msg));
       placedNpc[n.id] = id;
-      map.npcs.push({ id: n.id, x: n.x, y: n.y, dir: n.dir || 's' });
+      map.npcs.push({ id: n.id, x: n.x, y: n.y, dir: n.dir || 's', if: n.if || null });
     }
     // portais (saídas para outros mapas)
     for (const [i, p] of (Array.isArray(m.portals) ? m.portals : []).entries()) {
@@ -392,7 +403,10 @@ function loadContent(G, dir = DIR) {
       for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) if (walkable(x, y)) free++;
       if (!free) E('portal ' + i + ': nenhuma célula livre na área');
       if (!isStr(p.to, 40)) E('portal ' + i + ': "to" (mapa de destino) obrigatório');
-      map.portals.push({ x: p.x, y: p.y, w, h, to: p.to, tx: p.tx, ty: p.ty, label: isStr(p.label, 40) ? p.label : null });
+      // "requires": condição para passar (mesmo formato das condições de diálogo); "lockedText": aviso de fechado
+      if (p.requires != null) checkCond(p.requires, (msg) => E('portal ' + i + ': requires: ' + msg));
+      if (p.lockedText != null && !isStr(p.lockedText, 120)) E('portal ' + i + ': "lockedText" até 120 letras');
+      map.portals.push({ x: p.x, y: p.y, w, h, to: p.to, tx: p.tx, ty: p.ty, label: isStr(p.label, 40) ? p.label : null, requires: p.requires || null, lockedText: p.lockedText || null });
     }
     // áreas de monstros (spawn estilo Wakfu)
     const spawnIds = new Set();
@@ -417,9 +431,9 @@ function loadContent(G, dir = DIR) {
     }
     if (m.arena != null && !own(arenas, m.arena)) E('arena desconhecida: ' + m.arena);
     map.arena = m.arena || null;
-    // grade final: NPCs ocupam a célula deles
+    // grade final: NPCs ocupam a célula deles (os que só aparecem para alguns não bloqueiam ninguém)
     const grid = Uint8Array.from(walk0);
-    for (const n of map.npcs) grid[n.y * W + n.x] = 0;
+    for (const n of map.npcs) if (!n.if) grid[n.y * W + n.x] = 0;
     map.grid = grid;
     okMaps[id] = map;
   }
@@ -544,21 +558,23 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, warnings };
 }
 const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map === map && b.x === x && b.y === y);
 
-// Mapa como o aparelho recebe (sem a grade calculada nem dados internos)
-function publicMap(map, npcs) {
+// Mapa como o aparelho recebe (sem a grade calculada nem dados internos).
+// vis: o que este jogador vê ({ hidden: Set de NPCs escondidos, locked: [portal fechado?] })
+function publicMap(map, npcs, vis) {
   return {
     id: map.id, name: map.name, biome: map.biome, width: map.width, height: map.height, safe: map.safe, placeholder: map.placeholder,
     ground: map.ground, objects: map.objects,
-    portals: map.portals.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h, label: p.label })),
-    npcs: map.npcs.map((n) => {
-      const d = npcs[n.id];
-      return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir };
-    }),
+    portals: map.portals.map((p, i) => ({ x: p.x, y: p.y, w: p.w, h: p.h, label: p.label, locked: !!(vis && vis.locked[i]) })),
+    npcs: map.npcs.filter((n) => !(vis && vis.hidden.has(n.id))).map((n) => publicNpc(n, npcs)),
   };
+}
+function publicNpc(n, npcs) {
+  const d = npcs[n.id];
+  return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir };
 }
 
 // JSON legível para os arquivos de conteúdo: uma fileira do mapa por linha,
@@ -594,4 +610,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { loadContent, publicMap, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };

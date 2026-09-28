@@ -11,6 +11,8 @@
 //   --db=...     DB_PATH   arquivo SQLite (padrão data/beast-arena.db)
 //   --trust-proxy TRUST_PROXY=1  atrás de proxy HTTPS (usa X-Forwarded-For)
 //   --content=... CONTENT_DIR   pasta do conteúdo do mundo (padrão conteudo/)
+//   --admins=ana,bia ADMIN_USERS  contas (nome de usuário) que viram administradoras
+//   --backups=...  BACKUP_DIR  pasta das cópias de segurança do banco (padrão data/backups)
 // Em produção, rode atrás de um proxy com HTTPS (nginx, Caddy, Render, Fly...).
 //
 // Rotas: /api/... (HTTP, pedidos e respostas), /ws (WebSocket do mundo em
@@ -22,11 +24,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { openDb } = require('./db');
-const { createAuth, HttpError } = require('./auth');
+const { createAuth, HttpError, banMessage } = require('./auth');
 const { createGame } = require('./game');
 const { loadShared } = require('./shared');
 const { loadContent, stringifyContent, CONTENT_DIR, ID_RE } = require('./content');
 const { createWorld } = require('./world');
+const { createBackups } = require('./backup');
 
 const ROOT = path.join(__dirname, '..');
 const VERSION = require('../package.json').version;
@@ -55,6 +58,8 @@ function parseArgs(argv, env) {
     dev: !!arg('dev') || env.BEAST_DEV === '1',
     trustProxy: !!arg('trust-proxy') || env.TRUST_PROXY === '1',
     contentDir: arg('content') || env.CONTENT_DIR || CONTENT_DIR,
+    admins: String(arg('admins') || env.ADMIN_USERS || '').split(',').map((x) => x.trim()).filter(Boolean),
+    backupDir: arg('backups') || env.BACKUP_DIR || null,
   };
 }
 
@@ -92,14 +97,24 @@ function createServer(opts = {}) {
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws });
   world.setContent(content);
   const game = createGame({ db, G, dev: cfg.dev, content: () => content, world });
-  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight });
+  // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
+  const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
+  for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }
+  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, visibility: game.visibility });
   const started = Date.now();
+  // cópias de segurança do banco (uma por dia; em memória, nenhuma)
+  const backups = cfg.dbPath === ':memory:' ? null
+    : createBackups(db, { dir: cfg.backupDir || path.join(path.dirname(cfg.dbPath), 'backups'), keep: parseInt(process.env.BACKUP_KEEP || '7', 10) || 7 });
   // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
-  // já resolvidas (90 dias) e o fim de temporada do Coliseu
+  // já resolvidas (90 dias), o fim de temporada do Coliseu e a cópia de segurança do dia
   const hourly = () => {
     try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); }
     catch (e) { console.error('[limpeza]', e); }
     game.hourly();
+    if (backups) {
+      try { const f = backups.maybe(); if (f) console.log('[cópia] banco copiado para ' + f); }
+      catch (e) { console.error('[cópia] falhou', e); }
+    }
   };
   const cleanup = setInterval(hourly, 3600e3);
   cleanup.unref();
@@ -208,13 +223,37 @@ function createServer(opts = {}) {
       if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
       const body = await readJson(req);
       const r = route.endsWith('register') ? await auth.register(body.username, body.password) : await auth.login(body.username, body.password);
+      if (route.endsWith('register') && isAdminName(r.account.username)) db.setRole(r.account.id, 'admin');
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username } });
+    }
+    // esqueceu a senha: nome de usuário + código de recuperação
+    if (route === 'POST /api/auth/recover') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      const r = await auth.recover(body.username, body.code, body.password);
+      world.kick(r.account.id, 'auth', 'A senha da conta foi trocada.');
       return sendJson(res, 200, { token: r.token, account: { username: r.account.username } });
     }
     if (route === 'POST /api/auth/logout') { auth.logout(bearer(req)); return sendJson(res, 200, { ok: true }); }
-    // daqui em diante: só com sessão válida
+    // daqui em diante: só com sessão válida (e conta não suspensa)
     const account = auth.accountForToken(bearer(req));
     if (!account) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
-    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username }, character: db.characterByAccount(account.id), state: db.loadPlayer(account.id) });
+    const ban = banMessage(account);
+    if (ban) throw new HttpError(403, ban);
+    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role }, character: db.characterByAccount(account.id), state: db.loadPlayer(account.id) });
+    // segurança da conta (senha e código de recuperação precisam da senha atual)
+    if (route === 'POST /api/account/password' || route === 'POST /api/account/recovery' || route === 'POST /api/account/delete') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      if (route.endsWith('password')) {
+        await auth.changePassword(account, body.old, body.password, bearer(req));
+        return sendJson(res, 200, { ok: true });
+      }
+      if (route.endsWith('recovery')) return sendJson(res, 200, { ok: true, code: await auth.newRecovery(account, body.password) });
+      await auth.deleteAccount(account, body.password);
+      world.kick(account.id, 'deleted', 'Conta apagada.');
+      return sendJson(res, 200, { ok: true });
+    }
     if (route === 'POST /api/cmd') {
       if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
       const body = await readJson(req);
@@ -278,7 +317,7 @@ function createServer(opts = {}) {
     server.close(() => done && done());
     setTimeout(() => { server.closeAllConnections && server.closeAllConnections(); }, 3000).unref();
   };
-  return { server, cfg, db, game, G, world, shutdown, content: () => content };
+  return { server, cfg, db, game, G, world, shutdown, backups, content: () => content };
 }
 
 if (require.main === module) {

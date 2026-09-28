@@ -67,6 +67,16 @@ function createProgress(H) {
     for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
     return got;
   }
+  // texto de uma recompensa (sem aplicar): "50 ouro, 2x Tônico"
+  function describe(r) {
+    if (!r) return '';
+    const out = [];
+    if (r.gold) out.push(r.gold + ' ouro');
+    for (const [id, n] of Object.entries(r.potions || {})) if (G.POTIONS[id]) out.push(n + 'x ' + G.POTIONS[id].name);
+    for (const [id, n] of Object.entries(r.items || {})) if (itemDef(id)) out.push(n + 'x ' + itemName(id));
+    for (const t of r.titles || []) out.push('título "' + t + '"');
+    return out.join(', ');
+  }
   // o que um selvagem vencido deixa cair (sorteio do servidor)
   function drops(p, enemies, rand) {
     const got = {};
@@ -231,6 +241,16 @@ function createProgress(H) {
       return { character: ctx.char };
     };
 
+    // recompensa diária: o ciclo de dias, a sequência e se já dá para pegar hoje
+    Cmd['daily.info'] = (ctx) => {
+      const p = H.need(ctx);
+      const list = C().world.daily || [];
+      const today = dayOf(Date.now());
+      const ready = p.daily.last !== today;
+      const streak = p.daily.last === today || p.daily.last === dayOf(Date.now() - DAY) ? p.daily.streak : 0;
+      const next = list.length ? ((ready ? streak : streak - 1) % list.length) + 1 : 0;
+      return { list: list.map(describe), streak, ready: ready && list.length > 0, next };
+    };
     // recompensa diária (dia UTC do servidor)
     Cmd['daily.claim'] = (ctx) => {
       const p = H.need(ctx);
@@ -280,7 +300,8 @@ function createProgress(H) {
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, applyRewards, drops,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
-    READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list'],
+    describe,
+    READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info'],
   };
 }
 

@@ -485,7 +485,7 @@ function createSocial(H) {
       if (cmd === 'r') { if (s.lastWhisper) whisper(s, s.lastWhisper, rest); else err(s, 'Ninguém sussurrou para você ainda.'); return true; }
       if (cmd === 'g' || cmd === 'grupo') { partySay(s, rest); return true; }
       if (cmd === 'ajuda' || cmd === 'help') {
-        info(s, '/w nome mensagem: sussurro · /r mensagem: responder · /g mensagem: chat do grupo' + (H.moderation && H.moderation.isMod(s) ? ' · /mod: comandos de moderação' : ''));
+        info(s, '/w nome mensagem: sussurro · /r mensagem: responder · /g mensagem: chat do grupo' + (H.moderation && H.moderation.isStaffId(s.accountId) ? ' · /mod: comandos de moderação' : ''));
         return true;
       }
       return false;

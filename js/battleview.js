@@ -59,7 +59,10 @@ const BattleView = {
       enemyTrainerSeed: opts.enemyTrainerSeed,
       playerLook: opts.playerLook,
       enemyLook: opts.enemyLook,
+      side: opts.side || 0,
     });
+    this.endSound = false;
+    Sound.music(opts.music || (battle.mode === 'boss' ? 'boss' : 'battle'));
     this.fitCanvas();
     this._onResize = () => this.fitCanvas();
     this._onKey = (e) => {
@@ -180,6 +183,11 @@ const BattleView = {
     this.listT -= dt;
     if (this.listT <= 0) { this.listT = 0.25; this.renderFighterList(); }
     if (b.state === 'ended') this.skipBtn.disabled = true;
+    if (b.state === 'ended' && !this.endSound) {
+      this.endSound = true;
+      Sound.music(null);
+      Sound.play(b.winner === (this.opts.side || 0) ? 'win' : 'lose');
+    }
     if (b.state === 'ended' && b.endT > 1.3 && !this.notified) {
       this.notified = true;
       if (this.opts.onEnd) this.opts.onEnd(b);
@@ -194,6 +202,11 @@ const BattleView = {
     const atBottom = this.logEl.scrollTop + this.logEl.clientHeight >= this.logEl.scrollHeight - 30;
     for (const e of fresh) {
       this.lastSeq = e.seq;
+      // sons da luta (a tela toca; o motor não sabe de som)
+      if (e.cls === 'ko') { Sound.play('ko'); Sound.vibrate(25); }
+      else if (e.cls === 'reaction') Sound.play('reaction');
+      else if (e.cls === 'joint' || e.cls === 'rage') Sound.play('crit');
+      else if (e.cls === 'ability') Sound.play('hit');
       const cls = e.cls === 'ability' ? 's' + e.side : e.cls;
       this.logEl.appendChild(el('div', { class: cls }, [el('span', { class: 't' }, fmtTime(e.t)), e.text]));
     }
@@ -205,8 +218,12 @@ const BattleView = {
     const b = this.battle;
     if (!b || !this.listEl) return;
     this.listEl.innerHTML = '';
+    const names = this.opts.sideNames || null;
+    const mine = this.opts.side || 0;
     for (const side of [0, 1]) {
-      this.listEl.appendChild(el('div', { class: 'tiny', style: { color: side === 0 ? '#5fd4ff' : '#ff6b6b', margin: side ? '8px 0 4px' : '0 0 4px' } }, side === 0 ? 'SUA EQUIPE' : (b.mode === 'wild' ? 'SELVAGEM' : b.mode === 'trainer' ? 'OPONENTE' : 'LADO B')));
+      const label = names ? names[side] + (side === mine ? ' (você)' : '')
+        : side === 0 ? 'SUA EQUIPE' : (b.mode === 'wild' ? 'SELVAGEM' : b.mode === 'trainer' ? 'OPONENTE' : b.mode === 'boss' ? 'CHEFE' : 'LADO B');
+      this.listEl.appendChild(el('div', { class: 'tiny', style: { color: side === 0 ? '#5fd4ff' : '#ff6b6b', margin: side ? '8px 0 4px' : '0 0 4px' } }, label));
       for (const f of b.realFighters(side)) {
         const traits = f.traits.map((t) => el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name));
         const sts = f.statuses.filter((s) => s.id !== 'trailing').map((s) => el('span', { class: 'chip', style: { color: STATUS_DEFS[s.id].color }, title: STATUS_DEFS[s.id].desc }, STATUS_DEFS[s.id].name));
@@ -253,6 +270,7 @@ const BattleView = {
         b.particles.push({ x: a.tx, y: a.ty, vx: Math.cos(an) * s, vy: Math.sin(an) * s - 40, life: 0.8, t: 0, color: i % 2 ? a.color : '#ffffff', size: 2 });
       }
       b.texts.push({ x: a.tx, y: a.ty - 20, text: a.success ? 'DOCILIZADO!' : 'RECUSOU!', color: a.success ? '#6dff8b' : '#ff6b6b', big: true, t: 0, dur: 1.4 });
+      Sound.play(a.success ? 'tame' : 'refuse');
       setTimeout(() => { this.potionAnim = null; if (a.cb) a.cb(); }, 1100);
     }
   },

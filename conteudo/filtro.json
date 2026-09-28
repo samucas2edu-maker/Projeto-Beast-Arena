@@ -1,0 +1,10 @@
+{
+  "_sobre": "Palavras escondidas no chat (viram ***) e proibidas em nomes de personagem e de monstro. Sem acento e sem diferença de maiúsculas; o servidor também pega letras repetidas, plural e números no lugar de letras (p0rr4).",
+  "palavras": [
+    "porra", "caralho", "merda", "bosta", "puta", "puto", "putaria", "putinha", "buceta", "boceta", "xoxota", "xereca",
+    "cu", "cuzao", "foda", "foder", "fodase", "fodido", "fdp", "vtnc", "vsf", "pqp", "tnc", "arrombado", "arrombada",
+    "desgracado", "desgracada", "filhodaputa", "piroca", "punheta", "corno", "viado", "bicha", "traveco", "sapatao",
+    "retardado", "crioulo",
+    "fuck", "fucking", "shit", "bitch", "cunt", "nigger", "faggot"
+  ]
+}

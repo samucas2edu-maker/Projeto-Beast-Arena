@@ -457,10 +457,12 @@ section('Personagem: aparência');
 section('Cliente do mundo só pede (não decide)');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  const src = read('js/world.js') + read('js/worldview.js');
+  const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/systems.js');
   const gen = src.match(/\b(generateMonster|generateWild|findPath|addXp|docilityChance)\s*\(/g);
   check('o cliente do mundo não gera monstros nem calcula caminhos', !gen, gen ? [...new Set(gen)].join(', ') : '');
-  check('o cliente só envia pedidos ao mundo (go, engage, say, emote, channel, idle, ping, hello)', [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)'/g)].every((m) => ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello'].includes(m[1])));
+  const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel'];
+  const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
+  check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
   const html = read('index.html');
   check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
 }
