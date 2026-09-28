@@ -14,6 +14,9 @@ const OVERTIME_RATE = 0.05;  // +5% de dano por segundo de prorrogação
 const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 const START_ENERGY = 20;
 const ENERGY_MAX = 100;
+// posições de entrada de cada equipe (1 a 6 lutadores por lado; 4+ só em Boss Regional)
+const MAX_SIDE = 6;
+const TEAM_SPREAD = { 1: [0], 2: [-45, 45], 3: [-80, 0, 80], 4: [-105, -35, 35, 105], 5: [-120, -60, 0, 60, 120], 6: [-125, -75, -25, 25, 75, 125] };
 
 // Multiplicador de dano por atributo (Força ou Elemento). 15 -> 1.0x
 function dmgMult(stat) { return 0.5 + stat / 30; }
@@ -149,10 +152,13 @@ class Battle {
     const ab = monsterAbilities(mon);
     const mods = Object.assign({}, (ab.passive && ab.passive.mods) || {});
     const B = ARENA;
-    const spread = total === 1 ? [0] : total === 2 ? [-45, 45] : [-80, 0, 80];
-    const x = ARENA_W / 2 + spread[idx] + (side === 0 ? -10 : 10);
-    const y = side === 0 ? B.y1 - 26 - (idx === 1 && total === 3 ? 10 : 0) : B.y0 + 30 + (idx === 1 && total === 3 ? 10 : 0);
-    const maxHp = st.hp * (mods.hpMult || 1);
+    const spread = TEAM_SPREAD[Math.min(total, MAX_SIDE)];
+    const x = ARENA_W / 2 + (spread[idx] || 0) + (side === 0 ? -10 : 10);
+    const stagger = total === 3 ? (idx === 1 ? 10 : 0) : total > 3 ? (idx % 2) * 14 : 0;
+    const y = side === 0 ? B.y1 - 26 - stagger : B.y0 + 30 + stagger;
+    // Boss Regional: mais vida, mais dano e menos tempo atordoado ({ hp, dmg, cc } na montagem da luta)
+    const boss = mon.boss && typeof mon.boss === 'object' ? { hp: Math.max(1, +mon.boss.hp || 1), dmg: Math.max(0.1, +mon.boss.dmg || 1), cc: clamp(+mon.boss.cc || 0, 0, 0.9) } : null;
+    const maxHp = st.hp * (mods.hpMult || 1) * (boss ? boss.hp : 1);
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
@@ -164,7 +170,7 @@ class Battle {
       base: {
         regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd, move: st.moveSpd,
         elem: st.elem, str: st.str, def: st.def, edef: st.edef, crit: st.crit,
-        weight: mon.weight * (mods.weightMult || 1),
+        weight: mon.weight * (mods.weightMult || 1) * (boss ? 4 : 1),
       },
       statuses: [], shield: 0, shieldT: 0,
       ko: mon.ko || startFrac <= 0, cast: null, action: null, dodge: null, threat: null,
@@ -175,6 +181,8 @@ class Battle {
       stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, uses: {} },
       nextCrit: false, lastAttacker: null, lastHitT: -99, slamCd: 0, isClone: false, dead: false,
       jointGlow: 0, zone: null,
+      // chefe: danos que são "% da vida" usam a vida de um monstro normal (senão queimar um chefe seria forte demais)
+      boss, pctHp: boss ? maxHp / boss.hp : maxHp,
     };
     if (f.ko) f.hp = 0;
     this.fighters.push(f);
@@ -223,6 +231,7 @@ class Battle {
     if (!def) return null;
     if (def.kind === 'cc' || id === 'silenced') {
       if (f.mods.ccReduce) dur *= 1 - f.mods.ccReduce;
+      if (f.boss) dur *= 1 - f.boss.cc;
     }
     if (def.kind === 'mark' && f.mods.immuneOwnMark && ELEMENTS[f.element].status === id) return null;
     let s = this.hasStatus(f, id);
@@ -250,8 +259,8 @@ class Battle {
   // aplicados a cada 0,5s e, ao expirar, o restante — o total é sempre exato.
   dotRate(f, s) {
     if (s.id === 'burning') return s.dps;
-    if (s.id === 'bleeding') return f.maxHp * 0.015;
-    return f.maxHp * 0.02;
+    if (s.id === 'bleeding') return f.pctHp * 0.015;
+    return f.pctHp * 0.02;
   }
 
   updateStatuses(f, dt) {
@@ -325,6 +334,7 @@ class Battle {
     if (this.hasStatus(src, 'weakened')) m *= 0.8;
     if (this.hasStatus(src, 'enraged')) m *= 1.35;
     if (src.mods.allyKoDmg) m *= 1 + src.mods.allyKoDmg * this.koAllies(src);
+    if (src.boss) m *= src.boss.dmg;
     return m;
   }
   dmgTakenMult(tgt) {
@@ -990,7 +1000,7 @@ class Battle {
   slam(f, speed, prop) {
     if (f.slamCd > 0 || !this.alive(f)) return;
     f.slamCd = 0.5;
-    const amt = f.maxHp * 0.04 * clamp(speed / 200, 0.5, 2);
+    const amt = f.pctHp * 0.04 * clamp(speed / 200, 0.5, 2);
     this.dealDamage(f.lastAttacker || null, f, amt, { type: 'true', color: '#ffffff', slam: true });
     this.addStatus(f, 'stunned', 0.3);
     this.addText(f.x, f.y - 26, 'IMPACTO!', '#ffffff');
@@ -1958,8 +1968,8 @@ class Battle {
         switch (z.type) {
           case 'water': this.addStatus(f, 'wet', 2.5); break;
           case 'mud': this.addStatus(f, 'earthed', 2.5); break;
-          case 'lava': this.dealDamage(null, f, f.maxHp * 0.03, { type: 'elemental', element: 'fire' }); break;
-          case 'storm': this.dealDamage(null, f, f.maxHp * 0.015, { type: 'elemental', element: 'electric' }); break;
+          case 'lava': this.dealDamage(null, f, f.pctHp * 0.03, { type: 'elemental', element: 'fire' }); break;
+          case 'storm': this.dealDamage(null, f, f.pctHp * 0.015, { type: 'elemental', element: 'electric' }); break;
           case 'spring': this.heal(null, f, f.maxHp * 0.015); break;
         }
       }
@@ -2013,8 +2023,13 @@ class Battle {
     this.state = 'ended';
     this.endT = 0;
     this.endedAt = this.time;
-    this.winner = frac(0) > frac(1) ? 0 : 1;
     this.endReason = 'time';
+    if (this.mode === 'boss') {
+      this.winner = 1;
+      this.addLog('Tempo esgotado! O chefe resistiu.', 'sys');
+      return;
+    }
+    this.winner = frac(0) > frac(1) ? 0 : 1;
     this.addLog('Tempo esgotado! Vence quem tem mais vida.', 'sys');
   }
 

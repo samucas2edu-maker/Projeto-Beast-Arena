@@ -202,5 +202,22 @@
       "Você já viu um peixe de fogo? Eu não. Dizem que no rio é impossível."
     ],
     "placeholder": true
+  },
+  "coliseu": {
+    "name": "Mestra Leona",
+    "role": "pvp",
+    "look": {
+      "skin": 2,
+      "hair": 4,
+      "hairColor": 3,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 3,
+      "color": 1,
+      "color2": 5,
+      "eyes": 2
+    },
+    "dialogue": "coliseu",
+    "placeholder": true
   }
 }

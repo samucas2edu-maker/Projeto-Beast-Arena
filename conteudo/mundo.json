@@ -11,5 +11,6 @@
     { "items": { "elixir": 1 } },
     { "potions": { "serene": 1 } },
     { "gold": 200, "items": { "revive": 1 } }
-  ]
+  ],
+  "pvp": { "biome": "plains", "seasonDays": 28 }
 }

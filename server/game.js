@@ -16,6 +16,8 @@ const { HttpError } = require('./auth');
 const { createStory } = require('./story');
 const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
+const { createPvp } = require('./pvp');
+const { createBosses } = require('./bosses');
 
 const MAX_TEAM = 3;
 const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
@@ -43,6 +45,9 @@ function createGame({ db, G, dev, content, world }) {
   H.progress = progress;
   const story = createStory({ G, content, fail, progress });
   H.story = story;
+  const pvp = createPvp(H);
+  H.pvp = pvp;
+  const bosses = createBosses(H);
 
   // ---------------- validação de argumentos ----------------
   const str = (v, what, max = 64) => {
@@ -89,6 +94,7 @@ function createGame({ db, G, dev, content, world }) {
     if (p.world === undefined) p.world = null;
     if (p.talk === undefined) p.talk = null;
     progress.init(p);
+    pvp.init(p);
     p.v = STATE_VERSION;
     return p;
   }
@@ -130,6 +136,7 @@ function createGame({ db, G, dev, content, world }) {
       flags: {}, quests: {}, given: {}, world: null, talk: null,
     };
     progress.init(p);
+    pvp.init(p);
     addMonster(p, starter);
     progress.tamed(p, starter);
     return p;
@@ -699,10 +706,11 @@ function createGame({ db, G, dev, content, world }) {
   H.social = social;
   progress.register(Cmd);
   social.register(Cmd);
+  pvp.register(Cmd);
   social.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -742,8 +750,19 @@ function createGame({ db, G, dev, content, world }) {
     character: (accountId) => db.characterByAccount(accountId),
     engage,
     visit,
+    // Bosses Regionais (chamados pelo mundo): quem pode entrar e a luta de todos
+    bossCheck: (account, monsterId) => bosses.check(account, monsterId),
+    bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),
+    // tarefas de hora em hora (fim de temporada do Coliseu...)
+    hourly() {
+      try { pvp.rollover(false); } catch (e) { console.error('[coliseu] temporada', e); }
+    },
+    // administração (tools/admin.js e testes)
+    admin: {
+      endSeason: () => pvp.rollover(true),
+    },
     // monstros da tela inicial (só enfeite, mas também gerados aqui)
     showcase() {
       const rng = G.makeRng(newSeed());

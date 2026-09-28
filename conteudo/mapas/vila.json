@@ -363,7 +363,8 @@
     { "id": "vendedor", "x": 30, "y": 11, "dir": "s" },
     { "id": "cientista", "x": 30, "y": 20, "dir": "n" },
     { "id": "morador_1", "x": 16, "y": 18, "dir": "e" },
-    { "id": "morador_2", "x": 25, "y": 13, "dir": "w" }
+    { "id": "morador_2", "x": 25, "y": 13, "dir": "w" },
+    { "id": "coliseu", "x": 14, "y": 13, "dir": "e" }
   ],
   "spawns": []
 }

@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js --dev",
-    "test": "node tools/test.js && node tools/test-server.js && node tools/test-sistemas.js",
+    "test": "node tools/test.js && node tools/test-server.js && node tools/test-sistemas.js && node tools/test-mmo.js",
     "sim": "node tools/sim.js"
   },
   "dependencies": {

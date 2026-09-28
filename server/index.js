@@ -92,11 +92,18 @@ function createServer(opts = {}) {
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws });
   world.setContent(content);
   const game = createGame({ db, G, dev: cfg.dev, content: () => content, world });
-  world.setHooks({ engage: game.engage, visit: game.visit });
+  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight });
   const started = Date.now();
-  // limpeza de hora em hora: sessões vencidas e batalhas encerradas há mais de 30 dias
-  const cleanup = setInterval(() => { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); }, 3600e3);
+  // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
+  // já resolvidas (90 dias) e o fim de temporada do Coliseu
+  const hourly = () => {
+    try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); }
+    catch (e) { console.error('[limpeza]', e); }
+    game.hourly();
+  };
+  const cleanup = setInterval(hourly, 3600e3);
   cleanup.unref();
+  setTimeout(hourly, 5000).unref();
 
   const security = (res, tools) => {
     res.setHeader('Content-Security-Policy', tools ? CSP_TOOLS : CSP);

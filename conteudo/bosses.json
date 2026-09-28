@@ -1,0 +1,15 @@
+{
+  "rei_do_bosque": {
+    "name": "Rei do Bosque",
+    "map": "bosque",
+    "x": 9, "y": 6,
+    "monster": { "family": "canine", "element": "earth", "level": 9, "size": 1.9 },
+    "minions": [ { "family": "canine", "level": 5 } ],
+    "scale": { "hpPerPlayer": 2, "dmg": 1.2, "cc": 0.5 },
+    "players": [1, 6],
+    "lobby": 20,
+    "respawn": [300, 600],
+    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } },
+    "placeholder": true
+  }
+}

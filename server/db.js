@@ -116,6 +116,8 @@ const MIGRATIONS = [
   CREATE TABLE IF NOT EXISTS mod_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, actor INTEGER, action TEXT NOT NULL, target INTEGER, detail TEXT, created INTEGER NOT NULL
   );`,
+  // 3: Coliseu contra Gladiadores (sem conta): nome do oponente no histórico
+  `ALTER TABLE pvp_log ADD COLUMN bot_name TEXT;`,
 ];
 
 function openDb(file) {
@@ -203,14 +205,14 @@ function openDb(file) {
       best = excluded.best, defense = excluded.defense, updated = excluded.updated`),
     topRatings: db.prepare(`SELECT r.account_id AS id, r.rating, r.wins, r.losses, c.name, c.title, c.look
       FROM ratings r JOIN characters c ON c.account_id = r.account_id
-      WHERE r.season = ? AND (r.wins + r.losses) > 0 ORDER BY r.rating DESC, r.updated ASC LIMIT ?`),
-    rankAbove: db.prepare('SELECT COUNT(*) AS n FROM ratings WHERE season = ? AND (wins + losses) > 0 AND rating > ?'),
+      WHERE r.season = ? AND ((r.wins + r.losses) > 0 OR r.defense = 1 OR r.rating <> 1000) ORDER BY r.rating DESC, r.updated ASC LIMIT ?`),
+    rankAbove: db.prepare('SELECT COUNT(*) AS n FROM ratings WHERE season = ? AND ((wins + losses) > 0 OR defense = 1 OR rating <> 1000) AND rating > ?'),
     pvpCandidates: db.prepare(`SELECT r.account_id AS id, r.rating FROM ratings r
       WHERE r.defense = 1 AND r.account_id <> ? AND r.rating BETWEEN ? AND ? ORDER BY ABS(r.rating - ?) LIMIT ?`),
-    seasonRatings: db.prepare('SELECT account_id, rating, wins, losses, best FROM ratings WHERE season = ?'),
-    insertPvpLog: db.prepare('INSERT INTO pvp_log (attacker, defender, winner, delta_a, delta_d, battle_id, created) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-    pvpLogOf: db.prepare(`SELECT l.id, l.attacker, l.defender, l.winner, l.delta_a, l.delta_d, l.created, ac.name AS attacker_name, dc.name AS defender_name
-      FROM pvp_log l LEFT JOIN characters ac ON ac.account_id = l.attacker LEFT JOIN characters dc ON dc.account_id = l.defender
+    seasonRatings: db.prepare('SELECT account_id, rating, wins, losses, best, defense FROM ratings WHERE season = ?'),
+    insertPvpLog: db.prepare('INSERT INTO pvp_log (attacker, defender, winner, delta_a, delta_d, battle_id, created, bot_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    pvpLogOf: db.prepare(`SELECT l.id, l.attacker, l.defender, l.winner, l.delta_a, l.delta_d, l.battle_id, l.created, ac.name AS attacker_name, COALESCE(dc.name, l.bot_name) AS defender_name
+      FROM pvp_log l LEFT JOIN characters ac ON ac.account_id = l.attacker LEFT JOIN characters dc ON dc.account_id = l.defender AND l.defender <> 0
       WHERE l.attacker = ? OR l.defender = ? ORDER BY l.id DESC LIMIT ?`),
     recentAttack: db.prepare('SELECT COUNT(*) AS n FROM pvp_log WHERE attacker = ? AND defender = ? AND created > ?'),
     getKv: db.prepare('SELECT v FROM kv WHERE k = ?'),
@@ -221,13 +223,24 @@ function openDb(file) {
     countAccounts: db.prepare('SELECT COUNT(*) AS n FROM accounts'),
   };
 
+  let depth = 0;
   return {
     raw: db,
-    // executa fn dentro de uma transação (tudo ou nada)
+    // executa fn dentro de uma transação (tudo ou nada); dentro de outra, vira um "savepoint"
     tx(fn) {
+      if (depth > 0) {
+        const sp = 'sp' + depth;
+        db.exec('SAVEPOINT ' + sp);
+        depth++;
+        try { const r = fn(); db.exec('RELEASE ' + sp); return r; }
+        catch (e) { db.exec('ROLLBACK TO ' + sp); db.exec('RELEASE ' + sp); throw e; }
+        finally { depth--; }
+      }
       db.exec('BEGIN IMMEDIATE');
+      depth++;
       try { const r = fn(); db.exec('COMMIT'); return r; }
       catch (e) { db.exec('ROLLBACK'); throw e; }
+      finally { depth--; }
     },
     accountByName: (name) => q.accountByName.get(name),
     accountById: (id) => q.accountById.get(id),
@@ -306,7 +319,7 @@ function openDb(file) {
     rankAbove: (season, rating) => q.rankAbove.get(season, rating).n,
     pvpCandidates: (self, lo, hi, center, limit) => q.pvpCandidates.all(self, lo, hi, center, limit),
     seasonRatings: (season) => q.seasonRatings.all(season),
-    insertPvpLog: (e, now) => q.insertPvpLog.run(e.attacker, e.defender, e.winner, e.deltaA, e.deltaD, e.battleId || null, now),
+    insertPvpLog: (e, now) => q.insertPvpLog.run(e.attacker, e.defender, e.winner, e.deltaA, e.deltaD, e.battleId || null, now, e.defenderName || null),
     pvpLogOf: (id, limit) => q.pvpLogOf.all(id, id, limit || 20),
     recentAttack: (a, d, since) => q.recentAttack.get(a, d, since).n,
     getKv(k) { const r = q.getKv.get(k); return r ? JSON.parse(r.v) : null; },

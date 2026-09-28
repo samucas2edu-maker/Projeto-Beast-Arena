@@ -11,7 +11,10 @@
 //   npcs.json           quem é cada NPC (nome, aparência, papel, diálogo)
 //   dialogos/<id>.json  árvore de falas com condições e efeitos
 //   missoes.json        missões (história e secundárias)
-//   mundo.json          mapa inicial, ponto de retorno, lotação
+//   bosses.json         Bosses Regionais (chefes no mapa, luta de vários jogadores)
+//   itens.json          itens de história (chaves, cartas...)
+//   conquistas.json     conquistas e títulos
+//   mundo.json          mapa inicial, ponto de retorno, lotação, recompensa diária, Coliseu
 // =============================================================
 
 const fs = require('fs');
@@ -20,8 +23,8 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'conteudo');
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 const DIRS8 = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
-const ROLES = ['healer', 'shop', 'lab', 'trainer'];
-const OPEN_UI = ['shop', 'lab', 'team'];
+const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp'];
+const OPEN_UI = ['shop', 'lab', 'team', 'pvp'];
 const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
@@ -130,6 +133,10 @@ function loadContent(G, dir = DIR) {
     achievements[id] = { name: a.name, desc: a.desc, goal: Object.assign({}, g), rewards: a.rewards || null, title: a.title || null, hidden: !!a.hidden };
   }
 
+  // ---------------- Bosses Regionais (conferidos depois dos mapas) ----------------
+  const bossesFile = path.join(dir, 'bosses.json');
+  const bossesRaw = fs.existsSync(bossesFile) ? readJson(bossesFile) || {} : {};
+
   // ---------------- missões ----------------
   const questsFile = path.join(dir, 'missoes.json');
   const questsRaw = fs.existsSync(questsFile) ? readJson(questsFile) || {} : {};
@@ -223,6 +230,7 @@ function loadContent(G, dir = DIR) {
         case 'item': if (!itemExists(v)) E('item desconhecido: ' + v); break;
         case 'qty': if (!isInt(v, 1, 999) || c.item == null) E('"qty" (número) acompanha "item"'); break;
         case 'title': if (!isStr(v, 30)) E('title: nome do título'); break;
+        case 'boss': if (!own(bossesRaw, v)) E('boss desconhecido: ' + v); break;
         case 'all': case 'any': if (!Array.isArray(v) || !v.length) E(k + ': lista de condições'); else v.forEach((x) => checkCond(x, E)); break;
         case 'not': checkCond(v, E); break;
         default: E('condição desconhecida: "' + k + '"');
@@ -323,7 +331,8 @@ function loadContent(G, dir = DIR) {
         if (g.map != null && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
         if (g.family != null && !own(G.FAMILIES, g.family)) ES('família desconhecida: ' + g.family);
         if (g.element != null && !G.ELEMENT_IDS.includes(g.element)) ES('elemento desconhecido: ' + g.element);
-        if (g.kind != null && !['wild', 'trainer'].includes(g.kind)) ES('kind: wild | trainer');
+        if (g.kind != null && !['wild', 'trainer', 'boss'].includes(g.kind)) ES('kind: wild | trainer | boss');
+        if (g.boss != null && (g.type !== 'defeat' || !own(bossesRaw, g.boss))) ES('boss desconhecido: ' + g.boss + ' (só em "defeat")');
       }
     });
     const r = q.rewards || {};
@@ -415,6 +424,48 @@ function loadContent(G, dir = DIR) {
     okMaps[id] = map;
   }
 
+  // ---------------- Bosses Regionais: conferência ----------------
+  // { name, map, x, y, monster: { family, level, element?, size? }, minions?: [...], scale: { hpPerPlayer, dmg, cc },
+  //   players: [mín, máx], lobby: segundos, respawn: [mín, máx] segundos, rewards, arena? }
+  const bosses = {};
+  for (const id of Object.keys(bossesRaw)) {
+    const b = bossesRaw[id];
+    const E = (m) => errors.push('conteudo/bosses.json › ' + id + ': ' + m);
+    if (!ID_RE.test(id)) { E('id inválido'); continue; }
+    if (!isObj(b) || !isStr(b.name, 30)) { E('"name" obrigatório (até 30 letras)'); continue; }
+    const map = okMaps[b.map];
+    if (!map) { E('mapa desconhecido: ' + b.map); continue; }
+    if (map.safe) E('mapa seguro ("safe") não tem chefes');
+    const inMap = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height && map.grid[b.y * map.width + b.x] === 1;
+    if (!inMap) { E('célula ' + b.x + ',' + b.y + ' bloqueada ou fora de ' + b.map); continue; }
+    const mon = b.monster;
+    if (!isObj(mon) || !own(G.FAMILIES, mon.family) || !isInt(mon.level, 1, G.MAX_LEVEL)) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); continue; }
+    if (mon.element != null && !G.ELEMENT_IDS.includes(mon.element)) E('monster.element inválido');
+    if (mon.size != null && !isNum(mon.size, 0.7, 2.4)) E('monster.size de 0.7 a 2.4');
+    const minions = b.minions == null ? [] : b.minions;
+    if (!Array.isArray(minions) || minions.length > 3) E('"minions": até 3 ajudantes');
+    else minions.forEach((m, i) => { if (!isObj(m) || !own(G.FAMILIES, m.family) || !isInt(m.level, 1, G.MAX_LEVEL) || (m.element != null && !G.ELEMENT_IDS.includes(m.element))) E('minions[' + i + ']: "family", "level" e "element" (opcional) válidos'); });
+    const sc = Object.assign({ hpPerPlayer: 2, dmg: 1.2, cc: 0.5 }, b.scale || {});
+    if (!isNum(sc.hpPerPlayer, 0.5, 30) || !isNum(sc.dmg, 0.3, 6) || !isNum(sc.cc, 0, 0.9)) E('"scale": { "hpPerPlayer" 0.5–30, "dmg" 0.3–6, "cc" 0–0.9 }');
+    const pl = b.players || [1, 6];
+    if (!Array.isArray(pl) || !isInt(pl[0], 1, 6) || !isInt(pl[1], pl[0], 6)) E('"players": [mínimo, máximo] de 1 a 6');
+    const lobby = b.lobby == null ? 20 : b.lobby;
+    if (!isInt(lobby, 5, 180)) E('"lobby": espera por mais jogadores, de 5 a 180 segundos');
+    const rs = b.respawn || [300, 600];
+    if (!Array.isArray(rs) || !isInt(rs[0], 10, 604800) || !isInt(rs[1], rs[0], 604800)) E('"respawn": [mínimo, máximo] em segundos');
+    if (b.rewards != null) checkRewards(b.rewards, (m) => E('rewards: ' + m), false);
+    if (b.arena != null && !own(arenas, b.arena)) E('arena desconhecida: ' + b.arena);
+    if (bossAt(bosses, b.map, b.x, b.y)) E('já existe um chefe nessa célula');
+    // o chefe é sempre o mesmo monstro (gerado da semente do id)
+    const rng = G.makeRng(G.hashString('boss:' + id));
+    const bm = JSON.parse(JSON.stringify(G.generateMonster({ family: mon.family, level: mon.level, element: mon.element || null, biome: map.biome, rng })));
+    bm.name = b.name;
+    if (mon.size != null) bm.size = mon.size;
+    const mins = Array.isArray(minions) ? minions.map((m) => JSON.parse(JSON.stringify(G.generateMonster({ family: m.family, level: m.level, element: m.element || null, biome: map.biome, rng })))) : [];
+    bosses[id] = { id, name: b.name, map: b.map, x: b.x, y: b.y, mon: bm, minions: mins, scale: sc, players: Array.isArray(pl) ? pl.slice() : [1, 6], lobby, respawn: Array.isArray(rs) ? rs.slice() : [300, 600], rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder };
+    map.grid[b.y * map.width + b.x] = 0;
+  }
+
   // ---------------- referências entre mapas ----------------
   const walkIn = (map, x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height && map.grid[y * map.width + x] === 1;
   for (const map of Object.values(okMaps)) {
@@ -425,6 +476,8 @@ function loadContent(G, dir = DIR) {
       else if (to.portals.some((q) => p.tx >= q.x && p.tx < q.x + q.w && p.ty >= q.y && p.ty < q.y + q.h)) errors.push(map.file + ': portal ' + i + ': a chegada em "' + p.to + '" fica em cima de outro portal (ida e volta sem fim)');
     });
     for (const n of map.npcs) Object.assign(npcs[n.id], { map: map.id, x: n.x, y: n.y, dir: n.dir });
+    // monstros não aparecem em cima de NPCs nem de chefes
+    for (const sp of map.spawns) sp.cells = sp.cells.filter(([x, y]) => map.grid[y * map.width + x] === 1);
     // alcance: tudo que importa precisa ser alcançável a partir da chegada
     if (map.spawn) {
       const W = map.width, seen = new Uint8Array(W * map.height);
@@ -449,6 +502,12 @@ function loadContent(G, dir = DIR) {
         if (!ok) warnings.push(map.file + ': NPC ' + n.id + ' não é alcançável a partir do "spawn"');
       }
       for (const s of map.spawns) if (!s.cells.some(([x, y]) => reach(x, y))) warnings.push(map.file + ': área de monstros ' + s.id + ' não é alcançável a partir do "spawn"');
+      for (const b of Object.values(bosses)) {
+        if (b.map !== map.id) continue;
+        let ok = false;
+        for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) ok = (dx || dy) && reach(b.x + dx, b.y + dy);
+        if (!ok) warnings.push('conteudo/bosses.json › ' + b.id + ': chefe não é alcançável a partir do "spawn" de ' + map.id);
+      }
     }
   }
   for (const { v, E } of pendingTeleports) {
@@ -468,6 +527,16 @@ function loadContent(G, dir = DIR) {
     else world.daily.forEach((r, i) => checkRewards(r, (m) => errors.push('conteudo/mundo.json: daily[' + i + ']: ' + m), false));
   }
   if (world.startQuest != null && !own(quests, world.startQuest)) errors.push('conteudo/mundo.json: "startQuest" deve ser uma missão existente');
+  if (world.pvp != null) {
+    const v = world.pvp;
+    const EP = (m) => errors.push('conteudo/mundo.json: pvp: ' + m);
+    if (!isObj(v)) EP('deve ser um objeto { "arena", "biome", "seasonDays" }');
+    else {
+      if (v.arena != null && !own(arenas, v.arena)) EP('arena desconhecida: ' + v.arena);
+      if (v.biome != null && !own(G.BIOMES, v.biome)) EP('"biome" desconhecido: ' + v.biome);
+      if (v.seasonDays != null && !isInt(v.seasonDays, 1, 365)) EP('"seasonDays": duração da temporada em dias (1 a 365)');
+    }
+  }
 
   if (errors.length) {
     const e = new Error('Conteúdo do mundo com problemas:\n  - ' + errors.join('\n  - '));
@@ -475,8 +544,9 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, warnings };
 }
+const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map === map && b.x === x && b.y === y);
 
 // Mapa como o aparelho recebe (sem a grade calculada nem dados internos)
 function publicMap(map, npcs) {

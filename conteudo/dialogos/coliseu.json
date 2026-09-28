@@ -1,0 +1,22 @@
+{
+  "id": "coliseu",
+  "start": "oi",
+  "nodes": {
+    "oi": {
+      "text": "Bem-vindo ao Coliseu, {player}! Aqui você enfrenta a equipe de defesa de outros domadores e sobe no ranking da temporada.",
+      "choices": [
+        { "text": "Entrar no Coliseu", "do": [{ "open": "pvp" }] },
+        { "text": "Como funciona?", "next": "ajuda" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "ajuda": {
+      "text": [
+        "Escolha uma equipe de DEFESA: outros domadores lutam contra ela mesmo quando você não está jogando.",
+        "Você tem 10 entradas por dia. Vencer dá pontos e perder tira. Os oponentes são escolhidos pelo Coliseu, perto da sua pontuação.",
+        "No fim de cada temporada, quem lutou pelo menos 5 vezes recebe um prêmio pelo correio, conforme a faixa: Bronze, Prata, Ouro, Diamante ou Mestre."
+      ],
+      "next": "oi"
+    }
+  }
+}

@@ -42,6 +42,7 @@ function createStory({ G, content, fail, progress }) {
         case 'item': if (progress.count(p, v) < (c.qty || 1)) return false; break;
         case 'qty': break;   // acompanha "item"
         case 'title': if (!p.titles.includes(v)) return false; break;
+        case 'boss': if (!(p.bosses && p.bosses[v] > 0)) return false; break;
         case 'selfBeaten': if (!npc || !npc.trainer || !!p.trainersBeaten[npc.trainer.key] !== v) return false; break;
         case 'all': if (!v.every((x) => test(p, x, npc))) return false; break;
         case 'any': if (!v.some((x) => test(p, x, npc))) return false; break;
@@ -72,7 +73,7 @@ function createStory({ G, content, fail, progress }) {
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
   }
   const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)
-    && (g.element == null || g.element === ev.element) && (g.kind == null || g.kind === ev.kind);
+    && (g.element == null || g.element === ev.element) && (g.kind == null || g.kind === ev.kind) && (g.boss == null || g.boss === ev.boss);
   // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer', npc, map, family, element, kind, count }
   function event(p, ev, notes, here) {
     let changed = false;
