@@ -1,0 +1,44 @@
+{
+  "id": "casa_de_cura",
+  "name": "Casa de Cura",
+  "biome": "forest",
+  "width": 15,
+  "height": 11,
+  "spawn": [7, 9],
+  "safe": true,
+  "private": true,
+  "planta": "tools/plantas/casa_de_cura.txt",
+  "ground": [
+    "xxxxxxxxxxxxxxx",
+    "xxxxxxxxxxxxxxx",
+    "xfffffffffffxxx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xxxxxxfffxxxxxx"
+  ],
+  "objects": [
+    ["shelf", 1, 2],
+    ["plant", 4, 2],
+    ["plant", 10, 2],
+    ["shelf", 12, 2],
+    ["counter", 6, 3],
+    ["bed", 1, 6],
+    ["bed", 3, 6],
+    ["bed", 11, 6],
+    ["bed", 13, 6],
+    ["rug", 7, 8]
+  ],
+  "portals": [
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 10, "ty": 12, "label": "Vila Alvorada" }
+  ],
+  "npcs": [
+    { "id": "curandeira", "x": 7, "y": 4, "dir": "s" }
+  ],
+  "spawns": [],
+  "plantaHash": "04d37e9eb2e72efa"
+}

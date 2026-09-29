@@ -787,6 +787,20 @@ const Scenery = (() => {
         if (!broken) for (let x = 2; x <= 15; x++) { put(b, x, top - 1, MARBLE[4]); put(b, x, top, MARBLE[3]); put(b, x, top + 1, MARBLE[1]); }
         break;
       }
+      case 'wall': {
+        // bloco da Muralha (habilidade): pedra talhada, brotando do chão
+        W = 18; H = 22; ax = 9; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 8, 2.2);
+        for (let y = 6; y <= ay; y++) for (let x = 2; x <= 15; x++) {
+          if (y < 8 && (x < 3 + (8 - y) || x > 14 - (8 - y))) continue;
+          const joint = (y - 6) % 5 === 4 || ((x + (Math.floor((y - 6) / 5) % 2) * 3) % 6 === 0);
+          const t = x < 5 ? 0.85 : x > 12 ? 0.2 : 0.55 + (hash2(x, y, seed) - 0.5) * 0.25;
+          put(b, x, y, joint ? STONE[0] : rampAt(STONE, t, x, y, 0.3));
+        }
+        for (let i = 0; i < 5; i++) put(b, 3 + rng.int(0, 11), ay - rng.int(0, 1), STONE[0]);
+        break;
+      }
       case 'volcanic': {
         W = 20; H = 18; ax = 10; ay = 15;
         b = buf(W, H);
@@ -828,7 +842,7 @@ const Scenery = (() => {
     spring: { base: '#7fd8e8', dark: '#5ab8cc', deep: '#3a8aa0', light: '#eaffff', rim: '#8a9a7a' },
   };
   function zoneStyleOf(z) {
-    const t = z.owner ? ({ water: 'water', fire: 'lava', electric: 'storm', earth: 'mud' })[z.element] : z.type;
+    const t = z.style === 'quicksand' ? 'mud' : z.owner ? ({ water: 'water', fire: 'lava', electric: 'storm', earth: 'mud' })[z.element] : z.type;
     return { key: t, st: ZSTYLE[t] || ZSTYLE.water };
   }
   // pinta a zona uma vez (a animação dos reflexos é feita pelo renderizador).

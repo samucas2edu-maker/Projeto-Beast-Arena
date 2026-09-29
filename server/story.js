@@ -4,7 +4,7 @@
 // Tudo roda no servidor: o aparelho recebe só o nó atual do diálogo
 // (texto + opções que o jogador pode escolher agora) e pede "escolhi
 // a opção i". As condições são conferidas de novo na escolha e os
-// efeitos (dar ouro, começar missão, abrir a loja, desafiar) são
+// efeitos (dar ouro, um monstro inicial, começar missão, abrir a loja, desafiar) são
 // aplicados aqui. O conteúdo fica em conteudo/ (ver CONTEUDO.md).
 // =============================================================
 
@@ -197,6 +197,7 @@ function createStory({ G, content, fail, progress }) {
           out.healed = true;
           out.notes.push('Seus monstros foram totalmente curados!');
           break;
+        case 'monster': if (ctx.giveStarter) ctx.giveStarter(p, v, out.notes); break;
         case 'open': out.open = v; break;
         case 'battle': out.battle = true; break;
         case 'teleport': out.teleport = { map: v.map, x: v.x, y: v.y }; break;

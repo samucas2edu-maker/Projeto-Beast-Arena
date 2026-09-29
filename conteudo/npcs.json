@@ -238,7 +238,8 @@
         { "family": "canine", "level": 5, "element": "earth" },
         { "family": "feline", "level": 5 },
         { "family": "reptile", "level": 4 }
-      ]
+      ],
+      "leader": true
     },
     "arena": "acampamento_dos_lenhadores"
   },
@@ -315,7 +316,8 @@
         { "family": "fish", "level": 7, "element": "water" },
         { "family": "reptile", "level": 7 },
         { "family": "elemental", "level": 6, "element": "water" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "represa"
   },
@@ -370,7 +372,8 @@
         { "family": "aberration", "level": 9, "element": "earth" },
         { "family": "ghost", "level": 8 },
         { "family": "aberration", "level": 9, "element": "water" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "laboratorio_do_mofo"
   },
@@ -462,7 +465,8 @@
         { "family": "feline", "level": 11, "element": "electric" },
         { "family": "bird", "level": 11 },
         { "family": "canine", "level": 12, "element": "fire" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "mina_de_cristal"
   },
@@ -502,7 +506,8 @@
         { "family": "elemental", "level": 12, "element": "earth" },
         { "family": "reptile", "level": 12, "element": "earth" },
         { "family": "canine", "level": 11 }
-      ]
+      ],
+      "leader": true
     },
     "arena": "mina_de_cristal"
   },
@@ -562,7 +567,8 @@
         { "family": "elemental", "level": 14, "element": "electric" },
         { "family": "bird", "level": 14, "element": "electric" },
         { "family": "feline", "level": 13, "element": "electric" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "campo_de_raios"
   },
@@ -659,7 +665,8 @@
         { "family": "reptile", "level": 17, "element": "fire" },
         { "family": "elemental", "level": 17, "element": "fire" },
         { "family": "canine", "level": 16, "element": "fire" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "forja"
   },
@@ -742,7 +749,8 @@
         { "family": "ghost", "level": 20 },
         { "family": "humanoid", "level": 19 },
         { "family": "feline", "level": 20 }
-      ]
+      ],
+      "leader": true
     },
     "arena": "salao_do_eco"
   },
@@ -765,7 +773,8 @@
         { "family": "feline", "level": 21, "element": "electric" },
         { "family": "bird", "level": 21, "element": "water" },
         { "family": "canine", "level": 21, "element": "fire" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "cemiterio"
   },
@@ -826,7 +835,8 @@
         { "family": "mythic", "level": 27 },
         { "family": "elemental", "level": 27, "element": "electric" },
         { "family": "reptile", "level": 26, "element": "fire" }
-      ]
+      ],
+      "leader": true
     },
     "arena": "topo_do_sino"
   },

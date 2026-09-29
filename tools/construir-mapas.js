@@ -27,7 +27,7 @@ const FORCE = process.argv.includes('--forcar');
 const ONLY = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 
 // ---------------- legenda padrão ----------------
-// terreno: as mesmas letras do "ground" (g G d s p m b w l c v)
+// terreno: as mesmas letras do "ground" (g G d s p m b w l c v; f x nos interiores)
 // objetos: um símbolo por tipo; objeto grande = o símbolo preenche o pé inteiro (casa 4x2 = bloco 4x2 de H)
 const OBJ = {
   T: 'tree', P: 'pine', Y: 'palm', X: 'deadTree', B: 'bush', R: 'rock', O: 'bigRock', K: 'crystal', I: 'pillar',
@@ -36,6 +36,8 @@ const OBJ = {
   '#': 'coliseum', $: 'bell', '%': 'windmill', A: 'altar', '[': 'stall', 8: 'machine', '^': 'campfire', '=': 'logs',
   0: 'cart', ')': 'boat', '|': 'torch', ':': 'crops', '?': 'scarecrow', ';': 'mailbox', 1: 'banner', 2: 'ferrolhoBanner',
   3: 'cage', '~': 'lilypad', ',': 'bones',
+  // móveis dos estabelecimentos
+  '-': 'counter', '+': 'shelf', 5: 'bed', D: 'labTable', 6: 'plant', _: 'rug', 7: 'weapons',
 };
 // chão embaixo de alguns objetos (os outros pegam o terreno mais comum em volta)
 const UNDER = { '~': 'w', ')': 'w', ':': 'd' };
@@ -147,7 +149,7 @@ function build(pl, entrances) {
   };
   const out = {
     id, name: head.name || id, biome: head.biome || 'forest', width: W, height: H, spawn: null,
-    safe: head.safe === 'true' || undefined, arena: head.arena || undefined, planta: 'tools/plantas/' + path.basename(file),
+    safe: head.safe === 'true' || undefined, private: head.private === 'true' || undefined, arena: head.arena || undefined, planta: 'tools/plantas/' + path.basename(file),
     ground: null, objects: objects.map((o) => [o.type, o.x, o.y]), portals: [], npcs: [], spawns: [],
   };
   const bosses = [];

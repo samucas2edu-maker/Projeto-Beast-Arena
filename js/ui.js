@@ -243,12 +243,40 @@ const UI = {
     return el('span', { class: 'el el-' + element }, ELEMENTS[element].name);
   },
 
+  // selo da função (definida pelo corpo)
+  roleBadge(mon) {
+    const r = monsterRole(mon);
+    if (!r) return null;
+    return el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color }, title: ROLES[r].desc }, ROLES[r].name);
+  },
+
+  // Sinergia de uma equipe: formação, ressonância, reações e ataques combinados possíveis
+  synergyBox(mons) {
+    const list = mons.filter(Boolean);
+    const syn = teamSynergy(list);
+    const box = el('div', { class: 'synergy small' });
+    const line = (label, text, color) => box.appendChild(el('div', null, [el('b', { style: { color: color || null } }, label + ': '), text]));
+    line('Funções', syn.roles.map((r) => ROLES[r].name).join(', ') || '—');
+    const has = { tank: syn.roles.includes('tank'), support: syn.roles.includes('support'), dmg: syn.roles.some((r) => DAMAGE_ROLES.includes(r)) };
+    const missing = [!has.tank && 'um Tanque', !has.support && 'um Suporte', !has.dmg && 'alguém de dano'].filter(Boolean);
+    if (list.length < 2) line('Formação', 'lutando sozinho, sem formação.', '#8aa3b5');
+    else if (syn.formation === 'full') line(FORMATION.full.name, FORMATION.full.desc.split(': ')[1], '#6dff8b');
+    else if (syn.formation === 'partial') line(FORMATION.partial.name, '+4% de dano e -4% de dano recebido. Falta ' + missing.join(' e ') + ' para a Formação Completa (+18%).', '#ffcc4d');
+    else line('Formação', 'nenhuma. Tanque + Suporte + dano dão +18% de dano e -18% de dano recebido.', '#ff9f7a');
+    for (const r of syn.resonance) line('Ressonância ' + RESONANCE[r.element].name, RESONANCE[r.element].desc + (r.trio ? ' (tripla: x1,75)' : ''), ELEMENTS[r.element].color);
+    if (syn.reactions.length) line('Reações', syn.reactions.map((id) => REACTIONS.find((x) => x.id === id).name).join(', '), '#c08bff');
+    if (syn.combos.length) line('Ataques Combinados', syn.combos.map((k) => COMBOS[k].name).join(', '), '#5fd4c4');
+    return box;
+  },
+
   traitBadges(mon, bonds) {
     const box = el('div', { class: 'traits' });
+    const role = monsterRole(mon);
     mon.traits.forEach((t, i) => {
       const tr = TRAITS[t];
       if (!tr) return;
-      box.appendChild(el('span', { class: 'trait', style: { color: tr.color }, title: tr.desc }, tr.name + (i > 0 ? ' (2º)' : '')));
+      const aff = i === 0 && hasAffinity(mon.traits, role);
+      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: tr.desc + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : '')));
     });
     if (bonds) {
       for (const b of bonds) {
@@ -302,7 +330,7 @@ const UI = {
     card.appendChild(this.spriteBox(mon, scale));
     const info = el('div', { class: 'info' }, [
       el('div', { class: 'name' }, [mon.name + ' ', el('span', { class: 'lv' }, 'Nv ' + mon.level)]),
-      el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name]),
+      el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name, ' ', this.roleBadge(mon)]),
       opts.hideHp ? null : this.hpBar(mon.hpFrac, mon.ko),
       this.traitBadges(mon, opts.bonds),
       opts.extra || null,
@@ -379,11 +407,19 @@ const UI = {
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
     }
     const right = el('div', null);
+    const role = monsterRole(mon);
+    if (role) {
+      right.appendChild(el('h3', null, 'Função'));
+      right.appendChild(el('div', { class: 'small', style: { marginBottom: '8px' } }, [this.roleBadge(mon), ' ' + ROLES[role].desc + ' (definida pelo corpo: ' + partName(mon, 'body') + ')']));
+    }
     right.appendChild(el('h3', null, 'Traços'));
     const traits = el('div', { style: { marginBottom: '8px' } });
-    mon.traits.forEach((t) => {
+    mon.traits.forEach((t, i) => {
       const tr = TRAITS[t];
-      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name), ' ' + tr.desc]));
+      const aff = i === 0 && hasAffinity(mon.traits, role);
+      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name + (i > 0 ? ' (2º)' : '')), ' ' + tr.desc,
+        aff ? el('span', { style: { color: '#6dff8b' } }, ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.') : null,
+        i > 0 ? el('span', { class: 'muted' }, ' Como segundo traço, vale metade.') : null]));
     });
     (opts.bonds || []).forEach((b) => {
       const bt = BOND_TRAITS[b.type];

@@ -37,14 +37,16 @@ const EXPORTS = [
   'GENE_STEP', 'GENE_MAX', 'AB_RANK_MAX', 'AB_RANK_SLOTS', 'geneLevel', 'abRank', 'geneCost', 'abRankCost', 'traitCost',
   'releaseDna', 'battleDna', 'cleanUpgrades', 'monsterAbilities', 'STAT_DEFS',
   'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',
-  'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'computeStats', 'familyStatDef', 'round1',
+  'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'spawnWeights', 'withAffinityTrait', 'teamPlanScore', 'planTeam', 'TRAINER_PLAN', 'RARITY', 'computeStats', 'familyStatDef', 'round1',
   'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart', 'xpForEnemy',
   'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',
   'ARENA', 'ARENA_W', 'ARENA_H', 'PROP_DEFS', 'ZONE_DEFS',
-  'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED',
+  'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED', 'BOSS_SPEED',
   'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK',
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
+  'ROLES', 'ROLE_IDS', 'ROLE_TUNING', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
+  'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'teamSynergy', 'monsterRating', 'regionTier',
 ];
 
 function loadShared() {

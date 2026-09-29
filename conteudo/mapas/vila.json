@@ -509,6 +509,18 @@
       "requires": { "quest": "cap3_pantano", "state": "done" },
       "lockedText": "Um deslizamento fechou a trilha. O Guarda Idris não deixa passar (termine o capítulo do Pântano)."
     },
+    { "x": 33, "y": 10, "w": 2, "h": 1, "to": "laboratorio", "tx": 7, "ty": 9, "label": "Laboratório" },
+    {
+      "x": 10,
+      "y": 11,
+      "w": 2,
+      "h": 1,
+      "to": "casa_de_cura",
+      "tx": 7,
+      "ty": 9,
+      "label": "Casa de Cura"
+    },
+    { "x": 33, "y": 14, "w": 2, "h": 1, "to": "emporio", "tx": 7, "ty": 9, "label": "Empório" },
     {
       "x": 43,
       "y": 15,
@@ -532,6 +544,16 @@
       "lockedText": "A ponte do riacho caiu. O Carpinteiro Tomasz está consertando (termine o capítulo do Bosque)."
     },
     {
+      "x": 32,
+      "y": 27,
+      "w": 2,
+      "h": 1,
+      "to": "saguao_do_coliseu",
+      "tx": 7,
+      "ty": 9,
+      "label": "Coliseu"
+    },
+    {
       "x": 21,
       "y": 33,
       "w": 3,
@@ -547,16 +569,12 @@
   "npcs": [
     { "id": "guarda_beto", "x": 23, "y": 3, "dir": "w" },
     { "id": "morador_2", "x": 24, "y": 9, "dir": "n" },
-    { "id": "cientista", "x": 33, "y": 10, "dir": "s" },
-    { "id": "curandeira", "x": 10, "y": 11, "dir": "s" },
     { "id": "carteira_rita", "x": 25, "y": 14, "dir": "s" },
-    { "id": "vendedor", "x": 34, "y": 14, "dir": "s" },
     { "id": "guia", "x": 20, "y": 17, "dir": "e" },
     { "id": "juca", "x": 6, "y": 19, "dir": "e" },
     { "id": "morador_1", "x": 12, "y": 23, "dir": "s" },
-    { "id": "coliseu", "x": 32, "y": 27, "dir": "s" },
     { "id": "vigia_gloria", "x": 24, "y": 30, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "93db0dab0e82212c"
+  "plantaHash": "da6e4e1ebc0b82d9"
 }

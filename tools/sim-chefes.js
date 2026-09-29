@@ -1,22 +1,32 @@
 // =============================================================
 // Simulador de chefes (conteudo/bosses.json): taxa de vitória de
-// equipes SEM PLANEJAMENTO, PLANEJADAS e PLANEJADAS COM +10 NÍVEIS.
+// equipes SEM PLANEJAMENTO, só com os INICIAIS, PLANEJADAS e
+// PLANEJADAS COM +10 NÍVEIS.
 // Serve para equilibrar os chefes depois de mudar números ou regras.
 //
-//  - sem planejamento: os primeiros monstros da coleção, sem escolher
-//  - planejada: a melhor equipe da coleção para os comportamentos do
-//    chefe (atordoar/silenciar contra golpe carregado, cura contra
-//    onda, sangrar/queimar contra regeneração, quebrar defesa contra
-//    carapaça, enfraquecer contra fúria, e as reações elementais)
-//  - a coleção: monstros sorteados das regiões que o jogador já
-//    conhece (Soberano do capítulo N: regiões 1..N; mais monstros a
-//    cada capítulo). Boss Global: 2 jogadores (3 monstros cada), com
-//    coleções de 20 monstros e as 8 regiões.
+//  - sem planejamento: 3 monstros sorteados da coleção, sem escolher
+//  - iniciais: os 3 monstros iniciais (iguais para todos, mundo.json
+//    › starters) no nível do chefe
+//  - planejada: a melhor equipe da coleção (com os iniciais) para os
+//    comportamentos do chefe (atordoar/silenciar contra golpe
+//    carregado, cura contra onda, sangrar/queimar contra regeneração,
+//    quebrar defesa contra carapaça, enfraquecer contra fúria, e as
+//    reações elementais), com Formação Completa quando der
+//  - a coleção: os iniciais e monstros sorteados das regiões que o
+//    jogador já conhece (Soberano do capítulo N: regiões 1..N; mais
+//    monstros a cada capítulo). Boss Global: 2 jogadores (3 monstros
+//    cada), com coleções de 20 monstros e as 8 regiões.
 //
-// Alvos usados na calibração:
-//   Boss Regional (solo):  sem plano ~25% · planejado ~60% · +10 níveis 75% ou mais
-//                          (os dois primeiros capítulos um pouco mais fáceis)
-//   Boss Global (dupla):   sem plano ~10% · planejado ~50% · +10 níveis ~75%
+// Alvos usados na calibração (v0.11: o nível pesa pouco; o que decide é montar a equipe).
+//   Boss Regional (solo):  melhor equipe (iniciais ou planejada) ~60–75% · sem plano 20% ou menos
+//                          · só os iniciais: depende do chefe (~20–60%: o trio tem resposta para
+//                          uns comportamentos e não para outros)
+//   Boss Global (dupla):   melhor equipe ~50–60% · sem plano ~10% ou menos
+//   +10 níveis: um pouco mais que o planejado (às vezes igual)
+// A equipe "planejada" é uma regra simples e às vezes perde para os iniciais (Colosso, Titã): o
+// alvo vale para a melhor das duas. Lutas longas (mais de ~110 s) viram disputa contra o relógio:
+// nesses chefes, menos vida e mais dano. Calibrar: vida e dano x s em conteudo/bosses.json; use
+// 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2]
 // =============================================================
@@ -34,12 +44,14 @@ const PLAYERS = +((args.find((a) => a.startsWith('--jogadores=')) || '--jogadore
 const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
 
 // ---------------- ferramentas de cada monstro contra cada comportamento ----------------
-const INTERRUPT = { hypnoGaze: 1, dive: 0.8, headbutt: 0.25, telekinesis: 0.25, meteor: 0.2, charge: 0.2, crushingLeap: 0.2, grabThrow: 0.2, stomp: 0.15, sonicScream: 0.15, roar: 0.15, mindBeam: 0.15, punch: 0.25, pebbleToss: 0.2, spectralOrb: 0.15 };
-const SUSTAIN = { healingLight: 1, soothingSong: 1, blessing: 1, drain: 0.5, fortify: 0.5, agileRetreat: 0.35, regeneration: 0.5, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
-const BLEED = { claw: 0.7, bladeArm: 0.8, fierceBite: 0.5, whirl: 0.5, quillVolley: 0.4, shadowStep: 0.4 };
-const ARMOR = { curse: 1, drillPeck: 0.4, sting: 0.6 };
-const CALM = { roar: 1, curse: 1, tentacleLash: 0.5 };
-const ELEM_AB = new Set(['elementalBolt', 'elementalTouch', 'spectralOrb', 'chainLash', 'breath', 'jet', 'mindBeam', 'meteor', 'elementalStorm', 'stomp', 'elementalTrail', 'drain', 'curse']);
+const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, dive: 0.8, headbutt: 0.6, sonicScream: 0.7, roar: 0.6, telekinesis: 0.5, crushingLeap: 0.4, charge: 0.3,
+  grabThrow: 0.3, hook: 0.2, punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15 };
+const SUSTAIN = { healingLight: 1, soothingSong: 1, blessing: 1, sanctuary: 0.9, barrier: 0.8, rejuvenate: 0.8, lifePulse: 0.4, healingAura: 0.5, drain: 0.5, fortify: 0.5,
+  guardAlly: 0.4, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
+const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, fierceBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
+const ARMOR = { curse: 1, drillPeck: 0.8, sting: 0.3 };
+const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
+const ELEM_AB = new Set(Object.keys(G.ABILITIES).filter((id) => G.ABILITIES[id].dmg === 'elemental'));
 function profile(m) {
   const abs = [m.abilities.basic, m.abilities.passive, m.abilities.special1, m.abilities.special2];
   const sum = (T) => abs.reduce((s, a) => s + (T[a] || 0), 0);
@@ -64,6 +76,9 @@ function teamScore(team, need) {
   const pair = (a, b) => (els.has(a) && els.has(b) ? 1 : 0);
   const s = (k) => P.reduce((t, p) => t + p[k], 0);
   let score = P.reduce((t, p) => t + p.power, 0) * 0.15;
+  // funções: tanque + suporte + dano (Formação Completa) valem muito contra qualquer chefe
+  const syn = G.teamSynergy(team);
+  score += syn.formation === 'full' ? 2.5 : syn.formation === 'partial' ? 1 : 0;
   if (need.charge) score += 4 * need.charge * sat(s('interrupt') + 0.8 * pair('earth', 'water') + 0.7 * pair('electric', 'fire'));
   if (need.pulse) score += 4 * sat(s('sustain'));
   if (need.regen) score += 4 * sat(s('bleed') + 0.9 * pair('earth', 'fire'));
@@ -96,12 +111,16 @@ function zonesUpTo(ch) {
   for (let i = 0; i <= ch; i++) for (const z of (C.maps[STORY_MAPS[i]] || {}).spawns || []) out.push([{ families: z.families, biome: z.biome || C.maps[STORY_MAPS[i]].biome }, z.max || 1]);
   return out;
 }
+// os 3 iniciais (os mesmos para todos) no nível pedido
+function starters(level, tag) {
+  return Object.values(C.world.starterMons).map((m, i) => Object.assign(clone(m), { id: 'st' + tag + '_' + i, level }));
+}
 function makePool(rng, n, level, ch) {
   const zs = zonesUpTo(ch);
   const out = [];
   for (let i = 0; i < n; i++) {
     const z = rng.weighted(zs);
-    const m = G.generateMonster({ family: rng.weighted(z.families), level, biome: z.biome, rng });
+    const m = G.generateMonster({ family: rng.weighted(G.spawnWeights(z.families)), level, biome: z.biome, rng });
     m.id = 'p' + i + '_' + Math.floor(rng() * 1e9);
     out.push(m);
   }
@@ -135,8 +154,11 @@ function teamFor(def, mode, dl, s) {
   const rng = G.makeRng(s * 7919 + dl * 131 + (mode === 'plan' ? 17 : 0));
   const team = [];
   for (let p = 0; p < players; p++) {
-    const pool = makePool(rng, regional ? Math.min(20, 6 + 2 * ch) : 20, Math.max(1, def.mon.level + dl), ch);
-    team.push(...(mode === 'rand' ? pool.slice(0, per) : bestTeam(pool, per, need, team)));
+    const level = Math.max(1, def.mon.level + dl);
+    const pool = makePool(rng, regional ? Math.min(20, 6 + 2 * ch) : 20, level, ch);
+    if (mode === 'rand') team.push(...pool.slice(0, per));
+    else if (mode === 'starters') team.push(...starters(level, p).slice(0, per));
+    else team.push(...bestTeam(starters(level, p).concat(pool), per, need, team));
   }
   return team;
 }
@@ -152,10 +174,10 @@ function run(def, mode, dl) {
 
 const pct = (r) => String(Math.round(r.rate * 100)).padStart(3) + '%';
 console.log('Chefes: ' + N + ' lutas por caso' + (PLAYERS !== 2 ? ' (globais com ' + PLAYERS + ' jogadores)' : '') + '\n');
-console.log('chefe'.padEnd(22) + 'tipo'.padEnd(10) + 'nv'.padEnd(4) + 'sem plano   planejado   +10 níveis   (tempo médio; derrotas por tempo)');
+console.log('chefe'.padEnd(22) + 'tipo'.padEnd(10) + 'nv'.padEnd(4) + 'sem plano   iniciais   planejado   +10 níveis   (tempo médio; derrotas por tempo)');
 for (const def of Object.values(C.bosses)) {
   if (only.length && !only.includes(def.id)) continue;
-  const r0 = run(def, 'rand', 0), r1 = run(def, 'plan', 0), r2 = run(def, 'plan', 10);
-  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + pct(r0) + '        ' + pct(r1) + '        ' + pct(r2) +
-    '        (' + [r0, r1, r2].map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
+  const rs = [run(def, 'rand', 0), run(def, 'starters', 0), run(def, 'plan', 0), run(def, 'plan', 10)];
+  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + rs.map(pct).join('        ') +
+    '        (' + rs.map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
 }

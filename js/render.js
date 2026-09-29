@@ -30,6 +30,17 @@ const STATUS_ICONS = {
   rage: ['.###.', '.###.', '..#..', '.....', '..#..'],
   eye: ['.....', '.###.', '##.##', '.###.', '.....'],
   plus: ['..#..', '..#..', '#####', '..#..', '..#..'],
+  poison: ['.###.', '#.#.#', '#####', '.###.', '.#.#.'],
+  blind: ['#....', '.###.', '##.##', '.###.', '....#'],
+  fear: ['.###.', '#.#.#', '#####', '#.#.#', '#.#.#'],
+  root: ['#.#.#', '.###.', '..#..', '.###.', '#.#.#'],
+  target: ['.###.', '#...#', '#.#.#', '#...#', '.###.'],
+  taunt: ['..#..', '..#..', '..#..', '.....', '..#..'],
+  expose: ['#.#.#', '.....', '#.#.#', '.....', '#.#.#'],
+  guard: ['#####', '#.#.#', '#####', '.#.#.', '..#..'],
+  wing: ['#....', '##...', '###..', '.###.', '..###'],
+  swords: ['#...#', '.#.#.', '..#..', '.###.', '#...#'],
+  mirror: ['#####', '#...#', '#.#.#', '#...#', '#####'],
 };
 
 function drawIcon(ctx, icon, x, y, color) {
@@ -294,6 +305,7 @@ class BattleRenderer {
   drawZones(ctx, b) {
     const t = b.time;
     for (const z of b.zones) {
+      if (z.style && z.style !== 'quicksand') { this.drawStyledZone(ctx, z, t); continue; }
       const art = Scenery.zoneCanvas(z);
       let a = 1;
       if (z.owner) a = clamp(Math.min(z.t / 0.25, (z.duration - z.t) / 0.5), 0, 1) * (z.small ? 0.8 : 0.92);
@@ -327,8 +339,74 @@ class BattleRenderer {
     }
   }
 
+  // zonas de habilidade: santuário (brilho dourado), fumaça e vapor (nuvens), vórtice (redemoinho), armadilha
+  drawStyledZone(ctx, z, t) {
+    const X = px(z.x), Y = px(z.y), R = z.r * RS;
+    const life = clamp(Math.min(z.t / 0.25, (z.duration - z.t) / 0.5), 0, 1);
+    switch (z.style) {
+      case 'sanctuary': {
+        ctx.globalAlpha = 0.18 * life; ctx.fillStyle = '#fff1a8'; pxEllipse(ctx, X, Y, R, R * 0.72);
+        ctx.globalAlpha = (0.5 + 0.3 * Math.sin(t * 6)) * life; ctx.fillStyle = '#ffe27a'; pxRing(ctx, X, Y, R, R * 0.72, false);
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 6; i++) {
+          const ph = (t * 0.8 + i / 6) % 1, an = i * 1.9 + (z.seed % 7);
+          ctx.globalAlpha = Math.sin(ph * Math.PI) * life;
+          ctx.fillRect(Math.round(X + Math.cos(an) * R * 0.6), Math.round(Y + Math.sin(an) * R * 0.4 - ph * 12), 1, 2);
+        }
+        break;
+      }
+      case 'smoke': case 'steam': {
+        const col = z.style === 'smoke' ? '#5e5a70' : '#eef4f6';
+        ctx.fillStyle = col;
+        for (let i = 0; i < 7; i++) {
+          const an = i * 0.9 + t * 0.4 + (z.seed % 5), rr = R * (0.25 + (i % 3) * 0.2);
+          ctx.globalAlpha = (z.style === 'smoke' ? 0.42 : 0.3) * life;
+          pxEllipse(ctx, X + Math.cos(an) * rr, Y + Math.sin(an) * rr * 0.6 - 4, R * 0.42, R * 0.3);
+        }
+        break;
+      }
+      case 'vortex': {
+        const col = z.element ? ELEMENTS[z.element].color : '#c9c9e8';
+        ctx.fillStyle = col;
+        for (let i = 0; i < 18; i++) {
+          const k = i / 18, an = k * Math.PI * 4 - t * 7, rr = R * (1 - k) * (0.4 + 0.6 * ((t * 1.5 + k) % 1));
+          ctx.globalAlpha = (0.35 + 0.5 * k) * life;
+          ctx.fillRect(Math.round(X + Math.cos(an) * rr), Math.round(Y + Math.sin(an) * rr * 0.62), 2, 1);
+        }
+        ctx.globalAlpha = 0.5 * life; pxRing(ctx, X, Y, R, R * 0.62, true);
+        break;
+      }
+      case 'trap': {
+        ctx.globalAlpha = 0.55 * life; ctx.fillStyle = '#8a6a3a';
+        pxRing(ctx, X, Y, R + 1, (R + 1) * 0.6, true);
+        ctx.fillStyle = '#d8c8a8';
+        for (let i = 0; i < 6; i++) { const an = (i / 6) * Math.PI * 2; ctx.fillRect(Math.round(X + Math.cos(an) * R * 0.6), Math.round(Y + Math.sin(an) * R * 0.36) - 1, 1, 2); }
+        break;
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   drawAoes(ctx, b) {
     for (const a of b.aoes) {
+      if (a.kind === 'combo') {
+        // ataque combinado a caminho: anéis nas duas cores dos elementos
+        const C = COMBOS[a.key];
+        const k = clamp(a.t / a.delay, 0, 1), cx = px(a.x), cy = px(a.y), r = a.r * RS;
+        if (!C) continue;
+        ctx.globalAlpha = 0.4 + 0.4 * k;
+        ctx.fillStyle = C.colors[0]; pxRing(ctx, cx, cy, r * (1 - k * 0.5), r * 0.72 * (1 - k * 0.5), true);
+        ctx.fillStyle = C.colors[1]; pxRing(ctx, cx, cy, r * (0.5 + k * 0.5), r * 0.72 * (0.5 + k * 0.5), false);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      if (a.kind === 'roots') {
+        const k = clamp(a.t / a.delay, 0, 1), cx = px(a.x), cy = px(a.y), r = a.r * RS;
+        ctx.globalAlpha = 0.25 + 0.3 * k; ctx.fillStyle = '#6b5033'; pxEllipse(ctx, cx, cy, r * k, r * 0.72 * k);
+        ctx.globalAlpha = 0.6 + 0.3 * Math.sin(b.time * 20); ctx.fillStyle = '#a0784a'; pxRing(ctx, cx, cy, r, r * 0.72, true);
+        ctx.globalAlpha = 1;
+        continue;
+      }
       const k = clamp(a.t / (a.kind === 'leap' ? 0.6 : a.delay), 0, 1);
       const col = a.kind === 'leap' ? '#ffffff' : '#ff5a4a';
       const cx = px(a.x), cy = px(a.y), rx = a.r * RS, ry = a.r * RS * 0.72;
@@ -445,7 +523,15 @@ class BattleRenderer {
     const z = px(f.z || 0);
     const dx = gx - fr.ax + ox, dy = gy - fr.ay + oy + bob - z;
     const petrified = b.hasStatus(f, 'petrified');
-    const stealth = b.hasStatus(f, 'stealth');
+    const stealth = b.hasStatus(f, 'stealth') || b.hasStatus(f, 'phased');
+    const guarded = b.hasStatus(f, 'guarded');
+    if (guarded && guarded.src && b.alive(guarded.src)) {
+      // ligação com quem o protege
+      ctx.strokeStyle = '#ffd43b'; ctx.globalAlpha = 0.45 + 0.2 * Math.sin(b.time * 8); ctx.lineWidth = 1;
+      ctx.setLineDash([1, 2]);
+      ctx.beginPath(); ctx.moveTo(gx, gy - 6); ctx.lineTo(px(guarded.src.x), px(guarded.src.y) - 6); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     ctx.save();
     let alpha = f.family === 'ghost' ? 0.92 : 1;
     if (stealth) alpha = 0.3;
@@ -457,10 +543,11 @@ class BattleRenderer {
       ctx.fillStyle = col;
       pxEllipse(ctx, gx, gy, Math.max(6, (fr.right - fr.left) * 0.5), 3);
     }
-    // aura (fúria / ataque conjunto): contorno colorido
-    const auraCol = f.jointGlow > 0 ? '#5fd4c4' : b.hasStatus(f, 'enraged') ? '#ff3b3b' : null;
+    // aura (fúria / ataque conjunto / contra-golpe / espelho / Alfa): contorno colorido
+    const auraCol = f.jointGlow > 0 ? '#5fd4c4' : b.hasStatus(f, 'enraged') ? '#ff3b3b' : b.hasStatus(f, 'countering') ? '#ffe066'
+      : b.hasStatus(f, 'reflecting') ? '#c9f0ff' : b.hasStatus(f, 'evasive') ? '#9fe0ff' : f.alpha ? '#ff8a3a' : null;
     if (auraCol) {
-      ctx.globalAlpha = (0.55 + 0.35 * Math.sin(b.time * 12)) * alpha;
+      ctx.globalAlpha = (auraCol === '#ff8a3a' && !b.hasStatus(f, 'enraged') ? 0.3 + 0.15 * Math.sin(b.time * 4) : 0.55 + 0.35 * Math.sin(b.time * 12)) * alpha;
       const tint = this.tinted(fr, auraCol);
       for (const [ax2, ay2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(tint, dx + ax2, dy + ay2);
     }
@@ -578,6 +665,18 @@ class BattleRenderer {
         case 'quill':
           ctx.fillStyle = '#efe8d6';
           for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x - p.dx * i), Math.round(y - p.dy * i), 1, 1);
+          break;
+        case 'snipe':
+          ctx.fillStyle = '#fff6c2';
+          for (let i = 0; i < 9; i++) { ctx.globalAlpha = 1 - i / 10; ctx.fillRect(Math.round(x - p.dx * i * 1.5), Math.round(y - p.dy * i * 1.5), 1, 1); }
+          ctx.globalAlpha = 1;
+          break;
+        case 'hook':
+          if (p.src && !p.src.dead) {
+            ctx.strokeStyle = '#9a9aa8'; ctx.lineWidth = 1; ctx.setLineDash([2, 1]);
+            ctx.beginPath(); ctx.moveTo(px(p.src.x), px(p.src.y) - 6); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+          }
+          ctx.fillStyle = '#d8d8e0'; ctx.fillRect(x - 1, y - 1, 3, 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + (p.dx > 0 ? 1 : -1), y - 2, 1, 1);
           break;
         default: {
           ctx.fillStyle = col;
@@ -703,7 +802,7 @@ class BattleRenderer {
         }
         case 'link': {
           if (!fx.a || !fx.b) break;
-          ctx.strokeStyle = '#5fd4c4'; ctx.lineWidth = 1;
+          ctx.strokeStyle = fx.color || '#5fd4c4'; ctx.lineWidth = 1;
           ctx.setLineDash([2, 2]);
           ctx.beginPath(); ctx.moveTo(px(fx.a.x), px(fx.a.y) - 12); ctx.lineTo(px(fx.b.x), px(fx.b.y) - 12); ctx.stroke();
           ctx.setLineDash([]);
@@ -730,6 +829,59 @@ class BattleRenderer {
         case 'psyLift': {
           ctx.fillStyle = '#c08bff';
           for (let i = 0; i < 6; i++) { const an = (i / 6) * Math.PI * 2 + k * 3; ctx.fillRect(Math.round(X + Math.cos(an) * 7), Math.round(Y - 4 + Math.sin(an) * 4), 1, 1); }
+          break;
+        }
+        case 'ghost': {
+          // rastro da esquiva: a silhueta fica para trás e some
+          const f = fx.f;
+          if (!f || f.dead) break;
+          const st = this.state(f);
+          const fr = MonsterSprites.get(f.mon, st.view, 'pass');
+          ctx.globalAlpha = a * 0.55;
+          ctx.drawImage(this.tinted(fr, '#9fe0ff'), X - fr.ax, Y - fr.ay - px(fx.z || 0));
+          break;
+        }
+        case 'zap': {
+          // raio em zigue-zague entre dois pontos (descarga em cadeia, ricochete, eletrocutar)
+          const x1 = px(fx.x1), y1 = px(fx.y1), x2 = px(fx.x2), y2 = px(fx.y2);
+          const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 6));
+          ctx.fillStyle = fx.color || '#fff6c2';
+          let lx = x1, ly = y1;
+          for (let i = 1; i <= n; i++) {
+            const tt = i / n, jx = i < n ? (Math.random() - 0.5) * 5 : 0, jy = i < n ? (Math.random() - 0.5) * 5 : 0;
+            const nx = x1 + (x2 - x1) * tt + jx, ny = y1 + (y2 - y1) * tt + jy;
+            const steps = Math.max(1, Math.round(Math.hypot(nx - lx, ny - ly)));
+            for (let j = 0; j <= steps; j++) ctx.fillRect(Math.round(lx + (nx - lx) * j / steps), Math.round(ly + (ny - ly) * j / steps), 1, 1);
+            lx = nx; ly = ny;
+          }
+          break;
+        }
+        case 'chainLine': {
+          if (!fx.a || !fx.b) break;
+          ctx.strokeStyle = '#b8b8c8'; ctx.lineWidth = 1; ctx.setLineDash([2, 1]);
+          ctx.beginPath(); ctx.moveTo(px(fx.a.x), px(fx.a.y) - 6); ctx.lineTo(px(fx.b.x), px(fx.b.y) - 6); ctx.stroke();
+          ctx.setLineDash([]);
+          break;
+        }
+        case 'combo': {
+          const r = fx.r * RS * (0.4 + k * 0.9);
+          const cols = fx.colors || ['#ffffff', '#ffffff'];
+          ctx.globalAlpha = a * 0.45; ctx.fillStyle = cols[0]; pxEllipse(ctx, X, Y, r * 0.8, r * 0.58);
+          ctx.globalAlpha = a; ctx.fillStyle = cols[1]; pxRing(ctx, X, Y, r, r * 0.72, false);
+          ctx.fillStyle = cols[0]; pxRing(ctx, X, Y, r * 0.7, r * 0.5, true);
+          ctx.fillStyle = '#ffffff';
+          for (let i = 0; i < 10; i++) { const an = (i / 10) * Math.PI * 2 + k * 2; ctx.fillRect(Math.round(X + Math.cos(an) * r * 1.1), Math.round(Y + Math.sin(an) * r * 0.8), 1, 1); }
+          break;
+        }
+        case 'roots': {
+          ctx.fillStyle = '#8a6a3a';
+          const r = (fx.r || 20) * RS;
+          for (let i = 0; i < 9; i++) {
+            const an = (i / 9) * Math.PI * 2, rx = Math.round(X + Math.cos(an) * r * 0.7), ry = Math.round(Y + Math.sin(an) * r * 0.5);
+            const h = Math.round(2 + (1 - Math.abs(k - 0.4)) * 4);
+            ctx.fillRect(rx, ry - h, 1, h);
+          }
+          ctx.fillStyle = '#b5a06a'; pxRing(ctx, X, Y, r, r * 0.6, true);
           break;
         }
       }
@@ -825,7 +977,7 @@ class BattleRenderer {
     ctx.globalAlpha = this.hudAlpha;
     fs.forEach((f, i) => {
       const ry = y + 2 + i * rowH;
-      const nameCol = f.ko ? '#5e706c' : HUD.text;
+      const nameCol = f.ko ? '#5e706c' : f.alpha || f.boss ? '#ffb13b' : HUD.text;
       const hf = clamp(f.hp / f.maxHp, 0, 1);
       const main = hf > 0.5 ? (enemy ? HUD.enemy : HUD.hp) : hf > 0.25 ? '#ffc94d' : '#ff5d5d';
       const light = hf > 0.5 ? (enemy ? HUD.enemyLight : HUD.hpLight) : hf > 0.25 ? '#ffe39a' : '#ffa0a0';

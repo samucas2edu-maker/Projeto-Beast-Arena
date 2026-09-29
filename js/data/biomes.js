@@ -28,6 +28,8 @@ const PROP_DEFS = {
   volcanic:  { name: 'Rocha Vulcânica', label: 'uma Rocha Vulcânica', radius: 13,  solid: true,  throwable: true,  weight: 1.1, power: 18, hp: 20, explosive: { power: 22, radius: 38 } },
   rod:       { name: 'Para-raios', label: 'um Para-raios', radius: 8,  solid: true,  throwable: false, hp: 0, rod: { every: 7, radius: 36, power: 8 } },
   reeds:     { name: 'Juncos', label: 'uns Juncos', radius: 14, solid: false, cover: 0.3 },
+  // erguida pela habilidade Muralha: some sozinha depois de alguns segundos
+  wall:      { name: 'Muralha', label: 'a Muralha', radius: 10, solid: true, throwable: false, hp: 40, temp: true },
 };
 
 // Zonas fixas do mapa ("espaços interativos")
@@ -148,6 +150,13 @@ const BIOMES = {
   },
 };
 const BIOME_IDS = Object.keys(BIOMES).sort((a, b) => BIOMES[a].order - BIOMES[b].order);
+
+// Dificuldade estratégica da região (0 a 3): tática da IA de selvagens e treinadores e comportamentos
+// do Alfa (ver js/battle.js). Cresce com a história — inimigos mais espertos, não só com mais números.
+function regionTier(biomeId) {
+  const o = BIOMES[biomeId] ? BIOMES[biomeId].order : 1;
+  return o <= 2 ? 0 : o <= 4 ? 1 : o <= 6 ? 2 : 3;
+}
 
 // Nomes de treinadores NPC
 // [nome, gênero] — o título concorda com o gênero do nome

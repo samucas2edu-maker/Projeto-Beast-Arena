@@ -13,5 +13,10 @@
     { "gold": 200, "crystals": 15, "items": { "revive": 1 } }
   ],
   "pvp": { "biome": "plains", "arena": "coliseu", "seasonDays": 28 },
-  "market": { "requires": { "quest": "primeiros_passos", "state": "done" } }
+  "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },
+  "starters": [
+    {"id": "tanque", "name": "Pedregulho", "family": "reptile", "element": "earth", "level": 5, "size": 1.1, "parts": {"body": 1, "head": 3, "arms": 4, "legs": 1}, "abilities": {"basic": "shieldBash", "passive": "guardian", "special1": "taunt", "special2": "stomp"}, "traits": ["protector"], "colors": {"h": 95, "s": 0.45, "l": 0.42, "h2": 40, "s2": 0.4, "l2": 0.6, "h3": 35}},
+    {"id": "dano", "name": "Faísca", "family": "canine", "element": "electric", "level": 5, "size": 1.0, "parts": {"body": 0, "head": 0, "arms": 3, "legs": 0}, "abilities": {"basic": "elementalTouch", "passive": "predator", "special1": "fierceBite", "special2": "charge"}, "traits": ["aggressive"], "colors": {"h": 40, "s": 0.5, "l": 0.52, "h2": 50, "s2": 0.3, "l2": 0.72, "h3": 45}},
+    {"id": "suporte", "name": "Nascente", "family": "humanoid", "element": "water", "level": 5, "size": 0.95, "parts": {"body": 0, "head": 0, "arms": 2, "legs": 0}, "abilities": {"basic": "lifePulse", "passive": "healingAura", "special1": "healingLight", "special2": "agileRetreat"}, "traits": ["caretaker"], "colors": {"h": 200, "s": 0.45, "l": 0.55, "h2": 190, "s2": 0.35, "l2": 0.7, "h3": 45}}
+  ]
 }

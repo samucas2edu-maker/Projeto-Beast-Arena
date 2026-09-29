@@ -77,7 +77,7 @@ function loadContent(G, dir = DIR) {
     });
     const props = Array.isArray(a.props) ? a.props : (E('"props" deve ser uma lista'), []);
     props.forEach((p, i) => {
-      if (!Array.isArray(p) || !own(G.PROP_DEFS, p[0])) return E('objeto ' + i + ': tipo inválido (' + (p && p[0]) + ')');
+      if (!Array.isArray(p) || !own(G.PROP_DEFS, p[0]) || G.PROP_DEFS[p[0]].temp) return E('objeto ' + i + ': tipo inválido (' + (p && p[0]) + ')');
       const [, x, y] = p;
       if (!isNum(x, A.x0 + 10, A.x1 - 10) || !isNum(y, A.y0 + 10, A.y1 - 6)) return E('objeto ' + i + ' (' + p[0] + '): fora da arena');
       if (Math.abs(x - G.ARENA_W / 2) < 115 && (y > A.y1 - 52 || y < A.y0 + 48)) E('objeto ' + i + ' (' + p[0] + '): em cima da entrada das equipes (meio de cima/baixo)');
@@ -217,7 +217,8 @@ function loadContent(G, dir = DIR) {
           if (m.element != null && !G.ELEMENT_IDS.includes(m.element)) E('trainer.team[' + i + ']: elemento inválido');
         });
         if (t.biome != null && !own(G.BIOMES, t.biome)) E('trainer.biome inválido');
-        trainer = { key: 'npc:' + id, team: t.team, seed: isInt(t.seed, 0, 2e9) ? t.seed : G.hashString('npc-team:' + id), biome: t.biome || null };
+        if (t.leader != null && typeof t.leader !== 'boolean') E('trainer.leader: true ou false');
+        trainer = { key: 'npc:' + id, team: t.team, seed: isInt(t.seed, 0, 2e9) ? t.seed : G.hashString('npc-team:' + id), biome: t.biome || null, leader: t.leader === true };
       } else E('trainer: use { "biome", "idx" } (treinador gerado) ou { "team": [...] } (equipe escrita)');
       if (trainer && n.arena != null && !own(arenas, n.arena)) E('arena desconhecida: ' + n.arena);
     }
@@ -247,6 +248,7 @@ function loadContent(G, dir = DIR) {
 
   // ---------------- condições e efeitos (diálogos) ----------------
   const questIds = new Set(Object.keys(questsRaw));
+  const starterIds = new Set(Array.isArray(world.starters) ? world.starters.filter((x) => isObj(x) && typeof x.id === 'string').map((x) => x.id) : []);
   function checkCond(c, E) {
     if (!isObj(c)) return E('condição deve ser um objeto');
     for (const k of Object.keys(c)) {
@@ -283,6 +285,7 @@ function loadContent(G, dir = DIR) {
         case 'item': case 'take': if (!itemExists(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 999)) E(k + ': item existente e "qty" de 1 a 999'); break;
         case 'title': if (!isStr(v, 30)) E('title: nome do título (até 30 letras)'); break;
         case 'heal': break;
+        case 'monster': if (!starterIds.has(v)) E('monster: monstro inicial desconhecido (mundo.json › starters): ' + v); break;
         case 'open': if (!OPEN_UI.includes(v)) E('open: ' + OPEN_UI.join(' | ')); break;
         case 'battle': if (!npcId || !npcs[npcId] || !npcs[npcId].trainer) E('battle: só em diálogo de NPC treinador'); break;
         case 'teleport':
@@ -398,8 +401,11 @@ function loadContent(G, dir = DIR) {
       const [fw, fh] = G.WORLD_OBJECTS[o[0]].foot;
       if (!isInt(o[1], 0, W - fw) || !isInt(o[2], fh - 1, H - 1)) E('objeto ' + i + ' (' + o[0] + '): fora do mapa');
     });
+    if (m.private != null && typeof m.private !== 'boolean') E('"private": true ou false');
+    if (m.private && !m.safe) E('estabelecimento ("private") precisa ser seguro ("safe": true)');
     const map = {
       id, file, name: m.name, biome: m.biome, width: W, height: H, safe: !!m.safe, placeholder: !!m.placeholder,
+      private: m.private === true,
       ground: m.ground.slice(), objects: objects.map((o) => [o[0], o[1], o[2]]),
       spawn: null, portals: [], npcs: [], spawns: [], arena: null, levels: null,
     };
@@ -529,7 +535,7 @@ function loadContent(G, dir = DIR) {
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
       rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
     };
-    map.grid[b.y * map.width + b.x] = 0;
+    // (x, y) é a casa do chefe: ele passeia por perto (server/world.js), então a célula não fica bloqueada
   }
 
   // ---------------- referências entre mapas ----------------
@@ -593,6 +599,16 @@ function loadContent(G, dir = DIR) {
     else world.daily.forEach((r, i) => checkRewards(r, (m) => errors.push('conteudo/mundo.json: daily[' + i + ']: ' + m), false));
   }
   if (world.startQuest != null && !own(quests, world.startQuest)) errors.push('conteudo/mundo.json: "startQuest" deve ser uma missão existente');
+  // monstros iniciais: iguais para todos; o primeiro vem ao criar o jogo, os outros pelo tutorial (efeito "monster")
+  world.starterMons = {};
+  if (!Array.isArray(world.starters) || world.starters.length < 1 || world.starters.length > 3) errors.push('conteudo/mundo.json: "starters": lista de 1 a 3 monstros iniciais');
+  else world.starters.forEach((sp, i) => {
+    const E = (m) => errors.push('conteudo/mundo.json › starters[' + i + ']: ' + m);
+    if (!isObj(sp) || !isStr(sp.id, 20) || !ID_RE.test(sp.id)) return E('"id" obrigatório (a-z, 0-9 e _)');
+    if (!isStr(sp.name, 14)) E('"name" obrigatório (até 14 letras)');
+    const mon = checkBossMonster(G, sp, E);
+    if (mon && isStr(sp.name, 14)) world.starterMons[sp.id] = starterMonster(G, sp);
+  });
   if (world.market != null) {
     if (!isObj(world.market)) errors.push('conteudo/mundo.json: "market" deve ser um objeto { "requires": { condição } }');
     else if (world.market.requires != null) checkCond(world.market.requires, (m) => errors.push('conteudo/mundo.json: market.requires: ' + m));
@@ -697,6 +713,23 @@ function fixedMonster(G, id, name, spec, captured) {
   if (captured) mon.origin = { boss: id, type: 'global' };
   return mon;
 }
+// monstro inicial (igual para todos): atributos no meio da faixa da família, sem sorteio
+function starterMonster(G, spec) {
+  const fam = G.FAMILIES[spec.family];
+  const baseStats = {};
+  for (const k of G.STAT_KEYS) {
+    const d = G.familyStatDef(spec.family, k);
+    baseStats[k] = Math.round((d.lo + d.hi) / 2 * 10000) / 10000;
+  }
+  return {
+    id: 'st_' + spec.id, name: spec.name, family: spec.family, element: spec.element,
+    parts: { body: spec.parts.body, head: spec.parts.head, arms: spec.parts.arms, legs: spec.parts.legs, special: fam.parts.special.findIndex((s) => s.element === spec.element) },
+    abilities: { basic: spec.abilities.basic, passive: spec.abilities.passive, special1: spec.abilities.special1, special2: spec.abilities.special2 },
+    baseStats, growthMult: 1, size: spec.size, weight: G.round1(fam.baseWeight * spec.size * spec.size),
+    traits: spec.traits.slice(), docility: fam.docility, colors: Object.assign({}, spec.colors),
+    level: spec.level, xp: 0, hpFrac: 1, ko: false, battles: 0, wins: 0, starter: spec.id,
+  };
+}
 // o Soberano vencido que se deixou docilizar: 10% melhor que o monstro que ele era, tamanho normal
 function capturedRegional(G, id, bossMon) {
   const m = JSON.parse(JSON.stringify(bossMon));
@@ -726,6 +759,7 @@ const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map ==
 function publicMap(map, npcs, vis) {
   return {
     id: map.id, name: map.name, biome: map.biome, width: map.width, height: map.height, safe: map.safe, placeholder: map.placeholder,
+    private: map.private || undefined,
     ground: map.ground, objects: map.objects,
     portals: map.portals.map((p, i) => ({ x: p.x, y: p.y, w: p.w, h: p.h, label: p.label, locked: !!(vis && vis.locked[i]) })),
     npcs: map.npcs.filter((n) => !(vis && vis.hidden.has(n.id))).map((n) => publicNpc(n, npcs)),
@@ -769,4 +803,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, capturedRegional, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };

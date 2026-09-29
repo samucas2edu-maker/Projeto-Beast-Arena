@@ -95,7 +95,7 @@ const { check, section } = sb;
     const B = await T.newPlayer('bia_eco', 'Bia Eco');
     let st = await T.state(A);
     check('conta nova começa com 0 cristais e 0 DNA', st.crystals === 0 && st.dna === 0);
-    T.grant('ana_eco', (p) => { const m = p.monsters[p.team[0]]; m.level = 60; m.hpFrac = 1; m.ko = false; });
+    T.grant('ana_eco', (p) => { for (const id of p.team) { const m = p.monsters[id]; m.level = 60; m.hpFrac = 1; m.ko = false; } });
     await T.online(A);
     const bosque = T.content().maps.bosque;
     await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
@@ -190,7 +190,7 @@ const { check, section } = sb;
     for (let i = 0; i < 5 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
     const rb = r && r.json && r.json.result ? r.json.result.rewards : null;
     const enemy = r && r.json && r.json.battle ? r.json.battle.setup.teamB[0] : null;
-    const goldBase = enemy ? G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * enemy.level : 0;
+    const goldBase = enemy ? (G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * enemy.level) * G.ECONOMY.wildAlphaMult : 0;
     check('bônus de ouro aplicado na vitória (+50%)', rb && rb.won && rb.gold === Math.round(goldBase * 1.5) && rb.boosts.includes('gold'), JSON.stringify(rb && { gold: rb.gold, base: goldBase }));
     check('bônus desconta uma vitória', r && r.json.state.boosts.gold.wins === 39);
     // cura imediata

@@ -1,0 +1,45 @@
+{
+  "id": "laboratorio",
+  "name": "Laboratório de DNA",
+  "biome": "forest",
+  "width": 15,
+  "height": 11,
+  "spawn": [7, 9],
+  "safe": true,
+  "private": true,
+  "planta": "tools/plantas/laboratorio.txt",
+  "ground": [
+    "xxxxxxxxxxxxxxx",
+    "xxxxxxxxxxxxxxx",
+    "xfffffffffffxxx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xxxxxxfffxxxxxx"
+  ],
+  "objects": [
+    ["shelf", 1, 2],
+    ["labTable", 4, 2],
+    ["labTable", 9, 2],
+    ["shelf", 12, 2],
+    ["labTable", 1, 4],
+    ["labTable", 12, 4],
+    ["plant", 1, 6],
+    ["rug", 6, 7],
+    ["plant", 13, 6],
+    ["labTable", 1, 8],
+    ["labTable", 12, 8]
+  ],
+  "portals": [
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 33, "ty": 11, "label": "Vila Alvorada" }
+  ],
+  "npcs": [
+    { "id": "cientista", "x": 7, "y": 3, "dir": "s" }
+  ],
+  "spawns": [],
+  "plantaHash": "1f42a4f986373682"
+}

@@ -25,16 +25,18 @@ const WorldArt = (() => {
     sky: ['#9ec0e2', '#b2cfea', '#c5dcf1', '#d8e8f6', '#eaf3fb', '#ffffff'].map(C),
     rail: ['#2a1a10', '#5a3a20', '#8a5a30'].map(C),
   };
+  // paredes dos interiores: topo escuro e reboco claro na face
+  const WALL = ['#1e1712', '#2c221a', '#7a5c44', '#9c7a5c', '#b89878', '#d2b692'].map(C);
   const PAVE = {
     ruins: ['#2a2733', '#3a3746', '#4b4758', '#5d596b', '#716d80', '#8a86a0'],
     sanctuary: ['#a39c8a', '#bdb6a2', '#d2cbb7', '#e3ddca', '#f1ecdc', '#fbf8ef'],
     volcano: ['#1e1817', '#2c2422', '#3b3130', '#4b3f3d', '#5c4f4c', '#6e605c'],
     default: ['#4e4a44', '#625d56', '#78726a', '#8e887e', '#a49e93', '#bab4a8'],
   };
-  const STRAIGHT = new Set(['p', 'b', 'c', 'v']);   // bordas retas (construído / relevo)
+  const STRAIGHT = new Set(['p', 'b', 'c', 'v', 'f', 'x']);   // bordas retas (construído / relevo)
   // sombra larga no chão / sem sombra (enfeites rentes ao chão)
   const BUILDINGS = new Set(['house', 'bigHouse', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
-  const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops']);
+  const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops', 'rug']);
 
   // ---------------- cor ----------------
   function shadeCol(c, k) {
@@ -197,6 +199,28 @@ const WorldArt = (() => {
             c = CAN[clamp(Math.floor(tt * 10), 0, 9)];
             break;
           }
+          case 'floor': {
+            // tábuas corridas de 4 px na horizontal, emendas desencontradas
+            const row = py >> 2, ly = py & 3;
+            const off = (hash2(row, 0, sd + 40) * 24) | 0;
+            const seg = Math.floor((px + off) / 24), lx = (px + off) % 24;
+            const tone = hash2(seg, row, sd + 41);
+            if (ly === 3 || lx === 0) c = FIXED.wood[1];
+            else c = FIXED.wood[clamp(2 + Math.floor(tone * 2.4) + (ly === 0 ? 1 : 0), 0, 5)];
+            if (hash2(px, py, sd + 42) < 0.02) c = FIXED.wood[2];
+            break;
+          }
+          case 'wall': {
+            // parede vista de cima e de frente: onde embaixo não é parede aparece a face (reboco com rodapé)
+            const cx = px >> 4, cy = py >> 4, ly = py & 15;
+            const face = at(cx, cy + 1) !== 'x' && cy + 1 < H;
+            if (face) {
+              if (ly >= 13) c = FIXED.wood[ly === 15 ? 0 : 2];
+              else if (ly <= 1) c = WALL[1];
+              else c = WALL[clamp(3 + Math.floor((S.vnoise(px, py, 3, sd + 43) - 0.5) * 1.6 + (hash2(px, py, sd + 44) - 0.5) * 0.6) - (ly > 10 ? 1 : 0), 2, 5)];
+            } else c = WALL[hash2(px >> 1, py >> 1, sd + 45) < 0.2 ? 0 : 1];
+            break;
+          }
           case 'void': {
             const w = S.worley(px, py, 12, sd + 25, 1.2);
             const r1 = w.d1 / 12;
@@ -253,6 +277,8 @@ const WorldArt = (() => {
     for (let py = 0; py < PH; py++) for (let px = 0; px < PW; px++) {
       const k = py * PW + px;
       if (TERRAIN[TERRAIN_IDS[tp[k]]].walk && (tAt(px, py - 1) === 'c' || tAt(px, py - 2) === 'c') && hash2(px, py, sd + 31) < 0.85) b.px[k] = shadeCol(b.px[k], 0.72);
+      else if (TERRAIN[TERRAIN_IDS[tp[k]]].walk && (tAt(px, py - 1) === 'x' || tAt(px, py - 2) === 'x' || tAt(px, py - 3) === 'x')) b.px[k] = shadeCol(b.px[k], 0.8);
+      else if (TERRAIN[TERRAIN_IDS[tp[k]]].walk && (tAt(px - 1, py) === 'x' || tAt(px + 1, py) === 'x')) b.px[k] = shadeCol(b.px[k], 0.86);
     }
     // 4) tufos e flores (só na grama)
     const rng = makeRng(sd + 32);
@@ -904,6 +930,99 @@ const WorldArt = (() => {
         for (let i = 0; i < 7; i++) { S.put(b, 9 + i, 5 + (i >> 1), BN[2]); S.put(b, 9 + i, 8 - (i >> 1), BN[1]); }
         break;
       }
+      // ---------- móveis dos estabelecimentos (interiores) ----------
+      case 'counter': {
+        const Wd = 3 * T;
+        b = mk(Wd + 2, 30); ax = 1; ay = 28;
+        box(b, ax, ay - 12, Wd, 12, WD[2]); box(b, ax, ay - 1, Wd, 1, WD[0]);
+        for (let x = ax + 3; x < ax + Wd - 4; x += 9) { box(b, x, ay - 10, 7, 7, WD[3]); box(b, x, ay - 10, 7, 1, WD[1]); box(b, x + 6, ay - 10, 1, 7, WD[1]); }
+        box(b, ax - 1, ay - 17, Wd + 2, 5, WD[4]); box(b, ax - 1, ay - 17, Wd + 2, 1, WD[5]); box(b, ax - 1, ay - 13, Wd + 2, 1, WD[1]);
+        // sineta, livro de contas e um frasco no tampo
+        S.dome(b, ax + 7, ay - 18, 2.4, 2.2, GOLD.slice(1).map(C), {});
+        box(b, ax + 18, ay - 20, 9, 3, C('#7a2e2e')); box(b, ax + 18, ay - 20, 9, 1, C('#b84a4a')); box(b, ax + 19, ay - 18, 7, 1, C('#f0e6d0'));
+        box(b, ax + Wd - 9, ay - 23, 4, 6, C('#5fd4c4')); box(b, ax + Wd - 8, ay - 25, 2, 2, C('#c9f0ff')); box(b, ax + Wd - 9, ay - 23, 1, 6, C('#9ff5e8'));
+        break;
+      }
+      case 'shelf': {
+        const Wd = 2 * T;
+        b = mk(Wd + 2, 40); ax = 1; ay = 38;
+        box(b, ax, ay - 34, Wd, 34, WD[1]); box(b, ax + 2, ay - 32, Wd - 4, 31, WD[0]);
+        const ITEMS = [['#b84a4a', '#3a7ab8', '#e0a830', '#5a9a4a'], ['#5fd4c4', '#c08bff', '#ff9f43', '#6dff8b'], ['#8a6a3a', '#b8b09a', '#7a2e2e', '#2e5a8a'], ['#e8503a', '#ffcc4d', '#9fd0ee', '#b58cff']][(variant | 0) % 4].map(C);
+        for (let k = 0; k < 3; k++) {
+          const y0 = ay - 30 + k * 10;
+          box(b, ax + 1, y0 + 8, Wd - 2, 2, WD[3]); box(b, ax + 1, y0 + 8, Wd - 2, 1, WD[4]);
+          let x = ax + 3;
+          while (x < ax + Wd - 4) {
+            const w = 2 + (hash2(x, k, seed) * 3 | 0), h = 5 + (hash2(k, x, seed + 1) * 3 | 0);
+            const c = ITEMS[(hash2(x, k, seed + 2) * 4) | 0];
+            if (k === 1 && hash2(x, 9, seed) < 0.5) { S.dome(b, x + 1.5, y0 + 6, 1.8, 2.2, [shadeCol(c, 0.5), shadeCol(c, 0.75), c, c, C('#ffffff')], {}); x += 4; continue; }
+            box(b, x, y0 + 8 - h, w, h, c); box(b, x, y0 + 8 - h, 1, h, shadeCol(c, 1.25));
+            x += w + (hash2(x, k, seed + 3) < 0.3 ? 2 : 0);
+          }
+        }
+        box(b, ax, ay - 35, Wd, 2, WD[3]); box(b, ax, ay - 35, Wd, 1, WD[5]);
+        break;
+      }
+      case 'bed': {
+        b = mk(T + 2, 2 * T + 8); ax = 1; ay = 2 * T + 6;
+        const MT = METALS.map(C), SH = ['#9fb8c8', '#c8dce8', '#e6f0f6', '#ffffff'].map(C), BL = ['#2e5a8a', '#3f74aa', '#5a92c8'].map(C);
+        box(b, ax, ay - 28, T, 26, MT[3]); box(b, ax, ay - 3, 2, 3, MT[1]); box(b, ax + T - 2, ay - 3, 2, 3, MT[1]);
+        box(b, ax + 1, ay - 27, T - 2, 24, SH[2]);
+        box(b, ax + 2, ay - 26, T - 4, 6, SH[3]); box(b, ax + 2, ay - 21, T - 4, 1, SH[0]);
+        for (let y = ay - 18; y < ay - 4; y++) for (let x = ax + 1; x < ax + T - 1; x++) S.put(b, x, y, BL[y === ay - 18 ? 2 : (x + y) % 5 === 0 ? 0 : 1]);
+        box(b, ax - 1, ay - 32, T + 2, 5, MT[2]); box(b, ax - 1, ay - 32, T + 2, 1, MT[5]);
+        break;
+      }
+      case 'labTable': {
+        const Wd = 2 * T;
+        b = mk(Wd + 2, 34); ax = 1; ay = 32;
+        const MT = METALS.map(C);
+        box(b, ax + 1, ay - 10, 2, 10, MT[1]); box(b, ax + Wd - 3, ay - 10, 2, 10, MT[1]);
+        box(b, ax, ay - 14, Wd, 4, C('#e8e8ee')); box(b, ax, ay - 14, Wd, 1, C('#ffffff')); box(b, ax, ay - 11, Wd, 1, MT[3]);
+        // frascos, tubo de ensaio e um alambique com líquidos coloridos
+        const LQ = ['#6dff8b', '#c08bff', '#ff6b35', '#4aa8ff'].map(C);
+        S.dome(b, ax + 6, ay - 17, 3.4, 3.2, [shadeCol(LQ[0], 0.5), shadeCol(LQ[0], 0.75), LQ[0], LQ[0], C('#ffffff')], {});
+        box(b, ax + 5, ay - 23, 3, 4, C('#c9f0ff'));
+        box(b, ax + 13, ay - 22, 2, 8, LQ[1]); box(b, ax + 13, ay - 24, 2, 2, C('#e6f0f6'));
+        box(b, ax + 17, ay - 21, 2, 7, LQ[2]); box(b, ax + 17, ay - 23, 2, 2, C('#e6f0f6'));
+        S.dome(b, ax + 25, ay - 18, 4, 3.8, [shadeCol(LQ[3], 0.5), shadeCol(LQ[3], 0.75), LQ[3], LQ[3], C('#ffffff')], {});
+        for (let i = 0; i < 6; i++) S.put(b, ax + 25 - i, ay - 22 - (i >> 1), C('#c8dce8'));
+        break;
+      }
+      case 'plant': {
+        b = mk(T, 28); ax = 0; ay = 26;
+        const PT = ['#5a2e1a', '#8a4a2a', '#b86a3a', '#d8905a'].map(C);
+        for (let y = ay - 8; y < ay; y++) { const half = 4 - (ay - 1 - y) * 0.2; for (let x = Math.floor(8 - half); x < Math.ceil(8 + half); x++) S.put(b, x, y, PT[clamp(Math.round(2.4 - (x - 8) * 0.35), 0, 3)]); }
+        box(b, 3, ay - 9, 10, 2, PT[3]);
+        crown(b, 8, ay - 15, 6, 6.5, seed, CAN);
+        break;
+      }
+      case 'rug': {
+        const Wd = 3 * T, Hd = 2 * T;
+        b = mk(Wd, Hd); ax = 0; ay = Hd;
+        const RG = [['#6a1e24', '#9a2e34', '#c8a040', '#f0d890'], ['#1e3a6a', '#2e5a9a', '#c8a040', '#f0d890'], ['#2e5a2e', '#3f7a3f', '#d8b050', '#f0e0a0'], ['#4a2a6a', '#6a3e9a', '#c8a040', '#f0d890']][(variant | 0) % 4].map(C);
+        for (let y = 2; y < Hd - 2; y++) for (let x = 2; x < Wd - 2; x++) {
+          const bx = Math.min(x - 2, Wd - 3 - x), by = Math.min(y - 2, Hd - 3 - y), e = Math.min(bx, by);
+          let c = e < 2 ? RG[0] : e < 3 ? RG[2] : RG[1];
+          if (e >= 4 && ((Math.abs(x - Wd / 2) + Math.abs(y - Hd / 2)) | 0) % 6 === 0) c = RG[2];
+          if (e >= 4 && Math.abs(x - Wd / 2) + Math.abs(y - Hd / 2) < 4) c = RG[3];
+          S.put(b, x, y, c);
+        }
+        for (let x = 3; x < Wd - 3; x += 2) { S.put(b, x, 1, RG[3]); S.put(b, x, Hd - 2, RG[3]); }
+        break;
+      }
+      case 'weapons': {
+        const Wd = 2 * T;
+        b = mk(Wd + 2, 38); ax = 1; ay = 36;
+        const MT = METALS.map(C);
+        box(b, ax + 1, ay - 4, Wd - 2, 4, WD[1]); box(b, ax + 1, ay - 4, Wd - 2, 1, WD[3]);
+        box(b, ax + 2, ay - 26, 2, 22, WD[2]); box(b, ax + Wd - 4, ay - 26, 2, 22, WD[2]); box(b, ax + 1, ay - 26, Wd - 2, 2, WD[3]);
+        // espada, lança e escudo redondo
+        box(b, ax + 8, ay - 30, 2, 20, MT[4]); box(b, ax + 8, ay - 30, 1, 20, MT[5]); box(b, ax + 6, ay - 11, 6, 2, GOLD.map(C)[2]); box(b, ax + 8, ay - 9, 2, 4, WD[1]);
+        box(b, ax + 14, ay - 34, 1, 30, WD[3]); for (let i = 0; i < 4; i++) box(b, ax + 13 + (i === 0 || i === 3 ? 1 : 0), ay - 37 + i, i === 0 || i === 3 ? 1 : 3, 1, MT[5]);
+        S.dome(b, ax + 23, ay - 15, 6, 6.4, [C('#5a1e1e'), C('#8a2e2e'), C('#b84a4a'), GOLD.map(C)[3], GOLD.map(C)[5]], {});
+        break;
+      }
       default: {
         // objetos das arenas (pedras, arbustos, cristais...) servem também no mundo
         const map = { bush: 'bush', rock: 'rock', bigRock: 'bigRock', crystal: 'crystal', pillar: 'pillar', tombstone: 'tombstone', crate: 'crate', volcanic: 'volcanic', rod: 'rod', reeds: 'reeds', mushroom: 'mushroom' };
@@ -939,7 +1058,8 @@ const WorldArt = (() => {
       }
       const sp = sprite(type, variant, map.biome);
       const low = def.block === false;
-      return { i, type, x, y, sp, px: x * T - sp.ax, py: (y + 1) * T - sp.ay, sort: (y + 1) * T - (low ? 12 : 3), fw: def.foot[0], fh: def.foot[1], W };
+      const sort = low && def.foot[1] > 1 ? (y - def.foot[1] + 1) * T - 4 : (y + 1) * T - (low ? 12 : 3);
+      return { i, type, x, y, sp, px: x * T - sp.ax, py: (y + 1) * T - sp.ay, sort, fw: def.foot[0], fh: def.foot[1], W };
     });
   }
 
@@ -951,7 +1071,7 @@ const WorldArt = (() => {
     const img = ctx.createImageData(map.width, map.height);
     const px = new Uint32Array(img.data.buffer);
     const P = S.PAL[map.biome] || S.PAL.forest;
-    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2] };
+    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2], floor: FIXED.wood[4], wall: WALL[1] };
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) px[y * map.width + x] = COL[TERRAIN[map.ground[y][x]].art] || COL.grass;
     for (const o of map.objects) {
       const def = WORLD_OBJECTS[o[0]];

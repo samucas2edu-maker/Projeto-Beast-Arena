@@ -143,18 +143,22 @@ const World = {
       case 'pvp.defense': this.emit('pvpDefense', m); break;
       // ---------- chefes ----------
       case 'boss': this.upsertBoss(m); this.emit('boss', m); break;
+      case 'bmv': this.setPath('boss:' + m.id, m.p); break;
       case 'boss.fight': this.pendingBoss = null; this.emit('bossFight', m); break;
       // ---------- o que este jogador vê mudou (história): NPCs e portais ----------
       case 'vis': this.applyVis(m); break;
       default: break;
     }
   },
+  // chefes também passeiam (mais devagar): 'boss' traz o estado e a posição; 'bmv', só o caminho
   upsertBoss(b) {
     const id = 'boss:' + b.id;
     let e = this.ents.get(id);
-    if (!e) { e = { id, kind: 'boss', path: null, k: 0, speed: 0, dir: 's', walkPh: 0 }; this.ents.set(id, e); }
-    Object.assign(e, { bossId: b.id, name: b.name, type: b.type, mon: b.mon, level: b.mon.level, x: b.x, y: b.y, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players });
-    if (this.walk && this.map) this.walk[b.y * this.map.width + b.x] = 0;
+    if (!e) { e = { id, kind: 'boss', path: null, k: 0, speed: BOSS_SPEED, dir: 's', walkPh: 0 }; this.ents.set(id, e); }
+    const far = e.x == null || Math.abs(e.x - b.x) + Math.abs(e.y - b.y) > 2;
+    Object.assign(e, { bossId: b.id, name: b.name, type: b.type, mon: b.mon, level: b.mon.level, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players });
+    if (far || !e.path) { e.x = b.x; e.y = b.y; }
+    if (b.p) this.setPath(id, b.p);
   },
   applyVis(m) {
     if (!this.map) return;

@@ -35,10 +35,13 @@ const LOCK_MS = 5 * 60e3;         // monstro "em combate" sem notícia do jogado
 const FIGHT_MS = 8 * 60e3;        // jogador marcado "em combate" por no máximo isso
 const RESERVE_MS = 3500;          // folga para chegar até o monstro depois do caminho
 const EMPTY_CHANNEL_MS = 5 * 60e3;
+const EMPTY_PRIVATE_MS = 60e3;       // cópia de estabelecimento vazia: fecha depois de 1 min
 const CHAT_MAX = 140;
 const CHAT_HISTORY = 20;
 const RECALL_COOLDOWN = 20e3;
 const BOSS_RANGE = 4;             // distância para entrar na sala do chefe (e continuar nela)
+const BOSS_ROAM = 5;              // o chefe passeia até 5 células de onde ele mora
+const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esperando (ms)
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
 
 function createWorld({ db, auth, G, version, clientIp, connLimit }) {
@@ -124,12 +127,23 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     list.push(inst);
     list.sort((a, b) => a.n - b.n);
     fillSpawns(inst, Date.now(), true);
-    for (const d of Object.values(C.bosses || {})) if (d.map === mapId) inst.bosses.set(d.id, { def: d, state: 'idle', lobby: null, respawnAt: 0, until: 0, won: false });
+    for (const d of Object.values(C.bosses || {})) {
+      if (d.map !== mapId) continue;
+      inst.bosses.set(d.id, { def: d, state: 'idle', lobby: null, respawnAt: 0, until: 0, won: false,
+        ent: { x: d.x, y: d.y, path: null, times: null, t0: Date.now(), speed: G.BOSS_SPEED }, nextWander: Date.now() + randInt(2000, 6000), holdUntil: 0 });
+    }
     return inst;
   }
-  function pickInstance(mapId, prefer) {
+  // estabelecimentos (mapas "private": Casa de Cura, Laboratório...): uma cópia para cada grupo, ou
+  // para cada jogador sem grupo. Lá dentro só se veem os do mesmo grupo (fogem da multidão da vila).
+  const privKey = (s) => (s.partyId ? 'g:' + s.partyId : 'a:' + s.accountId);
+  function pickInstance(mapId, prefer, s) {
     const cap = C.world.instanceCapacity;
     const list = channelsOf(mapId);
+    if (C.maps[mapId].private && s) {
+      const key = privKey(s);
+      return list.find((i) => i.key === key) || Object.assign(newInstance(mapId), { key });
+    }
     const want = list.find((i) => i.n === prefer && i.players.size < cap);
     return want || list.find((i) => i.players.size < cap) || newInstance(mapId);
   }
@@ -151,7 +165,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const map = mapOf(inst);
     const cell = area.cells[randInt(0, area.cells.length - 1)];
     const rng = G.makeRng(crypto.randomBytes(4).readUInt32LE(0));
-    const weights = area.families || G.BIOMES[area.biome].spawns;
+    // Criaturas Míticas e Deuses bem mais raros (raridade da família)
+    const weights = G.spawnWeights(area.families || G.BIOMES[area.biome].spawns);
     const family = rng.weighted(weights);
     const level = rng.int(area.levels[0], area.levels[1]);
     const mon = JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
@@ -222,14 +237,38 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const monLook = (x) => ({ family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name });
   function bossPublic(bs) {
     const d = bs.def;
-    return {
-      id: d.id, name: d.name, type: d.type, x: d.x, y: d.y, mon: monLook(d.mon), st: bs.state, players: d.players,
+    return Object.assign({
+      id: d.id, name: d.name, type: d.type, mon: monLook(d.mon), st: bs.state, players: d.players,
       lobby: bs.state === 'lobby' ? { names: bs.lobby.members.map((m) => m.name), endsAt: bs.lobby.endsAt } : null,
       respawnAt: bs.state === 'dead' ? bs.respawnAt : 0,
-    };
+    }, motionOut(bs.ent, Date.now()));
   }
   const bossUpdate = (inst, bs) => broadcast(inst, Object.assign({ t: 'boss' }, bossPublic(bs)));
-  const nearBoss = (s, d, t, extra) => { const c = cellAt(s.ent, t); return G.cellDist(c[0], c[1], d.x, d.y) <= BOSS_RANGE + (extra || 0); };
+  const nearBoss = (s, bs, t, extra) => { const c = cellAt(s.ent, t), b = cellAt(bs.ent, t); return G.cellDist(c[0], c[1], b[0], b[1]) <= BOSS_RANGE + (extra || 0); };
+  // os chefes também passeiam (mais devagar), perto de onde moram; param quando alguém vai enfrentá-los
+  function bossWander(inst, bs, t) {
+    const map = mapOf(inst), walk = walker(map), d = bs.def, e = bs.ent;
+    const ok = (x, y) => walk(x, y) && Math.abs(x - d.x) <= BOSS_ROAM && Math.abs(y - d.y) <= BOSS_ROAM;
+    for (let tries = 0; tries < 6; tries++) {
+      const tx = e.x + randInt(-3, 3), ty = e.y + randInt(-2, 2);
+      if ((tx === e.x && ty === e.y) || !ok(tx, ty)) continue;
+      const path = findPath(map.width, map.height, ok, e.x, e.y, tx, ty, { maxLen: 8, maxNodes: 200 });
+      if (!path || path.length < 2) continue;
+      setPath(e, path, t);
+      broadcast(inst, { t: 'bmv', id: d.id, p: path });
+      bs.nextWander = t + e.times[e.times.length - 1] * 1000 + randInt(3000, 8000);
+      return;
+    }
+    bs.nextWander = t + randInt(3000, 7000);
+  }
+  function stopBoss(inst, bs, t, hold) {
+    if (hold) bs.holdUntil = t + hold;
+    const e = bs.ent;
+    if (!e.path) return;
+    const s = nextStart(e, t);
+    setPath(e, [[s.x, s.y]], s.at);
+    broadcast(inst, { t: 'bmv', id: bs.def.id, p: [[s.x, s.y]] });
+  }
   // lista de ids (a quantidade e os monstros são conferidos em server/bosses.js); qualquer coisa estranha vira lista vazia
   const bossMonsters = (a) => (Array.isArray(a.monsters) && a.monsters.length <= 6 && a.monsters.every((x) => typeof x === 'string' && x.length <= 64) ? a.monsters.slice() : []);
   // por que este jogador não pode entrar agora (null = pode)
@@ -260,11 +299,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível entrar.' }); if (!e.status) console.error('[mundo] chefe', e); return; }
     if (s.status === 'fight') setStatus(s, '');
     s.pendingEngage = null;
-    if (nearBoss(s, bs.def, t)) { bossJoin(s, bs, monsters); return; }
+    stopBoss(s.inst, bs, t, BOSS_HOLD);     // o chefe espera quem vem enfrentá-lo
+    if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); return; }
     // longe: anda até o chefe e entra quando chegar
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
-    const path = findPath(map.width, map.height, walker(map), from.x, from.y, bs.def.x, bs.def.y, { near: 1, maxLen: G.MAX_PATH });
+    const path = findPath(map.width, map.height, walker(map), from.x, from.y, bs.ent.x, bs.ent.y, { near: 1, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até o chefe.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path });
@@ -278,7 +318,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (!bs) return;
     const why = bossBlock(s, bs);
     if (why) { send(s, { t: 'err', text: why }); return; }
-    if (!nearBoss(s, bs.def, t)) { send(s, { t: 'err', text: 'Chegue mais perto do chefe.' }); return; }
+    if (!nearBoss(s, bs, t)) { send(s, { t: 'err', text: 'Chegue mais perto do chefe.' }); return; }
     try { hooks.bossCheck(s.account, bs.def, pb.monsters); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível entrar.' }); return; }
     bossJoin(s, bs, pb.monsters);
@@ -286,7 +326,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   function bossJoin(s, bs, monsters) {
     if (bs.def.type === 'regional') { bossSolo(s, bs, monsters); return; }
     const t = Date.now();
-    if (bs.state === 'idle') { bs.state = 'lobby'; bs.lobby = { endsAt: t + bs.def.lobby * 1000, members: [], party: s.partyId }; }
+    if (bs.state === 'idle') { stopBoss(s.inst, bs, t); bs.state = 'lobby'; bs.lobby = { endsAt: t + bs.def.lobby * 1000, members: [], party: s.partyId }; }
     const ex = bs.lobby.members.find((m) => m.accountId === s.accountId);
     if (ex) ex.monsters = monsters;
     else bs.lobby.members.push({ accountId: s.accountId, monsters, name: s.char.name });
@@ -329,7 +369,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     for (const m of all) {
       const o = inst.players.get(m.accountId);
       if (o && o.bossId === d.id) o.bossId = null;
-      if (o && o.bossId === null && o.partyId === party && nearBoss(o, d, t, 2)) members.push(m);
+      if (o && o.bossId === null && o.partyId === party && nearBoss(o, bs, t, 2)) members.push(m);
       else if (o) send(o, { t: 'err', text: o.partyId !== party ? 'Você saiu do grupo e ficou fora da luta.' : 'Você se afastou do chefe e ficou fora da luta.' });
     }
     const failStart = (text) => {
@@ -364,7 +404,15 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
         if (bs.won) { bs.state = 'dead'; bs.respawnAt = t + randInt(bs.def.respawn[0], bs.def.respawn[1]) * 1000; }
         else bs.state = 'idle';
         bossUpdate(inst, bs);
-      } else if (bs.state === 'dead' && t >= bs.respawnAt) { bs.state = 'idle'; bossUpdate(inst, bs); }
+      } else if (bs.state === 'dead' && t >= bs.respawnAt) {
+        // volta para casa
+        setPath(bs.ent, [[bs.def.x, bs.def.y]], t);
+        bs.state = 'idle';
+        bossUpdate(inst, bs);
+      } else if (bs.state === 'idle') {
+        settle(bs.ent, t);
+        if (inst.players.size && !bs.ent.path && t >= bs.nextWander && t >= bs.holdUntil) bossWander(inst, bs, t);
+      }
     }
   }
 
@@ -376,7 +424,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
     const map = C.maps[mapId];
-    const inst = pickInstance(mapId, prefer);
+    const inst = pickInstance(mapId, prefer, s);
     const pos = nearestWalkable(map.width, map.height, walker(map), x, y) || map.spawn;
     s.ent = { x: pos[0], y: pos[1], path: null, times: null, t0: t, speed: G.WORLD_SPEED };
     s.inst = inst;
@@ -386,7 +434,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     // o que este jogador vê (NPCs que dependem da história, portais fechados)
     s.vis = visibilityFor(s, map, null);
     send(s, {
-      t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: channelsOf(mapId).length, you: s.id,
+      t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: map.private ? 1 : channelsOf(mapId).filter((i) => !i.key).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map(bossPublic),
@@ -571,6 +619,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     broadcast(s.inst, { t: 'emo', id: s.id, e: a.e });
   }
   function onChannel(s, a) {
+    if (mapOf(s.inst).private) { send(s, { t: 'err', text: 'Aqui dentro não há canais: só você e o seu grupo.' }); return; }
     const list = channelsOf(s.inst.mapId);
     if (!Number.isInteger(a.n) || a.n < 1 || a.n > list.length + 1 || a.n === s.inst.n) return;
     if (s.status === 'fight') { send(s, { t: 'err', text: 'Termine o combate antes de trocar de canal.' }); return; }
@@ -677,7 +726,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       for (const inst of list.slice()) {
         // canal extra vazio há um tempo: fecha
         if (!inst.players.size) {
-          if (inst.n > 1 && t - inst.emptySince > EMPTY_CHANNEL_MS) { list.splice(list.indexOf(inst), 1); continue; }
+          if (inst.key ? t - inst.emptySince > EMPTY_PRIVATE_MS : inst.n > 1 && t - inst.emptySince > EMPTY_CHANNEL_MS) { list.splice(list.indexOf(inst), 1); continue; }
         }
         const map = mapOf(inst);
         if (!map) continue;
@@ -754,6 +803,16 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       }
     },
     setHooks(h) { hooks = Object.assign(hooks, h); },
+    // o grupo do jogador mudou: dentro de um estabelecimento, passa para a cópia do grupo novo
+    rehome(accountId) {
+      const s = sessions.get(accountId);
+      if (!s || !s.inst || !mapOf(s.inst).private || s.inst.key === privKey(s)) return false;
+      const c = cellAt(s.ent, Date.now());
+      const mapId = s.inst.mapId;
+      leaveMap(s);
+      enterMap(s, mapId, c[0], c[1], 1);
+      return true;
+    },
     // onde o jogador está agora (só com o mundo aberto)
     presence(accountId) {
       const s = sessions.get(accountId);

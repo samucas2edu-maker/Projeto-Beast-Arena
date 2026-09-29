@@ -12,8 +12,9 @@
 //  - dociliza 2 monstros (Poções Serenas) e liberta 2 que sobraram;
 //  - faz a missão principal e as secundárias da região;
 //  - joga 1 hora por dia (recompensa diária).
-// Tempo: selvagem 1 min, treinador 1,5 min, chefe 2,5 min por tentativa,
-// cada poção 0,5 min, 10 min por capítulo andando e conversando.
+// Tempo: selvagem 1,8 min por vitória (o Alfa vale por 3: luta mais longa e algumas derrotas
+// com idas à Curandeira), treinador 1,5 min, chefe 2,5 min por tentativa, cada poção 0,5 min,
+// 10 min por capítulo andando e conversando.
 //
 // Alvos usados na calibração (tempo do modelo; no jogo de verdade, com derrotas, idas à
 // Curandeira e exploração, conte ~1,5x):
@@ -34,7 +35,7 @@ const C = loadContent(G);
 const E = G.ECONOMY;
 const SEEDS = +(process.argv[2] || 20);
 const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
-const MIN = { wild: 1, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };
+const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };
 const DAY_MIN = 60;   // 1 hora de jogo por dia
 
 // quanto custa melhorar tudo num monstro (atributos, habilidades), no nível dado
@@ -93,10 +94,10 @@ function run(seed) {
     while (st.L < target && guard++ < 20000) {
       const l = rng.weighted(weights);
       const lv = rng.int(l[0], l[1]);
-      gainXp(G.xpShare(G.xpForEnemy(lv), 3));
-      st.gold += E.goldWildBase + E.goldWildPerLevel * lv;
+      gainXp(G.xpShare(G.xpForEnemy(lv) * E.wildAlphaMult, 3));
+      st.gold += (E.goldWildBase + E.goldWildPerLevel * lv) * E.wildAlphaMult;
       st.gold += Math.round(0.75 * 9);   // material vendido
-      st.dna += G.battleDna(lv, 'wild');
+      st.dna += G.battleDna(lv, 'wild') * E.wildAlphaMult;
       st.wins++; c0.wild++;
       st.minutes += MIN.wild;
     }

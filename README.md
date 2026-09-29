@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.10 · economia, tutorial e Google Play)
+# Beast Arena — versão para testes (v0.11 · combate estratégico e vila nova)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.11 o combate ficou estratégico: planejar a equipe vale mais que subir de nível.** Cada monstro tem uma **função** (Tanque, Suporte, Atacante, Atirador ou Controlador, definida pelo corpo), e tanque + suporte + dano na mesma equipe formam a **Formação Completa**. São 16 traços com efeitos de verdade, 102 habilidades bem diferentes entre si (provocar, proteger um aliado, muralhas, ganchos, armadilhas, vórtices, contra-golpes, espelhos, esquivas...), 9 reações elementais, **ressonância** entre monstros do mesmo elemento e **ataques combinados** entre elementos diferentes. O tamanho muda a velocidade, a esquiva ficou visível e controles repetidos rendem menos. O monstro selvagem virou um **Alfa**, que vale por 3 monstros de jogador e ganha comportamentos novos a cada região, e selvagens e treinadores lutam com mais tática nas regiões avançadas. Todo jogador começa com os mesmos **3 monstros iniciais** (tanque, atacante e suporte), entregues pelo tutorial. Criaturas Míticas e Deuses ficaram bem mais raros, os NPCs principais atendem em **estabelecimentos** onde só o seu grupo aparece, e os **chefes andam pelo mapa** (a tela treme quando passam perto). Detalhes em [Combate estratégico (v0.11)](#combate-estratégico-v011).
 
 **Na v0.10 o jogo ganhou a economia completa e ficou pronto para a Google Play.** Três moedas: ouro, **DNA** (mutação e melhorias no Laboratório: atributos, traços e habilidades) e **cristais** (a moeda especial, que acelera: Loja de Cristais, trocas e o **Mercado de Jogadores**, onde ouro, DNA e monstros são vendidos por cristais com preços decididos pelos próprios jogadores). Os cristais também vêm em pacotes comprados pela **Google Play**, conferidos pelo servidor. As recompensas das lutas foram rebalanceadas com um simulador, o jogo ganhou um **tutorial** com dicas na hora certa, e os personagens ganharam nomes internacionais. Detalhes em [Economia, tutorial e Google Play (v0.10)](#economia-tutorial-e-google-play-v010) e em [PLAY_STORE.md](PLAY_STORE.md).
 
@@ -25,6 +27,7 @@ npm start          servidor em http://localhost:8080
 npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
 npm test           6 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca, dicas...), MMO (Coliseu, chefes, moderação), a história completa e a economia (DNA, cristais, mercado, compras)
 npm run sim-chefes taxa de vitória contra cada chefe (equipe sem plano, planejada e planejada com 10 níveis a mais)
+npm run sim-estrategia  equipe planejada x equipes sem plano ou mal montadas com mais nível, o Alfa e a tática da IA
 npm run sim-economia  o que um jogador ganha e gasta (XP, ouro, DNA, cristais) capítulo a capítulo da história
 npm run admin      administração pelo terminal (cargos, punições, correio, cópia do banco): node tools/admin.js
 ```
@@ -52,7 +55,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
 - **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
 - **No computador:** setas/WASD andam e Enter abre o chat.
-- **Mais » Voltar à vila:** leva de volta à vila, onde fica a Curandeira.
+- **Mais » Voltar à vila:** leva de volta à vila. A Curandeira atende na Casa de Cura (o casarão verde).
 
 ### Controles na batalha
 
@@ -78,7 +81,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Criar personagem (nome único, cabelo, acessório, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
-| NPCs: Curandeira (cura), Vendedor (loja), Cientista (Laboratório), Guia (história e missões), moradores | Vila Alvorada |
+| NPCs: Curandeira (cura), Vendedor (loja), Cientista (Laboratório), Mestra do Coliseu, Guia (história e missões), moradores | Vila Alvorada; os quatro primeiros dentro dos estabelecimentos (portas das casas e do Coliseu), onde só o seu grupo aparece |
 | Missões e diário | Converse com o Guia → aba Missões |
 | Batalhas contra treinadores (1 a 3 monstros) | 3 treinadores NPC em cada região |
 | Docilização com poções (e revanche a 15% da vida quando o monstro recusa) | Após vencer um selvagem |
@@ -112,10 +115,10 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 
 | Documento | Implementação |
 |---|---|
-| Equipe de 1 a 3 contra NPC de 1 a 3 ou **um** selvagem | Pré-batalha escolhe 1–3; selvagem é sempre 1; treinadores têm 1–3 |
+| Equipe de 1 a 3 contra NPC de 1 a 3 ou **um** selvagem | Pré-batalha escolhe 1–3; selvagem é sempre 1 (um **Alfa**, que vale por 3 monstros de jogador); treinadores têm 1–3 |
 | Batalha automática; jogador só escolhe os monstros | IA por traço em tempo real (`js/battle.js`) |
 | Terreno muda objetos e espaços interativos | 8 locais, 12 tipos de objeto (pedras/caixotes arremessáveis, abóboras que curam, cristais e cogumelos de energia, arbustos/juncos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, lápides, pilares) e 5 zonas (água, lama, lava, campo elétrico, fonte curativa) |
-| Traços Agressivo, Defensivo, Agitado, Cuidador "e por aí vai" | Os 4 + **Covarde, Estrategista e Protetor**. Medido em simulação: Agitado usa o cenário ~2x mais; Defensivo esquiva ~12x mais que o Agressivo; Agressivo faz mais ataques básicos e luta mais perto; Estrategista guarda energia |
+| Traços Agressivo, Defensivo, Agitado, Cuidador "e por aí vai" | **16 traços** (os 4 + Covarde, Estrategista, Protetor, Líder, Caçador, Teimoso, Vingativo, Solitário, Brincalhão, Paciente, Impetuoso e Resiliente), cada um com efeito nos números e um jeito próprio de lutar; o principal rende 50% mais quando combina com a função do monstro |
 | Vínculos Companheiros (5x mais ações em conjunto em momentos-chave) e Apaixonados (se um cai, o outro se enfurece) | Surgem após lutarem juntos várias vezes (ver abaixo) |
 | Atributos (vida, energia, energia/s, vel. de conjuração, vel. de ataque, vel. de movimento, elemento, força, defesa, defesa elemental, peso, tamanho, criticidade) | Todos existem e afetam a batalha |
 | Energia: ao atingir o custo da habilidade planejada, ela é usada; mover/usar cenário não gasta | Sim; o ataque básico gasta um pouco de energia e o traço decide se vale gastar ou esperar |
@@ -143,6 +146,11 @@ Golpes elementais deixam marcas: Água → **Molhado**, Eletricidade → **Eletr
 | Petrificar | Água em alvo com Terra: petrificado (não age) por 2 s |
 | Sobrecarga | Fogo em Eletrizado: silenciado (sem especiais) por 3 s |
 | Fratura | Eletricidade em alvo com Terra: defesas reduzidas pela metade por 5 s |
+| Curto-Circuito (v0.11) | Água em Eletrizado: atordoa por um instante |
+| Atoleiro (v0.11) | Terra em Molhado: prende e deixa Lento |
+| Aterramento (v0.11) | Terra em Eletrizado: rouba energia do alvo para quem golpeou |
+
+Desde a v0.11 as reações também têm efeitos extras (Eletrocutar salta para quem está perto, a pedra do Petrificar estilhaça no golpe seguinte, o Magma deixa uma poça de lava, o Vapor cega e a Sobrecarga explode em volta), e dois monstros de elementos diferentes atacando juntos criam um **ataque combinado** em área (ver [Combate estratégico (v0.11)](#combate-estratégico-v011)).
 
 ## Interpretações e acréscimos (decisões minhas — revisem!)
 
@@ -151,9 +159,9 @@ O documento deixava estes pontos em aberto; escolhi o seguinte para o protótipo
 1. **Elemento das habilidades**: habilidades "elementais" usam o elemento do próprio monstro (ex.: *Sopro* vira *Sopro Flamejante* num monstro de Fogo); habilidades físicas não têm elemento.
 2. **Magma**: todo o dano (2x) vai para a queimadura de 4 s, nada é instantâneo. Se houver mais de uma marca, todas as reações possíveis disparam; o golpe que reagiu não deixa a própria marca.
 3. **Chance de docilização** = docilidade do monstro × eficácia da poção (Dócil 65%, Serena 85%, Harmonia 100%). A docilidade depende da raridade da família e cai um pouco com o nível.
-4. **Vínculos**: podem surgir a partir de 6 batalhas lutando juntos (35% de chance por batalha, 50/50 entre os dois tipos). Momento-chave = alvo abaixo de 50% da vida, um aliado abaixo de 30% ou o alvo conjurando um especial. Chance de ataque conjunto: 6% normal, 30% para Companheiros (5x). Enfurecido: +35% de dano, +25% vel. de ataque e +20% de movimento até o fim da luta.
+4. **Vínculos**: podem surgir a partir de 6 batalhas lutando juntos (35% de chance por batalha, 50/50 entre os dois tipos). Momento-chave = alvo abaixo de 50% da vida, um aliado abaixo de 30% ou o alvo conjurando um especial. Chance de ataque conjunto (v0.11): 12% normal, 30% em momentos-chave (também com o alvo atordoado ou Marcado), 5x para Companheiros; a tática da IA muda um pouco essa chance. Enfurecido: +35% de dano, +25% vel. de ataque e +20% de movimento até o fim da luta.
 5. **Fúria da Arena** (não está no documento): após 50 s o dano cresce 5% por segundo, e aos 200 s vence quem tem mais vida — evita lutas infinitas entre monstros muito defensivos.
-6. **Economia e progressão** (não estão no documento): monstro inicial à escolha (nível 5), ouro por vitória, loja de poções, cura grátis na Base, 3 treinadores por local, XP dividido entre quem lutou (levar menos monstros = mais XP para cada).
+6. **Economia e progressão** (não estão no documento): os mesmos 3 monstros iniciais para todos (nível 5; tanque, atacante e suporte, entregues pelo tutorial), ouro por vitória, loja de poções, cura grátis na Base, 3 treinadores por local, XP dividido entre quem lutou (levar menos monstros = mais XP para cada).
 7. **Tamanho**: de 0,7x a 1,5x; cada 0,1 de tamanho acima de 1,0 dá +1% de chance de crítico causado e +1% de recebido (abaixo de 1,0, o inverso).
 8. **Arte**: todos os monstros, objetos e cenários são **pixel art procedural** (gerada por código a partir das partes do corpo). A referência de estilo foi o vídeo, mas nenhum personagem de outra franquia foi usado. Detalhes na seção *Arte* abaixo.
 
@@ -250,6 +258,34 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Combate estratégico (v0.11)
+
+A regra agora é: **uma equipe bem planejada vence uma equipe mais forte, mas mal montada.** Tudo roda no motor compartilhado (`js/battle.js`), igual no servidor e no aparelho.
+
+| O quê | Como funciona |
+|---|---|
+| **Funções** | O corpo define a função. **Tanque**: +30% de vida, chama a atenção dos inimigos por perto e recebe 30% do dano dos aliados ao lado. **Suporte**: cura e escudos 35% mais fortes, cura o aliado mais ferido a cada 5 s e acelera a energia de quem está perto. **Atacante**: +20% de dano e mais dano em alvos com menos de 35% da vida. **Atirador**: +20% de alcance e mais dano de longe. **Controlador**: controles e efeitos negativos duram 35% mais e deixam o alvo Exposto. Aparece no card, na ficha e na luta |
+| **Formação** | Tanque + Suporte + alguém de dano (Atacante, Atirador ou Controlador) = **Formação Completa**: +18% de dano e −18% de dano recebido para todos. Duas das três partes = Formação Parcial (+4% e −4%). A pré-luta mostra a formação, a ressonância e as reações das duas equipes |
+| **Traços** | 16, todos com efeito de verdade e um jeito próprio de lutar: Agressivo, Defensivo, Agitado, Cuidador, Covarde, Estrategista, Protetor e os novos **Líder, Caçador, Teimoso, Vingativo, Solitário, Brincalhão, Paciente, Impetuoso e Resiliente**. O traço principal rende 50% mais quando combina com a função (o "+" na ficha); o segundo rende metade. Dá para trocar no Laboratório |
+| **Habilidades** | 102 (37 novas), bem diferentes entre si: Provocar, Proteger (liga-se a um aliado e recebe o dano dele), Barreira, Santuário, Muralha (bloqueia passagem e projéteis), Gancho, Raízes, Armadilha, Vórtice, Terror, Clarão, Selo do Silêncio, Marcar Presa, Tiro Certeiro, Descarga em Cadeia, Detonar (consome os efeitos do alvo), Rajada de Golpes, Transferir Energia, Contra-golpe, Espelho, Reflexos, Cortina de Fumaça, Passo Fantasma, e passivas como Guardião, Presença Imponente, Aura Curativa, Predador e Sexto Sentido. As especiais custam 30% menos energia |
+| **Elementos** | 9 reações. As novas: **Curto-Circuito** (Água em Eletrizado: atordoa), **Atoleiro** (Terra em Molhado: prende e deixa Lento) e **Aterramento** (Terra em Eletrizado: rouba energia). As antigas ficaram mais fortes: Eletrocutar salta para quem está perto, a pedra do Petrificar estilhaça no golpe seguinte, o Magma deixa uma poça de lava, o Vapor cega e a Sobrecarga explode em volta |
+| **Ressonância** | 2 monstros do mesmo elemento dão um bônus à equipe: Maré (Água: cura e vida), Estática (Eletricidade: velocidade de ataque e energia), Chama Viva (Fogo: dano) e Rocha Firme (Terra: menos dano recebido). Com 3, 75% mais forte |
+| **Ataques conjuntos e combinados** | Um aliado se junta a um ataque (mais vezes em momentos-chave e entre Companheiros). Se os dois forem de elementos diferentes, o golpe explode num **ataque combinado** em área: Tempestade Elétrica (atordoa), Névoa Escaldante (cansa e cega), Areia Movediça (prende), Plasma (muito dano e silêncio), Magnetismo (puxa e quebra a defesa) e Erupção (queima) |
+| **Tamanho, velocidade e esquiva** | Monstros grandes andam bem mais devagar e demoram a acelerar; os pequenos são rápidos e esquivam mais. Ataques anunciados podem ser esquivados com um passo rápido, com rastro na tela. Reflexos, Passo Fantasma, Recuo Ágil e Sexto Sentido ajudam |
+| **Controles repetidos rendem menos** | Depois de ser atordoado, petrificado ou apavorado, o monstro fica imune a esses controles por 3 s (Alfa 4,5 s, chefes 6 s). Lento, Silêncio, Preso, Cego e Provocado repetidos em 4 s duram metade, depois um quarto, depois nada ("IMUNE" na luta). Interromper o golpe carregado de um chefe funciona mesmo quando ele está imune |
+| **Alfa (selvagens)** | O monstro selvagem vale por 3 monstros de jogador (vida ×4,1, dano ×1,65, ataque básico que acerta dois) e dá o dobro de XP, ouro e DNA. O nível do Alfa cresce com a região: enfurece com metade da vida (nível 1+), se cobre com um escudo de tempos em tempos (2+) e solta ondas de choque em quem está perto (3). Com um monstro só quase não dá; com 3 bem planejados, vence-se quase sempre |
+| **Tática da IA** | Selvagens e treinadores lutam melhor nas regiões avançadas (tática 0 a 3): esquivam mais, interrompem conjurações, focam quem está mais perto de cair e combinam ataques. A dificuldade cresce em estratégia, não só em números |
+| **Iniciais fixos** | Todos começam com os mesmos três: **Pedregulho** (Tanque, Terra) já na primeira tela, **Faísca** (Atacante, Eletricidade), dado pelo Guia Elias, e **Nascente** (Suporte, Água), dada pela Curandeira Amara na primeira missão. Cada um tem um golpe elemental, então o trio já mostra as reações: a água da Nascente petrifica quem está com a terra do Pedregulho e dá um choque (Curto-Circuito) em quem o Faísca eletrizou. Ficam em `conteudo/mundo.json › starters` |
+| **Raridade** | Criaturas Míticas (raras) e Deuses (lendários) aparecem bem menos na natureza: o peso de cada família no mapa é multiplicado pela raridade (comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05). Nas áreas do Santuário, as Míticas caíram de 25–40% para 7–15% dos monstros, e os Deuses, de 4–8% para menos de 1%. No mapa, o nível deles aparece na cor da raridade, com uma estrela |
+| **Chefes** | Recalibrados para o combate novo (`npm run sim-chefes`, agora com uma coluna só para os iniciais): com a melhor equipe (os iniciais ou uma montada para o chefe), os Soberanos são vencidos em 58–77% das vezes e os Bosses Globais em 48–57%; sem plano, em 0–22%. O nível pesa pouco. Chefes com lutas longas ganharam menos vida e mais dano (sem virar disputa contra o relógio). Números em [HISTORIA.md](HISTORIA.md) |
+| **Estabelecimentos** | A Curandeira, a Cientista, o Vendedor e a Mestra do Coliseu atendem dentro da **Casa de Cura**, do **Laboratório de DNA**, do **Empório** e do **Saguão do Coliseu** (portas na vila). Lá dentro cada grupo tem a sua cópia do lugar: só você e o seu grupo se veem e conversam, longe da multidão da vila. Entrar ou sair de um grupo lá dentro troca de cópia na hora |
+| **Chefes andando** | Soberanos e Bosses Globais passeiam perto de onde moram, na metade da velocidade dos monstros, e param quando alguém vai enfrentá-los. Quem está perto sente a tela tremer a cada passada (e o celular vibra de leve, se estiver ligado) |
+| **Treinadores** | Nas regiões avançadas e nos **líderes** (os antagonistas de cada capítulo e as revanches da Kira), o treinador monta a equipe com estratégia: compara vários monstros para cada vaga e fica com a melhor combinação (Formação, elementos que reagem e, mais adiante, traços que combinam com a função). É sempre a mesma equipe para o mesmo treinador |
+
+Medido por simulação (`npm run sim-estrategia`, nível 20, 200 lutas por caso): uma equipe **planejada** (funções diferentes, traços que combinam com a função, elementos que reagem ou ressoam) vence **77%** contra uma sem plano do mesmo nível, **59%** contra uma sem plano com **10 níveis a mais** e 63% contra uma mal montada (só dano, traços trocados) com **20 níveis a mais**; entre duas equipes sem plano, 10 níveis a mais vencem 67%. Contra o **Alfa**, 3 monstros sem plano vencem 59% no nível 0, 49% no nível 2 e 35% no nível 3; 3 planejados, 85% no nível 0 e ~64% nos níveis 2 e 3; 2 monstros, 7–15%; 1 monstro sozinho, 1–2%. Com as mesmas equipes, a tática 3 vence a tática 0 em 60% das lutas.
+
+Novos no `npm test`: retornos decrescentes, tamanho/velocidade/esquiva, funções, guarda, provocação, formação, ressonância, afinidade dos traços, efeitos de traços, reações novas, ataques combinados e o Alfa em `tools/test.js`; iniciais fixos entregues pelo tutorial em `tools/test-server.js`. Simulador novo: `npm run sim-estrategia`.
 
 ## Economia, tutorial e Google Play (v0.10)
 
@@ -412,7 +448,7 @@ Verificado com a emulação de aparelhos do Chromium (Pixel 7 em pé e deitado, 
 Medido com `node tools/sim.js` e a Arena de Testes:
 
 - Duração (mediana): 1v1 ≈ 21 s, 3v3 ≈ 29 s; 10–13% das lutas chegam à Fúria da Arena (20% quando os dois lados são defensivos/cuidadores).
-- **3 contra 1 selvagem vence ~100% das vezes** (o documento prevê equipe de até 3 contra um selvagem). A divisão de XP compensa um pouco, mas talvez selvagens precisem ser mais fortes (ex.: "alfa").
+- **Selvagem Alfa (v0.11)**: vale por 3 monstros de jogador (antes, 3 contra 1 selvagem vencia ~100%). Números medidos na seção [Combate estratégico (v0.11)](#combate-estratégico-v011).
 - Famílias raras (Deuses, Criaturas Míticas) vencem bem mais — é intencional, mas o tamanho da vantagem é para discutir.
 - Monstro 3 níveis abaixo vence ~32% dos 1v1.
 
@@ -474,10 +510,10 @@ css/style.css         interface (computador e celular: barra de abas, folhas, ba
 fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css com elas embutidas
 icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
-js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens e economia (DNA, Loja de Cristais),
+js/data/*.js          dados: elementos/reações/ressonância/ataques combinados, traços, habilidades, famílias, partes e funções, locais, itens e economia (DNA, Loja de Cristais),
                       dicas do tutorial, mundo (terrenos e objetos), opções do personagem
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
-js/battle.js          motor da batalha automática + IA (roda igual no servidor e no aparelho: determinístico)
+js/battle.js          motor da batalha automática + IA (funções, formação, retornos decrescentes, esquiva, Alfa, tática; roda igual no servidor e no aparelho: determinístico)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
 js/models.js          núcleo dos modelos: paletas, olhos, encaixes das partes e registro das famílias
 js/models/*.js        uma família por arquivo: as 5 bases (corpos), cabeças/braços/pernas e as 4 partes de elemento
@@ -505,6 +541,7 @@ tools/test-historia.js    a história completa jogada pelo servidor (prólogo e 
 tools/test-economia.js    testes da economia: DNA, Laboratório, Loja de Cristais, mercado, trocas com cristais, compras e estornos
 tools/sim-economia.js simulador da economia da história: XP, ouro, DNA e cristais por capítulo (npm run sim-economia)
 tools/sim-chefes.js   simulador dos chefes: vitória sem plano, planejada e com 10 níveis a mais (npm run sim-chefes)
+tools/sim-estrategia.js  simulador de estratégia: equipe planejada x nível, o Alfa e a tática da IA (npm run sim-estrategia)
 tools/construir-mapas.js  constrói conteudo/mapas a partir das plantas em texto de tools/plantas/
 tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)
 tools/admin.js        administração pelo terminal (cargos, punições, senha, correio, denúncias, cópia do banco)

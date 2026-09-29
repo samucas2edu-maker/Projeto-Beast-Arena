@@ -315,6 +315,49 @@ const CL = clientCode();
     check('convite recusado: nenhum grupo é criado', m && !A.c.got((x) => x.t === 'party' && x.party));
 
     // ---------------------------------------------------------
+    section('Estabelecimentos: lá dentro, só o grupo se vê');
+    {
+      const casa = T.content().maps.casa_de_cura;
+      const cc = T.freeCells('casa_de_cura', 6);
+      check('a Casa de Cura é um estabelecimento seguro e só do grupo', casa.private === true && casa.safe === true && T.content().npcs.curandeira.map === 'casa_de_cura');
+      await T.teleport(A, 'casa_de_cura', cc[0][0], cc[0][1]);
+      await T.teleport(B, 'casa_de_cura', cc[1][0], cc[1][1]);
+      await sleep(150);
+      check('sem grupo: cada um na sua cópia (um não vê o outro)', !B.c.map.players.length && !A.c.got((x) => x.t === '+'));
+      A.c.send({ t: 'channel', n: 2 });
+      m = await A.c.waitFor((x) => x.t === 'err');
+      check('lá dentro não há troca de canal', m && /canais/.test(m.text));
+      A.c.send({ t: 'say', text: 'alguém aqui?' });
+      await sleep(150);
+      check('a fala de dentro não chega a quem não é do grupo', !B.c.got((x) => x.t === 'say' && x.text === 'alguém aqui?'));
+      // formam um grupo: os dois passam para a mesma cópia e se veem
+      A.c.drain(); B.c.drain();
+      A.c.send({ t: 'party.invite', name: 'Bia Luz' });
+      await B.c.waitFor((x) => x.t === 'party.invite');
+      B.c.send({ t: 'party.accept' });
+      m = await B.c.waitFor((x) => x.t === 'map' && x.map.id === 'casa_de_cura' && x.players.length === 1);
+      check('em grupo: os dois passam para a mesma cópia e se veem', !!m && m.players[0].name === 'Ana');
+      await T.teleport(C, 'casa_de_cura', cc[2][0], cc[2][1]);
+      check('quem é de fora do grupo continua sem ver os dois', !C.c.map.players.length);
+      // quem sai do grupo volta para uma cópia só sua
+      A.c.drain(); B.c.drain();
+      B.c.send({ t: 'party.leave' });
+      m = await B.c.waitFor((x) => x.t === 'map' && x.map.id === 'casa_de_cura');
+      check('saiu do grupo: volta para uma cópia só sua', !!m && !m.players.length);
+      // a Curandeira atende lá dentro
+      await T.goToNpc(A, 'curandeira');
+      let rr = await cmd(A.token, 'npc.talk', { npc: 'curandeira' });
+      check('a Curandeira atende dentro da Casa de Cura', rr.status === 200 && !!rr.json.dialog);
+      await cmd(A.token, 'npc.leave');
+      // pela porta, de volta à vila (na frente do casarão)
+      const door = casa.portals.find((pt) => pt.to === 'vila');
+      A.c.drain();
+      A.c.send({ t: 'go', x: door.x + 1, y: door.y });
+      m = await A.c.waitFor((x) => x.t === 'map' && x.map.id === 'vila', 8000);
+      check('a porta leva de volta à vila, na frente do casarão', !!m && Math.abs(m.me.x - door.tx) <= 1 && Math.abs(m.me.y - door.ty) <= 1);
+    }
+
+    // ---------------------------------------------------------
     section('Troca entre jogadores (conferida no servidor)');
     const vila = T.content().maps.vila;
     const cells = T.freeCells('vila', 400);
@@ -345,7 +388,7 @@ const CL = clientCode();
     A.c.send({ t: 'trade.offer', monsters: [B.mon] });
     m = await A.c.waitFor((x) => x.t === 'err');
     check('oferecer monstro de outra conta: recusado', !!m);
-    A.c.send({ t: 'trade.offer', monsters: [A.mon, extra.id] });
+    A.c.send({ t: 'trade.offer', monsters: Object.keys((await T.state(A)).monsters) });
     m = await A.c.waitFor((x) => x.t === 'err');
     check('oferecer todos os monstros: recusado', m && /pelo menos 1/.test(m.text));
     A.c.send({ t: 'trade.offer', items: { carta_do_guia: 1 } });

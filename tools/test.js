@@ -112,6 +112,44 @@ section('Spawn por local (regras do documento)');
   check('peixe de água é o mais comum no rio', waterFishRiver / fishRiver > 0.6, (waterFishRiver / fishRiver * 100).toFixed(1) + '% dos peixes');
 }
 
+section('Raridade: Criaturas Míticas e Deuses bem mais raros');
+{
+  const w = spawnWeights({ canine: 10, humanoid: 10, mythic: 10, god: 10 });
+  check('peso de aparecimento multiplicado pela raridade (comum 1, incomum 0,75, rara 0,2, lendária 0,05)',
+    w.canine === 10 && w.humanoid === 7.5 && Math.abs(w.mythic - 2) < 1e-9 && Math.abs(w.god - 0.5) < 1e-9, JSON.stringify(w));
+  const rng = makeRng(77);
+  const raw = BIOMES.sanctuary.spawns, tot = Object.values(raw).reduce((a, b) => a + b, 0);
+  const count = { mythic: 0, god: 0 };
+  const N = 20000;
+  for (let i = 0; i < N; i++) { const m = generateWild('sanctuary', rng); if (count[m.family] != null) count[m.family]++; }
+  check('no Santuário, Criaturas Míticas saem bem menos que o peso do local (' + Math.round(raw.mythic / tot * 100) + '% sem raridade)', count.mythic / N < raw.mythic / tot * 0.5, (count.mythic / N * 100).toFixed(1) + '%');
+  check('... e Deuses são os mais raros de todos (menos de 2%)', count.god / N < 0.02 && count.god < count.mythic, (count.god / N * 100).toFixed(2) + '%');
+}
+
+section('Treinadores das regiões avançadas montam a equipe com estratégia');
+{
+  const gen = (rng) => (i) => generateMonster({ family: ['reptile', 'canine', 'humanoid'][i], level: 20, rng });
+  // um candidato por vaga: a mesma equipe sorteada de sempre
+  const a = planTeam(3, 1, gen(makeRng(5))), r = makeRng(5), b = [0, 1, 2].map((i) => gen(r)(i));
+  check('com 1 candidato por vaga, a equipe é a sorteada de sempre', a.every((m, i) => m.name === b[i].name && JSON.stringify(m.parts) === JSON.stringify(b[i].parts)));
+  let fullPlan = 0, fullRand = 0, sPlan = 0, sRand = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const p = planTeam(3, TRAINER_PLAN[3], gen(makeRng(seed))), q = planTeam(3, 1, gen(makeRng(seed)));
+    if (teamSynergy(p).formation === 'full') fullPlan++;
+    if (teamSynergy(q).formation === 'full') fullRand++;
+    sPlan += teamPlanScore(p); sRand += teamPlanScore(q);
+  }
+  check('equipes planejadas têm Formação Completa bem mais vezes', fullPlan >= 25 && fullPlan > fullRand * 2, fullPlan + ' x ' + fullRand + ' em 30');
+  check('e nota de estratégia maior', sPlan > sRand * 1.3, sPlan.toFixed(1) + ' x ' + sRand.toFixed(1));
+  const same = planTeam(3, 5, gen(makeRng(9))), again = planTeam(3, 5, gen(makeRng(9)));
+  check('mesma semente, mesma equipe (o treinador é sempre o mesmo)', same.every((m, i) => m.name === again[i].name && JSON.stringify(m.traits) === JSON.stringify(again[i].traits)));
+  const m = generateMonster({ family: 'reptile', parts: { body: 1, head: 0, arms: 0, legs: 0 }, traits: ['aggressive'], level: 10, rng: makeRng(3) });
+  withAffinityTrait(m);
+  check('o traço principal passa a combinar com a função (Tanque)', hasAffinity(m.traits, 'tank'), m.traits.join());
+  const t0 = generateTrainerTeam('forest', 1), t3 = generateTrainerTeam('sanctuary', 2);
+  check('treinador gerado: equipe válida no começo e no fim do jogo', t0.length === 2 && t3.length === 3 && t3.every((x) => hasAffinity(x.traits, monsterRole(x)) || !Object.keys(FAMILIES[x.family].traitWeights).some((t) => TRAITS[t].roles.includes(monsterRole(x)))));
+}
+
 section('Energia, conjuração e ataque básico');
 {
   const A = mon({ family: 'canine', seed: 3 }), B = mon({ family: 'reptile', seed: 4 });
@@ -125,6 +163,8 @@ section('Energia, conjuração e ataque básico');
   const ab = { cast: 2 };
   fa.base.castSpd = 0.5;
   check('Vel. de conjuração 50%: 2s viram 1s', Math.abs(bt.castTime(fa, ab) - 1) < 1e-9);
+  // (sem pensar nem atacar neste passo: só a recarga)
+  fb.aiT = 99; fb.intent = null; fb.basicCd = 99;
   const e0 = fb.energy;
   bt.stepFighter(fb, 1);
   check('energia sobe com o tempo (energia por segundo)', fb.energy > e0);
@@ -224,6 +264,163 @@ section('Peso e Força nos empurrões');
   check('mais Força empurra mais', strong > weak, weak.toFixed(0) + ' vs ' + strong.toFixed(0));
 }
 
+section('Controle repetido vale menos (retornos decrescentes)');
+{
+  const A = mon({ family: 'canine', seed: 91 }), B = mon({ family: 'canine', seed: 92 });
+  const bt = arena([A], [B]);
+  const [fa, fb] = bt.fighters;
+  fb.mods = {}; fb.tfx = {}; fa.rt = {}; fa.mods = {};
+  const s1 = bt.addStatus(fb, 'stunned', 1, null, fa);
+  check('primeiro atordoamento pega', !!s1 && Math.abs(s1.dur - 1) < 1e-9);
+  check('atordoado não é atordoado de novo (não se renova)', !bt.addStatus(fb, 'stunned', 2, null, fa) && Math.abs(bt.hasStatus(fb, 'stunned').dur - 1) < 1e-9);
+  for (let t = 0; t < 3; t += SIM_DT) { bt.time += SIM_DT; bt.updateStatuses(fb, SIM_DT); }
+  check('logo depois de acabar, imune a controle forte (petrificar também)', !bt.isCC(fb) && !bt.addStatus(fb, 'petrified', 1, null, fa));
+  bt.time += 1.1;
+  check('passados 3 s, o controle pega de novo', !!bt.addStatus(fb, 'stunned', 0.5, null, fa));
+  const durs = [];
+  for (let i = 0; i < 4; i++) { const s = bt.addStatus(fb, 'slowed', 2, null, null); durs.push(s ? Math.round(s.dur * 100) / 100 : 0); bt.removeStatus(fb, 'slowed'); }
+  check('lentidão repetida: inteira, metade, um quarto, nada', durs.join() === '2,1,0.5,0', durs.join());
+  // chefe: imune por mais tempo, mas a carga é quebrada mesmo assim
+  const Bm = mon({ family: 'reptile', seed: 94 });
+  Bm.boss = { hp: 5, dmg: 1, cc: 0, mechanics: [{ type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }] };
+  const bb = arena([mon({ family: 'canine', seed: 93 })], [Bm], { mode: 'boss' });
+  const [pa, boss] = bb.fighters;
+  pa.rt = {}; pa.mods = {};
+  bb.addStatus(boss, 'stunned', 1, null, pa);
+  for (let t = 0; t < 1.05; t += SIM_DT) { bb.time += SIM_DT; bb.updateStatuses(boss, SIM_DT); }
+  bb.time += 4;
+  check('chefe continua imune 5 s depois (janela de 6 s)', !bb.addStatus(boss, 'stunned', 1, null, pa));
+  bb.startCast(boss, boss.boss.mechs[0].ab, boss, 'special', { noEnergy: true });
+  check('chefe carregando o golpe', !!(boss.cast && boss.cast.ab.bossMove));
+  bb.addStatus(boss, 'stunned', 1, null, pa);
+  check('controle quebra a carga mesmo com o chefe imune', !boss.cast && !bb.isCC(boss));
+}
+
+section('Tamanho, velocidade e esquiva');
+{
+  const bt = arena([mon({ family: 'canine', seed: 301 })], [mon({ family: 'canine', seed: 302 })]);
+  const [fa, fb] = bt.fighters;
+  fa.size = 0.8; const vSmall = bt.moveSpeed(fa), eSmall = bt.baseEvasion(fa);
+  fa.size = 1.4; const vBig = bt.moveSpeed(fa), eBig = bt.baseEvasion(fa);
+  check('monstro grande anda bem mais devagar', vBig < vSmall * 0.8, vSmall.toFixed(1) + ' x ' + vBig.toFixed(1));
+  check('menor e mais rápido esquiva mais', eSmall > eBig, eSmall.toFixed(3) + ' x ' + eBig.toFixed(3));
+  fb.dodge = { dx: 1, dy: 0, t: 0.2, iframes: 0.2 };
+  check('no meio da esquiva, o golpe anunciado passa direto', bt.applyAbilityHit(fa, fb, ABILITIES.jet, { projectile: true }) === false);
+  check('Tiro Certeiro não pode ser esquivado', bt.applyAbilityHit(fa, fb, ABILITIES.snipe, { projectile: true }) === true);
+}
+
+section('Funções: tanque protege, provocação, formação, ressonância e afinidade');
+{
+  const T = generateMonster({ family: 'reptile', parts: { body: 1 }, element: 'fire', level: 10, rng: makeRng(101) });
+  const S = generateMonster({ family: 'fish', parts: { body: 2 }, element: 'fire', level: 10, rng: makeRng(102) });
+  const D = generateMonster({ family: 'feline', parts: { body: 0 }, element: 'water', level: 10, rng: makeRng(103) });
+  check('o corpo define a função (Tartaruga, Polvo, Gato)', monsterRole(T) === 'tank' && monsterRole(S) === 'support' && monsterRole(D) === 'striker');
+  const syn = teamSynergy([T, S, D]);
+  check('tanque + suporte + dano: Formação Completa', syn.formation === 'full');
+  check('só dano: sem formação', teamSynergy([D, JSON.parse(JSON.stringify(D))]).formation === null);
+  check('2 de Fogo: Ressonância; Fogo e Água: reação e Ataque Combinado', syn.resonance.some((r) => r.element === 'fire') && syn.reactions.includes('steam') && syn.combos.includes('fire+water'));
+  const E = mon({ family: 'canine', seed: 104 });
+  const bt = arena([T, S, D], [E]);
+  const [ft, fs, fd, fe] = bt.fighters;
+  check('na luta: formação (+18%) e Chama Viva (+12%) somam no dano da equipe', Math.abs(bt.teams[0].dmg - 0.30) < 1e-9 && Math.abs(bt.teams[0].dmgTaken + 0.18) < 1e-9);
+  // guarda: o aliado ao lado do tanque recebe 30% menos; o tanque aguenta a parte dele
+  for (const f of [ft, fs, fd]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  fs.x = 400; fs.y = 300; fd.x = 200; fd.y = 200; fe.x = 240; fe.y = 200;
+  ft.x = 100; ft.y = 320;
+  const far = bt.dealDamage(fe, fd, 100, { type: 'true' });
+  fd.hp = fd.maxHp;
+  ft.x = 200; ft.y = 235;
+  const hpT = ft.hp;
+  const near = bt.dealDamage(fe, fd, 100, { type: 'true' });
+  check('aliado ao lado do tanque recebe 30% menos', Math.abs(near / far - 0.7) < 1e-9, (near / far).toFixed(3));
+  check('o tanque recebe a parte dele (80% dela)', Math.abs((hpT - ft.hp) - far * 0.3 * 0.8) < 1e-6);
+  bt.addStatus(fe, 'taunted', 3, { src: ft }, ft);
+  check('provocado: só mira quem provocou', bt.chooseTarget(fe, bt.enemiesOf(fe, true)) === ft);
+  check('traço principal com afinidade vale 50% a mais; o segundo, metade',
+    Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && Math.abs(traitFx(['aggressive', 'protector'], 'striker').guard - 0.075) < 1e-9);
+}
+
+section('Traços com efeito real');
+{
+  const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);
+  const [fa, fb] = bt.fighters;
+  fa.rt = {}; fa.mods = {}; fa.tfx = traitFx(['hunter'], null); fb.rt = {}; fb.mods = {};
+  const full = bt.dmgDealtMult(fa, fb);
+  fb.hp = fb.maxHp * 0.3;
+  check('Caçador: +30% de dano em alvo com menos de 40% da vida', Math.abs(bt.dmgDealtMult(fa, fb) / full - 1.3) < 1e-9);
+  fb.tfx = traitFx(['resilient'], null);
+  bt.dealDamage(fa, fb, 1e6, { type: 'true' });
+  check('Resiliente: o primeiro golpe fatal deixa com 1 de vida', !fb.ko && Math.abs(fb.hp - 1) < 1e-9);
+  bt.removeStatus(fb, 'phased');
+  bt.dealDamage(fa, fb, 1e6, { type: 'true' });
+  check('... só uma vez por luta', fb.ko);
+}
+
+section('Reações novas, Eletrocutar em cadeia e Petrificar estilhaçando');
+{
+  const sc = reactionCase('water', 'charged');
+  check('Água em Eletrizado (Curto-Circuito): atordoa', !!sc.bt.hasStatus(sc.fb, 'stunned'));
+  const qm = reactionCase('earth', 'wet');
+  check('Terra em Molhado (Atoleiro): preso e lento', !!qm.bt.hasStatus(qm.fb, 'rooted') && !!qm.bt.hasStatus(qm.fb, 'slowed'));
+  const A = mon({ family: 'elemental', element: 'earth', seed: 11 }), B = mon({ family: 'reptile', element: 'earth', seed: 12 });
+  const bt = arena([A], [B]);
+  const [fa, fb] = bt.fighters;
+  fb.mods = {}; fa.energy = 10; fb.energy = 50;
+  bt.addStatus(fb, 'charged', 5);
+  bt.dealDamage(fa, fb, 100, { type: 'elemental', element: 'earth' });
+  check('Terra em Eletrizado (Aterramento): a energia passa para quem atacou', fb.energy < 50 && fa.energy > 10, fa.energy + ' / ' + fb.energy);
+  const X = mon({ family: 'elemental', element: 'electric', seed: 21 });
+  const Y1 = mon({ family: 'reptile', element: 'earth', seed: 22 }), Y2 = mon({ family: 'reptile', element: 'earth', seed: 23 });
+  const b2 = arena([X], [Y1, Y2]);
+  const [fx, fy1, fy2] = b2.fighters;
+  for (const f of [fy1, fy2]) { f.mods = {}; f.rt = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  fy1.x = 200; fy1.y = 200; fy2.x = 240; fy2.y = 200;
+  b2.addStatus(fy1, 'wet', 5); b2.addStatus(fy2, 'wet', 5);
+  const done = b2.dealDamage(fx, fy1, 100, { type: 'elemental', element: 'electric' });
+  check('Eletrocutar salta para outro inimigo Molhado por perto (60%)', Math.abs((1e5 - fy2.hp) - done * ELEMENT_TUNING.electrocuteChain * (1 + (fx.tfx.reaction || 0))) < 1e-6 && !b2.hasStatus(fy2, 'wet'));
+  const pet = reactionCase('water', 'earthed');
+  pet.bt.updateStatuses(pet.fb, 0.1);
+  pet.bt.removeStatus(pet.fb, 'exposed');   // (se quem atacou for Controlador)
+  const base = reactionCase('water', null);
+  const hp0 = pet.fb.hp;
+  pet.bt.dealDamage(pet.bt.fighters[0], pet.fb, 100, { type: 'true' });
+  const hpB = base.fb.hp;
+  base.bt.dealDamage(base.bt.fighters[0], base.fb, 100, { type: 'true' });
+  check('golpe no Petrificado estilhaça: +50% e acaba a pedra', Math.abs((hp0 - pet.fb.hp) / (hpB - base.fb.hp) - 1.5) < 1e-9 && !pet.bt.hasStatus(pet.fb, 'petrified'));
+}
+
+section('Ataque Combinado (dois elementos atacando juntos)');
+{
+  const A1 = mon({ family: 'elemental', element: 'water', seed: 501 }), A2 = mon({ family: 'elemental', element: 'electric', seed: 502 });
+  const bt = arena([A1, A2], [mon({ family: 'reptile', element: 'fire', seed: 503 })]);
+  const [f1, f2, fe] = bt.fighters;
+  fe.hp = fe.maxHp = 1e5; fe.mods = {};
+  f1.x = 200; f1.y = 250; f2.x = 230; f2.y = 250; fe.x = 215; fe.y = 200;
+  f2.energy = 100; f2.cast = null; f2.specials = [ABILITIES.jet];
+  const saved = BOND_TUNING.jointBaseChance;
+  BOND_TUNING.jointBaseChance = 100;
+  const dmgAb = f1.specials.find((s) => s.tags.includes('damage')) || ABILITIES.jet;
+  bt.startCast(f1, Object.assign({}, dmgAb, { cast: 0.5 }), fe, 'special');
+  BOND_TUNING.jointBaseChance = saved;
+  const combo = bt.aoes.find((a) => a.kind === 'combo');
+  check('ataque conjunto de Água + Eletricidade prepara a Tempestade Elétrica', bt.stats.joint === 1 && combo && combo.key === 'electric+water');
+  const hp0 = fe.hp;
+  for (let t = 0; combo && t < combo.delay + 0.1; t += SIM_DT) bt.updateAoes(SIM_DT);
+  check('Tempestade Elétrica: dano e atordoamento no alvo', fe.hp < hp0 && !!bt.hasStatus(fe, 'stunned') && bt.stats.combos === 1);
+}
+
+section('Selvagem Alfa (vale por 3)');
+{
+  const W = mon({ family: 'canine', seed: 401 });
+  const normal = arena([mon({ seed: 402 })], [JSON.parse(JSON.stringify(W))], { mode: 'trainer' }).fighters[1];
+  const alpha = arena([mon({ seed: 402 })], [JSON.parse(JSON.stringify(W))], { mode: 'wild', alpha: 2 }).fighters[1];
+  check('Alfa só no modo selvagem, com o nível da região', !normal.alpha && alpha.alpha && alpha.alpha.tier === 2);
+  check('Alfa tem ' + ALPHA.hp + 'x a vida', Math.abs(alpha.maxHp / normal.maxHp - ALPHA.hp) < 1e-9);
+  check('efeitos em % da vida usam a vida de um monstro normal', Math.abs(alpha.pctHp - normal.pctHp) < 1e-9);
+  const bt = arena([mon({ seed: 403 })], [mon({ seed: 404 })], { mode: 'wild', alpha: 3 });
+  check('a tática padrão é 3 e o Alfa resiste mais a controle', bt.tactics[1] === 3 && bt.fighters[1].alpha.tier === 3);
+}
+
 section('Docilização: revanche com 15% da vida');
 {
   const A = mon({ family: 'canine', level: 30, seed: 61 }), B = mon({ family: 'bird', level: 2, seed: 62 });
@@ -289,7 +486,7 @@ section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servi
     const B = Array.from({ length: wild ? 1 : rng.int(1, 3) }, () => generateMonster({ level: L, rng }));
     const bonds = {};
     if (A.length >= 2 && rng.chance(0.5)) bonds[A[0].id < A[1].id ? A[0].id + '|' + A[1].id : A[1].id + '|' + A[0].id] = rng.pick(['companions', 'lovers']);
-    const setup = { teamA: A, teamB: B, biome: rng.pick(BIOME_IDS), mode: wild ? 'wild' : 'trainer', seed: rng.int(1, 2e9), bonds };
+    const setup = { teamA: A, teamB: B, biome: rng.pick(BIOME_IDS), mode: wild ? 'wild' : 'trainer', seed: rng.int(1, 2e9), bonds, tactics: [3, rng.int(0, 3)], alpha: wild ? rng.int(0, 3) : undefined };
     const server = runToEnd(new Battle(Object.assign(viaJson(setup), { headless: true })));
     const client = new Battle(viaJson(setup));
     runToEnd(client);
@@ -382,7 +579,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   dlg.nodes.cura.do = [{ gold: 10 }, { voar: true }];
   W('dialogos/guia.json', dlg);
   const quests = J('missoes.json');
-  quests.primeiros_passos.steps[2].goal.npc = 'npc_fantasma';
+  quests.primeiros_passos.steps[3].goal.npc = 'npc_fantasma';
   W('missoes.json', quests);
   const ar = J('arenas/clareira_do_bosque.json');
   ar.props.push(['rock', 240, 320]);
@@ -398,7 +595,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta NPC colocado em dois mapas', has(/npc treinador_rio_0: já colocado em bosque/));
   check('aponta opção de diálogo para nó inexistente', has(/dialogos\/guia\.json: nó "boas_vindas": opção 0: next: nó desconhecido no_que_nao_existe/));
   check('aponta efeito de diálogo desconhecido', has(/efeito desconhecido: "voar"/));
-  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 2: NPC desconhecido: npc_fantasma/));
+  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
   fs.rmSync(dir, { recursive: true, force: true });
 }

@@ -1,0 +1,50 @@
+id: casa_de_cura
+name: Casa de Cura
+biome: forest
+safe: true
+private: true
+fill: f
+
+# Estabelecimento da Curandeira Amara (casarão verde da vila). Só você e o seu grupo se veem aqui dentro.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x++f6fffff6f++x
+xfffff---fffffx
+xfffffffffffffx
+x5f5fffffff5f5x
+x5f5fffffff5f5x
+xffffff___ffffx
+xffffff___ffffx
+xfffffffffffffx
+xxxxxxfffxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+...............
+.......2.......
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "marcas": {
+    "2": {
+      "npc": "curandeira",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "casa_de_cura",
+      "label": "Vila Alvorada"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.10) e roteiro MMO
+# Beast Arena — arquitetura online (v0.11) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -19,7 +19,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
 | Contas e personagem | cadastro, login, sessões (token), senhas com scrypt; nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
-| Mundo | mapas, canais (cópias de cada mapa com lotação), **posição de cada jogador**, caminhos (A*), portais, chat e emotes | pede "quero ir para x,y" e anima o caminho que o servidor mandou |
+| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou (e a tela treme com as passadas de um chefe por perto) |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro e vínculos, grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
@@ -78,7 +78,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 ## Dois canais de comunicação
 
 - **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
-  - Núcleo: `char.create/look`, `starter.*`, `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
+  - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
   - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `mail.list/read/claim/delete`, `tips.seen/reset`.
   - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/mine/create/cancel/fill`.
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile`.
@@ -97,7 +97,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
     - chegadas e saídas de jogadores (`+`/`-`) e caminhos (`mv`);
     - estado "em combate" (`st`);
-    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
+    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `info`;
     - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite`, `duel`;
@@ -215,6 +215,10 @@ no fim confere a impressão digital
 
 A arena desenhada (quando há) vai inteira na montagem da luta: o aparelho não precisa de nenhum arquivo de conteúdo para reproduzir.
 
+A montagem também leva a **tática** de cada lado (`tactics: [a, b]`, de 0 a 3) e, contra selvagens, o nível do **Alfa** (`alpha`, 0 a 3). Os dois vêm do servidor: o jogador luta sempre com tática 3; selvagens e treinadores usam o nível da região (`regionTier(bioma)`, pela ordem das regiões: 0 nas duas primeiras, 3 nas duas últimas), com +1 para o líder dos treinadores. O `alpha` só vale no modo `wild` e só para o lado do selvagem. O resto (função de cada monstro, formação, ressonância, efeitos dos traços) o motor calcula a partir dos próprios monstros ao começar a luta: nada disso vem do aparelho. As recompensas contra selvagens são multiplicadas por `ECONOMY.wildAlphaMult` (o Alfa vale por 3).
+
+**Iniciais fixos.** `conteudo/mundo.json › starters` define os mesmos 3 monstros para todos (o servidor monta cada um com `starterMonster`, atributos no meio da faixa da família). `starter.options` só mostra a lista e `starter.choose` entrega o primeiro; o efeito de diálogo `{ "monster": id }` entrega os outros (uma vez por conta, anotado em `given['starter:<id>']`, e liga o marcador `inicial_<id>`). Não há mais sorteio nem troca de inicial.
+
 ### Determinismo (servidor e aparelho chegam ao mesmo estado, bit a bit)
 
 - O motor (`js/battle.js`) não usa `Math.sin/cos/atan2/exp/hypot/random`, cuja precisão varia entre navegadores (Chrome, Safari, Firefox).
@@ -226,6 +230,7 @@ A arena desenhada (quando há) vai inteira na montagem da luta: o aparelho não 
 - Testes:
   - comparação servidor x aparelho em 40 lutas, nas revanches e em lutas em arenas desenhadas;
   - reprodução de todas as lutas vindas da API, na mão de vários jogadores.
+- Combate estratégico (v0.11), tudo dentro do motor e determinístico: funções pelo corpo (`monsterRole`), formação e ressonância (`teamSynergy`), efeitos dos traços (`traitFx`, com afinidade), retornos decrescentes dos controles (`DR_TUNING`), esquiva com passo rápido, guarda, provocação, muralhas temporárias (objetos com `temp`, que não entram nas arenas desenhadas), ataques combinados (`COMBOS`), o Alfa (`ALPHA`) e a tática da IA (`TACTICS`). Os testes comparam servidor x aparelho com táticas e Alfas sorteados.
 - O motor aceita até 6 lutadores por lado (Boss Global) e chefes com `boss: { hp, dmg, cc, mechanics, phases }` na montagem: vida multiplicada, dano extra, menos tempo atordoado e **comportamentos** (golpe carregado, onda, regeneração, carapaça, fúria; ver `bossMech`), com fases. Danos, curas e escudos "em % da vida" usam a vida de um monstro normal; o chefe recebe metade da cura; sem Fúria da Arena, e tempo esgotado = o chefe vence. As lutas normais (1 a 3 por lado) continuam idênticas bit a bit.
 - **Falta testar no Safari do iPhone e no Firefox de verdade.**
 
@@ -319,7 +324,7 @@ Direção definida:
 - as batalhas são de um jogador só, exceto batalhas especiais como os Bosses Globais (em grupo);
 - monstros e bosses aparecem no mapa como no Wakfu.
 
-Feito até a v0.9:
+Feito até a v0.11:
 - mundo compartilhado em tempo real, canais, monstros visíveis por área com reaparecimento;
 - personagem; NPCs, diálogos e missões; arenas desenhadas; editores;
 - bolsa, drops, loja de compra e venda, bestiário, conquistas, títulos, recompensa diária, correio;
@@ -329,7 +334,8 @@ Feito até a v0.9:
 - portais e NPCs que dependem da história;
 - moderação, filtro de palavras, segurança da conta, cópias do banco;
 - o mundo de verdade (v0.9): história com prólogo e 8 capítulos, missões secundárias, mapas definitivos (vila, 8 regiões e 4 covis), NPCs, arenas, conquistas, e os chefes calibrados por simulação;
-- economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial.
+- economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial;
+- combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`.
 
 ### Próxima fase
 - Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
@@ -352,7 +358,7 @@ Feito até a v0.9:
 2. **No celular, anda-se tocando no destino**, com caminho em 8 direções. No computador, setas/WASD também funcionam.
 3. **Cada monstro do mapa é 1 selvagem**, como diz o documento. O formato das áreas permite grupos no futuro.
 4. **Monstros do mapa ficam na memória**: ao reiniciar o servidor, as áreas são povoadas de novo.
-5. **Loja, laboratório e cura são NPCs.** É preciso ir até eles, e **Voltar à vila** leva até eles de qualquer lugar.
+5. **Loja, laboratório e cura são NPCs.** É preciso ir até eles, e **Voltar à vila** leva até eles de qualquer lugar. Desde a v0.11 eles atendem dentro de **estabelecimentos** (mapas `private`): cada grupo (ou jogador sem grupo) tem a sua cópia, então a distância até o NPC é clara e a multidão da vila fica do lado de fora. Guildas ainda não existem; quando existirem, podem entrar na mesma regra.
 
 6. **Chefes**: Boss Regional solo (o Soberano sorteado de cada jogador, até 3 monstros); Boss Global só em grupo, fixo, 6 monstros divididos entre os jogadores; cada vencedor recebe a recompensa inteira (não é dividida); docilizar só com poção especial, uma tentativa por vitória.
 7. **PvP assíncrono** contra a equipe de defesa, com temporadas de 28 dias; os dois lados lutam de vida cheia e a vida real não muda.
@@ -361,6 +367,8 @@ Feito até a v0.9:
 10. **Cristais são a moeda especial que acelera**: bônus, atalhos, poções especiais e visual; não compram força direta. Vêm do jogo (conquistas, história, chefes, diária, Coliseu) e de pacotes pagos.
 11. **Mercado só por cristais**, com preços dos jogadores, taxa de 5% para quem recebe cristais (também nas trocas) e acesso depois do prólogo.
 12. **DNA com custos fixos** no Laboratório (não sobem com o nível do monstro) e metade devolvida ao libertar.
+13. **Estratégia acima de números** (v0.11): uma equipe planejada (tanque + suporte + dano, traços que combinam com a função, elementos que reagem) deve vencer uma sem plano com 10 níveis a mais; a dificuldade das regiões avançadas cresce pela tática da IA e pelos comportamentos do Alfa, não só por vida e dano.
+14. **Selvagem Alfa**: cada selvagem vale por 3 monstros de jogador (e dá o dobro de recompensa); os iniciais são fixos e iguais para todos, para que ninguém comece em desvantagem.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.

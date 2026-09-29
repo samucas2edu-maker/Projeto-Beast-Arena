@@ -1,0 +1,46 @@
+{
+  "id": "emporio",
+  "name": "Empório do Kenji",
+  "biome": "forest",
+  "width": 15,
+  "height": 11,
+  "spawn": [7, 9],
+  "safe": true,
+  "private": true,
+  "planta": "tools/plantas/emporio.txt",
+  "ground": [
+    "xxxxxxxxxxxxxxx",
+    "xxxxxxxxxxxxxxx",
+    "xfffxxffffffxxx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xfffffffffffffx",
+    "xxxxxxfffxxxxxx"
+  ],
+  "objects": [
+    ["shelf", 1, 2],
+    ["shelf", 4, 2],
+    ["shelf", 9, 2],
+    ["shelf", 12, 2],
+    ["counter", 6, 3],
+    ["barrel", 1, 4],
+    ["crate", 13, 4],
+    ["barrel", 1, 5],
+    ["crate", 13, 5],
+    ["plant", 1, 7],
+    ["rug", 7, 8],
+    ["plant", 13, 7]
+  ],
+  "portals": [
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 33, "ty": 15, "label": "Vila Alvorada" }
+  ],
+  "npcs": [
+    { "id": "vendedor", "x": 7, "y": 4, "dir": "s" }
+  ],
+  "spawns": [],
+  "plantaHash": "c72ca950db648548"
+}

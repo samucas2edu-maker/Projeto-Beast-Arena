@@ -46,7 +46,13 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
   "startMap": "vila", "recallMap": "vila", "instanceCapacity": 40, "startQuest": "boas_vindas",
   "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "crystals": 15, "items": { "revive": 1 } }],
   "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 },
-  "market": { "requires": { "quest": "primeiros_passos", "state": "done" } }
+  "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },
+  "starters": [
+    { "id": "tanque", "name": "Pedregulho", "family": "reptile", "element": "earth", "level": 5, "size": 1.1,
+      "parts": { "body": 1, "head": 3, "arms": 4, "legs": 1 },
+      "abilities": { "basic": "shieldBash", "passive": "guardian", "special1": "taunt", "special2": "stomp" },
+      "traits": ["protector"], "colors": { "h": 95, "s": 0.45, "l": 0.42, "h2": 40, "s2": 0.4, "l2": 0.6, "h3": 35 } }
+  ]
 }
 ```
 
@@ -59,6 +65,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
 | `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
 | `market` | Mercado de Jogadores: `requires` é uma **condição** (o mesmo formato das condições de diálogo) para vender e comprar; sem ela, o mercado abre para todos. Quem ainda não cumpre pode olhar |
+| `starters` | os monstros iniciais (1 a 3), **iguais para todos**: o primeiro vem ao começar o jogo; os outros são entregues pelo efeito de diálogo `{ "monster": "id" }` (no tutorial: o Guia e a Curandeira). Cada um é um monstro fixo como o de um Boss Global (`family`, `element`, `level`, `size`, `parts`, `abilities` do leque de cada parte, `traits`, `colors`) mais `id` e `name`; os atributos ficam no meio da faixa da família. Monte a trindade: um Tanque, alguém de dano e um Suporte (a função vem do corpo), com elementos que reagem entre si e **ao menos um golpe elemental em cada um** (golpes físicos não deixam marca, e sem marca não há reação). Todo jogador tem os iniciais: os chefes são calibrados contando com eles (`npm run sim-chefes`, coluna "iniciais") |
 
 **Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
@@ -84,6 +91,7 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`) |
 | `spawn` | célula de chegada (teleporte, novo jogador, **Voltar à vila**) |
 | `safe` | mapa seguro: sem áreas de monstros |
+| `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true`. Na planta: `private: true` no cabeçalho |
 | `arena` | arena desenhada usada nas lutas deste mapa (opcional; sem ela a arena é sorteada do bioma) |
 | `ground` | uma linha de texto por fileira, uma letra por célula (tabela abaixo) |
 | `objects` | `[tipo, x, y]`, onde x,y é a célula do **pé** do objeto (canto de baixo à esquerda nos objetos grandes) |
@@ -107,6 +115,8 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `l` | lava | não |
 | `c` | penhasco | não |
 | `v` | vazio/nuvens (borda de ilha flutuante) | não |
+| `f` | piso de madeira (interiores) | sim |
+| `x` | parede (interiores; onde embaixo não é parede aparece a face, com rodapé) | não |
 
 **Objetos** (largura×altura em células; todos bloqueiam, exceto os marcados)
 
@@ -119,6 +129,10 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `tent` | 3×2 |
 | `bigHouse` | 6×3 |
 | `reeds`, `flowers`, `mushroom` | 1×1 (**não** bloqueiam) |
+| móveis dos estabelecimentos: `plant` (vaso) · `shelf` (estante), `labTable` (bancada), `weapons` (suporte de armas) · `counter` (balcão) · `bed` (leito) | 1×1 · 2×1 · 3×1 · 1×2 |
+| `rug` (tapete) | 3×2 (**não** bloqueia) |
+
+Nas plantas (`tools/plantas/`), os móveis são `6` vaso, `+` estante, `D` bancada, `7` armas, `-` balcão, `5` leito e `_` tapete; os interiores usam `f` e `x` no terreno (veja `casa_de_cura.txt`).
 
 As cercas (`fence`) se ligam sozinhas com as vizinhas. Para criar um tipo novo de terreno ou de objeto, é preciso mudar o código em dois lugares:
 - as regras, em `js/data/world.js`;
@@ -135,7 +149,7 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `max` | população máxima (1 a 30) |
 | `respawn` | `[mínimo, máximo]` em segundos para reaparecer |
 | `levels` | `[mínimo, máximo]` (padrão: níveis do bioma) |
-| `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma) |
+| `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
 
 Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
@@ -194,7 +208,7 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 | `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `trainer` |
 | `shop` | catálogo deste vendedor (lista de poções e itens com preço, ex.: `["docile", "tonic"]`); sem ele, vende todas as poções e consumíveis |
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
-| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional). A equipe é sempre a mesma para o mesmo NPC |
+| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 nas duas últimas; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
 | `arena` | arena da luta contra este treinador (opcional) |
 
 Índices de `look` (listas de `js/data/avatar.js`; a prévia de todos está em `tools/personagens.html`):
@@ -275,6 +289,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `{ "take": "carta_do_guia", "qty": 1 }` | o jogador entrega o item ao NPC (use na opção com a condição `item`, para ela só aparecer com o item) |
 | `{ "title": "Amigo da Vila" }` | dá um título |
 | `{ "heal": true }` | cura toda a equipe |
+| `{ "monster": "suporte" }` | entrega um monstro inicial de `mundo.json › starters` (uma vez só por jogador; liga o marcador `inicial_<id>`, útil em condições como `{ "notFlag": "inicial_suporte" }`) |
 | `{ "open": "shop" \| "lab" \| "team" \| "pvp" }` | abre a loja / o laboratório / a equipe / o Coliseu (loja, laboratório e Coliseu só funcionam perto de NPC com esse papel) |
 | `{ "battle": true }` | desafio do NPC treinador (só em diálogo de NPC com `trainer`) |
 | `{ "teleport": { "map": "rio", "x": 36, "y": 15 } }` | leva o jogador para outro lugar |
@@ -348,7 +363,7 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 | campo | o que é |
 |---|---|
 | `type` | `"regional"` (solo, sorteado) ou `"global"` (grupo, fixo) |
-| `map`, `x`, `y` | onde o chefe fica parado (célula livre; ela passa a bloquear a passagem). O construtor de mapas atualiza pela marca `{ "chefe": "id" }` da planta |
+| `map`, `x`, `y` | a casa do chefe (célula livre): ele passeia por perto (até 5 células), na metade da velocidade dos monstros, e para quando alguém vai enfrentá-lo. Quem está perto sente a tela tremer a cada passada. O construtor de mapas atualiza pela marca `{ "chefe": "id" }` da planta |
 | `monster` (regional) | `family`, `level` (1–100), `element` (opcional; sem ele, sorteado pelo bioma) e `size` (0,7 a 2,4). Nada mais: o resto é sorteado |
 | `monster` (global) | o monstro inteiro: `family`, `element`, `level`, `size`, `parts` (`body`, `head`, `arms`, `legs`: índice da parte na família), `abilities` (`basic`, `passive`, `special1`, `special2`: uma do leque da parte correspondente), `traits` (1 ou 2) e `colors` (`h`, `h2`, `h3` de 0 a 360; `s`, `l`, `s2`, `l2` de 0 a 1). Os atributos são os da família, 20% acima da média |
 | `hp`, `dmg`, `cc` | vida do chefe = vida do monstro × `hp` (1 a 80); dano × `dmg` (0,1 a 6, vale também para os comportamentos; chefe que depende dos comportamentos costuma ter `dmg` baixo); controles duram (1 − `cc`) do tempo (0 a 0,9) |

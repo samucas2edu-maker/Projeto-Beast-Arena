@@ -24,7 +24,6 @@ const { createMarket } = require('./market');
 const { createPayments } = require('./payments');
 
 const MAX_TEAM = 3;
-const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
 const SANDBOX_MAX_SIMS = 200;
 const STATE_VERSION = 2;
 // nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
@@ -135,6 +134,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     }
     return out;
   }
+  // monstro inicial (igual para todos, conteudo/mundo.json › starters): uma vez por jogador
+  function giveStarter(p, id, notes) {
+    const spec = has(C().world.starterMons, id) ? C().world.starterMons[id] : null;
+    if (!spec || p.given['starter:' + id]) return null;
+    const m = clone(spec);
+    m.id = newId('m');
+    p.given['starter:' + id] = true;
+    p.flags['inicial_' + id] = true;
+    const where = addMonster(p, m);
+    progress.tamed(p, m);
+    const role = G.monsterRole(m);
+    if (notes) notes.push('Você recebeu ' + m.name + (role ? ' (' + G.ROLES[role].name + ')' : '') + (where === 'team' ? '!' : ' (foi para a reserva)!'));
+    return m;
+  }
   function newPlayer(starter) {
     const p = {
       v: STATE_VERSION, phase: 'playing', created: Date.now(), gold: E.startGold, potions: clone(E.startPotions),
@@ -147,14 +160,11 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     pvp.init(p);
     addMonster(p, starter);
     progress.tamed(p, starter);
+    if (starter.starter) { p.given['starter:' + starter.starter] = true; p.flags['inicial_' + starter.starter] = true; }
     return p;
   }
-  function starterOptions() {
-    const rng = G.makeRng(newSeed());
-    const fams = rng.shuffle(['fish', 'bird', 'canine', 'feline', 'reptile']).slice(0, 3);
-    const els = rng.shuffle(G.ELEMENT_IDS.slice());
-    return fams.map((f, i) => clone(G.generateMonster({ family: f, level: 5, element: els[i], rng })));
-  }
+  // os monstros iniciais (os mesmos para todos): o primeiro vem agora, os outros no tutorial
+  const starterList = () => (C().world.starters || []).map((s) => C().world.starterMons[s.id]).filter(Boolean);
   const character = (ctx) => (ctx.char !== undefined ? ctx.char : (ctx.char = db.characterByAccount(ctx.account.id)));
   // presença no mundo (mapa/célula atuais); sem o mundo aberto não dá para interagir com ele
   const here = (ctx) => world.presence(ctx.account.id);
@@ -169,7 +179,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     if (!npc) fail(409, 'Vá até ' + what + ' para isso.');
     return npc;
   };
-  const storyCtx = (ctx) => ({ charName: (character(ctx) || {}).name, rand, here: here(ctx) });
+  const storyCtx = (ctx) => ({ charName: (character(ctx) || {}).name, rand, here: here(ctx), giveStarter });
 
   // ---------------- batalhas ----------------
   // A luta roda com as mesmas opções que o aparelho usa para reproduzi-la
@@ -222,7 +232,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
     // bônus da Loja de Cristais (+50% por N vitórias)
     const xpMult = progress.boostMult(p, 'xp'), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
-    const share = G.xpShare(lvSum * (rec.kind === 'trainer' ? E.xpTrainerMult : 1), parts.length) * xpMult;
+    // o selvagem é um Alfa (vale por 3): rende mais
+    const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult : rec.kind === 'wild' ? E.wildAlphaMult : 1;
+    const share = G.xpShare(lvSum * kindMult, parts.length) * xpMult;
     out.xp = parts.map((m) => {
       const f = b.realFighters(0).find((x) => x.uid === m.id);
       const amount = Math.round(share * (f && f.ko ? E.xpKoMult : 1));
@@ -234,9 +246,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const avgLv = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
     let gold = rec.kind === 'trainer'
       ? (E.goldTrainerBase + E.goldTrainerPerLevel * avgLv) * enemies.length
-      : E.goldWildBase + E.goldWildPerLevel * avgLv;
+      : (E.goldWildBase + E.goldWildPerLevel * avgLv) * E.wildAlphaMult;
     if (beatenBefore) gold *= E.rematchGoldMult;
-    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0);
+    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
     if (beatenBefore) dna *= E.rematchGoldMult;
     out.gold = Math.round(gold * goldMult);
     out.dna = Math.round(dna * dnaMult);
@@ -266,13 +278,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const a = id && C().arenas[id];
     return a ? { id: a.id, name: a.name, biome: a.biome, bgSeed: a.bgSeed, zones: clone(a.zones), props: clone(a.props) } : null;
   }
-  // equipe de um NPC treinador (sempre a mesma para o mesmo NPC)
+  // equipe de um NPC treinador (sempre a mesma para o mesmo NPC). Nas regiões avançadas (e nos
+  // líderes) o treinador monta a equipe com estratégia: compara vários monstros para cada vaga
+  // (funções que se completam, traço que combina com a função, elementos que reagem)
   function npcTeam(npc) {
     const t = npc.trainer;
     if (!t.team) return clone(G.generateTrainerTeam(t.biome, t.idx));
     const rng = G.makeRng(t.seed);
     const biome = t.biome || (npc.map && C().maps[npc.map] ? C().maps[npc.map].biome : 'forest');
-    return t.team.map((m) => clone(G.generateMonster({ family: m.family, level: m.level, element: m.element || null, biome, rng })));
+    const tier = Math.min(3, G.regionTier(biome) + (t.leader ? 1 : 0));
+    return clone(G.planTeam(t.team.length, G.TRAINER_PLAN[tier], (i) => {
+      const spec = t.team[i];
+      const m = G.generateMonster({ family: spec.family, level: spec.level, element: spec.element || null, biome, rng });
+      return tier >= 2 ? G.withAffinityTrait(m) : m;
+    }));
   }
   function trainerEncounter(npc) {
     const map = npc.map ? C().maps[npc.map] : null;
@@ -354,21 +373,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     return { character: ctx.char };
   };
 
-  // escolha do monstro inicial (3 opções sorteadas pelo servidor)
-  Cmd['starter.options'] = (ctx, a) => {
+  // os monstros iniciais: iguais para todos (tanque, dano e suporte); o primeiro vem ao começar,
+  // os outros o Guia e a Curandeira entregam no tutorial
+  Cmd['starter.options'] = (ctx) => {
     if (!character(ctx)) fail(409, 'Crie seu personagem primeiro.');
     if (ctx.p && ctx.p.phase === 'playing') fail(409, 'Você já tem um jogo em andamento.');
-    if (!ctx.p) { ctx.p = { phase: 'starter', starter: { options: starterOptions(), rerolls: 0 } }; ctx.dirty = true; }
-    else if (a.reroll) {
-      if (ctx.p.starter.rerolls >= STARTER_REROLLS) fail(409, 'Você já sorteou o máximo de vezes.');
-      ctx.p.starter = { options: starterOptions(), rerolls: ctx.p.starter.rerolls + 1 };
-      ctx.dirty = true;
-    }
-    return { options: ctx.p.starter.options, rerollsLeft: STARTER_REROLLS - ctx.p.starter.rerolls };
+    if (!ctx.p) { ctx.p = { phase: 'starter' }; ctx.dirty = true; }
+    return { options: starterList(), first: 0 };
   };
   Cmd['starter.choose'] = (ctx, a) => {
     if (!ctx.p || ctx.p.phase !== 'starter') fail(409, 'Não há escolha de monstro inicial pendente.');
-    const m = clone(ctx.p.starter.options[int(a.index, 'Opção', 0, 2)]);
+    const list = starterList();
+    if (!list.length) fail(500, 'Monstros iniciais não configurados.');
+    const m = clone(list[0]);
+    m.id = newId('m');
     if (a.name != null && a.name !== '') m.name = cleanName(a.name);
     ctx.p = newPlayer(m);
     const notes = [];
@@ -642,10 +660,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const arena = arenaLayout(enc.arena);
     db.closeOpenBattles(ctx.account.id);
     const ids = a.monsterIds.slice();
+    // dificuldade da região: tática dos inimigos (líderes de treinadores, um nível acima) e o Alfa
+    const tier = G.regionTier(enc.biome);
     const setup = clone({
       teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome: arena ? arena.biome : enc.biome, mode: enc.kind,
       bonds: battleBonds(p, ids), seed: newSeed(), trainerName: enc.kind === 'trainer' ? enc.name : null,
       arena, arenaSeed: arena ? arena.bgSeed : undefined,
+      tactics: [3, enc.kind === 'trainer' ? Math.min(3, tier + (enc.leader ? 1 : 0)) : tier],
+      alpha: enc.kind === 'wild' ? tier : undefined,
     });
     const b = simulate(setup);
     const rec = {

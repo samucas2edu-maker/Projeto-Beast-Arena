@@ -1,9 +1,21 @@
 'use strict';
 // =============================================================
 // Motor de batalha automática em tempo real.
-// O jogador não interfere: cada monstro decide sozinho com base
-// nos seus traços, energia, habilidades e no cenário.
+// O jogador não interfere: cada monstro decide sozinho com base na
+// função (corpo), nos traços, na energia, nas habilidades e no cenário.
 // Não depende do DOM (roda também em Node para simulações).
+//
+// O que decide uma luta, além dos números:
+//  - funções (tanque, suporte, atacante, atirador, controlador) e a
+//    Formação (funções diferentes na mesma equipe);
+//  - traços com efeitos reais (e afinidade com a função);
+//  - elementos: marcas e reações, Ressonância (aliados do mesmo
+//    elemento) e Ataques Combinados (dois elementos atacando juntos);
+//  - controle com retornos decrescentes (repetir controle vale menos);
+//  - tamanho: maior é mais lento e pesado; menor corre e esquiva mais
+//    (a esquiva aparece: um passo rápido deixando rastros);
+//  - tática da IA (0 a 3): monstros das primeiras regiões lutam no
+//    instinto; os das regiões avançadas focam, interrompem e combinam.
 // =============================================================
 
 const ARENA_W = 480, ARENA_H = 360;
@@ -17,8 +29,9 @@ const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 //  (o dano de charge e pulse é "power" x a vida do chefe como monstro normal do nível dele: quem está
 //   acima do nível do chefe sente menos)
 //  charge: golpe carregado devastador na equipe toda, conjuração longa e fixa
-//          -> atordoar, petrificar ou silenciar durante a conjuração interrompe ("resist": quantos
-//             controles na mesma conjuração são precisos; os que não bastam são absorvidos)
+//          -> atordoar, petrificar, apavorar ou silenciar durante a conjuração interrompe ("resist":
+//             quantos controles na mesma conjuração são precisos; os que não bastam são absorvidos).
+//             Interromper a carga funciona mesmo com o chefe imune a controle.
 //  pulse:  onda que atinge a equipe toda de tempos em tempos -> cura, escudo, muita vida
 //  regen:  o chefe se cura sozinho (fração da vida por s), menos enquanto sangra ou queima (e 4 s depois)
 //  shell:  carapaça que corta o dano, menos com o chefe atordoado/petrificado ou com a defesa reduzida
@@ -50,12 +63,42 @@ const ENERGY_MAX = 100;
 const MAX_SIDE = 6;
 const TEAM_SPREAD = { 1: [0], 2: [-45, 45], 3: [-80, 0, 80], 4: [-105, -35, 35, 105], 5: [-120, -60, 0, 60, 120], 6: [-125, -75, -25, 25, 75, 125] };
 
+// Alfa: o monstro selvagem (modo 'wild') vale por 3 monstros de jogador. O nível do Alfa (setup.alpha,
+// 0 a 3, cresce com a região) acrescenta comportamentos que pedem estratégia, não só números.
+// (calibrado com tools/sim-estrategia.js: 3 monstros sem plano vencem ~60% no nível 0 e ~35% no nível 3,
+//  3 planejados ~85% e ~65%; 2 monstros, ~10%; 1 monstro sozinho quase nunca)
+const ALPHA = {
+  hp: 4.1, dmg: 1.65, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
+  cleave: 0.6, cleaveRange: 30,                 // o ataque básico acerta também um segundo inimigo por perto
+  rageBelow: 0.5, rageDur: 6,                   // nível 1+: enfurece abaixo de metade da vida (uma vez)
+  shellEvery: 12, shellPct: 0.05, shellDur: 4,  // nível 2+: escudo de tempos em tempos (quebre com dano rápido)
+  quakeEvery: 10, quakePct: 0.03, quakeRadius: 85,  // nível 3: onda de choque em quem está perto (fique longe)
+};
+// Tática da IA (0 a 3). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
+//  dodge: esquiva de ataques anunciados | focus: foco em marcados e em quem está mais perto de cair
+//  interrupt: chance de largar tudo para interromper uma conjuração | combos: ataques conjuntos
+//  noise: quanto a escolha de alvo é no impulso
+const TACTICS = [
+  { dodge: 0.45, focus: 0, interrupt: 0, combos: 0.5, noise: 0.6 },
+  { dodge: 0.75, focus: 0.5, interrupt: 0.3, combos: 0.8, noise: 0.3 },
+  { dodge: 1, focus: 1, interrupt: 0.8, combos: 1, noise: 0.15 },
+  { dodge: 1.15, focus: 1.2, interrupt: 1, combos: 1.2, noise: 0.1 },
+];
+// Esquiva de ataque anunciado: passo rápido (dash) com um instante de invulnerabilidade a ele
+const DODGE = { cd: 1.6, dash: 0.22, mult: 3.4, iframes: 0.26 };
+// Guarda (tanque e protetores): dano de aliados ao lado que vai para quem protege
+const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
+// Tamanho: maior -> mais lento (1,0 = normal; 1,5 = ~73%; chefes ~55%)
+const sizeSpeed = (size) => clamp(1.35 / (size + 0.35), 0.55, 1.4);
+
 // Multiplicador de dano por atributo (Força ou Elemento). 15 -> 1.0x
 function dmgMult(stat) { return 0.5 + stat / 30; }
 
-// Habilidades "virtuais" usadas por interações de cenário
+// Habilidades "virtuais" usadas por interações de cenário e reações
 const PROP_THROW_AB = { id: 'propThrow', slot: 'special', name: 'Arremesso de Objeto', kind: 'projectile', dmg: 'physical', power: 16, knock: 70, crit: { stun: 0.6 }, vfx: 'rock' };
 const PSY_ORB_AB = { id: 'psyOrb', slot: 'special', name: 'Orbe Psíquico', kind: 'projectile', dmg: 'elemental', power: 20, speed: 220, range: 170, crit: { stun: 0.6 }, vfx: 'orb' };
+const SOFT_TRICKS = ['slowed', 'weakened', 'blinded'];
+const MOBILITY_KINDS = ['dash', 'leap', 'dive', 'swoop', 'blink', 'retreat', 'phase'];
 
 class Battle {
   constructor(opts) {
@@ -86,14 +129,20 @@ class Battle {
     this.endReason = null;
     this.lastAction = null;
     this.shake = 0;
-    this.stats = { reactions: {}, crits: 0, kos: 0, dodges: 0, joint: 0, propUses: 0, abilityUses: {} };
+    this.stats = { reactions: {}, crits: 0, kos: 0, dodges: 0, joint: 0, combos: 0, propUses: 0, abilityUses: {} };
     this.trainerName = opts.trainerName || null;
+    // tática de cada lado (sem informar: 3) e Alfa (selvagem que vale por 3)
+    const tac = Array.isArray(opts.tactics) ? opts.tactics : [];
+    this.tactics = [0, 1].map((s) => clamp(Math.round(tac[s] != null ? +tac[s] || 0 : 3), 0, 3));
+    this.alphaTier = this.mode === 'wild' ? clamp(Math.round(+opts.alpha || 0), 0, 3) : null;
+    this.teams = [null, null];
 
     this.buildArena(opts.arenaSeed != null ? opts.arenaSeed : this.seed);
     (opts.teamA || []).forEach((m, i, arr) => this.spawnFighter(m, 0, i, arr.length));
     (opts.teamB || []).forEach((m, i, arr) => this.spawnFighter(m, 1, i, arr.length));
     const lv = this.fighters.reduce((s, f) => s + f.level, 0) / Math.max(1, this.fighters.length);
-    this.envStat = 14 + lv; // atributo "do ambiente" para explosões/raios
+    this.envStat = 14 + lv * 0.4; // atributo "do ambiente" para explosões/raios
+    this.initTeams();
     this.initPassives();
   }
 
@@ -143,7 +192,8 @@ class Battle {
     }
   }
 
-  makeZone({ type, x, y, r, rng, duration, owner, ab, element }) {
+  // style: zonas de habilidade com efeito próprio (santuário, fumaça, vórtice, armadilha, vapor, areia movediça)
+  makeZone({ type, x, y, r, rng, duration, owner, ab, element, style }) {
     rng = rng || this.rng;
     const blobs = [{ x, y, r: r * 0.72 }];
     const n = 3 + Math.floor(rng() * 3);
@@ -154,7 +204,8 @@ class Battle {
     return {
       id: this.nextId++, type, x, y, r, blobs, duration, t: 0, tickT: rng() * 0.5,
       owner: owner || null, side: owner ? owner.side : null, ab: ab || null,
-      element: element || (ZONE_DEFS[type] ? ZONE_DEFS[type].element : null),
+      element: element !== undefined ? element : (ZONE_DEFS[type] ? ZONE_DEFS[type].element : null),
+      style: style || null,
       seed: Math.floor(rng() * 1e9),
     };
   }
@@ -163,6 +214,12 @@ class Battle {
     for (const b of z.blobs) if (dist2(x, y, b.x, b.y) <= (b.r + pad) * (b.r + pad)) return true;
     return false;
   }
+  inZoneStyle(f, style, side) {
+    for (const z of this.zones) if (z.style === style && (side == null || z.side === side) && dist2(f.x, f.y, z.x, z.y) <= z.r * z.r) return z;
+    return null;
+  }
+  inSmoke(f) { return !!this.inZoneStyle(f, 'smoke', f.side); }
+  inSanctuary(f) { return !!this.inZoneStyle(f, 'sanctuary', f.side); }
 
   addProp(type, x, y, rng) {
     const def = PROP_DEFS[type];
@@ -198,19 +255,32 @@ class Battle {
       phase: 0, shell: 0, rage: 0,
     } : null;
     if (boss) boss.baseDmg = boss.dmg;
-    const maxHp = st.hp * (mods.hpMult || 1) * (boss ? boss.hp : 1);
+    const alpha = !boss && side === 1 && this.alphaTier != null
+      ? { tier: this.alphaTier, raged: false, shellT: ALPHA.shellEvery * 0.6, quakeT: ALPHA.quakeEvery * 0.8 } : null;
+    // função (corpo) e traços com efeitos; chefes lutam só com os comportamentos deles
+    const role = boss ? null : monsterRole(mon);
+    const rt = (role && ROLE_TUNING[role]) || {};
+    const tfx = boss ? {} : traitFx(mon.traits, role);
+    const ai = traitAi(mon.traits);
+    if (tfx.noFlee) ai.flee = 0;
+    if (rt.keepDist) ai.keepDist += rt.keepDist;
+    const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (rt.hp || 0) + (tfx.hp || 0));
+    const normalHp = st.hp * hpMul;
+    const maxHp = normalHp * (boss ? boss.hp : 1) * (alpha ? ALPHA.hp : 1);
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
-      level: mon.level, size: mon.size, traits: mon.traits.slice(), ai: traitAi(mon.traits),
+      level: mon.level, size: mon.size, traits: mon.traits.slice(), ai,
+      role, rt, tfx, alpha, tactics: this.tactics[side], team: null,
       basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
+      rangeMult: (mods.rangeMult || 1) * (rt.range || 1),
       radius: 8.5 + 5 * mon.size,
       x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, facing: side === 0 ? 1 : -1,
-      maxHp, hp: maxHp * startFrac, energy: START_ENERGY, energyMax: ENERGY_MAX,
+      maxHp, hp: maxHp * startFrac, energy: Math.min(ENERGY_MAX, START_ENERGY + (tfx.startEnergy || 0)), energyMax: ENERGY_MAX,
       base: {
         regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd, move: st.moveSpd,
         elem: st.elem, str: st.str, def: st.def, edef: st.edef, crit: st.crit,
-        weight: mon.weight * (mods.weightMult || 1) * (boss ? 4 : 1),
+        weight: mon.weight * (mods.weightMult || 1) * (rt.weight || 1) * (boss ? 4 : alpha ? ALPHA.weight : 1),
       },
       statuses: [], shield: 0, shieldT: 0,
       ko: mon.ko || startFrac <= 0, cast: null, action: null, dodge: null, threat: null,
@@ -218,16 +288,57 @@ class Battle {
       prop: { goal: null, cd: 1 + this.rng() * 2.5, carrying: null, interacting: null },
       strafe: this.rng() < 0.5 ? -1 : 1, strafeT: 1 + this.rng() * 3,
       anim: { hit: 0, attack: 0, attackDx: 0, attackDy: 0, bob: this.rng() * 10, castGlow: 0 },
-      stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, uses: {} },
+      stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, guarded: 0, uses: {} },
       nextCrit: false, lastAttacker: null, lastHitT: -99, slamCd: 0, isClone: false, dead: false,
       jointGlow: 0, zone: null,
-      // chefe: danos, curas e escudos que são "% da vida" usam a vida de um monstro normal (senão queimar
-      // um chefe seria forte demais, e ele se curaria demais com a própria passiva)
-      boss, pctHp: boss ? maxHp / boss.hp : maxHp,
+      // retornos decrescentes de controle; contadores de acertos e de reações
+      dr: { hardUntil: -1, soft: {} }, hitN: 0, dodgeCd: 0.4 + this.rng() * 0.6, ghostT: 0,
+      careCd: 0, pulseT: rt.pulseEvery ? rt.pulseEvery * 0.6 : 0, tauntPulseT: mods.tauntPulse ? mods.tauntPulse * 0.5 : 0, auraT: 0,
+      lastStandUsed: false, wallStunUntil: -1,
+      // chefe e Alfa: danos, curas e escudos que são "% da vida" usam a vida de um monstro normal (senão
+      // queimar um chefe seria forte demais, e ele se curaria demais com a própria passiva)
+      boss, pctHp: normalHp,
     };
+    f.evasion = boss ? 0 : this.baseEvasion(f);
     if (f.ko) f.hp = 0;
     this.fighters.push(f);
     return f;
+  }
+
+  // Esquiva contra ataques básicos: velocidade (com o tamanho), tamanho, traços, passiva e função
+  baseEvasion(f) {
+    const sp = f.base.move * sizeSpeed(f.size) * (f.mods.moveMult || 1) / 55;
+    return clamp(0.03 + (sp - 1) * 0.12 + (1 - f.size) * 0.1 + f.ai.evade + (f.mods.evadeAdd || 0) + (f.tfx.evade || 0) + (f.rt.evade || 0), 0, 0.4);
+  }
+
+  // Formação (funções diferentes) e Ressonância (2+ do mesmo elemento): valem para a equipe toda
+  initTeams() {
+    for (const side of [0, 1]) {
+      const fs = this.realFighters(side);
+      const team = { formation: null, resonance: [], dmg: 0, dmgTaken: 0, heal: 0, hp: 0, atkSpd: 0, regen: 0 };
+      if (fs.length >= 2 && !fs.some((f) => f.boss)) {
+        team.formation = formationOf(fs.map((f) => f.role).filter(Boolean));
+        const counts = {};
+        for (const f of fs) counts[f.element] = (counts[f.element] || 0) + 1;
+        for (const el of ELEMENT_IDS) if (counts[el] >= 2) team.resonance.push({ element: el, mult: counts[el] >= 3 ? RESONANCE_TRIO : 1 });
+      }
+      if (team.formation) { team.dmg += FORMATION[team.formation].dmg; team.dmgTaken += FORMATION[team.formation].dmgTaken; }
+      for (const r of team.resonance) {
+        const R = RESONANCE[r.element];
+        for (const k of ['dmg', 'dmgTaken', 'heal', 'hp', 'atkSpd', 'regen']) if (R[k]) team[k] += R[k] * r.mult;
+      }
+      this.teams[side] = team;
+      for (const f of fs) {
+        f.team = team;
+        if (team.hp) {
+          const frac = f.maxHp > 0 ? f.hp / f.maxHp : 0;
+          f.maxHp *= 1 + team.hp; f.pctHp *= 1 + team.hp; f.hp = f.maxHp * frac;
+        }
+      }
+      const who = side === 0 ? 'Sua equipe' : 'Inimigos';
+      if (team.formation) this.addLog(who + ': ' + FORMATION[team.formation].name + '!', 'sys', side);
+      for (const r of team.resonance) this.addLog(who + ': Ressonância ' + RESONANCE[r.element].name + (r.mult > 1 ? ' (tripla)' : '') + '!', 'sys', side);
+    }
   }
 
   initPassives() {
@@ -237,6 +348,7 @@ class Battle {
         const k = this.rng.pick(keys);
         f.base[k] *= 1 + f.mods.unstable;
         f.unstableStat = k;
+        if (k === 'move' && !f.boss) f.evasion = this.baseEvasion(f);
       }
     }
   }
@@ -244,7 +356,7 @@ class Battle {
   alive(f) { return f && !f.ko && !f.dead; }
   targetable(f) {
     if (!this.alive(f)) return false;
-    if (this.hasStatus(f, 'stealth')) return false;
+    if (this.hasStatus(f, 'stealth') || this.hasStatus(f, 'phased')) return false;
     if (f.action && (f.action.type === 'leap' || f.action.type === 'dive' || f.action.type === 'swoop' || f.action.type === 'thrown')) return false;
     return true;
   }
@@ -262,27 +374,57 @@ class Battle {
     const key = a.uid < b.uid ? a.uid + '|' + b.uid : b.uid + '|' + a.uid;
     return this.bonds[key] || null;
   }
+  isAlone(f) {
+    for (const o of this.fighters) if (o !== f && o.side === f.side && !o.isClone && this.alive(o) && dist2(o.x, o.y, f.x, f.y) < 90 * 90) return false;
+    return true;
+  }
+  // melhor aura de líder (de outro aliado de pé)
+  leaderBonus(f, key) {
+    let best = 0;
+    for (const a of this.fighters) if (a !== f && a.side === f.side && !a.isClone && this.alive(a) && a.tfx && a.tfx[key] > best) best = a.tfx[key];
+    return best;
+  }
+  debuffCount(f) { let n = 0; for (const s of f.statuses) { const k = STATUS_DEFS[s.id].kind; if (k === 'debuff' || k === 'mark') n++; } return n; }
 
   // ----------------- status -----------------
   hasStatus(f, id) { for (const s of f.statuses) if (s.id === id) return s; return null; }
   removeStatus(f, id) { f.statuses = f.statuses.filter((s) => s.id !== id); }
-  addStatus(f, id, dur, data) {
+  // src: quem aplicou (controlador: dura mais e expõe o alvo)
+  addStatus(f, id, dur, data, src) {
     if (!this.alive(f) || f.isClone) return null;
     const def = STATUS_DEFS[id];
-    if (!def) return null;
-    // golpe carregado de chefe que pede vários controles: os primeiros são absorvidos pela carga
-    if (f.boss && f.cast && f.cast.ab.bossMove && (def.kind === 'cc' || id === 'silenced') && f.cast.ab.bossMove.resist > 1) {
+    if (!def || !(dur > 0)) return null;
+    const hardish = def.dr === 'hard' || id === 'silenced';
+    // golpe carregado de chefe: cada controle conta; os primeiros são absorvidos pela carga, e o que
+    // completa a conta quebra a carga mesmo se o chefe estiver imune ao controle em si
+    if (f.boss && f.cast && f.cast.ab.bossMove && hardish) {
       f.cast.hits = (f.cast.hits || 0) + 1;
       if (f.cast.hits < f.cast.ab.bossMove.resist) {
         this.addText(f.x, f.y - 30, 'RESISTIU ' + f.cast.hits + '/' + f.cast.ab.bossMove.resist, '#ffd27a');
         return null;
       }
+      this.interruptCast(f, 'CARGA QUEBRADA!');
     }
-    if (def.kind === 'cc' || id === 'silenced') {
-      if (f.mods.ccReduce) dur *= 1 - f.mods.ccReduce;
+    if (def.kind === 'cc' || def.dr === 'silence' || def.dr === 'root') {
+      const red = Math.min(0.75, (f.mods.ccReduce || 0) + (f.tfx.ccReduce || 0));
+      dur *= 1 - red;
       if (f.boss) dur *= 1 - f.boss.cc;
+      if (f.alpha) dur *= 1 - ALPHA.cc;
     }
-    if (def.kind === 'mark' && f.mods.immuneOwnMark && ELEMENTS[f.element].status === id) return null;
+    if (id === 'armorBreak' && f.mods.noArmorBreak) return null;
+    if (def.kind === 'mark') {
+      if (f.mods.immuneOwnMark && ELEMENTS[f.element].status === id) return null;
+      if (f.mods.markResist) dur *= 1 - f.mods.markResist;
+    }
+    const hostile = src && src !== f && src.side !== f.side && !src.isClone;
+    if (hostile && (def.kind === 'debuff' || def.kind === 'cc')) dur *= (src.rt.ccMult || 1) * (src.mods.ccMult || 1);
+    // retornos decrescentes (efeito de zona só renova, não conta)
+    const noDr = data && data.noDr;
+    if (def.dr && !noDr) {
+      const m = this.drMult(f, def.dr);
+      if (m <= 0) { if (!(data && data.quiet)) this.addText(f.x, f.y - 28, 'IMUNE', '#e8f1f2'); return null; }
+      dur *= m;
+    }
     let s = this.hasStatus(f, id);
     if (s) {
       s.dur = Math.max(s.dur - s.t, dur);
@@ -293,16 +435,38 @@ class Battle {
       s = Object.assign({ id, t: 0, dur, tick: 0 }, data || {});
       f.statuses.push(s);
     }
+    if (def.dr && !noDr) {
+      if (def.dr === 'hard') f.dr.hardUntil = this.time + s.dur + (f.boss ? DR_TUNING.bossImmune : f.alpha ? DR_TUNING.alphaImmune : DR_TUNING.hardImmune);
+      else { const g = f.dr.soft[def.dr]; g.end = Math.max(g.end, this.time + s.dur); }
+    }
     if (def.kind === 'cc') {
       if (f.cast) this.interruptCast(f);
       if (f.prop.interacting) f.prop.interacting = null;
-      if (f.action && f.action.type !== 'thrown') this.endAction(f, true);
+      if (f.action && f.action.type !== 'thrown' && f.action.type !== 'pulled') this.endAction(f, true);
       f.dodge = null;
     }
     if (id === 'silenced' && f.cast && f.cast.kind === 'special') this.interruptCast(f);
+    if (id === 'rooted' && f.action && MOBILITY_KINDS.includes(f.action.type)) this.endAction(f, true);
+    // Controlador: o alvo fica Exposto enquanto sofre um efeito negativo dele
+    if (hostile && src.rt.exposed && (def.kind === 'debuff' || def.kind === 'cc') && id !== 'exposed') {
+      this.addStatus(f, 'exposed', Math.max(s.dur, src.rt.exposedDur || 3));
+    }
     return s;
   }
-  isCC(f) { return !!(this.hasStatus(f, 'stunned') || this.hasStatus(f, 'petrified')); }
+  // multiplicador de duração pelos retornos decrescentes (0 = imune agora)
+  drMult(f, group) {
+    if (group === 'hard') return this.time < f.dr.hardUntil ? 0 : 1;
+    const g = f.dr.soft[group] || (f.dr.soft[group] = { end: -99, n: 0 });
+    g.n = this.time < g.end + DR_TUNING.window ? Math.min(g.n + 1, DR_TUNING.steps.length - 1) : 0;
+    return DR_TUNING.steps[g.n];
+  }
+  isCC(f) { return !!(this.hasStatus(f, 'stunned') || this.hasStatus(f, 'petrified') || this.hasStatus(f, 'feared')); }
+  ccImmune(f) { return this.time < f.dr.hardUntil && !this.isCC(f); }
+  addPoison(src, f, n) {
+    const s = this.hasStatus(f, 'poisoned');
+    const stacks = Math.min(5, (s ? s.stacks || 1 : 0) + n);
+    this.addStatus(f, 'poisoned', 4, { stacks, src }, src);
+  }
 
   // Chefe: fases e comportamentos (cada um com o seu jeito de ser combatido; ver bossMech)
   stepBoss(f, dt) {
@@ -327,7 +491,7 @@ class Battle {
           m.t = m.every;
           this.startCast(f, m.ab, f, 'special', { noEnergy: true });
           this.addText(f.x, f.y - 42, 'CARREGANDO!', '#ffb13b', true);
-          this.addLog(f.name + ' está carregando ' + m.name + '! ' + (m.resist > 1 ? m.resist + ' controles seguidos (atordoar, petrificar ou silenciar) interrompem.' : 'Atordoar, petrificar ou silenciar interrompe.'), 'sys');
+          this.addLog(f.name + ' está carregando ' + m.name + '! ' + (m.resist > 1 ? m.resist + ' controles seguidos (atordoar, petrificar, apavorar ou silenciar) interrompem.' : 'Atordoar, petrificar, apavorar ou silenciar interrompe.'), 'sys');
           break;
         }
         case 'pulse':
@@ -340,7 +504,7 @@ class Battle {
           break;
         case 'regen':
           // sangrando ou queimando (e até 4 s depois: a ferida demora a fechar) o chefe não se cura
-          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning')) m.cut = 4;
+          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning') || this.hasStatus(f, 'poisoned')) m.cut = 4;
           else if (m.cut > 0) m.cut -= dt;
           else if (f.hp < f.maxHp) this.heal(f, f, f.maxHp * m.power * dt, { silent: true, mech: true });
           break;
@@ -367,18 +531,90 @@ class Battle {
     B.rage = rage;
   }
 
-  // Efeitos ao longo do tempo (queimadura, sangramento, regeneração):
+  // Alfa (selvagem que vale por 3): comportamentos por nível
+  stepAlpha(f, dt) {
+    const A = f.alpha;
+    if (A.tier >= 1 && !A.raged && f.hp / f.maxHp < ALPHA.rageBelow) {
+      A.raged = true;
+      this.addStatus(f, 'enraged', ALPHA.rageDur);
+      this.addText(f.x, f.y - 40, 'FÚRIA DO ALFA!', '#ff3b3b', true);
+      this.addLog(f.name + ' ficou furioso!', 'rage', f.side);
+    }
+    if (A.tier >= 2) {
+      A.shellT -= dt;
+      if (A.shellT <= 0) {
+        A.shellT = ALPHA.shellEvery;
+        this.addShield(f, f.maxHp * ALPHA.shellPct, ALPHA.shellDur);
+        this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
+        this.addText(f.x, f.y - 40, 'COURAÇA!', '#9fd8ff', true);
+      }
+    }
+    if (A.tier >= 3) {
+      A.quakeT -= dt;
+      if (A.quakeT <= 0 && !f.cast && !this.isCC(f)) {
+        A.quakeT = ALPHA.quakeEvery;
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ALPHA.quakeRadius, color: '#ffb13b', dur: 0.45, vfx: 'quake' });
+        this.shake = Math.max(this.shake, 4);
+        this.addText(f.x, f.y - 40, 'ONDA DE CHOQUE!', '#ffb13b', true);
+        for (const e of this.enemiesOf(f, false)) {
+          if (this.edgeDist(f, e) > ALPHA.quakeRadius) continue;
+          if (this.dodging(e)) { this.dodged(e, f, 'ESQUIVOU'); continue; }
+          this.dealDamage(f, e, f.pctHp * ALPHA.quakePct, { type: 'true', color: '#ffb13b' });
+          if (this.alive(e)) this.knockback(f, e, 70, f.x, f.y);
+        }
+      }
+    }
+  }
+
+  // Função e passivas que agem com o tempo (suporte, provocação, aura curativa)
+  stepRole(f, dt) {
+    if (f.rt.pulseEvery) {
+      f.pulseT -= dt;
+      if (f.pulseT <= 0) {
+        f.pulseT = f.rt.pulseEvery;
+        const w = this.weakestAlly(f, true);
+        if (w && w.hp / w.maxHp < 0.9) {
+          this.heal(f, w, w.pctHp * f.rt.pulseHeal, { ability: true });
+          this.addFx({ type: 'heal', x: w.x, y: w.y, dur: 0.5 });
+        }
+      }
+    }
+    if (f.mods.tauntPulse) {
+      f.tauntPulseT -= dt;
+      if (f.tauntPulseT <= 0) {
+        const near = this.enemiesOf(f, false).filter((e) => this.edgeDist(f, e) < 70);
+        if (near.length && !this.isCC(f)) {
+          f.tauntPulseT = f.mods.tauntPulse;
+          for (const e of near) if (this.addStatus(e, 'taunted', 2, { src: f, quiet: true }, f)) e.target = f;
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: 70, color: '#ff7a3d', dur: 0.4, vfx: 'roar' });
+          this.addText(f.x, f.y - 30, 'PROVOCOU!', '#ff7a3d');
+        } else f.tauntPulseT = 1;
+      }
+    }
+    if (f.mods.healAura) {
+      f.auraT -= dt;
+      if (f.auraT <= 0) {
+        f.auraT = 0.5;
+        for (const a of this.alliesOf(f, true)) {
+          if (a.hp < a.maxHp && dist2(a.x, a.y, f.x, f.y) < 80 * 80) this.heal(f, a, a.pctHp * f.mods.healAura * 0.5, { silent: true, ability: true });
+        }
+      }
+    }
+  }
+
+  // Efeitos ao longo do tempo (queimadura, sangramento, veneno, regeneração):
   // aplicados a cada 0,5s e, ao expirar, o restante — o total é sempre exato.
   dotRate(f, s) {
     if (s.id === 'burning') return s.dps;
     if (s.id === 'bleeding') return f.pctHp * 0.015;
-    return f.pctHp * 0.02;
+    if (s.id === 'poisoned') return f.pctHp * 0.005 * (s.stacks || 1);
+    return s.hps != null ? s.hps : f.pctHp * 0.02;
   }
 
   updateStatuses(f, dt) {
     for (const s of f.statuses) {
       s.t += dt;
-      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen') {
+      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen' || s.id === 'poisoned') {
         s.tick += dt;
         const finished = s.t >= s.dur;
         if (s.tick >= 0.5 || finished) {
@@ -388,7 +624,8 @@ class Battle {
             s.done = (s.done || 0) + due;
             if (s.id === 'burning') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: ELEMENTS.fire.color });
             else if (s.id === 'bleeding') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#e0445a' });
-            else this.heal(f, f, due, { silent: true });
+            else if (s.id === 'poisoned') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#8fd14f' });
+            else this.heal(s.src || f, f, due, { silent: true });
           }
           if (!this.alive(f)) return;
         }
@@ -399,11 +636,14 @@ class Battle {
 
   // ----------------- atributos efetivos -----------------
   moveSpeed(f) {
-    let v = f.base.move * (f.mods.moveMult || 1);
+    let v = f.base.move * (f.boss ? Math.max(0.72, sizeSpeed(f.size)) : sizeSpeed(f.size)) * (f.mods.moveMult || 1) * (1 + (f.tfx.move || 0));
+    if (f.tfx.lowHpMove && f.hp < f.maxHp * 0.5) v *= 1 + f.tfx.lowHpMove;
+    if (f.mods.chaseMove && f.target && !f.target.isClone && f.target.hp < f.target.maxHp * 0.5) v *= 1 + f.mods.chaseMove;
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
     if (this.hasStatus(f, 'slowed')) v *= 0.65;
     if (this.hasStatus(f, 'hasted')) v *= 1.2;
     if (this.hasStatus(f, 'enraged')) v *= 1.2;
+    if (this.hasStatus(f, 'avenging')) v *= 1.2;
     if (this.hasStatus(f, 'trailing')) v *= 1.3;
     if (this.hasStatus(f, 'stealth')) v *= 1.3;
     if (f.prop.carrying) v *= 0.85;
@@ -412,46 +652,84 @@ class Battle {
     return v;
   }
   atkSpeed(f) {
-    let v = f.base.atkSpd * (f.mods.atkSpdMult || 1) * ((f.basic && f.basic.atkSpdMult) || 1);
+    let v = f.base.atkSpd * (f.mods.atkSpdMult || 1) * ((f.basic && f.basic.atkSpdMult) || 1) * (1 + (f.tfx.atkSpd || 0) + (f.team ? f.team.atkSpd : 0));
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
     if (this.hasStatus(f, 'hasted')) v *= 1.25;
     if (this.hasStatus(f, 'enraged')) v *= 1.25;
     if (f.mods.lowHpAtkSpd && f.hp < f.maxHp * 0.5) v *= 1 + f.mods.lowHpAtkSpd;
+    if (f.alpha) v *= ALPHA.atkSpd;
     return Math.max(0.2, v);
   }
   energyRegen(f) {
-    let v = f.base.regen * (f.mods.regenMult || 1);
+    let v = f.base.regen * (f.mods.regenMult || 1) * (1 + (f.tfx.regen || 0) + (f.team ? f.team.regen : 0) + this.leaderBonus(f, 'leaderRegen'));
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
+    if (f.alpha) v *= ALPHA.regen;
+    let aura = 0;
     for (const o of this.fighters) {
-      if (o !== f && o.side === f.side && !o.isClone && this.alive(o) && o.mods.auraEnergy && dist2(o.x, o.y, f.x, f.y) < 95 * 95) v += o.mods.auraEnergy;
+      if (o === f || o.side !== f.side || o.isClone || !this.alive(o)) continue;
+      const d2 = dist2(o.x, o.y, f.x, f.y);
+      if (o.mods.auraEnergy && d2 < 95 * 95) v += o.mods.auraEnergy;
+      if (o.rt.energyAura && d2 < o.rt.auraRange * o.rt.auraRange && o.rt.energyAura > aura) aura = o.rt.energyAura;
     }
-    return v;
+    return v * (1 + aura);
   }
   castTime(f, ab) { return ab.fixedCast ? ab.cast : (ab.cast || 0) * (1 - clamp(f.base.castSpd, 0, 0.6)); }
   strPower(f) { return f.base.str; }
   elemPower(f) { return f.base.elem * (f.mods.elemMult || 1); }
   defense(f) {
-    let d = f.base.def + (f.mods.defAdd || 0);
+    let d = f.base.def + (f.mods.defAdd || 0) + (f.tfx.def || 0);
+    if (f.mods.guardDef && !this.isAlone(f)) d += f.mods.guardDef;
     if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
     return clamp(d, 0, 0.8);
   }
   edefense(f) {
-    let d = f.base.edef + (f.mods.edefAdd || 0);
+    let d = f.base.edef + (f.mods.edefAdd || 0) + (f.tfx.def || 0);
     if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
     return clamp(d, 0, 0.8);
   }
-  dmgDealtMult(src) {
+  dmgDealtMult(src, tgt) {
     if (!src || src.isClone) return 1;
     let m = 1;
     if (this.hasStatus(src, 'weakened')) m *= 0.8;
     if (this.hasStatus(src, 'enraged')) m *= 1.35;
+    if (this.hasStatus(src, 'avenging')) m *= 1 + Math.max(0.2, src.tfx.avenge || 0);
     if (src.mods.allyKoDmg) m *= 1 + src.mods.allyKoDmg * this.koAllies(src);
+    if (src.mods.lowHpDmg && src.hp < src.maxHp * 0.5) m *= 1 + src.mods.lowHpDmg;
     if (src.boss) m *= src.boss.dmg;
+    if (src.alpha) m *= ALPHA.dmg;
+    const rt = src.rt, tf = src.tfx;
+    m *= Math.max(0.3, 1 + (rt.dmg || 0) + (tf.dmg || 0) + (src.team ? src.team.dmg : 0) + this.leaderBonus(src, 'leaderDmg'));
+    if (tgt && !tgt.isClone) {
+      const hpf = tgt.hp / tgt.maxHp;
+      if (rt.executeBelow && hpf < rt.executeBelow) m *= 1 + rt.executeDmg;
+      if (tf.execute && hpf < 0.4) m *= 1 + tf.execute;
+      const d2 = dist2(src.x, src.y, tgt.x, tgt.y);
+      if (rt.farDist && d2 > rt.farDist * rt.farDist) m *= 1 + rt.farDmg;
+      if (src.mods.farDmg && d2 > 90 * 90) m *= 1 + src.mods.farDmg;
+    }
+    if (tf.loner && this.isAlone(src)) m *= 1 + tf.loner;
     return m;
   }
   dmgTakenMult(tgt) {
     let m = 1;
-    if (this.hasStatus(tgt, 'fortified')) m *= 0.65;
+    if (this.hasStatus(tgt, 'fortified')) m *= 0.6;
+    if (this.hasStatus(tgt, 'taunting')) m *= 0.75;
+    if (this.hasStatus(tgt, 'marked')) m *= 1.25;
+    if (this.hasStatus(tgt, 'exposed')) m *= 1 + ROLE_TUNING.controller.exposed;
+    const rt = tgt.rt || {}, tf = tgt.tfx || {};
+    m *= Math.max(0.3, 1 + (rt.dmgTaken || 0) + (tf.dmgTaken || 0) + (tgt.team ? tgt.team.dmgTaken : 0));
+    if (tf.loner && this.isAlone(tgt)) m *= 1 - tf.loner * 0.67;
+    if (tf.lastStand && tgt.hp < tgt.maxHp * 0.3) m *= 1 - Math.min(0.6, tf.lastStand);
+    if (tgt.mods.allyKoDef) m *= Math.max(0.5, 1 - tgt.mods.allyKoDef * this.koAllies(tgt));
+    if (this.inSanctuary(tgt)) m *= 0.85;
+    return m;
+  }
+  healPower(src) { return src && !src.isClone && src.rt ? 1 + (src.rt.heal || 0) + (src.tfx.heal || 0) : 1; }
+  healTakenMult(tgt) {
+    let m = 1 + (tgt.team ? tgt.team.heal : 0);
+    for (const o of this.fighters) {
+      if (o.side === tgt.side && !o.isClone && this.alive(o) && o.mods.auraHeal && dist2(o.x, o.y, tgt.x, tgt.y) < 95 * 95) { m += o.mods.auraHeal; break; }
+    }
     return m;
   }
   // (luta de chefe não tem Fúria da Arena: quem pressiona é o próprio chefe, e o tempo acaba em MAX_FIGHT_TIME)
@@ -462,7 +740,7 @@ class Battle {
   // Tamanho: maior -> causa e recebe críticos mais facilmente
   critChance(src, tgt) {
     if (!src || src.isClone) return 0;
-    let c = src.base.crit + (src.mods.critAdd || 0) + (src.size - 1) * 0.1;
+    let c = src.base.crit + (src.mods.critAdd || 0) + (src.rt.crit || 0) + (src.size - 1) * 0.1;
     if (tgt) {
       c += (tgt.size - 1) * 0.1;
       if (src.mods.lowHpCrit && tgt.hp < tgt.maxHp * 0.5) c += src.mods.lowHpCrit;
@@ -506,9 +784,15 @@ class Battle {
     this.updateStatuses(f, dt);
     if (f.ko) return;
     if (f.boss && (f.boss.mechs.length || f.boss.phases.length)) this.stepBoss(f, dt);
-    if (f.mods.regenPct) this.heal(f, f, f.pctHp * f.mods.regenPct * dt, { silent: true });
+    if (f.alpha) this.stepAlpha(f, dt);
+    if (!f.ko) this.stepRole(f, dt);
+    if (f.ko) return;
+    if (f.mods.regenPct) {
+      const wounded = this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning') || this.hasStatus(f, 'poisoned');
+      this.heal(f, f, f.pctHp * f.mods.regenPct * (wounded ? 0.25 : 1) * dt, { silent: true });
+    }
     f.energy = Math.min(f.energyMax, f.energy + this.energyRegen(f) * dt);
-    f.basicCd -= dt; f.prop.cd -= dt; f.slamCd -= dt;
+    f.basicCd -= dt; f.prop.cd -= dt; f.slamCd -= dt; f.dodgeCd -= dt; f.careCd -= dt;
     if (f.shield > 0) { f.shieldT -= dt; if (f.shieldT <= 0) f.shield = 0; }
     if (this.hasStatus(f, 'trailing')) this.dropTrail(f, dt);
     f.strafeT -= dt;
@@ -516,14 +800,15 @@ class Battle {
 
     // zona fixa do mapa em que está
     f.zone = null;
-    if (!f.action || f.action.type === 'spin' || f.action.type === 'dash') {
+    if (!f.action || f.action.type === 'spin' || f.action.type === 'dash' || f.action.type === 'flurry') {
       for (const z of this.zones) if (!z.owner && this.zoneContains(z, f.x, f.y)) { f.zone = z.type; break; }
     }
 
     if (f.action) { this.updateAction(f, dt); return; }
     if (this.isCC(f)) {
       if (f.cast) this.interruptCast(f);
-      this.physics(f, dt, false);
+      if (this.hasStatus(f, 'feared')) this.fearMove(f, dt);
+      else this.physics(f, dt, false);
       return;
     }
     if (f.cast) {
@@ -548,9 +833,25 @@ class Battle {
       f.aiT = 0.18 + this.rng() * 0.08;
     }
     this.checkThreats(f);
+    if (f.action || f.cast) { this.physics(f, dt, false); return; }
     this.tryAct(f);
     if (!f.cast && !f.action) this.moveFighter(f, dt);
     this.physics(f, dt, !f.cast && !f.action);
+  }
+
+  // Apavorado: foge de quem o assustou
+  fearMove(f, dt) {
+    const s = this.hasStatus(f, 'feared');
+    const src = s && s.src && this.alive(s.src) ? s.src : this.nearestEnemyTo(f, f);
+    if (src) {
+      let dx = f.x - src.x, dy = f.y - src.y;
+      const l = dhypot(dx, dy) || 1;
+      const sp = this.moveSpeed(f) * 0.9;
+      const k = 1 - dexp(-10 * dt);
+      f.vx += (dx / l * sp - f.vx) * k; f.vy += (dy / l * sp - f.vy) * k;
+      if (Math.abs(f.vx) > 4) f.facing = f.vx > 0 ? 1 : -1;
+    }
+    this.physics(f, dt, true);
   }
 
   // -----------------------------------------------------------
@@ -568,11 +869,13 @@ class Battle {
       f.intentT = 3 + this.rng() * 1.5;
       f.intentStale = 0;
     }
-    // chefe carregando um golpe: quem consegue interromper (atordoar, silenciar, reação) larga o resto e tenta
-    if (this.mode === 'boss') {
-      const c = enemies.find((e) => e.cast && e.cast.ab.bossMove);
-      const ab = c && this.interruptAbility(f, c);
-      if (ab) {
+    // alguém conjurando algo perigoso (golpe carregado de chefe ou especial demorada): quem consegue
+    // interromper (atordoar, apavorar, silenciar, reação) larga o resto e tenta. Contra chefe todos tentam.
+    const T = TACTICS[f.tactics];
+    const c = enemies.find((e) => e.cast && e.cast.kind === 'special' && (e.cast.ab.bossMove || e.cast.total >= 0.6));
+    if (c && (c.cast.ab.bossMove || this.rng() < T.interrupt)) {
+      const ab = this.interruptAbility(f, c);
+      if (ab && (c.cast.ab.bossMove || !this.ccImmune(c))) {
         f.target = c;
         if (f.intent !== ab) { f.intent = ab; f.intentT = 2; f.intentStale = 0; }
       }
@@ -582,33 +885,57 @@ class Battle {
 
   // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental)
   interruptAbility(f, e) {
-    for (const ab of f.specials) if (ab.apply && (ab.apply.stun || ab.apply.status === 'silenced')) return ab;
-    if (reactionsFor(f.element, e.statuses).some((r) => r.id === 'petrify' || r.id === 'overload')) {
+    for (const ab of f.specials) {
+      const ap = ab.apply;
+      if (ab.interrupt || (ap && (ap.stun || ap.status === 'silenced' || ap.status === 'feared'))) return ab;
+    }
+    if (reactionsFor(f.element, e.statuses).some((r) => r.id === 'petrify' || r.id === 'overload' || r.id === 'shortCircuit')) {
       for (const ab of f.specials) if (ab.dmg === 'elemental') return ab;
     }
     return null;
   }
 
   chooseTarget(f, enemies) {
-    const ai = f.ai;
+    // provocado: só quem provocou
+    const tt = this.hasStatus(f, 'taunted');
+    if (tt && tt.src && tt.src.side !== f.side && this.targetable(tt.src)) return tt.src;
+    const ai = f.ai, T = TACTICS[f.tactics];
     const weak = ai.protect > 0.5 ? this.weakestAlly(f, false) : null;
-    let best = null, bestS = -Infinity;
+    const guardian = f.role === 'tank' || ai.protect > 0.5;
+    const smart = f.tactics >= 2;
+    let best = null, bestS = -Infinity, near = null, nd = Infinity;
     for (const e of enemies) {
       const d = dhypot(e.x - f.x, e.y - f.y);
+      if (d < nd) { nd = d; near = e; }
+      if (d > 90 && this.inSmoke(e)) continue;   // na fumaça: só dá para mirar de perto
       let s = -d / 90 * (0.6 + ai.approach);
       const hpf = e.isClone ? 1 : e.hp / e.maxHp;
-      s += ai.focusLow * (1 - hpf) * 2;
-      if (this.hasReactableMark(e, f.element)) s += ai.strat * 1.4;
-      if (f.lastAttacker === e && this.time - f.lastHitT < 3) s += 0.4 + (ai.dodge > 0.6 ? 0.6 : 0);
+      s += ai.focusLow * (1 - hpf) * 2 * (0.5 + T.focus * 0.5);
+      if (this.hasReactableMark(e, f.element)) s += ai.strat * 1.4 * (f.tactics >= 1 ? 1 : 0.3);
+      if (f.lastAttacker === e && this.time - f.lastHitT < 3) s += 0.4 + (ai.dodge > 0.6 ? 0.6 : 0) + (this.hasStatus(f, 'avenging') ? 0.6 : 0);
       if (weak && weak !== f) {
         const dw = dhypot(e.x - weak.x, e.y - weak.y);
         if (dw < 70) s += ai.protect * 1.2;
       }
       if (e === f.target) s += 0.35;
-      s += this.rng() * 0.15;
+      if (!e.isClone) {
+        // tanque inimigo por perto chama a atenção
+        if (e.rt.guard) {
+          const R = e.rt.tauntRange * (e.mods.tauntAura || 1);
+          if (d < R + e.radius) s += (f.tactics >= 2 ? 1.1 : 1.6) * (e.mods.tauntAura || 1);
+        }
+        if (this.hasStatus(e, 'marked')) s += 0.6 + 0.8 * T.focus;
+        // quem protege: vai em quem ameaça um aliado
+        if (guardian && e.target && e.target !== f && e.target.side === f.side && dhypot(e.x - e.target.x, e.y - e.target.y) < 80) s += 0.9;
+        // tática: prefere quem está mais perto de cair (vida efetiva baixa), não quem está longe
+        // (simulado: correr atrás de curandeiros ou juntar todos no mesmo alvo rende menos)
+        if (smart) s += T.focus * (1 - Math.min(1, e.hp * (1 - this.defense(e)) / (1.1 * f.pctHp)));
+        if (f.role === 'striker' && hpf < 0.35) s += 0.5;
+      }
+      s += this.rng() * T.noise;
       if (s > bestS) { bestS = s; best = e; }
     }
-    return best;
+    return best || near;
   }
 
   hasReactableMark(e, element) {
@@ -623,6 +950,17 @@ class Battle {
       if (hf < bestF) { bestF = hf; best = a; }
     }
     return best;
+  }
+  // aliado em mais perigo: pouca vida e inimigos em cima (para Proteger e Barreira)
+  endangeredAlly(f, includeSelf) {
+    let best = null, bs = -Infinity;
+    for (const a of this.alliesOf(f, includeSelf)) {
+      let s = 1 - a.hp / a.maxHp;
+      for (const e of this.enemiesOf(f, false)) if (e.target === a) s += 0.25;
+      if (a.shield > a.pctHp * 0.05) s -= 0.4;
+      if (s > bs) { bs = s; best = a; }
+    }
+    return bs > 0.3 ? best : null;
   }
 
   nearestEnemyTo(f, pt) {
@@ -648,31 +986,51 @@ class Battle {
     const hpFrac = f.hp / f.maxHp;
     const t = f.target && !f.target.isClone ? f.target : null;
     const negStatuses = allies.reduce((n, a) => n + a.statuses.filter((s) => STATUS_DEFS[s.id].kind !== 'buff').length, 0);
+    const T = f.tactics;
+    let threatened = 0;
+    for (const e of enemies) if (e.target === f) threatened++;
     let best = null, bestS = -Infinity;
     for (const ab of f.specials) {
       const tags = ab.tags || [];
       let s = 1;
+      if (ab.reactive && !tags.includes('mobility')) s *= 0.15;   // Passo Fantasma: só como reação
       if (tags.includes('damage')) s *= 1 + 0.3 * f.ai.approach;
       if (tags.includes('aoe')) s *= 1 + 0.25 * Math.max(0, enemies.length - 1);
       if (tags.includes('heal')) {
         const need = 1 - lowAlly;
-        s *= (need < 0.2 && koCount === 0 ? 0.1 : 0.5 + need * 2.5) * f.ai.heal;
+        s *= (need < 0.2 && koCount === 0 ? 0.1 : 0.5 + need * 2.5) * f.ai.heal * (f.role === 'support' ? 1.3 : 1);
       }
       if (tags.includes('revive')) s *= koCount > 0 ? 4 * f.ai.heal : 0.3 + (1 - lowAlly) * f.ai.heal;
       if (tags.includes('cleanse')) s *= 1 + 0.4 * Math.min(4, negStatuses);
       if (tags.includes('selfheal')) s *= 0.7 + (1 - hpFrac) * 1.5;
-      if (tags.includes('defensive')) s *= (hpFrac < 0.6 || this.enemyWithin(f, 45) ? 1.6 : 0.45) * f.ai.defensive;
+      if (tags.includes('defensive')) s *= (hpFrac < 0.6 || this.enemyWithin(f, 45) || threatened >= 2 ? 1.6 : 0.45) * f.ai.defensive;
       if (tags.includes('buff')) s *= 0.6 + 0.35 * allies.length;
-      if (tags.includes('control')) s *= 1.1 + (t && t.cast ? 0.6 : 0);
+      if (tags.includes('control')) s *= 1.1 + (t && t.cast ? 0.6 * (T >= 2 ? 2 : 1) : 0);
+      if (tags.includes('interrupt') && T >= 2) s *= t && t.cast && t.cast.kind === 'special' ? 2 : 0.9;
+      if (tags.includes('cc') && t && (this.isCC(t) || this.ccImmune(t))) s *= T >= 2 ? 0.2 : 0.7;
       if (tags.includes('zone')) s *= 1 + f.ai.prop * 0.5;
       if (tags.includes('prop')) s *= this.nearestThrowable(f, 170) ? 1.6 : 0.8;
       if (tags.includes('mobility')) s *= t && dhypot(t.x - f.x, t.y - f.y) > 70 ? 1.3 : 0.8;
       if (tags.includes('trick')) s *= 0.8 + f.ai.dodge;
+      if (tags.includes('taunt')) s *= (allies.some((a) => a !== f && enemies.some((e) => e.target === a && this.edgeDist(e, a) < 60)) ? 2.2 : 0.5) * (f.role === 'tank' ? 1.4 : 1);
+      if (tags.includes('guard')) s *= lowAlly < 0.65 ? 1.9 : 0.4;
+      if (tags.includes('shield')) s *= lowAlly < 0.75 ? 1 + (1 - lowAlly) * 2 : 0.3;
+      if (tags.includes('hot')) s *= allies.filter((a) => a.hp / a.maxHp < 0.85).length >= 2 ? 1.6 : 0.6;
+      if (tags.includes('energy')) s *= allies.some((a) => a !== f && a.intent && a.intent.cost - a.energy >= 15) ? 1.4 : 0.2;
+      if (tags.includes('mark')) s *= t && !this.hasStatus(t, 'marked') ? (T >= 2 ? 1.5 : 1.1) : 0.1;
+      if (tags.includes('execute')) s *= t && t.hp / t.maxHp < 0.35 ? 2.5 : 0.65;
+      if (tags.includes('evasive')) s *= hpFrac < 0.6 || threatened >= 1 ? 1.4 : 0.35;
+      if (tags.includes('reflect')) s *= enemies.some((e) => e.target === f && e.basic.kind === 'projectile') ? 1.7 : 0.3;
+      if (tags.includes('wall')) s *= enemies.some((e) => e.basic.kind === 'projectile' || e.role === 'ranged') ? 1.4 : 0.5;
+      if (tags.includes('detonate')) s *= t ? 0.6 + 0.45 * this.debuffCount(t) : 0.5;
+      if (tags.includes('pull')) s *= t && (t.role === 'support' || t.role === 'ranged') && dhypot(t.x - f.x, t.y - f.y) > 90 ? 1.7 : 0.8;
+      if (tags.includes('selfbuff')) s *= t && this.edgeDist(f, t) < 50 ? 1.3 : 0.5;
+      if (tags.includes('peel')) s *= allies.some((a) => a !== f && this.enemyWithin(a, 25)) ? 1.4 : 1;
       if (ab.dmg === 'elemental' && t && this.hasReactableMark(t, f.element)) s *= 1 + 1.2 * f.ai.strat;
       // variedade: evita repetir a mesma habilidade seguidas vezes
       if (f.lastSpecialId === ab.id) s *= 0.55;
-      s *= 0.75 + 0.25 * (40 / ab.cost);
-      s *= 0.85 + this.rng() * 0.3;
+      s *= 0.75 + 0.25 * (40 / Math.max(10, ab.cost));
+      s *= T === 0 ? 0.5 + this.rng() : 0.85 + this.rng() * 0.3;
       if (s > bestS) { bestS = s; best = ab; }
     }
     return best;
@@ -681,7 +1039,7 @@ class Battle {
   intentStillValid(f) {
     const ab = f.intent;
     if (!ab) return false;
-    if (ab.kind === 'heal' || ab.kind === 'healAoe') {
+    if (ab.kind === 'heal' || ab.kind === 'healAoe' || ab.kind === 'hot') {
       return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.8);
     }
     if (ab.kind === 'revive') return this.koAllies(f) > 0 || this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.7);
@@ -691,6 +1049,7 @@ class Battle {
   // Alvo de uma habilidade (null = não há alvo útil agora)
   abilityTarget(f, ab) {
     const t = f.target && this.targetable(f.target) ? f.target : null;
+    if (MOBILITY_KINDS.includes(ab.kind) && this.hasStatus(f, 'rooted')) return null;
     switch (ab.kind) {
       case 'heal': {
         const a = this.weakestAlly(f, true);
@@ -707,8 +1066,39 @@ class Battle {
         const a = this.weakestAlly(f, true);
         return a && a.hp / a.maxHp < 0.7 ? a : null;
       }
-      case 'buffAllies': return t && this.alliesOf(f, true).some((a) => !this.hasStatus(a, 'hasted')) ? f : null;
-      case 'selfBuff': return !this.hasStatus(f, 'fortified') && (this.enemyWithin(f, 50) || f.hp / f.maxHp < 0.6) ? f : null;
+      case 'hot': return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.85 && !this.hasStatus(a, 'regen')) ? f : null;
+      case 'shieldAlly': return this.endangeredAlly(f, true);
+      case 'guard': {
+        const a = this.endangeredAlly(f, false);
+        return a && !this.hasStatus(a, 'guarded') ? a : null;
+      }
+      case 'energyGift': {
+        let best = null, bn = 14;
+        for (const a of this.alliesOf(f, false)) {
+          const need = a.intent ? a.intent.cost - a.energy : 0;
+          if (need > bn && dhypot(a.x - f.x, a.y - f.y) <= (ab.range || 160) + 60) { bn = need; best = a; }
+        }
+        return best;
+      }
+      case 'sanctuary': {
+        const w = this.weakestAlly(f, true);
+        if (!w || w.hp / w.maxHp > 0.75) return null;
+        return this.alliesOf(f, true).filter((a) => dist2(a.x, a.y, w.x, w.y) < 60 * 60).length >= 2 || w.hp / w.maxHp < 0.45 ? w : null;
+      }
+      case 'taunt': return this.enemiesOf(f, false).some((e) => this.edgeDist(f, e) < (ab.radius || 90) && !this.hasStatus(e, 'taunted')) ? f : null;
+      case 'counter': return !this.hasStatus(f, 'countering') && this.enemyWithin(f, 40) ? f : null;
+      case 'smoke': return !this.inSmoke(f) && this.enemiesOf(f, false).some((e) => e.target && e.target.side === f.side && (e.basic.kind === 'projectile' || e.role === 'ranged')) ? f : null;
+      case 'wall': return t && dhypot(t.x - f.x, t.y - f.y) > 60 ? t : null;
+      case 'phase': return null;   // só como reação (checkThreats)
+      case 'buffAllies': return t && this.alliesOf(f, true).some((a) => !this.hasStatus(a, ab.apply.status)) ? f : null;
+      case 'selfBuff': {
+        const st = ab.apply.status;
+        if (this.hasStatus(f, st)) return null;
+        if (st === 'fortified') return this.enemyWithin(f, 50) || f.hp / f.maxHp < 0.6 ? f : null;
+        if (st === 'enraged') return t && this.edgeDist(f, t) < 60 ? f : null;
+        if (st === 'reflecting') return this.projectiles.some((p) => p.side !== f.side && !p.dead && dist2(p.x, p.y, f.x, f.y) < 120 * 120) || this.enemiesOf(f, false).some((e) => e.target === f && e.basic.kind === 'projectile') ? f : null;
+        return (f.hp / f.maxHp < 0.75 || this.enemiesOf(f, false).some((e) => e.target === f)) && this.enemyWithin(f, 120) ? f : null;
+      }
       case 'retreat': return this.enemyWithin(f, 38) ? f : null;
       case 'clones': {
         if (this.fighters.some((c) => c.isClone && c.cloneOf === f && !c.dead)) return null;
@@ -716,12 +1106,19 @@ class Battle {
       }
       case 'stealth': return t && !this.hasStatus(f, 'stealth') ? f : null;
       case 'trail': return t && !this.hasStatus(f, 'trailing') ? f : null;
-      case 'gaze': return t && !t.isClone && !this.isCC(t) ? t : null;
+      case 'gaze': return t && !t.isClone && !this.isCC(t) && !(ab.apply && this.hasStatus(t, ab.apply.status)) ? t : null;
       case 'aoeSelf': {
         const r = ab.radius;
         return this.enemiesOf(f, true).some((e) => this.edgeDist(f, e) < r - 4) ? f : null;
       }
       case 'spin': return this.enemiesOf(f, true).some((e) => this.edgeDist(f, e) < ab.radius + 8) ? f : null;
+      case 'beam': return t && !t.isClone && ab.apply && ab.apply.status && !ab.dmg && this.hasStatus(t, ab.apply.status) ? null : t;
+      case 'vortex': {
+        if (!t) return null;
+        if (f.tactics < 2) return t;
+        const others = this.enemiesOf(f, false).filter((e) => e !== t && dist2(e.x, e.y, t.x, t.y) < 90 * 90).length;
+        return others >= 1 || this.enemiesOf(f, false).length === 1 ? t : null;
+      }
       default: return t;
     }
   }
@@ -731,11 +1128,11 @@ class Battle {
     if (tgt === f) return true;
     const d = dhypot(tgt.x - f.x, tgt.y - f.y);
     switch (ab.kind) {
-      case 'melee': case 'grab': return this.edgeDist(f, tgt) <= ab.range;
+      case 'melee': case 'grab': case 'flurry': return this.edgeDist(f, tgt) <= ab.range;
       case 'cone': return this.edgeDist(f, tgt) <= ab.range * 0.85;
-      case 'heal': case 'revive': return d <= ab.range;
-      case 'projectile': case 'multiProjectile':
-        return d <= ab.range * (f.mods.rangeMult || 1);
+      case 'heal': case 'revive': case 'shieldAlly': case 'guard': case 'energyGift': case 'sanctuary': return d <= ab.range;
+      case 'projectile': case 'multiProjectile': case 'hook':
+        return d <= ab.range * f.rangeMult;
       default: return d <= (ab.range || 60);
     }
   }
@@ -743,13 +1140,26 @@ class Battle {
   wantsBasic(f) {
     if (!f.intent || this.hasStatus(f, 'silenced')) return true;
     if (f.energy - f.basic.cost >= f.intent.cost) return true;
+    // falta muito para a especial: bater agora quase não a atrasa
+    if ((f.intent.cost - f.energy + f.basic.cost) / Math.max(1, this.energyRegen(f)) > 1.5) return true;
+    // quem luta com tática só segura energia quando a especial é urgente
+    if (f.tactics >= 2 && !this.urgentIntent(f)) return true;
     // "Dependendo do traço ele pode optar por esperar a energia carregar"
     return this.rng() >= f.ai.hold;
+  }
+  // a especial pretendida resolve algo agora (cura, reviver, interromper, finalizar, se defender)
+  urgentIntent(f) {
+    const ab = f.intent, tags = ab.tags || [], t = f.target;
+    if (tags.includes('heal') || tags.includes('revive') || tags.includes('shield') || tags.includes('guard')) return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.5) || this.koAllies(f) > 0;
+    if (t && t.cast && t.cast.kind === 'special' && (tags.includes('interrupt') || tags.includes('cc'))) return true;
+    if (tags.includes('execute')) return !!(t && t.hp / t.maxHp < 0.4);
+    if (tags.includes('defensive') || tags.includes('evasive')) return f.hp / f.maxHp < 0.4;
+    return false;
   }
 
   inBasicRange(f, t) {
     const b = f.basic;
-    if (b.kind === 'projectile') return dhypot(t.x - f.x, t.y - f.y) <= b.range * (f.mods.rangeMult || 1);
+    if (b.kind === 'projectile') return dhypot(t.x - f.x, t.y - f.y) <= b.range * f.rangeMult;
     return this.edgeDist(f, t) <= b.range;
   }
 
@@ -788,15 +1198,32 @@ class Battle {
     return false;
   }
 
-  // Reação a ameaças (projéteis lentos, áreas marcadas, golpes carregados)
+  // Reação a ameaças anunciadas (projéteis lentos, áreas marcadas, golpes carregados):
+  // um passo rápido visível, ou uma habilidade de reação (Passo Fantasma, Recuo Ágil)
   checkThreats(f) {
     const th = f.threat;
     if (!th) return;
     if (this.time < th.at) return;
     f.threat = null;
-    if (f.cast || f.action || f.dodge || this.isCC(f)) return;
-    const speedF = clamp(this.moveSpeed(f) / 60, 0.5, 1.5);
-    if (this.rng() >= f.ai.dodge * speedF) return;
+    if (f.cast || f.action || f.dodge || this.isCC(f) || this.hasStatus(f, 'rooted')) return;
+    const T = TACTICS[f.tactics];
+    const evasive = !!this.hasStatus(f, 'evasive');
+    if (!this.hasStatus(f, 'silenced')) {
+      const re = f.specials.find((ab) => ab.reactive && f.energy >= ab.cost);
+      if (re && (evasive || this.rng() < Math.max(0.6, f.ai.dodge) * T.dodge)) { this.useReactive(f, re, th); return; }
+    }
+    if (f.dodgeCd > 0 && !evasive) return;
+    const speedF = clamp(this.moveSpeed(f) / 60, 0.5, 1.6);
+    const chance = evasive ? 1 : (f.ai.dodge + (f.mods.dodgeAdd || 0)) * speedF * T.dodge;
+    if (this.rng() >= chance) return;
+    const { dx, dy } = this.dodgeDir(f, th);
+    f.dodge = { dx, dy, t: DODGE.dash, iframes: DODGE.iframes };
+    f.dodgeCd = DODGE.cd * (f.mods.dodgeCd || 1);
+    f.dodgeAttempt = true;
+    f.ghostT = 0;
+    this.addText(f.x, f.y - 24, 'ESQUIVA!', '#9fe0ff');
+  }
+  dodgeDir(f, th) {
     let dx, dy;
     if (th.type === 'proj') {
       // passo lateral perpendicular ao projétil
@@ -808,14 +1235,49 @@ class Battle {
       if (l < 1) { const a = this.rng() * Math.PI * 2; dx = dcos(a); dy = dsin(a); }
       else { dx /= l; dy /= l; }
     }
-    f.dodge = { dx, dy, t: th.type === 'area' ? 0.5 : 0.35 };
-    f.dodgeAttempt = true;
+    // longe das paredes
+    if ((f.x < ARENA.x0 + 30 && dx < 0) || (f.x > ARENA.x1 - 30 && dx > 0)) dx = -dx;
+    if ((f.y < ARENA.y0 + 24 && dy < 0) || (f.y > ARENA.y1 - 18 && dy > 0)) dy = -dy;
+    return { dx, dy };
+  }
+  useReactive(f, ab, th) {
+    f.energy -= ab.cost;
+    f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
+    this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
+    f.stats.dodges++; this.stats.dodges++;
+    this.setLastAction(f, ab.name);
+    this.addLog(`${f.name} usou ${ab.name}!`, 'ability', f.side);
+    if (ab.kind === 'phase') {
+      const { dx, dy } = this.dodgeDir(f, th);
+      this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+      this.ghost(f);
+      const d = ab.dashDist || 70;
+      f.x = clamp(f.x + dx * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius);
+      f.y = clamp(f.y + dy * d * 0.8, ARENA.y0 + f.radius, ARENA.y1 - f.radius * 0.3);
+      this.addStatus(f, 'phased', ab.duration || 0.45);
+      this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+      this.addText(f.x, f.y - 26, 'PASSO FANTASMA!', '#b8b8e8');
+      for (const e of this.fighters) if (e.target === f && e.side !== f.side && this.rng() < 0.5) e.target = null;
+    } else this.executeAbility(f, ab, f, null);
   }
 
   notifyThreat(tgt, info) {
     if (!tgt || tgt.isClone || !this.alive(tgt)) return;
     tgt.threat = Object.assign({ at: this.time + 0.1 + this.rng() * 0.12 }, info);
   }
+  dodging(f) { return !!(f && f.dodge && f.dodge.iframes > 0); }
+  // esquivou: texto, conta e um passo lateral visível
+  dodged(tgt, src, text) {
+    this.addText(tgt.x, tgt.y - 20, text || 'ESQUIVA', '#9fe0ff');
+    tgt.stats.dodges++; this.stats.dodges++;
+    if (!tgt.dodge && !tgt.action && !this.isCC(tgt) && !this.hasStatus(tgt, 'rooted')) {
+      const dx = tgt.x - (src ? src.x : tgt.x - 1), dy = tgt.y - (src ? src.y : tgt.y), l = dhypot(dx, dy) || 1;
+      const side = this.rng() < 0.5 ? -1 : 1;
+      tgt.kx += (-dy / l * side * 0.8 + dx / l * 0.4) * 90; tgt.ky += (dx / l * side * 0.8 + dy / l * 0.4) * 90;
+    }
+    this.ghost(tgt);
+  }
+  ghost(f) { if (!this.headless) this.addFx({ type: 'ghost', f, x: f.x, y: f.y, z: f.z || 0, dur: 0.32 }); }
 
   // Objetos do cenário: Agitado usa muito mais
   thinkProps(f) {
@@ -826,7 +1288,7 @@ class Battle {
     if (this.rng() >= chance && !(desperate && this.rng() < 0.12)) return;
     let best = null, bestS = 0.5;
     for (const p of this.props) {
-      if (p.gone || p.carriedBy || p.lifted) continue;
+      if (p.gone || p.carriedBy || p.lifted || p.def.temp) continue;
       const d = dhypot(p.x - f.x, p.y - f.y);
       if (d > 220) continue;
       let s = 0;
@@ -859,7 +1321,7 @@ class Battle {
   finishInteract(f, p) {
     f.prop.interacting = null;
     const def = p.def;
-    const bonus = 1 + (f.mods.propBonus || 0);
+    const bonus = 1 + (f.mods.propBonus || 0) + (f.tfx.propBonus || 0);
     this.stats.propUses++;
     f.stats.props = (f.stats.props || 0) + 1;
     if (def.use === 'heal') {
@@ -892,7 +1354,8 @@ class Battle {
     f.prop.carrying = null;
     p.carriedBy = null;
     this.props = this.props.filter((q) => q !== p);
-    const ab = Object.assign({}, PROP_THROW_AB, { power: p.def.power * (0.8 + 0.4 * (p.def.weight || 1)), name: 'Arremesso de ' + p.def.name });
+    const bonus = 1 + (f.tfx.propBonus || 0);
+    const ab = Object.assign({}, PROP_THROW_AB, { power: p.def.power * (0.8 + 0.4 * (p.def.weight || 1)) * bonus, name: 'Arremesso de ' + p.def.name });
     this.faceTo(f, t.x);
     f.anim.attack = 0.25; f.anim.attackDx = Math.sign(t.x - f.x); f.anim.attackDy = Math.sign(t.y - f.y);
     this.spawnProjectile(f, ab, t.x, t.y, { speed: 230, range: 200, prop: p, radius: 6 });
@@ -924,16 +1387,16 @@ class Battle {
     if (f.prop.carrying) return this.rangeGoal(f, t, 105);
 
     const ab = f.intent;
-    if (ab && (ab.kind === 'heal' || ab.kind === 'revive')) {
+    if (ab && (ab.kind === 'heal' || ab.kind === 'revive' || ab.kind === 'shieldAlly' || ab.kind === 'guard' || ab.kind === 'energyGift' || ab.kind === 'sanctuary')) {
       const tgt = this.abilityTarget(f, ab);
-      if (tgt && tgt !== f) return this.rangeGoal(f, tgt, Math.min(ab.range * 0.6, 80));
+      if (tgt && tgt !== f) return this.rangeGoal(f, tgt, Math.min((ab.range || 120) * 0.6, 80));
     }
     if (ab && ab.kind === 'healAoe' && this.abilityTarget(f, ab) === null) {
       const w = this.weakestAlly(f, false);
       if (w && w.hp / w.maxHp < 0.8) return this.rangeGoal(f, w, 30);
     }
-    // Protetor: fica entre o aliado mais fraco e a ameaça
-    if (f.ai.protect > 0.6) {
+    // Protetor e tanque: fica entre o aliado mais fraco e a ameaça
+    if (f.ai.protect > 0.6 || (f.role === 'tank' && f.tactics >= 2)) {
       const w = this.weakestAlly(f, false);
       if (w && w.hp / w.maxHp < 0.75) {
         const threat = this.nearestEnemyTo(f, w);
@@ -942,8 +1405,8 @@ class Battle {
         }
       }
     }
-    // Cuidador sem ninguém para curar: fica atrás dos aliados
-    if (f.ai.heal > 2 && !readySoon) {
+    // Suporte e Cuidador sem ninguém para curar: fica atrás dos aliados
+    if ((f.ai.heal > 2 || f.role === 'support') && !readySoon) {
       const allies = this.alliesOf(f, false);
       if (allies.length) {
         let ax = 0, ay = 0;
@@ -962,7 +1425,7 @@ class Battle {
     if (readySoon && f.intent) d = this.abilityEngageDist(f, f.intent, t);
     else d = this.basicEngageDist(f, t);
     if (!readySoon) {
-      if (f.basic.kind === 'projectile') d = Math.max(d, Math.min(f.basic.range * 0.9, d + f.ai.keepDist));
+      if (f.basic.kind === 'projectile') d = Math.max(d, Math.min(f.basic.range * f.rangeMult * 0.9, d + f.ai.keepDist));
       else if (f.basicCd > 0.3 && f.ai.keepDist > 25) d += f.ai.keepDist * 0.7; // bate e recua
     }
     return Math.max(f.radius + t.radius, d);
@@ -970,17 +1433,17 @@ class Battle {
 
   basicEngageDist(f, t) {
     const b = f.basic;
-    if (b.kind === 'projectile') return b.range * (f.mods.rangeMult || 1) * 0.7;
+    if (b.kind === 'projectile') return b.range * f.rangeMult * 0.7;
     return f.radius + t.radius + b.range * 0.55;
   }
 
   abilityEngageDist(f, ab, t) {
     switch (ab.kind) {
-      case 'melee': case 'grab': case 'blink':
+      case 'melee': case 'grab': case 'blink': case 'flurry':
         return f.radius + t.radius + Math.min(ab.range || 12, 30) * 0.55;
       case 'cone': return f.radius + t.radius + ab.range * 0.5;
-      case 'aoeSelf': case 'spin': return f.radius + t.radius + ab.radius * 0.35;
-      case 'selfBuff': case 'retreat': case 'clones': case 'stealth': case 'trail': case 'buffAllies':
+      case 'aoeSelf': case 'spin': case 'taunt': case 'counter': return f.radius + t.radius + (ab.radius || 30) * 0.35;
+      case 'selfBuff': case 'retreat': case 'clones': case 'stealth': case 'trail': case 'buffAllies': case 'smoke': case 'hot': case 'phase':
         return this.basicEngageDist(f, t);
       default: return Math.min((ab.range || 80) * 0.75, 115);
     }
@@ -1014,25 +1477,32 @@ class Battle {
     const sp = this.moveSpeed(f);
     let dvx = 0, dvy = 0;
     if (f.dodge) {
-      dvx = f.dodge.dx * sp * 1.4; dvy = f.dodge.dy * sp * 1.4;
-      f.dodge.t -= dt;
+      dvx = f.dodge.dx * sp * DODGE.mult; dvy = f.dodge.dy * sp * DODGE.mult;
+      f.dodge.t -= dt; f.dodge.iframes -= dt;
+      f.ghostT -= dt;
+      if (f.ghostT <= 0) { f.ghostT = 0.05; this.ghost(f); }
       if (f.dodge.t <= 0) f.dodge = null;
-    } else {
-      const g = this.movementGoal(f);
-      if (g) {
-        const dx = g.x - f.x, dy = g.y - f.y, dd = dhypot(dx, dy);
-        const stop = g.stop || 3;
-        if (dd > stop) {
-          const k = dd < stop + 10 ? (dd - stop) / 10 : 1;
-          dvx = dx / dd * sp * k; dvy = dy / dd * sp * k;
-        }
-      }
-      const av = this.avoidance(f, dvx, dvy);
-      dvx += av.x * sp; dvy += av.y * sp;
-      const l = dhypot(dvx, dvy);
-      if (l > sp) { dvx = dvx / l * sp; dvy = dvy / l * sp; }
+      // esquiva é um passo curto e rápido: a velocidade muda na hora
+      f.vx = dvx; f.vy = dvy;
+      return;
     }
-    const k = 1 - dexp(-12 * dt);
+    if (this.hasStatus(f, 'rooted')) { f.vx = 0; f.vy = 0; if (f.target) f.facing = f.target.x >= f.x ? 1 : -1; return; }
+    const g = this.movementGoal(f);
+    if (g) {
+      const dx = g.x - f.x, dy = g.y - f.y, dd = dhypot(dx, dy);
+      const stop = g.stop || 3;
+      if (dd > stop) {
+        const k = dd < stop + 10 ? (dd - stop) / 10 : 1;
+        dvx = dx / dd * sp * k; dvy = dy / dd * sp * k;
+      }
+    }
+    const av = this.avoidance(f, dvx, dvy);
+    dvx += av.x * sp; dvy += av.y * sp;
+    const l = dhypot(dvx, dvy);
+    if (l > sp) { dvx = dvx / l * sp; dvy = dvy / l * sp; }
+    // aceleração: monstros pesados demoram mais para ganhar e perder velocidade
+    const accel = clamp(14 / Math.sqrt(Math.max(1, f.base.weight) / 40), 5, 18);
+    const k = 1 - dexp(-accel * dt);
     f.vx += (dvx - f.vx) * k;
     f.vy += (dvy - f.vy) * k;
     if (Math.abs(f.vx) > 4) f.facing = f.vx > 0 ? 1 : -1;
@@ -1060,7 +1530,7 @@ class Battle {
     }
     if (f.ai.approach < 1.1) {
       for (const z of this.zones) {
-        const harmful = z.owner ? z.side !== f.side : (ZONE_DEFS[z.type] && ZONE_DEFS[z.type].harmful);
+        const harmful = z.owner ? z.side !== f.side && z.style !== 'trap' : (ZONE_DEFS[z.type] && ZONE_DEFS[z.type].harmful);
         if (!harmful) continue;
         const dx = f.x - z.x, dy = f.y - z.y;
         const d = dhypot(dx, dy) || 0.01;
@@ -1068,11 +1538,13 @@ class Battle {
         if (d < R) { const w = (1 - d / R) * 1.2; ax += dx / d * w; ay += dy / d * w; }
       }
     }
+    // tática 3: aliados se espalham (menos presas fáceis para golpes em área)
+    const spread = f.tactics >= 3 ? 16 : 10;
     for (const o of this.fighters) {
       if (o === f || !this.alive(o) || o.action) continue;
       const dx = f.x - o.x, dy = f.y - o.y;
       const d = dhypot(dx, dy) || 0.01;
-      const R = f.radius + o.radius + 10;
+      const R = f.radius + o.radius + (o.side === f.side ? spread : 10);
       if (d < R) { const w = (1 - d / R) * 1.4; ax += dx / d * w; ay += dy / d * w; }
     }
     return { x: ax, y: ay };
@@ -1129,13 +1601,13 @@ class Battle {
     }
   }
 
-  // Bater em obstáculo/parede com força
+  // Bater em obstáculo/parede com força (Investida: atordoa mais)
   slam(f, speed, prop) {
     if (f.slamCd > 0 || !this.alive(f)) return;
     f.slamCd = 0.5;
     const amt = f.pctHp * 0.04 * clamp(speed / 200, 0.5, 2);
     this.dealDamage(f.lastAttacker || null, f, amt, { type: 'true', color: '#ffffff', slam: true });
-    this.addStatus(f, 'stunned', 0.3);
+    this.addStatus(f, 'stunned', this.time < f.wallStunUntil ? f.wallStun || 1 : 0.3, { quiet: true }, f.lastAttacker || null);
     this.addText(f.x, f.y - 26, 'IMPACTO!', '#ffffff');
     this.shake = Math.max(this.shake, 3);
     this.spawnParticles(f.x, f.y, '#c9b28a', 8);
@@ -1156,10 +1628,15 @@ class Battle {
     f.anim.attack = 0.2; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l;
     f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
     this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
-    if (ab.kind === 'projectile') {
-      this.spawnProjectile(f, ab, t.x, t.y, { isBasic: true });
-    } else {
-      this.meleeHit(f, t, ab, { isBasic: true });
+    if (ab.kind === 'projectile') this.spawnProjectile(f, ab, t.x, t.y, { isBasic: true, homingTgt: ab.homing ? t : null });
+    else this.meleeHit(f, t, ab, { isBasic: true });
+    // Alfa: o golpe pega também um segundo inimigo por perto
+    if (f.alpha) {
+      const e2 = this.enemiesOf(f, false).find((e) => e !== t && dist2(e.x, e.y, t.x, t.y) < ALPHA.cleaveRange * ALPHA.cleaveRange * 4 && this.inBasicRange(f, e));
+      if (e2) {
+        if (ab.kind === 'projectile') this.spawnProjectile(f, ab, e2.x, e2.y, { isBasic: true, mult: ALPHA.cleave });
+        else this.meleeHit(f, e2, ab, { isBasic: true, mult: ALPHA.cleave, noCrit: true, cleave: true });
+      }
     }
   }
 
@@ -1167,8 +1644,8 @@ class Battle {
     if (!this.targetable(t)) return false;
     const grace = o.isBasic ? 4 : 7;
     if (this.edgeDist(f, t) > (ab.range || 12) + grace) {
-      this.addText(t.x, t.y - 20, f.dodgeFrom === t ? 'ESQUIVOU' : 'ERROU', '#9aa7b8');
-      if (t.dodgeAttempt) { t.stats.dodges++; this.stats.dodges++; }
+      this.addText(t.x, t.y - 20, t.dodgeAttempt ? 'ESQUIVOU' : 'ERROU', '#9aa7b8');
+      if (t.dodgeAttempt) { t.stats.dodges++; this.stats.dodges++; t.dodgeAttempt = false; }
       return false;
     }
     this.fxMelee(f, t, ab);
@@ -1178,16 +1655,17 @@ class Battle {
   startCast(f, ab, tgt, kind, extra = {}) {
     if (!extra.noEnergy) f.energy = Math.max(0, f.energy - ab.cost);
     const total = this.castTime(f, ab);
-    f.cast = { ab, tgt, t: 0, total, kind, joint: !!extra.joint, x: tgt.x, y: tgt.y };
+    f.cast = { ab, tgt, t: 0, total, kind, joint: extra.joint || false, x: tgt.x, y: tgt.y };
     f.vx *= 0.3; f.vy *= 0.3;
     f.dodge = null;
+    f.dodgeAttempt = false;
     if (tgt !== f) this.faceTo(f, tgt.x);
     f.anim.castGlow = total + 0.2;
     f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
     this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
     // Golpes carregados podem ser esquivados por quem é atento/rápido
     if (tgt && tgt.side !== f.side && !tgt.isClone && total >= 0.3) {
-      if (ab.kind === 'melee' || ab.kind === 'cone' || ab.kind === 'grab') {
+      if (ab.kind === 'melee' || ab.kind === 'cone' || ab.kind === 'grab' || ab.kind === 'flurry') {
         if (this.rng() < 0.6) this.notifyThreat(tgt, { type: 'area', x: f.x, y: f.y, r: 30 });
       }
     }
@@ -1197,40 +1675,46 @@ class Battle {
     if (total <= 0.02) this.finishCast(f);
   }
 
-  interruptCast(f) {
+  interruptCast(f, text) {
     if (!f.cast) return;
     if (f.cast.kind === 'special') f.energy = Math.min(f.energyMax, f.energy + f.cast.ab.cost * 0.5);
-    this.addText(f.x, f.y - 26, 'INTERROMPIDO', '#c9c9c9');
+    this.addText(f.x, f.y - 26, text || 'INTERROMPIDO', text ? '#ffd27a' : '#c9c9c9', !!text);
+    if (text) this.addLog(f.name + ': ' + text.toLowerCase().replace('!', '') + '!', 'sys');
     f.cast = null;
     f.anim.castGlow = 0;
   }
 
-  // "Ataque Conjunto": aliados agem juntos em momentos-chave.
-  // Companheiros têm 5x mais chance.
+  // "Ataque Conjunto": aliados agem juntos (mais em momentos-chave; Companheiros 5x mais).
+  // Dois elementos diferentes criam um Ataque Combinado no alvo (COMBOS em js/data/elements.js).
   maybeJoint(f, ab, T) {
     if (!T || T.isClone) return;
     const allies = this.alliesOf(f, false);
     const lowAlly = allies.concat([f]).some((a) => a.hp / a.maxHp < 0.3);
-    const keyMoment = T.hp / T.maxHp < 0.5 || lowAlly || (T.cast && T.cast.kind === 'special');
-    if (!keyMoment) return;
+    const keyMoment = T.hp / T.maxHp < 0.5 || lowAlly || (T.cast && T.cast.kind === 'special') || this.isCC(T) || this.hasStatus(T, 'marked');
     for (const a of allies) {
       if (a.cast || a.action || a.prop.interacting || this.isCC(a) || this.hasStatus(a, 'silenced')) continue;
       const bond = this.bondOf(f, a);
-      // mesma regra para todos; Companheiros só têm a chance multiplicada (5x)
-      const chance = BOND_TUNING.jointBaseChance * (bond === 'companions' ? BOND_TUNING.jointCompanionMult : 1);
+      const chance = BOND_TUNING.jointBaseChance * (keyMoment ? BOND_TUNING.jointKeyMult : 1)
+        * (bond === 'companions' ? BOND_TUNING.jointCompanionMult : 1) * TACTICS[f.tactics].combos;
       if (this.rng() >= chance) continue;
       const options = a.specials.filter((s) => s.tags && s.tags.includes('damage') && a.energy >= s.cost * BOND_TUNING.jointMinEnergy && this.inAbilityRange(a, s, T));
       if (!options.length) continue;
       const s = options[0];
+      const same = a.element === f.element;
+      const joint = same ? 'same' : 'mixed';
       a.energy = Math.max(0, a.energy - s.cost);
       a.target = T;
-      this.startCast(a, s, T, 'special', { joint: true, noEnergy: true });
-      if (f.cast) f.cast.joint = true;
+      this.startCast(a, s, T, 'special', { joint, noEnergy: true });
+      if (f.cast) f.cast.joint = joint;
       this.stats.joint++;
       a.jointGlow = 1.2; f.jointGlow = 1.2;
       this.addFx({ type: 'link', a: f, b: a, dur: 0.9 });
       this.addText((f.x + a.x) / 2, Math.min(f.y, a.y) - 30, 'ATAQUE CONJUNTO!', '#5fd4c4', true);
       this.addLog(`Ataque Conjunto: ${f.name} + ${a.name}${bond === 'companions' ? ' (Companheiros)' : ''}!`, 'joint', f.side);
+      if (!same && COMBOS[comboKey(f.element, a.element)]) {
+        this.aoes.push({ id: this.nextId++, kind: 'combo', key: comboKey(f.element, a.element), x: T.x, y: T.y, r: 50, t: 0,
+          delay: BOND_TUNING.comboDelay + Math.max(f.cast ? f.cast.total : 0, a.cast ? a.cast.total : 0), src: f, partner: a, side: f.side, target: T, power: (ab.power + s.power) / 2 });
+      }
       break;
     }
   }
@@ -1242,7 +1726,8 @@ class Battle {
     const ab = c.ab;
     let tgt = c.tgt;
     // alvo sumiu? tenta outro no alcance
-    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge'].includes(ab.kind);
+    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge',
+      'hot', 'shieldAlly', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
     if (needsEnemy && !this.targetable(tgt)) {
       const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
       if (!alt) {
@@ -1252,6 +1737,7 @@ class Battle {
       }
       tgt = alt;
     }
+    if (!needsEnemy && tgt !== f && !this.alive(tgt) && ab.kind !== 'revive') tgt = f;
     const nm = abilityName(ab, f.element);
     this.setLastAction(f, nm);
     if (c.kind === 'special') {
@@ -1263,8 +1749,8 @@ class Battle {
 
   executeAbility(f, ab, tgt, c) {
     const joint = c && c.joint;
-    const mult = joint ? 1 + BOND_TUNING.jointDamageBonus : 1;
-    const o = { mult, joint };
+    const mult = joint ? 1 + (joint === 'same' ? BOND_TUNING.jointSameElementBonus : BOND_TUNING.jointDamageBonus) : 1;
+    const o = { mult, joint: !!joint };
     const dx = tgt.x - f.x, dy = tgt.y - f.y, l = dhypot(dx, dy) || 1;
     if (tgt !== f) { f.anim.attack = 0.25; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l; }
     switch (ab.kind) {
@@ -1292,7 +1778,7 @@ class Battle {
           const d = dhypot(ex, ey) - e.radius;
           if (d > ab.range + f.radius) continue;
           const da = Math.abs(normAngle(datan2(ey, ex) - base));
-          if (da <= half + datan2(e.radius, Math.max(1, d))) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+          if (da <= half + datan2(e.radius, Math.max(1, d))) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y, area: true }, o));
         }
         break;
       }
@@ -1305,7 +1791,7 @@ class Battle {
         break;
       }
       case 'aoeSelf': {
-        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius + f.radius, color: this.abColor(f, ab), dur: 0.4, vfx: ab.vfx });
+        this.addFx({ type: ab.vfx === 'flash' ? 'flash' : 'ring', x: f.x, y: f.y, r: ab.radius + f.radius, color: this.abColor(f, ab), dur: 0.4, vfx: ab.vfx });
         if (ab.vfx === 'quake') this.shake = Math.max(this.shake, 3);
         for (const e of this.enemiesOf(f, true)) {
           if (this.edgeDist(f, e) <= ab.radius) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
@@ -1314,7 +1800,7 @@ class Battle {
       }
       case 'aoeTarget': {
         const x = clamp(tgt.x, ARENA.x0, ARENA.x1), y = clamp(tgt.y, ARENA.y0, ARENA.y1);
-        const aoe = { id: this.nextId++, x, y, r: ab.radius, t: 0, delay: ab.delay || 1, src: f, ab, side: f.side, joint, mult, element: f.element, kind: 'meteor' };
+        const aoe = { id: this.nextId++, x, y, r: ab.radius, t: 0, delay: ab.delay || 1, src: f, ab, side: f.side, joint, mult, element: f.element, kind: ab.vfx === 'roots' ? 'roots' : 'meteor' };
         this.aoes.push(aoe);
         for (const e of this.enemiesOf(f, false)) {
           if (dist(e.x, e.y, x, y) < ab.radius + e.radius + 12) this.notifyThreat(e, { type: 'area', x, y, r: ab.radius });
@@ -1324,6 +1810,26 @@ class Battle {
       case 'beam': case 'gaze': {
         this.addFx({ type: 'beam', x1: f.x, y1: f.y - 8, x2: tgt.x, y2: tgt.y - 6, color: this.abColor(f, ab), dur: 0.3, vfx: ab.vfx });
         this.applyAbilityHit(f, tgt, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
+        break;
+      }
+      case 'chain': {
+        // salta de inimigo em inimigo, cada vez mais fraco
+        let cur = tgt, from = f, m = mult;
+        const hit = new Set();
+        for (let k = 0; k < (ab.jumps || 3) && cur; k++) {
+          this.addFx({ type: 'zap', x1: from.x, y1: from.y - 6, x2: cur.x, y2: cur.y - 6, color: this.abColor(f, ab), dur: 0.3 });
+          this.applyAbilityHit(f, cur, ab, Object.assign({}, o, { mult: m, fromX: from.x, fromY: from.y, noCrit: k > 0 }));
+          hit.add(cur);
+          from = cur;
+          m *= ab.falloff || 0.75;
+          let next = null, nd = (ab.jumpRange || 90) * (ab.jumpRange || 90);
+          for (const e of this.enemiesOf(f, false)) {
+            if (hit.has(e)) continue;
+            const d2 = dist2(e.x, e.y, from.x, from.y);
+            if (d2 < nd) { nd = d2; next = e; }
+          }
+          cur = next;
+        }
         break;
       }
       case 'telekinesis': {
@@ -1343,8 +1849,9 @@ class Battle {
       case 'heal': {
         const crit = this.rng() < this.critChance(f, null);
         let amt = ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1);
-        this.heal(f, tgt, amt, { crit });
-        if (crit && ab.crit && ab.crit.regen) this.addStatus(tgt, 'regen', ab.crit.regen);
+        if (ab.emergency && tgt.hp / tgt.maxHp < 0.3) amt *= ab.emergency;
+        this.heal(f, tgt, amt, { crit, ability: true });
+        if (crit && ab.crit && ab.crit.regen) this.addStatus(tgt, 'regen', ab.crit.regen, { src: f });
         this.addFx({ type: 'heal', x: tgt.x, y: tgt.y, dur: 0.6 });
         break;
       }
@@ -1353,9 +1860,9 @@ class Battle {
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius, color: '#6dff8b', dur: 0.6, vfx: 'song' });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
-          this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit });
+          this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit, ability: true });
           a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
-          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct, 4);
+          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
           this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
         }
         break;
@@ -1366,35 +1873,120 @@ class Battle {
           this.revive(tgt, 0.35);
           this.addLog(`${f.name} reviveu ${tgt.name}!`, 'heal', f.side);
         } else {
-          this.heal(f, tgt, ab.power * dmgMult(this.elemPower(f)), { crit });
-          this.addShield(tgt, tgt.pctHp * 0.12, 4);
+          this.heal(f, tgt, ab.power * dmgMult(this.elemPower(f)), { crit, ability: true });
+          this.addShield(tgt, tgt.pctHp * 0.12 * this.healPower(f), 4);
         }
-        if (crit && ab.crit && ab.crit.shieldPct) this.addShield(tgt, tgt.pctHp * ab.crit.shieldPct, 4);
+        if (crit && ab.crit && ab.crit.shieldPct) this.addShield(tgt, tgt.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
         this.addFx({ type: 'holy', x: tgt.x, y: tgt.y, dur: 0.8 });
         break;
       }
+      case 'hot': {
+        // os mais feridos regeneram ao longo do tempo
+        const list = this.alliesOf(f, true).filter((a) => a.hp < a.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id).slice(0, ab.count || 2);
+        for (const a of list) {
+          this.addStatus(a, 'regen', ab.duration || 6, { src: f, hps: a.pctHp * (ab.healPct || 0.2) * this.healPower(f) / (ab.duration || 6) });
+          this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
+        }
+        break;
+      }
+      case 'shieldAlly': {
+        this.addShield(tgt, tgt.pctHp * (ab.shieldPct || 0.2) * this.healPower(f), ab.duration || 5);
+        this.addFx({ type: 'shield', x: tgt.x, y: tgt.y, dur: 0.6 });
+        this.addFx({ type: 'link', a: f, b: tgt, dur: 0.5, color: '#9fd8ff' });
+        this.addText(tgt.x, tgt.y - 28, 'BARREIRA!', '#9fd8ff');
+        break;
+      }
+      case 'guard': {
+        this.addStatus(tgt, 'guarded', ab.duration || 6, { src: f, share: ab.share || 0.6 });
+        this.addFx({ type: 'link', a: f, b: tgt, dur: 0.6, color: '#ffd43b' });
+        this.addText(tgt.x, tgt.y - 28, 'PROTEGIDO!', '#ffd43b');
+        break;
+      }
+      case 'energyGift': {
+        const amt = Math.min(tgt.energyMax - tgt.energy, ab.amount || 45);
+        tgt.energy += amt;
+        this.addFx({ type: 'link', a: f, b: tgt, dur: 0.6, color: '#ffd43b' });
+        this.addText(tgt.x, tgt.y - 26, '+' + Math.round(amt) + ' EN', '#ffd43b');
+        break;
+      }
+      case 'sanctuary': {
+        const z = this.makeZone({ type: 'ability', style: 'sanctuary', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 48, duration: ab.duration || 6, owner: f, ab, element: null });
+        z.heal = 0.025 * this.healPower(f);
+        this.zones.push(z);
+        this.addFx({ type: 'holy', x: z.x, y: z.y, dur: 0.8 });
+        break;
+      }
+      case 'taunt': {
+        const R = ab.radius || 90;
+        let n = 0;
+        for (const e of this.enemiesOf(f, false)) {
+          if (this.edgeDist(f, e) > R) continue;
+          if (this.addStatus(e, 'taunted', ab.duration || 3, { src: f }, f)) { e.target = f; n++; }
+        }
+        this.addStatus(f, 'taunting', ab.duration || 3);
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: R, color: '#ff7a3d', dur: 0.45, vfx: 'roar' });
+        this.addText(f.x, f.y - 30, n ? 'PROVOCOU!' : 'PROVOCAÇÃO', '#ff7a3d', !!n);
+        break;
+      }
+      case 'counter': {
+        this.addStatus(f, 'countering', ab.duration || 2.5, { ab });
+        this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.4 });
+        break;
+      }
+      case 'smoke': {
+        const z = this.makeZone({ type: 'ability', style: 'smoke', x: f.x, y: f.y, r: ab.radius || 55, duration: ab.duration || 5, owner: f, ab, element: null });
+        this.zones.push(z);
+        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.6 });
+        break;
+      }
+      case 'wall': this.raiseWall(f, tgt, ab); break;
+      case 'vortex': {
+        const z = this.makeZone({ type: 'ability', style: 'vortex', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 70, duration: ab.duration || 2.2, owner: f, ab, element: f.element });
+        z.power = (ab.power || 4) * dmgMult(this.elemPower(f));
+        z.pull = ab.pull || 85;
+        this.zones.push(z);
+        break;
+      }
+      case 'trap': {
+        // no caminho do alvo (onde ele estará daqui a pouco)
+        const x = clamp(tgt.x + tgt.vx * 0.4, ARENA.x0 + 12, ARENA.x1 - 12), y = clamp(tgt.y + tgt.vy * 0.4, ARENA.y0 + 12, ARENA.y1 - 12);
+        const z = this.makeZone({ type: 'ability', style: 'trap', x, y, r: ab.radius || 14, duration: ab.duration || 12, owner: f, ab, element: null });
+        this.zones.push(z);
+        break;
+      }
+      case 'hook':
+        this.spawnProjectile(f, ab, tgt.x, tgt.y, Object.assign({ hook: true }, o));
+        break;
+      case 'flurry':
+        f.action = { type: 'flurry', tgt, n: ab.hits || 5, t: 0, next: 0, ab, o };
+        break;
       case 'buffAllies': {
         const crit = this.rng() < this.critChance(f, null);
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius * 0.6, color: '#7dffb0', dur: 0.5, vfx: 'roar' });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.addStatus(a, ab.apply.status, ab.apply.dur);
-          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct, 4);
+          if (ab.cleanse) a.statuses = a.statuses.filter((s) => !ab.cleanse.includes(s.id));
+          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
         }
         break;
       }
       case 'selfBuff': {
-        this.addStatus(f, ab.apply.status, ab.apply.dur);
-        if (ab.apply.healPct) this.heal(f, f, f.pctHp * ab.apply.healPct);
-        this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
+        const st = ab.apply.status;
+        this.addStatus(f, st, ab.apply.dur);
+        if (ab.apply.healPct) this.heal(f, f, f.pctHp * ab.apply.healPct, { ability: true });
+        if (st === 'enraged') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 30, color: '#ff3b3b', dur: 0.4, vfx: 'roar' }); this.addText(f.x, f.y - 30, 'FRENESI!', '#ff3b3b'); }
+        else if (st === 'evasive') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 24, color: '#9fe0ff', dur: 0.4 }); this.ghost(f); }
+        else this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
         break;
       }
       case 'retreat': {
-        const e = this.enemyWithin(f, 80) || tgt;
+        const e = this.enemyWithin(f, 80) || (tgt !== f ? tgt : this.nearestEnemyTo(f, f));
         let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
         const ll = dhypot(ddx, ddy) || 1;
         f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
         this.addShield(f, f.pctHp * (ab.shieldPct || 0.15), 4);
+        this.ghost(f);
         break;
       }
       case 'clones': this.makeClones(f, ab); break;
@@ -1453,45 +2045,95 @@ class Battle {
         this.meleeHit(f, tgt, Object.assign({}, ab, { range: 24 }), o);
         break;
       }
+      case 'phase': this.useReactive(f, ab, { type: 'area', x: tgt.x, y: tgt.y }); break;
       default:
         break;
     }
   }
 
+  // Muralha: 3 blocos de pedra entre a equipe e o inimigo
+  raiseWall(f, tgt, ab) {
+    const allies = this.alliesOf(f, true);
+    let cx = 0, cy = 0;
+    for (const a of allies) { cx += a.x; cy += a.y; }
+    cx /= allies.length; cy /= allies.length;
+    let dx = tgt.x - cx, dy = tgt.y - cy;
+    const l = dhypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    const d = Math.min(l * 0.5, 70);
+    const mx = cx + dx * d, my = cy + dy * d;
+    const pxd = -dy, pyd = dx;
+    for (const k of [-1, 0, 1]) {
+      const x = clamp(mx + pxd * k * 19, ARENA.x0 + 12, ARENA.x1 - 12), y = clamp(my + pyd * k * 15, ARENA.y0 + 12, ARENA.y1 - 12);
+      const p = this.addProp('wall', x, y);
+      p.expire = this.time + (ab.duration || 7);
+      p.hp = 30 + 1.5 * f.level;
+    }
+    this.shake = Math.max(this.shake, 3);
+    this.addFx({ type: 'ring', x: mx, y: my, r: 30, color: '#c9b28a', dur: 0.4, vfx: 'quake' });
+    this.spawnParticles(mx, my, '#c9b28a', 12);
+    this.addText(mx, my - 24, 'MURALHA!', '#e0bf8f');
+  }
+
   abColor(f, ab) {
-    if (ab.dmg === 'elemental' || ab.kind === 'zone') return ELEMENTS[f.element].color;
+    if (ab.dmg === 'elemental' || ab.kind === 'zone' || ab.kind === 'vortex') return ELEMENTS[f.element].color;
     if (ab.vfx === 'psy' || ab.vfx === 'gaze' || ab.vfx === 'curse') return '#c08bff';
     if (ab.vfx === 'heal' || ab.vfx === 'song') return '#6dff8b';
     if (ab.vfx === 'sonic' || ab.vfx === 'roar') return '#e8f1f2';
+    if (ab.vfx === 'flash') return '#fff6c2';
     return '#ffffff';
   }
 
-  // Aplica o golpe de uma habilidade em um alvo (crítico, dano, efeitos)
+  // Chance de o golpe ser esquivado: ataques básicos (velocidade e tamanho de quem esquiva), projéteis
+  // (cobertura, fumaça, pele escorregadia) e, com Reflexos, também as especiais
+  evadeChance(src, tgt, ab, o) {
+    if (ab.sure || (src && src.mods && src.mods.trueSight) || tgt.boss || this.isCC(tgt) || this.hasStatus(tgt, 'rooted')) return 0;
+    const evasive = this.hasStatus(tgt, 'evasive') ? 0.45 : 0;
+    let ev = 0;
+    if (o.isBasic) ev = tgt.evasion + evasive;
+    else if (o.melee || o.projectile) ev = evasive;
+    if (o.projectile) {
+      ev += tgt.mods.evadeProj || 0;
+      for (const p of this.props) if (p.def.cover && !p.gone && dist(p.x, p.y, tgt.x, tgt.y) < p.radius + 2) ev += p.def.cover;
+      if (this.inSmoke(tgt)) ev += 0.4;
+    }
+    return clamp(ev, 0, 0.75);
+  }
+
+  // Aplica o golpe de uma habilidade em um alvo (esquiva, crítico, dano, efeitos)
   applyAbilityHit(src, tgt, ab, o = {}) {
     if (!this.targetable(tgt)) return false;
     if (tgt.isClone) { this.popClone(tgt); return true; }
-    if (o.projectile) {
-      let ev = tgt.mods.evadeProj || 0;
-      for (const p of this.props) if (p.def.cover && !p.gone && dist(p.x, p.y, tgt.x, tgt.y) < p.radius + 2) ev += p.def.cover;
-      if (ev > 0 && this.rng() < ev) {
-        this.addText(tgt.x, tgt.y - 20, 'DESVIOU', '#9aa7b8');
-        tgt.stats.dodges++; this.stats.dodges++;
-        return false;
-      }
-    }
-    if (o.isBasic && o.melee) {
-      const ev = tgt.ai.evade + (tgt.mods.evadeAdd || 0);
-      if (ev > 0 && this.rng() < ev) {
-        this.addText(tgt.x, tgt.y - 20, 'ESQUIVA', '#9aa7b8');
-        tgt.stats.dodges++; this.stats.dodges++;
-        const dx = tgt.x - src.x, dy = tgt.y - src.y, l = dhypot(dx, dy) || 1;
-        tgt.kx += dx / l * 60; tgt.ky += dy / l * 60;
-        return false;
-      }
+    const srcOk = src && !src.isClone;
+    // no meio de uma esquiva (ataque anunciado): passa direto
+    if (this.dodging(tgt) && !ab.sure && (o.projectile || o.area || (o.melee && !o.isBasic))) { this.dodged(tgt, src, 'ESQUIVOU'); return false; }
+    // Contra-golpe: esquiva o corpo a corpo e revida
+    if (o.melee && srcOk && !o.counter && this.hasStatus(tgt, 'countering') && this.alive(src)) { this.counterHit(tgt, src); return false; }
+    // cego: erra básicos e golpes corpo a corpo
+    if (srcOk && (o.isBasic || o.melee) && this.hasStatus(src, 'blinded') && this.rng() < 0.4) { this.addText(tgt.x, tgt.y - 20, 'ERROU', '#9aa7b8'); return false; }
+    const ev = this.evadeChance(src, tgt, ab, o);
+    if (ev > 0 && this.rng() < ev) {
+      this.dodged(tgt, src, o.projectile ? 'DESVIOU' : 'ESQUIVA');
+      return false;
     }
     let mult = o.mult || 1;
-    let isCrit = !o.noCrit && (src.nextCrit || this.rng() < this.critChance(src, tgt));
-    if (src.nextCrit && !o.noCrit) {
+    if (!o.isBasic && ab.slot === 'special' && srcOk && src.tfx.special) mult *= 1 + src.tfx.special;
+    if (ab.execute && tgt.hp / tgt.maxHp < ab.execute.below) { mult *= 1 + ab.execute.bonus; this.addText(tgt.x, tgt.y - 32, 'MISERICÓRDIA!', '#ff5d5d'); }
+    let bleedHit = false;
+    if (ab.bleedBonus && this.hasStatus(tgt, 'bleeding')) { mult *= 1 + ab.bleedBonus; bleedHit = true; }
+    if (ab.farBonus && srcOk && dist2(o.originX != null ? o.originX : src.x, o.originY != null ? o.originY : src.y, tgt.x, tgt.y) > ab.farBonus.dist * ab.farBonus.dist) mult *= 1 + ab.farBonus.bonus;
+    if (ab.detonate) {
+      const list = tgt.statuses.filter((s) => { const k = STATUS_DEFS[s.id].kind; return k === 'debuff' || k === 'mark'; }).slice(0, 4);
+      if (list.length) {
+        const ids = list.map((s) => s.id);
+        tgt.statuses = tgt.statuses.filter((s) => !ids.includes(s.id));
+        mult *= 1 + ab.detonate * list.length;
+        this.addText(tgt.x, tgt.y - 34, 'DETONOU x' + list.length + '!', '#ffb13b', true);
+        this.addFx({ type: 'burst', x: tgt.x, y: tgt.y - 6, color: '#ffb13b', dur: 0.4 });
+      }
+    }
+    let isCrit = !o.noCrit && srcOk && (src.nextCrit || this.rng() < this.critChance(src, tgt));
+    if (srcOk && src.nextCrit && !o.noCrit) {
       mult *= 1.5;
       src.nextCrit = false;
       this.removeStatus(src, 'stealth');
@@ -1504,37 +2146,98 @@ class Battle {
       const stat = useElem ? this.elemPower(src) : this.strPower(src);
       let amount = ab.power * dmgMult(stat) * mult * this.rng.range(0.92, 1.08);
       if (isCrit) amount *= 1.25;
-      const markMult = isCrit && ab.crit && ab.crit.statusDurMult ? ab.crit.statusDurMult : 1;
-      done = this.dealDamage(src, tgt, amount, { type: ab.dmg === 'elemental' ? 'elemental' : 'physical', element, crit: isCrit, melee: !!o.melee, markMult, ab });
+      const markMult = (isCrit && ab.crit && ab.crit.statusDurMult ? ab.crit.statusDurMult : 1) * (ab.markMult || 1);
+      done = this.dealDamage(src, tgt, amount, { type: ab.dmg === 'elemental' ? 'elemental' : 'physical', element, crit: isCrit, melee: !!o.melee, markMult, ab, armorPen: ab.armorPen || 0 });
     }
     if (!this.alive(tgt)) return true;
     if (ab.apply) this.applyEffects(src, tgt, ab.apply, isCrit, ab);
+    if (ab.elemFx && srcOk && ab.elemFx[src.element]) this.applyElemFx(src, tgt, ab.elemFx[src.element], o, done);
+    if (ab.hit && srcOk) this.applyHitFx(src, tgt, ab, o, done);
     if (isCrit && ab.crit) this.applyCritEffect(src, tgt, ab, o);
-    if (ab.knock) {
+    if (ab.knock && this.alive(tgt)) {
       const km = isCrit && ab.crit && ab.crit.knockMult ? ab.crit.knockMult : 1;
       this.knockback(src, tgt, ab.knock * km, o.fromX != null ? o.fromX : src.x, o.fromY != null ? o.fromY : src.y);
+      if (ab.wallStun) { tgt.wallStunUntil = this.time + 0.6; tgt.wallStun = ab.wallStun; }
     }
-    if (ab.lifesteal && done > 0) this.heal(src, src, done * ab.lifesteal);
+    if (srcOk) {
+      if (ab.lifesteal && done > 0) this.heal(src, src, done * ab.lifesteal);
+      if (bleedHit && done > 0) this.heal(src, src, done * 0.2);
+      if (ab.drain && this.alive(tgt)) {
+        const e = Math.min(tgt.energy, ab.drain);
+        tgt.energy -= e; src.energy = Math.min(src.energyMax, src.energy + e);
+        if (e >= 1) this.addText(tgt.x + 8, tgt.y - 16, '-' + Math.round(e) + ' EN', '#c08bff');
+      }
+      if (ab.interrupt && tgt.cast) this.interruptCast(tgt);
+      if (src.mods.drainHit && done > 0) tgt.energy = Math.max(0, tgt.energy - src.mods.drainHit);
+      if (src.tfx.trick && done > 0 && this.alive(tgt) && this.rng() < src.tfx.trick) this.addStatus(tgt, SOFT_TRICKS[Math.floor(this.rng() * 3)], 2, { quiet: true }, src);
+      // Defensivo: revida golpe corpo a corpo
+      if (o.melee && !o.counter && done > 0 && tgt.tfx.counter && this.alive(src) && this.alive(tgt) && !this.isCC(tgt) && this.rng() < tgt.tfx.counter) this.counterBasic(tgt, src);
+    }
     return true;
   }
 
   applyEffects(src, tgt, ap, isCrit, ab) {
     if (ap.stun) {
       const d = isCrit && ab.crit && ab.crit.stun ? Math.max(ab.crit.stun, ap.stun) : ap.stun;
-      this.addStatus(tgt, 'stunned', d);
+      this.addStatus(tgt, 'stunned', d, null, src);
     }
-    if (ap.status && ap.status !== 'hasted' && ap.status !== 'fortified') this.addStatus(tgt, ap.status, ap.dur);
-    if (ap.status2) this.addStatus(tgt, ap.status2, ap.dur2);
+    if (ap.status && STATUS_DEFS[ap.status].kind !== 'buff') this.addStatus(tgt, ap.status, ap.dur, ap.status === 'feared' || ap.status === 'taunted' ? { src } : null, src);
+    if (ap.status2) this.addStatus(tgt, ap.status2, ap.dur2, null, src);
+  }
+
+  // efeito a mais conforme o elemento de quem usou (Sopro, Queda Elemental)
+  applyElemFx(src, tgt, ef, o, done) {
+    if (ef.knock) this.knockback(src, tgt, ef.knock, o.fromX != null ? o.fromX : src.x, o.fromY != null ? o.fromY : src.y);
+    if (ef.stun) this.addStatus(tgt, 'stunned', ef.stun, null, src);
+    if (ef.status) this.addStatus(tgt, ef.status, ef.dur, null, src);
+    if (ef.burn && done > 0) {
+      const ex = this.hasStatus(tgt, 'burning');
+      const prevLeft = ex ? Math.max(0, ex.dps * ex.dur - (ex.done || 0)) : 0;
+      this.addStatus(tgt, 'burning', ef.burn, { dps: (done * 0.15 * ef.burn + prevLeft) / ef.burn, src }, src);
+    }
+  }
+
+  // efeito de todo acerto (ataques básicos: a cada N acertos; especiais: com chance)
+  applyHitFx(src, tgt, ab, o, done) {
+    const h = ab.hit;
+    if (h.every) { src.hitN++; if (src.hitN % h.every) return; }
+    if (h.chance && this.rng() >= h.chance) return;
+    if (!this.alive(tgt)) return;
+    if (h.stun) this.addStatus(tgt, 'stunned', h.stun, { quiet: true }, src);
+    if (h.status) this.addStatus(tgt, h.status, h.dur, Object.assign({ quiet: true }, h.status === 'bleeding' ? { src } : null), src);
+    if (h.poison) this.addPoison(src, tgt, h.poison);
+    if (h.pull && !tgt.mods.noGrab && !tgt.boss && !this.hasStatus(tgt, 'fortified')) {
+      const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
+      tgt.kx += dx / l * h.pull * 4; tgt.ky += dy / l * h.pull * 4;
+    }
+    if (h.ricochet && o.projectile && !o.ricochet) {
+      let e2 = null, bd = h.ricochet * h.ricochet;
+      for (const e of this.enemiesOf(src, false)) { if (e === tgt) continue; const d2 = dist2(e.x, e.y, tgt.x, tgt.y); if (d2 < bd) { bd = d2; e2 = e; } }
+      if (e2) {
+        this.addFx({ type: 'zap', x1: tgt.x, y1: tgt.y - 6, x2: e2.x, y2: e2.y - 6, color: '#bfa165', dur: 0.2 });
+        this.applyAbilityHit(src, e2, ab, Object.assign({}, o, { mult: (o.mult || 1) * 0.5, noCrit: true, ricochet: true }));
+      }
+    }
+    if (h.healAlly && done > 0) {
+      const w = this.weakestAlly(src, true);
+      if (w && w.hp < w.maxHp) this.heal(src, w, done * h.healAlly, { ability: true });
+    }
+    if (h.shieldPct) {
+      const cap = src.pctHp * 0.15;
+      src.shield = Math.min(cap, src.shield + src.pctHp * h.shieldPct);
+      src.shieldT = 4;
+    }
   }
 
   applyCritEffect(src, tgt, ab, o) {
     const c = ab.crit;
-    if (c.status) this.addStatus(tgt, c.status, c.dur, c.status === 'bleeding' ? { src } : null);
-    if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun);
-    if (c.pull) {
+    if (c.status) this.addStatus(tgt, c.status, c.dur, c.status === 'bleeding' ? { src, quiet: true } : { quiet: true }, src);
+    if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun, { quiet: true }, src);
+    if (c.pull && !tgt.mods.noGrab && !tgt.boss) {
       const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
       tgt.kx += dx / l * c.pull * 4; tgt.ky += dy / l * c.pull * 4;
     }
+    if (c.regen) this.addStatus(src, 'regen', c.regen, { src });
     if (c.doubleHit && !o.noCrit) {
       this.applyAbilityHit(src, tgt, ab, Object.assign({}, o, { noCrit: true }));
     }
@@ -1548,15 +2251,39 @@ class Battle {
     }
   }
 
+  // Contra-golpe (habilidade): esquiva e revida com um golpe que atordoa
+  counterHit(def, att) {
+    const s = this.hasStatus(def, 'countering');
+    const ab = (s && s.ab) || ABILITIES.counterStance;
+    this.addText(def.x, def.y - 26, 'CONTRA-GOLPE!', '#ffe066', true);
+    def.stats.dodges++; this.stats.dodges++;
+    this.ghost(def);
+    this.faceTo(def, att.x);
+    def.anim.attack = 0.2; def.anim.attackDx = Math.sign(att.x - def.x); def.anim.attackDy = 0;
+    this.fxMelee(def, att, ab);
+    this.applyAbilityHit(def, att, ab, { melee: true, counter: true, fromX: def.x, fromY: def.y });
+    if (this.alive(att)) this.addStatus(att, 'stunned', 0.4, { quiet: true }, def);
+  }
+  // Defensivo: revida com o próprio ataque básico, se o atacante estiver ao alcance
+  counterBasic(def, att) {
+    if (!this.inBasicRange(def, att) || def.basic.kind === 'projectile') return;
+    this.addText(def.x, def.y - 26, 'REVIDOU!', '#5fa8ff');
+    this.faceTo(def, att.x);
+    def.anim.attack = 0.2; def.anim.attackDx = Math.sign(att.x - def.x); def.anim.attackDy = 0;
+    this.fxMelee(def, att, def.basic);
+    this.applyAbilityHit(def, att, def.basic, { melee: true, isBasic: true, counter: true, fromX: def.x, fromY: def.y });
+  }
+
   // Força aumenta empurrões; Peso do alvo reduz
   knockback(src, tgt, force, fromX, fromY) {
     if (!this.alive(tgt) || tgt.action || this.hasStatus(tgt, 'fortified') || this.hasStatus(tgt, 'petrified')) return;
     const strF = src && !src.isClone ? Math.sqrt(Math.max(1, this.strPower(src)) / 15) : 1;
     const wF = Math.sqrt(Math.max(1, tgt.base.weight) / 50);
-    const imp = clamp(force * strF / wF * 2.2, 0, 420);
+    const res = 1 - Math.min(0.8, (tgt.tfx && tgt.tfx.knockResist) || 0);
+    const imp = clamp(force * strF / wF * 2.2 * res, 0, 420);
     let dx = tgt.x - fromX, dy = tgt.y - fromY;
     const l = dhypot(dx, dy);
-    if (l < 0.5) { dx = tgt.side === 0 ? 0 : 0; dy = tgt.side === 0 ? 1 : -1; } else { dx /= l; dy /= l; }
+    if (l < 0.5) { dx = 0; dy = tgt.side === 0 ? 1 : -1; } else { dx /= l; dy /= l; }
     tgt.kx += dx * imp; tgt.ky += dy * imp;
     tgt.lastAttacker = src || tgt.lastAttacker;
   }
@@ -1570,82 +2297,191 @@ class Battle {
       this.addText(tgt.x, tgt.y - 22, 'ATRAVESSOU', '#c8c8ff');
       return 0;
     }
+    const srcOk = src && !src.isClone;
     let reactions = [];
-    let dotConvert = false;
+    let dotConvert = false, chain = false, blast = false, lavaPool = false;
     const resist = tgt.mods.reactionResist || 0;
+    const k = 1 - resist;
+    // Estrategista: efeitos das reações mais fortes (durações, saltos, energia; o dano dobrado não muda)
+    const rp = 1 + ((srcOk && src.tfx.reaction) || 0);
+    const T = ELEMENT_TUNING;
     if (o.element && !o.noReact) {
       reactions = reactionsFor(o.element, tgt.statuses);
       for (const r of reactions) {
         this.removeStatus(tgt, r.on);
         switch (r.id) {
-          case 'electrocute': amount *= 1 + (ELEMENT_TUNING.electrocuteMult - 1) * (1 - resist); break;
-          case 'steam': this.addStatus(tgt, 'tired', ELEMENT_TUNING.tiredDuration * (1 - resist)); break;
-          case 'magma': dotConvert = true; break;
-          case 'petrify': this.addStatus(tgt, 'petrified', ELEMENT_TUNING.petrifyDuration * (1 - resist)); break;
-          case 'overload': this.addStatus(tgt, 'silenced', ELEMENT_TUNING.silenceDuration * (1 - resist)); break;
-          case 'fracture': this.addStatus(tgt, 'armorBreak', ELEMENT_TUNING.armorBreakDuration * (1 - resist)); break;
+          case 'electrocute': amount *= 1 + (T.electrocuteMult - 1) * k; chain = true; break;
+          case 'steam':
+            this.addStatus(tgt, 'tired', T.tiredDuration * k * rp, null, src);
+            this.addStatus(tgt, 'blinded', T.steamBlind * k * rp, { quiet: true }, src);
+            break;
+          case 'magma': dotConvert = true; lavaPool = true; break;
+          case 'petrify': this.addStatus(tgt, 'petrified', T.petrifyDuration * k * rp, { shatter: true }, src); break;
+          case 'overload': {
+            this.addStatus(tgt, 'silenced', T.silenceDuration * k * rp, null, src);
+            tgt.energy = Math.max(0, tgt.energy - T.overloadDrain * rp);
+            blast = true;
+            break;
+          }
+          case 'fracture': this.addStatus(tgt, 'armorBreak', T.armorBreakDuration * k * rp, null, src); break;
+          case 'shortCircuit': this.addStatus(tgt, 'stunned', T.shortCircuitStun * k * rp, null, src); break;
+          case 'quagmire':
+            this.addStatus(tgt, 'rooted', T.quagmireRoot * k * rp, null, src);
+            this.addStatus(tgt, 'slowed', T.quagmireSlow * k * rp, { quiet: true }, src);
+            break;
+          case 'grounding': {
+            const e = Math.min(tgt.energy, T.groundingEnergy * rp);
+            tgt.energy -= e;
+            if (srcOk && this.alive(src)) src.energy = Math.min(src.energyMax, src.energy + e);
+            break;
+          }
         }
         this.stats.reactions[r.id] = (this.stats.reactions[r.id] || 0) + 1;
-        if (src && !src.isClone) src.stats.reactions++;
+        if (srcOk) {
+          src.stats.reactions++;
+          if (src.mods.reactionEnergy) src.energy = Math.min(src.energyMax, src.energy + src.mods.reactionEnergy);
+        }
         this.addText(tgt.x, tgt.y - 34, r.name.toUpperCase() + '!', ELEMENTS[o.element].light, true);
         this.addFx({ type: 'reaction', x: tgt.x, y: tgt.y - 6, color: ELEMENTS[o.element].color, color2: ELEMENTS[ELEMENT_IDS.find((e) => ELEMENTS[e].status === r.on)].color, dur: 0.5 });
         this.addLog(`Reação ${r.name}${src ? ' de ' + src.name : ''} em ${tgt.name}!`, 'reaction', src ? src.side : null);
       }
     }
     if (!this.alive(tgt)) return 0;
+    const flat = o.dot || o.raw;
+    // Petrificado: o golpe estilhaça a pedra (+50%) e acaba com ela
+    if (!flat && !o.guardHit) {
+      const pet = this.hasStatus(tgt, 'petrified');
+      if (pet && pet.shatter && pet.t > 0.05) {
+        amount *= 1 + T.petrifyShatter;
+        this.removeStatus(tgt, 'petrified');
+        this.addText(tgt.x, tgt.y - 30, 'ESTILHAÇOU!', '#e8e2cf', true);
+        this.spawnParticles(tgt.x, tgt.y, '#a8a29a', 12);
+      }
+    }
     // carapaça do chefe: corta o dano, a não ser que ele esteja atordoado/petrificado ou com a defesa reduzida
-    if (tgt.boss && tgt.boss.shell > 0 && !o.dot && !this.isCC(tgt) && !this.hasStatus(tgt, 'armorBreak')) amount *= 1 - tgt.boss.shell;
-    if (o.type === 'physical') amount *= 1 - this.defense(tgt);
-    else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt);
-    if (!o.dot) {
-      amount *= this.dmgDealtMult(src) * this.dmgTakenMult(tgt) * this.overtimeMult();
+    if (tgt.boss && tgt.boss.shell > 0 && !flat && !this.isCC(tgt) && !this.hasStatus(tgt, 'armorBreak')) amount *= 1 - tgt.boss.shell;
+    if (!flat) {
+      if (o.type === 'physical') amount *= 1 - this.defense(tgt) * (1 - (o.armorPen || 0));
+      else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt) * (1 - (o.armorPen || 0));
+      amount *= this.dmgDealtMult(src, tgt) * this.dmgTakenMult(tgt) * this.overtimeMult();
     }
     if (dotConvert) {
       // "recebe o dobro de dano, porém ao longo de 4 segundos"
-      const total = amount * (1 + (2 - 1) * (1 - resist));
-      const dur = ELEMENT_TUNING.magmaDuration;
+      const total = amount * (1 + (2 - 1) * k);
+      const dur = T.magmaDuration;
       const ex = this.hasStatus(tgt, 'burning');
       const prevLeft = ex ? Math.max(0, ex.dps * ex.dur - (ex.done || 0)) : 0;
       this.addStatus(tgt, 'burning', dur, { dps: (total + prevLeft) / dur, src });
+      if (lavaPool && srcOk) {
+        const z = this.makeZone({ type: 'ability', x: tgt.x, y: tgt.y + 2, r: 18, duration: T.magmaPool, owner: src, ab: null, element: 'fire' });
+        z.power = 3 * dmgMult(this.elemPower(src));
+        z.small = true;
+        this.zones.push(z);
+      }
       amount = 0;
     }
+    // Guarda: parte do dano vai para o tanque ou para quem protege
+    if (amount > 0 && !o.dot && !o.noGuard) amount = this.redirectGuard(src, tgt, amount);
     if (amount > 0 && tgt.shield > 0) {
       const ab = Math.min(tgt.shield, amount);
       tgt.shield -= ab;
       amount -= ab;
       if (ab >= 1) this.addText(tgt.x + 8, tgt.y - 18, '(' + Math.round(ab) + ')', '#9fd8ff');
     }
+    const hpBefore = tgt.hp;
     if (amount > 0) {
       tgt.hp -= amount;
       tgt.stats.dmgTaken += amount;
-      if (src && !src.isClone && src !== tgt) src.stats.dmgDealt += amount;
+      if (o.guardHit) tgt.stats.guarded += amount;
+      if (srcOk && src !== tgt) src.stats.dmgDealt += amount;
       tgt.anim.hit = 0.15;
       const col = o.color || (o.crit ? '#ffe066' : o.element ? ELEMENTS[o.element].light : '#ffffff');
       const shown = Math.max(1, Math.round(amount));
       if (!o.dot || shown >= 2) this.addText(tgt.x + (vrand() - 0.5) * 10, tgt.y - 20, String(shown) + (o.crit ? '!' : ''), col, !!o.crit);
       if (o.crit) this.shake = Math.max(this.shake, 2);
     }
-    if (src && src !== tgt && !src.isClone) { tgt.lastAttacker = src; tgt.lastHitT = this.time; }
+    if (srcOk && src !== tgt) { tgt.lastAttacker = src; tgt.lastHitT = this.time; }
     // marca elemental (se o golpe não foi consumido por uma reação)
     if (o.element && !reactions.length && !o.noMark) {
       const st = ELEMENTS[o.element].status;
-      if (st) this.addStatus(tgt, st, ELEMENT_TUNING.markDuration * ((src && src.mods && src.mods.statusDurMult) || 1) * (o.markMult || 1));
+      if (st) this.addStatus(tgt, st, T.markDuration * ((srcOk && src.mods.statusDurMult) || 1) * (o.markMult || 1));
+    }
+    // Eletrocutar: a descarga salta para outros inimigos Molhados; Sobrecarga: explosão ao redor
+    if ((chain || blast) && amount > 0) {
+      for (const e of this.fighters) {
+        if (e === tgt || e.side !== tgt.side || e.isClone || !this.alive(e)) continue;
+        if (chain && this.hasStatus(e, 'wet') && dist2(e.x, e.y, tgt.x, tgt.y) < T.chainRadius * T.chainRadius) {
+          this.removeStatus(e, 'wet');
+          this.addFx({ type: 'zap', x1: tgt.x, y1: tgt.y - 6, x2: e.x, y2: e.y - 6, color: ELEMENTS.electric.color, dur: 0.3 });
+          this.dealDamage(src, e, amount * T.electrocuteChain * rp, { type: 'true', raw: true, noReact: true, noMark: true, color: ELEMENTS.electric.light });
+        } else if (blast && dist2(e.x, e.y, tgt.x, tgt.y) < T.overloadRadius * T.overloadRadius) {
+          this.dealDamage(src, e, amount * T.overloadBlast * rp, { type: 'true', raw: true, noReact: true, noMark: true, color: ELEMENTS.fire.light });
+        }
+      }
+      if (blast) this.addFx({ type: 'explosion', x: tgt.x, y: tgt.y, r: T.overloadRadius, dur: 0.4 });
     }
     // Espinhos
-    if (o.melee && tgt.mods.thorns && src && !src.isClone && this.alive(src) && amount > 0) {
-      this.dealDamage(tgt, src, amount * tgt.mods.thorns, { type: 'true', color: '#c9a86b', noThorns: true });
+    if (o.melee && tgt.mods.thorns && srcOk && this.alive(src) && amount > 0) {
+      this.dealDamage(tgt, src, amount * tgt.mods.thorns, { type: 'true', raw: true, color: '#c9a86b', noGuard: true });
     }
-    if (tgt.hp <= 0.001) this.knockOut(tgt, src);
+    if (tgt.hp <= 0.001) {
+      // Resiliente: uma vez por luta, o golpe fatal o deixa com 1 de vida
+      if (tgt.tfx && tgt.tfx.lastStand && !tgt.lastStandUsed) {
+        tgt.lastStandUsed = true;
+        tgt.hp = 1;
+        this.addStatus(tgt, 'phased', 0.5);
+        this.addText(tgt.x, tgt.y - 32, 'RESISTIU!', '#9be15d', true);
+        this.addLog(`${tgt.name} se recusou a cair!`, 'sys', tgt.side);
+      } else this.knockOut(tgt, src);
+    } else if (hpBefore >= tgt.maxHp * 0.3 && tgt.hp < tgt.maxHp * 0.3) {
+      // Cuidador: aliado em perigo -> energia
+      for (const a of this.alliesOf(tgt, true)) {
+        if (a.tfx.careEnergy && a.careCd <= 0) {
+          a.careCd = 8;
+          a.energy = Math.min(a.energyMax, a.energy + a.tfx.careEnergy);
+          this.addText(a.x, a.y - 26, '+' + Math.round(a.tfx.careEnergy) + ' EN', '#6dff8b');
+        }
+      }
+    }
     return amount;
+  }
+
+  // Guarda: tanque (função), Guardião (passiva), Protetor (traço) ao lado, ou a habilidade Proteger
+  redirectGuard(src, tgt, amount) {
+    let share = 0;
+    const list = [];
+    const gs = this.hasStatus(tgt, 'guarded');
+    if (gs && gs.src && gs.src !== tgt && this.alive(gs.src)) list.push([gs.src, gs.share || 0.6]);
+    for (const a of this.fighters) {
+      if (a === tgt || a.side !== tgt.side || a.isClone || a.boss || !this.alive(a)) continue;
+      const g = (a.rt.guard || 0) + (a.mods.guard || 0) + (a.tfx.guard || 0);
+      if (g <= 0 || dist2(a.x, a.y, tgt.x, tgt.y) > GUARD_RANGE * GUARD_RANGE) continue;
+      if (list.some((x) => x[0] === a)) continue;
+      list.push([a, g]);
+    }
+    if (!list.length) return amount;
+    let left = amount;
+    for (const [g, sh] of list) {
+      const part = amount * Math.min(sh, GUARD_MAX - share);
+      if (part <= 0) break;
+      share += part / amount;
+      left -= part;
+      this.dealDamage(src, g, part * GUARD_TAKEN, { type: 'true', raw: true, noGuard: true, color: '#ffd43b', guardHit: true });
+    }
+    return left;
   }
 
   heal(src, tgt, amount, o = {}) {
     if (!this.alive(tgt) || tgt.isClone) return 0;
-    // chefe recebe metade da cura (a vida dele é multiplicada, e ele não pode virar uma parede);
-    // sangrando ou queimando, só um quarto. A regeneração do comportamento "regen" é à parte (o.mech).
-    if (tgt.boss && !o.mech) {
-      amount *= 0.5;
-      if (this.hasStatus(tgt, 'bleeding') || this.hasStatus(tgt, 'burning')) amount *= 0.5;
+    if (!o.mech) {
+      if (o.ability) amount *= this.healPower(src);
+      amount *= this.healTakenMult(tgt);
+      // chefe recebe metade da cura (a vida dele é multiplicada, e ele não pode virar uma parede);
+      // sangrando ou queimando, só um quarto. A regeneração do comportamento "regen" é à parte (o.mech).
+      if (tgt.boss) {
+        amount *= 0.5;
+        if (this.hasStatus(tgt, 'bleeding') || this.hasStatus(tgt, 'burning')) amount *= 0.5;
+      }
     }
     const real = Math.min(amount, tgt.maxHp - tgt.hp);
     if (real <= 0) return 0;
@@ -1679,19 +2515,30 @@ class Battle {
     }
     tgt.prop.goal = null; tgt.prop.interacting = null;
     this.stats.kos++;
-    if (src && !src.isClone && src !== tgt) src.stats.kos++;
+    const srcOk = src && !src.isClone && src !== tgt;
+    if (srcOk) src.stats.kos++;
     this.addText(tgt.x, tgt.y - 30, 'NOCAUTE!', '#ff5d5d', true);
     this.addLog(`${tgt.name} foi nocauteado!`, 'ko', tgt.side);
     this.shake = Math.max(this.shake, 5);
     this.spawnParticles(tgt.x, tgt.y, '#ffffff', 14);
     // clones somem
     for (const c of this.fighters) if (c.isClone && c.cloneOf === tgt) this.popClone(c);
-    // Apaixonados: o parceiro se enfurece
+    // Predador: nocautear recupera vida e energia
+    if (srcOk && this.alive(src) && src.mods.koHeal) {
+      this.heal(src, src, src.pctHp * src.mods.koHeal);
+      src.energy = Math.min(src.energyMax, src.energy + (src.mods.koEnergy || 0));
+    }
     for (const a of this.alliesOf(tgt, false)) {
+      // Apaixonados: o parceiro se enfurece
       if (this.bondOf(tgt, a) === 'lovers') {
         this.addStatus(a, 'enraged', 9999);
         this.addText(a.x, a.y - 34, 'ENFURECIDO!', '#ff3b3b', true);
         this.addLog(`${a.name} ficou Enfurecido ao ver ${tgt.name} cair!`, 'rage', a.side);
+      }
+      // Vingativo: +dano e velocidade por 10 s
+      if (a.tfx.avenge) {
+        this.addStatus(a, 'avenging', 10);
+        this.addText(a.x, a.y - 30, 'VINGANÇA!', '#c0304a');
       }
     }
     for (const e of this.fighters) if (e.target === tgt) e.target = null;
@@ -1750,10 +2597,10 @@ class Battle {
           this.addFx({ type: 'ring', x: f.x, y: f.y, r: a.ab.radius + f.radius, color: '#d8c8a8', dur: 0.4, vfx: 'quake' });
           this.shake = Math.max(this.shake, 4);
           this.spawnParticles(f.x, f.y, '#c9b28a', 12);
-          for (const e of this.enemiesOf(f, true)) {
-            if (dist(e.x, e.y, f.x, f.y) <= a.ab.radius + e.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y }, a.o));
-          }
           f.action = null;
+          for (const e of this.enemiesOf(f, true)) {
+            if (dist(e.x, e.y, f.x, f.y) <= a.ab.radius + e.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y, area: true }, a.o));
+          }
           this.collide(f);
         }
         break;
@@ -1812,11 +2659,38 @@ class Battle {
           a.tick = a.ab.tick || 0.3;
           this.addFx({ type: 'ring', x: f.x, y: f.y, r: a.ab.radius + f.radius, color: '#ffffff', dur: 0.2, vfx: 'swipe' });
           for (const e of this.enemiesOf(f, true)) {
-            if (this.edgeDist(f, e) <= a.ab.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y, melee: true }, a.o));
+            if (this.edgeDist(f, e) <= a.ab.radius + (a.ab.pullIn ? 14 : 0)) {
+              if (a.ab.pullIn && !e.isClone && !e.boss && !e.mods.noGrab && !this.hasStatus(e, 'fortified')) {
+                const dx = f.x - e.x, dy = f.y - e.y, l = dhypot(dx, dy) || 1;
+                e.kx += dx / l * a.ab.pullIn * 2; e.ky += dy / l * a.ab.pullIn * 2;
+              }
+              if (this.edgeDist(f, e) <= a.ab.radius) this.applyAbilityHit(f, e, a.ab, Object.assign({ fromX: f.x, fromY: f.y, melee: true }, a.o));
+            }
           }
         }
         f.facing = Math.floor(a.t * 8) % 2 ? 1 : -1;
         if (a.t >= a.dur) f.action = null;
+        this.collide(f);
+        break;
+      }
+      case 'flurry': {
+        const t = a.tgt;
+        if (!this.targetable(t) || a.t > 1.4) { f.action = null; break; }
+        if (this.edgeDist(f, t) > (a.ab.range || 14) + 2) {
+          const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
+          f.x += dx / l * this.moveSpeed(f) * 1.2 * dt; f.y += dy / l * this.moveSpeed(f) * 1.2 * dt;
+        } else {
+          a.next -= dt;
+          if (a.next <= 0) {
+            a.next = a.ab.interval || 0.12;
+            a.n--;
+            const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
+            f.anim.attack = 0.1; f.anim.attackDx = dx / l; f.anim.attackDy = dy / l;
+            this.meleeHit(f, t, a.ab, Object.assign({}, a.o));
+            if (a.n <= 0) f.action = null;
+          }
+        }
+        this.faceTo(f, t.x);
         this.collide(f);
         break;
       }
@@ -1825,6 +2699,12 @@ class Battle {
         f.z = dsin(clamp(a.t / a.dur, 0, 1) * Math.PI) * 8;
         if (a.t >= a.dur) { f.action = null; f.z = 0; }
         this.collide(f);
+        break;
+      }
+      case 'pulled': {
+        const k = clamp(a.t / a.dur, 0, 1);
+        f.x = lerp(a.fx, a.tx, k); f.y = lerp(a.fy, a.ty, k);
+        if (k >= 1) { f.action = null; this.collide(f); }
         break;
       }
       case 'thrown': {
@@ -1852,10 +2732,10 @@ class Battle {
             this.applyAbilityHit(by, f, a.ab, Object.assign({ fromX: a.fx, fromY: a.fy, noCrit: true }, a.o));
             if (this.alive(f) && slamHit) {
               this.dealDamage(by, f, a.ab.power * dmgMult(this.strPower(by)) * 0.6, { type: 'physical' });
-              if (this.alive(f)) this.addStatus(f, 'stunned', a.crit ? 0.8 : 0.6);
+              if (this.alive(f)) this.addStatus(f, 'stunned', a.crit ? 0.8 : 0.6, null, by);
               this.addText(f.x, f.y - 30, 'ARREMESSADO!', '#ffffff', true);
               if (blocked) this.damageProp(blocked, 25, by);
-            } else if (this.alive(f) && a.crit) this.addStatus(f, 'stunned', 0.8);
+            } else if (this.alive(f) && a.crit) this.addStatus(f, 'stunned', 0.8, null, by);
           }
           this.collide(f);
         }
@@ -1873,8 +2753,8 @@ class Battle {
     }
     // Força define a efetividade do arremesso; Peso a dificuldade de ser arremessado
     const d = clamp(75 * Math.sqrt(this.strPower(f) / 15) / Math.sqrt(Math.max(1, t.base.weight) / 50), 0, 180);
-    if (d < 22 || this.hasStatus(t, 'fortified')) {
-      this.addText(t.x, t.y - 26, 'PESADO DEMAIS!', '#ffb84d');
+    if (d < 22 || this.hasStatus(t, 'fortified') || t.mods.noGrab) {
+      this.addText(t.x, t.y - 26, t.mods.noGrab ? 'ESCORREGOU!' : 'PESADO DEMAIS!', '#ffb84d');
       this.applyAbilityHit(f, t, Object.assign({}, ab, { power: ab.power * 0.5 }), Object.assign({ melee: true }, o));
       return;
     }
@@ -1899,6 +2779,24 @@ class Battle {
     this.addText(t.x, t.y - 26, 'AGARRADO!', '#ffffff');
   }
 
+  // Gancho: puxa o alvo até quem lançou
+  hookPull(f, t) {
+    if (!this.alive(t) || !this.alive(f)) return;
+    if (t.boss || t.mods.noGrab || this.hasStatus(t, 'fortified') || this.hasStatus(t, 'petrified') || t.action) {
+      this.addText(t.x, t.y - 26, t.mods.noGrab ? 'ESCORREGOU!' : 'NÃO SE MEXEU!', '#ffb84d');
+      return;
+    }
+    const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
+    const stop = f.radius + t.radius + 4;
+    if (l <= stop + 4) return;
+    if (t.cast) this.interruptCast(t);
+    t.prop.interacting = null;
+    t.dodge = null;
+    t.action = { type: 'pulled', fx: t.x, fy: t.y, tx: f.x + dx / l * stop, ty: f.y + dy / l * stop, t: 0, dur: clamp(l / 500, 0.15, 0.4) };
+    this.addFx({ type: 'chainLine', a: f, b: t, dur: t.action.dur + 0.05 });
+    this.addText(t.x, t.y - 26, 'PUXADO!', '#e8e2cf');
+  }
+
   // Duplicata: 2 ilusões que confundem os inimigos
   makeClones(f, ab) {
     this.addFx({ type: 'flash', x: f.x, y: f.y, dur: 0.4 });
@@ -1908,7 +2806,7 @@ class Battle {
       const c = Object.assign({}, f, {
         id: this.nextId++, isClone: true, cloneOf: f, dead: false,
         x: clamp(f.x + ox, ARENA.x0 + f.radius, ARENA.x1 - f.radius), y: clamp(f.y + oy, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
-        hp: 1, maxHp: 1, statuses: [], cast: null, action: null, shield: 0, kx: 0, ky: 0, vx: 0, vy: 0,
+        hp: 1, maxHp: 1, statuses: [], cast: null, action: null, shield: 0, kx: 0, ky: 0, vx: 0, vy: 0, dodge: null,
         prop: { goal: null, cd: 99, carrying: null, interacting: null },
         anim: { hit: 0, attack: 0, attackDx: 0, attackDy: 0, bob: this.rng() * 10, castGlow: 0 },
         expire: this.time + (ab.duration || 5), basicCd: 0.5 + this.rng() * 0.5, stats: f.stats,
@@ -1931,7 +2829,7 @@ class Battle {
     let t = c.target && this.targetable(c.target) ? c.target : null;
     if (!t && enemies.length) t = c.target = this.rng.pick(enemies);
     let dvx = 0, dvy = 0;
-    const sp = c.base.move;
+    const sp = c.base.move * sizeSpeed(c.size);
     if (t) {
       const g = this.rangeGoal(c, t, c.radius + t.radius + 8);
       const dx = g.x - c.x, dy = g.y - c.y, d = dhypot(dx, dy);
@@ -1982,11 +2880,12 @@ class Battle {
     const l = dhypot(dx, dy) || 1;
     dx /= l; dy /= l;
     const speed = o.speed || ab.speed || 240;
-    const range = (o.range || ab.range || 150) * (o.isBasic ? (f.mods.rangeMult || 1) : 1) + 30;
+    const range = (o.range || ab.range || 150) * (o.isBasic || ab.slot === 'special' ? f.rangeMult : 1) + 30;
     const p = {
-      id: this.nextId++, x: sx, y: sy, dx, dy, speed, range, traveled: 0, src: f, side: f.side, ab,
+      id: this.nextId++, x: sx, y: sy, ox: sx, oy: sy, dx, dy, speed, range, traveled: 0, src: f, side: f.side, ab,
       radius: o.radius || 3, element: ab.dmg === 'elemental' ? f.element : null, isBasic: !!o.isBasic,
       mult: o.mult || 1, joint: !!o.joint, prop: o.prop || null, scaleElem: !!o.scaleElem, vfx: ab.vfx || 'orb', trail: [],
+      homing: ab.homing ? (o.homingTgt || f.target) : null, pierce: !!ab.pierce, hook: !!o.hook, hits: ab.pierce ? [] : null,
     };
     this.projectiles.push(p);
     // aviso para quem pode esquivar de projéteis lentos
@@ -2007,6 +2906,19 @@ class Battle {
     const B = ARENA;
     for (const p of this.projectiles) {
       if (p.dead) continue;
+      // orbe que persegue o alvo
+      if (p.homing) {
+        const t = p.homing;
+        if (this.targetable(t)) {
+          let hx = t.x - p.x, hy = t.y - 6 - p.y;
+          const hl = dhypot(hx, hy) || 1;
+          hx /= hl; hy /= hl;
+          const kk = 1 - dexp(-3.2 * dt);
+          let nx = p.dx + (hx - p.dx) * kk, ny = p.dy + (hy - p.dy) * kk;
+          const nl = dhypot(nx, ny) || 1;
+          p.dx = nx / nl; p.dy = ny / nl;
+        } else p.homing = null;
+      }
       const step = p.speed * dt;
       p.x += p.dx * step; p.y += p.dy * step;
       p.traveled += step;
@@ -2027,11 +2939,23 @@ class Battle {
       if (p.dead) continue;
       for (const e of this.fighters) {
         if (e.side === p.side || !this.targetable(e)) continue;
+        if (p.hits && p.hits.includes(e.id)) continue;
         if (dist(p.x, p.y, e.x, e.y - 6) < e.radius + p.radius) {
-          if (this.alive(p.src) || p.src) {
-            this.applyAbilityHit(p.src, e, p.ab, { projectile: true, fromX: p.x - p.dx * 10, fromY: p.y - p.dy * 10, mult: p.mult, joint: p.joint, isBasic: p.isBasic, scaleElem: p.scaleElem });
+          if (this.dodging(e) && !p.ab.sure) { this.dodged(e, p.src, 'ESQUIVOU'); if (!p.hits) p.hits = []; p.hits.push(e.id); continue; }
+          // Espelho: devolve o projétil
+          if (this.hasStatus(e, 'reflecting') && !p.reflected && !e.isClone) {
+            p.reflected = true;
+            p.side = e.side; p.src = e; p.dx = -p.dx; p.dy = -p.dy; p.traveled = 0; p.homing = null; p.ox = p.x; p.oy = p.y;
+            this.addText(e.x, e.y - 26, 'REFLETIU!', '#c9f0ff');
+            this.addFx({ type: 'impact', x: p.x, y: p.y, color: '#c9f0ff', dur: 0.25 });
+            break;
+          }
+          if (p.src) {
+            const hitOk = this.applyAbilityHit(p.src, e, p.ab, { projectile: true, fromX: p.x - p.dx * 10, fromY: p.y - p.dy * 10, originX: p.ox, originY: p.oy, mult: p.mult, joint: p.joint, isBasic: p.isBasic, scaleElem: p.scaleElem });
+            if (hitOk && p.hook) this.hookPull(p.src, e);
           }
           if (!this.headless) this.addFx({ type: 'impact', x: p.x, y: p.y, color: p.element ? ELEMENTS[p.element].color : '#ffffff', dur: 0.25 });
+          if (p.pierce) { p.hits.push(e.id); continue; }
           this.projectileEnd(p, null);
           break;
         }
@@ -2083,14 +3007,16 @@ class Battle {
     for (const a of this.aoes) {
       a.t += dt;
       if (a.visualOnly) continue;
+      if (a.kind === 'combo' && a.target && this.alive(a.target)) { a.x = a.target.x; a.y = a.target.y; }
       if (a.t >= a.delay) {
         a.done = true;
-        this.addFx({ type: 'meteorHit', x: a.x, y: a.y, r: a.r, color: ELEMENTS[a.element].color, element: a.element, dur: 0.5 });
-        this.shake = Math.max(this.shake, 4);
+        if (a.kind === 'combo') { this.detonateCombo(a); continue; }
+        this.addFx({ type: a.kind === 'roots' ? 'roots' : 'meteorHit', x: a.x, y: a.y, r: a.r, color: ELEMENTS[a.element].color, element: a.element, dur: 0.5 });
+        if (a.kind !== 'roots') this.shake = Math.max(this.shake, 4);
         if (this.alive(a.src)) {
           for (const e of this.fighters) {
             if (e.side === a.side || !this.targetable(e)) continue;
-            if (dist(e.x, e.y, a.x, a.y) <= a.r + e.radius) this.applyAbilityHit(a.src, e, a.ab, { fromX: a.x, fromY: a.y, mult: a.mult, joint: a.joint });
+            if (dist(e.x, e.y, a.x, a.y) <= a.r + e.radius) this.applyAbilityHit(a.src, e, a.ab, { fromX: a.x, fromY: a.y, mult: a.mult, joint: a.joint, area: true });
           }
         }
       }
@@ -2098,20 +3024,122 @@ class Battle {
     if (this.aoes.some((a) => a.done)) this.aoes = this.aoes.filter((a) => !a.done);
   }
 
+  // Ataque Combinado: o efeito do par de elementos explode no alvo
+  detonateCombo(a) {
+    const C = COMBOS[a.key];
+    const src = this.alive(a.src) ? a.src : this.alive(a.partner) ? a.partner : null;
+    if (!C || !src) return;
+    const partner = this.alive(a.partner) ? a.partner : src;
+    const pw = (a.power || 20) * dmgMult((this.elemPower(src) + this.elemPower(partner)) / 2) * 0.7;
+    const x = a.x, y = a.y;
+    this.stats.combos++;
+    this.addFx({ type: 'combo', x, y, r: a.r, colors: C.colors, dur: 0.7 });
+    this.addText(x, y - 44, C.name.toUpperCase() + '!', C.colors[1], true);
+    this.addLog(`Ataque Combinado: ${C.name} (${a.src.name} + ${a.partner.name})!`, 'joint', src.side);
+    this.shake = Math.max(this.shake, 4);
+    const foes = this.fighters.filter((e) => e.side !== src.side && !e.isClone && this.targetable(e));
+    const near = (r) => foes.filter((e) => dist2(e.x, e.y, x, y) <= (r + e.radius) * (r + e.radius));
+    const T = a.target && this.alive(a.target) && !a.target.isClone ? a.target : null;
+    switch (a.key) {
+      case 'electric+water':
+        for (const e of near(55)) {
+          this.dealDamage(src, e, pw, { type: 'elemental', color: ELEMENTS.electric.light });
+          if (this.alive(e)) this.addStatus(e, 'stunned', 0.6, { quiet: true }, src);
+        }
+        break;
+      case 'fire+water': {
+        const z = this.makeZone({ type: 'ability', style: 'steam', x, y, r: 55, duration: 4, owner: src, ab: null, element: null });
+        this.zones.push(z);
+        break;
+      }
+      case 'earth+water': {
+        const z = this.makeZone({ type: 'ability', style: 'quicksand', x, y, r: 52, duration: 3.5, owner: src, ab: null, element: null });
+        z.hit = [];
+        this.zones.push(z);
+        break;
+      }
+      case 'electric+fire':
+        if (T) {
+          this.dealDamage(src, T, pw * 1.6, { type: 'elemental', color: '#fff6c2' });
+          if (this.alive(T)) this.addStatus(T, 'silenced', 1.5, null, src);
+        }
+        break;
+      case 'earth+electric':
+        for (const e of near(95)) {
+          if (!e.boss && !e.mods.noGrab && !this.hasStatus(e, 'fortified')) {
+            const dx = x - e.x, dy = y - e.y, l = dhypot(dx, dy) || 1;
+            e.kx += dx / l * Math.min(260, l * 4); e.ky += dy / l * Math.min(260, l * 4);
+          }
+          this.addStatus(e, 'armorBreak', 3, { quiet: true }, src);
+        }
+        break;
+      case 'earth+fire':
+        for (const e of near(55)) {
+          this.dealDamage(src, e, pw * 1.1, { type: 'elemental', color: ELEMENTS.fire.light });
+          if (this.alive(e)) this.addStatus(e, 'burning', 3, { dps: pw * 0.12, src }, src);
+        }
+        break;
+    }
+  }
+
   updateZones(dt) {
     for (const z of this.zones) {
       z.t += dt;
       if (z.t >= z.duration) { z.done = true; continue; }
+      // efeitos contínuos: vórtice puxa, armadilha dispara
+      if (z.style === 'vortex') {
+        for (const f of this.fighters) {
+          if (f.side === z.side || !this.targetable(f) || f.isClone || this.hasStatus(f, 'fortified') || this.hasStatus(f, 'petrified')) continue;
+          const dx = z.x - f.x, dy = z.y - f.y, l = dhypot(dx, dy);
+          if (l > z.r + f.radius || l < 3) continue;
+          const res = f.boss ? 0.2 : f.mods.noGrab ? 0.5 : 1;
+          const s = Math.min(l - 2, z.pull * res * (1 - l / (z.r + f.radius) * 0.4) * dt);
+          f.x += dx / l * s; f.y += dy / l * s;
+        }
+      } else if (z.style === 'trap') {
+        for (const f of this.fighters) {
+          if (f.side === z.side || !this.targetable(f) || f.isClone || z.done) continue;
+          if (dist2(f.x, f.y, z.x, z.y) > (z.r + f.radius * 0.6) * (z.r + f.radius * 0.6)) continue;
+          z.done = true;
+          this.addFx({ type: 'roots', x: z.x, y: z.y, r: z.r + 6, color: '#8a6a3a', dur: 0.5 });
+          this.addText(f.x, f.y - 28, 'ARMADILHA!', '#e0bf8f', true);
+          if (this.alive(z.owner) && z.ab) this.applyAbilityHit(z.owner, f, z.ab, { fromX: z.x, fromY: z.y, noCrit: true });
+          else this.addStatus(f, 'rooted', 2);
+        }
+        if (z.done) continue;
+      }
       z.tickT -= dt;
       if (z.tickT > 0) continue;
       z.tickT += 0.5;
       for (const f of this.fighters) {
         if (!this.targetable(f) || f.isClone) continue;
         if (!this.zoneContains(z, f.x, f.y, f.radius * 0.4)) continue;
+        if (z.style) {
+          const ally = f.side === z.side;
+          switch (z.style) {
+            case 'sanctuary': if (ally && f.hp < f.maxHp) this.heal(z.owner, f, f.pctHp * (z.heal || 0.025) * 0.5, { silent: true }); break;
+            case 'vortex':
+              if (!ally) this.dealDamage(this.alive(z.owner) ? z.owner : null, f, z.power || 4, { type: 'elemental', element: z.element, color: z.element ? ELEMENTS[z.element].light : '#ffffff' });
+              break;
+            case 'steam':
+              if (!ally) {
+                this.addStatus(f, 'tired', 1, { noDr: true }, this.alive(z.owner) ? z.owner : null);
+                this.addStatus(f, 'blinded', 1, { noDr: true }, this.alive(z.owner) ? z.owner : null);
+              }
+              break;
+            case 'quicksand':
+              if (!ally) {
+                if (!z.hit.includes(f.id)) { z.hit.push(f.id); this.addStatus(f, 'rooted', 1.6, null, this.alive(z.owner) ? z.owner : null); }
+                this.addStatus(f, 'slowed', 1, { noDr: true });
+              }
+              break;
+          }
+          continue;
+        }
         if (z.owner) {
           if (f.side === z.side) continue;
           this.dealDamage(this.alive(z.owner) ? z.owner : null, f, (z.power || 5), { type: 'elemental', element: z.element, color: ELEMENTS[z.element].light });
-          if (this.alive(f) && z.element === 'earth') this.addStatus(f, 'slowed', 0.8);
+          if (this.alive(f) && z.element === 'earth') this.addStatus(f, 'slowed', 0.8, { noDr: true });
           continue;
         }
         switch (z.type) {
@@ -2127,8 +3155,10 @@ class Battle {
   }
 
   updateProps(dt) {
+    let expired = false;
     for (const p of this.props) {
       if (p.hitFlash > 0) p.hitFlash -= dt;
+      if (p.expire != null && this.time >= p.expire) { expired = true; continue; }
       if (p.def.rod) {
         p.rodT -= dt;
         if (p.rodT <= 0) {
@@ -2141,6 +3171,10 @@ class Battle {
           }
         }
       }
+    }
+    if (expired) {
+      for (const p of this.props) if (p.expire != null && this.time >= p.expire) { p.gone = true; this.spawnParticles(p.x, p.y, '#c9b28a', 6); }
+      this.props = this.props.filter((p) => !p.gone);
     }
     // objetos carregados acompanham quem carrega
     for (const f of this.fighters) {
@@ -2194,8 +3228,9 @@ class Battle {
       f.statuses = []; f.shield = 0; f.cast = null; f.action = null; f.dodge = null; f.z = 0;
       f.energy = START_ENERGY;
       f.intent = null;
+      f.dr = { hardUntil: -1, soft: {} };
     }
-    for (const f of this.realFighters(0)) { f.cast = null; f.action = null; f.z = 0; f.target = null; }
+    for (const f of this.realFighters(0)) { f.cast = null; f.action = null; f.z = 0; f.target = null; f.dodge = null; }
     this.projectiles = [];
     this.aoes = [];
     this.winner = null;

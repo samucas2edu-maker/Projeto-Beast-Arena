@@ -28,6 +28,7 @@ const WorldView = {
     bang: ['.##.', '.##.', '.##.', '....', '.##.'],
     lock: ['.###.', '#...#', '#####', '##.##', '#####'],
     crown: ['#.#.#', '#####', '#####'],
+    star: ['..#..', '.###.', '#####', '.###.', '..#..'],
     arena: ['#...#', '##.##', '.###.', '##.##', '#...#'],
   },
 
@@ -148,10 +149,11 @@ const WorldView = {
     if (m) {
       h.mapName.appendChild(document.createTextNode(m.name));
       if (m.placeholder) h.mapName.appendChild(el('span', { class: 'tag-prov' }, 'PROVISÓRIO'));
-      if (m.safe) h.mapName.appendChild(el('span', { class: 'tag-safe' }, 'SEGURO'));
+      if (m.private) h.mapName.appendChild(el('span', { class: 'tag-safe', title: 'Aqui dentro só você e o seu grupo se veem' }, 'SÓ O GRUPO'));
+      else if (m.safe) h.mapName.appendChild(el('span', { class: 'tag-safe' }, 'SEGURO'));
     } else h.mapName.textContent = 'Conectando...';
     h.channel.textContent = 'Canal ' + World.channel;
-    h.channel.classList.toggle('hidden', !m);
+    h.channel.classList.toggle('hidden', !m || !!m.private);
     const st = World.status;
     h.net.className = 'wh-net ' + (st === 'online' ? 'ok' : st === 'reconnecting' || st === 'connecting' ? 'wait' : 'bad');
     h.net.title = st === 'online' ? 'Conectado' + (World.rtt ? ' (' + World.rtt + ' ms)' : '') : 'Sem conexão';
@@ -314,7 +316,24 @@ const WorldView = {
     MonsterSprites.pump(4);
     this.draw(t);
   },
-  follow() {
+  // cada passada de um chefe andando por perto sacode a tela (mais forte quanto mais perto; até ~9 células)
+  bossQuake(t) {
+    const me = World.me();
+    if (!me) return;
+    for (const e of World.ents.values()) {
+      if (e.kind !== 'boss' || !e.path || e.st === 'dead') continue;
+      const step = Math.floor(e.walkPh);
+      if (step === e.lastStep) continue;
+      e.lastStep = step;
+      const d = Math.hypot(e.x - me.x, e.y - me.y);
+      if (d > 9) continue;
+      const amp = 0.8 + 2.6 * (1 - d / 9);
+      if (amp >= this.quakeLeft(t)) { this.shakeAmp = amp; this.shakeT = t; }
+      if (d < 3.5) Sound.vibrate(12);
+    }
+  },
+  quakeLeft(t) { return this.shakeAmp ? this.shakeAmp * Math.max(0, 1 - (t - this.shakeT) / 220) : 0; },
+  follow(t) {
     const me = World.me();
     const m = World.map;
     if (!me || !m) return;
@@ -330,6 +349,8 @@ const WorldView = {
     if (Math.abs(tx - this.cx) > 24 || Math.abs(ty - this.cy) > 24) { this.cx += (tx - this.cx) * 0.2; this.cy += (ty - this.cy) * 0.2; }
     else { this.cx = tx; this.cy = ty; }
     this.camX = Math.round(this.cx); this.camY = Math.round(this.cy);
+    const k = t != null ? this.quakeLeft(t) : 0;
+    if (k > 0.35) { this.camX += Math.round((Math.random() - 0.5) * k); this.camY += Math.round((Math.random() - 0.5) * 2 * k); }
   },
   draw(t) {
     const ctx = this.ctx, VW = this.VW, VH = this.VH, T = WORLD_TILE;
@@ -337,7 +358,8 @@ const WorldView = {
     ctx.fillStyle = m && m.biome === 'sanctuary' ? '#b2cfea' : '#0b1118';
     ctx.fillRect(0, 0, VW, VH);
     if (!m) return;
-    this.follow();
+    this.bossQuake(t);
+    this.follow(t);
     const cx = this.camX, cy = this.camY;
     const g = WorldArt.ground(m);
     const sx = Math.max(0, cx), sy = Math.max(0, cy);
@@ -457,10 +479,14 @@ const WorldView = {
     const moving = !!e.path;
     if (e.kind === 'boss') {
       if (e.st === 'dead') return;
-      // chefe: maior, parado, com uma aura pulsando no chão (vermelha; azul na sala de espera)
-      const pose = (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
-      const f = MonsterSprites.get(e.mon, 'fr', pose);
-      const base = MonsterSprites.frame(e.mon, 'fr', 'idle');
+      // chefe: enorme, com uma aura pulsando no chão (vermelha; azul na sala de espera). Passeia devagar
+      // (passadas pesadas: quem está perto sente a tela tremer, ver bossQuake)
+      if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
+      const hx = e.hx || 1;
+      const view = !moving ? 'fr' : e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
+      const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+      const f = MonsterSprites.get(e.mon, view, pose);
+      const base = MonsterSprites.frame(e.mon, view, 'idle');
       const rx = Math.max(8, (base.right - base.left) * 0.45);
       const k = (Math.sin(t / 260) + 1) / 2;
       ctx.globalAlpha = 0.25 + k * 0.2;
@@ -525,8 +551,13 @@ const WorldView = {
     if (e.kind === 'monster') {
       const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
       const top = fy - f.ay + f.top - 6;
-      PixelFont.draw(ctx, 'NV' + e.level, fx, top, '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      // famílias raras (Criaturas Míticas) e lendárias (Deuses): nível na cor da raridade e uma estrela
+      const fam = FAMILIES[e.mon.family];
+      const rar = fam && RARITY[fam.rarity];
+      const rare = !!(rar && rar.spawn < 0.5);
+      PixelFont.draw(ctx, 'NV' + e.level, fx, top, rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
+      else if (rare) this.icon(ctx, 'star', fx - 2, top - 8 - (Math.floor(t / 400) % 2), rar.color);
       return;
     }
     const f = Avatar.frame(e.look, 's', 'idle');

@@ -81,15 +81,31 @@ async function startServer(opts = {}, prepare) {
     T.db.savePlayer(id, p, Date.now());
   };
   T.state = async (pl) => (await T.cmd(pl.token, 'state')).json.state;
-  // conta pronta para jogar: cadastro, personagem e primeiro monstro
-  T.newPlayer = async (username, charName, password) => {
+  // os outros monstros iniciais, como se o tutorial já os tivesse entregado (Guia e Curandeira)
+  T.fullTeam = (pl) => T.grant(pl.username, (p) => {
+    const W = T.content().world;
+    for (const s of W.starters) {
+      if (p.given['starter:' + s.id]) continue;
+      const m = JSON.parse(JSON.stringify(W.starterMons[s.id]));
+      m.id = 'm' + s.id + Math.floor(Math.random() * 1e9).toString(36);
+      p.given['starter:' + s.id] = true;
+      p.flags['inicial_' + s.id] = true;
+      p.monsters[m.id] = m;
+      if (p.team.length < 3) p.team.push(m.id); else p.reserve.push(m.id);
+    }
+  });
+  // conta pronta para jogar: cadastro, personagem e a equipe inicial (o primeiro monstro vem ao
+  // começar; os outros dois, pelo tutorial — aqui já entregues; opts.solo: só o primeiro)
+  T.newPlayer = async (username, charName, password, opts) => {
     const r = await T.req('POST', '/api/auth/register', { username, password: password || 'segredo1' });
     if (r.status !== 200) throw new Error('cadastro de ' + username + ': ' + JSON.stringify(r.json));
     const token = r.json.token;
     await T.cmd(token, 'char.create', { name: charName, look: LOOK });
     await T.cmd(token, 'starter.options');
-    const s = await T.cmd(token, 'starter.choose', { index: 0 });
-    return { token, username, name: charName, id: T.accId(username), mon: s.json.state.team[0] };
+    const s = await T.cmd(token, 'starter.choose', {});
+    const pl = { token, username, name: charName, id: T.accId(username), mon: s.json.state.team[0] };
+    if (!(opts && opts.solo)) T.fullTeam(pl);
+    return pl;
   };
   // aparelho conectado ao mundo
   T.connect = (token, v) => new Promise((resolve) => {
@@ -171,7 +187,9 @@ async function startServer(opts = {}, prepare) {
     pl.c.send({ t: 'engage', id: list[0].id });
     const e = await pl.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
     if (!e || e.t !== 'enc') return null;
-    return T.cmd(pl.token, 'battle.start', { encounterId: e.encounter.id, monsterIds: monsterIds || [pl.mon] });
+    // sem escolher: a equipe ativa de pé (o selvagem é um Alfa, vale por 3)
+    const team = monsterIds || (await T.state(pl)).team.filter((id, i, arr) => arr.indexOf(id) === i);
+    return T.cmd(pl.token, 'battle.start', { encounterId: e.encounter.id, monsterIds: team });
   };
   T.close = () => {
     try { srv.shutdown(); } catch (e) { /* já fechado */ }

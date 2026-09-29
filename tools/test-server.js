@@ -25,7 +25,7 @@ const client = vm.createContext({ console });
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), client, { filename: f });
 }
-const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes })', client);
+const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole })', client);
 // reproduz como o aparelho: com visual e alguns quadros extras depois do fim
 function replay(setup, refights) {
   const b = new C.Battle(JSON.parse(JSON.stringify(setup)));
@@ -215,31 +215,31 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'char.look', { look: Object.assign({}, LOOK, { hair: 2 }) });
     check('troca de visual', r.status === 200 && r.json.character.look.hair === 2);
 
-    section('Monstro inicial (sorteado pelo servidor)');
+    section('Monstros iniciais (os mesmos para todos, entregues pelo servidor)');
     r = await cmd(tokA, 'battle.start', { encounterId: 'x', monsterIds: ['x'] });
     check('sem jogo não dá para lutar', r.status === 409);
     r = await cmd(tokA, 'starter.options');
-    check('3 opções nível 5', r.status === 200 && r.json.options.length === 3 && r.json.options.every((m) => m.level === 5));
-    const opt1 = r.json.options.map((m) => m.id).join();
-    r = await cmd(tokA, 'starter.options');
-    check('pedir de novo não sorteia outros', r.json.options.map((m) => m.id).join() === opt1);
-    r = await cmd(tokA, 'starter.options', { reroll: true });
-    check('sortear outros (limite de 3)', r.status === 200 && r.json.options.map((m) => m.id).join() !== opt1 && r.json.rerollsLeft === 2);
-    await cmd(tokA, 'starter.options', { reroll: true }); await cmd(tokA, 'starter.options', { reroll: true });
-    r = await cmd(tokA, 'starter.options', { reroll: true });
-    check('passou do limite de sorteios: recusado', r.status === 409);
-    r = await cmd(tokA, 'starter.choose', { index: 1, name: '<img src=x>' });
+    const roles = r.json.options.map((m) => C.monsterRole(m));
+    check('3 iniciais nível 5: tanque, dano e suporte', r.status === 200 && r.json.options.length === 3 && r.json.options.every((m) => m.level === 5)
+      && roles.includes('tank') && roles.includes('support') && roles.some((x) => ['striker', 'ranged', 'controller'].includes(x)), roles.join());
+    const opt1 = JSON.stringify(r.json.options);
+    r = await cmd(tokA, 'starter.choose', { name: '<img src=x>' });
     check('nome com caracteres proibidos recusado', r.status === 400);
-    r = await cmd(tokA, 'starter.choose', { index: 1, name: 'Faísca' });
-    check('escolha cria o jogo e dá a primeira missão', r.status === 200 && r.json.state.phase === 'playing' && r.json.monster.name === 'Faísca' && r.json.state.quests[content().world.startQuest]);
+    r = await cmd(tokA, 'starter.choose', { name: 'Rochedo' });
+    check('começar cria o jogo com o primeiro inicial e dá a primeira missão', r.status === 200 && r.json.state.phase === 'playing' && r.json.monster.name === 'Rochedo'
+      && Object.keys(r.json.state.monsters).length === 1 && r.json.state.quests[content().world.startQuest]);
     let st = r.json.state;
     const starterId = st.team[0];
+    check('o inicial tem id próprio (não o do conteúdo)', !/^st_/.test(starterId));
     check('ouro e poções iniciais', st.gold === C.ECONOMY.startGold && st.potions.docile === C.ECONOMY.startPotions.docile);
-    r = await cmd(tokA, 'starter.choose', { index: 0 });
-    check('não dá para escolher de novo', r.status === 409);
+    r = await cmd(tokA, 'starter.choose', {});
+    check('não dá para começar de novo', r.status === 409);
     await cmd(tokB, 'starter.options');
-    r = await cmd(tokB, 'starter.choose', { index: 0 });
+    r = await cmd(tokB, 'starter.options');
+    check('os iniciais são os mesmos para outra conta', JSON.stringify(r.json.options) === opt1);
+    r = await cmd(tokB, 'starter.choose', {});
     const bId = r.json.state.team[0];
+    check('os atributos do inicial são iguais para todos', JSON.stringify(r.json.state.monsters[bId].baseStats) === JSON.stringify(st.monsters[starterId].baseStats));
     const A = { token: tokA, username: 'ana_teste', mon: starterId };
     const B = { token: tokB, username: 'bruno', mon: bId };
 
@@ -315,6 +315,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
     check('fala com o Guia: missão "falar com o Guia" concluída na hora', r.status === 200 && r.json.dialog && r.json.notes.some((n) => /concluída/.test(n)), JSON.stringify(r.json).slice(0, 300));
     check('recompensa da missão aplicada (+1 Poção Dócil)', r.json.state.potions.docile === C.ECONOMY.startPotions.docile + 1);
+    check('o Guia entrega o segundo inicial (Atacante)', Object.keys(r.json.state.monsters).length === 2 && r.json.notes.some((n) => /recebeu/.test(n)), JSON.stringify(r.json.notes));
     const dlg = r.json.dialog;
     check('diálogo com páginas e opções', dlg.text.length >= 2 && dlg.choices.length >= 1 && dlg.text[0].includes('Ana Clara'));
     r = await cmd(tokA, 'npc.choose', { i: 7 });
@@ -324,7 +325,20 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'npc.choose', { i: 0 });
     check('conversa encerrada não aceita mais escolhas', r.status === 409);
     r = await cmd(tokA, 'quests.log');
-    const pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    let pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    check('diário: a primeira etapa é falar com a Curandeira', pp && !pp.done && pp.target.type === 'talk' && pp.target.npc === 'curandeira');
+    spot = npcSpot('curandeira');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    check('a Curandeira entrega o terceiro inicial (Suporte): equipe completa', r.status === 200 && Object.keys(r.json.state.monsters).length === 3 && r.json.state.team.length === 3, JSON.stringify(r.json.notes));
+    const roles3 = r.json.state.team.map((id) => C.monsterRole(r.json.state.monsters[id]));
+    check('equipe inicial: tanque, dano e suporte', roles3.includes('tank') && roles3.includes('support') && roles3.length === 3, roles3.join());
+    await cmd(tokA, 'npc.leave');
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    check('o inicial vem uma vez só', Object.keys(r.json.state.monsters).length === 3);
+    await cmd(tokA, 'npc.leave');
+    r = await cmd(tokA, 'quests.log');
+    pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
     check('diário: etapa atual, contagem e NPC/mapa alvo', pp && !pp.done && pp.count === 2 && pp.target.map === 'bosque');
     // presente de diálogo só uma vez
     spot = npcSpot('teste_presente');
@@ -378,7 +392,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
 
     section('Monstros no mapa (estilo Wakfu)');
     // A fica fortíssima para vencer com certeza
-    grant('ana_teste', (p) => { const mon = p.monsters[starterId]; mon.level = 100; mon.hpFrac = 1; mon.ko = false; p.potions.harmony = 60; });
+    grant('ana_teste', (p) => { for (const id of p.team) { const mon = p.monsters[id]; mon.level = 100; mon.hpFrac = 1; mon.ko = false; } p.potions.harmony = 60; });
+    // a equipe inteira (o selvagem é um Alfa: vale por 3)
+    const myTeam = (await cmd(tokA, 'state')).json.state.team;
     const bosque = content().maps.bosque;
     await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
     check('áreas de monstros povoadas até o máximo', ca.map.monsters.length === bosque.spawns.reduce((s, a) => s + a.max, 0), ca.map.monsters.length + ' monstros');
@@ -408,7 +424,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('monstro repetido na equipe: recusado', r.status === 400);
     r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [bId] });
     check('lutar com monstro de outra conta: recusado', r.status === 404);
-    r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [starterId] });
+    r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: myTeam });
     check('luta decidida no servidor (vitória com nível 100)', r.status === 200 && r.json.result.winner === 0, JSON.stringify(r.json).slice(0, 200));
     verify(r.json.battle.setup, r.json.result, 0);
     const spawnArea = bosque.spawns.find((a) => a.id === enc.encounter.spawn);
@@ -416,7 +432,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('missão conta a vitória (1/2)', r.json.notes.some((n) => /\(1\/2\)/.test(n)), JSON.stringify(r.json.notes));
     m = await cb.waitFor((x) => x.t === 'm-' && x.id === target.id);
     check('monstro vencido some do mapa para todos', !!m);
-    const again = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [starterId] });
+    const again = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: myTeam });
     check('o mesmo encontro não pode ser lutado duas vezes', again.status === 409);
     // docilização
     let battle = r.json.battle, res = r.json.result, refights = 0, docilized = false;
@@ -441,7 +457,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       ca.send({ t: 'engage', id: list[0].id });
       const e2 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
       if (!e2 || e2.t !== 'enc') continue;
-      r = await cmd(tokA, 'battle.start', { encounterId: e2.encounter.id, monsterIds: [starterId] });
+      r = await cmd(tokA, 'battle.start', { encounterId: e2.encounter.id, monsterIds: myTeam });
       if (r.status !== 200) continue;
       verify(r.json.battle.setup, r.json.result, 0);
       battle = r.json.battle; res = r.json.result; refights = 0;
@@ -481,7 +497,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'encounter.leave');
     m = await cb.waitFor((x) => x.t === 'mst' && x.id === list3[0].id && x.st === '');
     check('fugir do encontro: o monstro volta a ficar livre', e3 && r.status === 200 && !!m);
-    r = await cmd(tokA, 'battle.start', { encounterId: e3 && e3.encounter.id, monsterIds: [starterId] });
+    r = await cmd(tokA, 'battle.start', { encounterId: e3 && e3.encounter.id, monsterIds: myTeam });
     check('encontro abandonado não vale mais', r.status === 409);
     r = await cmd(tokA, 'world.recall');
     m = await ca.waitFor((x) => x.t === 'map' && x.map.id === content().world.recallMap);
@@ -496,13 +512,26 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'npc.choose', { i: 0 });
     check('aceitar o desafio cria o encontro com a equipe do treinador', r.status === 200 && r.json.encounter && r.json.encounter.kind === 'trainer' && r.json.encounter.team.length >= 1);
     const tEnc = r.json.encounter;
-    r = await cmd(tokA, 'battle.start', { encounterId: tEnc.id, monsterIds: [starterId] });
+    r = await cmd(tokA, 'battle.start', { encounterId: tEnc.id, monsterIds: myTeam });
     check('luta contra treinador', r.status === 200 && [0, 1].includes(r.json.result.winner));
     verify(r.json.battle.setup, r.json.result, 0);
     if (content().npcs[trainerId].arena) check('treinador com arena desenhada: a luta usa a arena escrita', r.json.battle.setup.arena && r.json.battle.setup.arena.id === content().npcs[trainerId].arena);
+    const tSetup = r.json.battle.setup;
+    const tTier = G.regionTier(tEnc.biome);
+    check('tática: jogador 3, treinador pelo nível da região (+1 se for líder)', tSetup.tactics[0] === 3 && tSetup.tactics[1] === Math.min(3, tTier + (tEnc.leader ? 1 : 0)) && tSetup.alpha == null,
+      JSON.stringify(tSetup.tactics));
     const tw = r.json.result.winner === 0;
     r = await cmd(tokA, 'npc.talk', { npc: trainerId });
     check('depois de vencer, o treinador oferece revanche', !tw || r.json.dialog.node === 'revanche');
+    if (tw) {
+      r = await cmd(tokA, 'npc.choose', { i: 0 });
+      check('a revanche traz a mesma equipe (o treinador é sempre o mesmo)', r.status === 200 && r.json.encounter &&
+        r.json.encounter.team.map((x) => x.name + x.traits.join('+')).join() === tEnc.team.map((x) => x.name + x.traits.join('+')).join());
+      await cmd(tokA, 'encounter.leave');
+    }
+    // os antagonistas dos capítulos são líderes: um nível de tática acima e equipe montada com estratégia
+    const leaderId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].trainer.leader && content().npcs[id].trainer.team);
+    check('há treinadores líderes no conteúdo (antagonistas dos capítulos)', !!leaderId);
 
     section('Canais, portais e reconexão');
     await teleport(A, ca, 'vila', vila.spawn[0], vila.spawn[1]);

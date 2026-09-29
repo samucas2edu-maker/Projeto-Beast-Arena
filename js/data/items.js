@@ -26,6 +26,7 @@ const ECONOMY = {
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
   xpCurve: { mult: 16, exp: 1.58, add: 90 },  // XP para o próximo nível: mult x nível^exp + add
   xpTrainerMult: 1.3,
+  wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
   // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório

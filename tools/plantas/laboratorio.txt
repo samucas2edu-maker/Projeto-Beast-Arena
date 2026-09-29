@@ -1,0 +1,50 @@
+id: laboratorio
+name: Laboratório de DNA
+biome: forest
+safe: true
+private: true
+fill: f
+
+# Estabelecimento da Cientista Nadia. Só você e o seu grupo se veem aqui dentro.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x++fDDfffDDf++x
+xfffffffffffffx
+xDDfffffffffDDx
+xfffffffffffffx
+x6ffff___ffff6x
+xfffff___fffffx
+xDDfffffffffDDx
+xfffffffffffffx
+xxxxxxfffxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+.......4.......
+...............
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "marcas": {
+    "4": {
+      "npc": "cientista",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "laboratorio",
+      "label": "Vila Alvorada"
+    }
+  }
+}

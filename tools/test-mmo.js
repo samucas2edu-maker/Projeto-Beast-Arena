@@ -183,7 +183,18 @@ const CL = clientCode();
     await T.teleport(B, 'bosque', bosque.spawn[0], bosque.spawn[1] + 1);
     const mb = A.c.map.bosses.find((b) => b.id === 'rei_do_bosque');
     check('o chefe aparece no mapa como regional (aparência, nível, sem atributos)', mb && mb.st === 'idle' && mb.type === 'regional' && mb.mon.family === bossDef.spec.family && mb.mon.level === bossDef.spec.level && !mb.mon.baseStats);
-    check('a célula do chefe é bloqueada (ninguém para em cima)', bosque.grid[bossDef.y * bosque.width + bossDef.x] === 0);
+    // o chefe passeia perto de casa, mais devagar que os monstros, e todos no canal veem (repete até ele andar)
+    const bsB = T.world._debug.channels.get('bosque').find((i) => i.n === A.c.map.channel).bosses.get('rei_do_bosque');
+    let walked = null;
+    for (let k = 0; k < 60 && !walked; k++) {
+      bsB.nextWander = 0; bsB.holdUntil = 0;
+      T.world._debug.tick();
+      walked = A.c.msgs.find((x) => x.t === 'bmv' && x.id === 'rei_do_bosque' && x.p.length > 1);
+      if (!walked) await sleep(30);
+    }
+    await sleep(120);
+    check('o chefe passeia perto de casa (todos veem o caminho)', !!walked && walked.p.every(([x, y]) => Math.abs(x - bossDef.x) <= 5 && Math.abs(y - bossDef.y) <= 5) && !!B.c.msgs.find((x) => x.t === 'bmv' && x.id === 'rei_do_bosque'));
+    check('chefes andam mais devagar que os monstros', G.BOSS_SPEED < G.MONSTER_SPEED);
     r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
     const sov = r.json && r.json.boss && r.json.boss.mon;
     check('painel: o Soberano deste jogador (sorteado), comportamentos, dica e poção', r.status === 200 && sov && sov.family === bossDef.spec.family && sov.abilities && r.json.boss.mechanics.length > 0 && r.json.boss.hint && r.json.boss.potion === 'sovereign');

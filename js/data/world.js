@@ -14,6 +14,7 @@
 const WORLD_TILE = 16;          // px de arte por célula
 const WORLD_SPEED = 4.2;        // células por segundo (jogadores)
 const MONSTER_SPEED = 2.2;      // células por segundo (monstros passeando)
+const BOSS_SPEED = 1.1;         // chefes passeiam na metade da velocidade (são enormes)
 const TALK_RANGE = 1;           // distância (em células, Chebyshev) para falar com NPC
 const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa
 const MAX_PATH = 90;            // passos por pedido de movimento
@@ -31,6 +32,9 @@ const TERRAIN = {
   l: { name: 'Lava', walk: false, art: 'lava' },
   c: { name: 'Penhasco', walk: false, art: 'cliff' },
   v: { name: 'Vazio (nuvens)', walk: false, art: 'void' },
+  // interiores (estabelecimentos da vila)
+  f: { name: 'Piso de madeira', walk: true, art: 'floor' },
+  x: { name: 'Parede', walk: false, art: 'wall' },
 };
 const TERRAIN_IDS = Object.keys(TERRAIN);
 
@@ -85,6 +89,14 @@ const WORLD_OBJECTS = {
   // enfeites que não bloqueiam
   lilypad:   { name: 'Vitória-régia', foot: [1, 1], block: false },
   bones:     { name: 'Ossos', foot: [1, 1], block: false },
+  // móveis dos estabelecimentos (interiores)
+  counter:   { name: 'Balcão', foot: [3, 1] },
+  shelf:     { name: 'Estante', foot: [2, 1] },
+  bed:       { name: 'Leito', foot: [1, 2] },
+  labTable:  { name: 'Bancada', foot: [2, 1] },
+  plant:     { name: 'Vaso de planta', foot: [1, 1] },
+  rug:       { name: 'Tapete', foot: [3, 2], block: false },
+  weapons:   { name: 'Suporte de armas', foot: [2, 1] },
 };
 const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 

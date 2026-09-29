@@ -114,24 +114,24 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
-**Calibração** (`npm run sim-chefes`, 50 lutas por caso; equipe "planejada" = a melhor da coleção para os comportamentos do chefe; Soberano com a coleção do capítulo, Boss Global em dupla):
+**Calibração** (v0.11; `npm run sim-chefes`, 60 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe (no Boss Global, os dois jogadores com os iniciais). *Planejada*: a melhor equipe da coleção (com os iniciais) para os comportamentos do chefe. Soberano com a coleção do capítulo; Boss Global em dupla.
 
-| Chefe | Tipo | Nível | Sem plano | Planejada | Planejada +10 níveis |
-|---|---|---|---|---|---|
-| Rei do Bosque | regional | 6 | 40% | 74% | 98% |
-| Dama das Águas | regional | 8 | 38% | 68% | 94% |
-| Rainha do Lodo | regional | 10 | 28% | 64% | 100% |
-| Colosso de Pedra | regional | 13 | 38% | 60% | 100% |
-| Fúria dos Céus | regional | 15 | 22% | 64% | 94% |
-| Senhor das Brasas | regional | 19 | 30% | 58% | 86% |
-| Rei Espectral | regional | 22 | 20% | 60% | 98% |
-| Guardiã da Alvorada | regional | 30 | 18% | 58% | 86% |
-| Hidra do Brejo | global | 18 | 8% | 54% | 98% |
-| Titã de Basalto | global | 25 | 12% | 52% | 82% |
-| Dragão da Tormenta | global | 32 | 16% | 50% | 88% |
-| Arauto do Eclipse | global | 40 | 10% | 50% | 80% |
+| Chefe | Tipo | Nível | Sem plano | Só os iniciais | Planejada | Planejada +10 níveis |
+|---|---|---|---|---|---|---|
+| Rei do Bosque | regional | 6 | 15% | 40% | 73% | 72% |
+| Dama das Águas | regional | 8 | 17% | 57% | 77% | 95% |
+| Rainha do Lodo | regional | 10 | 0% | 22% | 73% | 88% |
+| Colosso de Pedra | regional | 13 | 8% | 60% | 43% | 55% |
+| Fúria dos Céus | regional | 15 | 7% | 35% | 68% | 75% |
+| Senhor das Brasas | regional | 19 | 22% | 48% | 63% | 82% |
+| Rei Espectral | regional | 22 | 0% | 45% | 65% | 65% |
+| Guardiã da Alvorada | regional | 30 | 3% | 52% | 58% | 53% |
+| Hidra do Brejo | global | 18 | 3% | 2% | 55% | 68% |
+| Titã de Basalto | global | 25 | 12% | 53% | 27% | 40% |
+| Dragão da Tormenta | global | 32 | 13% | 0% | 48% | 48% |
+| Arauto do Eclipse | global | 40 | 2% | 22% | 57% | 65% |
 
-Alvos: Soberano sem plano ~25% (os dois primeiros um pouco mais fáceis), planejado ~60%; Boss Global sem plano ~10%, planejado ~50%; com 10 níveis a mais, 75% ou mais.
+Alvos: Soberano com a melhor equipe (os iniciais ou uma montada para o chefe) ~60–75%, sem plano 20% ou menos; Boss Global com a melhor equipe ~50–60%, sem plano ~10%. Os iniciais sozinhos vencem de 22% a 60%, conforme o chefe: o trio tem resposta para alguns comportamentos (as reações dele interrompem golpes carregados e quebram carapaças) e não para outros (contra a regeneração da Dama, por exemplo, falta quem faça sangrar ou queimar). O nível pesa pouco: 10 níveis a mais ajudam um pouco, mas o que decide é a equipe. A equipe "planejada" do simulador é uma regra simples e às vezes perde para os próprios iniciais (Colosso, Titã): quem pensa de verdade na equipe vence mais.
 
 **Docilizar um chefe** é bem difícil: só logo depois de vencer, uma tentativa por vitória, e só com a poção especial (Poção Soberana para Soberano, Poção Celeste para Boss Global, as duas vendidas na loja da vila).
 

@@ -28,9 +28,12 @@
       "text": [
         "Olá, {player}! Eu sou o {npc}. Bem-vindo à Vila Alvorada!",
         "Você chegou numa hora estranha. Há semanas o Sino da Alvorada não toca, e os monstros andam inquietos.",
-        "Mas uma coisa de cada vez. Monstros selvagens andam pelos mapas: toque num para lutar e, se vencer, tente docilizá-lo.",
-        "Vá ao Bosque Verdejante, a leste da vila. Vença 2 monstros de lá e docilize 1. Depois volte aqui."
+        "Mas uma coisa de cada vez. Os monstros selvagens daqui são fortes: cada um luta como três. Ninguém sai da vila com um monstro só.",
+        "Uma boa equipe tem três partes: um Tanque, que segura os golpes e protege os outros, alguém que causa dano e um Suporte, que cura.",
+        "O seu Tanque você já tem. Tome, este é o Faísca, um Atacante elétrico. Ele vai adorar lutar ao lado do seu Tanque.",
+        "O Suporte quem vai lhe dar é a Curandeira Amara, no casarão verde a noroeste da praça. Depois vá ao Bosque Verdejante, a leste: vença 2 monstros de lá, docilize 1 e volte aqui."
       ],
+      "do": [{ "monster": "dano" }],
       "choices": [
         { "text": "Pode deixar!", "do": [{ "quest": "primeiros_passos" }] },
         { "text": "O que é o Sino da Alvorada?", "next": "sino" },
@@ -50,7 +53,8 @@
       "next": "boas_vindas"
     },
     "passos_andamento": {
-      "text": "O Bosque Verdejante fica a leste, é só seguir a trilha. Vença 2 monstros de lá e docilize 1. Boa sorte, {player}!"
+      "text": "Passe na Curandeira Amara para pegar o seu Suporte, se ainda não pegou. O Bosque Verdejante fica a leste, é só seguir a trilha: vença 2 monstros de lá e docilize 1. Boa sorte, {player}!",
+      "do": [{ "monster": "dano" }]
     },
     "cap1_oferta": {
       "text": [

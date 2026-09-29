@@ -91,7 +91,7 @@ function palette() {
     b.onclick = () => { pick = p; palette(); };
     box.appendChild(b);
   };
-  for (const t of Object.keys(PROP_DEFS)) add(PROP_DEFS[t].name, { kind: 'prop', type: t });
+  for (const t of Object.keys(PROP_DEFS)) if (!PROP_DEFS[t].temp) add(PROP_DEFS[t].name, { kind: 'prop', type: t });
   for (const t of Object.keys(ZONE_DEFS)) add('Zona: ' + ZONE_DEFS[t].name, { kind: 'zone', type: t });
 }
 function battle() {

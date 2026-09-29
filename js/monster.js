@@ -132,6 +132,83 @@ function monsterAbilities(mon) {
   };
 }
 
+// Função na equipe (definida pelo corpo)
+function monsterRole(mon) {
+  const fam = mon && FAMILIES[mon.family];
+  const body = fam && mon.parts ? fam.parts.body[mon.parts.body] : null;
+  return (body && body.role) || null;
+}
+
+// Sinergia de uma equipe (a mesma conta do motor de batalha, para as telas):
+// formação (funções diferentes), ressonância (elementos iguais) e ataques combinados possíveis.
+function teamSynergy(mons) {
+  const list = (mons || []).filter(Boolean);
+  const roles = [...new Set(list.map(monsterRole).filter(Boolean))];
+  const formation = list.length >= 2 ? formationOf(roles) : null;
+  const counts = {};
+  for (const m of list) counts[m.element] = (counts[m.element] || 0) + 1;
+  const resonance = Object.keys(counts).filter((el) => counts[el] >= 2).map((el) => ({ element: el, trio: counts[el] >= 3 }));
+  const els = Object.keys(counts);
+  const combos = [];
+  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) combos.push(comboKey(els[i], els[j]));
+  const reactions = REACTIONS.filter((r) => els.includes(r.trigger) && els.some((e) => ELEMENTS[e].status === r.on && (e !== r.trigger))).map((r) => r.id);
+  return { roles, formation, resonance, combos, reactions };
+}
+
+// Pesos de aparecimento com a raridade da família (RARITY[..].spawn): Criaturas Míticas e Deuses
+// aparecem bem menos que o peso do mapa ou do local sozinho diria
+function spawnWeights(weights) {
+  const out = {};
+  for (const f of Object.keys(weights || {})) {
+    const fam = FAMILIES[f];
+    if (!fam) continue;
+    out[f] = weights[f] * ((RARITY[fam.rarity] && RARITY[fam.rarity].spawn) || 1);
+  }
+  return out;
+}
+
+// Troca o traço principal por um que combina com a função (como no Laboratório), se a família tiver
+function withAffinityTrait(mon) {
+  const role = monsterRole(mon);
+  const fam = FAMILIES[mon.family];
+  if (!role || !fam || hasAffinity(mon.traits, role)) return mon;
+  const opts = Object.keys(fam.traitWeights).filter((t) => TRAITS[t] && TRAITS[t].roles.includes(role))
+    .sort((a, b) => fam.traitWeights[b] - fam.traitWeights[a]);
+  if (opts.length) mon.traits = [opts[0]].concat(mon.traits.filter((t) => t !== opts[0]).slice(0, 1));
+  return mon;
+}
+
+// Nota de uma equipe para quem monta com estratégia: funções que se completam (Formação),
+// traços que combinam com a função, reações, ataques combinados e ressonância
+function teamPlanScore(team) {
+  const syn = teamSynergy(team);
+  let s = syn.formation === 'full' ? 4 : syn.formation === 'partial' ? 1.5 : 0;
+  s += syn.roles.length * 0.5 + syn.reactions.length * 0.6 + syn.combos.length * 0.3 + syn.resonance.length * 0.4;
+  for (const m of team) if (hasAffinity(m.traits, monsterRole(m))) s += 0.6;
+  return s;
+}
+
+// Equipe montada com estratégia (treinadores das regiões avançadas): cada uma das n vagas sorteia
+// `choices` candidatos com gen(i) e fica a combinação com a melhor nota. Com 1 candidato por vaga,
+// é a equipe sorteada de sempre. Os sorteios seguem uma ordem fixa: mesmo rng, mesma equipe.
+function planTeam(n, choices, gen) {
+  const k = Math.max(1, choices | 0);
+  const cands = [];
+  for (let i = 0; i < n; i++) { const c = []; for (let j = 0; j < k; j++) c.push(gen(i)); cands.push(c); }
+  if (k === 1) return cands.map((c) => c[0]);
+  let best = null, bs = -Infinity;
+  const total = Math.pow(k, n);
+  for (let t = 0; t < total; t++) {
+    let x = t;
+    const team = cands.map((c) => { const m = c[x % k]; x = Math.floor(x / k); return m; });
+    const sc = teamPlanScore(team);
+    if (sc > bs) { bs = sc; best = team; }
+  }
+  return best;
+}
+// quantos candidatos por vaga o treinador compara, pelo nível de dificuldade da região (0 a 3)
+const TRAINER_PLAN = [1, 3, 5, 8];
+
 function partName(mon, slot) {
   const fam = FAMILIES[mon.family];
   const p = fam.parts[slot][mon.parts[slot]];
@@ -186,7 +263,7 @@ function mutatePart(mon, slot, idx, rng) {
 function generateWild(biomeId, rng) {
   rng = rng || makeRng(randomSeed());
   const b = BIOMES[biomeId];
-  const family = rng.weighted(b.spawns);
+  const family = rng.weighted(spawnWeights(b.spawns));
   const level = rng.int(b.levels[0], b.levels[1]);
   return generateMonster({ family, level, biome: biomeId, rng });
 }
@@ -209,13 +286,14 @@ function generateTrainerTeam(biomeId, idx) {
   const info = trainerInfo(biomeId, idx);
   const rng = makeRng(info.seed ^ 0x5bd1e995);
   const b = BIOMES[biomeId];
-  const team = [];
-  for (let i = 0; i < info.size; i++) {
-    const family = rng.weighted(b.spawns);
+  // nas regiões avançadas (e com o líder) o treinador escolhe a equipe com estratégia
+  const tier = Math.min(3, regionTier(biomeId) + (info.leader ? 1 : 0));
+  return planTeam(info.size, TRAINER_PLAN[tier], () => {
+    const family = rng.weighted(spawnWeights(b.spawns));
     const level = rng.int(info.levels[0], info.levels[1]);
-    team.push(generateMonster({ family, level, biome: biomeId, rng }));
-  }
-  return team;
+    const m = generateMonster({ family, level, biome: biomeId, rng });
+    return tier >= 2 ? withAffinityTrait(m) : m;
+  });
 }
 
 // Poder aproximado (só para exibição)

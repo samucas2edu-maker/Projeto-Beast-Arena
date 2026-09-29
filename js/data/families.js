@@ -4,8 +4,9 @@
 // Cada família tem 5 corpos, 5 cabeças, 5 braços, 5 pernas/caudas
 // e 4 partes especiais (que definem o elemento). O CORPO é a base do
 // monstro (ex.: peixe, enguia, polvo, tubarão, baleia) — cada um tem
-// silhueta e esqueleto próprios (js/models/). As partes definem
-// quais habilidades o monstro pode ter:
+// silhueta e esqueleto próprios (js/models/) e define a FUNÇÃO do
+// monstro na equipe (ROLES). As partes definem quais habilidades o
+// monstro pode ter:
 //   braços -> ataque básico | corpo -> passiva
 //   cabeça -> especial 1    | pernas/cauda -> especial 2
 // Cada parte oferece um "leque" (pool) de habilidades; a habilidade
@@ -16,17 +17,19 @@
 // Valor no nível L = base + crescimento * (L - 1), nunca acima do teto.
 // A base de nível 1 é sorteada em [base*(1-spread), teto - crescimento*100]
 // => ex. do documento: teto 50% e +0,25%/nível => nível 1 no máx. 25%.
+// O crescimento por nível é contido de propósito: 10 níveis a mais deixam um monstro
+// ~20% mais forte, menos do que vale uma equipe bem montada (funções, traços, elementos).
 const STAT_DEFS = {
-  hp:      { name: 'Vida',                     short: 'VIDA', base: 100,  spread: 0.18, growth: 8,      cap: 1150, fmt: 'int' },
-  enRegen: { name: 'Energia por segundo',      short: 'EN/S', base: 10,   spread: 0.22, growth: 0.06,   cap: 20,   fmt: 'dec1' },
-  castSpd: { name: 'Velocidade de conjuração', short: 'CONJ', base: 0.10, spread: 0.9,  growth: 0.002,  cap: 0.5,  fmt: 'pct', hardMax: 0.6 },
-  atkSpd:  { name: 'Velocidade de ataque',     short: 'ATQ/S',base: 0.9,  spread: 0.22, growth: 0.004,  cap: 1.6,  fmt: 'dec2' },
-  moveSpd: { name: 'Velocidade de movimento',  short: 'MOV',  base: 55,   spread: 0.18, growth: 0.12,   cap: 95,   fmt: 'int' },
-  elem:    { name: 'Elemento',                 short: 'ELEM', base: 14,   spread: 0.22, growth: 1.0,    cap: 130,  fmt: 'int' },
-  str:     { name: 'Força',                    short: 'FOR',  base: 14,   spread: 0.22, growth: 1.0,    cap: 130,  fmt: 'int' },
-  def:     { name: 'Defesa',                   short: 'DEF',  base: 0.12, spread: 0.4,  growth: 0.002,  cap: 0.45, fmt: 'pct', hardMax: 0.6 },
-  edef:    { name: 'Defesa elemental',         short: 'DEF.E',base: 0.12, spread: 0.4,  growth: 0.002,  cap: 0.45, fmt: 'pct', hardMax: 0.6 },
-  crit:    { name: 'Criticidade',              short: 'CRIT', base: 0.06, spread: 0.4,  growth: 0.0008, cap: 0.3,  fmt: 'pct', hardMax: 0.45 },
+  hp:      { name: 'Vida',                     short: 'VIDA', base: 100,  spread: 0.18, growth: 1.8,    cap: 380,  fmt: 'int' },
+  enRegen: { name: 'Energia por segundo',      short: 'EN/S', base: 10,   spread: 0.22, growth: 0.02,   cap: 13,   fmt: 'dec1' },
+  castSpd: { name: 'Velocidade de conjuração', short: 'CONJ', base: 0.10, spread: 0.9,  growth: 0.0008, cap: 0.3,  fmt: 'pct', hardMax: 0.6 },
+  atkSpd:  { name: 'Velocidade de ataque',     short: 'ATQ/S',base: 0.9,  spread: 0.22, growth: 0.0015, cap: 1.25, fmt: 'dec2' },
+  moveSpd: { name: 'Velocidade de movimento',  short: 'MOV',  base: 55,   spread: 0.18, growth: 0.04,   cap: 75,   fmt: 'int' },
+  elem:    { name: 'Elemento',                 short: 'ELEM', base: 14,   spread: 0.22, growth: 0.22,   cap: 50,   fmt: 'int' },
+  str:     { name: 'Força',                    short: 'FOR',  base: 14,   spread: 0.22, growth: 0.22,   cap: 50,   fmt: 'int' },
+  def:     { name: 'Defesa',                   short: 'DEF',  base: 0.12, spread: 0.4,  growth: 0.0006, cap: 0.26, fmt: 'pct', hardMax: 0.6 },
+  edef:    { name: 'Defesa elemental',         short: 'DEF.E',base: 0.12, spread: 0.4,  growth: 0.0006, cap: 0.26, fmt: 'pct', hardMax: 0.6 },
+  crit:    { name: 'Criticidade',              short: 'CRIT', base: 0.06, spread: 0.4,  growth: 0.0003, cap: 0.18, fmt: 'pct', hardMax: 0.45 },
 };
 const STAT_KEYS = Object.keys(STAT_DEFS);
 
@@ -52,15 +55,62 @@ const NAME_PREFIX = {
   earth:    ['Pedra', 'Lodo', 'Terra', 'Rocha', 'Musgo', 'Areia', 'Barro', 'Grani'],
 };
 
+// spawn: peso de aparecimento na natureza (multiplica o peso da família no mapa ou no local):
+// Criaturas Míticas e Deuses são bem mais raros que os outros
 const RARITY = {
-  common:    { name: 'Comum',    color: '#b8c4cc' },
-  uncommon:  { name: 'Incomum',  color: '#5fd4c4' },
-  rare:      { name: 'Rara',     color: '#c08bff' },
-  legendary: { name: 'Lendária', color: '#ffcc4d' },
+  common:    { name: 'Comum',    color: '#b8c4cc', spawn: 1 },
+  uncommon:  { name: 'Incomum',  color: '#5fd4c4', spawn: 0.75 },
+  rare:      { name: 'Rara',     color: '#c08bff', spawn: 0.2 },
+  legendary: { name: 'Lendária', color: '#ffcc4d', spawn: 0.05 },
 };
 
-// Helpers para declarar partes
-const P = (name, pool) => ({ name, pool });
+// ---------- Funções (definidas pelo CORPO) ----------
+// A função é o papel do monstro na equipe e vem com efeitos próprios na luta (battle.js).
+// Uma equipe com funções diferentes ganha a Formação (FORMATION).
+const ROLES = {
+  tank: {
+    name: 'Tanque', color: '#5fa8ff', icon: 'shield',
+    desc: 'Chama a atenção dos inimigos por perto e recebe 30% do dano dos aliados ao lado dele. +30% de vida e -10% de dano recebido, mas -15% de dano causado.',
+  },
+  support: {
+    name: 'Suporte', color: '#6dff8b', icon: 'plus',
+    desc: 'Cura e escudos 35% mais fortes; a cada 5 s cura o aliado mais ferido (5% da vida dele); aliados por perto recuperam energia 15% mais rápido. -15% de dano causado.',
+  },
+  striker: {
+    name: 'Atacante', color: '#ff5d5d', icon: 'sword',
+    desc: '+20% de dano e +5% de crítico; em alvos com menos de 35% de vida, +25% de dano. -10% de vida.',
+  },
+  ranged: {
+    name: 'Atirador', color: '#ffd43b', icon: 'bow',
+    desc: '+20% de alcance; +15% de dano em alvos a mais de 70 px; mantém distância e esquiva melhor. -15% de vida.',
+  },
+  controller: {
+    name: 'Controlador', color: '#c08bff', icon: 'swirl',
+    desc: 'Controles e efeitos negativos que aplica duram 35% mais, e o alvo fica Exposto (+12% de dano recebido) enquanto sofre um deles.',
+  },
+};
+const ROLE_IDS = Object.keys(ROLES);
+// números das funções (usados pelo motor; os textos acima descrevem os mesmos valores)
+const ROLE_TUNING = {
+  tank:       { hp: 0.3, dmg: -0.15, dmgTaken: -0.1, guard: 0.3, tauntRange: 70, weight: 1.3 },
+  support:    { dmg: -0.15, heal: 0.35, pulseEvery: 5, pulseHeal: 0.05, energyAura: 0.15, auraRange: 100 },
+  striker:    { hp: -0.1, dmg: 0.2, crit: 0.05, executeBelow: 0.35, executeDmg: 0.25 },
+  ranged:     { hp: -0.15, range: 1.2, farDist: 70, farDmg: 0.15, evade: 0.04, keepDist: 40 },
+  controller: { ccMult: 1.35, exposed: 0.12, exposedDur: 3 },
+};
+// Formação: a trindade tanque + suporte + dano (Atacante, Atirador ou Controlador) na mesma equipe
+const FORMATION = {
+  full:    { name: 'Formação Completa', dmg: 0.18, dmgTaken: -0.18, desc: 'Tanque, Suporte e alguém de dano (Atacante, Atirador ou Controlador): +18% de dano e -18% de dano recebido para todos.' },
+  partial: { name: 'Formação Parcial', dmg: 0.04, dmgTaken: -0.04, desc: 'Duas das três partes (tanque, suporte, dano): +4% de dano e -4% de dano recebido para todos.' },
+};
+const DAMAGE_ROLES = ['striker', 'ranged', 'controller'];
+function formationOf(roles) {
+  const n = (roles.includes('tank') ? 1 : 0) + (roles.includes('support') ? 1 : 0) + (roles.some((r) => DAMAGE_ROLES.includes(r)) ? 1 : 0);
+  return n >= 3 ? 'full' : n >= 2 ? 'partial' : null;
+}
+
+// Helpers para declarar partes (corpo: com a função)
+const P = (name, pool, role) => (role ? { name, pool, role } : { name, pool });
 const S = (name, element) => ({ name, element });
 
 const FAMILIES = {
@@ -69,18 +119,18 @@ const FAMILIES = {
     desc: 'Nadadores ágeis. Nadam mais rápido em zonas de água.',
     stats: { hp: 0.9, enRegen: 1.1, atkSpd: 1.1, moveSpd: 1.15, elem: 1.15, str: 0.9, def: 0.8, edef: 1.1 },
     sizeBias: 0.95, baseWeight: 30, floats: true,
-    traitWeights: { agitated: 3, defensive: 3, cowardly: 2, aggressive: 2, strategist: 1, caretaker: 1, protector: 1 },
+    traitWeights: { agitated: 3, defensive: 3, cowardly: 2, aggressive: 2, trickster: 2, strategist: 1, caretaker: 1, protector: 1, patient: 1, loner: 1 },
     palette: { hues: [190, 200, 170, 25, 330, 45, 210], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.35 },
     suffix: ['guelra', 'barbo', 'peixe', 'nado', 'bagre', 'lingo', 'scama', 'dume'],
     parts: {
-      body:    [P('Corpo de Peixe', ['agility', 'adaptive']), P('Corpo de Enguia', ['slippery', 'conduit']), P('Corpo de Polvo', ['regeneration', 'adaptive']),
-                P('Corpo de Tubarão', ['hunter', 'thorns']), P('Corpo de Baleia', ['heavyBody', 'thickHide'])],
-      head:    [P('Cabeça Bocuda', ['fierceBite', 'jet']), P('Cabeça Lanterna', ['hypnoGaze', 'mindBeam']), P('Cabeça Serrilhada', ['headbutt', 'fierceBite']),
-                P('Cabeça Bigoduda', ['breath', 'elementalStorm']), P('Cabeça Martelo', ['headbutt', 'sonicScream'])],
-      arms:    [P('Nadadeiras Curtas', ['finSlap', 'elementalTouch']), P('Nadadeiras-Asa', ['finSlap', 'elementalBolt']), P('Nadadeiras Espinhosas', ['sting', 'finSlap']),
-                P('Nadadeiras Véu', ['elementalBolt', 'elementalTouch']), P('Nadadeiras-Lâmina', ['bladeArm', 'sting'])],
-      legs:    [P('Cauda Bifurcada', ['dive', 'charge']), P('Cauda Leque', ['tailSwipe', 'agileRetreat']), P('Cauda Chicote', ['whirl', 'tailSwipe']),
-                P('Cauda Dupla', ['elementalTrail', 'dive']), P('Cauda Remo', ['dive', 'stomp'])],
+      body:    [P('Corpo de Peixe', ['agility', 'predator'], 'striker'), P('Corpo de Enguia', ['conduit', 'disruptor'], 'controller'), P('Corpo de Polvo', ['regeneration', 'healingAura'], 'support'),
+                P('Corpo de Tubarão', ['hunter', 'hotBlood'], 'striker'), P('Corpo de Baleia', ['heavyBody', 'guardian'], 'tank')],
+      head:    [P('Cabeça Bocuda', ['fierceBite', 'jet']), P('Cabeça Lanterna', ['hypnoGaze', 'mindBeam', 'blindingFlash']), P('Cabeça Serrilhada', ['headbutt', 'fierceBite', 'mercyStrike']),
+                P('Cabeça Bigoduda', ['breath', 'elementalStorm', 'vortex']), P('Cabeça Martelo', ['headbutt', 'sonicScream', 'taunt'])],
+      arms:    [P('Nadadeiras Curtas', ['finSlap', 'elementalTouch']), P('Nadadeiras-Asa', ['finSlap', 'elementalBolt', 'lifePulse']), P('Nadadeiras Espinhosas', ['sting', 'finSlap']),
+                P('Nadadeiras Véu', ['elementalBolt', 'elementalTouch', 'lifePulse']), P('Nadadeiras-Lâmina', ['bladeArm', 'sting'])],
+      legs:    [P('Cauda Bifurcada', ['dive', 'charge']), P('Cauda Leque', ['tailSwipe', 'agileRetreat', 'phantomStep']), P('Cauda Chicote', ['whirl', 'tailSwipe']),
+                P('Cauda Dupla', ['elementalTrail', 'dive', 'smokeScreen']), P('Cauda Remo', ['dive', 'stomp', 'guardAlly'])],
       special: [S('Barbatana de Bolhas', 'water'), S('Antenas Voltaicas', 'electric'), S('Crista Flamejante', 'fire'), S('Placas de Rocha', 'earth')],
     },
   },
@@ -90,18 +140,18 @@ const FAMILIES = {
     desc: 'Muito rápidas e com alta criticidade, mas frágeis.',
     stats: { hp: 0.8, enRegen: 1.1, atkSpd: 1.2, moveSpd: 1.35, str: 0.95, def: 0.7, edef: 0.9, crit: 1.4 },
     sizeBias: 0.85, baseWeight: 12, floats: false,
-    traitWeights: { cowardly: 3, agitated: 3, aggressive: 2, strategist: 2, defensive: 1, caretaker: 1, protector: 1 },
+    traitWeights: { cowardly: 3, agitated: 3, aggressive: 2, strategist: 2, reckless: 2, trickster: 1, hunter: 1, defensive: 1, caretaker: 1, protector: 1 },
     palette: { hues: [0, 30, 50, 200, 280, 120, 210, 340], sat: [0.45, 0.75], light: [0.45, 0.62], tint: 0.3 },
     suffix: ['bico', 'pena', 'asa', 'piu', 'garça', 'gavi', 'ruja', 'falco'],
     parts: {
-      body:    [P('Corpo de Pássaro', ['agility', 'lightFrame']), P('Corpo de Pinguim', ['thickHide', 'slippery']), P('Corpo de Avestruz', ['heavyBody', 'hotBlood']),
-                P('Corpo de Águia', ['keenEyes', 'hunter']), P('Corpo de Beija-flor', ['lightFrame', 'conduit'])],
-      head:    [P('Bico Curto', ['sonicScream', 'jet']), P('Bico Adunco', ['drillPeck', 'fierceBite']), P('Bico Longo', ['drillPeck', 'jet']),
-                P('Cabeça Crista', ['sonicScream', 'warCry']), P('Cabeça de Coruja', ['hypnoGaze', 'mindBeam'])],
+      body:    [P('Corpo de Pássaro', ['agility', 'keenEyes'], 'ranged'), P('Corpo de Pinguim', ['thickHide', 'imposing'], 'tank'), P('Corpo de Avestruz', ['hotBlood', 'lightFrame'], 'striker'),
+                P('Corpo de Águia', ['sniper', 'keenEyes'], 'ranged'), P('Corpo de Beija-flor', ['conduit', 'healingAura'], 'support')],
+      head:    [P('Bico Curto', ['sonicScream', 'jet']), P('Bico Adunco', ['drillPeck', 'fierceBite', 'markPrey']), P('Bico Longo', ['drillPeck', 'jet', 'snipe']),
+                P('Cabeça Crista', ['sonicScream', 'warCry', 'taunt']), P('Cabeça de Coruja', ['hypnoGaze', 'mindBeam', 'terror'])],
       arms:    [P('Asas Pequenas', ['peck', 'wingBuffet']), P('Asas Largas', ['wingBuffet', 'elementalBolt']), P('Asas-Lâmina', ['bladeArm', 'wingBuffet']),
-                P('Asas Plumadas', ['elementalBolt', 'peck']), P('Asas de Rapina', ['claw', 'peck'])],
-      legs:    [P('Garras de Rapina', ['swoop', 'grabThrow']), P('Pernas Longas', ['charge', 'agileRetreat']), P('Cauda em Leque', ['elementalTrail', 'agileRetreat']),
-                P('Patas Palmadas', ['dive', 'swoop']), P('Cauda de Fita', ['swoop', 'whirl'])],
+                P('Asas Plumadas', ['elementalBolt', 'peck', 'lifePulse']), P('Asas de Rapina', ['claw', 'peck'])],
+      legs:    [P('Garras de Rapina', ['swoop', 'grabThrow', 'hook']), P('Pernas Longas', ['charge', 'agileRetreat']), P('Cauda em Leque', ['elementalTrail', 'agileRetreat', 'reflexes']),
+                P('Patas Palmadas', ['dive', 'swoop']), P('Cauda de Fita', ['swoop', 'whirl', 'phantomStep'])],
       special: [S('Plumas Gotejantes', 'water'), S('Crista Relampejante', 'electric'), S('Penas de Brasa', 'fire'), S('Plumagem de Pedra', 'earth')],
     },
   },
@@ -111,18 +161,18 @@ const FAMILIES = {
     desc: 'Resistentes e com muita defesa, porém lentos.',
     stats: { hp: 1.2, enRegen: 0.9, atkSpd: 0.9, moveSpd: 0.85, str: 1.1, elem: 0.95, def: 1.4, crit: 0.8 },
     sizeBias: 1.1, baseWeight: 80, floats: false,
-    traitWeights: { defensive: 4, aggressive: 2, protector: 2, strategist: 1, agitated: 1, caretaker: 1, cowardly: 1 },
+    traitWeights: { defensive: 4, stubborn: 3, patient: 2, aggressive: 2, protector: 2, resilient: 2, strategist: 1, agitated: 1, caretaker: 1, cowardly: 1 },
     palette: { hues: [100, 80, 140, 30, 160, 60], sat: [0.35, 0.6], light: [0.38, 0.52], tint: 0.3 },
     suffix: ['garto', 'sauro', 'cobra', 'casco', 'draco', 'caré', 'guana'],
     parts: {
-      body:    [P('Corpo de Lagarto', ['agility', 'regeneration']), P('Corpo de Tartaruga', ['shell', 'heavyBody']), P('Corpo de Serpente', ['slippery', 'hunter']),
-                P('Corpo de Crocodilo', ['thickHide', 'ironWill']), P('Corpo de Dinossauro', ['heavyBody', 'hotBlood'])],
-      head:    [P('Focinho de Lagarto', ['fierceBite', 'breath']), P('Mandíbula de Crocodilo', ['fierceBite', 'headbutt']), P('Gola de Babados', ['roar', 'breath']),
-                P('Cabeça Chifruda', ['headbutt', 'roar']), P('Capuz de Naja', ['hypnoGaze', 'jet'])],
+      body:    [P('Corpo de Lagarto', ['agility', 'hunter'], 'striker'), P('Corpo de Tartaruga', ['shell', 'guardian'], 'tank'), P('Corpo de Serpente', ['slippery', 'disruptor'], 'controller'),
+                P('Corpo de Crocodilo', ['thickHide', 'ironWill'], 'tank'), P('Corpo de Dinossauro', ['hotBlood', 'predator'], 'striker')],
+      head:    [P('Focinho de Lagarto', ['fierceBite', 'breath']), P('Mandíbula de Crocodilo', ['fierceBite', 'headbutt', 'mercyStrike']), P('Gola de Babados', ['roar', 'breath', 'blindingFlash']),
+                P('Cabeça Chifruda', ['headbutt', 'roar', 'taunt']), P('Capuz de Naja', ['hypnoGaze', 'jet', 'silenceSeal'])],
       arms:    [P('Garras Curtas', ['claw', 'punch']), P('Patas Escamosas', ['claw', 'elementalTouch']), P('Braços Espinhosos', ['sting', 'claw']),
-                P('Garras Largas', ['claw', 'bladeArm']), P('Membros Atarracados', ['punch', 'pebbleToss'])],
-      legs:    [P('Cauda Grossa', ['tailSwipe', 'fortify']), P('Cauda de Clava', ['tailSwipe', 'stomp']), P('Cauda Espinhosa', ['whirl', 'tailSwipe']),
-                P('Pernas Robustas', ['crushingLeap', 'charge']), P('Corpo Enrolado', ['grabThrow', 'fortify'])],
+                P('Garras Largas', ['claw', 'bladeArm']), P('Membros Atarracados', ['punch', 'pebbleToss', 'shieldBash'])],
+      legs:    [P('Cauda Grossa', ['tailSwipe', 'fortify', 'guardAlly']), P('Cauda de Clava', ['tailSwipe', 'stomp']), P('Cauda Espinhosa', ['whirl', 'tailSwipe', 'counterStance']),
+                P('Pernas Robustas', ['crushingLeap', 'charge']), P('Corpo Enrolado', ['grabThrow', 'fortify', 'hook'])],
       special: [S('Vela Aquática', 'water'), S('Espinhos Condutores', 'electric'), S('Chifres de Magma', 'fire'), S('Placas de Granito', 'earth')],
     },
   },
@@ -132,18 +182,18 @@ const FAMILIES = {
     desc: 'Equilibrados, rápidos e fortes. Lutam bem em matilha.',
     stats: { atkSpd: 1.25, moveSpd: 1.2, str: 1.15, elem: 0.85, def: 0.9, edef: 0.9, crit: 1.1 },
     sizeBias: 1.0, baseWeight: 40, floats: false,
-    traitWeights: { aggressive: 3, protector: 3, agitated: 2, defensive: 1, caretaker: 1, strategist: 1, cowardly: 1 },
+    traitWeights: { aggressive: 3, protector: 3, leader: 3, hunter: 2, agitated: 2, vengeful: 1, defensive: 1, caretaker: 1, strategist: 1, cowardly: 1 },
     palette: { hues: [25, 30, 35, 210, 0, 45], sat: [0.2, 0.55], light: [0.4, 0.6], tint: 0.3 },
     suffix: ['lobo', 'uivo', 'faro', 'cão', 'raposo', 'lupo', 'stim'],
     parts: {
-      body:    [P('Corpo de Lobo', ['agility', 'braveHeart']), P('Corpo de Buldogue', ['heavyBody', 'ironWill']), P('Corpo de Galgo', ['lightFrame', 'hunter']),
-                P('Corpo Felpudo', ['thickHide', 'scavenger']), P('Corpo de Lobisomem', ['hotBlood', 'regeneration'])],
-      head:    [P('Focinho de Lobo', ['fierceBite', 'warCry']), P('Orelhas de Raposa', ['duplicate', 'breath']), P('Cabeça de Buldogue', ['fierceBite', 'headbutt']),
-                P('Juba de Hiena', ['roar', 'fierceBite']), P('Focinho Farejador', ['breath', 'warCry'])],
-      arms:    [P('Patas Dianteiras', ['claw', 'punch']), P('Garras Afiadas', ['claw', 'bladeArm']), P('Patas Largas', ['punch', 'claw']),
+      body:    [P('Corpo de Lobo', ['braveHeart', 'predator'], 'striker'), P('Corpo de Buldogue', ['heavyBody', 'imposing'], 'tank'), P('Corpo de Galgo', ['lightFrame', 'disruptor'], 'controller'),
+                P('Corpo Felpudo', ['healingAura', 'scavenger'], 'support'), P('Corpo de Lobisomem', ['hotBlood', 'regeneration'], 'striker')],
+      head:    [P('Focinho de Lobo', ['fierceBite', 'warCry', 'markPrey']), P('Orelhas de Raposa', ['duplicate', 'breath', 'trap']), P('Cabeça de Buldogue', ['fierceBite', 'headbutt', 'taunt']),
+                P('Juba de Hiena', ['roar', 'fierceBite', 'frenzy']), P('Focinho Farejador', ['breath', 'warCry', 'rejuvenate'])],
+      arms:    [P('Patas Dianteiras', ['claw', 'punch']), P('Garras Afiadas', ['claw', 'bladeArm']), P('Patas Largas', ['punch', 'claw', 'shieldBash']),
                 P('Patas Ágeis', ['claw', 'elementalTouch']), P('Patas com Esporões', ['sting', 'claw'])],
-      legs:    [P('Pernas de Corrida', ['charge', 'agileRetreat']), P('Cauda Felpuda', ['elementalTrail', 'tailSwipe']), P('Patas Traseiras Fortes', ['crushingLeap', 'charge']),
-                P('Cauda de Raposa', ['ambush', 'charge']), P('Cauda Curta', ['stomp', 'charge'])],
+      legs:    [P('Pernas de Corrida', ['charge', 'agileRetreat']), P('Cauda Felpuda', ['elementalTrail', 'tailSwipe', 'guardAlly']), P('Patas Traseiras Fortes', ['crushingLeap', 'charge']),
+                P('Cauda de Raposa', ['ambush', 'charge', 'phantomStep']), P('Cauda Curta', ['stomp', 'charge'])],
       special: [S('Pelagem Orvalhada', 'water'), S('Pelos Estáticos', 'electric'), S('Juba Flamejante', 'fire'), S('Couraça de Barro', 'earth')],
     },
   },
@@ -153,18 +203,18 @@ const FAMILIES = {
     desc: 'Caçadores letais: muito críticos e velozes, mas pouco resistentes.',
     stats: { hp: 0.9, atkSpd: 1.3, moveSpd: 1.3, str: 1.1, elem: 0.9, def: 0.8, edef: 0.85, crit: 1.6 },
     sizeBias: 0.95, baseWeight: 35, floats: false,
-    traitWeights: { aggressive: 3, agitated: 3, strategist: 2, cowardly: 1, defensive: 1, caretaker: 1, protector: 1 },
+    traitWeights: { aggressive: 3, hunter: 3, agitated: 2, loner: 2, strategist: 2, trickster: 1, cowardly: 1, defensive: 1, caretaker: 1, protector: 1 },
     palette: { hues: [35, 30, 45, 260, 0, 20], sat: [0.3, 0.65], light: [0.38, 0.6], tint: 0.3 },
     suffix: ['gato', 'miau', 'felis', 'lince', 'tera', 'leo', 'onça'],
     parts: {
-      body:    [P('Corpo de Gato', ['agility', 'keenEyes']), P('Corpo de Leão', ['braveHeart', 'heavyBody']), P('Corpo de Guepardo', ['lightFrame', 'hunter']),
-                P('Corpo de Esfinge', ['ironWill', 'elementalAura']), P('Corpo de Gatuno', ['slippery', 'hotBlood'])],
-      head:    [P('Cabeça de Pantera', ['fierceBite', 'hypnoGaze']), P('Juba de Leão', ['roar', 'fierceBite']), P('Orelhas de Lince', ['duplicate', 'fierceBite']),
-                P('Presas de Sabre', ['fierceBite', 'headbutt']), P('Olhos Místicos', ['hypnoGaze', 'mindBeam'])],
+      body:    [P('Corpo de Gato', ['agility', 'hunter'], 'striker'), P('Corpo de Leão', ['imposing', 'ironWill'], 'tank'), P('Corpo de Guepardo', ['lightFrame', 'predator'], 'striker'),
+                P('Corpo de Esfinge', ['elementalAura', 'disruptor'], 'controller'), P('Corpo de Gatuno', ['slippery', 'sixthSense'], 'ranged')],
+      head:    [P('Cabeça de Pantera', ['fierceBite', 'hypnoGaze', 'mercyStrike']), P('Juba de Leão', ['roar', 'fierceBite', 'taunt']), P('Orelhas de Lince', ['duplicate', 'fierceBite', 'markPrey']),
+                P('Presas de Sabre', ['fierceBite', 'headbutt', 'mercyStrike']), P('Olhos Místicos', ['hypnoGaze', 'mindBeam', 'silenceSeal'])],
       arms:    [P('Garras Retráteis', ['claw', 'bladeArm']), P('Patas Macias', ['claw', 'punch']), P('Garras de Sabre', ['bladeArm', 'claw']),
-                P('Patas Listradas', ['claw', 'elementalTouch']), P('Garras Místicas', ['elementalBolt', 'claw'])],
-      legs:    [P('Pernas Saltadoras', ['crushingLeap', 'ambush']), P('Cauda Longa', ['whirl', 'tailSwipe']), P('Patas Silenciosas', ['ambush', 'shadowStep']),
-                P('Cauda Felpuda', ['agileRetreat', 'ambush']), P('Pernas Potentes', ['charge', 'crushingLeap'])],
+                P('Patas Listradas', ['claw', 'elementalTouch']), P('Garras Místicas', ['elementalBolt', 'claw', 'pebbleToss'])],
+      legs:    [P('Pernas Saltadoras', ['crushingLeap', 'ambush']), P('Cauda Longa', ['whirl', 'tailSwipe', 'flurry']), P('Patas Silenciosas', ['ambush', 'shadowStep', 'phantomStep']),
+                P('Cauda Felpuda', ['agileRetreat', 'ambush', 'reflexes']), P('Pernas Potentes', ['charge', 'crushingLeap', 'counterStance'])],
       special: [S('Pelagem Aquática', 'water'), S('Juba Elétrica', 'electric'), S('Manchas Ígneas', 'fire'), S('Manchas de Pedra', 'earth')],
     },
   },
@@ -174,18 +224,18 @@ const FAMILIES = {
     desc: 'Etéreos: muito Elemento e Defesa Elemental, pouca força física.',
     stats: { hp: 0.8, enRegen: 1.2, castSpd: 1.4, str: 0.6, elem: 1.35, def: 0.6, edef: 1.4 },
     sizeBias: 0.95, baseWeight: 5, floats: true,
-    traitWeights: { cowardly: 3, strategist: 3, agitated: 2, defensive: 1, caretaker: 1, aggressive: 1, protector: 1 },
+    traitWeights: { cowardly: 3, strategist: 3, trickster: 3, vengeful: 2, agitated: 2, patient: 1, defensive: 1, caretaker: 1, aggressive: 1, protector: 1 },
     palette: { hues: [260, 200, 180, 290, 230], sat: [0.25, 0.5], light: [0.7, 0.85], tint: 0.2 },
     suffix: ['sombro', 'spectro', 'tasma', 'alma', 'vulto', 'eco'],
     parts: {
-      body:    [P('Corpo de Lençol', ['ethereal', 'slippery']), P('Corpo de Névoa', ['ethereal', 'regeneration']), P('Armadura Vazia', ['shell', 'ironWill']),
-                P('Corpo de Esqueleto', ['thorns', 'lightFrame']), P('Espectro Serpente', ['elementalAura', 'conduit'])],
-      head:    [P('Máscara Sorridente', ['hypnoGaze', 'curse']), P('Crânio', ['curse', 'drain']), P('Cabeça Lanterna', ['mindBeam', 'elementalStorm']),
-                P('Capuz Vazio', ['drain', 'duplicate']), P('Olho Único', ['mindBeam', 'telekinesis'])],
-      arms:    [P('Mãos Etéreas', ['spectralOrb', 'elementalTouch']), P('Correntes', ['chainLash', 'spectralOrb']), P('Garras Sombrias', ['claw', 'spectralOrb']),
-                P('Braços de Névoa', ['elementalTouch', 'spectralOrb']), P('Mãos Esqueléticas', ['chainLash', 'claw'])],
-      legs:    [P('Cauda Espiralada', ['shadowStep', 'agileRetreat']), P('Rastro de Névoa', ['elementalTrail', 'shadowStep']), P('Base Flutuante', ['ambush', 'agileRetreat']),
-                P('Correntes Arrastadas', ['grabThrow', 'whirl']), P('Véu Rasgado', ['shadowStep', 'ambush'])],
+      body:    [P('Corpo de Lençol', ['ethereal', 'slippery'], 'controller'), P('Corpo de Névoa', ['healingAura', 'ethereal'], 'support'), P('Armadura Vazia', ['shell', 'ironWill'], 'tank'),
+                P('Corpo de Esqueleto', ['lightFrame', 'predator'], 'striker'), P('Espectro Serpente', ['elementalAura', 'keenEyes'], 'ranged')],
+      head:    [P('Máscara Sorridente', ['hypnoGaze', 'curse', 'terror']), P('Crânio', ['curse', 'drain', 'detonate']), P('Cabeça Lanterna', ['mindBeam', 'elementalStorm', 'blindingFlash']),
+                P('Capuz Vazio', ['drain', 'duplicate', 'silenceSeal']), P('Olho Único', ['mindBeam', 'telekinesis', 'markPrey'])],
+      arms:    [P('Mãos Etéreas', ['spectralOrb', 'elementalTouch', 'lifePulse']), P('Correntes', ['chainLash', 'spectralOrb']), P('Garras Sombrias', ['claw', 'spectralOrb']),
+                P('Braços de Névoa', ['elementalTouch', 'spectralOrb', 'lifePulse']), P('Mãos Esqueléticas', ['chainLash', 'claw', 'shieldBash'])],
+      legs:    [P('Cauda Espiralada', ['shadowStep', 'agileRetreat', 'vortex']), P('Rastro de Névoa', ['elementalTrail', 'shadowStep', 'smokeScreen']), P('Base Flutuante', ['ambush', 'agileRetreat', 'phantomStep']),
+                P('Correntes Arrastadas', ['grabThrow', 'whirl', 'hook']), P('Véu Rasgado', ['shadowStep', 'ambush', 'mirror'])],
       special: [S('Lágrimas Fantasmas', 'water'), S('Aura Estática', 'electric'), S('Fogo-Fátuo', 'fire'), S('Poeira Tumular', 'earth')],
     },
   },
@@ -195,18 +245,18 @@ const FAMILIES = {
     desc: 'Seres divinos raríssimos, fortes em tudo. Muito difíceis de docilizar.',
     stats: { hp: 1.3, enRegen: 1.2, castSpd: 1.3, str: 1.2, elem: 1.3, def: 1.2, edef: 1.3, crit: 1.2 },
     sizeBias: 1.2, baseWeight: 120, floats: true,
-    traitWeights: { caretaker: 3, strategist: 3, protector: 3, defensive: 1, aggressive: 1, agitated: 1, cowardly: 0 },
+    traitWeights: { caretaker: 3, strategist: 3, protector: 3, leader: 3, patient: 2, resilient: 2, defensive: 1, aggressive: 1, agitated: 1 },
     palette: { hues: [45, 40, 50, 200, 280], sat: [0.5, 0.8], light: [0.6, 0.75], tint: 0.25 },
     suffix: ['deus', 'divo', 'numen', 'sacro', 'leste', 'dolo'],
     parts: {
-      body:    [P('Corpo Divino', ['divinePresence', 'regeneration']), P('Corpo de Colosso', ['heavyBody', 'thickHide']), P('Corpo Seráfico', ['divinePresence', 'elementalAura']),
-                P('Árvore Sagrada', ['regeneration', 'ironWill']), P('Corpo Estelar', ['conduit', 'adaptive'])],
-      head:    [P('Coroa Solar', ['healingLight', 'blessing']), P('Máscara Divina', ['meteor', 'telekinesis']), P('Três Faces', ['soothingSong', 'hypnoGaze']),
-                P('Cabeça com Auréola', ['blessing', 'healingLight']), P('Olhar Onisciente', ['meteor', 'mindBeam'])],
-      arms:    [P('Braços Múltiplos', ['punch', 'elementalBolt']), P('Mãos de Luz', ['elementalTouch', 'elementalBolt']), P('Asas Seráficas', ['wingBuffet', 'elementalBolt']),
-                P('Braços Dourados', ['punch', 'bladeArm']), P('Mãos Sábias', ['elementalBolt', 'spectralOrb'])],
-      legs:    [P('Base Flutuante', ['fortify', 'elementalTrail']), P('Pedestal', ['stomp', 'fortify']), P('Túnica Esvoaçante', ['agileRetreat', 'elementalTrail']),
-                P('Pernas Titânicas', ['crushingLeap', 'stomp']), P('Cauda de Cometa', ['elementalTrail', 'charge'])],
+      body:    [P('Corpo Divino', ['divinePresence', 'healingAura'], 'support'), P('Corpo de Colosso', ['heavyBody', 'guardian'], 'tank'), P('Corpo Seráfico', ['elementalAura', 'sniper'], 'ranged'),
+                P('Árvore Sagrada', ['regeneration', 'divinePresence'], 'support'), P('Corpo Estelar', ['conduit', 'adaptive'], 'controller')],
+      head:    [P('Coroa Solar', ['healingLight', 'blessing', 'sanctuary']), P('Máscara Divina', ['meteor', 'telekinesis', 'detonate']), P('Três Faces', ['soothingSong', 'hypnoGaze', 'terror']),
+                P('Cabeça com Auréola', ['blessing', 'healingLight', 'barrier']), P('Olhar Onisciente', ['meteor', 'mindBeam', 'chainBolt'])],
+      arms:    [P('Braços Múltiplos', ['punch', 'elementalBolt']), P('Mãos de Luz', ['elementalTouch', 'elementalBolt', 'lifePulse']), P('Asas Seráficas', ['wingBuffet', 'elementalBolt']),
+                P('Braços Dourados', ['punch', 'bladeArm', 'shieldBash']), P('Mãos Sábias', ['elementalBolt', 'spectralOrb', 'lifePulse'])],
+      legs:    [P('Base Flutuante', ['fortify', 'elementalTrail', 'energyGift']), P('Pedestal', ['stomp', 'fortify', 'stoneWall']), P('Túnica Esvoaçante', ['agileRetreat', 'elementalTrail', 'rejuvenate']),
+                P('Pernas Titânicas', ['crushingLeap', 'stomp', 'rootSnare']), P('Cauda de Cometa', ['elementalTrail', 'charge'])],
       special: [S('Cálice das Marés', 'water'), S('Coroa de Raios', 'electric'), S('Halo Solar', 'fire'), S('Orbe Terrestre', 'earth')],
     },
   },
@@ -216,18 +266,18 @@ const FAMILIES = {
     desc: 'Criaturas deformadas: muita vida e força, lentas e imprevisíveis.',
     stats: { hp: 1.35, enRegen: 0.9, castSpd: 0.9, atkSpd: 0.9, moveSpd: 0.8, str: 1.2, elem: 1.1, crit: 0.9 },
     sizeBias: 1.2, baseWeight: 110, floats: false,
-    traitWeights: { aggressive: 4, agitated: 3, strategist: 1, defensive: 1, cowardly: 1, caretaker: 0.5, protector: 0.5 },
+    traitWeights: { aggressive: 4, reckless: 3, agitated: 3, vengeful: 2, stubborn: 1, strategist: 1, defensive: 1, cowardly: 1, caretaker: 0.5, protector: 0.5 },
     palette: { hues: [290, 320, 90, 150, 10, 270], sat: [0.35, 0.6], light: [0.4, 0.55], tint: 0.25 },
     suffix: ['aberro', 'muta', 'gosma', 'tacle', 'olho', 'cria'],
     parts: {
-      body:    [P('Massa Pulsante', ['regeneration', 'unstable']), P('Corpo de Aranha', ['hunter', 'agility']), P('Corpo de Verme', ['shell', 'heavyBody']),
-                P('Corpo de Gosma', ['slippery', 'regeneration']), P('Olho Gigante', ['keenEyes', 'unstable'])],
-      head:    [P('Olhos Múltiplos', ['hypnoGaze', 'mindBeam']), P('Bocarra', ['fierceBite', 'drain']), P('Pedúnculos Oculares', ['quillVolley', 'hypnoGaze']),
-                P('Cabeça Bulbosa', ['drain', 'telekinesis']), P('Mandíbulas Laterais', ['fierceBite', 'quillVolley'])],
-      arms:    [P('Tentáculos', ['tentacleLash', 'whip']), P('Pinças', ['claw', 'punch']), P('Braços Desiguais', ['punch', 'tentacleLash']),
+      body:    [P('Massa Pulsante', ['regeneration', 'thorns'], 'tank'), P('Corpo de Aranha', ['disruptor', 'agility'], 'controller'), P('Corpo de Verme', ['unstable', 'hotBlood'], 'striker'),
+                P('Corpo de Gosma', ['healingAura', 'slippery'], 'support'), P('Olho Gigante', ['keenEyes', 'unstable'], 'ranged')],
+      head:    [P('Olhos Múltiplos', ['hypnoGaze', 'mindBeam', 'blindingFlash']), P('Bocarra', ['fierceBite', 'drain', 'taunt']), P('Pedúnculos Oculares', ['quillVolley', 'hypnoGaze', 'markPrey']),
+                P('Cabeça Bulbosa', ['drain', 'telekinesis', 'rejuvenate']), P('Mandíbulas Laterais', ['fierceBite', 'quillVolley', 'frenzy'])],
+      arms:    [P('Tentáculos', ['tentacleLash', 'whip']), P('Pinças', ['claw', 'punch', 'shieldBash']), P('Braços Desiguais', ['punch', 'tentacleLash']),
                 P('Ferrões', ['sting', 'tentacleLash']), P('Garras Tortas', ['claw', 'bladeArm'])],
-      legs:    [P('Base de Tentáculos', ['grabThrow', 'whirl']), P('Patas de Aranha', ['crushingLeap', 'ambush']), P('Corpo Rastejante', ['elementalTrail', 'stomp']),
-                P('Pernas Dobradas', ['charge', 'crushingLeap']), P('Cauda Serrilhada', ['tailSwipe', 'whirl'])],
+      legs:    [P('Base de Tentáculos', ['grabThrow', 'whirl', 'hook']), P('Patas de Aranha', ['crushingLeap', 'ambush', 'trap']), P('Corpo Rastejante', ['elementalTrail', 'stomp', 'rootSnare']),
+                P('Pernas Dobradas', ['charge', 'crushingLeap']), P('Cauda Serrilhada', ['tailSwipe', 'whirl', 'counterStance'])],
       special: [S('Bolsas de Muco', 'water'), S('Nódulos Elétricos', 'electric'), S('Glândulas de Fogo', 'fire'), S('Crostas Minerais', 'earth')],
     },
   },
@@ -237,18 +287,18 @@ const FAMILIES = {
     desc: 'Energia pura: Elemento altíssimo e recarga de energia rápida.',
     stats: { enRegen: 1.35, castSpd: 1.2, atkSpd: 0.85, moveSpd: 0.9, str: 0.8, elem: 1.4, edef: 1.3, crit: 0.9 },
     sizeBias: 1.05, baseWeight: 90, floats: true,
-    traitWeights: { strategist: 3, aggressive: 2, agitated: 2, defensive: 2, protector: 1, caretaker: 1, cowardly: 1 },
+    traitWeights: { strategist: 3, patient: 3, stubborn: 2, aggressive: 2, agitated: 2, defensive: 2, protector: 1, caretaker: 1, cowardly: 1 },
     palette: { hues: [0], sat: [0.55, 0.8], light: [0.45, 0.6], tint: 0.9 },
     suffix: ['golem', 'núcleo', 'crista', 'orbe', 'mente', 'essa'],
     parts: {
-      body:    [P('Núcleo Orbital', ['elementalAura', 'conduit']), P('Corpo de Golem', ['shell', 'heavyBody']), P('Corpo de Vórtice', ['agility', 'adaptive']),
-                P('Monólito', ['ironWill', 'thickHide']), P('Aglomerado de Cristais', ['thorns', 'elementalAura'])],
-      head:    [P('Cabeça Cristal', ['mindBeam', 'meteor']), P('Chama Viva', ['breath', 'elementalStorm']), P('Olhos Brilhantes', ['jet', 'telekinesis']),
-                P('Cabeça Bruta', ['headbutt', 'roar']), P('Coroa Rúnica', ['elementalStorm', 'meteor'])],
-      arms:    [P('Punhos Flutuantes', ['punch', 'pebbleToss']), P('Braços de Energia', ['elementalBolt', 'elementalTouch']), P('Lâminas Cristalinas', ['bladeArm', 'elementalBolt']),
-                P('Braços de Pedra', ['punch', 'pebbleToss']), P('Tentáculos Elementais', ['whip', 'elementalTouch'])],
-      legs:    [P('Base Rodopiante', ['whirl', 'elementalTrail']), P('Pernas de Pedra', ['stomp', 'fortify']), P('Fragmentos Flutuantes', ['agileRetreat', 'elementalTrail']),
-                P('Cauda de Energia', ['elementalTrail', 'charge']), P('Base Sólida', ['fortify', 'stomp'])],
+      body:    [P('Núcleo Orbital', ['elementalAura', 'conduit'], 'ranged'), P('Corpo de Golem', ['shell', 'heavyBody'], 'tank'), P('Corpo de Vórtice', ['disruptor', 'adaptive'], 'controller'),
+                P('Monólito', ['divinePresence', 'ironWill'], 'support'), P('Aglomerado de Cristais', ['unstable', 'predator'], 'striker')],
+      head:    [P('Cabeça Cristal', ['mindBeam', 'meteor', 'chainBolt']), P('Chama Viva', ['breath', 'elementalStorm', 'detonate']), P('Olhos Brilhantes', ['jet', 'telekinesis', 'snipe']),
+                P('Cabeça Bruta', ['headbutt', 'roar', 'taunt']), P('Coroa Rúnica', ['elementalStorm', 'meteor', 'vortex'])],
+      arms:    [P('Punhos Flutuantes', ['punch', 'pebbleToss']), P('Braços de Energia', ['elementalBolt', 'elementalTouch', 'lifePulse']), P('Lâminas Cristalinas', ['bladeArm', 'elementalBolt']),
+                P('Braços de Pedra', ['punch', 'pebbleToss', 'shieldBash']), P('Tentáculos Elementais', ['whip', 'elementalTouch'])],
+      legs:    [P('Base Rodopiante', ['whirl', 'elementalTrail', 'mirror']), P('Pernas de Pedra', ['stomp', 'fortify', 'stoneWall']), P('Fragmentos Flutuantes', ['agileRetreat', 'elementalTrail', 'energyGift']),
+                P('Cauda de Energia', ['elementalTrail', 'charge', 'reflexes']), P('Base Sólida', ['fortify', 'stomp', 'sanctuary'])],
       special: [S('Essência Aquática', 'water'), S('Essência Voltaica', 'electric'), S('Essência Ígnea', 'fire'), S('Essência Telúrica', 'earth')],
     },
   },
@@ -258,18 +308,18 @@ const FAMILIES = {
     desc: 'Versáteis e equilibrados, com boa velocidade de conjuração.',
     stats: { enRegen: 1.05, castSpd: 1.2 },
     sizeBias: 1.0, baseWeight: 60, floats: false,
-    traitWeights: { aggressive: 2, defensive: 2, agitated: 2, caretaker: 2, cowardly: 2, strategist: 2, protector: 2 },
+    traitWeights: { aggressive: 2, defensive: 2, agitated: 2, caretaker: 2, cowardly: 2, strategist: 2, protector: 2, leader: 2, hunter: 2, stubborn: 2, vengeful: 2, loner: 2, trickster: 2, patient: 2, reckless: 2, resilient: 2 },
     palette: { hues: [25, 30, 100, 200, 0, 280], sat: [0.25, 0.55], light: [0.45, 0.65], tint: 0.15 },
     suffix: ['monge', 'guerro', 'blin', 'xamã', 'bruto', 'dante'],
     parts: {
-      body:    [P('Corpo de Aventureiro', ['braveHeart', 'agility']), P('Corpo de Anão', ['ironWill', 'thickHide']), P('Corpo de Ogro', ['heavyBody', 'hotBlood']),
-                P('Corpo de Goblin', ['scavenger', 'slippery']), P('Corpo de Centauro', ['agility', 'keenEyes'])],
-      head:    [P('Capuz Místico', ['healingLight', 'telekinesis']), P('Elmo com Chifres', ['headbutt', 'warCry']), P('Máscara Tribal', ['roar', 'duplicate']),
-                P('Cabeça de Sábio', ['soothingSong', 'blessing']), P('Faixa de Lutador', ['warCry', 'sonicScream'])],
-      arms:    [P('Punhos Enfaixados', ['punch', 'pebbleToss']), P('Braços com Lâminas', ['bladeArm', 'claw']), P('Mãos Místicas', ['elementalBolt', 'elementalTouch']),
-                P('Braços Fortes', ['punch', 'whip']), P('Mãos Ágeis', ['pebbleToss', 'bladeArm'])],
-      legs:    [P('Pernas de Corredor', ['charge', 'agileRetreat']), P('Pernas de Lutador', ['crushingLeap', 'whirl']), P('Pés Leves', ['ambush', 'shadowStep']),
-                P('Pernas Firmes', ['fortify', 'stomp']), P('Botas Pesadas', ['stomp', 'grabThrow'])],
+      body:    [P('Corpo de Aventureiro', ['healingAura', 'conduit'], 'support'), P('Corpo de Anão', ['ironWill', 'guardian'], 'tank'), P('Corpo de Ogro', ['hotBlood', 'braveHeart'], 'striker'),
+                P('Corpo de Goblin', ['scavenger', 'disruptor'], 'controller'), P('Corpo de Centauro', ['keenEyes', 'sniper'], 'ranged')],
+      head:    [P('Capuz Místico', ['healingLight', 'telekinesis', 'barrier']), P('Elmo com Chifres', ['headbutt', 'warCry', 'taunt']), P('Máscara Tribal', ['roar', 'terror', 'snipe']),
+                P('Cabeça de Sábio', ['soothingSong', 'blessing', 'energyGift']), P('Faixa de Lutador', ['warCry', 'sonicScream', 'flurry'])],
+      arms:    [P('Punhos Enfaixados', ['punch', 'pebbleToss']), P('Braços com Lâminas', ['bladeArm', 'claw']), P('Mãos Místicas', ['elementalBolt', 'elementalTouch', 'lifePulse']),
+                P('Braços Fortes', ['punch', 'whip', 'shieldBash']), P('Mãos Ágeis', ['pebbleToss', 'bladeArm'])],
+      legs:    [P('Pernas de Corredor', ['charge', 'agileRetreat', 'hook']), P('Pernas de Lutador', ['crushingLeap', 'whirl', 'counterStance']), P('Pés Leves', ['ambush', 'shadowStep', 'trap']),
+                P('Pernas Firmes', ['fortify', 'stomp', 'guardAlly']), P('Botas Pesadas', ['stomp', 'grabThrow', 'stoneWall'])],
       special: [S('Amuleto das Águas', 'water'), S('Luvas Voltaicas', 'electric'), S('Tatuagens Ígneas', 'fire'), S('Braceletes de Pedra', 'earth')],
     },
   },
@@ -281,18 +331,18 @@ const FAMILIES = {
     // Exemplo literal do documento: teto de Defesa 50% e +0,25% por nível
     statOverrides: { def: { cap: 0.5, growth: 0.0025 } },
     sizeBias: 1.25, baseWeight: 150, floats: false,
-    traitWeights: { protector: 3, aggressive: 3, strategist: 2, defensive: 2, caretaker: 1, agitated: 1, cowardly: 0.5 },
+    traitWeights: { protector: 3, aggressive: 3, leader: 3, resilient: 2, strategist: 2, defensive: 2, vengeful: 1, caretaker: 1, agitated: 1, cowardly: 0.5 },
     palette: { hues: [0, 45, 210, 280, 130, 20], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.3 },
     suffix: ['dragão', 'grifo', 'mera', 'fênix', 'hidra', 'córnio'],
     parts: {
-      body:    [P('Corpo de Dragão', ['thickHide', 'heavyBody']), P('Corpo de Grifo', ['agility', 'keenEyes']), P('Corpo de Unicórnio', ['regeneration', 'divinePresence']),
-                P('Corpo de Quimera', ['unstable', 'braveHeart']), P('Corpo de Fênix', ['regeneration', 'elementalAura'])],
-      head:    [P('Cabeça de Dragão', ['breath', 'fierceBite']), P('Cabeça de Águia', ['drillPeck', 'sonicScream']), P('Chifre de Unicórnio', ['healingLight', 'telekinesis']),
-                P('Três Cabeças', ['breath', 'quillVolley']), P('Cabeça de Leão Alado', ['roar', 'fierceBite'])],
+      body:    [P('Corpo de Dragão', ['thickHide', 'heavyBody'], 'tank'), P('Corpo de Grifo', ['keenEyes', 'sixthSense'], 'ranged'), P('Corpo de Unicórnio', ['divinePresence', 'regeneration'], 'support'),
+                P('Corpo de Quimera', ['unstable', 'disruptor'], 'controller'), P('Corpo de Fênix', ['hotBlood', 'predator'], 'striker')],
+      head:    [P('Cabeça de Dragão', ['breath', 'fierceBite', 'taunt']), P('Cabeça de Águia', ['drillPeck', 'sonicScream', 'snipe']), P('Chifre de Unicórnio', ['healingLight', 'telekinesis', 'sanctuary']),
+                P('Três Cabeças', ['breath', 'quillVolley', 'chainBolt']), P('Cabeça de Leão Alado', ['roar', 'fierceBite', 'mercyStrike'])],
       arms:    [P('Asas de Dragão', ['wingBuffet', 'claw']), P('Asas Emplumadas', ['wingBuffet', 'elementalBolt']), P('Garras Majestosas', ['claw', 'bladeArm']),
-                P('Cascos', ['punch', 'wingBuffet']), P('Asas Rúnicas', ['elementalBolt', 'elementalTouch'])],
-      legs:    [P('Patas de Dragão', ['crushingLeap', 'stomp']), P('Patas de Leão', ['charge', 'crushingLeap']), P('Cauda de Serpente', ['tailSwipe', 'grabThrow']),
-                P('Cauda de Fênix', ['elementalTrail', 'swoop']), P('Cascos Galopantes', ['charge', 'stomp'])],
+                P('Cascos', ['punch', 'wingBuffet', 'shieldBash']), P('Asas Rúnicas', ['elementalBolt', 'elementalTouch', 'lifePulse'])],
+      legs:    [P('Patas de Dragão', ['crushingLeap', 'stomp', 'guardAlly']), P('Patas de Leão', ['charge', 'crushingLeap']), P('Cauda de Serpente', ['tailSwipe', 'grabThrow', 'hook']),
+                P('Cauda de Fênix', ['elementalTrail', 'swoop', 'rejuvenate']), P('Cascos Galopantes', ['charge', 'stomp'])],
       special: [S('Pérola do Oceano', 'water'), S('Chifres de Tempestade', 'electric'), S('Coração de Magma', 'fire'), S('Escamas de Montanha', 'earth')],
     },
   },

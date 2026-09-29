@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.10.0';
+const GAME_VERSION = '0.11.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -163,7 +163,7 @@ const Game = {
     World.on('map', (m) => {
       WorldView.warm();
       WorldView.refreshHud();
-      if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.channels > 1 ? ' · canal ' + World.channel : ''));
+      if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
       if (World.map && Screens.current === 'world') {
         Tips.maybe('mundo');
         if (Game.trackedQuest()) Tips.maybe('missao');
@@ -551,45 +551,48 @@ const Screens = {
     return c;
   },
 
-  // ---------------- Escolha inicial (3 opções sorteadas pelo servidor) ----------------
-  starter(reroll) {
+  // ---------------- Monstros iniciais (os mesmos para todos) ----------------
+  starter() {
     Screens.current = 'starter';
     UI.hideChrome();
     Game.load(async () => {
-      const r = await Game.cmd('starter.options', reroll ? { reroll: true } : {});
+      const r = await Game.cmd('starter.options', {});
       if (Screens.current !== 'starter') return;
-      Screens.starterView(r.options, r.rerollsLeft);
+      Screens.starterView(r.options);
     });
   },
-  starterView(options, rerollsLeft) {
+  starterView(options) {
+    const first = options[0];
     const box = el('div', null, [
-      el('h1', null, 'Escolha seu primeiro monstro'),
-      el('p', { class: 'muted' }, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Toque em um card para ver a ficha completa.'),
+      el('h1', null, 'Sua equipe inicial'),
+      el('p', { class: 'muted' }, 'Todo treinador começa com os mesmos três parceiros, um de cada função: juntos eles lutam em Formação Completa. ' + (first ? first.name : 'O primeiro') + ' já é seu; o Guia Elias e a Curandeira Amara entregam os outros dois no tutorial. Toque num card para ver a ficha completa.'),
     ]);
     const grid = el('div', { class: 'grid cols-3' });
     options.forEach((m, i) => {
       const ab = monsterAbilities(m);
+      const role = monsterRole(m);
       grid.appendChild(el('div', { class: 'panel', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, [
         UI.monsterCard(m, { hideHp: true }),
+        role ? el('div', { class: 'small' }, ROLES[role].desc) : null,
         el('div', { class: 'small' }, [
           el('div', null, 'Básico: ' + abilityName(ab.basic, m.element)),
           el('div', null, 'Passiva: ' + ab.passive.name),
           el('div', null, 'Especiais: ' + abilityName(ab.special1, m.element) + ', ' + abilityName(ab.special2, m.element)),
         ]),
-        el('button', { class: 'btn primary', onclick: async () => {
-          const nm = await UI.prompt('Dê um nome ao seu monstro (ou mantenha o sugerido):', m.name);
-          Game.act(async () => {
-            const r = await Game.cmd('starter.choose', { index: i, name: nm && nm !== m.name ? nm : undefined });
-            UI.toast('Você recebeu 5 Poções Dócil, 1 Poção Serena e ' + ECONOMY.startGold + ' de ouro.');
-            Screens.world();
-            Game.notes(r.notes);
-          });
-        } }, 'Escolher ' + m.name),
+        el('div', { class: 'tiny', style: { color: i === 0 ? '#6dff8b' : '#8aa3b5' } }, i === 0 ? 'SEU PRIMEIRO PARCEIRO' : i === 1 ? 'COM O GUIA ELIAS' : 'COM A CURANDEIRA AMARA'),
       ]));
     });
     box.appendChild(grid);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [
-      rerollsLeft > 0 ? el('button', { class: 'btn', onclick: () => Screens.starter(true) }, 'Sortear outros (' + rerollsLeft + ')') : null,
+      first ? el('button', { class: 'btn primary', onclick: async () => {
+        const nm = await UI.prompt('Dê um nome ao seu primeiro monstro (ou mantenha o sugerido):', first.name);
+        Game.act(async () => {
+          const r = await Game.cmd('starter.choose', { name: nm && nm !== first.name ? nm : undefined });
+          UI.toast('Você recebeu 5 Poções Dócil, 1 Poção Serena e ' + ECONOMY.startGold + ' de ouro.');
+          Screens.world();
+          Game.notes(r.notes);
+        });
+      } }, 'Começar com ' + first.name) : null,
       el('button', { class: 'btn', onclick: () => Screens.title() }, 'Voltar'),
     ]));
     UI.setScreen(box);
@@ -774,11 +777,23 @@ const Screens = {
       ? 'Vença a batalha para tentar a docilização (você tem ' + Game.potionCount() + ' poção(ões)).'
       : 'Vença para ganhar ouro e experiência.')));
     const enemyGrid = el('div', { class: 'grid cols-3 mgrid' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' } })));
-    box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? 'Selvagem' : 'Equipe do oponente'), enemyGrid,
-      ctx.mode === 'wild' ? el('div', { class: 'small', style: { marginTop: '6px' } }, 'Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).') : null]));
+    // dificuldade da região: o Alfa (selvagem) e a tática dos inimigos
+    const tier = regionTier(ctx.biomeId);
+    const TACT = ['lutam no instinto', 'são atentos', 'lutam com tática', 'são mestres em tática'];
+    const alphaLines = ['vale por 3 monstros: muita vida, golpes que pegam dois de uma vez e resiste a controles'];
+    if (tier >= 1) alphaLines.push('fica furioso abaixo de metade da vida');
+    if (tier >= 2) alphaLines.push('ganha um escudo de tempos em tempos (quebre com dano rápido)');
+    if (tier >= 3) alphaLines.push('solta ondas de choque em quem está perto');
+    const enemyNote = ctx.mode === 'wild'
+      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).'])
+      : el('div', null, [el('div', { class: 'small', style: { marginTop: '6px' } }, 'Os inimigos ' + TACT[Math.min(3, tier + (ctx.trainer && ctx.trainer.leader ? 1 : 0))] + '.'), UI.synergyBox(ctx.enemies)]);
+    box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? 'Selvagem' : 'Equipe do oponente'), enemyGrid, enemyNote]));
     const myGrid = el('div', { class: 'grid cols-3 mgrid' });
+    const mySyn = el('div');
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
     const renderMine = () => {
+      mySyn.innerHTML = '';
+      mySyn.appendChild(UI.synergyBox(team.filter((m) => selected.has(m.id))));
       myGrid.innerHTML = '';
       for (const m of team) {
         const sel = selected.has(m.id);
@@ -802,6 +817,7 @@ const Screens = {
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)')]),
       el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre os participantes: levar menos monstros dá mais XP para cada um.'),
       myGrid,
+      mySyn,
     ]));
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
     const leave = () => Game.act(async () => { await Game.cmd('encounter.leave'); Screens.world(); });
@@ -1083,8 +1099,11 @@ const Screens = {
   labTraits(panel, mon, pending) {
     const fam = FAMILIES[mon.family];
     const cost = traitCost(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). Cada troca custa ' + cost + ' DNA.'));
+    const role = monsterRole(mon);
+    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
+      + (role ? 'Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço principal que combina com ela vale 50% a mais (marcado com +). ' : '') + 'Cada troca custa ' + cost + ' DNA.'));
     const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
+    const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
     for (const slot of [0, 1]) {
       const cur = mon.traits[slot] || null;
       const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
@@ -1093,7 +1112,7 @@ const Screens = {
       for (const t of allowed) {
         if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
         const chosen = pending && pending.slot === slot && pending.trait === t;
-        opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: TRAITS[t].color }, onclick: () => Screens.lab(mon.id, 'traits', { slot, trait: t }) }, TRAITS[t].name));
+        opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: TRAITS[t].color }, title: slot === 0 && fits(t) ? 'Combina com a função' : '', onclick: () => Screens.lab(mon.id, 'traits', { slot, trait: t }) }, TRAITS[t].name + (slot === 0 && fits(t) ? ' +' : '')));
       }
       if (slot === 1 && cur) {
         const chosen = pending && pending.slot === 1 && pending.trait === null;
@@ -1178,13 +1197,18 @@ const Screens = {
     const E = ECONOMY;
     const li = (...parts) => el('li', null, parts);
     const reactionItems = REACTIONS.map((r) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: ELEMENTS[r.trigger].color } }, r.name + ': '), r.desc]));
-    const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc]));
+    const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc,
+      el('span', { class: 'muted' }, ' (combina com ' + TRAITS[t].roles.map((r) => ROLES[r].name).join(', ') + ')')]));
+    const roleItems = ROLE_IDS.map((r) => el('li', null, [el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color } }, ROLES[r].name), ' ' + ROLES[r].desc]));
+    const comboItems = Object.keys(COMBOS).map((k) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: COMBOS[k].colors[1] } }, COMBOS[k].name + ' '),
+      '(' + k.split('+').map((e) => ELEMENTS[e].name).join(' + ') + '): ' + COMBOS[k].desc]));
+    const resItems = ELEMENT_IDS.map((e) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: ELEMENTS[e].color } }, RESONANCE[e].name + ' '), '(2 ou mais de ' + ELEMENTS[e].name + '): ' + RESONANCE[e].desc + '.']));
     const statItems = STAT_KEYS.map((k) => el('li', null, STAT_DEFS[k].name + ': ' + ({
       hp: 'se chegar a 0 o monstro é nocauteado (pode ser revivido).',
       enRegen: 'quanta energia o monstro ganha por segundo.',
       castSpd: 'reduz o tempo de conjuração das habilidades (não a duração dos efeitos).',
       atkSpd: 'ataques básicos por segundo com um alvo no alcance (cada básico gasta um pouco de energia).',
-      moveSpd: 'rapidez na arena; monstros rápidos esquivam melhor de ataques lentos.',
+      moveSpd: 'rapidez na arena (monstros grandes andam mais devagar); monstros rápidos e pequenos esquivam mais.',
       elem: 'escala o dano elemental.',
       str: 'escala o dano físico e a força de empurrões/arremessos.',
       def: '% a menos de dano físico recebido.',
@@ -1225,9 +1249,28 @@ const Screens = {
         el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções.'),
         el('h3', null, 'Energia e habilidades'),
         el('p', null, 'Cada monstro tem 4 habilidades definidas pelas partes do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
+        el('h3', null, 'Estratégia vale mais que nível'),
+        el('p', null, 'Subir de nível ajuda, mas pouco: uma equipe bem montada vence outra mal montada mesmo com 10 ou 20 níveis a menos. O que mais pesa:'),
+        el('ul', null, [
+          li('Funções (o corpo define): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Tanque + Suporte + dano formam a Formação Completa (+18% de dano e -18% de dano recebido para todos).'),
+          li('Traços: cada um muda a luta de verdade. O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade. Troque traços no Laboratório.'),
+          li('Elementos: reações entre elementos diferentes, Ressonância entre iguais e Ataques Combinados quando dois monstros de elementos diferentes atacam juntos.'),
+        ]),
+        el('h3', null, 'Controle, esquiva e tamanho'),
+        el('ul', null, [
+          li('Controle repetido vale menos: depois de atordoado, petrificado ou apavorado, o monstro fica alguns segundos imune a outro controle forte (chefes e Alfas por mais tempo). Lentidão, silêncio, cegueira e provocação repetidos logo valem metade, depois um quarto.'),
+          li('Monstros grandes são mais lentos e pesados; os pequenos e rápidos esquivam mais. Contra ataques anunciados (áreas marcadas, golpes carregados, projéteis lentos) o monstro pode dar um passo rápido e sair ileso; algumas habilidades (Reflexos, Passo Fantasma, Contra-golpe, Cortina de Fumaça) ajudam a esquivar.'),
+        ]),
+        el('h3', null, 'Selvagens (Alfa) e regiões'),
+        el('p', null, 'Todo monstro selvagem é um Alfa: luta como 3 monstros (muita vida, golpes que pegam dois de uma vez e resistência a controles). Levar menos monstros deixa a luta bem mais difícil, mas dá mais XP para cada um. Quanto mais longe na história, mais espertos são os inimigos (focam quem está para cair, interrompem, esquivam, atacam juntos) e mais comportamentos o Alfa tem: fúria, escudo, ondas de choque.'),
         el('h3', null, 'Elementos e reações'),
         el('p', null, 'Não existe vantagem de tipo: o elemento só habilita os efeitos das habilidades elementais. Golpes de Água deixam o alvo Molhado, de Eletricidade deixam Eletrizado e de Terra deixam Enlameado. Combinar elementos causa reações:'),
         el('ul', null, reactionItems),
+        el('h3', null, 'Ressonância (elementos iguais)'),
+        el('ul', null, resItems),
+        el('h3', null, 'Ataques Conjuntos e Combinados'),
+        el('p', null, 'Às vezes um aliado se junta a um ataque especial (mais em momentos-chave; Companheiros 5x mais): os dois golpes ficam mais fortes, e se os elementos forem diferentes nasce um Ataque Combinado no alvo:'),
+        el('ul', null, comboItems),
         el('h3', null, 'Cenário'),
         el('p', null, 'Cada local tem objetos e zonas próprios: pedras e caixotes para arremessar, abóboras que curam, cristais e cogumelos que dão energia, arbustos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, poças de água, lama, lava e fontes curativas. Monstros Agitados usam muito mais o cenário.'),
         el('p', { class: 'keys-only' }, ['Teclado: ', el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade · ', el('span', { class: 'kbd' }, 'D'), ' detalhes']),
@@ -1235,11 +1278,14 @@ const Screens = {
       monstros: [
         el('p', null, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
         el('h3', null, 'Atributos'),
-        el('ul', null, statItems.concat([li('Tamanho: quanto maior, mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), li('Peso: dificulta ser empurrado ou arremessado.')])),
+        el('ul', null, statItems.concat([li('Tamanho: quanto maior, mais lento e mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), li('Peso: dificulta ser empurrado, puxado ou arremessado.')])),
+        el('h3', null, 'Funções (definidas pelo corpo)'),
+        el('ul', null, roleItems),
         el('h3', null, 'Traços de personalidade'),
+        el('p', { class: 'small' }, 'Cada traço tem efeitos reais na luta e um jeito de lutar. O traço principal que combina com a função do monstro vale 50% a mais; o segundo traço vale metade.'),
         el('ul', null, traitItems),
         el('h3', null, 'Vínculos'),
-        el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos em momentos-chave) ou Apaixonados (se um cair, o outro se enfurece).'),
+        el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos) ou Apaixonados (se um cair, o outro se enfurece).'),
       ],
       economia: [
         el('h3', null, 'Ouro'),

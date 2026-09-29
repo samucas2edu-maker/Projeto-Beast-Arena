@@ -191,8 +191,9 @@ function createSocial(H) {
     if (!p) return;
     p.members = p.members.filter((id) => id !== s.accountId);
     if (!quiet) send(s, { t: 'party', party: null });
+    world.rehome(s.accountId);      // dentro de um estabelecimento: volta para a cópia só dele
     if (p.members.length <= 1) {
-      for (const id of p.members) { const o = world.sessionOf(id); if (o) { o.partyId = null; send(o, { t: 'party', party: null }); info(o, 'O grupo acabou.'); } }
+      for (const id of p.members) { const o = world.sessionOf(id); if (o) { o.partyId = null; send(o, { t: 'party', party: null }); info(o, 'O grupo acabou.'); world.rehome(id); } }
       parties.delete(p.id);
       return;
     }
@@ -404,6 +405,9 @@ function createSocial(H) {
       p.members.push(s.accountId);
       s.partyId = p.id;
       partySync(p);
+      // quem está num estabelecimento passa para a cópia do grupo (e passa a ver os outros)
+      world.rehome(from.accountId);
+      world.rehome(s.accountId);
     });
     world.handle('party.decline', (s) => {
       const inv = s.partyInvite;
