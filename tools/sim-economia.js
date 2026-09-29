@@ -20,7 +20,8 @@
 //   história inteira ~8 a 10 h de modelo (~12 a 15 h de jogo) · nenhum capítulo acima de ~2,5 h
 //   ouro: dá para docilizar sempre; a Poção Soberana (600) cabe a partir do cap. 3–4
 //   DNA: no fim da história, ~25–35% das melhorias possíveis de uma equipe de 3
-//   cristais grátis: ~500–700 na história; ~150–250 por semana jogando todo dia
+//   cristais grátis: ~500–700 na história; depois, pouco (diária ~20 por semana + prêmios do Coliseu):
+//   o resto vem do Mercado (vendendo ouro, DNA e monstros para quem compra cristais)
 //
 // Uso: node tools/sim-economia.js [sementes]
 // =============================================================

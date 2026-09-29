@@ -1,10 +1,10 @@
-# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos, missões, chefes, itens e conquistas
+# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos, missões, chefes, itens, conquistas e pacotes
 
 Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos JSON. O **servidor** carrega, confere e usa esses arquivos. O aparelho recebe só o que precisa na hora: o mapa em que o jogador entrou, a fala atual do NPC e o diário de missões. Nada da história vaza antes da hora, e ninguém consegue trapacear editando arquivos no aparelho.
 
 ```
 conteudo/
-  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu
+  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu, Mercado
   mapas/<id>.json       mapas exploráveis (andar, NPCs, portais, monstros)
   arenas/<id>.json      arenas de batalha desenhadas (só o palco das lutas)
   npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
@@ -13,6 +13,7 @@ conteudo/
   bosses.json           chefes: Boss Regional (solo, sorteado) e Boss Global (grupo, fixo)
   itens.json            itens de história (chaves, cartas, relíquias...)
   conquistas.json       conquistas (objetivo, prêmio e título)
+  loja.json             pacotes comprados com dinheiro (Google Play)
   filtro.json           palavras proibidas no chat e nos nomes
 ```
 
@@ -43,8 +44,9 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 ```json
 {
   "startMap": "vila", "recallMap": "vila", "instanceCapacity": 40, "startQuest": "boas_vindas",
-  "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "items": { "revive": 1 } }],
-  "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 }
+  "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "crystals": 15, "items": { "revive": 1 } }],
+  "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 },
+  "market": { "requires": { "quest": "primeiros_passos", "state": "done" } }
 }
 ```
 
@@ -56,8 +58,9 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `startQuest` | missão dada ao escolher o primeiro monstro (opcional) |
 | `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
 | `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
+| `market` | Mercado de Jogadores: `requires` é uma **condição** (o mesmo formato das condições de diálogo) para vender e comprar; sem ela, o mercado abre para todos. Quem ainda não cumpre pode olhar |
 
-**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
+**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
 ## Mapas (`mapas/<id>.json`)
 
@@ -305,7 +308,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `trainer` | `npc`: vencer aquele NPC treinador |
 | `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir |
 
-A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
+A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, cristais, DNA, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
 
 ## Chefes (`bosses.json`)
 
@@ -355,7 +358,7 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 | `capture` | chance de docilizar com a poção especial (0 a 1; use valores bem pequenos). Poção Soberana (regional) ou Poção Celeste (global), uma tentativa por vitória |
 | `cooldown` | só regional: segundos até o jogador poder enfrentar de novo depois de vencer (padrão 600) |
 | `players`, `lobby`, `respawn` | só global: `[mínimo, máximo]` de jogadores (2 a 6), espera pelo grupo (5 a 180 s) e `[mínimo, máximo]` em segundos para voltar depois de vencido |
-| `rewards` | **Recompensa** de cada vencedor |
+| `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória: `bossDna` e `bossFirstCrystals` em `js/data/items.js`) |
 | `arena` | arena desenhada da luta (opcional) |
 
 **Comportamentos** (`"name"` opcional em todos, até 30 letras; ver `bossMech` em `js/battle.js`):
@@ -392,13 +395,38 @@ Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O c
 
 | `goal.type` | conta |
 |---|---|
-| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades` |
+| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades`, `crystalsEarned`, `crystalsSpent`, `dnaEarned`, `dnaSpent`, `released` (monstros libertados), `mutations`, `upgrades` (melhorias no Laboratório), `marketSales`, `marketBuys` |
 | `dexTamed` / `dexFamilies` | combinações família × elemento docilizadas / famílias com pelo menos uma docilizada |
 | `familyComplete` | `family` docilizada nos 4 elementos |
 | `level` | maior nível que um monstro **treinado pelo jogador** alcançou |
 | `monsters`, `trainers`, `quests` | monstros na coleção, treinadores vencidos, missões concluídas |
 
 `rewards` (Recompensa), `title` (título ganho) e `hidden: true` (só aparece depois de ganha). As conquistas são conferidas pelo servidor depois de toda ação que muda o progresso.
+
+## Pacotes pagos (`loja.json`)
+
+Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id do produto no Play Console (letras minúsculas, números, `_` e `.`). Passo a passo da Play em [PLAY_STORE.md](PLAY_STORE.md).
+
+```json
+{
+  "pacotes": {
+    "cristais_330": { "name": "Bolsa de Cristais", "desc": "300 cristais + 30 de bônus.", "crystals": 300, "bonus": 30, "price": "R$ 24,99" },
+    "pacote_inicial": { "name": "Pacote Inicial", "desc": "...", "crystals": 200, "rewards": { "gold": 1000, "dna": 200, "potions": { "serene": 5 } }, "once": true, "price": "R$ 9,99" },
+    "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 19,99" }
+  }
+}
+```
+
+| campo | o que é |
+|---|---|
+| `name`, `desc` | nome (até 40 letras) e descrição (até 200) |
+| `crystals`, `bonus` | cristais do pacote e de bônus (aparecem separados na loja) |
+| `rewards` | **Recompensa** extra (ouro, DNA, poções, itens), sem cristais (use `crystals`) |
+| `once` | `true`: só uma vez por conta (o servidor confere; na Play pode ser um produto comum) |
+| `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
+| `price` | só referência (e o que aparece no modo de teste): o preço de verdade é o do Play Console, na moeda de cada país |
+
+Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o id.
 
 ## Filtro de palavras (`filtro.json`)
 

@@ -145,7 +145,9 @@ const { check, section } = sb;
     check('mesmo traço: recusado', r.status === 409);
     r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: newT });
     check('troca do traço principal', r.status === 200 && r.json.state.monsters[monId].traits[0] === newT);
-    const second = allowed.find((t) => t !== newT);
+    // (o monstro é sorteado: o segundo traço novo não pode ser o que ele já tem, senão o servidor recusa com razão)
+    const curSecond = r.status === 200 ? r.json.state.monsters[monId].traits[1] : null;
+    const second = allowed.find((t) => t !== newT && t !== curSecond);
     r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: second });
     check('segundo traço escolhido', r.status === 200 && r.json.state.monsters[monId].traits[1] === second);
     r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: newT });

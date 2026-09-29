@@ -47,6 +47,7 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
       if (r.status !== 200) { problems.push('falar com ' + npcId + ': ' + (r.json && r.json.error)); return null; }
       for (let i = 0; i < 12 && r.status === 200 && r.json.dialog && r.json.dialog.choices.length; i++) {
         r = await cmd(P.token, 'npc.choose', { i: r.json.dialog.choices[0].i });
+        if (r.status !== 200) problems.push('conversa com ' + npcId + ' recusada: ' + (r.json && r.json.error));
         if (r.status === 200 && r.json.encounter) return r.json;
       }
       return r.json;
@@ -107,6 +108,7 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
       switch (goal.type) {
         case 'talk': await talk(goal.npc); return;
         case 'trainer': {
+          await heal();   // com a equipe toda nocauteada, o treinador não aceita o desafio
           const out = await talk(goal.npc);
           if (out && out.encounter) await fight(out.encounter, false);
           else problems.push('treinador ' + goal.npc + ' não desafiou');
@@ -150,6 +152,7 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     const bossWins = {};
     async function boss(id) {
       const def = C.bosses[id];
+      const tries = [];   // por que cada tentativa não venceu (aparece no problema, se não vencer)
       for (let k = 0; k < 6; k++) {
         await heal();
         await T.teleport(P, def.map, C.maps[def.map].spawn[0], C.maps[def.map].spawn[1]);
@@ -159,13 +162,14 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
         const f = await P.c.waitFor((x) => x.t === 'boss.fight' || x.t === 'err', 30000);
         if (process.env.DEBUG_HISTORIA) console.log('      chefe ' + id + ': ' + (!f ? 'sem resposta' : f.t === 'err' ? f.text : f.won ? 'vitória' : 'derrota (' + f.result.endReason + ')'));
         // uma luta de chefe por vez para cada jogador: espera o intervalo do servidor e tenta de novo
-        if (f && f.t === 'err' && /Espere um pouco/.test(f.text)) { await sleep(3100); continue; }
+        if (f && f.t === 'err' && /Espere um pouco/.test(f.text)) { tries.push('espera'); await sleep(3100); continue; }
         if (!f || f.t === 'err') { problems.push('chefe ' + id + ': ' + (f ? f.text : 'sem resposta')); return; }
         replayOk(f.battle.setup, f.result);
         if (f.won) { bossWins[id] = f; P.c.send({ t: 'idle' }); return; }
+        tries.push('derrota (' + f.result.endReason + ')');
         await sleep(3100);
       }
-      problems.push('não venceu ' + id);
+      problems.push('não venceu ' + id + ': ' + tries.join(', '));
     }
     // portais que a história abre: capítulo -> [mapa, índice do portal]
     const gates = {};

@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.8) e roteiro MMO
+# Beast Arena — arquitetura online (v0.10) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -7,11 +7,12 @@ O **servidor** controla o mundo e guarda o progresso:
 - os monstros dos mapas;
 - as conversas e as missões;
 - cada luta (inclusive PvP, duelos e chefes), a docilização e as recompensas;
-- itens, trocas, correio, amizades, grupos, ranking e punições.
+- itens, trocas, correio, amizades, grupos, ranking e punições;
+- ouro, DNA e cristais (com extrato), o Mercado de Jogadores e as compras com dinheiro (conferidas na Google Play).
 
 O **aparelho** do jogador só **mostra** o que o servidor decidiu e **pede** ações.
 
-Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro de outro jogador, pular uma etapa de missão nem ganhar ouro, monstros ou vitórias. O jogo fica justo para todos, o que é a base para PvP e ranking.
+Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro de outro jogador, pular uma etapa de missão nem ganhar ouro, cristais, monstros ou vitórias. O jogo fica justo para todos, o que é a base para PvP e ranking.
 
 ## O que roda onde
 
@@ -23,7 +24,11 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro e vínculos, grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
 | Docilização | sorteia o resultado da poção; se o monstro recusar, simula a revanche | anima a poção e reproduz a revanche |
-| Loja, mutação, cura | valida posse, ouro, limites **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
+| Loja, Laboratório, cura | valida posse, ouro, DNA, limites (reforços, aprimoramentos, teto da família) **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
+| Cristais | todo ganho e gasto passa por `gainCrystals`/`spendCrystals` e vai para o extrato (`ledger`, com o motivo); Loja de Cristais (preços e limites no servidor) | mostra o saldo, o extrato e as ofertas; pede a compra |
+| Mercado de Jogadores | ofertas guardadas no banco (o que é vendido sai do progresso na hora), conferidas e liquidadas numa transação só, taxa de 5% para quem recebe cristais, vencimento em 7 dias com devolução pelo correio | lista, cria, aceita e cancela ofertas |
+| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, confirma a compra na Play, retira os cristais de compras estornadas | abre a janela de pagamento da Play (dentro do app) e manda o token |
+| Tutorial | guarda as dicas que cada conta já viu | mostra a dica com destaque na hora certa |
 | Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
 | Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só) e **duelo** (simulado aqui) | mostra listas, convites e a janela de troca; reproduz o duelo |
 | Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, entradas do dia, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
@@ -44,6 +49,9 @@ server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troc
 server/pvp.js         Coliseu: defesa, oponentes, Elo, entradas, temporadas, replays
 server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
+server/store.js       Loja de Cristais e extrato de cristais
+server/market.js      Mercado de Jogadores (ofertas de ouro, DNA e monstros por cristais)
+server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
 server/path.js        caminhos (A*, 8 direções, sem cortar quina)
@@ -70,18 +78,20 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 ## Dois canais de comunicação
 
 - **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
-  - Núcleo: `char.create/look`, `starter.*`, `team.*`, `monster.*`, `shop.list/buy`, `lab.mutate`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
-  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `mail.list/read/claim/delete`.
+  - Núcleo: `char.create/look`, `starter.*`, `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
+  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `mail.list/read/claim/delete`, `tips.seen/reset`.
+  - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/mine/create/cancel/fill`.
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile`.
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
-- **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}`.
+- **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}` e `POST /api/auth/delete {username, password}` (exclusão de conta pela web, exigida pela Google Play).
+- **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`) e `GET /.well-known/assetlinks.json` (liga o app da Play ao site).
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
     - `hello` (token e versão), `go {x, y}`, `engage {id}`;
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
-    - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, potions, items}`, `trade.ready/confirm/cancel`;
+    - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
     - `duel.invite {id}`, `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`.
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
@@ -91,7 +101,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `info`;
     - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite`, `duel`;
-    - `friend`, `mail`, `pvp.defense` (alguém enfrentou sua defesa);
+    - `friend`, `mail`, `pvp.defense` (alguém enfrentou sua defesa), `market` (alguém aceitou a sua oferta no Mercado);
     - `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo: `auth`, `ban`, `kick`, `rename`, `other`, `restart`...).
 
 Os comandos HTTP consultam o mundo, por exemplo para conferir a distância até um NPC ou se o monstro do encontro ainda está travado para quem pediu. O mundo, por sua vez, chama o jogo: quando o jogador chega perto do monstro, `game.engage` cria o encontro numa transação.
@@ -118,13 +128,39 @@ reproduz a luta                               perdeu/fugiu: M volta a passear
 A: trade.request {id de B}          confere: os dois perto (3 células), livres, sem bloqueio
 B: trade.accept                  -> abre a troca (em memória) e manda "trade" para os dois
 A/B: trade.offer {...}           -> confere a oferta contra o progresso de quem oferece (monstros seus,
-                                    ouro, poções, itens; ninguém fica sem monstro); qualquer mudança
+                                    ouro, cristais, DNA, poções, itens; ninguém fica sem monstro); qualquer mudança
                                     desmarca "pronto" e "confirmar" dos dois
 A/B: trade.ready, trade.confirm  -> os dois confirmaram: UMA transação carrega os dois progressos,
                                     confere as ofertas DE NOVO, move tudo, grava e registra (trades)
                                  <- trade.done com o estado novo de cada um
 ```
-Mudar de mapa ou sair do jogo cancela a troca.
+Mudar de mapa ou sair do jogo cancela a troca. Quem recebe cristais numa troca paga a mesma taxa do Mercado (5%, no mínimo 1), para a troca não virar um jeito de fugir dela.
+
+### Mercado de Jogadores
+
+```
+A: market.create {kind, side, qty, price}   confere o prólogo, o limite de ofertas e o preço; o que A vende (ouro,
+                                            DNA ou o monstro) ou os cristais do pedido SAEM do progresso na hora
+                                            e ficam guardados na oferta (market_offers)
+B: market.fill {id}                         UMA transação: carrega a oferta e os dois progressos, confere tudo de
+                                            novo (oferta aberta, não é de B, saldo de B), move, cobra a taxa de
+                                            quem recebe cristais e registra (market_log); A recebe o aviso "market"
+A: market.cancel {id}                       devolve o que estava guardado
+de hora em hora                             ofertas vencidas (7 dias) voltam para o dono, com um aviso no correio
+```
+
+### Compras pela Google Play
+
+```
+aparelho (app da Play): Digital Goods API + Payment Request -> a Play cobra e devolve um purchaseToken
+aparelho: POST /api/store/play {productId, token}
+servidor: pergunta à Play (Android Publisher API, conta de serviço) se o token é de uma compra paga daquele
+          produto; se for, entrega o pacote numa transação, grava em purchases (UNIQUE provider+token, com o
+          número do pedido) e confirma a compra na Play (acknowledge); o aparelho então a consome
+ao abrir o jogo: o aparelho reenvia compras pagas que não chegaram; o servidor reconhece o token e não repete
+de hora em hora: o servidor lê as compras estornadas (voided purchases) e retira os cristais; o saldo pode
+          ficar negativo, e aí não dá para gastar cristais até voltar a zero
+```
 
 ### Chefes
 
@@ -240,6 +276,10 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Denúncia: no máximo uma por hora contra a mesma pessoa; o contexto (falas recentes da pessoa no canal, mapa) é juntado pelo servidor.
   - Convites (grupo, troca, duelo) expiram em 90 s.
 - **Coliseu.** Oponentes escolhidos pelo servidor; limite por dia e por adversário; luta simulada no servidor; conta suspensa fora da lista.
+- **Economia.**
+  - Cristais e DNA só mudam no servidor; cada cristal que entra ou sai vai para o extrato (`ledger`) com o motivo.
+  - Mercado: o que é oferecido sai do progresso na hora (não dá para vender a mesma coisa duas vezes); aceitar confere tudo de novo numa transação só; ninguém aceita a própria oferta; limites de ofertas abertas, de lote e de preço; Boss Global docilizado não é vendido nem trocado.
+  - Compras com dinheiro: **nada é entregue pelo que o aparelho diz**; o servidor confere cada token na Google Play; o mesmo token não entrega duas vezes nem para outra conta; compra pendente não entrega; estorno retira os cristais. A chave da conta de serviço fica fora do repositório (arquivo ou variável de ambiente). Compras continuam registradas mesmo se a conta for apagada (registro financeiro, sem dono).
 - **Moderação e conta.**
   - Cargos lidos do banco a cada comando da equipe; moderador não pune a equipe e suspende no máximo 7 dias; tudo vai para o registro (`mod_log`).
   - Conta suspensa: não entra, as sessões são apagadas, a conexão do mundo cai com o motivo.
@@ -256,7 +296,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - o conteúdo é conferido antes de valer.
 - **Limites HTTP:** corpo de 64 KB; 30 tentativas de login/cadastro por IP a cada 10 min; 60 comandos por conta a cada 10 s.
 - **Arquivos servidos:**
-  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`; `tools/` só no modo dev);
+  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
   - nunca são entregues: código do servidor, `conteudo/`, banco, `node_modules`, README e `.git` (há teste, inclusive com `..` codificado).
 - **Cabeçalhos:** Content-Security-Policy (`script-src 'self'`), `nosniff`, `X-Frame-Options: DENY`, sem CORS.
 - **Service worker:** não guarda o jogo; sem internet ele só mostra um aviso.
@@ -288,10 +328,12 @@ Feito até a v0.9:
 - chefes: Bosses Regionais (solo) e Bosses Globais (em grupo), com comportamentos que pedem estratégia;
 - portais e NPCs que dependem da história;
 - moderação, filtro de palavras, segurança da conta, cópias do banco;
-- o mundo de verdade (v0.9): história com prólogo e 8 capítulos, missões secundárias, mapas definitivos (vila, 8 regiões e 4 covis), NPCs, arenas, conquistas, e os chefes calibrados por simulação.
+- o mundo de verdade (v0.9): história com prólogo e 8 capítulos, missões secundárias, mapas definitivos (vila, 8 regiões e 4 covis), NPCs, arenas, conquistas, e os chefes calibrados por simulação;
+- economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial.
 
 ### Próxima fase
-- Testar a história e os chefes com gente de verdade e ajustar os números (níveis, prêmios, chefes).
+- Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
+- Testar a história, os chefes e a economia com gente de verdade e ajustar os números (níveis, prêmios, chefes, custos em DNA e preços em cristais).
 - Personagem: mais opções de visual (e roupas ganhas no jogo).
 - Mais conteúdo depois da história: novos covis, eventos, missões diárias.
 
@@ -316,10 +358,14 @@ Feito até a v0.9:
 7. **PvP assíncrono** contra a equipe de defesa, com temporadas de 28 dias; os dois lados lutam de vida cheia e a vida real não muda.
 8. **Troca** de monstros, ouro, poções e itens entre jogadores perto um do outro, com dupla confirmação; itens de história não são trocáveis.
 9. **Recuperação de conta por código** (sem e-mail por enquanto).
+10. **Cristais são a moeda especial que acelera**: bônus, atalhos, poções especiais e visual; não compram força direta. Vêm do jogo (conquistas, história, chefes, diária, Coliseu) e de pacotes pagos.
+11. **Mercado só por cristais**, com preços dos jogadores, taxa de 5% para quem recebe cristais (também nas trocas) e acesso depois do prólogo.
+12. **DNA com custos fixos** no Laboratório (não sobem com o nível do monstro) e metade devolvida ao libertar.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
 2. PvP ao vivo: entra? O ranking separa por faixa de nível?
 3. Contas: login com Google/Apple? E recuperação por e-mail?
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?
-5. Economia: limite de ouro/itens por troca ou taxa, para frear comércio com dinheiro de verdade.
+5. Economia: a taxa de 5% basta para frear o comércio de ouro e cristais por dinheiro fora do jogo, ou precisa de limite diário no Mercado?
+6. Cristais grátis depois da história: hoje vêm pouco (diária ~20 por semana e Coliseu); o resto vem do Mercado. É o ritmo certo?

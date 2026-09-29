@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.9 · o mundo de verdade: história, mapas e chefes)
+# Beast Arena — versão para testes (v0.10 · economia, tutorial e Google Play)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.10 o jogo ganhou a economia completa e ficou pronto para a Google Play.** Três moedas: ouro, **DNA** (mutação e melhorias no Laboratório: atributos, traços e habilidades) e **cristais** (a moeda especial, que acelera: Loja de Cristais, trocas e o **Mercado de Jogadores**, onde ouro, DNA e monstros são vendidos por cristais com preços decididos pelos próprios jogadores). Os cristais também vêm em pacotes comprados pela **Google Play**, conferidos pelo servidor. As recompensas das lutas foram rebalanceadas com um simulador, o jogo ganhou um **tutorial** com dicas na hora certa, e os personagens ganharam nomes internacionais. Detalhes em [Economia, tutorial e Google Play (v0.10)](#economia-tutorial-e-google-play-v010) e em [PLAY_STORE.md](PLAY_STORE.md).
 
 **Na v0.9 o mundo ficou de verdade.** A história inteira do Vale da Alvorada (prólogo e 8 capítulos, com missões secundárias), os mapas definitivos da vila e das 8 regiões, 71 NPCs com falas, 30 arenas, e os **chefes** com comportamentos que pedem estratégia: os 8 **Soberanos** (Bosses Regionais, solo) e 4 **Bosses Globais** em covis próprios (só em grupo). Chefes podem ser docilizados, mas só com poções especiais e com chance bem baixa. Detalhes em [O mundo (v0.9)](#o-mundo-v09) e na bíblia do mundo, [HISTORIA.md](HISTORIA.md).
 
@@ -21,8 +23,9 @@ Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). A únic
 npm install        uma vez (instala o ws)
 npm start          servidor em http://localhost:8080
 npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
-npm test           5 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca...), MMO (Coliseu, chefes, moderação) e a história completa
+npm test           6 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca, dicas...), MMO (Coliseu, chefes, moderação), a história completa e a economia (DNA, cristais, mercado, compras)
 npm run sim-chefes taxa de vitória contra cada chefe (equipe sem plano, planejada e planejada com 10 níveis a mais)
+npm run sim-economia  o que um jogador ganha e gasta (XP, ouro, DNA, cristais) capítulo a capítulo da história
 npm run admin      administração pelo terminal (cargos, punições, correio, cópia do banco): node tools/admin.js
 ```
 
@@ -31,6 +34,8 @@ Também dá para usar Docker: `docker build -t beast-arena .` e `docker run -p 8
 Abra http://localhost:8080 e crie uma conta. O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
 
 Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`, `--trust-proxy` (quando estiver atrás de um proxy HTTPS), `--admins=usuario1,usuario2` (contas que viram administradoras) e `--backups=pasta` (cópias do banco; padrão `data/backups`). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR`, `TRUST_PROXY=1`, `ADMIN_USERS`, `BACKUP_DIR` e `BACKUP_KEEP` (quantas cópias guardar; padrão 7). `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
+
+**Google Play (app e compras):** as variáveis `PLAY_PACKAGE`, `PLAY_SERVICE_ACCOUNT_FILE`, `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256` e `STORE_TEST=1` estão explicadas em [PLAY_STORE.md](PLAY_STORE.md). Sem elas, as compras ficam desligadas (no `npm run dev` elas são simuladas, sem dinheiro).
 
 **Primeiro administrador:** rode com `ADMIN_USERS=seu_usuario` (vale para a conta que já existe ou que for criada com esse nome) ou use `node tools/admin.js papel seu_usuario admin`. A equipe vê *Mais › Moderação* no jogo e os comandos `/mod` no chat.
 
@@ -44,7 +49,8 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Tocar num jogador:** perfil, sussurro, convite para o grupo, troca, duelo, amizade, acenar, bloquear e denunciar.
 - **Tocar num chefe (coroa):** painel do chefe, com os comportamentos dele e como responder. Soberano: escolha até 3 monstros e enfrente na hora. Boss Global: só em grupo; entre na sala do grupo.
 - **Chat, emotes e Log:** botões no canto de baixo. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
-- **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Coliseu, visual, configurações, conta, moderação).
+- **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
+- **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
 - **No computador:** setas/WASD andam e Enter abre o chat.
 - **Mais » Voltar à vila:** leva de volta à vila, onde fica a Curandeira.
 
@@ -72,12 +78,16 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Criar personagem (nome único, cabelo, acessório, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
-| NPCs: Curandeira (cura), Vendedor (loja), Cientista (mutação), Guia (história e missões), moradores | Vila Inicial |
+| NPCs: Curandeira (cura), Vendedor (loja), Cientista (Laboratório), Guia (história e missões), moradores | Vila Alvorada |
 | Missões e diário | Converse com o Guia → aba Missões |
 | Batalhas contra treinadores (1 a 3 monstros) | 3 treinadores NPC em cada região |
 | Docilização com poções (e revanche a 15% da vida quando o monstro recusa) | Após vencer um selvagem |
 | Equipe ativa (até 3) e reserva | Equipe |
-| Troca de partes do corpo | Cientista (vila) |
+| Laboratório com DNA: mutação (troca de partes), atributos, traços e habilidades | Cientista Nadia (vila) |
+| Loja de Cristais: bônus de XP/ouro/DNA, cura, poções especiais, Tinta de Monstro, extrato | Tocar nos cristais do cabeçalho ou *Mais › Loja de Cristais* |
+| Mercado de Jogadores: vender e pedir ouro, DNA e monstros por cristais | *Mais › Mercado de Jogadores* (depois do prólogo) |
+| Pacotes de cristais (compra simulada no `npm run dev`; de verdade só no app da Play) | Loja de Cristais › Comprar |
+| Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
 | Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
 | Contas: criar, entrar, sair; o progresso fica na conta | Tela inicial |
@@ -88,7 +98,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Correio (cartas com anexos: prêmios, presentes, avisos) | Social › Correio |
 | Amigos, bloqueio, denúncia, perfil | Social › Amigos, ou tocando em outro jogador |
 | Sussurro, grupo (até 4) e chat do grupo | Tocando em outro jogador; chat com /w, /r e /g |
-| Troca e duelo amistoso (dois aparelhos perto) | Tocando em outro jogador |
+| Troca (monstros, ouro, cristais, DNA, poções, itens) e duelo amistoso (dois aparelhos perto) | Tocando em outro jogador |
 | Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Soraya (vila) ou Mais › Coliseu |
 | Soberanos (Bosses Regionais, solo) | Um em cada região: do Rei do Bosque à Guardiã da Alvorada |
 | Bosses Globais (só em grupo) | Nos covis: Toca da Hidra, Caldeira do Titã, Pico da Tormenta e Véu do Eclipse |
@@ -241,6 +251,24 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## Economia, tutorial e Google Play (v0.10)
+
+Tudo decidido e conferido no servidor, como o resto do jogo. Cada cristal que entra ou sai fica no extrato (tabela `ledger`), com o motivo.
+
+| O quê | Como funciona |
+|---|---|
+| **Três moedas** | **Ouro** (lutas, missões, venda de materiais; compra poções e remédios no Vendedor), **DNA** (vitórias, monstros libertados e chefes; gasto no Laboratório) e **cristais**, a moeda especial (conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária, temporadas do Coliseu e pacotes da Google Play) |
+| **Laboratório (DNA)** | Com a Cientista Nadia. **Mutação**: troca uma parte do corpo (50 DNA; a parte especial, que muda o elemento, 100). **Atributos**: +4% por reforço, até 5 em cada atributo, sem passar do teto da família (40 DNA × nível do reforço). **Traços**: troca o principal ou o segundo (150). **Habilidades**: +8% de poder e −5% de energia por aprimoramento, até 3, no ataque básico e nos dois especiais (80 × nível). Os custos não dependem do nível do monstro: melhorar cedo ou tarde custa igual. Libertar um monstro dá DNA e devolve metade do que foi investido nele. As melhorias entram no motor de batalha (servidor e aparelho) |
+| **Loja de Cristais** | Atalhos: bônus de +50% de XP, ouro ou DNA por 20 vitórias (somam se comprar de novo), Cura Imediata, Soberanos Prontos e +5 entradas no Coliseu. Poções: Harmonia, Soberana, Celeste e Kit de Resgate. Visual: Tinta de Monstro (12 tons). E o extrato |
+| **Mercado de Jogadores** | Ouro e DNA vendidos e pedidos em lotes, e monstros à venda, sempre por **cristais**. Os preços são dos jogadores (o mercado mostra a média das últimas 24 h). O que é oferecido fica guardado no servidor até alguém aceitar, a pessoa cancelar ou passar 7 dias (aí volta para o dono); até 10 ofertas abertas por pessoa; quem recebe cristais paga 5% de taxa. Abre depois do prólogo (`conteudo/mundo.json › market.requires`). As trocas entre jogadores também aceitam cristais (com a mesma taxa) e DNA |
+| **Compras com dinheiro** | Pacotes de cristais, Pacote Inicial (uma vez por conta) e Passe de 30 Dias em `conteudo/loja.json`. No app da Play (TWA), o aparelho só pede a compra; o **servidor confere cada compra na Google Play** e entrega uma vez só por compra (tabela `purchases`); estornos retiram os cristais. No `npm run dev` (ou com `STORE_TEST=1`), a compra é simulada. Passo a passo, políticas, página de privacidade e exclusão de conta pela web: [PLAY_STORE.md](PLAY_STORE.md) |
+| **Balanceamento** | Recompensas das lutas recalibradas com o simulador `npm run sim-economia`: a história inteira leva ~9 h de modelo (~12 a 15 h de jogo) e nenhum capítulo passa de ~2,5 h; no fim, o DNA ganho paga ~1/4 de tudo o que dá para melhorar numa equipe de 3; ~580 cristais grátis ao longo da história e, depois, pouco (diária e Coliseu): o resto vem do Mercado |
+| **Tutorial** | Dicas que aparecem uma vez, na hora certa, com destaque no botão ou no painel: primeira vez no mundo, missão, selvagens, escolha da equipe, luta (pausada enquanto a dica está aberta), docilização, equipe, nocaute, DNA, cristais, Laboratório, chefes e Mercado. O servidor guarda as vistas (não voltam em outro aparelho); "Pular dicas" dispensa todas; *Mais › Configurações › Rever as dicas* mostra de novo. Contas que já jogavam não veem as do começo. **Como jogar** virou um guia em abas (Começo, Lutas, Monstros, Economia, Chefes, Social), com os números atuais da economia |
+| **Nomes** | Personagens com nomes internacionais variados (Guia Elias, Curandeira Amara, Vendedor Kenji, Cientista Nadia, Mestra Soraya...), em `conteudo/` e na [HISTORIA.md](HISTORIA.md) |
+| **Interface** | Cabeçalho que cabe nos celulares estreitos (sem o nome do jogo em pé), abas internas que quebram a linha em vez de sumir da tela, luta em pé com Lutadores e Registro juntos, painel do chefe mais arejado, avisos mais compactos. Conferido em todas as telas, em pé (360 e 390 px) e deitado |
+
+Testes novos: `tools/test-economia.js` (DNA e Laboratório, Loja de Cristais, extrato, mercado com tentativas de trapaça, trocas com cristais, compras simuladas e pela Play contra um servidor da Google imitado, estornos, página de privacidade e exclusão de conta pela web) e as dicas em `tools/test-sistemas.js`.
+
 ## O mundo (v0.9)
 
 | O quê | Onde |
@@ -392,7 +420,9 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 - **O mundo é uma primeira versão para revisar.** Nomes, falas, ordem dos capítulos, níveis e prêmios estão em `conteudo/` e em [HISTORIA.md](HISTORIA.md), fáceis de mudar.
 - **Chefes calibrados só por simulação** (`npm run sim-chefes`), com equipes montadas por uma regra simples de "planejamento". Falta ver com gente de verdade, principalmente os Bosses Globais em grupo.
-- **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops e recompensas diárias. Todos os números ficam em `js/data/items.js`, `server/pvp.js` e nos arquivos de `conteudo/`.
+- **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops, recompensas diárias, custos do Laboratório e preços em cristais. Todos os números ficam em `js/data/items.js`, `server/pvp.js`, `server/market.js` e nos arquivos de `conteudo/`.
+- **Google Play:** o código das compras está pronto e testado contra um servidor imitado; falta criar o app e os produtos no Play Console e a conta de serviço (passo a passo em [PLAY_STORE.md](PLAY_STORE.md)). A política de privacidade (`privacidade.html`) é um modelo: precisa ser completada e revisada por um advogado (LGPD).
+- **O Mercado depende de gente:** com poucos jogadores há poucas ofertas; os preços se formam com o tempo.
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
 - Sem e-mail nem login com Google/Apple: a recuperação da conta depende do código de recuperação que o jogador gerou antes.
@@ -419,6 +449,9 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   progress.js           bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
   social.js             amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo
   pvp.js                Coliseu: defesa, oponentes, pontuação, ranking, temporadas, replays
+  store.js              Loja de Cristais (atalhos, poções, tinta) e o extrato de cristais
+  market.js             Mercado de Jogadores: ofertas de ouro, DNA e monstros por cristais, guardadas no servidor
+  payments.js           compras com dinheiro: confere na Google Play (conta de serviço), entrega uma vez, estornos
   bosses.js             chefes: Soberano (solo, sorteado por jogador) e Boss Global (grupo, fixo), a luta e a docilização
   moderation.js         cargos, filtro de palavras, punições, denúncias, comandos /mod
   story.js            diálogos (condições e efeitos), marcadores da história e missões
@@ -430,7 +463,9 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)
   shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
 conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json, itens.json,
-                      conquistas.json, bosses.json, filtro.json (ver CONTEUDO.md)
+                      conquistas.json, bosses.json, loja.json (pacotes pagos), filtro.json (ver CONTEUDO.md)
+PLAY_STORE.md         como publicar na Google Play (TWA) e configurar as compras
+privacidade.html      política de privacidade (modelo a completar) · excluir-conta.html: exclusão de conta pela web
 data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)
 index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)
@@ -439,7 +474,8 @@ css/style.css         interface (computador e celular: barra de abas, folhas, ba
 fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css com elas embutidas
 icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
-js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens, mundo (terrenos e objetos), opções do personagem
+js/data/*.js          dados: elementos/reações, traços, habilidades, famílias e partes, locais, itens e economia (DNA, Loja de Cristais),
+                      dicas do tutorial, mundo (terrenos e objetos), opções do personagem
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
 js/battle.js          motor da batalha automática + IA (roda igual no servidor e no aparelho: determinístico)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
@@ -456,7 +492,9 @@ js/worldart.js        arte dos mapas: terrenos com bordas orgânicas, água, lav
 js/avatar.js          personagem e NPCs (modelo 3D em pixel art, 8 direções, caminhada, respiração e piscada)
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
 js/social.js          aparelho: perfil, amigos, grupo, correio, convites, troca e duelo
-js/systems.js         aparelho: bolsa, loja, diário (bestiário, conquistas), diária, Coliseu, chefes, configurações, conta, moderação
+js/systems.js         aparelho: bolsa, loja, diário (bestiário, conquistas), diária, Loja de Cristais, Mercado, Coliseu, chefes, configurações, conta, moderação
+js/store.js           aparelho: compras pela Google Play (Digital Goods API + Payment Request) e a aba Comprar
+js/tips.js            aparelho: o tutorial (dica com destaque, uma de cada vez)
 js/audio.js           som e música gerados na hora (WebAudio) e as configurações do aparelho
 js/pwa.js             instalação (botão Instalar, instruções do iPhone), service worker e tela cheia
 tools/test.js         testes das regras do documento, do determinismo, do conteúdo do mundo e do app (node tools/test.js)
@@ -464,6 +502,8 @@ tools/test-server.js  testes do servidor: contas, mundo com vários jogadores, N
 tools/test-sistemas.js  testes dos sistemas: bolsa, loja, bestiário, conquistas, diária, correio, social, troca, duelo
 tools/test-mmo.js     testes de MMO: Coliseu, temporadas, chefes, história, filtro, moderação, conta, cópias do banco
 tools/test-historia.js    a história completa jogada pelo servidor (prólogo e 8 capítulos, regiões abrindo, Soberanos)
+tools/test-economia.js    testes da economia: DNA, Laboratório, Loja de Cristais, mercado, trocas com cristais, compras e estornos
+tools/sim-economia.js simulador da economia da história: XP, ouro, DNA e cristais por capítulo (npm run sim-economia)
 tools/sim-chefes.js   simulador dos chefes: vitória sem plano, planejada e com 10 níveis a mais (npm run sim-chefes)
 tools/construir-mapas.js  constrói conteudo/mapas a partir das plantas em texto de tools/plantas/
 tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)

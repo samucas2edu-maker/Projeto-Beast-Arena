@@ -119,6 +119,8 @@ body.in-battle #topbar nav { display: none; }   /* durante a luta não dá para 
 /* ---------- Painéis e textos ---------- */
 .panel { background: var(--panel); border: 2px solid var(--border); padding: 12px; box-shadow: 0 4px 0 #0a111a; }
 .panel + .panel { margin-top: 12px; }
+.panel + .subtabs { margin-top: 12px; }   /* abas logo depois de um painel (ex.: Laboratório) não encostam nele */
+.boss-panel > h3 { margin-top: 14px; margin-bottom: 8px; }   /* painel do chefe: seções separadas do bloco de cima */
 h1, h2, h3 { font-family: var(--pixel); font-weight: normal; margin: 0 0 12px; line-height: 1.5; }
 h1 { font-size: 18px; color: var(--gold); }
 h2 { font-size: 13px; color: var(--gold); }
@@ -387,6 +389,7 @@ body.busy::after {
     box-shadow: 0 -4px 0 rgba(5, 9, 15, 0.5);
   }
   #toast-root { bottom: calc(16px + var(--safe-b)); }
+  .toast { font-size: 17px; padding: 6px 10px; }
   body.has-tabbar #toast-root { bottom: calc(var(--tabbar-h) + var(--safe-b) + 12px); }
   body.has-tabbar .sticky-actions { bottom: calc(var(--tabbar-h) + var(--safe-b)); }
 
@@ -454,6 +457,24 @@ body.busy::after {
   .bs-sec:not(.active) { display: none; }
   .bs-sec.active { flex: 1; }
   .battle-log, .fighter-list { flex: 1; height: auto; min-height: 0; }
+}
+
+/* celular em pé com altura sobrando: Lutadores e Registro juntos, um embaixo do outro (sem abas),
+   em vez de um painel quase vazio embaixo da arena */
+@media (max-width: 820px) and (orientation: portrait) and (min-height: 700px) {
+  .bs-tabs { display: none; }
+  .bs-sec, .bs-sec:not(.active) { display: flex; gap: 4px; }
+  .bs-sec h3 { display: block; font-size: 9px; }
+  .bs-sec.bs-list { order: -1; flex: 0 1 auto; max-height: 42%; }
+  .bs-sec.bs-log { flex: 1 1 0; }
+  .fighter-list { flex: 0 1 auto; }
+}
+
+/* celular em pé (tela estreita): o nome do jogo sai do cabeçalho e os contadores usam a largura toda
+   (com valores grandes, ouro/DNA/cristais/poções não cabiam ao lado do nome) */
+@media (max-width: 480px) {
+  #topbar .logo { display: none; }
+  #topbar .res { margin-left: 0; flex: 1; justify-content: space-between; gap: 6px; }
 }
 
 /* celular deitado: barras mais baixas; na luta a arena ocupa a altura e controles e painel ficam à direita */
@@ -586,6 +607,7 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 /* abas que não cabem numa linha quebram para a de baixo (nenhuma fica escondida fora da tela) */
 .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
 .subtabs .btn { flex: 0 0 auto; }
+@media (max-width: 480px) { .subtabs .btn { flex: 1 1 auto; } }   /* no celular em pé, as abas ocupam a largura (como botões segmentados) */
 .badge { display: inline-block; min-width: 16px; padding: 2px 4px; margin-left: 6px; background: var(--danger); color: #fff; font-family: var(--pixel); font-size: 7px; line-height: 1.2; text-align: center; border: 1px solid #0a111a; vertical-align: middle; }
 .tab-ico { position: relative; display: inline-flex; }
 .tab-ico .badge { position: absolute; top: -4px; right: -12px; margin: 0; }
@@ -641,7 +663,7 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 /* configurações e conta */
 .set-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 52px; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 19px; }
 .set-row.toggle { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
-.set-row input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
+.set-row input[type=range] { width: 100%; accent-color: var(--teal); min-height: 44px; }
 .set-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--teal); }
 .recovery-code { font-family: var(--pixel); font-size: 13px; letter-spacing: 1px; color: var(--gold); background: #0f1a26; border: 2px dashed var(--gold); padding: 12px; text-align: center; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 /* moderação */
