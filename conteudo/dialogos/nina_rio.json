@@ -1,0 +1,31 @@
+{
+  "id": "nina_rio",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencida" },
+    { "if": { "quest": "cap2_rio", "step": 2 }, "node": "desafio" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Estou esperando alguém forte o bastante para uma luta de verdade. Você? Hum... ainda não sei." },
+    "desafio": {
+      "text": [
+        "Então você é o novato do Guia Tomé? Eu sou a Nina. Treino monstros desde os seis anos.",
+        "Aposto que a minha equipe é bem melhor que a sua. Vamos ver?"
+      ],
+      "choices": [
+        { "text": "Vamos!", "do": [{ "battle": true }] },
+        { "text": "Daqui a pouco." }
+      ]
+    },
+    "vencida": {
+      "text": [
+        "Nossa... você é bom mesmo. Tá, admito.",
+        "Sabia que a Ferrolho diz que com coleira os monstros ficam mais fortes? Vou ver essa represa de perto. Talvez eu arrume uma!"
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Coleira não é uma boa ideia, Nina." }
+      ]
+    }
+  }
+}

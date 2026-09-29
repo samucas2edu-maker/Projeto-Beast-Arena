@@ -1,0 +1,17 @@
+{
+  "id": "caldeira_do_tita",
+  "name": "Caldeira do Titã",
+  "biome": "volcano",
+  "bgSeed": 2002,
+  "zones": [
+    { "type": "lava", "x": 80, "y": 130, "r": 30 },
+    { "type": "lava", "x": 400, "y": 272, "r": 30 }
+  ],
+  "props": [
+    ["volcanic", 150, 200],
+    ["volcanic", 330, 200],
+    ["rock", 400, 120],
+    ["rock", 80, 282],
+    ["crystal", 240, 200]
+  ]
+}

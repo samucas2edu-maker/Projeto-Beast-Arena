@@ -1,0 +1,56 @@
+{
+  "id": "iara",
+  "start": [
+    { "if": { "quest": "cap1_bosque", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap1_bosque", "step": 1, "flag": "iara_coleira" }, "node": "andamento1" },
+    { "if": { "quest": "cap1_bosque", "step": 1 }, "node": "pedido" },
+    { "if": { "quest": "cap1_bosque", "step": 2 }, "node": "lenhadores" },
+    { "if": { "quest": "cap1_bosque", "step": 3 }, "node": "bruno" },
+    { "if": { "quest": "cap1_bosque", "step": 4 }, "node": "rei" },
+    { "if": { "quest": "cap1_bosque", "step": 5 }, "node": "rei" },
+    { "if": { "quest": "cap2_rio", "state": "done" }, "node": "passagem" },
+    { "if": { "quest": "cap1_bosque", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Olá! Eu sou a {npc} e cuido deste bosque. Ele anda estranho... Se o Guia Tomé mandar você, eu explico tudo." },
+    "pedido": {
+      "text": [
+        "Você veio pelo Guia? Que alívio, {player}!",
+        "Olha isto: tirei de uma raposinha assustada. Uma coleira de metal, com um cadeado laranja.",
+        "Desde que o Sino calou, os monstros ficam nervosos. E alguém anda prendendo eles com isto.",
+        "Me ajude a acalmar o bosque: vença 3 monstros selvagens por aqui. E mostre a coleira ao Cientista Ivo, na vila, quando puder."
+      ],
+      "do": [{ "item": "coleira_ferrolho", "qty": 1 }, { "quest": "coleira_misteriosa" }, { "flag": "iara_coleira" }]
+    },
+    "andamento1": { "text": "Vença 3 monstros selvagens aqui no bosque, {player}. Eles precisam gastar esse nervosismo em algum lugar!" },
+    "lenhadores": {
+      "text": [
+        "Os monstros por aqui já estão mais calmos. Obrigada!",
+        "Mas veja: marcas de machado nas árvores, lá pro sul. Tem um acampamento de lenhadores lá. Vá ver quem são."
+      ]
+    },
+    "bruno": { "text": "Lenhadores da Ferrolho?! Então foram eles que assustaram tudo. O chefe deles é o Capataz Bruno. Faça ele parar, {player}!" },
+    "rei": {
+      "text": [
+        "O Bruno fugiu dizendo que o Rei do Bosque está furioso? Ai, ai...",
+        "O Rei é o canino mais velho do bosque. Ele fica na clareira ao norte. Acalme-o, {player}.",
+        "Ele carrega um uivo que fere a equipe toda. Quem atordoa ou silencia interrompe o uivo."
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "O Rei se acalmou! E olha o que eu achei no ninho dele: um pedaço de metal dourado, brilhando.",
+        "Parece parte de um sino... Leve para o Guia Tomé. Ele vai saber o que é."
+      ],
+      "do": [{ "item": "fragmento_folha", "qty": 1 }]
+    },
+    "depois": {
+      "text": [
+        "Obrigada, {player}! O bosque está bem mais calmo.",
+        "Só não tente passar para o pântano ali atrás: sai uma névoa verde e venenosa de lá. Por enquanto, ninguém passa."
+      ]
+    },
+    "passagem": { "text": "O Guia pediu para eu deixar você passar para o pântano. Leve poções e cuidado com a névoa, {player}!" }
+  }
+}

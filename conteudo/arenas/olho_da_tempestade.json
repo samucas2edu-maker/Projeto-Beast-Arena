@@ -1,0 +1,17 @@
+{
+  "id": "olho_da_tempestade",
+  "name": "Olho da Tempestade",
+  "biome": "plains",
+  "bgSeed": 1503,
+  "zones": [
+    { "type": "storm", "x": 120, "y": 200, "r": 40 },
+    { "type": "storm", "x": 360, "y": 200, "r": 40 }
+  ],
+  "props": [
+    ["rod", 240, 142],
+    ["rod", 240, 262],
+    ["rock", 70, 120],
+    ["rock", 410, 280],
+    ["crystal", 240, 200]
+  ]
+}

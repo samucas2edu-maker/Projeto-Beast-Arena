@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.8.0';
+const GAME_VERSION = '0.9.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -97,7 +97,7 @@ const Game = {
   mon(id) { return this.s && Object.prototype.hasOwnProperty.call(this.s.monsters, id) ? this.s.monsters[id] : null; },
   teamMons() { return this.s ? this.s.team.map((id) => this.s.monsters[id]).filter(Boolean) : []; },
   reserveMons() { return this.s ? this.s.reserve.map((id) => this.s.monsters[id]).filter(Boolean) : []; },
-  potionCount() { return this.s ? POTION_IDS.reduce((n, p) => n + (this.s.potions[p] || 0), 0) : 0; },
+  potionCount() { return this.s ? WILD_POTION_IDS.reduce((n, p) => n + (this.s.potions[p] || 0), 0) : 0; },   // poções para selvagens
   bondsOf(mon) {
     const out = [];
     for (const key in this.s.bonds) {
@@ -362,7 +362,7 @@ const Screens = {
     tb.appendChild(el('div', { class: 'res' }, [
       el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, String(s.gold))]),
       el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
-        el('span', { class: 'pots-detail' }, POTION_IDS.map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
+        el('span', { class: 'pots-detail' }, POTION_IDS.filter((p) => !POTIONS[p].boss || s.potions[p] > 0).map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
         el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
     ]));
     tb.appendChild(el('nav', null, nav.filter(Boolean).map(([id, label, fn]) => el('button', { class: 'btn small' + (isActive(id) ? ' active' : ''), onclick: fn }, [label, badge(id)]))));
@@ -803,7 +803,7 @@ const Screens = {
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
     ])]));
     body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
-    for (const p of POTION_IDS) {
+    for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
       const chance = base * POTIONS[p].efficacy;
       body.appendChild(el('div', { class: 'potion-opt' }, [

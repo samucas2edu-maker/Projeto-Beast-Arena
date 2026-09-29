@@ -4,7 +4,7 @@
 //  - Equipe › Bolsa (consumíveis, materiais, insígnias, itens de história)
 //  - Loja (comprar e vender), Diário (missões, bestiário, conquistas e títulos)
 //  - Recompensa diária, Coliseu (PvP, ranking, histórico com replay)
-//  - Bosses Regionais (sala de espera e a luta de vários jogadores)
+//  - chefes: painel (comportamentos, escolha da equipe, sala do grupo) e docilização com a poção especial
 //  - Configurações (som, vibração), Conta (senha, código de recuperação,
 //    apagar conta) e o painel de Moderação (só para a equipe)
 // O servidor decide tudo; estas telas mostram o que ele devolve e pedem.
@@ -25,34 +25,47 @@ Object.assign(Game, {
       Screens.topbar();
     } catch (e) { /* tenta de novo depois */ }
   },
-  // Boss Regional: o servidor já decidiu a luta de todos; o aparelho reproduz
+  // chefe: o servidor já decidiu a luta (de um jogador ou do grupo); o aparelho reproduz
   onBossFight(m) {
     Screens.closeBossPanel();
     UI.closeAllModals();
     const battle = new Battle(JSON.parse(JSON.stringify(m.battle.setup)));
+    const kind = m.type === 'global' ? 'Boss Global' : 'Boss Regional';
     Screens.current = 'battle';
     Sound.play('boss');
     Sound.vibrate(60);
     BattleView.start(battle, {
-      title: 'Boss Regional · ' + m.boss,
-      rightLabel: () => 'BOSS REGIONAL',
-      sideNames: ['Jogadores', m.boss], side: 0, music: 'boss',
+      title: kind + ' · ' + m.boss,
+      rightLabel: () => (m.type === 'global' ? 'BOSS GLOBAL' : 'BOSS REGIONAL'),
+      sideNames: [m.type === 'global' ? 'Grupo' : 'Você', m.boss], side: 0, music: 'boss',
       playerLook: Game.character ? Game.character.look : null,
       onEnd: (b) => {
         Game.verifyReplay(b, m.result);
         if (m.state) Game.s = m.state;
         Screens.topbar();
         const won = m.result.winner === 0;
+        const rw = m.rewards;
         const body = el('div', null);
-        const mine = Game.mon(m.you);
-        if (mine) body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(mine, 1), el('div', { style: { flex: 1 } }, [
-          el('div', { class: 'tiny' }, mine.name + (m.rewards ? ' +' + m.rewards.xp.amount + ' XP' : '')),
-          m.rewards && m.rewards.xp.after > m.rewards.xp.before ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + m.rewards.xp.before + ' » ' + m.rewards.xp.after) : null,
-          UI.hpBar(mine.hpFrac, mine.ko),
-        ])]));
-        if (won && m.rewards) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, m.rewards.got.join(', ') || '—'), m.rewards.first ? ' (primeira vez contra este chefe!)' : '']));
-        if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Tentem de novo com mais gente!' : 'O chefe venceu desta vez. Curem os monstros e tentem de novo!'));
-        body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mapa')]));
+        for (const id of m.yours || []) {
+          const mine = Game.mon(id);
+          if (!mine) continue;
+          const xp = rw && rw.xp ? rw.xp.find((x) => x.id === id) : null;
+          body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(mine, 1), el('div', { style: { flex: 1 } }, [
+            el('div', { class: 'tiny' }, mine.name + (xp ? ' +' + xp.amount + ' XP' : '')),
+            xp && xp.after > xp.before ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + xp.before + ' » ' + xp.after) : null,
+            UI.hpBar(mine.hpFrac, mine.ko),
+          ])]));
+        }
+        if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', ') || '—'), rw.first ? ' (primeira vitória contra este chefe!)' : '']));
+        if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Vejam o que ele fez e voltem com a estratégia certa.' : 'O chefe venceu desta vez. Curem os monstros, olhem os comportamentos dele no painel e tentem de novo.'));
+        const close = () => { md.close(); Screens.world(); };
+        const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } });
+        if (won && rw && rw.capture) Screens.bossCaptureBox(body, actions, m.boss, rw.capture, close);
+        else {
+          if (won && rw && rw.owned) body.appendChild(el('p', { class: 'small muted' }, 'Você já tem ' + m.boss + ': ele é único.'));
+          actions.appendChild(el('button', { class: 'btn primary', onclick: close }, 'Voltar ao mapa'));
+        }
+        body.appendChild(actions);
         const md = UI.modal(body, { title: won ? 'Chefe derrotado!' : 'Derrota', narrow: true, closable: false });
         if (won) Sound.play('coin');
         Game.notes(m.notes);
@@ -478,8 +491,17 @@ Object.assign(Screens, {
     });
   },
 
-  // ---------------- Boss Regional: painel do chefe ----------------
+  // ---------------- chefes: painel ----------------
+  // Regional (Soberano): solo; cada jogador enfrenta o seu (sorteado e guardado até ser vencido).
+  // Global: só em grupo, com sala de espera do grupo. Os dois mostram os comportamentos e como responder.
   _bossModal: null,
+  BOSS_MECH_TEXT: {
+    charge: ['Golpe carregado', 'Atinge a equipe toda com força. Atordoar, petrificar ou silenciar durante a carga interrompe o golpe.'],
+    pulse: ['Onda', 'Fere a equipe toda de tempos em tempos. Cura, escudos e Enraizar seguram as ondas.'],
+    regen: ['Regeneração', 'O chefe se cura sem parar. Sangrando ou queimando (e alguns segundos depois), ele não se cura.'],
+    shell: ['Carapaça', 'Corta boa parte do dano. Atordoado, petrificado ou com a Defesa Reduzida, ele fica exposto.'],
+    enrage: ['Fúria', 'Fica mais forte com o tempo. Enfraquecido ou Cansado, a fúria diminui.'],
+  },
   closeBossPanel() {
     const b = Screens._bossModal;
     Screens._bossModal = null;
@@ -488,11 +510,16 @@ Object.assign(Screens, {
   bossPanel(bossId) {
     Screens.closeBossPanel();
     const body = el('div', { class: 'boss-panel' });
-    const m = UI.modal(body, { title: 'Boss Regional', narrow: true, onClose: () => { if (Screens._bossModal && Screens._bossModal.m === m) { clearInterval(Screens._bossModal.timer); Screens._bossModal = null; } } });
-    const st = { id: bossId, m, body, choice: null };
+    const e = World.ents.get('boss:' + bossId);
+    const m = UI.modal(body, { title: e && e.type === 'global' ? 'Boss Global' : 'Boss Regional', narrow: true, onClose: () => { if (Screens._bossModal && Screens._bossModal.m === m) { clearInterval(Screens._bossModal.timer); Screens._bossModal = null; } } });
+    const st = { id: bossId, m, body, choice: null, info: null };
     st.timer = setInterval(() => Screens.renderBossPanel(), 1000);
     Screens._bossModal = st;
     Screens.renderBossPanel();
+    Net.cmd('boss.info', { id: bossId }).then((r) => {
+      if (r.state) Game.s = r.state;
+      if (Screens._bossModal === st) { st.info = r.boss; st.info.readyAt = Date.now() + r.boss.cooldown; Screens.renderBossPanel(); }
+    }).catch((err) => { if (Screens._bossModal === st) { st.err = err.message; Screens.renderBossPanel(); } });
   },
   refreshBossPanel(id) { if (Screens._bossModal && Screens._bossModal.id === id) Screens.renderBossPanel(); },
   renderBossPanel() {
@@ -502,42 +529,92 @@ Object.assign(Screens, {
     const b = st.body;
     b.innerHTML = '';
     if (!e) { b.appendChild(el('p', { class: 'muted' }, 'Esse chefe não está neste mapa.')); return; }
+    const info = st.info;
+    const global = e.type === 'global';
     const me = Game.character ? Game.character.name : '';
-    const inLobby = e.st === 'lobby' && e.lobby && e.lobby.names.includes(me);
-    b.appendChild(el('div', { class: 'row', style: { alignItems: 'center' } }, [
-      UI.spriteBox(e.mon, 2),
-      el('div', { style: { flex: 1 } }, [
-        el('div', { class: 'tiny gold-text' }, e.name + ' · Nv ' + e.level),
-        el('div', { class: 'small' }, [UI.elementBadge(e.mon.element), ' ' + FAMILIES[e.mon.family].name + (e.minions.length ? ' + ' + e.minions.length + ' ajudante(s)' : '')]),
-        el('div', { class: 'small muted' }, 'De ' + e.players[0] + ' a ' + e.players[1] + ' jogadores · 1 monstro cada'),
-        e.rewards ? el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(e.rewards)) : null,
-      ]),
-    ]));
-    if (e.st === 'dead') {
-      const s = Math.max(0, Math.ceil((e.respawnAt - Date.now()) / 1000));
-      b.appendChild(el('p', { class: 'small' }, 'Derrotado! Volta em ' + (s > 90 ? Math.ceil(s / 60) + ' min' : s + ' s') + '.'));
+    const inLobby = global && e.st === 'lobby' && e.lobby && e.lobby.names.includes(me);
+    const kindTxt = global ? 'Boss Global · grupo de ' + e.players[0] + ' a ' + e.players[1] : 'Boss Regional · solo';
+    // com o painel carregado: o chefe inteiro (toque para ver habilidades e atributos); antes, só a aparência do mapa
+    if (info) b.appendChild(UI.monsterCard(info.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, kindTxt + ' · toque para ver as habilidades') }));
+    else b.appendChild(el('div', { class: 'row', style: { alignItems: 'center' } }, [UI.spriteBox(e.mon, 2), el('div', null, [el('div', { class: 'tiny gold-text' }, e.name + ' · Nv ' + e.level), el('div', { class: 'small muted' }, kindTxt)])]));
+    if (st.err) b.appendChild(el('p', { class: 'small danger-text' }, st.err));
+    if (!info) { b.appendChild(el('p', { class: 'small muted' }, 'Carregando...')); return; }
+    // comportamentos e como responder
+    b.appendChild(el('h3', null, 'Comportamentos'));
+    for (const x of info.mechanics) {
+      const tx = Screens.BOSS_MECH_TEXT[x.type] || [x.type, ''];
+      b.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [
+        el('b', { class: 'gold-text' }, (x.name || tx[0]) + (x.below ? ' (abaixo de ' + Math.round(x.below * 100) + '% da vida)' : '')), ' — ' + tx[1],
+      ]));
+    }
+    if (info.hint) b.appendChild(el('p', { class: 'small', style: { marginTop: '6px' } }, info.hint));
+    if (info.rewards) b.appendChild(el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(info.rewards)));
+    const pot = info.potion && POTIONS[info.potion];
+    if (info.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + e.name + ' (é único).'));
+    else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[info.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(info.capture * pot.efficacy, 1)));
+    // vitória recente ainda sem tentativa de docilizar
+    const cap = Game.s.capture;
+    if (cap && cap.boss === e.bossId && cap.until > Date.now()) {
+      const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
+      Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until }, () => Screens.renderBossPanel());
+      b.appendChild(actions);
       return;
     }
-    if (e.st === 'fight') { b.appendChild(el('p', { class: 'small' }, 'Em combate agora. Espere a próxima vez.')); return; }
-    if (e.st === 'lobby') {
-      const s = Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000));
-      b.appendChild(el('div', { class: 'panel', style: { background: '#16263a' } }, [
-        el('h3', null, 'Sala de espera · começa em ' + s + ' s'),
-        el('p', { class: 'small' }, e.lobby.names.join(', ') + ' (' + e.lobby.names.length + '/' + e.players[1] + ')'),
-      ]));
-    } else b.appendChild(el('p', { class: 'small muted' }, 'Toque em Entrar: você anda até o chefe e abre a sala de espera. Outros jogadores perto podem entrar até o tempo acabar. A vida do chefe cresce com cada participante.'));
+    if (info.readyAt > Date.now()) {
+      b.appendChild(el('p', { class: 'small' }, e.name + ' está se recuperando da última luta. Volte em ' + Math.max(1, Math.ceil((info.readyAt - Date.now()) / 60000)) + ' min.'));
+      return;
+    }
+    if (global) {
+      if (e.st === 'dead') {
+        const s = Math.max(0, Math.ceil((e.respawnAt - Date.now()) / 1000));
+        b.appendChild(el('p', { class: 'small' }, 'Derrotado! Volta em ' + (s > 90 ? Math.ceil(s / 60) + ' min' : s + ' s') + '.'));
+        return;
+      }
+      if (e.st === 'fight') { b.appendChild(el('p', { class: 'small' }, 'Enfrentando um grupo agora. Espere a próxima vez.')); return; }
+      if (!World.party) { b.appendChild(el('p', { class: 'small' }, 'Boss Global só se enfrenta em grupo. Convide amigos em Social › Grupo.')); return; }
+      if (e.st === 'lobby') {
+        const s = Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000));
+        b.appendChild(el('div', { class: 'panel', style: { background: '#16263a' } }, [
+          el('h3', null, 'Sala do grupo · começa em ' + s + ' s'),
+          el('p', { class: 'small' }, e.lobby.names.join(', ') + ' (' + e.lobby.names.length + '/' + e.players[1] + ')'),
+        ]));
+      } else b.appendChild(el('p', { class: 'small muted' }, 'Toque em Entrar: você anda até o chefe e abre a sala do seu grupo. A luta começa quando todos do grupo que estão aqui entrarem.'));
+    }
     const team = Game.teamMons().filter((x) => !x.ko);
     if (!team.length) { b.appendChild(el('p', { class: 'danger-text small' }, 'Sua equipe está nocauteada. Cure-a com a Curandeira.')); return; }
-    if (!st.choice || !team.some((x) => x.id === st.choice)) st.choice = team.slice().sort((x, y) => y.level - x.level)[0].id;
-    b.appendChild(el('h3', null, 'Seu monstro nesta luta'));
-    b.appendChild(el('div', { class: 'grid mgrid compact' }, team.map((x) => UI.monsterCard(x, { selected: x.id === st.choice, onclick: () => {
-      st.choice = x.id;
-      if (inLobby) World.bossJoin(e.bossId, x.id);   // troca o monstro na sala
+    if (!st.choice) st.choice = team.map((x) => x.id);
+    st.choice = st.choice.filter((id) => team.some((x) => x.id === id));
+    b.appendChild(el('h3', null, 'Quem vai lutar (1 a 3)'));
+    if (global) b.appendChild(el('p', { class: 'small muted' }, 'São 6 monstros no total: em dupla, 3 de cada; em trio, 2 de cada; com mais gente, 1 ou 2. Entram os primeiros que você escolher.'));
+    const send = () => { if (st.choice.length) World.bossJoin(e.bossId, st.choice); };
+    b.appendChild(el('div', { class: 'grid mgrid compact' }, team.map((x) => UI.monsterCard(x, { selected: st.choice.includes(x.id), onclick: () => {
+      if (st.choice.includes(x.id)) st.choice = st.choice.filter((id) => id !== x.id);
+      else if (st.choice.length < 3) st.choice.push(x.id);
+      if (inLobby && st.choice.length) send();   // troca os monstros na sala
       Screens.renderBossPanel();
     } }))));
     b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, inLobby
       ? [el('button', { class: 'btn danger', onclick: () => { World.bossLeave(); } }, 'Sair da sala')]
-      : [el('button', { class: 'btn gold', onclick: () => { World.bossJoin(e.bossId, st.choice); UI.toast('Indo até o chefe...'); } }, 'Entrar na luta')]));
+      : [el('button', { class: 'btn gold', disabled: st.choice.length ? null : true, onclick: () => { send(); UI.toast('Indo até o chefe...'); } }, global ? 'Entrar na sala' : 'Enfrentar')]));
+  },
+  // docilizar o chefe vencido: uma tentativa, só com a poção especial
+  bossCaptureBox(body, actions, name, cap, done) {
+    const pot = POTIONS[cap.potion];
+    const have = Game.s.potions[cap.potion] || 0;
+    body.appendChild(el('div', { class: 'panel', style: { background: '#1d2a1a' } }, [
+      el('h3', null, 'Docilizar ' + name + '?'),
+      el('p', { class: 'small' }, 'Uma tentativa por vitória, só com ' + pot.name + ' (você tem ' + have + '). Chance ' + fmtPct(cap.chance, 1) + '. Se ele recusar, vai embora.'),
+      have ? null : el('p', { class: 'small muted' }, pot.name + ' é vendida na loja da vila por ' + pot.price + ' de ouro.'),
+    ]));
+    actions.appendChild(el('button', { class: 'btn', onclick: () => { Net.cmd('boss.release').then((r) => { if (r.state) Game.s = r.state; }).catch(() => {}); done(); } }, 'Deixar ir'));
+    actions.appendChild(el('button', { class: 'btn gold', disabled: have > 0 ? null : true, onclick: () => Game.act(async () => {
+      const r = await Game.cmd('boss.docilize', { potion: cap.potion });
+      Sound.play(r.success ? 'level' : 'error');
+      done();
+      if (r.success) UI.modal(el('div', null, [UI.monsterCard(r.monster, { hideHp: true }), el('p', { class: 'small ok-text' }, r.monster.name + ' aceitou você e foi para ' + (r.where === 'team' ? 'a equipe.' : 'a reserva.'))]), { title: 'Docilizado!', narrow: true });
+      else UI.toast(name + ' recusou a poção e foi embora.', 'bad', 4000);
+      Game.notes(r.notes);
+    }) }, 'Usar ' + pot.name));
   },
 
   // ---------------- Configurações (deste aparelho) ----------------

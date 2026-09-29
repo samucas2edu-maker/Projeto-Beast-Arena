@@ -1,0 +1,167 @@
+{
+  "id": "aurora",
+  "start": [
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 6,
+        "flag": "sino_tocou"
+      },
+      "node": "tocou"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 6,
+        "all": [
+          {
+            "item": "fragmento_folha"
+          },
+          {
+            "item": "fragmento_onda"
+          },
+          {
+            "item": "fragmento_nevoa"
+          },
+          {
+            "item": "fragmento_rocha"
+          },
+          {
+            "item": "fragmento_trovao"
+          },
+          {
+            "item": "fragmento_chama"
+          },
+          {
+            "item": "fragmento_eco"
+          },
+          {
+            "item": "fragmento_ceu"
+          }
+        ]
+      },
+      "node": "sino"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 6
+      },
+      "node": "falta"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 1
+      },
+      "node": "pedido"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 2
+      },
+      "node": "barao"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 3
+      },
+      "node": "barao"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 4
+      },
+      "node": "guardia"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "A ponte das nuvens trouxe você até aqui... Sou a {npc}. O Guia Tomé sabe que você veio? Fale com ele antes de tudo."
+    },
+    "pedido": {
+      "text": [
+        "{player}! O Tomé me escreveu sobre você. Eu sou a última sacerdotisa do Sino.",
+        "O Barão Ferraz está diante do Sino, com o maior pedaço do badalo. A Sentinela dele guarda a ponte do sul.",
+        "Vença a Sentinela, fale com o Barão e traga todos os fragmentos. Eu sei refazer o badalo."
+      ]
+    },
+    "barao": {
+      "text": "O Barão está na ilha do Sino, ao sul. Seja firme, {player}, mas dê a ele a chance de ouvir."
+    },
+    "guardia": {
+      "text": [
+        "Sinta o chão tremer... é a Guardiã da Alvorada. Ela nasceu da canção do Sino e protege o vale há mil anos.",
+        "Com o Sino ferido, ela ficou furiosa. Acalme-a diante do Sino.",
+        "Ela luta de três jeitos, um depois do outro. Leve quem atordoa, quem cura e quem aguenta."
+      ]
+    },
+    "falta": {
+      "text": "Ainda faltam fragmentos, {player}. São oito: Folha, Onda, Névoa, Rocha, Trovão, Chama, Eco e Céu. Veja sua bolsa."
+    },
+    "sino": {
+      "text": [
+        "Os oito fragmentos... Me dê as mãos. Folha, Onda, Névoa, Rocha, Trovão, Chama, Eco e Céu.",
+        "O badalo está inteiro de novo! Agora, ouça...",
+        "DOOONG... O Sino da Alvorada está cantando! Os monstros do vale inteiro estão ouvindo!",
+        "Obrigada, {player}. Volte à Vila Alvorada: o Tomé precisa ouvir isso de você."
+      ],
+      "do": [
+        {
+          "take": "fragmento_folha",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_onda",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_nevoa",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_rocha",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_trovao",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_chama",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_eco",
+          "qty": 1
+        },
+        {
+          "take": "fragmento_ceu",
+          "qty": 1
+        },
+        {
+          "flag": "sino_tocou"
+        }
+      ]
+    },
+    "depois": {
+      "text": "Todo amanhecer o Sino canta de novo. E a Guardiã voltou a vigiar o vale, mais forte do que nunca. Visite-nos sempre, {player}."
+    },
+    "tocou": {
+      "text": "Ouça o Sino, {player}! Agora vá à Vila Alvorada. O Tomé precisa ouvir tudo da sua boca."
+    }
+  }
+}

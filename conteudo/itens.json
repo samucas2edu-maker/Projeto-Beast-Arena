@@ -1,3 +1,13 @@
 {
-  "carta_do_guia": { "name": "Carta do Guia", "kind": "quest", "desc": "[Provisório] Uma carta do Guia Tomé para a Curandeira.", "placeholder": true }
+  "carta_do_guia": { "name": "Carta do Guia", "kind": "quest", "desc": "Uma carta do Guia Tomé para a Curandeira Alma. Está lacrada." },
+  "coleira_ferrolho": { "name": "Coleira Ferrolho quebrada", "kind": "quest", "desc": "Uma coleira de metal com um cadeado laranja. A Iara tirou de um monstro assustado." },
+  "fragmento_folha": { "name": "Fragmento da Folha", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Cheira a mato molhado.", "color": "#7ec850" },
+  "fragmento_onda": { "name": "Fragmento da Onda", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Está sempre gelado.", "color": "#5fa8e8" },
+  "fragmento_nevoa": { "name": "Fragmento da Névoa", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Solta uma fumacinha verde.", "color": "#9fd08a" },
+  "fragmento_rocha": { "name": "Fragmento da Rocha", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Pesa mais do que parece.", "color": "#b8a890" },
+  "fragmento_trovao": { "name": "Fragmento do Trovão", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Dá choquinhos.", "color": "#ffd84a" },
+  "fragmento_chama": { "name": "Fragmento da Chama", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Nunca esfria.", "color": "#ff8a3d" },
+  "fragmento_eco": { "name": "Fragmento do Eco", "kind": "quest", "desc": "Pedaço do badalo do Sino da Alvorada. Repete baixinho o que você fala.", "color": "#b8a0e8" },
+  "fragmento_ceu": { "name": "Fragmento do Céu", "kind": "quest", "desc": "O maior pedaço do badalo. O Barão Ferraz guardava para a coleira-mestra.", "color": "#f6f2e6" },
+  "pagina_cancao": { "name": "Página da Canção", "kind": "quest", "desc": "Uma página antiga com a partitura da Canção da Alvorada." }
 }

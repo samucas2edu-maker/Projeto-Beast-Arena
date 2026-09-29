@@ -1,0 +1,64 @@
+{
+  "id": "vo_benta",
+  "start": [
+    { "if": { "quest": "cap3_pantano", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap3_pantano", "step": 1 }, "node": "pedido" },
+    { "if": { "quest": "cap3_pantano", "step": 2 }, "node": "cha" },
+    { "if": { "quest": "cap3_pantano", "step": 3 }, "node": "mofo" },
+    { "if": { "quest": "cap3_pantano", "step": 4 }, "node": "rainha" },
+    { "if": { "quest": "cogumelos_brilhantes", "state": "done", "notFlag": "benta_cogumelos" }, "node": "cogumelos_feito" },
+    { "if": { "quest": "cogumelos_brilhantes", "state": "active" }, "node": "cogumelos_andamento" },
+    { "if": { "quest": "cap3_pantano", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Ora, ora, visita no pântano! Sou a {npc}. Faço chás, pomadas e simpatias. Sente-se, mas não pise nos cogumelos." },
+    "pedido": {
+      "text": [
+        "O Tomé mandou você? Aquele menino... sempre mandando os outros para o perigo. Hihi.",
+        "Essa névoa verde deixa todo mundo tonto, gente e monstro. Eu sei fazer um chá que protege, mas preciso de Ectoplasma.",
+        "Os fantasmas do pântano deixam cair Ectoplasma quando você vence um. Junte 3 que eu preparo o chá."
+      ]
+    },
+    "cha": {
+      "text": [
+        "Chá pronto! Tome um gole... Viu? A cabeça até clareia.",
+        "A névoa vem do leste, de umas tendas cheias de barril. Siga o cheiro de coisa estragada e vai achar a origem."
+      ]
+    },
+    "mofo": { "text": "Um tal de Doutor Mofo? Que nome! Aposto que os barris são dele. Faça ele parar com isso, {player}!" },
+    "rainha": {
+      "text": [
+        "A Rainha do Lodo bebeu a fórmula?! Coitadinha. Ela dorme no coração do lodaçal, ao norte do laboratório.",
+        "Ela solta ondas de gás que ferem a equipe toda. Leve quem cura ou protege."
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "A névoa está sumindo! Olha o céu, dá até para ver as estrelas de novo.",
+        "E veja o que a Rainha deixou escapar do lodo: um pedaço de metal que solta uma fumacinha verde.",
+        "Leve para o Tomé. E diga para ele vir me visitar, que faz tempo!"
+      ],
+      "do": [{ "item": "fragmento_nevoa", "qty": 1 }]
+    },
+    "depois": {
+      "text": "O pântano voltou a cheirar a pântano. Isso é bom, acredite! Obrigada, {player}.",
+      "choices": [
+        { "text": "Precisa de mais alguma coisa?", "if": { "quest": "cogumelos_brilhantes", "state": "none" }, "next": "oferta" },
+        { "text": "Até mais, Vó!" }
+      ]
+    },
+    "oferta": {
+      "text": "As aberrações que fugiram do laboratório estão pisoteando meus cogumelos brilhantes. Vença 3 delas aqui no pântano?",
+      "choices": [
+        { "text": "Pode deixar!", "do": [{ "quest": "cogumelos_brilhantes" }] },
+        { "text": "Outro dia." }
+      ]
+    },
+    "cogumelos_andamento": { "text": "3 aberrações aqui no pântano, {player}. Elas são as de olho esquisito. Você vai reconhecer." },
+    "cogumelos_feito": {
+      "text": "Meus cogumelos agradecem! Tome estas poções, feitas com eles mesmos. Hihi.",
+      "do": [{ "flag": "benta_cogumelos" }]
+    }
+  }
+}

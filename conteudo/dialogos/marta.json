@@ -1,0 +1,65 @@
+{
+  "id": "marta",
+  "start": [
+    { "if": { "quest": "cap5_planicie", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap5_planicie", "step": 1 }, "node": "pedido" },
+    { "if": { "quest": "cap5_planicie", "step": 2 }, "node": "eletricos" },
+    { "if": { "quest": "cap5_planicie", "step": 3 }, "node": "faisca" },
+    { "if": { "quest": "cap5_planicie", "step": 4 }, "node": "furia" },
+    { "if": { "quest": "rebanho_fugido", "state": "done", "notFlag": "marta_rebanho" }, "node": "rebanho_feito" },
+    { "if": { "quest": "rebanho_fugido", "state": "active" }, "node": "rebanho_andamento" },
+    { "if": { "quest": "cap5_planicie", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Ô de casa! Sou a {npc}, dona deste rancho. Cuidado onde pisa: o capim alto esconde cada bicho..." },
+    "pedido": {
+      "text": [
+        "Você é quem o Guia mandou? Então chegou na hora certa, {player}!",
+        "Com esses raios caindo sem parar, minha criação se assustou e fugiu toda. Até o moinho parou!",
+        "Me ajuda a trazer um de volta? Docilize um monstro aqui na planície, que eu cuido dele no curral."
+      ]
+    },
+    "eletricos": {
+      "text": [
+        "Esse aí já está comendo feno no curral. Obrigada!",
+        "Mas os monstros elétricos estão enlouquecidos com os raios. Vença 3 deles e veja de onde vem tanta faísca."
+      ]
+    },
+    "faisca": { "text": "Uns para-raios da Ferrolho, a oeste? E um tenente que manda em tudo? Vá lá e desligue essa bagunça, {player}!" },
+    "furia": {
+      "text": [
+        "O céu roncou feio agora... é a Fúria dos Céus. É uma ave enorme que vive no olho da tempestade, a noroeste.",
+        "Sem os para-raios, a tempestade presa se soltou toda nela. Acalme a coitada!",
+        "Quanto mais a luta dura, mais forte ela fica. Enfraquecida ou cansada, a fúria diminui. Não demore!"
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "O sol voltou! E o moinho está girando de novo, olha só!",
+        "Achei isto no pasto, depois do último trovão: um pedaço de metal que dá choquinho. Cuidado ao segurar.",
+        "Leve para o Guia Tomé. E volte para um café, {player}!"
+      ],
+      "do": [{ "item": "fragmento_trovao", "qty": 1 }]
+    },
+    "depois": {
+      "text": "O rancho está uma beleza, {player}. Obrigada por tudo!",
+      "choices": [
+        { "text": "Algum monstro ainda está solto?", "if": { "quest": "rebanho_fugido", "state": "none" }, "next": "oferta" },
+        { "text": "Até mais, Marta!" }
+      ]
+    },
+    "oferta": {
+      "text": "Ainda falta metade da criação. Docilize mais 2 monstros aqui na planície e me conta?",
+      "choices": [
+        { "text": "Conta comigo!", "do": [{ "quest": "rebanho_fugido" }] },
+        { "text": "Outro dia." }
+      ]
+    },
+    "rebanho_andamento": { "text": "Mais 2 monstros docilizados aqui na planície, {player}! O curral está esperando." },
+    "rebanho_feito": {
+      "text": "Curral cheio de novo! Tome, é o que eu guardo para as horas difíceis. Você mereceu.",
+      "do": [{ "flag": "marta_rebanho" }]
+    }
+  }
+}

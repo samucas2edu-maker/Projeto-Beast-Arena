@@ -514,9 +514,9 @@ const WorldView = {
       const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
       const top = fy - f.ay + f.top - 7;
       const left = e.st === 'lobby' && e.lobby ? Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000)) : 0;
-      const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : 'CHEFE NV' + e.level;
+      const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : (e.type === 'global' ? 'GLOBAL NV' : 'CHEFE NV') + e.level;
       PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : '#ffcc4d', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
-      PixelFont.draw(ctx, e.name, fx, top - 8, '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      PixelFont.draw(ctx, e.name, fx, top - 8, e.type === 'global' ? '#d9b8ff' : '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       this.icon(ctx, e.st === 'fight' ? 'swords' : 'crown', fx - 2, top - (e.st === 'fight' ? 15 : 12), '#ffcc4d');
       this.labels.push({ x: fx, y: top, w: PixelFont.measure(info, 1, true) + 4 }, { x: fx, y: top - 8, w: PixelFont.measure(e.name, 1, true) + 4 });
       return;

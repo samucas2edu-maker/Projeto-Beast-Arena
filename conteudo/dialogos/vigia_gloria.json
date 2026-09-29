@@ -1,0 +1,11 @@
+{
+  "id": "vigia_gloria",
+  "start": [
+    { "if": { "quest": "cap6_vulcao", "state": "done" }, "node": "aberto" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "O portão das Ruínas Assombradas está lacrado há muitos anos. Só abro com ordem do Guia Tomé." },
+    "aberto": { "text": "O Guia mandou abrir o portão. Os espíritos das ruínas são antigos guardiões do Sino. Seja respeitoso, {player}." }
+  }
+}

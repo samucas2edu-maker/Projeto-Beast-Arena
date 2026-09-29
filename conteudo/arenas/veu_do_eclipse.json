@@ -1,0 +1,17 @@
+{
+  "id": "veu_do_eclipse",
+  "name": "Véu do Eclipse",
+  "biome": "sanctuary",
+  "bgSeed": 2004,
+  "zones": [],
+  "props": [
+    ["pillar", 100, 130],
+    ["pillar", 380, 130],
+    ["pillar", 100, 272],
+    ["pillar", 380, 272],
+    ["pillar", 160, 200],
+    ["pillar", 320, 200],
+    ["crystal", 60, 200],
+    ["crystal", 420, 200]
+  ]
+}

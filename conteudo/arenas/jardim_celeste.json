@@ -1,0 +1,19 @@
+{
+  "id": "jardim_celeste",
+  "name": "Jardim Celeste",
+  "biome": "sanctuary",
+  "bgSeed": 1801,
+  "zones": [
+    { "type": "spring", "x": 240, "y": 200, "r": 30 }
+  ],
+  "props": [
+    ["pillar", 100, 142],
+    ["pillar", 380, 142],
+    ["pillar", 100, 262],
+    ["pillar", 380, 262],
+    ["fruit", 160, 200],
+    ["fruit", 320, 200],
+    ["crystal", 60, 200],
+    ["crystal", 420, 200]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "capataz_bruno",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencido" },
+    { "if": { "quest": "cap1_bosque", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Circulando, circulando! Aqui é propriedade da Companhia Ferrolho. Ordem do Barão!" },
+    "desafio": {
+      "text": [
+        "Então é você que está atrapalhando o serviço? Meus lenhadores disseram que um treinador novato passou por eles.",
+        "A Ferrolho manda derrubar, eu derrubo! Madeira vira dinheiro, dinheiro vira coleira. Saia da frente!"
+      ],
+      "choices": [
+        { "text": "Não vou sair. Vamos lutar!", "do": [{ "battle": true }] },
+        { "text": "Volto já." }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Isso não vai ficar assim! O Barão Ferraz vai saber disso!",
+        "E tem mais: com tanto barulho de machado, o Rei do Bosque acordou furioso. Eu é que não fico aqui para ver!"
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Pode ir. E leve suas coleiras!" }
+      ]
+    }
+  }
+}

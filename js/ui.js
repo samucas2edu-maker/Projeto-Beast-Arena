@@ -361,6 +361,7 @@ const UI = {
     left.appendChild(big);
     left.appendChild(el('div', { class: 'tiny' }, speciesName(mon)));
     left.appendChild(el('div', { class: 'tiny', style: { color: rar.color } }, rar.name));
+    if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, mon.origin.type === 'global' ? 'Único · Boss Global docilizado' : 'Soberano docilizado'));
     left.appendChild(this.elementBadge(mon.element));
     if (opts.showDocility) left.appendChild(el('div', { class: 'small' }, 'Docilidade: ' + fmtPct(docilityChance(mon))));
     const xpNeed = xpToNext(mon.level);

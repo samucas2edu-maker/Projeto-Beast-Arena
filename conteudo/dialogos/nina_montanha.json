@@ -1,0 +1,33 @@
+{
+  "id": "nina_montanha",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencida" },
+    { "if": { "quest": "cap4_montanha", "step": 2 }, "node": "desafio" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Estou treinando aqui na mina. O pessoal da Ferrolho me deu uma coleira de presente... legal, né?" },
+    "desafio": {
+      "text": [
+        "Olha só quem apareceu! Viu minha coleira nova? Ferrolho de última geração.",
+        "Com ela, meu Faíscão obedece na hora. Agora ninguém me vence. Nem você!"
+      ],
+      "choices": [
+        { "text": "Vamos ver.", "do": [{ "battle": true }] },
+        { "text": "Depois." }
+      ]
+    },
+    "vencida": {
+      "text": [
+        "Faíscão! Calma, calma... Ele não estava me obedecendo, {player}. Ele estava com medo. Tremendo.",
+        "A coleira machuca, não é? Eu achei que era só tecnologia... que burra eu fui.",
+        "Pronto, tirei. Nunca mais. Me desculpe. De agora em diante, vou ajudar você a acabar com essa Ferrolho!"
+      ],
+      "do": [{ "flag": "nina_mudou" }],
+      "choices": [
+        { "text": "Uma luta amigável, sem coleira?", "do": [{ "battle": true }] },
+        { "text": "Bem-vinda ao time, Nina!" }
+      ]
+    }
+  }
+}

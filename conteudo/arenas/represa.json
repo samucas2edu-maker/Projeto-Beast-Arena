@@ -1,0 +1,19 @@
+{
+  "id": "represa",
+  "name": "Represa",
+  "biome": "river",
+  "bgSeed": 1202,
+  "zones": [
+    { "type": "water", "x": 78, "y": 200, "r": 40 },
+    { "type": "water", "x": 402, "y": 200, "r": 40 }
+  ],
+  "props": [
+    ["crate", 200, 200],
+    ["crate", 280, 200],
+    ["crate", 240, 172],
+    ["rock", 150, 272],
+    ["rock", 330, 130],
+    ["reeds", 70, 290],
+    ["reeds", 410, 110]
+  ]
+}

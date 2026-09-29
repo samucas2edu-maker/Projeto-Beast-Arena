@@ -14,9 +14,10 @@
 //    monstro leva o jogador até ele e começa o encontro; enquanto a
 //    luta acontece o monstro fica "em combate" (ninguém mais pega).
 //  - portais entre mapas, chat do mapa com limites e emotes.
-//  - Bosses Regionais: o chefe fica parado no mapa; quem toca nele anda
-//    até lá e entra na sala de espera (1 monstro por jogador); quando o
-//    tempo acaba (ou a sala enche) uma luta só é simulada para todos.
+//  - chefes: ficam parados no mapa; quem toca num deles anda até lá.
+//    Regional (Soberano) é solo e a luta começa na hora; Global só em
+//    grupo, com sala de espera do grupo (até 3 monstros por jogador,
+//    6 no total) e uma luta só, simulada para todos.
 // Batalhas são decididas em server/game.js (e server/bosses.js).
 // =============================================================
 
@@ -38,6 +39,7 @@ const CHAT_MAX = 140;
 const CHAT_HISTORY = 20;
 const RECALL_COOLDOWN = 20e3;
 const BOSS_RANGE = 4;             // distância para entrar na sala do chefe (e continuar nela)
+const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
 
 function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
@@ -213,32 +215,52 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     broadcast(inst, { t: 'mmv', id: m.id, p: [[s.x, s.y]] });
   }
 
-  // ---------------- Bosses Regionais ----------------
+  // ---------------- chefes ----------------
+  // Regional (Soberano): solo. Cada jogador enfrenta o seu, na hora (sem sala); o chefe fica no mapa para os outros.
+  // Global: só em grupo. A sala é do grupo que chegou primeiro (um grupo por vez); começa quando todos do grupo
+  // que estão no canal entram, ou quando a espera acaba. Vencido, some e volta depois de um tempo.
   const monLook = (x) => ({ family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name });
   function bossPublic(bs) {
     const d = bs.def;
     return {
-      id: d.id, name: d.name, x: d.x, y: d.y, mon: monLook(d.mon), minions: d.minions.map(monLook), st: bs.state, players: d.players,
+      id: d.id, name: d.name, type: d.type, x: d.x, y: d.y, mon: monLook(d.mon), st: bs.state, players: d.players,
       lobby: bs.state === 'lobby' ? { names: bs.lobby.members.map((m) => m.name), endsAt: bs.lobby.endsAt } : null,
-      respawnAt: bs.state === 'dead' ? bs.respawnAt : 0, rewards: d.rewards,
+      respawnAt: bs.state === 'dead' ? bs.respawnAt : 0,
     };
   }
   const bossUpdate = (inst, bs) => broadcast(inst, Object.assign({ t: 'boss' }, bossPublic(bs)));
   const nearBoss = (s, d, t, extra) => { const c = cellAt(s.ent, t); return G.cellDist(c[0], c[1], d.x, d.y) <= BOSS_RANGE + (extra || 0); };
+  // lista de ids (a quantidade e os monstros são conferidos em server/bosses.js); qualquer coisa estranha vira lista vazia
+  const bossMonsters = (a) => (Array.isArray(a.monsters) && a.monsters.length <= 6 && a.monsters.every((x) => typeof x === 'string' && x.length <= 64) ? a.monsters.slice() : []);
+  // por que este jogador não pode entrar agora (null = pode)
+  function bossBlock(s, bs) {
+    const d = bs.def;
+    if (d.type === 'regional') return null;
+    if (!s.partyId) return 'Boss Global só se enfrenta em grupo (de ' + d.players[0] + ' a ' + d.players[1] + ' jogadores).';
+    if (bs.state === 'fight') return 'O chefe está enfrentando outro grupo. Espere a próxima vez.';
+    if (bs.state === 'dead') return 'O chefe foi derrotado e ainda não voltou.';
+    if (bs.state === 'lobby') {
+      if (bs.lobby.party !== s.partyId) return 'Outro grupo está diante do chefe. Espere a vez de vocês.';
+      if (bs.lobby.members.length >= d.players[1] && !bs.lobby.members.some((m) => m.accountId === s.accountId)) return 'A sala do chefe está cheia.';
+    }
+    return null;
+  }
   function onBossJoin(s, a) {
     const t = Date.now();
     if (!pathBudget(s, t)) return;
     const bs = typeof a.id === 'string' ? s.inst.bosses.get(a.id) : null;
     if (!bs) { send(s, { t: 'err', text: 'Esse chefe não está aqui.' }); return; }
-    if (bs.state === 'fight') { send(s, { t: 'err', text: 'O chefe já está em combate. Espere a próxima vez.' }); return; }
-    if (bs.state === 'dead') { send(s, { t: 'err', text: 'O chefe foi derrotado e ainda não voltou.' }); return; }
-    if (bs.state === 'lobby' && bs.lobby.members.length >= bs.def.players[1] && !bs.lobby.members.some((m) => m.accountId === s.accountId)) { send(s, { t: 'err', text: 'A sala do chefe está cheia.' }); return; }
+    // cada luta de chefe é uma simulação inteira: no máximo uma a cada BOSS_MIN_GAP por jogador
+    if (s.bossBusyUntil && t < s.bossBusyUntil) { send(s, { t: 'err', text: 'Espere um pouco antes de enfrentar outro chefe.' }); return; }
+    const why = bossBlock(s, bs);
+    if (why) { send(s, { t: 'err', text: why }); return; }
+    const monsters = bossMonsters(a);
     if (s.bossId && s.bossId !== bs.def.id) bossLeave(s);
-    try { hooks.bossCheck(s.account, a.monster); }
+    try { hooks.bossCheck(s.account, bs.def, monsters); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível entrar.' }); if (!e.status) console.error('[mundo] chefe', e); return; }
     if (s.status === 'fight') setStatus(s, '');
     s.pendingEngage = null;
-    if (nearBoss(s, bs.def, t)) { bossJoin(s, bs, a.monster); return; }
+    if (nearBoss(s, bs.def, t)) { bossJoin(s, bs, monsters); return; }
     // longe: anda até o chefe e entra quando chegar
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
@@ -246,29 +268,45 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até o chefe.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path });
-    s.pendingBoss = { id: bs.def.id, monster: a.monster };
+    s.pendingBoss = { id: bs.def.id, monsters };
     if (!s.ent.path) tryBossJoin(s, t);
   }
   function tryBossJoin(s, t) {
     const pb = s.pendingBoss;
     s.pendingBoss = null;
     const bs = pb && s.inst.bosses.get(pb.id);
-    if (!bs || bs.state === 'fight' || bs.state === 'dead') { send(s, { t: 'err', text: 'O chefe não está mais esperando.' }); return; }
+    if (!bs) return;
+    const why = bossBlock(s, bs);
+    if (why) { send(s, { t: 'err', text: why }); return; }
     if (!nearBoss(s, bs.def, t)) { send(s, { t: 'err', text: 'Chegue mais perto do chefe.' }); return; }
-    if (bs.state === 'lobby' && bs.lobby.members.length >= bs.def.players[1]) { send(s, { t: 'err', text: 'A sala do chefe está cheia.' }); return; }
-    try { hooks.bossCheck(s.account, pb.monster); }
+    try { hooks.bossCheck(s.account, bs.def, pb.monsters); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível entrar.' }); return; }
-    bossJoin(s, bs, pb.monster);
+    bossJoin(s, bs, pb.monsters);
   }
-  function bossJoin(s, bs, monsterId) {
+  function bossJoin(s, bs, monsters) {
+    if (bs.def.type === 'regional') { bossSolo(s, bs, monsters); return; }
     const t = Date.now();
-    if (bs.state === 'idle') { bs.state = 'lobby'; bs.lobby = { endsAt: t + bs.def.lobby * 1000, members: [] }; }
+    if (bs.state === 'idle') { bs.state = 'lobby'; bs.lobby = { endsAt: t + bs.def.lobby * 1000, members: [], party: s.partyId }; }
     const ex = bs.lobby.members.find((m) => m.accountId === s.accountId);
-    if (ex) ex.monsterId = monsterId;
-    else bs.lobby.members.push({ accountId: s.accountId, monsterId, name: s.char.name });
+    if (ex) ex.monsters = monsters;
+    else bs.lobby.members.push({ accountId: s.accountId, monsters, name: s.char.name });
     s.bossId = bs.def.id;
     bossUpdate(s.inst, bs);
-    if (bs.lobby.members.length >= bs.def.players[1]) bossStart(s.inst, bs);    // sala cheia: começa já
+    // todos do grupo que estão neste canal entraram (ou a sala encheu): começa já
+    const here = [...s.inst.players.values()].filter((o) => o.partyId === bs.lobby.party).length;
+    if (bs.lobby.members.length >= Math.min(bs.def.players[1], Math.max(bs.def.players[0], here))) bossStart(s.inst, bs);
+  }
+  // Soberano: a luta é só deste jogador e começa na hora
+  function bossSolo(s, bs, monsters) {
+    let r = null;
+    try { r = hooks.bossFight(bs.def, s.inst.mapId, [{ accountId: s.accountId, monsterIds: monsters }]); }
+    catch (e) { console.error('[mundo] luta do chefe', e); }
+    const mine = r && r.members[s.accountId];
+    if (!mine) { send(s, { t: 'err', text: 'A luta contra o chefe não pôde começar.' }); return; }
+    s.bossBusyUntil = Date.now() + BOSS_MIN_GAP;
+    setStatus(s, 'fight');
+    send(s, { t: 'boss.fight', battle: { id: newId('boss'), setup: r.setup }, result: r.result, won: r.won, boss: bs.def.name, bossId: bs.def.id, type: bs.def.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+    api.refreshVisibility(s.accountId, mine.state);
   }
   function bossLeave(s) {
     const id = s.bossId;
@@ -280,18 +318,19 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (!bs.lobby.members.length) { bs.state = 'idle'; bs.lobby = null; }
     bossUpdate(s.inst, bs);
   }
-  // fim da espera: uma luta só, simulada no servidor, para todos da sala que continuam perto
+  // fim da espera (Boss Global): uma luta só, simulada no servidor, para quem do grupo continua perto
   function bossStart(inst, bs) {
     const t = Date.now();
     const d = bs.def;
     const all = bs.lobby.members;
+    const party = bs.lobby.party;
     bs.lobby = null;
     const members = [];
     for (const m of all) {
       const o = inst.players.get(m.accountId);
       if (o && o.bossId === d.id) o.bossId = null;
-      if (o && o.bossId === null && nearBoss(o, d, t, 2)) members.push(m);
-      else if (o) send(o, { t: 'err', text: 'Você se afastou do chefe e ficou fora da luta.' });
+      if (o && o.bossId === null && o.partyId === party && nearBoss(o, d, t, 2)) members.push(m);
+      else if (o) send(o, { t: 'err', text: o.partyId !== party ? 'Você saiu do grupo e ficou fora da luta.' : 'Você se afastou do chefe e ficou fora da luta.' });
     }
     const failStart = (text) => {
       bs.state = 'idle';
@@ -300,7 +339,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     };
     if (members.length < d.players[0]) { failStart('Jogadores insuficientes para enfrentar o chefe (mínimo ' + d.players[0] + ').'); return; }
     let r = null;
-    try { r = hooks.bossFight(d, inst.mapId, members.map((m) => ({ accountId: m.accountId, monsterId: m.monsterId }))); }
+    try { r = hooks.bossFight(d, inst.mapId, members.map((m) => ({ accountId: m.accountId, monsterIds: m.monsters }))); }
     catch (e) { console.error('[mundo] luta do chefe', e); }
     if (!r) { failStart('A luta contra o chefe não pôde começar.'); return; }
     bs.state = 'fight';
@@ -312,8 +351,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       const o = inst.players.get(m.accountId);
       const mine = r.members[m.accountId];
       if (!o || !mine) continue;
+      o.bossBusyUntil = t + BOSS_MIN_GAP;
       setStatus(o, 'fight');
-      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, you: mine.monsterId, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, bossId: d.id, type: d.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
       api.refreshVisibility(m.accountId, mine.state);
     }
   }

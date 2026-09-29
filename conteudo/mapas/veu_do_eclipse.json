@@ -1,0 +1,61 @@
+{
+  "id": "veu_do_eclipse",
+  "name": "Véu do Eclipse",
+  "biome": "sanctuary",
+  "width": 30,
+  "height": 20,
+  "spawn": [3, 10],
+  "arena": "veu_do_eclipse",
+  "planta": "tools/plantas/veu_do_eclipse.txt",
+  "ground": [
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvgggvvvvvvvvv",
+    "vvvvvvvvvvvvvvgggggggggggvvvvv",
+    "vvvvvvvvvvvvvgggggggggggggvvvv",
+    "vvvvggvvvvvvgggggggpppgggggvvv",
+    "vvgggggvvvvgggggpppppppgggggvv",
+    "ggggggggvvvvggggppppppppgggvvv",
+    "gggggggbbbbbggggppppppppggggvv",
+    "gggggggbbbbbggggppppppppggggvv",
+    "vvgggggvvvvvggggppppppppggggvv",
+    "vvvvgvvvvvvvggggggppppgggggvvv",
+    "vvvvvvvvvvvvvgggggggggggggvvvv",
+    "vvvvvvvvvvvvvvgggggggggggvvvvv",
+    "vvvvvvvvvvvvvvvvgggggvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+  ],
+  "objects": [
+    ["pillar", 19, 4],
+    ["crystal", 23, 5],
+    ["pillar", 13, 6],
+    ["pillar", 26, 6],
+    ["altar", 19, 7],
+    ["tombstone", 23, 8],
+    ["statue", 14, 10],
+    ["statue", 24, 10],
+    ["crystal", 25, 12],
+    ["pillar", 13, 14],
+    ["pillar", 26, 14],
+    ["pillar", 19, 16]
+  ],
+  "portals": [
+    {
+      "x": 0,
+      "y": 9,
+      "w": 1,
+      "h": 3,
+      "to": "santuario",
+      "tx": 39,
+      "ty": 18,
+      "label": "Santuário Celeste"
+    }
+  ],
+  "npcs": [],
+  "spawns": [],
+  "plantaHash": "af945f153a565069"
+}

@@ -449,6 +449,7 @@ function createGame({ db, G, dev, content, world }) {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
+    if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode sofrer mutação.');
     const slot = oneOf(a.slot, G.PART_SLOTS, 'Parte');
     const opts = G.FAMILIES[m.family].parts[slot];
     const idx = int(a.idx, 'Opção de parte', 0, opts.length - 1);
@@ -613,6 +614,7 @@ function createGame({ db, G, dev, content, world }) {
     const rec = ownBattle(ctx, a.battleId);
     if (rec.kind !== 'wild' || rec.status !== 'docilize') fail(409, 'Não há monstro para docilizar nesta batalha.');
     const potion = oneOf(a.potion, G.POTION_IDS, 'Poção');
+    if (G.POTIONS[potion].boss) fail(409, G.POTIONS[potion].name + ' é só para chefes.');
     if (!(p.potions[potion] > 0)) fail(409, 'Você não tem essa poção.');
     p.potions[potion]--;
     ctx.dirty = true;
@@ -712,12 +714,13 @@ function createGame({ db, G, dev, content, world }) {
   progress.register(Cmd);
   social.register(Cmd);
   pvp.register(Cmd);
+  bosses.register(Cmd);
   moderation.register(Cmd);
   social.attach();
   moderation.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, moderation.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -768,8 +771,8 @@ function createGame({ db, G, dev, content, world }) {
     character: (accountId) => db.characterByAccount(accountId),
     engage,
     visit,
-    // Bosses Regionais (chamados pelo mundo): quem pode entrar e a luta de todos
-    bossCheck: (account, monsterId) => bosses.check(account, monsterId),
+    // chefes (chamados pelo mundo): quem pode entrar e a luta
+    bossCheck: (account, def, monsterIds) => bosses.check(account, def, monsterIds),
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),

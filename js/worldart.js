@@ -32,6 +32,9 @@ const WorldArt = (() => {
     default: ['#4e4a44', '#625d56', '#78726a', '#8e887e', '#a49e93', '#bab4a8'],
   };
   const STRAIGHT = new Set(['p', 'b', 'c', 'v']);   // bordas retas (construído / relevo)
+  // sombra larga no chão / sem sombra (enfeites rentes ao chão)
+  const BUILDINGS = new Set(['house', 'bigHouse', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
+  const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops']);
 
   // ---------------- cor ----------------
   function shadeCol(c, k) {
@@ -91,6 +94,28 @@ const WorldArt = (() => {
       }
     }
     const tAt = (x, y) => TERRAIN_IDS[tp[(y < 0 ? 0 : y >= PH ? PH - 1 : y) * PW + (x < 0 ? 0 : x >= PW ? PW - 1 : x)]];
+    // pontes: a direção das tábuas vale para a ponte inteira (mais larga que alta = anda na horizontal)
+    const bridgeH = new Uint8Array(W * H);
+    {
+      const seen = new Uint8Array(W * H);
+      for (let y0 = 0; y0 < H; y0++) for (let x0 = 0; x0 < W; x0++) {
+        if (at(x0, y0) !== 'b' || seen[y0 * W + x0]) continue;
+        const cells = [[x0, y0]];
+        seen[y0 * W + x0] = 1;
+        let x1 = x0, x2 = x0, y1 = y0, y2 = y0;
+        for (let i = 0; i < cells.length; i++) {
+          const [x, y] = cells[i];
+          x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || at(nx, ny) !== 'b') continue;
+            seen[ny * W + nx] = 1; cells.push([nx, ny]);
+          }
+        }
+        const horiz = x2 - x1 > y2 - y1 ? 1 : x2 - x1 < y2 - y1 ? 0 : (at(x0, y0 - 1) === 'w' || at(x0, y0 + 1) === 'w' ? 1 : 0);
+        for (const [x, y] of cells) bridgeH[y * W + x] = horiz;
+      }
+    }
     // 2) cor de cada pixel
     for (let py = 0; py < PH; py++) {
       for (let px = 0; px < PW; px++) {
@@ -140,14 +165,15 @@ const WorldArt = (() => {
           }
           case 'bridge': {
             const cx = px >> 4, cy = py >> 4;
-            const vert = at(cx, cy - 1) === 'w' || at(cx, cy + 1) === 'w';   // água em cima/embaixo: anda na horizontal
+            const vert = bridgeH[cy * W + cx] === 1;   // anda na horizontal: tábuas em pé
             const a = vert ? px : py, bb = vert ? py : px;
             const plank = a >> 2;
             if ((a & 3) === 3) c = FIXED.wood[0];
             else c = FIXED.wood[clamp(2 + Math.floor(hash2(plank, bb >> 3, sd + 18) * 3) + ((a & 3) === 0 ? 1 : 0), 0, 5)];
-            // corrimão do lado da água
+            // corrimão nas bordas compridas que dão para fora (água, lava, vazio)
             const ly = vert ? py & 15 : px & 15;
-            const wA = vert ? at(cx, cy - 1) === 'w' : at(cx - 1, cy) === 'w', wB = vert ? at(cx, cy + 1) === 'w' : at(cx + 1, cy) === 'w';
+            const out = (t) => t !== 'b' && !TERRAIN[t].walk;
+            const wA = vert ? out(at(cx, cy - 1)) : out(at(cx - 1, cy)), wB = vert ? out(at(cx, cy + 1)) : out(at(cx + 1, cy));
             if ((wA && ly < 2) || (wB && ly > 13)) c = FIXED.rail[ly < 2 ? (ly === 0 ? 0 : 2) : (ly === 15 ? 0 : 1)];
             break;
           }
@@ -257,9 +283,9 @@ const WorldArt = (() => {
       if (!def) continue;
       const [fw] = def.foot;
       const cx = o[1] * T + fw * T / 2, cy = o[2] * T + T - 3;
-      const big = ['tree', 'pine', 'palm', 'deadTree'].includes(o[0]);
-      if (o[0] === 'house' || o[0] === 'bigHouse' || o[0] === 'tent') shadowEllipse(b, cx + 6, cy + 1, fw * T / 2 + 4, 5, 0.7);
-      else if (!['flowers', 'reeds', 'mushroom', 'fence'].includes(o[0])) shadowEllipse(b, cx + (big ? 2 : 1), cy, big ? 10 : fw * 6, big ? 4.5 : 3, big ? 0.66 : 0.74);
+      const big = ['tree', 'pine', 'palm', 'deadTree', 'windmill'].includes(o[0]);
+      if (BUILDINGS.has(o[0])) shadowEllipse(b, cx + 6, cy + 1, fw * T / 2 + 4, 5, 0.7);
+      else if (!FLAT.has(o[0])) shadowEllipse(b, cx + (big ? 2 : 1), cy, big ? 10 : fw * 6, big ? 4.5 : 3, big ? 0.66 : 0.74);
     }
     const canvas = S.toCanvas(b);
     groundCache.set(key, canvas);
@@ -290,6 +316,25 @@ const WorldArt = (() => {
     for (let y = yTop; y <= yBot; y++) for (let i = 0; i < w; i++) S.put(b, x0 + i, y, TR[i === 0 ? 2 : i === w - 1 ? 0 : 1]);
   }
   function box(b, x0, y0, w, h, c) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) S.put(b, x, y, c); }
+  // chama (fogueira, tocha): gota com núcleo claro; base em (cx, by), altura h, meia largura w
+  function flame(b, cx, by, h, w, seed) {
+    const F = FIXED.lava;
+    for (let y = 0; y < h; y++) {
+      const f = y / h;
+      const half = w * (1 - f) * (0.78 + 0.22 * Math.sin(f * 3.2 + 0.4)) + (hash2(y, 3, seed) - 0.5) * 0.7;
+      for (let x = Math.floor(cx - half - 1); x <= Math.ceil(cx + half + 1); x++) {
+        const d = Math.abs(x + 0.5 - cx) / Math.max(0.55, half);
+        if (d > 1) continue;
+        S.put(b, x, by - y, F[clamp(Math.round(7.4 - d * 2.8 - f * 3.2), 3, 7)]);
+      }
+    }
+  }
+  const GOLD = ['#4a2e08', '#7a4e10', '#b07818', '#e0a830', '#f6d060', '#fff2b0'];
+  const METALS = ['#1e2226', '#2e343a', '#454d55', '#5d6770', '#7d8890', '#a6b0b8'];
+  const STONE_OF = (biome) => (biome === 'sanctuary' ? ['#8d8778', '#aaa494', '#c8c2b0', '#e2dccb', '#f6f2e6']
+    : biome === 'volcano' ? ['#1e1817', '#2c2422', '#3b3130', '#4b3f3d', '#6e605c']
+      : biome === 'ruins' ? ['#2e2c38', '#474556', '#63607a', '#827f98', '#a6a3b8']
+        : ['#46464e', '#5e5e68', '#7a7a86', '#9a9aa6', '#bcbcc6']);
 
   function paint(type, variant, biome) {
     const P = S.PAL[biome] || S.PAL.forest;
@@ -504,6 +549,361 @@ const WorldArt = (() => {
         S.put(b, Wd / 2 - 1, 8, ST[0]); S.put(b, Wd / 2 + 3, 8, ST[0]);
         break;
       }
+      case 'coliseum': {
+        // arena redonda vista em 3/4: aro com arquibancada e areia, muralha curva com arcos e o portão
+        const Wd = 8 * T, wallH = 30, ry = 15;
+        b = mk(Wd + 4, 86); ax = 2; ay = 84;
+        const SS = ['#5e4a36', '#7a6248', '#977c5c', '#b39871', '#cdb389', '#e3cda3'].map(C);
+        const cx = ax + Wd / 2, rx = Wd / 2 - 1, cy = ay - wallH - ry;
+        const arc = (x) => { const u = (x + 0.5 - cx) / rx; return Math.abs(u) > 1 ? null : Math.sqrt(1 - u * u); };
+        // de cima: borda do aro, degraus (com público) e a areia
+        for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) {
+          const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, r = Math.sqrt(nx * nx + ny * ny);
+          if (r > 1) continue;
+          let c;
+          if (r > 0.9) c = SS[ny < 0 ? 5 : 4];
+          else if (r > 0.58) {
+            const step = Math.floor((r - 0.58) / 0.32 * 4);
+            c = SS[1 + (step & 1) + (ny < 0 ? 1 : 0)];
+            if (hash2(x, y, seed) < 0.18) c = C(['#c83c3c', '#3c6cc8', '#e8c84a', '#f0f0e8', '#5aa05a'][(hash2(x, y, seed + 1) * 5) | 0]);
+          } else c = r > 0.54 ? FIXED.sand[0] : FIXED.sand[clamp(2 + Math.floor(S.vnoise(x, y, 3, seed) * 2.4), 0, 4)];
+          S.put(b, x, y, c);
+        }
+        // muralha da frente: fiadas de pedra, o meio da curva mais claro
+        for (let x = cx - rx; x <= cx + rx; x++) {
+          const s = arc(x);
+          if (s == null) continue;
+          const top = Math.floor(cy + ry * s), bot = top + wallH;
+          const lit = Math.cos(((x + 0.5 - cx) / rx) * 1.35);
+          for (let y = top; y < bot; y++) {
+            const row = Math.floor((bot - y) / 5), bx = x + (row & 1) * 4;
+            let k = clamp(Math.round(1 + lit * 2.6 + (hash2(bx >> 3, row, seed + 2) - 0.5) * 0.9), 0, 5);
+            if ((bot - y) % 5 === 0 || bx % 8 === 0) k = Math.max(0, k - 2);
+            S.put(b, x, y, SS[k]);
+          }
+          S.put(b, x, top, SS[5]);
+          S.put(b, x, bot - 1, SS[0]);
+        }
+        // ameias
+        for (let x = cx - rx + 4; x <= cx + rx - 4; x += 6) { const s = arc(x); if (s == null) continue; const t = Math.floor(cy + ry * s); box(b, x, t - 2, 3, 2, SS[4]); box(b, x, t - 2, 3, 1, SS[5]); }
+        // arcos (dois andares) seguindo a curva da base
+        const arch = (x0, yb, w, h) => {
+          const r = w / 2, ccx = x0 + r, ccy = yb - h + r;
+          for (let y = yb - h; y < yb; y++) for (let x = x0; x < x0 + w; x++) {
+            if (y < ccy && ((x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2) > r * r) continue;
+            S.put(b, x, y, x === x0 || (y < ccy + 1 && ((x + 0.5 - ccx) ** 2 + (y + 1.5 - ccy) ** 2) > r * r) ? C('#3a2c20') : C('#1e1712'));
+          }
+        };
+        const gateW = 20;
+        for (let x = cx - rx + 7; x + 9 <= cx + rx - 5; x += 14) {
+          if (Math.abs(x + 4.5 - cx) < gateW / 2 + 7) continue;
+          const s = arc(x + 4); if (s == null) continue;
+          const bot = Math.floor(cy + ry * s) + wallH;
+          arch(x, bot - 2, 9, 12);
+          arch(x + 1, bot - 17, 7, 9);
+        }
+        // portão com grade e a placa das espadas cruzadas
+        arch(cx - gateW / 2, ay, gateW, 19);
+        for (let y = ay - 13; y < ay; y++) for (const x of [cx - 6, cx - 1, cx + 4]) S.put(b, x, y, C('#5a4a3a'));
+        for (let x = cx - gateW / 2 + 1; x < cx + gateW / 2 - 1; x++) S.put(b, x, ay - 9, C('#5a4a3a'));
+        box(b, cx - 9, ay - 27, 18, 6, C('#7a2e22')); box(b, cx - 9, ay - 27, 18, 1, C('#d06c48')); box(b, cx - 9, ay - 22, 18, 1, C('#4a1a12'));
+        for (let i = 0; i < 5; i++) { S.put(b, cx - 3 + i, ay - 26 + i, C('#f6d060')); S.put(b, cx + 1 - i, ay - 26 + i, C('#e0e4e8')); }
+        // estandartes pendurados e bandeiras no alto
+        for (const [fx, col] of [[cx - 44, ['#8a2a2a', '#c83c3c']], [cx - 28, ['#8a6a1a', '#e8c84a']], [cx + 24, ['#8a6a1a', '#e8c84a']], [cx + 40, ['#2a4a8a', '#3c64c8']]]) {
+          const s = arc(fx); if (s == null) continue;
+          const t = Math.floor(cy + ry * s) + 1;
+          for (let y = t; y < t + 11; y++) for (let x = fx; x < fx + 5; x++) if (!(y > t + 8 && x === fx + 2)) S.put(b, x, y, C(col[x === fx ? 0 : 1]));
+        }
+        for (const u of [-0.72, 0, 0.72]) {
+          const fx = Math.round(cx + u * rx), fy = Math.floor(cy - ry * Math.sqrt(1 - u * u));
+          for (let y = fy - 13; y <= fy; y++) S.put(b, fx, y, WD[1]);
+          for (let y = 0; y < 5; y++) for (let x = 1; x <= 8 - y; x++) S.put(b, fx + x, fy - 13 + y, C(u === 0 ? (y < 2 ? '#e8c84a' : '#c8a030') : (y < 2 ? '#e85a4a' : '#b83a3a')));
+        }
+        break;
+      }
+      case 'bell': {
+        // o Sino da Alvorada: duas colunas, viga, telhadinho dourado e o sino rachado (sem badalo)
+        const Wd = 3 * T;
+        b = mk(Wd + 4, 82); ax = 2; ay = 78;
+        const MB = STONE_OF(biome === 'sanctuary' ? 'sanctuary' : 'ruins').map(C);
+        const GD = GOLD.map(C);
+        box(b, ax, ay - 8, Wd, 8, MB[1]); box(b, ax, ay - 8, Wd, 2, MB[3]); box(b, ax, ay - 1, Wd, 1, MB[0]);
+        box(b, ax + 3, ay - 12, Wd - 6, 4, MB[2]); box(b, ax + 3, ay - 12, Wd - 6, 1, MB[4]);
+        for (const x0 of [ax + 5, ax + Wd - 12]) {
+          for (let y = ay - 62; y < ay - 12; y++) for (let i = 0; i < 7; i++) S.put(b, x0 + i, y, MB[i === 0 ? 1 : i === 6 ? 0 : i < 3 ? 4 : 3]);
+          box(b, x0 - 1, ay - 15, 9, 3, MB[2]); box(b, x0 - 1, ay - 64, 9, 3, MB[3]);
+        }
+        box(b, ax + 2, ay - 68, Wd - 4, 5, WD[2]); box(b, ax + 2, ay - 68, Wd - 4, 1, WD[4]); box(b, ax + 2, ay - 64, Wd - 4, 1, WD[0]);
+        for (let y = ay - 78; y < ay - 67; y++) {
+          const f = (y - (ay - 78)) / 11, half = 5 + f * (Wd / 2);
+          for (let x = Math.floor(ax + Wd / 2 - half); x <= Math.ceil(ax + Wd / 2 + half); x++) S.put(b, x, y, (y - (ay - 78)) % 3 === 2 ? GD[1] : GD[2 + (((x - ax) >> 2) & 1)]);
+        }
+        box(b, ax + Wd / 2 - 1, ay - 81, 3, 3, GD[4]);
+        const bx = ax + Wd / 2, top = ay - 60, bot = ay - 27;
+        box(b, bx - 2, top - 3, 5, 3, GD[1]);
+        for (let y = top; y <= bot; y++) {
+          // perfil de sino: coroa arredondada, cintura e boca aberta
+          const f = (y - top) / (bot - top), half = f < 0.12 ? 3 + Math.sqrt(f / 0.12) * 3.2 : 6 + 1.2 * (f - 0.12) + 4.6 * Math.pow(Math.max(0, f - 0.5) / 0.5, 2);
+          for (let x = Math.floor(bx - half); x <= Math.ceil(bx + half); x++) {
+            const nx = (x + 0.5 - bx) / half;
+            if (Math.abs(nx) > 1) continue;
+            let k = clamp(Math.round(3.4 - nx * 2.3), 0, 5);
+            if (y >= bot - 1) k = Math.max(0, k - 2);
+            if (y === Math.round(top + (bot - top) * 0.72)) k = Math.min(5, k + 1);   // friso
+            S.put(b, x, y, GD[k]);
+          }
+        }
+        let crx = bx + 3;
+        for (let y = top + 7; y < bot - 2; y++) { S.put(b, crx, y, GD[0]); if ((y & 3) === 1) crx += hash2(y, 1, seed) < 0.5 ? -1 : 1; }
+        break;
+      }
+      case 'windmill': {
+        b = mk(58, 84); ax = 13; ay = 80;
+        const WL = ['#8a8070', '#a89c88', '#c8bca4', '#e2d8c0', '#f4ecd8'].map(C);
+        const hubX = 29, hubY = 30;
+        for (let y = 34; y < ay; y++) {
+          const f = (y - 34) / (ay - 34), half = 8 + f * 6.5;
+          for (let x = Math.floor(hubX - half); x <= Math.ceil(hubX + half); x++) {
+            const nx = (x + 0.5 - hubX) / half;
+            if (Math.abs(nx) > 1) continue;
+            let k = clamp(Math.round(2.7 - nx * 1.9), 0, 4);
+            if ((y - 34) % 7 === 6) k = Math.max(0, k - 1);
+            S.put(b, x, y, WL[k]);
+          }
+        }
+        box(b, hubX - 4, ay - 13, 9, 13, WD[0]); box(b, hubX - 3, ay - 12, 7, 12, WD[2]); S.put(b, hubX + 2, ay - 6, C('#ffd46a'));
+        box(b, hubX - 2, 49, 5, 6, WD[0]); box(b, hubX - 1, 50, 3, 4, C('#9fd0ee'));
+        S.dome(b, hubX, 34, 10.5, 7, ['#5a1e16', '#7a2e22', '#9a3e2c', '#b85438', '#d06c48'].map(C), {});
+        for (const a of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) {
+          const dx = Math.cos(a), dy = Math.sin(a);
+          for (let r = 3; r <= 25; r += 0.5) for (let w = -3; w <= 3; w += 0.5) {
+            const x = hubX + dx * r - dy * w, y = hubY + dy * r + dx * w;
+            const frame = Math.abs(w) >= 2.75 || Math.abs(w) < 0.5 || (r % 5) < 0.6;
+            S.put(b, x, y, frame ? WD[1] : C(w < 0 ? '#ece6d6' : '#cfc8b6'));
+          }
+        }
+        S.dome(b, hubX, hubY, 2.6, 2.6, [WD[0], WD[1], WD[2], WD[3], WD[4]], {});
+        break;
+      }
+      case 'stall': {
+        const Wd = 2 * T;
+        b = mk(Wd + 6, 44); ax = 3; ay = 40;
+        const v = (variant | 0) % 4;
+        const AW = [['#b83a3a', '#f0ece0'], ['#2e5a8a', '#f0ece0'], ['#3a7a3a', '#e8d470'], ['#7a3a8a', '#f0ece0']][v].map(C);
+        const GO = [['#e8503a', '#ffb13b', '#7ec850'], ['#5fd4c4', '#c08bff', '#ffcc4d'], ['#e8c84a', '#d8783a', '#8a5a30'], ['#f0a0c0', '#9fd0ee', '#ffe07a']][v].map(C);
+        box(b, ax, ay - 13, Wd, 13, WD[2]); box(b, ax, ay - 13, Wd, 2, WD[4]); box(b, ax, ay - 1, Wd, 1, WD[0]);
+        for (let x = ax + 3; x < ax + Wd; x += 6) for (let y = ay - 11; y < ay - 1; y++) S.put(b, x, y, WD[1]);
+        for (let i = 0; i < 7; i++) { const g = GO[i % 3]; S.dome(b, ax + 3.5 + i * 4, ay - 14.5, 1.9, 1.6, [shadeCol(g, 0.55), shadeCol(g, 0.75), g, g, C('#ffffff')], {}); }
+        for (const x of [ax + 1, ax + Wd - 3]) for (let y = ay - 34; y < ay - 13; y++) { S.put(b, x, y, WD[3]); S.put(b, x + 1, y, WD[1]); }
+        for (let y = ay - 38; y <= ay - 31; y++) for (let x = ax - 3; x < ax + Wd + 3; x++) {
+          const stripe = Math.floor((x - ax + 3) / 4) & 1;
+          if (y === ay - 31 && ((x - ax + 3) & 3) === 3) continue;
+          S.put(b, x, y, shadeCol(AW[stripe], y < ay - 36 ? 1 : y === ay - 31 ? 0.72 : 0.86));
+        }
+        break;
+      }
+      case 'altar': {
+        const Wd = 2 * T;
+        b = mk(Wd + 4, 36); ax = 2; ay = 32;
+        const MB = STONE_OF(biome).map(C);
+        const CR = ['#123a4a', '#1f6f86', '#2fa3c0', '#6fd8ee', '#c8f6ff', '#ffffff'].map(C);
+        box(b, ax + 2, ay - 12, Wd - 4, 12, MB[2]); box(b, ax + 2, ay - 2, Wd - 4, 2, MB[1]); box(b, ax + Wd - 3, ay - 12, 1, 12, MB[1]);
+        box(b, ax, ay - 16, Wd, 4, MB[3]); box(b, ax, ay - 16, Wd, 1, MB[4]); box(b, ax, ay - 13, Wd, 1, MB[1]);
+        for (let x = ax + 7; x < ax + Wd - 6; x += 6) for (let y = ay - 10; y < ay - 3; y++) S.put(b, x, y, MB[1]);
+        const gx = ax + Wd / 2;
+        for (let y = 0; y < 13; y++) {
+          const half = y < 5 ? y * 0.75 : (12 - y) * 0.35 + 1.2;
+          for (let x = Math.floor(gx - half); x <= Math.ceil(gx + half - 1); x++) S.put(b, x, ay - 29 + y, CR[clamp(Math.round(4.2 - (x + 0.5 - gx) * 0.7 - y * 0.12), 1, 5)]);
+        }
+        break;
+      }
+      case 'machine': {
+        const Wd = 2 * T;
+        b = mk(Wd + 6, 52); ax = 3; ay = 48;
+        const MT = METALS.map(C);
+        const OR = ['#8a3c10', '#d8641a', '#f6923a'].map(C);
+        for (let y = ay - 25; y < ay; y++) for (let x = ax; x < ax + Wd; x++) {
+          let c = MT[clamp(Math.round(3.6 - ((x - ax) / Wd) * 2), 1, 5)];
+          if (y === ay - 25) c = MT[5];
+          if (x === ax || x === ax + Wd - 1) c = MT[1];
+          if (y >= ay - 4) c = (((x + y) >> 2) & 1) ? OR[1] : MT[0];
+          S.put(b, x, y, c);
+        }
+        for (const x of [ax + 2, ax + Wd - 3]) for (let y = ay - 22; y < ay - 5; y += 4) S.put(b, x, y, MT[5]);
+        const gx = ax + 11, gy = ay - 14;
+        for (let y = gy - 8; y <= gy + 8; y++) for (let x = gx - 8; x <= gx + 8; x++) {
+          const dx = x + 0.5 - gx, dy = y + 0.5 - gy, r = Math.sqrt(dx * dx + dy * dy);
+          if (r > (Math.cos(Math.atan2(dy, dx) * 8) > 0.2 ? 7.6 : 6.2)) continue;
+          S.put(b, x, y, r < 1.8 ? MT[0] : r < 3 ? MT[5] : MT[clamp(Math.round(3.6 - dx * 0.16 - dy * 0.2), 2, 5)]);
+        }
+        const lx = ax + Wd - 11, ly = ay - 17;
+        box(b, lx, ly, 7, 6, OR[1]); box(b, lx, ly, 7, 1, OR[2]); box(b, lx + 3, ly + 2, 1, 2, MT[0]);
+        for (const [x, y] of [[lx + 1, ly - 1], [lx + 1, ly - 2], [lx + 2, ly - 3], [lx + 3, ly - 3], [lx + 4, ly - 3], [lx + 5, ly - 2], [lx + 5, ly - 1]]) S.put(b, x, y, OR[0]);
+        box(b, ax + Wd - 9, ay - 38, 5, 13, MT[2]); box(b, ax + Wd - 10, ay - 39, 7, 2, MT[4]); box(b, ax + Wd - 9, ay - 38, 1, 13, MT[4]);
+        for (const [x, y, r] of [[ax + Wd - 6, ay - 42, 3], [ax + Wd - 3, ay - 46, 2.2]]) S.dome(b, x, y, r, r * 0.85, ['#5a5a5a', '#7a7a7a', '#9a9a9a', '#bababa', '#dadada'].map(C), {});
+        S.put(b, ax + 4, ay - 26, C('#ff4a3a')); S.put(b, ax + 5, ay - 26, C('#ffb0a0'));
+        break;
+      }
+      case 'campfire': {
+        b = mk(20, 28); ax = 2; ay = 20;
+        const ST = ['#3a3834', '#55524c', '#76726a', '#9a958a'].map(C);
+        for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; S.dome(b, 10 + Math.cos(a) * 6.5, 15.5 + Math.sin(a) * 2.6, 1.8, 1.4, ST, {}); }
+        for (let i = -4; i <= 4; i++) { S.put(b, 10 + i, 16 - Math.round(i * 0.4), WD[1]); S.put(b, 10 + i, 15 + Math.round(i * 0.4), WD[3]); }
+        flame(b, 10, 15, 12, 3.8, seed);
+        break;
+      }
+      case 'logs': {
+        const Wd = 2 * T;
+        b = mk(Wd + 4, 26); ax = 2; ay = 22;
+        const BK = ['#2a1a0e', '#4a3018', '#6a4624', '#8a5e32', '#a87a44'].map(C);   // casca
+        const RG = ['#8d6235', '#b88a52', '#d8b27a', '#ecd0a0'].map(C);             // anéis do corte
+        const log = (x0, x1, cy, r) => {
+          for (let x = x0; x <= x1; x++) for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+            const ny = (y + 0.5 - cy) / r;
+            if (Math.abs(ny) > 1) continue;
+            let k = clamp(Math.round(2.6 - ny * 1.8), 0, 4);
+            if (hash2(x >> 2, y, seed) < 0.22) k = Math.max(0, k - 1);          // veios da casca
+            S.put(b, x, y, BK[k]);
+          }
+          for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(x0 - r * 0.7); x <= x0 + r * 0.7; x++) {
+            const nx = (x + 0.5 - x0) / (r * 0.7), ny = (y + 0.5 - cy) / r, d = Math.sqrt(nx * nx + ny * ny);
+            if (d > 1) continue;
+            S.put(b, x, y, d > 0.82 ? BK[1] : RG[[3, 2, 3, 1, 2, 0][Math.floor(d * 6)]]);
+          }
+        };
+        log(ax + 5, ax + Wd - 1, ay - 9, 3.6);
+        log(ax + 2, ax + Wd - 4, ay - 4, 3.8);
+        log(ax + 8, ax + Wd - 6, ay - 12, 3.2);
+        break;
+      }
+      case 'cart': {
+        const Wd = 2 * T;
+        b = mk(Wd + 6, 30); ax = 2; ay = 26;
+        for (let y = ay - 18; y < ay - 6; y++) for (let x = ax + 1; x < ax + Wd - 1; x++) S.put(b, x, y, (y - (ay - 18)) % 4 === 3 ? WD[1] : WD[x > ax + Wd - 5 ? 2 : 3]);
+        box(b, ax + 1, ay - 19, Wd - 2, 1, WD[5]);
+        if ((variant | 0) % 2) for (let i = 0; i < 6; i++) S.dome(b, ax + 5 + i * 4, ay - 19.5, 2.3, 1.8, STONE_OF('mountain').map(C), {});
+        else for (let x = ax + 3; x < ax + Wd - 3; x++) for (let y = ay - 24; y < ay - 18; y++) if (hash2(x, y, seed) < 0.85 - (ay - 18 - y) * 0.13) S.put(b, x, y, C(hash2(x, y, seed + 1) < 0.5 ? '#e8c84a' : '#c8a030'));
+        for (const wx of [ax + 7, ax + Wd - 8]) {
+          for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
+            const r = Math.sqrt(x * x + y * y);
+            if (r > 5.2) continue;
+            S.put(b, wx + x, ay - 5 + y, r > 4.1 ? WD[0] : (x === 0 || y === 0 || Math.abs(x) === Math.abs(y)) ? WD[1] : WD[3]);
+          }
+          S.put(b, wx, ay - 5, C('#8a9098'));
+        }
+        for (let x = ax + Wd - 1; x < ax + Wd + 4; x++) { S.put(b, x, ay - 9, WD[2]); S.put(b, x, ay - 8, WD[0]); }
+        break;
+      }
+      case 'boat': {
+        const Wd = 2 * T;
+        b = mk(Wd + 8, 20); ax = 4; ay = 16;
+        const cx = ax + Wd / 2, cy = ay - 7, hx = Wd / 2 + 2;
+        for (let y = cy - 7; y <= cy + 7; y++) for (let x = cx - hx - 1; x <= cx + hx + 1; x++) {
+          const nx = (x + 0.5 - cx) / hx, ny = (y + 0.5 - cy) / 6;
+          if (Math.pow(Math.abs(nx), 1.7) + ny * ny > 1) continue;
+          const inner = Math.pow(Math.abs(nx), 1.7) / 0.72 + (ny * ny) / 0.42 < 1;
+          S.put(b, x, y, inner ? WD[ny < 0 ? 1 : 2] : WD[clamp(Math.round(4.2 - ny * 1.6), 2, 5)]);
+        }
+        box(b, cx - 1, cy - 3, 3, 7, WD[4]); box(b, cx - 1, cy - 3, 1, 7, WD[5]);
+        for (let i = 0; i < 13; i++) S.put(b, cx + 2 + i, cy + 4 + (i >> 2), WD[3]);
+        for (const [x, y] of [[ax - 3, cy + 2], [ax - 2, cy + 3], [ax + Wd + 2, cy + 3], [ax + Wd + 3, cy + 2]]) S.put(b, x, y, FIXED.water[6]);
+        break;
+      }
+      case 'torch': {
+        b = mk(12, 32); ax = -2; ay = 28;
+        const M = METALS.map(C);
+        for (let y = 12; y <= 28; y++) { S.put(b, 5, y, WD[3]); S.put(b, 6, y, WD[1]); }
+        box(b, 3, 10, 6, 3, M[2]); box(b, 3, 10, 6, 1, M[4]); box(b, 4, 13, 4, 1, M[0]);
+        flame(b, 6, 10, 9, 2.7, seed);
+        break;
+      }
+      case 'crops': {
+        b = mk(16, 18); ax = 0; ay = 16;
+        const SO = ['#2e1f12', '#3e2a18', '#4e3620', '#5e442a'].map(C);
+        for (let y = 2; y < 16; y++) for (let x = 0; x < 16; x++) S.put(b, x, y, (y === 2 || y === 8 || y === 15) ? SO[0] : SO[clamp(1 + Math.floor(hash2(x, y, seed) * 2.4), 0, 3)]);
+        const kind = (variant | 0) % 4;
+        for (const row of [5, 12]) for (let i = 0; i < 3; i++) {
+          const px = 3 + i * 5, py = row + (i & 1);
+          if (kind === 0) S.dome(b, px, py, 2.6, 2.2, ['#1f4d16', '#306a18', '#4f8a1c', '#7ab030', '#a8d050'].map(C), {});
+          else if (kind === 1) { S.dome(b, px, py + 1, 1.5, 1.2, ['#8a3a10', '#b85a1c', '#e08a2a', '#f6b94c', '#ffd070'].map(C), {}); for (let k = -1; k <= 1; k++) S.put(b, px + k, py - 1 - (k === 0 ? 1 : 0), C('#4f8a1c')); }
+          else if (kind === 2) S.dome(b, px, py, 2.4, 1.9, ['#6a2a08', '#a8480c', '#d86c18', '#f09030', '#ffc060'].map(C), {});
+          else for (let k = 0; k < 6; k++) S.put(b, px + (k % 3) - 1, py - (k >> 1), C(k & 1 ? '#e8c84a' : '#c8a030'));
+        }
+        break;
+      }
+      case 'scarecrow': {
+        b = mk(22, 34); ax = 3; ay = 30;
+        for (let y = 8; y <= 30; y++) { S.put(b, 10, y, WD[3]); S.put(b, 11, y, WD[1]); }
+        for (let x = 2; x <= 19; x++) { S.put(b, x, 14, WD[3]); S.put(b, x, 15, WD[1]); }
+        const PL = ['#8a2a2a', '#b83a3a'].map(C);
+        for (let y = 13; y <= 22; y++) for (let x = 6; x <= 15; x++) S.put(b, x, y, PL[((x >> 1) + (y >> 1)) & 1]);
+        for (let y = 13; y <= 16; y++) for (const x of [3, 4, 5, 16, 17, 18]) S.put(b, x, y, PL[(x + y) & 1]);
+        for (const x of [1, 2, 19, 20]) { S.put(b, x, 15, C('#e8c84a')); S.put(b, x, 16, C('#c8a030')); }
+        S.dome(b, 10.5, 9, 4, 3.8, ['#8a7040', '#a88c58', '#c8aa70', '#dcc090', '#ecd8b0'].map(C), {});
+        S.put(b, 9, 9, C('#2a1a10')); S.put(b, 12, 9, C('#2a1a10')); for (let x = 9; x <= 12; x++) S.put(b, x, 11, C('#5a3a20'));
+        for (let x = 4; x <= 17; x++) S.put(b, x, 6, C(x & 1 ? '#e8c84a' : '#d0ac40'));
+        box(b, 7, 2, 8, 4, C('#e0bc48')); box(b, 7, 2, 8, 1, C('#f0d060')); box(b, 7, 5, 8, 1, C('#8a2a2a'));
+        break;
+      }
+      case 'mailbox': {
+        b = mk(12, 26); ax = -2; ay = 24;
+        for (let y = 12; y <= 24; y++) { S.put(b, 5, y, WD[3]); S.put(b, 6, y, WD[1]); }
+        const BL = ['#1e3a6a', '#2e5a9a', '#4a7ac8', '#7aa0e0'].map(C);
+        for (let y = 4; y < 12; y++) for (let x = 1; x < 11; x++) S.put(b, x, y, y === 4 ? BL[3] : BL[clamp(2 - (x > 8 ? 1 : 0) - (y > 10 ? 1 : 0), 0, 3)]);
+        box(b, 1, 7, 10, 1, C('#f0ece0'));
+        box(b, 10, 1, 1, 6, C('#8a2a2a')); box(b, 10, 1, 2, 2, C('#e85a4a'));
+        break;
+      }
+      case 'banner': case 'ferrolhoBanner': {
+        b = mk(16, 38); ax = 1; ay = 34;
+        const fer = type === 'ferrolhoBanner';
+        const base = (fer ? ['#2e343a', '#454d55'] : [['#8a2a2a', '#c83c3c'], ['#2a4a8a', '#3c64c8'], ['#2e6a2e', '#4a9a46'], ['#6a3a7a', '#9a5ab0']][(variant | 0) % 4]).map(C);
+        const trim = (fer ? ['#d8641a', '#f6923a'] : ['#c8a030', '#f0d060']).map(C);
+        const pole = fer ? METALS.map(C) : WD;
+        for (let y = 2; y <= 34; y++) { S.put(b, 2, y, pole[3]); S.put(b, 3, y, pole[1]); }
+        S.put(b, 2, 1, trim[1]); S.put(b, 3, 1, trim[0]);
+        for (let y = 4; y < 23; y++) for (let x = 4; x < 14; x++) {
+          if (y > 18 && Math.abs(x + 0.5 - 9) < (y - 18) * 1.3) continue;
+          S.put(b, x, y, y < 6 ? trim[0] : base[x < 6 ? 0 : 1]);
+        }
+        if (fer) {
+          box(b, 7, 11, 5, 4, trim[0]); box(b, 7, 11, 5, 1, trim[1]); S.put(b, 9, 12, base[0]);
+          for (const [x, y] of [[8, 10], [8, 9], [9, 8], [10, 9], [10, 10]]) S.put(b, x, y, trim[1]);
+        } else for (let j = -3; j <= 3; j++) for (let i = -3 + Math.abs(j); i <= 3 - Math.abs(j); i++) S.put(b, 9 + i, 11 + j, Math.abs(i) + Math.abs(j) === 3 - 0 ? trim[0] : trim[1]);   // losango
+        break;
+      }
+      case 'cage': {
+        b = mk(18, 26); ax = 1; ay = 22;
+        const MT = METALS.map(C);
+        for (let y = 6; y < 20; y++) for (let x = 3; x < 15; x++) S.put(b, x, y, C('#161210'));
+        S.put(b, 7, 13, C('#ffe07a')); S.put(b, 11, 13, C('#ffe07a'));
+        for (let x = 3; x <= 14; x += 3) for (let y = 6; y < 20; y++) { S.put(b, x, y, MT[4]); S.put(b, x + 1, y, MT[2]); }
+        box(b, 2, 4, 14, 2, MT[3]); box(b, 2, 4, 14, 1, MT[5]); box(b, 2, 12, 14, 1, MT[3]);
+        box(b, 2, 20, 14, 3, MT[2]); box(b, 2, 20, 14, 1, MT[4]);
+        break;
+      }
+      case 'lilypad': {
+        b = mk(16, 14); ax = 0; ay = 14;
+        const LP = ['#1a4a22', '#276a30', '#3a8a40', '#5aa85a', '#86c878'].map(C);
+        const pad = (pcx, pcy, r, notch) => {
+          for (let y = Math.floor(pcy - r * 0.6); y <= pcy + r * 0.6; y++) for (let x = Math.floor(pcx - r); x <= pcx + r; x++) {
+            const nx = (x + 0.5 - pcx) / r, ny = (y + 0.5 - pcy) / (r * 0.6);
+            if (nx * nx + ny * ny > 1 || Math.abs(Math.atan2(ny, nx) - notch) < 0.35) continue;
+            S.put(b, x, y, LP[clamp(Math.round(2.6 - nx * 0.8 - ny * 1.2), 0, 4)]);
+          }
+        };
+        pad(5, 8, 4.6, 0.6); pad(11, 5, 3.6, 2.4);
+        if ((variant | 0) % 2 === 0) { S.dome(b, 11, 4, 1.7, 1.3, ['#a83a6a', '#d0508a', '#f080b0', '#ffb0d0', '#fff0f6'].map(C), {}); S.put(b, 11, 4, C('#ffe07a')); }
+        break;
+      }
+      case 'bones': {
+        b = mk(16, 10); ax = 0; ay = 10;
+        const BN = ['#8a8270', '#b8b09a', '#dcd4c0', '#f4eee0'].map(C);
+        S.dome(b, 5, 4, 3, 2.6, [BN[0], BN[1], BN[2], BN[3], BN[3]], {});
+        S.put(b, 4, 4, C('#2a241c')); S.put(b, 6, 4, C('#2a241c')); S.put(b, 5, 6, BN[0]);
+        for (let i = 0; i < 7; i++) { S.put(b, 9 + i, 5 + (i >> 1), BN[2]); S.put(b, 9 + i, 8 - (i >> 1), BN[1]); }
+        break;
+      }
       default: {
         // objetos das arenas (pedras, arbustos, cristais...) servem também no mundo
         const map = { bush: 'bush', rock: 'rock', bigRock: 'bigRock', crystal: 'crystal', pillar: 'pillar', tombstone: 'tombstone', crate: 'crate', volcanic: 'volcanic', rod: 'rod', reeds: 'reeds', mushroom: 'mushroom' };
@@ -531,6 +931,7 @@ const WorldArt = (() => {
       const def = WORLD_OBJECTS[type] || { foot: [1, 1] };
       let variant = hash2(x, y, 5) * 4 | 0;
       if (type === 'house' || type === 'bigHouse' || type === 'tent') variant = (x * 7 + y * 3) % 4;
+      if (type === 'crops') variant = ((y >> 1) + (x >> 3)) % 4;   // canteiros inteiros com a mesma planta
       if (type === 'fence') {
         const h = fenceAt.has((x - 1) + ',' + y) || fenceAt.has((x + 1) + ',' + y);
         const v = fenceAt.has(x + ',' + (y - 1)) || fenceAt.has(x + ',' + (y + 1));
@@ -557,7 +958,7 @@ const WorldArt = (() => {
       if (!def || def.block === false) continue;
       for (let j = 0; j < def.foot[1]; j++) for (let i = 0; i < def.foot[0]; i++) {
         const x = o[1] + i, y = o[2] - j;
-        if (x >= 0 && y >= 0 && x < map.width && y < map.height) px[y * map.width + x] = ['house', 'bigHouse', 'tent', 'well'].includes(o[0]) ? C('#b8543a') : C(P.canopy[2]);
+        if (x >= 0 && y >= 0 && x < map.width && y < map.height) px[y * map.width + x] = (BUILDINGS.has(o[0]) || o[0] === 'well' || o[0] === 'windmill') ? C('#b8543a') : C(P.canopy[2]);
       }
     }
     ctx.putImageData(img, 0, 0);

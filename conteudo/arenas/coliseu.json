@@ -1,0 +1,16 @@
+{
+  "id": "coliseu",
+  "name": "Coliseu",
+  "biome": "plains",
+  "bgSeed": 1901,
+  "zones": [],
+  "props": [
+    ["pillar", 110, 122],
+    ["pillar", 370, 122],
+    ["pillar", 110, 280],
+    ["pillar", 370, 280],
+    ["crate", 60, 200],
+    ["crate", 420, 200],
+    ["fruit", 240, 200]
+  ]
+}

@@ -725,7 +725,11 @@ class BattleRenderer {
       PixelFont.draw(ctx, BIOMES[b.biomeId].name, 6, y + 2, HUD.muted, { shadow: null });
     }
     const ot = b.overtimeMult();
-    if (ot > 1) PixelFont.draw(ctx, 'FÚRIA X' + ot.toFixed(1), RW / 2 + 36, y + 2, '#ff7a6a', { align: 'center', shadow: null });
+    if (b.mode === 'boss') {
+      // luta de chefe: quanto tempo falta (acabou o tempo, o chefe vence)
+      const left = Math.max(0, MAX_FIGHT_TIME - b.fightTime);
+      PixelFont.draw(ctx, fmtTime(left), RW / 2 + 36, y + 2, left < 30 ? '#ff7a6a' : HUD.text, { align: 'center', shadow: null });
+    } else if (ot > 1) PixelFont.draw(ctx, 'FÚRIA X' + ot.toFixed(1), RW / 2 + 36, y + 2, '#ff7a6a', { align: 'center', shadow: null });
     else PixelFont.draw(ctx, fmtTime(b.fightTime), RW / 2 + 36, y + 2, HUD.text, { align: 'center', shadow: null });
     const rt = this.opts.rightLabel ? this.opts.rightLabel() : '';
     if (rt) PixelFont.draw(ctx, rt, RW - 6, y + 2, '#ffd87a', { align: 'right', shadow: null });
@@ -733,7 +737,9 @@ class BattleRenderer {
 
   drawTeamPanel(ctx, fs, x, y, w, enemy) {
     if (!fs.length) return;
-    const rowH = 11;
+    // mais de 3 lutadores (Boss Global): linhas compactas para não cobrir a arena
+    const compact = fs.length > 3;
+    const rowH = compact ? 7 : 11;
     const h = 2 + rowH * fs.length;
     // monstro atrás do painel (topo da arena): o painel fica bem transparente para não escondê-lo
     const b = this.battle;
@@ -746,6 +752,20 @@ class BattleRenderer {
     fs.forEach((f, i) => {
       const ry = y + 2 + i * rowH;
       const nameCol = f.ko ? '#5e706c' : HUD.text;
+      const hf = clamp(f.hp / f.maxHp, 0, 1);
+      const main = hf > 0.5 ? (enemy ? HUD.enemy : HUD.hp) : hf > 0.25 ? '#ffc94d' : '#ff5d5d';
+      const light = hf > 0.5 ? (enemy ? HUD.enemyLight : HUD.hpLight) : hf > 0.25 ? '#ffe39a' : '#ffa0a0';
+      if (compact) {
+        ctx.fillStyle = ELEMENTS[f.element].color;
+        ctx.fillRect(x + 3, ry, 2, 4);
+        PixelFont.draw(ctx, f.name, x + 7, ry, nameCol, { shadow: null, small: true });
+        PixelFont.draw(ctx, f.ko ? 'K.O.' : String(Math.ceil(f.hp)), x + w - 4, ry, f.ko ? '#ff6b6b' : HUD.text, { align: 'right', shadow: null, small: true });
+        const bx = x + 3, bw = w - 6;
+        ctx.fillStyle = HUD.hpBg;
+        ctx.fillRect(bx, ry + 5, bw, 1);
+        ctx.fillStyle = main; ctx.fillRect(bx, ry + 5, Math.round(bw * hf), 1);
+        return;
+      }
       ctx.fillStyle = ELEMENTS[f.element].color;
       ctx.fillRect(x + 3, ry + 1, 2, 5);
       PixelFont.draw(ctx, f.name, x + 7, ry + 1, nameCol, { shadow: null });
@@ -754,9 +774,6 @@ class BattleRenderer {
       const bx = x + 3, bw = w - 6;
       ctx.fillStyle = HUD.hpBg;
       ctx.fillRect(bx, ry + 8, bw, 2);
-      const hf = clamp(f.hp / f.maxHp, 0, 1);
-      const main = hf > 0.5 ? (enemy ? HUD.enemy : HUD.hp) : hf > 0.25 ? '#ffc94d' : '#ff5d5d';
-      const light = hf > 0.5 ? (enemy ? HUD.enemyLight : HUD.hpLight) : hf > 0.25 ? '#ffe39a' : '#ffa0a0';
       ctx.fillStyle = main; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 2);
       ctx.fillStyle = light; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 1);
       ctx.fillStyle = HUD.en;

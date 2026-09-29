@@ -5,14 +5,22 @@
     "oi": {
       "text": "Bem-vindo à loja, {player}! Tenho poções de docilização fresquinhas.",
       "choices": [
-        {
-          "text": "Ver as poções",
-          "do": [
-            { "open": "shop" }
-          ]
-        },
-        { "text": "Até mais!" }
+        { "text": "Ver as poções", "do": [{ "open": "shop" }] },
+        { "text": "Até mais!" },
+        { "text": "Alguma novidade?", "if": { "not": { "quest": "cap8_santuario", "state": "done" } }, "next": "novidade" },
+        { "text": "Alguma novidade?", "if": { "quest": "cap8_santuario", "state": "done" }, "next": "novidade_fim" }
       ]
+    },
+    "novidade": {
+      "text": [
+        "A Ferrolho anda vendendo coleiras mais baratas que as minhas poções. Um absurdo!",
+        "Coleira não convida ninguém, {player}. Poção convida. É diferente. Leve três, pague... três. Não tenho promoção hoje."
+      ],
+      "next": "oi"
+    },
+    "novidade_fim": {
+      "text": "Com o Sino tocando de novo, minhas poções voltaram a funcionar como antigamente. E a Ferrolho fechou a loja de coleiras! Viva!",
+      "next": "oi"
     }
   }
 }

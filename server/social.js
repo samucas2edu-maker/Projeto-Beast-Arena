@@ -238,7 +238,11 @@ function createSocial(H) {
     const off = emptyOffer();
     const ids = Array.isArray(a.monsters) ? a.monsters : [];
     if (ids.length > 6 || new Set(ids).size !== ids.length) fail(400, 'Até 6 monstros por troca.');
-    for (const id of ids) { H.own(p, id); off.monsters.push(id); }
+    for (const id of ids) {
+      const m = H.own(p, id);
+      if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser trocado.');
+      off.monsters.push(id);
+    }
     if (Object.keys(p.monsters).length - ids.length < 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
     const gold = a.gold == null ? 0 : a.gold;
     if (!Number.isInteger(gold) || gold < 0 || gold > 10000000) fail(400, 'Ouro inválido.');

@@ -2,7 +2,6 @@
   "id": "clareira_do_bosque",
   "name": "Clareira do Bosque",
   "biome": "forest",
-  "placeholder": true,
   "bgSeed": 4242,
   "zones": [],
   "props": [

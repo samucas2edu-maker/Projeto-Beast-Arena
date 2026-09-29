@@ -140,7 +140,7 @@ const World = {
       case 'friend': this.emit('friend', m); break;
       case 'mail': this.emit('mail', m); break;
       case 'pvp.defense': this.emit('pvpDefense', m); break;
-      // ---------- Bosses Regionais ----------
+      // ---------- chefes ----------
       case 'boss': this.upsertBoss(m); this.emit('boss', m); break;
       case 'boss.fight': this.pendingBoss = null; this.emit('bossFight', m); break;
       // ---------- o que este jogador vê mudou (história): NPCs e portais ----------
@@ -152,7 +152,7 @@ const World = {
     const id = 'boss:' + b.id;
     let e = this.ents.get(id);
     if (!e) { e = { id, kind: 'boss', path: null, k: 0, speed: 0, dir: 's', walkPh: 0 }; this.ents.set(id, e); }
-    Object.assign(e, { bossId: b.id, name: b.name, mon: b.mon, level: b.mon.level, x: b.x, y: b.y, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players, rewards: b.rewards, minions: b.minions });
+    Object.assign(e, { bossId: b.id, name: b.name, type: b.type, mon: b.mon, level: b.mon.level, x: b.x, y: b.y, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players });
     if (this.walk && this.map) this.walk[b.y * this.map.width + b.x] = 0;
   },
   applyVis(m) {
@@ -235,7 +235,7 @@ const World = {
   whisper(to, text) { return this.send({ t: 'whisper', to, text }); },
   emote(id) { return this.send({ t: 'emote', e: id }); },
   // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)
-  bossJoin(id, monster) { this.pendingTalk = null; this.pendingBoss = id; return this.send({ t: 'boss.join', id, monster }); },
+  bossJoin(id, monsters) { this.pendingTalk = null; this.pendingBoss = id; return this.send({ t: 'boss.join', id, monsters }); },
   bossLeave() { this.pendingBoss = null; return this.send({ t: 'boss.leave' }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"

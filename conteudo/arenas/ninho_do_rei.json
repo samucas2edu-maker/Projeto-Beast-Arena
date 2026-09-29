@@ -1,0 +1,20 @@
+{
+  "id": "ninho_do_rei",
+  "name": "Ninho do Rei",
+  "biome": "forest",
+  "bgSeed": 1104,
+  "zones": [],
+  "props": [
+    ["rock", 90, 122],
+    ["rock", 390, 122],
+    ["rock", 82, 280],
+    ["rock", 400, 280],
+    ["bigRock", 240, 200],
+    ["bush", 160, 160],
+    ["bush", 320, 242],
+    ["fruit", 160, 252],
+    ["fruit", 320, 150],
+    ["crystal", 60, 200],
+    ["crystal", 420, 200]
+  ]
+}

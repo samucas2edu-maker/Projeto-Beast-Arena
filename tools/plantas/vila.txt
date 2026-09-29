@@ -1,0 +1,189 @@
+id: vila
+name: Vila Alvorada
+biome: forest
+safe: true
+
+== terreno ==
+PPPPTTPPPPPTPPPTPTTgdddgTPPPTPTPPPPPPPPPPPPT
+PTTTPPTPTPPTPPTPPPPgdddgTPTPTPPPPPPTPTPPPPPP
+PTgwwgggggggPPTPPTggdddgSggPPTgggPPPPPPgggPT
+PPTwwgggggggggggggggdddggggggggggggggggggPPP
+PTPww*ggggggggHHHHggdddggwwwwggggggggPgggTTP
+PTPwwgggggggggHHHHggdddJwwww~wwgggggBggggPTP
+TPgwwggggggg*ggddgggddddww~wwwwgg*ggggTggPPT
+TPgwwggggggggggdddggddddwwwwwwwJgggggggggPTT
+TTgwwgggMMMMMMggggddddddJgwwwgggHHHHgggggTTT
+PTgwwTggMMMMMMgggTggddddgg*gggggHHHHgggPgPPP
+PPgwwgg*MMMMMM*gggggddddgggggggggddgQCgggPPP
+PTggwwgggddddgggggggddddg*gggggggggggggggPTP
+PPPgwwgggddddddLppppppppppppLgggHHHHggggggTT
+PPPgwwPgggggddddd**pppppp**pp[[gHHHHg[[ggSTT
+PTPgwwggggggggdddppppEEppp;ppggddddddggggggg
+ggggwwSggggggggppppppppppppppddddddddddddddd
+ddddbbdddddddddppppppppppppppddddddddddddddd
+ddddbbdddddddddppppppppppppppddddddddddddddd
+ddddbbdddddddddppppppWWppppppdddddggddddgggg
+ggggwwddddddgggppppppppppppppgggddggggBggPTT
+TPggwwggHHHHgggpp**pppppp**ppgggddgggTgggTPP
+TTTgwwggHHHHgggLppppppppppppLgggdd*ggggPgPPP
+PPPgwwgggddggggggggggddddgggggggddgggggggTTT
+PPPgwwgggggdggggggPggddddgggg########gPggTPT
+TPPgwwgFFFFdFFFFgggggddddgggg########gggggTT
+PPPwwggF:::::::FTBgggddddgggg########gggggTT
+TPTwwggF:::::::FgggggdddTgTg1########1ggggPP
+TPgwwTgF:::?:::FgggTgdddgggggppppppppggggPTT
+TPgwwggF:::::::FgPgggdddgggg1pppppppp1gggPPT
+TPgwwggF:::::::FBggggdddggTgggggBggggggggPPP
+PTgwwggFFFFFFFFFgggggdddgggBgggggg*ggggggPTT
+PTgTPTggggggTPPTTPPPgdddgSggTgggggggPTPTTTPP
+TPTPTTTPPTPPPTPTPPPTgddddTPTPTPPTPTPPTTTPPTP
+TTPPPPPPTTTPPPPPTPPPgddddTTPTPPPTTPPTTPTTPPP
+
+== marcas ==
+....................NNN.....................
+............................................
+.....................n......................
+.......................b....................
+............................................
+............................................
+............................................
+............................................
+............................................
+........................7...................
+.................................4..........
+..........2.................................
+............................................
+............................................
+.........................8........3.........
+...........................................E
+O........................................e.E
+O.o.................1......................E
+O...........................................
+......9.....................................
+......................@.....................
+............................................
+............................................
+............6...............................
+............................................
+............................................
+............................................
+................................5...........
+............................................
+............................................
+........................g...................
+......................s.....................
+............................................
+.....................SSS....................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "guia",
+      "dir": "e"
+    },
+    "2": {
+      "npc": "curandeira",
+      "dir": "s"
+    },
+    "3": {
+      "npc": "vendedor",
+      "dir": "s"
+    },
+    "4": {
+      "npc": "cientista",
+      "dir": "s"
+    },
+    "5": {
+      "npc": "coliseu",
+      "dir": "s"
+    },
+    "6": {
+      "npc": "morador_1",
+      "dir": "s"
+    },
+    "7": {
+      "npc": "morador_2",
+      "dir": "n"
+    },
+    "8": {
+      "npc": "carteira_rita",
+      "dir": "s"
+    },
+    "9": {
+      "npc": "juca",
+      "dir": "e"
+    },
+    "b": {
+      "npc": "guarda_beto",
+      "dir": "w"
+    },
+    "g": {
+      "npc": "vigia_gloria",
+      "dir": "w"
+    },
+    "E": {
+      "portal": "bosque",
+      "entrada": "oeste",
+      "chegada": [
+        2,
+        15
+      ],
+      "label": "Bosque Verdejante"
+    },
+    "O": {
+      "portal": "rio",
+      "entrada": "leste",
+      "chegada": [
+        37,
+        15
+      ],
+      "label": "Rio Cristalino",
+      "requires": {
+        "quest": "cap1_bosque",
+        "state": "done"
+      },
+      "lockedText": "A ponte do riacho caiu. O Carpinteiro Juca está consertando (termine o capítulo do Bosque)."
+    },
+    "N": {
+      "portal": "montanha",
+      "entrada": "sul",
+      "chegada": [
+        20,
+        27
+      ],
+      "label": "Montanha Rochosa",
+      "requires": {
+        "quest": "cap3_pantano",
+        "state": "done"
+      },
+      "lockedText": "Um deslizamento fechou a trilha. O Guarda Beto não deixa passar (termine o capítulo do Pântano)."
+    },
+    "S": {
+      "portal": "ruinas",
+      "entrada": "norte",
+      "chegada": [
+        20,
+        2
+      ],
+      "label": "Ruínas Assombradas",
+      "requires": {
+        "quest": "cap6_vulcao",
+        "state": "done"
+      },
+      "lockedText": "O portão das ruínas está lacrado. A Vigia Glória só abre com ordem do Guia (termine o capítulo do Vulcão)."
+    },
+    "e": {
+      "entrada": "leste"
+    },
+    "o": {
+      "entrada": "oeste"
+    },
+    "n": {
+      "entrada": "norte"
+    },
+    "s": {
+      "entrada": "sul"
+    }
+  }
+}

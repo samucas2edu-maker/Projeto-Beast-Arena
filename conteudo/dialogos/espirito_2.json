@@ -1,0 +1,18 @@
+{
+  "id": "espirito_2",
+  "start": [
+    { "if": { "flag": "espirito_2_pagina" }, "node": "depois" },
+    { "node": "pagina" }
+  ],
+  "nodes": {
+    "pagina": {
+      "text": [
+        "Uuuh... Um vivo que não foge de mim? Que raro. Eu sou Dalva, guardião da Ordem da Alvorada.",
+        "Eu vigiava as muralhas do templo. Ninguém entrava sem cantar a senha.",
+        "Você procura a Canção? O Sino calou, eu senti. A segunda página da Canção fala dos monstros e das pessoas. Leve-a."
+      ],
+      "do": [{ "item": "pagina_cancao", "qty": 1 }, { "flag": "espirito_2_pagina" }]
+    },
+    "depois": { "text": "Continue, jovem treinador. Quando o Sino cantar de novo, nós, guardiões, poderemos descansar." }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "campos_abertos",
+  "name": "Campos Abertos",
+  "biome": "plains",
+  "bgSeed": 1501,
+  "zones": [],
+  "props": [
+    ["bush", 100, 150],
+    ["bush", 380, 250],
+    ["fruit", 150, 250],
+    ["fruit", 330, 150],
+    ["rock", 240, 200],
+    ["rod", 420, 100],
+    ["bush", 60, 300]
+  ]
+}

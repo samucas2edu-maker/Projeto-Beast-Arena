@@ -1,0 +1,60 @@
+{
+  "id": "tiao",
+  "start": [
+    { "if": { "quest": "cap6_vulcao", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap6_vulcao", "step": 0 }, "node": "nina_primeiro" },
+    { "if": { "quest": "cap6_vulcao", "step": 2 }, "node": "pedido" },
+    { "if": { "quest": "cap6_vulcao", "step": 3 }, "node": "brasa" },
+    { "if": { "quest": "cap6_vulcao", "step": 4 }, "node": "senhor" },
+    { "if": { "quest": "brasas_da_forja", "state": "done", "notFlag": "tiao_brasas" }, "node": "brasas_feito" },
+    { "if": { "quest": "brasas_da_forja", "state": "active" }, "node": "brasas_andamento" },
+    { "if": { "quest": "cap6_vulcao", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Hum? Visita na cratera? Sou o {npc}, ferreiro. Forjo ferraduras, panelas e sinos. Coleira, nunca!" },
+    "nina_primeiro": { "text": "A menina de cabelo azul estava te procurando, lá na entrada da cratera. Fale com ela primeiro." },
+    "pedido": {
+      "text": [
+        "Então a Nina trouxe reforço! Sente aqui, perto do fogo. Não, mais longe. Isso.",
+        "A forja das coleiras fica a leste. Quem manda lá é a Brasa... foi minha aprendiz, a melhor que eu já tive.",
+        "Os monstros que fogem de lá ficam furiosos pela cratera. Acalme 4 deles antes de chegar perto da forja."
+      ]
+    },
+    "brasa": { "text": "Agora vá até a forja e vença a Brasa. Mas não seja duro demais com ela, {player}. Ela só se perdeu no caminho." },
+    "senhor": {
+      "text": [
+        "A forja apagou! Mas a cratera tremeu inteira agora há pouco...",
+        "É o Senhor das Brasas, o grande réptil que vive na borda da cratera. O calor das máquinas deixou ele furioso. Acalme-o!",
+        "Ele junta fogo antes da Erupção, bem rápido. Nessa hora, atordoe, petrifique ou silencie!"
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "A cratera está calma. E a Brasa veio aqui me pedir desculpas. Vou ensinar ela a forjar coisas bonitas de novo.",
+        "O Senhor das Brasas deixou isto na borda da cratera: um fragmento que nunca esfria.",
+        "Quando você juntar todos os pedaços, a Irmã Aurora, lá no Santuário, vai saber refazer o badalo. Leve ao Tomé!"
+      ],
+      "do": [{ "item": "fragmento_chama", "qty": 1 }]
+    },
+    "depois": {
+      "text": "O fogo da minha forja nunca esteve tão bonito. Obrigado, {player}.",
+      "choices": [
+        { "text": "Precisa de ajuda com a forja?", "if": { "quest": "brasas_da_forja", "state": "none" }, "next": "oferta" },
+        { "text": "Até mais, Tião!" }
+      ]
+    },
+    "oferta": {
+      "text": "Para reacender a forja do jeito antigo, preciso de 3 Essências de Fogo. Os monstros de fogo deixam cair às vezes.",
+      "choices": [
+        { "text": "Vou buscar!", "do": [{ "quest": "brasas_da_forja" }] },
+        { "text": "Outro dia." }
+      ]
+    },
+    "brasas_andamento": { "text": "3 Essências de Fogo, {player}. Monstros de fogo deixam cair de vez em quando. Paciência de ferreiro!" },
+    "brasas_feito": {
+      "text": "Essas essências estão perfeitas! Olha como o fogo ficou azulzinho. Tome, pelo trabalho.",
+      "do": [{ "flag": "tiao_brasas" }]
+    }
+  }
+}

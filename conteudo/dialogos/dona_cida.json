@@ -1,0 +1,29 @@
+{
+  "id": "dona_cida",
+  "start": [
+    { "if": { "quest": "horta_da_cida", "state": "done", "notFlag": "cida_horta" }, "node": "obrigada" },
+    { "if": { "quest": "horta_da_cida", "state": "active" }, "node": "andamento" },
+    { "if": { "quest": "horta_da_cida", "state": "done" }, "node": "depois" },
+    { "if": { "quest": "primeiros_passos", "state": "done" }, "node": "oferta" },
+    { "node": "oi" }
+  ],
+  "nodes": {
+    "oi": { "text": "Bom dia, {player}! Cuidado lá no bosque: desde que o Sino calou, até os passarinhos andam bravos." },
+    "oferta": {
+      "text": [
+        "Ai, {player}, você chegou na hora! As aves do bosque estão vindo comer minha horta. Já foram três repolhos hoje!",
+        "Você espanta elas para mim? Vença 3 aves no Bosque Verdejante."
+      ],
+      "choices": [
+        { "text": "Deixa comigo!", "do": [{ "quest": "horta_da_cida" }] },
+        { "text": "Agora não posso." }
+      ]
+    },
+    "andamento": { "text": "3 aves no Bosque Verdejante, {player}! Meus repolhos agradecem." },
+    "obrigada": {
+      "text": "Nenhuma ave apareceu hoje! Tome, isto é para você. E leve um repolho... não? Tudo bem, fica para a sopa.",
+      "do": [{ "flag": "cida_horta" }]
+    },
+    "depois": { "text": "Minha horta nunca esteve tão bonita! Quando o Sino tocar de novo, vou fazer uma festa com abóbora para a vila toda." }
+  }
+}

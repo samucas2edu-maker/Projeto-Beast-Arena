@@ -63,6 +63,28 @@ const WORLD_OBJECTS = {
   flowers:   { name: 'Flores', foot: [1, 1], block: false },
   mushroom:  { name: 'Cogumelos', foot: [1, 1], block: false },
   stump:     { name: 'Toco', foot: [1, 1] },
+  // construções e marcos
+  coliseum:  { name: 'Coliseu', foot: [8, 4] },
+  bell:      { name: 'Sino da Alvorada', foot: [3, 2] },
+  windmill:  { name: 'Moinho', foot: [2, 2] },
+  stall:     { name: 'Barraca de feira', foot: [2, 1] },
+  altar:     { name: 'Altar', foot: [2, 1] },
+  machine:   { name: 'Máquina da Ferrolho', foot: [2, 2] },
+  // acampamentos, vila e trabalho
+  campfire:  { name: 'Fogueira', foot: [1, 1] },
+  logs:      { name: 'Toras', foot: [2, 1] },
+  cart:      { name: 'Carroça', foot: [2, 1] },
+  boat:      { name: 'Barco', foot: [2, 1] },
+  torch:     { name: 'Tocha', foot: [1, 1] },
+  crops:     { name: 'Plantação', foot: [1, 1] },
+  scarecrow: { name: 'Espantalho', foot: [1, 1] },
+  mailbox:   { name: 'Caixa do correio', foot: [1, 1] },
+  banner:    { name: 'Bandeira', foot: [1, 1] },
+  ferrolhoBanner: { name: 'Bandeira da Ferrolho', foot: [1, 1] },
+  cage:      { name: 'Jaula', foot: [1, 1] },
+  // enfeites que não bloqueiam
+  lilypad:   { name: 'Vitória-régia', foot: [1, 1], block: false },
+  bones:     { name: 'Ossos', foot: [1, 1], block: false },
 };
 const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 

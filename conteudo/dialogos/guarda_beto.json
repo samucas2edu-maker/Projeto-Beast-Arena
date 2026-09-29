@@ -1,0 +1,11 @@
+{
+  "id": "guarda_beto",
+  "start": [
+    { "if": { "quest": "cap3_pantano", "state": "done" }, "node": "liberado" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Alto lá! Um deslizamento fechou a trilha da montanha. Estamos tirando as pedras, mas é muita pedra. Volte mais tarde, {player}." },
+    "liberado": { "text": "Trilha limpa! A Montanha Rochosa fica logo ao norte. Dizem que tem mineiros da Ferrolho lá em cima. Cuidado, {player}." }
+  }
+}

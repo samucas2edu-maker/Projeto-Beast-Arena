@@ -1,0 +1,18 @@
+{
+  "id": "forja",
+  "name": "Forja",
+  "biome": "volcano",
+  "bgSeed": 1602,
+  "zones": [
+    { "type": "lava", "x": 240, "y": 200, "r": 24 }
+  ],
+  "props": [
+    ["crate", 100, 132],
+    ["crate", 380, 270],
+    ["volcanic", 160, 200],
+    ["volcanic", 320, 200],
+    ["rock", 70, 282],
+    ["rock", 410, 120],
+    ["crate", 118, 150]
+  ]
+}

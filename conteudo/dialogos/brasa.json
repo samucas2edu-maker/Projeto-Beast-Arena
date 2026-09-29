@@ -1,0 +1,32 @@
+{
+  "id": "brasa",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencida" },
+    { "if": { "quest": "cap6_vulcao", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "A forja está trabalhando. Nada de curiosos! Isso aqui não é passeio da escola." },
+    "desafio": {
+      "text": [
+        "Cada coleira do vale sai desta forja. Minhas! Perfeitas! Nenhuma abre sem a chave da Ferrolho.",
+        "E você quer apagar o meu fogo? Tente, se aguentar o calor!"
+      ],
+      "choices": [
+        { "text": "Chega de coleiras. Vamos lutar!", "do": [{ "battle": true }] },
+        { "text": "Volto depois." }
+      ]
+    },
+    "vencida": {
+      "text": [
+        "Minha forja... apagada. Tá, chega de coleira.",
+        "Eu só queria ser a melhor ferreira do vale, sabe? O Tião foi meu mestre... ele deve estar tão decepcionado.",
+        "Cuidado com o Senhor das Brasas. As máquinas esquentaram tanto a cratera que ele ficou furioso."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Fale com o Tião. Ele vai entender." }
+      ]
+    }
+  }
+}

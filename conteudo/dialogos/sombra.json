@@ -1,0 +1,31 @@
+{
+  "id": "sombra",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencido" },
+    { "if": { "quest": "cap7_ruinas", "step": 2 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Estou ocupado catalogando... quer dizer, admirando as ruínas. Suma daqui." },
+    "desafio": {
+      "text": [
+        "Relíquias da Ordem da Alvorada valem uma fortuna, e o Barão paga em ouro.",
+        "O Eco do templo, aquele fragmento que repete o que a gente fala, vai ser a joia da minha coleção. Quer? Venha buscar!"
+      ],
+      "choices": [
+        { "text": "O Eco não é seu. Lute!", "do": [{ "battle": true }] },
+        { "text": "Ainda não." }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Minha coleção! Tá bom, tá bom. Eu deixo o Eco no altar do salão.",
+        "Mas a confusão acordou o Rei Espectral, e ele odeia ladrões. Agora quem vai pegar o Eco é você. Hehehe..."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Até nunca mais!" }
+      ]
+    }
+  }
+}

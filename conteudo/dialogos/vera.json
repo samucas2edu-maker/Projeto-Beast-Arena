@@ -1,0 +1,31 @@
+{
+  "id": "vera",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencida" },
+    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Obra da Companhia Ferrolho. Proibido passar. Volte quando tiver autorização... ou nunca." },
+    "desafio": {
+      "text": [
+        "Esta represa vai gerar energia para as fábricas de coleiras do Barão Ferraz. Progresso, criança!",
+        "Se o rio seca lá embaixo, paciência. Ninguém faz omelete sem quebrar ovos. Saia do caminho!"
+      ],
+      "choices": [
+        { "text": "Os peixes estão morrendo! Vamos lutar.", "do": [{ "battle": true }] },
+        { "text": "Depois eu volto." }
+      ]
+    },
+    "vencida": {
+      "text": [
+        "Meus cálculos... todos errados! Tá, tá! Vou abrir as comportas.",
+        "Mas cuidado: a água vai descer com tudo, e a Dama das Águas vai acordar. Ela odeia quem mexe no lago dela."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Obrigado por abrir. Até mais!" }
+      ]
+    }
+  }
+}

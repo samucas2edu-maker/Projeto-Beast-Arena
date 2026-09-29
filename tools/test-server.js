@@ -50,12 +50,15 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
   const npcs = JSON.parse(fs.readFileSync(path.join(CONTENT, 'npcs.json'), 'utf8'));
   npcs.teste_presente = { name: 'Testador', dialogue: 'teste_presente' };
   fs.writeFileSync(path.join(CONTENT, 'npcs.json'), JSON.stringify(npcs));
+  const quests = JSON.parse(fs.readFileSync(path.join(CONTENT, 'missoes.json'), 'utf8'));
+  quests.teste_visita = { name: 'Teste de Visita', steps: [{ desc: 'Visite o rio', goal: { type: 'visit', map: 'rio' } }], rewards: { gold: 1 } };
+  fs.writeFileSync(path.join(CONTENT, 'missoes.json'), JSON.stringify(quests));
   fs.writeFileSync(path.join(CONTENT, 'dialogos', 'teste_presente.json'), JSON.stringify({
     id: 'teste_presente', start: 'oi',
     nodes: {
       oi: { text: 'Tome um presente, {player}!', do: [{ gold: 10 }], choices: [
         { text: 'Obrigado', next: 'fim' },
-        { text: 'Só com a missão', if: { quest: 'explorador', state: 'active' }, next: 'fim' },
+        { text: 'Só com a missão', if: { quest: 'cap1_bosque', state: 'active' }, next: 'fim' },
         { text: 'Me leva para o rio', do: [{ teleport: { map: 'rio', x: 36, y: 15 } }] },
       ] },
       fim: { text: 'Até mais!' },
@@ -459,12 +462,13 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     const gold0 = (await cmd(tokA, 'state')).json.state.gold;
     r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
     check('missão concluída ao falar com o Guia, com recompensa', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + 150);
-    check('o Guia oferece a próxima missão', r.json.dialog && r.json.dialog.node === 'explorar');
+    check('o Guia oferece a próxima missão (capítulo 1)', r.json.dialog && r.json.dialog.node === 'cap1_oferta');
     await cmd(tokA, 'npc.choose', { i: 0 });
+    grant('ana_teste', (p) => { p.quests.teste_visita = { step: 0, n: 0, started: Date.now() }; });
     ca.drain();
     await teleport(A, ca, 'rio', 36, 15);
     m = await ca.waitFor((x) => x.t === 'note', 2000);
-    check('missão de visitar: entrar no mapa conta a etapa', m && m.notes.some((n) => /Explorador/.test(n)));
+    check('missão de visitar: entrar no mapa conta a etapa', m && m.notes.some((n) => /Teste de Visita/.test(n)));
     // soltar o encontro devolve o monstro ao mapa
     await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
     const me3 = world.presence(db.accountByName('ana_teste').id);
@@ -482,7 +486,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('voltar à vila', r.status === 200 && !!m);
 
     section('Treinadores (NPCs)');
-    const trainerId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].map === 'rio');
+    const trainerId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].map === 'rio' && content().npcs[id].dialogue === 'treinador');
     spot = npcSpot(trainerId);
     await teleport(A, ca, spot.map, spot.x, spot.y);
     r = await cmd(tokA, 'npc.talk', { npc: trainerId });

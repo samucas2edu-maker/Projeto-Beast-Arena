@@ -1,0 +1,31 @@
+{
+  "id": "nina_ruinas",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencida" },
+    { "if": { "quest": "revanche_da_nina", "state": "active" }, "node": "desafio" },
+    { "node": "oferta" }
+  ],
+  "nodes": {
+    "oferta": {
+      "text": "Ei, {player}! Treinei muito desde a montanha, sem coleira nenhuma. Topa uma revanche amigável? Eu não vou perder desta vez!",
+      "choices": [
+        { "text": "Topo!", "do": [{ "quest": "revanche_da_nina" }, { "battle": true }] },
+        { "text": "Agora não, Nina." }
+      ]
+    },
+    "desafio": {
+      "text": "Pronto para a revanche? Minha equipe está afiada!",
+      "choices": [
+        { "text": "Vamos!", "do": [{ "battle": true }] },
+        { "text": "Daqui a pouco." }
+      ]
+    },
+    "vencida": {
+      "text": "De novo! Você é mesmo o melhor treinador do vale. Mas eu vou treinar mais... Te espero no Coliseu, hein!",
+      "choices": [
+        { "text": "Mais uma?", "do": [{ "battle": true }] },
+        { "text": "Até o Coliseu!" }
+      ]
+    }
+  }
+}

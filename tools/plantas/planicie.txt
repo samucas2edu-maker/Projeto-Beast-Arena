@@ -1,0 +1,206 @@
+id: planicie
+name: Planície Tempestuosa
+biome: plains
+arena: campos_abertos
+
+== terreno ==
+TTTTBBTTTTTBTTTBTBBBBBTTBBTTggddgTTBTTTTTBTBTBBT
+TBBBBTBTBBTBTTBTBTTBBBBTBTBTggddgTBBTBTBBTTTBBBT
+BBgTTBggGZGGTBBTGGGGGGGGGGGGGGddgTTTGGGGBTgggTBB
+TTgggRgddddddRggGGGGGGGGGGGGGGddggggGGGGggggggBB
+TBgggddddddddGGGGGGGggggTgggggddggggBGGGggggggTT
+TBggdddddddddddGGGGGggggggggggddggggGGGGgggRggTT
+BTTZdddddddddddZGGGGTggTgggBggddBgggGGGGgggggTBT
+BTTgddddddddddGGGRGGgggggggggdddggggGGGGgggggBTB
+BBBggdddddddddggGGGGBGGGgggggdddggggggggggggGGBT
+TBgggRddddddgRgBGGGGGGGGgggggdddggggggBgggggGGTB
+BTgRgggggZdgggggGGGGGGGGgBggggddggggggggggggGGBT
+TBgggggggdddggggGGGBGGGGggggggddggggggTgggggGGBB
+TTTggggggdddGGGGggggggggGGBG*gddGGGGggggggggGGTT
+TTTggggggdddGGTGgggTggggGGGGgdddGGGGgggggggSGGBB
+BBTgggggBddddGGGggggggggGGGGdddgGGGGggggggggGGgg
+BBTggggggddddddGggggggggGGGGdddgBGGGdddddddddddd
+TBBgggggggdddddRGGGGGRGGGGGTdddggggddddddddddddd
+BTTgggggggggdddddddGGGSGGGGGddddgddddddddddddddd
+BTgggggRggggRGdddddddddGGGddddddddddGGGGgg*gGGgg
+TBggggggggggGGGGddddddddddddddddddggTGGGggggGGBT
+BTGGdddddddddddddddddddddddddddGggggGGGGgggggBTT
+BBGGdZdddZdddZdddddGggggggTddddSggggGGQQggggggTT
+TTGGdddddddddddddZdGggggggggggggMMMMMMggggggggTB
+TTGGCdddd88ddNNNdddGggggggRg%%ggMMMMMMggggggggTB
+BTGGddddd88ddNNNdddGgggggggg%%ggMMMMMMggggggGGBT
+TTGGddZddddddddddddGggggg00gggggggggggggggggRGBB
+BTGGdddddddZddddZddGg*g*gggggggggFFFgFFFFFggGGBT
+BTGG2ddddddddddddddGggggggg:::::gFgggggggFggGGBB
+BBTgdddddddddddddd2Gggggggg::?::gFgggggRgFGGgTBT
+BTBgdddZdddddZdCdddGggggggg:::::gFgggggggFGGgBBT
+TBggdddddddddddddddGgggggggggggggFFFFFFFFFGGgBBT
+TBggggBBTggggggBGGGGBTTBgggBTTBBGGGGTBTBGGGGBTTB
+BBBTBBBTTBBTTBBBTTTBBTBBTBBBTBTTBTBTBBBBTTBTBTBB
+BBTTTTTTBBBTBTTTBBTTBTBTBBBTBBTTBBTTBBBBBTTTBBBT
+
+== marcas ==
+.............................NNN................
+................................................
+...d..........................n.................
+..................b...........a.................
+................................................
+................................................
+.........K......................................
+................................................
+................................................
+........................................4.......
+................................................
+................................................
+................................................
+.................d....5.........................
+................................................
+...............................................E
+.............................................@.E
+.............................b...............l.E
+...c............................................
+................................................
+............................................a...
+................................................
+............2...................................
+................................................
+...................3............................
+...................................1............
+................................................
+................................................
+.....................6..........................
+................................................
+................................................
+.....................c..........................
+................................................
+................................................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "marta",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "faisca",
+      "dir": "e"
+    },
+    "3": {
+      "npc": "operario_planicie",
+      "dir": "w"
+    },
+    "4": {
+      "npc": "treinador_planicie_0",
+      "dir": "s"
+    },
+    "5": {
+      "npc": "treinador_planicie_1",
+      "dir": "e"
+    },
+    "6": {
+      "npc": "treinador_planicie_2",
+      "dir": "n"
+    },
+    "K": {
+      "chefe": "furia_dos_ceus"
+    },
+    "E": {
+      "portal": "rio",
+      "entrada": "oeste",
+      "label": "Rio Cristalino"
+    },
+    "l": {
+      "entrada": "leste"
+    },
+    "N": {
+      "portal": "pico_da_tormenta",
+      "entrada": "sul",
+      "label": "Pico da Tormenta",
+      "requires": {
+        "quest": "cap8_santuario",
+        "state": "done"
+      },
+      "lockedText": "Raios caem sem parar na subida. Só depois que o Sino tocar de novo dá para subir."
+    },
+    "n": {
+      "entrada": "pico"
+    },
+    "a": {
+      "area": "campos",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        9,
+        11
+      ],
+      "families": {
+        "canine": 30,
+        "feline": 25,
+        "bird": 25,
+        "humanoid": 10
+      },
+      "arena": "campos_abertos"
+    },
+    "b": {
+      "area": "capinzal",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        10,
+        12
+      ],
+      "families": {
+        "feline": 30,
+        "canine": 20,
+        "humanoid": 20,
+        "bird": 15,
+        "elemental": 5
+      },
+      "arena": "campos_abertos"
+    },
+    "c": {
+      "area": "campo_de_raios",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        12,
+        14
+      ],
+      "families": {
+        "elemental": 40,
+        "bird": 20,
+        "canine": 15,
+        "feline": 15
+      },
+      "arena": "campo_de_raios"
+    },
+    "d": {
+      "area": "olho_da_tempestade",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        13,
+        15
+      ],
+      "families": {
+        "bird": 35,
+        "elemental": 35,
+        "mythic": 3
+      },
+      "arena": "campo_de_raios"
+    }
+  }
+}

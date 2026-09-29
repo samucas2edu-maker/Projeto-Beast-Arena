@@ -1,6 +1,6 @@
 // =============================================================
 // Testes dos sistemas de MMO (servidor): Coliseu (PvP assíncrono,
-// ranking e temporadas), Bosses Regionais, moderação e segurança da
+// ranking e temporadas), chefes (Regional e Global), moderação e segurança da
 // conta, e progressão da história (portais com requisito, NPCs que
 // aparecem conforme a história).
 // Uso:  node tools/test-mmo.js
@@ -16,10 +16,11 @@ const CL = clientCode();
 
 (async () => {
   const T = await startServer({}, (dir) => {
-    // chefe com espera curta e sala de 2 (para o teste não demorar)
+    // chefes: docilização sempre dá certo no teste (a sorte não pode decidir), espera curta
     const bf = path.join(dir, 'bosses.json');
     const bosses = JSON.parse(fs.readFileSync(bf, 'utf8'));
-    Object.assign(bosses.rei_do_bosque, { lobby: 5, players: [1, 2], respawn: [10, 10] });
+    Object.assign(bosses.rei_do_bosque, { capture: 1, cooldown: 60 });
+    Object.assign(bosses.hidra_do_brejo, { capture: 1, lobby: 20, respawn: [10, 10] });
     fs.writeFileSync(bf, JSON.stringify(bosses));
     // missão de teste: vencer o chefe
     const qf = path.join(dir, 'missoes.json');
@@ -163,97 +164,188 @@ const CL = clientCode();
     check('quem não lutou o bastante não ganha prêmio', !r.json.mail.some((x) => /Temporada/.test(x.subject)));
 
     // ---------------------------------------------------------
-    section('Bosses Regionais (luta de vários jogadores)');
+    section('Boss Regional (Soberano): solo, sorteado e guardado até ser vencido');
     const bosque = T.content().maps.bosque;
     const bossDef = T.content().bosses.rei_do_bosque;
-    const strong = (p) => { for (const id of p.team) { const m = p.monsters[id]; m.level = 100; m.hpFrac = 1; m.ko = false; } p.encounter = null; };
+    const G = T.G;
+    // equipe forte de 3 (cópias do primeiro monstro, nível 100)
+    const strong = (p) => {
+      const base = p.monsters[p.team[0]];
+      while (p.team.length < 3) { const m = JSON.parse(JSON.stringify(base)); m.id = base.id + '_' + p.team.length; p.monsters[m.id] = m; p.team.push(m.id); }
+      for (const id of p.team) { const m = p.monsters[id]; m.level = 100; m.hpFrac = 1; m.ko = false; }
+      p.encounter = null;
+    };
     grant('ana', strong); grant('bia', strong);
     grant('ana', (p) => { p.quests.teste_boss = { step: 0, n: 0, started: Date.now() }; });
+    let st = await T.state(A);
+    const teamA = st.team.slice();
     await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
     await T.teleport(B, 'bosque', bosque.spawn[0], bosque.spawn[1] + 1);
     const mb = A.c.map.bosses.find((b) => b.id === 'rei_do_bosque');
-    check('o chefe aparece no mapa (aparência, nível, estado)', mb && mb.st === 'idle' && mb.mon.family === bossDef.mon.family && mb.mon.level === bossDef.mon.level && !mb.mon.baseStats);
+    check('o chefe aparece no mapa como regional (aparência, nível, sem atributos)', mb && mb.st === 'idle' && mb.type === 'regional' && mb.mon.family === bossDef.spec.family && mb.mon.level === bossDef.spec.level && !mb.mon.baseStats);
     check('a célula do chefe é bloqueada (ninguém para em cima)', bosque.grid[bossDef.y * bosque.width + bossDef.x] === 0);
+    r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
+    const sov = r.json && r.json.boss && r.json.boss.mon;
+    check('painel: o Soberano deste jogador (sorteado), comportamentos, dica e poção', r.status === 200 && sov && sov.family === bossDef.spec.family && sov.abilities && r.json.boss.mechanics.length > 0 && r.json.boss.hint && r.json.boss.potion === 'sovereign');
+    r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
+    check('o Soberano fica guardado (o mesmo até ser vencido)', r.status === 200 && r.json.boss.mon.id === sov.id && JSON.stringify(r.json.boss.mon.abilities) === JSON.stringify(sov.abilities));
+    r = await cmd(B.token, 'boss.info', { id: 'rei_do_bosque' });
+    check('cada jogador tem o seu Soberano', r.status === 200 && r.json.boss.mon.id !== sov.id);
+    r = await cmd(Cc.token, 'boss.info', { id: 'rei_do_bosque' });
+    check('painel longe do mapa do chefe: recusado', r.status === 409);
     A.c.drain();
-    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: B.mon });
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: [B.mon] });
     let e = await A.c.waitFor((x) => x.t === 'err');
     check('entrar com monstro de outra conta: recusado', e && /equipe/.test(e.text));
+    await sleep(100);
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: [A.mon, A.mon] });
+    e = await A.c.waitFor((x) => x.t === 'err');
+    check('monstro repetido: recusado', !!e);
+    await sleep(100);
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA.concat([A.mon]) });
+    e = await A.c.waitFor((x) => x.t === 'err');
+    check('mais de 3 monstros: recusado', !!e);
     grant('ana', (p) => { p.monsters[A.mon].ko = true; p.monsters[A.mon].hpFrac = 0; });
     await sleep(100);
-    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: A.mon });
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: [A.mon] });
     e = await A.c.waitFor((x) => x.t === 'err');
     check('monstro nocauteado não entra', e && /nocauteado/.test(e.text));
     grant('ana', strong);
     await sleep(100);
-    B.c.drain();
-    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: A.mon });
-    let upd = await B.c.waitFor((x) => x.t === 'boss' && x.st === 'lobby', 15000);
-    check('longe do chefe: anda até ele e entra na sala de espera', upd && upd.lobby.names.length === 1 && upd.lobby.names[0] === 'Ana');
-    const posA = T.world.presence(A.id);
-    check('entrou perto do chefe', posA && Math.max(Math.abs(posA.x - bossDef.x), Math.abs(posA.y - bossDef.y)) <= 4);
-    await sleep(100);   // pedidos de caminho: no máximo um a cada 80 ms
-    A.c.send({ t: 'engage', id: 'qualquer' });
-    e = await A.c.waitFor((x) => x.t === 'err');
-    check('na sala do chefe não dá para enfrentar outro monstro', !!e);
     A.c.drain(); B.c.drain();
-    B.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: B.mon });
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA });
     const fa = await A.c.waitFor((x) => x.t === 'boss.fight', 20000);
-    const fb = await B.c.waitFor((x) => x.t === 'boss.fight', 5000);
-    check('sala cheia: a luta começa para todos (a mesma luta)', fa && fb && fa.battle.id === fb.battle.id && fa.battle.setup.teamA.length === 2);
-    check('o chefe tem vida extra por participante e resiste a atordoamento', fa && fa.battle.setup.teamB[0].boss.hp === bossDef.scale.hpPerPlayer * 2 && fa.battle.setup.teamB[0].boss.cc === bossDef.scale.cc && fa.battle.setup.mode === 'boss');
+    const posA = T.world.presence(A.id);
+    check('longe do chefe: anda até ele e a luta começa na hora (sem sala)', fa && posA && Math.max(Math.abs(posA.x - bossDef.x), Math.abs(posA.y - bossDef.y)) <= 4 && !B.c.got((x) => x.t === 'boss' && x.st !== 'idle'));
+    const bossF = fa && fa.battle.setup.teamB[0];
+    check('a luta: os 3 monstros do jogador contra o Soberano dele', fa && fa.type === 'regional' && fa.battle.setup.teamA.length === 3 && fa.yours.length === 3 && bossF.id === sov.id && JSON.stringify(bossF.abilities) === JSON.stringify(sov.abilities));
+    check('o chefe tem os comportamentos do conteúdo', bossF && bossF.boss.hp === bossDef.hp && bossF.boss.dmg === bossDef.dmg && bossF.boss.cc === bossDef.cc && JSON.stringify(bossF.boss.mechanics) === JSON.stringify(bossDef.mechanics) && fa.battle.setup.mode === 'boss');
     check('o aparelho reproduz a luta do chefe igual ao servidor', fa && replayOk(fa.battle.setup, fa.result));
     check('vitória (equipe forte)', fa && fa.won && fa.result.winner === 0);
-    check('recompensa, experiência e insígnia de chefe', fa && fa.rewards && fa.rewards.got.length > 0 && fa.state.items.bossToken === 1 && fa.rewards.xp.amount > 0);
+    check('recompensa, experiência para cada monstro e insígnia de chefe', fa && fa.rewards && fa.rewards.got.length > 0 && fa.state.items.bossToken === 1 && fa.rewards.xp.length === 3);
     check('conta vitórias contra chefes e conquista', fa && fa.state.stats.bossWins === 1 && fa.notes.some((n) => /Caçador de chefes/.test(n)));
     check('missão "vencer o chefe" concluída', fa && fa.notes.some((n) => /Teste do Chefe/.test(n)) && fa.state.quests.teste_boss.done);
-    check('a vida dos monstros depois da luta continua', fa && fa.state.monsters[A.mon].hpFrac === fa.result.fighters.find((f) => f.uid === fa.you).hpFrac);
-    let bst = T.world.bossState('bosque', 'rei_do_bosque');
-    check('durante a luta, o chefe aparece "em combate" para todos', bst && bst.st === 'fight');
-    Cc.c.drain();
-    await T.teleport(Cc, 'bosque', bosque.spawn[0], bosque.spawn[1]);
-    Cc.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: Cc.mon });
-    e = await Cc.c.waitFor((x) => x.t === 'err');
-    check('chefe em combate: ninguém mais entra', e && /combate/.test(e.text));
-    // avança o relógio do chefe (fim da luta e volta)
-    const inst = T.world._debug.channels.get('bosque').find((i) => i.n === 1);
-    inst.bosses.get('rei_do_bosque').until = 0;
-    T.world._debug.tick();
-    bst = T.world.bossState('bosque', 'rei_do_bosque');
-    check('vencido: o chefe some e volta depois de um tempo', bst.st === 'dead' && bst.respawnAt > Date.now());
-    await sleep(100);
-    Cc.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: Cc.mon });
-    e = await Cc.c.waitFor((x) => x.t === 'err');
-    check('chefe derrotado: recusado', e && /derrotado/.test(e.text));
-    inst.bosses.get('rei_do_bosque').respawnAt = 0;
-    T.world._debug.tick();
-    check('o chefe volta', T.world.bossState('bosque', 'rei_do_bosque').st === 'idle');
-    // sozinho: a espera acaba e a luta começa com quem estiver na sala
-    grant('caio', (p) => { p.encounter = null; });
-    await sleep(100);
-    Cc.c.drain();
-    Cc.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: Cc.mon });
-    upd = await Cc.c.waitFor((x) => x.t === 'boss' && x.st === 'lobby', 15000);
-    check('entrou sozinho na sala de espera', upd && upd.lobby.names.length === 1);
-    Cc.c.send({ t: 'boss.leave' });
-    upd = await Cc.c.waitFor((x) => x.t === 'boss' && x.st === 'idle');
-    check('sair da sala: o chefe volta a esperar', !!upd);
-    await sleep(100);
-    Cc.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: Cc.mon });
-    await Cc.c.waitFor((x) => x.t === 'boss' && x.st === 'lobby', 15000);
-    const fc = await Cc.c.waitFor((x) => x.t === 'boss.fight', 12000);
-    check('tempo de espera acabou: a luta começa com quem ficou', fc && fc.battle.setup.teamA.length === 1 && fc.battle.setup.teamB[0].boss.hp === bossDef.scale.hpPerPlayer);
-    check('o aparelho reproduz a luta (1 jogador)', fc && replayOk(fc.battle.setup, fc.result));
-    // sair do mapa tira da sala
-    inst.bosses.get('rei_do_bosque').until = 0; inst.bosses.get('rei_do_bosque').respawnAt = 0;
-    T.world._debug.tick(); T.world._debug.tick();
-    grant('ana', strong);
+    check('a vida dos monstros depois da luta continua', fa && fa.state.monsters[teamA[0]].hpFrac === fa.result.fighters.find((f) => f.uid === fa.yours[0]).hpFrac);
+    check('vitória oferece docilizar, só com a Poção Soberana', fa && fa.rewards.capture && fa.rewards.capture.potion === 'sovereign' && fa.rewards.capture.have === 0);
+    check('o chefe continua no mapa para os outros (luta só deste jogador)', T.world.bossState('bosque', 'rei_do_bosque').st === 'idle');
+    r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
+    check('vencido: da próxima vez é outro Soberano', r.status === 200 && r.json.boss.mon.id !== sov.id && r.json.boss.cooldown > 0);
     A.c.drain();
     A.c.send({ t: 'idle' });
     await sleep(100);
-    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monster: A.mon });
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA });
+    e = await A.c.waitFor((x) => x.t === 'err');
+    check('logo depois de uma luta de chefe: espera um pouco (uma simulação por vez)', e && /Espere um pouco/.test(e.text));
+    await sleep(3100);
+    A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA });
+    e = await A.c.waitFor((x) => x.t === 'err');
+    check('depois de vencer: espera o tempo de volta do Soberano', e && /recuperando/.test(e.text));
+    // docilizar: só com a poção especial certa, uma tentativa por vitória
+    r = await cmd(A.token, 'boss.docilize', { potion: 'docile' });
+    check('docilizar chefe com poção comum: recusado', r.status === 409);
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
+    check('sem a Poção Soberana: recusado', r.status === 409 && /não tem/.test(r.json.error));
+    grant('ana', (p) => { p.potions.sovereign = 2; p.potions.celestial = 1; });
+    r = await cmd(A.token, 'boss.docilize', { potion: 'celestial' });
+    check('Poção Celeste num Soberano: recusada', r.status === 409 && /Soberana/.test(r.json.error));
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
+    const cap = r.json && r.json.monster;
+    check('docilizou o Soberano (a poção foi gasta)', r.status === 200 && r.json.success && cap && r.json.state.potions.sovereign === 1 && r.json.state.monsters[cap.id]);
+    check('capturado: o mesmo monstro, 10% melhor, tamanho normal, sem nada de chefe', cap && cap.family === bossF.family && JSON.stringify(cap.abilities) === JSON.stringify(bossF.abilities) && Math.abs(cap.baseStats.hp - bossF.baseStats.hp * 1.1) < 0.01 && Math.abs(cap.growthMult - bossF.growthMult * 1.1) < 0.001 && cap.size <= 1.5 && !cap.boss && cap.origin && cap.origin.type === 'regional');
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
+    check('uma tentativa por vitória: a segunda é recusada', r.status === 409);
+    // Boss Regional não tem sala: dois jogadores ao mesmo tempo, cada um com a sua luta
+    B.c.drain();
+    B.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: [B.mon] });
+    const fb = await B.c.waitFor((x) => x.t === 'boss.fight', 20000);
+    check('outro jogador enfrenta o Soberano dele (só com o monstro que escolheu)', fb && fb.battle.setup.teamA.length === 1 && fb.battle.id !== fa.battle.id);
+
+    // ---------------------------------------------------------
+    section('Boss Global: só em grupo, fixo, 6 monstros divididos');
+    const B2 = require('../server/bosses');
+    check('divisão dos 6 monstros: dupla 3+3, trio 2+2+2, 4 jogadores 2+2+1+1, 6 jogadores 1 cada', JSON.stringify(B2.shares(2)) === '[3,3]' && JSON.stringify(B2.shares(3)) === '[2,2,2]' && JSON.stringify(B2.shares(4)) === '[2,2,1,1]' && JSON.stringify(B2.shares(6)) === '[1,1,1,1,1,1]');
+    const covil = T.content().maps.covil_da_hidra;
+    const hid = T.content().bosses.hidra_do_brejo;
+    check('o chefe global é fixo: o mesmo monstro sempre (partes, habilidades, cores)', hid.type === 'global' && hid.mon.abilities && JSON.stringify(T.content().bosses.hidra_do_brejo.mon) === JSON.stringify(hid.mon));
+    grant('ana', strong); grant('bia', strong); grant('caio', strong);
+    grant('ana', (p) => { p.bossAt = {}; });
+    await sleep(3100);   // uma luta de chefe por vez para cada jogador
+    st = await T.state(B);
+    const teamB = st.team.slice();
+    const cs = T.freeCells('covil_da_hidra', 3);
+    await T.teleport(A, 'covil_da_hidra', cs[0][0], cs[0][1]);
+    await T.teleport(B, 'covil_da_hidra', cs[1][0], cs[1][1]);
+    await T.teleport(Cc, 'covil_da_hidra', cs[2][0], cs[2][1]);
+    const mh = A.c.map.bosses.find((b) => b.id === 'hidra_do_brejo');
+    check('o covil tem um chefe só, global', A.c.map.bosses.length === 1 && mh && mh.type === 'global' && mh.players[0] === 2);
+    Cc.c.drain();
+    Cc.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: [Cc.mon] });
+    e = await Cc.c.waitFor((x) => x.t === 'err');
+    check('sem grupo: recusado', e && /grupo/.test(e.text));
+    // Ana e Bia formam um grupo
+    A.c.send({ t: 'party.invite', name: 'Bia' });
+    await B.c.waitFor((x) => x.t === 'party.invite');
+    B.c.send({ t: 'party.accept' });
+    await A.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 2);
+    await sleep(100);
+    A.c.drain(); B.c.drain(); Cc.c.drain();
+    A.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: teamA });
+    let upd = await B.c.waitFor((x) => x.t === 'boss' && x.id === 'hidra_do_brejo' && x.st === 'lobby', 15000);
+    check('entrou na sala do grupo', upd && upd.lobby.names.length === 1 && upd.lobby.names[0] === 'Ana');
+    await sleep(100);
+    Cc.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: [Cc.mon] });
+    e = await Cc.c.waitFor((x) => x.t === 'err');
+    check('quem não é do grupo não entra na sala', !!e);
+    B.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: teamB });
+    const ga = await A.c.waitFor((x) => x.t === 'boss.fight', 20000);
+    const gb = await B.c.waitFor((x) => x.t === 'boss.fight', 5000);
+    check('todos do grupo entraram: a luta começa para os dois (a mesma luta)', ga && gb && ga.battle.id === gb.battle.id && ga.type === 'global');
+    check('dupla: 3 monstros de cada um, 6 no total', ga && ga.battle.setup.teamA.length === 6 && ga.yours.length === 3 && gb.yours.length === 3);
+    check('o chefe na luta é o monstro fixo, com os comportamentos', ga && ga.battle.setup.teamB[0].family === hid.mon.family && JSON.stringify(ga.battle.setup.teamB[0].abilities) === JSON.stringify(hid.mon.abilities) && JSON.stringify(ga.battle.setup.teamB[0].boss.mechanics) === JSON.stringify(hid.mechanics));
+    check('o aparelho reproduz a luta do grupo igual ao servidor', ga && replayOk(ga.battle.setup, ga.result));
+    check('vitória do grupo: recompensa para os dois', ga && gb && ga.won && ga.rewards && gb.rewards && ga.rewards.got.length > 0);
+    check('docilizar o global: só com a Poção Celeste', ga && ga.rewards.capture && ga.rewards.capture.potion === 'celestial');
+    let bst = T.world.bossState('covil_da_hidra', 'hidra_do_brejo');
+    check('durante a luta, o chefe aparece "em combate" para todos', bst && bst.st === 'fight');
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
+    check('Poção Soberana num Boss Global: recusada', r.status === 409 && /Celeste/.test(r.json.error));
+    r = await cmd(A.token, 'boss.docilize', { potion: 'celestial' });
+    const capG = r.json && r.json.monster;
+    check('docilizou o Boss Global', r.status === 200 && r.json.success && capG && capG.origin && capG.origin.type === 'global' && capG.origin.boss === 'hidra_do_brejo');
+    check('capturado: o monstro fixo, 20% acima da média da família, tamanho normal', capG && JSON.stringify(capG.abilities) === JSON.stringify(hid.mon.abilities) && Math.abs(capG.growthMult - 1.2) < 0.001 && capG.size <= 1.5 && !capG.boss);
+    r = await cmd(A.token, 'boss.info', { id: 'hidra_do_brejo' });
+    check('o painel mostra que já tem (é único)', r.status === 200 && r.json.boss.owned === true);
+    // fim da luta: o chefe some e volta depois
+    const instH = T.world._debug.channels.get('covil_da_hidra').find((i) => i.n === 1);
+    instH.bosses.get('hidra_do_brejo').until = 0;
+    T.world._debug.tick();
+    bst = T.world.bossState('covil_da_hidra', 'hidra_do_brejo');
+    check('vencido: o chefe some e volta depois de um tempo', bst.st === 'dead' && bst.respawnAt > Date.now());
+    await sleep(3100);   // uma luta de chefe por vez para cada jogador
+    A.c.drain();
+    A.c.send({ t: 'idle' });
+    await sleep(100);
+    A.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: teamA });
+    e = await A.c.waitFor((x) => x.t === 'err');
+    check('chefe derrotado: recusado', e && /derrotado/.test(e.text));
+    instH.bosses.get('hidra_do_brejo').respawnAt = 0;
+    T.world._debug.tick();
+    check('o chefe volta', T.world.bossState('covil_da_hidra', 'hidra_do_brejo').st === 'idle');
+    // o único não pode sofrer mutação
+    await T.goToNpc(A, 'cientista');
+    r = await cmd(A.token, 'lab.mutate', { id: capG.id, slot: 'arms', idx: (capG.parts.arms + 1) % 5 });
+    check('Boss Global capturado não sofre mutação (é único)', r.status === 409 && /único/.test(r.json.error));
+    // sair do mapa tira da sala do grupo
+    grant('ana', strong);
+    await T.teleport(A, 'covil_da_hidra', cs[0][0], cs[0][1]);
+    await sleep(3100);
+    A.c.drain();
+    A.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: teamA });
     await A.c.waitFor((x) => x.t === 'boss' && x.st === 'lobby', 15000);
     await T.teleport(A, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1]);
-    check('quem sai do mapa sai da sala do chefe', T.world.bossState('bosque', 'rei_do_bosque').st === 'idle');
+    check('quem sai do mapa sai da sala do chefe', T.world.bossState('covil_da_hidra', 'hidra_do_brejo').st === 'idle');
+    A.c.send({ t: 'party.leave' });
+    await sleep(100);
 
     // ---------------------------------------------------------
     section('Progressão da história: portais e NPCs que dependem dela');
@@ -279,7 +371,7 @@ const CL = clientCode();
       A.c.drain();
       rr = await cmd(A.token, 'npc.talk', { npc: 'teste_chave' });
       const vis = await A.c.waitFor((x) => x.t === 'vis');
-      check('ganhou o marcador: o NPC aparece e o portal abre na hora', rr.status === 200 && vis && vis.npcs.some((n) => n.id === 'teste_secreto') && vis.locked.every((l) => !l));
+      check('ganhou o marcador: o NPC aparece e o portal abre na hora', rr.status === 200 && vis && vis.npcs.some((n) => n.id === 'teste_secreto') && vis.locked[vila.portals.indexOf(pr)] === false);
       await T.goToNpc(A, 'teste_secreto');
       rr = await cmd(A.token, 'npc.talk', { npc: 'teste_secreto' });
       check('agora dá para conversar com ele', rr.status === 200 && /caminho/.test(rr.json.dialog.text[0]));

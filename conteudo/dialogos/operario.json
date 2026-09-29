@@ -1,0 +1,51 @@
+{
+  "id": "operario",
+  "start": [
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "node": "desafio"
+    }
+  ],
+  "nodes": {
+    "desafio": {
+      "text": "Ei! Área da Companhia Ferrolho! Ninguém bisbilhota por aqui enquanto eu estiver de guarda!",
+      "choices": [
+        {
+          "text": "Então vamos lutar!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Já estou indo..."
+        }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Tá bom, tá bom... Eu só trabalho aqui, sabe?",
+        "O Barão paga bem, mas os monstros choram de medo das coleiras. Às vezes eu penso em mudar de emprego."
+      ],
+      "choices": [
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Pense mesmo. Até mais!"
+        }
+      ]
+    }
+  }
+}

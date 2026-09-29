@@ -1,0 +1,19 @@
+{
+  "id": "pico_da_tormenta",
+  "name": "Pico da Tormenta",
+  "biome": "mountain",
+  "bgSeed": 2003,
+  "zones": [
+    { "type": "storm", "x": 110, "y": 200, "r": 30 },
+    { "type": "storm", "x": 370, "y": 200, "r": 30 }
+  ],
+  "props": [
+    ["rod", 170, 130],
+    ["rod", 310, 130],
+    ["rod", 170, 270],
+    ["rod", 310, 270],
+    ["bigRock", 60, 120],
+    ["rock", 420, 290],
+    ["crystal", 240, 200]
+  ]
+}

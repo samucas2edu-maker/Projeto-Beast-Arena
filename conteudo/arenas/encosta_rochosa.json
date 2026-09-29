@@ -1,0 +1,17 @@
+{
+  "id": "encosta_rochosa",
+  "name": "Encosta Rochosa",
+  "biome": "mountain",
+  "bgSeed": 1401,
+  "zones": [],
+  "props": [
+    ["rock", 100, 140],
+    ["rock", 380, 160],
+    ["rock", 150, 262],
+    ["rock", 330, 250],
+    ["bigRock", 240, 200],
+    ["crystal", 60, 200],
+    ["crystal", 420, 222],
+    ["crate", 410, 92]
+  ]
+}

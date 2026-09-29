@@ -1,20 +1,30 @@
 {
   "id": "curandeira",
-  "start": "oi",
+  "start": [
+    { "if": { "quest": "carta_curandeira", "state": "done", "notFlag": "carta_entregue" }, "node": "carta" },
+    { "node": "oi" }
+  ],
   "nodes": {
     "oi": {
       "text": "Olá, {player}! Seus monstros parecem cansados. Quer que eu cuide deles? É de graça.",
       "choices": [
-        {
-          "text": "Sim, por favor!",
-          "do": [
-            { "heal": true }
-          ],
-          "next": "curados"
-        },
-        { "text": "Agora não, obrigado." }
+        { "text": "Sim, por favor!", "do": [{ "heal": true }], "next": "curados" },
+        { "text": "Agora não, obrigado." },
+        { "text": "Você já viu uma Coleira Ferrolho?", "if": { "flag": "iara_coleira" }, "next": "coleira" }
       ]
     },
-    "curados": { "text": "Prontinho! Todos estão novinhos em folha. Volte sempre que precisar." }
+    "curados": { "text": "Prontinho! Todos estão novinhos em folha. Volte sempre que precisar." },
+    "carta": {
+      "text": [
+        "Uma carta do Tomé? Deixa eu ver...",
+        "Ele pede para eu cuidar muito bem de você, porque você vai longe. Hihi, ele nunca escreve assim!"
+      ],
+      "do": [{ "take": "carta_do_guia", "qty": 1 }, { "flag": "carta_entregue" }],
+      "next": "oi"
+    },
+    "coleira": {
+      "text": "Já cuidei de monstros com marcas de coleira no pescoço. Eles chegam tremendo. Quem prende um monstro pelo medo não entende nada de monstros.",
+      "next": "oi"
+    }
   }
 }

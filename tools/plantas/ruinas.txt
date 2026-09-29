@@ -1,0 +1,235 @@
+id: ruinas
+name: Ruínas Assombradas
+biome: ruins
+arena: cemiterio
+
+== terreno ==
+XXXXTTXXXXXTXXXTXTTgpppgTTXXTXTXXXXTXXXXXTXT
+XTTTTXTXTTXTXXTXTXXgpppgTXTXTXXXXXTTXTXTTXXX
+TTgggggggggggggXXTTgpppgSggTXTTTTggggggTTXXT
+XXggggggggggggggggggppppggggggggggggIggggXTX
+XTggggggNNNgCgggggggppppgggccccccccggggggTTX
+XTggggggNNNgggggggggppppggggggg*ggcggXgggTTX
+TXXggggCggg^ggggggggppppgg*ggIggggcggggggXXT
+TXXggggg==ggggggggggpppgggggggggggcggggTgTTT
+TTTgggggggggggTpIpIpIpIpIpIpggggggcggggggTTT
+XTgggggggggggggpppppppppppppgggggggggcggggTX
+TXgggBgg*ggggggpppppEEppppppcggggggggcggggXX
+XTgggggggggggggpppppppppppppcgTggggggcggggTX
+XXgggggggggggggpp|pppppAAp|pcggggIggggggggTT
+XXgggXgggggggggpppppppppppppggIgcccccccIggTT
+TTgggggggXgggggpppppppppppppcgggggggggggggXX
+TTgggggggggggggpIpppIpIpppppgggggggggggTgTTT
+XTggggggggggpppgggpppppgggggppppppppppgggTTT
+TXggggppppppppppppppppppppppppppppppppgggXXT
+TXggggppppppppppppppppppppppppppppppppggggXT
+XTggggggggggggggggggppppggggggggggggXgggggTT
+TXggUggUggUggUggUgUgppppggggggggggggggggggXX
+TTggggggggggggggggggppppggccccccggTcccccccXX
+XXggUggUggUgXgggUgggppppggcppppppppppppppcTT
+XXggggggggggggggggggppppggcpIp|ppAApp|pIpcXT
+TXXgUggUggUggUggUgggppppggcppppppppppppppcTT
+XXXgggggggggggggggggppppUggppppppppppppppcTT
+TXTgUgggggUggUggUgggpppBgggppppIppppIppppcTX
+TXTgggggggggggggggggpppggg*ppppppppppppppcTT
+TTXgUgXgggUggUggUgggpppgggcppppppppppppppcXT
+TXTgggggggggggggggUXppppggcppppppppppppppcXX
+XTTgUggUggUggUggUgggppppggcpIppppppppppIpcTT
+XTXgggggggggggggggggppppUBcppppppppppppppcXX
+TTTgggggggggggggggggppppggcgccccccccgcccgcTX
+TTXgggXXTgggggggggXgppppSTTggggggTXXgggTTXXX
+TXXTTTXTXTXXTXXXXXTgppppXTTXTTXXXTXTXTXTTTXT
+TXTXXXTTXXTTXXXTXXXgppppTTTTTXTXXXTXXTXTTXXX
+
+== marcas ==
+....................NNN.....................
+............................................
+.....................n......................
+.....................@.....z................
+............................................
+...............6............................
+..............y.............................
+..........1......................3..........
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+.....a.................4....................
+........................................z...
+..........................y.................
+............................................
+....................................b.......
+...x........................................
+............................................
+............................................
+...........................w................
+............................................
+............................................
+.........2..................................
+...................c.............K..........
+............................................
+............................................
+.................................5..........
+............................................
+.................x......................w...
+............................................
+.....................s......................
+............................................
+....................SSS.....................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "lucia",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "espirito_1",
+      "dir": "s",
+      "if": {
+        "quest": "cap7_ruinas"
+      }
+    },
+    "3": {
+      "npc": "espirito_2",
+      "dir": "s",
+      "if": {
+        "quest": "cap7_ruinas"
+      }
+    },
+    "4": {
+      "npc": "espirito_3",
+      "dir": "w",
+      "if": {
+        "quest": "cap7_ruinas"
+      }
+    },
+    "5": {
+      "npc": "sombra",
+      "dir": "n"
+    },
+    "6": {
+      "npc": "nina_ruinas",
+      "dir": "w"
+    },
+    "a": {
+      "npc": "treinador_ruinas_0",
+      "dir": "e"
+    },
+    "b": {
+      "npc": "treinador_ruinas_1",
+      "dir": "w"
+    },
+    "c": {
+      "npc": "treinador_ruinas_2",
+      "dir": "e"
+    },
+    "K": {
+      "chefe": "rei_espectral"
+    },
+    "N": {
+      "portal": "vila",
+      "entrada": "sul",
+      "label": "Vila Alvorada"
+    },
+    "S": {
+      "portal": "santuario",
+      "entrada": "norte",
+      "chegada": [
+        20,
+        2
+      ],
+      "label": "Santuário Celeste",
+      "requires": {
+        "quest": "cap7_ruinas",
+        "state": "done"
+      },
+      "lockedText": "A ponte das nuvens está apagada. Dizem que só a Canção da Alvorada a acende (termine o capítulo das Ruínas)."
+    },
+    "n": {
+      "entrada": "norte"
+    },
+    "s": {
+      "entrada": "sul"
+    },
+    "x": {
+      "area": "cemiterio",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        15,
+        17
+      ],
+      "families": {
+        "ghost": 40,
+        "humanoid": 20,
+        "aberration": 15,
+        "feline": 10
+      },
+      "arena": "cemiterio"
+    },
+    "y": {
+      "area": "colunata",
+      "max": 4,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        17,
+        19
+      ],
+      "families": {
+        "ghost": 30,
+        "humanoid": 25,
+        "feline": 15,
+        "aberration": 15
+      },
+      "arena": "cemiterio"
+    },
+    "z": {
+      "area": "muralhas",
+      "max": 4,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        17,
+        20
+      ],
+      "families": {
+        "ghost": 30,
+        "aberration": 25,
+        "feline": 20,
+        "humanoid": 10
+      },
+      "arena": "cemiterio"
+    },
+    "w": {
+      "area": "salao_do_eco",
+      "max": 3,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        19,
+        22
+      ],
+      "families": {
+        "ghost": 45,
+        "humanoid": 20,
+        "mythic": 4,
+        "god": 0.8
+      },
+      "arena": "salao_do_eco"
+    }
+  }
+}

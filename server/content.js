@@ -11,7 +11,7 @@
 //   npcs.json           quem é cada NPC (nome, aparência, papel, diálogo)
 //   dialogos/<id>.json  árvore de falas com condições e efeitos
 //   missoes.json        missões (história e secundárias)
-//   bosses.json         Bosses Regionais (chefes no mapa, luta de vários jogadores)
+//   bosses.json         chefes: Bosses Regionais (solo) e Globais (em grupo)
 //   itens.json          itens de história (chaves, cartas...)
 //   conquistas.json     conquistas e títulos
 //   filtro.json         palavras proibidas no chat e nos nomes
@@ -438,45 +438,75 @@ function loadContent(G, dir = DIR) {
     okMaps[id] = map;
   }
 
-  // ---------------- Bosses Regionais: conferência ----------------
-  // { name, map, x, y, monster: { family, level, element?, size? }, minions?: [...], scale: { hpPerPlayer, dmg, cc },
-  //   players: [mín, máx], lobby: segundos, respawn: [mín, máx] segundos, rewards, arena? }
+  // ---------------- chefes: conferência (formato em CONTEUDO.md) ----------------
+  // Cada chefe é um monstro único, definido à mão (partes, habilidades, traços e cores: nada sorteado).
+  //  "regional": luta solo (o jogador leva a equipe dele, até 3 monstros), cada um na sua instância;
+  //  "global": só em grupo (2 a 6 jogadores, 6 monstros no total), um grupo por vez, volta depois de vencido.
   const bosses = {};
   for (const id of Object.keys(bossesRaw)) {
     const b = bossesRaw[id];
     const E = (m) => errors.push('conteudo/bosses.json › ' + id + ': ' + m);
     if (!ID_RE.test(id)) { E('id inválido'); continue; }
     if (!isObj(b) || !isStr(b.name, 30)) { E('"name" obrigatório (até 30 letras)'); continue; }
+    if (!BOSS_TYPES.includes(b.type)) { E('"type": "regional" (solo) ou "global" (grupo)'); continue; }
     const map = okMaps[b.map];
     if (!map) { E('mapa desconhecido: ' + b.map); continue; }
     if (map.safe) E('mapa seguro ("safe") não tem chefes');
     const inMap = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height && map.grid[b.y * map.width + b.x] === 1;
     if (!inMap) { E('célula ' + b.x + ',' + b.y + ' bloqueada ou fora de ' + b.map); continue; }
-    const mon = b.monster;
-    if (!isObj(mon) || !own(G.FAMILIES, mon.family) || !isInt(mon.level, 1, G.MAX_LEVEL)) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); continue; }
-    if (mon.element != null && !G.ELEMENT_IDS.includes(mon.element)) E('monster.element inválido');
-    if (mon.size != null && !isNum(mon.size, 0.7, 2.4)) E('monster.size de 0.7 a 2.4');
-    const minions = b.minions == null ? [] : b.minions;
-    if (!Array.isArray(minions) || minions.length > 3) E('"minions": até 3 ajudantes');
-    else minions.forEach((m, i) => { if (!isObj(m) || !own(G.FAMILIES, m.family) || !isInt(m.level, 1, G.MAX_LEVEL) || (m.element != null && !G.ELEMENT_IDS.includes(m.element))) E('minions[' + i + ']: "family", "level" e "element" (opcional) válidos'); });
-    const sc = Object.assign({ hpPerPlayer: 2, dmg: 1.2, cc: 0.5 }, b.scale || {});
-    if (!isNum(sc.hpPerPlayer, 0.5, 30) || !isNum(sc.dmg, 0.3, 6) || !isNum(sc.cc, 0, 0.9)) E('"scale": { "hpPerPlayer" 0.5–30, "dmg" 0.3–6, "cc" 0–0.9 }');
-    const pl = b.players || [1, 6];
-    if (!Array.isArray(pl) || !isInt(pl[0], 1, 6) || !isInt(pl[1], pl[0], 6)) E('"players": [mínimo, máximo] de 1 a 6');
-    const lobby = b.lobby == null ? 20 : b.lobby;
-    if (!isInt(lobby, 5, 180)) E('"lobby": espera por mais jogadores, de 5 a 180 segundos');
-    const rs = b.respawn || [300, 600];
-    if (!Array.isArray(rs) || !isInt(rs[0], 10, 604800) || !isInt(rs[1], rs[0], 604800)) E('"respawn": [mínimo, máximo] em segundos');
+    // regional: monstro sorteado como os normais (família, nível e tamanho daqui); global: fixo, feito à mão
+    const mon = b.type === 'global' ? checkBossMonster(G, b.monster, E) : checkRegionalMonster(G, b.monster, E);
+    if (!mon) continue;
+    if (!isNum(b.hp, 1, 80) || !isNum(b.dmg, 0.1, 6) || !isNum(b.cc, 0, 0.9)) E('"hp" (1–80), "dmg" (0.1–6) e "cc" (0–0.9): vida e dano do chefe e quanto os controles duram menos');
+    const mechanics = checkMechanics(b.mechanics == null ? [] : b.mechanics, (m) => E('mechanics: ' + m));
+    const phases = [];
+    if (b.phases != null) {
+      if (!Array.isArray(b.phases) || b.phases.length > 3) E('"phases": até 3 fases');
+      else b.phases.forEach((ph, i) => {
+        const EP = (m) => E('phases[' + i + ']: ' + m);
+        if (!isObj(ph) || !isNum(ph.below, 0.05, 0.95)) { EP('"below": fração da vida (0.05–0.95) em que a fase começa'); return; }
+        if (ph.mechanics == null && ph.dmg == null) EP('troque "mechanics" e/ou "dmg"');
+        if (ph.dmg != null && !isNum(ph.dmg, 0.1, 6)) EP('"dmg" de 0.1 a 6');
+        phases.push({ below: ph.below, mechanics: ph.mechanics != null ? checkMechanics(ph.mechanics, EP) : null, dmg: ph.dmg != null ? ph.dmg : null });
+      });
+    }
+    if (!mechanics.length && !phases.some((ph) => ph.mechanics && ph.mechanics.length)) E('o chefe precisa de pelo menos um comportamento ("mechanics") que peça estratégia');
+    if (!isStr(b.hint, 200)) E('"hint": dica curta de como enfrentar o chefe (até 200 letras)');
+    const capture = b.capture == null ? 0 : b.capture;
+    if (!isNum(capture, 0, 1)) E('"capture": chance de docilizar com a poção especial (0–1; use valores bem pequenos)');
+    let players = [1, 1], lobby = 0, respawn = [0, 0], cooldown = 0;
+    if (b.type === 'regional') {
+      cooldown = b.cooldown == null ? 600 : b.cooldown;
+      if (!isInt(cooldown, 0, 86400)) E('"cooldown": segundos até poder enfrentar de novo depois de vencer (0–86400)');
+      if (b.players != null || b.lobby != null || b.respawn != null) E('chefe regional é solo: sem "players", "lobby" e "respawn"');
+    } else {
+      players = b.players || [2, 6];
+      if (!Array.isArray(players) || !isInt(players[0], 2, 6) || !isInt(players[1], players[0], 6)) E('"players": [mínimo, máximo] de 2 a 6 jogadores');
+      lobby = b.lobby == null ? 30 : b.lobby;
+      if (!isInt(lobby, 5, 180)) E('"lobby": espera pelo grupo, de 5 a 180 segundos');
+      respawn = b.respawn || [600, 1200];
+      if (!Array.isArray(respawn) || !isInt(respawn[0], 10, 604800) || !isInt(respawn[1], respawn[0], 604800)) E('"respawn": [mínimo, máximo] em segundos');
+      if (b.cooldown != null) E('"cooldown" é só de chefe regional (o global usa "respawn")');
+    }
     if (b.rewards != null) checkRewards(b.rewards, (m) => E('rewards: ' + m), false);
     if (b.arena != null && !own(arenas, b.arena)) E('arena desconhecida: ' + b.arena);
     if (bossAt(bosses, b.map, b.x, b.y)) E('já existe um chefe nessa célula');
-    // o chefe é sempre o mesmo monstro (gerado da semente do id)
-    const rng = G.makeRng(G.hashString('boss:' + id));
-    const bm = JSON.parse(JSON.stringify(G.generateMonster({ family: mon.family, level: mon.level, element: mon.element || null, biome: map.biome, rng })));
-    bm.name = b.name;
-    if (mon.size != null) bm.size = mon.size;
-    const mins = Array.isArray(minions) ? minions.map((m) => JSON.parse(JSON.stringify(G.generateMonster({ family: m.family, level: m.level, element: m.element || null, biome: map.biome, rng })))) : [];
-    bosses[id] = { id, name: b.name, map: b.map, x: b.x, y: b.y, mon: bm, minions: mins, scale: sc, players: Array.isArray(pl) ? pl.slice() : [1, 6], lobby, respawn: Array.isArray(rs) ? rs.slice() : [300, 600], rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder };
+    if (Object.values(bosses).some((o) => o.map === b.map)) E('já existe um chefe em ' + b.map + ' (cada área tem o seu)');
+    // "mon": o monstro do chefe global, ou a aparência do Soberano no mapa (cada jogador enfrenta um sorteado)
+    const look = () => {
+      const bm = JSON.parse(JSON.stringify(G.generateMonster({ family: mon.family, level: mon.level, element: mon.element || null, biome: map.biome, rng: G.makeRng(G.hashString('boss:' + id)) })));
+      bm.name = b.name; bm.size = mon.size; bm.id = 'boss_' + id;
+      return bm;
+    };
+    bosses[id] = {
+      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y,
+      mon: b.type === 'global' ? fixedMonster(G, id, b.name, mon, false) : look(),
+      captured: b.type === 'global' ? fixedMonster(G, id, b.name, mon, true) : null,
+      spec: { family: mon.family, element: mon.element || null, level: mon.level, size: mon.size, biome: map.biome },
+      hp: b.hp, dmg: b.dmg, cc: b.cc, mechanics, phases, hint: b.hint, capture, cooldown,
+      players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
+      rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
+    };
     map.grid[b.y * map.width + b.x] = 0;
   }
 
@@ -560,6 +590,109 @@ function loadContent(G, dir = DIR) {
   }
   return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, warnings };
 }
+// ---------------- chefes: monstro fixo e comportamentos ----------------
+const BOSS_TYPES = ['regional', 'global'];
+// versão capturada: global com atributos e crescimento 20% acima da média da família; o Soberano
+// (regional, sorteado) 10% acima do que ele sorteou; os dois com tamanho de monstro normal
+const CAPTURED_BONUS = { global: 1.2, regional: 1.1 };
+const CAPTURED_MAX_SIZE = 1.5;
+// campos de cada comportamento: [mínimo, máximo] (ver bossMech em js/battle.js)
+const MECHS = {
+  charge: { every: [4, 60], cast: [0.8, 8], power: [0.05, 2], first: [1, 60], resist: [1, 4] },
+  pulse: { every: [2, 60], power: [0.01, 1], first: [1, 60] },
+  regen: { power: [0.001, 0.1] },
+  shell: { power: [0.05, 0.9] },
+  enrage: { after: [0, 200], every: [1, 60], step: [0.01, 2], max: [1, 6] },
+};
+const MECH_REQUIRED = { charge: ['every', 'cast', 'power'], pulse: ['every', 'power'], regen: ['power'], shell: ['power'], enrage: ['after', 'every', 'step', 'max'] };
+function checkMechanics(list, E) {
+  if (!Array.isArray(list) || list.length > 4) { E('lista de até 4 comportamentos'); return []; }
+  const out = [];
+  list.forEach((m, i) => {
+    const EM = (t) => E('[' + i + '] ' + t);
+    if (!m || typeof m !== 'object' || !Object.prototype.hasOwnProperty.call(MECHS, m.type)) { EM('"type": ' + Object.keys(MECHS).join(' | ')); return; }
+    const spec = MECHS[m.type];
+    for (const k of Object.keys(m)) {
+      if (k === 'type') continue;
+      if (k === 'name') { if (typeof m.name !== 'string' || !m.name.length || m.name.length > 30) EM('"name" até 30 letras'); continue; }
+      if (!Object.prototype.hasOwnProperty.call(spec, k)) { EM('campo desconhecido em ' + m.type + ': ' + k); continue; }
+      const [lo, hi] = spec[k];
+      if (typeof m[k] !== 'number' || !Number.isFinite(m[k]) || m[k] < lo || m[k] > hi) EM(m.type + '.' + k + ' de ' + lo + ' a ' + hi);
+    }
+    for (const k of MECH_REQUIRED[m.type]) if (m[k] == null) EM(m.type + ' precisa de "' + k + '"');
+    if (m.type === 'charge' && m.cast >= m.every) EM('charge: "cast" menor que "every"');
+    out.push(JSON.parse(JSON.stringify(m)));
+  });
+  return out;
+}
+// { family, element, level, size, parts: { body, head, arms, legs }, abilities: { basic, passive, special1, special2 }, traits, colors }
+function checkBossMonster(G, mon, E) {
+  const own = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!mon || typeof mon !== 'object' || !own(G.FAMILIES, mon.family) || !Number.isInteger(mon.level) || mon.level < 1 || mon.level > G.MAX_LEVEL) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); return null; }
+  let ok = true;
+  const bad = (m) => { E('monster.' + m); ok = false; };
+  const fam = G.FAMILIES[mon.family];
+  if (!G.ELEMENT_IDS.includes(mon.element)) bad('element: ' + G.ELEMENT_IDS.join(' | '));
+  if (!num(mon.size, 0.7, 2.4)) bad('size de 0.7 a 2.4');
+  const parts = mon.parts || {};
+  const abs = mon.abilities || {};
+  const SLOT = { arms: 'basic', body: 'passive', head: 'special1', legs: 'special2' };
+  for (const slot of ['body', 'head', 'arms', 'legs']) {
+    const i = parts[slot];
+    if (!Number.isInteger(i) || i < 0 || i >= fam.parts[slot].length) { bad('parts.' + slot + ': 0 a ' + (fam.parts[slot].length - 1)); continue; }
+    const pool = fam.parts[slot][i].pool;
+    const ab = abs[SLOT[slot]];
+    if (!pool.includes(ab)) bad('abilities.' + SLOT[slot] + ': ' + fam.parts[slot][i].name + ' dá ' + pool.join(' ou '));
+  }
+  const tr = mon.traits;
+  if (!Array.isArray(tr) || tr.length < 1 || tr.length > 2 || !tr.every((t) => own(G.TRAITS, t)) || new Set(tr).size !== tr.length) bad('traits: 1 ou 2 de ' + G.TRAIT_IDS.join(', '));
+  const c = mon.colors || {};
+  if (!['h', 'h2', 'h3'].every((k) => num(c[k], 0, 360)) || !['s', 'l', 's2', 'l2'].every((k) => num(c[k], 0, 1))) bad('colors: { h, h2, h3 (0–360), s, l, s2, l2 (0–1) }');
+  return ok ? mon : null;
+}
+// o monstro do chefe (e a versão capturada): sempre o mesmo, sem sorteio
+function fixedMonster(G, id, name, spec, captured) {
+  const fam = G.FAMILIES[spec.family];
+  const baseStats = {};
+  for (const k of G.STAT_KEYS) {
+    const d = G.familyStatDef(spec.family, k);
+    baseStats[k] = Math.round((d.lo + d.hi) / 2 * CAPTURED_BONUS.global * 10000) / 10000;
+  }
+  const size = captured ? Math.min(spec.size, CAPTURED_MAX_SIZE) : spec.size;
+  const mon = {
+    id: 'boss_' + id, name, family: spec.family, element: spec.element,
+    parts: { body: spec.parts.body, head: spec.parts.head, arms: spec.parts.arms, legs: spec.parts.legs, special: fam.parts.special.findIndex((s) => s.element === spec.element) },
+    abilities: { basic: spec.abilities.basic, passive: spec.abilities.passive, special1: spec.abilities.special1, special2: spec.abilities.special2 },
+    baseStats, growthMult: CAPTURED_BONUS.global, size, weight: G.round1(fam.baseWeight * size * size),
+    traits: spec.traits.slice(), docility: 0.05, colors: Object.assign({}, spec.colors),
+    level: spec.level, xp: 0, hpFrac: 1, ko: false, battles: 0, wins: 0,
+  };
+  if (captured) mon.origin = { boss: id, type: 'global' };
+  return mon;
+}
+// o Soberano vencido que se deixou docilizar: 10% melhor que o monstro que ele era, tamanho normal
+function capturedRegional(G, id, bossMon) {
+  const m = JSON.parse(JSON.stringify(bossMon));
+  for (const k of Object.keys(m.baseStats)) m.baseStats[k] = Math.round(m.baseStats[k] * CAPTURED_BONUS.regional * 10000) / 10000;
+  m.growthMult = Math.round((m.growthMult || 1) * CAPTURED_BONUS.regional * 10000) / 10000;
+  const size = Math.min(m.size, CAPTURED_MAX_SIZE);
+  m.weight = G.round1(m.weight * (size / m.size) * (size / m.size));
+  m.size = size;
+  Object.assign(m, { xp: 0, hpFrac: 1, ko: false, battles: 0, wins: 0, origin: { boss: id, type: 'regional' } });
+  delete m.boss;
+  return m;
+}
+// Soberano: { family, element?, level, size } (o resto é sorteado a cada novo Soberano)
+function checkRegionalMonster(G, mon, E) {
+  if (!mon || typeof mon !== 'object' || !Object.prototype.hasOwnProperty.call(G.FAMILIES, mon.family) || !Number.isInteger(mon.level) || mon.level < 1 || mon.level > G.MAX_LEVEL) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); return null; }
+  if (mon.element != null && !G.ELEMENT_IDS.includes(mon.element)) { E('monster.element: ' + G.ELEMENT_IDS.join(' | ')); return null; }
+  if (typeof mon.size !== 'number' || !(mon.size >= 0.7 && mon.size <= 2.4)) { E('monster.size de 0.7 a 2.4'); return null; }
+  const extra = Object.keys(mon).filter((k) => !['family', 'element', 'level', 'size'].includes(k));
+  if (extra.length) { E('monster: o Soberano é sorteado, só "family", "element", "level" e "size" (' + extra.join(', ') + ' não)'); return null; }
+  return mon;
+}
+
 const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map === map && b.x === x && b.y === y);
 
 // Mapa como o aparelho recebe (sem a grade calculada nem dados internos).
@@ -610,4 +743,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, capturedRegional, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };

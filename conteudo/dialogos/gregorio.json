@@ -1,0 +1,31 @@
+{
+  "id": "gregorio",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencido" },
+    { "if": { "quest": "cap4_montanha", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Capacete obrigatório! E autorização do Barão. Você não tem nenhum dos dois, então nada de mina." },
+    "desafio": {
+      "text": [
+        "A mina de cristais é da Ferrolho! Cada cristal daqui vira o miolo de uma coleira nova.",
+        "E aquela menina de cabelo azul? Correu chorando por causa de um monstrinho. Frescura! Quer atrapalhar também? Então lute!"
+      ],
+      "choices": [
+        { "text": "Vamos lutar!", "do": [{ "battle": true }] },
+        { "text": "Ainda não." }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Tá bom, você venceu. Vou desligar as máquinas.",
+        "Mas o barulho da perfuração acordou o Colosso de Pedra lá no fundo da mina. Boa sorte com ele... você vai precisar."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Até mais!" }
+      ]
+    }
+  }
+}
