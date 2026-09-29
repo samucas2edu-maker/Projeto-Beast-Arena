@@ -83,7 +83,7 @@ function createBosses(H) {
   // o jogador pode entrar na luta com estes monstros?
   function check(account, def, monsterIds) {
     const p = H.upgrade(db.loadPlayer(account.id));
-    if (!p || p.phase !== 'playing') fail(409, 'Escolha seu primeiro monstro antes.');
+    if (!p || p.phase !== 'playing') fail(409, 'Comece o jogo com a sua equipe inicial antes.');
     if (p.encounter) fail(409, 'Termine ou saia do encontro atual antes.');
     const team = pickTeam(p, monsterIds);
     const wait = cooldownLeft(p, def);

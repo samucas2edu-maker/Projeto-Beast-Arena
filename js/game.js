@@ -667,8 +667,8 @@ const Screens = {
       }
       const r = await Game.cmd('char.create', { name: nameIn.value, look });
       Game.character = r.character;
-      // conta nova escolhe o primeiro monstro; quem já jogava (v0.6) vai direto para o mundo
-      UI.toast('Prazer, ' + r.character.name + '!' + (Game.s ? '' : ' Agora escolha o seu primeiro monstro.'));
+      // conta nova vê a equipe inicial (os mesmos três para todos); quem já jogava (v0.6) vai direto para o mundo
+      UI.toast('Prazer, ' + r.character.name + '!' + (Game.s ? '' : ' Agora conheça a sua equipe inicial.'));
       Game.continueGame();
     });
     const box = el('div', { class: 'char-screen' }, [
@@ -1187,7 +1187,7 @@ const Screens = {
     if (Game.account) add('Sair da conta', () => Game.act(() => Game.logout()));
     if (s) {
       add('Apagar progresso', async () => {
-        if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta à escolha do primeiro monstro. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
+        if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta ao começo, com a equipe inicial. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
         Game.act(async () => { await Game.cmd('account.reset'); Screens.starter(); });
       }, 'danger');
     }

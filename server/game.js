@@ -117,7 +117,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     return p;
   }
   const need = (ctx) => {
-    if (!ctx.p || ctx.p.phase !== 'playing') fail(409, 'Escolha seu primeiro monstro antes.');
+    if (!ctx.p || ctx.p.phase !== 'playing') fail(409, 'Comece o jogo com a sua equipe inicial antes.');
     return ctx.p;
   };
   // só chaves próprias: um id como "__proto__" não pode alcançar Object.prototype

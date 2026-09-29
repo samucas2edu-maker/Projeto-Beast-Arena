@@ -697,7 +697,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const ch = db.characterByAccount(account.id);
     if (!ch) return bye(s.ws, 'setup', 'Crie seu personagem primeiro.');
     const p = db.loadPlayer(account.id);
-    if (!p || p.phase !== 'playing') return bye(s.ws, 'setup', 'Escolha seu primeiro monstro primeiro.');
+    if (!p || p.phase !== 'playing') return bye(s.ws, 'setup', 'Comece o jogo (equipe inicial) antes de entrar no mundo.');
     const old = sessions.get(account.id);
     if (old) {
       savePosition(old);
