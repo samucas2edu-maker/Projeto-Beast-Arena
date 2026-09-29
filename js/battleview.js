@@ -5,6 +5,9 @@
 // animação da poção de docilização.
 // =============================================================
 
+// celular em pé: a arena ocupa pelo menos esta fração da altura da tela (o resto é HUD, controles e painel)
+const PORTRAIT_ARENA = 0.42;
+
 const BattleView = {
   battle: null,
   renderer: null,
@@ -95,24 +98,32 @@ const BattleView = {
 
   // Tamanho da arena na tela
   fitCanvas() {
-    if (!this.canvas) return;
+    if (!this.canvas || !this.renderer) return;
+    const r = this.renderer;
     let s;
     if (UI.isMobile() && this.wrapEl) {
       const W = this.wrapEl.clientWidth, H = this.wrapEl.clientHeight;
       if (UI.isMobileLandscape()) {
-        // deitado: a arena ocupa a altura; sobra uma coluna para controles e painel
+        // deitado: a arena inteira ocupa a altura; sobra uma coluna para controles e painel
+        r.setView(RW, false);
         const side = clamp(W * 0.36, 220, 320);
         s = Math.min((W - side - 10) / RW, (H - 4) / RH);
       } else {
-        // em pé: a arena ocupa a largura; deixa ~150 px para Lutadores/Registro
-        const used = (this.controlsEl.offsetHeight || 44) + (this.titleEl.offsetHeight || 10) + 150 + 20;
-        s = Math.min((W - 2) / RW, (H - used) / RH);
+        // em pé: a luta ocupa pelo menos ~42% da altura. Se a arena inteira, na largura da tela, fica mais
+        // baixa que isso, ela é recortada dos lados (a câmera segue os lutadores); o HUD vai para faixas
+        // acima e abaixo dela, sem cobrir a luta
+        const want = (H * PORTRAIT_ARENA) / RH;
+        r.setView(W / RW >= want ? RW : Math.max(200, Math.floor((W - 2) / want)), true);
+        // (e o painel de Lutadores/Registro fica com pelo menos ~30% da altura: nos tablets a arena não engole tudo)
+        const used = (this.controlsEl.offsetHeight || 44) + (this.titleEl.offsetHeight || 10) + Math.max(110, H * 0.3) + 20;
+        s = Math.min((W - 2) / r.viewW, (H - used) / r.viewH);
       }
       // celulares têm telas densas (2x ou mais) e qualquer escala fica nítida;
       // nas telas comuns a escala fica inteira em pixels do aparelho
       const dpr = window.devicePixelRatio || 1;
       if (dpr < 2) s = Math.max(1, Math.floor(s * dpr)) / dpr;
     } else {
+      r.setView(RW, false);
       const wide = window.innerWidth > 1100;
       const availW = window.innerWidth - (wide ? 340 : 32);
       const top = document.getElementById('topbar');
@@ -123,8 +134,8 @@ const BattleView = {
       else if (s >= 1) s = Math.floor(s * 2) / 2;
     }
     s = Math.max(0.5, s);
-    this.canvas.style.width = Math.round(RW * s) + 'px';
-    this.canvas.style.height = Math.round(RH * s) + 'px';
+    this.canvas.style.width = Math.round(r.viewW * s) + 'px';
+    this.canvas.style.height = Math.round(r.viewH * s) + 'px';
   },
 
   setTab(t) {
@@ -245,9 +256,11 @@ const BattleView = {
   playPotion(potionId, success, cb) {
     const b = this.battle;
     const target = b.realFighters(1)[0];
+    // sai da mão do treinador, que fica na borda esquerda do que aparece na tela
+    const cam = this.renderer ? this.renderer.camX : 0;
     this.potionAnim = {
       t0: performance.now(), dur: 900, color: POTIONS[potionId].color, success, cb,
-      fx: 18, fy: ARENA.y1 - 40, tx: target.x, ty: target.y - 16, done: false, target,
+      fx: (cam + 11) / RS, fy: ARENA.y1 - 40, tx: target.x, ty: target.y - 16, done: false, target,
     };
   },
 
@@ -257,10 +270,13 @@ const BattleView = {
     const k = (now - a.t0) / a.dur;
     if (k < 1) {
       const x = Math.round(lerp(a.fx, a.tx, k) * RS), y = Math.round(lerp(a.fy, a.ty, k) * RS - Math.sin(k * Math.PI) * 38);
+      ctx.save();
+      this.renderer.worldTransform(ctx);   // mesma câmera da arena
       ctx.fillStyle = '#081014'; ctx.fillRect(x - 2, y - 3, 5, 7);
       ctx.fillStyle = a.color; ctx.fillRect(x - 1, y, 3, 3);
       ctx.fillStyle = '#e8f1f2'; ctx.fillRect(x - 1, y - 2, 3, 1);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y, 1, 1);
+      ctx.restore();
       return;
     }
     if (!a.done) {

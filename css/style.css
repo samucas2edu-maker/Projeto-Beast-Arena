@@ -459,9 +459,9 @@ body.busy::after {
   .battle-log, .fighter-list { flex: 1; height: auto; min-height: 0; }
 }
 
-/* celular em pé com altura sobrando: Lutadores e Registro juntos, um embaixo do outro (sem abas),
-   em vez de um painel quase vazio embaixo da arena */
-@media (max-width: 820px) and (orientation: portrait) and (min-height: 700px) {
+/* tela em pé bem alta (tablet): Lutadores e Registro juntos, um embaixo do outro (sem abas), em vez de um
+   painel quase vazio embaixo da arena. Nos celulares a arena ocupa a maior parte e o painel usa as abas */
+@media (max-width: 820px) and (orientation: portrait) and (min-height: 960px) {
   .bs-tabs { display: none; }
   .bs-sec, .bs-sec:not(.active) { display: flex; gap: 4px; }
   .bs-sec h3 { display: block; font-size: 9px; }

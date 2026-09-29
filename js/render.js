@@ -3,6 +3,10 @@
 // Renderização da batalha em 288x216 (pixels grandes, estilo da
 // referência). A simulação continua em 480x360; tudo é convertido
 // pela escala RS (0,6).
+// Vista (setView): no computador e no celular deitado, a arena inteira
+// com o HUD por cima. No celular em pé, a arena é recortada dos lados
+// (uma câmera segue os lutadores) para ficar alta na tela, e o HUD vai
+// para faixas acima e abaixo dela.
 // =============================================================
 
 const px = (v) => Math.round(v * RS);
@@ -72,6 +76,8 @@ class BattleRenderer {
     // aparência do personagem do jogador e do NPC treinador (js/avatar.js)
     this.playerLook = opts.playerLook || null;
     this.enemyLook = opts.enemyLook || null;
+    // vista: vw = largura visível da arena (px do render); top/bot = faixas do HUD; camX = câmera
+    this.vw = RW; this.top = 0; this.bot = 0; this.bands = false; this.camX = 0; this.camT = null;
     this.setBattle(battle);
   }
 
@@ -81,7 +87,53 @@ class BattleRenderer {
     this.fs = new Map();
     // só a vista inicial de cada um fica pronta agora; o resto é renderizado aos poucos (MonsterSprites.pump)
     MonsterSprites.warmBattle(b.fighters.map((f) => ({ mon: f.mon, view: f.side === 0 ? 'br' : 'fl' })));
+    if (this.bands) this.setView(this.vw, true);
   }
+
+  // ---------------- vista (tamanho do canvas, câmera, faixas do HUD) ----------------
+  // vw: quanto da largura da arena aparece (RW = tudo); bands: HUD fora da arena (faixas em cima e embaixo)
+  setView(vw, bands) {
+    vw = clamp(Math.round(vw), 160, RW);
+    let top = 0, bot = 0;
+    if (bands) {
+      const b = this.battle;
+      const n = Math.max(1, b.realFighters(0).length, b.realFighters(1).length);
+      top = 7 + (n > 3 ? 7 : 11) * n;   // painel das equipes (ver drawTeamPanel) com margens
+      bot = 13;                          // barra de baixo (local, tempo, poções)
+    }
+    const changed = vw !== this.vw || top !== this.top || bot !== this.bot || !!bands !== this.bands;
+    this.vw = vw; this.top = top; this.bot = bot; this.bands = !!bands;
+    if (changed || this.canvas.width !== vw || this.canvas.height !== top + RH + bot) {
+      this.canvas.width = vw; this.canvas.height = top + RH + bot;
+      this.ctx.imageSmoothingEnabled = false;   // mudar o tamanho do canvas zera o contexto
+      this.camT = null;                          // câmera vai direto para a luta
+    }
+  }
+  get viewW() { return this.canvas.width; }
+  get viewH() { return this.canvas.height; }
+
+  // câmera (só quando a arena está recortada): centraliza os lutadores de pé, sem sair da arena
+  updateCamera(b) {
+    const span = RW - this.vw;
+    if (span <= 0) { this.camX = 0; return; }
+    let lo = Infinity, hi = -Infinity;
+    for (const pass of [0, 1]) {   // de pé primeiro; se todos caíram, enquadra os nocauteados
+      for (const f of b.fighters) {
+        if (f.dead || (!pass && f.ko)) continue;
+        const x = px(f.x);
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+      if (lo !== Infinity) break;
+    }
+    const target = lo === Infinity ? span / 2 : clamp((lo + hi) / 2 - this.vw / 2, 0, span);
+    const now = performance.now();
+    if (this.camT == null) this.camX = target;
+    else this.camX += (target - this.camX) * (1 - Math.exp(-Math.min(0.1, (now - this.camT) / 1000) * 3.5));
+    this.camT = now;
+  }
+  // coordenadas da arena -> canvas (para quem desenha por cima, como a poção de docilizar)
+  worldTransform(ctx) { ctx.translate(-Math.round(this.camX), this.top); }
 
   // ---------------- estado visual de cada lutador ----------------
   state(f) {
@@ -206,7 +258,12 @@ class BattleRenderer {
   render() {
     const ctx = this.ctx, b = this.battle;
     MonsterSprites.pump(4);   // poses restantes, alguns quadros por vez
+    this.updateCamera(b);
+    if (this.bands) { ctx.fillStyle = '#0b141c'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     ctx.save();
+    // a arena fica na faixa do meio (o tremor e os textos não invadem o HUD)
+    ctx.beginPath(); ctx.rect(0, this.top, this.vw, RH); ctx.clip();
+    this.worldTransform(ctx);
     if (b.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * b.shake * 0.7), Math.round((Math.random() - 0.5) * b.shake * 0.7));
     ctx.drawImage(this.bg, 0, 0);
     this.drawZones(ctx, b);
@@ -292,11 +349,13 @@ class BattleRenderer {
   }
 
   drawTrainers(ctx, b) {
+    // os treinadores ficam nas bordas do que aparece (com a arena recortada, acompanham a câmera)
+    const cam = Math.round(this.camX);
     const tp = this.playerLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.playerLook, 38) : Scenery.trainer(this.playerTrainerSeed, true, 38);
-    ctx.drawImage(tp.canvas, 9 - tp.ax, RH - 26 - tp.ay);
+    ctx.drawImage(tp.canvas, cam + 9 - tp.ax, RH - 26 - tp.ay);
     if (this.enemyLook || (b.mode === 'trainer' && this.enemyTrainerSeed != null)) {
       const te = this.enemyLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.enemyLook, -38) : Scenery.trainer(this.enemyTrainerSeed, false, -38);
-      ctx.drawImage(te.canvas, RW - 10 - te.ax, 78 - te.ay);
+      ctx.drawImage(te.canvas, cam + this.vw - 10 - te.ax, 78 - te.ay);
     }
   }
 
@@ -714,25 +773,40 @@ class BattleRenderer {
   }
 
   drawHud(ctx, b) {
-    this.drawTeamPanel(ctx, b.realFighters(0), 2, 2, 139, false);
-    this.drawTeamPanel(ctx, b.realFighters(1), RW - 141, 2, 139, true);
-    const y = RH - 12;
-    this.panel(ctx, 2, y, RW - 4, 10);
-    const la = b.lastAction;
-    if (la && b.time - la.t < 3) {
-      PixelFont.draw(ctx, la.text, 6, y + 2, la.side === 0 ? '#d8f4ec' : '#ffd0c4', { shadow: null });
-    } else {
-      PixelFont.draw(ctx, BIOMES[b.biomeId].name, 6, y + 2, HUD.muted, { shadow: null });
-    }
+    const W = this.vw;
+    const pw = this.bands ? Math.floor((W - 6) / 2) : 139;
+    this.drawTeamPanel(ctx, b.realFighters(0), 2, 2, pw, false);
+    this.drawTeamPanel(ctx, b.realFighters(1), W - 2 - pw, 2, pw, true);
+    const y = this.bands ? this.top + RH + 2 : RH - 12;
+    this.panel(ctx, 2, y, W - 4, 10);
+    // direita: o rótulo (poções, treinador); tempo antes dele; à esquerda, a última ação ou o local, cortado se não couber
+    const rt = this.opts.rightLabel ? this.opts.rightLabel() : '';
+    const rw = rt ? PixelFont.measure(rt) : 0;
+    if (rt) PixelFont.draw(ctx, rt, W - 6, y + 2, '#ffd87a', { align: 'right', shadow: null });
     const ot = b.overtimeMult();
+    let tt, tc = HUD.text;
     if (b.mode === 'boss') {
       // luta de chefe: quanto tempo falta (acabou o tempo, o chefe vence)
       const left = Math.max(0, MAX_FIGHT_TIME - b.fightTime);
-      PixelFont.draw(ctx, fmtTime(left), RW / 2 + 36, y + 2, left < 30 ? '#ff7a6a' : HUD.text, { align: 'center', shadow: null });
-    } else if (ot > 1) PixelFont.draw(ctx, 'FÚRIA X' + ot.toFixed(1), RW / 2 + 36, y + 2, '#ff7a6a', { align: 'center', shadow: null });
-    else PixelFont.draw(ctx, fmtTime(b.fightTime), RW / 2 + 36, y + 2, HUD.text, { align: 'center', shadow: null });
-    const rt = this.opts.rightLabel ? this.opts.rightLabel() : '';
-    if (rt) PixelFont.draw(ctx, rt, RW - 6, y + 2, '#ffd87a', { align: 'right', shadow: null });
+      tt = fmtTime(left);
+      if (left < 30) tc = '#ff7a6a';
+    } else if (ot > 1) { tt = 'FÚRIA X' + ot.toFixed(1); tc = '#ff7a6a'; }
+    else tt = fmtTime(b.fightTime);
+    const tw = PixelFont.measure(tt);
+    const tx = Math.min(W / 2 + 36, W - 6 - (rw ? rw + 8 : 0) - Math.ceil(tw / 2));
+    PixelFont.draw(ctx, tt, tx, y + 2, tc, { align: 'center', shadow: null });
+    const la = b.lastAction;
+    const recent = la && b.time - la.t < 3;
+    const left = this.fitText(recent ? la.text : BIOMES[b.biomeId].name, tx - Math.ceil(tw / 2) - 10);
+    PixelFont.draw(ctx, left, 6, y + 2, recent ? (la.side === 0 ? '#d8f4ec' : '#ffd0c4') : HUD.muted, { shadow: null });
+  }
+
+  // corta o texto (com "..") para caber em maxW pixels
+  fitText(text, maxW, small) {
+    if (PixelFont.measure(text, 1, small) <= maxW) return text;
+    let t = text;
+    while (t.length > 1 && PixelFont.measure(t + '..', 1, small) > maxW) t = t.slice(0, -1);
+    return t.trimEnd() + '..';
   }
 
   drawTeamPanel(ctx, fs, x, y, w, enemy) {
@@ -743,7 +817,7 @@ class BattleRenderer {
     const h = 2 + rowH * fs.length;
     // monstro atrás do painel (topo da arena): o painel fica bem transparente para não escondê-lo
     const b = this.battle;
-    const behind = b.fighters.some((f) => !f.dead && px(f.x) + 9 > x && px(f.x) - 9 < x + w && px(f.y) - px(f.z || 0) - 24 < y + h + 1);
+    const behind = !this.bands && b.fighters.some((f) => !f.dead && px(f.x) + 9 > x && px(f.x) - 9 < x + w && px(f.y) - px(f.z || 0) - 24 < y + h + 1);
     const key = enemy ? 'fadeB' : 'fadeA';
     this[key] = (this[key] || 1) + ((behind ? 0.4 : 1) - (this[key] || 1)) * 0.2;
     this.hudAlpha = this[key];
@@ -755,11 +829,12 @@ class BattleRenderer {
       const hf = clamp(f.hp / f.maxHp, 0, 1);
       const main = hf > 0.5 ? (enemy ? HUD.enemy : HUD.hp) : hf > 0.25 ? '#ffc94d' : '#ff5d5d';
       const light = hf > 0.5 ? (enemy ? HUD.enemyLight : HUD.hpLight) : hf > 0.25 ? '#ffe39a' : '#ffa0a0';
+      const hpText = f.ko ? 'K.O.' : String(Math.ceil(f.hp));
       if (compact) {
         ctx.fillStyle = ELEMENTS[f.element].color;
         ctx.fillRect(x + 3, ry, 2, 4);
-        PixelFont.draw(ctx, f.name, x + 7, ry, nameCol, { shadow: null, small: true });
-        PixelFont.draw(ctx, f.ko ? 'K.O.' : String(Math.ceil(f.hp)), x + w - 4, ry, f.ko ? '#ff6b6b' : HUD.text, { align: 'right', shadow: null, small: true });
+        PixelFont.draw(ctx, this.fitText(f.name, w - 14 - PixelFont.measure(hpText, 1, true), true), x + 7, ry, nameCol, { shadow: null, small: true });
+        PixelFont.draw(ctx, hpText, x + w - 4, ry, f.ko ? '#ff6b6b' : HUD.text, { align: 'right', shadow: null, small: true });
         const bx = x + 3, bw = w - 6;
         ctx.fillStyle = HUD.hpBg;
         ctx.fillRect(bx, ry + 5, bw, 1);
@@ -768,9 +843,14 @@ class BattleRenderer {
       }
       ctx.fillStyle = ELEMENTS[f.element].color;
       ctx.fillRect(x + 3, ry + 1, 2, 5);
-      PixelFont.draw(ctx, f.name, x + 7, ry + 1, nameCol, { shadow: null });
-      PixelFont.draw(ctx, 'NV' + f.level, x + 7 + PixelFont.measure(f.name) + 4, ry + 3, HUD.muted, { shadow: null, small: true });
-      PixelFont.draw(ctx, f.ko ? 'K.O.' : String(Math.ceil(f.hp)), x + w - 4, ry + 1, f.ko ? '#ff6b6b' : HUD.text, { align: 'right', shadow: null });
+      // nome, nível e vida numa linha; no painel estreito o nível sai e o nome é cortado se preciso
+      const room = w - 15 - PixelFont.measure(hpText);
+      const lv = 'NV' + f.level;
+      const showLv = PixelFont.measure(f.name) + 4 + PixelFont.measure(lv, 1, true) <= room;
+      const name = showLv ? f.name : this.fitText(f.name, room);
+      PixelFont.draw(ctx, name, x + 7, ry + 1, nameCol, { shadow: null });
+      if (showLv) PixelFont.draw(ctx, lv, x + 7 + PixelFont.measure(name) + 4, ry + 3, HUD.muted, { shadow: null, small: true });
+      PixelFont.draw(ctx, hpText, x + w - 4, ry + 1, f.ko ? '#ff6b6b' : HUD.text, { align: 'right', shadow: null });
       const bx = x + 3, bw = w - 6;
       ctx.fillStyle = HUD.hpBg;
       ctx.fillRect(bx, ry + 8, bw, 2);
@@ -799,9 +879,10 @@ class BattleRenderer {
       color = won ? '#8ff0c8' : '#ff7a6a';
     }
     if (!text) return;
+    const cy = this.top + RH / 2;
     ctx.fillStyle = 'rgba(8,16,20,0.6)';
-    ctx.fillRect(0, RH / 2 - 14, RW, 24);
-    PixelFont.draw(ctx, text, RW / 2, RH / 2 - 9, color, { align: 'center', scale: 2, shadow: HUD.outline });
+    ctx.fillRect(0, cy - 14, this.vw, 24);
+    PixelFont.draw(ctx, text, this.vw / 2, cy - 9, color, { align: 'center', scale: 2, shadow: HUD.outline });
   }
 }
 
