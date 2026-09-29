@@ -382,26 +382,59 @@ const UI = {
     return list;
   },
 
-  abilityBlock(ab, slotLabel, element, partLabel) {
-    const box = el('div', { class: 'ab' });
-    box.appendChild(el('div', { class: 'ab-head' }, [
-      el('span', { class: 'ab-name' }, abilityName(ab, element) + (ab.rank ? ' ' + '+'.repeat(ab.rank) : '')),
-      el('span', { class: 'ab-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
-    ]));
-    if (ab.slot !== 'passive') box.appendChild(el('div', { class: 'ab-meta' }, abilitySummary(ab)));
-    box.appendChild(el('div', { class: 'ab-desc' }, ab.desc));
-    const ct = critText(ab);
-    if (ct) box.appendChild(el('div', { class: 'ab-crit' }, 'Crítico: ' + (ab.dmg && ab.power > 0 ? '+25% de dano e ' : '') + ct + '.'));
-    return box;
+  // Ficha da habilidade (estilo das fichas de MOBA): cabeçalho com custo, conjuração e alcance; texto com as
+  // palavras-chave destacadas; coluna de valores por aprimoramento (0/1/2/3, o atual em destaque) com o
+  // escalonamento pela Força ou pelo Elemento. opts: { rank, stats } (stats = atributos atuais do monstro)
+  abilityBlock(ab, slotLabel, element, partLabel, opts = {}) {
+    const d = abilityDetail(ab, { element, rank: opts.rank != null ? opts.rank : ab.rank || 0, stats: opts.stats || null });
+    const cur = d.ranks ? d.rank : 0;
+    // "4 / 4,3 / 4,6 / 5" com o valor do aprimoramento atual em destaque
+    const ranked = (vals, suffix) => {
+      if (vals.length === 1) return [el('b', null, vals[0] + (suffix || ''))];
+      const out = [];
+      vals.forEach((v, i) => {
+        if (i) out.push(el('span', { class: 'abx-sep' }, ' / '));
+        out.push(el(i === cur ? 'b' : 'span', { class: i === cur ? 'abx-cur' : 'abx-oth' }, v + (i === vals.length - 1 ? suffix || '' : '')));
+      });
+      return out;
+    };
+    const head = el('div', { class: 'abx-head' }, [
+      el('div', { class: 'abx-title' }, [
+        el('span', { class: 'abx-name' }, d.name + (cur ? ' ' + '+'.repeat(cur) : '')),
+        el('span', { class: 'abx-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
+      ]),
+      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', null, [el('i', null, h.k + ': '), ...(h.vals ? ranked(h.vals) : [h.v])]))),
+    ]);
+    const text = el('div', { class: 'abx-text' }, [
+      el('p', null, d.text.map((s) => (s.kw ? el('b', { class: 'abx-kw', style: { color: s.c } }, s.t) : s.t))),
+      d.crit ? el('p', { class: 'abx-crit' }, 'No crítico: ' + d.crit) : null,
+      d.elemNote ? el('p', { class: 'abx-note' }, 'Dano elemental: usa o elemento do monstro, deixa a marca dele no alvo (Água: Molhado · Eletricidade: Eletrizado · Terra: Enlameado) e pode causar reações.') : null,
+    ]);
+    const hasRanks = d.rows.some((r) => r.vals && r.vals.length > 1);
+    const vals = d.rows.length ? el('div', { class: 'abx-vals' }, [
+      hasRanks ? el('div', { class: 'abx-legend' }, 'Valores por aprimoramento: 0 / 1 / 2 / 3' + (d.ranks ? ' (atual: ' + cur + ')' : '')) : null,
+      ...d.rows.map((r) => el('div', { class: 'abx-row' }, [
+        el('div', { class: 'abx-k', style: r.c ? { color: r.c } : null }, r.k + ':'),
+        el('div', { class: 'abx-v' }, r.vals ? [
+          ...ranked(r.vals),
+          r.scale ? el('span', { class: 'abx-sc' }, [' (+', ...ranked(r.scale.vals, '%'), ' da ' + r.scale.stat + ')']) : null,
+        ] : [r.v]),
+        r.now ? el('div', { class: 'abx-now' }, '≈ ' + r.now + ' com ' + r.scale.stat + ' ' + r.nowStat + ' (antes da defesa do alvo)') : null,
+      ])),
+    ]) : null;
+    return el('div', { class: 'abx' }, [head, el('div', { class: 'abx-body' }, [text, vals])]);
   },
 
   abilityList(mon) {
     const ab = monsterAbilities(mon);
+    const st = computeStats(mon);
+    const stats = { str: st.str, elem: st.elem };
+    const rk = (slot) => abRank(mon, slot);
     return el('div', { class: 'ab-list' }, [
-      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms')),
-      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body')),
-      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head')),
-      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs')),
+      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { rank: rk('basic'), stats }),
+      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { stats }),
+      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { rank: rk('special1'), stats }),
+      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { rank: rk('special2'), stats }),
     ]);
   },
 

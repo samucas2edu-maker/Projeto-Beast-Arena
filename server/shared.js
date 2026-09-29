@@ -21,6 +21,7 @@ const FILES = [
   'js/data/families.js',
   'js/data/biomes.js',
   'js/data/items.js',
+  'js/data/abtext.js',
   'js/data/tips.js',
   'js/data/world.js',
   'js/data/avatar.js',
@@ -48,6 +49,7 @@ const EXPORTS = [
   'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
   'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'teamSynergy', 'monsterRating', 'regionTier',
   'PACK', 'PACK_NAMES', 'packSize', 'generatePack', 'ALPHA',
+  'AB_TEXT', 'abilityDetail', 'abilityTextSegments',
 ];
 
 function loadShared() {

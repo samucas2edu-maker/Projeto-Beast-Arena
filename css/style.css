@@ -218,6 +218,33 @@ p { margin: 0 0 8px; }
 .ab .ab-meta { font-size: 16px; color: var(--muted); }
 .ab .ab-desc { font-size: 17px; }
 .ab .ab-crit { font-size: 16px; color: #ffe066; }
+/* ficha de habilidade (estilo das fichas de MOBA): cabeçalho, texto com palavras-chave e coluna de valores por aprimoramento */
+.abx { background: var(--bg2); border: 2px solid var(--border); min-width: 0; }
+.abx-head { padding: 7px 10px 6px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; }
+.abx-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.abx-name { font-family: var(--pixel); font-size: 10px; color: var(--gold); line-height: 1.5; }
+.abx-slot { font-family: var(--pixel); font-size: 7px; color: var(--muted); }
+.abx-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; }
+.abx-meta i { font-style: normal; font-family: var(--pixel); font-size: 7px; color: #8fb3ff; letter-spacing: 0.5px; }
+.abx-meta b { font-weight: normal; }
+.abx-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; padding: 8px 10px 10px; }
+.abx-text p { margin: 0 0 6px; font-size: 18px; line-height: 1.2; }
+.abx-text p:last-child { margin-bottom: 0; }
+.abx-kw { font-weight: normal; }
+.abx-text .abx-crit { color: #ffe066; font-size: 16px; }
+.abx-text .abx-note { color: var(--muted); font-size: 15px; }
+.abx-vals { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.abx-legend { font-size: 14px; color: var(--muted); }
+.abx-row { background: rgba(0, 0, 0, 0.22); border-left: 2px solid var(--border); padding: 4px 8px 5px; min-width: 0; }
+.abx-k { font-family: var(--pixel); font-size: 7px; color: #8fb3ff; letter-spacing: 0.5px; margin-bottom: 3px; line-height: 1.4; }
+.abx-v { font-size: 17px; overflow-wrap: anywhere; }
+.abx-cur { color: var(--gold); font-weight: normal; }
+.abx-v > b:only-child, .abx-v > b:first-child:last-child { color: var(--text); }
+.abx-oth { color: var(--muted); }
+.abx-sep { color: #4d6479; }
+.abx-sc { color: #c8a2ff; }
+.abx-now { font-size: 14px; color: var(--muted); margin-top: 2px; }
+@media (max-width: 640px) { .abx-body { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Batalha ----------
    Grade com áreas nomeadas: no computador a arena fica à esquerda e o painel à direita;

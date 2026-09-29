@@ -1221,6 +1221,7 @@ const Screens = {
   labAbilities(panel, mon) {
     panel.appendChild(el('p', { class: 'small muted' }, 'Cada aprimoramento dá +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de custo de energia, até ' + AB_RANK_MAX + ' vezes. A passiva não é aprimorada. Trocar a habilidade (ou a parte dela) faz o aprimoramento recomeçar.'));
     const abs = monsterAbilities(mon);
+    const st = computeStats(mon);
     const list = el('div', { class: 'lab-list' });
     for (const slot of AB_RANK_SLOTS) {
       const ab = abs[slot];
@@ -1228,11 +1229,13 @@ const Screens = {
       list.appendChild(el('div', { class: 'lab-row' }, [
         el('div', { class: 'lab-info' }, [
           el('b', null, abilityName(ab, mon.element)),
-          el('span', { class: 'small muted' }, (slot === 'basic' ? 'Ataque básico' : 'Especial') + ' · ' + abilitySummary(ab)),
+          el('span', { class: 'small muted' }, slot === 'basic' ? 'Ataque básico' : 'Especial'),
           el('span', { class: 'lab-dots', title: lv + ' de ' + AB_RANK_MAX }, '●'.repeat(lv) + '○'.repeat(AB_RANK_MAX - lv)),
         ]),
         Screens.labButton('Aprimorar', abRankCost(mon, slot), 'lab.ability', { id: mon.id, slot }, () => 'Aprimoramento aplicado: ' + abilityName(ab, mon.element) + '.', 'abilities'),
       ]));
+      // os valores por aprimoramento mostram o que o próximo dá (o atual em destaque)
+      list.appendChild(UI.abilityBlock(ab, slot === 'basic' ? 'ATAQUE BÁSICO' : 'ESPECIAL', mon.element, null, { rank: lv, stats: { str: st.str, elem: st.elem } }));
     }
     panel.appendChild(list);
   },

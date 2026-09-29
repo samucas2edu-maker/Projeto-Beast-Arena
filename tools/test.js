@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -369,6 +369,28 @@ section('Funções saem da build: tanque protege, provocação, formação, ress
   check('provocado: só mira quem provocou', bt.chooseTarget(fe, bt.enemiesOf(fe, true)) === ft);
   check('traço principal com afinidade vale 50% a mais; o segundo, metade',
     Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && Math.abs(traitFx(['aggressive', 'protector'], 'striker').guard - 0.075) < 1e-9);
+}
+
+section('Descrições: toda habilidade tem ficha detalhada, com os números tirados dos próprios dados');
+{
+  const ids = Object.keys(ABILITIES);
+  check('toda habilidade tem texto detalhado (AB_TEXT)', ids.every((id) => AB_TEXT[id]), ids.filter((id) => !AB_TEXT[id]).join());
+  check('nenhum texto sobrando sem habilidade', Object.keys(AB_TEXT).every((id) => ABILITIES[id]), Object.keys(AB_TEXT).filter((id) => !ABILITIES[id]).join());
+  const bad = [];
+  for (const id of ids) for (const element of [null].concat(ELEMENT_IDS)) {
+    const d = abilityDetail(ABILITIES[id], { element, rank: 2, stats: { str: 18, elem: 18 } });
+    const txt = d.text.map((s) => s.t).join('');
+    // marcas todas trocadas, nenhum número faltando (abFmt devolve "?") e nada de undefined/NaN
+    if (!txt.trim() || /[\[\]{}?]/.test(txt) || /undefined|NaN|"\?"/.test(JSON.stringify(d))) bad.push(id + '/' + element);
+  }
+  check('toda ficha sai completa, em todos os elementos (sem marca quebrada nem número faltando)', !bad.length, bad.slice(0, 6).join(', '));
+  // o escalonamento é o do motor: dano = poder x (0,5 + atributo / 30), +8% de poder por aprimoramento
+  const cl = abilityDetail(ABILITIES.claw, {}).rows.find((r) => /DANO FÍSICO/.test(r.k));
+  check('Garra: dano de base 4 / 4,3 / 4,6 / 5 e +27 / 29 / 31 / 33% da Força', cl && cl.vals.join('|') === '4|4,3|4,6|5' && cl.scale.vals.join('|') === '27|29|31|33' && cl.scale.stat === 'Força', cl && JSON.stringify(cl));
+  const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA');
+  check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === '17', hl && JSON.stringify(hl));
+  const en = abilityDetail(ABILITIES.fierceBite, {}).head.find((h) => h.k === 'ENERGIA');
+  check('energia por aprimoramento (-5% por nível)', en && en.vals.join('|') === '24|22,8|21,6|20,4', en && en.vals.join('|'));
 }
 
 section('Build: toda habilidade puxa para uma função e toda família monta tanque, suporte e dano');
