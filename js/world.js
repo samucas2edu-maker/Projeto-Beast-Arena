@@ -139,6 +139,7 @@ const World = {
       case 'duel': this.emit('duel', m); break;
       case 'friend': this.emit('friend', m); break;
       case 'mail': this.emit('mail', m); break;
+      case 'market': this.emit('market', m); break;
       case 'pvp.defense': this.emit('pvpDefense', m); break;
       // ---------- chefes ----------
       case 'boss': this.upsertBoss(m); this.emit('boss', m); break;

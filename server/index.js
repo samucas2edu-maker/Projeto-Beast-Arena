@@ -36,7 +36,7 @@ const VERSION = require('../package.json').version;
 const MAX_BODY = 64 * 1024;
 
 // ---------------- arquivos do cliente (lista de permissão) ----------------
-const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js']);
+const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/privacidade.html', '/excluir-conta.html']);
 const PUBLIC_DIRS = ['/css/', '/js/', '/fonts/', '/icons/'];
 const DEV_DIRS = ['/tools/'];
 const MIME = {
@@ -60,6 +60,9 @@ function parseArgs(argv, env) {
     contentDir: arg('content') || env.CONTENT_DIR || CONTENT_DIR,
     admins: String(arg('admins') || env.ADMIN_USERS || '').split(',').map((x) => x.trim()).filter(Boolean),
     backupDir: arg('backups') || env.BACKUP_DIR || null,
+    // app Android (TWA) na Google Play: pacote e impressões digitais do certificado (Digital Asset Links)
+    androidPackage: env.ANDROID_PACKAGE || env.PLAY_PACKAGE || null,
+    androidCerts: String(env.ANDROID_CERT_SHA256 || '').split(',').map((x) => x.trim()).filter(Boolean),
   };
 }
 
@@ -96,7 +99,7 @@ function createServer(opts = {}) {
   };
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws });
   world.setContent(content);
-  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world });
+  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null });
   // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
   const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
   for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }
@@ -108,7 +111,7 @@ function createServer(opts = {}) {
   // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
   // já resolvidas (90 dias), o fim de temporada do Coliseu e a cópia de segurança do dia
   const hourly = () => {
-    try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); }
+    try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); db.deleteOldModeration(Date.now() - 180 * 86400e3); }
     catch (e) { console.error('[limpeza]', e); }
     game.hourly();
     if (backups) {
@@ -235,6 +238,14 @@ function createServer(opts = {}) {
       return sendJson(res, 200, { token: r.token, account: { username: r.account.username } });
     }
     if (route === 'POST /api/auth/logout') { auth.logout(bearer(req)); return sendJson(res, 200, { ok: true }); }
+    // excluir a conta pela página da web (exigência da Google Play: sem precisar do app)
+    if (route === 'POST /api/auth/delete') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      const id = await auth.deleteByLogin(body.username, body.password);
+      world.kick(id, 'deleted', 'Conta apagada.');
+      return sendJson(res, 200, { ok: true });
+    }
     // daqui em diante: só com sessão válida (e conta não suspensa)
     const account = auth.accountForToken(bearer(req));
     if (!account) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
@@ -253,6 +264,12 @@ function createServer(opts = {}) {
       await auth.deleteAccount(account, body.password);
       world.kick(account.id, 'deleted', 'Conta apagada.');
       return sendJson(res, 200, { ok: true });
+    }
+    // compra na Google Play: o aparelho manda o token, o servidor confere e entrega
+    if (route === 'POST /api/store/play') {
+      if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      return sendJson(res, 200, Object.assign({ ok: true }, await game.verifyPlay(account, body)));
     }
     if (route === 'POST /api/cmd') {
       if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
@@ -293,6 +310,11 @@ function createServer(opts = {}) {
   const server = http.createServer(async (req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); res.end(); return; }
+    // Digital Asset Links: prova para o Android que o app (TWA) e este site são do mesmo dono
+    if (url.pathname === '/.well-known/assetlinks.json') {
+      if (!cfg.androidPackage || !cfg.androidCerts.length) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Não configurado'); return; }
+      return sendJson(res, 200, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: cfg.androidPackage, sha256_cert_fingerprints: cfg.androidCerts } }]);
+    }
     if (!url.pathname.startsWith('/api/')) { serveStatic(req, res, url); return; }
     security(res, false);
     try {

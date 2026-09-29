@@ -67,7 +67,7 @@ function createStory({ G, content, fail, progress }) {
     st.done = true;
     st.finished = Date.now();
     const r = q.rewards;
-    const got = progress.applyRewards(p, r);
+    const got = progress.applyRewards(p, r, null, 'missão: ' + q.name);
     for (const f of r.flags) p.flags[f] = true;
     p.stats.questsDone++;
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
@@ -136,7 +136,7 @@ function createStory({ G, content, fail, progress }) {
         // para a interface marcar o NPC/mapa da etapa atual
         target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null } : null,
         started: st.started || 0, finished: st.finished || 0,
-        rewards: { gold: q.rewards.gold, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
+        rewards: { gold: q.rewards.gold, crystals: q.rewards.crystals, dna: q.rewards.dna, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
       });
     }
     out.sort((a, b) => (a.done - b.done) || (b.main - a.main) || (b.started - a.started));

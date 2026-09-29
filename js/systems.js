@@ -74,11 +74,13 @@ Object.assign(Game, {
   },
 });
 
-// texto de uma recompensa { gold, potions, items, titles }
+// texto de uma recompensa { gold, crystals, dna, potions, items, titles }
 function rewardText(r) {
   if (!r) return '';
   const out = [];
   if (r.gold) out.push(r.gold + ' ouro');
+  if (r.crystals) out.push(r.crystals + ' cristais');
+  if (r.dna) out.push(r.dna + ' DNA');
   for (const [id, n] of Object.entries(r.potions || {})) out.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
   for (const [id, n] of Object.entries(r.items || {})) out.push(n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
   for (const t of r.titles || []) out.push('título "' + t + '"');
@@ -322,6 +324,255 @@ Object.assign(Screens, {
         (a.rewards || a.title) ? el('p', { class: 'small gold-text' }, 'Prêmio: ' + [rewardText(a.rewards), a.title ? 'título "' + a.title + '"' : ''].filter(Boolean).join(', ')) : null,
       ]))));
     });
+  },
+
+  // ---------------- Loja de Cristais (atalhos, poções, visual e pacotes) ----------------
+  crystalShop(tab) {
+    if (!Game.s) return Game.continueGame();
+    tab = tab || 'boost';
+    Screens.current = 'crystals';
+    Screens.topbar();
+    const s = Game.s;
+    const boosts = Object.entries(s.boosts || {}).filter(([, b]) => b && b.wins > 0);
+    const BOOST_NAME = { xp: 'XP', gold: 'Ouro', dna: 'DNA' };
+    const box = el('div', null, [
+      el('h1', null, 'Loja de Cristais'),
+      el('div', { class: 'crystal-balance' }, [UI.icon('crystal', 20), el('b', { class: 'crystal-text' }, fmtInt(s.crystals || 0)), el('span', { class: 'muted' }, ' cristais'),
+        el('button', { class: 'btn small', onclick: () => Screens.crystalLog() }, 'Extrato')]),
+      boosts.length ? el('p', { class: 'small ok-text' }, 'Bônus ativos: ' + boosts.map(([k, b]) => BOOST_NAME[k] + ' +' + Math.round((b.mult - 1) * 100) + '% (' + b.wins + ' vitórias)').join(' · ')) : null,
+      Screens.subTabs([['boost', 'Atalhos'], ['goods', 'Poções'], ['look', 'Visual'], ['buy', 'Comprar']], tab, (t) => Screens.crystalShop(t)),
+    ]);
+    const body = el('div', null);
+    box.appendChild(body);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+    UI.setScreen(box);
+    if (tab === 'buy') { Screens.crystalPacks(body); return; }
+    body.appendChild(el('p', { class: 'small muted' }, tab === 'boost' ? 'Atalhos para ir mais rápido. Os bônus contam por vitória (lutas contra selvagens, treinadores e chefes) e se somam se você comprar de novo.'
+      : tab === 'goods' ? 'Poções e itens que também se conseguem jogando (Vendedor, chefes e prêmios).'
+        : 'Deixe seus monstros com a sua cara. Não muda a força deles.'));
+    const grid = el('div', { class: 'grid cols-3' });
+    for (const id of CRYSTAL_SHOP_IDS) {
+      const o = CRYSTAL_SHOP[id];
+      if (o.group !== tab) continue;
+      const active = o.boost && s.boosts && s.boosts[o.boost] && s.boosts[o.boost].wins > 0 ? s.boosts[o.boost].wins : 0;
+      grid.appendChild(el('div', { class: 'panel crystal-offer' }, [
+        el('h2', null, o.name),
+        el('p', { class: 'small' }, o.desc),
+        active ? el('p', { class: 'small ok-text' }, 'Ativo: ' + active + ' vitórias restantes.') : null,
+        el('button', { class: 'btn primary', disabled: (s.crystals || 0) < o.price || null, onclick: () => (id === 'dye' ? Screens.dyePicker() : Screens.buyCrystalOffer(id)) },
+          [id === 'dye' ? 'Escolher monstro · ' : 'Comprar · ', el('span', null, String(o.price)), ' ', UI.icon('crystal', 14)]),
+      ]));
+    }
+    body.appendChild(grid);
+  },
+  async buyCrystalOffer(id, extra) {
+    const o = CRYSTAL_SHOP[id];
+    if (!(await UI.confirm('Gastar ' + o.price + ' cristais em ' + o.name + '?', 'Comprar'))) return;
+    Game.act(async () => {
+      const r = await Game.cmd('crystals.buy', Object.assign({ offer: id }, extra || {}));
+      Sound.play('coin');
+      UI.toast(o.name + ': ' + (r.notes && r.notes.length ? r.notes[0] : 'feito!'), 'ok', 3200);
+      Game.notes((r.notes || []).slice(1));
+      Screens.crystalShop(o.group);
+    });
+  },
+  // Tinta de Monstro: escolher o monstro e o tom (com prévia)
+  async dyePicker() {
+    const all = Game.teamMons().concat(Game.reserveMons());
+    const ids = await Screens.pickMonsters({ title: 'Qual monstro pintar?', list: all, max: 1, min: 1, allowKo: true, okLabel: 'Escolher cor' });
+    if (!ids || !ids.length) return;
+    const mon = Game.mon(ids[0]);
+    let pick = null;
+    const prev = el('div', { class: 'dye-preview' });
+    const paint = () => {
+      prev.innerHTML = '';
+      const m = JSON.parse(JSON.stringify(mon));
+      if (pick != null) { const shift = pick - m.colors.h; m.colors.h = pick; m.colors.h2 = ((m.colors.h2 + shift) % 360 + 360) % 360; }
+      prev.appendChild(UI.spriteBox(m, 3, 'sprite-big'));
+      ok.disabled = pick == null || null;
+    };
+    const swatches = el('div', { class: 'dye-grid' }, DYE_HUES.map((h) => {
+      const [r, g, b] = hslToRgb(h, clamp(mon.colors.s, 0.35, 0.9), clamp(mon.colors.l, 0.35, 0.65));
+      const sw = el('button', { class: 'dye-swatch', style: { background: 'rgb(' + r + ',' + g + ',' + b + ')' }, 'aria-label': 'Tom ' + h, onclick: () => {
+        pick = h;
+        for (const x of swatches.children) x.classList.toggle('active', x === sw);
+        paint();
+      } });
+      return sw;
+    }));
+    const ok = el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.buyCrystalOffer('dye', { monster: mon.id, hue: pick }); } }, ['Pintar · ' + CRYSTAL_SHOP.dye.price + ' ', UI.icon('crystal', 14)]);
+    const md = UI.modal(el('div', null, [prev, swatches, el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Cancelar'), ok])]), { title: 'Tinta: ' + mon.name, narrow: true });
+    paint();
+  },
+  // extrato de cristais
+  crystalLog() {
+    Game.load(async () => {
+      const r = await Game.cmd('crystals.log');
+      const rows = r.log.length ? r.log.map((e) => el('div', { class: 'item-row' }, [
+        el('b', { class: e.delta > 0 ? 'ok-text' : 'danger-text' }, (e.delta > 0 ? '+' : '') + e.delta),
+        el('div', { class: 'it-info' }, [el('span', null, e.reason), el('span', { class: 'small muted' }, fmtDateShort(e.created) + ' · saldo ' + e.balance)]),
+      ])) : [el('p', { class: 'muted' }, 'Nenhuma mudança ainda.')];
+      UI.modal(el('div', null, rows), { title: 'Extrato de cristais', narrow: true });
+    });
+  },
+  // pacotes com dinheiro (Google Play): preenchido em js/store.js
+  crystalPacks(body) {
+    body.appendChild(el('p', { class: 'muted' }, 'Em breve: pacotes de cristais pela Google Play.'));
+  },
+
+  // ---------------- Mercado de Jogadores (preços dos jogadores, tudo em cristais) ----------------
+  market(tab) {
+    if (!Game.s) return Game.continueGame();
+    tab = tab || 'gold';
+    Screens._marketTab = tab;
+    Screens.current = 'market';
+    Screens.topbar();
+    const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
+    UI.setScreen(el('div', null, [
+      el('h1', null, 'Mercado de Jogadores'),
+      el('p', { class: 'small muted' }, 'Quem vende escolhe o preço em cristais e quem compra escolhe a melhor oferta. O que está à venda fica guardado no mercado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa.'),
+      Screens.subTabs([['gold', 'Ouro'], ['dna', 'DNA'], ['monsters', 'Monstros'], ['mine', 'Minhas']], tab, (t) => Screens.market(t)),
+      body,
+      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
+    ]));
+    Game.load(async () => {
+      if (tab === 'gold' || tab === 'dna') await Screens.marketBook(body, tab);
+      else if (tab === 'monsters') await Screens.marketMonsters(body, Screens._marketFilter || {});
+      else await Screens.marketMine(body);
+    });
+  },
+  // lote de ouro/DNA: quantidade, preço total e o preço por 1.000 ouro / 100 DNA
+  marketLotText(o) {
+    const L = o.kind === 'gold' ? { per: 1000, name: 'ouro' } : { per: 100, name: 'DNA' };
+    return { what: fmtInt(o.qty) + ' ' + L.name, unit: fmtNum(o.unit, o.unit < 10 ? 2 : 1) + ' por ' + fmtInt(L.per) };
+  },
+  crystalPrice(n) { return el('span', { class: 'price' }, [el('b', { class: 'crystal-text' }, fmtInt(n)), ' ', UI.icon('crystal', 13)]); },
+  async marketBook(body, kind) {
+    const r = await Game.cmd('market.book', { kind });
+    if (Screens.current !== 'market' || Screens._marketTab !== kind) return;
+    const s = Game.s;
+    const name = kind === 'gold' ? 'ouro' : 'DNA';
+    const have = kind === 'gold' ? s.gold : s.dna || 0;
+    body.innerHTML = '';
+    if (!r.open) body.appendChild(el('p', { class: 'panel small gold-text' }, 'Você pode olhar as ofertas, mas o Mercado só abre para você depois do prólogo (Primeiros passos).'));
+    body.appendChild(el('div', { class: 'panel market-head' }, [
+      el('p', { class: 'small' }, r.day.avg != null ? 'Preço médio nas últimas 24 h: ' + fmtNum(r.day.avg, r.day.avg < 10 ? 2 : 1) + ' cristais por ' + fmtInt(r.per) + ' ' + name + ' (' + r.day.trades + ' negócios).' : 'Nenhum negócio nas últimas 24 h: você pode ditar o preço!'),
+      el('div', { class: 'btn-row' }, [
+        el('button', { class: 'btn primary', disabled: !r.open || have < r.min || null, onclick: () => Screens.marketCreate(kind, 'sell', r) }, 'Vender ' + name),
+        el('button', { class: 'btn', disabled: !r.open || (s.crystals || 0) < 1 || null, onclick: () => Screens.marketCreate(kind, 'buy', r) }, 'Pedir ' + name),
+      ]),
+    ]));
+    const row = (o, side) => {
+      const t = Screens.marketLotText(o);
+      const can = side === 'sell' ? (s.crystals || 0) >= o.price : have >= o.qty;
+      return el('div', { class: 'market-row' + (o.mine ? ' mine' : '') }, [
+        el('div', { class: 'market-info' }, [el('b', null, t.what), el('span', { class: 'small muted' }, (o.mine ? 'sua oferta' : o.seller) + ' · ' + t.unit)]),
+        Screens.crystalPrice(o.price),
+        o.mine ? el('span', { class: 'small muted' }, 'sua') : el('button', { class: 'btn small primary', disabled: !r.open || !can || null, onclick: () => Screens.marketFill(o, side === 'sell' ? 'Comprar ' + t.what + ' por ' + o.price + ' cristais?' : 'Entregar ' + t.what + ' e receber ' + (o.price - Math.max(1, Math.ceil(o.price * MARKET_FEE))) + ' cristais (' + o.price + ' menos a taxa)?') }, side === 'sell' ? 'Comprar' : 'Vender'),
+      ]);
+    };
+    body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'À venda'), el('p', { class: 'small muted' }, 'Mais baratos primeiro. Você paga os cristais e leva o lote inteiro.')]
+      .concat(r.sells.length ? r.sells.map((o) => row(o, 'sell')) : [el('p', { class: 'muted' }, 'Ninguém está vendendo ' + name + ' agora.')])));
+    body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Pedidos de compra'), el('p', { class: 'small muted' }, 'Quem paga mais primeiro. Você entrega o ' + name + ' e recebe os cristais (menos a taxa).')]
+      .concat(r.buys.length ? r.buys.map((o) => row(o, 'buy')) : [el('p', { class: 'muted' }, 'Ninguém está pedindo ' + name + ' agora.')])));
+  },
+  // nova oferta de ouro/DNA (venda ou pedido de compra), com o preço por unidade na hora
+  marketCreate(kind, side, info) {
+    const s = Game.s;
+    const name = kind === 'gold' ? 'ouro' : 'DNA';
+    const have = kind === 'gold' ? s.gold : s.dna || 0;
+    const qty = el('input', { type: 'number', min: String(info.min), step: String(info.min), value: String(side === 'sell' ? Math.max(info.min, Math.min(have, info.per * 5)) : info.per * 5) });
+    const price = el('input', { type: 'number', min: '1', value: String(info.day.avg != null ? Math.max(1, Math.round(info.day.avg * 5)) : 10) });
+    const sum = el('p', { class: 'small' });
+    const upd = () => {
+      const q = parseInt(qty.value, 10) || 0, pr = parseInt(price.value, 10) || 0;
+      const unit = q > 0 ? (pr / q) * info.per : 0;
+      const fee = pr > 0 ? Math.max(1, Math.ceil(pr * MARKET_FEE)) : 0;
+      sum.textContent = (q > 0 && pr > 0 ? fmtNum(unit, unit < 10 ? 2 : 1) + ' cristais por ' + fmtInt(info.per) + ' ' + name + '. ' : '')
+        + (side === 'sell' ? 'Se vender, você recebe ' + Math.max(0, pr - fee) + ' cristais (taxa ' + fee + ').' : 'Os ' + pr + ' cristais ficam guardados até alguém atender (ou você cancelar).');
+    };
+    qty.addEventListener('input', upd);
+    price.addEventListener('input', upd);
+    upd();
+    const ok = el('button', { class: 'btn primary', onclick: () => {
+      const q = parseInt(qty.value, 10) || 0, pr = parseInt(price.value, 10) || 0;
+      Game.act(async () => {
+        await Game.cmd('market.create', { kind, side, qty: q, price: pr });
+        md.close();
+        Sound.play('coin');
+        UI.toast(side === 'sell' ? 'Seu ' + name + ' está à venda.' : 'Pedido de compra criado.', 'ok');
+        Screens.market(kind);
+      });
+    } }, side === 'sell' ? 'Pôr à venda' : 'Criar pedido');
+    const md = UI.modal(el('div', null, [
+      el('p', { class: 'small muted' }, side === 'sell' ? 'Você tem ' + fmtInt(have) + ' ' + name + '. O lote sai da sua conta agora e volta se você cancelar ou se vencer (7 dias).' : 'Você tem ' + fmtInt(Math.max(0, s.crystals || 0)) + ' cristais.'),
+      el('label', { class: 'form-field' }, [el('span', null, 'Quantidade de ' + name + ' (mínimo ' + fmtInt(info.min) + ')'), qty]),
+      el('label', { class: 'form-field' }, [el('span', null, side === 'sell' ? 'Preço total (cristais)' : 'Você paga (cristais)'), price]),
+      sum,
+      el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Cancelar'), ok]),
+    ]), { title: side === 'sell' ? 'Vender ' + name : 'Pedir ' + name, narrow: true });
+  },
+  async marketFill(o, question) {
+    if (!(await UI.confirm(question, 'Confirmar'))) return;
+    Game.act(async () => {
+      const r = await Game.cmd('market.fill', { id: o.id });
+      Sound.play('coin');
+      UI.toast('Negócio fechado: ' + r.done + '.', 'ok');
+      Game.notes(r.notes);
+      Screens.market(Screens._marketTab);
+    });
+  },
+  async marketMonsters(body, f) {
+    const r = await Game.cmd('market.monsters', f);
+    if (Screens.current !== 'market' || Screens._marketTab !== 'monsters') return;
+    const s = Game.s;
+    body.innerHTML = '';
+    const fam = el('select', null, [el('option', { value: '' }, 'Todas as famílias')].concat(FAMILY_IDS.map((id) => el('option', { value: id, selected: f.family === id ? true : null }, FAMILIES[id].name))));
+    const elm = el('select', null, [el('option', { value: '' }, 'Todos os elementos')].concat(ELEMENT_IDS.map((id) => el('option', { value: id, selected: f.element === id ? true : null }, ELEMENTS[id].name))));
+    body.appendChild(el('div', { class: 'panel market-filter' }, [fam, elm,
+      el('button', { class: 'btn small', onclick: () => { Screens._marketFilter = { family: fam.value || undefined, element: elm.value || undefined }; Screens.market('monsters'); } }, 'Filtrar'),
+      el('button', { class: 'btn small primary', onclick: () => Screens.marketSellMonster() }, 'Vender monstro')]));
+    if (!r.offers.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nenhum monstro à venda com esses filtros.')); return; }
+    body.appendChild(el('div', { class: 'grid cols-3 mgrid' }, r.offers.map((o) => UI.monsterCard(o.monster, {
+      hideHp: true,
+      extra: el('div', { class: 'small' }, [Screens.crystalPrice(o.price), ' · ' + (o.mine ? 'sua oferta' : o.seller)]),
+      onclick: () => UI.monsterDetail(o.monster, { actions: o.mine ? [] : [{ label: 'Comprar por ' + o.price + ' cristais', cls: 'primary', disabled: (s.crystals || 0) < o.price,
+        fn: () => Screens.marketFill(o, 'Comprar ' + o.monster.name + ' por ' + o.price + ' cristais?') }] }),
+    }))));
+  },
+  async marketSellMonster() {
+    const s = Game.s;
+    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global'));
+    if (Object.keys(s.monsters).length <= 1) { UI.toast('Você precisa ficar com pelo menos 1 monstro.', 'warn'); return; }
+    const ids = await Screens.pickMonsters({ title: 'Qual monstro vender?', list, max: 1, min: 1, allowKo: true, note: 'O monstro fica guardado no mercado até ser vendido, você cancelar ou passar 7 dias.', okLabel: 'Escolher preço' });
+    if (!ids || !ids.length) return;
+    const mon = Game.mon(ids[0]);
+    const v = await Screens.form('Vender ' + mon.name, [{ key: 'price', label: 'Preço (cristais). Você recebe o preço menos ' + Math.round(MARKET_FEE * 100) + '% de taxa.', type: 'number', value: 50 }], 'Pôr à venda');
+    if (!v || !(v.price > 0)) return;
+    Game.act(async () => {
+      await Game.cmd('market.create', { kind: 'monster', monster: mon.id, price: Math.floor(v.price) });
+      UI.toast(mon.name + ' está à venda.', 'ok');
+      Screens.market('monsters');
+    });
+  },
+  async marketMine(body) {
+    const r = await Game.cmd('market.mine');
+    if (Screens.current !== 'market' || Screens._marketTab !== 'mine') return;
+    body.innerHTML = '';
+    const label = (o) => (o.kind === 'monster' ? (o.monster ? o.monster.name : 'monstro') : Screens.marketLotText(o).what) + (o.side === 'buy' ? ' (pedido)' : '');
+    const STATUS = { done: 'fechado', cancelled: 'cancelado', expired: 'venceu' };
+    body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Abertas (' + r.open.length + '/' + r.max + ')')]
+      .concat(r.open.length ? r.open.map((o) => el('div', { class: 'market-row mine' }, [
+        el('div', { class: 'market-info' }, [el('b', null, label(o)), el('span', { class: 'small muted' }, 'vence em ' + Math.max(1, Math.ceil((o.expires - Date.now()) / 86400e3)) + ' dia(s)')]),
+        Screens.crystalPrice(o.price),
+        el('button', { class: 'btn small danger', onclick: () => Game.act(async () => { await Game.cmd('market.cancel', { id: o.id }); UI.toast('Oferta cancelada: o que estava guardado voltou.', 'ok'); Screens.market('mine'); }) }, 'Cancelar'),
+      ])) : [el('p', { class: 'muted' }, 'Nenhuma oferta aberta.')])));
+    if (r.closed.length) {
+      body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Últimas fechadas')].concat(r.closed.map((o) => el('div', { class: 'market-row' }, [
+        el('div', { class: 'market-info' }, [el('b', null, label(o)), el('span', { class: 'small muted' }, (STATUS[o.status] || o.status) + (o.closed ? ' · ' + fmtDateShort(o.closed) : ''))]),
+        Screens.crystalPrice(o.price),
+      ])))));
+    }
   },
 
   // ---------------- Recompensa diária ----------------

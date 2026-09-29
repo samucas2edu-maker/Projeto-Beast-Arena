@@ -19,6 +19,9 @@ const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
 const { createBosses } = require('./bosses');
 const { createModeration } = require('./moderation');
+const { createStore } = require('./store');
+const { createMarket } = require('./market');
+const { createPayments } = require('./payments');
 
 const MAX_TEAM = 3;
 const STARTER_REROLLS = 3;      // quantas vezes dá para sortear outros monstros iniciais
@@ -32,7 +35,7 @@ const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sis
 
 const { nameKey } = require('./names');
 
-function createGame({ db, G, dev, content, world }) {
+function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   const E = G.ECONOMY;
   const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
@@ -212,12 +215,14 @@ function createGame({ db, G, dev, content, world }) {
         }
       }
     }
-    const out = { won, gold: 0, xp: null, firstWin: false, newBonds };
+    const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds };
     if (!won) return out;
     const enemies = rec.setup.teamB;
     const lvSum = enemies.reduce((s, m) => s + E.xpBase + E.xpPerLevel * m.level, 0);
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
-    const share = G.xpShare(lvSum * (rec.kind === 'trainer' ? E.xpTrainerMult : 1), parts.length);
+    // bônus da Loja de Cristais (+50% por N vitórias)
+    const xpMult = progress.boostMult(p, 'xp'), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
+    const share = G.xpShare(lvSum * (rec.kind === 'trainer' ? E.xpTrainerMult : 1), parts.length) * xpMult;
     out.xp = parts.map((m) => {
       const f = b.realFighters(0).find((x) => x.uid === m.id);
       const amount = Math.round(share * (f && f.ko ? E.xpKoMult : 1));
@@ -231,8 +236,13 @@ function createGame({ db, G, dev, content, world }) {
       ? (E.goldTrainerBase + E.goldTrainerPerLevel * avgLv) * enemies.length
       : E.goldWildBase + E.goldWildPerLevel * avgLv;
     if (beatenBefore) gold *= E.rematchGoldMult;
-    out.gold = Math.round(gold);
+    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0);
+    if (beatenBefore) dna *= E.rematchGoldMult;
+    out.gold = Math.round(gold * goldMult);
+    out.dna = Math.round(dna * dnaMult);
     progress.gainGold(p, out.gold);
+    progress.gainDna(p, out.dna);
+    out.boosts = progress.boostWin(p);
     if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
     return out;
   }
@@ -315,7 +325,7 @@ function createGame({ db, G, dev, content, world }) {
       const okAbs = m.abilities && ['basic', 'passive', 'special1', 'special2'].every((k) => has(G.ABILITIES, m.abilities[k]));
       const okStats = m.baseStats && G.STAT_KEYS.every((k) => Number.isFinite(m.baseStats[k]));
       if (!okParts || !okAbs || !okStats || !Array.isArray(m.traits) || !m.traits.every((t) => G.TRAIT_IDS.includes(t))) fail(400, 'Monstro inválido.');
-      return Object.assign(clone(m), { hpFrac: 1, ko: false });
+      return G.cleanUpgrades(Object.assign(clone(m), { hpFrac: 1, ko: false }));
     });
   }
 
@@ -408,15 +418,18 @@ function createGame({ db, G, dev, content, world }) {
   };
   Cmd['monster.release'] = (ctx, a) => {
     const p = need(ctx);
-    own(p, a.id);
+    const m = own(p, a.id);
     if (Object.keys(p.monsters).length <= 1) fail(409, 'Você não pode ficar sem monstros.');
+    const dna = G.releaseDna(m);
+    progress.gainDna(p, dna);
+    p.stats.released++;
     delete p.monsters[a.id];
     p.team = p.team.filter((x) => x !== a.id);
     p.reserve = p.reserve.filter((x) => x !== a.id);
     for (const k of Object.keys(p.bonds)) if (k.split('|').includes(a.id)) delete p.bonds[k];
     if (!p.team.length && p.reserve.length) p.team.push(p.reserve.shift());
     ctx.dirty = true;
-    return {};
+    return { dna };
   };
 
   // loja e laboratório são NPCs: é preciso estar perto deles
@@ -445,6 +458,8 @@ function createGame({ db, G, dev, content, world }) {
     ctx.dirty = true;
     return { bought: n };
   };
+  // ---------------- Laboratório (DNA): mutação e melhorias ----------------
+  const spendOn = (p, m, cost) => { progress.spendDna(p, cost); m.dnaSpent = (m.dnaSpent || 0) + cost; };
   Cmd['lab.mutate'] = (ctx, a) => {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
@@ -455,9 +470,63 @@ function createGame({ db, G, dev, content, world }) {
     const idx = int(a.idx, 'Opção de parte', 0, opts.length - 1);
     if (m.parts[slot] === idx) fail(409, 'O monstro já tem essa parte.');
     const cost = G.mutationCost(m, slot);
-    if (p.gold < cost) fail(409, 'Ouro insuficiente.');
-    p.gold -= cost;
+    spendOn(p, m, cost);
     G.mutatePart(m, slot, idx, G.makeRng(newSeed()));
+    // a habilidade dessa parte foi sorteada de novo: o aprimoramento dela recomeça
+    const abSlot = G.SLOT_ABILITY[slot];
+    if (abSlot && m.abRanks && m.abRanks[abSlot]) { delete m.abRanks[abSlot]; if (!Object.keys(m.abRanks).length) delete m.abRanks; }
+    p.stats.mutations++;
+    ctx.dirty = true;
+    return { monster: m, cost };
+  };
+  // reforço de atributo: +4% por nível (até 5), sem passar do teto da família
+  Cmd['lab.gene'] = (ctx, a) => {
+    const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
+    const m = own(p, a.id);
+    const key = oneOf(a.stat, G.STAT_KEYS, 'Atributo');
+    const cost = G.geneCost(m, key);
+    if (cost == null) fail(409, 'Esse atributo já está no reforço máximo.');
+    const d = G.familyStatDef(m.family, key);
+    if (G.computeStats(m)[key] >= d.cap) fail(409, 'Esse atributo já está no teto da família.');
+    spendOn(p, m, cost);
+    m.genes = Object.assign({}, m.genes || {}, { [key]: G.geneLevel(m, key) + 1 });
+    p.stats.upgrades++;
+    ctx.dirty = true;
+    return { monster: m, cost };
+  };
+  // reprogramar traço: escolhe o traço principal (slot 0) ou o segundo (slot 1; null tira o segundo)
+  Cmd['lab.trait'] = (ctx, a) => {
+    const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
+    const m = own(p, a.id);
+    const slot = int(a.slot, 'Traço', 0, 1);
+    const allowed = Object.keys(G.FAMILIES[m.family].traitWeights || {}).filter((t) => G.TRAITS[t]);
+    const trait = a.trait == null && slot === 1 ? null : oneOf(a.trait, allowed, 'Traço');
+    const next = m.traits.slice(0, 2);
+    if (slot === 0) next[0] = trait;
+    else if (trait == null) next.length = 1;
+    else next[1] = trait;
+    if (next[1] && next[1] === next[0]) fail(409, 'Os dois traços precisam ser diferentes.');
+    if (next.length === m.traits.length && next.every((t, i) => t === m.traits[i])) fail(409, 'O monstro já tem esses traços.');
+    const cost = G.traitCost(m);
+    spendOn(p, m, cost);
+    m.traits = next;
+    p.stats.upgrades++;
+    ctx.dirty = true;
+    return { monster: m, cost };
+  };
+  // aprimorar habilidade (básico e especiais): +8% de poder e -5% de custo por nível (até 3)
+  Cmd['lab.ability'] = (ctx, a) => {
+    const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
+    const m = own(p, a.id);
+    const slot = oneOf(a.slot, G.AB_RANK_SLOTS, 'Habilidade');
+    const cost = G.abRankCost(m, slot);
+    if (cost == null) fail(409, 'Essa habilidade já está no aprimoramento máximo.');
+    spendOn(p, m, cost);
+    m.abRanks = Object.assign({}, m.abRanks || {}, { [slot]: G.abRank(m, slot) + 1 });
+    p.stats.upgrades++;
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -711,16 +780,22 @@ function createGame({ db, G, dev, content, world }) {
   });
   const social = createSocial(H);
   H.social = social;
+  const store = createStore(H);
+  const market = createMarket(H);
+  const payments = createPayments(H, paymentsOpts || {});
   progress.register(Cmd);
   social.register(Cmd);
   pvp.register(Cmd);
   bosses.register(Cmd);
   moderation.register(Cmd);
+  store.register(Cmd);
+  market.register(Cmd);
+  payments.register(Cmd);
   social.attach();
   moderation.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -774,11 +849,16 @@ function createGame({ db, G, dev, content, world }) {
     // chefes (chamados pelo mundo): quem pode entrar e a luta
     bossCheck: (account, def, monsterIds) => bosses.check(account, def, monsterIds),
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
+    // compra feita no app da Google Play: confere o token e entrega o pacote (assíncrono)
+    verifyPlay: (account, body) => payments.verifyPlay(account, body),
+    checkVoided: () => payments.checkVoided(),
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),
     // tarefas de hora em hora (fim de temporada do Coliseu...)
     hourly() {
       try { pvp.rollover(false); } catch (e) { console.error('[coliseu] temporada', e); }
+      try { market.sweep(200); } catch (e) { console.error('[mercado] ofertas vencidas', e); }
+      payments.checkVoided().catch((e) => console.error('[play] estornos', e.message));
     },
     // administração (tools/admin.js e testes)
     admin: {

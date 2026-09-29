@@ -39,6 +39,12 @@ const Social = {
       Sound.play('notify');
       Game.refreshBadges();
     });
+    // uma oferta sua foi aceita no Mercado de Jogadores: o progresso mudou no servidor
+    World.on('market', (m) => {
+      UI.toast(m.text, 'ok', 4500);
+      Sound.play('coin');
+      Game.refreshState().then(() => { if (Screens.current === 'market') Screens.market(Screens._marketTab); }).catch(() => {});
+    });
     World.on('mail', (m) => {
       Game.badges.mail = m.unread;
       UI.toast('Nova carta: ' + m.subject, 'ok', 4000);
@@ -191,7 +197,9 @@ const Social = {
     const box = el('div', { class: 'trade-offer' });
     if (off.monsters.length) box.appendChild(el('div', { class: 'grid mgrid compact' }, off.monsters.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: {} }))));
     const lines = [];
-    if (off.gold) lines.push(off.gold + ' ouro');
+    if (off.gold) lines.push(fmtInt(off.gold) + ' ouro');
+    if (off.crystals) lines.push(fmtInt(off.crystals) + ' cristais' + (off.fee ? ' (quem recebe paga taxa de ' + off.fee + ')' : ''));
+    if (off.dna) lines.push(fmtInt(off.dna) + ' DNA');
     for (const [id, n] of Object.entries(off.potions || {})) lines.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
     for (const [id, v] of Object.entries(off.items || {})) lines.push(v.qty + 'x ' + v.name);
     if (lines.length) box.appendChild(el('p', { class: 'small' }, lines.join(' · ')));
@@ -224,6 +232,8 @@ const Social = {
     const cur = tr.you.offer;
     const pick = new Set(cur.monsters.map((m) => m.id));
     const gold = el('input', { type: 'number', min: '0', max: String(s.gold), value: String(cur.gold || 0) });
+    const crystals = el('input', { type: 'number', min: '0', max: String(Math.max(0, s.crystals || 0)), value: String(cur.crystals || 0) });
+    const dna = el('input', { type: 'number', min: '0', max: String(s.dna || 0), value: String(cur.dna || 0) });
     const counts = { potions: Object.assign({}, cur.potions || {}), items: {} };
     for (const [id, v] of Object.entries(cur.items || {})) counts.items[id] = v.qty;
     const stepper = (kind, id, max, label) => {
@@ -243,13 +253,20 @@ const Social = {
     const items = Object.entries(s.items || {}).filter(([id]) => ITEMS[id]).map(([id, n]) => stepper('items', id, n, ITEMS[id].name));
     const body = el('div', null, [
       el('h3', null, 'Monstros (toque para escolher, até 6)'), grid,
-      el('div', { class: 'form-grid', style: { marginTop: '10px' } }, [el('span', null, 'Ouro (tem ' + s.gold + ')'), gold]),
+      el('div', { class: 'form-grid', style: { marginTop: '10px' } }, [
+        el('span', null, 'Ouro (tem ' + fmtInt(s.gold) + ')'), gold,
+        el('span', null, 'Cristais (tem ' + fmtInt(Math.max(0, s.crystals || 0)) + ')'), crystals,
+        el('span', null, 'DNA (tem ' + fmtInt(s.dna || 0) + ')'), dna,
+      ]),
+      el('p', { class: 'small muted' }, 'Quem recebe cristais paga a taxa do mercado (' + Math.round(MARKET_FEE * 100) + '%).'),
       pots.length ? el('h3', { style: { marginTop: '10px' } }, 'Poções') : null, ...pots,
       items.length ? el('h3', { style: { marginTop: '10px' } }, 'Itens') : null, ...items,
       el('div', { class: 'btn-row sticky-actions' }, [
         el('button', { class: 'btn', onclick: () => m.close() }, 'Voltar'),
         el('button', { class: 'btn primary', onclick: () => {
-          World.send({ t: 'trade.offer', monsters: [...pick], gold: clamp(parseInt(gold.value, 10) || 0, 0, s.gold), potions: counts.potions, items: counts.items });
+          World.send({ t: 'trade.offer', monsters: [...pick], gold: clamp(parseInt(gold.value, 10) || 0, 0, s.gold),
+            crystals: clamp(parseInt(crystals.value, 10) || 0, 0, Math.max(0, s.crystals || 0)), dna: clamp(parseInt(dna.value, 10) || 0, 0, s.dna || 0),
+            potions: counts.potions, items: counts.items });
           m.close();
         } }, 'Oferecer'),
       ]),
@@ -394,13 +411,7 @@ Object.assign(Screens, {
   letter(mail) {
     if (!mail.read) Net.cmd('mail.read', { id: mail.id }).then((r) => { Game.badges.mail = r.unread; Screens.topbar(); }).catch(() => {});
     const att = mail.attach;
-    const attLines = [];
-    if (att) {
-      if (att.gold) attLines.push(att.gold + ' ouro');
-      for (const [id, n] of Object.entries(att.potions || {})) attLines.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
-      for (const [id, n] of Object.entries(att.items || {})) attLines.push(n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
-      for (const t of att.titles || []) attLines.push('título "' + t + '"');
-    }
+    const attLines = att ? [rewardText(att)] : [];
     const body = el('div', null, [
       el('p', { class: 'small muted' }, 'De: ' + mail.sender + ' · ' + fmtDateShort(mail.created)),
       el('p', { class: 'letter-body' }, mail.body || ''),

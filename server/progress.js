@@ -6,9 +6,11 @@
 //  - bestiário: famílias/elementos vistos e docilizados
 //  - conquistas (conteudo/conquistas.json) e títulos
 //  - recompensa diária com sequência de dias
-//  - correio (cartas com anexos: ouro, poções, itens, títulos)
+//  - correio (cartas com anexos: ouro, cristais, DNA, poções, itens, títulos)
+//  - moedas: ouro (comum), DNA (mutação e melhorias dos monstros) e
+//    cristais (premium: comprados na Google Play ou ganhos aos poucos)
 // Recompensas em qualquer lugar usam o mesmo formato:
-//   { gold, potions: { id: n }, items: { id: n }, titles: [ ... ] }
+//   { gold, crystals, dna, potions: { id: n }, items: { id: n }, titles: [ ... ] }
 // =============================================================
 
 const DAY = 86400e3;
@@ -30,8 +32,11 @@ function createProgress(H) {
     if (!p.achievements) p.achievements = {};
     if (!p.titles) p.titles = [];
     if (!p.daily) p.daily = { last: null, streak: 0 };
+    if (!Number.isInteger(p.crystals)) p.crystals = 0;
+    if (!Number.isInteger(p.dna)) p.dna = 0;
     const s = p.stats;
-    for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades']) if (s[k] == null) s[k] = 0;
+    for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
+      'crystalsEarned', 'crystalsSpent', 'crystalsBought', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys']) if (s[k] == null) s[k] = 0;
     // maior nível que um monstro alcançou treinando com este jogador (monstro recebido em troca não conta)
     if (s.maxLevel == null) s.maxLevel = Object.values(p.monsters || {}).reduce((m, x) => Math.max(m, x.level || 1), 1);
   }
@@ -57,11 +62,71 @@ function createProgress(H) {
     p.gold += n;
     p.stats.goldEarned += n;
   }
+  // cristais e DNA: todo ganho e gasto passa por aqui (conquistas e relatórios contam).
+  // Cada mudança de cristais vai para o extrato (tabela ledger), gravado junto com o progresso
+  // (p._ledger não aparece no JSON; db.savePlayer grava e esvazia).
+  function ledger(p, delta, reason) {
+    if (!p._ledger) Object.defineProperty(p, '_ledger', { value: [], enumerable: false, writable: true });
+    p._ledger.push({ delta, balance: p.crystals, reason: String(reason || 'jogo').slice(0, 60) });
+  }
+  // source: 'earned' (jogando; padrão), 'bought' (compra com dinheiro) ou 'transfer' (mercado,
+  // troca, devolução: não conta como ganho)
+  function gainCrystals(p, n, reason, source) {
+    if (!(n > 0)) return;
+    p.crystals += n;
+    if (source === 'bought') p.stats.crystalsBought += n;
+    else if (source !== 'transfer') p.stats.crystalsEarned += n;
+    ledger(p, n, reason);
+  }
+  function spendCrystals(p, n, reason) {
+    if (!Number.isInteger(n) || n < 0) fail(400, 'Quantidade inválida.');
+    if (p.crystals < n) fail(409, 'Cristais insuficientes (você tem ' + Math.max(0, p.crystals) + ').');
+    p.crystals -= n;
+    p.stats.crystalsSpent += n;
+    ledger(p, -n, reason);
+  }
+  // compra estornada (reembolso da Google Play): tira os cristais, mesmo que o saldo fique negativo
+  function revokeCrystals(p, n, reason) {
+    if (!(n > 0)) return;
+    p.crystals -= n;
+    ledger(p, -n, reason);
+  }
+  // bônus da Loja de Cristais: multiplicador enquanto houver vitórias restantes (cada tipo conta à parte)
+  function boostMult(p, kind) {
+    const b = p.boosts && p.boosts[kind];
+    return b && b.wins > 0 ? b.mult : 1;
+  }
+  // uma vitória consumiu os bônus ativos; devolve quais estavam ativos
+  function boostWin(p) {
+    const used = [];
+    if (!p.boosts) return used;
+    for (const k of G.BOOST_KINDS) {
+      const b = p.boosts[k];
+      if (!b || !(b.wins > 0)) continue;
+      used.push(k);
+      b.wins--;
+      if (!b.wins) delete p.boosts[k];
+    }
+    return used;
+  }
+  function gainDna(p, n) {
+    if (!(n > 0)) return;
+    p.dna += n;
+    p.stats.dnaEarned += n;
+  }
+  function spendDna(p, n) {
+    if (!Number.isInteger(n) || n < 0) fail(400, 'Quantidade inválida.');
+    if (p.dna < n) fail(409, 'DNA insuficiente (você tem ' + p.dna + ').');
+    p.dna -= n;
+    p.stats.dnaSpent += n;
+  }
   // aplica uma recompensa e descreve o que foi ganho (para os avisos)
-  function applyRewards(p, r, got) {
+  function applyRewards(p, r, got, reason) {
     if (!r) return got || [];
     got = got || [];
     if (r.gold) { gainGold(p, r.gold); got.push('+' + r.gold + ' ouro'); }
+    if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); got.push('+' + r.crystals + ' cristais'); }
+    if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
     for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
     for (const [id, n] of Object.entries(r.items || {})) { if (!itemDef(id)) continue; addItem(p, id, n); got.push('+' + n + ' ' + itemName(id)); }
     for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
@@ -72,6 +137,8 @@ function createProgress(H) {
     if (!r) return '';
     const out = [];
     if (r.gold) out.push(r.gold + ' ouro');
+    if (r.crystals) out.push(r.crystals + ' cristais');
+    if (r.dna) out.push(r.dna + ' DNA');
     for (const [id, n] of Object.entries(r.potions || {})) if (G.POTIONS[id]) out.push(n + 'x ' + G.POTIONS[id].name);
     for (const [id, n] of Object.entries(r.items || {})) if (itemDef(id)) out.push(n + 'x ' + itemName(id));
     for (const t of r.titles || []) out.push('título "' + t + '"');
@@ -146,7 +213,7 @@ function createProgress(H) {
       if (p.achievements[id]) continue;
       if (goalValue(p, a.goal) < goalTarget(a.goal)) continue;
       p.achievements[id] = Date.now();
-      const got = applyRewards(p, a.rewards);
+      const got = applyRewards(p, a.rewards, null, 'conquista: ' + a.name);
       if (a.title && grantTitle(p, a.title)) got.push('título "' + a.title + '"');
       notes.push('Conquista: ' + a.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
     }
@@ -157,7 +224,7 @@ function createProgress(H) {
   const cleanAttach = (a) => {
     if (!a) return null;
     const out = {};
-    if (a.gold > 0) out.gold = Math.floor(a.gold);
+    for (const k of ['gold', 'crystals', 'dna']) if (a[k] > 0) out[k] = Math.floor(a[k]);
     for (const k of ['potions', 'items']) if (a[k] && Object.keys(a[k]).length) out[k] = Object.assign({}, a[k]);
     if (a.titles && a.titles.length) out.titles = a.titles.slice();
     return Object.keys(out).length ? out : null;
@@ -262,7 +329,7 @@ function createProgress(H) {
       p.daily.streak = p.daily.last === yesterday ? p.daily.streak + 1 : 1;
       p.daily.last = today;
       const r = list[(p.daily.streak - 1) % list.length];
-      const got = applyRewards(p, r);
+      const got = applyRewards(p, r, null, 'recompensa diária');
       ctx.dirty = true;
       return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
     };
@@ -284,7 +351,7 @@ function createProgress(H) {
       const m = ownMail(ctx, a.id);
       if (!m.attach) fail(409, 'Essa carta não tem anexos.');
       if (m.claimed) fail(409, 'Você já pegou os anexos dessa carta.');
-      const got = applyRewards(p, m.attach);
+      const got = applyRewards(p, m.attach, null, 'correio: ' + m.subject);
       db.markMailClaimed(m.id);
       ctx.dirty = true;
       return { got, unread: db.unreadMail(ctx.account.id) };
@@ -298,7 +365,8 @@ function createProgress(H) {
   }
 
   return {
-    init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, applyRewards, drops,
+    init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
+    boostMult, boostWin, applyRewards, drops,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,
     READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info'],

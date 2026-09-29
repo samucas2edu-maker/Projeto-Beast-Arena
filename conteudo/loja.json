@@ -1,0 +1,42 @@
+{
+  "_info": "Pacotes comprados com dinheiro pela Google Play. O id de cada pacote é o id do produto no Play Console (produto gerenciado, consumível). O preço de verdade é o do Play Console; \"price\" aqui é só referência (e o que aparece no modo de teste).",
+  "pacotes": {
+    "cristais_60": { "name": "Punhado de Cristais", "desc": "60 cristais.", "crystals": 60, "price": "R$ 4,99" },
+    "cristais_330": {
+      "name": "Bolsa de Cristais",
+      "desc": "300 cristais + 30 de bônus.",
+      "crystals": 300,
+      "bonus": 30,
+      "price": "R$ 24,99"
+    },
+    "cristais_700": {
+      "name": "Baú de Cristais",
+      "desc": "600 cristais + 100 de bônus.",
+      "crystals": 600,
+      "bonus": 100,
+      "price": "R$ 49,99"
+    },
+    "cristais_1500": {
+      "name": "Tesouro de Cristais",
+      "desc": "1.200 cristais + 300 de bônus.",
+      "crystals": 1200,
+      "bonus": 300,
+      "price": "R$ 99,99"
+    },
+    "pacote_inicial": {
+      "name": "Pacote Inicial",
+      "desc": "200 cristais, 1.000 ouro, 200 DNA, 5 Poções Serenas e 1 Poção Soberana. Uma vez por conta.",
+      "crystals": 200,
+      "rewards": { "gold": 1000, "dna": 200, "potions": { "serene": 5, "sovereign": 1 } },
+      "once": true,
+      "price": "R$ 9,99"
+    },
+    "passe_30_dias": {
+      "name": "Passe de 30 Dias",
+      "desc": "300 cristais na hora e mais 30 por dia, por 30 dias (pegue na Loja de Cristais).",
+      "crystals": 300,
+      "pass": { "days": 30, "daily": 30 },
+      "price": "R$ 19,99"
+    }
+  }
+}

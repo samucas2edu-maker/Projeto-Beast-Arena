@@ -29,7 +29,8 @@ const OPEN_UI = ['shop', 'lab', 'team', 'pvp'];
 const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
-const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades'];
+const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
+  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys'];
 const ITEM_KINDS = ['quest', 'material', 'token'];
 
 function loadContent(G, dir = DIR) {
@@ -102,12 +103,14 @@ function loadContent(G, dir = DIR) {
     items[id] = { name: it.name, kind, desc: it.desc || '', sell: kind === 'quest' ? 0 : it.sell || 0, color: isStr(it.color, 9) ? it.color : null, placeholder: !!it.placeholder };
   }
   const itemExists = (id) => own(G.ITEMS, id) || own(items, id);
-  // recompensa: { gold, potions: {}, items: {}, titles: [] } (+ flags nas missões)
+  // recompensa: { gold, crystals, dna, potions: {}, items: {}, titles: [] } (+ flags nas missões)
   function checkRewards(r, E, allowFlags) {
     if (!isObj(r)) return E('recompensa deve ser um objeto');
     for (const k of Object.keys(r)) {
       const v = r[k];
       if (k === 'gold') { if (!isInt(v, 1, 1000000)) E('gold: de 1 a 1000000'); }
+      else if (k === 'crystals') { if (!isInt(v, 1, 10000)) E('crystals: de 1 a 10000'); }
+      else if (k === 'dna') { if (!isInt(v, 1, 100000)) E('dna: de 1 a 100000'); }
       else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.join(', ') + ')'); }
       else if (k === 'items') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => itemExists(id) && isInt(n, 1, 999))) E('items: { "tonic": 2 } com itens existentes'); }
       else if (k === 'titles') { if (!Array.isArray(v) || !v.every((t) => isStr(t, 30))) E('titles: lista de títulos (até 30 letras)'); }
@@ -132,6 +135,25 @@ function loadContent(G, dir = DIR) {
     if (a.rewards != null) checkRewards(a.rewards, E, false);
     if (a.title != null && !isStr(a.title, 30)) E('"title": até 30 letras');
     achievements[id] = { name: a.name, desc: a.desc, goal: Object.assign({}, g), rewards: a.rewards || null, title: a.title || null, hidden: !!a.hidden };
+  }
+
+  // ---------------- loja: pacotes comprados com dinheiro (Google Play) ----------------
+  // id = id do produto no Play Console (letras minúsculas, números, _ e .)
+  const packs = {};
+  const shopFile = path.join(dir, 'loja.json');
+  const shopRaw = fs.existsSync(shopFile) ? readJson(shopFile) || {} : {};
+  if (shopRaw.pacotes != null && !isObj(shopRaw.pacotes)) errors.push('conteudo/loja.json: "pacotes" deve ser um objeto');
+  for (const [id, k] of Object.entries(isObj(shopRaw.pacotes) ? shopRaw.pacotes : {})) {
+    const E = (m) => errors.push('conteudo/loja.json › ' + id + ': ' + m);
+    if (!/^[a-z0-9][a-z0-9_.]{0,39}$/.test(id)) { E('id inválido (use a-z, 0-9, _ e ., como no Play Console)'); continue; }
+    if (!isObj(k) || !isStr(k.name, 40) || !isStr(k.desc, 200)) { E('"name" (até 40) e "desc" (até 200) obrigatórios'); continue; }
+    if (!isInt(k.crystals || 0, 0, 100000) || !isInt(k.bonus || 0, 0, 100000)) E('"crystals" e "bonus": inteiros de 0 a 100000');
+    if (k.rewards != null) { checkRewards(k.rewards, (m) => E('rewards: ' + m), false); if (isObj(k.rewards) && k.rewards.crystals) E('rewards: use "crystals" do pacote, não dentro de "rewards"'); }
+    if (k.pass != null && (!isObj(k.pass) || !isInt(k.pass.days, 1, 90) || !isInt(k.pass.daily, 1, 1000))) E('"pass": { "days": 1 a 90, "daily": 1 a 1000 }');
+    if (k.price != null && !isStr(k.price, 20)) E('"price": texto de referência (até 20 letras)');
+    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass) E('pacote vazio');
+    packs[id] = { id, name: k.name, desc: k.desc, crystals: (k.crystals || 0) + (k.bonus || 0), base: k.crystals || 0, bonus: k.bonus || 0,
+      rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null };
   }
 
   // ---------------- filtro de palavras (chat e nomes) ----------------
@@ -348,7 +370,7 @@ function loadContent(G, dir = DIR) {
     const r = q.rewards || {};
     checkRewards(r, (m) => E('rewards: ' + m), true);
     quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
-      rewards: { gold: r.gold || 0, potions: Object.assign({}, r.potions || {}), items: Object.assign({}, r.items || {}), titles: (r.titles || []).slice(), flags: (r.flags || []).slice() } };
+      rewards: { gold: r.gold || 0, crystals: r.crystals || 0, dna: r.dna || 0, potions: Object.assign({}, r.potions || {}), items: Object.assign({}, r.items || {}), titles: (r.titles || []).slice(), flags: (r.flags || []).slice() } };
   }
 
   // ---------------- mapas: conferência ----------------
@@ -571,6 +593,10 @@ function loadContent(G, dir = DIR) {
     else world.daily.forEach((r, i) => checkRewards(r, (m) => errors.push('conteudo/mundo.json: daily[' + i + ']: ' + m), false));
   }
   if (world.startQuest != null && !own(quests, world.startQuest)) errors.push('conteudo/mundo.json: "startQuest" deve ser uma missão existente');
+  if (world.market != null) {
+    if (!isObj(world.market)) errors.push('conteudo/mundo.json: "market" deve ser um objeto { "requires": { condição } }');
+    else if (world.market.requires != null) checkCond(world.market.requires, (m) => errors.push('conteudo/mundo.json: market.requires: ' + m));
+  }
   if (world.pvp != null) {
     const v = world.pvp;
     const EP = (m) => errors.push('conteudo/mundo.json: pvp: ' + m);
@@ -588,7 +614,7 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, warnings };
 }
 // ---------------- chefes: monstro fixo e comportamentos ----------------
 const BOSS_TYPES = ['regional', 'global'];

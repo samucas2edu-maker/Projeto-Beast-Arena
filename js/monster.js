@@ -94,13 +94,16 @@ function generateMonster(opts = {}) {
   };
 }
 
-// Atributos no nível atual — sempre respeitando o teto da família
+// Atributos no nível atual — sempre respeitando o teto da família.
+// Reforço com DNA (mon.genes[k] = 1..5) multiplica o atributo, mas o teto continua valendo.
 function computeStats(mon, level) {
   const L = level || mon.level;
+  const g = mon.genes || null;
   const out = {};
   for (const k of STAT_KEYS) {
     const d = familyStatDef(mon.family, k);
-    const v = mon.baseStats[k] + d.growth * (mon.growthMult || 1) * (L - 1);
+    let v = mon.baseStats[k] + d.growth * (mon.growthMult || 1) * (L - 1);
+    if (g && g[k] > 0) v *= 1 + GENE_STEP * Math.min(g[k], GENE_MAX);
     out[k] = Math.min(v, d.cap);
   }
   out.size = mon.size;
@@ -108,12 +111,24 @@ function computeStats(mon, level) {
   return out;
 }
 
+// Habilidades do monstro. Aprimoradas com DNA (mon.abRanks[slot] = 1..3) viram uma cópia com mais
+// poder e menos custo de energia; sem aprimoramento é o mesmo objeto de ABILITIES (lutas iguais).
+function rankedAbility(ab, rank) {
+  if (!ab || !(rank > 0)) return ab;
+  const r = Math.min(rank, AB_RANK_MAX);
+  return Object.assign({}, ab, {
+    power: ab.power ? ab.power * (1 + AB_RANK_POWER * r) : ab.power,
+    cost: ab.cost ? ab.cost * (1 - AB_RANK_COST * r) : ab.cost,
+    rank: r,
+  });
+}
 function monsterAbilities(mon) {
+  const rk = mon.abRanks || null;
   return {
-    basic: ABILITIES[mon.abilities.basic],
+    basic: rankedAbility(ABILITIES[mon.abilities.basic], rk && rk.basic),
     passive: ABILITIES[mon.abilities.passive],
-    special1: ABILITIES[mon.abilities.special1],
-    special2: ABILITIES[mon.abilities.special2],
+    special1: rankedAbility(ABILITIES[mon.abilities.special1], rk && rk.special1),
+    special2: rankedAbility(ABILITIES[mon.abilities.special2], rk && rk.special2),
   };
 }
 

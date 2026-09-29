@@ -143,6 +143,7 @@ function createBosses(H) {
         let rewards = null;
         p.stats.battles++;
         const xp = [];
+        const xpMult = won ? H.progress.boostMult(p, 'xp') : 1;
         for (const mm of x.mons) {
           const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
           const m = mm.m;
@@ -151,7 +152,7 @@ function createBosses(H) {
           m.battles = (m.battles || 0) + 1;
           if (!won) continue;
           m.wins = (m.wins || 0) + 1;
-          const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1));
+          const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult);
           const before = m.level;
           G.addXp(m, amount);
           H.progress.leveled(p, m);
@@ -167,7 +168,17 @@ function createBosses(H) {
             if (!p.bossAt) p.bossAt = {};
             p.bossAt[def.id] = Date.now();
           }
-          const got = H.progress.applyRewards(p, def.rewards);
+          // bônus da Loja de Cristais valem também contra chefes (ouro do prêmio, DNA e XP)
+          const gm = H.progress.boostMult(p, 'gold');
+          const base = def.rewards || {};
+          const got = H.progress.applyRewards(p, gm > 1 && base.gold ? Object.assign({}, base, { gold: Math.round(base.gold * gm) }) : base, null, 'chefe: ' + def.name);
+          const [dBase, dLevel] = E.bossDna[def.type];
+          const dna = Math.round((dBase + dLevel * bossMon.level) * H.progress.boostMult(p, 'dna'));
+          H.progress.gainDna(p, dna);
+          got.push('+' + dna + ' DNA');
+          const firstCr = first ? E.bossFirstCrystals[def.type] || 0 : 0;
+          if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
+          const boosts = H.progress.boostWin(p);
           H.progress.seen(p, bossMon);
           // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória
           let capture = null;
@@ -177,7 +188,7 @@ function createBosses(H) {
             capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, got, first, capture, owned };
+          rewards = { xp, got, first, capture, owned, boosts };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;
         H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens

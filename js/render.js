@@ -479,7 +479,7 @@ class BattleRenderer {
     const icons = f.statuses.filter((s) => STATUS_DEFS[s.id] && s.id !== 'trailing').slice(0, 3);
     icons.forEach((s, i) => drawIcon(ctx, STATUS_DEFS[s.id].icon, x - 2 + i * 7, top - 8, STATUS_DEFS[s.id].color));
     if (this.showDetails && f.intent) {
-      const label = abilityName(f.intent, f.element).split(' ')[0] + ' ' + Math.floor(f.energy) + '/' + f.intent.cost;
+      const label = abilityName(f.intent, f.element).split(' ')[0] + ' ' + Math.floor(f.energy) + '/' + Math.round(f.intent.cost);
       PixelFont.draw(ctx, label, px(f.x), top - (icons.length ? 15 : 8), f.energy >= f.intent.cost ? '#6dff8b' : '#f4d35e', { align: 'center', small: true, outline: '#081014' });
     }
   }

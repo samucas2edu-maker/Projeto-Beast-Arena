@@ -17,7 +17,7 @@
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 150, "potions": { "docile": 2 } }
+    "rewards": { "gold": 150, "crystals": 10, "dna": 20, "potions": { "docile": 2 } }
   },
   "cap1_bosque": {
     "name": "Cap. 1: O Bosque Inquieto",
@@ -32,7 +32,7 @@
       { "desc": "Volte ao acampamento da Tamsin", "goal": { "type": "talk", "npc": "iara" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 300, "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
+    "rewards": { "gold": 300, "crystals": 20, "dna": 40, "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
   },
   "cap2_rio": {
     "name": "Cap. 2: Águas Paradas",
@@ -47,7 +47,7 @@
       { "desc": "Volte ao Mateo", "goal": { "type": "talk", "npc": "jonas" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 450, "potions": { "harmony": 1 }, "items": { "elixir": 1 }, "titles": ["Sentinela do Rio"] }
+    "rewards": { "gold": 450, "crystals": 20, "dna": 60, "potions": { "harmony": 1 }, "items": { "elixir": 1 }, "titles": ["Sentinela do Rio"] }
   },
   "cap3_pantano": {
     "name": "Cap. 3: A Névoa Verde",
@@ -62,7 +62,7 @@
       { "desc": "Volte à Vovó Ingrid", "goal": { "type": "talk", "npc": "vo_benta" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 600, "potions": { "serene": 2, "harmony": 1 }, "titles": ["Alquimista do Pântano"] }
+    "rewards": { "gold": 600, "crystals": 20, "dna": 80, "potions": { "serene": 2, "harmony": 1 }, "titles": ["Alquimista do Pântano"] }
   },
   "cap4_montanha": {
     "name": "Cap. 4: O Coração da Montanha",
@@ -77,7 +77,7 @@
       { "desc": "Volte ao mosteiro da Monja Mei", "goal": { "type": "talk", "npc": "monja_tereza" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 800, "potions": { "harmony": 1 }, "items": { "elixir": 2 }, "titles": ["Pilar da Montanha"] }
+    "rewards": { "gold": 800, "crystals": 20, "dna": 100, "potions": { "harmony": 1 }, "items": { "elixir": 2 }, "titles": ["Pilar da Montanha"] }
   },
   "cap5_planicie": {
     "name": "Cap. 5: Tempestade Presa",
@@ -92,7 +92,7 @@
       { "desc": "Volte ao rancho da Maeve", "goal": { "type": "talk", "npc": "marta" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1000, "potions": { "harmony": 2 }, "items": { "revive": 1 }, "titles": ["Raio da Planície"] }
+    "rewards": { "gold": 1000, "crystals": 20, "dna": 130, "potions": { "harmony": 2 }, "items": { "revive": 1 }, "titles": ["Raio da Planície"] }
   },
   "cap6_vulcao": {
     "name": "Cap. 6: A Forja das Coleiras",
@@ -107,7 +107,7 @@
       { "desc": "Volte ao Ferreiro Olaf", "goal": { "type": "talk", "npc": "tiao" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1300, "items": { "elixir": 2, "revive": 1 }, "titles": ["Chama da Cratera"] }
+    "rewards": { "gold": 1300, "crystals": 20, "dna": 160, "items": { "elixir": 2, "revive": 1 }, "titles": ["Chama da Cratera"] }
   },
   "cap7_ruinas": {
     "name": "Cap. 7: Ecos da Ordem",
@@ -121,7 +121,7 @@
       { "desc": "Volte à Farah com as páginas", "goal": { "type": "talk", "npc": "lucia" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1600, "potions": { "harmony": 2 }, "items": { "elixir": 3 }, "titles": ["Eco das Ruínas"] }
+    "rewards": { "gold": 1600, "crystals": 20, "dna": 200, "potions": { "harmony": 2 }, "items": { "elixir": 3 }, "titles": ["Eco das Ruínas"] }
   },
   "cap8_santuario": {
     "name": "Cap. 8: O Sino da Alvorada",
@@ -136,7 +136,7 @@
       { "desc": "Leve os 8 fragmentos à Irmã Seraphine", "goal": { "type": "talk", "npc": "aurora" } },
       { "desc": "Volte à vila e conte tudo ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 3000, "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
+    "rewards": { "gold": 3000, "crystals": 20, "dna": 300, "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
   },
   "carta_curandeira": {
     "name": "Carta para a Curandeira",

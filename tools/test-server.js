@@ -366,13 +366,15 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('mutação longe do laboratório: recusada', r.status === 409);
     spot = npcSpot('cientista');
     await teleport(A, ca, spot.map, spot.x, spot.y);
-    grant('ana_teste', (p) => { p.gold = 5000; });
     st = (await cmd(tokA, 'state')).json.state;
     const newHead = (st.monsters[starterId].parts.head + 1) % 5;
+    r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: newHead });
+    check('mutação sem DNA suficiente: recusada', r.status === 409 && /DNA/.test(r.json.error || ''));
+    grant('ana_teste', (p) => { p.gold = 5000; p.dna = 5000; });
     r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'special', idx: 99 });
     check('parte inexistente recusada', r.status === 400);
     r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: newHead });
-    check('mutação perto do Cientista troca a parte e cobra', r.status === 200 && r.json.state.monsters[starterId].parts.head === newHead && r.json.state.gold < 5000);
+    check('mutação perto do Cientista troca a parte e cobra DNA (não ouro)', r.status === 200 && r.json.state.monsters[starterId].parts.head === newHead && r.json.state.stats.dnaSpent > 0 && r.json.state.gold === 5000);
 
     section('Monstros no mapa (estilo Wakfu)');
     // A fica fortíssima para vencer com certeza

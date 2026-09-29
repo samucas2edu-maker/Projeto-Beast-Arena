@@ -42,6 +42,10 @@ const PIXEL_ICONS = {
     rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
   potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },
     rows: ['...oo...', '...oo...', '..o..o..', '.o....o.', 'oaaaaaao', 'oaabaaao', 'oaaaaaao', '.oooooo.'] },
+  crystal: { pal: { o: '#1d5f8a', a: '#5fd4ff', b: '#e8fbff' },
+    rows: ['..oooo..', '.obbaao.', 'obbaaaao', 'oooooooo', '.oaaaao.', '..oaao..', '...oo...', '........'] },
+  dna: { pal: { a: '#7ee07e', b: '#5fd4c4', c: '#cfe7ee', x: '#ffffff' },
+    rows: ['a.....b', '.acccb.', '..a.b..', '...x...', '..b.a..', '.bccca.', 'b.....a'] },
 };
 
 // Consultas do layout de celular (as mesmas do CSS)
@@ -316,8 +320,9 @@ const UI = {
       const d = familyStatDef(mon.family, k);
       const v = st[k];
       const frac = clamp(v / d.cap, 0, 1);
+      const gl = geneLevel(mon, k);
       list.appendChild(el('div', { class: 'stat-row' }, [
-        el('span', { class: 'st-name' }, STAT_DEFS[k].name),
+        el('span', { class: 'st-name' }, gl ? [STAT_DEFS[k].name + ' ', el('span', { class: 'dna-text', title: 'Reforço de DNA: +' + Math.round(GENE_STEP * gl * 100) + '%' }, '+'.repeat(gl))] : STAT_DEFS[k].name),
         el('span', { class: 'st-v' }, fmtStat(k, v)),
         el('div', { class: 'bar en st-bar' }, el('i', { style: { width: (frac * 100).toFixed(1) + '%', background: '#5fd4c4' } })),
         el('span', { class: 'st-cap', title: 'Teto da família (' + FAMILIES[mon.family].plural + ')' }, 'teto ' + fmtStat(k, d.cap)),
@@ -331,7 +336,7 @@ const UI = {
   abilityBlock(ab, slotLabel, element, partLabel) {
     const box = el('div', { class: 'ab' });
     box.appendChild(el('div', { class: 'ab-head' }, [
-      el('span', { class: 'ab-name' }, abilityName(ab, element)),
+      el('span', { class: 'ab-name' }, abilityName(ab, element) + (ab.rank ? ' ' + '+'.repeat(ab.rank) : '')),
       el('span', { class: 'ab-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
     ]));
     if (ab.slot !== 'passive') box.appendChild(el('div', { class: 'ab-meta' }, abilitySummary(ab)));

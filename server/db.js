@@ -118,7 +118,43 @@ const MIGRATIONS = [
   );`,
   // 3: Coliseu contra Gladiadores (sem conta): nome do oponente no histórico
   `ALTER TABLE pvp_log ADD COLUMN bot_name TEXT;`,
+  // 4: economia (v0.10): extrato de cristais, compras com dinheiro (Google Play) e Mercado de Jogadores.
+  //    Compras ficam guardadas mesmo se a conta for excluída (account_id vira NULL): são registro financeiro.
+  `CREATE TABLE IF NOT EXISTS ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    delta INTEGER NOT NULL, balance INTEGER NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ledger_account ON ledger(account_id, id);
+  CREATE TABLE IF NOT EXISTS purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    provider TEXT NOT NULL, product_id TEXT NOT NULL, token TEXT NOT NULL, order_id TEXT,
+    status TEXT NOT NULL, grant_data TEXT NOT NULL, crystals INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL, credited INTEGER, voided INTEGER, note TEXT,
+    UNIQUE (provider, token)
+  );
+  CREATE INDEX IF NOT EXISTS purchases_account ON purchases(account_id, created);
+  CREATE INDEX IF NOT EXISTS purchases_order ON purchases(order_id);
+  CREATE TABLE IF NOT EXISTS market_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, side TEXT NOT NULL, qty INTEGER NOT NULL, price INTEGER NOT NULL, unit REAL NOT NULL,
+    monster TEXT, family TEXT, element TEXT, level INTEGER,
+    status TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, closed INTEGER, other INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS market_open ON market_offers(status, kind, side, unit);
+  CREATE INDEX IF NOT EXISTS market_account ON market_offers(account_id, status);
+  CREATE INDEX IF NOT EXISTS market_expires ON market_offers(status, expires);
+  CREATE TABLE IF NOT EXISTS market_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, offer INTEGER NOT NULL, kind TEXT NOT NULL, side TEXT NOT NULL,
+    qty INTEGER NOT NULL, price INTEGER NOT NULL, fee INTEGER NOT NULL, seller INTEGER, buyer INTEGER, created INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS market_log_kind ON market_log(kind, created);`,
 ];
+
+// oferta do mercado: o monstro guardado volta a ser objeto
+const offerRow = (r) => (r ? Object.assign(r, { monster: r.monster ? JSON.parse(r.monster) : null }) : null);
 
 function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -137,6 +173,12 @@ function openDb(file) {
     accountByName: db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ?'),
     accountById: db.prepare('SELECT id, username, created, role, muted_until, banned_until, ban_reason FROM accounts WHERE id = ?'),
     deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
+    // o que não tem chave estrangeira também sai quando a conta é excluída
+    purgeTrades: db.prepare('DELETE FROM trades WHERE a = ? OR b = ?'),
+    purgePvpLog: db.prepare('DELETE FROM pvp_log WHERE attacker = ? OR defender = ?'),
+    purgeMarketLog: db.prepare('DELETE FROM market_log WHERE seller = ? OR buyer = ?'),
+    deleteOldReports: db.prepare("DELETE FROM reports WHERE created < ? AND status <> 'open'"),
+    deleteOldModLog: db.prepare('DELETE FROM mod_log WHERE created < ?'),
     accountsByRole: db.prepare("SELECT id, username FROM accounts WHERE role <> 'player'"),
     insertAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created) VALUES (?, ?, ?)'),
     touchLogin: db.prepare('UPDATE accounts SET last_login = ? WHERE id = ?'),
@@ -229,6 +271,33 @@ function openDb(file) {
     insertChar: db.prepare('INSERT INTO characters (account_id, name, name_key, look, created) VALUES (?, ?, ?, ?, ?)'),
     updateCharLook: db.prepare('UPDATE characters SET look = ? WHERE account_id = ?'),
     countAccounts: db.prepare('SELECT COUNT(*) AS n FROM accounts'),
+    // extrato de cristais
+    insertLedger: db.prepare('INSERT INTO ledger (account_id, delta, balance, reason, created) VALUES (?, ?, ?, ?, ?)'),
+    ledgerOf: db.prepare('SELECT delta, balance, reason, created FROM ledger WHERE account_id = ? ORDER BY id DESC LIMIT ?'),
+    // compras com dinheiro
+    purchaseByToken: db.prepare('SELECT * FROM purchases WHERE provider = ? AND token = ?'),
+    insertPurchase: db.prepare(`INSERT INTO purchases (account_id, provider, product_id, token, order_id, status, grant_data, crystals, created, credited)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    setPurchaseStatus: db.prepare('UPDATE purchases SET status = ?, voided = ?, note = ? WHERE id = ?'),
+    purchasesOf: db.prepare('SELECT id, provider, product_id, order_id, status, crystals, created, credited, voided FROM purchases WHERE account_id = ? ORDER BY id DESC LIMIT ?'),
+    countPurchases: db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE account_id = ? AND product_id = ? AND status <> 'voided'"),
+    listPurchases: db.prepare('SELECT p.*, c.name AS char_name FROM purchases p LEFT JOIN characters c ON c.account_id = p.account_id ORDER BY p.id DESC LIMIT ?'),
+    // Mercado de Jogadores
+    insertOffer: db.prepare(`INSERT INTO market_offers (account_id, kind, side, qty, price, unit, monster, family, element, level, status, created, expires)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`),
+    offerById: db.prepare('SELECT * FROM market_offers WHERE id = ?'),
+    closeOffer: db.prepare('UPDATE market_offers SET status = ?, closed = ?, other = ? WHERE id = ? AND status = \'open\''),
+    openOffersOf: db.prepare("SELECT * FROM market_offers WHERE account_id = ? AND status = 'open' ORDER BY id DESC"),
+    closedOffersOf: db.prepare("SELECT * FROM market_offers WHERE account_id = ? AND status <> 'open' ORDER BY closed DESC LIMIT ?"),
+    countOpenOffers: db.prepare("SELECT COUNT(*) AS n FROM market_offers WHERE account_id = ? AND status = 'open'"),
+    bookSell: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND kind = ? AND side = 'sell' AND expires > ? ORDER BY unit ASC, id ASC LIMIT ?"),
+    bookBuy: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND kind = ? AND side = 'buy' AND expires > ? ORDER BY unit DESC, id ASC LIMIT ?"),
+    monsterOffers: db.prepare(`SELECT * FROM market_offers WHERE status = 'open' AND kind = 'monster' AND expires > ?
+      AND (? IS NULL OR family = ?) AND (? IS NULL OR element = ?) AND level BETWEEN ? AND ? ORDER BY price ASC, id ASC LIMIT ?`),
+    expiredOffers: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND expires <= ? ORDER BY expires LIMIT ?"),
+    insertMarketLog: db.prepare('INSERT INTO market_log (offer, kind, side, qty, price, fee, seller, buyer, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    marketStats: db.prepare('SELECT COUNT(*) AS n, SUM(qty) AS qty, SUM(price) AS price FROM market_log WHERE kind = ? AND created > ?'),
+    lastTrades: db.prepare('SELECT qty, price, side, created FROM market_log WHERE kind = ? ORDER BY id DESC LIMIT ?'),
   };
 
   let depth = 0;
@@ -252,7 +321,15 @@ function openDb(file) {
     },
     accountByName: (name) => q.accountByName.get(name),
     accountById: (id) => q.accountById.get(id),
-    deleteAccount: (id) => q.deleteAccount.run(id),
+    // excluir conta: as tabelas ligadas por chave estrangeira saem juntas (ON DELETE CASCADE);
+    // compras ficam sem dono (registro financeiro); denúncias e moderação saem depois de 180 dias
+    deleteAccount(id) {
+      q.deleteAccount.run(id);
+      q.purgeTrades.run(id, id);
+      q.purgePvpLog.run(id, id);
+      q.purgeMarketLog.run(id, id);
+    },
+    deleteOldModeration(before) { q.deleteOldReports.run(before); q.deleteOldModLog.run(before); },
     staff: () => q.accountsByRole.all(),
     insertAccount: (name, hash, now) => Number(q.insertAccount.run(name, hash, now).lastInsertRowid),
     touchLogin: (id, now) => q.touchLogin.run(now, id),
@@ -264,7 +341,13 @@ function openDb(file) {
       const row = q.playerData.get(accountId);
       return row ? JSON.parse(row.data) : null;
     },
-    savePlayer: (accountId, data, now) => q.upsertPlayer.run(accountId, JSON.stringify(data), now),
+    // grava o progresso; o extrato de cristais do comando (p._ledger, que não vai no JSON) entra junto
+    savePlayer(accountId, data, now) {
+      const led = data && data._ledger;
+      if (led && led.length) for (const e of led) q.insertLedger.run(accountId, e.delta, e.balance, e.reason, now);
+      if (led) led.length = 0;
+      q.upsertPlayer.run(accountId, JSON.stringify(data), now);
+    },
     deletePlayer: (accountId) => { q.deletePlayer.run(accountId); q.deleteBattles.run(accountId); },
     insertBattle: (rec, now) => q.insertBattle.run(rec.id, rec.accountId, rec.kind, rec.status, JSON.stringify(rec), now),
     loadBattle(id) {
@@ -342,6 +425,28 @@ function openDb(file) {
     insertCharacter: (accountId, name, key, look, now) => q.insertChar.run(accountId, name, key, JSON.stringify(look), now),
     updateCharacterLook: (accountId, look) => q.updateCharLook.run(JSON.stringify(look), accountId),
     countAccounts: () => q.countAccounts.get().n,
+    ledgerOf: (id, limit) => q.ledgerOf.all(id, limit || 30),
+    // compras com dinheiro: grant_data = JSON do que foi entregue
+    purchaseByToken(provider, token) { const r = q.purchaseByToken.get(provider, token); return r ? Object.assign(r, { grant: JSON.parse(r.grant_data) }) : null; },
+    insertPurchase: (e, now) => Number(q.insertPurchase.run(e.accountId, e.provider, e.productId, e.token, e.orderId || null, e.status, JSON.stringify(e.grant || {}), e.crystals || 0, now, e.status === 'credited' ? now : null).lastInsertRowid),
+    setPurchaseStatus: (id, status, now, note) => q.setPurchaseStatus.run(status, status === 'voided' ? now : null, note || null, id),
+    purchasesOf: (id, limit) => q.purchasesOf.all(id, limit || 30),
+    countPurchases: (id, productId) => q.countPurchases.get(id, productId).n,
+    listPurchases: (limit) => q.listPurchases.all(limit || 50),
+    // Mercado de Jogadores
+    insertOffer: (o, now) => Number(q.insertOffer.run(o.accountId, o.kind, o.side, o.qty, o.price, o.unit, o.monster ? JSON.stringify(o.monster) : null,
+      o.family || null, o.element || null, o.level || 0, now, o.expires).lastInsertRowid),
+    offerById: (id) => offerRow(q.offerById.get(id)),
+    closeOffer: (id, status, now, other) => q.closeOffer.run(status, now, other || null, id).changes > 0,
+    openOffersOf: (id) => q.openOffersOf.all(id).map(offerRow),
+    closedOffersOf: (id, limit) => q.closedOffersOf.all(id, limit || 20).map(offerRow),
+    countOpenOffers: (id) => q.countOpenOffers.get(id).n,
+    book: (kind, side, now, limit) => (side === 'sell' ? q.bookSell : q.bookBuy).all(kind, now, limit || 30).map(offerRow),
+    monsterOffers: (f, now, limit) => q.monsterOffers.all(now, f.family || null, f.family || null, f.element || null, f.element || null, f.minLevel || 1, f.maxLevel || 100, limit || 40).map(offerRow),
+    expiredOffers: (now, limit) => q.expiredOffers.all(now, limit || 50).map(offerRow),
+    insertMarketLog: (e, now) => q.insertMarketLog.run(e.offer, e.kind, e.side, e.qty, e.price, e.fee, e.seller || null, e.buyer || null, now),
+    marketStats: (kind, since) => q.marketStats.get(kind, since),
+    lastTrades: (kind, limit) => q.lastTrades.all(kind, limit || 10),
     close: () => db.close(),
   };
 }

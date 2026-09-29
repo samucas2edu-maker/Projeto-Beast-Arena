@@ -1,0 +1,443 @@
+// =============================================================
+// Testes da economia (v0.10): DNA (ganhos, mutação e melhorias),
+// cristais (Loja de Cristais, bônus, extrato, recompensas), Mercado de
+// Jogadores e compras com dinheiro (Google Play e modo de teste).
+// Tudo decidido no servidor; os testes conferem o que de fato aconteceu.
+// Uso: node tools/test-economia.js
+// =============================================================
+'use strict';
+const http = require('http');
+const crypto = require('crypto');
+const { startServer, clientCode, scoreboard, sleep } = require('./test-lib');
+
+// "Google Play" de mentira: OAuth (confere a assinatura do JWT com a chave pública da conta de
+// serviço), compras de produtos, confirmação e estornos. O comportamento vem do token.
+function fakePlay() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const F = { acks: [], voided: [], tokenCalls: 0, badJwt: 0, key: pem, server: null, base: null };
+  F.server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const send = (st, obj) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(obj ? JSON.stringify(obj) : ''); };
+      const u = new URL(req.url, 'http://x');
+      if (u.pathname === '/token') {
+        F.tokenCalls++;
+        const jwt = new URLSearchParams(body).get('assertion') || '';
+        const [h, c, sig] = jwt.split('.');
+        const ok = sig && crypto.verify('RSA-SHA256', Buffer.from(h + '.' + c), publicKey, Buffer.from(sig, 'base64url'));
+        const claims = ok ? JSON.parse(Buffer.from(c, 'base64url').toString()) : {};
+        if (!ok || claims.scope !== 'https://www.googleapis.com/auth/androidpublisher') { F.badJwt++; return send(401, { error: 'invalid_grant' }); }
+        return send(200, { access_token: 'tok-acesso', expires_in: 3600 });
+      }
+      if (req.headers.authorization !== 'Bearer tok-acesso') return send(401, { error: 'unauthorized' });
+      const m = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/purchases\/products\/([^/]+)\/tokens\/([^/:]+)(:acknowledge)?$/.exec(u.pathname);
+      if (m) {
+        const token = decodeURIComponent(m[2]);
+        if (m[3]) { F.acks.push(token); return send(200, {}); }
+        if (token.startsWith('ok-')) return send(200, { purchaseState: 0, consumptionState: 0, acknowledgementState: 0, orderId: 'GPA.' + token, quantity: 1 });
+        if (token.startsWith('pend-')) return send(200, { purchaseState: 2 });
+        if (token.startsWith('canc-')) return send(200, { purchaseState: 1 });
+        return send(404, { error: { code: 404 } });
+      }
+      if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') return send(200, { voidedPurchases: F.voided });
+      return send(404, {});
+    });
+  });
+  return new Promise((r) => F.server.listen(0, '127.0.0.1', () => { F.base = 'http://127.0.0.1:' + F.server.address().port; r(F); }));
+}
+
+const sb = scoreboard();
+const { check, section } = sb;
+
+(async () => {
+  const T = await startServer({ dev: true });
+  const G = T.G;
+  try {
+    // ---------------- motor: melhorias com DNA não mudam lutas sem melhorias ----------------
+    section('Melhorias no motor (atributos e habilidades)');
+    {
+      const rng = G.makeRng(77);
+      const a = [G.generateMonster({ family: 'canine', level: 20, rng }), G.generateMonster({ family: 'bird', level: 20, rng })];
+      const b = [G.generateMonster({ family: 'reptile', level: 20, rng })];
+      const setup = { teamA: a, teamB: b, biome: 'forest', mode: 'test', seed: 1234, bonds: {} };
+      const sum = (s) => G.battleChecksum(G.runToEnd(new G.Battle(Object.assign(JSON.parse(JSON.stringify(s)), { headless: true }))));
+      const base = sum(setup);
+      const withEmpty = JSON.parse(JSON.stringify(setup));
+      withEmpty.teamA[0].genes = {}; withEmpty.teamA[0].abRanks = {};
+      check('genes/abRanks vazios dão a mesma luta', sum(withEmpty) === base);
+      const up = JSON.parse(JSON.stringify(setup));
+      up.teamA[0].genes = { str: 5 }; up.teamA[0].abRanks = { basic: 3 };
+      check('com melhorias a luta muda', sum(up) !== base);
+      const m = JSON.parse(JSON.stringify(a[0]));
+      const st0 = G.computeStats(m);
+      m.genes = { hp: 5 };
+      check('reforço de vida: +20% (5 níveis)', Math.abs(G.computeStats(m).hp - Math.min(st0.hp * 1.2, G.familyStatDef('canine', 'hp').cap)) < 1e-9);
+      m.level = 100;
+      m.genes = { def: 5 };
+      check('reforço nunca passa do teto da família', G.computeStats(m).def <= G.familyStatDef('canine', 'def').cap + 1e-12);
+      m.abRanks = { special1: 2 };
+      const ab = G.monsterAbilities(m).special1, orig = G.ABILITIES[m.abilities.special1];
+      check('habilidade aprimorada: mais poder e menos custo', (orig.power ? ab.power > orig.power : true) && ab.cost < orig.cost && ab.rank === 2 && ab.id === orig.id);
+      check('passiva não é aprimorada', G.monsterAbilities(m).passive === G.ABILITIES[m.abilities.passive]);
+      const dirty = G.cleanUpgrades({ genes: { hp: 99, str: -2, zzz: 3 }, abRanks: { basic: 7, passive: 2 } });
+      check('limpeza de melhorias vindas de fora', dirty.genes.hp === G.GENE_MAX && !('str' in dirty.genes) && !('zzz' in dirty.genes) && dirty.abRanks.basic === G.AB_RANK_MAX && !('passive' in dirty.abRanks));
+      // o aparelho calcula igual
+      const C = clientCode();
+      const rep = C.replay(up);
+      check('aparelho reproduz a luta com melhorias igual ao servidor', C.battleChecksum(rep) === sum(up));
+    }
+
+    // ---------------- DNA: lutas, libertar, laboratório ----------------
+    section('DNA');
+    const A = await T.newPlayer('ana_eco', 'Ana Eco');
+    const B = await T.newPlayer('bia_eco', 'Bia Eco');
+    let st = await T.state(A);
+    check('conta nova começa com 0 cristais e 0 DNA', st.crystals === 0 && st.dna === 0);
+    T.grant('ana_eco', (p) => { const m = p.monsters[p.team[0]]; m.level = 60; m.hpFrac = 1; m.ko = false; });
+    await T.online(A);
+    const bosque = T.content().maps.bosque;
+    await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    let r = null;
+    for (let i = 0; i < 5 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
+    const rw = r && r.json && r.json.result ? r.json.result.rewards : null;
+    check('vitória contra selvagem dá DNA', rw && rw.won && rw.dna > 0 && r.json.state.dna === rw.dna, JSON.stringify(rw && { dna: rw.dna, st: r.json.state.dna }));
+    st = await T.state(A);
+    // libertar: dá DNA
+    T.grant('ana_eco', (p) => {
+      const base = p.monsters[p.team[0]];
+      for (let i = 1; i <= 2; i++) { const m = JSON.parse(JSON.stringify(base)); m.id = base.id + '_c' + i; m.name = 'Clone' + i; m.level = 10; m.dnaSpent = 100; p.monsters[m.id] = m; p.reserve.push(m.id); }
+    });
+    st = await T.state(A);
+    const clone1 = st.monsters[st.reserve[0]];
+    const expectRelease = G.releaseDna(clone1);
+    r = await T.cmd(A.token, 'monster.release', { id: clone1.id });
+    check('libertar dá DNA (base + metade do investido)', r.status === 200 && r.json.dna === expectRelease && r.json.state.dna === st.dna + expectRelease && expectRelease === 8 + 2 * 10 + 50);
+    // laboratório: longe recusa
+    const monId = st.team[0];
+    r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
+    check('melhoria longe do laboratório: recusada', r.status === 409);
+    const spot = T.npcSpot('cientista');
+    await T.teleport(A, spot.map, spot.x, spot.y);
+    T.grant('ana_eco', (p) => { p.dna = 0; });
+    r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
+    check('sem DNA: recusado', r.status === 409 && /DNA/.test(r.json.error));
+    T.grant('ana_eco', (p) => { p.dna = 100000; });
+    r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'naoexiste' });
+    check('atributo inventado: recusado', r.status === 400);
+    st = await T.state(A);
+    const hpCost = G.geneCost(st.monsters[monId], 'hp');
+    r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
+    check('reforço de atributo cobra DNA e marca o nível', r.status === 200 && r.json.state.monsters[monId].genes.hp === 1 && r.json.state.dna === 100000 - hpCost && r.json.state.monsters[monId].dnaSpent === hpCost);
+    for (let i = 0; i < 4; i++) r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
+    r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
+    check('reforço além do máximo: recusado', r.status === 409 && (await T.state(A)).monsters[monId].genes.hp === G.GENE_MAX);
+    // traço
+    st = await T.state(A);
+    const fam = T.content && G.FAMILIES[st.monsters[monId].family];
+    const allowed = Object.keys(fam.traitWeights);
+    const t0 = st.monsters[monId].traits[0];
+    const newT = allowed.find((t) => !st.monsters[monId].traits.includes(t));
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: 'voador' });
+    check('traço inventado: recusado', r.status === 400);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: t0 });
+    check('mesmo traço: recusado', r.status === 409);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: newT });
+    check('troca do traço principal', r.status === 200 && r.json.state.monsters[monId].traits[0] === newT);
+    const second = allowed.find((t) => t !== newT);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: second });
+    check('segundo traço escolhido', r.status === 200 && r.json.state.monsters[monId].traits[1] === second);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: newT });
+    check('dois traços iguais: recusado', r.status === 409);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: null });
+    check('tirar o segundo traço', r.status === 200 && r.json.state.monsters[monId].traits.length === 1);
+    // habilidade
+    r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'passive' });
+    check('passiva não se aprimora', r.status === 400);
+    r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'special1' });
+    check('aprimorar especial', r.status === 200 && r.json.state.monsters[monId].abRanks.special1 === 1);
+    for (let i = 0; i < 3; i++) r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'special1' });
+    check('aprimoramento além do máximo: recusado', r.status === 409 && (await T.state(A)).monsters[monId].abRanks.special1 === G.AB_RANK_MAX);
+    // mutação da cabeça zera o aprimoramento do especial 1
+    st = await T.state(A);
+    const head = (st.monsters[monId].parts.head + 1) % G.FAMILIES[st.monsters[monId].family].parts.head.length;
+    const mutCost = G.mutationCost(st.monsters[monId], 'head');
+    r = await T.cmd(A.token, 'lab.mutate', { id: monId, slot: 'head', idx: head });
+    // (a primeira mutação também dá a conquista "Mutação!", que devolve 30 DNA)
+    check('mutação cobra DNA e recomeça o aprimoramento da habilidade da parte', r.status === 200 && r.json.state.stats.dnaSpent === st.stats.dnaSpent + mutCost
+      && r.json.state.dna === st.dna - mutCost + 30 && !(r.json.state.monsters[monId].abRanks || {}).special1,
+      JSON.stringify({ status: r.status, err: r.json.error, dna: r.json.state && r.json.state.dna, before: st.dna, mutCost, ranks: r.json.state && r.json.state.monsters[monId].abRanks }));
+
+    // ---------------- cristais: Loja de Cristais ----------------
+    section('Loja de Cristais');
+    T.grant('ana_eco', (p) => { p.crystals = 0; });   // (as conquistas de nível já deram alguns)
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'boostXp' });
+    check('sem cristais: recusado', r.status === 409);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: '__proto__' });
+    check('oferta inventada: recusada', r.status === 400);
+    T.grant('ana_eco', (p) => { p.crystals = 1000; });
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'boostGold' });
+    check('bônus de ouro: cobra e ativa 20 vitórias', r.status === 200 && r.json.state.crystals === 1000 - G.CRYSTAL_SHOP.boostGold.price && r.json.state.boosts.gold.wins === 20);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'boostGold' });
+    check('comprar de novo soma vitórias', r.status === 200 && r.json.state.boosts.gold.wins === 40);
+    // vitória com bônus: ouro x1,5 e uma vitória a menos
+    await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    T.grant('ana_eco', (p) => { for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
+    r = null;
+    for (let i = 0; i < 5 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
+    const rb = r && r.json && r.json.result ? r.json.result.rewards : null;
+    const enemy = r && r.json && r.json.battle ? r.json.battle.setup.teamB[0] : null;
+    const goldBase = enemy ? G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * enemy.level : 0;
+    check('bônus de ouro aplicado na vitória (+50%)', rb && rb.won && rb.gold === Math.round(goldBase * 1.5) && rb.boosts.includes('gold'), JSON.stringify(rb && { gold: rb.gold, base: goldBase }));
+    check('bônus desconta uma vitória', r && r.json.state.boosts.gold.wins === 39);
+    // cura imediata
+    T.grant('ana_eco', (p) => { const m = p.monsters[p.team[0]]; m.ko = true; m.hpFrac = 0; });
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'heal' });
+    check('cura imediata revive e cura', r.status === 200 && Object.values(r.json.state.monsters).every((m) => !m.ko && m.hpFrac === 1));
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'heal' });
+    check('cura sem ninguém ferido: recusada (não cobra)', r.status === 409);
+    // Soberanos prontos
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'bossReset' });
+    check('sem Soberano em espera: recusado', r.status === 409);
+    T.grant('ana_eco', (p) => { p.bossAt = { rei_do_bosque: Date.now() - 1000 }; });
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'bossReset' });
+    check('zera a espera dos Soberanos', r.status === 200 && !Object.keys(r.json.state.bossAt || {}).length);
+    // entradas do Coliseu
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'pvpTickets' });
+    check('entradas extras do Coliseu', r.status === 200 && r.json.state.pvp.bonus === 5);
+    // poções especiais
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestial' });
+    check('Poção Celeste por cristais', r.status === 200 && r.json.state.potions.celestial === (st.potions.celestial || 0) + 1);
+    // tinta
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue: 13 });
+    check('tom fora da lista: recusado', r.status === 400);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: 'm-de-outro', hue: G.DYE_HUES[3] });
+    check('tinta em monstro que não é seu: recusada', r.status === 404);
+    const hue = G.DYE_HUES.find((h) => h !== Math.round(st.monsters[monId].colors.h));
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue });
+    check('tinta muda a cor principal', r.status === 200 && r.json.state.monsters[monId].colors.h === hue);
+    // extrato
+    r = await T.cmd(A.token, 'crystals.log');
+    check('extrato registra os gastos com o motivo', r.status === 200 && r.json.log.length >= 7 && r.json.log.some((e) => e.delta === -G.CRYSTAL_SHOP.dye.price && /Tinta/.test(e.reason)));
+    check('extrato não aparece no progresso', !('_ledger' in r.json.state));
+    // recompensas com cristais: conquista
+    st = await T.state(A);
+    check('conquista "Primeira vitória" deu cristais (extrato)', (await T.cmd(A.token, 'crystals.log')).json.log.some((e) => e.delta === 5 && /Primeira vitória/.test(e.reason)));
+    // carta com cristais e DNA (anexos)
+    T.game.sendMail(A.id, { subject: 'Presente', body: 'Teste', attach: { crystals: 7, dna: 9 } });
+    r = await T.cmd(A.token, 'mail.list');
+    const mail = r.json.mail[0];
+    r = await T.cmd(A.token, 'mail.claim', { id: mail.id });
+    check('carta com cristais e DNA', r.status === 200 && r.json.state.crystals === st.crystals + 7 && r.json.state.dna === st.dna + 9);
+
+    // ---------------- Mercado de Jogadores ----------------
+    section('Mercado de Jogadores');
+    const done = { step: 9, n: 0, done: true, started: 1, finished: 1 };
+    T.grant('ana_eco', (p) => { p.quests.primeiros_passos = done; p.gold = 20000; p.dna = 5000; p.crystals = 0; });
+    r = await T.cmd(B.token, 'market.create', { kind: 'gold', side: 'sell', qty: 1000, price: 3 });
+    check('antes do prólogo: não vende no mercado', r.status === 409 && /prólogo/.test(r.json.error));
+    r = await T.cmd(B.token, 'market.book', { kind: 'gold' });
+    check('antes do prólogo: pode olhar', r.status === 200 && r.json.open === false);
+    T.grant('bia_eco', (p) => { p.quests.primeiros_passos = done; p.crystals = 200; p.gold = 0; p.dna = 0; });
+    for (const bad of [{ kind: 'pedra', side: 'sell', qty: 1000, price: 3 }, { kind: 'gold', side: 'dar', qty: 1000, price: 3 }, { kind: 'gold', side: 'sell', qty: 50, price: 3 },
+      { kind: 'gold', side: 'sell', qty: 1000, price: 0 }, { kind: 'gold', side: 'sell', qty: 1000.5, price: 3 }, { kind: 'gold', side: 'sell', qty: 1000, price: 1e9 }]) {
+      r = await T.cmd(A.token, 'market.create', bad);
+      if (r.status !== 400) break;
+    }
+    check('ofertas malformadas: recusadas', r.status === 400);
+    r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 99999, price: 3 });
+    check('vender ouro que não tem: recusado', r.status === 409);
+    r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 5000, price: 12 });
+    const offGold = r.json.offer;
+    check('lote de ouro à venda: o ouro fica guardado', r.status === 200 && r.json.state.gold === 15000 && offGold.unit === 12 / 5000 * 1000);
+    r = await T.cmd(A.token, 'market.fill', { id: offGold.id });
+    check('aceitar a própria oferta: recusado', r.status === 409);
+    r = await T.cmd(B.token, 'market.book', { kind: 'gold' });
+    check('a oferta aparece no livro (com o nome de quem vende)', r.status === 200 && r.json.sells.some((o) => o.id === offGold.id && o.seller === 'Ana Eco' && !o.mine));
+    r = await T.cmd(B.token, 'market.fill', { id: offGold.id });
+    let sa = await T.state(A);
+    check('compra de ouro: paga cristais e leva o lote', r.status === 200 && r.json.state.crystals === 188 && r.json.state.gold === 5000);
+    check('quem vendeu recebe os cristais menos a taxa', sa.crystals === 12 - G.marketFee(12) && sa.stats.marketSales === 1);
+    r = await T.cmd(B.token, 'market.fill', { id: offGold.id });
+    check('a mesma oferta não fecha duas vezes', r.status === 404);
+    r = await T.cmd(A.token, 'mail.list');
+    check('quem vendeu recebe uma carta do Mercado', r.json.mail.some((x) => x.sender === 'Mercado de Jogadores' && /Vendido/.test(x.subject)));
+    // pedido de compra de DNA: os cristais ficam guardados
+    r = await T.cmd(B.token, 'market.create', { kind: 'dna', side: 'buy', qty: 1000, price: 30 });
+    const offDna = r.json.offer;
+    check('pedido de compra de DNA guarda os cristais', r.status === 200 && r.json.state.crystals === 158);
+    r = await T.cmd(A.token, 'market.fill', { id: offDna.id });
+    sa = await T.state(A);
+    let sbb = await T.state(B);
+    check('atender o pedido: entrega o DNA e recebe os cristais menos a taxa', r.status === 200 && sa.dna === 4000 && sa.crystals === 12 - G.marketFee(12) + 30 - G.marketFee(30) && sbb.dna === 1000);
+    // monstro à venda
+    T.grant('ana_eco', (p) => { const base = p.monsters[p.team[0]]; const m = JSON.parse(JSON.stringify(base)); m.id = 'mVenda1'; m.name = 'Vendido'; p.monsters[m.id] = m; p.reserve.push(m.id); });
+    r = await T.cmd(A.token, 'market.create', { kind: 'monster', monster: 'mVenda1', price: 50 });
+    const offMon = r.json.offer;
+    check('monstro à venda sai da coleção', r.status === 200 && !r.json.state.monsters.mVenda1 && offMon.monster.name === 'Vendido');
+    r = await T.cmd(B.token, 'market.monsters', { family: offMon.monster.family });
+    check('busca de monstros por família', r.status === 200 && r.json.offers.some((o) => o.id === offMon.id));
+    r = await T.cmd(B.token, 'market.monsters', { family: 'dragao' });
+    check('família inventada: recusada', r.status === 400);
+    const crB = (await T.state(B)).crystals;
+    r = await T.cmd(B.token, 'market.fill', { id: offMon.id });
+    check('compra de monstro: vai para a coleção de quem comprou', r.status === 200 && Object.values(r.json.state.monsters).some((m) => m.name === 'Vendido') && r.json.state.crystals === crB - 50);
+    // cancelar devolve
+    r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 1000, price: 5 });
+    const offC = r.json.offer;
+    const goldBefore = r.json.state.gold;
+    r = await T.cmd(B.token, 'market.cancel', { id: offC.id });
+    check('cancelar oferta de outro: recusado', r.status === 404);
+    r = await T.cmd(A.token, 'market.cancel', { id: offC.id });
+    check('cancelar devolve o que estava guardado', r.status === 200 && r.json.state.gold === goldBefore + 1000);
+    // limite de ofertas abertas
+    for (let i = 0; i < 10; i++) r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 100, price: 1 });
+    r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 100, price: 1 });
+    check('limite de ofertas abertas por jogador', r.status === 409 && /ofertas abertas/.test(r.json.error));
+    // oferta vencida volta ao dono
+    const goldNow = (await T.state(A)).gold;
+    T.db.raw.prepare("UPDATE market_offers SET expires = 1 WHERE account_id = ? AND status = 'open'").run(A.id);
+    r = await T.cmd(A.token, 'market.mine');
+    check('ofertas vencidas voltam para o dono', r.status === 200 && r.json.open.length === 0 && r.json.state.gold === goldNow + 1000 && r.json.closed.some((o) => o.status === 'expired'));
+    // monstro único (Boss Global) não vai ao mercado
+    T.grant('ana_eco', (p) => { const base = p.monsters[p.team[0]]; const m = JSON.parse(JSON.stringify(base)); m.id = 'mUnico'; m.origin = { boss: 'hidra_do_brejo', type: 'global' }; p.monsters[m.id] = m; p.reserve.push(m.id); });
+    r = await T.cmd(A.token, 'market.create', { kind: 'monster', monster: 'mUnico', price: 999 });
+    check('monstro único não pode ser vendido', r.status === 409);
+
+    // ---------------- troca direta com cristais e DNA ----------------
+    section('Troca com cristais e DNA');
+    await T.online(B);
+    const cells = T.freeCells('vila', 10);
+    await T.teleport(A, 'vila', cells[0][0], cells[0][1]);
+    await T.teleport(B, 'vila', cells[1][0], cells[1][1]);
+    T.grant('ana_eco', (p) => { p.crystals = 100; p.dna = 500; });
+    const a1 = await T.state(A), b1 = await T.state(B);
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'trade.request', id: B.c.me });
+    await B.c.waitFor((x) => x.t === 'trade.request');
+    B.c.send({ t: 'trade.accept' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade);
+    A.c.send({ t: 'trade.offer', crystals: 999 });
+    let m = await A.c.waitFor((x) => x.t === 'err');
+    check('oferecer cristais que não tem: recusado', m && /cristais/.test(m.text));
+    A.c.send({ t: 'trade.offer', crystals: 40, dna: 200 });
+    m = await B.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.crystals === 40);
+    check('o outro vê os cristais, o DNA e a taxa', m && m.trade.them.offer.dna === 200 && m.trade.them.offer.fee === G.marketFee(40));
+    A.c.send({ t: 'trade.ready' }); B.c.send({ t: 'trade.ready' });
+    await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.phase === 'confirm');
+    A.c.send({ t: 'trade.confirm' }); B.c.send({ t: 'trade.confirm' });
+    await A.c.waitFor((x) => x.t === 'trade.done');
+    const a2 = await T.state(A), b2 = await T.state(B);
+    check('troca: cristais saem de um e chegam no outro menos a taxa', a2.crystals === a1.crystals - 40 && b2.crystals === b1.crystals + 40 - G.marketFee(40));
+    check('troca: DNA passa inteiro', a2.dna === a1.dna - 200 && b2.dna === b1.dna + 200);
+    r = await T.cmd(B.token, 'crystals.log');
+    check('extrato mostra a troca', r.json.log.some((e) => /troca com Ana Eco/.test(e.reason) && e.delta === 40 - G.marketFee(40)));
+
+    // ---------------- compras de teste (servidor dev) ----------------
+    section('Compras com dinheiro: modo de teste');
+    r = await T.cmd(B.token, 'store.products');
+    check('catálogo dos pacotes (sem Play configurada, com modo de teste)', r.status === 200 && r.json.play === false && r.json.test === true && r.json.packs.some((k) => k.id === 'cristais_60' && k.crystals === 60));
+    const crB0 = (await T.state(B)).crystals;
+    r = await T.cmd(B.token, 'store.test', { product: 'cristais_330' });
+    check('compra de teste entrega os cristais (com bônus)', r.status === 200 && r.json.state.crystals === crB0 + 330 && r.json.state.stats.crystalsBought === 330);
+    r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
+    check('pacote inicial: cristais, ouro, DNA e poções', r.status === 200 && r.json.state.potions.sovereign >= 1 && r.json.state.potions.serene >= 5);
+    r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
+    check('pacote inicial só uma vez por conta', r.status === 409);
+    r = await T.cmd(B.token, 'store.test', { product: 'nao_existe' });
+    check('pacote inventado: recusado', r.status === 404);
+    r = await T.cmd(B.token, 'store.test', { product: 'passe_30_dias' });
+    check('passe de 30 dias ativado', r.status === 200 && r.json.state.pass && r.json.state.pass.until > Date.now() + 29 * 86400e3);
+    const crPass = r.json.state.crystals;
+    r = await T.cmd(B.token, 'store.pass');
+    check('passe: cristais do dia', r.status === 200 && r.json.state.crystals === crPass + 30);
+    r = await T.cmd(B.token, 'store.pass');
+    check('passe: uma vez por dia', r.status === 409);
+    r = await T.cmd(B.token, 'store.history');
+    check('histórico de compras do jogador', r.status === 200 && r.json.purchases.length === 3 && r.json.purchases.every((x) => x.provider === 'teste' && x.status === 'credited'));
+    r = await T.cmd(B.token, 'crystals.log');
+    check('extrato mostra as compras', r.json.log.some((e) => /compra: Bolsa de Cristais/.test(e.reason) && e.delta === 330));
+    r = await T.req('GET', '/.well-known/assetlinks.json');
+    check('sem app Android configurado: assetlinks 404', r.status === 404);
+    r = await T.req('POST', '/api/store/play', { productId: 'cristais_60', token: 'ok-token-9999' }, B.token);
+    check('sem Play configurada: compra pela Play recusada', r.status === 503);
+  } catch (e) {
+    check('sem erro inesperado', false, e.stack);
+  } finally {
+    T.close();
+  }
+
+  // ---------------- Google Play (com uma Play de mentira) ----------------
+  const F = await fakePlay();
+  const P = await startServer({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'],
+    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } });
+  try {
+    section('Compras com dinheiro: Google Play');
+    const C1 = await P.newPlayer('carla_play', 'Carla Play');
+    const D1 = await P.newPlayer('davi_play', 'Davi Play');
+    const play = (pl, body) => P.req('POST', '/api/store/play', body, pl.token);
+    let r = await P.cmd(C1.token, 'store.test', { product: 'cristais_60' });
+    check('fora do modo de teste não existe compra simulada', r.status === 404);
+    r = await P.cmd(C1.token, 'store.products');
+    check('catálogo diz que a Play está configurada', r.json.play === true && r.json.test === false);
+    r = await play(C1, { productId: 'cristais_60', token: 'ok-token-0001' });
+    check('compra confirmada na Play: entrega os cristais', r.status === 200 && r.json.credited === 'Punhado de Cristais' && r.json.state.crystals === 60, JSON.stringify(r.json));
+    check('login na Google com JWT assinado (RS256) aceito', F.tokenCalls === 1 && F.badJwt === 0);
+    await sleep(100);
+    check('compra confirmada ("acknowledge") na Play', F.acks.includes('ok-token-0001'));
+    r = await play(C1, { productId: 'cristais_60', token: 'ok-token-0001' });
+    check('o mesmo token não entrega de novo', r.status === 200 && r.json.already === true && (await P.state(C1)).crystals === 60);
+    r = await play(D1, { productId: 'cristais_60', token: 'ok-token-0001' });
+    check('token de outra conta: recusado', r.status === 409);
+    r = await play(C1, { productId: 'cristais_700', token: 'pend-token-0002' });
+    check('pagamento pendente: não entrega ainda', r.status === 200 && r.json.pending === true && (await P.state(C1)).crystals === 60);
+    r = await play(C1, { productId: 'cristais_700', token: 'canc-token-0003' });
+    check('compra cancelada: recusada', r.status === 409);
+    r = await play(C1, { productId: 'cristais_700', token: 'inventado-0004' });
+    check('token que a Play não conhece: recusado', r.status === 400);
+    r = await play(C1, { productId: 'nao_existe', token: 'ok-token-0005' });
+    check('produto que não está no catálogo: recusado', r.status === 404);
+    r = await play(C1, { productId: 'cristais_60', token: 'x' });
+    check('token malformado: recusado', r.status === 400);
+    r = await P.req('POST', '/api/store/play', { productId: 'cristais_60', token: 'ok-token-0006' });
+    check('sem sessão: recusado', r.status === 401);
+    const row = P.db.purchaseByToken('play', 'ok-token-0001');
+    check('compra registrada com o número do pedido da Play', row && row.order_id === 'GPA.ok-token-0001' && row.status === 'credited' && row.crystals === 60);
+    // estorno: a Play avisa e os cristais saem (gastar antes não adianta: o saldo fica negativo)
+    P.grant('carla_play', (p) => { p.crystals = 10; });
+    F.voided.push({ purchaseToken: 'ok-token-0001', orderId: 'GPA.ok-token-0001', voidedTimeMillis: String(Date.now()), voidedReason: 7 });
+    const nv = await P.game.checkVoided();
+    const stC = await P.state(C1);
+    check('estorno: compra marcada e cristais retirados (saldo pode ficar negativo)', nv === 1 && P.db.purchaseByToken('play', 'ok-token-0001').status === 'voided' && stC.crystals === -50);
+    r = await P.cmd(C1.token, 'crystals.buy', { offer: 'heal' });
+    check('com saldo negativo não dá para gastar cristais', r.status === 409);
+    check('segunda leitura dos estornos não tira de novo', (await P.game.checkVoided()) === 0 && (await P.state(C1)).crystals === -50);
+    r = await P.cmd(C1.token, 'mail.list');
+    check('carta explicando o estorno', r.json.mail.some((m) => /estornada/.test(m.subject)));
+
+    section('Google Play: app, privacidade e exclusão de conta');
+    r = await P.req('GET', '/.well-known/assetlinks.json');
+    check('Digital Asset Links do app (TWA)', r.status === 200 && r.json[0].target.package_name === 'com.teste.beast' && r.json[0].target.sha256_cert_fingerprints[0] === 'AA:BB:CC');
+    for (const page of ['/privacidade.html', '/excluir-conta.html', '/js/excluir-conta.js']) {
+      const res = await fetch(P.base + page);
+      check('página pública ' + page, res.status === 200);
+    }
+    r = await P.req('POST', '/api/auth/delete', { username: 'davi_play', password: 'errada99' });
+    check('excluir pela web com senha errada: recusado', r.status === 401);
+    r = await P.req('POST', '/api/auth/delete', { username: 'carla_play', password: 'segredo1' });
+    check('excluir a conta pela web', r.status === 200 && !P.db.accountByName('carla_play'));
+    const left = P.db.purchaseByToken('play', 'ok-token-0001');
+    check('a compra continua registrada, sem dono', left && left.account_id === null);
+    r = await P.req('POST', '/api/auth/login', { username: 'carla_play', password: 'segredo1' });
+    check('conta excluída não entra mais', r.status === 401);
+  } catch (e) {
+    check('sem erro inesperado (Play)', false, e.stack);
+  } finally {
+    P.close();
+    F.server.close();
+  }
+  console.log('\n' + sb.pass + ' passaram, ' + sb.fail + ' falharam');
+  process.exit(sb.fail ? 1 : 0);
+})();

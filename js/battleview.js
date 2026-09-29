@@ -227,7 +227,7 @@ const BattleView = {
       for (const f of b.realFighters(side)) {
         const traits = f.traits.map((t) => el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name));
         const sts = f.statuses.filter((s) => s.id !== 'trailing').map((s) => el('span', { class: 'chip', style: { color: STATUS_DEFS[s.id].color }, title: STATUS_DEFS[s.id].desc }, STATUS_DEFS[s.id].name));
-        const intent = f.ko ? 'nocauteado' : b.state === 'ended' ? '' : f.cast ? 'conjurando ' + abilityName(f.cast.ab, f.element) : f.intent ? 'próxima: ' + abilityName(f.intent, f.element) + ' (' + Math.floor(f.energy) + '/' + f.intent.cost + ')' : '';
+        const intent = f.ko ? 'nocauteado' : b.state === 'ended' ? '' : f.cast ? 'conjurando ' + abilityName(f.cast.ab, f.element) : f.intent ? 'próxima: ' + abilityName(f.intent, f.element) + ' (' + Math.floor(f.energy) + '/' + Math.round(f.intent.cost) + ')' : '';
         this.listEl.appendChild(el('div', { class: 'fl' }, [
           el('span', { style: { color: ELEMENTS[f.element].color } }, '■'),
           el('b', { style: { fontWeight: 'normal' } }, f.name),

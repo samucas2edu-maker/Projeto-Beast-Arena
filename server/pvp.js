@@ -28,11 +28,11 @@ const SEARCH_COOLDOWN = 3000;
 const MIN_FIGHTS = 5;             // lutas na temporada para ganhar o prêmio
 const SEASON_DAYS = 28;
 const TIERS = [
-  { id: 'bronze', name: 'Bronze', min: 0, reward: { gold: 100 } },
-  { id: 'prata', name: 'Prata', min: 1100, reward: { gold: 300, potions: { serene: 1 } } },
-  { id: 'ouro', name: 'Ouro', min: 1250, reward: { gold: 600, potions: { serene: 2 } } },
-  { id: 'diamante', name: 'Diamante', min: 1400, reward: { gold: 1200, potions: { harmony: 1 } } },
-  { id: 'mestre', name: 'Mestre', min: 1600, reward: { gold: 2500, potions: { harmony: 2 } }, title: 'Mestre do Coliseu' },
+  { id: 'bronze', name: 'Bronze', min: 0, reward: { gold: 100, crystals: 5 } },
+  { id: 'prata', name: 'Prata', min: 1100, reward: { gold: 300, crystals: 15, potions: { serene: 1 } } },
+  { id: 'ouro', name: 'Ouro', min: 1250, reward: { gold: 600, crystals: 30, potions: { serene: 2 } } },
+  { id: 'diamante', name: 'Diamante', min: 1400, reward: { gold: 1200, crystals: 60, potions: { harmony: 1 } } },
+  { id: 'mestre', name: 'Mestre', min: 1600, reward: { gold: 2500, crystals: 120, potions: { harmony: 2 } }, title: 'Mestre do Coliseu' },
 ];
 const BOT_NAMES = ['Gladiador Magnus', 'Gladiadora Ayla', 'Gladiador Darius', 'Gladiadora Keiko', 'Gladiador Nasser', 'Gladiadora Svetlana', 'Gladiador Bastian', 'Gladiadora Zahra'];
 const tierOf = (rating) => { let t = TIERS[0]; for (const x of TIERS) if (rating >= x.min) t = x; return t; };
@@ -51,10 +51,16 @@ function createPvp(H) {
     if (!p.pvp) p.pvp = { defense: [], day: null, used: 0, offers: null, searchAt: 0 };
   }
   const defenseOf = (p) => (p && p.pvp ? p.pvp.defense.filter((id) => p.monsters[id]).map((id) => p.monsters[id]) : []);
+  // entradas de hoje (as extras compradas com cristais valem só no dia)
   function tickets(p) {
     const today = dayOf(now());
-    if (p.pvp.day !== today) { p.pvp.day = today; p.pvp.used = 0; }
-    return TICKETS - p.pvp.used;
+    if (p.pvp.day !== today) { p.pvp.day = today; p.pvp.used = 0; p.pvp.bonus = 0; }
+    return TICKETS + (p.pvp.bonus || 0) - p.pvp.used;
+  }
+  function addTickets(p, n) {
+    tickets(p);
+    p.pvp.bonus = (p.pvp.bonus || 0) + n;
+    return tickets(p);
   }
   function season() {
     let s = db.getKv('pvp.season');
@@ -147,7 +153,7 @@ function createPvp(H) {
           season: { n: s.n, end: s.end },
           rating: Math.round(rating), best: Math.round(r ? r.best : START), wins: r ? r.wins : 0, losses: r ? r.losses : 0,
           rank: played ? db.rankAbove(s.n, rating) + 1 : null, tier: tierOf(rating).name,
-          tickets: p.pvp.day === dayOf(now()) ? TICKETS - p.pvp.used : TICKETS, maxTickets: TICKETS,
+          tickets: p.pvp.day === dayOf(now()) ? TICKETS + (p.pvp.bonus || 0) - p.pvp.used : TICKETS, maxTickets: TICKETS + (p.pvp.day === dayOf(now()) ? p.pvp.bonus || 0 : 0),
           defense: defenseOf(p).map((m) => m.id),
           log: logView(ctx.account.id, db.pvpLogOf(ctx.account.id, 15)),
           tiers: TIERS.map((t) => ({ name: t.name, min: t.min })), minFights: MIN_FIGHTS,
@@ -317,7 +323,7 @@ function createPvp(H) {
   return {
     init, register, rollover, season, tierOf,
     READ_ONLY: ['pvp.info', 'pvp.ranking', 'pvp.replay'],
-    TICKETS, TIERS,
+    TICKETS, TIERS, addTickets,
   };
 }
 

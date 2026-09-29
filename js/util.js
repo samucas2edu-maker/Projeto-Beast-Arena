@@ -159,6 +159,21 @@ function fmtNum(v, digits) {
   return s.replace('.', ',');
 }
 
+// Inteiro com separador de milhar: 12.345
+function fmtInt(n) {
+  n = Math.floor(n || 0);
+  return (n < 0 ? '-' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+// Quantidade curta (cabeçalho): 950 · 9.999 · 12,3 mil · 123 mil · 1,2 mi
+function fmtAmount(n) {
+  n = Math.floor(n || 0);
+  const a = Math.abs(n), neg = n < 0 ? '-' : '';
+  if (a < 10000) return fmtInt(n);
+  if (a < 1e6) return neg + fmtNum(Math.floor(a / 100) / 10, a < 1e5 ? 1 : 0) + ' mil';
+  return neg + fmtNum(Math.floor(a / 1e5) / 10, 1) + ' mi';
+}
+
 function capitalize(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }

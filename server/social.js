@@ -211,7 +211,7 @@ function createSocial(H) {
   }
 
   // ---------------- troca ----------------
-  const emptyOffer = () => ({ monsters: [], gold: 0, potions: {}, items: {} });
+  const emptyOffer = () => ({ monsters: [], gold: 0, crystals: 0, dna: 0, potions: {}, items: {} });
   function tradeOther(tr, id) { return tr.a === id ? tr.b : tr.a; }
   function tradeView(tr, me) {
     const other = tradeOther(tr, me);
@@ -248,6 +248,19 @@ function createSocial(H) {
     if (!Number.isInteger(gold) || gold < 0 || gold > 10000000) fail(400, 'Ouro inválido.');
     if (gold > p.gold) fail(409, 'Você não tem esse ouro.');
     off.gold = gold;
+    // cristais e DNA também podem ser trocados (cristais pagam a taxa do mercado, como no Mercado de Jogadores)
+    const crystals = a.crystals == null ? 0 : a.crystals;
+    if (!Number.isInteger(crystals) || crystals < 0 || crystals > 1000000) fail(400, 'Cristais inválidos.');
+    if (crystals > p.crystals) fail(409, 'Você não tem esses cristais.');
+    if (crystals > 0) {
+      const req = (H.C().world.market || {}).requires || null;
+      if (req && !H.story.test(p, req)) fail(409, 'Trocar cristais só depois do prólogo (Primeiros passos).');
+    }
+    off.crystals = crystals;
+    const dna = a.dna == null ? 0 : a.dna;
+    if (!Number.isInteger(dna) || dna < 0 || dna > 10000000) fail(400, 'DNA inválido.');
+    if (dna > p.dna) fail(409, 'Você não tem esse DNA.');
+    off.dna = dna;
     for (const [k, list] of [['potions', a.potions], ['items', a.items]]) {
       if (list == null) continue;
       if (typeof list !== 'object' || Array.isArray(list) || Object.keys(list).length > 20) fail(400, 'Oferta inválida.');
@@ -262,7 +275,7 @@ function createSocial(H) {
         off[k][id] = n;
       }
     }
-    const shown = { monsters: off.monsters.map((id) => H.clone(p.monsters[id])), gold: off.gold, potions: off.potions, items: Object.fromEntries(Object.entries(off.items).map(([id, n]) => [id, { qty: n, name: H.progress.itemName(id) }])) };
+    const shown = { monsters: off.monsters.map((id) => H.clone(p.monsters[id])), gold: off.gold, crystals: off.crystals, dna: off.dna, fee: H.G.marketFee(off.crystals), potions: off.potions, items: Object.fromEntries(Object.entries(off.items).map(([id, n]) => [id, { qty: n, name: H.progress.itemName(id) }])) };
     return { off, shown };
   }
   function removeMonster(p, id) {
@@ -280,7 +293,8 @@ function createSocial(H) {
         const pa = H.upgrade(db.loadPlayer(tr.a)), pb = H.upgrade(db.loadPlayer(tr.b));
         if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Troca cancelada.');
         const oa = checkOffer(pa, tr.offer[tr.a]).off, ob = checkOffer(pb, tr.offer[tr.b]).off;
-        const move = (from, to, off) => {
+        const nameA = (db.characterByAccount(tr.a) || {}).name || '?', nameB = (db.characterByAccount(tr.b) || {}).name || '?';
+        const move = (from, to, off, toName, fromName) => {
           for (const id of off.monsters) {
             const m = from.monsters[id];
             removeMonster(from, id);
@@ -289,11 +303,16 @@ function createSocial(H) {
             H.progress.seen(to, m);
           }
           from.gold -= off.gold; to.gold += off.gold;
+          from.dna -= off.dna; to.dna += off.dna;
+          if (off.crystals > 0) {
+            H.progress.spendCrystals(from, off.crystals, 'troca com ' + toName);
+            H.progress.gainCrystals(to, off.crystals - H.G.marketFee(off.crystals), 'troca com ' + fromName, 'transfer');
+          }
           for (const [id, n] of Object.entries(off.potions)) { from.potions[id] -= n; to.potions[id] = (to.potions[id] || 0) + n; }
           for (const [id, n] of Object.entries(off.items)) { H.progress.takeItem(from, id, n); H.progress.addItem(to, id, n); }
         };
-        move(pa, pb, oa);
-        move(pb, pa, ob);
+        move(pa, pb, oa, nameB, nameA);
+        move(pb, pa, ob, nameA, nameB);
         pa.stats.trades++; pb.stats.trades++;
         // missões de juntar itens e conquistas (como depois de qualquer comando)
         const notesA = [], notesB = [];
@@ -420,7 +439,7 @@ function createSocial(H) {
       if (world.distance(s, o) > TRADE_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
       const tr = { id: 't' + (seq++), a: o.accountId, b: s.accountId, offer: {}, shown: {}, ready: {}, confirm: {}, created: now() };
-      for (const id of [tr.a, tr.b]) { tr.offer[id] = emptyOffer(); tr.shown[id] = { monsters: [], gold: 0, potions: {}, items: {} }; tr.ready[id] = false; tr.confirm[id] = false; }
+      for (const id of [tr.a, tr.b]) { tr.offer[id] = emptyOffer(); tr.shown[id] = { monsters: [], gold: 0, crystals: 0, dna: 0, fee: 0, potions: {}, items: {} }; tr.ready[id] = false; tr.confirm[id] = false; }
       trades.set(tr.id, tr);
       s.tradeId = tr.id; o.tradeId = tr.id;
       tradeSync(tr);
@@ -522,7 +541,7 @@ function createSocial(H) {
     });
   }
 
-  return { register, attach, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
+  return { register, attach, removeMonster, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
 }
 
 module.exports = { createSocial, REPORT_REASONS };

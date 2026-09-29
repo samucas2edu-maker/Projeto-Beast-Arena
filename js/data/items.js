@@ -26,15 +26,95 @@ const ECONOMY = {
   xpTrainerMult: 1.3,
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
-  mutationBaseCost: 80,
-  mutationPerLevel: 8,
+  // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório
+  dnaWildBase: 2, dnaWildPerLevel: 0.3,
+  dnaTrainerMult: 1.5,
+  dnaReleaseBase: 8, dnaReleasePerLevel: 2,
+  dnaReleaseBossMult: 3,  // chefe docilizado vale mais
+  dnaReleaseRefund: 0.5,  // libertar devolve metade do DNA investido em melhorias
+  bossDna: { regional: [25, 1], global: [60, 2] },   // DNA de vencer um chefe: base + por nível dele
+  bossFirstCrystals: { regional: 20, global: 60 },    // cristais na primeira vitória contra cada chefe
+  mutationBaseCost: 20,   // mutação (trocar parte do corpo), em DNA
+  mutationPerLevel: 2,
   mutationSpecialMult: 2, // trocar a parte especial muda o elemento: custa o dobro
+  geneBase: 15, genePerLevel: 1,        // reforço de atributo: custo x nível do reforço
+  traitBase: 60, traitPerLevel: 3,      // reprogramar um traço
+  abRankBase: 30, abRankPerLevel: 2,    // aprimorar habilidade: custo x nível do aprimoramento
 };
 
+// ---------- Melhorias com DNA (valem no servidor, no aparelho e no motor de batalha) ----------
+// Reforço de atributo: cada nível dá +4% no atributo (até 5 níveis), sem passar do teto da família.
+const GENE_STEP = 0.04;
+const GENE_MAX = 5;
+// Aprimorar habilidade (básico e especiais): cada nível dá +8% de poder e -5% de custo de energia (até 3).
+const AB_RANK_MAX = 3;
+const AB_RANK_POWER = 0.08;
+const AB_RANK_COST = 0.05;
+const AB_RANK_SLOTS = ['basic', 'special1', 'special2'];
+
+const dnaCost = (base, perLevel, mon, mult) => Math.round((base + perLevel * mon.level) * (mult || 1));
 function mutationCost(mon, slot) {
-  const c = ECONOMY.mutationBaseCost + ECONOMY.mutationPerLevel * mon.level;
-  return Math.round(slot === 'special' ? c * ECONOMY.mutationSpecialMult : c);
+  return dnaCost(ECONOMY.mutationBaseCost, ECONOMY.mutationPerLevel, mon, slot === 'special' ? ECONOMY.mutationSpecialMult : 1);
 }
+const geneLevel = (mon, key) => (mon.genes && Number.isInteger(mon.genes[key]) ? mon.genes[key] : 0);
+const abRank = (mon, slot) => (mon.abRanks && Number.isInteger(mon.abRanks[slot]) ? mon.abRanks[slot] : 0);
+// custo do PRÓXIMO nível (null = já no máximo)
+function geneCost(mon, key) {
+  const r = geneLevel(mon, key);
+  return r >= GENE_MAX ? null : dnaCost(ECONOMY.geneBase, ECONOMY.genePerLevel, mon, r + 1);
+}
+function abRankCost(mon, slot) {
+  const r = abRank(mon, slot);
+  return r >= AB_RANK_MAX ? null : dnaCost(ECONOMY.abRankBase, ECONOMY.abRankPerLevel, mon, r + 1);
+}
+function traitCost(mon) { return dnaCost(ECONOMY.traitBase, ECONOMY.traitPerLevel, mon); }
+// DNA de libertar um monstro (+ metade do que foi investido nele)
+function releaseDna(mon) {
+  const base = dnaCost(ECONOMY.dnaReleaseBase, ECONOMY.dnaReleasePerLevel, mon, mon.origin ? ECONOMY.dnaReleaseBossMult : 1);
+  return base + Math.floor((mon.dnaSpent || 0) * ECONOMY.dnaReleaseRefund);
+}
+// DNA de vencer um inimigo
+function battleDna(level, kind) {
+  return Math.max(1, Math.round((ECONOMY.dnaWildBase + ECONOMY.dnaWildPerLevel * level) * (kind === 'trainer' ? ECONOMY.dnaTrainerMult : 1)));
+}
+// deixa só melhorias válidas (monstros vindos de fora: Arena de Testes)
+function cleanUpgrades(mon) {
+  const g = {}, r = {};
+  for (const k of STAT_KEYS) { const v = geneLevel(mon, k); if (v > 0) g[k] = Math.min(v, GENE_MAX); }
+  for (const k of AB_RANK_SLOTS) { const v = abRank(mon, k); if (v > 0) r[k] = Math.min(v, AB_RANK_MAX); }
+  if (Object.keys(g).length) mon.genes = g; else delete mon.genes;
+  if (Object.keys(r).length) mon.abRanks = r; else delete mon.abRanks;
+  return mon;
+}
+
+// =============================================================
+// Loja de Cristais ("premium que acelera"): atalhos de progresso,
+// conveniências, poções especiais e visual. Os cristais vêm de compras
+// na Google Play (pacotes em server/store.js) ou, aos poucos, do jogo
+// (conquistas, capítulos, chefes, diária e Coliseu). Ouro e DNA por
+// cristais só no Mercado de Jogadores (preço de oferta e procura).
+// =============================================================
+const CRYSTAL_SHOP = {
+  boostXp:    { group: 'boost', name: 'Bônus de XP', price: 40, boost: 'xp', mult: 1.5, wins: 20, desc: '+50% de experiência nas próximas 20 vitórias.' },
+  boostGold:  { group: 'boost', name: 'Bônus de Ouro', price: 30, boost: 'gold', mult: 1.5, wins: 20, desc: '+50% de ouro nas próximas 20 vitórias.' },
+  boostDna:   { group: 'boost', name: 'Bônus de DNA', price: 40, boost: 'dna', mult: 1.5, wins: 20, desc: '+50% de DNA nas próximas 20 vitórias.' },
+  heal:       { group: 'boost', name: 'Cura Imediata', price: 5, desc: 'Cura e revive todos os seus monstros, onde você estiver.' },
+  bossReset:  { group: 'boost', name: 'Soberanos Prontos', price: 10, desc: 'Zera a espera para enfrentar os Soberanos (Bosses Regionais) de novo.' },
+  pvpTickets: { group: 'boost', name: 'Entradas do Coliseu', price: 15, qty: 5, desc: '+5 entradas no Coliseu hoje.' },
+  harmony3:   { group: 'goods', name: '3 Poções Harmonia', price: 24, goods: { potions: { harmony: 3 } }, desc: 'A melhor poção para monstros selvagens (eficácia 100%).' },
+  sovereign:  { group: 'goods', name: 'Poção Soberana', price: 20, goods: { potions: { sovereign: 1 } }, desc: 'Docilize um Soberano (Boss Regional) logo depois de vencê-lo.' },
+  celestial:  { group: 'goods', name: 'Poção Celeste', price: 80, goods: { potions: { celestial: 1 } }, desc: 'Docilize um Boss Global logo depois de vencê-lo.' },
+  rescueKit:  { group: 'goods', name: 'Kit de Resgate', price: 20, goods: { items: { elixir: 5, revive: 2 } }, desc: '5 Elixires e 2 Sementes da Vida.' },
+  dye:        { group: 'look', name: 'Tinta de Monstro', price: 30, desc: 'Muda a cor principal de um monstro (escolha entre 12 tons).' },
+};
+const CRYSTAL_SHOP_IDS = Object.keys(CRYSTAL_SHOP);
+const BOOST_KINDS = ['xp', 'gold', 'dna'];
+const BOOST_MAX_WINS = 200;
+// tons da Tinta de Monstro (matiz da cor principal)
+const DYE_HUES = [0, 25, 45, 80, 125, 160, 190, 215, 245, 275, 305, 335];
+// taxa do Mercado de Jogadores e das trocas com cristais (paga por quem recebe os cristais)
+const MARKET_FEE = 0.05;
+const marketFee = (crystals) => (crystals > 0 ? Math.max(1, Math.ceil(crystals * MARKET_FEE)) : 0);
 
 // =============================================================
 // Bolsa: itens além das poções de docilização

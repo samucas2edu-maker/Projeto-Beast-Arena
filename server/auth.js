@@ -134,6 +134,15 @@ function createAuth(db) {
       if (ban) throw new HttpError(403, ban);
       return { token: newSession(acc.id), account: { id: acc.id, username: acc.username } };
     },
+    // apagar a conta pela página da web (usuário e senha); devolve o id apagado
+    async deleteByLogin(username, password) {
+      if (typeof username !== 'string' || username.length > 40 || typeof password !== 'string' || password.length > 72) throw new HttpError(400, 'Dados inválidos.');
+      const acc = db.accountByName(username.trim());
+      const ok = await verifyPassword(password, acc ? acc.pass_hash : await dummyHash);
+      if (!acc || !ok) throw new HttpError(401, 'Usuário ou senha incorretos.');
+      db.deleteAccount(acc.id);
+      return acc.id;
+    },
     // apagar a conta (tudo: personagem, monstros, correio, amigos...)
     async deleteAccount(account, password) {
       if (typeof password !== 'string' || password.length > 72) throw new HttpError(400, 'Senha inválida.');

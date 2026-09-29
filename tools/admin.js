@@ -11,7 +11,9 @@
 //   desbanir <usuario>
 //   silenciar <usuario> <minutos>
 //   senha <usuario> <senha-nova>            troca a senha (e derruba as sessões)
-//   correio <usuario|todos> <assunto> <texto> [ouro]
+//   correio <usuario|todos> <assunto> <texto> [ouro] [cristais] [dna]
+//   cristais <usuario>                      saldo de cristais e DNA e o extrato de cristais
+//   compras [usuario]                       últimas compras com dinheiro (Google Play e teste)
 //   denuncias                               denúncias abertas
 //   backup [arquivo]                        cópia do banco agora
 //
@@ -68,7 +70,22 @@ if (!cmd) usage();
         const reps = db.reportsAgainst(a.id, 10);
         console.log('Denúncias recebidas: ' + reps.length + (reps.length ? ' (' + reps.map((r) => r.reason + '/' + r.status).join(', ') + ')' : ''));
         const p = db.loadPlayer(a.id);
-        if (p && p.monsters) console.log('Monstros: ' + Object.keys(p.monsters).length + ' · ouro: ' + p.gold);
+        if (p && p.monsters) console.log('Monstros: ' + Object.keys(p.monsters).length + ' · ouro: ' + p.gold + ' · DNA: ' + (p.dna || 0) + ' · cristais: ' + (p.crystals || 0));
+        break;
+      }
+      case 'cristais': {
+        const a = account(rest[0]);
+        const p = db.loadPlayer(a.id);
+        const st = (p && p.stats) || {};
+        console.log(a.username + ': ' + ((p && p.crystals) || 0) + ' cristais · ' + ((p && p.dna) || 0) + ' DNA');
+        console.log('Ganhos jogando: ' + (st.crystalsEarned || 0) + ' · comprados: ' + (st.crystalsBought || 0) + ' · gastos: ' + (st.crystalsSpent || 0));
+        for (const e of db.ledgerOf(a.id, 30)) console.log('  ' + fmtDate(e.created) + '  ' + (e.delta > 0 ? '+' : '') + e.delta + '  (saldo ' + e.balance + ')  ' + e.reason);
+        break;
+      }
+      case 'compras': {
+        const list = rest[0] ? db.purchasesOf(account(rest[0]).id, 50) : db.listPurchases(50);
+        if (!list.length) console.log('Nenhuma compra.');
+        for (const c of list) console.log('#' + c.id + ' ' + fmtDate(c.created) + ' · ' + (c.char_name || (rest[0] || '(conta excluída)')) + ' · ' + c.provider + ' · ' + c.product_id + ' · ' + c.crystals + ' cristais · ' + c.status + (c.order_id ? ' · ' + c.order_id : ''));
         break;
       }
       case 'banir': {
@@ -108,12 +125,17 @@ if (!cmd) usage();
         break;
       }
       case 'correio': {
-        const [who, subject, body, gold] = rest;
-        if (!who || !subject || !body) usage('correio <usuario|todos> <assunto> <texto> [ouro]');
-        const attach = gold ? { gold: parseInt(gold, 10) } : null;
-        if (attach && !(attach.gold > 0)) usage('ouro: número inteiro');
+        const [who, subject, body, gold, crystals, dna] = rest;
+        if (!who || !subject || !body) usage('correio <usuario|todos> <assunto> <texto> [ouro] [cristais] [dna]');
+        const attach = {};
+        for (const [k, v, what] of [['gold', gold, 'ouro'], ['crystals', crystals, 'cristais'], ['dna', dna, 'dna']]) {
+          if (v == null || v === '' || v === '0') continue;
+          const n = parseInt(v, 10);
+          if (!(n > 0) || String(n) !== String(v)) usage(what + ': número inteiro');
+          attach[k] = n;
+        }
         const ids = who === 'todos' ? db.raw.prepare('SELECT account_id AS id FROM characters').all().map((r) => r.id) : [account(who).id];
-        db.tx(() => { for (const id of ids) db.insertMail(id, { sender: 'Equipe Beast Arena', subject: subject.slice(0, 80), body: body.slice(0, 2000), attach }, Date.now()); });
+        db.tx(() => { for (const id of ids) db.insertMail(id, { sender: 'Equipe Beast Arena', subject: subject.slice(0, 80), body: body.slice(0, 2000), attach: Object.keys(attach).length ? attach : null }, Date.now()); });
         log('correio', ids.length === 1 ? ids[0] : null, subject + ' → ' + ids.length + ' conta(s)');
         console.log('Carta enviada para ' + ids.length + ' conta(s).');
         break;

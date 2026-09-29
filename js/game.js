@@ -76,6 +76,11 @@ const Game = {
     if ('state' in r) this.s = r.state && r.state.phase === 'playing' ? r.state : null;
     return r;
   },
+  // o progresso mudou no servidor por fora (mercado, compra): busca de novo e atualiza o cabeçalho
+  async refreshState() {
+    await this.cmd('state');
+    if (Screens.current !== 'battle') Screens.topbar();
+  },
 
   async logout() {
     World.stop();
@@ -319,7 +324,7 @@ const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
   NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', team: 'team', bag: 'team', quests: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', quests: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
   },
   go(tab) {
     if (tab === 'world') Screens.world();
@@ -360,7 +365,9 @@ const Screens = {
     const badge = (id) => { const n = Screens.tabBadge(id); return n ? el('span', { class: 'badge' }, String(n)) : null; };
     tb.appendChild(el('div', { class: 'logo', onclick: () => { if (Screens.current !== 'battle') Screens.world(); }, title: 'Voltar ao mundo' }, 'BEAST ARENA'));
     tb.appendChild(el('div', { class: 'res' }, [
-      el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, String(s.gold))]),
+      el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, fmtAmount(s.gold))]),
+      el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, fmtAmount(s.dna || 0))]),
+      el('span', { class: 'res-crystal', title: 'Cristais', onclick: () => { if (Screens.current !== 'battle' && Screens.crystalShop) Screens.crystalShop(); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0))]),
       el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
         el('span', { class: 'pots-detail' }, POTION_IDS.filter((p) => !POTIONS[p].boss || s.potions[p] > 0).map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
         el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
@@ -590,7 +597,7 @@ const Screens = {
     Sound.music('world');
     if (!Game.quests.length) Game.refreshQuests();
     // uma vez por sessão: selos (correio, amigos) e a recompensa do dia
-    if (!Game._socialChecked) { Game._socialChecked = true; Game.refreshBadges(); }
+    if (!Game._socialChecked) { Game._socialChecked = true; Game.refreshBadges(); Store.reconcile().catch(() => {}); }
     if (Game.dailyReady() && Game._dailyShown !== Game.today()) { Game._dailyShown = Game.today(); setTimeout(() => { if (Screens.current === 'world') Screens.daily(true); }, 900); }
   },
 
@@ -844,7 +851,8 @@ const Screens = {
     } else if (ctx.escaped) {
       body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[0].name + ' venceu a revanche e fugiu.'));
     }
-    if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
+    if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
+    if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
     if (rw.drops && Object.keys(rw.drops).length) {
       body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
@@ -896,9 +904,14 @@ const Screens = {
         const nm = await UI.prompt('Novo nome para ' + m.name + ':', m.name);
         if (nm && nm !== m.name) act('monster.rename', { id: m.id, name: nm });
       } });
-      acts.push({ label: 'Libertar', cls: 'danger', disabled: Object.keys(s.monsters).length <= 1, fn: async () => {
-        if (!(await UI.confirm('Libertar ' + m.name + '? Ele volta para a natureza e não pode ser recuperado.', 'Libertar', true))) return;
-        act('monster.release', { id: m.id }, () => UI.toast(m.name + ' voltou para a natureza.'));
+      acts.push({ label: 'Libertar (+' + releaseDna(m) + ' DNA)', cls: 'danger', disabled: Object.keys(s.monsters).length <= 1, fn: async () => {
+        if (!(await UI.confirm('Libertar ' + m.name + '? Ele volta para a natureza e não pode ser recuperado. Você recebe ' + releaseDna(m) + ' DNA'
+          + (m.dnaSpent ? ' (inclui metade do DNA investido nele)' : '') + '.', 'Libertar', true))) return;
+        Game.act(async () => {
+          const r = await Game.cmd('monster.release', { id: m.id });
+          UI.toast(m.name + ' voltou para a natureza. +' + r.dna + ' DNA', 'ok');
+          Screens.team();
+        });
       } });
       return acts;
     };
@@ -930,22 +943,59 @@ const Screens = {
 
   // (Loja: js/systems.js — comprar e vender)
 
-  // ---------------- Laboratório de Mutação ----------------
-  lab(selId, pending) {
-    const again = Screens.current === 'lab';   // escolhendo partes: a tela não volta para o topo
+  // ---------------- Laboratório (DNA): mutação e melhorias ----------------
+  // abas: mutate (trocar partes), genes (reforço de atributos), traits (traços), abilities (aprimorar habilidades)
+  lab(selId, tab, pending) {
+    const again = Screens.current === 'lab';   // escolhendo opções: a tela não volta para o topo
     Screens.current = 'lab';
     Screens.topbar();
+    tab = tab || 'mutate';
     const s = Game.s;
     const all = Game.teamMons().concat(Game.reserveMons());
     const mon = Game.mon(selId) || all[0];
-    const box = el('div', null, [el('h1', null, 'Loja de Mutação'), el('p', { class: 'muted' }, 'Troque uma parte do corpo por outra da mesma família. A habilidade daquela parte é sorteada de novo dentro do novo leque; trocar a parte especial muda o elemento.')]);
+    const box = el('div', null, [
+      el('h1', null, 'Laboratório'),
+      el('p', { class: 'muted' }, 'Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).'),
+      el('p', { class: 'lab-dna' }, [UI.icon('dna', 16), ' DNA: ', el('b', { class: 'dna-text' }, fmtInt(s.dna || 0))]),
+    ]);
     // no celular a escolha vira uma fileira que rola para o lado
-    const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id) })));
+    const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id, tab) })));
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Escolha o monstro'), picker]));
     if (!mon) { UI.setScreen(box); return; }
+    box.appendChild(Screens.subTabs([['mutate', 'Mutação'], ['genes', 'Atributos'], ['traits', 'Traços'], ['abilities', 'Habilidades']], tab, (t) => Screens.lab(mon.id, t)));
+    const panel = el('div', { class: 'panel' }, el('h2', null, mon.name + ' · ' + FAMILIES[mon.family].name + ' · Nv ' + mon.level));
+    const focus = { el: null };
+    if (tab === 'genes') Screens.labGenes(panel, mon);
+    else if (tab === 'traits') Screens.labTraits(panel, mon, pending);
+    else if (tab === 'abilities') Screens.labAbilities(panel, mon);
+    else focus.el = Screens.labMutate(panel, mon, pending);
+    box.appendChild(panel);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+    UI.setScreen(box, { keepScroll: again });
+    // fileira do celular: o monstro escolhido fica visível; a confirmação aparece na tela
+    const sel = picker.querySelector('.mcard.selected');
+    if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
+    if (focus.el && focus.el.scrollIntoView) focus.el.scrollIntoView({ block: 'nearest' });
+  },
+  // botão de gastar DNA: desabilitado sem saldo; ao terminar, volta para a mesma aba
+  labButton(label, cost, cmd, args, done, tab) {
+    const s = Game.s;
+    if (cost == null) return el('button', { class: 'btn small', disabled: true }, 'Máximo');
+    return el('button', { class: 'btn small primary', disabled: (s.dna || 0) < cost || null, onclick: () => Game.act(async () => {
+      const r = await Game.cmd(cmd, args);
+      Sound.play('level');
+      UI.toast(done(r), 'ok');
+      Screens.lab(args.id, tab);
+    }) }, [label + ' · ' + cost + ' ', UI.icon('dna', 12)]);
+  },
+  labMutate(panel, mon, pending) {
+    const s = Game.s;
     const fam = FAMILIES[mon.family];
-    const panel = el('div', { class: 'panel' });
-    panel.appendChild(el('h2', null, mon.name + ' · ' + fam.name));
+    panel.appendChild(el('p', { class: 'small muted' }, 'Troque uma parte do corpo por outra da mesma família. A habilidade daquela parte é sorteada de novo dentro do novo leque (e o aprimoramento dela recomeça); trocar a parte especial muda o elemento.'));
+    if (mon.origin && mon.origin.type === 'global') {
+      panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é único: não pode sofrer mutação. Atributos, traços e habilidades podem ser melhorados.'));
+      return null;
+    }
     const preview = pending ? JSON.parse(JSON.stringify(mon)) : null;
     if (preview) {
       preview.parts[pending.slot] = pending.idx;
@@ -966,7 +1016,7 @@ const Screens = {
         list.appendChild(el('div', {
           class: 'part-opt' + (current ? ' current' : '') + (chosen ? ' chosen' : ''),
           title: slot === 'special' ? 'Define o elemento' : 'Possíveis: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou '),
-          onclick: () => { if (!current) Screens.lab(mon.id, { slot, idx }); },
+          onclick: () => { if (!current) Screens.lab(mon.id, 'mutate', { slot, idx }); },
         }, label));
       });
       row.appendChild(list);
@@ -976,33 +1026,96 @@ const Screens = {
     if (pending) {
       const p = fam.parts[pending.slot][pending.idx];
       const cost = mutationCost(mon, pending.slot);
+      const abSlot = SLOT_ABILITY[pending.slot];
       const info = pending.slot === 'special'
         ? 'Novo elemento: ' + ELEMENTS[p.element].name + '. As habilidades elementais passam a usar esse elemento.'
-        : 'Nova habilidade sorteada entre: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou ') + '. (Atual: ' + abilityName(ABILITIES[mon.abilities[SLOT_ABILITY[pending.slot]]], mon.element) + ')';
+        : 'Nova habilidade sorteada entre: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou ') + '. (Atual: ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ')'
+          + (abRank(mon, abSlot) ? ' O aprimoramento dessa habilidade recomeça.' : '');
       confirmBox = el('div', { class: 'panel', style: { marginTop: '12px', background: '#16263a' } }, [
         el('p', null, 'Trocar ' + PART_SLOT_NAMES[pending.slot].toLowerCase() + ' por "' + p.name + '"'),
         el('p', { class: 'small' }, info),
-        el('p', null, ['Custo: ', el('span', { class: 'gold-text' }, cost + ' ouro'), ' (você tem ' + s.gold + ')']),
         el('div', { class: 'btn-row' }, [
-          el('button', { class: 'btn primary', disabled: s.gold < cost || null, onclick: () => Game.act(async () => {
-            await Game.cmd('lab.mutate', { id: mon.id, slot: pending.slot, idx: pending.idx });
-            UI.toast(mon.name + ' sofreu uma mutação!');
-            Screens.lab(mon.id);
-          }) }, 'Aplicar mutação'),
-          el('button', { class: 'btn', onclick: () => Screens.lab(mon.id) }, 'Cancelar'),
+          Screens.labButton('Aplicar mutação', cost, 'lab.mutate', { id: mon.id, slot: pending.slot, idx: pending.idx }, () => mon.name + ' sofreu uma mutação!', 'mutate'),
+          el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
         ]),
       ]);
       panel.appendChild(confirmBox);
     }
     panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
     panel.appendChild(UI.abilityList(mon));
-    box.appendChild(panel);
-    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
-    UI.setScreen(box, { keepScroll: again });
-    // fileira do celular: o monstro escolhido fica visível; a confirmação da troca aparece na tela
-    const sel = picker.querySelector('.mcard.selected');
-    if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
-    if (confirmBox && confirmBox.scrollIntoView) confirmBox.scrollIntoView({ block: 'nearest' });
+    return confirmBox;
+  },
+  labGenes(panel, mon) {
+    const st = computeStats(mon);
+    panel.appendChild(el('p', { class: 'small muted' }, 'Cada reforço dá +' + Math.round(GENE_STEP * 100) + '% no atributo, até ' + GENE_MAX + ' reforços por atributo. O teto da família continua valendo.'));
+    const list = el('div', { class: 'lab-list' });
+    for (const k of STAT_KEYS) {
+      const d = familyStatDef(mon.family, k);
+      const lv = geneLevel(mon, k);
+      const capped = st[k] >= d.cap;
+      const cost = geneCost(mon, k);
+      list.appendChild(el('div', { class: 'lab-row' }, [
+        el('div', { class: 'lab-info' }, [
+          el('b', null, STAT_DEFS[k].name),
+          el('span', { class: 'small' }, fmtStat(k, st[k]) + (capped ? ' (no teto)' : ' · teto ' + fmtStat(k, d.cap))),
+          el('span', { class: 'lab-dots', title: lv + ' de ' + GENE_MAX }, '●'.repeat(lv) + '○'.repeat(GENE_MAX - lv)),
+        ]),
+        capped && cost != null ? el('button', { class: 'btn small', disabled: true }, 'No teto')
+          : Screens.labButton('Reforçar', cost, 'lab.gene', { id: mon.id, stat: k }, () => 'Reforço aplicado: ' + STAT_DEFS[k].name + ' de ' + mon.name + '.', 'genes'),
+      ]));
+    }
+    panel.appendChild(list);
+  },
+  labTraits(panel, mon, pending) {
+    const fam = FAMILIES[mon.family];
+    const cost = traitCost(mon);
+    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). Cada troca custa ' + cost + ' DNA.'));
+    const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
+    for (const slot of [0, 1]) {
+      const cur = mon.traits[slot] || null;
+      const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
+        el('p', { class: 'small' }, cur ? [el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), ' ' + TRAITS[cur].desc] : 'Nenhum.')]);
+      const opts = el('div', { class: 'row', style: { gap: '6px' } });
+      for (const t of allowed) {
+        if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
+        const chosen = pending && pending.slot === slot && pending.trait === t;
+        opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: TRAITS[t].color }, onclick: () => Screens.lab(mon.id, 'traits', { slot, trait: t }) }, TRAITS[t].name));
+      }
+      if (slot === 1 && cur) {
+        const chosen = pending && pending.slot === 1 && pending.trait === null;
+        opts.appendChild(el('button', { class: 'btn small' + (chosen ? ' active' : ''), onclick: () => Screens.lab(mon.id, 'traits', { slot: 1, trait: null }) }, 'Tirar'));
+      }
+      row.appendChild(opts);
+      if (pending && pending.slot === slot) {
+        const t = pending.trait;
+        row.appendChild(el('div', { class: 'panel', style: { marginTop: '8px', background: '#16263a' } }, [
+          el('p', { class: 'small' }, t ? [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc] : 'Tirar o segundo traço.'),
+          el('div', { class: 'btn-row' }, [
+            Screens.labButton('Confirmar', cost, 'lab.trait', { id: mon.id, slot, trait: t }, () => mon.name + ' mudou de jeito!', 'traits'),
+            el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'traits') }, 'Cancelar'),
+          ]),
+        ]));
+      }
+      panel.appendChild(row);
+    }
+  },
+  labAbilities(panel, mon) {
+    panel.appendChild(el('p', { class: 'small muted' }, 'Cada aprimoramento dá +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de custo de energia, até ' + AB_RANK_MAX + ' vezes. A passiva não é aprimorada. Uma mutação na parte da habilidade faz o aprimoramento dela recomeçar.'));
+    const abs = monsterAbilities(mon);
+    const list = el('div', { class: 'lab-list' });
+    for (const slot of AB_RANK_SLOTS) {
+      const ab = abs[slot];
+      const lv = abRank(mon, slot);
+      list.appendChild(el('div', { class: 'lab-row' }, [
+        el('div', { class: 'lab-info' }, [
+          el('b', null, abilityName(ab, mon.element)),
+          el('span', { class: 'small muted' }, (slot === 'basic' ? 'Ataque básico' : 'Especial') + ' · ' + abilitySummary(ab)),
+          el('span', { class: 'lab-dots', title: lv + ' de ' + AB_RANK_MAX }, '●'.repeat(lv) + '○'.repeat(AB_RANK_MAX - lv)),
+        ]),
+        Screens.labButton('Aprimorar', abRankCost(mon, slot), 'lab.ability', { id: mon.id, slot }, () => 'Aprimoramento aplicado: ' + abilityName(ab, mon.element) + '.', 'abilities'),
+      ]));
+    }
+    panel.appendChild(list);
   },
 
   // ---------------- Menu ("Mais" no celular) ----------------
@@ -1014,6 +1127,8 @@ const Screens = {
       add('Voltar à vila', () => Game.recall(), 'gold');
       items.push(el('div', { class: 'note' }, 'Leva você de volta à vila (fora de combate). Lá a Curandeira cura a equipe de graça.'));
       add(Game.dailyReady() ? 'Recompensa diária (disponível!)' : 'Recompensa diária', () => Screens.daily(), Game.dailyReady() ? 'primary' : '');
+      add('Loja de Cristais', () => Screens.crystalShop());
+      add('Mercado de Jogadores', () => Screens.market());
       add('Coliseu (ranking e defesa)', () => Screens.pvp());
       if (Game.character) add('Meu visual', () => Screens.character(true));
     }

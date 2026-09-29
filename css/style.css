@@ -18,6 +18,8 @@
   --teal: #5fd4c4;
   --energy: #f4d35e;
   --gold: #ffcc4d;
+  --dna: #7ee07e;
+  --crystal: #7fe3ff;
   --danger: #ff5d5d;
   --ok: #6dff8b;
   --water: #4aa8ff;
@@ -70,6 +72,9 @@ button { font-family: var(--pixel); touch-action: manipulation; }
 #topbar .res { display: flex; gap: 14px; align-items: center; font-size: 20px; }
 #topbar .res > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #topbar .res b { color: var(--gold); font-weight: normal; }
+#topbar .res .res-dna b { color: var(--dna); }
+#topbar .res .res-crystal b { color: var(--crystal); }
+#topbar .res .res-crystal { cursor: pointer; }
 #topbar .res .pots-total { display: none; }
 #topbar nav { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 #topbar nav .btn.active { border-color: var(--gold); color: var(--gold); }
@@ -123,6 +128,8 @@ p { margin: 0 0 8px; }
 .small { font-size: 17px; }
 .tiny { font-family: var(--pixel); font-size: 8px; }
 .gold-text { color: var(--gold); }
+.dna-text { color: var(--dna); }
+.crystal-text { color: var(--crystal); }
 .ok-text { color: var(--ok); }
 .danger-text { color: var(--danger); }
 .grid { display: grid; gap: 12px; }
@@ -289,6 +296,17 @@ select, input[type=number], input[type=text], input[type=password] {
 }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 
+/* Laboratório: listas de melhorias com DNA */
+.lab-dna { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.lab-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.lab-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg2); border: 2px solid var(--border); }
+.lab-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lab-dots { color: var(--dna); letter-spacing: 2px; font-size: 14px; }
+.lab-row .btn { white-space: nowrap; min-height: 44px; }
+.lab-trait { margin-top: 12px; }
+.lab-trait .btn.active { outline: 2px solid var(--gold); }
+.btn .px-icon { vertical-align: middle; }
+
 /* ---------- Entrar / criar conta e avisos ---------- */
 .login-form { width: min(100%, 420px); display: flex; flex-direction: column; gap: 12px; text-align: left; }
 .login-form h1 { margin-bottom: 4px; }
@@ -350,14 +368,15 @@ body.busy::after {
   h1 { font-size: 15px; }
   h2 { font-size: 12px; }
 
-  /* cabeçalho compacto: logo + ouro + poções; a navegação vai para a barra de abas */
+  /* cabeçalho compacto: logo + ouro, DNA, cristais e poções; a navegação vai para a barra de abas */
   #topbar {
     flex-wrap: nowrap; gap: 10px; min-height: calc(var(--header-h) + var(--safe-t));
     padding: calc(6px + var(--safe-t)) calc(12px + var(--safe-r)) 6px calc(12px + var(--safe-l));
   }
   #topbar .logo { font-size: 10px; margin-right: 0; }
   #topbar nav { display: none; }
-  #topbar .res { margin-left: auto; gap: 16px; }
+  #topbar .res { margin-left: auto; gap: 10px; font-size: 17px; }
+  #topbar .res > span { gap: 4px; }
   #topbar .res .pots-detail { display: none; }
   #topbar .res .pots-total { display: inline; }
   #tabbar:not(.hidden) {
@@ -650,3 +669,38 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
   .wh-party { max-width: 40vw; }
   .tab-ico .badge { top: -3px; right: -10px; }
 }
+
+/* Loja de Cristais */
+.crystal-balance { display: flex; align-items: center; gap: 8px; font-size: 22px; margin: 4px 0 8px; }
+.crystal-balance .btn { margin-left: auto; }
+.crystal-offer { display: flex; flex-direction: column; gap: 6px; }
+.crystal-offer h2 { margin: 0; }
+.crystal-offer .btn { margin-top: auto; min-height: 44px; }
+.dye-preview { display: flex; justify-content: center; margin-bottom: 10px; }
+.dye-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.dye-swatch { height: 44px; border: 3px solid var(--border); cursor: pointer; }
+.dye-swatch.active { border-color: var(--gold); box-shadow: 0 0 0 2px var(--bg) inset; }
+
+/* Mercado de Jogadores */
+.market-head .btn-row { margin-top: 6px; }
+.market-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.market-row.mine { opacity: 0.8; }
+.market-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.market-row .btn { min-height: 40px; }
+.price { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.market-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.market-filter select { flex: 1 1 140px; min-height: 40px; }
+
+/* páginas de texto (política de privacidade, excluir conta) */
+body.doc-page { padding: calc(16px + var(--safe-t)) 16px 32px; }
+.doc { max-width: 760px; margin: 0 auto; font-size: 20px; line-height: 1.35; }
+.doc h1 { font-size: 18px; line-height: 1.4; }
+.doc h2 { margin-top: 18px; }
+.doc a { color: var(--teal); }
+.doc .login-form { max-width: 420px; }
+.doc-check { display: flex; align-items: center; gap: 8px; }
+.doc-check input { width: 22px; height: 22px; }
+
+/* pacotes de cristais (Google Play) */
+.pack-amount { display: flex; align-items: center; gap: 6px; font-size: 24px; }
+.crystal-offer.pack.bonus { border-color: var(--gold); }
