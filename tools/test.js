@@ -238,7 +238,7 @@ section('Docilização: revanche com 15% da vida');
 section('Níveis de 1 a 100 e experiência');
 {
   const m = mon({ family: 'fish', level: 1, seed: 71 });
-  const r = addXp(m, 50);
+  const r = addXp(m, xpToNext(1) + 1);
   check('ganhar XP sobe de nível', r.levelsGained >= 1 && m.level >= 2);
   addXp(m, 1e9);
   check('nível máximo 100', m.level === 100);

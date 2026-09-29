@@ -135,7 +135,7 @@ function createBosses(H) {
       const won = b.winner === 0;
       const result = H.outcome(b);
       const out = {};
-      const xpTotal = (E.xpBase + E.xpPerLevel * bossMon.level) * (def.type === 'global' ? 6 : 4);
+      const xpTotal = G.xpForEnemy(bossMon.level) * (def.type === 'global' ? 6 : 4);
       const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
       for (const x of list) {
         const { p } = x;

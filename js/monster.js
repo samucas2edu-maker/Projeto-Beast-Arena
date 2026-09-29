@@ -143,9 +143,11 @@ function docilityChance(mon) {
 }
 
 // ---------- Experiência ----------
+// XP para passar do nível L ao seguinte: mult x L^exp + add (ECONOMY.xpCurve; ver tools/sim-economia.js)
 function xpToNext(level) {
   if (level >= MAX_LEVEL) return Infinity;
-  return Math.round(10 * Math.pow(level, 1.6) + 20);
+  const c = ECONOMY.xpCurve;
+  return Math.round(c.mult * Math.pow(level, c.exp) + c.add);
 }
 
 function addXp(mon, amount) {

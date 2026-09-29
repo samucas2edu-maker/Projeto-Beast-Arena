@@ -251,7 +251,8 @@ function createServer(opts = {}) {
     if (!account) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
     const ban = banMessage(account);
     if (ban) throw new HttpError(403, ban);
-    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role }, character: db.characterByAccount(account.id), state: db.loadPlayer(account.id) });
+    // o progresso vai pelo mesmo caminho dos comandos (campos novos preenchidos, como as dicas já vistas)
+    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role }, character: db.characterByAccount(account.id), state: game.run(account, 'state').state });
     // segurança da conta (senha e código de recuperação precisam da senha atual)
     if (route === 'POST /api/account/password' || route === 'POST /api/account/recovery' || route === 'POST /api/account/delete') {
       if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');

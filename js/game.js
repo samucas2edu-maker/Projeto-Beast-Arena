@@ -164,6 +164,11 @@ const Game = {
       WorldView.warm();
       WorldView.refreshHud();
       if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.channels > 1 ? ' · canal ' + World.channel : ''));
+      if (World.map && Screens.current === 'world') {
+        Tips.maybe('mundo');
+        if (Game.trackedQuest()) Tips.maybe('missao');
+        if (!World.map.safe) Tips.maybe('selvagem');
+      }
     });
     World.on('chat', () => WorldView.refreshChat());
     World.on('poof', (e) => WorldView.poof(e));
@@ -373,6 +378,11 @@ const Screens = {
         el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
     ]));
     tb.appendChild(el('nav', null, nav.filter(Boolean).map(([id, label, fn]) => el('button', { class: 'btn small' + (isActive(id) ? ' active' : ''), onclick: fn }, [label, badge(id)]))));
+    if (cur === 'world') {
+      if (Object.keys(s.monsters).length > 1) Tips.maybe('equipe');
+      if (s.dna > 0) Tips.maybe('dna');
+      if (s.crystals > 0) Tips.maybe('cristais');
+    }
     const tab = Screens.tabOf(cur);
     for (const [id, label, icon] of Screens.NAV_TABS) {
       bar.appendChild(el('button', { class: tab === id ? 'active' : '', onclick: () => Screens.go(id), 'aria-label': label }, [el('span', { class: 'tab-ico' }, [UI.icon(icon), badge(id)]), el('span', null, label)]));
@@ -796,6 +806,7 @@ const Screens = {
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
     const leave = () => Game.act(async () => { await Game.cmd('encounter.leave'); Screens.world(); });
     box.appendChild(el('div', { class: 'btn-row sticky-actions' }, [fightBtn, el('button', { class: 'btn', onclick: leave }, ctx.mode === 'wild' ? 'Fugir' : 'Desistir')]));
+    Tips.maybe('prebatalha', myGrid);
     UI.setScreen(box);
   },
 
@@ -828,6 +839,7 @@ const Screens = {
       } }, 'Deixar ir'),
     ]));
     const m = UI.modal(body, { title: 'Docilizar ' + wild.name + '?', narrow: true, closable: false });
+    Tips.maybe('docilizar');
   },
 
   // ---------------- Resultados ----------------
@@ -869,6 +881,7 @@ const Screens = {
       }
     }
     const allKo = !Game.teamMons().some((m) => !m.ko);
+    if (!won || allKo) Tips.maybe('cura');
     if (!won) body.appendChild(el('p', { class: 'small' }, 'Seus monstros foram nocauteados (eles podem ser revividos). A Curandeira da vila cuida deles de graça.'));
     else if (allKo) body.appendChild(el('p', { class: 'small' }, 'Sua equipe está toda nocauteada. Volte à vila para curá-la.'));
     for (const nb of rw.newBonds || []) {
@@ -972,6 +985,7 @@ const Screens = {
     box.appendChild(panel);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box, { keepScroll: again });
+    Tips.maybe('laboratorio');
     // fileira do celular: o monstro escolhido fica visível; a confirmação aparece na tela
     const sel = picker.querySelector('.mcard.selected');
     if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
@@ -1156,10 +1170,13 @@ const Screens = {
     const m = UI.modal(el('div', { class: 'menu-list' }, items), { title: 'Menu', narrow: true });
   },
 
-  // ---------------- Ajuda ----------------
-  help() {
+  // ---------------- Ajuda (Como jogar), em abas ----------------
+  help(tab) {
+    tab = tab || 'comeco';
     Screens.current = 'help';
     if (Game.s) Screens.topbar(); else UI.hideChrome();
+    const E = ECONOMY;
+    const li = (...parts) => el('li', null, parts);
     const reactionItems = REACTIONS.map((r) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: ELEMENTS[r.trigger].color } }, r.name + ': '), r.desc]));
     const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc]));
     const statItems = STAT_KEYS.map((k) => el('li', null, STAT_DEFS[k].name + ': ' + ({
@@ -1174,64 +1191,111 @@ const Screens = {
       edef: '% a menos de dano elemental recebido.',
       crit: 'chance de acerto crítico (+25% de dano e efeito especial da habilidade).',
     })[k]));
+    const TABS = {
+      comeco: [
+        el('p', null, 'Beast Arena é um auto battler: você monta a equipe (1 a 3 monstros) e as lutas acontecem sozinhas. Cada monstro decide o que fazer pelos traços, energia, habilidades e o cenário.'),
+        el('h3', null, 'Primeiros passos'),
+        el('ul', null, [
+          li('Fale com o Guia Elias na praça da vila: quem tem "!" em cima tem algo para você. A missão atual aparece no alto do mapa; o Diário guarda todas.'),
+          li('Toque no chão para andar e nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
+          li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
+          li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
+        ]),
+        el('h3', null, 'Na vila'),
+        el('ul', null, [
+          li('Curandeira Amara: cura a equipe de graça.'),
+          li('Vendedor Kenji: poções, Tônicos, Elixires e Sementes da Vida; compra os materiais que os monstros deixam cair.'),
+          li('Cientista Nadia: o Laboratório (mutação e melhorias com DNA).'),
+          li('Mestra Soraya: o Coliseu (PvP e ranking).'),
+        ]),
+        el('h3', null, 'Dicas'),
+        el('p', null, 'As dicas aparecem uma vez, na hora certa, e ficam guardadas na sua conta.'),
+        Game.s ? el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => Game.act(() => Tips.reset()) }, 'Rever as dicas')]) : null,
+        el('h3', null, 'Jogo online'),
+        el('p', null, 'O Beast Arena roda no servidor: é ele que controla o mundo, sorteia os monstros, decide cada luta, a docilização e as recompensas e guarda o progresso na sua conta. O aparelho mostra o que o servidor decidiu, por isso o jogo precisa de internet e é igual para todos.'),
+      ],
+      lutas: [
+        el('h3', null, 'A luta'),
+        el('ul', null, [
+          li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
+          li('Vitórias dão experiência (dividida entre quem lutou: levar menos monstros dá mais para cada um; nocauteados ganham metade), ouro e DNA.'),
+          li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
+        ]),
+        el('h3', null, 'Docilizar'),
+        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções.'),
+        el('h3', null, 'Energia e habilidades'),
+        el('p', null, 'Cada monstro tem 4 habilidades definidas pelas partes do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
+        el('h3', null, 'Elementos e reações'),
+        el('p', null, 'Não existe vantagem de tipo: o elemento só habilita os efeitos das habilidades elementais. Golpes de Água deixam o alvo Molhado, de Eletricidade deixam Eletrizado e de Terra deixam Enlameado. Combinar elementos causa reações:'),
+        el('ul', null, reactionItems),
+        el('h3', null, 'Cenário'),
+        el('p', null, 'Cada local tem objetos e zonas próprios: pedras e caixotes para arremessar, abóboras que curam, cristais e cogumelos que dão energia, arbustos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, poças de água, lama, lava e fontes curativas. Monstros Agitados usam muito mais o cenário.'),
+        el('p', { class: 'keys-only' }, ['Teclado: ', el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade · ', el('span', { class: 'kbd' }, 'D'), ' detalhes']),
+      ],
+      monstros: [
+        el('p', null, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
+        el('h3', null, 'Atributos'),
+        el('ul', null, statItems.concat([li('Tamanho: quanto maior, mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), li('Peso: dificulta ser empurrado ou arremessado.')])),
+        el('h3', null, 'Traços de personalidade'),
+        el('ul', null, traitItems),
+        el('h3', null, 'Vínculos'),
+        el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos em momentos-chave) ou Apaixonados (se um cair, o outro se enfurece).'),
+      ],
+      economia: [
+        el('h3', null, 'Ouro'),
+        el('p', null, 'Vem das lutas, das missões e da venda de materiais. Compra poções e remédios no Vendedor.'),
+        el('h3', null, 'DNA e Laboratório'),
+        el('p', null, 'Vitórias e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
+        el('ul', null, [
+          li('Mutação: troca uma parte do corpo (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
+          li('Atributos: +' + Math.round(GENE_STEP * 100) + '% por reforço, até ' + GENE_MAX + ' em cada atributo, sem passar do teto da família.'),
+          li('Traços: troca o traço principal ou o segundo (' + traitCost({ level: 1 }) + ' DNA).'),
+          li('Habilidades: +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de energia por aprimoramento, até ' + AB_RANK_MAX + ' (ataque básico e especiais).'),
+        ]),
+        el('h3', null, 'Cristais'),
+        el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
+        el('h3', null, 'Mercado de Jogadores'),
+        el('p', null, 'Os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
+      ],
+      chefes: [
+        el('p', null, 'Chefes não têm fraqueza de elemento: têm comportamentos que pedem estratégia. Leia o painel do chefe (toque nele no mapa) e monte a equipe certa.'),
+        el('ul', null, [
+          li('Golpe carregado: atordoar, petrificar ou silenciar durante a carga interrompe o golpe.'),
+          li('Ondas: ferem a equipe toda de tempos em tempos; leve quem cura, protege ou aguenta.'),
+          li('Regeneração: sangrar ou queimar corta a cura do chefe.'),
+          li('Carapaça: corta o dano; atordoar ou quebrar a defesa abre a guarda.'),
+          li('Fúria: cresce com o tempo; enfraquecer ou cansar o chefe segura.'),
+        ]),
+        el('h3', null, 'Soberanos (Bosses Regionais)'),
+        el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),
+        el('h3', null, 'Bosses Globais'),
+        el('p', null, 'Quatro criaturas únicas em covis que abrem com a história. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
+        el('h3', null, 'Docilizar um chefe'),
+        el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. O Boss Global docilizado é único: não pode ser trocado, vendido nem sofrer mutação.'),
+      ],
+      social: [
+        el('ul', null, [
+          li('Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo amistoso, adicionar amigo, bloquear ou denunciar.'),
+          li('Chat: /w nome mensagem (sussurro), /r mensagem (responder), /g mensagem (grupo). O botão Log mostra as últimas conversas.'),
+          li('Troca: os dois montam a oferta (monstros, ouro, cristais, DNA, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo na hora; quem recebe cristais paga a taxa do mercado.'),
+          li('Coliseu (PvP): escolha uma equipe de defesa e enfrente a defesa de outros domadores escolhidos pelo servidor perto da sua pontuação. 10 entradas por dia; no fim da temporada todos recebem prêmios pelo correio.'),
+          li('Diário › Bestiário registra cada família e elemento que você viu e docilizou; Diário › Conquistas dá prêmios e títulos para mostrar no perfil.'),
+          li('Entre todo dia para pegar a recompensa diária (a sequência reinicia se você pular um dia). Prêmios e presentes chegam em Social › Correio.'),
+        ]),
+        el('h3', null, 'No celular'),
+        el('ul', null, [
+          li('Deite o celular durante a luta para ver a arena maior.'),
+          li('O botão voltar do aparelho fecha a janela aberta ou volta ao Mundo.'),
+          li('Instale o jogo (Menu › Instalar app ou, no iPhone, Compartilhar › Adicionar à Tela de Início) para abrir pelo ícone, em tela cheia.'),
+        ]),
+      ],
+    };
     const box = el('div', { class: 'panel help' }, [
       el('h1', null, 'Como jogar'),
-      el('p', null, 'Beast Arena é um auto battler: você monta a equipe (1 a 3 monstros) e as batalhas acontecem sozinhas. Cada monstro decide o que fazer de acordo com os seus traços, energia, habilidades e o cenário.'),
-      el('h3', null, 'O mundo'),
-      el('ul', null, [
-        el('li', null, 'Toque no chão para andar. Os monstros selvagens andam pelos mapas: toque em um para ir até ele e enfrentá-lo (sempre 1 monstro). Enquanto você luta, ele fica "em combate" para os outros.'),
-        el('li', null, 'Toque nos NPCs para conversar: a Curandeira cura a equipe de graça, o Vendedor compra e vende, o Cientista faz mutações, a Mestra do Coliseu abre o PvP e os treinadores desafiam você (1 a 3 monstros).'),
-        el('li', null, 'As saídas nas bordas do mapa (setas brilhando) levam a outras regiões; as vermelhas com cadeado ainda estão fechadas pela história. Mais » Voltar à vila leva você de volta para a vila.'),
-        el('li', null, 'Missões mostram a história e as tarefas; o NPC com "!" é quem você procura.'),
-      ]),
-      el('h3', null, 'Bosses Regionais'),
-      el('p', null, 'Chefes com coroa ficam parados em alguns mapas. Toque no chefe, escolha um monstro e entre na sala de espera: outros jogadores perto podem entrar até o tempo acabar (até 6). A luta é uma só para todos, e o chefe fica mais forte com cada participante. Vencer dá experiência, ouro, materiais e a Insígnia de Chefe. Depois de vencido ele volta em alguns minutos.'),
-      el('h3', null, 'Jogar com outras pessoas'),
-      el('ul', null, [
-        el('li', null, 'Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo amistoso, adicionar amigo, bloquear ou denunciar.'),
-        el('li', null, 'Chat: /w nome mensagem (sussurro), /r mensagem (responder), /g mensagem (grupo). O botão Log mostra as últimas conversas.'),
-        el('li', null, 'Troca: os dois montam a oferta (monstros, ouro, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo na hora.'),
-        el('li', null, 'Coliseu (PvP): escolha uma equipe de defesa e enfrente a defesa de outros domadores escolhidos pelo servidor perto da sua pontuação. 10 entradas por dia; no fim da temporada todos recebem prêmios pelo correio.'),
-      ]),
-      el('h3', null, 'Bolsa, bestiário e conquistas'),
-      el('ul', null, [
-        el('li', null, 'Monstros vencidos deixam materiais (venda no Vendedor). Tônicos e Elixires curam e a Semente da Vida revive fora da luta (Equipe » Bolsa).'),
-        el('li', null, 'Diário » Bestiário registra cada família e elemento que você viu e docilizou. Diário » Conquistas dá prêmios e títulos para mostrar no perfil.'),
-        el('li', null, 'Entre todo dia para pegar a recompensa diária (a sequência reinicia se você pular um dia). Prêmios e presentes chegam em Social » Correio.'),
-      ]),
-      el('h3', null, 'Ciclo principal'),
-      el('ul', null, [
-        el('li', null, 'Vença um selvagem e use uma poção para tentar a docilização. Se ele recusar, a luta recomeça com ele a 15% da vida. Repita até conseguir ou acabarem as poções.'),
-        el('li', null, 'Vitórias dão experiência (dividida entre quem lutou) e ouro. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
-        el('li', null, 'Vida e nocautes continuam após a batalha. Cure a equipe com a Curandeira (grátis).'),
-        el('li', null, 'No laboratório de mutação você troca partes do corpo — e com elas as habilidades ou o elemento.'),
-      ]),
-      el('h3', null, 'Jogo online'),
-      el('p', null, 'O Beast Arena roda no servidor: é ele que controla o mundo (onde cada um está, os monstros do mapa), sorteia os monstros, decide cada luta, a docilização e as recompensas e guarda o progresso na sua conta. O aparelho mostra o que o servidor decidiu, por isso o jogo precisa de internet e é igual para todos.'),
-      el('h3', null, 'Energia e habilidades'),
-      el('p', null, 'Cada monstro tem 4 habilidades definidas pelas partes do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
-      el('h3', null, 'Atributos'),
-      el('ul', null, statItems.concat([el('li', null, 'Tamanho: quanto maior, mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), el('li', null, 'Peso: dificulta ser empurrado ou arremessado.')])),
-      el('h3', null, 'Elementos e reações'),
-      el('p', null, 'Não existe vantagem de tipo: o elemento só habilita os efeitos das habilidades elementais. Golpes de Água deixam o alvo Molhado, de Eletricidade deixam Eletrizado e de Terra deixam Enlameado. Combinar elementos causa reações:'),
-      el('ul', null, reactionItems),
-      el('h3', null, 'Traços de personalidade'),
-      el('ul', null, traitItems),
-      el('h3', null, 'Vínculos'),
-      el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos em momentos-chave) ou Apaixonados (se um cair, o outro se enfurece).'),
-      el('h3', null, 'Cenário'),
-      el('p', null, 'Cada local tem objetos e zonas próprios: pedras e caixotes para arremessar, abóboras que curam, cristais e cogumelos que dão energia, arbustos que protegem de projéteis, rochas vulcânicas que explodem, para-raios, poças de água, lama, lava e fontes curativas. Monstros Agitados usam muito mais o cenário.'),
-      el('h3', null, 'Na batalha'),
-      el('p', null, 'Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve a luta na hora) ficam logo abaixo da arena.'),
-      el('p', { class: 'keys-only' }, ['Teclado: ', el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade · ', el('span', { class: 'kbd' }, 'D'), ' detalhes']),
-      el('h3', null, 'No celular'),
-      el('ul', null, [
-        el('li', null, 'Deite o celular durante a luta para ver a arena maior.'),
-        el('li', null, 'O botão voltar do aparelho fecha a janela aberta ou volta ao Mundo.'),
-        el('li', null, 'Instale o jogo (Menu » Instalar app ou, no iPhone, Compartilhar » Adicionar à Tela de Início) para abrir pelo ícone, em tela cheia.'),
-      ]),
+      Screens.subTabs([['comeco', 'Começo'], ['lutas', 'Lutas'], ['monstros', 'Monstros'], ['economia', 'Economia'], ['chefes', 'Chefes'], ['social', 'Social']], tab, (t) => Screens.help(t)),
+    ].concat(TABS[tab] || TABS.comeco, [
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
-    ]);
+    ]));
     UI.setScreen(box);
   },
 

@@ -50,6 +50,7 @@ const BattleView = {
     this.wrapEl = el('div', { class: 'battle-wrap' }, [this.titleEl, el('div', { class: 'battle-canvas-box' }, canvas), this.controlsEl,
       el('div', { class: 'battle-hint small muted' }, 'O jogador não controla a luta: os monstros decidem sozinhos pelos seus traços.'), side]);
     UI.setScreen(this.wrapEl, { full: true, keepBattle: true, battle: true });
+    if (typeof Tips !== 'undefined') Tips.maybe('luta');
     this.setTab(this.tab);
 
     this.renderer = new BattleRenderer(canvas, battle, {

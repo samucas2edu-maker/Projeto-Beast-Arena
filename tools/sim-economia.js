@@ -1,0 +1,161 @@
+// =============================================================
+// Simulador da economia: um jogador que segue a história (capítulos 1
+// a 8) com uma equipe de 3 monstros, e o que ele ganha e gasta de XP,
+// ouro, DNA e cristais. Serve para balancear as recompensas por batalha
+// (js/data/items.js › ECONOMY e a curva de XP em js/monster.js) e as
+// recompensas das missões e chefes (conteudo/).
+//
+// Modelo (por capítulo, na região dele):
+//  - vence os treinadores do mapa uma vez e o Soberano (2 tentativas);
+//  - luta contra selvagens até a equipe chegar ao topo da faixa de níveis
+//    da região (o Soberano do capítulo fica mais ou menos nesse nível);
+//  - dociliza 2 monstros (Poções Serenas) e liberta 2 que sobraram;
+//  - faz a missão principal e as secundárias da região;
+//  - joga 1 hora por dia (recompensa diária).
+// Tempo: selvagem 1 min, treinador 1,5 min, chefe 2,5 min por tentativa,
+// cada poção 0,5 min, 10 min por capítulo andando e conversando.
+//
+// Alvos usados na calibração (tempo do modelo; no jogo de verdade, com derrotas, idas à
+// Curandeira e exploração, conte ~1,5x):
+//   história inteira ~8 a 10 h de modelo (~12 a 15 h de jogo) · nenhum capítulo acima de ~2,5 h
+//   ouro: dá para docilizar sempre; a Poção Soberana (600) cabe a partir do cap. 3–4
+//   DNA: no fim da história, ~25–35% das melhorias possíveis de uma equipe de 3
+//   cristais grátis: ~500–700 na história; ~150–250 por semana jogando todo dia
+//
+// Uso: node tools/sim-economia.js [sementes]
+// =============================================================
+'use strict';
+const { loadShared } = require('../server/shared');
+const { loadContent } = require('../server/content');
+
+const G = loadShared();
+const C = loadContent(G);
+const E = G.ECONOMY;
+const SEEDS = +(process.argv[2] || 20);
+const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+const MIN = { wild: 1, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };
+const DAY_MIN = 60;   // 1 hora de jogo por dia
+
+// quanto custa melhorar tudo num monstro (atributos, habilidades), no nível dado
+function maxUpgradeCost(level) {
+  const m = { level, genes: {}, abRanks: {} };
+  let total = 0;
+  for (const k of G.STAT_KEYS) for (let r = 0; r < G.GENE_MAX; r++) { m.genes[k] = r; total += G.geneCost(m, k); }
+  for (const k of G.AB_RANK_SLOTS) for (let r = 0; r < G.AB_RANK_MAX; r++) { m.abRanks[k] = r; total += G.abRankCost(m, k); }
+  return total;
+}
+
+function run(seed) {
+  const rng = G.makeRng(seed);
+  const st = { L: 5, xp: [0, 0, 0], gold: E.startGold, dna: 0, crystals: 0, minutes: 0, wins: 0, docilized: 0, trainerWins: 0, bossWins: 0, questsDone: 0, trainers: 0, released: 0, goldSpent: 0 };
+  const achDone = new Set();
+  const rows = [];
+  const giveRewards = (r) => { if (!r) return; st.gold += r.gold || 0; st.dna += r.dna || 0; st.crystals += r.crystals || 0; };
+  // XP para os 3 monstros da equipe (todos no mesmo nível)
+  const gainXp = (each) => {
+    st.xp[0] += each;
+    while (st.xp[0] >= G.xpToNext(st.L)) { st.xp[0] -= G.xpToNext(st.L); st.L++; }
+  };
+  const checkAch = () => {
+    for (const [id, a] of Object.entries(C.achievements)) {
+      if (achDone.has(id)) continue;
+      const g = a.goal;
+      const v = g.type === 'stat' ? st[g.stat] || 0 : g.type === 'level' ? st.L : g.type === 'trainers' ? st.trainers : g.type === 'quests' ? st.questsDone : g.type === 'monsters' ? 3 + st.docilized - st.released : 0;
+      if (v >= (g.count || Infinity)) { achDone.add(id); giveRewards(a.rewards); }
+    }
+  };
+  let prevMinutes = 0, dailyGiven = 0;
+  const daily = C.world.daily || [];
+  STORY.forEach((mapId, ch) => {
+    const map = C.maps[mapId];
+    const zones = map.spawns.map((z) => [z.levels, z.max || 1]);
+    const lo = Math.min(...zones.map(([l]) => l[0])), hi = Math.max(...zones.map(([l]) => l[1]));
+    const boss = Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId);
+    const target = Math.max(hi, boss ? boss.mon.level : hi);
+    const c0 = { gold: st.gold, dna: st.dna, crystals: st.crystals, minutes: st.minutes, wild: 0 };
+    st.minutes += MIN.chapter;
+    // treinadores do mapa (uma vez cada)
+    for (const n of Object.values(C.npcs)) {
+      if (n.map !== mapId || !n.trainer) continue;
+      const team = n.trainer.team ? n.trainer.team.map((m) => m.level) : [lo, lo + 1];
+      const total = team.reduce((s, lv) => s + G.xpForEnemy(lv), 0) * E.xpTrainerMult;
+      gainXp(G.xpShare(total, 3));
+      const avg = team.reduce((s, x) => s + x, 0) / team.length;
+      st.gold += Math.round((E.goldTrainerBase + E.goldTrainerPerLevel * avg) * team.length);
+      st.dna += team.reduce((s, lv) => s + G.battleDna(lv, 'trainer'), 0);
+      st.trainerWins++; st.trainers++; st.wins++;
+      st.minutes += MIN.trainer;
+    }
+    // selvagens até o topo da faixa
+    const weights = zones.map(([l, n]) => [l, n]);
+    let guard = 0;   // (segurança contra laço infinito se os números ficarem absurdos)
+    while (st.L < target && guard++ < 20000) {
+      const l = rng.weighted(weights);
+      const lv = rng.int(l[0], l[1]);
+      gainXp(G.xpShare(G.xpForEnemy(lv), 3));
+      st.gold += E.goldWildBase + E.goldWildPerLevel * lv;
+      st.gold += Math.round(0.75 * 9);   // material vendido
+      st.dna += G.battleDna(lv, 'wild');
+      st.wins++; c0.wild++;
+      st.minutes += MIN.wild;
+    }
+    // docilizar 2 (Poção Serena) e libertar 2
+    for (let i = 0; i < 2; i++) {
+      const lv = rng.int(lo, hi);
+      const chance = G.docilityChance({ docility: 0.45, level: lv }) * G.POTIONS.serene.efficacy;
+      let tries = 0;
+      do { tries++; } while (rng() >= chance && tries < 30);
+      st.gold -= tries * G.POTIONS.serene.price; st.goldSpent += tries * G.POTIONS.serene.price;
+      st.minutes += tries * MIN.potion + MIN.wild;
+      st.docilized++;
+      st.dna += G.releaseDna({ level: lv });
+      st.released++;
+    }
+    // Soberano (2 tentativas, a segunda vence)
+    if (boss) {
+      gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * 4, 3));
+      giveRewards(boss.rewards);
+      st.dna += E.bossDna.regional[0] + E.bossDna.regional[1] * boss.mon.level;
+      st.crystals += E.bossFirstCrystals.regional;
+      st.bossWins++; st.wins++;
+      st.minutes += 2 * MIN.boss;
+    }
+    // missões da região (principal e secundárias que acontecem nela)
+    for (const q of Object.values(C.quests)) {
+      const inMap = q.steps.some((s) => s.goal.map === mapId || (s.goal.npc && C.npcs[s.goal.npc] && C.npcs[s.goal.npc].map === mapId));
+      const isChapter = q.id.startsWith('cap' + (ch + 1) + '_');
+      if (!isChapter && !(inMap && !q.main)) continue;
+      giveRewards(q.rewards);
+      st.questsDone++;
+    }
+    if (ch === 0) { const pro = C.quests.primeiros_passos; if (pro) { giveRewards(pro.rewards); st.questsDone++; } }
+    // recompensa diária (1 hora por dia)
+    const days = Math.floor(st.minutes / DAY_MIN);
+    while (dailyGiven < days && daily.length) { giveRewards(daily[dailyGiven % daily.length]); dailyGiven++; }
+    checkAch();
+    rows.push({ id: mapId, level: st.L, target, wild: c0.wild, min: st.minutes - c0.minutes, total: st.minutes, gold: st.gold - c0.gold, goldBal: st.gold, dna: st.dna - c0.dna, dnaTotal: st.dna, crystals: st.crystals });
+    prevMinutes = st.minutes;
+  });
+  return { rows, st };
+}
+
+// média de várias sementes
+const all = [];
+for (let s = 1; s <= SEEDS; s++) all.push(run(s * 7919));
+const avg = (f) => all.reduce((s, r) => s + f(r), 0) / all.length;
+const n = all[0].rows.length;
+const pad = (x, w) => String(x).padStart(w);
+console.log('Economia da história (' + SEEDS + ' jogadores simulados, equipe de 3, 1 h por dia)\n');
+console.log('capítulo   nível  selvagens   tempo   acumulado    ouro (+cap / saldo)    DNA (+cap / total)   cristais');
+for (let i = 0; i < n; i++) {
+  const r = (f) => avg((x) => f(x.rows[i]));
+  const row = all[0].rows[i];
+  console.log(row.id.padEnd(10) + pad(Math.round(r((x) => x.level)), 5) + pad(Math.round(r((x) => x.wild)), 10) + pad((r((x) => x.min) / 60).toFixed(1) + ' h', 9)
+    + pad((r((x) => x.total) / 60).toFixed(1) + ' h', 11) + pad(Math.round(r((x) => x.gold)), 11) + ' /' + pad(Math.round(r((x) => x.goldBal)), 7)
+    + pad(Math.round(r((x) => x.dna)), 13) + ' /' + pad(Math.round(r((x) => x.dnaTotal)), 6) + pad(Math.round(r((x) => x.crystals)), 11));
+}
+const lastL = Math.round(avg((x) => x.st.L));
+const teamMax = 3 * maxUpgradeCost(lastL);
+console.log('\nNo fim da história: nível ' + lastL + ', ' + Math.round(avg((x) => x.st.dna)) + ' DNA ganhos; melhorar TUDO numa equipe de 3 custa ' + teamMax + ' DNA ('
+  + Math.round(avg((x) => x.st.dna) / teamMax * 100) + '%). Cristais grátis: ' + Math.round(avg((x) => x.st.crystals)) + '. Ouro gasto em poções: ' + Math.round(avg((x) => x.st.goldSpent)) + '.');
+console.log('Por semana jogando 1 h por dia depois da história: diária ' + (C.world.daily || []).reduce((s, r) => s + (r.crystals || 0), 0) + ' cristais + Coliseu e conquistas.');

@@ -583,8 +583,8 @@ body.in-world #toast-root { top: calc(var(--header-h) + var(--safe-t) + 92px); b
 body.has-modal #toast-root, body.has-modal.has-tabbar #toast-root, body.has-modal.in-world #toast-root { top: calc(10px + var(--safe-t)); bottom: auto; }
 /* botões fixos dentro das janelas: sempre no pé da janela (a barra de abas fica atrás dela) */
 body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; background: linear-gradient(rgba(28, 43, 58, 0), var(--panel) 35%); }
-.subtabs { display: flex; gap: 6px; margin: -4px 0 12px; overflow-x: auto; scrollbar-width: none; }
-.subtabs::-webkit-scrollbar { display: none; }
+/* abas que não cabem numa linha quebram para a de baixo (nenhuma fica escondida fora da tela) */
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
 .subtabs .btn { flex: 0 0 auto; }
 .badge { display: inline-block; min-width: 16px; padding: 2px 4px; margin-left: 6px; background: var(--danger); color: #fff; font-family: var(--pixel); font-size: 7px; line-height: 1.2; text-align: center; border: 1px solid #0a111a; vertical-align: middle; }
 .tab-ico { position: relative; display: inline-flex; }
@@ -704,3 +704,15 @@ body.doc-page { padding: calc(16px + var(--safe-t)) 16px 32px; }
 /* pacotes de cristais (Google Play) */
 .pack-amount { display: flex; align-items: center; gap: 6px; font-size: 24px; }
 .crystal-offer.pack.bonus { border-color: var(--gold); }
+
+/* tutorial: dica com destaque (js/tips.js) */
+.tip-layer { position: fixed; inset: 0; z-index: 2000; }
+.tip-layer.dim { background: rgba(5, 9, 15, 0.55); }
+.tip-hole { position: fixed; border: 3px solid var(--gold); box-shadow: 0 0 0 9999px rgba(5, 9, 15, 0.6); pointer-events: none; animation: tip-pulse 1.4s ease-in-out infinite; }
+@keyframes tip-pulse { 50% { border-color: #fff1a8; } }
+.tip-bubble { position: fixed; left: 50%; transform: translateX(-50%); width: min(92vw, 380px); background: var(--panel2); border: 3px solid var(--gold);
+  padding: 12px 14px; box-shadow: 0 6px 0 rgba(5, 9, 15, 0.6); font-size: 19px; }
+.tip-bubble .tip-title { display: block; font-family: var(--pixel); font-size: 11px; color: var(--gold); margin-bottom: 6px; }
+.tip-bubble p { margin: 0 0 10px; }
+.tip-bubble .btn-row { justify-content: flex-end; }
+.tip-bubble .btn { min-height: 44px; }

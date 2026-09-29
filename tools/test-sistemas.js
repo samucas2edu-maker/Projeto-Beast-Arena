@@ -1,7 +1,7 @@
 // =============================================================
 // Testes dos sistemas base (servidor): bolsa, drops, loja, bestiário,
 // conquistas, títulos, recompensa diária, correio, amigos, bloqueio,
-// denúncia, sussurro, grupo, troca e duelo.
+// denúncia, sussurro, grupo, troca, duelo e dicas do tutorial.
 // Vários "aparelhos" (HTTP + WebSocket) jogando ao mesmo tempo, e
 // tentativas de trapaça em cada sistema.
 // Uso:  node tools/test-sistemas.js
@@ -429,6 +429,24 @@ const CL = clientCode();
     B.c.send({ t: 'duel.accept' });
     m = await B.c.waitFor((x) => x.t === 'err');
     check('aceitar desafio que não existe: aviso', !!m);
+
+    // ---------------------------------------------------------
+    section('Tutorial: dicas vistas ficam na conta');
+    const tipsOf = async (pl) => (await T.state(pl)).tips || {};
+    check('conta nova começa sem dicas vistas', Object.keys(await tipsOf(C)).length === 0);
+    r = await cmd(C.token, 'tips.seen', { id: 'mundo' });
+    check('marcar uma dica como vista', r.status === 200 && r.json.state.tips.mundo === 1);
+    const badTips = [];
+    for (const bad of ['__proto__', 'constructor', 'naoexiste', 7, null]) badTips.push((await cmd(C.token, 'tips.seen', { id: bad })).status);
+    check('dica que não existe: recusada', badTips.every((st) => st === 400), badTips.join(','));
+    r = await cmd(C.token, 'tips.seen', { all: true });
+    check('"Pular dicas" marca todas', r.status === 200 && T.G.TIP_IDS.every((id) => r.json.state.tips[id] === 1));
+    r = await cmd(C.token, 'tips.reset');
+    check('"Rever as dicas" zera a lista', r.status === 200 && Object.keys(r.json.state.tips).length === 0);
+    // conta de antes das dicas: quem já jogava não vê as do começo, só as dos sistemas novos
+    grant('caio', (p) => { delete p.tips; p.stats.battles = 25; });
+    const meTips = (await T.req('GET', '/api/me', undefined, C.token)).json.state.tips || {};
+    check('conta antiga: dicas do começo já vistas (também em /api/me)', meTips.mundo === 1 && meTips.luta === 1 && meTips.cura === 1 && !meTips.dna && !meTips.mercado, JSON.stringify(meTips));
 
     // ---------------------------------------------------------
     section('Saída do jogo');

@@ -427,6 +427,7 @@ Object.assign(Screens, {
     Screens._marketTab = tab;
     Screens.current = 'market';
     Screens.topbar();
+    Tips.maybe('mercado');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
       el('h1', null, 'Mercado de Jogadores'),
@@ -776,6 +777,7 @@ Object.assign(Screens, {
   renderBossPanel() {
     const st = Screens._bossModal;
     if (!st) return;
+    Tips.maybe('chefe');
     const e = World.ents.get('boss:' + st.id);
     const b = st.body;
     b.innerHTML = '';
@@ -895,6 +897,11 @@ Object.assign(Screens, {
         toggle('bubbles', 'Balões de fala no mapa'),
         el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
       ]),
+      Game.s ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Tutorial'),
+        el('p', { class: 'small muted' }, 'As dicas aparecem uma vez, na hora certa. Quer ver todas de novo?'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => Game.act(() => Tips.reset()) }, 'Rever as dicas')]),
+      ]) : null,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]));
   },

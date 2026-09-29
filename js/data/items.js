@@ -19,27 +19,29 @@ const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as qu
 const ECONOMY = {
   startGold: 150,
   startPotions: { docile: 5, serene: 1, harmony: 0 },
-  goldWildBase: 15, goldWildPerLevel: 5,
-  goldTrainerBase: 40, goldTrainerPerLevel: 12,
+  goldWildBase: 15, goldWildPerLevel: 4,
+  goldTrainerBase: 40, goldTrainerPerLevel: 10,
   rematchGoldMult: 0.5,
-  xpBase: 12, xpPerLevel: 7,
+  // calibrado com tools/sim-economia.js (alvos no começo do arquivo)
+  xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
+  xpCurve: { mult: 16, exp: 1.58, add: 90 },  // XP para o próximo nível: mult x nível^exp + add
   xpTrainerMult: 1.3,
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
   // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório
-  dnaWildBase: 2, dnaWildPerLevel: 0.3,
+  dnaWildBase: 3, dnaWildPerLevel: 0.35,
   dnaTrainerMult: 1.5,
   dnaReleaseBase: 8, dnaReleasePerLevel: 2,
   dnaReleaseBossMult: 3,  // chefe docilizado vale mais
   dnaReleaseRefund: 0.5,  // libertar devolve metade do DNA investido em melhorias
   bossDna: { regional: [25, 1], global: [60, 2] },   // DNA de vencer um chefe: base + por nível dele
   bossFirstCrystals: { regional: 20, global: 60 },    // cristais na primeira vitória contra cada chefe
-  mutationBaseCost: 20,   // mutação (trocar parte do corpo), em DNA
-  mutationPerLevel: 2,
+  mutationBaseCost: 50,   // mutação (trocar parte do corpo), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
+  mutationPerLevel: 0,
   mutationSpecialMult: 2, // trocar a parte especial muda o elemento: custa o dobro
-  geneBase: 15, genePerLevel: 1,        // reforço de atributo: custo x nível do reforço
-  traitBase: 60, traitPerLevel: 3,      // reprogramar um traço
-  abRankBase: 30, abRankPerLevel: 2,    // aprimorar habilidade: custo x nível do aprimoramento
+  geneBase: 40, genePerLevel: 0,        // reforço de atributo: 40 x nível do reforço (tudo num atributo: 600)
+  traitBase: 150, traitPerLevel: 0,     // reprogramar um traço
+  abRankBase: 80, abRankPerLevel: 0,    // aprimorar habilidade: 80 x nível do aprimoramento (tudo numa habilidade: 480)
 };
 
 // ---------- Melhorias com DNA (valem no servidor, no aparelho e no motor de batalha) ----------
@@ -53,6 +55,8 @@ const AB_RANK_COST = 0.05;
 const AB_RANK_SLOTS = ['basic', 'special1', 'special2'];
 
 const dnaCost = (base, perLevel, mon, mult) => Math.round((base + perLevel * mon.level) * (mult || 1));
+// XP de vencer um inimigo deste nível (dividida entre quem lutou: xpShare)
+function xpForEnemy(level) { return ECONOMY.xpBase + ECONOMY.xpPerLevel * level + ECONOMY.xpLevelSq * level * level; }
 function mutationCost(mon, slot) {
   return dnaCost(ECONOMY.mutationBaseCost, ECONOMY.mutationPerLevel, mon, slot === 'special' ? ECONOMY.mutationSpecialMult : 1);
 }

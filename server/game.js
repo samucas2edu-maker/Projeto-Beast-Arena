@@ -218,7 +218,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds };
     if (!won) return out;
     const enemies = rec.setup.teamB;
-    const lvSum = enemies.reduce((s, m) => s + E.xpBase + E.xpPerLevel * m.level, 0);
+    const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0);
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
     // bônus da Loja de Cristais (+50% por N vitórias)
     const xpMult = progress.boostMult(p, 'xp'), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');

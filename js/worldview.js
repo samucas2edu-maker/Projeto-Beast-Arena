@@ -204,6 +204,7 @@ const WorldView = {
     h.innerHTML = '';
     h.appendChild(el('b', null, q.name));
     h.appendChild(el('span', null, q.stepDesc + (q.count ? ' (' + q.n + '/' + q.count + ')' : '')));
+    Tips.maybe('missao');
   },
   refreshChat() {
     const box = this.hud.chatlog;

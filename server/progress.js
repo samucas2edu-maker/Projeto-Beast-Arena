@@ -33,6 +33,11 @@ function createProgress(H) {
     if (!p.titles) p.titles = [];
     if (!p.daily) p.daily = { last: null, streak: 0 };
     if (!Number.isInteger(p.crystals)) p.crystals = 0;
+    // dicas do tutorial: quem já jogava antes delas não vê as do começo (só as dos sistemas novos)
+    if (!p.tips) {
+      p.tips = {};
+      if (((p.stats && p.stats.battles) || 0) >= 10) for (const id of ['mundo', 'missao', 'selvagem', 'prebatalha', 'luta', 'docilizar', 'equipe', 'cura']) p.tips[id] = 1;
+    }
     if (!Number.isInteger(p.dna)) p.dna = 0;
     const s = p.stats;
     for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
@@ -332,6 +337,21 @@ function createProgress(H) {
       const got = applyRewards(p, r, null, 'recompensa diária');
       ctx.dirty = true;
       return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
+    };
+
+    // ---------- tutorial: dicas vistas ----------
+    Cmd['tips.seen'] = (ctx, a) => {
+      const p = H.need(ctx);
+      if (a.all === true) for (const id of G.TIP_IDS) p.tips[id] = 1;
+      else p.tips[H.oneOf(a.id, G.TIP_IDS, 'Dica')] = 1;
+      ctx.dirty = true;
+      return {};
+    };
+    Cmd['tips.reset'] = (ctx) => {
+      const p = H.need(ctx);
+      p.tips = {};
+      ctx.dirty = true;
+      return {};
     };
 
     // ---------- correio ----------
