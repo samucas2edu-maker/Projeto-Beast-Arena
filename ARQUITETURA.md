@@ -364,7 +364,7 @@ Feito até a v0.11:
 3. **Ecossistema estilo Wakfu (opcional).** A população de uma família cai quando os jogadores caçam demais e pode ser reintroduzida. O formato das áreas já tem população e famílias por área.
 4. **Infraestrutura para muitos jogadores:**
    - PostgreSQL no lugar do SQLite (as funções de `server/db.js` ficam iguais);
-   - simulação das lutas em *worker threads* (hoje cada luta ocupa o processo por ~20–30 ms);
+   - simulação das lutas em *worker threads* (na v0.14, medianas no nível 20–30: ~40–55 ms para 3 contra 1, ~80 ms contra um bando de 6 e ~110 ms para 6 contra 6; as lutas longas chegam a ~200 ms);
    - área de interesse (cada jogador recebe só o que está perto) em mapas grandes;
    - Redis para presença, grupos e mensagens entre servidores; métricas e logs.
 

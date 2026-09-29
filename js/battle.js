@@ -25,6 +25,7 @@
 const ARENA_W = 480, ARENA_H = 360;
 const ARENA = { x0: 30, y0: 62, x1: 450, y1: 334 };
 const SIM_DT = 1 / 60;
+const KNOCK_FADE = dexp(-7 * SIM_DT);   // empurrão perde força a cada passo (a conta não muda: calcula uma vez)
 const OVERTIME_START = 50;   // após isso o dano cresce ("Fúria da Arena")
 const OVERTIME_RATE = 0.05;  // +5% de dano por segundo de prorrogação
 const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
@@ -1754,8 +1755,12 @@ class Battle {
     const l = dhypot(dvx, dvy);
     if (l > sp) { dvx = dvx / l * sp; dvy = dvy / l * sp; }
     // aceleração: monstros pesados demoram mais para ganhar e perder velocidade
-    const accel = clamp(14 / Math.sqrt(Math.max(1, f.base.weight) / 40), 5, 18);
-    const k = 1 - dexp(-accel * dt);
+    // (o fator só depende do peso e do passo: guarda no lutador em vez de refazer a série a cada passo)
+    if (f.accelW !== f.base.weight || f.accelDt !== dt) {
+      const accel = clamp(14 / Math.sqrt(Math.max(1, f.base.weight) / 40), 5, 18);
+      f.accelW = f.base.weight; f.accelDt = dt; f.accelK = 1 - dexp(-accel * dt);
+    }
+    const k = f.accelK;
     f.vx += (dvx - f.vx) * k;
     f.vy += (dvy - f.vy) * k;
     if (Math.abs(f.vx) > 4) f.facing = f.vx > 0 ? 1 : -1;
@@ -1765,11 +1770,13 @@ class Battle {
   avoidance(f, dvx, dvy) {
     let ax = 0, ay = 0;
     const moving = dhypot(dvx, dvy) > 1;
+    // (longe em x ou em y já é longe: pula a raiz sem mudar o resultado, pois dhypot ≥ |dx|, |dy|)
     for (const p of this.props) {
       if (!p.solid || p.carriedBy || p.gone) continue;
       const dx = f.x - p.x, dy = f.y - p.y;
-      const d = dhypot(dx, dy) || 0.01;
       const R = f.radius + p.radius + 12;
+      if (dx >= R || dx <= -R || dy >= R || dy <= -R) continue;
+      const d = dhypot(dx, dy) || 0.01;
       if (d < R) {
         const w = (1 - d / R) * 1.6;
         ax += dx / d * w; ay += dy / d * w;
@@ -1786,8 +1793,9 @@ class Battle {
         const harmful = z.owner ? z.side !== f.side && z.style !== 'trap' : (ZONE_DEFS[z.type] && ZONE_DEFS[z.type].harmful);
         if (!harmful) continue;
         const dx = f.x - z.x, dy = f.y - z.y;
-        const d = dhypot(dx, dy) || 0.01;
         const R = z.r + f.radius + 8;
+        if (dx >= R || dx <= -R || dy >= R || dy <= -R) continue;
+        const d = dhypot(dx, dy) || 0.01;
         if (d < R) { const w = (1 - d / R) * 1.2; ax += dx / d * w; ay += dy / d * w; }
       }
     }
@@ -1796,8 +1804,9 @@ class Battle {
     for (const o of this.fighters) {
       if (o === f || !this.alive(o) || o.action) continue;
       const dx = f.x - o.x, dy = f.y - o.y;
-      const d = dhypot(dx, dy) || 0.01;
       const R = f.radius + o.radius + (o.side === f.side ? spread : 10);
+      if (dx >= R || dx <= -R || dy >= R || dy <= -R) continue;
+      const d = dhypot(dx, dy) || 0.01;
       if (d < R) { const w = (1 - d / R) * 1.4; ax += dx / d * w; ay += dy / d * w; }
     }
     return { x: ax, y: ay };
@@ -1810,7 +1819,7 @@ class Battle {
     if (immovable) { f.kx = 0; f.ky = 0; }
     f.x += (mvx + f.kx) * dt;
     f.y += (mvy + f.ky) * dt;
-    const fr = dexp(-7 * dt);
+    const fr = dt === SIM_DT ? KNOCK_FADE : dexp(-7 * dt);
     f.kx *= fr; f.ky *= fr;
     this.collide(f);
   }
@@ -1820,8 +1829,9 @@ class Battle {
     for (const p of this.props) {
       if (!p.solid || p.carriedBy || p.gone) continue;
       const dx = f.x - p.x, dy = f.y - p.y;
-      const d = dhypot(dx, dy) || 0.01;
       const minD = f.radius + p.radius;
+      if (dx >= minD || dx <= -minD || dy >= minD || dy <= -minD) continue;
+      const d = dhypot(dx, dy) || 0.01;
       if (d < minD) {
         f.x = p.x + dx / d * minD;
         f.y = p.y + dy / d * minD;
@@ -1844,8 +1854,9 @@ class Battle {
     for (const o of this.fighters) {
       if (o === f || !this.alive(o) || o.action || f.action) continue;
       const dx = f.x - o.x, dy = f.y - o.y;
-      const d = dhypot(dx, dy) || 0.01;
       const minD = (f.radius + o.radius) * 0.95;
+      if (dx >= minD || dx <= -minD || dy >= minD || dy <= -minD) continue;
+      const d = dhypot(dx, dy) || 0.01;
       if (d < minD) {
         const push = (minD - d) * 0.5;
         f.x += dx / d * push; f.y += dy / d * push;
