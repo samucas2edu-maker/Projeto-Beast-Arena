@@ -1020,7 +1020,7 @@ const Screens = {
     const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id, tab) })));
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Escolha o monstro'), picker]));
     if (!mon) { UI.setScreen(box); return; }
-    box.appendChild(Screens.subTabs([['mutate', 'Build'], ['genes', 'Atributos'], ['traits', 'Traços'], ['abilities', 'Aprimorar']], tab, (t) => Screens.lab(mon.id, t)));
+    box.appendChild(Screens.subTabs([['mutate', 'Build'], ['genes', 'Atributos'], ['traits', 'Traços'], ['abilities', 'Níveis']], tab, (t) => Screens.lab(mon.id, t)));
     const panel = el('div', { class: 'panel' }, el('h2', null, mon.name + ' · ' + FAMILIES[mon.family].name + ' · Nv ' + mon.level));
     const focus = { el: null };
     if (tab === 'genes') Screens.labGenes(panel, mon);
@@ -1052,7 +1052,7 @@ const Screens = {
     const fam = FAMILIES[mon.family];
     panel.appendChild(el('p', { class: 'small muted' }, 'Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
       + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
-      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento; trocar uma habilidade faz o aprimoramento dela recomeçar.'));
+      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível.'));
     if (mon.origin && mon.origin.type === 'global') {
       panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é único: as partes e as habilidades dele não mudam. Atributos, traços e aprimoramentos podem ser melhorados.'));
       panel.appendChild(UI.abilityList(mon));
@@ -1120,7 +1120,7 @@ const Screens = {
           : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
         if (pending.ability) kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name));
         else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
-        if (abRank(mon, abSlot)) kids.push(el('p', { class: 'small muted' }, 'O aprimoramento dessa habilidade recomeça.'));
+        if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
       }
       const cost = mutation ? mutationCost(mon, slot) : skillCost(mon);
       const done = () => mon.name + (mutation ? ' sofreu uma mutação!' : ' aprendeu a usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '!');
@@ -1218,24 +1218,29 @@ const Screens = {
       panel.appendChild(row);
     }
   },
+  // Níveis das partes: cada TIPO de parte (cabeça, braços, pernas/cauda, corpo, parte especial) sobe de 1 a 5
+  // estrelas com DNA; trocar a parte mantém o nível. A ficha mostra o que cada estrela dá (a atual em destaque).
   labAbilities(panel, mon) {
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada aprimoramento dá +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de custo de energia, até ' + AB_RANK_MAX + ' vezes. A passiva não é aprimorada. Trocar a habilidade (ou a parte dela) faz o aprimoramento recomeçar.'));
+    const pct = (v) => Math.round(v * 100) + '%';
+    panel.appendChild(el('p', { class: 'small muted' }, 'Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
+      + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes.'));
     const abs = monsterAbilities(mon);
     const st = computeStats(mon);
+    const stats = { str: st.str, elem: st.elem };
+    const SLOTS = [['head', 'special1', 'ESPECIAL'], ['arms', 'basic', 'ATAQUE BÁSICO'], ['legs', 'special2', 'ESPECIAL'], ['body', 'passive', 'PASSIVA'], ['special', null, 'ELEMENTO']];
     const list = el('div', { class: 'lab-list' });
-    for (const slot of AB_RANK_SLOTS) {
-      const ab = abs[slot];
-      const lv = abRank(mon, slot);
+    for (const [slot, abSlot, label] of SLOTS) {
+      const lv = partLv(mon, slot);
+      const cost = partLvCost(mon, slot);
       list.appendChild(el('div', { class: 'lab-row' }, [
         el('div', { class: 'lab-info' }, [
-          el('b', null, abilityName(ab, mon.element)),
-          el('span', { class: 'small muted' }, slot === 'basic' ? 'Ataque básico' : 'Especial'),
-          el('span', { class: 'lab-dots', title: lv + ' de ' + AB_RANK_MAX }, '●'.repeat(lv) + '○'.repeat(AB_RANK_MAX - lv)),
+          el('b', null, PART_SLOT_NAMES[slot]),
+          el('span', { class: 'small muted' }, partName(mon, slot)),
+          UI.stars(lv, 14),
         ]),
-        Screens.labButton('Aprimorar', abRankCost(mon, slot), 'lab.ability', { id: mon.id, slot }, () => 'Aprimoramento aplicado: ' + abilityName(ab, mon.element) + '.', 'abilities'),
+        cost == null ? el('span', { class: 'small gold-text' }, 'Máximo') : Screens.labButton('Subir para ' + (lv + 1) + '★', cost, 'lab.part', { id: mon.id, slot }, () => PART_SLOT_NAMES[slot] + ' de ' + mon.name + ' agora tem ' + (lv + 1) + ' estrelas.', 'abilities'),
       ]));
-      // os valores por aprimoramento mostram o que o próximo dá (o atual em destaque)
-      list.appendChild(UI.abilityBlock(ab, slot === 'basic' ? 'ATAQUE BÁSICO' : 'ESPECIAL', mon.element, null, { rank: lv, stats: { str: st.str, elem: st.elem } }));
+      list.appendChild(abSlot ? UI.abilityBlock(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false }) : UI.elementPartBlock(mon, partName(mon, slot)));
     }
     panel.appendChild(list);
   },
@@ -1411,7 +1416,7 @@ const Screens = {
           li('Mutação: troca uma parte do corpo e você escolhe a habilidade do novo leque (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
           li('Atributos: +' + Math.round(GENE_STEP * 100) + '% por reforço, até ' + GENE_MAX + ' em cada atributo, sem passar do teto da família.'),
           li('Traços: troca o traço principal ou o segundo (' + traitCost({ level: 1 }) + ' DNA).'),
-          li('Habilidades: +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de energia por aprimoramento, até ' + AB_RANK_MAX + ' (ataque básico e especiais).'),
+          li('Níveis das partes (1 a ' + PART_LV_MAX + ' estrelas): cabeça, braços, pernas/cauda, corpo e parte especial. O nível é do tipo de parte, então trocar a parte não perde as estrelas. Por estrela: +' + Math.round(PART_LV.power * 100) + '% de poder, +' + Math.round(PART_LV.effect * 100) + '% na duração dos efeitos e -' + Math.round(PART_LV.cost * 100) + '% de energia nas habilidades; +' + Math.round(PART_LV.passive * 100) + '% na passiva; marcas e reações mais fortes na parte especial.'),
         ]),
         el('h3', null, 'Cristais'),
         el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),

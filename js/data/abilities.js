@@ -388,9 +388,9 @@ function abilitySummary(ab) {
   const parts = [];
   if (ab.dmg === 'physical') parts.push('Físico');
   if (ab.dmg === 'elemental') parts.push('Elemental');
-  if (ab.power && ab.dmg) parts.push('Poder ' + fmtNum(ab.power, ab.rank ? 1 : 0) + (ab.hits ? ' x' + ab.hits : ''));
-  if (ab.power && !ab.dmg && ab.kind && ab.kind.startsWith('heal')) parts.push('Cura ' + fmtNum(ab.power, ab.rank ? 1 : 0));
-  parts.push('Energia ' + fmtNum(ab.cost, ab.rank ? 1 : 0));
+  if (ab.power && ab.dmg) parts.push('Poder ' + fmtNum(ab.power, ab.lv > 1 ? 1 : 0) + (ab.hits ? ' x' + ab.hits : ''));
+  if (ab.power && !ab.dmg && ab.kind && ab.kind.startsWith('heal')) parts.push('Cura ' + fmtNum(ab.power, ab.lv > 1 ? 1 : 0));
+  parts.push('Energia ' + fmtNum(ab.cost, ab.lv > 1 ? 1 : 0));
   if (ab.cast) parts.push('Conjuração ' + fmtNum(ab.cast) + 's');
   if (ab.range && ab.range > 40) parts.push('Alcance ' + ab.range);
   return parts.join(' · ');

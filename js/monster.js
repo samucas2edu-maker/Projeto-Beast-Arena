@@ -111,24 +111,54 @@ function computeStats(mon, level) {
   return out;
 }
 
-// Habilidades do monstro. Aprimoradas com DNA (mon.abRanks[slot] = 1..3) viram uma cópia com mais
-// poder e menos custo de energia; sem aprimoramento é o mesmo objeto de ABILITIES (lutas iguais).
-function rankedAbility(ab, rank) {
-  if (!ab || !(rank > 0)) return ab;
-  const r = Math.min(rank, AB_RANK_MAX);
-  return Object.assign({}, ab, {
-    power: ab.power ? ab.power * (1 + AB_RANK_POWER * r) : ab.power,
-    cost: ab.cost ? ab.cost * (1 - AB_RANK_COST * r) : ab.cost,
-    rank: r,
-  });
+// Habilidades do monstro com o nível das partes (mon.partLv, 1 a 5 estrelas; ver PART_LV em js/data/items.js).
+// Na 1ª estrela é o mesmo objeto de ABILITIES (lutas iguais); acima, uma cópia com mais poder, efeitos que
+// duram mais, escudos e curas em % da vida maiores e menos custo de energia.
+function leveledAbility(ab, lv) {
+  if (!ab || !(lv > 1)) return ab;
+  const s = Math.min(lv, PART_LV_MAX) - 1;
+  const kp = 1 + PART_LV.power * s, ke = 1 + PART_LV.effect * s, kc = 1 - PART_LV.cost * s;
+  const o = Object.assign({}, ab, { lv: s + 1 });
+  if (ab.power) o.power = ab.power * kp;
+  if (ab.cost) o.cost = ab.cost * kc;
+  for (const k of ['duration', 'shieldPct', 'healPct', 'lifesteal']) if (ab[k]) o[k] = ab[k] * ke;
+  const scaleIn = (obj, keys, k) => { const c = Object.assign({}, obj); for (const x of keys) if (typeof c[x] === 'number') c[x] *= k; return c; };
+  if (ab.apply) o.apply = scaleIn(ab.apply, ['dur', 'dur2', 'stun', 'healPct'], ke);
+  if (ab.hit) o.hit = scaleIn(ab.hit, ['dur', 'dur2', 'stun', 'shieldPct', 'healAlly'], ke);
+  if (ab.plague) o.plague = Object.assign({}, ab.plague, { dur: ab.plague.dur * ke, pct: ab.plague.pct * kp });
+  if (ab.ground) o.ground = Object.assign({}, ab.ground, { dur: ab.ground.dur * ke });
+  if (ab.webZone) o.webZone = Object.assign({}, ab.webZone, { dur: ab.webZone.dur * ke });
+  return o;
+}
+// passiva: +6% por estrela nos números dela (os modificadores "sim/não" não mudam)
+//  add = soma (0,12 de Defesa -> 0,1488 na 5ª) · mult = o bônus do multiplicador (1,15 -> 1,186)
+//  down = o corte do multiplicador (recarga 0,7 -> 0,628) · period = intervalo (8 s -> 6,45 s)
+const PASSIVE_LV_SCALE = {
+  defAdd: 'add', edefAdd: 'add', markResist: 'add', regenPct: 'add', evadeProj: 'add', lowHpAtkSpd: 'add', lowHpDmg: 'add',
+  hpMult: 'mult', weightMult: 'mult', thorns: 'add', elemMult: 'mult', statusDurMult: 'mult', regenMult: 'mult', reactionEnergy: 'add',
+  lowHpCrit: 'add', chaseMove: 'add', ignorePhys: 'add', allyKoDmg: 'add', allyKoDef: 'add', moveMult: 'mult', evadeAdd: 'add',
+  dodgeAdd: 'add', dodgeCd: 'down', reactionResist: 'add', auraEnergy: 'add', auraHeal: 'add', unstable: 'add', critAdd: 'add',
+  rangeMult: 'mult', atkSpdMult: 'mult', ccReduce: 'add', propBonus: 'add', propUse: 'add', guard: 'add', guardDef: 'add',
+  tauntAura: 'add', tauntPulse: 'period', healAura: 'add', healPower: 'add', koHeal: 'add', koEnergy: 'add', execute: 'add',
+  farDmg: 'add', ccMult: 'mult', drainHit: 'add', lifesteal: 'add', rescueHeal: 'add', rescueCd: 'period', steps: 'add', packDmg: 'add', terrain: 'add',
+};
+function leveledPassive(ab, lv) {
+  if (!ab || !ab.mods || !(lv > 1)) return ab;
+  const k = 1 + PART_LV.passive * (Math.min(lv, PART_LV_MAX) - 1);
+  const mods = Object.assign({}, ab.mods);
+  for (const key in mods) {
+    const v = mods[key], how = PASSIVE_LV_SCALE[key];
+    if (typeof v !== 'number' || !how) continue;
+    mods[key] = how === 'add' ? v * k : how === 'mult' ? 1 + (v - 1) * k : how === 'down' ? 1 - (1 - v) * k : v / k;
+  }
+  return Object.assign({}, ab, { mods, lv: Math.min(lv, PART_LV_MAX) });
 }
 function monsterAbilities(mon) {
-  const rk = mon.abRanks || null;
   return {
-    basic: rankedAbility(ABILITIES[mon.abilities.basic], rk && rk.basic),
-    passive: ABILITIES[mon.abilities.passive],
-    special1: rankedAbility(ABILITIES[mon.abilities.special1], rk && rk.special1),
-    special2: rankedAbility(ABILITIES[mon.abilities.special2], rk && rk.special2),
+    basic: leveledAbility(ABILITIES[mon.abilities.basic], partLv(mon, 'arms')),
+    passive: leveledPassive(ABILITIES[mon.abilities.passive], partLv(mon, 'body')),
+    special1: leveledAbility(ABILITIES[mon.abilities.special1], partLv(mon, 'head')),
+    special2: leveledAbility(ABILITIES[mon.abilities.special2], partLv(mon, 'legs')),
   };
 }
 

@@ -48,6 +48,11 @@ const PIXEL_ICONS = {
     rows: ['a.....b', '.acccb.', '..a.b..', '...x...', '..b.a..', '.bccca.', 'b.....a'] },
   bolt: { pal: { o: '#8a5a00', a: '#ffd43b', b: '#fff3a6' },
     rows: ['....ooo.', '...obao.', '..obao..', '.obbbbo.', '.oooabo.', '...oao..', '..oao...', '..oo....'] },
+  // estrela do nível das partes (cheia e vazia)
+  star: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
+    rows: ['...o...', '..obo..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
+  starOff: { pal: { o: '#4d6479', a: '#1c2b3a' },
+    rows: ['...o...', '..oao..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
 };
 
 // Consultas do layout de celular (as mesmas do CSS)
@@ -382,42 +387,55 @@ const UI = {
     return list;
   },
 
+  // estrelas do nível de uma parte (1 a 5)
+  stars(lv, size = 12) {
+    const out = [];
+    for (let i = 0; i < PART_LV_MAX; i++) out.push(this.icon(i < lv ? 'star' : 'starOff', size));
+    return el('span', { class: 'stars', title: lv + ' de ' + PART_LV_MAX + ' estrelas', 'aria-label': lv + ' de ' + PART_LV_MAX + ' estrelas' }, out);
+  },
+
+  // "+4 / 4,3 / 4,6 / 4,8 / 5%": um número por estrela (o da estrela atual em destaque); o prefixo e a unidade
+  // aparecem uma vez só, antes do primeiro e depois do último
+  starVals(vals, cur, pre, unit) {
+    const out = pre ? [pre] : [];
+    if (vals.length === 1) return out.concat(el('b', null, vals[0] + (unit || '')));
+    vals.forEach((v, i) => {
+      if (i) out.push(el('span', { class: 'abx-sep' }, ' / '));
+      out.push(el(i === cur ? 'b' : 'span', { class: i === cur ? 'abx-cur' : 'abx-oth' }, v));
+    });
+    if (unit) out.push(unit);
+    return out;
+  },
+
   // Ficha da habilidade (estilo das fichas de MOBA): cabeçalho com custo, conjuração e alcance; texto com as
-  // palavras-chave destacadas; coluna de valores por aprimoramento (0/1/2/3, o atual em destaque) com o
-  // escalonamento pela Força ou pelo Elemento. opts: { rank, stats } (stats = atributos atuais do monstro)
+  // palavras-chave destacadas; coluna de valores por estrela da parte (1★ a 5★, a atual em destaque) com o
+  // escalonamento pela Força ou pelo Elemento. opts: { lv (estrela da parte), stats (atributos atuais) }
   abilityBlock(ab, slotLabel, element, partLabel, opts = {}) {
-    const d = abilityDetail(ab, { element, rank: opts.rank != null ? opts.rank : ab.rank || 0, stats: opts.stats || null });
-    const cur = d.ranks ? d.rank : 0;
-    // "4 / 4,3 / 4,6 / 5" com o valor do aprimoramento atual em destaque
-    const ranked = (vals, suffix) => {
-      if (vals.length === 1) return [el('b', null, vals[0] + (suffix || ''))];
-      const out = [];
-      vals.forEach((v, i) => {
-        if (i) out.push(el('span', { class: 'abx-sep' }, ' / '));
-        out.push(el(i === cur ? 'b' : 'span', { class: i === cur ? 'abx-cur' : 'abx-oth' }, v + (i === vals.length - 1 ? suffix || '' : '')));
-      });
-      return out;
-    };
+    const d = abilityDetail(ab, { element, lv: opts.lv != null ? opts.lv : ab.lv || 1, stats: opts.stats || null });
+    const cur = d.lv - 1;
+    const leveled = (vals, pre, unit) => this.starVals(vals, cur, pre, unit);
     const head = el('div', { class: 'abx-head' }, [
       el('div', { class: 'abx-title' }, [
-        el('span', { class: 'abx-name' }, d.name + (cur ? ' ' + '+'.repeat(cur) : '')),
+        el('span', { class: 'abx-name' }, d.name),
+        opts.showStars !== false ? this.stars(d.lv) : null,
         el('span', { class: 'abx-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
       ]),
-      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', null, [el('i', null, h.k + ': '), ...(h.vals ? ranked(h.vals) : [h.v])]))),
+      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', null, [el('i', null, h.k + ': '), ...(h.vals ? leveled(h.vals, h.pre, h.unit) : [h.v])]))),
     ]);
     const text = el('div', { class: 'abx-text' }, [
       el('p', null, d.text.map((s) => (s.kw ? el('b', { class: 'abx-kw', style: { color: s.c } }, s.t) : s.t))),
       d.crit ? el('p', { class: 'abx-crit' }, 'No crítico: ' + d.crit) : null,
       d.elemNote ? el('p', { class: 'abx-note' }, 'Dano elemental: usa o elemento do monstro, deixa a marca dele no alvo (Água: Molhado · Eletricidade: Eletrizado · Terra: Enlameado) e pode causar reações.') : null,
+      d.scaling === 'nenhum' ? el('p', { class: 'abx-note' }, 'Não escala com Força nem com Elemento: cresce com as estrelas da parte (duração dos efeitos e energia). Boa escolha para raças de pouca Força e pouco Elemento.') : null,
     ]);
-    const hasRanks = d.rows.some((r) => r.vals && r.vals.length > 1);
+    const hasLv = d.rows.some((r) => r.vals && r.vals.length > 1) || d.head.some((h) => h.vals);
     const vals = d.rows.length ? el('div', { class: 'abx-vals' }, [
-      hasRanks ? el('div', { class: 'abx-legend' }, 'Valores por aprimoramento: 0 / 1 / 2 / 3' + (d.ranks ? ' (atual: ' + cur + ')' : '')) : null,
+      hasLv ? el('div', { class: 'abx-legend' }, 'Valores por estrela da parte: 1★ / 2★ / 3★ / 4★ / 5★ (atual: ' + d.lv + '★)') : null,
       ...d.rows.map((r) => el('div', { class: 'abx-row' }, [
         el('div', { class: 'abx-k', style: r.c ? { color: r.c } : null }, r.k + ':'),
         el('div', { class: 'abx-v' }, r.vals ? [
-          ...ranked(r.vals),
-          r.scale ? el('span', { class: 'abx-sc' }, [' (+', ...ranked(r.scale.vals, '%'), ' da ' + r.scale.stat + ')']) : null,
+          ...leveled(r.vals, r.pre, r.unit),
+          r.scale ? el('span', { class: 'abx-sc' }, [' (+', ...leveled(r.scale.vals, null, '%'), ' da ' + r.scale.stat + ')']) : null,
         ] : [r.v]),
         r.now ? el('div', { class: 'abx-now' }, '≈ ' + r.now + ' com ' + r.scale.stat + ' ' + r.nowStat + ' (antes da defesa do alvo)') : null,
       ])),
@@ -425,16 +443,35 @@ const UI = {
     return el('div', { class: 'abx' }, [head, el('div', { class: 'abx-body' }, [text, vals])]);
   },
 
+  // Ficha da parte especial: o elemento e o que as estrelas dela dão
+  elementPartBlock(mon, partLabel) {
+    const d = elementPartDetail(mon);
+    const E = ELEMENTS[mon.element];
+    const cur = d.lv - 1;
+    return el('div', { class: 'abx' }, [
+      el('div', { class: 'abx-head' }, el('div', { class: 'abx-title' }, [
+        el('span', { class: 'abx-name', style: { color: E.color } }, E.name), this.stars(d.lv), el('span', { class: 'abx-slot' }, 'PARTE ESPECIAL' + (partLabel ? ' · ' + partLabel : '')),
+      ])),
+      el('div', { class: 'abx-body' }, [
+        el('div', { class: 'abx-text' }, el('p', null, ['Define o elemento do monstro: as habilidades elementais usam ', el('b', { class: 'abx-kw', style: { color: E.color } }, E.name),
+          '. Cada estrela deixa as marcas elementais que ele aplica mais longas e os efeitos das reações que ele causa mais fortes (durações e energia; o dano dobrado das reações não muda).'])),
+        el('div', { class: 'abx-vals' }, [el('div', { class: 'abx-legend' }, 'Valores por estrela da parte: 1★ / 2★ / 3★ / 4★ / 5★ (atual: ' + d.lv + '★)'),
+          ...d.rows.map((r) => el('div', { class: 'abx-row' }, [el('div', { class: 'abx-k', style: { color: r.c } }, r.k + ':'),
+            el('div', { class: 'abx-v' }, this.starVals(r.vals, cur, r.pre, r.unit))]))]),
+      ]),
+    ]);
+  },
+
   abilityList(mon) {
     const ab = monsterAbilities(mon);
     const st = computeStats(mon);
     const stats = { str: st.str, elem: st.elem };
-    const rk = (slot) => abRank(mon, slot);
     return el('div', { class: 'ab-list' }, [
-      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { rank: rk('basic'), stats }),
-      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { stats }),
-      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { rank: rk('special1'), stats }),
-      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { rank: rk('special2'), stats }),
+      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats }),
+      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats }),
+      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats }),
+      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats }),
+      this.elementPartBlock(mon, partName(mon, 'special')),
     ]);
   },
 

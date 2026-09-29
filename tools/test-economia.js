@@ -76,10 +76,10 @@ const { check, section } = sb;
       const sum = (s) => G.battleChecksum(G.runToEnd(new G.Battle(Object.assign(JSON.parse(JSON.stringify(s)), { headless: true }))));
       const base = sum(setup);
       const withEmpty = JSON.parse(JSON.stringify(setup));
-      withEmpty.teamA[0].genes = {}; withEmpty.teamA[0].abRanks = {};
-      check('genes/abRanks vazios dão a mesma luta', sum(withEmpty) === base);
+      withEmpty.teamA[0].genes = {}; withEmpty.teamA[0].partLv = {};
+      check('genes vazios e partes em 1 estrela dão a mesma luta', sum(withEmpty) === base);
       const up = JSON.parse(JSON.stringify(setup));
-      up.teamA[0].genes = { str: 5 }; up.teamA[0].abRanks = { basic: 3 };
+      up.teamA[0].genes = { str: 5 }; up.teamA[0].partLv = { arms: 4, body: 3, special: 5 };
       check('com melhorias a luta muda', sum(up) !== base);
       const m = JSON.parse(JSON.stringify(a[0]));
       const st0 = G.computeStats(m);
@@ -88,12 +88,20 @@ const { check, section } = sb;
       m.level = 100;
       m.genes = { def: 5 };
       check('reforço nunca passa do teto da família', G.computeStats(m).def <= G.familyStatDef('canine', 'def').cap + 1e-12);
-      m.abRanks = { special1: 2 };
+      m.partLv = { head: 3 };
       const ab = G.monsterAbilities(m).special1, orig = G.ABILITIES[m.abilities.special1];
-      check('habilidade aprimorada: mais poder e menos custo', (orig.power ? ab.power > orig.power : true) && ab.cost < orig.cost && ab.rank === 2 && ab.id === orig.id);
-      check('passiva não é aprimorada', G.monsterAbilities(m).passive === G.ABILITIES[m.abilities.passive]);
-      const dirty = G.cleanUpgrades({ genes: { hp: 99, str: -2, zzz: 3 }, abRanks: { basic: 7, passive: 2 } });
-      check('limpeza de melhorias vindas de fora', dirty.genes.hp === G.GENE_MAX && !('str' in dirty.genes) && !('zzz' in dirty.genes) && dirty.abRanks.basic === G.AB_RANK_MAX && !('passive' in dirty.abRanks));
+      check('cabeça em 3 estrelas: especial com mais poder e menos custo', (orig.power ? Math.abs(ab.power - orig.power * (1 + 2 * G.PART_LV.power)) < 1e-9 : true) && ab.cost < orig.cost && ab.lv === 3 && ab.id === orig.id);
+      check('parte em 1 estrela: a mesma habilidade de sempre', G.monsterAbilities(m).special2 === G.ABILITIES[m.abilities.special2]);
+      m.partLv = { head: 3, body: 5 };
+      const pas = G.monsterAbilities(m).passive, po = G.ABILITIES[m.abilities.passive];
+      const num = Object.keys(po.mods || {}).find((k) => typeof po.mods[k] === 'number');
+      check('corpo em 5 estrelas: os números da passiva crescem', pas.lv === 5 && (!num || pas.mods[num] !== po.mods[num]) && po.mods === G.ABILITIES[m.abilities.passive].mods);
+      // aprimoramentos antigos (até a v0.14) viram estrelas: aprimoramento + 1
+      const old = G.migratePartLv({ abRanks: { basic: 3, special1: 1 } });
+      check('aprimoramentos antigos viram estrelas (basic 3 -> braços 4★, special1 1 -> cabeça 2★)', !old.abRanks && old.partLv.arms === 4 && old.partLv.head === 2 && !('legs' in old.partLv));
+      check('sem migrar, a leitura já entende o formato antigo', G.partLv({ abRanks: { special2: 2 } }, 'legs') === 3);
+      const dirty = G.cleanUpgrades({ genes: { hp: 99, str: -2, zzz: 3 }, partLv: { arms: 9, head: 0, zzz: 4, body: 2 } });
+      check('limpeza de melhorias vindas de fora', dirty.genes.hp === G.GENE_MAX && !('str' in dirty.genes) && !('zzz' in dirty.genes) && dirty.partLv.arms === G.PART_LV_MAX && !('head' in dirty.partLv) && !('zzz' in dirty.partLv) && dirty.partLv.body === 2);
       // o aparelho calcula igual
       const C = clientCode();
       const rep = C.replay(up);
@@ -165,22 +173,29 @@ const { check, section } = sb;
     check('dois traços iguais: recusado', r.status === 409);
     r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: null });
     check('tirar o segundo traço', r.status === 200 && r.json.state.monsters[monId].traits.length === 1);
-    // habilidade
-    r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'passive' });
-    check('passiva não se aprimora', r.status === 400);
-    r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'special1' });
-    check('aprimorar especial', r.status === 200 && r.json.state.monsters[monId].abRanks.special1 === 1);
-    for (let i = 0; i < 3; i++) r = await T.cmd(A.token, 'lab.ability', { id: monId, slot: 'special1' });
-    check('aprimoramento além do máximo: recusado', r.status === 409 && (await T.state(A)).monsters[monId].abRanks.special1 === G.AB_RANK_MAX);
-    // mutação da cabeça zera o aprimoramento do especial 1
+    // níveis das partes (1 a 5 estrelas, por tipo de parte)
+    r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'wings' });
+    check('parte que não existe: recusada', r.status === 400);
+    r = await T.cmd(A.token, 'lab.part', { id: monId, slot: '__proto__' });
+    check('... nome estranho: recusado', r.status === 400);
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'head' });
+    check('subir a cabeça para 2 estrelas: cobra o DNA do nível', r.status === 200 && r.json.state.monsters[monId].partLv.head === 2 && r.json.state.dna === st.dna - G.partLvCost(st.monsters[monId], 'head'));
+    r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'body' });
+    check('o corpo (passiva) também sobe', r.status === 200 && r.json.state.monsters[monId].partLv.body === 2);
+    r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'special' });
+    check('a parte especial (elemento) também sobe', r.status === 200 && r.json.state.monsters[monId].partLv.special === 2);
+    for (let i = 0; i < 4; i++) r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'head' });
+    check('além de 5 estrelas: recusado', r.status === 409 && (await T.state(A)).monsters[monId].partLv.head === G.PART_LV_MAX);
+    // mutação da cabeça: o nível é do TIPO de parte, então a cabeça nova já chega com as 5 estrelas
     st = await T.state(A);
     const head = (st.monsters[monId].parts.head + 1) % G.FAMILIES[st.monsters[monId].family].parts.head.length;
     const mutCost = G.mutationCost(st.monsters[monId], 'head');
     r = await T.cmd(A.token, 'lab.mutate', { id: monId, slot: 'head', idx: head });
     // (a primeira mutação também dá a conquista "Mutação!", que devolve 30 DNA)
-    check('mutação cobra DNA e recomeça o aprimoramento da habilidade da parte', r.status === 200 && r.json.state.stats.dnaSpent === st.stats.dnaSpent + mutCost
-      && r.json.state.dna === st.dna - mutCost + 30 && !(r.json.state.monsters[monId].abRanks || {}).special1,
-      JSON.stringify({ status: r.status, err: r.json.error, dna: r.json.state && r.json.state.dna, before: st.dna, mutCost, ranks: r.json.state && r.json.state.monsters[monId].abRanks }));
+    check('mutação cobra DNA e a cabeça nova mantém as estrelas da cabeça', r.status === 200 && r.json.state.stats.dnaSpent === st.stats.dnaSpent + mutCost
+      && r.json.state.dna === st.dna - mutCost + 30 && r.json.state.monsters[monId].parts.head === head && r.json.state.monsters[monId].partLv.head === G.PART_LV_MAX,
+      JSON.stringify({ status: r.status, err: r.json.error, dna: r.json.state && r.json.state.dna, before: st.dna, mutCost, lv: r.json.state && r.json.state.monsters[monId].partLv }));
 
     // montar a build: a mutação escolhe a habilidade do novo leque; e dá para trocar dentro do leque (lab.skill)
     st = await T.state(A);
@@ -206,11 +221,10 @@ const { check, section } = sb;
       check('... parte especial (não tem habilidade): recusado', r.status === 400);
       r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: m1.abilities.special1 });
       check('... a habilidade que já usa: recusado', r.status === 409);
-      T.grant('ana_eco', (p) => { p.monsters[monId].abRanks = Object.assign({}, p.monsters[monId].abRanks, { special1: 2 }); });
       st = await T.state(A);
       r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: other });
-      check('trocar a habilidade no leque: cobra DNA, troca e recomeça o aprimoramento dela', r.status === 200 && r.json.state.monsters[monId].abilities.special1 === other
-        && r.json.state.stats.dnaSpent === st.stats.dnaSpent + G.skillCost(st.monsters[monId]) && !(r.json.state.monsters[monId].abRanks || {}).special1,
+      check('trocar a habilidade no leque: cobra DNA, troca e as estrelas da cabeça continuam', r.status === 200 && r.json.state.monsters[monId].abilities.special1 === other
+        && r.json.state.stats.dnaSpent === st.stats.dnaSpent + G.skillCost(st.monsters[monId]) && r.json.state.monsters[monId].partLv.head === G.PART_LV_MAX,
         JSON.stringify({ status: r.status, err: r.json.error }));
       check('a função mostrada é a da build nova', G.monsterRole(r.json.state.monsters[monId]) === G.monsterRole(Object.assign({}, st.monsters[monId], { abilities: Object.assign({}, st.monsters[monId].abilities, { special1: other }) })));
     }

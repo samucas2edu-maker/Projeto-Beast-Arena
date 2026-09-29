@@ -378,19 +378,23 @@ section('Descrições: toda habilidade tem ficha detalhada, com os números tira
   check('nenhum texto sobrando sem habilidade', Object.keys(AB_TEXT).every((id) => ABILITIES[id]), Object.keys(AB_TEXT).filter((id) => !ABILITIES[id]).join());
   const bad = [];
   for (const id of ids) for (const element of [null].concat(ELEMENT_IDS)) {
-    const d = abilityDetail(ABILITIES[id], { element, rank: 2, stats: { str: 18, elem: 18 } });
+    const d = abilityDetail(ABILITIES[id], { element, lv: 3, stats: { str: 18, elem: 18 } });
     const txt = d.text.map((s) => s.t).join('');
     // marcas todas trocadas, nenhum número faltando (abFmt devolve "?") e nada de undefined/NaN
     if (!txt.trim() || /[\[\]{}?]/.test(txt) || /undefined|NaN|"\?"/.test(JSON.stringify(d))) bad.push(id + '/' + element);
   }
   check('toda ficha sai completa, em todos os elementos (sem marca quebrada nem número faltando)', !bad.length, bad.slice(0, 6).join(', '));
-  // o escalonamento é o do motor: dano = poder x (0,5 + atributo / 30), +8% de poder por aprimoramento
+  // o escalonamento é o do motor: dano = poder x (0,5 + atributo / 30), +6% de poder por estrela da parte
   const cl = abilityDetail(ABILITIES.claw, {}).rows.find((r) => /DANO FÍSICO/.test(r.k));
-  check('Garra: dano de base 4 / 4,3 / 4,6 / 5 e +27 / 29 / 31 / 33% da Força', cl && cl.vals.join('|') === '4|4,3|4,6|5' && cl.scale.vals.join('|') === '27|29|31|33' && cl.scale.stat === 'Força', cl && JSON.stringify(cl));
+  check('Garra (1★ a 5★): dano de base 4 / 4,2 / 4,5 / 4,7 / 5 e +27 / 28 / 30 / 31 / 33% da Força', cl && cl.vals.join('|') === '4|4,2|4,5|4,7|5' && cl.scale.vals.join('|') === '27|28|30|31|33' && cl.scale.stat === 'Força', cl && JSON.stringify(cl));
+  const bl = abilityDetail(ABILITIES.claw, {}).rows.find((r) => /SANGRANDO/.test(r.k));
+  check('efeitos duram mais com as estrelas (Sangrando: 2,5 s na 1ª, +5% por estrela)', bl && bl.vals && bl.vals[0] === '2,5' && bl.vals[4] === '3' && bl.unit === ' s', bl && JSON.stringify(bl));
+  const ep = elementPartDetail({ element: 'fire', partLv: { special: 3 } });
+  check('parte especial: marcas +8% e reações +6% por estrela', ep.lv === 3 && ep.rows[0].vals[2] === '16' && ep.rows[1].vals[4] === '24' && ep.rows[0].pre === '+' && ep.rows[0].unit === '%', JSON.stringify(ep));
   const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA');
   check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === '17', hl && JSON.stringify(hl));
   const en = abilityDetail(ABILITIES.fierceBite, {}).head.find((h) => h.k === 'ENERGIA');
-  check('energia por aprimoramento (-5% por nível)', en && en.vals.join('|') === '24|22,8|21,6|20,4', en && en.vals.join('|'));
+  check('energia por estrela da parte (-4% por estrela)', en && en.vals.join('|') === '24|23|22,1|21,1|20,2', en && en.vals.join('|'));
 }
 
 section('Build: toda habilidade puxa para uma função e toda família monta tanque, suporte e dano');

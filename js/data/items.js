@@ -43,18 +43,27 @@ const ECONOMY = {
   mutationSpecialMult: 2, // trocar a parte especial muda o elemento: custa o dobro
   geneBase: 40, genePerLevel: 0,        // reforço de atributo: 40 x nível do reforço (tudo num atributo: 600)
   traitBase: 150, traitPerLevel: 0,     // reprogramar um traço
-  abRankBase: 80, abRankPerLevel: 0,    // aprimorar habilidade: 80 x nível do aprimoramento (tudo numa habilidade: 480)
+  partLvBase: 32, partLvPerLevel: 0,    // nível da parte do corpo: 32 x estrela atual (1★ -> 2★: 32 ... 4★ -> 5★: 128; tudo numa parte: 320)
 };
 
 // ---------- Melhorias com DNA (valem no servidor, no aparelho e no motor de batalha) ----------
 // Reforço de atributo: cada nível dá +4% no atributo (até 5 níveis), sem passar do teto da família.
 const GENE_STEP = 0.04;
 const GENE_MAX = 5;
-// Aprimorar habilidade (básico e especiais): cada nível dá +8% de poder e -5% de custo de energia (até 3).
-const AB_RANK_MAX = 3;
-const AB_RANK_POWER = 0.08;
-const AB_RANK_COST = 0.05;
-const AB_RANK_SLOTS = ['basic', 'special1', 'special2'];
+// Nível das partes do corpo: 1 a 5 estrelas, com DNA. Vale para o TIPO de parte (cabeça, braços, pernas/cauda,
+// corpo e parte especial) e não para uma parte específica: trocar a cabeça mantém o nível da cabeça.
+// A cada estrela acima da 1ª:
+//  - braços, cabeça e pernas (ataque básico e especiais): +6% de poder, +5% na duração dos efeitos e nos escudos
+//    e curas em % da vida, -4% de energia. Debuffs, buffs e esquivas (que não escalam com Força nem com Elemento)
+//    também melhoram: é por aí que as raças de pouca Força e pouco Elemento (os Peixes, por exemplo) crescem;
+//  - corpo (passiva): +6% nos números da passiva;
+//  - parte especial (elemento): as marcas elementais que o monstro aplica duram +8% e os efeitos das reações
+//    que ele causa (durações, energia) ficam 6% mais fortes.
+const PART_LV_MAX = 5;
+const PART_LV = { power: 0.06, effect: 0.05, cost: 0.04, passive: 0.06, mark: 0.08, reaction: 0.06 };
+const PART_LV_SLOTS = ['head', 'arms', 'legs', 'body', 'special'];
+// aprimoramentos da v0.14 e antes (mon.abRanks: 0 a 3 por habilidade) contam como estrelas (aprimoramento + 1)
+const LEGACY_RANK_OF = { arms: 'basic', head: 'special1', legs: 'special2' };
 
 const dnaCost = (base, perLevel, mon, mult) => Math.round((base + perLevel * mon.level) * (mult || 1));
 // XP de vencer um inimigo deste nível (dividida entre quem lutou: xpShare)
@@ -63,15 +72,28 @@ function mutationCost(mon, slot) {
   return dnaCost(ECONOMY.mutationBaseCost, ECONOMY.mutationPerLevel, mon, slot === 'special' ? ECONOMY.mutationSpecialMult : 1);
 }
 const geneLevel = (mon, key) => (mon.genes && Number.isInteger(mon.genes[key]) ? mon.genes[key] : 0);
-const abRank = (mon, slot) => (mon.abRanks && Number.isInteger(mon.abRanks[slot]) ? mon.abRanks[slot] : 0);
+function partLv(mon, slot) {
+  let v = mon && mon.partLv ? mon.partLv[slot] : null;
+  if (v == null && mon && mon.abRanks && LEGACY_RANK_OF[slot] && Number.isInteger(mon.abRanks[LEGACY_RANK_OF[slot]])) v = mon.abRanks[LEGACY_RANK_OF[slot]] + 1;
+  return Number.isInteger(v) ? Math.max(1, Math.min(v, PART_LV_MAX)) : 1;
+}
+// troca os aprimoramentos antigos pelas estrelas (servidor, ao carregar o progresso)
+function migratePartLv(mon) {
+  if (!mon || !mon.abRanks) return mon;
+  const lv = {};
+  for (const slot of PART_LV_SLOTS) { const v = partLv(mon, slot); if (v > 1) lv[slot] = v; }
+  delete mon.abRanks;
+  if (Object.keys(lv).length) mon.partLv = lv;
+  return mon;
+}
 // custo do PRÓXIMO nível (null = já no máximo)
 function geneCost(mon, key) {
   const r = geneLevel(mon, key);
   return r >= GENE_MAX ? null : dnaCost(ECONOMY.geneBase, ECONOMY.genePerLevel, mon, r + 1);
 }
-function abRankCost(mon, slot) {
-  const r = abRank(mon, slot);
-  return r >= AB_RANK_MAX ? null : dnaCost(ECONOMY.abRankBase, ECONOMY.abRankPerLevel, mon, r + 1);
+function partLvCost(mon, slot) {
+  const l = partLv(mon, slot);
+  return l >= PART_LV_MAX ? null : dnaCost(ECONOMY.partLvBase, ECONOMY.partLvPerLevel, mon, l);
 }
 function traitCost(mon) { return dnaCost(ECONOMY.traitBase, ECONOMY.traitPerLevel, mon); }
 function skillCost(mon) { return dnaCost(ECONOMY.skillBase, ECONOMY.skillPerLevel, mon); }
@@ -88,9 +110,10 @@ function battleDna(level, kind) {
 function cleanUpgrades(mon) {
   const g = {}, r = {};
   for (const k of STAT_KEYS) { const v = geneLevel(mon, k); if (v > 0) g[k] = Math.min(v, GENE_MAX); }
-  for (const k of AB_RANK_SLOTS) { const v = abRank(mon, k); if (v > 0) r[k] = Math.min(v, AB_RANK_MAX); }
+  for (const k of PART_LV_SLOTS) { const v = partLv(mon, k); if (v > 1) r[k] = v; }
   if (Object.keys(g).length) mon.genes = g; else delete mon.genes;
-  if (Object.keys(r).length) mon.abRanks = r; else delete mon.abRanks;
+  delete mon.abRanks;
+  if (Object.keys(r).length) mon.partLv = r; else delete mon.partLv;
   return mon;
 }
 

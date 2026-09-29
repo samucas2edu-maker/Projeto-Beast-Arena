@@ -289,6 +289,9 @@ class Battle {
     const st = computeStats(mon);
     const ab = monsterAbilities(mon);
     const mods = Object.assign({}, (ab.passive && ab.passive.mods) || {});
+    // nível da parte especial (elemento): as marcas que aplica duram mais e as reações que causa ficam mais fortes
+    const elv = partLv(mon, 'special');
+    if (elv > 1) { mods.statusDurMult = (mods.statusDurMult || 1) * (1 + PART_LV.mark * (elv - 1)); mods.reactionLv = PART_LV.reaction * (elv - 1); }
     const B = ARENA;
     const spread = TEAM_SPREAD[Math.min(total, MAX_SIDE)];
     const x = ARENA_W / 2 + (spread[idx] || 0) + (side === 0 ? -10 : 10);
@@ -2722,7 +2725,7 @@ class Battle {
     const resist = tgt.mods.reactionResist || 0;
     const k = 1 - resist;
     // Estrategista: efeitos das reações mais fortes (durações, saltos, energia; o dano dobrado não muda)
-    const rp = 1 + ((srcOk && src.tfx.reaction) || 0);
+    const rp = 1 + ((srcOk && src.tfx.reaction) || 0) + ((srcOk && src.mods.reactionLv) || 0);
     const T = ELEMENT_TUNING;
     if (o.element && !o.noReact) {
       reactions = reactionsFor(o.element, tgt.statuses);

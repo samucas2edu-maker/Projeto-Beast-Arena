@@ -113,6 +113,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     if (p.talk === undefined) p.talk = null;
     progress.init(p);
     pvp.init(p);
+    // aprimoramentos antigos (até a v0.14) viram estrelas das partes
+    if (p.monsters) for (const id in p.monsters) G.migratePartLv(p.monsters[id]);
     p.v = STATE_VERSION;
     return p;
   }
@@ -129,6 +131,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   const teamMons = (p) => p.team.map((id) => p.monsters[id]).filter(Boolean);
   function addMonster(p, m) {
     if (m.hpFrac == null) m.hpFrac = 1;
+    G.migratePartLv(m);
     p.monsters[m.id] = m;
     if (p.team.length < MAX_TEAM) { p.team.push(m.id); return 'team'; }
     p.reserve.push(m.id);
@@ -510,14 +513,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const cost = G.mutationCost(m, slot);
     spendOn(p, m, cost);
     G.mutatePart(m, slot, idx, G.makeRng(newSeed()), ability);
-    // a habilidade dessa parte mudou: o aprimoramento dela recomeça
-    const abSlot = G.SLOT_ABILITY[slot];
-    if (abSlot && m.abRanks && m.abRanks[abSlot]) { delete m.abRanks[abSlot]; if (!Object.keys(m.abRanks).length) delete m.abRanks; }
+    // o nível (estrelas) é do tipo de parte: a parte nova já entra com ele
     p.stats.mutations++;
     ctx.dirty = true;
     return { monster: m, cost };
   };
-  // montar a build: trocar a habilidade por outra do leque da parte atual (o aprimoramento dela recomeça)
+  // montar a build: trocar a habilidade por outra do leque da parte atual (as estrelas da parte continuam)
   Cmd['lab.skill'] = (ctx, a) => {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
@@ -531,7 +532,6 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const cost = G.skillCost(m);
     spendOn(p, m, cost);
     m.abilities[abSlot] = a.ability;
-    if (m.abRanks && m.abRanks[abSlot]) { delete m.abRanks[abSlot]; if (!Object.keys(m.abRanks).length) delete m.abRanks; }
     p.stats.upgrades++;
     ctx.dirty = true;
     return { monster: m, cost };
@@ -573,16 +573,18 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     ctx.dirty = true;
     return { monster: m, cost };
   };
-  // aprimorar habilidade (básico e especiais): +8% de poder e -5% de custo por nível (até 3)
-  Cmd['lab.ability'] = (ctx, a) => {
+  // nível da parte (1 a 5 estrelas): vale para o tipo de parte (cabeça, braços, pernas/cauda, corpo, parte especial),
+  // então trocar a parte mantém as estrelas. Efeitos em PART_LV (js/data/items.js)
+  Cmd['lab.part'] = (ctx, a) => {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
-    const slot = oneOf(a.slot, G.AB_RANK_SLOTS, 'Habilidade');
-    const cost = G.abRankCost(m, slot);
-    if (cost == null) fail(409, 'Essa habilidade já está no aprimoramento máximo.');
+    const slot = oneOf(a.slot, G.PART_LV_SLOTS, 'Parte');
+    G.migratePartLv(m);
+    const cost = G.partLvCost(m, slot);
+    if (cost == null) fail(409, 'Essa parte já está no nível máximo (' + G.PART_LV_MAX + ' estrelas).');
     spendOn(p, m, cost);
-    m.abRanks = Object.assign({}, m.abRanks || {}, { [slot]: G.abRank(m, slot) + 1 });
+    m.partLv = Object.assign({}, m.partLv || {}, { [slot]: G.partLv(m, slot) + 1 });
     p.stats.upgrades++;
     ctx.dirty = true;
     return { monster: m, cost };

@@ -223,6 +223,7 @@ p { margin: 0 0 8px; }
 .abx-head { padding: 7px 10px 6px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; }
 .abx-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .abx-name { font-family: var(--pixel); font-size: 10px; color: var(--gold); line-height: 1.5; }
+.stars { display: inline-flex; gap: 1px; align-items: center; vertical-align: middle; }
 .abx-slot { font-family: var(--pixel); font-size: 7px; color: var(--muted); }
 .abx-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; }
 .abx-meta i { font-style: normal; font-family: var(--pixel); font-size: 7px; color: #8fb3ff; letter-spacing: 0.5px; }

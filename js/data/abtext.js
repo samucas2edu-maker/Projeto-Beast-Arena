@@ -208,12 +208,6 @@ function abilityTextSegments(ab, element) {
   return out;
 }
 
-// valores por aprimoramento (0 a AB_RANK_MAX): poder e custo
-function abRankVals(fn) {
-  const out = [];
-  for (let r = 0; r <= AB_RANK_MAX; r++) out.push(fn(1 + AB_RANK_POWER * r, 1 - AB_RANK_COST * r));
-  return out;
-}
 const AB_KNOCK = (k) => (k >= 100 ? 'muito forte' : k >= 70 ? 'forte' : k >= 45 ? 'médio' : 'leve');
 const AB_STAT_NAME = { str: 'Força', elem: 'Elemento' };
 // passivas: rótulo e formato de cada modificador numérico (os que são só "sim" ficam no texto)
@@ -234,32 +228,34 @@ const AB_MOD_ROWS = {
   rescueHeal: ['CURA DE RESGATE', '%'], rescueCd: ['RECARGA DO RESGATE', 's'], packDmg: ['DANO POR ALIADO PERTO', '+%'], terrain: ['DANO NO PRÓPRIO CHÃO', '+%'],
 };
 function abModVal(v, how) {
+  const nu = (n, u, p) => ({ p: p || '', n, u: u || '' });
   switch (how) {
-    case '+%': return '+' + abNum(v * 100) + '%';
-    case '-%': return '-' + abNum(v * 100) + '%';
-    case '-dur': return abNum(v * 100) + '% menos tempo';
-    case '%': return abNum(v * 100) + '%';
-    case '%/s': return abNum(v * 100) + '% da vida por s';
-    case 'x+%': return '+' + abNum((v - 1) * 100) + '%';
-    case 'x±%': return (v >= 1 ? '+' : '-') + abNum(Math.abs(v - 1) * 100) + '%';
-    case '+n/s': return '+' + abNum(v) + ' por s';
-    case 's': return abNum(v) + ' s';
-    default: return abNum(v);
+    case '+%': return nu(abNum(v * 100), '%', '+');
+    case '-%': return nu(abNum(v * 100), '%', '-');
+    case '-dur': return nu(abNum(v * 100), '% menos tempo');
+    case '%': return nu(abNum(v * 100), '%');
+    case '%/s': return nu(abNum(v * 100), '% da vida por s');
+    case 'x+%': return nu(abNum((v - 1) * 100), '%', '+');
+    case 'x±%': return nu(abNum(Math.abs(v - 1) * 100), '%', v >= 1 ? '+' : '-');
+    case '+n/s': return nu(abNum(v), ' por s', '+');
+    case 's': return nu(abNum(v), ' s');
+    default: return nu(abNum(v));
   }
 }
 
-// Ficha completa. opts: { element, rank (aprimoramento atual), stats (atributos atuais: str, elem) }
-function abilityDetail(abIn, opts = {}) {
-  const ab = (abIn && ABILITIES[abIn.id]) || abIn;   // valores de base (o aprimoramento vem em opts.rank)
-  const rank = opts.rank != null ? opts.rank : (abIn && abIn.rank) || 0;
-  const ranks = ab.slot !== 'passive';
+// Cabeçalho e valores de UMA versão da habilidade (já com a estrela da parte aplicada).
+// As linhas com escalonamento guardam o poder (a ficha calcula base e % do atributo); as outras, o texto pronto.
+function abSheet(ab, element) {
   const head = [], rows = [];
   const row = (k, v, extra) => rows.push(Object.assign({ k, v }, extra || {}));
-  const s = (v) => abNum(v) + ' s';
+  // número + unidade: { p: texto antes, n: número, u: unidade } (só o número muda de uma estrela para outra)
+  const nu = (n, u, p) => ({ p: p || '', n, u: u || '' });
+  const s = (v) => nu(abNum(v), ' s');
+  const pc = (v, u) => nu(abNum(v * 100), '%' + (u || ''));
   // ---- cabeçalho ----
   if (ab.slot === 'passive') head.push({ k: 'PASSIVA', v: 'sempre ativa' });
   else {
-    head.push({ k: 'ENERGIA', vals: abRankVals((p, c) => abNum1(ab.cost * c)) });
+    head.push({ k: 'ENERGIA', v: nu(abNum1(ab.cost)) });
     if (ab.cast) head.push({ k: 'CONJURAÇÃO', v: s(ab.cast) });
     if (ab.range) head.push({ k: 'ALCANCE', v: ab.range <= 40 ? 'corpo a corpo' : abNum(ab.range) + ' px' });
     if (ab.radius) head.push({ k: 'RAIO', v: abNum(ab.radius) + ' px' });
@@ -272,26 +268,19 @@ function abilityDetail(abIn, opts = {}) {
   }
   // ---- dano, cura e escudo (com escalonamento) ----
   const stat = ab.dmg === 'elemental' || ab.scale === 'elem' ? 'elem' : 'str';
-  const scaled = (label, power, statKey, extra) => {
-    const current = opts.stats && opts.stats[statKey] != null ? power * (1 + AB_RANK_POWER * (ranks ? rank : 0)) * (0.5 + opts.stats[statKey] / 30) : null;
-    row(label, null, Object.assign({
-      vals: ranks ? abRankVals((p) => abNum1(power * p * 0.5)) : [abNum1(power * 0.5)],
-      scale: { vals: ranks ? abRankVals((p) => abPct(power * p / 30 * 100)) : [abPct(power / 30 * 100)], stat: AB_STAT_NAME[statKey] },
-      now: current != null ? abNum1(current) : null, nowStat: opts.stats ? abNum1(opts.stats[statKey]) : null,
-    }, extra || {}));
-  };
+  const scaled = (label, power, statKey, extra) => row(label, null, Object.assign({ power, stat: statKey }, extra || {}));
   if (ab.dmg && ab.power > 0) {
     const tipo = ab.dmg === 'elemental' ? 'DANO ELEMENTAL' : 'DANO FÍSICO';
     const per = { flurry: ' POR GOLPE', spin: ' POR ACERTO', channel: ' POR TOQUE', zone: ' A CADA 0,5 S', trail: ' A CADA 0,5 S', vortex: ' A CADA 0,5 S', rain: ' POR IMPACTO', multiProjectile: ' POR ESPINHO', totem: ' POR DISPARO', chain: ' NO 1º ALVO', counter: ' DO REVIDE' }[ab.kind] || '';
-    scaled(tipo + per, ab.power, stat, { c: ab.dmg === 'elemental' ? (opts.element && ELEMENTS[opts.element] ? ELEMENTS[opts.element].color : AB_KW.ele) : AB_KW.fis });
+    scaled(tipo + per, ab.power, stat, { c: ab.dmg === 'elemental' ? (element && ELEMENTS[element] ? ELEMENTS[element].color : AB_KW.ele) : AB_KW.fis });
   }
   if ((ab.kind === 'heal' || ab.kind === 'healAoe') && ab.power > 0) scaled('CURA', ab.power, 'elem', { c: AB_KW.cura });
-  if (ab.kind === 'revive') { row('REVIVE COM', '35% da vida', { c: AB_KW.cura }); scaled('CURA (SEM NOCAUTEADOS)', ab.power, 'elem', { c: AB_KW.cura }); row('ESCUDO (SEM NOCAUTEADOS)', '12% da vida', { c: AB_KW.escudo }); }
-  if (ab.emergency) row('CURA ABAIXO DE 30% DA VIDA', '+' + abNum((ab.emergency - 1) * 100) + '%', { c: AB_KW.cura });
-  if (ab.shieldPct) row('ESCUDO', abNum(ab.shieldPct * 100) + '% da vida', { c: AB_KW.escudo });
-  if (ab.healPct) row(ab.kind === 'hot' ? 'CURA (AO LONGO DO TEMPO)' : ab.kind === 'cocoon' ? 'CURA AO SAIR' : 'CURA', abNum(ab.healPct * 100) + '% da vida', { c: AB_KW.cura });
-  if (ab.selfPct) row('CUSTO EM VIDA', abNum(ab.selfPct * 100) + '% da própria vida');
-  if (ab.lifesteal) row('ROUBO DE VIDA', abNum(ab.lifesteal * 100) + '% do dano', { c: AB_KW.cura });
+  if (ab.kind === 'revive') { row('REVIVE COM', nu('35', '% da vida'), { c: AB_KW.cura }); scaled('CURA (SEM NOCAUTEADOS)', ab.power, 'elem', { c: AB_KW.cura }); row('ESCUDO (SEM NOCAUTEADOS)', nu('12', '% da vida'), { c: AB_KW.escudo }); }
+  if (ab.emergency) row('CURA ABAIXO DE 30% DA VIDA', nu(abNum((ab.emergency - 1) * 100), '%', '+'), { c: AB_KW.cura });
+  if (ab.shieldPct) row('ESCUDO', pc(ab.shieldPct, ' da vida'), { c: AB_KW.escudo });
+  if (ab.healPct) row(ab.kind === 'hot' ? 'CURA (AO LONGO DO TEMPO)' : ab.kind === 'cocoon' ? 'CURA AO SAIR' : 'CURA', pc(ab.healPct, ' da vida'), { c: AB_KW.cura });
+  if (ab.selfPct) row('CUSTO EM VIDA', pc(ab.selfPct, ' da própria vida'));
+  if (ab.lifesteal) row('ROUBO DE VIDA', pc(ab.lifesteal, ' do dano'), { c: AB_KW.cura });
   // ---- efeitos ----
   const stName = (id) => (STATUS_DEFS[id] ? STATUS_DEFS[id].name.toUpperCase() : id);
   const stColor = (id) => (STATUS_DEFS[id] ? STATUS_DEFS[id].color : null);
@@ -300,7 +289,7 @@ function abilityDetail(abIn, opts = {}) {
     if (ap.stun) row('ATORDOAMENTO', s(ap.stun), { c: stColor('stunned') });
     if (ap.status) row(stName(ap.status), s(ap.dur), { c: stColor(ap.status) });
     if (ap.status2) row(stName(ap.status2), s(ap.dur2), { c: stColor(ap.status2) });
-    if (ap.healPct) row('CURA', abNum(ap.healPct * 100) + '% da vida', { c: AB_KW.cura });
+    if (ap.healPct) row('CURA', pc(ap.healPct, ' da vida'), { c: AB_KW.cura });
   }
   const hit = ab.hit;
   if (hit) {
@@ -308,19 +297,19 @@ function abilityDetail(abIn, opts = {}) {
     if (hit.status) row(stName(hit.status) + cada, s(hit.dur), { c: stColor(hit.status) });
     if (hit.status2) row(stName(hit.status2) + cada, s(hit.dur2), { c: stColor(hit.status2) });
     if (hit.stun) row('ATORDOAMENTO' + cada, s(hit.stun), { c: stColor('stunned') });
-    if (hit.poison) row('VENENO', hit.poison + ' dose por acerto (até 5)', { c: stColor('poisoned') });
+    if (hit.poison) row('VENENO', nu(String(hit.poison), ' dose por acerto (até 5)'), { c: stColor('poisoned') });
     if (hit.pull) row('PUXÃO' + cada, abNum(hit.pull) + ' px');
     if (hit.ricochet) row('RICOCHETE', '50% do dano, a até ' + abNum(hit.ricochet) + ' px');
     if (hit.splash) row('RESPINGO', '50% do dano, a até ' + abNum(hit.splash) + ' px');
-    if (hit.healAlly) row('CURA NO ALIADO MAIS FERIDO', abNum(hit.healAlly * 100) + '% do dano', { c: AB_KW.cura });
-    if (hit.shieldPct) row('ESCUDO POR ACERTO', abNum(hit.shieldPct * 100) + '% da vida (até 15%)', { c: AB_KW.escudo });
+    if (hit.healAlly) row('CURA NO ALIADO MAIS FERIDO', pc(hit.healAlly, ' do dano'), { c: AB_KW.cura });
+    if (hit.shieldPct) row('ESCUDO POR ACERTO', pc(hit.shieldPct, ' da vida (até 15%)'), { c: AB_KW.escudo });
   }
   if (ab.elemFx) {
     const E = ab.elemFx, parts = [];
     if (E.water) parts.push('Água: empurra');
-    if (E.electric) parts.push('Eletricidade: atordoa ' + s(E.electric.stun));
-    if (E.fire) parts.push('Fogo: queima ' + s(E.fire.burn));
-    if (E.earth) parts.push(E.earth.stun ? 'Terra: atordoa ' + s(E.earth.stun) : 'Terra: Lento ' + s(E.earth.dur));
+    if (E.electric) parts.push('Eletricidade: atordoa ' + abNum(E.electric.stun) + ' s');
+    if (E.fire) parts.push('Fogo: queima ' + abNum(E.fire.burn) + ' s');
+    if (E.earth) parts.push(E.earth.stun ? 'Terra: atordoa ' + abNum(E.earth.stun) + ' s' : 'Terra: Lento ' + abNum(E.earth.dur) + ' s');
     row('EFEITO POR ELEMENTO', parts.join(' · '));
   }
   if (ab.knock) row('EMPURRÃO', AB_KNOCK(ab.knock));
@@ -332,7 +321,7 @@ function abilityDetail(abIn, opts = {}) {
   if (ab.drain) row('ENERGIA ROUBADA', abNum(ab.drain), { c: AB_KW.energia });
   if (ab.amount) row('ENERGIA DADA', abNum(ab.amount), { c: AB_KW.energia });
   if (ab.detonate) row('POR EFEITO CONSUMIDO', '+' + abNum(ab.detonate * 100) + '% de dano (até 4)');
-  if (ab.plague) { row('PRAGA', abNum(ab.plague.pct * 100) + '% da vida por s, por ' + s(ab.plague.dur), { c: stColor('plague') }); row('SALTOS DA PRAGA', ab.plague.jumps + ' (a até ' + abNum(ab.plague.range) + ' px)'); }
+  if (ab.plague) { row('PRAGA POR SEGUNDO', pc(ab.plague.pct, ' da vida'), { c: stColor('plague') }); row('DURAÇÃO DA PRAGA', s(ab.plague.dur), { c: stColor('plague') }); row('SALTOS DA PRAGA', ab.plague.jumps + ' (a até ' + abNum(ab.plague.range) + ' px)'); }
   if (ab.kind === 'chain') row('SALTOS', ab.jumps + ' (' + abNum(ab.falloff * 100) + '% do dano a cada salto, a até ' + abNum(ab.jumpRange) + ' px)');
   if (ab.hits) row('GOLPES', String(ab.hits));
   if (ab.count && ab.kind !== 'garden' && ab.kind !== 'hot') row(ab.kind === 'rain' ? 'IMPACTOS' : 'PROJÉTEIS', String(ab.count));
@@ -341,18 +330,67 @@ function abilityDetail(abIn, opts = {}) {
   if (ab.share) row('DANO DESVIADO PARA SI', abNum(ab.share * 100) + '%');
   if (ab.wallStun) row('ATORDOA AO BATER', s(ab.wallStun), { c: stColor('stunned') });
   if (ab.tick) row('A CADA', s(ab.tick));
-  if (ab.every && ab.kind === 'totem') row('DISPARO', 'a cada ' + s(ab.every) + ', até ' + abNum(ab.reach) + ' px');
-  if (ab.ground) row('CHÃO COM EFEITO', 'raio ' + abNum(ab.ground.r) + ' px por ' + s(ab.ground.dur), { c: AB_KW.chao });
-  if (ab.webZone) row('TEIA NO CHÃO', 'raio ' + abNum(ab.webZone.r) + ' px por ' + s(ab.webZone.dur));
-  if (ab.rocks) row('PEDRAS NO CHÃO', ab.rocks + ' por ' + s(ab.rocksDur));
+  if (ab.every && ab.kind === 'totem') row('DISPARO', 'a cada ' + abNum(ab.every) + ' s, até ' + abNum(ab.reach) + ' px');
+  if (ab.ground) row('CHÃO COM EFEITO', nu(abNum(ab.ground.dur), ' s', 'raio ' + abNum(ab.ground.r) + ' px por '), { c: AB_KW.chao });
+  if (ab.webZone) row('TEIA NO CHÃO', nu(abNum(ab.webZone.dur), ' s', 'raio ' + abNum(ab.webZone.r) + ' px por '));
+  if (ab.rocks) row('PEDRAS NO CHÃO', nu(abNum(ab.rocksDur), ' s', ab.rocks + ' por '));
   if (ab.props) row('OBJETOS ARREMESSADOS', 'até ' + ab.props + ' (a até ' + abNum(ab.propRange) + ' px)');
   if (ab.dashDist) row('DISTÂNCIA', abNum(ab.dashDist) + ' px');
   if (ab.mods) for (const k in AB_MOD_ROWS) if (typeof ab.mods[k] === 'number') row(AB_MOD_ROWS[k][0], abModVal(ab.mods[k], AB_MOD_ROWS[k][1]));
-  const crit = ab.slot !== 'passive' && typeof critText === 'function' ? critText(ab) : '';
+  return { head, rows };
+}
+
+// Ficha completa: a habilidade em cada estrela da parte (1★ a 5★). O que muda com a estrela vira uma lista
+// "1★ / 2★ / 3★ / 4★ / 5★" (a UI destaca a atual). opts: { element, lv (estrela atual da parte), stats (str, elem) }
+function abilityDetail(abIn, opts = {}) {
+  const base = (abIn && ABILITIES[abIn.id]) || abIn;
+  const lv = Math.max(1, Math.min(opts.lv != null ? opts.lv : (abIn && abIn.lv) || 1, PART_LV_MAX));
+  const lvAb = (l) => (base.slot === 'passive' ? leveledPassive(base, l) : leveledAbility(base, l));
+  const sheets = [];
+  for (let l = 1; l <= PART_LV_MAX; l++) sheets.push(abSheet(lvAb(l), opts.element));
+  // a estrela não cria nem tira linhas, só muda números: junta linha a linha
+  const str = (v) => (v && typeof v === 'object' ? v.p + v.n + v.u : v);
+  const zip = (pick) => {
+    const vs = sheets.map(pick);
+    if (vs.every((v) => str(v) === str(vs[0]))) return { v: str(vs[0]) };
+    const f = vs[0];
+    if (f && typeof f === 'object' && vs.every((v) => v && typeof v === 'object' && v.p === f.p && v.u === f.u)) return { pre: f.p || null, vals: vs.map((v) => v.n), unit: f.u || null };
+    return { vals: vs.map(str) };
+  };
+  const head = sheets[0].head.map((h, i) => Object.assign({ k: h.k }, zip((sh) => sh.head[i].v)));
+  const rows = sheets[0].rows.map((r, i) => {
+    const out = { k: r.k, c: r.c || null };
+    if (r.power == null) return Object.assign(out, zip((sh) => sh.rows[i].v));
+    const b = zip((sh) => abNum1(sh.rows[i].power * 0.5)), sc = zip((sh) => abPct(sh.rows[i].power / 30 * 100));
+    out.vals = b.vals || [b.v];
+    out.scale = { vals: sc.vals || [sc.v], stat: AB_STAT_NAME[r.stat] };
+    if (opts.stats && opts.stats[r.stat] != null) {
+      out.now = abNum1(sheets[lv - 1].rows[i].power * (0.5 + opts.stats[r.stat] / 30));
+      out.nowStat = abNum1(opts.stats[r.stat]);
+    }
+    return out;
+  });
+  const crit = base.slot !== 'passive' && typeof critText === 'function' ? critText(base) : '';
+  const heals = base.kind === 'heal' || base.kind === 'healAoe' || base.kind === 'revive';
   return {
-    name: abilityName(ab, opts.element), slot: ab.slot, rank, ranks, head, rows,
-    text: abilityTextSegments(ab, opts.element),
-    crit: crit ? (ab.dmg && ab.power > 0 ? '+25% de dano e ' : '') + crit + '.' : null,
-    elemNote: ab.dmg === 'elemental' || (ab.dmg && ab.power > 0 && ab.scale === 'elem') ? true : false,
+    name: abilityName(base, opts.element), slot: base.slot, lv, head, rows,
+    text: abilityTextSegments(lvAb(lv), opts.element),
+    crit: crit ? (base.dmg && base.power > 0 ? '+25% de dano e ' : '') + crit + '.' : null,
+    elemNote: base.dmg === 'elemental' || (base.dmg && base.power > 0 && base.scale === 'elem'),
+    // com o que a habilidade escala: Força, Elemento ou nenhum dos dois (debuffs, buffs, esquivas: crescem com as estrelas)
+    scaling: base.slot === 'passive' ? null : base.dmg && base.power > 0 ? AB_STAT_NAME[base.dmg === 'elemental' || base.scale === 'elem' ? 'elem' : 'str'] : heals ? 'Elemento' : 'nenhum',
+  };
+}
+
+// Ficha da parte especial: o elemento e o que cada estrela dá (marcas e reações)
+function elementPartDetail(mon) {
+  const lv = partLv(mon, 'special');
+  const vals = (fn) => { const a = []; for (let l = 1; l <= PART_LV_MAX; l++) a.push(fn(l - 1)); return a; };
+  return {
+    lv, element: mon.element,
+    rows: [
+      { k: 'DURAÇÃO DAS MARCAS QUE APLICA', pre: '+', vals: vals((s) => abNum(PART_LV.mark * s * 100)), unit: '%', c: AB_KW.marca },
+      { k: 'EFEITOS DAS REAÇÕES QUE CAUSA', pre: '+', vals: vals((s) => abNum(PART_LV.reaction * s * 100)), unit: '%', c: AB_KW.marca },
+    ],
   };
 }

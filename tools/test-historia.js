@@ -76,14 +76,17 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     }
     // monstro livre mais perto no mapa, que passe no filtro. Se não houver nenhum assim agora, vence
     // outro monstro do mapa (abre vaga) e faz as áreas reporem na hora (preparação de teste)
+    // (um monstro que não deu para alcançar ou recusou o encontro fica de fora nas próximas tentativas: senão
+    // o teste insistiria sempre no mesmo, o mais perto)
     async function engageWild(map, ok) {
+      const failed = new Set();
       for (let tries = 0; tries < 60; tries++) {
         const pos = T.world.presence(P.id);
         if (!pos || pos.map !== map) await T.teleport(P, map, C.maps[map].spawn[0], C.maps[map].spawn[1]);
         const inst = T.world._debug.channels.get(map).find((i) => i.players.has(P.id)) || T.world._debug.channels.get(map)[0];
         const me = T.world.presence(P.id);
         const near = (list) => list.sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
-        const free = [...inst.monsters.values()].filter((m) => m.state !== 'fight');
+        const free = [...inst.monsters.values()].filter((m) => m.state !== 'fight' && !failed.has(m.id));
         const good = near(free.filter((m) => ok(m.mon)));
         const target = good[0] || near(free)[0];
         if (target) {
@@ -94,7 +97,7 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
           if (e && e.t === 'enc') {
             if (good[0]) return e.encounter;
             await fight(e.encounter, false);   // abre vaga para um monstro novo
-          } else await cmd(P.token, 'encounter.leave');
+          } else { failed.add(target.id); await cmd(P.token, 'encounter.leave'); }
         }
         for (const st of inst.spawns.values()) st.due = st.due.map(() => 0);
         T.world._debug.tick();

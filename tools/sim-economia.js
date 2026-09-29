@@ -40,10 +40,10 @@ const DAY_MIN = 60;   // 1 hora de jogo por dia
 
 // quanto custa melhorar tudo num monstro (atributos, habilidades), no nível dado
 function maxUpgradeCost(level) {
-  const m = { level, genes: {}, abRanks: {} };
+  const m = { level, genes: {}, partLv: {} };
   let total = 0;
   for (const k of G.STAT_KEYS) for (let r = 0; r < G.GENE_MAX; r++) { m.genes[k] = r; total += G.geneCost(m, k); }
-  for (const k of G.AB_RANK_SLOTS) for (let r = 0; r < G.AB_RANK_MAX; r++) { m.abRanks[k] = r; total += G.abRankCost(m, k); }
+  for (const k of G.PART_LV_SLOTS) for (let l = 1; l < G.PART_LV_MAX; l++) { m.partLv[k] = l; total += G.partLvCost(m, k); }
   return total;
 }
 
