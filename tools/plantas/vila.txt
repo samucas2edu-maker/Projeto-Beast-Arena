@@ -143,7 +143,7 @@ O...........................................
         "quest": "cap1_bosque",
         "state": "done"
       },
-      "lockedText": "A ponte do riacho caiu. O Carpinteiro Juca está consertando (termine o capítulo do Bosque)."
+      "lockedText": "A ponte do riacho caiu. O Carpinteiro Tomasz está consertando (termine o capítulo do Bosque)."
     },
     "N": {
       "portal": "montanha",
@@ -157,7 +157,7 @@ O...........................................
         "quest": "cap3_pantano",
         "state": "done"
       },
-      "lockedText": "Um deslizamento fechou a trilha. O Guarda Beto não deixa passar (termine o capítulo do Pântano)."
+      "lockedText": "Um deslizamento fechou a trilha. O Guarda Idris não deixa passar (termine o capítulo do Pântano)."
     },
     "S": {
       "portal": "ruinas",
@@ -171,7 +171,7 @@ O...........................................
         "quest": "cap6_vulcao",
         "state": "done"
       },
-      "lockedText": "O portão das ruínas está lacrado. A Vigia Glória só abre com ordem do Guia (termine o capítulo do Vulcão)."
+      "lockedText": "O portão das ruínas está lacrado. A Vigia Imani só abre com ordem do Guia (termine o capítulo do Vulcão)."
     },
     "e": {
       "entrada": "leste"

@@ -507,7 +507,7 @@
       "ty": 37,
       "label": "Montanha Rochosa",
       "requires": { "quest": "cap3_pantano", "state": "done" },
-      "lockedText": "Um deslizamento fechou a trilha. O Guarda Beto não deixa passar (termine o capítulo do Pântano)."
+      "lockedText": "Um deslizamento fechou a trilha. O Guarda Idris não deixa passar (termine o capítulo do Pântano)."
     },
     {
       "x": 43,
@@ -529,7 +529,7 @@
       "ty": 17,
       "label": "Rio Cristalino",
       "requires": { "quest": "cap1_bosque", "state": "done" },
-      "lockedText": "A ponte do riacho caiu. O Carpinteiro Juca está consertando (termine o capítulo do Bosque)."
+      "lockedText": "A ponte do riacho caiu. O Carpinteiro Tomasz está consertando (termine o capítulo do Bosque)."
     },
     {
       "x": 21,
@@ -541,7 +541,7 @@
       "ty": 2,
       "label": "Ruínas Assombradas",
       "requires": { "quest": "cap6_vulcao", "state": "done" },
-      "lockedText": "O portão das ruínas está lacrado. A Vigia Glória só abre com ordem do Guia (termine o capítulo do Vulcão)."
+      "lockedText": "O portão das ruínas está lacrado. A Vigia Imani só abre com ordem do Guia (termine o capítulo do Vulcão)."
     }
   ],
   "npcs": [

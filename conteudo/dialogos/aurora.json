@@ -90,12 +90,12 @@
   ],
   "nodes": {
     "antes": {
-      "text": "A ponte das nuvens trouxe você até aqui... Sou a {npc}. O Guia Tomé sabe que você veio? Fale com ele antes de tudo."
+      "text": "A ponte das nuvens trouxe você até aqui... Sou a {npc}. O Guia Elias sabe que você veio? Fale com ele antes de tudo."
     },
     "pedido": {
       "text": [
-        "{player}! O Tomé me escreveu sobre você. Eu sou a última sacerdotisa do Sino.",
-        "O Barão Ferraz está diante do Sino, com o maior pedaço do badalo. A Sentinela dele guarda a ponte do sul.",
+        "{player}! O Elias me escreveu sobre você. Eu sou a última sacerdotisa do Sino.",
+        "O Barão Aldric está diante do Sino, com o maior pedaço do badalo. A Sentinela dele guarda a ponte do sul.",
         "Vença a Sentinela, fale com o Barão e traga todos os fragmentos. Eu sei refazer o badalo."
       ]
     },
@@ -117,7 +117,7 @@
         "Os oito fragmentos... Me dê as mãos. Folha, Onda, Névoa, Rocha, Trovão, Chama, Eco e Céu.",
         "O badalo está inteiro de novo! Agora, ouça...",
         "DOOONG... O Sino da Alvorada está cantando! Os monstros do vale inteiro estão ouvindo!",
-        "Obrigada, {player}. Volte à Vila Alvorada: o Tomé precisa ouvir isso de você."
+        "Obrigada, {player}. Volte à Vila Alvorada: o Elias precisa ouvir isso de você."
       ],
       "do": [
         {
@@ -161,7 +161,7 @@
       "text": "Todo amanhecer o Sino canta de novo. E a Guardiã voltou a vigiar o vale, mais forte do que nunca. Visite-nos sempre, {player}."
     },
     "tocou": {
-      "text": "Ouça o Sino, {player}! Agora vá à Vila Alvorada. O Tomé precisa ouvir tudo da sua boca."
+      "text": "Ouça o Sino, {player}! Agora vá à Vila Alvorada. O Elias precisa ouvir tudo da sua boca."
     }
   }
 }

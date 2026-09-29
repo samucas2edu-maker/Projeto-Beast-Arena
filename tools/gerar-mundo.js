@@ -287,13 +287,13 @@ for (const [id, biome, name, exits] of REGIONS.slice(1)) {
 
 // ----- NPCs da vila -----
 Object.assign(npcs, {
-  guia: { name: 'Guia Tomé', look: { skin: 2, hair: 3, hairColor: 2, hat: 4, hatColor: 7, outfit: 3, color: 2, color2: 1, eyes: 2 }, dialogue: 'guia', placeholder: true },
-  curandeira: { name: 'Curandeira Alma', role: 'healer', look: { skin: 1, hair: 2, hairColor: 5, hat: 0, hatColor: 0, outfit: 2, color: 7, color2: 2, eyes: 1 }, dialogue: 'curandeira', placeholder: true },
-  vendedor: { name: 'Vendedor Bento', role: 'shop', look: { skin: 3, hair: 0, hairColor: 1, hat: 1, hatColor: 2, outfit: 1, color: 3, color2: 1, eyes: 0 }, dialogue: 'vendedor', placeholder: true },
-  cientista: { name: 'Cientista Ivo', role: 'lab', look: { skin: 0, hair: 1, hairColor: 5, hat: 0, hatColor: 0, outfit: 1, color: 7, color2: 0, eyes: 1 }, dialogue: 'cientista', placeholder: true },
-  morador_1: { name: 'Dona Cida', lines: ['Dizem que no Bosque aparecem monstros bem mansinhos. Ótimo para começar!', 'Cuidado com a Cratera Vulcânica: lá as rochas explodem!'], placeholder: true },
-  morador_2: { name: 'Pedrinho', lines: ['Um dia eu vou ter um monstro Mítico!', 'Você já viu um peixe de fogo? Eu não. Dizem que no rio é impossível.'], placeholder: true },
-  coliseu: { name: 'Mestra Leona', role: 'pvp', look: { skin: 2, hair: 4, hairColor: 3, hat: 0, hatColor: 0, outfit: 3, color: 1, color2: 5, eyes: 2 }, dialogue: 'coliseu', placeholder: true },
+  guia: { name: 'Guia Elias', look: { skin: 2, hair: 3, hairColor: 2, hat: 4, hatColor: 7, outfit: 3, color: 2, color2: 1, eyes: 2 }, dialogue: 'guia', placeholder: true },
+  curandeira: { name: 'Curandeira Amara', role: 'healer', look: { skin: 1, hair: 2, hairColor: 5, hat: 0, hatColor: 0, outfit: 2, color: 7, color2: 2, eyes: 1 }, dialogue: 'curandeira', placeholder: true },
+  vendedor: { name: 'Vendedor Kenji', role: 'shop', look: { skin: 3, hair: 0, hairColor: 1, hat: 1, hatColor: 2, outfit: 1, color: 3, color2: 1, eyes: 0 }, dialogue: 'vendedor', placeholder: true },
+  cientista: { name: 'Cientista Nadia', role: 'lab', look: { skin: 0, hair: 1, hairColor: 5, hat: 0, hatColor: 0, outfit: 1, color: 7, color2: 0, eyes: 1 }, dialogue: 'cientista', placeholder: true },
+  morador_1: { name: 'Jardineira Hana', lines: ['Dizem que no Bosque aparecem monstros bem mansinhos. Ótimo para começar!', 'Cuidado com a Cratera Vulcânica: lá as rochas explodem!'], placeholder: true },
+  morador_2: { name: 'Ravi', lines: ['Um dia eu vou ter um monstro Mítico!', 'Você já viu um peixe de fogo? Eu não. Dizem que no rio é impossível.'], placeholder: true },
+  coliseu: { name: 'Mestra Soraya', role: 'pvp', look: { skin: 2, hair: 4, hairColor: 3, hat: 0, hatColor: 0, outfit: 3, color: 1, color2: 5, eyes: 2 }, dialogue: 'coliseu', placeholder: true },
 });
 dialogs.coliseu = {
   start: 'oi',
@@ -372,7 +372,7 @@ dialogs.guia = {
       { text: 'Pode deixar!', do: [{ quest: 'primeiros_passos' }] },
       { text: 'Onde eu curo meus monstros?', next: 'cura' },
     ] },
-    cura: { text: 'A Curandeira Alma, na casa grande a oeste da praça, cura sua equipe de graça. A loja e o laboratório ficam a leste.', next: 'boas_vindas' },
+    cura: { text: 'A Curandeira Amara, na casa grande a oeste da praça, cura sua equipe de graça. A loja e o laboratório ficam a leste.', next: 'boas_vindas' },
     andamento: { text: 'O Bosque Verdejante fica a leste da vila. Boa sorte, {player}!' },
     explorar: { text: [
       'Muito bem, {player}! Você já é um treinador de verdade.',
@@ -390,7 +390,7 @@ dialogs.guia = {
 const quests = {
   boas_vindas: {
     name: 'Bem-vindo à Vila', desc: 'Converse com o Guia na praça da vila.', placeholder: true, main: true,
-    steps: [{ desc: 'Fale com o Guia Tomé na praça', goal: { type: 'talk', npc: 'guia' } }],
+    steps: [{ desc: 'Fale com o Guia Elias na praça', goal: { type: 'talk', npc: 'guia' } }],
     rewards: { potions: { docile: 1 } },
   },
   primeiros_passos: {
@@ -398,7 +398,7 @@ const quests = {
     steps: [
       { desc: 'Vença 2 monstros selvagens no Bosque Verdejante', goal: { type: 'defeat', count: 2, map: 'bosque', kind: 'wild' } },
       { desc: 'Docilize 1 monstro', goal: { type: 'docilize', count: 1 } },
-      { desc: 'Volte e fale com o Guia Tomé', goal: { type: 'talk', npc: 'guia' } },
+      { desc: 'Volte e fale com o Guia Elias', goal: { type: 'talk', npc: 'guia' } },
     ],
     rewards: { gold: 150, potions: { docile: 2 } },
   },
@@ -408,7 +408,7 @@ const quests = {
       { desc: 'Visite o Rio Cristalino', goal: { type: 'visit', map: 'rio' } },
       { desc: 'Visite a Montanha Rochosa', goal: { type: 'visit', map: 'montanha' } },
       { desc: 'Visite as Ruínas Assombradas', goal: { type: 'visit', map: 'ruinas' } },
-      { desc: 'Conte ao Guia Tomé o que viu', goal: { type: 'talk', npc: 'guia' } },
+      { desc: 'Conte ao Guia Elias o que viu', goal: { type: 'talk', npc: 'guia' } },
     ],
     rewards: { gold: 200, potions: { serene: 1 } },
   },

@@ -38,7 +38,7 @@
       "text": [
         "O rio voltou! Olha só, meu barco já está boiando de novo!",
         "E a correnteza trouxe isto até a minha porta: um pedaço de metal gelado, brilhando feito peixe.",
-        "Deve ser importante. Leve para o Guia Tomé, e diga que o Jonas mandou um abraço."
+        "Deve ser importante. Leve para o Guia Elias, e diga que o Mateo mandou um abraço."
       ],
       "do": [{ "item": "fragmento_onda", "qty": 1 }]
     },
@@ -48,7 +48,7 @@
         { "text": "Precisa de mais alguma ajuda?", "if": { "quest": "escamas_do_jonas", "state": "none" }, "next": "oferta" },
         { "text": "E a trilha para o oeste?", "if": { "not": { "quest": "cap4_montanha", "state": "done" } }, "next": "trilha_alagada" },
         { "text": "E a trilha para o oeste?", "if": { "quest": "cap4_montanha", "state": "done" }, "next": "trilha_seca" },
-        { "text": "Até mais, Seu Jonas!" }
+        { "text": "Até mais, Mateo!" }
       ]
     },
     "oferta": {

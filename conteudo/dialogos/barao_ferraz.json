@@ -52,7 +52,7 @@
     },
     "desafio": {
       "text": [
-        "Chegou até aqui. Admiro a persistência, {player}. Eu sou o Barão Ferraz, dono da Companhia Ferrolho.",
+        "Chegou até aqui. Admiro a persistência, {player}. Eu sou o Barão Aldric, dono da Companhia Ferrolho.",
         "Com o último pedaço do badalo, a minha coleira-mestra vai fazer qualquer monstro do vale obedecer. Imagine: nada de poção, nada de sorte, nada de medo de mordida!",
         "Progresso, {player}! E você quer impedir o progresso?"
       ],
@@ -107,7 +107,7 @@
       "text": "Vou replantar o Bosque Verdejante, árvore por árvore. E a Ferrolho agora só vai fazer uma coisa: pontes. Pontes de verdade."
     },
     "aurora": {
-      "text": "Leve os fragmentos à Irmã Aurora. Só ela sabe juntar o badalo e fazer o Sino cantar de novo."
+      "text": "Leve os fragmentos à Irmã Seraphine. Só ela sabe juntar o badalo e fazer o Sino cantar de novo."
     },
     "tocou": {
       "text": "Ouviu isso? O Sino... está cantando. Faz anos que eu não ouço. Vá contar ao seu Guia, {player}. Você mereceu."

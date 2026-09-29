@@ -175,9 +175,9 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 
 ```json
 {
-  "curandeira": { "name": "Curandeira Alma", "role": "healer", "dialogue": "curandeira",
+  "curandeira": { "name": "Curandeira Amara", "role": "healer", "dialogue": "curandeira",
                   "look": { "skin": 1, "hair": 2, "hairColor": 7, "hat": 5, "hatColor": 0, "outfit": 5, "color": 9, "color2": 2, "eyes": 1 } },
-  "morador_1":  { "name": "Dona Cida", "lines": ["Bom dia!", "Cuidado com a Cratera Vulcânica!"] },
+  "morador_1":  { "name": "Jardineira Hana", "lines": ["Bom dia!", "Cuidado com a Cratera Vulcânica!"] },
   "treinador_bosque_0": { "trainer": { "biome": "forest", "idx": 0 }, "dialogue": "treinador" },
   "mestre_ze":  { "name": "Mestre Zé", "dialogue": "treinador", "arena": "margem_do_rio",
                   "trainer": { "team": [{ "family": "canine", "level": 12, "element": "fire" }, { "family": "bird", "level": 11 }] } }
@@ -375,7 +375,7 @@ Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O c
 ## Itens de história (`itens.json`)
 
 ```json
-{ "carta_do_guia": { "name": "Carta do Guia", "kind": "quest", "desc": "Uma carta do Guia Tomé para a Curandeira." } }
+{ "carta_do_guia": { "name": "Carta do Guia", "kind": "quest", "desc": "Uma carta do Guia Elias para a Curandeira." } }
 ```
 
 `kind`: `quest` (item de história: não vende, não troca), `material` ou `token` (esses dois podem ter `sell`, preço de venda). O id não pode repetir um item do jogo. Use com os efeitos `item`/`take`, a condição `item` e o objetivo `collect`.

@@ -20,12 +20,12 @@
     "vencida": {
       "text": [
         "Minha forja... apagada. Tá, chega de coleira.",
-        "Eu só queria ser a melhor ferreira do vale, sabe? O Tião foi meu mestre... ele deve estar tão decepcionado.",
+        "Eu só queria ser a melhor ferreira do vale, sabe? O Olaf foi meu mestre... ele deve estar tão decepcionado.",
         "Cuidado com o Senhor das Brasas. As máquinas esquentaram tanto a cratera que ele ficou furioso."
       ],
       "choices": [
         { "text": "Revanche?", "do": [{ "battle": true }] },
-        { "text": "Fale com o Tião. Ele vai entender." }
+        { "text": "Fale com o Olaf. Ele vai entender." }
       ]
     }
   }

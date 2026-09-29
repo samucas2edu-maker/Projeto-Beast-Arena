@@ -69,7 +69,7 @@
     },
     "pedido": {
       "text": [
-        "O Guia Tomé é da Ordem? Eu sabia! Ninguém conhece tanto do Sino sem ter estudado com eles.",
+        "O Guia Elias é da Ordem? Eu sabia! Ninguém conhece tanto do Sino sem ter estudado com eles.",
         "Descobri que a Canção da Alvorada foi escrita em 3 páginas. Cada uma ficou com um guardião do templo.",
         "Os guardiões viraram espíritos, mas continuam aqui: um no cemitério, um nas muralhas e um perto do altar. Peça as páginas com educação!"
       ]
@@ -91,7 +91,7 @@
       "text": [
         "O Rei descansou, e o salão ficou em silêncio pela primeira vez em séculos.",
         "Me empresta as páginas? Vou ler a Canção em voz alta... Ouça! A ponte das nuvens, ao sul, se acendeu!",
-        "E o Eco é seu: um fragmento que repete baixinho o que a gente fala. Leve ao Tomé, e depois suba ao Santuário."
+        "E o Eco é seu: um fragmento que repete baixinho o que a gente fala. Leve ao Elias, e depois suba ao Santuário."
       ],
       "do": [
         {
@@ -119,7 +119,7 @@
           "next": "oferta"
         },
         {
-          "text": "Até mais, Lúcia!"
+          "text": "Até mais, Farah!"
         }
       ]
     },
@@ -151,7 +151,7 @@
       ]
     },
     "ponte": {
-      "text": "A ponte das nuvens está acesa, lá no sul das ruínas! Mas primeiro leve o Eco ao Guia Tomé, {player}."
+      "text": "A ponte das nuvens está acesa, lá no sul das ruínas! Mas primeiro leve o Eco ao Guia Elias, {player}."
     }
   }
 }

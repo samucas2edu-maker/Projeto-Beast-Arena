@@ -436,7 +436,7 @@
       "ty": 17,
       "label": "Planície Tempestuosa",
       "requires": { "quest": "cap4_montanha", "state": "done" },
-      "lockedText": "A trilha para o oeste está alagada. O Seu Jonas avisa quando secar (termine o capítulo da Montanha)."
+      "lockedText": "A trilha para o oeste está alagada. O barqueiro Mateo avisa quando secar (termine o capítulo da Montanha)."
     }
   ],
   "npcs": [

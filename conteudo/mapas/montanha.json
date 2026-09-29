@@ -226,7 +226,7 @@
       "ty": 33,
       "label": "Cratera Vulcânica",
       "requires": { "quest": "cap5_planicie", "state": "done" },
-      "lockedText": "Uma fumaça quente desce do vulcão. A Monja Tereza pede para esperar (termine o capítulo da Planície)."
+      "lockedText": "Uma fumaça quente desce do vulcão. A Monja Mei pede para esperar (termine o capítulo da Planície)."
     },
     { "x": 20, "y": 39, "w": 3, "h": 1, "to": "vila", "tx": 21, "ty": 2, "label": "Vila Alvorada" }
   ],

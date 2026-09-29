@@ -38,7 +38,7 @@
       "text": [
         "O sol voltou! E o moinho está girando de novo, olha só!",
         "Achei isto no pasto, depois do último trovão: um pedaço de metal que dá choquinho. Cuidado ao segurar.",
-        "Leve para o Guia Tomé. E volte para um café, {player}!"
+        "Leve para o Guia Elias. E volte para um café, {player}!"
       ],
       "do": [{ "item": "fragmento_trovao", "qty": 1 }]
     },
@@ -46,7 +46,7 @@
       "text": "O rancho está uma beleza, {player}. Obrigada por tudo!",
       "choices": [
         { "text": "Algum monstro ainda está solto?", "if": { "quest": "rebanho_fugido", "state": "none" }, "next": "oferta" },
-        { "text": "Até mais, Marta!" }
+        { "text": "Até mais, Maeve!" }
       ]
     },
     "oferta": {

@@ -5,7 +5,7 @@
     { "node": "fechado" }
   ],
   "nodes": {
-    "fechado": { "text": "O portão das Ruínas Assombradas está lacrado há muitos anos. Só abro com ordem do Guia Tomé." },
+    "fechado": { "text": "O portão das Ruínas Assombradas está lacrado há muitos anos. Só abro com ordem do Guia Elias." },
     "aberto": { "text": "O Guia mandou abrir o portão. Os espíritos das ruínas são antigos guardiões do Sino. Seja respeitoso, {player}." }
   }
 }

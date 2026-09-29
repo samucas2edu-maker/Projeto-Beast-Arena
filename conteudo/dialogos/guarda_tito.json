@@ -8,7 +8,7 @@
   "nodes": {
     "oferta": {
       "text": [
-        "Oi! Eu sou o {npc}, parceiro da Iara. Enquanto ela cuida dos monstros, eu cuido dos treinadores.",
+        "Oi! Eu sou o {npc}, parceiro da Tamsin. Enquanto ela cuida dos monstros, eu cuido dos treinadores.",
         "Três treinadores treinam neste bosque. Quer testar sua equipe contra os três?"
       ],
       "choices": [

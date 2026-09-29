@@ -16,7 +16,7 @@
       ],
       "choices": [
         { "text": "Mostro sim!", "do": [{ "quest": "sonho_do_pedrinho" }] },
-        { "text": "Outro dia, Pedrinho." }
+        { "text": "Outro dia, Ravi." }
       ]
     },
     "andamento": { "text": "Uma ave e um peixe! Docilizados! Eu espero aqui, prometo que não saio do lugar." },

@@ -13,13 +13,13 @@
     { "node": "antes" }
   ],
   "nodes": {
-    "antes": { "text": "Olá! Eu sou a {npc} e cuido deste bosque. Ele anda estranho... Se o Guia Tomé mandar você, eu explico tudo." },
+    "antes": { "text": "Olá! Eu sou a {npc} e cuido deste bosque. Ele anda estranho... Se o Guia Elias mandar você, eu explico tudo." },
     "pedido": {
       "text": [
         "Você veio pelo Guia? Que alívio, {player}!",
         "Olha isto: tirei de uma raposinha assustada. Uma coleira de metal, com um cadeado laranja.",
         "Desde que o Sino calou, os monstros ficam nervosos. E alguém anda prendendo eles com isto.",
-        "Me ajude a acalmar o bosque: vença 3 monstros selvagens por aqui. E mostre a coleira ao Cientista Ivo, na vila, quando puder."
+        "Me ajude a acalmar o bosque: vença 3 monstros selvagens por aqui. E mostre a coleira à Cientista Nadia, na vila, quando puder."
       ],
       "do": [{ "item": "coleira_ferrolho", "qty": 1 }, { "quest": "coleira_misteriosa" }, { "flag": "iara_coleira" }]
     },
@@ -30,10 +30,10 @@
         "Mas veja: marcas de machado nas árvores, lá pro sul. Tem um acampamento de lenhadores lá. Vá ver quem são."
       ]
     },
-    "bruno": { "text": "Lenhadores da Ferrolho?! Então foram eles que assustaram tudo. O chefe deles é o Capataz Bruno. Faça ele parar, {player}!" },
+    "bruno": { "text": "Lenhadores da Ferrolho?! Então foram eles que assustaram tudo. O chefe deles é o Capataz Dragan. Faça ele parar, {player}!" },
     "rei": {
       "text": [
-        "O Bruno fugiu dizendo que o Rei do Bosque está furioso? Ai, ai...",
+        "O Dragan fugiu dizendo que o Rei do Bosque está furioso? Ai, ai...",
         "O Rei é o canino mais velho do bosque. Ele fica na clareira ao norte. Acalme-o, {player}.",
         "Ele carrega um uivo que fere a equipe toda. Quem atordoa ou silencia interrompe o uivo."
       ]
@@ -41,7 +41,7 @@
     "fragmento": {
       "text": [
         "O Rei se acalmou! E olha o que eu achei no ninho dele: um pedaço de metal dourado, brilhando.",
-        "Parece parte de um sino... Leve para o Guia Tomé. Ele vai saber o que é."
+        "Parece parte de um sino... Leve para o Guia Elias. Ele vai saber o que é."
       ],
       "do": [{ "item": "fragmento_folha", "qty": 1 }]
     },

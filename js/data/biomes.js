@@ -151,8 +151,8 @@ const BIOME_IDS = Object.keys(BIOMES).sort((a, b) => BIOMES[a].order - BIOMES[b]
 
 // Nomes de treinadores NPC
 // [nome, gênero] — o título concorda com o gênero do nome
-const TRAINER_NAMES = [['Lia', 'f'], ['Beto', 'm'], ['Duda', 'f'], ['Caio', 'm'], ['Nina', 'f'], ['Rafa', 'm'], ['Téo', 'm'], ['Bia', 'f'], ['Gabi', 'f'], ['Juca', 'm'],
-  ['Mel', 'f'], ['Otto', 'm'], ['Iara', 'f'], ['Davi', 'm'], ['Luna', 'f'], ['Enzo', 'm'], ['Zeca', 'm'], ['Maia', 'f'], ['Tito', 'm'], ['Lara', 'f']];
+const TRAINER_NAMES = [['Yuki', 'f'], ['Omar', 'm'], ['Freya', 'f'], ['Luca', 'm'], ['Amina', 'f'], ['Sven', 'm'], ['Kai', 'm'], ['Elif', 'f'], ['Mila', 'f'], ['Rohan', 'm'],
+  ['Noor', 'f'], ['Emil', 'm'], ['Anya', 'f'], ['Tariq', 'm'], ['Keala', 'f'], ['Dmitri', 'm'], ['Kofi', 'm'], ['Zuri', 'f'], ['Hugo', 'm'], ['Aiko', 'f']];
 // [masculino, feminino]
 const TRAINER_TITLES = {
   forest: [['Escoteiro', 'Escoteira'], ['Lenhador', 'Lenhadora'], ['Caçador', 'Caçadora']],

@@ -10,7 +10,7 @@
       "text": "Ei, {player}! Treinei muito desde a montanha, sem coleira nenhuma. Topa uma revanche amigável? Eu não vou perder desta vez!",
       "choices": [
         { "text": "Topo!", "do": [{ "quest": "revanche_da_nina" }, { "battle": true }] },
-        { "text": "Agora não, Nina." }
+        { "text": "Agora não, Kira." }
       ]
     },
     "desafio": {

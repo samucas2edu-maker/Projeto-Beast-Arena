@@ -16,12 +16,12 @@
     "nina_primeiro": { "text": "A menina de cabelo azul estava te procurando, lá na entrada da cratera. Fale com ela primeiro." },
     "pedido": {
       "text": [
-        "Então a Nina trouxe reforço! Sente aqui, perto do fogo. Não, mais longe. Isso.",
-        "A forja das coleiras fica a leste. Quem manda lá é a Brasa... foi minha aprendiz, a melhor que eu já tive.",
+        "Então a Kira trouxe reforço! Sente aqui, perto do fogo. Não, mais longe. Isso.",
+        "A forja das coleiras fica a leste. Quem manda lá é a Petra... foi minha aprendiz, a melhor que eu já tive.",
         "Os monstros que fogem de lá ficam furiosos pela cratera. Acalme 4 deles antes de chegar perto da forja."
       ]
     },
-    "brasa": { "text": "Agora vá até a forja e vença a Brasa. Mas não seja duro demais com ela, {player}. Ela só se perdeu no caminho." },
+    "brasa": { "text": "Agora vá até a forja e vença a Petra. Mas não seja duro demais com ela, {player}. Ela só se perdeu no caminho." },
     "senhor": {
       "text": [
         "A forja apagou! Mas a cratera tremeu inteira agora há pouco...",
@@ -31,9 +31,9 @@
     },
     "fragmento": {
       "text": [
-        "A cratera está calma. E a Brasa veio aqui me pedir desculpas. Vou ensinar ela a forjar coisas bonitas de novo.",
+        "A cratera está calma. E a Petra veio aqui me pedir desculpas. Vou ensinar ela a forjar coisas bonitas de novo.",
         "O Senhor das Brasas deixou isto na borda da cratera: um fragmento que nunca esfria.",
-        "Quando você juntar todos os pedaços, a Irmã Aurora, lá no Santuário, vai saber refazer o badalo. Leve ao Tomé!"
+        "Quando você juntar todos os pedaços, a Irmã Seraphine, lá no Santuário, vai saber refazer o badalo. Leve ao Elias!"
       ],
       "do": [{ "item": "fragmento_chama", "qty": 1 }]
     },
@@ -41,7 +41,7 @@
       "text": "O fogo da minha forja nunca esteve tão bonito. Obrigado, {player}.",
       "choices": [
         { "text": "Precisa de ajuda com a forja?", "if": { "quest": "brasas_da_forja", "state": "none" }, "next": "oferta" },
-        { "text": "Até mais, Tião!" }
+        { "text": "Até mais, Olaf!" }
       ]
     },
     "oferta": {

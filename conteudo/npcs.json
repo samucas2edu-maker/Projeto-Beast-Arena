@@ -1,6 +1,6 @@
 {
   "guia": {
-    "name": "Guia Tomé",
+    "name": "Guia Elias",
     "look": {
       "skin": 2,
       "hair": 0,
@@ -15,7 +15,7 @@
     "dialogue": "guia"
   },
   "curandeira": {
-    "name": "Curandeira Alma",
+    "name": "Curandeira Amara",
     "role": "healer",
     "look": {
       "skin": 1,
@@ -31,7 +31,7 @@
     "dialogue": "curandeira"
   },
   "vendedor": {
-    "name": "Vendedor Bento",
+    "name": "Vendedor Kenji",
     "role": "shop",
     "look": {
       "skin": 3,
@@ -47,11 +47,11 @@
     "dialogue": "vendedor"
   },
   "cientista": {
-    "name": "Cientista Ivo",
+    "name": "Cientista Nadia",
     "role": "lab",
     "look": {
       "skin": 0,
-      "hair": 1,
+      "hair": 3,
       "hairColor": 5,
       "hat": 6,
       "hatColor": 2,
@@ -63,7 +63,7 @@
     "dialogue": "cientista"
   },
   "coliseu": {
-    "name": "Mestra Leona",
+    "name": "Mestra Soraya",
     "role": "pvp",
     "look": {
       "skin": 2,
@@ -79,7 +79,7 @@
     "dialogue": "coliseu"
   },
   "morador_1": {
-    "name": "Dona Cida",
+    "name": "Jardineira Hana",
     "look": {
       "skin": 1,
       "hair": 4,
@@ -94,7 +94,7 @@
     "dialogue": "dona_cida"
   },
   "morador_2": {
-    "name": "Pedrinho",
+    "name": "Ravi",
     "look": {
       "skin": 2,
       "hair": 1,
@@ -109,7 +109,7 @@
     "dialogue": "pedrinho"
   },
   "carteira_rita": {
-    "name": "Carteira Rita",
+    "name": "Carteira Dalia",
     "look": {
       "skin": 4,
       "hair": 3,
@@ -123,12 +123,12 @@
     },
     "lines": [
       "Carta pra você? Veja no Correio (aba Social)! Tudo que chega pelo vale passa por mim.",
-      "Dizem que o Barão Ferraz manda cartas para o vale inteiro... todas com propaganda de coleira!",
+      "Dizem que o Barão Aldric manda cartas para o vale inteiro... todas com propaganda de coleira!",
       "Quando o Sino tocava de manhã, eu acordava sem despertador. Que saudade!"
     ]
   },
   "juca": {
-    "name": "Carpinteiro Juca",
+    "name": "Carpinteiro Tomasz",
     "look": {
       "skin": 3,
       "hair": 0,
@@ -143,7 +143,7 @@
     "dialogue": "juca"
   },
   "guarda_beto": {
-    "name": "Guarda Beto",
+    "name": "Guarda Idris",
     "look": {
       "skin": 2,
       "hair": 0,
@@ -158,7 +158,7 @@
     "dialogue": "guarda_beto"
   },
   "vigia_gloria": {
-    "name": "Vigia Glória",
+    "name": "Vigia Imani",
     "look": {
       "skin": 5,
       "hair": 4,
@@ -173,7 +173,7 @@
     "dialogue": "vigia_gloria"
   },
   "iara": {
-    "name": "Guarda-florestal Iara",
+    "name": "Guarda-florestal Tamsin",
     "look": {
       "skin": 3,
       "hair": 3,
@@ -188,7 +188,7 @@
     "dialogue": "iara"
   },
   "guarda_tito": {
-    "name": "Guarda-florestal Tito",
+    "name": "Guarda-florestal Kwame",
     "look": {
       "skin": 1,
       "hair": 1,
@@ -220,7 +220,7 @@
     "arena": "acampamento_dos_lenhadores"
   },
   "capataz_bruno": {
-    "name": "Capataz Bruno",
+    "name": "Capataz Dragan",
     "look": {
       "skin": 2,
       "hair": 5,
@@ -243,7 +243,7 @@
     "arena": "acampamento_dos_lenhadores"
   },
   "jonas": {
-    "name": "Seu Jonas",
+    "name": "Barqueiro Mateo",
     "look": {
       "skin": 4,
       "hair": 0,
@@ -258,7 +258,7 @@
     "dialogue": "jonas"
   },
   "nina_rio": {
-    "name": "Nina",
+    "name": "Kira",
     "look": {
       "skin": 1,
       "hair": 8,
@@ -297,7 +297,7 @@
     "arena": "represa"
   },
   "vera": {
-    "name": "Engenheira Vera",
+    "name": "Engenheira Greta",
     "look": {
       "skin": 0,
       "hair": 4,
@@ -320,7 +320,7 @@
     "arena": "represa"
   },
   "vo_benta": {
-    "name": "Vó Benta",
+    "name": "Vovó Ingrid",
     "look": {
       "skin": 3,
       "hair": 7,
@@ -335,7 +335,7 @@
     "dialogue": "vo_benta"
   },
   "assistente_mofo": {
-    "name": "Assistente do Mofo",
+    "name": "Assistente do Mortimer",
     "look": {
       "skin": 0,
       "hair": 6,
@@ -352,7 +352,7 @@
     "arena": "laboratorio_do_mofo"
   },
   "dr_mofo": {
-    "name": "Doutor Mofo",
+    "name": "Doutor Mortimer",
     "look": {
       "skin": 1,
       "hair": 1,
@@ -375,7 +375,7 @@
     "arena": "laboratorio_do_mofo"
   },
   "monja_tereza": {
-    "name": "Monja Tereza",
+    "name": "Monja Mei",
     "look": {
       "skin": 2,
       "hair": 5,
@@ -390,7 +390,7 @@
     "dialogue": "monja_tereza"
   },
   "monge_1": {
-    "name": "Monge Caetano",
+    "name": "Monge Tenzin",
     "look": {
       "skin": 1,
       "hair": 5,
@@ -408,7 +408,7 @@
     ]
   },
   "monge_2": {
-    "name": "Monja Irene",
+    "name": "Monja Chiara",
     "look": {
       "skin": 3,
       "hair": 5,
@@ -426,7 +426,7 @@
     ]
   },
   "monge_3": {
-    "name": "Monge Bartô",
+    "name": "Monge Bao",
     "look": {
       "skin": 4,
       "hair": 5,
@@ -444,7 +444,7 @@
     ]
   },
   "nina_montanha": {
-    "name": "Nina",
+    "name": "Kira",
     "look": {
       "skin": 1,
       "hair": 8,
@@ -484,7 +484,7 @@
     "arena": "mina_de_cristal"
   },
   "gregorio": {
-    "name": "Chefe de Mina Gregório",
+    "name": "Chefe de Mina Gunnar",
     "look": {
       "skin": 4,
       "hair": 0,
@@ -507,7 +507,7 @@
     "arena": "mina_de_cristal"
   },
   "marta": {
-    "name": "Rancheira Marta",
+    "name": "Rancheira Maeve",
     "look": {
       "skin": 3,
       "hair": 3,
@@ -544,7 +544,7 @@
     "arena": "campo_de_raios"
   },
   "faisca": {
-    "name": "Tenente Faísca",
+    "name": "Tenente Kaito",
     "look": {
       "skin": 0,
       "hair": 1,
@@ -567,7 +567,7 @@
     "arena": "campo_de_raios"
   },
   "nina_vulcao": {
-    "name": "Nina",
+    "name": "Kira",
     "look": {
       "skin": 1,
       "hair": 8,
@@ -582,7 +582,7 @@
     "dialogue": "nina_vulcao"
   },
   "tiao": {
-    "name": "Ferreiro Tião",
+    "name": "Ferreiro Olaf",
     "look": {
       "skin": 4,
       "hair": 5,
@@ -641,7 +641,7 @@
     "arena": "forja"
   },
   "brasa": {
-    "name": "Forjadora Brasa",
+    "name": "Forjadora Petra",
     "look": {
       "skin": 2,
       "hair": 1,
@@ -664,7 +664,7 @@
     "arena": "forja"
   },
   "lucia": {
-    "name": "Arqueóloga Lúcia",
+    "name": "Arqueóloga Farah",
     "look": {
       "skin": 2,
       "hair": 3,
@@ -679,7 +679,7 @@
     "dialogue": "lucia"
   },
   "espirito_1": {
-    "name": "Espírito de Olavo",
+    "name": "Espírito de Cassius",
     "look": {
       "skin": 0,
       "hair": 2,
@@ -694,7 +694,7 @@
     "dialogue": "espirito_1"
   },
   "espirito_2": {
-    "name": "Espírito de Dalva",
+    "name": "Espírito de Isolde",
     "look": {
       "skin": 0,
       "hair": 4,
@@ -709,7 +709,7 @@
     "dialogue": "espirito_2"
   },
   "espirito_3": {
-    "name": "Espírito de Tobias",
+    "name": "Espírito de Hamid",
     "look": {
       "skin": 0,
       "hair": 6,
@@ -724,7 +724,7 @@
     "dialogue": "espirito_3"
   },
   "sombra": {
-    "name": "Colecionador Sombra",
+    "name": "Colecionador Silas",
     "look": {
       "skin": 1,
       "hair": 6,
@@ -747,7 +747,7 @@
     "arena": "salao_do_eco"
   },
   "nina_ruinas": {
-    "name": "Nina",
+    "name": "Kira",
     "look": {
       "skin": 1,
       "hair": 8,
@@ -770,7 +770,7 @@
     "arena": "cemiterio"
   },
   "aurora": {
-    "name": "Irmã Aurora",
+    "name": "Irmã Seraphine",
     "look": {
       "skin": 1,
       "hair": 2,
@@ -808,7 +808,7 @@
     "arena": "jardim_celeste"
   },
   "barao_ferraz": {
-    "name": "Barão Ferraz",
+    "name": "Barão Aldric",
     "look": {
       "skin": 0,
       "hair": 0,
@@ -831,7 +831,7 @@
     "arena": "topo_do_sino"
   },
   "nina_santuario": {
-    "name": "Nina",
+    "name": "Kira",
     "look": {
       "skin": 1,
       "hair": 8,

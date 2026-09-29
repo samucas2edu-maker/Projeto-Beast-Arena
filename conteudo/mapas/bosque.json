@@ -524,7 +524,7 @@
       "ty": 15,
       "label": "Pântano Sombrio",
       "requires": { "quest": "cap2_rio", "state": "done" },
-      "lockedText": "Uma névoa verde e venenosa sobe do pântano. A Iara não deixa ninguém passar ainda (termine o capítulo do Rio)."
+      "lockedText": "Uma névoa verde e venenosa sobe do pântano. A Tamsin não deixa ninguém passar ainda (termine o capítulo do Rio)."
     }
   ],
   "npcs": [

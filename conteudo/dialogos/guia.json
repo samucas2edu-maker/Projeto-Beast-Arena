@@ -46,7 +46,7 @@
       "next": "boas_vindas"
     },
     "cura": {
-      "text": "A Curandeira Alma, no casarão verde a noroeste da praça, cura sua equipe de graça. A loja do Bento e as barracas ficam a leste.",
+      "text": "A Curandeira Amara, no casarão verde a noroeste da praça, cura sua equipe de graça. A loja do Kenji e as barracas ficam a leste.",
       "next": "boas_vindas"
     },
     "passos_andamento": {
@@ -55,7 +55,7 @@
     "cap1_oferta": {
       "text": [
         "Muito bem, {player}! Você já é um treinador de verdade.",
-        "Agora preciso de ajuda. A Guarda-florestal Iara mandou recado: os monstros do bosque estão agitados demais.",
+        "Agora preciso de ajuda. A Guarda-florestal Tamsin mandou recado: os monstros do bosque estão agitados demais.",
         "Ela montou acampamento no leste do bosque, perto da saída para o pântano. Pode ir falar com ela?"
       ],
       "choices": [
@@ -65,23 +65,23 @@
       ]
     },
     "carta": {
-      "text": "Então leve esta carta para a Curandeira Alma, por favor. Ela vai saber o que fazer com ela.",
+      "text": "Então leve esta carta para a Curandeira Amara, por favor. Ela vai saber o que fazer com ela.",
       "next": "cap1_oferta"
     },
     "cap1_ida": { "text": "Siga a trilha do bosque até o fim, a leste. E cuidado: monstro assustado morde!" },
     "cap1_andamento": {
-      "text": "A Iara está no acampamento a leste do bosque. Siga o que ela pedir, {player}. O diário mostra sua próxima etapa.",
+      "text": "A Tamsin está no acampamento a leste do bosque. Siga o que ela pedir, {player}. O diário mostra sua próxima etapa.",
       "choices": [
         { "text": "Posso ajudar aqui na vila também?", "if": { "quest": "carta_curandeira", "state": "none" }, "do": [{ "item": "carta_do_guia", "qty": 1 }, { "quest": "carta_curandeira" }], "next": "carta2" },
         { "text": "Até mais!" }
       ]
     },
-    "carta2": { "text": "Então leve esta carta para a Curandeira Alma, por favor. Ela vai saber o que fazer com ela." },
+    "carta2": { "text": "Então leve esta carta para a Curandeira Amara, por favor. Ela vai saber o que fazer com ela." },
     "cap2_oferta": {
       "text": [
         "Esse pedaço de metal... {player}, isso é um fragmento do badalo do Sino da Alvorada!",
         "Então o Sino não calou sozinho. Alguém quebrou o badalo, e os pedaços caíram pelo vale.",
-        "O Juca terminou a ponte do riacho a oeste. No Rio Cristalino, o Seu Jonas diz que o rio está secando. Pode ver?"
+        "O Tomasz terminou a ponte do riacho a oeste. No Rio Cristalino, o Mateo diz que o rio está secando. Pode ver?"
       ],
       "choices": [
         { "text": "Vou para o rio!", "do": [{ "quest": "cap2_rio" }], "next": "cap2_ida" },
@@ -91,18 +91,18 @@
     },
     "quem": {
       "text": [
-        "Não sei... mas coleiras de metal com cadeado laranja, como a que a Iara achou, são da Companhia Ferrolho.",
-        "O dono é o Barão Ferraz. Vende coleiras dizendo que é o jeito moderno de domar monstros. Eu não gosto nada disso."
+        "Não sei... mas coleiras de metal com cadeado laranja, como a que a Tamsin achou, são da Companhia Ferrolho.",
+        "O dono é o Barão Aldric. Vende coleiras dizendo que é o jeito moderno de domar monstros. Eu não gosto nada disso."
       ],
       "next": "cap2_oferta"
     },
-    "cap2_ida": { "text": "Saia pela ponte a oeste da vila. A casa do Seu Jonas fica na margem leste do rio." },
-    "cap2_andamento": { "text": "O Rio Cristalino fica a oeste, depois da ponte do riacho. O Seu Jonas mora na margem leste." },
+    "cap2_ida": { "text": "Saia pela ponte a oeste da vila. A casa do Mateo fica na margem leste do rio." },
+    "cap2_andamento": { "text": "O Rio Cristalino fica a oeste, depois da ponte do riacho. O Mateo mora na margem leste." },
     "cap3_oferta": {
       "text": [
         "Mais um fragmento! E uma represa da Ferrolho no rio... eles estão por toda parte.",
         "Chegou notícia ruim: uma névoa verde está saindo do Pântano Sombrio, a leste do bosque.",
-        "A Iara abriu a passagem para você. Procure a Vó Benta, a herbalista. Ela mora numa ilha no meio do pântano."
+        "A Tamsin abriu a passagem para você. Procure a Vovó Ingrid, a herbalista. Ela mora numa ilha no meio do pântano."
       ],
       "choices": [
         { "text": "Vou ao pântano!", "do": [{ "quest": "cap3_pantano" }], "next": "cap3_ida" },
@@ -110,38 +110,38 @@
       ]
     },
     "cap3_ida": { "text": "Atravesse o bosque até o fim, a leste. Leve poções: dizem que lá tem fantasma." },
-    "cap3_andamento": { "text": "O pântano fica depois do bosque, a leste. A Vó Benta sabe tudo sobre plantas... e sobre névoas." },
+    "cap3_andamento": { "text": "O pântano fica depois do bosque, a leste. A Vovó Ingrid sabe tudo sobre plantas... e sobre névoas." },
     "cap4_oferta": {
       "text": [
-        "Três fragmentos! O Doutor Mofo fazendo experiências com coleiras... a Ferrolho não tem limites.",
-        "Boa notícia: o Guarda Beto liberou a trilha do norte. O deslizamento foi limpo.",
-        "Lá em cima, a Monja Tereza sente um fragmento no fundo da mina que a Ferrolho abriu na montanha."
+        "Três fragmentos! O Doutor Mortimer fazendo experiências com coleiras... a Ferrolho não tem limites.",
+        "Boa notícia: o Guarda Idris liberou a trilha do norte. O deslizamento foi limpo.",
+        "Lá em cima, a Monja Mei sente um fragmento no fundo da mina que a Ferrolho abriu na montanha."
       ],
       "choices": [
         { "text": "Subo a montanha!", "do": [{ "quest": "cap4_montanha" }], "next": "cap4_ida" },
         { "text": "Depois." }
       ]
     },
-    "cap4_ida": { "text": "Saia pelo norte da vila. O mosteiro da Monja Tereza fica no patamar do meio da montanha." },
+    "cap4_ida": { "text": "Saia pelo norte da vila. O mosteiro da Monja Mei fica no patamar do meio da montanha." },
     "cap4_andamento": { "text": "A Montanha Rochosa fica ao norte. Suba pela trilha em zigue-zague até o mosteiro." },
     "cap5_oferta": {
       "text": [
-        "Quatro fragmentos! E a Nina mudou de lado? Fico feliz. Todo mundo merece uma segunda chance.",
-        "O Seu Jonas avisou que a trilha alagada a oeste do rio secou. Ela leva à Planície Tempestuosa.",
-        "Lá os raios não param de cair, e a Rancheira Marta está perdendo a criação. Pode ajudar?"
+        "Quatro fragmentos! E a Kira mudou de lado? Fico feliz. Todo mundo merece uma segunda chance.",
+        "O Mateo avisou que a trilha alagada a oeste do rio secou. Ela leva à Planície Tempestuosa.",
+        "Lá os raios não param de cair, e a Rancheira Maeve está perdendo a criação. Pode ajudar?"
       ],
       "choices": [
         { "text": "Vou à planície!", "do": [{ "quest": "cap5_planicie" }], "next": "cap5_ida" },
         { "text": "Depois." }
       ]
     },
-    "cap5_ida": { "text": "Vá ao rio e siga a trilha a oeste da ponte. O rancho da Marta fica no sudeste da planície." },
-    "cap5_andamento": { "text": "A planície fica a oeste do rio. O rancho da Marta tem um moinho, não tem erro." },
+    "cap5_ida": { "text": "Vá ao rio e siga a trilha a oeste da ponte. O rancho da Maeve fica no sudeste da planície." },
+    "cap5_andamento": { "text": "A planície fica a oeste do rio. O rancho da Maeve tem um moinho, não tem erro." },
     "cap6_oferta": {
       "text": [
         "Cinco fragmentos, {player}! Estamos chegando perto.",
-        "A Nina mandou recado: todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha.",
-        "A Monja Tereza liberou o caminho. A Nina foi na frente e espera você na entrada da cratera."
+        "A Kira mandou recado: todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha.",
+        "A Monja Mei liberou o caminho. A Kira foi na frente e espera você na entrada da cratera."
       ],
       "choices": [
         { "text": "Vou ao vulcão!", "do": [{ "quest": "cap6_vulcao" }], "next": "cap6_ida" },
@@ -149,13 +149,13 @@
       ]
     },
     "cap6_ida": { "text": "Suba a montanha e passe pelo norte dela. Leve Elixires: a cratera é quente de verdade." },
-    "cap6_andamento": { "text": "A cratera fica depois da montanha, ao norte. A Nina espera você na entrada." },
+    "cap6_andamento": { "text": "A cratera fica depois da montanha, ao norte. A Kira espera você na entrada." },
     "cap7_oferta": {
       "text": [
         "Seis fragmentos! E a forja das coleiras apagada. Você está mudando o vale, {player}.",
         "Agora preciso contar uma coisa. Eu fui aprendiz da Ordem da Alvorada, que cuidava do Sino.",
         "O templo da Ordem são as Ruínas Assombradas, ao sul. Lá está escrita a Canção que acende a ponte para o Santuário.",
-        "A Vigia Glória vai abrir o portão. Procure a Arqueóloga Lúcia no acampamento das ruínas."
+        "A Vigia Imani vai abrir o portão. Procure a Arqueóloga Farah no acampamento das ruínas."
       ],
       "choices": [
         { "text": "Vou às ruínas!", "do": [{ "quest": "cap7_ruinas" }], "next": "cap7_ida" },
@@ -168,20 +168,20 @@
       "next": "cap7_oferta"
     },
     "cap7_ida": { "text": "Saia pelo sul da vila. E não tenha medo dos espíritos: eles eram guardiões." },
-    "cap7_andamento": { "text": "As ruínas ficam ao sul. A Lúcia está no acampamento perto da entrada." },
+    "cap7_andamento": { "text": "As ruínas ficam ao sul. A Farah está no acampamento perto da entrada." },
     "cap8_oferta": {
       "text": [
         "Sete fragmentos e a Canção da Alvorada... {player}, está na hora.",
-        "O Barão Ferraz está no Santuário Celeste com o último e maior pedaço do badalo.",
-        "Suba pela ponte das nuvens, no sul das ruínas. A Irmã Aurora, a última sacerdotisa do Sino, vai ajudar você."
+        "O Barão Aldric está no Santuário Celeste com o último e maior pedaço do badalo.",
+        "Suba pela ponte das nuvens, no sul das ruínas. A Irmã Seraphine, a última sacerdotisa do Sino, vai ajudar você."
       ],
       "choices": [
         { "text": "Vamos fazer o Sino tocar!", "do": [{ "quest": "cap8_santuario" }], "next": "cap8_ida" },
         { "text": "Ainda preciso me preparar." }
       ]
     },
-    "cap8_ida": { "text": "Cure sua equipe com a Alma antes de ir. E {player}... obrigado." },
-    "cap8_andamento": { "text": "O Santuário fica depois das ruínas, pela ponte das nuvens. A Irmã Aurora espera você." },
+    "cap8_ida": { "text": "Cure sua equipe com a Amara antes de ir. E {player}... obrigado." },
+    "cap8_andamento": { "text": "O Santuário fica depois das ruínas, pela ponte das nuvens. A Irmã Seraphine espera você." },
     "epilogo": {
       "text": [
         "Você ouviu, {player}? O Sino tocou! O vale inteiro ouviu!",
@@ -205,6 +205,6 @@
     "cacada": { "text": "Então vença de novo os oito Soberanos, do Rei do Bosque até a Guardiã. Cada um luta de um jeito: toque nele e monte a equipe certa." },
     "cacada_andamento": { "text": "Siga o diário: um Soberano de cada vez. Cada região tem o seu, parado num lugar marcado do mapa." },
     "epilogo_resumo": { "text": "Oito fragmentos, um badalo novo e um Sino que voltou a cantar. Você é a Luz da Alvorada, {player}!" },
-    "lenda": { "text": "Os oito Soberanos, de novo! Agora você é uma lenda do vale, {player}. O Coliseu da Mestra Leona espera por você." }
+    "lenda": { "text": "Os oito Soberanos, de novo! Agora você é uma lenda do vale, {player}. O Coliseu da Mestra Soraya espera por você." }
   }
 }

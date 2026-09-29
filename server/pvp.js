@@ -34,7 +34,7 @@ const TIERS = [
   { id: 'diamante', name: 'Diamante', min: 1400, reward: { gold: 1200, potions: { harmony: 1 } } },
   { id: 'mestre', name: 'Mestre', min: 1600, reward: { gold: 2500, potions: { harmony: 2 } }, title: 'Mestre do Coliseu' },
 ];
-const BOT_NAMES = ['Gladiador Rufo', 'Gladiadora Íris', 'Gladiador Brás', 'Gladiadora Lua', 'Gladiador Tito', 'Gladiadora Mel', 'Gladiador Caco', 'Gladiadora Nina'];
+const BOT_NAMES = ['Gladiador Magnus', 'Gladiadora Ayla', 'Gladiador Darius', 'Gladiadora Keiko', 'Gladiador Nasser', 'Gladiadora Svetlana', 'Gladiador Bastian', 'Gladiadora Zahra'];
 const tierOf = (rating) => { let t = TIERS[0]; for (const x of TIERS) if (rating >= x.min) t = x; return t; };
 const expected = (ra, rb) => 1 / (1 + Math.pow(10, (rb - ra) / 400));
 

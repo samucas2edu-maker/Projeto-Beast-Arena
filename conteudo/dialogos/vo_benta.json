@@ -15,7 +15,7 @@
     "antes": { "text": "Ora, ora, visita no pântano! Sou a {npc}. Faço chás, pomadas e simpatias. Sente-se, mas não pise nos cogumelos." },
     "pedido": {
       "text": [
-        "O Tomé mandou você? Aquele menino... sempre mandando os outros para o perigo. Hihi.",
+        "O Elias mandou você? Aquele menino... sempre mandando os outros para o perigo. Hihi.",
         "Essa névoa verde deixa todo mundo tonto, gente e monstro. Eu sei fazer um chá que protege, mas preciso de Ectoplasma.",
         "Os fantasmas do pântano deixam cair Ectoplasma quando você vence um. Junte 3 que eu preparo o chá."
       ]
@@ -26,7 +26,7 @@
         "A névoa vem do leste, de umas tendas cheias de barril. Siga o cheiro de coisa estragada e vai achar a origem."
       ]
     },
-    "mofo": { "text": "Um tal de Doutor Mofo? Que nome! Aposto que os barris são dele. Faça ele parar com isso, {player}!" },
+    "mofo": { "text": "Um tal de Doutor Mortimer? Que nome! Aposto que os barris são dele. Faça ele parar com isso, {player}!" },
     "rainha": {
       "text": [
         "A Rainha do Lodo bebeu a fórmula?! Coitadinha. Ela dorme no coração do lodaçal, ao norte do laboratório.",
@@ -37,7 +37,7 @@
       "text": [
         "A névoa está sumindo! Olha o céu, dá até para ver as estrelas de novo.",
         "E veja o que a Rainha deixou escapar do lodo: um pedaço de metal que solta uma fumacinha verde.",
-        "Leve para o Tomé. E diga para ele vir me visitar, que faz tempo!"
+        "Leve para o Elias. E diga para ele vir me visitar, que faz tempo!"
       ],
       "do": [{ "item": "fragmento_nevoa", "qty": 1 }]
     },

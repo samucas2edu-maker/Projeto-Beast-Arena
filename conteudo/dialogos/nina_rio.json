@@ -9,7 +9,7 @@
     "antes": { "text": "Estou esperando alguém forte o bastante para uma luta de verdade. Você? Hum... ainda não sei." },
     "desafio": {
       "text": [
-        "Então você é o novato do Guia Tomé? Eu sou a Nina. Treino monstros desde os seis anos.",
+        "Então você é o novato do Guia Elias? Eu sou a Kira. Treino monstros desde os seis anos.",
         "Aposto que a minha equipe é bem melhor que a sua. Vamos ver?"
       ],
       "choices": [
@@ -24,7 +24,7 @@
       ],
       "choices": [
         { "text": "Revanche?", "do": [{ "battle": true }] },
-        { "text": "Coleira não é uma boa ideia, Nina." }
+        { "text": "Coleira não é uma boa ideia, Kira." }
       ]
     }
   }

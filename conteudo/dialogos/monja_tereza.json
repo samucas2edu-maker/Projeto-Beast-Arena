@@ -16,7 +16,7 @@
     "antes": { "text": "Seja bem-vindo ao mosteiro, {player}. Sou a {npc}. A montanha anda barulhenta demais para meditar." },
     "pedido": {
       "text": [
-        "O Tomé escreveu que você viria. Sente-se. Respire.",
+        "O Elias escreveu que você viria. Sente-se. Respire.",
         "Eu sinto um pedaço do Sino no fundo da mina que a Ferrolho abriu. As máquinas assustaram os monstros da encosta.",
         "Antes de descer, acalme a montanha: vença 4 monstros selvagens por aqui. Com paciência."
       ]
@@ -39,7 +39,7 @@
       "text": [
         "O silêncio voltou à montanha. Ouça... é bonito, não é?",
         "O Colosso deixou isto no fundo da mina: um fragmento pesado, que parece feito de pedra e sino ao mesmo tempo.",
-        "Leve ao Tomé. E se quiser voltar para meditar, a porta do mosteiro está sempre aberta."
+        "Leve ao Elias. E se quiser voltar para meditar, a porta do mosteiro está sempre aberta."
       ],
       "do": [{ "item": "fragmento_rocha", "qty": 1 }]
     },
@@ -64,7 +64,7 @@
         { "text": "Outro dia." }
       ]
     },
-    "peregrina_andamento": { "text": "Caetano embaixo, Irene no meio e Bartô no alto. Cada um tem algo a ensinar, {player}." },
+    "peregrina_andamento": { "text": "Tenzin embaixo, Chiara no meio e Bao no alto. Cada um tem algo a ensinar, {player}." },
     "peregrina_feita": {
       "text": "Você subiu a montanha inteira e ouviu os três. Agora sabe que a força vem do caminho, e não só da chegada. Tome esta bênção.",
       "do": [{ "flag": "tereza_peregrina" }]

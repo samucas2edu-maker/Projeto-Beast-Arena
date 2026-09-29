@@ -150,7 +150,7 @@ cccccccccccccccccccggddgcccccccccccccccccccc
         "quest": "cap5_planicie",
         "state": "done"
       },
-      "lockedText": "Uma fumaça quente desce do vulcão. A Monja Tereza pede para esperar (termine o capítulo da Planície)."
+      "lockedText": "Uma fumaça quente desce do vulcão. A Monja Mei pede para esperar (termine o capítulo da Planície)."
     },
     "s": {
       "entrada": "sul"

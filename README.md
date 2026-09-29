@@ -82,14 +82,14 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
 | Contas: criar, entrar, sair; o progresso fica na conta | Tela inicial |
 | Bolsa (consumíveis, materiais, insígnias), usar Tônico/Elixir/Semente da Vida | Equipe › Bolsa |
-| Vender materiais e comprar consumíveis | Vendedor Bento (vila) › Loja › Comprar / Vender |
+| Vender materiais e comprar consumíveis | Vendedor Kenji (vila) › Loja › Comprar / Vender |
 | Bestiário, conquistas e títulos | Diário › Bestiário / Conquistas |
 | Recompensa diária (sequência de 7 dias) | Abre sozinha ao entrar; depois em Mais |
 | Correio (cartas com anexos: prêmios, presentes, avisos) | Social › Correio |
 | Amigos, bloqueio, denúncia, perfil | Social › Amigos, ou tocando em outro jogador |
 | Sussurro, grupo (até 4) e chat do grupo | Tocando em outro jogador; chat com /w, /r e /g |
 | Troca e duelo amistoso (dois aparelhos perto) | Tocando em outro jogador |
-| Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Leona (vila) ou Mais › Coliseu |
+| Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Soraya (vila) ou Mais › Coliseu |
 | Soberanos (Bosses Regionais, solo) | Um em cada região: do Rei do Bosque à Guardiã da Alvorada |
 | Bosses Globais (só em grupo) | Nos covis: Toca da Hidra, Caldeira do Titã, Pico da Tormenta e Véu do Eclipse |
 | Docilizar um chefe | Logo depois de vencer, com a Poção Soberana ou a Poção Celeste (loja da vila) |
@@ -246,7 +246,7 @@ Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo
 | O quê | Onde |
 |---|---|
 | **História**: prólogo e 8 capítulos (Bosque, Rio, Pântano, Montanha, Planície, Vulcão, Ruínas, Santuário), cada um com aliado, agente da Ferrolho, Soberano e um fragmento do Sino; as regiões abrem conforme a história | `conteudo/missoes.json`, `conteudo/dialogos/`, [HISTORIA.md](HISTORIA.md) |
-| **Missões secundárias** (horta, sonho do Pedrinho, peregrinação, rebanho, forja, revanche da Nina, Caçada aos Soberanos...) | `conteudo/missoes.json` |
+| **Missões secundárias** (horta, sonho do Ravi, peregrinação, rebanho, forja, revanche da Kira, Caçada aos Soberanos...) | `conteudo/missoes.json` |
 | **Mapas definitivos**: a vila, as 8 regiões e 4 covis, desenhados em plantas de texto e montados pelo construtor | `tools/plantas/`, `tools/construir-mapas.js` |
 | **71 NPCs**, 30 arenas desenhadas, 36 conquistas e itens de história | `conteudo/` |
 | **Soberanos (Bosses Regionais)**: solo, até 3 monstros; cada jogador enfrenta o seu, um monstro sorteado da família do chefe (maior e mais forte), guardado até ser vencido | `conteudo/bosses.json` |

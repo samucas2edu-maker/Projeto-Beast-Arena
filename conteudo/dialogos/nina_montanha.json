@@ -26,7 +26,7 @@
       "do": [{ "flag": "nina_mudou" }],
       "choices": [
         { "text": "Uma luta amigável, sem coleira?", "do": [{ "battle": true }] },
-        { "text": "Bem-vinda ao time, Nina!" }
+        { "text": "Bem-vinda ao time, Kira!" }
       ]
     }
   }

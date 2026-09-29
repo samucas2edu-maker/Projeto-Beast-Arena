@@ -7,11 +7,11 @@
     { "node": "antes" }
   ],
   "nodes": {
-    "antes": { "text": "Ah, oi, {player}! O Guia Tomé sabe que você está aqui? Fale com ele primeiro, eu espero." },
+    "antes": { "text": "Ah, oi, {player}! O Guia Elias sabe que você está aqui? Fale com ele primeiro, eu espero." },
     "chegou": {
       "text": [
         "Você veio! Eu segui um carregamento de coleiras até aqui. A forja fica a leste, cheia de jaulas com monstros presos.",
-        "Antes, fale com o Ferreiro Tião, na casinha ali. Ele conhece a cratera melhor que ninguém."
+        "Antes, fale com o Ferreiro Olaf, na casinha ali. Ele conhece a cratera melhor que ninguém."
       ]
     },
     "andamento": { "text": "Estou vigiando a forja daqui. Se precisar, eu estou por perto, {player}!" },

@@ -1,10 +1,10 @@
 {
   "boas_vindas": {
     "name": "Bem-vindo à Vila Alvorada",
-    "desc": "Converse com o Guia Tomé na praça da vila.",
+    "desc": "Converse com o Guia Elias na praça da vila.",
     "main": true,
     "steps": [
-      { "desc": "Fale com o Guia Tomé na praça", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Fale com o Guia Elias na praça", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "potions": { "docile": 1 } }
   },
@@ -15,67 +15,67 @@
     "steps": [
       { "desc": "Vença 2 monstros selvagens no Bosque Verdejante", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
-      { "desc": "Volte e fale com o Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 150, "potions": { "docile": 2 } }
   },
   "cap1_bosque": {
     "name": "Cap. 1: O Bosque Inquieto",
-    "desc": "Os monstros do Bosque Verdejante andam agitados. A Guarda-florestal Iara pediu ajuda.",
+    "desc": "Os monstros do Bosque Verdejante andam agitados. A Guarda-florestal Tamsin pediu ajuda.",
     "main": true,
     "steps": [
-      { "desc": "Encontre a Guarda-florestal Iara no acampamento a leste do bosque", "goal": { "type": "talk", "npc": "iara" } },
+      { "desc": "Encontre a Guarda-florestal Tamsin no acampamento a leste do bosque", "goal": { "type": "talk", "npc": "iara" } },
       { "desc": "Acalme os monstros: vença 3 monstros selvagens no bosque", "goal": { "type": "defeat", "count": 3, "map": "bosque", "kind": "wild" } },
       { "desc": "Vença o Lenhador da Ferrolho no acampamento ao sul", "goal": { "type": "trainer", "npc": "operario_bosque" } },
-      { "desc": "Vença o Capataz Bruno", "goal": { "type": "trainer", "npc": "capataz_bruno" } },
+      { "desc": "Vença o Capataz Dragan", "goal": { "type": "trainer", "npc": "capataz_bruno" } },
       { "desc": "Acalme o Rei do Bosque na clareira ao norte (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rei_do_bosque" } },
-      { "desc": "Volte ao acampamento da Iara", "goal": { "type": "talk", "npc": "iara" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte ao acampamento da Tamsin", "goal": { "type": "talk", "npc": "iara" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 300, "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
   },
   "cap2_rio": {
     "name": "Cap. 2: Águas Paradas",
-    "desc": "O Rio Cristalino está secando. O Seu Jonas, o barqueiro, precisa de ajuda.",
+    "desc": "O Rio Cristalino está secando. O Mateo, o barqueiro, precisa de ajuda.",
     "main": true,
     "steps": [
-      { "desc": "Fale com o Seu Jonas na margem leste do rio", "goal": { "type": "talk", "npc": "jonas" } },
+      { "desc": "Fale com o Mateo na margem leste do rio", "goal": { "type": "talk", "npc": "jonas" } },
       { "desc": "Resgate um peixe encalhado: docilize 1 peixe no rio", "goal": { "type": "docilize", "count": 1, "map": "rio", "family": "fish" } },
-      { "desc": "Uma treinadora espera na ponte: vença a Nina", "goal": { "type": "trainer", "npc": "nina_rio" } },
-      { "desc": "Vença a Engenheira Vera na represa, ao norte", "goal": { "type": "trainer", "npc": "vera" } },
+      { "desc": "Uma treinadora espera na ponte: vença a Kira", "goal": { "type": "trainer", "npc": "nina_rio" } },
+      { "desc": "Vença a Engenheira Greta na represa, ao norte", "goal": { "type": "trainer", "npc": "vera" } },
       { "desc": "Acalme a Dama das Águas no lago acima da represa (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "dama_das_aguas" } },
-      { "desc": "Volte ao Seu Jonas", "goal": { "type": "talk", "npc": "jonas" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte ao Mateo", "goal": { "type": "talk", "npc": "jonas" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 450, "potions": { "harmony": 1 }, "items": { "elixir": 1 }, "titles": ["Sentinela do Rio"] }
   },
   "cap3_pantano": {
     "name": "Cap. 3: A Névoa Verde",
-    "desc": "Uma névoa verde sai do Pântano Sombrio, a leste do bosque. A Vó Benta sabe o que fazer.",
+    "desc": "Uma névoa verde sai do Pântano Sombrio, a leste do bosque. A Vovó Ingrid sabe o que fazer.",
     "main": true,
     "steps": [
-      { "desc": "Atravesse o bosque e fale com a Vó Benta na ilha do pântano", "goal": { "type": "talk", "npc": "vo_benta" } },
+      { "desc": "Atravesse o bosque e fale com a Vovó Ingrid na ilha do pântano", "goal": { "type": "talk", "npc": "vo_benta" } },
       { "desc": "Junte 3 Ectoplasmas para o chá contra a névoa (os fantasmas deixam cair)", "goal": { "type": "collect", "item": "ectoplasm", "count": 3, "consume": true } },
-      { "desc": "Siga a névoa até o laboratório e vença o Assistente do Mofo", "goal": { "type": "trainer", "npc": "assistente_mofo" } },
-      { "desc": "Vença o Doutor Mofo", "goal": { "type": "trainer", "npc": "dr_mofo" } },
+      { "desc": "Siga a névoa até o laboratório e vença o Assistente do Mortimer", "goal": { "type": "trainer", "npc": "assistente_mofo" } },
+      { "desc": "Vença o Doutor Mortimer", "goal": { "type": "trainer", "npc": "dr_mofo" } },
       { "desc": "Acalme a Rainha do Lodo no coração do lodaçal (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rainha_do_lodo" } },
-      { "desc": "Volte à Vó Benta", "goal": { "type": "talk", "npc": "vo_benta" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte à Vovó Ingrid", "goal": { "type": "talk", "npc": "vo_benta" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 600, "potions": { "serene": 2, "harmony": 1 }, "titles": ["Alquimista do Pântano"] }
   },
   "cap4_montanha": {
     "name": "Cap. 4: O Coração da Montanha",
-    "desc": "A trilha do norte foi liberada. A Monja Tereza sente um fragmento no fundo da mina da Ferrolho.",
+    "desc": "A trilha do norte foi liberada. A Monja Mei sente um fragmento no fundo da mina da Ferrolho.",
     "main": true,
     "steps": [
-      { "desc": "Suba a Montanha Rochosa e fale com a Monja Tereza no mosteiro", "goal": { "type": "talk", "npc": "monja_tereza" } },
+      { "desc": "Suba a Montanha Rochosa e fale com a Monja Mei no mosteiro", "goal": { "type": "talk", "npc": "monja_tereza" } },
       { "desc": "Os mineiros assustaram os monstros: vença 4 monstros selvagens na montanha", "goal": { "type": "defeat", "count": 4, "map": "montanha", "kind": "wild" } },
-      { "desc": "Nina está na saída da mina, com um monstro de coleira: enfrente a Nina", "goal": { "type": "trainer", "npc": "nina_montanha" } },
-      { "desc": "Vença o Chefe de Mina Gregório", "goal": { "type": "trainer", "npc": "gregorio" } },
+      { "desc": "Kira está na saída da mina, com um monstro de coleira: enfrente a Kira", "goal": { "type": "trainer", "npc": "nina_montanha" } },
+      { "desc": "Vença o Chefe de Mina Gunnar", "goal": { "type": "trainer", "npc": "gregorio" } },
       { "desc": "Acalme o Colosso de Pedra no fundo da mina (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "colosso_de_pedra" } },
-      { "desc": "Volte ao mosteiro da Monja Tereza", "goal": { "type": "talk", "npc": "monja_tereza" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte ao mosteiro da Monja Mei", "goal": { "type": "talk", "npc": "monja_tereza" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 800, "potions": { "harmony": 1 }, "items": { "elixir": 2 }, "titles": ["Pilar da Montanha"] }
   },
@@ -84,169 +84,169 @@
     "desc": "A trilha a oeste do rio secou. Na Planície Tempestuosa, os raios não param de cair.",
     "main": true,
     "steps": [
-      { "desc": "Atravesse o rio para o oeste e fale com a Rancheira Marta no rancho", "goal": { "type": "talk", "npc": "marta" } },
-      { "desc": "A criação da Marta fugiu com os raios: docilize 1 monstro na planície", "goal": { "type": "docilize", "count": 1, "map": "planicie" } },
+      { "desc": "Atravesse o rio para o oeste e fale com a Rancheira Maeve no rancho", "goal": { "type": "talk", "npc": "marta" } },
+      { "desc": "A criação da Maeve fugiu com os raios: docilize 1 monstro na planície", "goal": { "type": "docilize", "count": 1, "map": "planicie" } },
       { "desc": "Vença 3 monstros elétricos na planície", "goal": { "type": "defeat", "count": 3, "map": "planicie", "element": "electric" } },
-      { "desc": "Vença o Tenente Faísca no campo de para-raios", "goal": { "type": "trainer", "npc": "faisca" } },
+      { "desc": "Vença o Tenente Kaito no campo de para-raios", "goal": { "type": "trainer", "npc": "faisca" } },
       { "desc": "Acalme a Fúria dos Céus no olho da tempestade (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "furia_dos_ceus" } },
-      { "desc": "Volte ao rancho da Marta", "goal": { "type": "talk", "npc": "marta" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte ao rancho da Maeve", "goal": { "type": "talk", "npc": "marta" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 1000, "potions": { "harmony": 2 }, "items": { "revive": 1 }, "titles": ["Raio da Planície"] }
   },
   "cap6_vulcao": {
     "name": "Cap. 6: A Forja das Coleiras",
-    "desc": "Todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha. Nina foi na frente.",
+    "desc": "Todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha. Kira foi na frente.",
     "main": true,
     "steps": [
-      { "desc": "Suba ao vulcão e encontre a Nina na entrada da cratera", "goal": { "type": "talk", "npc": "nina_vulcao" } },
-      { "desc": "Fale com o Ferreiro Tião, na casa perto da entrada", "goal": { "type": "talk", "npc": "tiao" } },
+      { "desc": "Suba ao vulcão e encontre a Kira na entrada da cratera", "goal": { "type": "talk", "npc": "nina_vulcao" } },
+      { "desc": "Fale com o Ferreiro Olaf, na casa perto da entrada", "goal": { "type": "talk", "npc": "tiao" } },
       { "desc": "Os monstros fugidos da forja estão furiosos: vença 4 monstros selvagens na cratera", "goal": { "type": "defeat", "count": 4, "map": "vulcao", "kind": "wild" } },
-      { "desc": "Vença a Forjadora Brasa na forja das coleiras", "goal": { "type": "trainer", "npc": "brasa" } },
+      { "desc": "Vença a Forjadora Petra na forja das coleiras", "goal": { "type": "trainer", "npc": "brasa" } },
       { "desc": "Acalme o Senhor das Brasas na borda da cratera (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "senhor_das_brasas" } },
-      { "desc": "Volte ao Ferreiro Tião", "goal": { "type": "talk", "npc": "tiao" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte ao Ferreiro Olaf", "goal": { "type": "talk", "npc": "tiao" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 1300, "items": { "elixir": 2, "revive": 1 }, "titles": ["Chama da Cratera"] }
   },
   "cap7_ruinas": {
     "name": "Cap. 7: Ecos da Ordem",
-    "desc": "As Ruínas Assombradas, ao sul da vila, foram o templo da Ordem da Alvorada. A Arqueóloga Lúcia pede ajuda.",
+    "desc": "As Ruínas Assombradas, ao sul da vila, foram o templo da Ordem da Alvorada. A Arqueóloga Farah pede ajuda.",
     "main": true,
     "steps": [
-      { "desc": "Fale com a Arqueóloga Lúcia no acampamento das ruínas", "goal": { "type": "talk", "npc": "lucia" } },
+      { "desc": "Fale com a Arqueóloga Farah no acampamento das ruínas", "goal": { "type": "talk", "npc": "lucia" } },
       { "desc": "Encontre as 3 Páginas da Canção com os espíritos dos guardiões", "goal": { "type": "collect", "item": "pagina_cancao", "count": 3 } },
-      { "desc": "O Colecionador Sombra quer o Eco do templo: vença-o no salão do eco", "goal": { "type": "trainer", "npc": "sombra" } },
+      { "desc": "O Colecionador Silas quer o Eco do templo: vença-o no salão do eco", "goal": { "type": "trainer", "npc": "sombra" } },
       { "desc": "Acalme o Rei Espectral no salão do eco (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rei_espectral" } },
-      { "desc": "Volte à Lúcia com as páginas", "goal": { "type": "talk", "npc": "lucia" } },
-      { "desc": "Leve o fragmento ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Volte à Farah com as páginas", "goal": { "type": "talk", "npc": "lucia" } },
+      { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 1600, "potions": { "harmony": 2 }, "items": { "elixir": 3 }, "titles": ["Eco das Ruínas"] }
   },
   "cap8_santuario": {
     "name": "Cap. 8: O Sino da Alvorada",
-    "desc": "A ponte das nuvens se acendeu. No Santuário Celeste, o Barão Ferraz guarda o último fragmento.",
+    "desc": "A ponte das nuvens se acendeu. No Santuário Celeste, o Barão Aldric guarda o último fragmento.",
     "main": true,
     "steps": [
-      { "desc": "Suba ao Santuário Celeste e fale com a Irmã Aurora", "goal": { "type": "talk", "npc": "aurora" } },
+      { "desc": "Suba ao Santuário Celeste e fale com a Irmã Seraphine", "goal": { "type": "talk", "npc": "aurora" } },
       { "desc": "Vença a Sentinela da Ferrolho na ponte do Sino", "goal": { "type": "trainer", "npc": "sentinela_ferrolho" } },
-      { "desc": "Enfrente o Barão Ferraz diante do Sino", "goal": { "type": "trainer", "npc": "barao_ferraz" } },
-      { "desc": "Fale com o Barão Ferraz", "goal": { "type": "talk", "npc": "barao_ferraz" } },
+      { "desc": "Enfrente o Barão Aldric diante do Sino", "goal": { "type": "trainer", "npc": "barao_ferraz" } },
+      { "desc": "Fale com o Barão Aldric", "goal": { "type": "talk", "npc": "barao_ferraz" } },
       { "desc": "O Sino rachado despertou a Guardiã da Alvorada: acalme-a (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "guardia_da_alvorada" } },
-      { "desc": "Leve os 8 fragmentos à Irmã Aurora", "goal": { "type": "talk", "npc": "aurora" } },
-      { "desc": "Volte à vila e conte tudo ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Leve os 8 fragmentos à Irmã Seraphine", "goal": { "type": "talk", "npc": "aurora" } },
+      { "desc": "Volte à vila e conte tudo ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 3000, "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
   },
   "carta_curandeira": {
     "name": "Carta para a Curandeira",
-    "desc": "O Guia Tomé pediu para entregar uma carta à Curandeira Alma.",
+    "desc": "O Guia Elias pediu para entregar uma carta à Curandeira Amara.",
     "steps": [
-      { "desc": "Entregue a carta à Curandeira Alma (casarão da vila)", "goal": { "type": "talk", "npc": "curandeira" } }
+      { "desc": "Entregue a carta à Curandeira Amara (casarão da vila)", "goal": { "type": "talk", "npc": "curandeira" } }
     ],
     "rewards": { "gold": 60, "items": { "tonic": 2 } }
   },
   "horta_da_cida": {
-    "name": "A horta da Dona Cida",
-    "desc": "Aves do bosque estão comendo a horta da Dona Cida.",
+    "name": "A horta da Hana",
+    "desc": "Aves do bosque estão comendo a horta da Hana.",
     "steps": [
       { "desc": "Espante as aves: vença 3 aves no Bosque Verdejante", "goal": { "type": "defeat", "count": 3, "map": "bosque", "family": "bird" } },
-      { "desc": "Conte à Dona Cida", "goal": { "type": "talk", "npc": "morador_1" } }
+      { "desc": "Conte à Hana", "goal": { "type": "talk", "npc": "morador_1" } }
     ],
     "rewards": { "gold": 100, "items": { "tonic": 3, "elixir": 1 } }
   },
   "sonho_do_pedrinho": {
-    "name": "O sonho do Pedrinho",
-    "desc": "O Pedrinho quer ver de perto uma ave e um peixe docilizados.",
+    "name": "O sonho do Ravi",
+    "desc": "O Ravi quer ver de perto uma ave e um peixe docilizados.",
     "steps": [
       { "desc": "Docilize uma ave", "goal": { "type": "docilize", "count": 1, "family": "bird" } },
       { "desc": "Docilize um peixe", "goal": { "type": "docilize", "count": 1, "family": "fish" } },
-      { "desc": "Mostre ao Pedrinho", "goal": { "type": "talk", "npc": "morador_2" } }
+      { "desc": "Mostre ao Ravi", "goal": { "type": "talk", "npc": "morador_2" } }
     ],
     "rewards": { "gold": 150, "potions": { "serene": 1 } }
   },
   "coleira_misteriosa": {
     "name": "A coleira misteriosa",
-    "desc": "A Iara tirou uma coleira de metal de um monstro assustado. O Cientista Ivo pode descobrir como ela funciona.",
+    "desc": "A Tamsin tirou uma coleira de metal de um monstro assustado. A Cientista Nadia pode descobrir como ela funciona.",
     "steps": [
-      { "desc": "Mostre a coleira ao Cientista Ivo, na vila", "goal": { "type": "talk", "npc": "cientista" } }
+      { "desc": "Mostre a coleira à Cientista Nadia, na vila", "goal": { "type": "talk", "npc": "cientista" } }
     ],
     "rewards": { "gold": 150, "potions": { "serene": 1 } }
   },
   "treinadores_do_bosque": {
     "name": "Os treinadores do bosque",
-    "desc": "O Guarda-florestal Tito desafia você a vencer os três treinadores do bosque.",
+    "desc": "O Guarda-florestal Kwame desafia você a vencer os três treinadores do bosque.",
     "steps": [
       { "desc": "Vença o treinador perto da trilha", "goal": { "type": "trainer", "npc": "treinador_bosque_0" } },
       { "desc": "Vença o treinador da mata fechada", "goal": { "type": "trainer", "npc": "treinador_bosque_1" } },
       { "desc": "Vença o treinador líder, a nordeste", "goal": { "type": "trainer", "npc": "treinador_bosque_2" } },
-      { "desc": "Conte ao Guarda-florestal Tito", "goal": { "type": "talk", "npc": "guarda_tito" } }
+      { "desc": "Conte ao Guarda-florestal Kwame", "goal": { "type": "talk", "npc": "guarda_tito" } }
     ],
     "rewards": { "gold": 200, "potions": { "docile": 3 } }
   },
   "escamas_do_jonas": {
     "name": "Redes novas",
-    "desc": "O Seu Jonas quer tecer redes novas com escamas (peixes e répteis deixam cair).",
+    "desc": "O Mateo quer tecer redes novas com escamas (peixes e répteis deixam cair).",
     "steps": [
       { "desc": "Junte 5 Escamas", "goal": { "type": "collect", "item": "scale", "count": 5, "consume": true } },
-      { "desc": "Leve as escamas ao Seu Jonas", "goal": { "type": "talk", "npc": "jonas" } }
+      { "desc": "Leve as escamas ao Mateo", "goal": { "type": "talk", "npc": "jonas" } }
     ],
     "rewards": { "gold": 250, "items": { "elixir": 1 } }
   },
   "cogumelos_brilhantes": {
     "name": "Cogumelos que brilham",
-    "desc": "Aberrações do laboratório estão pisoteando os cogumelos da Vó Benta.",
+    "desc": "Aberrações do laboratório estão pisoteando os cogumelos da Vovó Ingrid.",
     "steps": [
       { "desc": "Vença 3 aberrações no pântano", "goal": { "type": "defeat", "count": 3, "map": "pantano", "family": "aberration" } },
-      { "desc": "Conte à Vó Benta", "goal": { "type": "talk", "npc": "vo_benta" } }
+      { "desc": "Conte à Vovó Ingrid", "goal": { "type": "talk", "npc": "vo_benta" } }
     ],
     "rewards": { "gold": 300, "potions": { "serene": 2 } }
   },
   "peregrinacao": {
     "name": "A peregrinação",
-    "desc": "A Monja Tereza pede que você visite os três monges da montanha.",
+    "desc": "A Monja Mei pede que você visite os três monges da montanha.",
     "steps": [
-      { "desc": "Fale com o Monge Caetano, no patamar de baixo", "goal": { "type": "talk", "npc": "monge_1" } },
-      { "desc": "Fale com a Monja Irene, no patamar do meio", "goal": { "type": "talk", "npc": "monge_2" } },
-      { "desc": "Fale com o Monge Bartô, lá no alto", "goal": { "type": "talk", "npc": "monge_3" } },
-      { "desc": "Volte à Monja Tereza", "goal": { "type": "talk", "npc": "monja_tereza" } }
+      { "desc": "Fale com o Monge Tenzin, no patamar de baixo", "goal": { "type": "talk", "npc": "monge_1" } },
+      { "desc": "Fale com a Monja Chiara, no patamar do meio", "goal": { "type": "talk", "npc": "monge_2" } },
+      { "desc": "Fale com o Monge Bao, lá no alto", "goal": { "type": "talk", "npc": "monge_3" } },
+      { "desc": "Volte à Monja Mei", "goal": { "type": "talk", "npc": "monja_tereza" } }
     ],
     "rewards": { "gold": 350, "potions": { "harmony": 1 } }
   },
   "rebanho_fugido": {
     "name": "Rebanho fugido",
-    "desc": "Parte da criação da Rancheira Marta ainda está solta pela planície.",
+    "desc": "Parte da criação da Rancheira Maeve ainda está solta pela planície.",
     "steps": [
       { "desc": "Docilize 2 monstros na planície", "goal": { "type": "docilize", "count": 2, "map": "planicie" } },
-      { "desc": "Conte à Rancheira Marta", "goal": { "type": "talk", "npc": "marta" } }
+      { "desc": "Conte à Rancheira Maeve", "goal": { "type": "talk", "npc": "marta" } }
     ],
     "rewards": { "gold": 400, "items": { "revive": 1 } }
   },
   "brasas_da_forja": {
     "name": "Brasas para a forja",
-    "desc": "O Ferreiro Tião precisa de Essências de Fogo para reacender a forja dele.",
+    "desc": "O Ferreiro Olaf precisa de Essências de Fogo para reacender a forja dele.",
     "steps": [
       { "desc": "Junte 3 Essências de Fogo", "goal": { "type": "collect", "item": "essFire", "count": 3, "consume": true } },
-      { "desc": "Leve as essências ao Ferreiro Tião", "goal": { "type": "talk", "npc": "tiao" } }
+      { "desc": "Leve as essências ao Ferreiro Olaf", "goal": { "type": "talk", "npc": "tiao" } }
     ],
     "rewards": { "gold": 500, "items": { "elixir": 2 } }
   },
   "descanse_em_paz": {
     "name": "Descanse em paz",
-    "desc": "Os fantasmas das ruínas estão agitados. A Lúcia pede para acalmá-los.",
+    "desc": "Os fantasmas das ruínas estão agitados. A Farah pede para acalmá-los.",
     "steps": [
       { "desc": "Vença 5 fantasmas nas ruínas", "goal": { "type": "defeat", "count": 5, "map": "ruinas", "family": "ghost" } },
-      { "desc": "Conte à Arqueóloga Lúcia", "goal": { "type": "talk", "npc": "lucia" } }
+      { "desc": "Conte à Arqueóloga Farah", "goal": { "type": "talk", "npc": "lucia" } }
     ],
     "rewards": { "gold": 600, "potions": { "harmony": 2 } }
   },
   "revanche_da_nina": {
-    "name": "A revanche da Nina",
-    "desc": "A Nina treinou muito e quer uma revanche amigável nas ruínas.",
+    "name": "A revanche da Kira",
+    "desc": "A Kira treinou muito e quer uma revanche amigável nas ruínas.",
     "steps": [
-      { "desc": "Vença a Nina nas ruínas", "goal": { "type": "trainer", "npc": "nina_ruinas" } }
+      { "desc": "Vença a Kira nas ruínas", "goal": { "type": "trainer", "npc": "nina_ruinas" } }
     ],
-    "rewards": { "gold": 800, "items": { "revive": 1 }, "titles": ["Rival da Nina"] }
+    "rewards": { "gold": 800, "items": { "revive": 1 }, "titles": ["Rival da Kira"] }
   },
   "cacada_aos_soberanos": {
     "name": "Caçada aos Soberanos",
@@ -260,7 +260,7 @@
       { "desc": "Vença o Senhor das Brasas", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "senhor_das_brasas" } },
       { "desc": "Vença o Rei Espectral", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rei_espectral" } },
       { "desc": "Vença a Guardiã da Alvorada", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "guardia_da_alvorada" } },
-      { "desc": "Conte ao Guia Tomé", "goal": { "type": "talk", "npc": "guia" } }
+      { "desc": "Conte ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "gold": 5000, "items": { "bossToken": 3 }, "titles": ["Lenda do Vale"] }
   }
