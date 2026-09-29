@@ -13,7 +13,8 @@ conteudo/
   bosses.json           chefes: Boss Regional (solo, sorteado) e Boss Global (grupo, fixo)
   itens.json            itens de história (chaves, cartas, relíquias...)
   conquistas.json       conquistas (objetivo, prêmio e título)
-  loja.json             pacotes comprados com dinheiro (Google Play)
+  loja.json             pacotes comprados com dinheiro (Google Play), passe premium e assinatura
+  passe.json            Passe de Temporada: calendário, pontos por jogar e os prêmios de cada nível
   filtro.json           palavras proibidas no chat e nos nomes
 ```
 
@@ -67,7 +68,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `market` | Mercado de Jogadores: `requires` é uma **condição** (o mesmo formato das condições de diálogo) para vender e comprar; sem ela, o mercado abre para todos. Quem ainda não cumpre pode olhar |
 | `starters` | os monstros iniciais (1 a 3), **iguais para todos**: o primeiro vem ao começar o jogo; os outros são entregues pelo efeito de diálogo `{ "monster": "id" }` (no tutorial: o Guia e a Curandeira). Cada um é um monstro fixo como o de um Boss Global (`family`, `element`, `level`, `size`, `parts`, `abilities` do leque de cada parte, `traits`, `colors`) mais `id` e `name`; os atributos ficam no meio da faixa da família. Monte a trindade: um Tanque, alguém de dano e um Suporte (a função vem do corpo), com elementos que reagem entre si e **ao menos um golpe elemental em cada um** (golpes físicos não deixam marca, e sem marca não há reação). Todo jogador tem os iniciais: os chefes são calibrados contando com eles (`npm run sim-chefes`, coluna "iniciais") |
 
-**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
+**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "energy": 20, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. `energy` (1 a 300) soma energia, que limita chefes e Coliseu (pode passar do máximo até 300). Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
 ## Mapas (`mapas/<id>.json`)
 
@@ -439,9 +440,33 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 | `rewards` | **Recompensa** extra (ouro, DNA, poções, itens), sem cristais (use `crystals`) |
 | `once` | `true`: só uma vez por conta (o servidor confere; na Play pode ser um produto comum) |
 | `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
+| `seasonPass` | `true`: libera a trilha premium do Passe de Temporada atual (comprado de novo na mesma temporada, vira 150 cristais) |
+| `subscription` | `{ "days": 30 }`: **assinatura** da Play (no Play Console, em Assinaturas, não em Produtos no app). O servidor confere a validade na Google e as renovações; os benefícios ficam em `ENERGY.sub` e `SUBSCRIPTION` (`js/data/items.js`) |
 | `price` | só referência (e o que aparece no modo de teste): o preço de verdade é o do Play Console, na moeda de cada país |
 
 Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o id.
+
+## Passe de Temporada (`passe.json`)
+
+```json
+{
+  "name": "Passe de Temporada", "days": 28, "start": "2026-01-05", "xpPerTier": 100,
+  "xp": { "wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "quest": 30, "daily": 20 },
+  "product": "passe_temporada",
+  "tiers": [
+    { "free": { "gold": 160 }, "premium": { "potions": { "harmony": 1 }, "energy": 20 } },
+    { "free": { "crystals": 5 }, "premium": { "crystals": 30, "cosmetics": ["auraTemporada"], "titles": ["Campeão da Temporada"] } }
+  ]
+}
+```
+
+| campo | o que é |
+|---|---|
+| `days`, `start` | a temporada é o calendário: a primeira começa em `start` (AAAA-MM-DD, UTC) e cada uma dura `days` (7 a 120). Na virada, o passe de todos recomeça do zero |
+| `xpPerTier` | pontos por nível |
+| `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
+| `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |
+| `product` | o pacote de `loja.json` com `"seasonPass": true` |
 
 ## Filtro de palavras (`filtro.json`)
 

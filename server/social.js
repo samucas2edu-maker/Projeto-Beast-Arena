@@ -354,6 +354,7 @@ function createSocial(H) {
           teamA: A, teamB: B, biome: arena ? arena.biome : map.biome, mode: 'duel', seed: H.newSeed(),
           bonds: Object.assign({}, H.battleBonds(pa, pa.team.slice(0, 3)), H.battleBonds(pb, pb.team.slice(0, 3))),
           trainerName: sb.char.name, arena, arenaSeed: arena ? arena.bgSeed : undefined,
+          auras: H.auraMap([[pa, A.map((m) => m.id)], [pb, B.map((m) => m.id)]]),
         });
         const b = H.simulate(setup);
         pa.stats.duels++; pb.stats.duels++;

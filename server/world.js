@@ -418,7 +418,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
 
   // ---------------- jogadores ----------------
   function playerPublic(s, t) {
-    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '' }, motionOut(s.ent, t));
+    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined }, motionOut(s.ent, t));
   }
   const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
@@ -942,6 +942,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     announce(text) { for (const s of sessions.values()) send(s, { t: 'sys', text }); },
     setBlocked(accountId, set) { const s = sessions.get(accountId); if (s) s.blocked = set; },
     // personagem mudou (nome/aparência): atualiza para quem está vendo
+    // cor do nome (cosmético): todos no canal veem na hora
+    setNameColor(accountId, color) {
+      const s = sessions.get(accountId);
+      if (!s) return;
+      s.nc = color || null;
+      if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
+    },
     refreshCharacter(accountId, ch) {
       const s = sessions.get(accountId);
       if (!s) return;

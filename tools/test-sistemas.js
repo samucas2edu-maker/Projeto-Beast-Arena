@@ -358,6 +358,29 @@ const CL = clientCode();
     }
 
     // ---------------------------------------------------------
+    section('Viagem rápida (lugares já visitados)');
+    {
+      T.grant('ana', (p) => { p.crystals = 20; delete (p.maps || {}).pantano; });
+      await T.teleport(A, 'bosque', T.content().maps.bosque.spawn[0], T.content().maps.bosque.spawn[1]);
+      await T.teleport(A, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1]);
+      let rr = await cmd(A.token, 'world.places');
+      check('lista os lugares visitados (sem a vila e sem os estabelecimentos)', rr.status === 200 && rr.json.places.some((x) => x.id === 'bosque') && !rr.json.places.some((x) => x.id === 'vila' || T.content().maps[x.id].private) && rr.json.price === 5);
+      rr = await cmd(A.token, 'world.travel', { map: 'pantano' });
+      check('lugar que ainda não conhece: recusado', rr.status === 409 && /conhece/.test(rr.json.error));
+      rr = await cmd(A.token, 'world.travel', { map: 'casa_de_cura' });
+      check('estabelecimento: só pela porta', rr.status === 409);
+      rr = await cmd(A.token, 'world.travel', { map: '__proto__' });
+      check('lugar inválido: recusado', rr.status === 404);
+      A.c.drain();
+      rr = await cmd(A.token, 'world.travel', { map: 'bosque' });
+      m = await A.c.waitFor((x) => x.t === 'map' && x.map.id === 'bosque');
+      const bs = T.content().maps.bosque.spawn;
+      check('viaja na hora para a chegada do lugar e cobra 5 cristais', rr.status === 200 && !!m && m.me.x === bs[0] && m.me.y === bs[1] && rr.json.state.crystals === 15);
+      rr = await cmd(A.token, 'world.travel', { map: 'bosque' });
+      check('para onde já está: recusado', rr.status === 409);
+    }
+
+    // ---------------------------------------------------------
     section('Troca entre jogadores (conferida no servidor)');
     const vila = T.content().maps.vila;
     const cells = T.freeCells('vila', 400);

@@ -208,6 +208,7 @@ const World = {
     e.look = p.look;
     e.title = p.title || null;
     e.st = p.st || '';
+    e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
     e.me = p.id === this.meId;
     if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
   },

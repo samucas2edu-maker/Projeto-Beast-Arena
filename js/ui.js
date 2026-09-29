@@ -46,6 +46,8 @@ const PIXEL_ICONS = {
     rows: ['..oooo..', '.obbaao.', 'obbaaaao', 'oooooooo', '.oaaaao.', '..oaao..', '...oo...', '........'] },
   dna: { pal: { a: '#7ee07e', b: '#5fd4c4', c: '#cfe7ee', x: '#ffffff' },
     rows: ['a.....b', '.acccb.', '..a.b..', '...x...', '..b.a..', '.bccca.', 'b.....a'] },
+  bolt: { pal: { o: '#8a5a00', a: '#ffd43b', b: '#fff3a6' },
+    rows: ['....ooo.', '...obao.', '..obao..', '.obbbbo.', '.oooabo.', '...oao..', '..oao...', '..oo....'] },
 };
 
 // Consultas do layout de celular (as mesmas do CSS)

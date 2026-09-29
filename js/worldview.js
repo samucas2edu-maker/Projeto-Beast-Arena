@@ -570,7 +570,7 @@ const WorldView = {
       top = hit.y - 8;
     }
     this.labels.push({ x: fx, y: top, w });
-    const col = e.me ? '#ffe07a' : e.kind === 'npc' ? '#9ff5e8' : '#ffffff';
+    const col = e.nc || (e.me ? '#ffe07a' : e.kind === 'npc' ? '#9ff5e8' : '#ffffff');
     PixelFont.draw(ctx, e.name, fx, top, col, { align: 'center', small: true, outline: '#0b1118', shadow: null });
     let iy = top - 8;
     if (e.kind === 'npc') {

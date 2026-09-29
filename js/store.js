@@ -68,7 +68,8 @@ const Store = {
       await resp.complete('success').catch(() => {});
       return { pending: true };
     }
-    await this.service.consume(token).catch(() => { /* fica para a conferência ao abrir */ });
+    // assinatura não se consome (a Google renova com o mesmo token); o resto, sim
+    if (!pack.subscription && !r.subscription) await this.service.consume(token).catch(() => { /* fica para a conferência ao abrir */ });
     await resp.complete('success').catch(() => {});
     if (r.state) Game.s = r.state;
     return r;
@@ -84,11 +85,10 @@ const Store = {
       try {
         const r = await Net.call('POST', 'api/store/play', { productId: p.itemId, token: p.purchaseToken });
         if (r.pending) continue;
-        await this.service.consume(p.purchaseToken).catch(() => {});
-        if (r.credited) {
-          UI.toast('Compra entregue: ' + r.credited, 'ok', 4500);
-          await Game.refreshState();
-        }
+        if (!r.subscription) await this.service.consume(p.purchaseToken).catch(() => {});
+        if (r.credited) UI.toast('Compra entregue: ' + r.credited, 'ok', 4500);
+        // assinatura: o servidor reconfere na Google a cada abertura (renovação, cancelamento)
+        if (r.credited || r.subscription) await Game.refreshState();
       } catch (e) { /* tenta de novo na próxima vez */ }
     }
   },
@@ -116,12 +116,18 @@ Screens.crystalPacks = function crystalPacks(body) {
         }) }, r.pass.ready ? 'Pegar os cristais de hoje' : 'Volte amanhã'),
       ]));
     }
+    if (r.sub) {
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('h2', null, 'Assinatura ativa'),
+        el('p', { class: 'small' }, 'Até ' + fmtDateShort(r.sub.until) + ' (renova sozinha pela Google Play; cancele quando quiser em Pagamentos e assinaturas). Energia máxima ' + ENERGY.sub.max + ' e recuperando mais rápido, viagem rápida grátis, +' + SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária e o Nome de Assinante.'),
+      ]));
+    }
     body.appendChild(el('p', { class: 'small muted' }, mode === 'play' ? 'Pagamento pela Google Play. Os cristais chegam assim que a compra é confirmada.'
       : mode === 'test' ? 'Servidor de teste: a compra é simulada e não cobra nada.'
         : 'Compras com dinheiro só pelo app do Beast Arena na Google Play.'));
     const grid = el('div', { class: 'grid cols-3' });
     for (const k of r.packs) {
-      const off = k.once && k.bought;
+      const off = ((k.once || k.seasonPass) && k.bought) || (k.subscription && r.sub);
       const buy = async () => {
         if (mode === 'test') {
           if (!(await UI.confirm('Compra de teste (sem dinheiro): ' + k.name + '?', 'Comprar'))) return;
@@ -147,7 +153,7 @@ Screens.crystalPacks = function crystalPacks(body) {
         el('h2', null, k.name),
         k.crystals ? el('div', { class: 'pack-amount' }, [UI.icon('crystal', 18), el('b', { class: 'crystal-text' }, fmtInt(k.crystals)), k.bonus ? el('span', { class: 'small ok-text' }, ' (+' + k.bonus + ' de bônus)') : null]) : null,
         el('p', { class: 'small' }, k.desc),
-        el('button', { class: 'btn ' + (mode === 'none' ? '' : 'gold'), disabled: mode === 'none' || off || null, onclick: buy }, off ? 'Já comprado' : Store.priceText(k) || 'Comprar'),
+        el('button', { class: 'btn ' + (mode === 'none' ? '' : 'gold'), disabled: mode === 'none' || off || null, onclick: buy }, off ? (k.subscription ? 'Assinatura ativa' : k.seasonPass ? 'Liberado nesta temporada' : 'Já comprado') : Store.priceText(k) || 'Comprar'),
       ]));
     }
     body.appendChild(grid);

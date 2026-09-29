@@ -93,6 +93,38 @@ function cleanUpgrades(mon) {
 }
 
 // =============================================================
+// Energia: limita as atividades especiais — chefes (Soberanos e Bosses
+// Globais) e Coliseu (e, no futuro, eventos). Explorar, lutar na natureza
+// e contra treinadores, e a história inteira não gastam energia.
+// Recupera sozinha: 1 ponto a cada regenMinutes (cheia em 10 h). Recargas
+// (Loja de Cristais, recompensas) podem passar do máximo, até cap.
+// Assinantes: máximo maior e recuperação mais rápida.
+// =============================================================
+const ENERGY = {
+  max: 100, regenMinutes: 6, cap: 300,
+  cost: { regional: 20, global: 30, pvp: 10 },
+  sub: { max: 150, regenMult: 1.5 },
+};
+const subActive = (p, now) => !!(p && p.sub && p.sub.until > now);
+// Assinatura mensal (Google Play, conferida pelo servidor): energia (ENERGY.sub), viagem rápida grátis,
+// cristais a mais na recompensa diária e o Nome de Assinante
+const SUBSCRIPTION = { dailyCrystals: 10 };
+// Viagem rápida: para um lugar já visitado (cristais; grátis para assinantes). A vila é de graça (Voltar à vila).
+const TRAVEL = { price: 5 };
+// energia agora (o servidor grava { v, t }: valor e desde quando recupera); a tela usa a mesma conta
+function energyInfo(p, now) {
+  const sub = subActive(p, now);
+  const max = sub ? ENERGY.sub.max : ENERGY.max;
+  const per = ENERGY.regenMinutes * 60000 / (sub ? ENERGY.sub.regenMult : 1);
+  const e = p && p.energy;
+  if (!e) return { v: max, max, per, next: 0 };
+  if (e.v >= max) return { v: e.v, max, per, next: 0 };
+  const n = Math.max(0, Math.floor((now - e.t) / per));
+  const v = Math.min(max, e.v + n);
+  return { v, max, per, next: v >= max ? 0 : Math.max(0, Math.ceil(e.t + (n + 1) * per - now)) };
+}
+
+// =============================================================
 // Loja de Cristais ("premium que acelera"): atalhos de progresso,
 // conveniências, poções especiais e visual. Os cristais vêm de compras
 // na Google Play (pacotes em server/store.js) ou, aos poucos, do jogo
@@ -105,7 +137,7 @@ const CRYSTAL_SHOP = {
   boostDna:   { group: 'boost', name: 'Bônus de DNA', price: 40, boost: 'dna', mult: 1.5, wins: 20, desc: '+50% de DNA nas próximas 20 vitórias.' },
   heal:       { group: 'boost', name: 'Cura Imediata', price: 5, desc: 'Cura e revive todos os seus monstros, onde você estiver.' },
   bossReset:  { group: 'boost', name: 'Soberanos Prontos', price: 10, desc: 'Zera a espera para enfrentar os Soberanos (Bosses Regionais) de novo.' },
-  pvpTickets: { group: 'boost', name: 'Entradas do Coliseu', price: 15, qty: 5, desc: '+5 entradas no Coliseu hoje.' },
+  energy:     { group: 'boost', name: 'Recarga de Energia', price: 30, energy: 50, perDay: 3, desc: '+50 de energia (pode passar do máximo). Até 3 por dia.' },
   harmony3:   { group: 'goods', name: '3 Poções Harmonia', price: 24, goods: { potions: { harmony: 3 } }, desc: 'A melhor poção para monstros selvagens (eficácia 100%).' },
   sovereign:  { group: 'goods', name: 'Poção Soberana', price: 20, goods: { potions: { sovereign: 1 } }, desc: 'Docilize um Soberano (Boss Regional) logo depois de vencê-lo.' },
   celestial:  { group: 'goods', name: 'Poção Celeste', price: 80, goods: { potions: { celestial: 1 } }, desc: 'Docilize um Boss Global logo depois de vencê-lo.' },
@@ -113,6 +145,35 @@ const CRYSTAL_SHOP = {
   dye:        { group: 'look', name: 'Tinta de Monstro', price: 30, desc: 'Muda a cor principal de um monstro (escolha entre 12 tons).' },
 };
 const CRYSTAL_SHOP_IDS = Object.keys(CRYSTAL_SHOP);
+// Cosméticos: só aparência, nunca força. nameColor = cor do seu nome no mundo; aura = brilho no chão
+// embaixo dos seus monstros na luta (os outros jogadores também veem). Os "exclusive" não se compram:
+// vêm da assinatura ('sub', enquanto ela durar) ou do Passe de Temporada ('pass').
+const COSMETICS = {
+  nomeDourado:   { kind: 'nameColor', name: 'Nome Dourado', color: '#ffd43b', price: 60 },
+  nomeCeleste:   { kind: 'nameColor', name: 'Nome Celeste', color: '#7fe8ff', price: 60 },
+  nomeRosa:      { kind: 'nameColor', name: 'Nome Rosa', color: '#ff9ed2', price: 60 },
+  nomeEsmeralda: { kind: 'nameColor', name: 'Nome Esmeralda', color: '#6dff8b', price: 60 },
+  auraChamas:    { kind: 'aura', name: 'Aura de Chamas', colors: ['#ff6b35', '#ffd43b', '#fff3a6'], price: 120 },
+  auraMare:      { kind: 'aura', name: 'Aura da Maré', colors: ['#4aa8ff', '#9fd0ee', '#e2f6ff'], price: 120 },
+  auraRaios:     { kind: 'aura', name: 'Aura de Raios', colors: ['#ffd43b', '#fff3a6', '#ffffff'], price: 120 },
+  auraEstrelas:  { kind: 'aura', name: 'Aura de Estrelas', colors: ['#c08bff', '#ffcc4d', '#ffffff'], price: 150 },
+  nomeAssinante: { kind: 'nameColor', name: 'Nome de Assinante', color: '#ff9f43', exclusive: 'sub' },
+  auraTemporada: { kind: 'aura', name: 'Aura da Temporada', colors: ['#5fd4c4', '#e8fbff', '#ffd43b'], exclusive: 'pass' },
+};
+const COSMETIC_IDS = Object.keys(COSMETICS);
+const COSMETIC_KINDS = ['nameColor', 'aura'];
+// tem o cosmético? (comprado/ganho, ou o de assinante com a assinatura em dia)
+function ownsCosmetic(p, id, now) {
+  const c = COSMETICS[id];
+  if (!c || !p) return false;
+  if (c.exclusive === 'sub') return subActive(p, now);
+  return !!(p.cosmetics && p.cosmetics.owned && p.cosmetics.owned[id]);
+}
+// o que está em uso (null se nada, ou se deixou de ter)
+function cosmeticOn(p, kind, now) {
+  const id = p && p.cosmetics && p.cosmetics[kind];
+  return id && COSMETICS[id] && COSMETICS[id].kind === kind && ownsCosmetic(p, id, now) ? id : null;
+}
 const BOOST_KINDS = ['xp', 'gold', 'dna'];
 const BOOST_MAX_WINS = 200;
 // tons da Tinta de Monstro (matiz da cor principal)

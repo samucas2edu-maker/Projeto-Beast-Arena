@@ -70,6 +70,7 @@ function createStory({ G, content, fail, progress }) {
     const got = progress.applyRewards(p, r, null, 'missão: ' + q.name);
     for (const f of r.flags) p.flags[f] = true;
     p.stats.questsDone++;
+    if (progress && progress.passXp) progress.passXp(p, 'quest');
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
   }
   const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)

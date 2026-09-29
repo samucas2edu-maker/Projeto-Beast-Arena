@@ -13,6 +13,8 @@ Como o jogo vira um app da Google Play e como funcionam as compras com dinheiro.
   5. Se o app fechar no meio, o aparelho reenvia as compras pendentes ao abrir o jogo; o servidor reconhece o token e não entrega duas vezes.
   6. **Estornos e reembolsos**: de hora em hora o servidor lê as compras canceladas na Play (*voided purchases*) e retira os cristais daquele pacote. O saldo pode ficar negativo, e aí não dá para gastar cristais até voltar a zero. O jogador recebe uma carta explicando.
 - **Pacotes**: `conteudo/loja.json`. O id de cada pacote tem que ser **igual** ao id do produto no Play Console. O preço de verdade é o do Play Console; o campo `price` do arquivo é só referência.
+- **Passe de Temporada premium** (`passe_temporada`, `"seasonPass": true`): produto comum (consumível). Libera a trilha premium do passe da temporada atual; comprado de novo na mesma temporada, vira 150 cristais. Um estorno volta a fechar a trilha premium.
+- **Assinatura mensal** (`assinatura_mensal`, `"subscription": { "days": 30 }`): é uma **assinatura** da Play, não um produto comum. O servidor confere o token em `purchases.subscriptionsv2` (estado e data de validade), confirma (*acknowledge*) e guarda até quando ela vale. A Google renova com o **mesmo token**: a cada abertura do jogo o aparelho reenvia o token e o servidor reconfere (sem entregar de novo), e de hora em hora o servidor pergunta de novo pelas assinaturas perto de vencer (ou vencidas há pouco) e atualiza a validade. Cancelada (sem renovar), vale até o fim do período já pago; estornada e revogada, acaba na hora (a leitura dos estornos pergunta à Google). O aparelho **não consome** assinaturas. Benefícios enquanto vale: energia máxima 150 e recuperação 50% mais rápida, viagem rápida grátis, +10 cristais na recompensa diária e o Nome de Assinante.
 - **Fora do app** (navegador comum), os pacotes aparecem com o aviso de que a compra é só pelo app. No servidor de desenvolvimento (`npm run dev`) ou com `STORE_TEST=1`, a compra é **simulada, sem dinheiro**, para testar.
 - **Banco de dados**: toda mudança de cristais vai para o extrato (tabela `ledger`, com o motivo). As compras ficam em `purchases`, com o número do pedido da Play (`GPA....`). Se a conta for excluída, a compra continua registrada, sem dono, por ser registro financeiro.
 
@@ -42,7 +44,9 @@ Sem isso, o app mostra a barra do navegador e as compras não funcionam.
 - Confira em `https://SEU-DOMINIO/.well-known/assetlinks.json`.
 
 ### 4. Produtos no Play Console
-Em **Monetizar › Produtos › Produtos no app**, crie um produto para cada pacote de `conteudo/loja.json`, com o **mesmo id** (`cristais_60`, `cristais_330`, `cristais_700`, `cristais_1500`, `pacote_inicial`, `passe_30_dias`). Defina o preço e ative. O servidor controla o que é "uma vez por conta" (`"once": true`); na Play todos podem ser produtos comuns (consumíveis).
+Em **Monetizar › Produtos › Produtos no app**, crie um produto para cada pacote de `conteudo/loja.json`, com o **mesmo id** (`cristais_60`, `cristais_330`, `cristais_700`, `cristais_1500`, `pacote_inicial`, `passe_30_dias`, `passe_temporada`). Defina o preço e ative. O servidor controla o que é "uma vez por conta" (`"once": true`) e "uma vez por temporada" (o passe); na Play todos podem ser produtos comuns (consumíveis).
+
+Em **Monetizar › Produtos › Assinaturas**, crie a assinatura `assinatura_mensal` (o mesmo id do arquivo) com um **plano básico** mensal que renova sozinho. Com assinatura, a Play exige que o jogador consiga cancelar (Play Store › Pagamentos e assinaturas) e que os benefícios sejam descritos com clareza; o texto está em `conteudo/loja.json`.
 
 ### 5. Conta de serviço (o servidor confere as compras)
 1. No Google Cloud Console, use o projeto ligado ao Play Console (ou crie um) e ative a **Google Play Android Developer API**.
@@ -60,6 +64,7 @@ Em **Monetizar › Produtos › Produtos no app**, crie um produto para cada pac
 - Publique numa faixa de **teste interno** e instale pelo link de teste.
 - Confira no jogo: Loja de Cristais › Comprar › Extrato (cada compra aparece com o motivo "compra: ...").
 - Para testar estorno: reembolse a compra no Play Console (**Gestão de pedidos**); em até uma hora os cristais saem e chega a carta.
+- Para testar a assinatura: com contas de teste de licença, as assinaturas renovam em minutos (uma "mensal" dura 5 minutos). Assine, espere uma renovação e confira em Loja de Cristais › Comprar que a validade avançou (o servidor pergunta à Google de hora em hora pelas assinaturas perto de vencer, então pode levar até uma hora).
 
 ### 7. Ficha da loja e políticas
 - **Política de privacidade**: `https://SEU-DOMINIO/privacidade.html`. É um modelo: preencha os campos entre colchetes e peça revisão jurídica (LGPD).

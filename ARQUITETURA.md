@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.11) e roteiro MMO
+# Beast Arena — arquitetura online (v0.12) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -27,11 +27,13 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Loja, Laboratório, cura | valida posse, ouro, DNA, limites (reforços, aprimoramentos, teto da família) **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
 | Cristais | todo ganho e gasto passa por `gainCrystals`/`spendCrystals` e vai para o extrato (`ledger`, com o motivo); Loja de Cristais (preços e limites no servidor) | mostra o saldo, o extrato e as ofertas; pede a compra |
 | Mercado de Jogadores | ofertas guardadas no banco (o que é vendido sai do progresso na hora), conferidas e liquidadas numa transação só, taxa de 5% para quem recebe cristais, vencimento em 7 dias com devolução pelo correio | lista, cria, aceita e cancela ofertas |
-| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, confirma a compra na Play, retira os cristais de compras estornadas | abre a janela de pagamento da Play (dentro do app) e manda o token |
+| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, confirma a compra na Play, retira os cristais de compras estornadas; assinatura: guarda a validade que a Google diz e reconfere as renovações | abre a janela de pagamento da Play (dentro do app) e manda o token (e não consome assinaturas) |
+| Energia | valor e desde quando recupera (`p.energy`), gasta ao lutar contra chefes e no Coliseu, recargas | mostra a conta (a mesma função `energyInfo`) |
+| Passe de Temporada, cosméticos, viagem rápida | temporada pelo calendário, pontos por jogar, prêmios; cosméticos comprados e em uso (a cor do nome vai para o mundo, a aura para a montagem da luta); lugares visitados e a viagem | mostra e pede |
 | Tutorial | guarda as dicas que cada conta já viu | mostra a dica com destaque na hora certa |
 | Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
 | Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só) e **duelo** (simulado aqui) | mostra listas, convites e a janela de troca; reproduz o duelo |
-| Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, entradas do dia, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
+| Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, energia gasta por luta, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
 | Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
 | Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
@@ -46,12 +48,13 @@ server/world.js       mundo em tempo real (WebSocket /ws): canais, movimento, mo
 server/game.js        núcleo das regras e montagem dos módulos (objeto H com as ferramentas comuns)
 server/progress.js    bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
 server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca, duelo
-server/pvp.js         Coliseu: defesa, oponentes, Elo, entradas, temporadas, replays
+server/pvp.js         Coliseu: defesa, oponentes, Elo, energia por luta, temporadas, replays
 server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
 server/store.js       Loja de Cristais e extrato de cristais
 server/market.js      Mercado de Jogadores (ofertas de ouro, DNA e monstros por cristais)
-server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos
+server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos, assinaturas
+server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios grátis e premium
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
 server/path.js        caminhos (A*, 8 direções, sem cortar quina)
@@ -160,6 +163,14 @@ servidor: pergunta à Play (Android Publisher API, conta de serviço) se o token
 ao abrir o jogo: o aparelho reenvia compras pagas que não chegaram; o servidor reconhece o token e não repete
 de hora em hora: o servidor lê as compras estornadas (voided purchases) e retira os cristais; o saldo pode
           ficar negativo, e aí não dá para gastar cristais até voltar a zero
+
+assinatura (assinatura_mensal): o servidor pergunta a purchases.subscriptionsv2 pelo token (estado e validade),
+          grava p.sub.until e confirma (acknowledge); o aparelho NÃO consome. A Google renova com o mesmo token:
+          a cada abertura do jogo o aparelho reenvia o token e o servidor reconfere (sem entregar de novo), e de
+          hora em hora reconfere as que vencem em até 1 dia (ou venceram há pouco). Cancelada (sem renovar) vale
+          até o fim do período pago; estornada, a leitura dos estornos pergunta à Google e, se foi revogada, acaba na hora
+passe premium (passe_temporada): produto comum; libera a trilha premium da temporada atual (de novo na mesma
+          temporada: vira cristais; estorno fecha a trilha)
 ```
 
 ### Chefes
@@ -193,7 +204,7 @@ Depois de vencer (os dois):
 - **Defesa**: até 3 monstros; quem não tem defesa não aparece como oponente. Se os monstros da defesa saírem da coleção, a defesa deixa de valer sozinha.
 - **Oponentes**: o servidor procura contas com defesa perto da pontuação (±100, ±250, ±600...), tira quem já foi atacado 3 vezes hoje por você e contas suspensas, sorteia 3 e guarda a lista por 10 minutos. Ninguém escolhe contra quem lutar (difícil combinar resultados entre contas amigas).
 - **Luta**: as duas equipes com vida cheia (a vida real não muda); simulada aqui; o aparelho reproduz.
-- **Pontuação**: Elo com K=32 (contra Gladiadores K=16); quem defende recebe metade da variação. 10 entradas por dia (dia UTC).
+- **Pontuação**: Elo com K=32 (contra Gladiadores K=16); quem defende recebe metade da variação. Cada luta gasta energia (`ENERGY.cost.pvp`).
 - **Temporada** (`conteudo/mundo.json` › `pvp.seasonDays`): a virada roda de hora em hora; prêmios por faixa e pódio pelo correio para quem lutou 5+ vezes; pontuação de todos volta metade do caminho até 1000.
 
 ## Batalhas
@@ -335,7 +346,8 @@ Feito até a v0.11:
 - moderação, filtro de palavras, segurança da conta, cópias do banco;
 - o mundo de verdade (v0.9): história com prólogo e 8 capítulos, missões secundárias, mapas definitivos (vila, 8 regiões e 4 covis), NPCs, arenas, conquistas, e os chefes calibrados por simulação;
 - economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial;
-- combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`.
+- combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`; estabelecimentos por grupo, chefes andando, raridade;
+- energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
 
 ### Próxima fase
 - Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
@@ -369,6 +381,8 @@ Feito até a v0.11:
 12. **DNA com custos fixos** no Laboratório (não sobem com o nível do monstro) e metade devolvida ao libertar.
 13. **Estratégia acima de números** (v0.11): uma equipe planejada (tanque + suporte + dano, traços que combinam com a função, elementos que reagem) deve vencer uma sem plano com 10 níveis a mais; a dificuldade das regiões avançadas cresce pela tática da IA e pelos comportamentos do Alfa, não só por vida e dano.
 14. **Selvagem Alfa**: cada selvagem vale por 3 monstros de jogador (e dá o dobro de recompensa); os iniciais são fixos e iguais para todos, para que ninguém comece em desvantagem.
+15. **Energia** (v0.12) limita só as atividades especiais (chefes, Coliseu, eventos futuros); o jogo normal nunca gasta. Substituiu as entradas diárias do Coliseu. Pagar dá mais energia, mas não dá força.
+16. **Compras novas** (v0.12): Passe de Temporada (grátis e premium), assinatura mensal (energia, viagem grátis, cristais na diária, nome exclusivo), cosméticos (só aparência) e viagem rápida. Nada disso compra vitória.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.

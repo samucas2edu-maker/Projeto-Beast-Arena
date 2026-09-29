@@ -33,6 +33,7 @@ function createProgress(H) {
     if (!p.titles) p.titles = [];
     if (!p.daily) p.daily = { last: null, streak: 0 };
     if (!Number.isInteger(p.crystals)) p.crystals = 0;
+    if (!p.energy || typeof p.energy.v !== 'number') p.energy = { v: G.ENERGY.max, t: Date.now() };
     // dicas do tutorial: quem já jogava antes delas não vê as do começo (só as dos sistemas novos)
     if (!p.tips) {
       p.tips = {};
@@ -96,6 +97,34 @@ function createProgress(H) {
     p.crystals -= n;
     ledger(p, -n, reason);
   }
+  // energia (limita chefes e Coliseu): p.energy = { v, t } — valor e desde quando está recuperando.
+  // A conta de quanto recuperou é a mesma da tela (energyInfo em js/data/items.js).
+  function energySync(p, t = Date.now()) {
+    if (!p.energy || typeof p.energy.v !== 'number' || typeof p.energy.t !== 'number') p.energy = { v: G.ENERGY.max, t };
+    const i = G.energyInfo(p, t);
+    if (i.v !== p.energy.v) { const n = i.v - p.energy.v; p.energy.v = i.v; p.energy.t = i.v >= i.max ? t : p.energy.t + n * i.per; }
+    else if (p.energy.v >= i.max) p.energy.t = t;
+    return i;
+  }
+  function energyOf(p) { const i = energySync(p); return { v: i.v, max: i.max, next: i.next }; }
+  // what: "enfrentar o Soberano", "lutar no Coliseu"... (falha 409 se não der)
+  function needEnergy(p, n, what) {
+    const i = energySync(p);
+    if (i.v < n) fail(409, 'Energia insuficiente para ' + what + ': precisa de ' + n + ' e você tem ' + i.v + '. Ela volta sozinha com o tempo (1 a cada ' + Math.round(i.per / 60000) + ' min) ou com uma Recarga de Energia na Loja de Cristais.');
+    return i;
+  }
+  function spendEnergy(p, n, what) {
+    const i = needEnergy(p, n, what);
+    const full = i.v >= i.max;
+    p.energy.v = i.v - n;
+    if (full && p.energy.v < i.max) p.energy.t = Date.now();   // estava cheia: começa a recuperar agora
+    p.stats.energySpent = (p.stats.energySpent || 0) + n;
+  }
+  function gainEnergy(p, n) {
+    if (!(n > 0)) return;
+    energySync(p);
+    p.energy.v = Math.min(G.ENERGY.cap, p.energy.v + n);
+  }
   // bônus da Loja de Cristais: multiplicador enquanto houver vitórias restantes (cada tipo conta à parte)
   function boostMult(p, kind) {
     const b = p.boosts && p.boosts[kind];
@@ -132,11 +161,19 @@ function createProgress(H) {
     if (r.gold) { gainGold(p, r.gold); got.push('+' + r.gold + ' ouro'); }
     if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); got.push('+' + r.crystals + ' cristais'); }
     if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
+    if (r.energy) { gainEnergy(p, r.energy); got.push('+' + r.energy + ' de energia'); }
     for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
     for (const [id, n] of Object.entries(r.items || {})) { if (!itemDef(id)) continue; addItem(p, id, n); got.push('+' + n + ' ' + itemName(id)); }
     for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
+    for (const c of r.cosmetics || []) {
+      if (!G.COSMETICS[c]) continue;
+      if (!p.cosmetics) p.cosmetics = { owned: {} };
+      if (!p.cosmetics.owned[c]) { p.cosmetics.owned[c] = Date.now(); got.push(G.COSMETICS[c].name); }
+    }
     return got;
   }
+  // pontos do Passe de Temporada por jogar (server/season.js)
+  function passXp(p, kind, n) { return H.season ? H.season.addXp(p, kind, n) : 0; }
   // texto de uma recompensa (sem aplicar): "50 ouro, 2x Tônico"
   function describe(r) {
     if (!r) return '';
@@ -144,9 +181,11 @@ function createProgress(H) {
     if (r.gold) out.push(r.gold + ' ouro');
     if (r.crystals) out.push(r.crystals + ' cristais');
     if (r.dna) out.push(r.dna + ' DNA');
+    if (r.energy) out.push(r.energy + ' de energia');
     for (const [id, n] of Object.entries(r.potions || {})) if (G.POTIONS[id]) out.push(n + 'x ' + G.POTIONS[id].name);
     for (const [id, n] of Object.entries(r.items || {})) if (itemDef(id)) out.push(n + 'x ' + itemName(id));
     for (const t of r.titles || []) out.push('título "' + t + '"');
+    for (const c of r.cosmetics || []) if (G.COSMETICS[c]) out.push(G.COSMETICS[c].name);
     return out.join(', ');
   }
   // o que um selvagem vencido deixa cair (sorteio do servidor)
@@ -335,6 +374,8 @@ function createProgress(H) {
       p.daily.last = today;
       const r = list[(p.daily.streak - 1) % list.length];
       const got = applyRewards(p, r, null, 'recompensa diária');
+      if (G.subActive(p, Date.now())) { gainCrystals(p, G.SUBSCRIPTION.dailyCrystals, 'assinatura: cristais do dia', 'bought'); got.push('+' + G.SUBSCRIPTION.dailyCrystals + ' cristais (assinatura)'); }
+      passXp(p, 'daily');
       ctx.dirty = true;
       return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
     };
@@ -386,6 +427,7 @@ function createProgress(H) {
 
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
+    energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp,
     boostMult, boostWin, applyRewards, drops,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,

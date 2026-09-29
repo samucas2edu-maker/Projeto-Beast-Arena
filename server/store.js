@@ -2,7 +2,7 @@
 // =============================================================
 // Loja de Cristais ("premium que acelera") — tudo decidido aqui.
 //  - atalhos: bônus de XP/ouro/DNA por N vitórias, cura imediata,
-//    espera dos Soberanos zerada, entradas extras do Coliseu
+//    espera dos Soberanos zerada, Recarga de Energia (até 3 por dia)
 //  - poções especiais e itens por cristais
 //  - visual: Tinta de Monstro (troca a cor principal)
 // O catálogo fica em js/data/items.js (CRYSTAL_SHOP), para a tela mostrar
@@ -45,9 +45,15 @@ function createStore(H) {
         if (!waiting.length) fail(409, 'Nenhum Soberano está em espera agora.');
         for (const [bid] of waiting) delete p.bossAt[bid];
         out.notes.push('Os Soberanos estão prontos para outra luta.');
-      } else if (id === 'pvpTickets') {
-        const n = H.pvp.addTickets(p, o.qty);
-        out.notes.push('Coliseu: ' + n + ' entradas hoje.');
+      } else if (o.energy) {
+        const today = new Date().toISOString().slice(0, 10);
+        if (!p.shopDay || p.shopDay.day !== today) p.shopDay = { day: today };
+        if ((p.shopDay[id] || 0) >= o.perDay) fail(409, 'Você já fez ' + o.perDay + ' recargas hoje. Volte amanhã!');
+        const before = H.progress.energyOf(p).v;
+        if (before >= G.ENERGY.cap) fail(409, 'Sua energia já está no limite (' + G.ENERGY.cap + ').');
+        H.progress.gainEnergy(p, o.energy);
+        p.shopDay[id] = (p.shopDay[id] || 0) + 1;
+        out.notes.push('Energia: ' + before + ' → ' + H.progress.energyOf(p).v + '.');
       } else if (o.goods) {
         out.notes.push(...H.progress.applyRewards(p, o.goods));
       } else if (id === 'dye') {
@@ -68,6 +74,33 @@ function createStore(H) {
       ctx.dirty = true;
       return out;
     };
+    // cosméticos (só aparência): comprar com cristais e escolher qual usar
+    Cmd['cosmetic.buy'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const id = typeof a.id === 'string' && has(G.COSMETICS, a.id) ? a.id : fail(400, 'Cosmético inválido.');
+      const c = G.COSMETICS[id];
+      if (c.exclusive) fail(409, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : 'Exclusivo do Passe de Temporada.');
+      if (!p.cosmetics) p.cosmetics = { owned: {} };
+      if (p.cosmetics.owned[id]) fail(409, 'Você já tem ' + c.name + '.');
+      H.progress.spendCrystals(p, c.price, 'visual: ' + c.name);
+      p.cosmetics.owned[id] = Date.now();
+      ctx.dirty = true;
+      return { notes: [c.name + ' é seu! Use em Loja de Cristais › Visual.'] };
+    };
+    Cmd['cosmetic.equip'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const kind = G.COSMETIC_KINDS.includes(a.kind) ? a.kind : fail(400, 'Tipo inválido.');
+      let id = null;
+      if (a.id != null) {
+        id = typeof a.id === 'string' && has(G.COSMETICS, a.id) && G.COSMETICS[a.id].kind === kind ? a.id : fail(400, 'Cosmético inválido.');
+        if (!G.ownsCosmetic(p, id, Date.now())) fail(409, 'Você não tem esse cosmético.');
+      }
+      if (!p.cosmetics) p.cosmetics = { owned: {} };
+      p.cosmetics[kind] = id;
+      ctx.dirty = true;
+      if (kind === 'nameColor') ctx.after = () => H.world.setNameColor(ctx.account.id, id ? G.COSMETICS[id].color : null);
+      return {};
+    };
     // extrato de cristais (as últimas mudanças)
     Cmd['crystals.log'] = (ctx) => {
       const p = H.need(ctx);
@@ -75,7 +108,16 @@ function createStore(H) {
     };
   }
 
-  return { register, READ_ONLY: ['crystals.log'] };
+  // cor do nome de quem entra no mundo (cosmético em uso)
+  function attach() {
+    H.world.onHello((sess, account) => {
+      const p = H.db.loadPlayer(account.id);
+      const id = p && G.cosmeticOn(p, 'nameColor', Date.now());
+      sess.nc = id ? G.COSMETICS[id].color : null;
+    });
+  }
+
+  return { register, attach, READ_ONLY: ['crystals.log'] };
 }
 
 module.exports = { createStore };

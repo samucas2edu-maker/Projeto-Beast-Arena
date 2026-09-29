@@ -6,7 +6,7 @@
 //    servidor com as duas equipes de vida cheia (a vida real não muda).
 //  - o SERVIDOR escolhe os oponentes (perto da sua pontuação): ninguém
 //    escolhe contra quem lutar, o que dificulta combinar resultados
-//  - pontuação estilo Elo; 10 entradas por dia; no máximo 3 ataques por dia
+//  - pontuação estilo Elo; cada luta gasta energia (ENERGY.cost.pvp); no máximo 3 ataques por dia
 //    contra a mesma pessoa; histórico de ataques e defesas com replay
 //  - temporadas: no fim, prêmios pelo correio (por faixa e pódio) e a
 //    pontuação volta metade do caminho até 1000
@@ -20,7 +20,6 @@ const K_PLAYER = 32;              // quanto uma luta mexe na pontuação
 const K_BOT = 16;                 // contra Gladiadores vale metade
 const BOT_CAP = 1250;             // vitórias contra Gladiadores não levam além da faixa Ouro
 const DEF_FACTOR = 0.5;           // quem defende ganha/perde metade (estava fora do jogo)
-const TICKETS = 10;               // entradas por dia (dia UTC)
 const SAME_TARGET = 3;            // ataques por dia contra a mesma pessoa
 const OFFERS = 3;                 // oponentes oferecidos por busca
 const OFFER_TTL = 10 * 60e3;      // a lista vale 10 minutos
@@ -43,7 +42,6 @@ function createPvp(H) {
   const world = H.world;
   const now = () => Date.now();
   const C = () => H.C();
-  const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
   const seasonDays = () => (C().world.pvp && C().world.pvp.seasonDays) || SEASON_DAYS;
 
   // ---------------- estado ----------------
@@ -51,17 +49,6 @@ function createPvp(H) {
     if (!p.pvp) p.pvp = { defense: [], day: null, used: 0, offers: null, searchAt: 0 };
   }
   const defenseOf = (p) => (p && p.pvp ? p.pvp.defense.filter((id) => p.monsters[id]).map((id) => p.monsters[id]) : []);
-  // entradas de hoje (as extras compradas com cristais valem só no dia)
-  function tickets(p) {
-    const today = dayOf(now());
-    if (p.pvp.day !== today) { p.pvp.day = today; p.pvp.used = 0; p.pvp.bonus = 0; }
-    return TICKETS + (p.pvp.bonus || 0) - p.pvp.used;
-  }
-  function addTickets(p, n) {
-    tickets(p);
-    p.pvp.bonus = (p.pvp.bonus || 0) + n;
-    return tickets(p);
-  }
   function season() {
     let s = db.getKv('pvp.season');
     if (!s) { s = { n: 1, start: now(), end: now() + seasonDays() * DAY }; db.setKv('pvp.season', s); }
@@ -153,7 +140,7 @@ function createPvp(H) {
           season: { n: s.n, end: s.end },
           rating: Math.round(rating), best: Math.round(r ? r.best : START), wins: r ? r.wins : 0, losses: r ? r.losses : 0,
           rank: played ? db.rankAbove(s.n, rating) + 1 : null, tier: tierOf(rating).name,
-          tickets: p.pvp.day === dayOf(now()) ? TICKETS + (p.pvp.bonus || 0) - p.pvp.used : TICKETS, maxTickets: TICKETS + (p.pvp.day === dayOf(now()) ? p.pvp.bonus || 0 : 0),
+          energy: Object.assign({ cost: G.ENERGY.cost.pvp }, H.progress.energyOf(p)),
           defense: defenseOf(p).map((m) => m.id),
           log: logView(ctx.account.id, db.pvpLogOf(ctx.account.id, 15)),
           tiers: TIERS.map((t) => ({ name: t.name, min: t.min })), minFights: MIN_FIGHTS,
@@ -218,17 +205,18 @@ function createPvp(H) {
     Cmd['pvp.fight'] = (ctx, a) => {
       const p = H.need(ctx);
       H.needRole(ctx, 'pvp', 'o Mestre do Coliseu');
-      if (tickets(p) <= 0) fail(409, 'Suas entradas de hoje acabaram. Volte amanhã!');
+      H.progress.needEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
       const i = H.int(a.index, 'Oponente', 0, OFFERS - 1);
       const offers = p.pvp.offers;
       if (!offers || now() - offers.at > OFFER_TTL || !offers.list[i]) fail(409, 'Procure oponentes de novo.');
       const ids = checkTeam(p, a.monsters);
       const o = offers.list[i];
       const me = ctx.account.id;
-      let teamB, bondsB = {}, defRow = null, defName = o.name, defLook = o.look || null;
+      let teamB, bondsB = {}, defRow = null, defName = o.name, defLook = o.look || null, defP = null;
       if (o.kind === 'player') {
         if (db.recentAttack(me, o.id, now() - DAY) >= SAME_TARGET) fail(409, 'Você já enfrentou esse jogador demais hoje.');
         const dp = H.upgrade(db.loadPlayer(o.id));
+        defP = dp;
         const def = defenseOf(dp);
         if (!def.length) {
           offers.list[i] = null;
@@ -248,7 +236,7 @@ function createPvp(H) {
       const setup = H.clone({
         teamA: ids.map((id) => fresh(p.monsters[id])), teamB, biome: arena ? arena.biome : (pvpCfg.biome || 'plains'), mode: 'pvp',
         bonds: Object.assign({}, H.battleBonds(p, ids), bondsB), seed: H.newSeed(), trainerName: defName,
-        arena, arenaSeed: arena ? arena.bgSeed : undefined,
+        arena, arenaSeed: arena ? arena.bgSeed : undefined, auras: H.auraMap([[p, ids], [defP, (teamB || []).map((m) => m.id)]]),
       });
       const b = H.simulate(setup);
       const won = b.winner === 0;
@@ -280,7 +268,8 @@ function createPvp(H) {
         gold = Math.round((defRow ? 25 : 15) + avg * (defRow ? 2 : 1));
         H.progress.gainGold(p, gold);
       }
-      p.pvp.used++;
+      H.progress.spendEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
+      if (won) H.progress.passXp(p, 'pvp');
       offers.list[i] = null;
       const res = H.outcome(b);
       const rec = {
@@ -295,7 +284,7 @@ function createPvp(H) {
       return {
         battle: { id: rec.id, setup },
         result: Object.assign(res, { pvp: { won, before: Math.round(before), after: Math.round(mine.rating), delta: dA, gold, tier: tierOf(mine.rating).name, opponent: { name: defName, look: defLook, bot: !defRow } } }),
-        offers: offersView(p), tickets: tickets(p),
+        offers: offersView(p), energy: Object.assign({ cost: G.ENERGY.cost.pvp }, H.progress.energyOf(p)),
       };
     };
     // assistir de novo uma luta do Coliseu (quem atacou ou quem defendeu)
@@ -323,7 +312,7 @@ function createPvp(H) {
   return {
     init, register, rollover, season, tierOf,
     READ_ONLY: ['pvp.info', 'pvp.ranking', 'pvp.replay'],
-    TICKETS, TIERS, addTickets,
+    TIERS,
   };
 }
 

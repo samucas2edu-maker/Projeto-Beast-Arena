@@ -281,6 +281,7 @@ function openDb(file) {
     setPurchaseStatus: db.prepare('UPDATE purchases SET status = ?, voided = ?, note = ? WHERE id = ?'),
     purchasesOf: db.prepare('SELECT id, provider, product_id, order_id, status, crystals, created, credited, voided FROM purchases WHERE account_id = ? ORDER BY id DESC LIMIT ?'),
     countPurchases: db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE account_id = ? AND product_id = ? AND status <> 'voided'"),
+    purchasesOfProduct: db.prepare("SELECT * FROM purchases WHERE provider = ? AND product_id = ? AND status = 'credited' ORDER BY id DESC LIMIT 5000"),
     listPurchases: db.prepare('SELECT p.*, c.name AS char_name FROM purchases p LEFT JOIN characters c ON c.account_id = p.account_id ORDER BY p.id DESC LIMIT ?'),
     // Mercado de Jogadores
     insertOffer: db.prepare(`INSERT INTO market_offers (account_id, kind, side, qty, price, unit, monster, family, element, level, status, created, expires)
@@ -432,6 +433,7 @@ function openDb(file) {
     setPurchaseStatus: (id, status, now, note) => q.setPurchaseStatus.run(status, status === 'voided' ? now : null, note || null, id),
     purchasesOf: (id, limit) => q.purchasesOf.all(id, limit || 30),
     countPurchases: (id, productId) => q.countPurchases.get(id, productId).n,
+    purchasesOfProduct: (provider, productId) => q.purchasesOfProduct.all(provider, productId),
     listPurchases: (limit) => q.listPurchases.all(limit || 50),
     // Mercado de Jogadores
     insertOffer: (o, now) => Number(q.insertOffer.run(o.accountId, o.kind, o.side, o.qty, o.price, o.unit, o.monster ? JSON.stringify(o.monster) : null,

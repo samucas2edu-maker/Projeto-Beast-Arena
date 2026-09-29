@@ -81,9 +81,11 @@ function rewardText(r) {
   if (r.gold) out.push(r.gold + ' ouro');
   if (r.crystals) out.push(r.crystals + ' cristais');
   if (r.dna) out.push(r.dna + ' DNA');
+  if (r.energy) out.push(r.energy + ' de energia');
   for (const [id, n] of Object.entries(r.potions || {})) out.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
   for (const [id, n] of Object.entries(r.items || {})) out.push(n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
   for (const t of r.titles || []) out.push('título "' + t + '"');
+  for (const c of r.cosmetics || []) out.push(COSMETICS[c] ? COSMETICS[c].name : c);
   return out.join(', ');
 }
 
@@ -326,6 +328,79 @@ Object.assign(Screens, {
     });
   },
 
+  // ---------------- Passe de Temporada ----------------
+  seasonPass() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'pass';
+    Screens.topbar();
+    const box = el('div', null, [el('h1', null, 'Passe de Temporada'), el('p', { class: 'muted' }, 'Carregando...')]);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+    UI.setScreen(box);
+    Game.load(async () => {
+      const r = await Game.cmd('pass.info');
+      if (Screens.current !== 'pass') return;
+      const P = r.pass;
+      const days = Math.max(0, Math.ceil((P.end - Date.now()) / 86400e3));
+      const inTier = P.xp % P.xpPerTier, maxed = P.tier >= P.tiers.length;
+      const KIND = { wild: 'vitória na natureza', trainer: 'vitória contra treinador', boss: 'chefe vencido', pvp: 'vitória no Coliseu', quest: 'missão concluída', daily: 'recompensa diária' };
+      const body = el('div', null, [
+        el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Temporada ' + P.season), el('span', { class: 'chip' }, 'termina em ' + days + ' dia(s)')]),
+        el('p', { style: { margin: '8px 0 4px' } }, ['Nível ', el('b', { class: 'gold-text' }, String(Math.min(P.tier, P.tiers.length))), ' de ' + P.tiers.length + (maxed ? ' (completo!)' : ' · ' + inTier + '/' + P.xpPerTier + ' pontos para o próximo')]),
+        el('div', { class: 'qbar' }, el('span', { style: { width: (maxed ? 100 : Math.round(inTier / P.xpPerTier * 100)) + '%' } })),
+        el('p', { class: 'small muted' }, 'Pontos: ' + Object.entries(P.xpTable).filter(([, v]) => v > 0).map(([k, v]) => '+' + v + ' por ' + (KIND[k] || k)).join(' · ') + '. Na virada da temporada o passe recomeça.'),
+        P.premium ? el('p', { class: 'small ok-text' }, 'Premium liberado: os prêmios das duas trilhas são seus.')
+          : el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
+      ]);
+      const claim = (i, track) => Game.act(async () => {
+        const res = await Game.cmd('pass.claim', { tier: i, track });
+        Sound.play('coin');
+        UI.toast(res.notes[0], 'ok', 3500);
+        Screens.seasonPass();
+      });
+      const list = el('div', { class: 'pass-list' });
+      P.tiers.forEach((t, i) => {
+        const reached = P.tier > i;
+        const cell = (track) => {
+          const rw = t[track];
+          if (!rw) return el('div', { class: 'pass-cell empty' }, '—');
+          const got = P.claimed[track].includes(i);
+          const locked = track === 'premium' && !P.premium;
+          return el('div', { class: 'pass-cell ' + track + (got ? ' got' : '') }, [
+            el('span', { class: 'small' }, rewardText(rw)),
+            got ? el('span', { class: 'tiny ok-text' }, 'PEGO')
+              : el('button', { class: 'btn small' + (reached && !locked ? ' primary' : ''), disabled: !reached || locked || null, onclick: () => claim(i, track) }, locked ? 'Premium' : reached ? 'Pegar' : 'Nível ' + (i + 1)),
+          ]);
+        };
+        list.appendChild(el('div', { class: 'pass-row' + (reached ? ' reached' : '') }, [el('b', { class: 'pass-n' }, String(i + 1)), cell('free'), cell('premium')]));
+      });
+      box.innerHTML = '';
+      box.appendChild(el('h1', null, 'Passe de Temporada'));
+      box.appendChild(body);
+      box.appendChild(el('div', { class: 'pass-head' }, [el('span', null, ''), el('span', { class: 'small muted' }, 'Grátis'), el('span', { class: 'small gold-text' }, 'Premium')]));
+      box.appendChild(list);
+      box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+    });
+  },
+
+  // ---------------- Energia (chefes e Coliseu) ----------------
+  energyInfo() {
+    if (!Game.s) return;
+    const i = energyInfo(Game.s, Date.now());
+    const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
+    const full = i.v >= i.max;
+    const toFull = full ? 0 : i.next + (i.max - i.v - 1) * i.per;
+    const o = CRYSTAL_SHOP.energy;
+    const md = UI.modal(el('div', null, [
+      el('div', { class: 'crystal-balance' }, [UI.icon('bolt', 20), el('b', { class: 'energy-text' }, String(i.v)), el('span', { class: 'muted' }, ' / ' + i.max + ' de energia')]),
+      el('div', { class: 'qbar' }, el('span', { style: { width: Math.min(100, Math.round(i.v / i.max * 100)) + '%' } })),
+      el('p', { class: 'small' }, full ? (i.v > i.max ? 'Acima do máximo (recargas passam do limite): ela não recupera até cair abaixo de ' + i.max + '.' : 'Cheia.') : 'Recupera 1 a cada ' + Math.round(i.per / 60000) + ' min. Próximo ponto em ' + mins(i.next) + '; cheia em ' + mins(toFull) + '.'),
+      el('p', { class: 'small muted' }, 'A energia só é gasta nas atividades especiais: Soberano ' + ENERGY.cost.regional + ', Boss Global ' + ENERGY.cost.global + ' e luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam.'),
+      el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
+        el('button', { class: 'btn primary', disabled: (Game.s.crystals || 0) < o.price || null, onclick: () => { md.close(); Screens.buyCrystalOffer('energy'); } }, [o.name + ' (+' + o.energy + ') · ' + o.price + ' ', UI.icon('crystal', 14)]),
+      ]),
+    ]), { title: 'Energia', narrow: true });
+  },
+
   // ---------------- Loja de Cristais (atalhos, poções, visual e pacotes) ----------------
   crystalShop(tab) {
     if (!Game.s) return Game.continueGame();
@@ -362,6 +437,39 @@ Object.assign(Screens, {
         el('button', { class: 'btn primary', disabled: (s.crystals || 0) < o.price || null, onclick: () => (id === 'dye' ? Screens.dyePicker() : Screens.buyCrystalOffer(id)) },
           [id === 'dye' ? 'Escolher monstro · ' : 'Comprar · ', el('span', null, String(o.price)), ' ', UI.icon('crystal', 14)]),
       ]));
+    }
+    body.appendChild(grid);
+    if (tab === 'look') Screens.cosmeticList(body);
+  },
+  // cosméticos: cor do nome no mundo e aura dos monstros na luta (comprar, usar, tirar)
+  cosmeticList(body) {
+    const s = Game.s, now = Date.now();
+    const inUse = (kind) => cosmeticOn(s, kind, now);
+    body.appendChild(el('h3', { style: { marginTop: '14px' } }, 'Cor do nome e aura'));
+    body.appendChild(el('p', { class: 'small muted' }, 'A cor do nome aparece para todos no mundo; a aura brilha embaixo dos seus monstros nas lutas (também no Coliseu e contra chefes).'));
+    const grid = el('div', { class: 'grid cols-3' });
+    for (const id of COSMETIC_IDS) {
+      const c = COSMETICS[id];
+      const owned = ownsCosmetic(s, id, now);
+      if (c.exclusive && !owned) {
+        grid.appendChild(el('div', { class: 'panel crystal-offer muted-offer' }, [el('h2', null, c.name), el('p', { class: 'small muted' }, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : 'Prêmio do Passe de Temporada.')]));
+        continue;
+      }
+      const using = inUse(c.kind) === id;
+      const swatch = c.kind === 'nameColor'
+        ? el('b', { class: 'cosm-name', style: { color: c.color } }, (Game.character && Game.character.name) || 'Seu nome')
+        : el('div', { class: 'cosm-aura' }, c.colors.map((col) => el('span', { style: { background: col } })));
+      const btn = !owned
+        ? el('button', { class: 'btn primary', disabled: (s.crystals || 0) < c.price || null, onclick: async () => {
+          if (!(await UI.confirm('Gastar ' + c.price + ' cristais em ' + c.name + '?', 'Comprar'))) return;
+          Game.act(async () => { const r = await Game.cmd('cosmetic.buy', { id }); Sound.play('coin'); Game.notes(r.notes || []); Screens.crystalShop('look'); });
+        } }, ['Comprar · ' + c.price + ' ', UI.icon('crystal', 14)])
+        : el('button', { class: 'btn' + (using ? '' : ' primary'), onclick: () => Game.act(async () => {
+          await Game.cmd('cosmetic.equip', { kind: c.kind, id: using ? null : id });
+          UI.toast(using ? c.name + ' guardado.' : c.name + ' em uso!', 'ok');
+          Screens.crystalShop('look');
+        }) }, using ? 'Tirar' : 'Usar');
+      grid.appendChild(el('div', { class: 'panel crystal-offer' + (using ? ' in-use' : '') }, [el('h2', null, c.name), swatch, using ? el('p', { class: 'small ok-text' }, 'Em uso') : null, btn]));
     }
     body.appendChild(grid);
   },
@@ -620,7 +728,7 @@ Object.assign(Screens, {
       body.appendChild(el('div', { class: 'panel' }, [
         el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Temporada ' + P.season.n), el('span', { class: 'chip' }, 'termina em ' + days + ' dia(s)')]),
         el('p', { style: { marginTop: '8px' } }, ['Pontuação: ', el('b', { class: 'gold-text' }, String(P.rating)), ' · Faixa ', el('b', null, P.tier), P.rank ? ' · ' + P.rank + 'º lugar' : '', ' · ' + P.wins + ' vitórias, ' + P.losses + ' derrotas']),
-        el('p', { class: 'small muted' }, 'Entradas hoje: ' + P.tickets + '/' + P.maxTickets + '. Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).'),
+        el('p', { class: 'small muted' }, ['Cada luta gasta ' + P.energy.cost + ' de energia (você tem ', el('b', { class: 'energy-text' }, String(P.energy.v)), '). Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).']),
         el('div', { class: 'btn-row' }, [
           el('button', { class: 'btn', onclick: () => Screens.pvpRanking() }, 'Ranking'),
           el('button', { class: 'btn', onclick: () => Screens.pvpLog(P.log) }, 'Histórico'),
@@ -641,11 +749,11 @@ Object.assign(Screens, {
       body.appendChild(el('div', { class: 'panel' }, [
         el('h2', null, 'Oponentes'),
         el('p', { class: 'small muted' }, 'O Coliseu escolhe 3 oponentes perto da sua pontuação. Para lutar, esteja perto da Mestra do Coliseu (na vila).'),
-        el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', disabled: P.tickets <= 0 || null, onclick: () => Game.act(async () => {
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', disabled: P.energy.v < P.energy.cost || null, onclick: () => Game.act(async () => {
           const res = await Game.cmd('pvp.search');
           Screens.pvpOffers = { at: Date.now(), list: res.offers };
           Screens.pvpOffersView(offersBox);
-        }) }, P.tickets > 0 ? 'Procurar oponentes' : 'Sem entradas hoje')]),
+        }) }, P.energy.v >= P.energy.cost ? 'Procurar oponentes' : 'Sem energia (' + P.energy.v + '/' + P.energy.cost + ')'), P.energy.v < P.energy.cost ? el('button', { class: 'btn', onclick: () => Screens.energyInfo() }, 'Energia') : null]),
         offersBox,
       ]));
       Screens.pvpOffersView(offersBox);
@@ -691,7 +799,7 @@ Object.assign(Screens, {
             el('p', null, pv.won ? 'Você venceu ' + pv.opponent.name + '!' : pv.opponent.name + ' venceu.'),
             el('p', null, ['Pontuação: ' + pv.before + ' » ', el('b', { class: pv.delta >= 0 ? 'ok-text' : 'danger-text' }, pv.after + ' (' + (pv.delta >= 0 ? '+' : '') + pv.delta + ')'), ' · Faixa ' + pv.tier]),
             pv.gold ? el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + pv.gold)]) : null,
-            el('p', { class: 'small muted' }, 'Entradas restantes hoje: ' + r.tickets),
+            el('p', { class: 'small muted' }, 'Energia: ' + r.energy.v + ' (cada luta gasta ' + r.energy.cost + ')'),
             el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [
               el('button', { class: 'btn', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mundo'),
               el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Coliseu'),
@@ -815,6 +923,13 @@ Object.assign(Screens, {
     }
     if (info.readyAt > Date.now()) {
       b.appendChild(el('p', { class: 'small' }, e.name + ' está se recuperando da última luta. Volte em ' + Math.max(1, Math.ceil((info.readyAt - Date.now()) / 60000)) + ' min.'));
+      return;
+    }
+    // energia: cada luta de chefe gasta (a conta de agora, com o que recuperou desde que o painel abriu)
+    const en = energyInfo(Game.s, Date.now()).v, cost = info.energy ? info.energy.cost : ENERGY.cost[e.type];
+    b.appendChild(el('p', { class: 'small' }, ['Energia: esta luta gasta ', el('b', { class: 'energy-text' }, String(cost)), ' (você tem ' + en + ').']));
+    if (en < cost) {
+      b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => Screens.energyInfo() }, 'Sem energia: ver opções')]));
       return;
     }
     if (global) {

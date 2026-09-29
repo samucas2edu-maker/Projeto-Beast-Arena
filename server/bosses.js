@@ -88,6 +88,7 @@ function createBosses(H) {
     const team = pickTeam(p, monsterIds);
     const wait = cooldownLeft(p, def);
     if (wait > 0) fail(409, def.name + ' ainda está se recuperando da última luta. Volte em ' + fmtWait(wait) + '.');
+    H.progress.needEnergy(p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name);
     return { names: team.map((m) => m.name) };
   }
 
@@ -101,6 +102,7 @@ function createBosses(H) {
         const p = H.upgrade(db.loadPlayer(mb.accountId));
         if (!p || p.phase !== 'playing' || p.encounter || !Array.isArray(mb.monsterIds)) return;
         if (cooldownLeft(p, def) > 0) return;
+        if (H.progress.energyOf(p).v < G.ENERGY.cost[def.type]) return;   // sem energia: fica de fora
         const mons = [];
         for (const id of mb.monsterIds) {
           if (mons.length >= (quota[i] || 1)) break;
@@ -117,6 +119,8 @@ function createBosses(H) {
       });
       if (!list.length || (def.type === 'global' && list.length < def.players[0])) return null;
       if (def.type === 'regional' && list.length !== 1) return null;
+      // a luta vai acontecer: cada um paga a energia (a transação desfaz tudo se algo falhar)
+      for (const x of list) H.progress.spendEnergy(x.p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name);
       const bossMon = def.type === 'regional' ? sovereign(list[0].p, def) : def.mon;
       const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases } });
       if (uids.has(boss.id)) boss.id = H.newId('b');
@@ -129,7 +133,7 @@ function createBosses(H) {
       for (const x of list) Object.assign(bonds, H.battleBonds(x.p, x.mons.map((mm) => mm.copy.id)));
       const setup = H.clone({
         teamA, teamB: [boss], biome: arena ? arena.biome : (map ? map.biome : 'forest'), mode: 'boss', bonds, seed: H.newSeed(), trainerName: def.name,
-        arena, arenaSeed: arena ? arena.bgSeed : undefined,
+        arena, arenaSeed: arena ? arena.bgSeed : undefined, auras: H.auraMap(list.map((x) => [x.p, x.mons.map((mm) => mm.copy.id)])),
       });
       const b = H.simulate(setup);
       const won = b.winner === 0;
@@ -179,6 +183,7 @@ function createBosses(H) {
           const firstCr = first ? E.bossFirstCrystals[def.type] || 0 : 0;
           if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
           const boosts = H.progress.boostWin(p);
+          H.progress.passXp(p, 'boss');
           H.progress.seen(p, bossMon);
           // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória
           let capture = null;
@@ -209,6 +214,7 @@ function createBosses(H) {
       mechanics: mechanicList(def), players: def.players, rewards: def.rewards,
       cooldown: Math.max(0, cooldownLeft(p, def)), wins: (p.bosses && p.bosses[def.id]) || 0,
       potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
+      energy: { cost: G.ENERGY.cost[def.type], have: H.progress.energyOf(p).v },
       owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
     };
   }

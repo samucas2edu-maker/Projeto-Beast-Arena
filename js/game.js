@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.11.0';
+const GAME_VERSION = '0.12.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -351,6 +351,10 @@ const Screens = {
   // barra de abas embaixo no celular (o CSS escolhe qual aparece)
   topbar() {
     const tb = UI.topbarEl, bar = UI.tabbarEl;
+    if (!Screens._energyTick) Screens._energyTick = setInterval(() => {
+      const b = Game.s && document.querySelector('#topbar .res-energy b');
+      if (b) b.textContent = String(energyInfo(Game.s, Date.now()).v);
+    }, 20000);
     tb.innerHTML = '';
     bar.innerHTML = '';
     if (!Game.s) { UI.hideChrome(); return; }
@@ -373,6 +377,7 @@ const Screens = {
       el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, fmtAmount(s.gold))]),
       el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, fmtAmount(s.dna || 0))]),
       el('span', { class: 'res-crystal', title: 'Cristais', onclick: () => { if (Screens.current !== 'battle' && Screens.crystalShop) Screens.crystalShop(); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0))]),
+      el('span', { class: 'res-energy', title: 'Energia: chefes e Coliseu', onclick: () => { if (Screens.current !== 'battle' && Screens.energyInfo) Screens.energyInfo(); } }, [UI.icon('bolt', 15), el('b', null, String(energyInfo(s, Date.now()).v))]),
       el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
         el('span', { class: 'pots-detail' }, POTION_IDS.filter((p) => !POTIONS[p].boss || s.potions[p] > 0).map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
         el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
@@ -1159,7 +1164,9 @@ const Screens = {
     if (s) {
       add('Voltar à vila', () => Game.recall(), 'gold');
       items.push(el('div', { class: 'note' }, 'Leva você de volta à vila (fora de combate). Lá a Curandeira cura a equipe de graça.'));
+      add('Viagem rápida', () => Screens.travel());
       add(Game.dailyReady() ? 'Recompensa diária (disponível!)' : 'Recompensa diária', () => Screens.daily(), Game.dailyReady() ? 'primary' : '');
+      add('Passe de Temporada', () => Screens.seasonPass());
       add('Loja de Cristais', () => Screens.crystalShop());
       add('Mercado de Jogadores', () => Screens.market());
       add('Coliseu (ranking e defesa)', () => Screens.pvp());
@@ -1187,6 +1194,22 @@ const Screens = {
     items.push(el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'O progresso fica salvo no servidor, na sua conta'
       + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'));
     const m = UI.modal(el('div', { class: 'menu-list' }, items), { title: 'Menu', narrow: true });
+  },
+
+  // ---------------- Viagem rápida (lugares já visitados) ----------------
+  travel() {
+    Game.load(async () => {
+      const r = await Game.cmd('world.places');
+      const rows = r.places.length ? r.places.map((pl) => el('div', { class: 'item-row' }, [
+        el('div', { class: 'it-info' }, [el('b', null, pl.name), pl.here ? el('span', { class: 'small muted' }, 'Você está aqui') : null]),
+        el('button', { class: 'btn small primary', disabled: pl.here || (!r.free && (Game.s.crystals || 0) < r.price) || null, onclick: () => { md.close(); Game.act(async () => {
+          const t = await Game.cmd('world.travel', { map: pl.id });
+          Game.notes(t.notes || []);
+          Screens.world();
+        }); } }, r.free ? 'Ir' : ['Ir · ' + r.price + ' ', UI.icon('crystal', 13)]),
+      ])) : [el('p', { class: 'muted' }, 'Você ainda não conhece outros lugares além da vila.')];
+      const md = UI.modal(el('div', null, [el('p', { class: 'small muted' }, 'Vá direto para um lugar que você já visitou' + (r.free ? ' (grátis para assinantes).' : ' por ' + r.price + ' cristais. Para a vila é de graça: Voltar à vila.'))].concat(rows)), { title: 'Viagem rápida', narrow: true });
+    });
   },
 
   // ---------------- Ajuda (Como jogar), em abas ----------------
@@ -1300,6 +1323,8 @@ const Screens = {
         ]),
         el('h3', null, 'Cristais'),
         el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
+        el('h3', null, 'Energia (do domador)'),
+        el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, até ' + ENERGY.max + ') e também vem da recompensa diária e da Recarga de Energia na Loja de Cristais. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),
         el('p', null, 'Os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
       ],
@@ -1324,7 +1349,7 @@ const Screens = {
           li('Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo amistoso, adicionar amigo, bloquear ou denunciar.'),
           li('Chat: /w nome mensagem (sussurro), /r mensagem (responder), /g mensagem (grupo). O botão Log mostra as últimas conversas.'),
           li('Troca: os dois montam a oferta (monstros, ouro, cristais, DNA, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo na hora; quem recebe cristais paga a taxa do mercado.'),
-          li('Coliseu (PvP): escolha uma equipe de defesa e enfrente a defesa de outros domadores escolhidos pelo servidor perto da sua pontuação. 10 entradas por dia; no fim da temporada todos recebem prêmios pelo correio.'),
+          li('Coliseu (PvP): escolha uma equipe de defesa e enfrente a defesa de outros domadores escolhidos pelo servidor perto da sua pontuação. Cada luta gasta ' + ENERGY.cost.pvp + ' de energia; no fim da temporada todos recebem prêmios pelo correio.'),
           li('Diário › Bestiário registra cada família e elemento que você viu e docilizou; Diário › Conquistas dá prêmios e títulos para mostrar no perfil.'),
           li('Entre todo dia para pegar a recompensa diária (a sequência reinicia se você pular um dia). Prêmios e presentes chegam em Social › Correio.'),
         ]),

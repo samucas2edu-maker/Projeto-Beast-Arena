@@ -22,6 +22,7 @@ const { createModeration } = require('./moderation');
 const { createStore } = require('./store');
 const { createMarket } = require('./market');
 const { createPayments } = require('./payments');
+const { createSeason } = require('./season');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
@@ -44,8 +45,18 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   const fail = (status, msg) => { throw new HttpError(status, msg); };
   // H: ferramentas compartilhadas com os módulos (progresso, social, PvP, bosses, moderação)
   const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM };
+  // auras (cosmético) dos monstros de uma luta: [[progresso, [ids dos monstros na luta]], ...] -> { id: aura }
+  // (só a tela usa; o motor ignora)
+  H.auraMap = (pairs) => {
+    const out = {};
+    const t = Date.now();
+    for (const [p, ids] of pairs) { const a = p && G.cosmeticOn(p, 'aura', t); if (a) for (const id of ids) out[id] = a; }
+    return Object.keys(out).length ? out : undefined;
+  };
   const progress = createProgress(H);
   H.progress = progress;
+  const season = createSeason(H);
+  H.season = season;
   const story = createStory({ G, content, fail, progress });
   H.story = story;
   const pvp = createPvp(H);
@@ -256,6 +267,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     progress.gainDna(p, out.dna);
     out.boosts = progress.boostWin(p);
     if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
+    out.passXp = progress.passXp(p, rec.kind === 'trainer' ? 'trainer' : 'wild');
     return out;
   }
   function ownBattle(ctx, id) {
@@ -610,6 +622,37 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     return { map: map.id };
   };
 
+  // Viagem rápida: para um lugar já visitado, por cristais (grátis para assinantes). Os estabelecimentos
+  // ficam na vila (entra-se pela porta) e a vila é de graça pelo "Voltar à vila".
+  const travelPlaces = (p) => Object.keys(p.maps || {}).filter((id) => has(C().maps, id) && !C().maps[id].private && id !== C().world.recallMap);
+  Cmd['world.places'] = (ctx) => {
+    const p = need(ctx);
+    const here = world.presence(ctx.account.id);
+    return {
+      places: travelPlaces(p).map((id) => ({ id, name: C().maps[id].name, biome: C().maps[id].biome, here: !!(here && here.map === id) })),
+      price: G.TRAVEL.price, free: G.subActive(p, Date.now()),
+    };
+  };
+  Cmd['world.travel'] = (ctx, a) => {
+    const p = need(ctx);
+    const map = typeof a.map === 'string' && has(C().maps, a.map) ? C().maps[a.map] : fail(404, 'Lugar desconhecido.');
+    if (map.private) fail(409, 'Os estabelecimentos ficam na vila: entre pela porta.');
+    if (map.id === C().world.recallMap) fail(409, 'Para a vila, use "Voltar à vila" (de graça).');
+    if (!p.maps || !p.maps[map.id]) fail(409, 'Você ainda não conhece esse lugar.');
+    if (p.encounter) fail(409, 'Termine ou saia do encontro antes.');
+    const here = world.presence(ctx.account.id);
+    if (!here) fail(409, 'Entre no mundo antes de viajar.');
+    if (here.map === map.id) fail(409, 'Você já está aí.');
+    if (!world.canRecall(ctx.account.id)) fail(429, 'Espere um pouco para viajar de novo.');
+    const free = G.subActive(p, Date.now());
+    if (!free) progress.spendCrystals(p, G.TRAVEL.price, 'viagem rápida: ' + map.name);
+    p.world = { map: map.id, x: map.spawn[0], y: map.spawn[1], channel: 1 };
+    p.talk = null;
+    ctx.dirty = true;
+    ctx.after = () => { world.markRecall(ctx.account.id); world.teleport(ctx.account.id, map.id, map.spawn[0], map.spawn[1]); };
+    return { map: map.id, free, notes: ['Viagem rápida: ' + map.name + (free ? ' (grátis para assinantes).' : ' (−' + G.TRAVEL.price + ' cristais).')] };
+  };
+
   // ---------------- encontros e batalhas ----------------
   // encontro com um monstro do mapa: chamado pelo mundo quando o jogador chega perto dele
   function engage(account, wm) {
@@ -632,7 +675,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       const p = upgrade(db.loadPlayer(account.id));
       if (!p || p.phase !== 'playing') return [];
       const notes = [];
-      if (story.event(p, { type: 'visit', map: mapId }, notes, { map: mapId })) db.savePlayer(account.id, p, Date.now());
+      // lugares conhecidos (destinos da viagem rápida)
+      let dirty = false;
+      if (!p.maps) p.maps = {};
+      if (!p.maps[mapId]) { p.maps[mapId] = Date.now(); dirty = true; }
+      if (story.event(p, { type: 'visit', map: mapId }, notes, { map: mapId })) dirty = true;
+      if (dirty) db.savePlayer(account.id, p, Date.now());
       return notes;
     });
   }
@@ -668,6 +716,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       arena, arenaSeed: arena ? arena.bgSeed : undefined,
       tactics: [3, enc.kind === 'trainer' ? Math.min(3, tier + (enc.leader ? 1 : 0)) : tier],
       alpha: enc.kind === 'wild' ? tier : undefined,
+      auras: H.auraMap([[p, ids]]),
     });
     const b = simulate(setup);
     const rec = {
@@ -752,9 +801,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     ctx.after = () => world.teleport(ctx.account.id, map.id, x, y);
     return {};
   };
+  // (modo dev) cura todos os monstros e enche a energia
   Cmd['dev.heal'] = (ctx) => {
     const p = need(ctx);
     for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
+    const en = progress.energySync(p);
+    if (p.energy.v < en.max) p.energy.v = en.max;
     ctx.dirty = true;
     return {};
   };
@@ -813,11 +865,13 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   store.register(Cmd);
   market.register(Cmd);
   payments.register(Cmd);
+  season.register(Cmd);
   social.attach();
   moderation.attach();
+  store.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -874,6 +928,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     // compra feita no app da Google Play: confere o token e entrega o pacote (assíncrono)
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
     checkVoided: () => payments.checkVoided(),
+    refreshSubs: () => payments.refreshSubs(),
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),
     // tarefas de hora em hora (fim de temporada do Coliseu...)
@@ -881,6 +936,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       try { pvp.rollover(false); } catch (e) { console.error('[coliseu] temporada', e); }
       try { market.sweep(200); } catch (e) { console.error('[mercado] ofertas vencidas', e); }
       payments.checkVoided().catch((e) => console.error('[play] estornos', e.message));
+      payments.refreshSubs().catch((e) => console.error('[play] assinaturas', e.message));
     },
     // administração (tools/admin.js e testes)
     admin: {

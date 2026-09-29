@@ -31,6 +31,18 @@
       "once": true,
       "price": "R$ 9,99"
     },
+    "passe_temporada": {
+      "name": "Passe de Temporada Premium",
+      "desc": "Libera a trilha premium do Passe de Temporada atual: cristais, energia, DNA, poções especiais e a Aura da Temporada no último nível.",
+      "seasonPass": true,
+      "price": "R$ 14,99"
+    },
+    "assinatura_mensal": {
+      "name": "Assinatura Beast Arena",
+      "desc": "Por 30 dias (renova sozinha pela Google Play): energia máxima 150 e recuperando 50% mais rápido, viagem rápida grátis, +10 cristais por dia na recompensa diária e o Nome de Assinante.",
+      "subscription": { "days": 30 },
+      "price": "R$ 19,90 por mês"
+    },
     "passe_30_dias": {
       "name": "Passe de 30 Dias",
       "desc": "300 cristais na hora e mais 30 por dia, por 30 dias (pegue na Loja de Cristais).",

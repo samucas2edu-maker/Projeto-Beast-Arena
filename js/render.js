@@ -452,6 +452,19 @@ class BattleRenderer {
     if (f.z > 1) w *= clamp(1 - f.z / 60, 0.5, 1);
     ctx.fillStyle = floats ? 'rgba(18,40,20,0.26)' : 'rgba(18,40,20,0.36)';
     pxEllipse(ctx, px(f.x), px(f.y) + 1, w, 2.2);
+    // aura (cosmético do dono do monstro): anel de pontos girando no chão; só visual
+    const aid = !f.ko && !f.dead && !f.isClone && b.opts && b.opts.auras ? b.opts.auras[f.uid] : null;
+    const aura = aid && typeof COSMETICS !== 'undefined' && COSMETICS[aid] && COSMETICS[aid].kind === 'aura' ? COSMETICS[aid] : null;
+    if (aura) {
+      const t = b.time || 0, cx = px(f.x), cy = px(f.y) + 1, rx = w + 3, ry = 3.6, n = 20;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + t * 1.4;
+        ctx.globalAlpha = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * 5 + i * 1.7));
+        ctx.fillStyle = aura.colors[i % aura.colors.length];
+        ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
     if (!f.ko && !f.isClone && !f.dead) {
       ctx.fillStyle = f.side === 0 ? 'rgba(120,220,255,0.7)' : 'rgba(255,120,110,0.7)';
       const cx = px(f.x), cy = px(f.y) + 1;

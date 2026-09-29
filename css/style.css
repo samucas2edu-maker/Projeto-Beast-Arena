@@ -75,6 +75,8 @@ button { font-family: var(--pixel); touch-action: manipulation; }
 #topbar .res .res-dna b { color: var(--dna); }
 #topbar .res .res-crystal b { color: var(--crystal); }
 #topbar .res .res-crystal { cursor: pointer; }
+#topbar .res .res-energy b { color: #ffd43b; }
+#topbar .res .res-energy { cursor: pointer; }
 #topbar .res .pots-total { display: none; }
 #topbar nav { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 #topbar nav .btn.active { border-color: var(--gold); color: var(--gold); }
@@ -132,6 +134,7 @@ p { margin: 0 0 8px; }
 .gold-text { color: var(--gold); }
 .dna-text { color: var(--dna); }
 .crystal-text { color: var(--crystal); }
+.energy-text { color: #ffd43b; }
 .ok-text { color: var(--ok); }
 .danger-text { color: var(--danger); }
 .grid { display: grid; gap: 12px; }
@@ -742,3 +745,23 @@ body.doc-page { padding: calc(16px + var(--safe-t)) 16px 32px; }
 .tip-bubble p { margin: 0 0 10px; }
 .tip-bubble .btn-row { justify-content: flex-end; }
 .tip-bubble .btn { min-height: 44px; }
+
+/* cosméticos (Loja de Cristais › Visual) */
+.cosm-name { display: block; font-size: 15px; margin: 6px 0; text-shadow: 0 1px 0 #000; }
+.cosm-aura { display: flex; gap: 4px; margin: 8px 0; }
+.cosm-aura span { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.crystal-offer.in-use { outline: 2px solid var(--ok, #6dff8b); }
+.crystal-offer.muted-offer { opacity: 0.6; }
+
+/* Passe de Temporada */
+.pass-head, .pass-row { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 6px; align-items: stretch; }
+.pass-head { margin-top: 10px; padding: 0 2px; }
+.pass-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.pass-row { opacity: 0.75; }
+.pass-row.reached { opacity: 1; }
+.pass-n { display: flex; align-items: center; justify-content: center; background: #16263a; border-radius: 6px; }
+.pass-cell { display: flex; flex-direction: column; gap: 4px; justify-content: space-between; padding: 6px; border-radius: 6px; background: #1a2230; min-height: 44px; }
+.pass-cell.premium { background: #2a2414; }
+.pass-cell.got { outline: 1px solid var(--ok, #6dff8b); }
+.pass-cell.empty { align-items: center; justify-content: center; color: #6b7a8c; }
+.pass-cell .btn { min-height: 34px; }

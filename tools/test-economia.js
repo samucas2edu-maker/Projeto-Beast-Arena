@@ -41,6 +41,17 @@ function fakePlay() {
         if (token.startsWith('canc-')) return send(200, { purchaseState: 1 });
         return send(404, { error: { code: 404 } });
       }
+      const ms = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/purchases\/subscriptionsv2\/tokens\/([^/]+)$/.exec(u.pathname);
+      if (ms) {
+        const token = decodeURIComponent(ms[1]);
+        F.subCalls = (F.subCalls || 0) + 1;
+        const exp = (F.subExpiry && F.subExpiry[token]) || Date.now() + 30 * 86400e3;
+        if (token.startsWith('sub-')) return send(200, { subscriptionState: (F.subStateOf && F.subStateOf[token]) || (exp > Date.now() ? 'SUBSCRIPTION_STATE_ACTIVE' : 'SUBSCRIPTION_STATE_EXPIRED'), acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING', latestOrderId: 'GPA.' + token, lineItems: [{ productId: 'assinatura_mensal', expiryTime: new Date(exp).toISOString() }] });
+        if (token.startsWith('subexp-')) return send(200, { subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED', lineItems: [{ productId: 'assinatura_mensal', expiryTime: new Date(Date.now() - 86400e3).toISOString() }] });
+        return send(404, { error: { code: 404 } });
+      }
+      const ma = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/purchases\/subscriptions\/([^/]+)\/tokens\/([^/:]+):acknowledge$/.exec(u.pathname);
+      if (ma) { F.acks.push(decodeURIComponent(ma[2])); return send(200, {}); }
       if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') return send(200, { voidedPurchases: F.voided });
       return send(404, {});
     });
@@ -205,9 +216,14 @@ const { check, section } = sb;
     T.grant('ana_eco', (p) => { p.bossAt = { rei_do_bosque: Date.now() - 1000 }; });
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'bossReset' });
     check('zera a espera dos Soberanos', r.status === 200 && !Object.keys(r.json.state.bossAt || {}).length);
-    // entradas do Coliseu
-    r = await T.cmd(A.token, 'crystals.buy', { offer: 'pvpTickets' });
-    check('entradas extras do Coliseu', r.status === 200 && r.json.state.pvp.bonus === 5);
+    // Recarga de Energia: +50, pode passar do máximo, até 3 por dia
+    T.grant('ana_eco', (p) => { p.energy = { v: 90, t: Date.now() }; p.crystals = Math.max(p.crystals, 200); });
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
+    check('Recarga de Energia: +50 (passa do máximo)', r.status === 200 && r.json.state.energy.v === 140);
+    for (let i = 0; i < 2; i++) r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
+    const crAfter3 = r.json.state.crystals;
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
+    check('no máximo 3 recargas por dia (a quarta não cobra)', r.status === 409 && (await T.state(A)).crystals === crAfter3);
     // poções especiais
     st = await T.state(A);
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestial' });
@@ -220,6 +236,37 @@ const { check, section } = sb;
     const hue = G.DYE_HUES.find((h) => h !== Math.round(st.monsters[monId].colors.h));
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue });
     check('tinta muda a cor principal', r.status === 200 && r.json.state.monsters[monId].colors.h === hue);
+    // cosméticos: comprar com cristais, usar, tirar (só aparência)
+    T.grant('ana_eco', (p) => { p.crystals = Math.max(p.crystals, 400); });
+    r = await T.cmd(A.token, 'cosmetic.buy', { id: 'naoexiste' });
+    check('cosmético inválido: recusado', r.status === 400);
+    r = await T.cmd(A.token, 'cosmetic.buy', { id: 'nomeAssinante' });
+    check('exclusivo de assinante não se compra', r.status === 409);
+    r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeDourado' });
+    check('usar cosmético que não tem: recusado', r.status === 409);
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'cosmetic.buy', { id: 'nomeDourado' });
+    check('comprar a cor do nome (cristais saem)', r.status === 200 && r.json.state.crystals === st.crystals - G.COSMETICS.nomeDourado.price && r.json.state.cosmetics.owned.nomeDourado);
+    r = await T.cmd(A.token, 'cosmetic.buy', { id: 'nomeDourado' });
+    check('não compra o mesmo duas vezes', r.status === 409);
+    r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'aura', id: 'nomeDourado' });
+    check('cosmético no lugar errado: recusado', r.status === 400);
+    A.c.drain();
+    r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeDourado' });
+    const up = await A.c.waitFor((x) => x.t === '+' && x.nc === G.COSMETICS.nomeDourado.color, 3000);
+    check('usar: o nome muda de cor no mundo na hora', r.status === 200 && !!up);
+    r = await T.cmd(A.token, 'cosmetic.buy', { id: 'auraChamas' });
+    r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'aura', id: 'auraChamas' });
+    check('aura comprada e em uso', r.status === 200 && r.json.state.cosmetics.aura === 'auraChamas');
+    {
+      const pos = T.world.presence(A.id);
+      if (!pos || T.content().maps[pos.map].safe) await T.teleport(A, 'bosque', T.content().maps.bosque.spawn[0], T.content().maps.bosque.spawn[1]);
+      await T.cmd(A.token, 'dev.heal');
+      const fb = await T.fightNearest(A);
+      const setup = fb && fb.json && fb.json.battle && fb.json.battle.setup;
+      check('na luta, a aura vai com os monstros do dono (só visual)', !!setup && setup.teamA.every((m) => setup.auras && setup.auras[m.id] === 'auraChamas'));
+      await T.cmd(A.token, 'encounter.leave');
+    }
     // extrato
     r = await T.cmd(A.token, 'crystals.log');
     check('extrato registra os gastos com o motivo', r.status === 200 && r.json.log.length >= 7 && r.json.log.some((e) => e.delta === -G.CRYSTAL_SHOP.dye.price && /Tinta/.test(e.reason)));
@@ -365,6 +412,65 @@ const { check, section } = sb;
     check('sem app Android configurado: assetlinks 404', r.status === 404);
     r = await T.req('POST', '/api/store/play', { productId: 'cristais_60', token: 'ok-token-9999' }, B.token);
     check('sem Play configurada: compra pela Play recusada', r.status === 503);
+
+    section('Passe de Temporada');
+    {
+      r = await T.cmd(B.token, 'pass.info');
+      const P0 = r.json && r.json.pass;
+      check('passe da temporada atual: 30 níveis, começa do zero, sem premium', r.status === 200 && P0.tiers.length === 30 && P0.xp === 0 && !P0.premium && P0.season >= 1 && P0.end > Date.now());
+      r = await T.cmd(B.token, 'pass.claim', { tier: 0, track: 'free' });
+      check('prêmio de nível ainda não alcançado: recusado', r.status === 409);
+      // pontos por jogar: a recompensa diária dá pontos
+      T.grant('bia_eco', (p) => { p.daily.last = null; });
+      r = await T.cmd(B.token, 'daily.claim');
+      check('recompensa diária dá pontos de passe', r.status === 200 && r.json.state.seasonPass.xp === P0.xpTable.daily);
+      T.grant('bia_eco', (p) => { p.seasonPass.xp = 250; });
+      r = await T.cmd(B.token, 'pass.claim', { tier: 1, track: 'free' });
+      const freeR = T.content().pass.tiers[1].free;
+      check('nível alcançado: pega o prêmio grátis', r.status === 200 && r.json.got.length > 0 && r.json.pass.claimed.free.includes(1), JSON.stringify(freeR));
+      r = await T.cmd(B.token, 'pass.claim', { tier: 1, track: 'free' });
+      check('não pega o mesmo prêmio duas vezes', r.status === 409);
+      r = await T.cmd(B.token, 'pass.claim', { tier: 1, track: 'premium' });
+      check('trilha premium sem o passe premium: recusada', r.status === 409);
+      r = await T.cmd(B.token, 'pass.claim', { tier: 99, track: 'free' });
+      check('nível inexistente: recusado', r.status === 400);
+      r = await T.cmd(B.token, 'store.test', { product: 'passe_temporada' });
+      check('comprar o premium libera a trilha premium', r.status === 200 && r.json.state.seasonPass.premium === true);
+      const crBefore = r.json.state.crystals;
+      r = await T.cmd(B.token, 'pass.claim', { tier: 1, track: 'premium' });
+      check('com o premium: pega o prêmio premium', r.status === 200 && r.json.pass.claimed.premium.includes(1));
+      r = await T.cmd(B.token, 'store.test', { product: 'passe_temporada' });
+      check('comprar de novo na mesma temporada vira cristais', r.status === 200 && r.json.state.crystals === crBefore + (r.json.state.crystals - crBefore) && r.json.state.crystals >= crBefore + 150);
+      T.grant('bia_eco', (p) => { p.seasonPass.xp = 3000; });
+      r = await T.cmd(B.token, 'pass.claim', { tier: 29, track: 'premium' });
+      check('último nível premium: cosmético exclusivo e título', r.status === 200 && r.json.state.cosmetics.owned.auraTemporada && r.json.state.titles.includes('Campeão da Temporada'));
+      r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'aura', id: 'auraTemporada' });
+      check('o exclusivo do passe pode ser usado', r.status === 200);
+      T.grant('bia_eco', (p) => { p.seasonPass.season = 0; });
+      r = await T.cmd(B.token, 'pass.info');
+      check('na virada da temporada o passe recomeça', r.status === 200 && r.json.pass.xp === 0 && !r.json.pass.premium && !r.json.pass.claimed.free.length);
+    }
+
+    section('Assinatura mensal (modo de teste)');
+    {
+      r = await T.cmd(B.token, 'store.test', { product: 'assinatura_mensal' });
+      const st = r.json.state;
+      check('assinatura ativa por 30 dias', r.status === 200 && st.sub && st.sub.until > Date.now() + 29 * 86400e3);
+      check('assinante: energia máxima 150 e recuperação mais rápida', G.energyInfo(st, Date.now()).max === 150 && G.energyInfo(st, Date.now()).per < G.ENERGY.regenMinutes * 60000);
+      r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
+      check('assinante usa o Nome de Assinante', r.status === 200);
+      r = await T.cmd(B.token, 'world.places');
+      check('viagem rápida grátis para assinantes', r.status === 200 && r.json.free === true);
+      T.grant('bia_eco', (p) => { p.daily.last = null; });
+      const cr0 = (await T.state(B)).crystals;
+      r = await T.cmd(B.token, 'daily.claim');
+      check('assinante ganha +' + G.SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária', r.status === 200 && r.json.state.crystals >= cr0 + G.SUBSCRIPTION.dailyCrystals && r.json.got.some((x) => /assinatura/.test(x)));
+      T.grant('bia_eco', (p) => { p.sub.until = Date.now() - 1000; });
+      const st2 = await T.state(B);
+      check('assinatura vencida: benefícios acabam', G.energyInfo(st2, Date.now()).max === 100 && !G.cosmeticOn(st2, 'nameColor', Date.now()));
+      r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
+      check('sem assinatura, o Nome de Assinante não pode ser usado', r.status === 409);
+    }
   } catch (e) {
     check('sem erro inesperado', false, e.stack);
   } finally {
@@ -418,6 +524,55 @@ const { check, section } = sb;
     check('segunda leitura dos estornos não tira de novo', (await P.game.checkVoided()) === 0 && (await P.state(C1)).crystals === -50);
     r = await P.cmd(C1.token, 'mail.list');
     check('carta explicando o estorno', r.json.mail.some((m) => /estornada/.test(m.subject)));
+
+    section('Assinatura mensal pela Google Play');
+    {
+      const E1 = await P.newPlayer('eva_play', 'Eva Play');
+      r = await play(E1, { productId: 'assinatura_mensal', token: 'subexp-token-0001' });
+      check('assinatura vencida/cancelada: recusada', r.status === 409);
+      // a Google devolve a mesma validade até a próxima renovação
+      F.subExpiry = { 'sub-token-0002': Date.now() + 30 * 86400e3 };
+      r = await play(E1, { productId: 'assinatura_mensal', token: 'sub-token-0002' });
+      const until = r.json && r.json.state && r.json.state.sub && r.json.state.sub.until;
+      check('assinatura conferida na Play: vale até a data da Google', r.status === 200 && r.json.subscription === true && until > Date.now() + 29 * 86400e3, JSON.stringify(r.json).slice(0, 200));
+      await sleep(100);
+      check('assinatura confirmada ("acknowledge") na Play', F.acks.includes('sub-token-0002'));
+      r = await play(D1, { productId: 'assinatura_mensal', token: 'sub-token-0002' });
+      check('o token da assinatura de outra conta: recusado', r.status === 409);
+      const calls = F.subCalls;
+      r = await play(E1, { productId: 'assinatura_mensal', token: 'sub-token-0002' });
+      check('ao abrir o jogo o aparelho manda de novo: reconfere na Google sem entregar de novo', r.status === 200 && r.json.already === true && r.json.subscription === true && !r.json.credited && F.subCalls === calls + 1 && P.db.purchasesOfProduct('play', 'assinatura_mensal').length === 1);
+      r = await P.cmd(E1.token, 'store.products');
+      check('a loja mostra a assinatura ativa', r.json.sub && r.json.sub.until === until);
+      // perto de vencer: o servidor pergunta de novo à Google (renovou com o mesmo token)
+      F.subExpiry = { 'sub-token-0002': Date.now() + 60 * 86400e3 };
+      P.grant('eva_play', (p) => { p.sub.until = Date.now() + 3600e3; p.sub.checked = 0; });
+      const n = await P.game.refreshSubs();
+      const st2 = await P.state(E1);
+      check('renovação: a validade é atualizada pela Google', n === 1 && st2.sub.until > Date.now() + 59 * 86400e3);
+      // cancelou a renovação: vale até o fim do período pago
+      F.subExpiry = { 'sub-token-0002': Date.now() + 5 * 3600e3 };
+      F.subStateOf = { 'sub-token-0002': 'SUBSCRIPTION_STATE_CANCELED' };
+      P.grant('eva_play', (p) => { p.sub.until = Date.now() + 3600e3; p.sub.checked = 0; });
+      await P.game.refreshSubs();
+      const st3 = await P.state(E1);
+      check('cancelada: continua valendo até o fim do período pago', P.G.subActive(st3, Date.now()) && st3.sub.until > Date.now() + 4 * 3600e3);
+      F.subExpiry = { 'sub-token-0002': Date.now() - 1000 };
+      F.subStateOf = { 'sub-token-0002': 'SUBSCRIPTION_STATE_EXPIRED' };
+      P.grant('eva_play', (p) => { p.sub.until = Date.now() + 3600e3; p.sub.checked = 0; });
+      await P.game.refreshSubs();
+      check('vencida: deixa de valer', !P.G.subActive(await P.state(E1), Date.now()));
+      // estorno com a assinatura revogada: a leitura dos estornos pergunta à Google e encerra na hora
+      F.subStateOf = {};
+      F.subExpiry = { 'sub-token-0002': Date.now() + 20 * 86400e3 };
+      r = await play(E1, { productId: 'assinatura_mensal', token: 'sub-token-0002' });
+      check('assinou de novo com o mesmo token: volta a valer', r.status === 200 && P.G.subActive(r.json.state, Date.now()));
+      F.subExpiry = { 'sub-token-0002': Date.now() - 1000 };
+      F.subStateOf = { 'sub-token-0002': 'SUBSCRIPTION_STATE_EXPIRED' };
+      F.voided.push({ purchaseToken: 'sub-token-0002', voidedReason: 1 });
+      const nv2 = await P.game.checkVoided();
+      check('estorno da assinatura: deixa de valer na hora (sem esperar o fim do mês)', nv2 === 1 && !P.G.subActive(await P.state(E1), Date.now()) && P.db.purchaseByToken('play', 'sub-token-0002').status === 'credited');
+    }
 
     section('Google Play: app, privacidade e exclusão de conta');
     r = await P.req('GET', '/.well-known/assetlinks.json');

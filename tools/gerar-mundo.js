@@ -305,7 +305,7 @@ dialogs.coliseu = {
     ajuda: {
       text: [
         'Escolha uma equipe de DEFESA: outros domadores lutam contra ela mesmo quando você não está jogando.',
-        'Você tem 10 entradas por dia. Vencer dá pontos e perder tira. Os oponentes são escolhidos pelo Coliseu, perto da sua pontuação.',
+        'Cada luta gasta 10 de energia. Vencer dá pontos e perder tira. Os oponentes são escolhidos pelo Coliseu, perto da sua pontuação.',
         'No fim de cada temporada, quem lutou pelo menos 5 vezes recebe um prêmio pelo correio, conforme a faixa: Bronze, Prata, Ouro, Diamante ou Mestre.',
       ],
       next: 'oi',

@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.11 · combate estratégico e vila nova)
+# Beast Arena — versão para testes (v0.12 · energia, passe de temporada e assinatura)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.12 chegaram a energia e as compras novas.** A **energia** limita só as atividades especiais: cada Soberano gasta 20, cada Boss Global 30 e cada luta no Coliseu 10 (no lugar das entradas diárias). Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada 6 min, até 100) e também vem da recompensa diária, do passe e da Recarga de Energia (cristais). Novidades para comprar: **Passe de Temporada** (30 níveis com trilha grátis e premium, pontos por jogar), **Assinatura mensal** pela Google Play (energia máxima 150 e recuperação mais rápida, viagem rápida grátis, cristais na diária e o Nome de Assinante), **cosméticos** (cor do nome no mundo e aura dos monstros nas lutas) e **viagem rápida** para lugares já visitados. Tudo conferido pelo servidor. Detalhes em [Energia, passe e assinatura (v0.12)](#energia-passe-e-assinatura-v012).
 
 **Na v0.11 o combate ficou estratégico: planejar a equipe vale mais que subir de nível.** Cada monstro tem uma **função** (Tanque, Suporte, Atacante, Atirador ou Controlador, definida pelo corpo), e tanque + suporte + dano na mesma equipe formam a **Formação Completa**. São 16 traços com efeitos de verdade, 102 habilidades bem diferentes entre si (provocar, proteger um aliado, muralhas, ganchos, armadilhas, vórtices, contra-golpes, espelhos, esquivas...), 9 reações elementais, **ressonância** entre monstros do mesmo elemento e **ataques combinados** entre elementos diferentes. O tamanho muda a velocidade, a esquiva ficou visível e controles repetidos rendem menos. O monstro selvagem virou um **Alfa**, que vale por 3 monstros de jogador e ganha comportamentos novos a cada região, e selvagens e treinadores lutam com mais tática nas regiões avançadas. Todo jogador começa com os mesmos **3 monstros iniciais** (tanque, atacante e suporte), entregues pelo tutorial. Criaturas Míticas e Deuses ficaram bem mais raros, os NPCs principais atendem em **estabelecimentos** onde só o seu grupo aparece, e os **chefes andam pelo mapa** (a tela treme quando passam perto). Detalhes em [Combate estratégico (v0.11)](#combate-estratégico-v011).
 
@@ -90,6 +92,11 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Loja de Cristais: bônus de XP/ouro/DNA, cura, poções especiais, Tinta de Monstro, extrato | Tocar nos cristais do cabeçalho ou *Mais › Loja de Cristais* |
 | Mercado de Jogadores: vender e pedir ouro, DNA e monstros por cristais | *Mais › Mercado de Jogadores* (depois do prólogo) |
 | Pacotes de cristais (compra simulada no `npm run dev`; de verdade só no app da Play) | Loja de Cristais › Comprar |
+| Energia (chefes e Coliseu), Recarga de Energia | Cabeçalho (toque no raio) · Loja de Cristais › Atalhos |
+| Passe de Temporada (grátis e premium) | Menu › Passe de Temporada |
+| Assinatura mensal e Passe premium (simulados no `npm run dev`) | Loja de Cristais › Comprar |
+| Cosméticos: cor do nome e aura dos monstros | Loja de Cristais › Visual |
+| Viagem rápida | Menu › Viagem rápida |
 | Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
 | Balanceamento: montar equipes filtradas, assistir e simular 100–200 lutas no servidor | **Arena de Testes** (só com `npm run dev`; também na tela inicial) |
@@ -259,6 +266,22 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## Energia, passe e assinatura (v0.12)
+
+Tudo decidido e conferido no servidor. Os números ficam em `js/data/items.js` (`ENERGY`, `TRAVEL`, `COSMETICS`, `SUBSCRIPTION`), o passe em `conteudo/passe.json` e os produtos em `conteudo/loja.json`.
+
+| O quê | Como funciona |
+|---|---|
+| **Energia** | Limita só as atividades especiais: Soberano 20, Boss Global 30 (cada jogador do grupo paga a sua), luta no Coliseu 10. Recupera 1 a cada 6 min até 100; recargas podem passar do máximo até 300. Vem também da recompensa diária (dias 3, 5 e 7), do passe e da **Recarga de Energia** na Loja de Cristais (+50 por 30 cristais, até 3 por dia). Aparece no cabeçalho (toque para ver quando enche), no painel do chefe e no Coliseu. As entradas diárias do Coliseu acabaram: agora a energia é o limite |
+| **Viagem rápida** | *Menu › Viagem rápida*: vai direto para um lugar que você já visitou, por 5 cristais (grátis para assinantes). A vila continua de graça pelo *Voltar à vila*; os estabelecimentos, só pela porta |
+| **Cosméticos** | *Loja de Cristais › Visual*: cor do nome no mundo (todos veem na hora) e **auras** que brilham embaixo dos seus monstros nas lutas (também no Coliseu, nos duelos e contra chefes). Só aparência, nunca força. Dois são exclusivos: o Nome de Assinante e a Aura da Temporada (último nível premium do passe) |
+| **Passe de Temporada** | *Menu › Passe de Temporada*: temporadas de 28 dias com 30 níveis. Pontos por jogar: vitória na natureza 4, contra treinador 8, chefe 25, vitória no Coliseu 12, missão concluída 30, recompensa diária 20 (uns 20 a 25 dias de jogo diário para completar). Cada nível tem um prêmio grátis e um premium (cristais, energia, DNA, poções especiais, título e a Aura da Temporada). O premium vem do produto `passe_temporada` (Google Play); na virada, o passe recomeça |
+| **Assinatura mensal** | Produto `assinatura_mensal` da Google Play, que renova sozinho. Enquanto vale: energia máxima 150 e recuperando 50% mais rápido, viagem rápida grátis, +10 cristais na recompensa diária e o Nome de Assinante. O servidor confere na Google a assinatura e a validade (ao assinar, a cada abertura do jogo e, de hora em hora, as que estão para vencer); cancelada, vale até o fim do mês já pago. O aparelho nunca decide |
+
+No `npm run dev` (ou com `STORE_TEST=1`) as compras são simuladas, sem dinheiro. Passo a passo da Play em [PLAY_STORE.md](PLAY_STORE.md).
+
+Testes novos: energia no Coliseu e nos chefes (`tools/test-mmo.js`), viagem rápida (`tools/test-sistemas.js`), cosméticos, Recarga de Energia, passe, assinatura em modo de teste e assinatura pela Google Play imitada, com renovação, cancelamento (vale até o fim do período pago), reenvio ao abrir o jogo e estorno (`tools/test-economia.js`).
+
 ## Combate estratégico (v0.11)
 
 A regra agora é: **uma equipe bem planejada vence uma equipe mais forte, mas mal montada.** Tudo roda no motor compartilhado (`js/battle.js`), igual no servidor e no aparelho.
@@ -295,7 +318,7 @@ Tudo decidido e conferido no servidor, como o resto do jogo. Cada cristal que en
 |---|---|
 | **Três moedas** | **Ouro** (lutas, missões, venda de materiais; compra poções e remédios no Vendedor), **DNA** (vitórias, monstros libertados e chefes; gasto no Laboratório) e **cristais**, a moeda especial (conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária, temporadas do Coliseu e pacotes da Google Play) |
 | **Laboratório (DNA)** | Com a Cientista Nadia. **Mutação**: troca uma parte do corpo (50 DNA; a parte especial, que muda o elemento, 100). **Atributos**: +4% por reforço, até 5 em cada atributo, sem passar do teto da família (40 DNA × nível do reforço). **Traços**: troca o principal ou o segundo (150). **Habilidades**: +8% de poder e −5% de energia por aprimoramento, até 3, no ataque básico e nos dois especiais (80 × nível). Os custos não dependem do nível do monstro: melhorar cedo ou tarde custa igual. Libertar um monstro dá DNA e devolve metade do que foi investido nele. As melhorias entram no motor de batalha (servidor e aparelho) |
-| **Loja de Cristais** | Atalhos: bônus de +50% de XP, ouro ou DNA por 20 vitórias (somam se comprar de novo), Cura Imediata, Soberanos Prontos e +5 entradas no Coliseu. Poções: Harmonia, Soberana, Celeste e Kit de Resgate. Visual: Tinta de Monstro (12 tons). E o extrato |
+| **Loja de Cristais** | Atalhos: bônus de +50% de XP, ouro ou DNA por 20 vitórias (somam se comprar de novo), Cura Imediata, Soberanos Prontos e Recarga de Energia (desde a v0.12). Poções: Harmonia, Soberana, Celeste e Kit de Resgate. Visual: Tinta de Monstro (12 tons). E o extrato |
 | **Mercado de Jogadores** | Ouro e DNA vendidos e pedidos em lotes, e monstros à venda, sempre por **cristais**. Os preços são dos jogadores (o mercado mostra a média das últimas 24 h). O que é oferecido fica guardado no servidor até alguém aceitar, a pessoa cancelar ou passar 7 dias (aí volta para o dono); até 10 ofertas abertas por pessoa; quem recebe cristais paga 5% de taxa. Abre depois do prólogo (`conteudo/mundo.json › market.requires`). As trocas entre jogadores também aceitam cristais (com a mesma taxa) e DNA |
 | **Compras com dinheiro** | Pacotes de cristais, Pacote Inicial (uma vez por conta) e Passe de 30 Dias em `conteudo/loja.json`. No app da Play (TWA), o aparelho só pede a compra; o **servidor confere cada compra na Google Play** e entrega uma vez só por compra (tabela `purchases`); estornos retiram os cristais. No `npm run dev` (ou com `STORE_TEST=1`), a compra é simulada. Passo a passo, políticas, página de privacidade e exclusão de conta pela web: [PLAY_STORE.md](PLAY_STORE.md) |
 | **Balanceamento** | Recompensas das lutas recalibradas com o simulador `npm run sim-economia`: a história inteira leva ~9 h de modelo (~12 a 15 h de jogo) e nenhum capítulo passa de ~2,5 h; no fim, o DNA ganho paga ~1/4 de tudo o que dá para melhorar numa equipe de 3; ~580 cristais grátis ao longo da história e, depois, pouco (diária e Coliseu): o resto vem do Mercado |
@@ -338,7 +361,7 @@ Todos seguem a regra de ouro: **o servidor decide e confere; o aparelho só pede
 | **Sussurro e grupo** | Mensagem privada (com o mesmo filtro e limite do chat) e grupo de até 4 com chat próprio (`/g`) e quadro no mapa |
 | **Troca** | Os dois jogadores, perto um do outro, montam a oferta (até 6 monstros, ouro, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo e troca numa transação só; mudou a oferta, volta a etapa |
 | **Duelo amistoso** | Luta simulada no servidor com as equipes dos dois, vida cheia, sem prêmio e sem mexer na vida dos monstros; os dois assistem à mesma luta |
-| **Coliseu (PvP)** | Cada um escolhe uma **defesa** (até 3 monstros). O servidor oferece 3 oponentes perto da sua pontuação (ninguém escolhe o adversário, o que dificulta combinar resultados). Pontuação estilo Elo (±16 contra alguém igual; quem defende ganha/perde metade), 10 entradas por dia, no máximo 3 ataques por dia contra a mesma pessoa, histórico com replay. Com poucos jogadores, **Gladiadores** do Coliseu completam a lista (valem metade dos pontos) |
+| **Coliseu (PvP)** | Cada um escolhe uma **defesa** (até 3 monstros). O servidor oferece 3 oponentes perto da sua pontuação (ninguém escolhe o adversário, o que dificulta combinar resultados). Pontuação estilo Elo (±16 contra alguém igual; quem defende ganha/perde metade), cada luta gasta energia (desde a v0.12; antes, 10 entradas por dia), no máximo 3 ataques por dia contra a mesma pessoa, histórico com replay. Com poucos jogadores, **Gladiadores** do Coliseu completam a lista (valem metade dos pontos) |
 | **Temporadas** | 28 dias (configurável). No fim, quem lutou 5+ vezes recebe prêmio pelo correio por faixa (Bronze, Prata 1100, Ouro 1250, Diamante 1400, Mestre 1600) e títulos (Campeão e Pódio); a pontuação volta metade do caminho até 1000 |
 | **Chefes** | Chefes em `conteudo/bosses.json`, parados no mapa (na v0.9 viraram Soberanos solo e Bosses Globais em grupo, com comportamentos: veja [O mundo (v0.9)](#o-mundo-v09)). Vitória: experiência, recompensa, Insígnia de Chefe, conquistas e missões |
 | **Progressão da história** | Portais com requisito (`requires`, mesmo formato das condições de diálogo) aparecem com cadeado e só deixam passar quem cumpre; NPCs com `if` só aparecem para quem cumpre. Tudo recalculado na hora em que o progresso muda |
@@ -456,7 +479,10 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 - **O mundo é uma primeira versão para revisar.** Nomes, falas, ordem dos capítulos, níveis e prêmios estão em `conteudo/` e em [HISTORIA.md](HISTORIA.md), fáceis de mudar.
 - **Chefes calibrados só por simulação** (`npm run sim-chefes`), com equipes montadas por uma regra simples de "planejamento". Falta ver com gente de verdade, principalmente os Bosses Globais em grupo.
-- **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops, recompensas diárias, custos do Laboratório e preços em cristais. Todos os números ficam em `js/data/items.js`, `server/pvp.js`, `server/market.js` e nos arquivos de `conteudo/`.
+- **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops, recompensas diárias, custos do Laboratório, preços em cristais, custo e recuperação da energia e os prêmios do Passe de Temporada. Todos os números ficam em `js/data/items.js`, `server/pvp.js`, `server/market.js` e nos arquivos de `conteudo/`.
+- **Guildas ainda não existem:** dentro dos estabelecimentos (Casa de Cura, Laboratório, Empório, Saguão do Coliseu) só quem está no mesmo **grupo** se vê. Quando houver guildas, entram na mesma regra (a chave da cópia do estabelecimento, `privKey` em `server/world.js`).
+- **Eventos especiais ainda não existem:** a energia já limita chefes e Coliseu e está pronta para eles (`ENERGY.cost` em `js/data/items.js`).
+- **Assinatura sem avisos em tempo real da Google** (notificações por Pub/Sub): renovação, cancelamento e estorno são conferidos quando o jogo abre, de hora em hora perto do vencimento e na leitura dos estornos.
 - **Google Play:** o código das compras está pronto e testado contra um servidor imitado; falta criar o app e os produtos no Play Console e a conta de serviço (passo a passo em [PLAY_STORE.md](PLAY_STORE.md)). A política de privacidade (`privacidade.html`) é um modelo: precisa ser completada e revisada por um advogado (LGPD).
 - **O Mercado depende de gente:** com poucos jogadores há poucas ofertas; os preços se formam com o tempo.
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
@@ -487,7 +513,8 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   pvp.js                Coliseu: defesa, oponentes, pontuação, ranking, temporadas, replays
   store.js              Loja de Cristais (atalhos, poções, tinta) e o extrato de cristais
   market.js             Mercado de Jogadores: ofertas de ouro, DNA e monstros por cristais, guardadas no servidor
-  payments.js           compras com dinheiro: confere na Google Play (conta de serviço), entrega uma vez, estornos
+  payments.js           compras com dinheiro: confere na Google Play (conta de serviço), entrega uma vez, estornos, assinatura (renovações)
+  season.js             Passe de Temporada: temporada pelo calendário, pontos por jogar, prêmios grátis e premium
   bosses.js             chefes: Soberano (solo, sorteado por jogador) e Boss Global (grupo, fixo), a luta e a docilização
   moderation.js         cargos, filtro de palavras, punições, denúncias, comandos /mod
   story.js            diálogos (condições e efeitos), marcadores da história e missões
@@ -499,7 +526,7 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)
   shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
 conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json, itens.json,
-                      conquistas.json, bosses.json, loja.json (pacotes pagos), filtro.json (ver CONTEUDO.md)
+                      conquistas.json, bosses.json, loja.json (pacotes pagos), passe.json (Passe de Temporada), filtro.json (ver CONTEUDO.md)
 PLAY_STORE.md         como publicar na Google Play (TWA) e configurar as compras
 privacidade.html      política de privacidade (modelo a completar) · excluir-conta.html: exclusão de conta pela web
 data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)

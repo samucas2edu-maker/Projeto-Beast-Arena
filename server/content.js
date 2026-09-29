@@ -111,9 +111,11 @@ function loadContent(G, dir = DIR) {
       if (k === 'gold') { if (!isInt(v, 1, 1000000)) E('gold: de 1 a 1000000'); }
       else if (k === 'crystals') { if (!isInt(v, 1, 10000)) E('crystals: de 1 a 10000'); }
       else if (k === 'dna') { if (!isInt(v, 1, 100000)) E('dna: de 1 a 100000'); }
+      else if (k === 'energy') { if (!isInt(v, 1, 300)) E('energy: de 1 a 300'); }
       else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.join(', ') + ')'); }
       else if (k === 'items') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => itemExists(id) && isInt(n, 1, 999))) E('items: { "tonic": 2 } com itens existentes'); }
       else if (k === 'titles') { if (!Array.isArray(v) || !v.every((t) => isStr(t, 30))) E('titles: lista de títulos (até 30 letras)'); }
+      else if (k === 'cosmetics') { if (!Array.isArray(v) || !v.every((c) => own(G.COSMETICS, c) && G.COSMETICS[c].exclusive !== 'sub')) E('cosmetics: lista de cosméticos (' + G.COSMETIC_IDS.filter((c) => G.COSMETICS[c].exclusive !== 'sub').join(', ') + ')'); }
       else if (k === 'flags' && allowFlags) { if (!Array.isArray(v) || !v.every((x) => ID_RE.test(String(x)))) E('flags: lista de marcadores'); }
       else E('recompensa desconhecida: "' + k + '"');
     }
@@ -150,10 +152,36 @@ function loadContent(G, dir = DIR) {
     if (!isInt(k.crystals || 0, 0, 100000) || !isInt(k.bonus || 0, 0, 100000)) E('"crystals" e "bonus": inteiros de 0 a 100000');
     if (k.rewards != null) { checkRewards(k.rewards, (m) => E('rewards: ' + m), false); if (isObj(k.rewards) && k.rewards.crystals) E('rewards: use "crystals" do pacote, não dentro de "rewards"'); }
     if (k.pass != null && (!isObj(k.pass) || !isInt(k.pass.days, 1, 90) || !isInt(k.pass.daily, 1, 1000))) E('"pass": { "days": 1 a 90, "daily": 1 a 1000 }');
-    if (k.price != null && !isStr(k.price, 20)) E('"price": texto de referência (até 20 letras)');
-    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass) E('pacote vazio');
+    if (k.price != null && !isStr(k.price, 30)) E('"price": texto de referência (até 30 letras)');
+    if (k.seasonPass != null && k.seasonPass !== true) E('"seasonPass": true (libera o Passe de Temporada premium)');
+    if (k.subscription != null && (!isObj(k.subscription) || !isInt(k.subscription.days, 1, 366))) E('"subscription": { "days": 1 a 366 } (assinatura da Google Play)');
+    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription) E('pacote vazio');
     packs[id] = { id, name: k.name, desc: k.desc, crystals: (k.crystals || 0) + (k.bonus || 0), base: k.crystals || 0, bonus: k.bonus || 0,
-      rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null };
+      rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null,
+      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null };
+  }
+
+  // ---------------- passe de temporada (conteudo/passe.json) ----------------
+  let pass = null;
+  const passFile = path.join(dir, 'passe.json');
+  if (fs.existsSync(passFile)) {
+    const P = readJson(passFile) || {};
+    const E = (m) => errors.push('conteudo/passe.json: ' + m);
+    const startAt = typeof P.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(P.start) ? Date.parse(P.start + 'T00:00:00Z') : NaN;
+    if (!isStr(P.name, 40)) E('"name" obrigatório (até 40 letras)');
+    if (!isInt(P.days, 7, 120)) E('"days": duração da temporada, de 7 a 120 dias');
+    if (!Number.isFinite(startAt)) E('"start": data do início da primeira temporada ("AAAA-MM-DD", UTC)');
+    if (!isInt(P.xpPerTier, 10, 10000)) E('"xpPerTier": pontos por nível, de 10 a 10000');
+    const KINDS = ['wild', 'trainer', 'boss', 'pvp', 'quest', 'daily'];
+    if (!isObj(P.xp) || !Object.entries(P.xp).every(([k, v]) => KINDS.includes(k) && isInt(v, 0, 1000))) E('"xp": pontos por ' + KINDS.join(', ') + ' (0 a 1000)');
+    if (!Array.isArray(P.tiers) || P.tiers.length < 1 || P.tiers.length > 100) E('"tiers": lista de 1 a 100 níveis');
+    else P.tiers.forEach((t, i) => {
+      if (!isObj(t) || (!t.free && !t.premium)) return E('tiers[' + i + ']: { "free": recompensa, "premium": recompensa }');
+      if (t.free) checkRewards(t.free, (m) => E('tiers[' + i + '].free: ' + m), false);
+      if (t.premium) checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false);
+    });
+    if (P.product != null && !(own(packs, P.product) && packs[P.product].seasonPass)) E('"product": pacote de conteudo/loja.json com "seasonPass": true');
+    pass = { name: P.name, days: P.days, startAt, xpPerTier: P.xpPerTier, xp: Object.assign({}, P.xp || {}), tiers: Array.isArray(P.tiers) ? P.tiers : [], product: P.product || null };
   }
 
   // ---------------- filtro de palavras (chat e nomes) ----------------
@@ -630,7 +658,7 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, warnings };
 }
 // ---------------- chefes: monstro fixo e comportamentos ----------------
 const BOSS_TYPES = ['regional', 'global'];
