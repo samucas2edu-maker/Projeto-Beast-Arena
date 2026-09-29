@@ -499,13 +499,38 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const opts = G.FAMILIES[m.family].parts[slot];
     const idx = int(a.idx, 'Opção de parte', 0, opts.length - 1);
     if (m.parts[slot] === idx) fail(409, 'O monstro já tem essa parte.');
+    // a habilidade do novo leque é escolhida pelo jogador (sem escolha: sorteada, como na natureza)
+    let ability = null;
+    if (a.ability != null) {
+      if (slot === 'special' || typeof a.ability !== 'string' || !opts[idx].pool.includes(a.ability)) fail(400, 'Essa habilidade não está no leque dessa parte.');
+      ability = a.ability;
+    }
     const cost = G.mutationCost(m, slot);
     spendOn(p, m, cost);
-    G.mutatePart(m, slot, idx, G.makeRng(newSeed()));
-    // a habilidade dessa parte foi sorteada de novo: o aprimoramento dela recomeça
+    G.mutatePart(m, slot, idx, G.makeRng(newSeed()), ability);
+    // a habilidade dessa parte mudou: o aprimoramento dela recomeça
     const abSlot = G.SLOT_ABILITY[slot];
     if (abSlot && m.abRanks && m.abRanks[abSlot]) { delete m.abRanks[abSlot]; if (!Object.keys(m.abRanks).length) delete m.abRanks; }
     p.stats.mutations++;
+    ctx.dirty = true;
+    return { monster: m, cost };
+  };
+  // montar a build: trocar a habilidade por outra do leque da parte atual (o aprimoramento dela recomeça)
+  Cmd['lab.skill'] = (ctx, a) => {
+    const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
+    const m = own(p, a.id);
+    if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: as habilidades dele não mudam.');
+    const slot = oneOf(a.slot, ['body', 'head', 'arms', 'legs'], 'Parte');
+    const pool = G.partPool(m, slot);
+    if (typeof a.ability !== 'string' || !pool.includes(a.ability)) fail(400, 'Essa habilidade não está no leque dessa parte.');
+    const abSlot = G.SLOT_ABILITY[slot];
+    if (m.abilities[abSlot] === a.ability) fail(409, m.name + ' já usa essa habilidade.');
+    const cost = G.skillCost(m);
+    spendOn(p, m, cost);
+    m.abilities[abSlot] = a.ability;
+    if (m.abRanks && m.abRanks[abSlot]) { delete m.abRanks[abSlot]; if (!Object.keys(m.abRanks).length) delete m.abRanks; }
+    p.stats.upgrades++;
     ctx.dirty = true;
     return { monster: m, cost };
   };

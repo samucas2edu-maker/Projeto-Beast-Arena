@@ -3,24 +3,30 @@
 // que subir de nível, se o Alfa (selvagem) vale por 3 monstros e se
 // a tática da IA faz diferença.
 //
-//  - planejada: escolhida de uma coleção de monstros do mesmo nível
-//    (funções diferentes, traço principal com afinidade — trocado no
-//    Laboratório —, elementos que reagem ou ressoam)
+//  - planejada: escolhida de uma coleção de monstros do mesmo nível e
+//    montada no Laboratório como um jogador faria: cada um recebe uma
+//    função (tanque, suporte, dano) e, em cada parte, a habilidade do
+//    leque que mais serve a ela, mais o traço principal com afinidade
+//    (a função sai da build, não do corpo); elementos que reagem ou ressoam
 //  - sem plano: 3 monstros sorteados, como vieram
 //  - mal planejada: só dano (sem tanque nem suporte) e traços que não
 //    combinam com a função
 //
-// Alvos usados na calibração (medido na v0.11, nível 20, 200 lutas por caso):
-//   planejada x sem plano do mesmo nível ............ 75% ou mais        (77%)
-//   planejada x sem plano com +10 níveis ............ 55% ou mais        (59%)
-//   planejada x mal planejada com +10 níveis ........ 70% ou mais        (73%)
-//   planejada x mal planejada com +20 níveis ........ 50–65% (o nível ainda conta) (63%)
-//   referência: sem plano x sem plano com +10 níveis: quem tem mais nível vence ~65% (67%)
-//   Alfa x 3 monstros sem plano (dificuldade em curva: cai com o nível do Alfa)
-//        nível 0 ~55–60% · nível 2 ~45–50% · nível 3 ~35–40%       (59% · 49% · 35%)
-//   Alfa x 3 monstros planejados .................... 80%+ no nível 0 e ~60–65% no 3 (85% · 63% · 64%)
-//   Alfa x 1 monstro ................................ 5% ou menos        (1–2%)
-//   tática 3 x tática 0 (mesmas equipes) ............ 60% ou mais        (60%)
+// Metas do projeto para os selvagens (Alfa) contra 3 monstros de jogador (v0.13):
+//                    10 níveis abaixo   mesmo nível   10 níveis acima
+//   sem plano             ~60%              ~75%           ~95%
+//   planejada             ~75%              ~95%           ~99%
+//   (tabela inteira nas regiões 1 e 2; a região 0 fica um pouco mais fácil e a 3 um pouco mais difícil)
+// Equipe contra equipe (treinador, nível 20, 200 lutas por caso):
+//   planejada x sem plano do mesmo nível ............ 75% ou mais
+//   planejada x sem plano com +10 níveis ............ 55% ou mais
+//   planejada x mal planejada com +10 níveis ........ ~65–70%
+//   planejada x mal planejada com +20 níveis ........ ~40–50% (o nível conta)
+//   tática 3 x tática 0 (mesmas equipes) ............ 60% ou mais
+// Medido na v0.13: 77% · 62% · 67% · 40% · tática 60%; selvagens (regiões 1 e 2, média):
+//   sem plano 51% · 75% · 96%, planejada 81% · 93% · 98%; no mesmo nível, região 0 86%/96% e região 3 69%/91%
+// O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
+// treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //
 // Uso:  node tools/sim-estrategia.js [lutas por caso] [nível]
 // =============================================================
@@ -38,6 +44,16 @@ function randomMon(rng, level) {
   const m = G.generateMonster({ level, rng, family: rng.pick(['fish', 'bird', 'reptile', 'canine', 'feline', 'ghost', 'aberration', 'elemental', 'humanoid']) });
   m.id = 'm' + Math.floor(rng() * 1e9);
   return m;
+}
+// Laboratório: em cada parte, a habilidade do leque que mais puxa para a função (sem trocar partes)
+function buildFor(m, role) {
+  for (const slot of ['body', 'head', 'arms', 'legs']) {
+    const ab = G.SLOT_ABILITY[slot];
+    let best = m.abilities[ab], bv = (G.BUILD_ROLE[best] || {})[role] || 0;
+    for (const a of G.partPool(m, slot)) { const v = (G.BUILD_ROLE[a] || {})[role] || 0; if (v > bv + 1e-9) { best = a; bv = v; } }
+    m.abilities[ab] = best;
+  }
+  return withAffinity(m);
 }
 // traço principal trocado para um com afinidade com a função (como no Laboratório)
 function withAffinity(m) {
@@ -61,13 +77,26 @@ function teamScore(team) {
   for (const m of team) s += G.monsterRating(m) / 400;
   return s;
 }
+// as 3 funções da trindade; o dano pode ser Atacante, Atirador ou Controlador (o que a build alcançar melhor)
+const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+function builtAs(m, want) {
+  if (want !== 'damage') return buildFor(clone(m), want);
+  let best = null, bv = -1;
+  for (const r of ['striker', 'ranged', 'controller']) { const b = buildFor(clone(m), r); const v = G.roleScores(b)[r]; if (v > bv) { bv = v; best = b; } }
+  return best;
+}
 function plannedTeam(rng, level, pool = 12) {
-  const list = Array.from({ length: pool }, () => withAffinity(randomMon(rng, level)));
+  const list = Array.from({ length: pool }, () => randomMon(rng, level));
+  const roles = ['tank', 'support', 'damage'];
+  const cache = new Map();
+  const get = (idx, want) => { const k = idx + ':' + want; if (!cache.has(k)) cache.set(k, builtAs(list[idx], want)); return cache.get(k); };
   let best = null, bs = -1e9;
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) for (let k = j + 1; k < list.length; k++) {
-    const t = [list[i], list[j], list[k]];
-    const s = teamScore(t);
-    if (s > bs) { bs = s; best = t; }
+    for (const pm of PERMS) {
+      const t = [get(i, roles[pm[0]]), get(j, roles[pm[1]]), get(k, roles[pm[2]])];
+      const s = teamScore(t);
+      if (s > bs) { bs = s; best = t; }
+    }
   }
   return best.map(clone);
 }
@@ -107,17 +136,20 @@ function rate(name, fn, target) {
 console.log('Estratégia x números (nível ' + LEVEL + ', ' + N + ' lutas por caso)\n');
 rate('planejada x sem plano (mesmo nível)', (i) => { const r = G.makeRng(11 + i * 7); return fight(plannedTeam(r, LEVEL), randomTeam(r, LEVEL), 900 + i); }, '75%+');
 rate('planejada x sem plano (+10 níveis)', (i) => { const r = G.makeRng(13 + i * 7); return fight(plannedTeam(r, LEVEL), randomTeam(r, LEVEL + 10), 1900 + i); }, '55%+');
-rate('planejada x mal planejada (+10 níveis)', (i) => { const r = G.makeRng(17 + i * 7); return fight(plannedTeam(r, LEVEL), badTeam(r, LEVEL + 10), 2900 + i); }, '70%+');
-rate('planejada x mal planejada (+20 níveis)', (i) => { const r = G.makeRng(23 + i * 7); return fight(plannedTeam(r, LEVEL), badTeam(r, LEVEL + 20), 3400 + i); }, '~50%');
+rate('planejada x mal planejada (+10 níveis)', (i) => { const r = G.makeRng(17 + i * 7); return fight(plannedTeam(r, LEVEL), badTeam(r, LEVEL + 10), 2900 + i); }, '~65–70%');
+rate('planejada x mal planejada (+20 níveis)', (i) => { const r = G.makeRng(23 + i * 7); return fight(plannedTeam(r, LEVEL), badTeam(r, LEVEL + 20), 3400 + i); }, '~40–50%');
 rate('sem plano x sem plano (+10 níveis)', (i) => { const r = G.makeRng(19 + i * 7); return fight(randomTeam(r, LEVEL), randomTeam(r, LEVEL + 10), 3900 + i); }, '(referência)');
 console.log('');
-const wild = (r, tier) => [randomMon(r, LEVEL)];
-for (const tier of [0, 2, 3]) {
-  rate('Alfa nível ' + tier + ' x 3 sem plano', (i) => { const r = G.makeRng(23 + i * 7 + tier); return fight(randomTeam(r, LEVEL), wild(r), 4900 + i, { mode: 'wild', alpha: tier, tactics: [3, tier] }); }, '45–60%');
-  rate('Alfa nível ' + tier + ' x 3 planejados', (i) => { const r = G.makeRng(29 + i * 7 + tier); return fight(plannedTeam(r, LEVEL), wild(r), 5900 + i, { mode: 'wild', alpha: tier, tactics: [3, tier] }); }, '75%+');
-  rate('Alfa nível ' + tier + ' x 1 monstro', (i) => { const r = G.makeRng(31 + i * 7 + tier); return fight(randomTeam(r, LEVEL, 1), wild(r), 6900 + i, { mode: 'wild', alpha: tier, tactics: [3, tier] }); }, '≤15%');
-  rate('Alfa nível ' + tier + ' x 2 sem plano', (i) => { const r = G.makeRng(37 + i * 7 + tier); return fight(randomTeam(r, LEVEL, 2), wild(r), 7900 + i, { mode: 'wild', alpha: tier, tactics: [3, tier] }); }, '(referência)');
-}
+const wild = (r) => [randomMon(r, LEVEL)];
+const TARGET = { u: { '-10': '~60%', 0: '~75%', 10: '~95%' }, p: { '-10': '~75%', 0: '~95%', 10: '~99%' } };
+const alfa = (tier, mode, dl) => rate('Alfa ' + tier + ' x 3 ' + (mode === 'p' ? 'planejados' : 'sem plano') + ' (' + (dl > 0 ? '+' + dl : dl) + ' níveis)', (i) => {
+  const r = G.makeRng((mode === 'p' ? 29 : 23) + i * 7 + tier + dl * 3);
+  const team = mode === 'p' ? plannedTeam(r, LEVEL + dl) : randomTeam(r, LEVEL + dl);
+  return fight(team, wild(r), (mode === 'p' ? 5900 : 4900) + i, { mode: 'wild', alpha: tier, tactics: [3, tier] });
+}, TARGET[mode][dl]);
+for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, 0, 10]) alfa(tier, mode, dl);
+for (const tier of [0, 3]) for (const mode of ['u', 'p']) alfa(tier, mode, 0);
+rate('Alfa 2 x 1 monstro (mesmo nível)', (i) => { const r = G.makeRng(31 + i * 7); return fight(randomTeam(r, LEVEL, 1), wild(r), 6900 + i, { mode: 'wild', alpha: 2, tactics: [3, 2] }); }, '(referência)');
 console.log('');
-rate('tática 3 x tática 0 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(41 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 8900 + i, { tactics: [3, 0] }); }, '65%+');
+rate('tática 3 x tática 0 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(41 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 8900 + i, { tactics: [3, 0] }); }, '60%+');
 rate('tática 3 x tática 2 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(43 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 9900 + i, { tactics: [3, 2] }); }, '(referência)');

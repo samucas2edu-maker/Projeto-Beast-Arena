@@ -34,7 +34,7 @@ const EXPORTS = [
   'ELEMENTS', 'ELEMENT_IDS', 'TRAITS', 'TRAIT_IDS', 'BOND_TUNING', 'ABILITIES',
   'FAMILIES', 'FAMILY_IDS', 'PART_SLOTS', 'SLOT_ABILITY', 'STAT_KEYS', 'MAX_LEVEL',
   'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'WILD_POTION_IDS', 'ECONOMY', 'mutationCost',
-  'GENE_STEP', 'GENE_MAX', 'AB_RANK_MAX', 'AB_RANK_SLOTS', 'geneLevel', 'abRank', 'geneCost', 'abRankCost', 'traitCost',
+  'GENE_STEP', 'GENE_MAX', 'AB_RANK_MAX', 'AB_RANK_SLOTS', 'geneLevel', 'abRank', 'geneCost', 'abRankCost', 'traitCost', 'skillCost', 'partPool',
   'releaseDna', 'battleDna', 'cleanUpgrades', 'monsterAbilities', 'STAT_DEFS',
   'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'ENERGY', 'energyInfo', 'subActive', 'SUBSCRIPTION', 'TRAVEL', 'COSMETICS', 'COSMETIC_IDS', 'COSMETIC_KINDS', 'ownsCosmetic', 'cosmeticOn', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',
   'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'spawnWeights', 'withAffinityTrait', 'teamPlanScore', 'planTeam', 'TRAINER_PLAN', 'RARITY', 'computeStats', 'familyStatDef', 'round1',
@@ -45,8 +45,8 @@ const EXPORTS = [
   'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK',
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
-  'ROLES', 'ROLE_IDS', 'ROLE_TUNING', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
-  'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'teamSynergy', 'monsterRating', 'regionTier',
+  'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
+  'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'teamSynergy', 'monsterRating', 'regionTier',
 ];
 
 function loadShared() {

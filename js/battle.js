@@ -2,7 +2,7 @@
 // =============================================================
 // Motor de batalha automática em tempo real.
 // O jogador não interfere: cada monstro decide sozinho com base na
-// função (corpo), nos traços, na energia, nas habilidades e no cenário.
+// função (que sai da build), nos traços, na energia, nas habilidades e no cenário.
 // Não depende do DOM (roda também em Node para simulações).
 //
 // O que decide uma luta, além dos números:
@@ -12,8 +12,12 @@
 //  - elementos: marcas e reações, Ressonância (aliados do mesmo
 //    elemento) e Ataques Combinados (dois elementos atacando juntos);
 //  - controle com retornos decrescentes (repetir controle vale menos);
-//  - tamanho: maior é mais lento e pesado; menor corre e esquiva mais
-//    (a esquiva aparece: um passo rápido deixando rastros);
+//  - tamanho: maior é mais lento e pesado; menor corre mais;
+//  - esquiva só para quem tem fonte (passiva ágil, traço evasivo ou habilidade
+//    evasiva), e a velocidade pesa: lento quase não esquiva (agilityOf);
+//    a esquiva aparece: um passo rápido deixando rastros;
+//  - a função (tanque, suporte, dano) sai da build e não dá atributos: os
+//    efeitos vêm das próprias habilidades, traços e reforços;
 //  - tática da IA (0 a 3): monstros das primeiras regiões lutam no
 //    instinto; os das regiões avançadas focam, interrompem e combinam.
 // =============================================================
@@ -63,31 +67,45 @@ const ENERGY_MAX = 100;
 const MAX_SIDE = 6;
 const TEAM_SPREAD = { 1: [0], 2: [-45, 45], 3: [-80, 0, 80], 4: [-105, -35, 35, 105], 5: [-120, -60, 0, 60, 120], 6: [-125, -75, -25, 25, 75, 125] };
 
-// Alfa: o monstro selvagem (modo 'wild') vale por 3 monstros de jogador. O nível do Alfa (setup.alpha,
-// 0 a 3, cresce com a região) acrescenta comportamentos que pedem estratégia, não só números.
-// (calibrado com tools/sim-estrategia.js: 3 monstros sem plano vencem ~60% no nível 0 e ~35% no nível 3,
-//  3 planejados ~85% e ~65%; 2 monstros, ~10%; 1 monstro sozinho quase nunca)
+// Alfa: o monstro selvagem (modo 'wild') luta sozinho contra a equipe inteira, com muito mais vida e dano.
+// O nível do Alfa (setup.alpha, 0 a 3, cresce com a região) acrescenta comportamentos que pedem estratégia.
+// Metas do projeto (tools/sim-estrategia.js, 3 monstros de jogador; LEVEL_GAP faz o nível pesar):
+//   sem plano: ~60% com 10 níveis abaixo, ~75% no mesmo nível, ~95% com 10 acima
+//   planejados: ~75%, ~95% e ~99%   (regiões iniciais um pouco mais fáceis, as finais um pouco mais difíceis)
 const ALPHA = {
-  hp: 4.1, dmg: 1.65, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
+  hp: 3.0, dmg: 1.28, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
   cleave: 0.6, cleaveRange: 30,                 // o ataque básico acerta também um segundo inimigo por perto
   rageBelow: 0.5, rageDur: 6,                   // nível 1+: enfurece abaixo de metade da vida (uma vez)
   shellEvery: 12, shellPct: 0.05, shellDur: 4,  // nível 2+: escudo de tempos em tempos (quebre com dano rápido)
   quakeEvery: 10, quakePct: 0.03, quakeRadius: 85,  // nível 3: onda de choque em quem está perto (fique longe)
 };
 // Tática da IA (0 a 3). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
-//  dodge: esquiva de ataques anunciados | focus: foco em marcados e em quem está mais perto de cair
+//  dodge: esquiva de ataques anunciados (só vale para quem tem fonte de esquiva)
+//  focus: foco em marcados e em quem está mais perto de cair
 //  interrupt: chance de largar tudo para interromper uma conjuração | combos: ataques conjuntos
 //  noise: quanto a escolha de alvo é no impulso
 const TACTICS = [
-  { dodge: 0.45, focus: 0, interrupt: 0, combos: 0.5, noise: 0.6 },
-  { dodge: 0.75, focus: 0.5, interrupt: 0.3, combos: 0.8, noise: 0.3 },
+  { dodge: 0.45, focus: 0, interrupt: 0, combos: 0.3, noise: 1.0 },
+  { dodge: 0.75, focus: 0.5, interrupt: 0.3, combos: 0.6, noise: 0.5 },
   { dodge: 1, focus: 1, interrupt: 0.8, combos: 1, noise: 0.15 },
-  { dodge: 1.15, focus: 1.2, interrupt: 1, combos: 1.2, noise: 0.1 },
+  { dodge: 1.15, focus: 1.5, interrupt: 1, combos: 1.4, noise: 0.1 },
 ];
 // Esquiva de ataque anunciado: passo rápido (dash) com um instante de invulnerabilidade a ele
 const DODGE = { cd: 1.6, dash: 0.22, mult: 3.4, iframes: 0.26 };
-// Guarda (tanque e protetores): dano de aliados ao lado que vai para quem protege
+// Guarda (Guardião, Protetor, Proteger Aliado): dano de aliados ao lado que vai para quem protege
 const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
+// quem protege (guarda ou Presença Imponente) chama a atenção dos inimigos a até 70 px
+const TAUNT_RANGE = 70;
+// Exposto (aplicado por quem tem Perturbador): +12% de dano recebido
+const EXPOSED_DMG = 0.12, EXPOSED_DUR = 3;
+// Diferença de nível (dano de quem ataca x nível do alvo), até ±40%. Com nível igual não muda nada.
+// Contra a natureza, treinadores e chefes o jogador (lado 0) ganha muito quando está acima (above: 2,5% por
+// nível, nos dois sentidos) e perde pouco quando está abaixo (below: 0,4% por nível); no Coliseu, no duelo e
+// na Arena de Testes vale o mesmo para os dois lados (pvp). Metas em tools/sim-estrategia.js e tools/sim-chefes.js.
+const LEVEL_GAP = { above: 0.025, below: 0.004, pvp: 0.012, max: 0.4 };
+// Agilidade: quanto a velocidade de movimento deixa esquivar (0 = não esquiva). 38 px/s ou menos: 0;
+// 60 px/s: 1; 73 px/s ou mais: 1,6. Multiplica as fontes de esquiva (não cria esquiva sozinha).
+const AGILITY = { slow: 38, span: 22, max: 1.6 };
 // Tamanho: maior -> mais lento (1,0 = normal; 1,5 = ~73%; chefes ~55%)
 const sizeSpeed = (size) => clamp(1.35 / (size + 0.35), 0.55, 1.4);
 
@@ -257,30 +275,31 @@ class Battle {
     if (boss) boss.baseDmg = boss.dmg;
     const alpha = !boss && side === 1 && this.alphaTier != null
       ? { tier: this.alphaTier, raged: false, shellT: ALPHA.shellEvery * 0.6, quakeT: ALPHA.quakeEvery * 0.8 } : null;
-    // função (corpo) e traços com efeitos; chefes lutam só com os comportamentos deles
+    // função (sai da build: só conta para Formação, afinidade do traço e IA) e traços com efeitos;
+    // chefes lutam só com os comportamentos deles
     const role = boss ? null : monsterRole(mon);
-    const rt = (role && ROLE_TUNING[role]) || {};
     const tfx = boss ? {} : traitFx(mon.traits, role);
     const ai = traitAi(mon.traits);
     if (tfx.noFlee) ai.flee = 0;
-    if (rt.keepDist) ai.keepDist += rt.keepDist;
-    const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (rt.hp || 0) + (tfx.hp || 0));
+    // ataque básico à distância: mantém distância (vem da build, não de um rótulo)
+    if (ab.basic && ab.basic.kind === 'projectile') ai.keepDist += 40;
+    const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (tfx.hp || 0));
     const normalHp = st.hp * hpMul;
     const maxHp = normalHp * (boss ? boss.hp : 1) * (alpha ? ALPHA.hp : 1);
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
       level: mon.level, size: mon.size, traits: mon.traits.slice(), ai,
-      role, rt, tfx, alpha, tactics: this.tactics[side], team: null,
+      role, tfx, alpha, tactics: this.tactics[side], team: null,
       basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
-      rangeMult: (mods.rangeMult || 1) * (rt.range || 1),
+      rangeMult: mods.rangeMult || 1,
       radius: 8.5 + 5 * mon.size,
       x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, facing: side === 0 ? 1 : -1,
       maxHp, hp: maxHp * startFrac, energy: Math.min(ENERGY_MAX, START_ENERGY + (tfx.startEnergy || 0)), energyMax: ENERGY_MAX,
       base: {
         regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd, move: st.moveSpd,
         elem: st.elem, str: st.str, def: st.def, edef: st.edef, crit: st.crit,
-        weight: mon.weight * (mods.weightMult || 1) * (rt.weight || 1) * (boss ? 4 : alpha ? ALPHA.weight : 1),
+        weight: mon.weight * (mods.weightMult || 1) * (boss ? 4 : alpha ? ALPHA.weight : 1),
       },
       statuses: [], shield: 0, shieldT: 0,
       ko: mon.ko || startFrac <= 0, cast: null, action: null, dodge: null, threat: null,
@@ -293,7 +312,7 @@ class Battle {
       jointGlow: 0, zone: null,
       // retornos decrescentes de controle; contadores de acertos e de reações
       dr: { hardUntil: -1, soft: {} }, hitN: 0, dodgeCd: 0.4 + this.rng() * 0.6, ghostT: 0,
-      careCd: 0, pulseT: rt.pulseEvery ? rt.pulseEvery * 0.6 : 0, tauntPulseT: mods.tauntPulse ? mods.tauntPulse * 0.5 : 0, auraT: 0,
+      careCd: 0, tauntPulseT: mods.tauntPulse ? mods.tauntPulse * 0.5 : 0, auraT: 0,
       lastStandUsed: false, wallStunUntil: -1,
       // chefe e Alfa: danos, curas e escudos que são "% da vida" usam a vida de um monstro normal (senão
       // queimar um chefe seria forte demais, e ele se curaria demais com a própria passiva)
@@ -305,10 +324,14 @@ class Battle {
     return f;
   }
 
-  // Esquiva contra ataques básicos: velocidade (com o tamanho), tamanho, traços, passiva e função
+  // Agilidade (0 a 1,6): a velocidade de movimento (com o tamanho) decide quanto as fontes de esquiva valem
+  agilityOf(f) { return clamp((this.moveSpeed(f) - AGILITY.slow) / AGILITY.span, 0, AGILITY.max); }
+  // Esquiva contra ataques básicos: só com fonte (traço evasivo ou passiva ágil), vezes a agilidade;
+  // sem fonte, nenhuma (esquivar não é de todo monstro)
   baseEvasion(f) {
-    const sp = f.base.move * sizeSpeed(f.size) * (f.mods.moveMult || 1) / 55;
-    return clamp(0.03 + (sp - 1) * 0.12 + (1 - f.size) * 0.1 + f.ai.evade + (f.mods.evadeAdd || 0) + (f.tfx.evade || 0) + (f.rt.evade || 0), 0, 0.4);
+    const src = f.ai.evade + (f.mods.evadeAdd || 0) + (f.tfx.evade || 0);
+    if (src <= 0) return 0;
+    return clamp(src * this.agilityOf(f) + Math.max(0, 1 - f.size) * 0.06, 0, 0.4);
   }
 
   // Formação (funções diferentes) e Ressonância (2+ do mesmo elemento): valem para a equipe toda
@@ -322,7 +345,9 @@ class Battle {
         for (const f of fs) counts[f.element] = (counts[f.element] || 0) + 1;
         for (const el of ELEMENT_IDS) if (counts[el] >= 2) team.resonance.push({ element: el, mult: counts[el] >= 3 ? RESONANCE_TRIO : 1 });
       }
-      if (team.formation) { team.dmg += FORMATION[team.formation].dmg; team.dmgTaken += FORMATION[team.formation].dmgTaken; }
+      // contra chefes a Formação vale o dobro (FORMATION.bossMult): planejar a equipe decide a luta
+      const fk = this.mode === 'boss' ? FORMATION.bossMult : 1;
+      if (team.formation) { team.dmg += FORMATION[team.formation].dmg * fk; team.dmgTaken += FORMATION[team.formation].dmgTaken * fk; }
       for (const r of team.resonance) {
         const R = RESONANCE[r.element];
         for (const k of ['dmg', 'dmgTaken', 'heal', 'hp', 'atkSpd', 'regen']) if (R[k]) team[k] += R[k] * r.mult;
@@ -336,7 +361,7 @@ class Battle {
         }
       }
       const who = side === 0 ? 'Sua equipe' : 'Inimigos';
-      if (team.formation) this.addLog(who + ': ' + FORMATION[team.formation].name + '!', 'sys', side);
+      if (team.formation) this.addLog(who + ': ' + FORMATION[team.formation].name + (fk > 1 ? ' (dobrada contra o chefe)' : '') + '!', 'sys', side);
       for (const r of team.resonance) this.addLog(who + ': Ressonância ' + RESONANCE[r.element].name + (r.mult > 1 ? ' (tripla)' : '') + '!', 'sys', side);
     }
   }
@@ -417,7 +442,7 @@ class Battle {
       if (f.mods.markResist) dur *= 1 - f.mods.markResist;
     }
     const hostile = src && src !== f && src.side !== f.side && !src.isClone;
-    if (hostile && (def.kind === 'debuff' || def.kind === 'cc')) dur *= (src.rt.ccMult || 1) * (src.mods.ccMult || 1);
+    if (hostile && (def.kind === 'debuff' || def.kind === 'cc')) dur *= src.mods.ccMult || 1;
     // retornos decrescentes (efeito de zona só renova, não conta)
     const noDr = data && data.noDr;
     if (def.dr && !noDr) {
@@ -448,8 +473,8 @@ class Battle {
     if (id === 'silenced' && f.cast && f.cast.kind === 'special') this.interruptCast(f);
     if (id === 'rooted' && f.action && MOBILITY_KINDS.includes(f.action.type)) this.endAction(f, true);
     // Controlador: o alvo fica Exposto enquanto sofre um efeito negativo dele
-    if (hostile && src.rt.exposed && (def.kind === 'debuff' || def.kind === 'cc') && id !== 'exposed') {
-      this.addStatus(f, 'exposed', Math.max(s.dur, src.rt.exposedDur || 3));
+    if (hostile && src.mods.exposes && (def.kind === 'debuff' || def.kind === 'cc') && id !== 'exposed') {
+      this.addStatus(f, 'exposed', Math.max(s.dur, EXPOSED_DUR));
     }
     return s;
   }
@@ -500,7 +525,7 @@ class Battle {
           m.t = m.every;
           this.addFx({ type: 'ring', x: f.x, y: f.y, r: 420, color: '#c9a0ff', dur: 0.5, vfx: 'quake' });
           this.addText(f.x, f.y - 42, m.name.toUpperCase() + '!', '#c9a0ff', true);
-          for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * m.power, { type: 'true', color: '#c9a0ff' });
+          for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * m.power, { type: 'true', color: '#c9a0ff', mech: true });
           break;
         case 'regen':
           // sangrando ou queimando (e até 4 s depois: a ferida demora a fechar) o chefe não se cura
@@ -566,19 +591,8 @@ class Battle {
     }
   }
 
-  // Função e passivas que agem com o tempo (suporte, provocação, aura curativa)
+  // Passivas que agem com o tempo (provocação, aura curativa)
   stepRole(f, dt) {
-    if (f.rt.pulseEvery) {
-      f.pulseT -= dt;
-      if (f.pulseT <= 0) {
-        f.pulseT = f.rt.pulseEvery;
-        const w = this.weakestAlly(f, true);
-        if (w && w.hp / w.maxHp < 0.9) {
-          this.heal(f, w, w.pctHp * f.rt.pulseHeal, { ability: true });
-          this.addFx({ type: 'heal', x: w.x, y: w.y, dur: 0.5 });
-        }
-      }
-    }
     if (f.mods.tauntPulse) {
       f.tauntPulseT -= dt;
       if (f.tauntPulseT <= 0) {
@@ -664,14 +678,11 @@ class Battle {
     let v = f.base.regen * (f.mods.regenMult || 1) * (1 + (f.tfx.regen || 0) + (f.team ? f.team.regen : 0) + this.leaderBonus(f, 'leaderRegen'));
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
     if (f.alpha) v *= ALPHA.regen;
-    let aura = 0;
     for (const o of this.fighters) {
       if (o === f || o.side !== f.side || o.isClone || !this.alive(o)) continue;
-      const d2 = dist2(o.x, o.y, f.x, f.y);
-      if (o.mods.auraEnergy && d2 < 95 * 95) v += o.mods.auraEnergy;
-      if (o.rt.energyAura && d2 < o.rt.auraRange * o.rt.auraRange && o.rt.energyAura > aura) aura = o.rt.energyAura;
+      if (o.mods.auraEnergy && dist2(o.x, o.y, f.x, f.y) < 95 * 95) v += o.mods.auraEnergy;
     }
-    return v * (1 + aura);
+    return v;
   }
   castTime(f, ab) { return ab.fixedCast ? ab.cast : (ab.cast || 0) * (1 - clamp(f.base.castSpd, 0, 0.6)); }
   strPower(f) { return f.base.str; }
@@ -687,7 +698,8 @@ class Battle {
     if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
     return clamp(d, 0, 0.8);
   }
-  dmgDealtMult(src, tgt) {
+  // (noGap: comportamentos de chefe — golpe carregado e onda — não sentem a diferença de nível: só a resposta certa os vence)
+  dmgDealtMult(src, tgt, noGap) {
     if (!src || src.isClone) return 1;
     let m = 1;
     if (this.hasStatus(src, 'weakened')) m *= 0.8;
@@ -697,34 +709,44 @@ class Battle {
     if (src.mods.lowHpDmg && src.hp < src.maxHp * 0.5) m *= 1 + src.mods.lowHpDmg;
     if (src.boss) m *= src.boss.dmg;
     if (src.alpha) m *= ALPHA.dmg;
-    const rt = src.rt, tf = src.tfx;
-    m *= Math.max(0.3, 1 + (rt.dmg || 0) + (tf.dmg || 0) + (src.team ? src.team.dmg : 0) + this.leaderBonus(src, 'leaderDmg'));
+    const tf = src.tfx;
+    m *= Math.max(0.3, 1 + (tf.dmg || 0) + (src.team ? src.team.dmg : 0) + this.leaderBonus(src, 'leaderDmg'));
     if (tgt && !tgt.isClone) {
+      if (!noGap) m *= this.levelGap(src, tgt);
       const hpf = tgt.hp / tgt.maxHp;
-      if (rt.executeBelow && hpf < rt.executeBelow) m *= 1 + rt.executeDmg;
       if (tf.execute && hpf < 0.4) m *= 1 + tf.execute;
-      const d2 = dist2(src.x, src.y, tgt.x, tgt.y);
-      if (rt.farDist && d2 > rt.farDist * rt.farDist) m *= 1 + rt.farDmg;
-      if (src.mods.farDmg && d2 > 90 * 90) m *= 1 + src.mods.farDmg;
+      if (src.mods.execute && hpf < 0.35) m *= 1 + src.mods.execute;
+      if (src.mods.farDmg && dist2(src.x, src.y, tgt.x, tgt.y) > 90 * 90) m *= 1 + src.mods.farDmg;
     }
     if (tf.loner && this.isAlone(src)) m *= 1 + tf.loner;
     return m;
+  }
+  // diferença de nível entre quem ataca e o alvo (LEVEL_GAP)
+  levelGap(src, tgt) {
+    const d = (src.level || 1) - (tgt.level || 1);
+    if (!d) return 1;
+    let rate = LEVEL_GAP.pvp;
+    if (this.mode === 'wild' || this.mode === 'trainer' || this.mode === 'boss') {
+      const playerAbove = src.side === 0 ? d > 0 : d < 0;
+      rate = playerAbove ? LEVEL_GAP.above : LEVEL_GAP.below;
+    }
+    return 1 + clamp(d * rate, -LEVEL_GAP.max, LEVEL_GAP.max);
   }
   dmgTakenMult(tgt) {
     let m = 1;
     if (this.hasStatus(tgt, 'fortified')) m *= 0.6;
     if (this.hasStatus(tgt, 'taunting')) m *= 0.75;
     if (this.hasStatus(tgt, 'marked')) m *= 1.25;
-    if (this.hasStatus(tgt, 'exposed')) m *= 1 + ROLE_TUNING.controller.exposed;
-    const rt = tgt.rt || {}, tf = tgt.tfx || {};
-    m *= Math.max(0.3, 1 + (rt.dmgTaken || 0) + (tf.dmgTaken || 0) + (tgt.team ? tgt.team.dmgTaken : 0));
+    if (this.hasStatus(tgt, 'exposed')) m *= 1 + EXPOSED_DMG;
+    const tf = tgt.tfx || {};
+    m *= Math.max(0.3, 1 + (tf.dmgTaken || 0) + (tgt.team ? tgt.team.dmgTaken : 0));
     if (tf.loner && this.isAlone(tgt)) m *= 1 - tf.loner * 0.67;
     if (tf.lastStand && tgt.hp < tgt.maxHp * 0.3) m *= 1 - Math.min(0.6, tf.lastStand);
     if (tgt.mods.allyKoDef) m *= Math.max(0.5, 1 - tgt.mods.allyKoDef * this.koAllies(tgt));
     if (this.inSanctuary(tgt)) m *= 0.85;
     return m;
   }
-  healPower(src) { return src && !src.isClone && src.rt ? 1 + (src.rt.heal || 0) + (src.tfx.heal || 0) : 1; }
+  healPower(src) { return src && !src.isClone && src.tfx ? 1 + (src.mods.healPower || 0) + (src.tfx.heal || 0) : 1; }
   healTakenMult(tgt) {
     let m = 1 + (tgt.team ? tgt.team.heal : 0);
     for (const o of this.fighters) {
@@ -740,7 +762,7 @@ class Battle {
   // Tamanho: maior -> causa e recebe críticos mais facilmente
   critChance(src, tgt) {
     if (!src || src.isClone) return 0;
-    let c = src.base.crit + (src.mods.critAdd || 0) + (src.rt.crit || 0) + (src.size - 1) * 0.1;
+    let c = src.base.crit + (src.mods.critAdd || 0) + (src.size - 1) * 0.1;
     if (tgt) {
       c += (tgt.size - 1) * 0.1;
       if (src.mods.lowHpCrit && tgt.hp < tgt.maxHp * 0.5) c += src.mods.lowHpCrit;
@@ -919,9 +941,9 @@ class Battle {
       }
       if (e === f.target) s += 0.35;
       if (!e.isClone) {
-        // tanque inimigo por perto chama a atenção
-        if (e.rt.guard) {
-          const R = e.rt.tauntRange * (e.mods.tauntAura || 1);
+        // quem protege (guarda da build ou Presença Imponente) chama a atenção por perto
+        if (this.guardOf(e) > 0 || e.mods.tauntAura) {
+          const R = TAUNT_RANGE * (e.mods.tauntAura || 1);
           if (d < R + e.radius) s += (f.tactics >= 2 ? 1.1 : 1.6) * (e.mods.tauntAura || 1);
         }
         if (this.hasStatus(e, 'marked')) s += 0.6 + 0.8 * T.focus;
@@ -1213,8 +1235,10 @@ class Battle {
       if (re && (evasive || this.rng() < Math.max(0.6, f.ai.dodge) * T.dodge)) { this.useReactive(f, re, th); return; }
     }
     if (f.dodgeCd > 0 && !evasive) return;
-    const speedF = clamp(this.moveSpeed(f) / 60, 0.5, 1.6);
-    const chance = evasive ? 1 : (f.ai.dodge + (f.mods.dodgeAdd || 0)) * speedF * T.dodge;
+    // passo de esquiva: só com fonte (traço evasivo ou passiva ágil), vezes a agilidade (lento quase não esquiva)
+    const src = f.ai.dodge + (f.mods.dodgeAdd || 0);
+    if (!evasive && src <= 0) return;
+    const chance = evasive ? 1 : src * this.agilityOf(f) * T.dodge;
     if (this.rng() >= chance) return;
     const { dx, dy } = this.dodgeDir(f, th);
     f.dodge = { dx, dy, t: DODGE.dash, iframes: DODGE.iframes };
@@ -1787,7 +1811,7 @@ class Battle {
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: 460, color: '#ffb13b', dur: 0.6, vfx: 'quake' });
         this.shake = Math.max(this.shake, 6);
         this.addText(f.x, f.y - 46, ab.name.toUpperCase() + '!', '#ffb13b', true);
-        for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * ab.bossMove.power, { type: 'true', color: '#ffb13b' });
+        for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * ab.bossMove.power, { type: 'true', color: '#ffb13b', mech: true });
         break;
       }
       case 'aoeSelf': {
@@ -2363,7 +2387,7 @@ class Battle {
     if (!flat) {
       if (o.type === 'physical') amount *= 1 - this.defense(tgt) * (1 - (o.armorPen || 0));
       else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt) * (1 - (o.armorPen || 0));
-      amount *= this.dmgDealtMult(src, tgt) * this.dmgTakenMult(tgt) * this.overtimeMult();
+      amount *= this.dmgDealtMult(src, tgt, o.mech) * this.dmgTakenMult(tgt) * this.overtimeMult();
     }
     if (dotConvert) {
       // "recebe o dobro de dano, porém ao longo de 4 segundos"
@@ -2446,7 +2470,9 @@ class Battle {
     return amount;
   }
 
-  // Guarda: tanque (função), Guardião (passiva), Protetor (traço) ao lado, ou a habilidade Proteger
+  // quanto do dano dos aliados ao lado este lutador segura (Guardião e Protetor)
+  guardOf(a) { return (a.mods.guard || 0) + (a.tfx.guard || 0); }
+  // Guarda: Guardião (passiva), Protetor (traço) ao lado, ou a habilidade Proteger
   redirectGuard(src, tgt, amount) {
     let share = 0;
     const list = [];
@@ -2454,7 +2480,7 @@ class Battle {
     if (gs && gs.src && gs.src !== tgt && this.alive(gs.src)) list.push([gs.src, gs.share || 0.6]);
     for (const a of this.fighters) {
       if (a === tgt || a.side !== tgt.side || a.isClone || a.boss || !this.alive(a)) continue;
-      const g = (a.rt.guard || 0) + (a.mods.guard || 0) + (a.tfx.guard || 0);
+      const g = this.guardOf(a);
       if (g <= 0 || dist2(a.x, a.y, tgt.x, tgt.y) > GUARD_RANGE * GUARD_RANGE) continue;
       if (list.some((x) => x[0] === a)) continue;
       list.push([a, g]);

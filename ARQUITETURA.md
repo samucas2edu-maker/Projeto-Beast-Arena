@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.12) e roteiro MMO
+# Beast Arena — arquitetura online (v0.13) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -241,7 +241,7 @@ A montagem também leva a **tática** de cada lado (`tactics: [a, b]`, de 0 a 3)
 - Testes:
   - comparação servidor x aparelho em 40 lutas, nas revanches e em lutas em arenas desenhadas;
   - reprodução de todas as lutas vindas da API, na mão de vários jogadores.
-- Combate estratégico (v0.11), tudo dentro do motor e determinístico: funções pelo corpo (`monsterRole`), formação e ressonância (`teamSynergy`), efeitos dos traços (`traitFx`, com afinidade), retornos decrescentes dos controles (`DR_TUNING`), esquiva com passo rápido, guarda, provocação, muralhas temporárias (objetos com `temp`, que não entram nas arenas desenhadas), ataques combinados (`COMBOS`), o Alfa (`ALPHA`) e a tática da IA (`TACTICS`). Os testes comparam servidor x aparelho com táticas e Alfas sorteados.
+- Combate estratégico (v0.11, revisto na v0.13), tudo dentro do motor e determinístico: funções pela build (`monsterRole`, a partir de `BUILD_ROLE`, traços e reforços; a função não dá atributos), esquiva só com fonte (`dodgeSources`, `agilityOf`), diferença de nível no dano (`LEVEL_GAP`/`levelGap`: assimétrica contra a natureza, treinadores e chefes, simétrica no PvP; golpe carregado e onda de chefe não a sentem), Formação dobrada contra chefes (`FORMATION.bossMult`), formação e ressonância (`teamSynergy`), efeitos dos traços (`traitFx`, com afinidade), retornos decrescentes dos controles (`DR_TUNING`), esquiva com passo rápido, guarda, provocação, muralhas temporárias (objetos com `temp`, que não entram nas arenas desenhadas), ataques combinados (`COMBOS`), o Alfa (`ALPHA`) e a tática da IA (`TACTICS`). Os testes comparam servidor x aparelho com táticas e Alfas sorteados.
 - O motor aceita até 6 lutadores por lado (Boss Global) e chefes com `boss: { hp, dmg, cc, mechanics, phases }` na montagem: vida multiplicada, dano extra, menos tempo atordoado e **comportamentos** (golpe carregado, onda, regeneração, carapaça, fúria; ver `bossMech`), com fases. Danos, curas e escudos "em % da vida" usam a vida de um monstro normal; o chefe recebe metade da cura; sem Fúria da Arena, e tempo esgotado = o chefe vence. As lutas normais (1 a 3 por lado) continuam idênticas bit a bit.
 - **Falta testar no Safari do iPhone e no Firefox de verdade.**
 
@@ -348,6 +348,7 @@ Feito até a v0.11:
 - economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial;
 - combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`; estabelecimentos por grupo, chefes andando, raridade;
 - energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
+- build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 ### Próxima fase
 - Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
@@ -383,6 +384,8 @@ Feito até a v0.11:
 14. **Selvagem Alfa**: cada selvagem vale por 3 monstros de jogador (e dá o dobro de recompensa); os iniciais são fixos e iguais para todos, para que ninguém comece em desvantagem.
 15. **Energia** (v0.12) limita só as atividades especiais (chefes, Coliseu, eventos futuros); o jogo normal nunca gasta. Substituiu as entradas diárias do Coliseu. Pagar dá mais energia, mas não dá força.
 16. **Compras novas** (v0.12): Passe de Temporada (grátis e premium), assinatura mensal (energia, viagem grátis, cristais na diária, nome exclusivo), cosméticos (só aparência) e viagem rápida. Nada disso compra vitória.
+17. **Build livre** (v0.13): o corpo sugere, a build decide. A função sai das habilidades escolhidas (nos leques das partes), dos traços e dos reforços, e não dá atributos: um monstro de corpo de tanque pode virar suporte ou atacante. Esquivar é especial (biologia, traço ou habilidade, e a velocidade pesa).
+18. **Metas de dificuldade** (v0.13), com 10 níveis abaixo / no mesmo nível / 10 acima: selvagens ~60/75/95% sem plano e ~75/95/99% planejado; chefes ~1/5/15% sem plano e ~50/75/99% planejado. Contra chefes o planejamento decide (Formação dobrada, comportamentos que só a resposta certa vence); contra selvagens, o nível pesa mais.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.

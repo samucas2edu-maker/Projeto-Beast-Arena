@@ -14,8 +14,8 @@
 //  approach   : vontade de ir para cima do alvo (0..1+)
 //  keepDist   : distância extra que tenta manter do alvo (px)
 //  hold       : chance de segurar energia em vez de usar ataque básico
-//  dodge      : chance de reagir a ataques anunciados esquivando
-//  evade      : esquiva extra contra ataques básicos
+//  dodge      : chance de reagir a ataques anunciados esquivando (só traços evasivos)
+//  evade      : esquiva contra ataques básicos (só traços evasivos)
 //  prop       : tendência a usar objetos do cenário
 //  heal       : peso de habilidades de cura/suporte
 //  flee       : fração de vida em que passa a fugir
@@ -23,7 +23,9 @@
 //  strat      : tendência a explorar reações elementais
 //  focusLow   : tendência a focar o inimigo com menos vida
 //  defensive  : peso de habilidades defensivas
-const AI_BASE = { approach: 0.7, keepDist: 20, hold: 0.3, dodge: 0.3, evade: 0.02, prop: 0.05, heal: 1.0, flee: 0.1, protect: 0.2, strat: 0.3, focusLow: 0.3, defensive: 1.0 };
+// dodge e evade começam em 0: esquivar não é de todo monstro (só traços evasivos, passivas ágeis
+// e habilidades evasivas; a velocidade ainda pesa — ver battle.js, agilityOf)
+const AI_BASE = { approach: 0.7, keepDist: 20, hold: 0.3, dodge: 0, evade: 0, prop: 0.05, heal: 1.0, flee: 0.1, protect: 0.2, strat: 0.3, focusLow: 0.3, defensive: 1.0 };
 
 // Efeitos (fx) que o motor entende (valores do traço principal; o segundo vale metade):
 //  dmg / dmgTaken : dano causado / recebido (+0.1 = +10%)
@@ -49,43 +51,43 @@ const TRAITS = {
     name: 'Agressivo', color: '#ff5d5d', roles: ['striker'],
     desc: '+12% de dano causado e +6% de dano recebido. Vai para cima e gasta energia em ataques básicos sem pensar duas vezes.',
     fx: { dmg: 0.12, dmgTaken: 0.06 },
-    ai: { approach: 0.5, keepDist: -20, hold: -0.3, dodge: -0.15, prop: -0.02, heal: -0.4, flee: -0.1, focusLow: 0.2, defensive: -0.5 },
+    ai: { approach: 0.5, keepDist: -20, hold: -0.3, prop: -0.02, heal: -0.4, flee: -0.1, focusLow: 0.2, defensive: -0.5 },
   },
   defensive: {
     name: 'Defensivo', color: '#5fa8ff', roles: ['tank'],
-    desc: '-10% de dano recebido e 25% de chance de revidar golpes corpo a corpo. Luta de forma reativa e esquiva mais.',
+    desc: '-10% de dano recebido e 25% de chance de revidar golpes corpo a corpo. Luta de forma reativa e esquiva de ataques anunciados (se for rápido o bastante).',
     fx: { dmgTaken: -0.1, counter: 0.25 },
-    ai: { approach: -0.25, keepDist: 35, hold: 0.1, dodge: 0.45, heal: 0.2, flee: 0.1, protect: 0.1, defensive: 1.2 },
+    ai: { approach: -0.25, keepDist: 35, hold: 0.1, dodge: 0.5, heal: 0.2, flee: 0.1, protect: 0.1, defensive: 1.2 },
   },
   agitated: {
     name: 'Agitado', color: '#ffb84d', roles: ['striker', 'controller'],
     desc: '+10% de velocidade de movimento e objetos do cenário rendem 50% mais. Usa muito o cenário (arremessa pedras, come frutas, quebra cristais).',
     fx: { move: 0.1, propBonus: 0.5 },
-    ai: { approach: 0.1, hold: -0.1, dodge: 0.05, prop: 0.45, heal: -0.1 },
+    ai: { approach: 0.1, hold: -0.1, prop: 0.45, heal: -0.1 },
   },
   caretaker: {
     name: 'Cuidador', color: '#6dff8b', roles: ['support'],
     desc: '+25% de cura e escudos. Quando um aliado fica com menos de 30% de vida, ganha 25 de energia (a cada 8 s). Fica perto de quem precisa.',
     fx: { heal: 0.25, careEnergy: 25 },
-    ai: { approach: -0.3, keepDist: 50, hold: 0.3, dodge: 0.2, heal: 2.2, flee: 0.1, protect: 0.4 },
+    ai: { approach: -0.3, keepDist: 50, hold: 0.3, heal: 2.2, flee: 0.1, protect: 0.4 },
   },
   cowardly: {
     name: 'Covarde', color: '#c9c9c9', roles: ['ranged'],
-    desc: '+8% de esquiva e +25% de velocidade com menos de metade da vida, mas -10% de dano. Mantém distância e foge quando está muito ferido.',
+    desc: 'Esquiva de golpes (+8% contra ataques básicos e foge de ataques anunciados, se for rápido) e +25% de velocidade com menos de metade da vida, mas -10% de dano. Mantém distância e foge quando está muito ferido.',
     fx: { evade: 0.08, lowHpMove: 0.25, dmg: -0.1 },
-    ai: { approach: -0.45, keepDist: 80, hold: -0.05, dodge: 0.4, heal: 0.3, flee: 0.3, protect: -0.2, focusLow: 0.3 },
+    ai: { approach: -0.45, keepDist: 80, hold: -0.05, dodge: 0.45, heal: 0.3, flee: 0.3, protect: -0.2, focusLow: 0.3 },
   },
   strategist: {
     name: 'Estrategista', color: '#c08bff', roles: ['controller', 'ranged'],
     desc: 'Reações elementais que causa são 35% mais fortes e começa com +15 de energia. Guarda energia, foca alvos enfraquecidos e procura reações.',
     fx: { reaction: 0.35, startEnergy: 15 },
-    ai: { approach: -0.1, keepDist: 40, hold: 0.45, dodge: 0.2, heal: 0.1, flee: 0.05, strat: 0.9, focusLow: 0.5 },
+    ai: { approach: -0.1, keepDist: 40, hold: 0.45, heal: 0.1, flee: 0.05, strat: 0.9, focusLow: 0.5 },
   },
   protector: {
     name: 'Protetor', color: '#ffd43b', roles: ['tank', 'support'],
     desc: 'Recebe 15% do dano dos aliados ao lado dele no lugar deles e tem +5% de Defesa. Fica perto do aliado mais fraco e ataca quem o ameaça.',
     fx: { guard: 0.15, def: 0.05 },
-    ai: { approach: 0.0, dodge: 0.1, heal: 0.3, flee: -0.1, protect: 0.9, defensive: 0.3 },
+    ai: { approach: 0.0, heal: 0.3, flee: -0.1, protect: 0.9, defensive: 0.3 },
   },
   leader: {
     name: 'Líder', color: '#ff9f43', roles: ['tank', 'support'],
@@ -97,13 +99,13 @@ const TRAITS = {
     name: 'Caçador', color: '#e0445a', roles: ['striker', 'ranged'],
     desc: '+30% de dano em alvos com menos de 40% de vida. Persegue e finaliza os feridos.',
     fx: { execute: 0.3 },
-    ai: { approach: 0.25, focusLow: 1.1, hold: -0.1, dodge: 0.05 },
+    ai: { approach: 0.25, focusLow: 1.1, hold: -0.1 },
   },
   stubborn: {
     name: 'Teimoso', color: '#a08c6a', roles: ['tank', 'striker'],
     desc: 'Controles (atordoar, petrificar, silenciar, prender, apavorar) duram 35% menos e empurrões são 50% mais fracos. Nunca foge.',
     fx: { ccReduce: 0.35, knockResist: 0.5, noFlee: 1 },
-    ai: { approach: 0.2, dodge: -0.1, flee: -0.3 },
+    ai: { approach: 0.2, flee: -0.3 },
   },
   vengeful: {
     name: 'Vingativo', color: '#c0304a', roles: ['striker', 'tank'],
@@ -121,19 +123,19 @@ const TRAITS = {
     name: 'Brincalhão', color: '#ff7eb6', roles: ['controller'],
     desc: '15% de chance, ao acertar, de deixar o alvo Lento, Enfraquecido ou Cego por 2 s. Adora truques e o cenário.',
     fx: { trick: 0.15 },
-    ai: { prop: 0.25, dodge: 0.2, hold: -0.05 },
+    ai: { prop: 0.25, hold: -0.05 },
   },
   patient: {
     name: 'Paciente', color: '#6ec6ff', roles: ['support', 'controller', 'ranged'],
     desc: 'Habilidades especiais com +20% de poder e +10% de energia por segundo. Guarda energia para o momento certo.',
     fx: { special: 0.2, regen: 0.1 },
-    ai: { hold: 0.55, approach: -0.1, keepDist: 20, dodge: 0.15 },
+    ai: { hold: 0.55, approach: -0.1, keepDist: 20 },
   },
   reckless: {
     name: 'Impetuoso', color: '#ff8c1a', roles: ['striker'],
     desc: '+20% de velocidade de ataque e +10% de movimento, mas -12% de vida máxima. Nunca espera.',
     fx: { atkSpd: 0.2, move: 0.1, hp: -0.12 },
-    ai: { approach: 0.6, hold: -0.4, dodge: -0.2, keepDist: -15, defensive: -0.4 },
+    ai: { approach: 0.6, hold: -0.4, keepDist: -15, defensive: -0.4 },
   },
   resilient: {
     name: 'Resiliente', color: '#9be15d', roles: ['tank', 'support'],

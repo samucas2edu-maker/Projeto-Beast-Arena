@@ -132,11 +132,51 @@ function monsterAbilities(mon) {
   };
 }
 
-// Função na equipe (definida pelo corpo)
+// Função na equipe: sai da BUILD (as 4 habilidades, os traços e os reforços de DNA), não do corpo.
+// Cada peça puxa para uma ou mais funções (BUILD_ROLE, TRAITS[].roles, GENE_ROLE); vale a maior soma.
+// Pesos: habilidades 1 (ataque básico 0,8), traço principal 0,8 e segundo 0,4 (divididos entre as funções dele).
+const BUILD_SLOT_WEIGHT = { basic: 0.8, passive: 1, special1: 1, special2: 1 };
+function roleScores(mon) {
+  const sc = { tank: 0, support: 0, striker: 0, ranged: 0, controller: 0 };
+  if (!mon || !mon.abilities) return sc;
+  for (const slot in BUILD_SLOT_WEIGHT) {
+    const r = BUILD_ROLE[mon.abilities[slot]];
+    if (r) for (const k in r) sc[k] += r[k] * BUILD_SLOT_WEIGHT[slot];
+  }
+  (mon.traits || []).forEach((tid, i) => {
+    const t = TRAITS[tid];
+    if (!t || !t.roles.length) return;
+    const w = (i === 0 ? 0.8 : 0.4) / t.roles.length;
+    for (const r of t.roles) sc[r] += w;
+  });
+  if (mon.genes) for (const k in mon.genes) {
+    const g = GENE_ROLE[k];
+    if (g && mon.genes[k] > 0) for (const r in g) sc[r] += g[r] * Math.min(mon.genes[k], GENE_MAX);
+  }
+  return sc;
+}
 function monsterRole(mon) {
-  const fam = mon && FAMILIES[mon.family];
-  const body = fam && mon.parts ? fam.parts.body[mon.parts.body] : null;
-  return (body && body.role) || null;
+  if (!mon || !mon.abilities) return null;
+  const sc = roleScores(mon);
+  let best = null, bestV = 0;
+  for (const r of ROLE_ORDER) if (sc[r] > bestV + 1e-9) { best = r; bestV = sc[r]; }
+  return best;
+}
+
+// De onde vem a esquiva do monstro (vazio = não esquiva): passivas ágeis e especiais evasivas
+// (DODGE_ABILITIES) e traços que esquivam (ai.dodge ou fx.evade). A velocidade ainda pesa na luta.
+function dodgeSources(mon) {
+  const out = [];
+  if (!mon || !mon.abilities) return out;
+  for (const slot of ['passive', 'special1', 'special2']) {
+    const id = mon.abilities[slot];
+    if (DODGE_ABILITIES.includes(id) && ABILITIES[id]) out.push(ABILITIES[id].name);
+  }
+  for (const tid of mon.traits || []) {
+    const t = TRAITS[tid];
+    if (t && ((t.ai && t.ai.dodge > 0) || (t.fx && t.fx.evade > 0))) out.push(t.name);
+  }
+  return out;
 }
 
 // Sinergia de uma equipe (a mesma conta do motor de batalha, para as telas):
@@ -245,8 +285,8 @@ function xpShare(total, participants) {
 }
 
 // ---------- Mutação ----------
-function mutatePart(mon, slot, idx, rng) {
-  rng = rng || makeRng(randomSeed());
+// Troca a parte; a habilidade dela é a escolhida (ability, do leque da nova parte) ou, sem escolha, sorteada.
+function mutatePart(mon, slot, idx, rng, ability) {
   const fam = FAMILIES[mon.family];
   if (!fam.parts[slot] || !fam.parts[slot][idx]) return false;
   mon.parts[slot] = idx;
@@ -254,9 +294,16 @@ function mutatePart(mon, slot, idx, rng) {
     mon.element = fam.parts.special[idx].element;
   } else {
     const abSlot = SLOT_ABILITY[slot];
-    mon.abilities[abSlot] = rng.pick(fam.parts[slot][idx].pool);
+    const pool = fam.parts[slot][idx].pool;
+    mon.abilities[abSlot] = ability && pool.includes(ability) ? ability : (rng || makeRng(randomSeed())).pick(pool);
   }
   return true;
+}
+// Leque da parte atual de um espaço do corpo (body, head, arms, legs): as habilidades que o monstro pode escolher ali
+function partPool(mon, slot) {
+  const fam = mon && FAMILIES[mon.family];
+  const p = fam && fam.parts[slot] && mon.parts ? fam.parts[slot][mon.parts[slot]] : null;
+  return p ? p.pool.slice() : [];
 }
 
 // ---------- Encontros ----------

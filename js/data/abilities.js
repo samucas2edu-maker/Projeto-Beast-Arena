@@ -82,21 +82,21 @@ const ABILITIES = {
   hunter:        { slot: 'passive', name: 'Instinto Caçador', mods: { lowHpCrit: 0.15, chaseMove: 0.15 }, desc: 'Contra alvos abaixo de 50% de vida: +15% de crítico e +15% de velocidade para persegui-los.' },
   ethereal:      { slot: 'passive', name: 'Etéreo', mods: { ignorePhys: 0.25 }, desc: '25% de chance de golpes físicos atravessarem sem causar dano.' },
   braveHeart:    { slot: 'passive', name: 'Coração Valente', mods: { allyKoDmg: 0.2, allyKoDef: 0.1 }, desc: 'Para cada aliado nocauteado: +20% de dano e -10% de dano recebido.' },
-  agility:       { slot: 'passive', name: 'Agilidade', mods: { moveMult: 1.15, evadeAdd: 0.08, dodgeCd: 0.7 }, desc: '+15% de vel. de movimento, +8% de esquiva e esquiva com mais frequência.' },
+  agility:       { slot: 'passive', name: 'Agilidade', mods: { moveMult: 1.15, evadeAdd: 0.08, dodgeAdd: 0.4, dodgeCd: 0.7 }, desc: '+15% de vel. de movimento. Esquiva: 40% de chance de sair do caminho de ataques anunciados (com mais frequência) e +8% contra ataques básicos; quanto mais rápido, melhor.' },
   adaptive:      { slot: 'passive', name: 'Adaptação', mods: { immuneOwnMark: true, reactionResist: 0.35 }, desc: 'Imune à marca do próprio elemento; reações sofridas causam 35% menos.' },
   divinePresence:{ slot: 'passive', name: 'Presença Divina', mods: { auraEnergy: 2.5, auraHeal: 0.1 }, desc: 'Aliados próximos ganham +2,5 de energia por segundo e recebem 10% mais cura.' },
   unstable:      { slot: 'passive', name: 'Mutação Instável', mods: { unstable: 0.3 }, desc: 'No início da batalha, um atributo aleatório recebe +30%.' },
   keenEyes:      { slot: 'passive', name: 'Olhos Afiados', mods: { critAdd: 0.08, rangeMult: 1.2, trueSight: true }, desc: '+8% de crítico e +20% de alcance à distância; seus ataques não são esquivados.' },
-  lightFrame:    { slot: 'passive', name: 'Estrutura Leve', mods: { atkSpdMult: 1.15, weightMult: 0.85, evadeAdd: 0.05 }, desc: '+15% de vel. de ataque, +5% de esquiva e -15% de peso.' },
+  lightFrame:    { slot: 'passive', name: 'Estrutura Leve', mods: { atkSpdMult: 1.15, weightMult: 0.85, evadeAdd: 0.05, dodgeAdd: 0.25 }, desc: '+15% de vel. de ataque e -15% de peso. Esquiva: 25% de chance de sair do caminho de ataques anunciados e +5% contra ataques básicos; quanto mais rápido, melhor.' },
   ironWill:      { slot: 'passive', name: 'Vontade de Ferro', mods: { ccReduce: 0.5 }, desc: 'Controles (atordoar, petrificar, apavorar, silenciar, prender) duram 50% menos.' },
   scavenger:     { slot: 'passive', name: 'Oportunista', mods: { propBonus: 1.0, propUse: 0.15 }, desc: 'Frutas e cristais do cenário rendem o dobro; usa mais o cenário.' },
-  guardian:      { slot: 'passive', name: 'Guardião', mods: { guard: 0.2, guardDef: 0.1 }, desc: 'Recebe mais 20% do dano dos aliados ao lado no lugar deles; +10% de Defesa com um aliado por perto.' },
-  imposing:      { slot: 'passive', name: 'Presença Imponente', mods: { tauntAura: 1.5, tauntPulse: 8 }, desc: 'Chama ainda mais atenção; a cada 8 s provoca por 2 s os inimigos por perto.' },
-  healingAura:   { slot: 'passive', name: 'Aura Curativa', mods: { healAura: 0.006 }, desc: 'Aliados a até 80 px recuperam 0,6% da vida por segundo.' },
-  predator:      { slot: 'passive', name: 'Predador', mods: { koHeal: 0.3, koEnergy: 40 }, desc: 'Ao nocautear um inimigo, recupera 30% da vida e 40 de energia.' },
+  guardian:      { slot: 'passive', name: 'Guardião', mods: { guard: 0.3, guardDef: 0.1 }, desc: 'Recebe 30% do dano dos aliados ao lado no lugar deles e chama a atenção dos inimigos por perto; +10% de Defesa com um aliado por perto.' },
+  imposing:      { slot: 'passive', name: 'Presença Imponente', mods: { tauntAura: 1.5, tauntPulse: 8 }, desc: 'Chama muito a atenção dos inimigos por perto; a cada 8 s provoca por 2 s os que estão perto.' },
+  healingAura:   { slot: 'passive', name: 'Aura Curativa', mods: { healAura: 0.006, healPower: 0.2 }, desc: 'Aliados a até 80 px recuperam 0,6% da vida por segundo; suas curas e escudos são 20% mais fortes.' },
+  predator:      { slot: 'passive', name: 'Predador', mods: { koHeal: 0.3, koEnergy: 40, execute: 0.2 }, desc: '+20% de dano em alvos com menos de 35% de vida; ao nocautear um inimigo, recupera 30% da vida e 40 de energia.' },
   sniper:        { slot: 'passive', name: 'Atirador de Elite', mods: { farDmg: 0.25 }, desc: '+25% de dano em alvos a mais de 90 px.' },
-  disruptor:     { slot: 'passive', name: 'Perturbador', mods: { ccMult: 1.3, drainHit: 4 }, desc: 'Controles e efeitos negativos que aplica duram 30% mais; cada acerto tira 4 de energia do alvo.' },
-  sixthSense:    { slot: 'passive', name: 'Sexto Sentido', mods: { dodgeAdd: 0.3, dodgeCd: 0.5 }, desc: '+30% de chance de esquivar ataques anunciados, e esquiva com o dobro da frequência.' },
+  disruptor:     { slot: 'passive', name: 'Perturbador', mods: { ccMult: 1.3, drainHit: 4, exposes: true }, desc: 'Controles e efeitos negativos que aplica duram 30% mais e deixam o alvo Exposto (+12% de dano recebido); cada acerto tira 4 de energia do alvo.' },
+  sixthSense:    { slot: 'passive', name: 'Sexto Sentido', mods: { dodgeAdd: 0.5, dodgeCd: 0.5 }, desc: 'Esquiva: 50% de chance de sair do caminho de ataques anunciados, com o dobro da frequência; quanto mais rápido, melhor.' },
 
   // ---------------------------------------------------------
   // ESPECIAIS DE CABEÇA
@@ -246,6 +246,56 @@ const ABILITIES = {
 };
 
 for (const id in ABILITIES) ABILITIES[id].id = id;
+
+// ---------------------------------------------------------
+// A FUNÇÃO do monstro sai da BUILD, não do corpo: cada habilidade escolhida
+// puxa a build para uma ou mais funções (tank, support, striker, ranged,
+// controller). A soma das 4 habilidades, dos traços e dos reforços de DNA
+// decide a função (monsterRole em js/monster.js). A função não dá atributos:
+// o que o monstro faz vem das próprias peças da build.
+// ---------------------------------------------------------
+const BUILD_ROLE = {
+  // ataques básicos
+  claw: { striker: 1 }, punch: { striker: 0.6, tank: 0.3 }, finSlap: { controller: 0.5, tank: 0.3 },
+  sting: { striker: 0.6, controller: 0.4 }, peck: { striker: 1 }, whip: { controller: 0.7, striker: 0.3 },
+  elementalBolt: { ranged: 1 }, spectralOrb: { ranged: 0.8, controller: 0.3 }, pebbleToss: { ranged: 1 },
+  elementalTouch: { striker: 0.8 }, wingBuffet: { controller: 0.6, striker: 0.3 }, tentacleLash: { controller: 0.8 },
+  bladeArm: { striker: 1 }, chainLash: { controller: 0.7, striker: 0.3 }, lifePulse: { support: 1.2 }, shieldBash: { tank: 1.2 },
+  // passivas
+  shell: { tank: 1.2 }, thickHide: { tank: 1.2 }, regeneration: { tank: 0.6, support: 0.2 }, slippery: { tank: 0.3 },
+  hotBlood: { striker: 1.2 }, heavyBody: { tank: 1.3 }, thorns: { tank: 1 }, elementalAura: { controller: 0.8, ranged: 0.4 },
+  conduit: { controller: 0.8 }, hunter: { striker: 1.2 }, ethereal: { tank: 0.5 }, braveHeart: { striker: 0.8, tank: 0.4 },
+  agility: { striker: 0.6 }, adaptive: { tank: 0.5 }, divinePresence: { support: 1.4 }, unstable: { striker: 0.5 },
+  keenEyes: { ranged: 1.2 }, lightFrame: { striker: 0.8 }, ironWill: { tank: 1 }, scavenger: { striker: 0.3 },
+  guardian: { tank: 1.4 }, imposing: { tank: 1.4 }, healingAura: { support: 1.4 }, predator: { striker: 1.2 },
+  sniper: { ranged: 1.4 }, disruptor: { controller: 1.4 }, sixthSense: { ranged: 0.5, striker: 0.3 },
+  // especiais
+  fierceBite: { striker: 1 }, drillPeck: { striker: 0.8, controller: 0.3 }, headbutt: { striker: 0.5, controller: 0.6 },
+  breath: { striker: 0.6, ranged: 0.4 }, jet: { ranged: 1 }, roar: { controller: 1, tank: 0.3 },
+  hypnoGaze: { controller: 1.2 }, sonicScream: { controller: 0.7, striker: 0.4 }, telekinesis: { controller: 0.7, ranged: 0.5 },
+  mindBeam: { ranged: 1 }, healingLight: { support: 1.2 }, soothingSong: { support: 1.2 },
+  meteor: { ranged: 0.8, striker: 0.4 }, elementalStorm: { controller: 0.6, ranged: 0.5 }, blessing: { support: 1.3 },
+  duplicate: { controller: 0.4 }, warCry: { support: 1 }, drain: { ranged: 0.6, striker: 0.4 },
+  curse: { controller: 1.2 }, quillVolley: { ranged: 1 }, taunt: { tank: 1.4 },
+  barrier: { support: 1.2, tank: 0.2 }, sanctuary: { support: 1.2 }, mercyStrike: { striker: 1.2 },
+  frenzy: { striker: 1 }, markPrey: { controller: 0.6, ranged: 0.4 }, snipe: { ranged: 1.2 },
+  chainBolt: { ranged: 1 }, terror: { controller: 1.2 }, blindingFlash: { controller: 1 },
+  vortex: { controller: 1.2 }, silenceSeal: { controller: 1.2 }, detonate: { ranged: 0.8, controller: 0.3 },
+  flurry: { striker: 1 }, energyGift: { support: 1.2 }, charge: { striker: 1 },
+  crushingLeap: { striker: 0.8, tank: 0.2 }, tailSwipe: { striker: 0.5, tank: 0.5 }, agileRetreat: { ranged: 0.5 },
+  stomp: { striker: 0.6, tank: 0.4 }, whirl: { striker: 1 }, fortify: { tank: 1.2 },
+  elementalTrail: { controller: 0.6, ranged: 0.2 }, ambush: { striker: 0.8 }, dive: { striker: 0.7, controller: 0.3 },
+  swoop: { striker: 1 }, grabThrow: { controller: 0.7, tank: 0.4 }, shadowStep: { striker: 1 },
+  guardAlly: { tank: 1.3 }, stoneWall: { tank: 1.1, controller: 0.2 }, counterStance: { tank: 0.7, striker: 0.4 },
+  rejuvenate: { support: 1.2 }, hook: { controller: 1 }, rootSnare: { controller: 1.1 },
+  trap: { controller: 1 }, reflexes: { tank: 0.3 }, smokeScreen: { support: 0.4, controller: 0.4 },
+  phantomStep: { ranged: 0.3 }, mirror: { tank: 0.8, controller: 0.3 },
+};
+
+// Fontes de ESQUIVA: esquivar não é de todo monstro. Só esquiva quem tem biologia,
+// traço ou habilidade para isso (e a velocidade de movimento ainda pesa: lento quase
+// não esquiva). Habilidades que dão esquiva (passivas ágeis e especiais evasivas):
+const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agileRetreat', 'phantomStep', 'reflexes', 'smokeScreen', 'duplicate', 'ambush', 'shadowStep', 'counterStance'];
 
 function abilityName(ab, element) {
   if (!ab) return '?';

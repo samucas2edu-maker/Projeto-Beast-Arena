@@ -297,6 +297,10 @@ p { margin: 0 0 8px; }
 .part-opt { padding: 6px 8px; background: var(--bg2); border: 2px solid var(--border); cursor: pointer; font-size: 17px; user-select: none; -webkit-user-select: none; }
 .part-opt.current { border-color: var(--gold); }
 .part-opt.chosen { border-color: var(--teal); background: #173a38; }
+.part-opt.ab-opt { font-size: 16px; }
+.part-opt.ab-opt .role { margin-left: 2px; }
+.lab-part { margin-top: 12px; }
+.lab-role { margin: 8px 0; padding: 6px 8px; background: var(--bg2); border: 2px solid var(--border); }
 @media (hover: hover) { .part-opt:hover { border-color: var(--teal); } }
 .form-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
 select, input[type=number], input[type=text], input[type=password] {

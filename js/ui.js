@@ -245,7 +245,26 @@ const UI = {
     return el('span', { class: 'el el-' + element }, ELEMENTS[element].name);
   },
 
-  // selo da função (definida pelo corpo)
+  // de onde vem a função: as peças da build que mais puxam para ela (até 3)
+  roleWhy(mon, role) {
+    const out = [];
+    const ab = mon.abilities || {};
+    for (const slot of ['passive', 'special1', 'special2', 'basic']) {
+      const r = BUILD_ROLE[ab[slot]];
+      if (r && r[role] > 0) out.push([r[role] * (BUILD_SLOT_WEIGHT[slot] || 1), abilityName(ABILITIES[ab[slot]], mon.element)]);
+    }
+    (mon.traits || []).forEach((t, i) => { if (TRAITS[t] && TRAITS[t].roles.includes(role)) out.push([(i === 0 ? 0.8 : 0.4) / TRAITS[t].roles.length, TRAITS[t].name]); });
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
+  },
+  // esquiva: de onde vem (ou que não esquiva)
+  dodgeLine(mon) {
+    const src = dodgeSources(mon);
+    return src.length
+      ? el('div', { class: 'small', style: { marginBottom: '8px' } }, [el('b', { style: { color: '#9fe0ff' } }, 'Esquiva: '), src.join(', ') + '. Quanto mais rápido, mais esquiva (monstro lento quase não esquiva).'])
+      : el('div', { class: 'small muted', style: { marginBottom: '8px' } }, 'Não esquiva: não tem biologia, traço nem habilidade de esquiva (ex.: Agilidade, Sexto Sentido, Covarde, Defensivo, Recuo Ágil, Passo Fantasma).');
+  },
+
+  // selo da função (sai da build)
   roleBadge(mon) {
     const r = monsterRole(mon);
     if (!r) return null;
@@ -411,9 +430,10 @@ const UI = {
     const right = el('div', null);
     const role = monsterRole(mon);
     if (role) {
-      right.appendChild(el('h3', null, 'Função'));
-      right.appendChild(el('div', { class: 'small', style: { marginBottom: '8px' } }, [this.roleBadge(mon), ' ' + ROLES[role].desc + ' (definida pelo corpo: ' + partName(mon, 'body') + ')']));
+      right.appendChild(el('h3', null, 'Função (pela build)'));
+      right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + '. Troque habilidades, traços e reforços no Laboratório para mudar a função.']));
     }
+    right.appendChild(this.dodgeLine(mon));
     right.appendChild(el('h3', null, 'Traços'));
     const traits = el('div', { style: { marginBottom: '8px' } });
     mon.traits.forEach((t, i) => {

@@ -37,7 +37,8 @@ const ECONOMY = {
   dnaReleaseRefund: 0.5,  // libertar devolve metade do DNA investido em melhorias
   bossDna: { regional: [25, 1], global: [60, 2] },   // DNA de vencer um chefe: base + por nível dele
   bossFirstCrystals: { regional: 20, global: 60 },    // cristais na primeira vitória contra cada chefe
-  mutationBaseCost: 50,   // mutação (trocar parte do corpo), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
+  mutationBaseCost: 50,   // mutação (trocar parte do corpo e escolher a habilidade do novo leque), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
+  skillBase: 30, skillPerLevel: 0,   // trocar a habilidade dentro do leque da parte atual (montar a build)
   mutationPerLevel: 0,
   mutationSpecialMult: 2, // trocar a parte especial muda o elemento: custa o dobro
   geneBase: 40, genePerLevel: 0,        // reforço de atributo: 40 x nível do reforço (tudo num atributo: 600)
@@ -73,6 +74,7 @@ function abRankCost(mon, slot) {
   return r >= AB_RANK_MAX ? null : dnaCost(ECONOMY.abRankBase, ECONOMY.abRankPerLevel, mon, r + 1);
 }
 function traitCost(mon) { return dnaCost(ECONOMY.traitBase, ECONOMY.traitPerLevel, mon); }
+function skillCost(mon) { return dnaCost(ECONOMY.skillBase, ECONOMY.skillPerLevel, mon); }
 // DNA de libertar um monstro (+ metade do que foi investido nele)
 function releaseDna(mon) {
   const base = dnaCost(ECONOMY.dnaReleaseBase, ECONOMY.dnaReleasePerLevel, mon, mon.origin ? ECONOMY.dnaReleaseBossMult : 1);

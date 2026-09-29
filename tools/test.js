@@ -144,8 +144,9 @@ section('Treinadores das regiões avançadas montam a equipe com estratégia');
   const same = planTeam(3, 5, gen(makeRng(9))), again = planTeam(3, 5, gen(makeRng(9)));
   check('mesma semente, mesma equipe (o treinador é sempre o mesmo)', same.every((m, i) => m.name === again[i].name && JSON.stringify(m.traits) === JSON.stringify(again[i].traits)));
   const m = generateMonster({ family: 'reptile', parts: { body: 1, head: 0, arms: 0, legs: 0 }, traits: ['aggressive'], level: 10, rng: makeRng(3) });
+  Object.assign(m.abilities, { basic: 'punch', passive: 'guardian', special1: 'breath', special2: 'guardAlly' });   // build de tanque
   withAffinityTrait(m);
-  check('o traço principal passa a combinar com a função (Tanque)', hasAffinity(m.traits, 'tank'), m.traits.join());
+  check('o traço principal passa a combinar com a função da build (Tanque)', monsterRole(m) === 'tank' && hasAffinity(m.traits, 'tank'), m.traits.join());
   const t0 = generateTrainerTeam('forest', 1), t3 = generateTrainerTeam('sanctuary', 2);
   check('treinador gerado: equipe válida no começo e no fim do jogo', t0.length === 2 && t3.length === 3 && t3.every((x) => hasAffinity(x.traits, monsterRole(x)) || !Object.keys(FAMILIES[x.family].traitWeights).some((t) => TRAITS[t].roles.includes(monsterRole(x)))));
 }
@@ -269,7 +270,7 @@ section('Controle repetido vale menos (retornos decrescentes)');
   const A = mon({ family: 'canine', seed: 91 }), B = mon({ family: 'canine', seed: 92 });
   const bt = arena([A], [B]);
   const [fa, fb] = bt.fighters;
-  fb.mods = {}; fb.tfx = {}; fa.rt = {}; fa.mods = {};
+  fb.mods = {}; fb.tfx = {}; fa.mods = {};
   const s1 = bt.addStatus(fb, 'stunned', 1, null, fa);
   check('primeiro atordoamento pega', !!s1 && Math.abs(s1.dur - 1) < 1e-9);
   check('atordoado não é atordoado de novo (não se renova)', !bt.addStatus(fb, 'stunned', 2, null, fa) && Math.abs(bt.hasStatus(fb, 'stunned').dur - 1) < 1e-9);
@@ -285,7 +286,7 @@ section('Controle repetido vale menos (retornos decrescentes)');
   Bm.boss = { hp: 5, dmg: 1, cc: 0, mechanics: [{ type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }] };
   const bb = arena([mon({ family: 'canine', seed: 93 })], [Bm], { mode: 'boss' });
   const [pa, boss] = bb.fighters;
-  pa.rt = {}; pa.mods = {};
+  pa.mods = {};
   bb.addStatus(boss, 'stunned', 1, null, pa);
   for (let t = 0; t < 1.05; t += SIM_DT) { bb.time += SIM_DT; bb.updateStatuses(boss, SIM_DT); }
   bb.time += 4;
@@ -296,35 +297,65 @@ section('Controle repetido vale menos (retornos decrescentes)');
   check('controle quebra a carga mesmo com o chefe imune', !boss.cast && !bb.isCC(boss));
 }
 
-section('Tamanho, velocidade e esquiva');
+section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
 {
-  const bt = arena([mon({ family: 'canine', seed: 301 })], [mon({ family: 'canine', seed: 302 })]);
+  // um com Agilidade (fonte de esquiva) e outro de corpo pesado com Protetor (nenhuma fonte)
+  const agil = mon({ family: 'canine', seed: 301 });
+  Object.assign(agil.abilities, { passive: 'agility', special1: 'fierceBite', special2: 'charge' }); agil.traits = ['aggressive'];
+  const heavy = mon({ family: 'canine', seed: 302 });
+  Object.assign(heavy.abilities, { passive: 'heavyBody', special1: 'fierceBite', special2: 'charge' }); heavy.traits = ['protector'];
+  check('fontes de esquiva: Agilidade sim; corpo pesado com Protetor, nenhuma', dodgeSources(agil).includes('Agilidade') && dodgeSources(heavy).length === 0, dodgeSources(agil).join() + ' | ' + dodgeSources(heavy).join());
+  check('traços que esquivam: Defensivo e Covarde; os outros, não', dodgeSources({ abilities: {}, traits: ['defensive'] }).length === 1 && dodgeSources({ abilities: {}, traits: ['cowardly'] }).length === 1
+    && ['caretaker', 'strategist', 'protector', 'trickster', 'patient', 'agitated', 'hunter'].every((t) => dodgeSources({ abilities: {}, traits: [t] }).length === 0));
+  const bt = arena([agil], [heavy]);
   const [fa, fb] = bt.fighters;
   fa.size = 0.8; const vSmall = bt.moveSpeed(fa), eSmall = bt.baseEvasion(fa);
   fa.size = 1.4; const vBig = bt.moveSpeed(fa), eBig = bt.baseEvasion(fa);
   check('monstro grande anda bem mais devagar', vBig < vSmall * 0.8, vSmall.toFixed(1) + ' x ' + vBig.toFixed(1));
-  check('menor e mais rápido esquiva mais', eSmall > eBig, eSmall.toFixed(3) + ' x ' + eBig.toFixed(3));
+  check('com fonte: menor e mais rápido esquiva mais', eSmall > eBig && eSmall > 0, eSmall.toFixed(3) + ' x ' + eBig.toFixed(3));
+  fb.size = 0.7;
+  check('sem fonte: nenhuma esquiva contra ataques básicos, mesmo pequeno e rápido', bt.baseEvasion(fb) === 0);
+  // passo de esquiva contra ataque anunciado (200 tentativas cada)
+  const tryDodge = (f) => { f.dodge = null; f.dodgeCd = 0; f.cast = null; f.action = null; f.threat = { at: 0, type: 'area', x: f.x + 5, y: f.y, r: 30 }; bt.checkThreats(f); return !!f.dodge; };
+  fa.size = 0.9; fb.size = 0.9;
+  let dA = 0, dB = 0;
+  for (let i = 0; i < 200; i++) { if (tryDodge(fa)) dA++; if (tryDodge(fb)) dB++; }
+  check('ataque anunciado: sem fonte, nunca dá o passo de esquiva', dB === 0, dB + ' de 200');
+  check('... com Agilidade, esquiva muitas vezes', dA > 40, dA + ' de 200');
+  fa.base.move = 25;
+  let dSlow = 0;
+  for (let i = 0; i < 200; i++) if (tryDodge(fa)) dSlow++;
+  check('lento demais: nem com Agilidade consegue esquivar', dSlow === 0 && bt.baseEvasion(fa) < 0.02, dSlow + ' de 200');
   fb.dodge = { dx: 1, dy: 0, t: 0.2, iframes: 0.2 };
   check('no meio da esquiva, o golpe anunciado passa direto', bt.applyAbilityHit(fa, fb, ABILITIES.jet, { projectile: true }) === false);
   check('Tiro Certeiro não pode ser esquivado', bt.applyAbilityHit(fa, fb, ABILITIES.snipe, { projectile: true }) === true);
 }
 
-section('Funções: tanque protege, provocação, formação, ressonância e afinidade');
+section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
 {
-  const T = generateMonster({ family: 'reptile', parts: { body: 1 }, element: 'fire', level: 10, rng: makeRng(101) });
-  const S = generateMonster({ family: 'fish', parts: { body: 2 }, element: 'fire', level: 10, rng: makeRng(102) });
-  const D = generateMonster({ family: 'feline', parts: { body: 0 }, element: 'water', level: 10, rng: makeRng(103) });
-  check('o corpo define a função (Tartaruga, Polvo, Gato)', monsterRole(T) === 'tank' && monsterRole(S) === 'support' && monsterRole(D) === 'striker');
+  const build = (m, ab, traits) => { Object.assign(m.abilities, ab); m.traits = traits; return m; };
+  // o mesmo corpo de Tartaruga (leque de tanque): vira tanque, suporte ou atacante conforme o que se escolhe
+  const turtle = () => generateMonster({ family: 'reptile', parts: { body: 1, head: 2, arms: 1, legs: 0 }, element: 'fire', level: 10, rng: makeRng(101) });
+  const T = build(turtle(), { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']);
+  const S = build(turtle(), { basic: 'lifePulse', passive: 'healingAura', special1: 'barrier', special2: 'rejuvenate' }, ['caretaker']);
+  const D0 = build(turtle(), { basic: 'claw', passive: 'shell', special1: 'breath', special2: 'tailSwipe' }, ['aggressive']);
+  check('mesmo corpo (Tartaruga), builds diferentes: Tanque, Suporte e Atacante', monsterRole(T) === 'tank' && monsterRole(S) === 'support' && monsterRole(D0) === 'striker', [T, S, D0].map(monsterRole).join());
+  check('todas as escolhas estão nos leques das partes', [T, S, D0].every((m) => ['body', 'head', 'arms', 'legs'].every((sl) => partPool(m, sl).includes(m.abilities[SLOT_ABILITY[sl]]))));
+  const bt0 = arena([T, S, D0], [mon({ family: 'canine', seed: 105 })]);
+  check('a função não dá atributos: mesmo monstro, builds diferentes, mesma vida', bt0.fighters[0].maxHp === bt0.fighters[1].maxHp && bt0.fighters[1].maxHp === bt0.fighters[2].maxHp);
+  const D = build(generateMonster({ family: 'feline', parts: { body: 0, head: 0, arms: 0, legs: 1 }, element: 'water', level: 10, rng: makeRng(103) }),
+    { basic: 'claw', passive: 'hunter', special1: 'fierceBite', special2: 'whirl' }, ['aggressive']);
   const syn = teamSynergy([T, S, D]);
-  check('tanque + suporte + dano: Formação Completa', syn.formation === 'full');
+  check('tanque + suporte + dano (pelas builds): Formação Completa', syn.formation === 'full');
   check('só dano: sem formação', teamSynergy([D, JSON.parse(JSON.stringify(D))]).formation === null);
   check('2 de Fogo: Ressonância; Fogo e Água: reação e Ataque Combinado', syn.resonance.some((r) => r.element === 'fire') && syn.reactions.includes('steam') && syn.combos.includes('fire+water'));
   const E = mon({ family: 'canine', seed: 104 });
   const bt = arena([T, S, D], [E]);
   const [ft, fs, fd, fe] = bt.fighters;
   check('na luta: formação (+18%) e Chama Viva (+12%) somam no dano da equipe', Math.abs(bt.teams[0].dmg - 0.30) < 1e-9 && Math.abs(bt.teams[0].dmgTaken + 0.18) < 1e-9);
-  // guarda: o aliado ao lado do tanque recebe 30% menos; o tanque aguenta a parte dele
+  // guarda (Guardião): o aliado ao lado recebe 30% menos; quem protege aguenta a parte dele
   for (const f of [ft, fs, fd]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  ft.mods = { guard: ABILITIES.guardian.mods.guard };
   fs.x = 400; fs.y = 300; fd.x = 200; fd.y = 200; fe.x = 240; fe.y = 200;
   ft.x = 100; ft.y = 320;
   const far = bt.dealDamage(fe, fd, 100, { type: 'true' });
@@ -332,19 +363,64 @@ section('Funções: tanque protege, provocação, formação, ressonância e afi
   ft.x = 200; ft.y = 235;
   const hpT = ft.hp;
   const near = bt.dealDamage(fe, fd, 100, { type: 'true' });
-  check('aliado ao lado do tanque recebe 30% menos', Math.abs(near / far - 0.7) < 1e-9, (near / far).toFixed(3));
-  check('o tanque recebe a parte dele (80% dela)', Math.abs((hpT - ft.hp) - far * 0.3 * 0.8) < 1e-6);
+  check('aliado ao lado de quem tem Guardião recebe 30% menos', Math.abs(near / far - 0.7) < 1e-9, (near / far).toFixed(3));
+  check('quem protege recebe a parte dele (80% dela)', Math.abs((hpT - ft.hp) - far * 0.3 * 0.8) < 1e-6);
   bt.addStatus(fe, 'taunted', 3, { src: ft }, ft);
   check('provocado: só mira quem provocou', bt.chooseTarget(fe, bt.enemiesOf(fe, true)) === ft);
   check('traço principal com afinidade vale 50% a mais; o segundo, metade',
     Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && Math.abs(traitFx(['aggressive', 'protector'], 'striker').guard - 0.075) < 1e-9);
 }
 
+section('Build: toda habilidade puxa para uma função e toda família monta tanque, suporte e dano');
+{
+  check('toda habilidade está em BUILD_ROLE', Object.keys(ABILITIES).every((id) => BUILD_ROLE[id]), Object.keys(ABILITIES).filter((id) => !BUILD_ROLE[id]).join());
+  // com as partes e os leques da própria família (e um traço dela que combine), cada função da trindade sai
+  const reach = (fid, roles) => {
+    const fam = FAMILIES[fid];
+    const m = generateMonster({ family: fid, level: 10, rng: makeRng(5) });
+    for (const slot of ['body', 'head', 'arms', 'legs']) {
+      let best = null, bv = -1;
+      fam.parts[slot].forEach((p, idx) => p.pool.forEach((a) => { const v = Math.max(...roles.map((r) => BUILD_ROLE[a][r] || 0)); if (v > bv) { bv = v; best = [idx, a]; } }));
+      m.parts[slot] = best[0]; m.abilities[SLOT_ABILITY[slot]] = best[1];
+    }
+    const t = Object.keys(fam.traitWeights).find((x) => TRAITS[x].roles.some((r) => roles.includes(r)));
+    m.traits = t ? [t] : m.traits;
+    return roles.includes(monsterRole(m));
+  };
+  const miss = [];
+  for (const fid of FAMILY_IDS) for (const [nm, roles] of [['tanque', ['tank']], ['suporte', ['support']], ['dano', ['striker', 'ranged', 'controller']]]) if (!reach(fid, roles)) miss.push(fid + ':' + nm);
+  check('toda família consegue montar tanque, suporte e dano', !miss.length, miss.join(', '));
+}
+
+section('Diferença de nível e Formação contra chefes');
+{
+  const lv = (level, side) => ({ level, side });
+  const w = arena([mon({ family: 'canine', seed: 701 })], [mon({ family: 'canine', seed: 702 })], { mode: 'wild' });
+  check('contra a natureza: 10 níveis acima = +25% de dano e o inimigo -25%', Math.abs(w.levelGap(lv(30, 0), lv(20, 1)) - 1.25) < 1e-9 && Math.abs(w.levelGap(lv(20, 1), lv(30, 0)) - 0.75) < 1e-9);
+  check('... 10 níveis abaixo atrapalha pouco (-4% e o inimigo +4%)', Math.abs(w.levelGap(lv(20, 0), lv(30, 1)) - 0.96) < 1e-9 && Math.abs(w.levelGap(lv(30, 1), lv(20, 0)) - 1.04) < 1e-9);
+  check('... e nunca passa de ±40%', Math.abs(w.levelGap(lv(90, 0), lv(1, 1)) - 1.4) < 1e-9);
+  const pv = arena([mon({ family: 'canine', seed: 703 })], [mon({ family: 'canine', seed: 704 })], { mode: 'pvp' });
+  check('no Coliseu vale o mesmo para os dois lados (±12% com 10 níveis)', Math.abs(pv.levelGap(lv(30, 0), lv(20, 1)) - 1.12) < 1e-9 && Math.abs(pv.levelGap(lv(30, 1), lv(20, 0)) - 1.12) < 1e-9);
+  const [fa, fb] = w.fighters;
+  fa.level = 30; fb.level = 20; fa.mods = {}; fa.tfx = {}; fb.mods = {}; fb.tfx = {};
+  check('golpe carregado e onda de chefe ignoram a diferença de nível', Math.abs(w.dmgDealtMult(fa, fb, true) / w.dmgDealtMult(fa, fb) - 1 / 1.25) < 1e-9);
+  // Formação Completa (builds de tanque, suporte e dano): contra chefe vale o dobro
+  const mk = (seed, ab, traits) => { const m = mon({ family: 'reptile', seed, parts: { body: 1, head: 2, arms: 1, legs: 0 } }); Object.assign(m.abilities, ab); m.traits = traits; m.element = ['water', 'fire', 'earth'][seed % 3]; return m; };
+  const team = [mk(711, { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']),
+    mk(712, { basic: 'lifePulse', passive: 'healingAura', special1: 'barrier', special2: 'rejuvenate' }, ['caretaker']),
+    mk(713, { basic: 'claw', passive: 'shell', special1: 'breath', special2: 'tailSwipe' }, ['aggressive'])];
+  const boss = Object.assign(mon({ family: 'canine', seed: 714 }), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } });
+  const normal = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [mon({ family: 'canine', seed: 715 })], { mode: 'wild' });
+  const vsBoss = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [boss], { mode: 'boss' });
+  check('Formação Completa: +18% contra selvagens e +36% contra chefes', normal.teams[0].formation === 'full' && Math.abs(normal.teams[0].dmg - 0.18) < 1e-9 && Math.abs(vsBoss.teams[0].dmg - 0.36) < 1e-9 && Math.abs(vsBoss.teams[0].dmgTaken + 0.36) < 1e-9,
+    normal.teams[0].dmg + ' / ' + vsBoss.teams[0].dmg);
+}
+
 section('Traços com efeito real');
 {
   const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);
   const [fa, fb] = bt.fighters;
-  fa.rt = {}; fa.mods = {}; fa.tfx = traitFx(['hunter'], null); fb.rt = {}; fb.mods = {};
+  fa.mods = {}; fa.tfx = traitFx(['hunter'], null); fb.mods = {};
   const full = bt.dmgDealtMult(fa, fb);
   fb.hp = fb.maxHp * 0.3;
   check('Caçador: +30% de dano em alvo com menos de 40% da vida', Math.abs(bt.dmgDealtMult(fa, fb) / full - 1.3) < 1e-9);
@@ -373,7 +449,7 @@ section('Reações novas, Eletrocutar em cadeia e Petrificar estilhaçando');
   const Y1 = mon({ family: 'reptile', element: 'earth', seed: 22 }), Y2 = mon({ family: 'reptile', element: 'earth', seed: 23 });
   const b2 = arena([X], [Y1, Y2]);
   const [fx, fy1, fy2] = b2.fighters;
-  for (const f of [fy1, fy2]) { f.mods = {}; f.rt = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  for (const f of [fy1, fy2]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
   fy1.x = 200; fy1.y = 200; fy2.x = 240; fy2.y = 200;
   b2.addStatus(fy1, 'wet', 5); b2.addStatus(fy2, 'wet', 5);
   const done = b2.dealDamage(fx, fy1, 100, { type: 'elemental', element: 'electric' });

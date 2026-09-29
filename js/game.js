@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.12.0';
+const GAME_VERSION = '0.13.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -996,7 +996,7 @@ const Screens = {
     const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id, tab) })));
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Escolha o monstro'), picker]));
     if (!mon) { UI.setScreen(box); return; }
-    box.appendChild(Screens.subTabs([['mutate', 'Mutação'], ['genes', 'Atributos'], ['traits', 'Traços'], ['abilities', 'Habilidades']], tab, (t) => Screens.lab(mon.id, t)));
+    box.appendChild(Screens.subTabs([['mutate', 'Build'], ['genes', 'Atributos'], ['traits', 'Traços'], ['abilities', 'Aprimorar']], tab, (t) => Screens.lab(mon.id, t)));
     const panel = el('div', { class: 'panel' }, el('h2', null, mon.name + ' · ' + FAMILIES[mon.family].name + ' · Nv ' + mon.level));
     const focus = { el: null };
     if (tab === 'genes') Screens.labGenes(panel, mon);
@@ -1010,7 +1010,7 @@ const Screens = {
     // fileira do celular: o monstro escolhido fica visível; a confirmação aparece na tela
     const sel = picker.querySelector('.mcard.selected');
     if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
-    if (focus.el && focus.el.scrollIntoView) focus.el.scrollIntoView({ block: 'nearest' });
+    if (focus.el && focus.el.scrollIntoView) (focus.el.scrollTarget || focus.el).scrollIntoView({ block: focus.el.scrollTarget ? 'center' : 'nearest' });
   },
   // botão de gastar DNA: desabilitado sem saldo; ao terminar, volta para a mesma aba
   labButton(label, cost, cmd, args, done, tab) {
@@ -1023,62 +1023,119 @@ const Screens = {
       Screens.lab(args.id, tab);
     }) }, [label + ' · ' + cost + ' ', UI.icon('dna', 12)]);
   },
+  // Build: em cada parte, a habilidade escolhida do leque (lab.skill) ou outra parte com a habilidade do novo leque (lab.mutate)
   labMutate(panel, mon, pending) {
-    const s = Game.s;
     const fam = FAMILIES[mon.family];
-    panel.appendChild(el('p', { class: 'small muted' }, 'Troque uma parte do corpo por outra da mesma família. A habilidade daquela parte é sorteada de novo dentro do novo leque (e o aprimoramento dela recomeça); trocar a parte especial muda o elemento.'));
+    panel.appendChild(el('p', { class: 'small muted' }, 'Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
+      + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
+      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento; trocar uma habilidade faz o aprimoramento dela recomeçar.'));
     if (mon.origin && mon.origin.type === 'global') {
-      panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é único: não pode sofrer mutação. Atributos, traços e habilidades podem ser melhorados.'));
+      panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é único: as partes e as habilidades dele não mudam. Atributos, traços e aprimoramentos podem ser melhorados.'));
+      panel.appendChild(UI.abilityList(mon));
       return null;
     }
-    const preview = pending ? JSON.parse(JSON.stringify(mon)) : null;
-    if (preview) {
+    const cur = (slot) => mon.parts[slot];
+    let preview = null;
+    if (pending) {
+      preview = JSON.parse(JSON.stringify(mon));
       preview.parts[pending.slot] = pending.idx;
       if (pending.slot === 'special') preview.element = fam.parts.special[pending.idx].element;
+      else if (pending.ability) preview.abilities[SLOT_ABILITY[pending.slot]] = pending.ability;
     }
+    const ready = pending && (pending.slot === 'special' || pending.ability);
+    panel.appendChild(Screens.labRoleLine(mon, ready ? preview : null));
     panel.appendChild(el('div', { class: 'row lab-preview' }, [
       el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(mon, 3, 'sprite-big'), el('div', { class: 'tiny muted' }, 'ATUAL')]),
-      preview ? el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(preview, 3, 'sprite-big'), el('div', { class: 'tiny gold-text' }, 'PRÉVIA')]) : null,
+      preview && pending.idx !== cur(pending.slot) ? el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(preview, 3, 'sprite-big'), el('div', { class: 'tiny gold-text' }, 'PRÉVIA')]) : null,
     ]));
+    const SLOT_TXT = { basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' };
     for (const slot of PART_SLOTS) {
       const opts = fam.parts[slot];
-      const row = el('div', { style: { marginTop: '10px' } }, [el('h3', { style: { marginBottom: '6px' } }, PART_SLOT_NAMES[slot] + (SLOT_ABILITY[slot] ? ' » ' + ({ basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' })[SLOT_ABILITY[slot]] : ' » elemento'))]);
+      const abSlot = SLOT_ABILITY[slot];
+      const row = el('div', { class: 'lab-part' }, [el('h3', { style: { marginBottom: '6px' } }, PART_SLOT_NAMES[slot] + (abSlot ? ' » ' + SLOT_TXT[abSlot] : ' » elemento'))]);
+      if (abSlot) {
+        // leque da parte atual (ou da parte escolhida para a mutação)
+        const shownIdx = pending && pending.slot === slot ? pending.idx : cur(slot);
+        const part = opts[shownIdx];
+        row.appendChild(el('div', { class: 'small muted' }, (shownIdx === cur(slot) ? 'Leque de ' : 'Leque da nova parte, ') + part.name + ':'));
+        const leque = el('div', { class: 'row', style: { gap: '6px' } });
+        for (const a of part.pool) {
+          const inUse = shownIdx === cur(slot) && mon.abilities[abSlot] === a;
+          const chosen = pending && pending.slot === slot && pending.ability === a;
+          leque.appendChild(el('div', {
+            class: 'part-opt ab-opt' + (inUse ? ' current' : '') + (chosen ? ' chosen' : ''),
+            title: ABILITIES[a].desc || '',
+            onclick: () => { if (!inUse) Screens.lab(mon.id, 'mutate', { slot, idx: shownIdx, ability: a }); },
+          }, [abilityName(ABILITIES[a], mon.element), ' ', Screens.abRoleTag(a), inUse ? el('span', { class: 'tiny muted' }, ' em uso') : null]));
+        }
+        row.appendChild(leque);
+      }
+      row.appendChild(el('div', { class: 'small muted', style: { marginTop: '6px' } }, abSlot ? 'Trocar a parte (mutação):' : 'Parte (define o elemento):'));
       const list = el('div', { class: 'row', style: { gap: '6px' } });
       opts.forEach((p, idx) => {
-        const current = mon.parts[slot] === idx;
-        const chosen = pending && pending.slot === slot && pending.idx === idx;
-        const label = slot === 'special' ? p.name + ' (' + ELEMENTS[p.element].name + ')' : p.name;
+        const current = cur(slot) === idx;
+        const chosen = pending && pending.slot === slot && pending.idx === idx && !current;
         list.appendChild(el('div', {
           class: 'part-opt' + (current ? ' current' : '') + (chosen ? ' chosen' : ''),
-          title: slot === 'special' ? 'Define o elemento' : 'Possíveis: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou '),
+          title: abSlot ? 'Leque: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(', ') : 'Define o elemento',
           onclick: () => { if (!current) Screens.lab(mon.id, 'mutate', { slot, idx }); },
-        }, label));
+        }, abSlot ? p.name : p.name + ' (' + ELEMENTS[p.element].name + ')'));
       });
       row.appendChild(list);
       panel.appendChild(row);
     }
     let confirmBox = null;
     if (pending) {
-      const p = fam.parts[pending.slot][pending.idx];
-      const cost = mutationCost(mon, pending.slot);
-      const abSlot = SLOT_ABILITY[pending.slot];
-      const info = pending.slot === 'special'
-        ? 'Novo elemento: ' + ELEMENTS[p.element].name + '. As habilidades elementais passam a usar esse elemento.'
-        : 'Nova habilidade sorteada entre: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(' ou ') + '. (Atual: ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ')'
-          + (abRank(mon, abSlot) ? ' O aprimoramento dessa habilidade recomeça.' : '');
-      confirmBox = el('div', { class: 'panel', style: { marginTop: '12px', background: '#16263a' } }, [
-        el('p', null, 'Trocar ' + PART_SLOT_NAMES[pending.slot].toLowerCase() + ' por "' + p.name + '"'),
-        el('p', { class: 'small' }, info),
-        el('div', { class: 'btn-row' }, [
-          Screens.labButton('Aplicar mutação', cost, 'lab.mutate', { id: mon.id, slot: pending.slot, idx: pending.idx }, () => mon.name + ' sofreu uma mutação!', 'mutate'),
-          el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
-        ]),
+      const slot = pending.slot, abSlot = SLOT_ABILITY[slot];
+      const mutation = pending.idx !== cur(slot);
+      const p = fam.parts[slot][pending.idx];
+      const kids = [];
+      if (slot === 'special') kids.push(el('p', null, 'Trocar a parte especial por "' + p.name + '": o elemento vira ' + ELEMENTS[p.element].name + ' e as habilidades elementais passam a usá-lo.'));
+      else {
+        kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
+          : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
+        if (pending.ability) kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name));
+        else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
+        if (abRank(mon, abSlot)) kids.push(el('p', { class: 'small muted' }, 'O aprimoramento dessa habilidade recomeça.'));
+      }
+      const cost = mutation ? mutationCost(mon, slot) : skillCost(mon);
+      const done = () => mon.name + (mutation ? ' sofreu uma mutação!' : ' aprendeu a usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '!');
+      const buttons = el('div', { class: 'btn-row' }, [
+        ready ? Screens.labButton(mutation ? 'Aplicar mutação' : 'Trocar habilidade', cost, mutation ? 'lab.mutate' : 'lab.skill',
+          mutation ? { id: mon.id, slot, idx: pending.idx, ability: pending.ability || undefined } : { id: mon.id, slot, ability: pending.ability }, done, 'mutate')
+          : el('button', { class: 'btn small', disabled: true }, 'Escolha a habilidade'),
+        el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
       ]);
+      kids.push(buttons);
+      confirmBox = el('div', { class: 'panel lab-confirm', style: { marginTop: '12px', background: '#16263a' } }, kids);
       panel.appendChild(confirmBox);
+      // no celular a confirmação é alta: a tela rola até os botões (fora da barra de baixo)
+      confirmBox.scrollTarget = buttons;
     }
     panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
     panel.appendChild(UI.abilityList(mon));
     return confirmBox;
+  },
+  // selo pequeno com a função para a qual a habilidade mais puxa
+  abRoleTag(id) {
+    const r = BUILD_ROLE[id];
+    if (!r) return null;
+    let best = null;
+    for (const k of ROLE_ORDER) if (r[k] > 0 && (!best || r[k] > r[best])) best = k;
+    return best ? el('span', { class: 'role', style: { color: ROLES[best].color, borderColor: ROLES[best].color } }, ROLES[best].name) : null;
+  },
+  // "Função da build: Tanque" (e como fica com a escolha em prévia)
+  labRoleLine(mon, preview) {
+    const now = monsterRole(mon);
+    const next = preview ? monsterRole(preview) : now;
+    const badge = (r) => (r ? el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color } }, ROLES[r].name) : el('span', { class: 'muted' }, '—'));
+    const kids = [el('b', null, 'Função da build: '), badge(now)];
+    if (preview && next !== now) kids.push(' → ', badge(next));
+    if (now) kids.push(el('span', { class: 'muted' }, ' (vem de: ' + UI.roleWhy(preview && next ? preview : mon, preview && next ? next : now).join(', ') + ')'));
+    const box = el('div', { class: 'small lab-role' }, kids);
+    const src = dodgeSources(preview || mon);
+    box.appendChild(el('div', { class: 'small ' + (src.length ? '' : 'muted') }, src.length ? 'Esquiva: ' + src.join(', ') + ' (quanto mais rápido, mais esquiva).' : 'Não esquiva (sem biologia, traço ou habilidade de esquiva).'));
+    return box;
   },
   labGenes(panel, mon) {
     const st = computeStats(mon);
@@ -1138,7 +1195,7 @@ const Screens = {
     }
   },
   labAbilities(panel, mon) {
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada aprimoramento dá +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de custo de energia, até ' + AB_RANK_MAX + ' vezes. A passiva não é aprimorada. Uma mutação na parte da habilidade faz o aprimoramento dela recomeçar.'));
+    panel.appendChild(el('p', { class: 'small muted' }, 'Cada aprimoramento dá +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de custo de energia, até ' + AB_RANK_MAX + ' vezes. A passiva não é aprimorada. Trocar a habilidade (ou a parte dela) faz o aprimoramento recomeçar.'));
     const abs = monsterAbilities(mon);
     const list = el('div', { class: 'lab-list' });
     for (const slot of AB_RANK_SLOTS) {
@@ -1231,7 +1288,7 @@ const Screens = {
       enRegen: 'quanta energia o monstro ganha por segundo.',
       castSpd: 'reduz o tempo de conjuração das habilidades (não a duração dos efeitos).',
       atkSpd: 'ataques básicos por segundo com um alvo no alcance (cada básico gasta um pouco de energia).',
-      moveSpd: 'rapidez na arena (monstros grandes andam mais devagar); monstros rápidos e pequenos esquivam mais.',
+      moveSpd: 'rapidez na arena (monstros grandes andam mais devagar); para quem sabe esquivar, quanto mais rápido, mais esquiva.',
       elem: 'escala o dano elemental.',
       str: 'escala o dano físico e a força de empurrões/arremessos.',
       def: '% a menos de dano físico recebido.',
@@ -1271,18 +1328,19 @@ const Screens = {
         el('h3', null, 'Docilizar'),
         el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções.'),
         el('h3', null, 'Energia e habilidades'),
-        el('p', null, 'Cada monstro tem 4 habilidades definidas pelas partes do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
+        el('p', null, 'Cada monstro tem 4 habilidades, uma de cada parte do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). Cada parte oferece um leque de opções, e no Laboratório você escolhe qual usar: é assim que se monta a build. A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
         el('h3', null, 'Estratégia vale mais que nível'),
-        el('p', null, 'Subir de nível ajuda, mas pouco: uma equipe bem montada vence outra mal montada mesmo com 10 ou 20 níveis a menos. O que mais pesa:'),
+        el('p', null, 'Subir de nível ajuda: contra a natureza, treinadores e chefes, estar acima do inimigo pesa bastante (e estar abaixo atrapalha pouco). Mas planejar vale mais: uma equipe bem montada vence uma sem plano mesmo com 10 níveis a menos, e contra chefes a Formação Completa vale o dobro. O que mais pesa:'),
         el('ul', null, [
-          li('Funções (o corpo define): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Tanque + Suporte + dano formam a Formação Completa (+18% de dano e -18% de dano recebido para todos).'),
+          li('Funções (saem da build): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Não é o corpo que decide: um monstro de corpo pesado pode virar suporte ou atacante, conforme as habilidades, traços e reforços que você escolher. A função não dá atributos; o que conta são as peças. Tanque + Suporte + dano formam a Formação Completa (+18% de dano e -18% de dano recebido para todos).'),
           li('Traços: cada um muda a luta de verdade. O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade. Troque traços no Laboratório.'),
           li('Elementos: reações entre elementos diferentes, Ressonância entre iguais e Ataques Combinados quando dois monstros de elementos diferentes atacam juntos.'),
         ]),
         el('h3', null, 'Controle, esquiva e tamanho'),
         el('ul', null, [
           li('Controle repetido vale menos: depois de atordoado, petrificado ou apavorado, o monstro fica alguns segundos imune a outro controle forte (chefes e Alfas por mais tempo). Lentidão, silêncio, cegueira e provocação repetidos logo valem metade, depois um quarto.'),
-          li('Monstros grandes são mais lentos e pesados; os pequenos e rápidos esquivam mais. Contra ataques anunciados (áreas marcadas, golpes carregados, projéteis lentos) o monstro pode dar um passo rápido e sair ileso; algumas habilidades (Reflexos, Passo Fantasma, Contra-golpe, Cortina de Fumaça) ajudam a esquivar.'),
+          li('Esquivar é especial: só esquiva quem tem biologia, traço ou habilidade para isso (Agilidade, Estrutura Leve, Sexto Sentido, Pele Escorregadia, os traços Defensivo e Covarde, e habilidades como Recuo Ágil, Passo Fantasma, Reflexos, Cortina de Fumaça e Contra-golpe). E a velocidade pesa: quanto mais rápido, mais esquiva; monstro lento e pesado quase não esquiva. A ficha do monstro mostra se ele esquiva e por quê.'),
+          li('Monstros grandes são mais lentos e pesados. Contra ataques anunciados (áreas marcadas, golpes carregados, projéteis lentos) quem sabe esquivar dá um passo rápido e sai ileso.'),
         ]),
         el('h3', null, 'Selvagens (Alfa) e regiões'),
         el('p', null, 'Todo monstro selvagem é um Alfa: luta como 3 monstros (muita vida, golpes que pegam dois de uma vez e resistência a controles). Levar menos monstros deixa a luta bem mais difícil, mas dá mais XP para cada um. Quanto mais longe na história, mais espertos são os inimigos (focam quem está para cair, interrompem, esquivam, atacam juntos) e mais comportamentos o Alfa tem: fúria, escudo, ondas de choque.'),
@@ -1299,10 +1357,11 @@ const Screens = {
         el('p', { class: 'keys-only' }, ['Teclado: ', el('span', { class: 'kbd' }, 'ESPAÇO'), ' pausar · ', el('span', { class: 'kbd' }, '1'), ' ', el('span', { class: 'kbd' }, '2'), ' ', el('span', { class: 'kbd' }, '3'), ' velocidade · ', el('span', { class: 'kbd' }, 'D'), ' detalhes']),
       ],
       monstros: [
-        el('p', null, 'Cada monstro é único: partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
+        el('p', null, 'Cada monstro é único: na natureza, partes do corpo, habilidades, atributos, tamanho e traços são sorteados. Depois, no Laboratório, você monta a build: escolhe a habilidade de cada parte, troca partes, traços e reforça atributos. Níveis vão de 1 a 100 e nenhum atributo passa do teto da família.'),
         el('h3', null, 'Atributos'),
         el('ul', null, statItems.concat([li('Tamanho: quanto maior, mais lento e mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), li('Peso: dificulta ser empurrado, puxado ou arremessado.')])),
-        el('h3', null, 'Funções (definidas pelo corpo)'),
+        el('h3', null, 'Funções (saem da build)'),
+        el('p', { class: 'small' }, 'A função é calculada pelas habilidades escolhidas, pelos traços e pelos reforços de DNA. Ela não dá atributos: conta para a Formação, para a afinidade do traço principal e para o jeito de o monstro lutar.'),
         el('ul', null, roleItems),
         el('h3', null, 'Traços de personalidade'),
         el('p', { class: 'small' }, 'Cada traço tem efeitos reais na luta e um jeito de lutar. O traço principal que combina com a função do monstro vale 50% a mais; o segundo traço vale metade.'),
@@ -1316,7 +1375,8 @@ const Screens = {
         el('h3', null, 'DNA e Laboratório'),
         el('p', null, 'Vitórias e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
         el('ul', null, [
-          li('Mutação: troca uma parte do corpo (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
+          li('Habilidades da build: escolha outra habilidade do leque da parte (' + skillCost({ level: 1 }) + ' DNA).'),
+          li('Mutação: troca uma parte do corpo e você escolhe a habilidade do novo leque (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
           li('Atributos: +' + Math.round(GENE_STEP * 100) + '% por reforço, até ' + GENE_MAX + ' em cada atributo, sem passar do teto da família.'),
           li('Traços: troca o traço principal ou o segundo (' + traitCost({ level: 1 }) + ' DNA).'),
           li('Habilidades: +' + Math.round(AB_RANK_POWER * 100) + '% de poder e -' + Math.round(AB_RANK_COST * 100) + '% de energia por aprimoramento, até ' + AB_RANK_MAX + ' (ataque básico e especiais).'),

@@ -1,7 +1,8 @@
 // =============================================================
 // Simulador de chefes (conteudo/bosses.json): taxa de vitória de
-// equipes SEM PLANEJAMENTO, só com os INICIAIS, PLANEJADAS e
-// PLANEJADAS COM +10 NÍVEIS.
+// equipes SEM PLANEJAMENTO e PLANEJADAS com 10 níveis abaixo, no
+// mesmo nível e 10 níveis acima do chefe (e, para referência, só
+// com os INICIAIS no mesmo nível).
 // Serve para equilibrar os chefes depois de mudar números ou regras.
 //
 //  - sem planejamento: 3 monstros sorteados da coleção, sem escolher
@@ -11,22 +12,26 @@
 //    comportamentos do chefe (atordoar/silenciar contra golpe
 //    carregado, cura contra onda, sangrar/queimar contra regeneração,
 //    quebrar defesa contra carapaça, enfraquecer contra fúria, e as
-//    reações elementais), com Formação Completa quando der
+//    reações elementais), com Formação Completa quando der; depois,
+//    no Laboratório, cada um pode virar tanque, suporte ou dano (a
+//    habilidade de cada leque que mais serve à função, e o traço com
+//    afinidade), se isso melhorar a equipe
 //  - a coleção: os iniciais e monstros sorteados das regiões que o
 //    jogador já conhece (Soberano do capítulo N: regiões 1..N; mais
 //    monstros a cada capítulo). Boss Global: 2 jogadores (3 monstros
 //    cada), com coleções de 20 monstros e as 8 regiões.
 //
-// Alvos usados na calibração (v0.11: o nível pesa pouco; o que decide é montar a equipe).
-//   Boss Regional (solo):  melhor equipe (iniciais ou planejada) ~60–75% · sem plano 20% ou menos
-//                          · só os iniciais: depende do chefe (~20–60%: o trio tem resposta para
-//                          uns comportamentos e não para outros)
-//   Boss Global (dupla):   melhor equipe ~50–60% · sem plano ~10% ou menos
-//   +10 níveis: um pouco mais que o planejado (às vezes igual)
-// A equipe "planejada" é uma regra simples e às vezes perde para os iniciais (Colosso, Titã): o
-// alvo vale para a melhor das duas. Lutas longas (mais de ~110 s) viram disputa contra o relógio:
-// nesses chefes, menos vida e mais dano. Calibrar: vida e dano x s em conteudo/bosses.json; use
-// 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
+// Alvos (metas do projeto, v0.13), iguais para Soberanos (solo) e Bosses Globais (dupla):
+//                     10 níveis abaixo   mesmo nível   10 níveis acima
+//   sem planejamento        ~1%              ~5%            ~15%
+//   planejada              ~50%             ~75%            ~99%
+// O planejamento vale mais que 20 níveis; o nível ainda pesa (vantagem por diferença de nível no
+// dano: LEVEL_GAP em js/battle.js). Nos primeiros chefes "10 abaixo" para no nível 1.
+// Medido na v0.13 (média dos 12): sem plano 3,5% · 7% · 21%; planejada 57% · 75% (a melhor equipe:
+// a planejada ou os iniciais) · 89%. A "planejada" do simulador às vezes perde para os iniciais
+// (Colosso, Senhor das Brasas, Titã): o alvo vale para a melhor das duas.
+// Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
+// use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2]
 // =============================================================
@@ -95,6 +100,38 @@ function combos(n, k) {
   rec(0, []);
   return (COMB[key] = out);
 }
+// Laboratório: em cada parte, a habilidade do leque que mais puxa para a função; traço principal com afinidade
+function buildFor(m, role) {
+  for (const slot of ['body', 'head', 'arms', 'legs']) {
+    const ab = G.SLOT_ABILITY[slot];
+    let best = m.abilities[ab], bv = (G.BUILD_ROLE[best] || {})[role] || 0;
+    for (const a of G.partPool(m, slot)) { const v = (G.BUILD_ROLE[a] || {})[role] || 0; if (v > bv + 1e-9) { best = a; bv = v; } }
+    m.abilities[ab] = best;
+  }
+  const r = G.monsterRole(m);
+  const allowed = Object.keys(G.FAMILIES[m.family].traitWeights || {}).filter((t) => G.TRAITS[t] && G.TRAITS[t].roles.includes(r));
+  if (allowed.length && !G.hasAffinity(m.traits, r)) m.traits = [allowed[0]].concat(m.traits.filter((t) => t !== allowed[0]).slice(0, 1));
+  return m;
+}
+function builtAs(m, want) {
+  if (want !== 'damage') return buildFor(clone(m), want);
+  let best = null, bv = -1;
+  for (const r of ['striker', 'ranged', 'controller']) { const b = buildFor(clone(m), r); const v = G.roleScores(b)[r]; if (v > bv) { bv = v; best = b; } }
+  return best;
+}
+const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+// ajuste de build da equipe escolhida: tanque/suporte/dano em cada um (6 jeitos), se melhorar a nota
+function tuneBuilds(team, need, fixed) {
+  if (team.length !== 3) return team;
+  let best = team, bs = teamScore(fixed.concat(team), need);
+  const roles = ['tank', 'support', 'damage'];
+  for (const pm of PERMS) {
+    const t = team.map((m, i) => builtAs(m, roles[pm[i]]));
+    const sc = teamScore(fixed.concat(t), need);
+    if (sc > bs) { bs = sc; best = t; }
+  }
+  return best;
+}
 function bestTeam(pool, k, need, fixed) {
   let best = null, bs = -1e9;
   for (const c of combos(pool.length, k)) {
@@ -158,7 +195,7 @@ function teamFor(def, mode, dl, s) {
     const pool = makePool(rng, regional ? Math.min(20, 6 + 2 * ch) : 20, level, ch);
     if (mode === 'rand') team.push(...pool.slice(0, per));
     else if (mode === 'starters') team.push(...starters(level, p).slice(0, per));
-    else team.push(...bestTeam(starters(level, p).concat(pool), per, need, team));
+    else team.push(...tuneBuilds(bestTeam(starters(level, p).concat(pool), per, need, team), need, team));
   }
   return team;
 }
@@ -174,10 +211,11 @@ function run(def, mode, dl) {
 
 const pct = (r) => String(Math.round(r.rate * 100)).padStart(3) + '%';
 console.log('Chefes: ' + N + ' lutas por caso' + (PLAYERS !== 2 ? ' (globais com ' + PLAYERS + ' jogadores)' : '') + '\n');
-console.log('chefe'.padEnd(22) + 'tipo'.padEnd(10) + 'nv'.padEnd(4) + 'sem plano   iniciais   planejado   +10 níveis   (tempo médio; derrotas por tempo)');
+console.log('chefe'.padEnd(22) + 'tipo'.padEnd(10) + 'nv'.padEnd(4) + 'sem plano: -10  igual  +10    planejada: -10  igual  +10    iniciais   (tempo médio da planejada; derrotas por tempo)');
+console.log(' '.repeat(36) + 'alvo:   1%    5%   15%       alvo:  50%   75%   99%');
 for (const def of Object.values(C.bosses)) {
   if (only.length && !only.includes(def.id)) continue;
-  const rs = [run(def, 'rand', 0), run(def, 'starters', 0), run(def, 'plan', 0), run(def, 'plan', 10)];
-  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + rs.map(pct).join('        ') +
-    '        (' + rs.map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
+  const rs = [run(def, 'rand', -10), run(def, 'rand', 0), run(def, 'rand', 10), run(def, 'plan', -10), run(def, 'plan', 0), run(def, 'plan', 10), run(def, 'starters', 0)];
+  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + '         ' + rs.slice(0, 3).map(pct).join('  ') + '               ' + rs.slice(3, 6).map(pct).join('  ') + '    ' + pct(rs[6]) +
+    '        (' + rs.slice(3, 6).map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
 }

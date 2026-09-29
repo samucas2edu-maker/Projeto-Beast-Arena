@@ -182,6 +182,39 @@ const { check, section } = sb;
       && r.json.state.dna === st.dna - mutCost + 30 && !(r.json.state.monsters[monId].abRanks || {}).special1,
       JSON.stringify({ status: r.status, err: r.json.error, dna: r.json.state && r.json.state.dna, before: st.dna, mutCost, ranks: r.json.state && r.json.state.monsters[monId].abRanks }));
 
+    // montar a build: a mutação escolhe a habilidade do novo leque; e dá para trocar dentro do leque (lab.skill)
+    st = await T.state(A);
+    {
+      const m0 = st.monsters[monId], fam0 = G.FAMILIES[m0.family];
+      const legs = (m0.parts.legs + 1) % fam0.parts.legs.length;
+      const pool0 = fam0.parts.legs[legs].pool;
+      const want = pool0[pool0.length - 1];
+      const notIn = Object.keys(G.ABILITIES).find((x) => G.ABILITIES[x].slot === 'special' && !pool0.includes(x));
+      r = await T.cmd(A.token, 'lab.mutate', { id: monId, slot: 'legs', idx: legs, ability: notIn });
+      check('mutação com habilidade fora do novo leque: recusada', r.status === 400);
+      r = await T.cmd(A.token, 'lab.mutate', { id: monId, slot: 'legs', idx: legs, ability: want });
+      check('mutação com a habilidade escolhida do novo leque (sem sorteio)', r.status === 200 && r.json.state.monsters[monId].parts.legs === legs && r.json.state.monsters[monId].abilities.special2 === want);
+      const m1 = r.json.state.monsters[monId];
+      const pool = G.partPool(m1, 'head');
+      const other = pool.find((x) => x !== m1.abilities.special1);
+      const outside = Object.keys(G.ABILITIES).find((x) => G.ABILITIES[x].slot === 'special' && !pool.includes(x));
+      r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: outside });
+      check('trocar para uma habilidade fora do leque da parte: recusado', r.status === 400);
+      r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: '__proto__' });
+      check('... nome estranho: recusado', r.status === 400);
+      r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'special', ability: other });
+      check('... parte especial (não tem habilidade): recusado', r.status === 400);
+      r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: m1.abilities.special1 });
+      check('... a habilidade que já usa: recusado', r.status === 409);
+      T.grant('ana_eco', (p) => { p.monsters[monId].abRanks = Object.assign({}, p.monsters[monId].abRanks, { special1: 2 }); });
+      st = await T.state(A);
+      r = await T.cmd(A.token, 'lab.skill', { id: monId, slot: 'head', ability: other });
+      check('trocar a habilidade no leque: cobra DNA, troca e recomeça o aprimoramento dela', r.status === 200 && r.json.state.monsters[monId].abilities.special1 === other
+        && r.json.state.stats.dnaSpent === st.stats.dnaSpent + G.skillCost(st.monsters[monId]) && !(r.json.state.monsters[monId].abRanks || {}).special1,
+        JSON.stringify({ status: r.status, err: r.json.error }));
+      check('a função mostrada é a da build nova', G.monsterRole(r.json.state.monsters[monId]) === G.monsterRole(Object.assign({}, st.monsters[monId], { abilities: Object.assign({}, st.monsters[monId].abilities, { special1: other }) })));
+    }
+
     // ---------------- cristais: Loja de Cristais ----------------
     section('Loja de Cristais');
     T.grant('ana_eco', (p) => { p.crystals = 0; });   // (as conquistas de nível já deram alguns)

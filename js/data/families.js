@@ -4,13 +4,14 @@
 // Cada família tem 5 corpos, 5 cabeças, 5 braços, 5 pernas/caudas
 // e 4 partes especiais (que definem o elemento). O CORPO é a base do
 // monstro (ex.: peixe, enguia, polvo, tubarão, baleia) — cada um tem
-// silhueta e esqueleto próprios (js/models/) e define a FUNÇÃO do
-// monstro na equipe (ROLES). As partes definem quais habilidades o
-// monstro pode ter:
+// silhueta e esqueleto próprios (js/models/). As partes definem quais
+// habilidades o monstro pode ter (a FUNÇÃO sai da build: ROLES):
 //   braços -> ataque básico | corpo -> passiva
 //   cabeça -> especial 1    | pernas/cauda -> especial 2
-// Cada parte oferece um "leque" (pool) de habilidades; a habilidade
-// final é sorteada — mesma biologia pode gerar habilidades diferentes.
+// Cada parte oferece um "leque" (pool) de habilidades; na natureza a
+// habilidade é sorteada (mesma biologia, habilidades diferentes) e no
+// Laboratório o jogador escolhe qual usar. Os leques misturam funções:
+// um corpo de tanque pode levar cabeça, braços e cauda de suporte ou de dano.
 // =============================================================
 
 // ---------- Atributos ----------
@@ -64,42 +65,49 @@ const RARITY = {
   legendary: { name: 'Lendária', color: '#ffcc4d', spawn: 0.05 },
 };
 
-// ---------- Funções (definidas pelo CORPO) ----------
-// A função é o papel do monstro na equipe e vem com efeitos próprios na luta (battle.js).
-// Uma equipe com funções diferentes ganha a Formação (FORMATION).
+// ---------- Funções (saem da BUILD) ----------
+// A função é o papel do monstro na equipe e sai da BUILD: as habilidades escolhidas
+// (partes do corpo e leques, no Laboratório), os traços e os reforços de DNA — ver
+// BUILD_ROLE (js/data/abilities.js) e monsterRole (js/monster.js). O corpo sugere um
+// caminho (o leque dele), mas qualquer monstro pode virar tanque, suporte ou dano.
+// A função NÃO dá atributos: o que o monstro faz vem das próprias peças da build.
+// Ela conta para a Formação (equipe com funções diferentes), para a afinidade do
+// traço principal e para o jeito de a IA lutar (proteger, curar, finalizar...).
 const ROLES = {
   tank: {
     name: 'Tanque', color: '#5fa8ff', icon: 'shield',
-    desc: 'Chama a atenção dos inimigos por perto e recebe 30% do dano dos aliados ao lado dele. +30% de vida e -10% de dano recebido, mas -15% de dano causado.',
+    desc: 'Build de proteção: provoca, segura o dano dos aliados e aguenta a linha de frente (ex.: Guardião, Presença Imponente, Provocar, Proteger Aliado, Couraça).',
   },
   support: {
     name: 'Suporte', color: '#6dff8b', icon: 'plus',
-    desc: 'Cura e escudos 35% mais fortes; a cada 5 s cura o aliado mais ferido (5% da vida dele); aliados por perto recuperam energia 15% mais rápido. -15% de dano causado.',
+    desc: 'Build de apoio: cura, escudos, energia e bênçãos para a equipe (ex.: Aura Curativa, Presença Divina, Luz Curativa, Barreira, Pulso de Vida).',
   },
   striker: {
     name: 'Atacante', color: '#ff5d5d', icon: 'sword',
-    desc: '+20% de dano e +5% de crítico; em alvos com menos de 35% de vida, +25% de dano. -10% de vida.',
+    desc: 'Build de dano corpo a corpo: golpes fortes, investidas e finalizações (ex.: Predador, Sangue Quente, Mordida Feroz, Golpe de Misericórdia).',
   },
   ranged: {
     name: 'Atirador', color: '#ffd43b', icon: 'bow',
-    desc: '+20% de alcance; +15% de dano em alvos a mais de 70 px; mantém distância e esquiva melhor. -15% de vida.',
+    desc: 'Build de dano à distância: disparos e golpes de longe (ex.: Atirador de Elite, Olhos Afiados, Rajada, Tiro Certeiro).',
   },
   controller: {
     name: 'Controlador', color: '#c08bff', icon: 'swirl',
-    desc: 'Controles e efeitos negativos que aplica duram 35% mais, e o alvo fica Exposto (+12% de dano recebido) enquanto sofre um deles.',
+    desc: 'Build de controle: atordoa, silencia, prende e enfraquece (ex.: Perturbador, Olhar Hipnótico, Maldição, Vórtice).',
   },
 };
 const ROLE_IDS = Object.keys(ROLES);
-// números das funções (usados pelo motor; os textos acima descrevem os mesmos valores)
-const ROLE_TUNING = {
-  tank:       { hp: 0.3, dmg: -0.15, dmgTaken: -0.1, guard: 0.3, tauntRange: 70, weight: 1.3 },
-  support:    { dmg: -0.15, heal: 0.35, pulseEvery: 5, pulseHeal: 0.05, energyAura: 0.15, auraRange: 100 },
-  striker:    { hp: -0.1, dmg: 0.2, crit: 0.05, executeBelow: 0.35, executeDmg: 0.25 },
-  ranged:     { hp: -0.15, range: 1.2, farDist: 70, farDmg: 0.15, evade: 0.04, keepDist: 40 },
-  controller: { ccMult: 1.35, exposed: 0.12, exposedDur: 3 },
+// ordem de desempate quando duas funções empatam na build
+const ROLE_ORDER = ['tank', 'support', 'controller', 'ranged', 'striker'];
+// reforços de DNA também puxam a build (cada nível de reforço num atributo)
+const GENE_ROLE = {
+  hp: { tank: 0.08 }, def: { tank: 0.08 }, edef: { tank: 0.08 }, str: { striker: 0.08 }, crit: { striker: 0.05, ranged: 0.03 },
+  atkSpd: { striker: 0.06 }, elem: { ranged: 0.05, controller: 0.03 }, castSpd: { controller: 0.05, support: 0.03 }, enRegen: { support: 0.06 },
+  moveSpd: { striker: 0.03 },
 };
-// Formação: a trindade tanque + suporte + dano (Atacante, Atirador ou Controlador) na mesma equipe
+// Formação: a trindade tanque + suporte + dano (Atacante, Atirador ou Controlador) na mesma equipe.
+// Contra chefes vale o dobro (bossMult): lá, planejar a equipe decide a luta.
 const FORMATION = {
+  bossMult: 2,
   full:    { name: 'Formação Completa', dmg: 0.18, dmgTaken: -0.18, desc: 'Tanque, Suporte e alguém de dano (Atacante, Atirador ou Controlador): +18% de dano e -18% de dano recebido para todos.' },
   partial: { name: 'Formação Parcial', dmg: 0.04, dmgTaken: -0.04, desc: 'Duas das três partes (tanque, suporte, dano): +4% de dano e -4% de dano recebido para todos.' },
 };
@@ -109,8 +117,8 @@ function formationOf(roles) {
   return n >= 3 ? 'full' : n >= 2 ? 'partial' : null;
 }
 
-// Helpers para declarar partes (corpo: com a função)
-const P = (name, pool, role) => (role ? { name, pool, role } : { name, pool });
+// Helpers para declarar partes (cada parte oferece um leque de habilidades)
+const P = (name, pool) => ({ name, pool });
 const S = (name, element) => ({ name, element });
 
 const FAMILIES = {
@@ -123,14 +131,14 @@ const FAMILIES = {
     palette: { hues: [190, 200, 170, 25, 330, 45, 210], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.35 },
     suffix: ['guelra', 'barbo', 'peixe', 'nado', 'bagre', 'lingo', 'scama', 'dume'],
     parts: {
-      body:    [P('Corpo de Peixe', ['agility', 'predator'], 'striker'), P('Corpo de Enguia', ['conduit', 'disruptor'], 'controller'), P('Corpo de Polvo', ['regeneration', 'healingAura'], 'support'),
-                P('Corpo de Tubarão', ['hunter', 'hotBlood'], 'striker'), P('Corpo de Baleia', ['heavyBody', 'guardian'], 'tank')],
-      head:    [P('Cabeça Bocuda', ['fierceBite', 'jet']), P('Cabeça Lanterna', ['hypnoGaze', 'mindBeam', 'blindingFlash']), P('Cabeça Serrilhada', ['headbutt', 'fierceBite', 'mercyStrike']),
+      body:    [P('Corpo de Peixe', ['agility', 'predator']), P('Corpo de Enguia', ['conduit', 'disruptor']), P('Corpo de Polvo', ['regeneration', 'healingAura']),
+                P('Corpo de Tubarão', ['hunter', 'hotBlood', 'thickHide']), P('Corpo de Baleia', ['heavyBody', 'guardian', 'healingAura'])],
+      head:    [P('Cabeça Bocuda', ['fierceBite', 'jet', 'barrier']), P('Cabeça Lanterna', ['hypnoGaze', 'mindBeam', 'blindingFlash', 'healingLight']), P('Cabeça Serrilhada', ['headbutt', 'fierceBite', 'mercyStrike']),
                 P('Cabeça Bigoduda', ['breath', 'elementalStorm', 'vortex']), P('Cabeça Martelo', ['headbutt', 'sonicScream', 'taunt'])],
       arms:    [P('Nadadeiras Curtas', ['finSlap', 'elementalTouch']), P('Nadadeiras-Asa', ['finSlap', 'elementalBolt', 'lifePulse']), P('Nadadeiras Espinhosas', ['sting', 'finSlap']),
                 P('Nadadeiras Véu', ['elementalBolt', 'elementalTouch', 'lifePulse']), P('Nadadeiras-Lâmina', ['bladeArm', 'sting'])],
       legs:    [P('Cauda Bifurcada', ['dive', 'charge']), P('Cauda Leque', ['tailSwipe', 'agileRetreat', 'phantomStep']), P('Cauda Chicote', ['whirl', 'tailSwipe']),
-                P('Cauda Dupla', ['elementalTrail', 'dive', 'smokeScreen']), P('Cauda Remo', ['dive', 'stomp', 'guardAlly'])],
+                P('Cauda Dupla', ['elementalTrail', 'dive', 'smokeScreen']), P('Cauda Remo', ['dive', 'stomp', 'guardAlly', 'rejuvenate'])],
       special: [S('Barbatana de Bolhas', 'water'), S('Antenas Voltaicas', 'electric'), S('Crista Flamejante', 'fire'), S('Placas de Rocha', 'earth')],
     },
   },
@@ -144,14 +152,14 @@ const FAMILIES = {
     palette: { hues: [0, 30, 50, 200, 280, 120, 210, 340], sat: [0.45, 0.75], light: [0.45, 0.62], tint: 0.3 },
     suffix: ['bico', 'pena', 'asa', 'piu', 'garça', 'gavi', 'ruja', 'falco'],
     parts: {
-      body:    [P('Corpo de Pássaro', ['agility', 'keenEyes'], 'ranged'), P('Corpo de Pinguim', ['thickHide', 'imposing'], 'tank'), P('Corpo de Avestruz', ['hotBlood', 'lightFrame'], 'striker'),
-                P('Corpo de Águia', ['sniper', 'keenEyes'], 'ranged'), P('Corpo de Beija-flor', ['conduit', 'healingAura'], 'support')],
-      head:    [P('Bico Curto', ['sonicScream', 'jet']), P('Bico Adunco', ['drillPeck', 'fierceBite', 'markPrey']), P('Bico Longo', ['drillPeck', 'jet', 'snipe']),
+      body:    [P('Corpo de Pássaro', ['agility', 'keenEyes']), P('Corpo de Pinguim', ['thickHide', 'imposing']), P('Corpo de Avestruz', ['hotBlood', 'lightFrame']),
+                P('Corpo de Águia', ['sniper', 'keenEyes']), P('Corpo de Beija-flor', ['conduit', 'healingAura'])],
+      head:    [P('Bico Curto', ['sonicScream', 'jet', 'soothingSong']), P('Bico Adunco', ['drillPeck', 'fierceBite', 'markPrey']), P('Bico Longo', ['drillPeck', 'jet', 'snipe']),
                 P('Cabeça Crista', ['sonicScream', 'warCry', 'taunt']), P('Cabeça de Coruja', ['hypnoGaze', 'mindBeam', 'terror'])],
       arms:    [P('Asas Pequenas', ['peck', 'wingBuffet']), P('Asas Largas', ['wingBuffet', 'elementalBolt']), P('Asas-Lâmina', ['bladeArm', 'wingBuffet']),
                 P('Asas Plumadas', ['elementalBolt', 'peck', 'lifePulse']), P('Asas de Rapina', ['claw', 'peck'])],
-      legs:    [P('Garras de Rapina', ['swoop', 'grabThrow', 'hook']), P('Pernas Longas', ['charge', 'agileRetreat']), P('Cauda em Leque', ['elementalTrail', 'agileRetreat', 'reflexes']),
-                P('Patas Palmadas', ['dive', 'swoop']), P('Cauda de Fita', ['swoop', 'whirl', 'phantomStep'])],
+      legs:    [P('Garras de Rapina', ['swoop', 'grabThrow', 'hook']), P('Pernas Longas', ['charge', 'agileRetreat']), P('Cauda em Leque', ['elementalTrail', 'agileRetreat', 'reflexes', 'rejuvenate']),
+                P('Patas Palmadas', ['dive', 'swoop', 'guardAlly']), P('Cauda de Fita', ['swoop', 'whirl', 'phantomStep'])],
       special: [S('Plumas Gotejantes', 'water'), S('Crista Relampejante', 'electric'), S('Penas de Brasa', 'fire'), S('Plumagem de Pedra', 'earth')],
     },
   },
@@ -165,13 +173,13 @@ const FAMILIES = {
     palette: { hues: [100, 80, 140, 30, 160, 60], sat: [0.35, 0.6], light: [0.38, 0.52], tint: 0.3 },
     suffix: ['garto', 'sauro', 'cobra', 'casco', 'draco', 'caré', 'guana'],
     parts: {
-      body:    [P('Corpo de Lagarto', ['agility', 'hunter'], 'striker'), P('Corpo de Tartaruga', ['shell', 'guardian'], 'tank'), P('Corpo de Serpente', ['slippery', 'disruptor'], 'controller'),
-                P('Corpo de Crocodilo', ['thickHide', 'ironWill'], 'tank'), P('Corpo de Dinossauro', ['hotBlood', 'predator'], 'striker')],
-      head:    [P('Focinho de Lagarto', ['fierceBite', 'breath']), P('Mandíbula de Crocodilo', ['fierceBite', 'headbutt', 'mercyStrike']), P('Gola de Babados', ['roar', 'breath', 'blindingFlash']),
-                P('Cabeça Chifruda', ['headbutt', 'roar', 'taunt']), P('Capuz de Naja', ['hypnoGaze', 'jet', 'silenceSeal'])],
-      arms:    [P('Garras Curtas', ['claw', 'punch']), P('Patas Escamosas', ['claw', 'elementalTouch']), P('Braços Espinhosos', ['sting', 'claw']),
+      body:    [P('Corpo de Lagarto', ['agility', 'hunter', 'regeneration']), P('Corpo de Tartaruga', ['shell', 'guardian', 'healingAura']), P('Corpo de Serpente', ['slippery', 'disruptor']),
+                P('Corpo de Crocodilo', ['thickHide', 'ironWill']), P('Corpo de Dinossauro', ['hotBlood', 'predator'])],
+      head:    [P('Focinho de Lagarto', ['fierceBite', 'breath']), P('Mandíbula de Crocodilo', ['fierceBite', 'headbutt', 'mercyStrike']), P('Gola de Babados', ['roar', 'breath', 'blindingFlash', 'barrier']),
+                P('Cabeça Chifruda', ['headbutt', 'roar', 'taunt', 'warCry']), P('Capuz de Naja', ['hypnoGaze', 'jet', 'silenceSeal'])],
+      arms:    [P('Garras Curtas', ['claw', 'punch']), P('Patas Escamosas', ['claw', 'elementalTouch', 'lifePulse']), P('Braços Espinhosos', ['sting', 'claw']),
                 P('Garras Largas', ['claw', 'bladeArm']), P('Membros Atarracados', ['punch', 'pebbleToss', 'shieldBash'])],
-      legs:    [P('Cauda Grossa', ['tailSwipe', 'fortify', 'guardAlly']), P('Cauda de Clava', ['tailSwipe', 'stomp']), P('Cauda Espinhosa', ['whirl', 'tailSwipe', 'counterStance']),
+      legs:    [P('Cauda Grossa', ['tailSwipe', 'fortify', 'guardAlly', 'rejuvenate']), P('Cauda de Clava', ['tailSwipe', 'stomp']), P('Cauda Espinhosa', ['whirl', 'tailSwipe', 'counterStance']),
                 P('Pernas Robustas', ['crushingLeap', 'charge']), P('Corpo Enrolado', ['grabThrow', 'fortify', 'hook'])],
       special: [S('Vela Aquática', 'water'), S('Espinhos Condutores', 'electric'), S('Chifres de Magma', 'fire'), S('Placas de Granito', 'earth')],
     },
@@ -186,13 +194,13 @@ const FAMILIES = {
     palette: { hues: [25, 30, 35, 210, 0, 45], sat: [0.2, 0.55], light: [0.4, 0.6], tint: 0.3 },
     suffix: ['lobo', 'uivo', 'faro', 'cão', 'raposo', 'lupo', 'stim'],
     parts: {
-      body:    [P('Corpo de Lobo', ['braveHeart', 'predator'], 'striker'), P('Corpo de Buldogue', ['heavyBody', 'imposing'], 'tank'), P('Corpo de Galgo', ['lightFrame', 'disruptor'], 'controller'),
-                P('Corpo Felpudo', ['healingAura', 'scavenger'], 'support'), P('Corpo de Lobisomem', ['hotBlood', 'regeneration'], 'striker')],
+      body:    [P('Corpo de Lobo', ['braveHeart', 'predator']), P('Corpo de Buldogue', ['heavyBody', 'imposing']), P('Corpo de Galgo', ['lightFrame', 'disruptor']),
+                P('Corpo Felpudo', ['healingAura', 'scavenger']), P('Corpo de Lobisomem', ['hotBlood', 'regeneration'])],
       head:    [P('Focinho de Lobo', ['fierceBite', 'warCry', 'markPrey']), P('Orelhas de Raposa', ['duplicate', 'breath', 'trap']), P('Cabeça de Buldogue', ['fierceBite', 'headbutt', 'taunt']),
                 P('Juba de Hiena', ['roar', 'fierceBite', 'frenzy']), P('Focinho Farejador', ['breath', 'warCry', 'rejuvenate'])],
       arms:    [P('Patas Dianteiras', ['claw', 'punch']), P('Garras Afiadas', ['claw', 'bladeArm']), P('Patas Largas', ['punch', 'claw', 'shieldBash']),
-                P('Patas Ágeis', ['claw', 'elementalTouch']), P('Patas com Esporões', ['sting', 'claw'])],
-      legs:    [P('Pernas de Corrida', ['charge', 'agileRetreat']), P('Cauda Felpuda', ['elementalTrail', 'tailSwipe', 'guardAlly']), P('Patas Traseiras Fortes', ['crushingLeap', 'charge']),
+                P('Patas Ágeis', ['claw', 'elementalTouch', 'lifePulse']), P('Patas com Esporões', ['sting', 'claw'])],
+      legs:    [P('Pernas de Corrida', ['charge', 'agileRetreat']), P('Cauda Felpuda', ['elementalTrail', 'tailSwipe', 'guardAlly', 'rejuvenate']), P('Patas Traseiras Fortes', ['crushingLeap', 'charge']),
                 P('Cauda de Raposa', ['ambush', 'charge', 'phantomStep']), P('Cauda Curta', ['stomp', 'charge'])],
       special: [S('Pelagem Orvalhada', 'water'), S('Pelos Estáticos', 'electric'), S('Juba Flamejante', 'fire'), S('Couraça de Barro', 'earth')],
     },
@@ -207,14 +215,14 @@ const FAMILIES = {
     palette: { hues: [35, 30, 45, 260, 0, 20], sat: [0.3, 0.65], light: [0.38, 0.6], tint: 0.3 },
     suffix: ['gato', 'miau', 'felis', 'lince', 'tera', 'leo', 'onça'],
     parts: {
-      body:    [P('Corpo de Gato', ['agility', 'hunter'], 'striker'), P('Corpo de Leão', ['imposing', 'ironWill'], 'tank'), P('Corpo de Guepardo', ['lightFrame', 'predator'], 'striker'),
-                P('Corpo de Esfinge', ['elementalAura', 'disruptor'], 'controller'), P('Corpo de Gatuno', ['slippery', 'sixthSense'], 'ranged')],
-      head:    [P('Cabeça de Pantera', ['fierceBite', 'hypnoGaze', 'mercyStrike']), P('Juba de Leão', ['roar', 'fierceBite', 'taunt']), P('Orelhas de Lince', ['duplicate', 'fierceBite', 'markPrey']),
-                P('Presas de Sabre', ['fierceBite', 'headbutt', 'mercyStrike']), P('Olhos Místicos', ['hypnoGaze', 'mindBeam', 'silenceSeal'])],
+      body:    [P('Corpo de Gato', ['agility', 'hunter']), P('Corpo de Leão', ['imposing', 'ironWill']), P('Corpo de Guepardo', ['lightFrame', 'predator']),
+                P('Corpo de Esfinge', ['elementalAura', 'disruptor', 'divinePresence']), P('Corpo de Gatuno', ['slippery', 'sixthSense'])],
+      head:    [P('Cabeça de Pantera', ['fierceBite', 'hypnoGaze', 'mercyStrike']), P('Juba de Leão', ['roar', 'fierceBite', 'taunt', 'warCry']), P('Orelhas de Lince', ['duplicate', 'fierceBite', 'markPrey']),
+                P('Presas de Sabre', ['fierceBite', 'headbutt', 'mercyStrike']), P('Olhos Místicos', ['hypnoGaze', 'mindBeam', 'silenceSeal', 'healingLight'])],
       arms:    [P('Garras Retráteis', ['claw', 'bladeArm']), P('Patas Macias', ['claw', 'punch']), P('Garras de Sabre', ['bladeArm', 'claw']),
-                P('Patas Listradas', ['claw', 'elementalTouch']), P('Garras Místicas', ['elementalBolt', 'claw', 'pebbleToss'])],
+                P('Patas Listradas', ['claw', 'elementalTouch']), P('Garras Místicas', ['elementalBolt', 'claw', 'pebbleToss', 'lifePulse'])],
       legs:    [P('Pernas Saltadoras', ['crushingLeap', 'ambush']), P('Cauda Longa', ['whirl', 'tailSwipe', 'flurry']), P('Patas Silenciosas', ['ambush', 'shadowStep', 'phantomStep']),
-                P('Cauda Felpuda', ['agileRetreat', 'ambush', 'reflexes']), P('Pernas Potentes', ['charge', 'crushingLeap', 'counterStance'])],
+                P('Cauda Felpuda', ['agileRetreat', 'ambush', 'reflexes']), P('Pernas Potentes', ['charge', 'crushingLeap', 'counterStance', 'guardAlly'])],
       special: [S('Pelagem Aquática', 'water'), S('Juba Elétrica', 'electric'), S('Manchas Ígneas', 'fire'), S('Manchas de Pedra', 'earth')],
     },
   },
@@ -228,14 +236,14 @@ const FAMILIES = {
     palette: { hues: [260, 200, 180, 290, 230], sat: [0.25, 0.5], light: [0.7, 0.85], tint: 0.2 },
     suffix: ['sombro', 'spectro', 'tasma', 'alma', 'vulto', 'eco'],
     parts: {
-      body:    [P('Corpo de Lençol', ['ethereal', 'slippery'], 'controller'), P('Corpo de Névoa', ['healingAura', 'ethereal'], 'support'), P('Armadura Vazia', ['shell', 'ironWill'], 'tank'),
-                P('Corpo de Esqueleto', ['lightFrame', 'predator'], 'striker'), P('Espectro Serpente', ['elementalAura', 'keenEyes'], 'ranged')],
-      head:    [P('Máscara Sorridente', ['hypnoGaze', 'curse', 'terror']), P('Crânio', ['curse', 'drain', 'detonate']), P('Cabeça Lanterna', ['mindBeam', 'elementalStorm', 'blindingFlash']),
+      body:    [P('Corpo de Lençol', ['ethereal', 'slippery']), P('Corpo de Névoa', ['healingAura', 'ethereal']), P('Armadura Vazia', ['shell', 'ironWill']),
+                P('Corpo de Esqueleto', ['lightFrame', 'predator']), P('Espectro Serpente', ['elementalAura', 'keenEyes'])],
+      head:    [P('Máscara Sorridente', ['hypnoGaze', 'curse', 'terror', 'taunt']), P('Crânio', ['curse', 'drain', 'detonate']), P('Cabeça Lanterna', ['mindBeam', 'elementalStorm', 'blindingFlash', 'healingLight']),
                 P('Capuz Vazio', ['drain', 'duplicate', 'silenceSeal']), P('Olho Único', ['mindBeam', 'telekinesis', 'markPrey'])],
       arms:    [P('Mãos Etéreas', ['spectralOrb', 'elementalTouch', 'lifePulse']), P('Correntes', ['chainLash', 'spectralOrb']), P('Garras Sombrias', ['claw', 'spectralOrb']),
                 P('Braços de Névoa', ['elementalTouch', 'spectralOrb', 'lifePulse']), P('Mãos Esqueléticas', ['chainLash', 'claw', 'shieldBash'])],
       legs:    [P('Cauda Espiralada', ['shadowStep', 'agileRetreat', 'vortex']), P('Rastro de Névoa', ['elementalTrail', 'shadowStep', 'smokeScreen']), P('Base Flutuante', ['ambush', 'agileRetreat', 'phantomStep']),
-                P('Correntes Arrastadas', ['grabThrow', 'whirl', 'hook']), P('Véu Rasgado', ['shadowStep', 'ambush', 'mirror'])],
+                P('Correntes Arrastadas', ['grabThrow', 'whirl', 'hook']), P('Véu Rasgado', ['shadowStep', 'ambush', 'mirror', 'barrier'])],
       special: [S('Lágrimas Fantasmas', 'water'), S('Aura Estática', 'electric'), S('Fogo-Fátuo', 'fire'), S('Poeira Tumular', 'earth')],
     },
   },
@@ -249,8 +257,8 @@ const FAMILIES = {
     palette: { hues: [45, 40, 50, 200, 280], sat: [0.5, 0.8], light: [0.6, 0.75], tint: 0.25 },
     suffix: ['deus', 'divo', 'numen', 'sacro', 'leste', 'dolo'],
     parts: {
-      body:    [P('Corpo Divino', ['divinePresence', 'healingAura'], 'support'), P('Corpo de Colosso', ['heavyBody', 'guardian'], 'tank'), P('Corpo Seráfico', ['elementalAura', 'sniper'], 'ranged'),
-                P('Árvore Sagrada', ['regeneration', 'divinePresence'], 'support'), P('Corpo Estelar', ['conduit', 'adaptive'], 'controller')],
+      body:    [P('Corpo Divino', ['divinePresence', 'healingAura']), P('Corpo de Colosso', ['heavyBody', 'guardian']), P('Corpo Seráfico', ['elementalAura', 'sniper']),
+                P('Árvore Sagrada', ['regeneration', 'divinePresence']), P('Corpo Estelar', ['conduit', 'adaptive'])],
       head:    [P('Coroa Solar', ['healingLight', 'blessing', 'sanctuary']), P('Máscara Divina', ['meteor', 'telekinesis', 'detonate']), P('Três Faces', ['soothingSong', 'hypnoGaze', 'terror']),
                 P('Cabeça com Auréola', ['blessing', 'healingLight', 'barrier']), P('Olhar Onisciente', ['meteor', 'mindBeam', 'chainBolt'])],
       arms:    [P('Braços Múltiplos', ['punch', 'elementalBolt']), P('Mãos de Luz', ['elementalTouch', 'elementalBolt', 'lifePulse']), P('Asas Seráficas', ['wingBuffet', 'elementalBolt']),
@@ -270,13 +278,13 @@ const FAMILIES = {
     palette: { hues: [290, 320, 90, 150, 10, 270], sat: [0.35, 0.6], light: [0.4, 0.55], tint: 0.25 },
     suffix: ['aberro', 'muta', 'gosma', 'tacle', 'olho', 'cria'],
     parts: {
-      body:    [P('Massa Pulsante', ['regeneration', 'thorns'], 'tank'), P('Corpo de Aranha', ['disruptor', 'agility'], 'controller'), P('Corpo de Verme', ['unstable', 'hotBlood'], 'striker'),
-                P('Corpo de Gosma', ['healingAura', 'slippery'], 'support'), P('Olho Gigante', ['keenEyes', 'unstable'], 'ranged')],
+      body:    [P('Massa Pulsante', ['regeneration', 'thorns']), P('Corpo de Aranha', ['disruptor', 'agility']), P('Corpo de Verme', ['unstable', 'hotBlood']),
+                P('Corpo de Gosma', ['healingAura', 'slippery']), P('Olho Gigante', ['keenEyes', 'unstable'])],
       head:    [P('Olhos Múltiplos', ['hypnoGaze', 'mindBeam', 'blindingFlash']), P('Bocarra', ['fierceBite', 'drain', 'taunt']), P('Pedúnculos Oculares', ['quillVolley', 'hypnoGaze', 'markPrey']),
                 P('Cabeça Bulbosa', ['drain', 'telekinesis', 'rejuvenate']), P('Mandíbulas Laterais', ['fierceBite', 'quillVolley', 'frenzy'])],
-      arms:    [P('Tentáculos', ['tentacleLash', 'whip']), P('Pinças', ['claw', 'punch', 'shieldBash']), P('Braços Desiguais', ['punch', 'tentacleLash']),
+      arms:    [P('Tentáculos', ['tentacleLash', 'whip', 'lifePulse']), P('Pinças', ['claw', 'punch', 'shieldBash']), P('Braços Desiguais', ['punch', 'tentacleLash']),
                 P('Ferrões', ['sting', 'tentacleLash']), P('Garras Tortas', ['claw', 'bladeArm'])],
-      legs:    [P('Base de Tentáculos', ['grabThrow', 'whirl', 'hook']), P('Patas de Aranha', ['crushingLeap', 'ambush', 'trap']), P('Corpo Rastejante', ['elementalTrail', 'stomp', 'rootSnare']),
+      legs:    [P('Base de Tentáculos', ['grabThrow', 'whirl', 'hook', 'guardAlly']), P('Patas de Aranha', ['crushingLeap', 'ambush', 'trap']), P('Corpo Rastejante', ['elementalTrail', 'stomp', 'rootSnare', 'sanctuary']),
                 P('Pernas Dobradas', ['charge', 'crushingLeap']), P('Cauda Serrilhada', ['tailSwipe', 'whirl', 'counterStance'])],
       special: [S('Bolsas de Muco', 'water'), S('Nódulos Elétricos', 'electric'), S('Glândulas de Fogo', 'fire'), S('Crostas Minerais', 'earth')],
     },
@@ -291,9 +299,9 @@ const FAMILIES = {
     palette: { hues: [0], sat: [0.55, 0.8], light: [0.45, 0.6], tint: 0.9 },
     suffix: ['golem', 'núcleo', 'crista', 'orbe', 'mente', 'essa'],
     parts: {
-      body:    [P('Núcleo Orbital', ['elementalAura', 'conduit'], 'ranged'), P('Corpo de Golem', ['shell', 'heavyBody'], 'tank'), P('Corpo de Vórtice', ['disruptor', 'adaptive'], 'controller'),
-                P('Monólito', ['divinePresence', 'ironWill'], 'support'), P('Aglomerado de Cristais', ['unstable', 'predator'], 'striker')],
-      head:    [P('Cabeça Cristal', ['mindBeam', 'meteor', 'chainBolt']), P('Chama Viva', ['breath', 'elementalStorm', 'detonate']), P('Olhos Brilhantes', ['jet', 'telekinesis', 'snipe']),
+      body:    [P('Núcleo Orbital', ['elementalAura', 'conduit']), P('Corpo de Golem', ['shell', 'heavyBody']), P('Corpo de Vórtice', ['disruptor', 'adaptive']),
+                P('Monólito', ['divinePresence', 'ironWill']), P('Aglomerado de Cristais', ['unstable', 'predator'])],
+      head:    [P('Cabeça Cristal', ['mindBeam', 'meteor', 'chainBolt', 'barrier']), P('Chama Viva', ['breath', 'elementalStorm', 'detonate']), P('Olhos Brilhantes', ['jet', 'telekinesis', 'snipe']),
                 P('Cabeça Bruta', ['headbutt', 'roar', 'taunt']), P('Coroa Rúnica', ['elementalStorm', 'meteor', 'vortex'])],
       arms:    [P('Punhos Flutuantes', ['punch', 'pebbleToss']), P('Braços de Energia', ['elementalBolt', 'elementalTouch', 'lifePulse']), P('Lâminas Cristalinas', ['bladeArm', 'elementalBolt']),
                 P('Braços de Pedra', ['punch', 'pebbleToss', 'shieldBash']), P('Tentáculos Elementais', ['whip', 'elementalTouch'])],
@@ -312,8 +320,8 @@ const FAMILIES = {
     palette: { hues: [25, 30, 100, 200, 0, 280], sat: [0.25, 0.55], light: [0.45, 0.65], tint: 0.15 },
     suffix: ['monge', 'guerro', 'blin', 'xamã', 'bruto', 'dante'],
     parts: {
-      body:    [P('Corpo de Aventureiro', ['healingAura', 'conduit'], 'support'), P('Corpo de Anão', ['ironWill', 'guardian'], 'tank'), P('Corpo de Ogro', ['hotBlood', 'braveHeart'], 'striker'),
-                P('Corpo de Goblin', ['scavenger', 'disruptor'], 'controller'), P('Corpo de Centauro', ['keenEyes', 'sniper'], 'ranged')],
+      body:    [P('Corpo de Aventureiro', ['healingAura', 'conduit']), P('Corpo de Anão', ['ironWill', 'guardian']), P('Corpo de Ogro', ['hotBlood', 'braveHeart']),
+                P('Corpo de Goblin', ['scavenger', 'disruptor']), P('Corpo de Centauro', ['keenEyes', 'sniper'])],
       head:    [P('Capuz Místico', ['healingLight', 'telekinesis', 'barrier']), P('Elmo com Chifres', ['headbutt', 'warCry', 'taunt']), P('Máscara Tribal', ['roar', 'terror', 'snipe']),
                 P('Cabeça de Sábio', ['soothingSong', 'blessing', 'energyGift']), P('Faixa de Lutador', ['warCry', 'sonicScream', 'flurry'])],
       arms:    [P('Punhos Enfaixados', ['punch', 'pebbleToss']), P('Braços com Lâminas', ['bladeArm', 'claw']), P('Mãos Místicas', ['elementalBolt', 'elementalTouch', 'lifePulse']),
@@ -335,8 +343,8 @@ const FAMILIES = {
     palette: { hues: [0, 45, 210, 280, 130, 20], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.3 },
     suffix: ['dragão', 'grifo', 'mera', 'fênix', 'hidra', 'córnio'],
     parts: {
-      body:    [P('Corpo de Dragão', ['thickHide', 'heavyBody'], 'tank'), P('Corpo de Grifo', ['keenEyes', 'sixthSense'], 'ranged'), P('Corpo de Unicórnio', ['divinePresence', 'regeneration'], 'support'),
-                P('Corpo de Quimera', ['unstable', 'disruptor'], 'controller'), P('Corpo de Fênix', ['hotBlood', 'predator'], 'striker')],
+      body:    [P('Corpo de Dragão', ['thickHide', 'heavyBody']), P('Corpo de Grifo', ['keenEyes', 'sixthSense']), P('Corpo de Unicórnio', ['divinePresence', 'regeneration']),
+                P('Corpo de Quimera', ['unstable', 'disruptor']), P('Corpo de Fênix', ['hotBlood', 'predator', 'healingAura'])],
       head:    [P('Cabeça de Dragão', ['breath', 'fierceBite', 'taunt']), P('Cabeça de Águia', ['drillPeck', 'sonicScream', 'snipe']), P('Chifre de Unicórnio', ['healingLight', 'telekinesis', 'sanctuary']),
                 P('Três Cabeças', ['breath', 'quillVolley', 'chainBolt']), P('Cabeça de Leão Alado', ['roar', 'fierceBite', 'mercyStrike'])],
       arms:    [P('Asas de Dragão', ['wingBuffet', 'claw']), P('Asas Emplumadas', ['wingBuffet', 'elementalBolt']), P('Garras Majestosas', ['claw', 'bladeArm']),

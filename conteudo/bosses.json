@@ -7,13 +7,13 @@
     "y": 4,
     "arena": "ninho_do_rei",
     "monster": { "family": "canine", "element": "earth", "level": 6, "size": 1.9 },
-    "hp": 24.8,
-    "dmg": 1.02,
+    "hp": 17.87,
+    "dmg": 0.74,
     "cc": 0.3,
     "mechanics": [
-      { "type": "charge", "name": "Uivo Ancestral", "every": 14, "cast": 3.2, "power": 2, "first": 8 }
+      { "type": "charge", "name": "Uivo Ancestral", "every": 14, "cast": 3.2, "power": 2, "resist": 2, "first": 8 }
     ],
-    "hint": "Carrega um uivo que fere a equipe toda. Leve quem atordoa ou silencia para interromper a carga.",
+    "hint": "Carrega um uivo que fere a equipe toda. São precisos 2 controles seguidos (atordoar, silenciar, apavorar ou petrificar) para interromper: leve mais de um monstro que controla.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
@@ -26,13 +26,13 @@
     "y": 5,
     "arena": "lago_da_dama",
     "monster": { "family": "fish", "element": "water", "level": 8, "size": 2 },
-    "hp": 10.49,
-    "dmg": 1.7,
+    "hp": 12.24,
+    "dmg": 1.98,
     "cc": 0.3,
     "mechanics": [
-      { "type": "regen", "name": "Águas Curativas", "power": 0.03 }
+      { "type": "regen", "name": "Águas Curativas", "power": 0.05 }
     ],
-    "hint": "Cura-se sem parar. Monstros que fazem sangrar ou queimar (Fogo em alvo com Terra) cortam a cura dela.",
+    "hint": "Cura-se muito rápido, sem parar: sem cortar a cura ela não cai. Monstros que fazem sangrar, queimar ou envenenar (Fogo em alvo com Terra) cortam a cura dela.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } }
@@ -45,8 +45,8 @@
     "y": 6,
     "arena": "trono_do_lodo",
     "monster": { "family": "aberration", "element": "earth", "level": 10, "size": 2 },
-    "hp": 15.44,
-    "dmg": 2.81,
+    "hp": 15.17,
+    "dmg": 2.76,
     "cc": 0.3,
     "mechanics": [
       { "type": "pulse", "name": "Gás do Lodo", "every": 6, "power": 0.12 }
@@ -64,13 +64,13 @@
     "y": 5,
     "arena": "coracao_da_montanha",
     "monster": { "family": "elemental", "element": "earth", "level": 13, "size": 2.2 },
-    "hp": 9.5,
-    "dmg": 2.55,
+    "hp": 7.22,
+    "dmg": 1.94,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Couraça de Pedra", "power": 0.7 }
+      { "type": "shell", "name": "Couraça de Pedra", "power": 0.85 }
     ],
-    "hint": "A couraça corta boa parte do dano. Atordoe, petrifique ou reduza a defesa dele para acertar em cheio.",
+    "hint": "A couraça corta quase todo o dano. Atordoe, petrifique ou reduza a defesa dele (Maldição, Bico Perfurante) para acertar em cheio.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } }
@@ -83,11 +83,11 @@
     "y": 6,
     "arena": "olho_da_tempestade",
     "monster": { "family": "bird", "element": "electric", "level": 15, "size": 2.1 },
-    "hp": 20.37,
-    "dmg": 1.79,
+    "hp": 21.11,
+    "dmg": 1.85,
     "cc": 0.3,
     "mechanics": [
-      { "type": "enrage", "name": "Tempestade Crescente", "after": 8, "every": 4, "step": 0.25, "max": 5 }
+      { "type": "enrage", "name": "Tempestade Crescente", "after": 8, "every": 4, "step": 0.35, "max": 5 }
     ],
     "hint": "Fica mais forte a cada instante. Enfraquecer (Rugido, Maldição) ou cansar (Fogo em alvo Molhado) segura a fúria.",
     "capture": 0.08,
@@ -102,13 +102,13 @@
     "y": 8,
     "arena": "cratera",
     "monster": { "family": "reptile", "element": "fire", "level": 19, "size": 2.2 },
-    "hp": 17.1,
-    "dmg": 0.93,
+    "hp": 23.95,
+    "dmg": 0.5,
     "cc": 0.3,
     "mechanics": [
-      { "type": "charge", "name": "Erupção", "every": 11, "cast": 2.8, "power": 1.2 }
+      { "type": "charge", "name": "Erupção", "every": 11, "cast": 2.8, "power": 2, "resist": 2 }
     ],
-    "hint": "Carrega a Erupção, que fere a equipe toda. Tenha prontos monstros que atordoam, petrificam ou silenciam.",
+    "hint": "Carrega a Erupção, que arrasa a equipe toda. São precisos 2 controles seguidos para interromper: tenha prontos monstros que atordoam, petrificam ou silenciam.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } }
@@ -121,8 +121,8 @@
     "y": 26,
     "arena": "salao_do_eco",
     "monster": { "family": "ghost", "element": "water", "level": 22, "size": 2 },
-    "hp": 19.31,
-    "dmg": 3.31,
+    "hp": 16.67,
+    "dmg": 2.86,
     "cc": 0.3,
     "mechanics": [
       { "type": "pulse", "name": "Lamento", "every": 4, "power": 0.135 }
@@ -140,27 +140,27 @@
     "y": 33,
     "arena": "topo_do_sino",
     "monster": { "family": "god", "element": "fire", "level": 30, "size": 2.3 },
-    "hp": 6.96,
-    "dmg": 3.71,
+    "hp": 6.28,
+    "dmg": 1.01,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Égide da Alvorada", "power": 0.5 }
+      { "type": "shell", "name": "Égide da Alvorada", "power": 0.75 }
     ],
     "phases": [
       {
         "below": 0.66,
         "mechanics": [
-          { "type": "charge", "name": "Julgamento", "every": 12, "cast": 2.6, "power": 0.6, "first": 3 }
+          { "type": "charge", "name": "Julgamento", "every": 12, "cast": 2.6, "power": 1.5, "resist": 2, "first": 3 }
         ]
       },
       {
         "below": 0.33,
         "mechanics": [
-          { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.1 }
+          { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.14 }
         ]
       }
     ],
-    "hint": "Luta de três jeitos: carapaça, depois golpe carregado, por fim ondas. Leve quem atordoa, quem cura e quem aguenta.",
+    "hint": "Luta de três jeitos: carapaça, depois golpe carregado (2 controles seguidos interrompem), por fim ondas. Leve quem reduz defesa ou atordoa, quem cura e quem aguenta.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 900, "items": { "bossToken": 3, "halo": 1 } }
@@ -182,8 +182,8 @@
       "traits": ["aggressive"],
       "colors": { "h": 150, "s": 0.4, "l": 0.33, "h2": 60, "s2": 0.35, "l2": 0.55, "h3": 35 }
     },
-    "hp": 32.01,
-    "dmg": 2.64,
+    "hp": 25.81,
+    "dmg": 2.13,
     "cc": 0.4,
     "mechanics": [
       { "type": "regen", "name": "Cabeças que Renascem", "power": 0.02 },
@@ -213,31 +213,31 @@
       "traits": ["defensive"],
       "colors": { "h": 15, "s": 0.25, "l": 0.25, "h2": 20, "s2": 0.9, "l2": 0.5, "h3": 20 }
     },
-    "hp": 26.47,
-    "dmg": 1.27,
+    "hp": 13.95,
+    "dmg": 0.67,
     "cc": 0.4,
     "mechanics": [
-      { "type": "shell", "name": "Pele de Basalto", "power": 0.7 },
-      { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 1.71, "resist": 2 }
+      { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
+      { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 2, "resist": 3 }
     ],
     "phases": [
       {
         "below": 0.35,
         "mechanics": [
-          { "type": "shell", "name": "Pele de Basalto", "power": 0.7 },
+          { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
           {
             "type": "charge",
             "name": "Terremoto",
             "every": 9,
             "cast": 2.8,
-            "power": 1.71,
-            "resist": 2,
+            "power": 2,
+            "resist": 3,
             "first": 3
           }
         ]
       }
     ],
-    "hint": "A pele corta o dano e o Terremoto arrasa o grupo. São precisos 2 controles seguidos para interromper; quem atordoa faz as duas coisas.",
+    "hint": "A pele corta quase todo o dano e o Terremoto arrasa o grupo. São precisos 3 controles seguidos para interromper: combinem quem atordoa, silencia e reduz a defesa.",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,
@@ -261,8 +261,8 @@
       "traits": ["aggressive"],
       "colors": { "h": 250, "s": 0.45, "l": 0.3, "h2": 55, "s2": 0.9, "l2": 0.6, "h3": 45 }
     },
-    "hp": 40.78,
-    "dmg": 2.27,
+    "hp": 26.09,
+    "dmg": 1.45,
     "cc": 0.4,
     "mechanics": [
       {
@@ -270,12 +270,12 @@
         "name": "Relâmpago Supremo",
         "every": 11,
         "cast": 2.8,
-        "power": 1.54,
-        "resist": 2
+        "power": 2,
+        "resist": 3
       },
-      { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.21, "max": 3 }
+      { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 }
     ],
-    "hint": "O Relâmpago Supremo pede 2 controles seguidos para ser interrompido, e a Tormenta cresce com o tempo: enfraqueça ou canse o dragão.",
+    "hint": "O Relâmpago Supremo pede 3 controles seguidos para ser interrompido, e a Tormenta cresce rápido com o tempo: enfraqueça ou canse o dragão.",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,
@@ -304,8 +304,8 @@
       "traits": ["strategist"],
       "colors": { "h": 280, "s": 0.6, "l": 0.6, "h2": 45, "s2": 0.75, "l2": 0.65, "h3": 45 }
     },
-    "hp": 28.67,
-    "dmg": 2.66,
+    "hp": 23.45,
+    "dmg": 2.17,
     "cc": 0.4,
     "mechanics": [
       { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },

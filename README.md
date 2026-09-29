@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.12 · energia, passe de temporada e assinatura)
+# Beast Arena — versão para testes (v0.13 · build livre, esquiva especial e dificuldade nova)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.13 a build ficou livre e a dificuldade ganhou metas claras.** A **função** (Tanque, Suporte, Atacante, Atirador, Controlador) não vem mais do corpo nem dá atributos: ela sai da **build** — as habilidades que você escolhe no leque de cada parte (no Laboratório, sem sorteio), os traços e os reforços de DNA. Um corpo de Tartaruga pode virar tanque, suporte ou atacante; 29 partes ganharam opções de outras funções para toda família conseguir montar qualquer papel. **Esquivar ficou especial**: só esquiva quem tem biologia, traço ou habilidade para isso, e a velocidade pesa. E a dificuldade foi calibrada para as metas do projeto (selvagens: 60/75/95% sem plano e 75/95/99% planejado; chefes: 1/5/15% sem plano e 50/75/99% planejado, com 10 níveis abaixo, no mesmo nível e 10 acima), com uma vantagem por diferença de nível e a Formação valendo o dobro contra chefes. Detalhes em [Build livre, esquiva e dificuldade (v0.13)](#build-livre-esquiva-e-dificuldade-v013).
 
 **Na v0.12 chegaram a energia e as compras novas.** A **energia** limita só as atividades especiais: cada Soberano gasta 20, cada Boss Global 30 e cada luta no Coliseu 10 (no lugar das entradas diárias). Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada 6 min, até 100) e também vem da recompensa diária, do passe e da Recarga de Energia (cristais). Novidades para comprar: **Passe de Temporada** (30 níveis com trilha grátis e premium, pontos por jogar), **Assinatura mensal** pela Google Play (energia máxima 150 e recuperação mais rápida, viagem rápida grátis, cristais na diária e o Nome de Assinante), **cosméticos** (cor do nome no mundo e aura dos monstros nas lutas) e **viagem rápida** para lugares já visitados. Tudo conferido pelo servidor. Detalhes em [Energia, passe e assinatura (v0.12)](#energia-passe-e-assinatura-v012).
 
@@ -266,6 +268,35 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## Build livre, esquiva e dificuldade (v0.13)
+
+| O quê | Como funciona |
+|---|---|
+| **Função pela build** | A função não vem mais do corpo e **não dá atributos**. Ela é calculada pelas habilidades escolhidas, pelos traços e pelos reforços de DNA (`BUILD_ROLE` em `js/data/abilities.js`, `monsterRole` em `js/monster.js`). Conta para a Formação, para a afinidade do traço principal e para o jeito de a IA lutar (proteger, curar, finalizar). A ficha mostra de onde ela vem ("vem de: Guardião, Provocar, Protetor") |
+| **O que era da função agora é das peças** | Guardião segura 30% do dano dos aliados ao lado e chama a atenção; Presença Imponente provoca; Aura Curativa cura em volta e deixa curas e escudos 20% mais fortes; Predador causa +20% em feridos; Perturbador deixa o alvo Exposto; quem ataca à distância mantém distância. Uma build híbrida recebe exatamente o que escolheu |
+| **Leques ampliados** | 29 partes ganharam uma opção de outra função, com a cara da biologia (Tartaruga e Baleia com Aura Curativa, Cabeça Lanterna com Luz Curativa, Juba de Leão e Cabeça Chifruda com Grito de Guerra, Máscara Sorridente com Provocar, Patas Palmadas com Proteger...). Toda família consegue montar tanque, suporte e dano (há teste) |
+| **Laboratório › Build** | Em cada parte você escolhe a habilidade do leque (30 DNA) ou troca a parte e escolhe a habilidade do novo leque (mutação, 50 DNA). Cada opção mostra para qual função puxa, e a tela mostra como fica a função da build e se o monstro esquiva, antes de confirmar |
+| **Esquiva especial** | Sem esquiva para todos: só esquiva quem tem **biologia** (Agilidade, Estrutura Leve, Sexto Sentido, Pele Escorregadia), **traço** (Defensivo, Covarde) ou **habilidade** evasiva (Recuo Ágil, Passo Fantasma, Reflexos, Cortina de Fumaça, Contra-golpe...). A velocidade multiplica: monstro lento e pesado quase não esquiva, nem com a fonte. A ficha diz se o monstro esquiva e por quê |
+| **Diferença de nível** | Contra a natureza, treinadores e chefes, cada nível acima do inimigo dá +2,5% de dano e tira 2,5% do dano que ele causa (até ±40%); estar abaixo atrapalha pouco (0,4% por nível). No Coliseu e no duelo vale o mesmo para os dois lados (1,2% por nível). O golpe carregado e a onda dos chefes não sentem a diferença de nível: só a resposta certa os vence |
+| **Chefes** | Contra chefes a **Formação Completa vale o dobro** (+36% de dano e −36% de dano recebido). Comportamentos mais duros: golpes carregados que pedem 2 ou 3 controles seguidos (Rei do Bosque, Senhor das Brasas, Guardiã, Titã, Dragão), carapaças que cortam quase todo o dano (Colosso, Titã), cura mais rápida (Dama das Águas) e fúria que cresce mais rápido (Fúria dos Céus, Dragão). Vida e dano recalibrados |
+| **Alfa e tática** | O selvagem ficou mais fraco nos números (vida ×3,0, dano ×1,28) e a diferença entre inimigos bobos e espertos (tática 0 a 3) vem da mira e dos ataques combinados, já que esquivar não é mais de todos |
+
+Medido por simulação (`npm run sim-chefes`, 60 lutas por caso; `npm run sim-estrategia`, 200 lutas por caso). "Planejada" é a melhor equipe montada com estratégia (escolhida da coleção e ajustada no Laboratório, ou o trio inicial, o que vencer mais); "sem plano", 3 monstros ao acaso; ±10 níveis de diferença:
+
+| Chefes (média dos 12) | 10 níveis abaixo | Mesmo nível | 10 níveis acima |
+|---|---|---|---|
+| Sem plano (meta ~1 / ~5 / ~15%) | 3,5% | 7% | 21% |
+| Planejada (meta ~50 / ~75 / ~99%) | 57% | 75% | 89% |
+
+| Selvagens (Alfa, média das regiões 1 e 2) | 10 níveis abaixo | Mesmo nível | 10 níveis acima |
+|---|---|---|---|
+| Sem plano (meta ~60 / ~75 / ~95%) | 51% | 75% | 96% |
+| Planejada (meta ~75 / ~95 / ~99%) | 81% | 93% | 98% |
+
+No mesmo nível, a primeira região fica em 86% (sem plano) e 96% (planejada), e as finais em 69% e 91% (os inimigos ficam mais espertos). Equipe contra equipe (treinador, nível 20): a planejada vence 77% contra uma sem plano do mesmo nível e 62% contra uma sem plano com 10 níveis a mais; a tática 3 vence a tática 0 em 60% das lutas. Os chefes variam em volta da média (a Rainha do Lodo e o Rei Espectral quase nunca caem sem plano; contra a Guardiã e o Dragão, subir 10 níveis ajuda mais a equipe sem plano). Nos primeiros chefes, "10 níveis abaixo" para no nível 1.
+
+Novos no `npm test`: função pela build (o mesmo corpo vira tanque, suporte ou atacante; a função não dá vida), toda habilidade em `BUILD_ROLE`, toda família monta as três funções, esquiva só com fonte (e nada para quem é lento), diferença de nível, golpes de chefe que a ignoram e a Formação dobrada em `tools/test.js`; escolha de habilidade e mutação com habilidade escolhida no Laboratório (com as recusas) em `tools/test-economia.js`.
+
 ## Energia, passe e assinatura (v0.12)
 
 Tudo decidido e conferido no servidor. Os números ficam em `js/data/items.js` (`ENERGY`, `TRAVEL`, `COSMETICS`, `SUBSCRIPTION`), o passe em `conteudo/passe.json` e os produtos em `conteudo/loja.json`.
@@ -283,6 +314,8 @@ No `npm run dev` (ou com `STORE_TEST=1`) as compras são simuladas, sem dinheiro
 Testes novos: energia no Coliseu e nos chefes (`tools/test-mmo.js`), viagem rápida (`tools/test-sistemas.js`), cosméticos, Recarga de Energia, passe, assinatura em modo de teste e assinatura pela Google Play imitada, com renovação, cancelamento (vale até o fim do período pago), reenvio ao abrir o jogo e estorno (`tools/test-economia.js`).
 
 ## Combate estratégico (v0.11)
+
+> Na v0.13 a função passou a sair da build (sem atributos por função), a esquiva ficou especial e a dificuldade foi recalibrada: veja [Build livre, esquiva e dificuldade (v0.13)](#build-livre-esquiva-e-dificuldade-v013). A tabela abaixo descreve a v0.11.
 
 A regra agora é: **uma equipe bem planejada vence uma equipe mais forte, mas mal montada.** Tudo roda no motor compartilhado (`js/battle.js`), igual no servidor e no aparelho.
 
