@@ -221,7 +221,7 @@ const BattleView = {
     const names = this.opts.sideNames || null;
     const mine = this.opts.side || 0;
     for (const side of [0, 1]) {
-      const label = names ? names[side] + (side === mine ? ' (você)' : '')
+      const label = names ? names[side] + (side === mine && b.mode !== 'boss' ? ' (você)' : '')
         : side === 0 ? 'SUA EQUIPE' : (b.mode === 'wild' ? 'SELVAGEM' : b.mode === 'trainer' ? 'OPONENTE' : b.mode === 'boss' ? 'CHEFE' : 'LADO B');
       this.listEl.appendChild(el('div', { class: 'tiny', style: { color: side === 0 ? '#5fd4ff' : '#ff6b6b', margin: side ? '8px 0 4px' : '0 0 4px' } }, label));
       for (const f of b.realFighters(side)) {

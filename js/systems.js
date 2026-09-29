@@ -37,7 +37,7 @@ Object.assign(Game, {
     BattleView.start(battle, {
       title: kind + ' · ' + m.boss,
       rightLabel: () => (m.type === 'global' ? 'BOSS GLOBAL' : 'BOSS REGIONAL'),
-      sideNames: [m.type === 'global' ? 'Grupo' : 'Você', m.boss], side: 0, music: 'boss',
+      sideNames: [m.type === 'global' ? 'Seu grupo' : 'Sua equipe', m.boss], side: 0, music: 'boss',
       playerLook: Game.character ? Game.character.look : null,
       onEnd: (b) => {
         Game.verifyReplay(b, m.result);
