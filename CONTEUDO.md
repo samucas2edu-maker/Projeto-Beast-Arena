@@ -462,7 +462,7 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 
 | campo | o que é |
 |---|---|
-| `days`, `start` | a temporada é o calendário: a primeira começa em `start` (AAAA-MM-DD, UTC) e cada uma dura `days` (7 a 120). Na virada, o passe de todos recomeça do zero |
+| `days`, `start` | a temporada é o calendário: a primeira começa em `start` (AAAA-MM-DD, UTC) e cada uma dura `days` (7 a 120). Na virada, o passe de todos recomeça do zero. **No lançamento**, ponha em `start` o dia da estreia, para a primeira temporada ser a 1 (a data de hoje no arquivo é só para testar). Com o jogo no ar, mudar `start` ou `days` muda o número da temporada e zera o passe de todos |
 | `xpPerTier` | pontos por nível |
 | `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
 | `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |

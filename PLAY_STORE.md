@@ -93,4 +93,5 @@ Em **Monetizar › Produtos › Assinaturas**, crie a assinatura `assinatura_men
 - A chave da conta de serviço dá acesso aos pedidos da Play: guarde fora do repositório, com permissão só de leitura para o servidor.
 - Nunca entregue nada com base no que o aparelho diz ter comprado: só o servidor, depois de conferir na Play, entrega.
 - Mudou um pacote em `conteudo/loja.json`? Crie um produto novo na Play em vez de reaproveitar um id com conteúdo diferente, para não confundir quem já comprou.
+- Antes de lançar, ponha em `conteudo/passe.json › start` o dia da estreia (a primeira temporada vira a 1). Depois do lançamento não mexa mais nessa data: ela muda o número da temporada e zera o passe de todos, inclusive de quem comprou o premium.
 - Administração: `node tools/admin.js compras [usuario]` lista as compras; `node tools/admin.js cristais <usuario>` mostra o saldo e o extrato.
