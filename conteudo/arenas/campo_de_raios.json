@@ -13,6 +13,9 @@
     ["rod", 360, 260],
     ["crystal", 60, 200],
     ["crystal", 420, 200],
-    ["bush", 240, 132]
+    ["bush", 240, 132],
+    ["thornBush", 184, 209],
+    ["termiteMound", 165, 274],
+    ["lowWall", 150, 178]
   ]
 }

@@ -545,6 +545,417 @@ section('Estabilidade (batalhas aleatórias em vários níveis)');
   check('todas terminam', unfinished === 0, unfinished + '');
 }
 
+section('Terreno: habilidades deixam o chão com o efeito do elemento, e os chãos reagem entre si');
+// lutador "quieto": sem passivas, traços nem esquiva, com muita vida (os testes medem um efeito por vez)
+function quiet(f, hp) { f.mods = {}; f.tfx = {}; f.evasion = 0; f.ai.dodge = 0; f.ai.evade = 0; f.ai.prop = 0; f.maxHp = f.hp = hp || 5000; return f; }
+function duel(elA, elB, extra) {
+  const A = mon({ family: 'elemental', element: elA || 'fire', seed: 501 }), B = mon({ family: 'reptile', element: elB || 'earth', seed: 502 });
+  const bt = arena([A], [B], extra);
+  const [fa, fb] = bt.fighters;
+  quiet(fa); quiet(fb);
+  fa.x = 150; fa.y = 200; fb.x = 300; fb.y = 200;
+  return { bt, fa, fb };
+}
+const tick = (bt, s) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) bt.updateZones(SIM_DT); };
+{
+  let { bt, fa, fb } = duel('fire');
+  const z = bt.leaveGround(fa, fb.x, fb.y, 20, 4, 2);
+  const hp0 = fb.hp;
+  tick(bt, 0.6);
+  check('chão em chamas: fere quem pisa e faz pegar fogo', z && z.ground === 'fire' && fb.hp < hp0 && !!bt.hasStatus(fb, 'burning'));
+  ({ bt, fa, fb } = duel('water'));
+  bt.leaveGround(fa, fb.x, fb.y, 20, 4, 2);
+  const hp1 = fb.hp;
+  tick(bt, 0.6);
+  check('chão encharcado: molha e atrasa, sem dano', !!bt.hasStatus(fb, 'wet') && !!bt.hasStatus(fb, 'slowed') && fb.hp === hp1);
+  // fogo na água vira vapor; água no fogo apaga (vapor); terra na água vira areia movediça; eletricidade eletrifica a poça
+  ({ bt, fa, fb } = duel('water', 'fire'));
+  const w = bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  const f2 = bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('fogo na poça: vira vapor e a poça some', !f2 && w.done && bt.zones.some((q) => q.style === 'steam'));
+  ({ bt, fa, fb } = duel('fire', 'water'));
+  const fz = bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('água no fogo: apaga (vapor)', fz.done && bt.zones.some((q) => q.style === 'steam'));
+  ({ bt, fa, fb } = duel('water', 'earth'));
+  bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('terra na poça: areia movediça', bt.zones.some((q) => q.style === 'quicksand' && !q.done));
+  ({ bt, fa, fb } = duel('water', 'electric'));
+  bt.leaveGround(fa, 240, 200, 30, 5, 2);
+  const ez = bt.leaveGround(fb, 250, 205, 12, 5, 2);
+  check('eletricidade na poça: a poça inteira fica eletrificada', ez && ez.ground === 'electric' && ez.r >= 30 && ez.x === 240);
+  // o fogo incendeia o arbusto e se espalha; a chuva curativa apaga o fogo
+  ({ bt, fa, fb } = duel('fire'));
+  bt.addProp('bush', 250, 200); bt.addProp('bush', 272, 200);
+  bt.leaveGround(fa, 244, 200, 18, 4, 2);
+  check('fogo no chão incendeia arbustos (e o fogo se espalha para o do lado)', !bt.props.some((p) => p.type === 'bush') && bt.zones.filter((q) => q.ground === 'fire').length >= 3);
+  fb.side = 0;
+  bt.executeAbility(fb, ABILITIES.healRain, fb, null);
+  bt.updateZones(SIM_DT);
+  check('Chuva Curativa apaga o fogo do chão', !bt.zones.some((q) => q.ground === 'fire' && !q.done));
+}
+
+section('Habilidades novas: área, cenário, cura, efeitos negativos e roubo de vida');
+{
+  // Sopro Contínuo: prende o monstro canalizando, fere várias vezes e deixa o chão
+  let { bt, fa, fb } = duel('fire');
+  fb.x = fa.x + 50;
+  const hits = [];
+  const orig = bt.applyAbilityHit.bind(bt);
+  bt.applyAbilityHit = (s, t, ab, o) => { if (ab.id === 'channelBreath') hits.push(t.id); return orig(s, t, ab, o); };
+  bt.executeAbility(fa, ABILITIES.channelBreath, fb, null);
+  const channeling = fa.action && fa.action.type === 'channel';
+  for (let i = 0; i < 1.8 / SIM_DT && fa.action; i++) bt.updateAction(fa, SIM_DT);
+  check('Sopro Contínuo: canaliza, acerta várias vezes e deixa o chão em chamas', channeling && hits.length >= 6 && bt.zones.filter((q) => q.ground === 'fire').length >= 2, hits.length + ' acertos');
+  ({ bt, fa, fb } = duel('electric'));
+  bt.executeAbility(fa, ABILITIES.elementRain, fb, null);
+  check('Chuva Elemental: 5 impactos seguidos na área', bt.aoes.filter((a) => a.kind === 'rain').length === 5 && bt.aoes[0].x === fb.x);
+  // Marca Explosiva: gruda no alvo e explode depois em quem estiver em volta
+  ({ bt, fa, fb } = duel('fire'));
+  const C2 = mon({ family: 'reptile', seed: 503 });
+  const bt2 = arena([mon({ family: 'elemental', element: 'fire', seed: 501 })], [mon({ family: 'reptile', seed: 502 }), C2]);
+  const [a2, b2, c2] = bt2.fighters.map((f) => quiet(f));
+  a2.x = 150; a2.y = 200; b2.x = 300; b2.y = 200; c2.x = 320; c2.y = 214;
+  bt2.executeAbility(a2, ABILITIES.stickyBomb, b2, null);
+  const h0 = [b2.hp, c2.hp];
+  b2.x = 310;   // o alvo anda: a carga vai junto
+  for (let i = 0; i < 2.1 / SIM_DT; i++) bt2.updateAoes(SIM_DT);
+  check('Marca Explosiva: segue o alvo e explode nele e em quem está perto', b2.hp < h0[0] && c2.hp < h0[1] && !bt2.aoes.some((a) => a.kind === 'bomb'));
+  // Terremoto: arremessa as pedras e caixotes por perto nos inimigos
+  ({ bt, fa, fb } = duel('earth'));
+  bt.addProp('rock', fa.x + 40, fa.y); bt.addProp('crate', fa.x - 30, fa.y + 20);
+  bt.executeAbility(fa, ABILITIES.quake, fa, null);
+  check('Terremoto: as pedras e caixotes ao redor voam nos inimigos', bt.props.length === 0 && bt.projectiles.filter((p) => p.prop).length === 2);
+  // Desmoronamento: pedras ficam no chão por um tempo
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.rockfall, fb, null);
+  for (let i = 0; i < 1.1 / SIM_DT; i++) bt.updateAoes(SIM_DT);
+  const rocks = bt.props.filter((p) => p.type === 'rock');
+  check('Desmoronamento: fere, atordoa e deixa pedras no chão', !!bt.hasStatus(fb, 'stunned') && rocks.length >= 2 && rocks.every((p) => p.expire > bt.time));
+  bt.time += 20; bt.updateProps(SIM_DT);
+  check('as pedras do Desmoronamento somem depois', !bt.props.some((p) => p.type === 'rock'));
+  // Onda: deixa o chão por onde passa
+  ({ bt, fa, fb } = duel('water'));
+  fb.x = 420;
+  bt.executeAbility(fa, ABILITIES.wave, fb, null);
+  for (let i = 0; i < 1.2 / SIM_DT; i++) bt.updateProjectiles(SIM_DT);
+  check('Onda: deixa poças pelo caminho', bt.zones.filter((q) => q.ground === 'water').length >= 3);
+  // Teia: prende e deixa a teia no chão
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.web, fb, null);
+  for (let i = 0; i < 0.5 / SIM_DT; i++) bt.updateAoes(SIM_DT);
+  check('Teia: prende o alvo e fica no chão', !!bt.hasStatus(fb, 'rooted') && bt.zones.some((q) => q.style === 'web'));
+  // Jardim Vital: abóboras só para a própria equipe
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.4;
+  bt.executeAbility(fa, ABILITIES.garden, fa, null);
+  const fruits = bt.props.filter((p) => p.planted);
+  fb.hp = fb.maxHp * 0.3; fb.ai.prop = 1;
+  let stole = false;
+  for (let i = 0; i < 40; i++) { fb.prop.cd = 0; fb.prop.goal = null; bt.thinkProps(fb); if (fb.prop.goal && fb.prop.goal.planted) stole = true; }
+  fa.prop.cd = 0; bt.thinkProps(fa);
+  check('Jardim Vital: planta abóboras que só a própria equipe come', fruits.length >= 1 && fruits.every((p) => p.side === fa.side) && !stole && fa.prop.goal && fa.prop.goal.planted);
+  // Totem Elemental: dispara sozinho no inimigo mais perto
+  ({ bt, fa, fb } = duel('electric'));
+  fb.x = fa.x + 120;
+  bt.executeAbility(fa, ABILITIES.totem, fb, null);
+  const tot = bt.props.find((p) => p.type === 'totem');
+  const h2 = fb.hp;
+  for (let i = 0; i < 2 / SIM_DT; i++) bt.updateProps(SIM_DT);
+  check('Totem Elemental: dispara sozinho no inimigo perto dele', tot && tot.owner === fa && fb.hp < h2);
+  // Troca de Lugar, Casulo, Doação de Vida
+  const bt3 = arena([mon({ family: 'reptile', seed: 510 }), mon({ family: 'canine', seed: 511 })], [mon({ family: 'feline', seed: 512 })]);
+  const [t1, t2, e1] = bt3.fighters.map((f) => quiet(f));
+  t1.x = 100; t1.y = 250; t2.x = 300; t2.y = 200; e1.x = 320; e1.y = 200;
+  bt3.executeAbility(t1, ABILITIES.swap, t2, null);
+  check('Troca de Lugar: troca as posições, protege o aliado e provoca o inimigo', t1.x === 300 && t2.x === 100 && !!bt3.hasStatus(t2, 'phased') && t2.shield > 0 && bt3.hasStatus(e1, 'taunted') && e1.target === t1);
+  bt3.executeAbility(t1, ABILITIES.cocoon, t2, null);
+  const h3 = t2.hp;
+  bt3.dealDamage(e1, t2, 500, { type: 'physical' });
+  check('Casulo: não pode ser alvo nem recebe dano', !bt3.targetable(t2) && t2.hp === h3);
+  t2.hp = t2.maxHp * 0.5;
+  for (let i = 0; i < 2.1 / SIM_DT; i++) bt3.updateStatuses(t2, SIM_DT);
+  check('Casulo: ao sair, recupera vida', !bt3.hasStatus(t2, 'cocooned') && t2.hp > t2.maxHp * 0.5);
+  t2.hp = t2.maxHp * 0.3;
+  const hs = [t1.hp, t2.hp];
+  bt3.executeAbility(t1, ABILITIES.lifeGift, t2, null);
+  check('Doação de Vida: dá vida própria ao aliado (que recupera mais)', t1.hp < hs[0] && t2.hp - hs[1] > hs[0] - t1.hp);
+  // roubo de vida: habilidade, Sede de Sangue (dobro em quem sangra) e Pacto de Sangue
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.5; fb.x = fa.x + fa.radius + fb.radius + 2;
+  let h4 = fa.hp, d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, Object.assign({}, ABILITIES.vampBite, { apply: null }), { melee: true, noCrit: true });
+  check('Mordida Vampírica: recupera 70% do dano', Math.abs((fa.hp - h4) - (d4 - fb.hp) * 0.7) < 1e-6 && fa.hp > h4);
+  fa.mods = { lifesteal: 0.12, bleedSteal: true };
+  h4 = fa.hp; d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, ABILITIES.claw, { melee: true, noCrit: true, isBasic: true });
+  const plain = (fa.hp - h4) / (d4 - fb.hp);
+  bt.addStatus(fb, 'bleeding', 5, { src: fa });
+  h4 = fa.hp; d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, Object.assign({}, ABILITIES.claw, { hit: null }), { melee: true, noCrit: true, isBasic: true });
+  const vsBleed = (fa.hp - h4) / (d4 - fb.hp);
+  check('Sede de Sangue: 12% do dano (24% em quem sangra)', Math.abs(plain - 0.12) < 1e-6 && Math.abs(vsBleed - 0.24) < 1e-6, plain.toFixed(3) + ' / ' + vsBleed.toFixed(3));
+  const bt4 = arena([mon({ family: 'canine', seed: 520 }), mon({ family: 'canine', seed: 521 })], [mon({ family: 'feline', seed: 522 })]);
+  const [p1, p2] = bt4.fighters.map((f) => quiet(f));
+  p1.x = 100; p1.y = 200; p2.x = 160; p2.y = 200;
+  bt4.executeAbility(p1, ABILITIES.bloodPact, p1, null);
+  check('Pacto de Sangue: aliados por perto recuperam vida ao causar dano', !!bt4.hasStatus(p1, 'vampiric') && !!bt4.hasStatus(p2, 'vampiric'));
+  // Ferida Profunda corta a cura pela metade
+  ({ bt, fa, fb } = duel('earth'));
+  fb.hp = 100;
+  const c1 = bt.heal(null, fb, 50);
+  fb.hp = 100;
+  bt.addStatus(fb, 'grievous', 3);
+  const c2b = bt.heal(null, fb, 50);
+  check('Ferida Profunda: -50% de cura', Math.abs(c2b - c1 / 2) < 1e-6);
+  // Praga: ao acabar pula para o aliado do alvo mais perto; ao cair o alvo, também
+  const bt5 = arena([mon({ family: 'ghost', seed: 530 })], [mon({ family: 'canine', seed: 531 }), mon({ family: 'canine', seed: 532 }), mon({ family: 'canine', seed: 533 })]);
+  const [pg, q1, q2, q3] = bt5.fighters.map((f) => quiet(f));
+  pg.x = 100; q1.x = 300; q1.y = 200; q2.x = 340; q2.y = 200; q3.x = 420; q3.y = 300;
+  bt5.applyAbilityHit(pg, q1, ABILITIES.plague, {});
+  const hq = q1.hp;
+  for (let i = 0; i < 6.1 / SIM_DT; i++) bt5.updateStatuses(q1, SIM_DT);
+  check('Praga: fere com o tempo e, ao acabar, pula para o aliado mais perto', q1.hp < hq && !bt5.hasStatus(q1, 'plague') && !!bt5.hasStatus(q2, 'plague') && !bt5.hasStatus(q3, 'plague'));
+  q3.x = 360; q3.y = 200;
+  bt5.dealDamage(null, q2, 1e6, { type: 'true' });
+  check('Praga: se o alvo cai, ela pula na hora', q2.ko && !!bt5.hasStatus(q3, 'plague'));
+  // Confundir: golpeia o aliado mais perto
+  const bt6 = arena([mon({ family: 'ghost', seed: 540 })], [mon({ family: 'canine', seed: 541 }), mon({ family: 'canine', seed: 542 })]);
+  const [cf, k1, k2] = bt6.fighters.map((f) => quiet(f));
+  cf.x = 60; cf.y = 100; k1.x = 300; k1.y = 250; k2.x = 300 + k1.radius + k2.radius + 4; k2.y = 250;
+  bt6.addStatus(k1, 'confused', 2);
+  const hk = k2.hp;
+  for (let i = 0; i < 1.5 / SIM_DT; i++) bt6.stepFighter(k1, SIM_DT);
+  check('Confuso: não age normalmente e golpeia o próprio aliado ao lado', bt6.isCC(k1) && k2.hp < hk);
+  // Nuvem de Esporos e Estrepes
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.sporeCloud, fb, null);
+  tick(bt, 0.6);
+  check('Nuvem de Esporos: envenena e dá Ferida Profunda', !!bt.hasStatus(fb, 'poisoned') && !!bt.hasStatus(fb, 'grievous'));
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.caltrops, fb, null);
+  tick(bt, 0.6);
+  check('Estrepes: Lento e Sangrando', !!bt.hasStatus(fb, 'slowed') && !!bt.hasStatus(fb, 'bleeding'));
+  // Ceifar: área, roubo de vida e Ferida Profunda
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.5; fb.x = fa.x + fa.radius + fb.radius + 4;
+  const h5 = fa.hp;
+  bt.executeAbility(fa, ABILITIES.reap, fa, null);
+  check('Ceifar: fere ao redor, recupera vida e dá Ferida Profunda', fa.hp > h5 && !!bt.hasStatus(fb, 'grievous'));
+  // Corpo Tóxico, Coração Generoso, Instinto de Bando, Afinidade com o Terreno, Pegadas Elementais
+  ({ bt, fa, fb } = duel('earth'));
+  fb.mods = { toxic: 1 };
+  bt.dealDamage(fa, fb, 20, { type: 'physical', melee: true });
+  check('Corpo Tóxico: quem golpeia corpo a corpo é envenenado', !!bt.hasStatus(fa, 'poisoned'));
+  const bt7 = arena([mon({ family: 'reptile', seed: 550 }), mon({ family: 'canine', seed: 551 })], [mon({ family: 'feline', seed: 552 })]);
+  const [g1, g2, g3] = bt7.fighters.map((f) => quiet(f, 1000));
+  g1.mods = { rescueHeal: 0.15, rescueCd: 10 };
+  g2.hp = g2.maxHp * 0.4;
+  bt7.dealDamage(null, g2, g2.maxHp * 0.1, { type: 'true', raw: true });
+  const after1 = g2.hp / g2.maxHp;
+  g2.hp = g2.maxHp * 0.4;
+  bt7.dealDamage(null, g2, g2.maxHp * 0.1, { type: 'true', raw: true });
+  check('Coração Generoso: cura o aliado que cai abaixo de 35% (com recarga)', after1 > 0.3 && Math.abs(g2.hp / g2.maxHp - 0.3) < 1e-6);
+  g1.mods = { packDmg: 0.06 };
+  g1.x = 100; g1.y = 100; g2.x = 300; g2.y = 300;
+  const m0 = bt7.dmgDealtMult(g1, g3);
+  g2.x = 130; g2.y = 110;
+  check('Instinto de Bando: +6% de dano por aliado por perto', Math.abs(bt7.dmgDealtMult(g1, g3) / m0 - 1.06) < 1e-9);
+  ({ bt, fa, fb } = duel('fire'));
+  fa.mods = { terrain: 0.2 };
+  const lava = bt.makeZone({ type: 'lava', x: fa.x, y: fa.y, r: 30, duration: Infinity });
+  bt.zones.push(lava);
+  bt.stepFighter(fa, SIM_DT);
+  const hm = fa.hp;
+  tick(bt, 0.6);
+  check('Afinidade com o Terreno: +20% de dano no chão do elemento e imune a ele', fa.homeGround && Math.abs(bt.dmgDealtMult(fa, fb) / bt.dmgDealtMult(Object.assign({}, fa, { homeGround: false }), fb) - 1.2) < 1e-9 && fa.hp >= hm);
+  ({ bt, fa, fb } = duel('electric'));
+  fa.mods = { steps: 1.6 };
+  fa.vx = 40; fa.vy = 0; fa.aiT = 99; fa.basicCd = 99; fa.intent = null;
+  for (let i = 0; i < 2 / SIM_DT; i++) { fa.vx = 40; bt.stepFighter(fa, SIM_DT); }
+  check('Pegadas Elementais: deixa o chão do elemento por onde anda', bt.zones.filter((q) => q.ground === 'electric').length >= 2);
+  // Rajada Dispersa respinga; Cuspe Ácido a cada 3 acertos
+  const bt8 = arena([mon({ family: 'elemental', seed: 560 })], [mon({ family: 'canine', seed: 561 }), mon({ family: 'canine', seed: 562 })]);
+  const [s1, s2, s3] = bt8.fighters.map((f) => quiet(f));
+  s1.x = 100; s2.x = 300; s2.y = 200; s3.x = 318; s3.y = 205;
+  const h6 = s3.hp;
+  bt8.applyAbilityHit(s1, s2, ABILITIES.scatterShot, { projectile: true, isBasic: true, noCrit: true });
+  check('Rajada Dispersa: respinga no inimigo ao lado do alvo', s3.hp < h6);
+  s1.hitN = 0;
+  for (let i = 0; i < 3; i++) bt8.applyAbilityHit(s1, s2, ABILITIES.acidSpit, { projectile: true, isBasic: true, noCrit: true });
+  check('Cuspe Ácido: a cada 3 acertos, Ferida Profunda e Defesa Reduzida', !!bt8.hasStatus(s2, 'grievous') && !!bt8.hasStatus(s2, 'armorBreak'));
+  check('toda habilidade nova está em algum leque de partes', ['vampTouch', 'acidSpit', 'scatterShot', 'bloodthirst', 'generousHeart', 'elementalSteps', 'toxicBody', 'packInstinct', 'terrainAffinity', 'channelBreath', 'elementRain', 'sporeCloud', 'confusion', 'vampBite', 'plague', 'lifeGift', 'healRain', 'bloodPact', 'stickyBomb', 'quake', 'rockfall', 'wave', 'caltrops', 'web', 'garden', 'totem', 'swap', 'reap', 'cocoon']
+    .every((a) => FAMILY_IDS.some((fid) => ['body', 'head', 'arms', 'legs'].some((sl) => FAMILIES[fid].parts[sl].some((p) => p.pool.includes(a))))));
+}
+
+section('Objetos do cenário: bloqueiam tiros, quebram em áreas, explodem, desabam');
+{
+  // projétil contra objeto: Barricada aguenta 3 e quebra; Mureta bloqueia o tiro mas não a passagem
+  function shoot(bt, from, x, y) {
+    const p = bt.spawnProjectile(from, ABILITIES.pebbleToss, x, y, { isBasic: true });
+    for (let i = 0; i < 2 / SIM_DT && !p.dead; i++) bt.updateProjectiles(SIM_DT);
+    return p;
+  }
+  let { bt, fa, fb } = duel('earth');
+  fb.x = 400;
+  const bar = bt.addProp('barricade', 260, 194);
+  shoot(bt, fa, 400, 200); shoot(bt, fa, 400, 200);
+  const alive2 = !bar.gone;
+  const hb = fb.hp;
+  shoot(bt, fa, 400, 200);
+  check('Barricada: bloqueia 3 projéteis e quebra', alive2 && bar.gone && fb.hp === hb);
+  ({ bt, fa, fb } = duel('earth'));
+  fb.x = 400;
+  bt.addProp('lowWall', 260, 194);
+  const hw = fb.hp;
+  shoot(bt, fa, 400, 200);
+  fa.x = 260; fa.y = 194; bt.collide(fa);
+  check('Mureta: bloqueia o tiro, mas dá para passar por cima', fb.hp === hw && fa.x === 260 && fa.y === 194);
+  // Sacos de Areia (5 golpes -> areia); barris viram poça e óleo; óleo pega fogo
+  ({ bt, fa, fb } = duel('earth'));
+  const sb = bt.addProp('sandbags', 250, 200);
+  for (let i = 0; i < 5; i++) bt.damageProp(sb, 1, fa);
+  check('Sacos de Areia: aguentam 5 golpes e viram areia (atola)', sb.gone && bt.zones.some((z) => z.type === 'sand'));
+  const wb = bt.addProp('waterBarrel', 150, 150);
+  bt.damageProp(wb, 99, fa);
+  check("Barril d'Água: quebra numa poça que molha", bt.zones.some((z) => z.type === 'puddle'));
+  const ob = bt.addProp('oilBarrel', 350, 280);
+  bt.damageProp(ob, 99, fa);
+  const oil = bt.zones.find((z) => z.type === 'oil');
+  fa.element = 'fire';
+  bt.leaveGround(fa, 350, 280, 14, 3, 2);
+  check('Barril de Óleo: vira óleo, e o fogo incendeia o óleo', !!oil && oil.done && bt.zones.some((z) => z.type === 'flames'));
+  // Barril de Pólvora explode em cadeia; Cristal Instável atordoa
+  ({ bt, fa, fb } = duel('earth'));
+  fb.x = 262; fb.y = 200;
+  const k1 = bt.addProp('powderKeg', 250, 200), k2 = bt.addProp('powderKeg', 285, 200), cr = bt.addProp('unstableCrystal', 300, 214);
+  const hx = fb.hp;
+  bt.damageProp(k1, 1, fa);
+  check('Barril de Pólvora: explode, fere e deixa chamas', fb.hp < hx && bt.zones.some((z) => z.type === 'flames'));
+  check('explosão em cadeia: o barril e o cristal ao lado também explodem', k2.gone && cr.gone && !!bt.hasStatus(fb, 'stunned'));
+  // Cupinzeiro vira buraco (cai uma vez a cada 3 s); Colmeia solta enxame; Ânfora solta névoa que cura
+  ({ bt, fa, fb } = duel('earth'));
+  const tm = bt.addProp('termiteMound', fb.x, fb.y);
+  bt.damageProp(tm, 99, fa);
+  tick(bt, 0.6);
+  const fell1 = !!bt.hasStatus(fb, 'stunned');
+  bt.removeStatus(fb, 'stunned'); fb.dr = { hardUntil: -1, soft: {} };
+  tick(bt, 1);
+  check('Cupinzeiro: vira buraco; quem cai fica atordoado (de novo só depois de 3 s)', fell1 && !bt.hasStatus(fb, 'stunned') && bt.zones.some((z) => z.type === 'pit'));
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = fb.x - 20;
+  bt.damageProp(bt.addProp('hive', fb.x - 10, fb.y), 99, fa);
+  tick(bt, 0.6);
+  check('Colmeia: o enxame envenena todos por perto (dos dois lados)', !!bt.hasStatus(fa, 'poisoned') && !!bt.hasStatus(fb, 'poisoned'));
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = fb.x - 20; fa.hp = 100; fb.hp = 100;
+  bt.damageProp(bt.addProp('sacredUrn', fb.x - 10, fb.y), 99, fa);
+  tick(bt, 0.6);
+  check('Ânfora Sagrada: a névoa cura todos por perto', fa.hp > 100 && fb.hp > 100);
+  // Gêiser, Cogumelo de Esporos, Pilar Rachado, Arbusto Espinhoso
+  ({ bt, fa, fb } = duel('earth'));
+  const gy = bt.addProp('geyser', fb.x, fb.y);
+  gy.ventT = 0.05;
+  const hg = fb.hp;
+  bt.updateProps(0.1);
+  check('Gêiser: jorra em quem está em cima (fere, molha e atordoa)', fb.hp < hg && !!bt.hasStatus(fb, 'wet') && !!bt.hasStatus(fb, 'stunned'));
+  ({ bt, fa, fb } = duel('earth'));
+  const sh = bt.addProp('sporeShroom', fb.x + 4, fb.y);
+  bt.updateProps(SIM_DT);
+  const n1 = bt.zones.filter((z) => z.type === 'toxic').length;
+  bt.updateProps(SIM_DT);
+  check('Cogumelo de Esporos: solta esporos em quem encosta (e recarrega)', n1 === 1 && bt.zones.filter((z) => z.type === 'toxic').length === 1 && sh.puffCd > 0);
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = 150; fb.x = 250; fb.y = 200;
+  const pil = bt.addProp('crackedPillar', 200, 200);
+  const hp7 = fb.hp;
+  bt.damageProp(pil, 99, fa);
+  check('Pilar Rachado: desaba para o lado oposto ao golpe, ferindo e atordoando quem está embaixo', fb.hp < hp7 && !!bt.hasStatus(fb, 'stunned') && bt.props.some((p) => p.type === 'rock'));
+  ({ bt, fa, fb } = duel('earth'));
+  bt.addProp('thornBush', fb.x, fb.y);
+  bt.updateProps(0.6);
+  check('Arbusto Espinhoso: quem passa por dentro sangra', !!bt.hasStatus(fb, 'bleeding'));
+  // IA: atira no barril quando ele está perto dos inimigos (e longe dos aliados)
+  const bt9 = arena([mon({ family: 'elemental', seed: 570 })], [mon({ family: 'canine', seed: 571 }), mon({ family: 'canine', seed: 572 })]);
+  const [sh1, en1, en2] = bt9.fighters.map((f) => quiet(f));
+  sh1.basic = ABILITIES.elementalBolt; sh1.tactics = 3;
+  sh1.x = 150; sh1.y = 200; en1.x = 250; en1.y = 180; en2.x = 262; en2.y = 222;
+  const keg = bt9.addProp('powderKeg', 255, 200);
+  let aimed = false;
+  for (let i = 0; i < 40 && !aimed; i++) {
+    sh1.target = en1; sh1.basicCd = 0; sh1.energy = 100; sh1.intent = null; bt9.projectiles = [];
+    bt9.tryAct(sh1);
+    aimed = bt9.projectiles.some((p) => Math.abs(p.dy * (keg.x - p.x) - p.dx * (keg.y - 4 - p.y)) < 1);
+  }
+  check('IA: atira no Barril de Pólvora perto dos inimigos', aimed);
+  check('arenas desenhadas não usam zonas temporárias', Object.values(ZONE_DEFS).some((z) => z.temp));
+}
+
+section('Bandos: 3 a 6 selvagens com um líder (mesma dificuldade do Alfa)');
+{
+  const P = generatePack({ family: 'canine', level: 12, biome: 'forest', rng: makeRng(9) });
+  check('bando gerado: 3 a 6 da mesma família, líder no nível sorteado', P.length >= 3 && P.length <= 6 && P.every((m) => m.family === 'canine') && P[0].level === 12 && P.every((m) => m.level >= 11 && m.level <= 12));
+  const sizes = new Set();
+  for (let i = 0; i < 200; i++) sizes.add(packSize(makeRng(100 + i)));
+  check('tamanhos de 3 a 6', [3, 4, 5, 6].every((n) => sizes.has(n)) && sizes.size === 4);
+  check('Criaturas Míticas e Deuses não andam em bando', !PACK_NAMES.mythic && !PACK_NAMES.god && !!PACK_NAMES.canine);
+  const mk = (n, tier) => {
+    const B = Array.from({ length: n }, (_, i) => mon({ family: 'canine', seed: 600 + i }));
+    const bt = arena([mon({ family: 'reptile', seed: 650 }), mon({ family: 'bird', seed: 651 })], B, { mode: 'pack', pack: tier });
+    return bt;
+  };
+  let bt = mk(4, 0);
+  const side1 = bt.realFighters(1);
+  const ref = new Battle({ teamA: [mon({ family: 'reptile', seed: 650 })], teamB: [mon({ family: 'canine', seed: 601 })], biome: 'forest', seed: 1, headless: true, mode: 'trainer' });
+  const normalHp = ref.fighters[1].maxHp;
+  check('bando de 4: cada um com a vida do bando, o líder com mais', Math.abs(side1[1].maxHp / normalHp - PACK.hp[4]) < 0.02 && Math.abs(side1[0].maxHp / side1[1].maxHp - PACK.leaderHp * side1[0].pctHp / side1[1].pctHp) < 0.5 && side1[0].pack.lead && !side1[1].pack.lead);
+  const fa = bt.fighters[0];
+  const withLead = bt.packDmg(side1[1], fa);
+  bt.dealDamage(null, side1[0], 1e7, { type: 'true' });
+  check('o líder caído abala o bando (Enfraquecido) e acaba a Liderança', side1.slice(1).every((f) => bt.hasStatus(f, 'weakened')) && bt.packDmg(side1[1], fa) < withLead);
+  bt = mk(3, 1);
+  const lead = bt.realFighters(1)[0], mate = bt.realFighters(1)[1];
+  mate.hp = mate.maxHp * 0.5;
+  lead.pack.howlT = 0.01;
+  bt.stepPack(lead, 0.05);
+  check('nível 1+: o líder uiva, cura e acelera o bando', mate.hp > mate.maxHp * 0.5 && !!bt.hasStatus(mate, 'hasted'));
+  bt = mk(5, 2);
+  const [x0, x1, x2] = bt.realFighters(1), tgt = bt.fighters[0];
+  x0.target = tgt; x1.target = tgt; x2.target = null;
+  const g1 = bt.packDmg(x1, tgt);
+  x2.target = tgt;
+  check('nível 2+: Cerco (mais membros no mesmo alvo, mais dano)', Math.abs(bt.packDmg(x1, tgt) / g1 - (1 + PACK.gang * 2) / (1 + PACK.gang)) < 1e-9);
+  bt = mk(5, 3);
+  const hidden = bt.realFighters(1).filter((f) => bt.hasStatus(f, 'stealth'));
+  check('nível 3: Emboscada (2 escondidos nos flancos, perto da retaguarda)', hidden.length === 2 && hidden.every((f) => f.y > ARENA.y1 - 90));
+  check('bando: a diferença de nível vale como contra a natureza', (() => { const b = mk(3, 0); const [a] = b.realFighters(0); const [e] = b.realFighters(1); a.level = 20; e.level = 10; return Math.abs(b.levelGap(a, e) - (1 + 10 * LEVEL_GAP.above)) < 1e-9; })());
+  // revanche da docilização: só o escolhido volta
+  bt = mk(4, 0);
+  for (const f of bt.realFighters(1)) bt.dealDamage(null, f, 1e7, { type: 'true' });
+  bt.checkVictory();
+  bt.refight(0.15, 2);
+  const back = bt.realFighters(1).filter((f) => !f.ko);
+  check('bando: na revanche da docilização só o escolhido volta', back.length === 1 && back[0] === bt.realFighters(1)[2] && Math.abs(back[0].hp / back[0].maxHp - 0.15) < 1e-9);
+  // determinismo: lutas de bando em arenas com os objetos novos, servidor x aparelho
+  const viaJson = (x) => JSON.parse(JSON.stringify(x));
+  const NEWP = ['lowWall', 'barricade', 'sandbags', 'waterBarrel', 'oilBarrel', 'powderKeg', 'unstableCrystal', 'termiteMound', 'hive', 'sacredUrn', 'geyser', 'sporeShroom', 'crackedPillar', 'thornBush'];
+  let same = 0, total = 0;
+  for (let i = 0; i < 16; i++) {
+    const rng = makeRng(4242 + i);
+    const props = Array.from({ length: 8 }, () => [rng.pick(NEWP), rng.range(60, 420), rng.range(110, 280)]);
+    const setup = { teamA: Array.from({ length: 3 }, () => generateMonster({ level: 20, rng })), teamB: generatePack({ family: rng.pick(Object.keys(PACK_NAMES)), level: 20, rng }),
+      biome: 'forest', mode: 'pack', pack: i % 4, seed: rng.int(1, 2e9), tactics: [3, i % 4], arena: { id: 't', name: 't', biome: 'forest', props, zones: [] } };
+    const server = runToEnd(new Battle(Object.assign(viaJson(setup), { headless: true })));
+    const client = new Battle(viaJson(setup));
+    runToEnd(client);
+    for (let k = 0; k < 97; k++) client.update(SIM_DT);
+    total++;
+    if (battleChecksum(server) === battleChecksum(client) && server.winner === client.winner) same++;
+  }
+  check('16 lutas de bando em arenas com os objetos novos: idênticas no servidor e no aparelho', same === total, same + '/' + total);
+}
+
 section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');
 {
   const src = fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8');

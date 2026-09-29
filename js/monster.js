@@ -315,6 +315,23 @@ function generateWild(biomeId, rng) {
   return generateMonster({ family, level, biome: biomeId, rng });
 }
 
+// Bandos selvagens: de 3 a 6 monstros da mesma família, com um líder (o primeiro).
+// Nome coletivo por família (Criaturas Míticas e Deuses não andam em bando).
+const PACK_NAMES = { fish: 'Cardume', bird: 'Revoada', reptile: 'Ninhada', canine: 'Matilha', feline: 'Clã', ghost: 'Legião', aberration: 'Enxame', elemental: 'Aglomerado', humanoid: 'Tribo' };
+const PACK_SIZES = { 3: 40, 4: 30, 5: 20, 6: 10 };
+function packSize(rng) { return +rng.weighted(PACK_SIZES); }
+// o líder no nível sorteado; os outros no mesmo nível ou um abaixo
+function generatePack(opts) {
+  const rng = opts.rng || makeRng(randomSeed());
+  const n = clamp(Math.round(opts.n || packSize(rng)), 3, 6);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const level = i === 0 ? opts.level : Math.max(1, opts.level - rng.int(0, 1));
+    out.push(generateMonster({ family: opts.family, level, biome: opts.biome, rng }));
+  }
+  return out;
+}
+
 function trainerInfo(biomeId, idx) {
   const seed = hashString('trainer:' + biomeId + ':' + idx);
   const rng = makeRng(seed);

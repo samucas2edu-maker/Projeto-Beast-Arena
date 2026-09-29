@@ -14,6 +14,8 @@
     ["rod", 310, 270],
     ["bigRock", 60, 120],
     ["rock", 420, 290],
-    ["crystal", 240, 200]
+    ["crystal", 240, 200],
+    ["lowWall", 170, 186],
+    ["termiteMound", 383, 148]
   ]
 }

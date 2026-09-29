@@ -54,6 +54,11 @@ const STATUS_DEFS = {
   reflecting: { name: 'Espelho',        kind: 'buff',   color: '#c9f0ff', icon: 'mirror', desc: 'Devolve os projéteis a quem os lançou.' },
   phased:     { name: 'Intangível',     kind: 'buff',   color: '#b8b8e8', icon: 'eye',    desc: 'Não pode ser alvo por um instante.' },
   avenging:   { name: 'Vingança',       kind: 'buff',   color: '#b3001b', icon: 'rage',   desc: '+35% de dano e +20% de velocidade depois de ver um aliado cair.' },
+  grievous:   { name: 'Ferida Profunda',kind: 'debuff', color: '#c2334d', icon: 'wound',  desc: 'Recebe 50% menos cura (e regenera menos).' },
+  confused:   { name: 'Confuso',        kind: 'cc',     color: '#ff9ad5', icon: 'confuse', dr: 'hard', desc: 'Anda sem rumo e golpeia quem estiver mais perto, aliado ou inimigo (sem especiais).' },
+  plague:     { name: 'Praga',          kind: 'debuff', color: '#9bd14f', icon: 'skull',  desc: 'Perde vida com o tempo; quando acaba (ou o alvo cai), passa para o aliado dele mais perto.' },
+  vampiric:   { name: 'Pacto de Sangue',kind: 'buff',   color: '#d0304a', icon: 'fang',   desc: 'Recupera 25% do dano que causa.' },
+  cocooned:   { name: 'Casulo',         kind: 'buff',   color: '#efe2bf', icon: 'cocoon', desc: 'Dentro de um casulo: não recebe dano nem age; ao sair, recupera vida.' },
 };
 
 const NEGATIVE_STATUS = Object.keys(STATUS_DEFS).filter((k) => ['mark', 'debuff', 'cc'].includes(STATUS_DEFS[k].kind));

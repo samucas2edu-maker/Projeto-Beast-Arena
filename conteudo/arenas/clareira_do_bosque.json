@@ -11,6 +11,9 @@
     ["bush", 360, 140],
     ["fruit", 240, 200],
     ["crate", 70, 300],
-    ["crystal", 410, 90]
+    ["crystal", 410, 90],
+    ["waterBarrel", 281, 163],
+    ["thornBush", 231, 122],
+    ["barricade", 182, 169]
   ]
 }

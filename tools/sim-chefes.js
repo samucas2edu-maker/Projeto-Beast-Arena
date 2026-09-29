@@ -15,7 +15,9 @@
 //    reações elementais), com Formação Completa quando der; depois,
 //    no Laboratório, cada um pode virar tanque, suporte ou dano (a
 //    habilidade de cada leque que mais serve à função, e o traço com
-//    afinidade), se isso melhorar a equipe
+//    afinidade), se isso melhorar a equipe; e, com a dica do chefe, troca
+//    a habilidade de cada parte pela do leque que responde ao chefe
+//    (sem mudar a função, sem largar cura e sem trocar o ataque básico)
 //  - a coleção: os iniciais e monstros sorteados das regiões que o
 //    jogador já conhece (Soberano do capítulo N: regiões 1..N; mais
 //    monstros a cada capítulo). Boss Global: 2 jogadores (3 monstros
@@ -28,7 +30,9 @@
 // O planejamento vale mais que 20 níveis; o nível ainda pesa (vantagem por diferença de nível no
 // dano: LEVEL_GAP em js/battle.js). Nos primeiros chefes "10 abaixo" para no nível 1.
 // Medido na v0.13 (média dos 12): sem plano 3,5% · 7% · 21%; planejada 57% · 75% (a melhor equipe:
-// a planejada ou os iniciais) · 89%. A "planejada" do simulador às vezes perde para os iniciais
+// a planejada ou os iniciais) · 89%.
+// Medido na v0.14 (habilidades e objetos novos; 60 lutas por caso): sem plano 6% · 7,5% · 22%;
+// planejada 52% · 74% (a melhor das duas) · 86%. A "planejada" do simulador às vezes perde para os iniciais
 // (Colosso, Senhor das Brasas, Titã): o alvo vale para a melhor das duas.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
@@ -49,12 +53,13 @@ const PLAYERS = +((args.find((a) => a.startsWith('--jogadores=')) || '--jogadore
 const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
 
 // ---------------- ferramentas de cada monstro contra cada comportamento ----------------
-const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, dive: 0.8, headbutt: 0.6, sonicScream: 0.7, roar: 0.6, telekinesis: 0.5, crushingLeap: 0.4, charge: 0.3,
-  grabThrow: 0.3, hook: 0.2, punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15 };
-const SUSTAIN = { healingLight: 1, soothingSong: 1, blessing: 1, sanctuary: 0.9, barrier: 0.8, rejuvenate: 0.8, lifePulse: 0.4, healingAura: 0.5, drain: 0.5, fortify: 0.5,
-  guardAlly: 0.4, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
-const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, fierceBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
-const ARMOR = { curse: 1, drillPeck: 0.8, sting: 0.3 };
+const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, confusion: 1, dive: 0.8, headbutt: 0.6, sonicScream: 0.7, roar: 0.6, telekinesis: 0.5, rockfall: 0.5, crushingLeap: 0.4, charge: 0.3,
+  grabThrow: 0.3, hook: 0.2, punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15, quake: 0.1 };
+const SUSTAIN = { healingLight: 1, soothingSong: 1, blessing: 1, sanctuary: 0.9, healRain: 0.9, barrier: 0.8, rejuvenate: 0.8, cocoon: 0.8, lifeGift: 0.7, lifePulse: 0.4, healingAura: 0.5, drain: 0.5, fortify: 0.5,
+  generousHeart: 0.5, garden: 0.5, guardAlly: 0.4, vampBite: 0.4, bloodPact: 0.4, swap: 0.35, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3, reap: 0.3,
+  heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
+const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
+const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3 };
 const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
 const ELEM_AB = new Set(Object.keys(G.ABILITIES).filter((id) => G.ABILITIES[id].dmg === 'elemental'));
 function profile(m) {
@@ -132,6 +137,30 @@ function tuneBuilds(team, need, fixed) {
   }
   return best;
 }
+// Laboratório com a dica do chefe: quem planeja troca a habilidade de cada parte pela do leque que
+// responde ao chefe (controle contra golpe carregado, cura contra onda...), se a nota da equipe melhora
+function labCounters(team, need, fixed) {
+  let cur = team, bs = teamScore(fixed.concat(cur), need);
+  for (let i = 0; i < cur.length; i++) {
+    // (o ataque básico fica: é ele que sustenta o dano da luta)
+    for (const slot of ['head', 'legs', 'body']) {
+      const key = G.SLOT_ABILITY[slot];
+      for (const a of G.partPool(cur[i], slot)) {
+        if (a === cur[i].abilities[key]) continue;
+        // não larga a cura/proteção que já tem (sem ela a equipe cai rápido contra qualquer chefe)
+        if ((SUSTAIN[a] || 0) < (SUSTAIN[cur[i].abilities[key]] || 0)) continue;
+        const m2 = clone(cur[i]);
+        m2.abilities[key] = a;
+        // mantém a função de cada um (o suporte continua suporte, o tanque continua tanque)
+        if (G.monsterRole(m2) !== G.monsterRole(cur[i])) continue;
+        const t = cur.slice(); t[i] = m2;
+        const sc = teamScore(fixed.concat(t), need);
+        if (sc > bs + 1e-9) { bs = sc; cur = t; }
+      }
+    }
+  }
+  return cur;
+}
 function bestTeam(pool, k, need, fixed) {
   let best = null, bs = -1e9;
   for (const c of combos(pool.length, k)) {
@@ -195,7 +224,7 @@ function teamFor(def, mode, dl, s) {
     const pool = makePool(rng, regional ? Math.min(20, 6 + 2 * ch) : 20, level, ch);
     if (mode === 'rand') team.push(...pool.slice(0, per));
     else if (mode === 'starters') team.push(...starters(level, p).slice(0, per));
-    else team.push(...tuneBuilds(bestTeam(starters(level, p).concat(pool), per, need, team), need, team));
+    else team.push(...labCounters(tuneBuilds(bestTeam(starters(level, p).concat(pool), per, need, team), need, team), need, team));
   }
   return team;
 }

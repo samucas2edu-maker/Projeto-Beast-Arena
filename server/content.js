@@ -71,7 +71,7 @@ function loadContent(G, dir = DIR) {
     if (a.bgSeed != null && !isInt(a.bgSeed, 0, 2e9)) E('"bgSeed" deve ser inteiro');
     const zones = Array.isArray(a.zones) ? a.zones : (E('"zones" deve ser uma lista'), []);
     zones.forEach((z, i) => {
-      if (!isObj(z) || !own(G.ZONE_DEFS, z.type)) return E('zona ' + i + ': tipo inválido');
+      if (!isObj(z) || !own(G.ZONE_DEFS, z.type) || G.ZONE_DEFS[z.type].temp) return E('zona ' + i + ': tipo inválido');
       if (!isNum(z.r, 10, 70)) E('zona ' + i + ': raio "r" de 10 a 70');
       if (!isNum(z.x, A.x0, A.x1) || !isNum(z.y, A.y0, A.y1)) E('zona ' + i + ': fora da arena (x ' + A.x0 + '–' + A.x1 + ', y ' + A.y0 + '–' + A.y1 + ')');
     });
@@ -483,7 +483,9 @@ function loadContent(G, dir = DIR) {
       if (!Array.isArray(lv) || !isInt(lv[0], 1, G.MAX_LEVEL) || !isInt(lv[1], lv[0], G.MAX_LEVEL)) ES('"levels": [mínimo, máximo]');
       if (s.families != null && (!isObj(s.families) || !Object.keys(s.families).length || !Object.entries(s.families).every(([k, v]) => own(G.FAMILIES, k) && isNum(v, 0, 1e6)))) ES('"families": { "canine": 10, ... } com famílias válidas');
       if (s.arena != null && !own(arenas, s.arena)) ES('arena desconhecida: ' + s.arena);
-      map.spawns.push({ id: s.id, area: a.slice(), cells, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome });
+      // chance de nascer um bando no lugar de um monstro sozinho (sem informar: PACK_CHANCE do mundo)
+      if (s.packs != null && !isNum(s.packs, 0, 1)) ES('"packs": chance de bando de 0 a 1');
+      map.spawns.push({ id: s.id, area: a.slice(), cells, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null });
     }
     if (m.arena != null && !own(arenas, m.arena)) E('arena desconhecida: ' + m.arena);
     map.arena = m.arena || null;

@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.13.0';
+const GAME_VERSION = '0.14.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -203,7 +203,7 @@ const Game = {
     const enc = m.encounter;
     if (Screens.current === 'battle') return;
     UI.closeAllModals();
-    Screens.prebattle({ mode: 'wild', biomeId: enc.biome, enemies: [enc.monster], encounter: enc });
+    Screens.prebattle({ mode: 'wild', pack: !!enc.pack, biomeId: enc.biome, enemies: enc.pack || [enc.monster], encounter: enc });
   },
   // conversa com NPC (o servidor confere se está perto e escolhe as falas)
   talk(npcId) {
@@ -261,7 +261,7 @@ const Game = {
       Screens.current = 'battle';
       const place = battle.arenaName || (World.map ? World.map.name : BIOMES[ctx.biomeId].name);
       BattleView.start(battle, {
-        title: ctx.mode === 'wild' ? 'Monstro selvagem · ' + place : ctx.trainer.fullName + ' · ' + place,
+        title: ctx.mode === 'wild' ? (ctx.pack ? 'Bando selvagem · ' : 'Monstro selvagem · ') + place : ctx.trainer.fullName + ' · ' + place,
         rightLabel: () => ctx.mode === 'wild' ? 'POÇÕES: ' + this.potionCount() : ctx.trainer.fullName.toUpperCase(),
         onEnd: (b) => this.onBattleEnd(ctx, b),
         playerTrainerSeed: this.s.trainerSeed,
@@ -297,10 +297,11 @@ const Game = {
 
   // docilização: o servidor sorteia; se o monstro recusar, o servidor já simulou a revanche
   async tryDocilize(ctx, potionId) {
-    const r = await this.act(() => this.cmd('battle.docilize', { battleId: ctx.battleId, potion: potionId }));
+    const r = await this.act(() => this.cmd('battle.docilize', Object.assign({ battleId: ctx.battleId, potion: potionId }, ctx.pack ? { pick: ctx.pick || 0 } : null)));
     if (!r) { Screens.docilize(ctx); return; }   // pedido recusado/sem conexão: escolhe de novo
     Screens.topbar();
-    const wild = ctx.enemies[0];
+    if (ctx.pack) ctx.pickLocked = true;
+    const wild = ctx.enemies[ctx.pick || 0];
     await new Promise((resolve) => BattleView.playPotion(potionId, r.success, resolve));
     if (r.success) {
       ctx.docilized = true;
@@ -316,7 +317,7 @@ const Game = {
       ctx.refights++;
       ctx.refightResult = r.refight;
       UI.toast(wild.name + ' recusou a docilização e voltou a lutar com 15% da vida!', 'warn');
-      ctx.battle.refight(ECONOMY.refightHpFrac);
+      ctx.battle.refight(ECONOMY.refightHpFrac, ctx.pack ? ctx.pick || 0 : undefined);
       BattleView.resume();
     }
   },
@@ -776,12 +777,15 @@ const Screens = {
     const team = Game.teamMons();
     const selected = new Set(team.filter((m) => !m.ko).map((m) => m.id).slice(0, MAX_TEAM));
     const box = el('div', null);
-    const title = ctx.mode === 'wild' ? 'Um monstro selvagem apareceu!' : 'Desafio: ' + ctx.trainer.fullName;
+    const packName = ctx.pack ? (PACK_NAMES[ctx.enemies[0].family] || 'Bando') : null;
+    const title = ctx.mode === 'wild' ? (ctx.pack ? 'Um bando selvagem apareceu! (' + packName + ' de ' + ctx.enemies.length + ')' : 'Um monstro selvagem apareceu!') : 'Desafio: ' + ctx.trainer.fullName;
     box.appendChild(el('h1', null, title));
     box.appendChild(el('p', { class: 'muted' }, (World.map ? World.map.name : BIOMES[ctx.biomeId].name) + ' · ' + (ctx.mode === 'wild'
       ? 'Vença a batalha para tentar a docilização (você tem ' + Game.potionCount() + ' poção(ões)).'
       : 'Vença para ganhar ouro e experiência.')));
-    const enemyGrid = el('div', { class: 'grid cols-3 mgrid' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' } })));
+    // (bando: cartas pequenas, 3 por linha, para a tela não ficar comprida)
+    const enemyGrid = el('div', { class: 'grid cols-3 mgrid' + (ctx.pack ? ' compact' : '') }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' },
+      extra: ctx.pack && i === 0 ? el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ffcc4d' } }, 'LÍDER') : null })));
     // dificuldade da região: o Alfa (selvagem) e a tática dos inimigos
     const tier = regionTier(ctx.biomeId);
     const TACT = ['lutam no instinto', 'são atentos', 'lutam com tática', 'são mestres em tática'];
@@ -789,10 +793,18 @@ const Screens = {
     if (tier >= 1) alphaLines.push('fica furioso abaixo de metade da vida');
     if (tier >= 2) alphaLines.push('ganha um escudo de tempos em tempos (quebre com dano rápido)');
     if (tier >= 3) alphaLines.push('solta ondas de choque em quem está perto');
-    const enemyNote = ctx.mode === 'wild'
+    // bando: cada um vale menos, mas são muitos; o líder segura o bando
+    const packLines = ['são ' + ctx.enemies.length + ' (cada um vale menos): golpes em área, controle em grupo e quem protege os aliados rendem mais',
+      'enquanto o líder está de pé o bando causa mais dano; se ele cair, o bando fica abalado'];
+    if (tier >= 1) packLines.push('o líder uiva de tempos em tempos: cura e acelera o bando');
+    if (tier >= 2) packLines.push('cercam: vários no mesmo alvo causam mais dano');
+    if (tier >= 3) packLines.push('alguns começam escondidos nos flancos, perto da sua retaguarda');
+    const enemyNote = ctx.mode === 'wild' && ctx.pack
+      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffcc4d', fontWeight: 'normal' } }, packName + ': '), packLines.join('; ') + '. Depois da vitória, escolha qual docilizar.'])
+      : ctx.mode === 'wild'
       ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).'])
       : el('div', null, [el('div', { class: 'small', style: { marginTop: '6px' } }, 'Os inimigos ' + TACT[Math.min(3, tier + (ctx.trainer && ctx.trainer.leader ? 1 : 0))] + '.'), UI.synergyBox(ctx.enemies)]);
-    box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? 'Selvagem' : 'Equipe do oponente'), enemyGrid, enemyNote]));
+    box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? (ctx.pack ? 'Bando' : 'Selvagem') : 'Equipe do oponente'), enemyGrid, enemyNote]));
     const myGrid = el('div', { class: 'grid cols-3 mgrid' });
     const mySyn = el('div');
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
@@ -828,12 +840,24 @@ const Screens = {
     const leave = () => Game.act(async () => { await Game.cmd('encounter.leave'); Screens.world(); });
     box.appendChild(el('div', { class: 'btn-row sticky-actions' }, [fightBtn, el('button', { class: 'btn', onclick: leave }, ctx.mode === 'wild' ? 'Fugir' : 'Desistir')]));
     Tips.maybe('prebatalha', myGrid);
+    if (ctx.pack) Tips.maybe('bando', enemyGrid);
     UI.setScreen(box);
   },
 
   // ---------------- Docilização ----------------
   docilize(ctx) {
-    const wild = ctx.enemies[0];
+    // bando: primeiro escolhe qual dos vencidos docilizar (fica valendo nas tentativas seguintes)
+    if (ctx.pack && !ctx.pickLocked && ctx.pick == null) {
+      const list = el('div', { class: 'grid cols-3 mgrid compact' }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, ignoreKo: true,
+        extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ffcc4d' } }, (i === 0 ? 'LÍDER · ' : '') + fmtPct(docilityChance(m))),
+        onclick: () => { mp.close(); ctx.pick = i; Screens.docilize(ctx); } })));
+      const mp = UI.modal(el('div', null, [el('p', { class: 'small' }, 'O bando foi vencido! Toque no monstro que você quer tentar docilizar.'), list,
+        el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '8px' } }, [el('button', { class: 'btn', onclick: () => {
+          mp.close(); ctx.released = true; Net.cmd('battle.release', { battleId: ctx.battleId }).catch(() => {}); Screens.results(ctx);
+        } }, 'Deixar ir')])]), { title: 'Qual docilizar?', closable: false });
+      return;
+    }
+    const wild = ctx.enemies[ctx.pick || 0];
     const base = docilityChance(wild);
     const body = el('div', null);
     body.appendChild(el('div', { class: 'row' }, [UI.spriteBox(wild, 2), el('div', null, [
@@ -878,11 +902,11 @@ const Screens = {
         el('div', { class: 'small' }, wild.name + ' juntou-se a você ' + (ctx.docilWhere === 'team' ? '(na equipe).' : '(na reserva — a equipe já tem 3).')),
       ])]));
     } else if (ctx.mode === 'wild' && won && ctx.released) {
-      body.appendChild(el('p', { class: 'small' }, ctx.enemies[0].name + ' foi deixado em paz.'));
+      body.appendChild(el('p', { class: 'small' }, ctx.pack && ctx.pick == null ? 'O bando foi deixado em paz.' : ctx.enemies[ctx.pick || 0].name + ' foi deixado em paz.'));
     } else if (ctx.mode === 'wild' && won && Game.potionCount() === 0) {
       body.appendChild(el('p', { class: 'small' }, 'Você não tem poções de docilização. Compre na Loja.'));
     } else if (ctx.escaped) {
-      body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[0].name + ' venceu a revanche e fugiu.'));
+      body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' venceu a revanche e fugiu.'));
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
@@ -1326,7 +1350,11 @@ const Screens = {
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
         ]),
         el('h3', null, 'Docilizar'),
-        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções.'),
+        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
+        el('h3', null, 'Bandos'),
+        el('p', null, 'Às vezes os selvagens andam em bando: de 3 a 6 da mesma família, com um líder (no mapa, o monstro com dois companheiros e a pegada com o tamanho do bando). Cada um vale menos, mas são muitos: golpes em área, controle em grupo e quem protege os aliados rendem mais. Enquanto o líder (coroa dourada) está de pé o bando bate mais forte; derrubá-lo abala o bando. Nas regiões avançadas o líder uiva para curar o bando, eles cercam o mesmo alvo e alguns atacam pelos flancos.'),
+        el('h3', null, 'Cenário vivo'),
+        el('p', null, 'Os golpes de área deixam o chão com o efeito do elemento: fogo queima (e incendeia arbustos), água molha e atrasa, eletricidade dá choque e terra atola. Os chãos reagem: fogo na água vira vapor, terra na água vira areia movediça, eletricidade na poça eletrifica a poça inteira. Os objetos também: a Mureta e a Barricada seguram tiros, barris quebram em poças e óleo, o Barril de Pólvora e o Cristal Instável explodem em cadeia, o Cupinzeiro vira buraco, a Colmeia solta um enxame, a Ânfora Sagrada cura todos em volta, o Gêiser jorra e o Pilar Rachado desaba. Alguns monstros usam o cenário de propósito (Terremoto, Desmoronamento, Jardim Vital, Totem).'),
         el('h3', null, 'Energia e habilidades'),
         el('p', null, 'Cada monstro tem 4 habilidades, uma de cada parte do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). Cada parte oferece um leque de opções, e no Laboratório você escolhe qual usar: é assim que se monta a build. A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
         el('h3', null, 'Estratégia vale mais que nível'),

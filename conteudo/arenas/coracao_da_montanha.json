@@ -11,6 +11,8 @@
     ["rock", 100, 280],
     ["crystal", 240, 200],
     ["crystal", 160, 200],
-    ["crystal", 320, 200]
+    ["crystal", 320, 200],
+    ["powderKeg", 116, 203],
+    ["lowWall", 220, 124]
   ]
 }

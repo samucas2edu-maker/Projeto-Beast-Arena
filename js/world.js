@@ -214,6 +214,8 @@ const World = {
   },
   addMonster(m) {
     const e = { id: m.id, kind: 'monster', mon: m.mon, name: m.mon.name, level: m.mon.level, x: m.x, y: m.y, path: null, k: 0, speed: MONSTER_SPEED, dir: 's', walkPh: Math.random() * 4, st: m.st || '', born: performance.now() };
+    // bando: o líder e até 2 companheiros seguindo o rastro dele (só visual; n = tamanho do bando)
+    if (m.pack && Array.isArray(m.pack.looks)) { e.pack = { n: m.pack.n | 0, name: String(m.pack.name || ''), looks: m.pack.looks.slice(0, 2) }; e.trail = [{ x: m.x, y: m.y }]; }
     this.ents.set(m.id, e);
     if (m.p) this.setPath(m.id, m.p);
   },
@@ -269,7 +271,23 @@ const World = {
         }
       }
       e.walkPh += moved * 2;      // 2 ciclos de passo por célula
+      if (e.trail) {
+        const last = e.trail[e.trail.length - 1];
+        if (Math.hypot(e.x - last.x, e.y - last.y) > 0.2) { e.trail.push({ x: e.x, y: e.y }); if (e.trail.length > 16) e.trail.shift(); }
+      }
     }
+  },
+  // posição (em células) do companheiro i do bando: segue o rastro do líder; parado, fica agrupado atrás dele
+  packFollower(e, i) {
+    const want = 0.45 + i * 0.4;
+    let acc = 0, px = e.x, py = e.y;
+    for (let k = e.trail.length - 1; k >= 0; k--) {
+      const q = e.trail[k], d = Math.hypot(q.x - px, q.y - py);
+      if (acc + d >= want && d > 0) { const f = (want - acc) / d; return { x: px + (q.x - px) * f, y: py + (q.y - py) * f, moving: !!e.path }; }
+      acc += d; px = q.x; py = q.y;
+    }
+    // rastro curto (parado): agrupados atrás, um de cada lado
+    return { x: e.x + (i ? 0.3 : -0.3), y: e.y - 0.28 + i * 0.06, moving: false };
   },
   // quem está nesta célula (para o toque)
   isWalkable(x, y) {

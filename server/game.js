@@ -200,7 +200,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   // estado no fim da última luta registrada (luta inicial + revanches)
   function replay(rec) {
     const b = simulate(rec.setup);
-    for (let i = 0; i < rec.refights; i++) { b.refight(E.refightHpFrac); G.runToEnd(b); }
+    for (let i = 0; i < rec.refights; i++) { b.refight(E.refightHpFrac, rec.pick); G.runToEnd(b); }
     return b;
   }
   const outcome = (b) => ({
@@ -239,7 +239,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds };
     if (!won) return out;
     const enemies = rec.setup.teamB;
-    const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0);
+    // bando: rende como um Alfa do nível médio do bando (mesma dificuldade, mesma recompensa)
+    const packN = rec.setup.mode === 'pack' ? enemies.length : 1;
+    const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0) / packN;
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
     // bônus da Loja de Cristais (+50% por N vitórias)
     const xpMult = progress.boostMult(p, 'xp'), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
@@ -259,7 +261,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       ? (E.goldTrainerBase + E.goldTrainerPerLevel * avgLv) * enemies.length
       : (E.goldWildBase + E.goldWildPerLevel * avgLv) * E.wildAlphaMult;
     if (beatenBefore) gold *= E.rematchGoldMult;
-    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
+    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) / packN * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
     if (beatenBefore) dna *= E.rematchGoldMult;
     out.gold = Math.round(gold * goldMult);
     out.dna = Math.round(dna * dnaMult);
@@ -687,9 +689,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os antes de lutar.');
       if (p.encounter && p.encounter.worldMon && p.encounter.worldMon !== wm.id) world.releaseMonster(account.id, p.encounter.worldMon);
       db.closeOpenBattles(account.id);
-      p.encounter = { id: newId('e'), kind: 'wild', biome: wm.biome, map: wm.map, monster: clone(wm.mon), worldMon: wm.id, spawn: wm.spawn, arena: wm.arena, created: Date.now() };
+      p.encounter = { id: newId('e'), kind: 'wild', biome: wm.biome, map: wm.map, monster: clone(wm.mon), pack: wm.pack ? clone(wm.pack) : null, worldMon: wm.id, spawn: wm.spawn, arena: wm.arena, created: Date.now() };
       p.talk = null;
-      progress.seen(p, wm.mon);
+      for (const m of wm.pack || [wm.mon]) progress.seen(p, m);
       db.savePlayer(account.id, p, Date.now());
       return { encounter: p.encounter, state: p };
     });
@@ -729,18 +731,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       ctx.keepOnFail = true;
       fail(409, 'Esse monstro não está mais esperando por você.');
     }
-    const enemies = enc.kind === 'wild' ? [enc.monster] : enc.team;
+    // bando: todos contra a equipe (mesma dificuldade do Alfa, ver PACK em js/battle.js)
+    const enemies = enc.kind === 'wild' ? (enc.pack || [enc.monster]) : enc.team;
     const arena = arenaLayout(enc.arena);
     db.closeOpenBattles(ctx.account.id);
     const ids = a.monsterIds.slice();
     // dificuldade da região: tática dos inimigos (líderes de treinadores, um nível acima) e o Alfa
     const tier = G.regionTier(enc.biome);
     const setup = clone({
-      teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome: arena ? arena.biome : enc.biome, mode: enc.kind,
+      teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome: arena ? arena.biome : enc.biome, mode: enc.pack ? 'pack' : enc.kind,
       bonds: battleBonds(p, ids), seed: newSeed(), trainerName: enc.kind === 'trainer' ? enc.name : null,
       arena, arenaSeed: arena ? arena.bgSeed : undefined,
       tactics: [3, enc.kind === 'trainer' ? Math.min(3, tier + (enc.leader ? 1 : 0)) : tier],
-      alpha: enc.kind === 'wild' ? tier : undefined,
+      alpha: enc.kind === 'wild' && !enc.pack ? tier : undefined,
+      pack: enc.pack ? tier : undefined,
       auras: H.auraMap([[p, ids]]),
     });
     const b = simulate(setup);
@@ -752,7 +756,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     persistHp(p, b);
     const rewards = reward(p, rec, b);
     if (enc.kind === 'trainer') for (const m of enemies) progress.seen(p, m);
-    if (rewards.won && enc.kind === 'wild') rewards.drops = progress.drops(p, enemies, rand);
+    if (rewards.won && enc.kind === 'wild') rewards.drops = progress.drops(p, enemies.slice(0, 1), rand);
     rec.status = rewards.won && enc.kind === 'wild' ? 'docilize' : 'done';
     db.insertBattle(rec, rec.created);
     p.encounter = null;
@@ -781,9 +785,15 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const potion = oneOf(a.potion, G.POTION_IDS, 'Poção');
     if (G.POTIONS[potion].boss) fail(409, G.POTIONS[potion].name + ' é só para chefes.');
     if (!(p.potions[potion] > 0)) fail(409, 'Você não tem essa poção.');
+    // bando: escolhe qual dos vencidos docilizar (fica valendo nas tentativas seguintes)
+    let pick = 0;
+    if (rec.setup.mode === 'pack') {
+      pick = rec.pick != null ? rec.pick : a.pick != null ? int(a.pick, 'Monstro', 0, rec.setup.teamB.length - 1) : 0;
+      rec.pick = pick;
+    }
     p.potions[potion]--;
     ctx.dirty = true;
-    const wild = rec.setup.teamB[0];
+    const wild = rec.setup.teamB[pick];
     const chance = G.docilityChance(wild) * G.POTIONS[potion].efficacy;
     if (rand() < chance) {
       const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
@@ -798,7 +808,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     }
     // recusou: volta a lutar com 15% da vida (mesma arena, mesmo estado)
     const b = replay(rec);
-    b.refight(E.refightHpFrac);
+    b.refight(E.refightHpFrac, rec.pick);
     G.runToEnd(b);
     rec.refights++;
     persistHp(p, b);

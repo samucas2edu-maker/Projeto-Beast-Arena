@@ -15,6 +15,9 @@
     ["crate", 90, 272],
     ["crystal", 240, 200],
     ["mushroom", 170, 200],
-    ["mushroom", 310, 200]
+    ["mushroom", 310, 200],
+    ["sporeShroom", 169, 131],
+    ["thornBush", 383, 177],
+    ["hive", 97, 230]
   ]
 }

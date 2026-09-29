@@ -47,6 +47,7 @@ const EXPORTS = [
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
   'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
   'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'teamSynergy', 'monsterRating', 'regionTier',
+  'PACK', 'PACK_NAMES', 'packSize', 'generatePack', 'ALPHA',
 ];
 
 function loadShared() {

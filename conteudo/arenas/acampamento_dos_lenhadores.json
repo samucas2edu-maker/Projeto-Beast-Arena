@@ -13,6 +13,9 @@
     ["fruit", 80, 262],
     ["bush", 182, 250],
     ["bush", 300, 152],
-    ["fruit", 404, 96]
+    ["fruit", 404, 96],
+    ["barricade", 302, 272],
+    ["waterBarrel", 131, 239],
+    ["thornBush", 170, 129]
   ]
 }

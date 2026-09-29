@@ -13,6 +13,8 @@
     ["pillar", 310, 200],
     ["crystal", 240, 200],
     ["tombstone", 60, 200],
-    ["tombstone", 420, 200]
+    ["tombstone", 420, 200],
+    ["sporeShroom", 380, 226],
+    ["sacredUrn", 88, 244]
   ]
 }

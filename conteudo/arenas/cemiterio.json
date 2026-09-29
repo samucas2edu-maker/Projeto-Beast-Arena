@@ -14,6 +14,9 @@
     ["pillar", 240, 200],
     ["bush", 180, 232],
     ["bush", 300, 170],
-    ["crystal", 60, 200]
+    ["crystal", 60, 200],
+    ["crackedPillar", 320, 250],
+    ["sacredUrn", 247, 137],
+    ["sporeShroom", 321, 210]
   ]
 }

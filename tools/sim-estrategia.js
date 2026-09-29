@@ -25,6 +25,10 @@
 //   tática 3 x tática 0 (mesmas equipes) ............ 60% ou mais
 // Medido na v0.13: 77% · 62% · 67% · 40% · tática 60%; selvagens (regiões 1 e 2, média):
 //   sem plano 51% · 75% · 96%, planejada 81% · 93% · 98%; no mesmo nível, região 0 86%/96% e região 3 69%/91%
+// Medido na v0.14 (habilidades e objetos novos; regiões 1 e 2, média):
+//   Alfa:  sem plano 53% · 74% · 95%, planejada 77% · 91% · 99%
+//   Bando (3 a 6, sorteado como no mundo): sem plano 51% · 72% · 97%, planejada 78% · 92% · 99%
+//   (cada tamanho de bando no mesmo nível: sem plano 72–78%, planejada 89–93%; PACK em js/battle.js)
 // O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
 // treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //
@@ -149,6 +153,15 @@ const alfa = (tier, mode, dl) => rate('Alfa ' + tier + ' x 3 ' + (mode === 'p' ?
 }, TARGET[mode][dl]);
 for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, 0, 10]) alfa(tier, mode, dl);
 for (const tier of [0, 3]) for (const mode of ['u', 'p']) alfa(tier, mode, 0);
+// Bandos: a mesma meta do Alfa (PACK em js/battle.js); tamanho sorteado como no mundo
+const bando = (tier, mode, dl) => rate('Bando ' + tier + ' x 3 ' + (mode === 'p' ? 'planejados' : 'sem plano') + ' (' + (dl > 0 ? '+' + dl : dl) + ' níveis)', (i) => {
+  const r = G.makeRng((mode === 'p' ? 29 : 23) + i * 7 + tier + dl * 3 + 1000);
+  const team = mode === 'p' ? plannedTeam(r, LEVEL + dl) : randomTeam(r, LEVEL + dl);
+  const B = G.generatePack({ family: r.pick(Object.keys(G.PACK_NAMES)), level: LEVEL, rng: r });
+  B.forEach((m) => { m.id = 'p' + Math.floor(r() * 1e9); });
+  return fight(team, B, (mode === 'p' ? 5900 : 4900) + i, { mode: 'pack', pack: tier, tactics: [3, tier] });
+}, TARGET[mode][dl]);
+for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, 0, 10]) bando(tier, mode, dl);
 rate('Alfa 2 x 1 monstro (mesmo nível)', (i) => { const r = G.makeRng(31 + i * 7); return fight(randomTeam(r, LEVEL, 1), wild(r), 6900 + i, { mode: 'wild', alpha: 2, tactics: [3, 2] }); }, '(referência)');
 console.log('');
 rate('tática 3 x tática 0 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(41 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 8900 + i, { tactics: [3, 0] }); }, '60%+');

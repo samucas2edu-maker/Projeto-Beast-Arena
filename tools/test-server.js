@@ -27,12 +27,13 @@ for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/d
 }
 const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole })', client);
 // reproduz como o aparelho: com visual e alguns quadros extras depois do fim
-function replay(setup, refights) {
+// (bando: na revanche só volta o escolhido para docilizar — pick)
+function replay(setup, refights, pick) {
   const b = new C.Battle(JSON.parse(JSON.stringify(setup)));
   C.runToEnd(b);
   for (let k = 0; k < 80; k++) b.update(C.SIM_DT);
   for (let i = 0; i < (refights || 0); i++) {
-    b.refight(C.ECONOMY.refightHpFrac);
+    b.refight(C.ECONOMY.refightHpFrac, setup.mode === 'pack' ? pick || 0 : undefined);
     C.runToEnd(b);
     for (let k = 0; k < 150; k++) b.update(C.SIM_DT);
   }
@@ -156,8 +157,8 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     return null;
   };
   let replays = 0, replaysOk = 0;
-  const verify = (setup, result, refights) => {
-    const b = replay(setup, refights);
+  const verify = (setup, result, refights, pick) => {
+    const b = replay(setup, refights, pick);
     replays++;
     if (C.battleChecksum(b) === result.checksum && b.winner === result.winner) replaysOk++;
     return b;
@@ -398,7 +399,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     const bosque = content().maps.bosque;
     await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
     check('áreas de monstros povoadas até o máximo', ca.map.monsters.length === bosque.spawns.reduce((s, a) => s + a.max, 0), ca.map.monsters.length + ' monstros');
-    check('o aparelho recebe só a aparência do monstro (não os atributos)', ca.map.monsters.every((x) => x.mon.family && !x.mon.baseStats && !x.mon.abilities));
+    check('o aparelho recebe só a aparência do monstro (não os atributos)', ca.map.monsters.every((x) => x.mon.family && !x.mon.baseStats && !x.mon.abilities && (!x.pack || x.pack.looks.every((l) => l.family && !l.baseStats && !l.abilities))));
     await teleport(B, cb, 'bosque', bosque.spawn[0], bosque.spawn[1] + 1);
     // monstros passeiam (servidor manda os caminhos)
     m = await ca.waitFor((x) => x.t === 'mmv', 12000);
@@ -499,6 +500,44 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('fugir do encontro: o monstro volta a ficar livre', e3 && r.status === 200 && !!m);
     r = await cmd(tokA, 'battle.start', { encounterId: e3 && e3.encounter.id, monsterIds: myTeam });
     check('encontro abandonado não vale mais', r.status === 409);
+    // bando: um monstro do mapa vira um bando de 4 (como se tivesse nascido assim)
+    {
+      const G = require('../server/shared').loadShared();
+      await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      const me4 = world.presence(db.accountByName('ana_teste').id);
+      const pm = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me4.x, a.y - me4.y) - Math.hypot(b.x - me4.x, b.y - me4.y))[0];
+      const P = JSON.parse(JSON.stringify(G.generatePack({ family: 'canine', level: pm.mon.level, biome: 'forest', n: 4, rng: G.makeRng(77) })));
+      pm.mon = P[0]; pm.pack = P.slice(1);
+      // daqui em diante a área só dá bandos de caninos (para conferir o reaparecimento)
+      const orig = bosque.spawns.map((a) => [a.packs, a.families]);
+      for (const a of bosque.spawns) { a.packs = 1; a.families = { canine: 1 }; }
+      ca.drain(); await sleep(100);
+      ca.send({ t: 'engage', id: pm.id });
+      const e4 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+      check('bando: o encontro traz o bando inteiro (o líder primeiro)', e4 && e4.t === 'enc' && e4.encounter.pack && e4.encounter.pack.length === 4 && e4.encounter.pack[0].id === P[0].id && e4.encounter.monster.id === P[0].id);
+      r = await cmd(tokA, 'battle.start', { encounterId: e4 && e4.encounter.id, monsterIds: myTeam });
+      const su = r.json.battle && r.json.battle.setup;
+      check('bando: luta no modo bando, todos contra a equipe (sem Alfa)', r.status === 200 && su.mode === 'pack' && su.teamB.length === 4 && su.alpha === undefined && su.pack != null);
+      verify(su, r.json.result, 0);
+      const E = C.ECONOMY;
+      check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round((E.goldWildBase + E.goldWildPerLevel * P[0].level) * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
+      m = await ca.waitFor((x) => x.t === 'm+', 3000);
+      check('reaparece um bando (a área pede bandos): o mapa mostra o líder e 2 companheiros', m && m.pack && m.pack.n >= 3 && m.pack.n <= 6 && m.pack.looks.length === 2 && m.pack.name === 'Matilha', m && JSON.stringify(m.pack));
+      // docilização: escolhe o terceiro do bando; na revanche só ele volta
+      let bat = r.json.battle, rs = r.json.result, rf = 0, got = null, onlyPicked = true;
+      while (rs.canDocilize && !got) {
+        r = await cmd(tokA, 'battle.docilize', { battleId: bat.id, potion: 'harmony', pick: 2 });
+        if (r.status !== 200) break;
+        if (r.json.success) { got = r.json.monster; break; }
+        rf++;
+        verify(bat.setup, r.json.refight, rf, 2);
+        if (r.json.refight.fighters.some((f) => f.side === 1 && !f.ko && f.uid !== P[2].id)) onlyPicked = false;
+        rs = r.json.refight;
+      }
+      check('bando: docilizou o escolhido (ou ele fugiu na revanche)', (got && got.name === P[2].name) || !rs.canDocilize);
+      check('bando: na revanche só o escolhido volta', onlyPicked);
+      bosque.spawns.forEach((a, i) => { a.packs = orig[i][0]; a.families = orig[i][1]; });
+    }
     r = await cmd(tokA, 'world.recall');
     m = await ca.waitFor((x) => x.t === 'map' && x.map.id === content().world.recallMap);
     check('voltar à vila', r.status === 200 && !!m);

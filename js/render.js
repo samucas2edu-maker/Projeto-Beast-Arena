@@ -41,7 +41,14 @@ const STATUS_ICONS = {
   wing: ['#....', '##...', '###..', '.###.', '..###'],
   swords: ['#...#', '.#.#.', '..#..', '.###.', '#...#'],
   mirror: ['#####', '#...#', '#.#.#', '#...#', '#####'],
+  wound: ['#...#', '.#.#.', '..#..', '.###.', '#####'],
+  confuse: ['.###.', '#...#', '..##.', '.....', '..#..'],
+  skull: ['.###.', '#.#.#', '#####', '.###.', '.#.#.'],
+  fang: ['#####', '#.#.#', '#...#', '.#.#.', '.#.#.'],
+  cocoon: ['.###.', '#.#.#', '##.##', '#.#.#', '.###.'],
 };
+// zonas do ambiente desenhadas como nuvens/efeitos (sem arte de chão)
+const ENV_STYLED = { swarm: 1, mist: 1, toxic: 1 };
 
 function drawIcon(ctx, icon, x, y, color) {
   const P = STATUS_ICONS[icon];
@@ -305,10 +312,10 @@ class BattleRenderer {
   drawZones(ctx, b) {
     const t = b.time;
     for (const z of b.zones) {
-      if (z.style && z.style !== 'quicksand') { this.drawStyledZone(ctx, z, t); continue; }
+      if ((z.style && z.style !== 'quicksand') || ENV_STYLED[z.type]) { this.drawStyledZone(ctx, z, t); continue; }
       const art = Scenery.zoneCanvas(z);
       let a = 1;
-      if (z.owner) a = clamp(Math.min(z.t / 0.25, (z.duration - z.t) / 0.5), 0, 1) * (z.small ? 0.8 : 0.92);
+      if (z.owner || z.duration !== Infinity) a = clamp(Math.min(z.t / 0.25, (z.duration - z.t) / 0.5), 0, 1) * (z.small ? 0.8 : 0.92);
       const zx = px(z.x) - art.R, zy = px(z.y) - art.R;
       ctx.globalAlpha = a;
       ctx.drawImage(art.canvas, zx, zy);
@@ -320,7 +327,7 @@ class BattleRenderer {
           if (art.mask[k] && art.mask[k - art.W] && art.mask[k - 2 * art.W] && art.mask[k + 1] && art.mask[k + 2] && art.mask[k + art.W]) art.cands.push([x, y]);
         }
       }
-      const n = Math.min(art.cands.length, z.small ? 1 : Math.max(2, Math.floor(art.cands.length / 45)));
+      const n = Math.min(art.cands.length, art.key === 'fireGround' ? Math.max(2, Math.floor(art.cands.length / 14)) : z.small ? 1 : Math.max(2, Math.floor(art.cands.length / 45)));
       ctx.fillStyle = art.st.light;
       for (let i = 0; i < n; i++) {
         const ph = t * 0.7 + i * 1.37 + (z.seed % 13);
@@ -331,6 +338,14 @@ class BattleRenderer {
         switch (art.key) {
           case 'water': case 'spring': ctx.fillRect(zx + cx, zy + cy, life < 0.5 ? 2 : 3, 1); break;
           case 'lava': ctx.fillRect(zx + cx, zy + cy, 2, 2); break;
+          case 'fireGround': {
+            // chamas subindo do chão
+            const h = 2 + Math.round(life * 3);
+            ctx.fillStyle = '#ff8a3a'; ctx.fillRect(zx + cx, zy + cy - h, 1, h);
+            ctx.fillStyle = '#ffd84a'; ctx.fillRect(zx + cx, zy + cy - h, 1, 1);
+            ctx.fillStyle = art.st.light;
+            break;
+          }
           case 'storm': ctx.fillRect(zx + cx, zy + cy, 2, 1); ctx.fillRect(zx + cx + 1, zy + cy + 1, 1, 1); ctx.fillRect(zx + cx + 1, zy + cy + 2, 2, 1); break;
           default: ctx.fillRect(zx + cx, zy + cy, 1, 1); break;
         }
@@ -376,6 +391,68 @@ class BattleRenderer {
         ctx.globalAlpha = 0.5 * life; pxRing(ctx, X, Y, R, R * 0.62, true);
         break;
       }
+      case 'spores': case 'toxic': {
+        // nuvem de esporos (verde e roxa, borbulhando)
+        for (let i = 0; i < 8; i++) {
+          const an = i * 0.8 + t * 0.35 + (z.seed % 5), rr = R * (0.2 + (i % 3) * 0.22);
+          ctx.globalAlpha = 0.28 * life; ctx.fillStyle = i % 3 ? '#8fbf4a' : '#9a70c0';
+          pxEllipse(ctx, X + Math.cos(an) * rr, Y + Math.sin(an) * rr * 0.6 - 3, R * 0.36, R * 0.26);
+        }
+        ctx.fillStyle = '#e6ffb0';
+        for (let i = 0; i < 6; i++) { const ph = (t * 0.9 + i / 6) % 1, an = i * 2.3 + (z.seed % 7); ctx.globalAlpha = Math.sin(ph * Math.PI) * life; ctx.fillRect(Math.round(X + Math.cos(an) * R * 0.6), Math.round(Y + Math.sin(an) * R * 0.35 - ph * 10), 1, 1); }
+        break;
+      }
+      case 'caltrops': {
+        ctx.globalAlpha = 0.35 * life; ctx.fillStyle = '#6b5a3a'; pxRing(ctx, X, Y, R, R * 0.66, true);
+        ctx.fillStyle = '#d8d0c0';
+        for (let i = 0; i < 16; i++) {
+          const an = hash2(i, 1, z.seed % 997) * Math.PI * 2, rr = Math.sqrt(hash2(i, 2, z.seed % 997)) * R * 0.9;
+          const sx = Math.round(X + Math.cos(an) * rr), sy = Math.round(Y + Math.sin(an) * rr * 0.62);
+          ctx.globalAlpha = 0.9 * life; ctx.fillRect(sx, sy, 1, 1); ctx.fillRect(sx - 1, sy + 1, 3, 1);
+        }
+        break;
+      }
+      case 'web': {
+        ctx.fillStyle = '#eef0f4';
+        for (let i = 0; i < 8; i++) {
+          const an = (i / 8) * Math.PI * 2;
+          for (let k2 = 0; k2 < 1; k2 += 0.12) { ctx.globalAlpha = 0.5 * life; ctx.fillRect(Math.round(X + Math.cos(an) * R * k2), Math.round(Y + Math.sin(an) * R * 0.62 * k2), 1, 1); }
+        }
+        ctx.globalAlpha = 0.45 * life;
+        pxRing(ctx, X, Y, R * 0.5, R * 0.31, false); pxRing(ctx, X, Y, R * 0.85, R * 0.53, true);
+        break;
+      }
+      case 'healRain': {
+        ctx.globalAlpha = 0.14 * life; ctx.fillStyle = '#9fe8ff'; pxEllipse(ctx, X, Y, R, R * 0.7);
+        ctx.globalAlpha = (0.45 + 0.2 * Math.sin(t * 5)) * life; ctx.fillStyle = '#9fe8ff'; pxRing(ctx, X, Y, R, R * 0.7, true);
+        ctx.fillStyle = '#d8f6ff';
+        for (let i = 0; i < 12; i++) {
+          const ph = (t * 1.6 + i / 12) % 1, an = i * 2.1 + (z.seed % 9), rr = R * (0.2 + (i % 4) * 0.2);
+          ctx.globalAlpha = life * (1 - ph);
+          ctx.fillRect(Math.round(X + Math.cos(an) * rr), Math.round(Y + Math.sin(an) * rr * 0.6 - (1 - ph) * 26), 1, 2);
+        }
+        break;
+      }
+      case 'swarm': {
+        // enxame de abelhas zanzando
+        ctx.globalAlpha = 0.12 * life; ctx.fillStyle = '#e8b23a'; pxEllipse(ctx, X, Y - 4, R, R * 0.6);
+        for (let i = 0; i < 14; i++) {
+          const an = t * (2 + (i % 3)) + i * 1.7, rr = R * (0.25 + 0.7 * hash2(i, 3, z.seed % 991));
+          const bx = Math.round(X + Math.cos(an) * rr), by = Math.round(Y - 6 + Math.sin(an * 1.3) * rr * 0.5);
+          ctx.globalAlpha = life; ctx.fillStyle = '#ffd84a'; ctx.fillRect(bx, by, 1, 1); ctx.fillStyle = '#241808'; ctx.fillRect(bx + 1, by, 1, 1);
+        }
+        break;
+      }
+      case 'mist': {
+        for (let i = 0; i < 7; i++) {
+          const an = i * 0.9 + t * 0.3 + (z.seed % 5), rr = R * (0.25 + (i % 3) * 0.2);
+          ctx.globalAlpha = 0.22 * life; ctx.fillStyle = i % 2 ? '#fff1c0' : '#f6fbff';
+          pxEllipse(ctx, X + Math.cos(an) * rr, Y + Math.sin(an) * rr * 0.6 - 4, R * 0.42, R * 0.3);
+        }
+        ctx.fillStyle = '#ffe27a';
+        for (let i = 0; i < 6; i++) { const ph = (t * 0.8 + i / 6) % 1, an = i * 1.9 + (z.seed % 7); ctx.globalAlpha = Math.sin(ph * Math.PI) * life; ctx.fillRect(Math.round(X + Math.cos(an) * R * 0.6), Math.round(Y + Math.sin(an) * R * 0.4 - ph * 12), 1, 2); }
+        break;
+      }
       case 'trap': {
         ctx.globalAlpha = 0.55 * life; ctx.fillStyle = '#8a6a3a';
         pxRing(ctx, X, Y, R + 1, (R + 1) * 0.6, true);
@@ -397,6 +474,44 @@ class BattleRenderer {
         ctx.globalAlpha = 0.4 + 0.4 * k;
         ctx.fillStyle = C.colors[0]; pxRing(ctx, cx, cy, r * (1 - k * 0.5), r * 0.72 * (1 - k * 0.5), true);
         ctx.fillStyle = C.colors[1]; pxRing(ctx, cx, cy, r * (0.5 + k * 0.5), r * 0.72 * (0.5 + k * 0.5), false);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      if (a.kind === 'bomb') {
+        // carga grudada no alvo: pisca cada vez mais rápido e mostra o raio da explosão
+        const k = clamp(a.t / a.delay, 0, 1), cx = px(a.x), cy = px(a.y), r = a.r * RS;
+        const col = ELEMENTS[a.element] ? ELEMENTS[a.element].color : '#ff5a4a';
+        const on = Math.floor(b.time * (4 + k * 14)) % 2 === 0;
+        ctx.globalAlpha = 0.18 + 0.25 * k; ctx.fillStyle = col; pxRing(ctx, cx, cy, r, r * 0.72, true);
+        ctx.globalAlpha = 1; ctx.fillStyle = on ? '#ffffff' : col;
+        ctx.fillRect(cx - 1, cy - 20, 3, 3);
+        ctx.fillStyle = '#241818'; ctx.fillRect(cx, cy - 22, 1, 2);
+        continue;
+      }
+      if (a.kind === 'rain') {
+        const k = clamp(a.t / a.delay, 0, 1), cx = px(a.x), cy = px(a.y), r = a.r * RS;
+        const col = ELEMENTS[a.element] ? ELEMENTS[a.element].color : '#ffffff';
+        ctx.globalAlpha = 0.15 + 0.3 * k; ctx.fillStyle = col; pxRing(ctx, cx, cy, r, r * 0.72, true);
+        if (k > 0.55) {
+          const fy = cy - (1 - (k - 0.55) / 0.45) * 70;
+          ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillRect(cx - 1, Math.round(fy) - 3, 3, 4);
+          ctx.fillStyle = ELEMENTS[a.element] ? ELEMENTS[a.element].light : '#ffffff'; ctx.fillRect(cx, Math.round(fy) - 2, 1, 2);
+        }
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      if (a.kind === 'rockfall' || a.kind === 'web') {
+        const k = clamp(a.t / a.delay, 0, 1), cx = px(a.x), cy = px(a.y), r = a.r * RS;
+        const rock = a.kind === 'rockfall';
+        ctx.globalAlpha = 0.2 + 0.3 * k; ctx.fillStyle = rock ? '#8a7a5a' : '#eef0f4'; pxEllipse(ctx, cx, cy, r * k, r * 0.72 * k);
+        ctx.globalAlpha = 0.6 + 0.3 * Math.sin(b.time * 20); pxRing(ctx, cx, cy, r, r * 0.72, true);
+        if (rock) {
+          for (let i = 0; i < 3; i++) {
+            const fy = cy - (1 - k) * (80 + i * 20), fx2 = cx + (i - 1) * 7;
+            ctx.globalAlpha = 1; ctx.fillStyle = '#77764c'; ctx.fillRect(fx2 - 2, Math.round(fy) - 2, 4, 4);
+            ctx.fillStyle = '#bfa165'; ctx.fillRect(fx2 - 2, Math.round(fy) - 2, 2, 1);
+          }
+        }
         ctx.globalAlpha = 1;
         continue;
       }
@@ -474,8 +589,29 @@ class BattleRenderer {
 
   drawProp(ctx, p) {
     const art = Scenery.prop(p.type, p.variant, this.battle.biomeId);
-    const x = px(p.x) - art.ax, y = px(p.y) - art.ay;
+    const b = this.battle;
+    let x = px(p.x) - art.ax, y = px(p.y) - art.ay;
+    // pedra do Desmoronamento ou escombro: cai do alto
+    if (p.fallen != null && b.time - p.fallen < 0.25) y -= Math.round((1 - (b.time - p.fallen) / 0.25) * 30);
     ctx.drawImage(art.canvas, x, y);
+    if (p.def.shots && p.shots < p.def.shots) {
+      // rachaduras conforme os golpes que aguentou
+      ctx.fillStyle = '#2a1c10';
+      const n = (p.def.shots - p.shots) * 2;
+      for (let i = 0; i < n; i++) ctx.fillRect(x + 3 + Math.floor(hash2(i, 1, p.id) * (art.w - 6)), y + 4 + Math.floor(hash2(i, 2, p.id) * (art.h - 8)), 1 + (i % 2), 1);
+    }
+    if (p.def.vent && p.ventT < 1.4) {
+      // o gêiser borbulha antes de jorrar
+      ctx.fillStyle = '#eef4f6';
+      for (let i = 0; i < 3; i++) { const ph = (b.time * 2 + i / 3) % 1; ctx.globalAlpha = 1 - ph; ctx.fillRect(px(p.x) - 2 + i * 2, px(p.y) - 2 - Math.round(ph * 10), 1, 2); }
+      ctx.globalAlpha = 1;
+    }
+    if (p.def.puff && !(p.puffCd > 0)) {
+      ctx.fillStyle = '#e6ffb0';
+      ctx.globalAlpha = 0.5 + 0.4 * Math.sin(b.time * 4 + p.id);
+      ctx.fillRect(px(p.x) - 1, y + 2, 1, 1); ctx.fillRect(px(p.x) + 3, y + 4, 1, 1);
+      ctx.globalAlpha = 1;
+    }
     if (p.hitFlash > 0) {
       ctx.globalAlpha = 0.55;
       ctx.globalCompositeOperation = 'lighter';
@@ -558,9 +694,10 @@ class BattleRenderer {
     }
     // aura (fúria / ataque conjunto / contra-golpe / espelho / Alfa): contorno colorido
     const auraCol = f.jointGlow > 0 ? '#5fd4c4' : b.hasStatus(f, 'enraged') ? '#ff3b3b' : b.hasStatus(f, 'countering') ? '#ffe066'
-      : b.hasStatus(f, 'reflecting') ? '#c9f0ff' : b.hasStatus(f, 'evasive') ? '#9fe0ff' : f.alpha ? '#ff8a3a' : null;
+      : b.hasStatus(f, 'reflecting') ? '#c9f0ff' : b.hasStatus(f, 'evasive') ? '#9fe0ff' : f.alpha ? '#ff8a3a' : f.pack && f.pack.lead ? '#ffcc4d' : null;
     if (auraCol) {
-      ctx.globalAlpha = (auraCol === '#ff8a3a' && !b.hasStatus(f, 'enraged') ? 0.3 + 0.15 * Math.sin(b.time * 4) : 0.55 + 0.35 * Math.sin(b.time * 12)) * alpha;
+      const calm = (auraCol === '#ff8a3a' || auraCol === '#ffcc4d') && !b.hasStatus(f, 'enraged');
+      ctx.globalAlpha = (calm ? 0.3 + 0.15 * Math.sin(b.time * 4) : 0.55 + 0.35 * Math.sin(b.time * 12)) * alpha;
       const tint = this.tinted(fr, auraCol);
       for (const [ax2, ay2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(tint, dx + ax2, dy + ay2);
     }
@@ -571,6 +708,14 @@ class BattleRenderer {
       ctx.drawImage(MonsterSprites.variant(fr, 'flash'), dx, dy);
     }
     ctx.restore();
+    if (b.hasStatus(f, 'cocooned')) {
+      // casulo de seda envolvendo o monstro
+      const h = fr.bottom - fr.top, cy = dy + fr.top + h / 2;
+      ctx.fillStyle = '#efe2bf'; ctx.globalAlpha = 0.85; pxEllipse(ctx, gx, cy, (fr.right - fr.left) * 0.5, h * 0.55);
+      ctx.fillStyle = '#c8b890'; ctx.globalAlpha = 1;
+      for (let i = -2; i <= 2; i++) ctx.fillRect(Math.round(gx - (fr.right - fr.left) * 0.45), Math.round(cy + i * h * 0.18), Math.round((fr.right - fr.left) * 0.9), 1);
+      ctx.globalAlpha = 1;
+    }
     if (f.shield > 0) {
       ctx.fillStyle = '#9fd8ff';
       ctx.globalAlpha = 0.5 + 0.2 * Math.sin(b.time * 8);
@@ -629,6 +774,12 @@ class BattleRenderer {
     ctx.fillRect(x, top, Math.round(w * hf), 2);
     ctx.fillStyle = HUD.en;
     ctx.fillRect(x, top + 2, Math.round(w * clamp(f.energy / f.energyMax, 0, 1)), 1);
+    if (f.pack && f.pack.lead) {
+      // coroa do líder do bando, ao lado da barra de vida
+      ctx.fillStyle = HUD.outline; ctx.fillRect(x - 8, top - 2, 7, 5);
+      ctx.fillStyle = '#ffcc4d';
+      for (const [cx2, cy2] of [[0, 0], [2, 0], [4, 0], [0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [0, 2], [1, 2], [2, 2], [3, 2], [4, 2]]) ctx.fillRect(x - 7 + cx2, top - 1 + cy2, 1, 1);
+    }
     if (f.cast && f.cast.total > 0.05) {
       ctx.fillStyle = HUD.outline;
       ctx.fillRect(x - 1, top + 3, w + 2, 2);
@@ -684,6 +835,19 @@ class BattleRenderer {
           for (let i = 0; i < 9; i++) { ctx.globalAlpha = 1 - i / 10; ctx.fillRect(Math.round(x - p.dx * i * 1.5), Math.round(y - p.dy * i * 1.5), 1, 1); }
           ctx.globalAlpha = 1;
           break;
+        case 'acid':
+          ctx.fillStyle = '#8fd14f'; ctx.fillRect(x - 1, y - 2, 3, 3);
+          ctx.fillStyle = '#e6ffb0'; ctx.fillRect(x - 1, y - 2, 1, 1);
+          break;
+        case 'wave': {
+          // arco perpendicular à direção, na cor do elemento
+          const w = Math.round(p.radius * RS) + 1;
+          for (let i = -w; i <= w; i++) {
+            const bx = Math.round(x - p.dy * i - p.dx * Math.abs(i) * 0.35), by = Math.round(y + p.dx * i - p.dy * Math.abs(i) * 0.35);
+            ctx.fillStyle = Math.abs(i) < 2 ? light : col; ctx.fillRect(bx, by - 1, 1, 3);
+          }
+          break;
+        }
         case 'hook':
           if (p.src && !p.src.dead) {
             ctx.strokeStyle = '#9a9aa8'; ctx.lineWidth = 1; ctx.setLineDash([2, 1]);
@@ -821,9 +985,41 @@ class BattleRenderer {
           ctx.setLineDash([]);
           break;
         }
+        case 'web': {
+          ctx.fillStyle = '#eef0f4';
+          const r = (fx.r || 24) * RS * (0.5 + k * 0.6);
+          for (let i = 0; i < 8; i++) { const an = (i / 8) * Math.PI * 2; for (let j = 1; j <= 4; j++) ctx.fillRect(Math.round(X + Math.cos(an) * r * j / 4), Math.round(Y + Math.sin(an) * r * 0.6 * j / 4), 1, 1); }
+          pxRing(ctx, X, Y, r * 0.6, r * 0.36, false);
+          break;
+        }
+        case 'rockHit': {
+          ctx.fillStyle = '#c9b28a';
+          const r = fx.r * RS * (0.4 + k * 0.8);
+          ctx.globalAlpha = a * 0.5; pxEllipse(ctx, X, Y, r, r * 0.62);
+          ctx.globalAlpha = a; ctx.fillStyle = '#8a7a5a'; pxRing(ctx, X, Y, r, r * 0.62, true);
+          break;
+        }
+        case 'geyser': {
+          // coluna d'água fervendo
+          const h = Math.round(Math.sin(Math.min(1, k * 1.6) * Math.PI) * 34);
+          ctx.fillStyle = '#a9dcff'; ctx.fillRect(X - 3, Y - h, 7, h);
+          ctx.fillStyle = '#eaffff'; ctx.fillRect(X - 1, Y - h, 3, h);
+          ctx.fillStyle = '#eef4f6'; ctx.globalAlpha = a * 0.6; pxEllipse(ctx, X, Y - h, 6 + k * 6, 3 + k * 2);
+          break;
+        }
+        case 'topple': {
+          // o pilar tomba: a coluna se deita ao longo da linha e levanta poeira
+          const x2 = px(fx.x2), y2 = px(fx.y2), kk = Math.min(1, k * 2.2);
+          const ex = X + (x2 - X) * kk, ey = Y + (y2 - Y) * kk;
+          ctx.globalAlpha = 1; ctx.strokeStyle = '#c8c0a8'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(X, Y - 3); ctx.lineTo(ex, ey - 3); ctx.stroke();
+          ctx.strokeStyle = '#f6f2e6'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X, Y - 5); ctx.lineTo(ex, ey - 5); ctx.stroke();
+          if (k > 0.45) { ctx.globalAlpha = a; ctx.fillStyle = '#d8d2c0'; pxEllipse(ctx, (X + x2) / 2, (Y + y2) / 2, Math.abs(x2 - X) / 2 + 6, 4); }
+          break;
+        }
         case 'explosion': case 'meteorHit': {
           const r = fx.r * RS * (0.3 + k * 0.8);
-          ctx.fillStyle = fx.type === 'explosion' ? '#ff8a3d' : fx.color;
+          ctx.fillStyle = fx.type === 'explosion' ? fx.color || '#ff8a3d' : fx.color;
           ctx.globalAlpha = a * 0.5;
           pxEllipse(ctx, X, Y, r, r * 0.72);
           ctx.globalAlpha = a;

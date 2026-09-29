@@ -14,6 +14,9 @@
     ["fruit", 160, 200],
     ["fruit", 320, 200],
     ["crystal", 60, 200],
-    ["crystal", 420, 200]
+    ["crystal", 420, 200],
+    ["sacredUrn", 289, 237],
+    ["unstableCrystal", 178, 147],
+    ["crackedPillar", 336, 254]
   ]
 }

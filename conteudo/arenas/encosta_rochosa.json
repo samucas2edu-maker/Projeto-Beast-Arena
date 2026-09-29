@@ -12,6 +12,9 @@
     ["bigRock", 240, 200],
     ["crystal", 60, 200],
     ["crystal", 420, 222],
-    ["crate", 410, 92]
+    ["crate", 410, 92],
+    ["powderKeg", 245, 137],
+    ["lowWall", 227, 251],
+    ["termiteMound", 186, 224]
   ]
 }

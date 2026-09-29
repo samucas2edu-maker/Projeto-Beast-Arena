@@ -14,6 +14,8 @@
     ["mushroom", 150, 262],
     ["mushroom", 330, 140],
     ["rock", 70, 110],
-    ["rock", 410, 290]
+    ["rock", 410, 290],
+    ["waterBarrel", 280, 146],
+    ["sporeShroom", 370, 146]
   ]
 }

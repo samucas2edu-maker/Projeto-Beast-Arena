@@ -15,6 +15,9 @@
     ["bigRock", 80, 200],
     ["bigRock", 400, 200],
     ["rock", 240, 140],
-    ["rock", 240, 262]
+    ["rock", 240, 262],
+    ["unstableCrystal", 306, 222],
+    ["powderKeg", 283, 158],
+    ["sandbags", 401, 120]
   ]
 }

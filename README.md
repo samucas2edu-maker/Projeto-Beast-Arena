@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.13 · build livre, esquiva especial e dificuldade nova)
+# Beast Arena — versão para testes (v0.14 · habilidades novas, cenário vivo e bandos)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.14 as lutas ficaram muito mais variadas.** São **29 habilidades novas** (131 no total): dano em área (Lança-chamas contínuo, Chuva Elemental, Marca Explosiva, Onda, Terremoto), habilidades que **mexem no cenário** (o Terremoto arremessa as pedras e caixotes por perto, o Desmoronamento deixa pedras no chão, o Jardim Vital faz brotar abóboras, o Totem Elemental atira sozinho), curas novas (Chuva Curativa, Doação de Vida, Casulo, Coração Generoso), efeitos negativos (Confundir, Praga contagiosa, Nuvem de Esporos com Ferida Profunda, Estrepes, Teia) e **roubo de vida** (Mordida Vampírica, Toque Vampírico, Ceifar, Sede de Sangue, Pacto de Sangue). As habilidades de área **deixam o chão com o efeito do elemento** — o Lança-chamas faz o chão pegar fogo e incendeia arbustos — e os chãos reagem entre si (fogo na água vira vapor, terra na água vira areia movediça, eletricidade numa poça eletrifica a poça inteira). O cenário ganhou **14 objetos novos**: mureta e barricada que seguram tiros, sacos de areia e barris que quebram em áreas (areia, poça, óleo que pega fogo), barril de pólvora e cristal instável que explodem em cadeia, cupinzeiro que vira buraco, colmeia, ânfora sagrada, gêiser, cogumelo de esporos, pilar rachado que desaba e arbusto espinhoso — e a IA atira nos barris perto dos inimigos. E os selvagens agora também andam em **bandos** de 3 a 6 com um líder (com a mesma dificuldade do Alfa, só um jeito diferente de lutar), que aparecem no mapa como o líder com dois companheiros agrupados e uma pegada com o tamanho do bando. Detalhes em [Habilidades novas, cenário vivo e bandos (v0.14)](#habilidades-novas-cenário-vivo-e-bandos-v014).
 
 **Na v0.13 a build ficou livre e a dificuldade ganhou metas claras.** A **função** (Tanque, Suporte, Atacante, Atirador, Controlador) não vem mais do corpo nem dá atributos: ela sai da **build** — as habilidades que você escolhe no leque de cada parte (no Laboratório, sem sorteio), os traços e os reforços de DNA. Um corpo de Tartaruga pode virar tanque, suporte ou atacante; 29 partes ganharam opções de outras funções para toda família conseguir montar qualquer papel. **Esquivar ficou especial**: só esquiva quem tem biologia, traço ou habilidade para isso, e a velocidade pesa. E a dificuldade foi calibrada para as metas do projeto (selvagens: 60/75/95% sem plano e 75/95/99% planejado; chefes: 1/5/15% sem plano e 50/75/99% planejado, com 10 níveis abaixo, no mesmo nível e 10 acima), com uma vantagem por diferença de nível e a Formação valendo o dobro contra chefes. Detalhes em [Build livre, esquiva e dificuldade (v0.13)](#build-livre-esquiva-e-dificuldade-v013).
 
@@ -85,6 +87,8 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Criar personagem (nome único, cabelo, acessório, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
+| Bandos (3 a 6 com um líder) e a escolha de quem docilizar | No mapa, o monstro com dois companheiros e a pegada ao lado do nível |
+| Habilidades novas, chão com efeitos e objetos novos do cenário | Qualquer luta (arenas das regiões e do Coliseu); no Laboratório, os leques de cada parte |
 | NPCs: Curandeira (cura), Vendedor (loja), Cientista (Laboratório), Mestra do Coliseu, Guia (história e missões), moradores | Vila Alvorada; os quatro primeiros dentro dos estabelecimentos (portas das casas e do Coliseu), onde só o seu grupo aparece |
 | Missões e diário | Converse com o Guia → aba Missões |
 | Batalhas contra treinadores (1 a 3 monstros) | 3 treinadores NPC em cada região |
@@ -267,6 +271,62 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Habilidades novas, cenário vivo e bandos (v0.14)
+
+**Habilidades novas (29).** Todas entram nos leques das partes com a cara da biologia (Tubarão com Sede de Sangue, Cabeça Bocuda com Mordida Vampírica, Patas de Aranha com Teia, Corpo de Gosma com Pegadas Elementais, Chama Viva com Lança-chamas...), puxam para uma função (`BUILD_ROLE`) e podem ser escolhidas no Laboratório.
+
+| Tipo | Habilidades |
+|---|---|
+| Área (e chão com efeito) | **Sopro Contínuo** (Lança-chamas / Jato Contínuo / Arco Voltaico / Tempestade de Areia: cone por 1,6 s que fere várias vezes e deixa o chão), **Chuva Elemental** (5 impactos na área), **Marca Explosiva** (gruda no alvo e explode em 2 s nele e em quem estiver perto), **Onda** (avança em linha, empurra e molha/queima/eletrifica/atola o caminho), **Ceifar** (giro com roubo de vida), **Rajada Dispersa** (ataque básico que respinga) |
+| Cenário | **Terremoto** (fere em volta e arremessa as pedras, caixotes e barris por perto nos inimigos), **Desmoronamento** (atordoa e deixa 3 pedras no chão, que bloqueiam tiros e podem ser arremessadas), **Jardim Vital** (abóboras que só a sua equipe come), **Totem Elemental** (obstáculo que atira sozinho no inimigo mais perto), **Estrepes** e **Teia** (áreas que ficam no chão) |
+| Cura e proteção | **Chuva Curativa** (cura e limpa queimadura, sangramento, veneno, praga e Ferida Profunda; apaga o fogo do chão), **Doação de Vida** (dá a própria vida ao aliado), **Casulo** (o aliado em perigo fica intocável por 2 s e sai curado — ótimo contra o golpe carregado dos chefes), **Troca de Lugar** (tanque que salva o aliado cercado e provoca), **Coração Generoso** (passiva: cura quem cai abaixo de 35%) |
+| Efeitos negativos | **Confundir** (o alvo golpeia quem estiver perto, até os aliados), **Praga** (dano com o tempo que pula para o aliado mais perto quando acaba ou o alvo cai), **Nuvem de Esporos** (veneno e **Ferida Profunda**: −50% de cura), **Cuspe Ácido** (Ferida Profunda e Defesa Reduzida), **Corpo Tóxico** (passiva: envenena quem bate corpo a corpo) |
+| Roubo de vida | **Mordida Vampírica** (70%), **Toque Vampírico** (ataque básico, 30%), **Ceifar** (35% em área), **Sede de Sangue** (passiva: 12%, o dobro em quem sangra), **Pacto de Sangue** (aliados por perto recuperam 25% do dano por 6 s) |
+| Outras passivas | **Pegadas Elementais** (deixa o chão do elemento por onde anda), **Instinto de Bando** (+6% de dano por aliado por perto), **Afinidade com o Terreno** (no chão do próprio elemento: +20% de dano, recupera vida e não sofre com ele) |
+
+**Terreno.** O Sopro, a Queda Elemental e as habilidades novas de área deixam o chão com o efeito do elemento de quem usou: **fogo** fere e faz pegar fogo (e incendeia arbustos, juncos, caixotes e barricadas, espalhando o fogo); **água** molha e atrasa (prepara o Eletrocutar); **eletricidade** dá choques que eletrizam; **terra** fere pouco e atola. Os chãos reagem: fogo na água (ou água no fogo e na lava) vira **vapor** (Cansado e Cego), terra na água vira **areia movediça**, eletricidade numa poça eletrifica **a poça inteira**; o fogo acende o óleo e detona a pólvora.
+
+**Objetos novos no cenário (14)**, nas 30 arenas desenhadas (77 objetos, pelo tema de cada lugar; no Coliseu em pares espelhados) e nas arenas sorteadas de cada bioma:
+
+| Objeto | O que faz |
+|---|---|
+| Mureta | Bloqueia os tiros, mas dá para passar por cima |
+| Barricada | Bloqueia 3 tiros e quebra (e pega fogo) |
+| Sacos de Areia | Aguentam 5 golpes e viram areia que atola |
+| Barril d'Água | Quebra numa poça (Molhado; atrasa quem não é peixe) |
+| Barril de Óleo | Quebra numa mancha de óleo que escorrega; o fogo a transforma em chamas |
+| Barril de Pólvora | Explode com qualquer golpe (e com o fogo do chão), deixa chamas e detona os outros objetos em volta |
+| Cristal Instável | Explode em descarga elétrica que atordoa |
+| Cupinzeiro | Quebra e deixa um **buraco**: quem cai fica atordoado e sai devagar |
+| Colmeia | Quebra num enxame que envenena todos em volta (os dois lados) |
+| Ânfora Sagrada | Quebra numa névoa que cura todos em volta (os dois lados) |
+| Gêiser | Jorra de tempos em tempos: fere, molha e atordoa quem estiver em cima (borbulha antes) |
+| Cogumelo de Esporos | Solta esporos em quem encosta (veneno e Ferida Profunda) e recarrega |
+| Pilar Rachado | Quebra e **desaba em linha** para o lado oposto ao golpe, atordoando quem estiver embaixo |
+| Arbusto Espinhoso | Esconde de tiros como um arbusto, mas faz sangrar quem passa |
+
+Golpes em área (e explosões) também atingem esses objetos. A IA com tática atira nos barris e cristais quando há inimigos em volta e nenhum aliado.
+
+**Bandos.** Um em cada quatro selvagens (ajustável por área em `conteudo/mapas`, campo `packs`) nasce como um bando de 3 a 6 da mesma família — Matilha, Cardume, Revoada, Ninhada, Clã, Legião, Enxame, Aglomerado ou Tribo (Criaturas Míticas e Deuses andam sozinhos). No mapa aparece o líder com dois companheiros agrupados atrás dele e uma pegada com o tamanho do bando ao lado do nível. Cada membro vale menos quanto maior o bando (`PACK` em `js/battle.js`), e o bando tem os próprios comportamentos, que crescem com a região:
+- **Liderança**: enquanto o líder (coroa dourada) está de pé o bando causa mais dano; se ele cair, o bando fica abalado.
+- **Uivo**: o líder cura e acelera o bando de tempos em tempos.
+- **Cerco**: vários membros no mesmo alvo causam mais dano.
+- **Emboscada**: nas regiões finais, alguns começam escondidos nos flancos.
+
+Rende o mesmo que um Alfa. Depois da vitória você escolhe qual docilizar e, se ele recusar, só ele volta para a revanche. Golpes em área, controle em grupo e quem protege os aliados rendem mais contra bandos.
+
+Medido por simulação (`npm run sim-estrategia`, `npm run sim-chefes`); ±10 níveis de diferença:
+
+| Média das regiões 1 e 2 | 10 níveis abaixo | Mesmo nível | 10 níveis acima |
+|---|---|---|---|
+| Alfa sem plano / planejada | 53% / 77% | 74% / 91% | 95% / 99% |
+| Bando sem plano / planejada | 51% / 78% | 72% / 92% | 97% / 99% |
+| Chefes (média dos 12) sem plano / planejada | 6% / 52% | 7,5% / 74% | 22% / 86% |
+
+Cada tamanho de bando fica parecido (mesmo nível: 72–78% sem plano, 89–93% planejado). O simulador de chefes agora também usa o Laboratório com a dica do chefe (troca a habilidade de cada parte pela que responde ao chefe, sem mudar a função nem largar a cura), como um jogador que planeja.
+
+Novos no `npm test`: terreno e reações entre chãos, cada habilidade nova, cada objeto novo, a IA atirando no barril, bandos (vida por tamanho, líder, uivo, cerco, emboscada, revanche só do escolhido) e 16 lutas de bando em arenas cheias de objetos idênticas no servidor e no aparelho (`tools/test.js`); bando no mapa, encontro, luta, recompensa e docilização escolhendo o membro (`tools/test-server.js`).
 
 ## Build livre, esquiva e dificuldade (v0.13)
 

@@ -30,6 +30,7 @@ const WorldView = {
     crown: ['#.#.#', '#####', '#####'],
     star: ['..#..', '.###.', '#####', '.###.', '..#..'],
     arena: ['#...#', '##.##', '.###.', '##.##', '#...#'],
+    paw: ['.#.#.', '#...#', '.###.', '#####', '.###.'],
   },
 
   // ---------------- montar / desmontar ----------------
@@ -248,8 +249,8 @@ const WorldView = {
     let f;
     if (e.kind === 'monster' || e.kind === 'boss') f = MonsterSprites.frame(e.mon, 'fr', 'idle');
     else f = Avatar.frame(e.look, 's', 'idle');
-    const w = Math.max(16, f.w), h = Math.max(22, f.h);
-    return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2, y1: fy + 4, sort: fy, hh: h };
+    const w = Math.max(16, f.w) + (e.pack ? 12 : 0), h = Math.max(22, f.h);
+    return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2 - (e.pack ? 4 : 0), y1: fy + 4, sort: fy, hh: h };
   },
   tap(cx, cy) {
     if (!World.map || World.status !== 'online') return;
@@ -374,10 +375,15 @@ const WorldView = {
       if (o.px - cx > VW || o.px + o.sp.w - cx < 0 || o.py - cy > VH || o.py + o.sp.h - cy < 0) continue;
       items.push({ s: o.sort, o });
     }
-    for (const e of World.ents.values()) items.push({ s: e.y * T + 12, e });
+    for (const e of World.ents.values()) {
+      items.push({ s: e.y * T + 12, e });
+      // bando: os companheiros (até 2) entram na ordem de desenho pela posição deles
+      if (e.pack) for (let i = 0; i < e.pack.looks.length; i++) { const q = World.packFollower(e, i); items.push({ s: q.y * T + 12 - 0.1, fl: { e, i, q } }); }
+    }
     items.sort((a, b) => a.s - b.s);
     for (const it of items) {
       if (it.o) ctx.drawImage(it.o.sp.canvas, it.o.px - cx, it.o.py - cy);
+      else if (it.fl) this.drawFollower(ctx, it.fl, t);
       else this.drawEnt(ctx, it.e, t);
     }
     this.drawFx(ctx, t);
@@ -522,6 +528,25 @@ const WorldView = {
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
   },
+  // companheiro do bando: mesmo passo e direção do líder, um pouco mais escuro (fica em segundo plano)
+  drawFollower(ctx, fl, t) {
+    const e = fl.e, look = e.pack.looks[fl.i], q = fl.q, T = WORLD_TILE;
+    if (!look) return;
+    const fx = Math.round(q.x * T + 8 - this.camX), fy = Math.round(q.y * T + 12 - this.camY);
+    if (fx < -40 || fy < -10 || fx > this.VW + 40 || fy > this.VH + 60) return;
+    const hx = e.hx || 1;
+    const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
+    const ph = e.walkPh + 0.7 + fl.i * 1.3;
+    const pose = e.path ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const f = MonsterSprites.get(look, view, pose);
+    const base = MonsterSprites.frame(look, view, 'idle');
+    const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
+    ctx.globalAlpha = (e.st === 'fight' ? 0.45 : 0.9) * born;
+    ctx.fillStyle = 'rgba(12,24,12,0.3)';
+    pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
+    ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    ctx.globalAlpha = 1;
+  },
   icon(ctx, name, x, y, color) {
     const rows = this.ICONS[name];
     ctx.fillStyle = '#10141c';
@@ -555,7 +580,15 @@ const WorldView = {
       const fam = FAMILIES[e.mon.family];
       const rar = fam && RARITY[fam.rarity];
       const rare = !!(rar && rar.spawn < 0.5);
-      PixelFont.draw(ctx, 'NV' + e.level, fx, top, rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      if (e.pack) {
+        // bando: pegada + número de monstros, antes do nível (uma linha só)
+        const lv = 'NV' + e.level, n = String(e.pack.n);
+        const w = 7 + PixelFont.measure(n, 1, true) + 3 + PixelFont.measure(lv, 1, true);
+        const x0 = fx - Math.round(w / 2);
+        this.icon(ctx, 'paw', x0, top, '#ffcc4d');
+        PixelFont.draw(ctx, n, x0 + 7, top, '#ffcc4d', { small: true, outline: '#2a0e0e', shadow: null });
+        PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, '#ffd0c4', { small: true, outline: '#2a0e0e', shadow: null });
+      } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
       else if (rare) this.icon(ctx, 'star', fx - 2, top - 8 - (Math.floor(t / 400) % 2), rar.color);
       return;

@@ -12,6 +12,9 @@
     ["volcanic", 240, 242],
     ["rock", 60, 112],
     ["rock", 420, 290],
-    ["crystal", 240, 200]
+    ["crystal", 240, 200],
+    ["oilBarrel", 334, 164],
+    ["powderKeg", 177, 120],
+    ["geyser", 307, 227]
   ]
 }

@@ -152,6 +152,7 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `levels` | `[mínimo, máximo]` (padrão: níveis do bioma) |
 | `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
+| `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |
 
 Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
 
@@ -183,10 +184,15 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 - `biome` define as cores e o fundo. `bgSeed` escolhe a variação do fundo.
 - `props` (objetos da arena):
   - obstáculos: `rock`, `bigRock`, `crate`, `tombstone`, `pillar`;
-  - cobertura: `bush`, `reeds`;
+  - cobertura: `bush`, `reeds`, `thornBush` (Arbusto Espinhoso: faz sangrar quem passa);
   - itens de efeito: `crystal`, `fruit`, `mushroom`;
-  - especiais: `volcanic` (explode), `rod` (para-raios).
-- `zones`: `water`, `mud`, `lava`, `storm`, `spring`, com raio `r` de 10 a 70.
+  - especiais: `volcanic` (explode), `rod` (para-raios);
+  - seguram tiros: `lowWall` (Mureta: bloqueia tiros, dá para passar por cima), `barricade` (Barricada: 3 tiros e quebra), `sandbags` (Sacos de Areia: 5 golpes e viram areia);
+  - quebram em áreas: `waterBarrel` (poça), `oilBarrel` (óleo que pega fogo), `termiteMound` (Cupinzeiro: vira buraco), `hive` (Colmeia: enxame que envenena todos), `sacredUrn` (Ânfora Sagrada: névoa que cura todos);
+  - explodem: `powderKeg` (Barril de Pólvora: fogo e reação em cadeia; o chão em chamas também detona), `unstableCrystal` (Cristal Instável: descarga que atordoa);
+  - outros: `geyser` (Gêiser: jorra de tempos em tempos), `sporeShroom` (Cogumelo de Esporos: solta esporos em quem encosta), `crackedPillar` (Pilar Rachado: desaba em linha ao quebrar).
+- `zones`: `water`, `mud`, `lava`, `storm`, `spring`, `pit` (buraco), `oil` (óleo), `sand` (areia), com raio `r` de 10 a 70. As áreas `puddle`, `swarm`, `mist`, `toxic` e `flames` só aparecem durante a luta (objetos quebrados, explosões) e não podem ser colocadas na arena.
+- Golpes em área e explosões também atingem os objetos que reagem; o fogo do chão incendeia arbustos, juncos, caixotes e barricadas e detona a pólvora.
 - Para ver uma luta nela: Arena de Testes (modo dev) » "Arena desenhada".
 
 ## NPCs (`npcs.json`)

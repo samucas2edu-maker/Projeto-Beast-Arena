@@ -92,7 +92,7 @@ function palette() {
     box.appendChild(b);
   };
   for (const t of Object.keys(PROP_DEFS)) if (!PROP_DEFS[t].temp) add(PROP_DEFS[t].name, { kind: 'prop', type: t });
-  for (const t of Object.keys(ZONE_DEFS)) add('Zona: ' + ZONE_DEFS[t].name, { kind: 'zone', type: t });
+  for (const t of Object.keys(ZONE_DEFS)) if (!ZONE_DEFS[t].temp) add('Zona: ' + ZONE_DEFS[t].name, { kind: 'zone', type: t });
 }
 function battle() {
   return new Battle({ teamA: [], teamB: [], biome: arena.biome, seed: 1, headless: true, arena: { props: arena.props, zones: arena.zones }, arenaSeed: arena.bgSeed });

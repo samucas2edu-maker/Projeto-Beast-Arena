@@ -38,12 +38,12 @@ function clientCode() {
   }
   const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes })', ctx);
   // reproduz uma luta como o aparelho: com visual e alguns quadros extras depois do fim
-  C.replay = (setup, refights) => {
+  C.replay = (setup, refights, pick) => {
     const b = new C.Battle(JSON.parse(JSON.stringify(setup)));
     C.runToEnd(b);
     for (let k = 0; k < 80; k++) b.update(C.SIM_DT);
     for (let i = 0; i < (refights || 0); i++) {
-      b.refight(C.ECONOMY.refightHpFrac);
+      b.refight(C.ECONOMY.refightHpFrac, setup.mode === 'pack' ? pick || 0 : undefined);
       C.runToEnd(b);
       for (let k = 0; k < 150; k++) b.update(C.SIM_DT);
     }

@@ -12,6 +12,8 @@
     ["pillar", 160, 200],
     ["pillar", 320, 200],
     ["crystal", 60, 200],
-    ["crystal", 420, 200]
+    ["crystal", 420, 200],
+    ["crackedPillar", 124, 232],
+    ["unstableCrystal", 322, 264]
   ]
 }

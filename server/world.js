@@ -43,6 +43,7 @@ const BOSS_RANGE = 4;             // distância para entrar na sala do chefe (e 
 const BOSS_ROAM = 5;              // o chefe passeia até 5 células de onde ele mora
 const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esperando (ms)
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
+const PACK_CHANCE = 0.25;         // chance de nascer um bando (3 a 6) no lugar de um monstro sozinho (área: "packs")
 
 function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
@@ -157,9 +158,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const send = (s, msg) => sendRaw(s, JSON.stringify(msg));
 
   // ---------------- monstros do mapa ----------------
+  // bando: o líder anda no mapa com até 2 companheiros atrás (o resto fica subentendido no número)
   function monsterPublic(m) {
     const x = m.mon;
-    return { id: m.id, mon: { family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, st: m.state === 'fight' ? 'fight' : '' };
+    const out = { id: m.id, mon: { family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, st: m.state === 'fight' ? 'fight' : '' };
+    if (m.pack) out.pack = { n: m.pack.length + 1, name: G.PACK_NAMES[x.family] || 'Bando', looks: m.pack.slice(0, 2).map(monLook) };
+    return out;
   }
   function spawnMonster(inst, area, t) {
     const map = mapOf(inst);
@@ -169,8 +173,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const weights = G.spawnWeights(area.families || G.BIOMES[area.biome].spawns);
     const family = rng.weighted(weights);
     const level = rng.int(area.levels[0], area.levels[1]);
-    const mon = JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
-    const m = { id: newId('w'), area, mon, x: cell[0], y: cell[1], path: null, times: null, t0: t, speed: G.MONSTER_SPEED, state: 'idle', lockedBy: null, lockUntil: 0, reservedBy: null, reserveUntil: 0, nextWander: t + randInt(1500, 6000) };
+    // às vezes nasce um bando (3 a 6 da mesma família, com um líder); Míticas e Deuses andam sozinhos
+    const isPack = !!G.PACK_NAMES[family] && rng() < (area.packs != null ? area.packs : PACK_CHANCE);
+    const members = isPack ? JSON.parse(JSON.stringify(G.generatePack({ family, level, biome: map.biome, rng }))) : null;
+    const mon = members ? members[0] : JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
+    const m = { id: newId('w'), area, mon, pack: members ? members.slice(1) : null, x: cell[0], y: cell[1], path: null, times: null, t0: t, speed: G.MONSTER_SPEED, state: 'idle', lockedBy: null, lockUntil: 0, reservedBy: null, reserveUntil: 0, nextWander: t + randInt(1500, 6000) };
     inst.monsters.set(m.id, m);
     return m;
   }
@@ -563,7 +570,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const mc = cellAt(m, t);
     if (G.cellDist(me[0], me[1], mc[0], mc[1]) > G.ENGAGE_RANGE) { send(s, { t: 'err', text: 'O monstro se afastou.' }); m.reservedBy = null; return; }
     let r;
-    try { r = hooks.engage(s.account, { id: m.id, mon: m.mon, map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null, spawn: m.area.id }); }
+    try { r = hooks.engage(s.account, { id: m.id, mon: m.mon, pack: m.pack ? [m.mon].concat(m.pack) : null, map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null, spawn: m.area.id }); }
     catch (e) { m.reservedBy = null; send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível começar o encontro.' }); if (!e.status) console.error('[mundo] encontro', e); return; }
     m.reservedBy = null;
     m.lockedBy = s.accountId;

@@ -12,6 +12,8 @@
     ["volcanic", 150, 252],
     ["volcanic", 330, 150],
     ["volcanic", 100, 262],
-    ["volcanic", 380, 140]
+    ["volcanic", 380, 140],
+    ["geyser", 318, 252],
+    ["oilBarrel", 184, 221]
   ]
 }

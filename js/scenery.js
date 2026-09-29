@@ -820,6 +820,204 @@ const Scenery = (() => {
         for (const [dx, dy] of [[0, 0], [-1, 1], [0, 1], [1, 1], [0, 2]]) put(b, ax + dx, 1 + dy, C(dy === 0 ? '#fff6c2' : '#ffd43b'));
         break;
       }
+      // ---------- (v0.14) objetos novos ----------
+      case 'totem': {
+        // poste de pedra com a gema do elemento (variante = elemento: água, eletricidade, fogo, terra)
+        W = 14; H = 28; ax = 7; ay = 25;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 6, 2);
+        for (let y = 8; y <= ay; y++) for (let x = 3; x <= 10; x++) {
+          const t = x < 5 ? 0.8 : x > 8 ? 0.2 : 0.5 + (hash2(x, y, seed) - 0.5) * 0.3;
+          put(b, x, y, (y - 8) % 6 === 5 ? STONE[0] : rampAt(STONE, t, x, y, 0.3));
+        }
+        const GEM = [['#1f4f96', '#4aa8ff', '#a9dcff'], ['#a37a00', '#ffd43b', '#fff3a6'], ['#9c2a0c', '#ff6b35', '#ffc27a'], ['#5e3d1f', '#b5835a', '#e0bf8f']][variant % 4].map(C);
+        for (let y = 2; y <= 8; y++) { const w = y < 5 ? y - 1 : 9 - y; for (let x = -w; x <= w; x++) put(b, ax + x, y, GEM[x < 0 ? 2 : x > 0 ? 0 : 1]); }
+        put(b, ax - 1, 4, GEM[2]);
+        for (const [x, y] of [[ax - 2, 13], [ax + 1, 16], [ax - 1, 19]]) { put(b, x, y, GEM[1]); put(b, x + 1, y, GEM[1]); }
+        baseTufts(b, ax, ay, 9, seed + 7);
+        break;
+      }
+      case 'lowWall': {
+        // mureta: blocos baixos de pedra (dá para passar por cima; bloqueia os tiros)
+        W = 30; H = 14; ax = 15; ay = 11;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 14, 2.4);
+        for (let y = 3; y <= ay; y++) for (let x = 1; x <= 28; x++) {
+          const row = y < 7 ? 0 : 1, joint = y === 7 || (x + row * 4) % 8 === 0;
+          const t = y < 5 ? 0.85 : y > 9 ? 0.25 : 0.55 + (hash2(x, y, seed) - 0.5) * 0.25;
+          put(b, x, y, joint ? STONE[1] : rampAt(STONE, t, x, y, 0.3));
+        }
+        if (variant % 2) mossTop(b, 12, 5, 9, 3, seed + 3, 0.5);
+        baseTufts(b, ax, ay, 26, seed + 7);
+        break;
+      }
+      case 'barricade': {
+        // estacas de madeira cruzadas e amarradas
+        W = 26; H = 22; ax = 13; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 12, 2.4);
+        const pole = (x0, y0, x1, y1) => {
+          const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+          for (let i = 0; i <= n; i++) {
+            const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n);
+            put(b, x, y, WOOD2[3]); put(b, x + 1, y, WOOD2[2]); put(b, x, y + 1, WOOD2[1]);
+          }
+          put(b, x1, y1, WOOD2[4]);
+        };
+        pole(3, ay - 1, 11, 3); pole(22, ay - 1, 14, 3); pole(6, ay - 1, 20, 6); pole(19, ay - 1, 5, 6);
+        for (let x = 2; x <= 23; x++) { put(b, x, 12, WOOD2[1]); put(b, x, 13, WOOD2[2]); }
+        for (const x of [7, 13, 18]) { put(b, x, 11, C('#d8c088')); put(b, x, 14, C('#d8c088')); }
+        baseTufts(b, ax, ay, 20, seed + 7);
+        break;
+      }
+      case 'sandbags': {
+        W = 28; H = 18; ax = 14; ay = 15;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 13, 2.4);
+        const SAND = ['#5a4a2a', '#8a7448', '#b09a68', '#d0bc88', '#ece0b8'].map(C);
+        for (const [cx, cy] of [[6, 12], [14, 12.5], [22, 12], [10, 7.5], [18, 7.5]]) {
+          dome(b, cx, cy, 5.2, 3, SAND, { dither: 0.3 });
+          put(b, Math.round(cx - 4), Math.round(cy), SAND[0]); put(b, Math.round(cx + 4), Math.round(cy), SAND[0]);
+        }
+        break;
+      }
+      case 'waterBarrel': case 'oilBarrel': case 'powderKeg': {
+        W = 16; H = 20; ax = 8; ay = 17;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 7, 2);
+        const band = type === 'powderKeg' ? C('#c0302a') : METAL[1];
+        const wood = type === 'oilBarrel' ? ['#1c1820', '#2e2834', '#443c4c', '#5c5266', '#7a6e86'].map(C) : WOOD2;
+        for (let y = 4; y <= ay - 1; y++) {
+          const bulge = Math.round(Math.sin((y - 4) / (ay - 5) * Math.PI) * 1.2);
+          for (let x = 3 - bulge; x <= 12 + bulge; x++) {
+            const t = x < 5 ? 0.3 : x > 10 ? 0.15 : x < 8 ? 0.8 : 0.55;
+            let c = (x - 3) % 3 === 2 ? wood[1] : rampAt(wood, t, x, y, 0.2);
+            if (y === 6 || y === ay - 3) c = band;
+            put(b, x, y, c);
+          }
+        }
+        // tampa
+        for (let x = 4; x <= 11; x++) { put(b, x, 3, wood[3]); put(b, x, 2, wood[4]); }
+        if (type === 'waterBarrel') { for (let x = 5; x <= 10; x++) put(b, x, 2, C(x < 8 ? '#a9dcff' : '#4aa8ff')); put(b, 12, 9, C('#4aa8ff')); put(b, 12, 10, C('#a9dcff')); }
+        else if (type === 'oilBarrel') { for (const [x, y] of [[6, 9], [7, 9], [9, 12], [10, 12]]) put(b, x, y, C(x % 2 ? '#8a6ad8' : '#4ad8c0')); }
+        else {
+          // pólvora: faixa vermelha, caveira e pavio
+          for (const [x, y] of [[7, 10], [8, 10], [9, 10], [7, 11], [9, 11], [8, 12]]) put(b, x, y, C('#f4ecd8'));
+          put(b, 8, 11, C('#241818'));
+          put(b, 9, 1, C('#5a3a20')); put(b, 10, 0, C('#ffd84a'));
+        }
+        break;
+      }
+      case 'unstableCrystal': {
+        W = 16; H = 22; ax = 8; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax, ay, 6, 2);
+        const UC = ['#3a1040', '#7a2090', '#c050e0', '#f0a0ff', '#fff0ff'].map(C);
+        const shard = (bx, by, h, w, lean) => {
+          for (let y = 0; y < h; y++) {
+            const ww = Math.max(1, Math.round(w * (1 - y / h * 0.8)));
+            for (let x = 0; x < ww; x++) put(b, bx + Math.round(lean * y) + x - (ww >> 1), by - y, UC[clamp(x < ww / 2 ? 3 : 2, 0, 4) - (x === ww - 1 && ww > 2 ? 1 : 0)]);
+          }
+        };
+        shard(ax - 3, ay - 1, 9, 4, -0.35); shard(ax + 3, ay - 1, 8, 4, 0.35); shard(ax, ay, 15, 5, 0);
+        // rachaduras que brilham (instável)
+        for (const [x, y] of [[ax, ay - 12], [ax - 1, ay - 10], [ax, ay - 8], [ax + 1, ay - 6], [ax - 3, ay - 5], [ax + 3, ay - 4]]) put(b, x, y, C('#ffe45c'));
+        put(b, ax - 1, ay - 13, UC[4]);
+        darkBase(b, ax, ay + 1, 6, seed + 8);
+        break;
+      }
+      case 'termiteMound': {
+        W = 22; H = 28; ax = 11; ay = 25;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 10, 2.4);
+        const TER = ['#3a2616', '#5a3c22', '#7e5a34', '#a07a4a', '#c49e6a'].map(C);
+        for (let y = 3; y <= ay; y++) {
+          const w = Math.round(2 + (y - 3) / (ay - 3) * 7 + Math.sin(y * 0.9 + seed) * 0.8);
+          for (let x = -w; x <= w; x++) {
+            const t = x < -w * 0.4 ? 0.8 : x > w * 0.5 ? 0.2 : 0.55 + (vnoise(x + 20, y, 2.2, seed) - 0.5) * 0.5;
+            put(b, ax + x, y, rampAt(TER, t, ax + x, y, 0.5));
+          }
+        }
+        for (const [x, y] of [[ax - 2, 10], [ax + 3, 15], [ax - 4, 19], [ax + 1, 21]]) { put(b, x, y, TER[0]); put(b, x + 1, y, TER[0]); }
+        baseTufts(b, ax, ay, 16, seed + 7);
+        break;
+      }
+      case 'hive': {
+        // colmeia num toco
+        W = 16; H = 22; ax = 8; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 6, 2);
+        for (let y = ay - 5; y <= ay; y++) for (let x = 4; x <= 11; x++) put(b, x, y, rampAt(WOOD, x < 6 ? 0.8 : x > 9 ? 0.2 : 0.5, x, y, 0.3));
+        const HON = ['#5a3a08', '#8a5a10', '#c08a1a', '#e8b23a', '#ffe08a'].map(C);
+        dome(b, ax, ay - 11, 5.5, 6.5, HON, { dither: 0.2 });
+        for (let y = ay - 16; y <= ay - 6; y += 3) for (let x = ax - 5; x <= ax + 5; x++) if (get(b, x, y) >>> 24) put(b, x, y, HON[1]);
+        put(b, ax, ay - 9, C('#241808')); put(b, ax + 1, ay - 9, C('#241808'));
+        for (const [x, y] of [[2, 5], [13, 3], [12, 8]]) { put(b, x, y, C('#ffd84a')); put(b, x + 1, y, C('#241808')); }
+        break;
+      }
+      case 'sacredUrn': {
+        W = 16; H = 22; ax = 8; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 6, 2);
+        const URN = ['#5a2a14', '#8a4420', '#b8642c', '#e0944a', '#f6c27a'].map(C);
+        dome(b, ax, ay - 6, 5.5, 6, URN, { dither: 0.25 });
+        for (let y = ay - 15; y <= ay - 11; y++) for (let x = ax - 2; x <= ax + 2; x++) put(b, x, y, rampAt(URN, x < ax ? 0.8 : 0.4, x, y, 0.3));
+        for (let x = ax - 3; x <= ax + 3; x++) put(b, x, ay - 16, URN[4]);
+        for (let x = ax - 5; x <= ax + 5; x++) if (get(b, x, ay - 7) >>> 24) put(b, x, ay - 7, C('#ffd45a'));
+        put(b, ax, ay - 9, C('#fff6c2')); put(b, ax, ay - 5, C('#fff6c2'));
+        break;
+      }
+      case 'geyser': {
+        // anel de pedras com água borbulhando no meio (jorra de tempos em tempos)
+        W = 26; H = 14; ax = 13; ay = 8;
+        b = buf(W, H);
+        for (let y = 2; y <= 13; y++) for (let x = 1; x <= 24; x++) {
+          const nx = (x + 0.5 - 13) / 11.5, ny = (y + 0.5 - 8) / 5.5, d2 = nx * nx + ny * ny;
+          if (d2 > 1) continue;
+          if (d2 > 0.45) put(b, x, y, rampAt(STONE, 0.3 + (1 - ny) * 0.3 + (hash2(x, y, seed) - 0.5) * 0.3, x, y, 0.4));
+          else put(b, x, y, C(d2 < 0.15 ? '#eaffff' : d2 < 0.3 ? '#7fd8e8' : '#3a8aa0'));
+        }
+        break;
+      }
+      case 'sporeShroom': {
+        W = 20; H = 22; ax = 10; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax, ay, 7, 2);
+        for (let y = ay - 7; y <= ay; y++) for (let x = ax - 2; x <= ax + 1; x++) put(b, x, y, MARBLE[x < ax ? 3 : 2]);
+        const SPO = ['#2a1038', '#4a2060', '#7a3a90', '#a860c0', '#d8a0ea'].map(C);
+        dome(b, ax, ay - 10, 8, 5.2, SPO, { dither: 0.3 });
+        for (const [x, y] of [[ax - 4, ay - 12], [ax + 2, ay - 13], [ax + 5, ay - 10], [ax - 1, ay - 9]]) { put(b, x, y, C('#f4ecff')); put(b, x + 1, y, C('#e0d0f0')); }
+        baseTufts(b, ax, ay, 10, seed + 7);
+        break;
+      }
+      case 'crackedPillar': {
+        W = 18; H = 32; ax = 9; ay = 29;
+        b = buf(W, H);
+        groundShadow(b, ax + 2, ay, 8, 2.4);
+        for (let y = 5; y <= ay; y++) for (let x = 4; x <= 13; x++) {
+          const fl = (x - 4) % 3 === 2;
+          put(b, x, y, rampAt(MARBLE, x < 6 ? 0.9 : x > 11 ? 0.25 : fl ? 0.35 : 0.65, x, y, 0.3));
+        }
+        for (let x = 2; x <= 15; x++) { put(b, x, ay, MARBLE[1]); put(b, x, ay - 1, MARBLE[2]); put(b, x, 4, MARBLE[3]); }
+        // rachadura em zigue-zague de cima a baixo
+        let cx = 8;
+        for (let y = 5; y <= ay - 2; y++) { cx += y % 3 === 0 ? 1 : y % 3 === 1 ? -1 : 0; put(b, cx, y, C('#3a3630')); if (y % 4 === 0) put(b, cx + 1, y, C('#5a5448')); }
+        for (const [x, y] of [[3, ay - 1], [14, ay - 2], [15, ay]]) put(b, x, y, MARBLE[3]);
+        break;
+      }
+      case 'thornBush': {
+        W = 26; H = 22; ax = 13; ay = 19;
+        b = buf(W, H);
+        groundShadow(b, ax + 1, ay, 12, 3);
+        leafMass(b, ax, ay - 8, 11, 8.5, seed);
+        // escurece e põe espinhos claros
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (!(get(b, x, y) >>> 24) || hash2(x, y, seed + 3) > 0.14) continue;
+          put(b, x, y, hash2(x, y, seed + 4) < 0.5 ? C('#e8e0c0') : C('#2a1c10'));
+        }
+        for (let i = 0; i < 5; i++) { const x = ax - 8 + rng.int(0, 16), y = ay - 13 + rng.int(0, 8); put(b, x, y, C('#b01c3a')); }
+        break;
+      }
       default: {
         b = buf(W, H);
         dome(b, ax, ay - 6, 8, 6, STONE);
@@ -840,9 +1038,17 @@ const Scenery = (() => {
     lava: { base: '#e2521c', dark: '#b8380f', deep: '#6e1e08', light: '#ffd84a', rim: '#2a1a14' },
     storm: { base: '#4a4a7a', dark: '#3a3a66', deep: '#262646', light: '#ffe45c', rim: '#23233a' },
     spring: { base: '#7fd8e8', dark: '#5ab8cc', deep: '#3a8aa0', light: '#eaffff', rim: '#8a9a7a' },
+    // (v0.14) chão em chamas, óleo, areia e buraco
+    fireGround: { base: '#4a2a1c', dark: '#34201a', deep: '#1c1210', light: '#ff9a3a', rim: '#2a1a14' },
+    oil: { base: '#2a2432', dark: '#1c1822', deep: '#110e16', light: '#8a6ad8', rim: '#15121a' },
+    sand: { base: '#c8b07a', dark: '#a8905e', deep: '#7e6a44', light: '#e8d8a8', rim: '#6e5c3a' },
+    pit: { base: '#1c140e', dark: '#140e0a', deep: '#0a0706', light: '#3a2a1c', rim: '#6a4e30' },
   };
   function zoneStyleOf(z) {
-    const t = z.style === 'quicksand' ? 'mud' : z.owner ? ({ water: 'water', fire: 'lava', electric: 'storm', earth: 'mud' })[z.element] : z.type;
+    let t;
+    if (z.style === 'quicksand') t = 'mud';
+    else if (z.owner) t = z.ground === 'fire' ? 'fireGround' : ({ water: 'water', fire: 'lava', electric: 'storm', earth: 'mud' })[z.element];
+    else t = ({ puddle: 'water', flames: 'fireGround' })[z.type] || z.type;
     return { key: t, st: ZSTYLE[t] || ZSTYLE.water };
   }
   // pinta a zona uma vez (a animação dos reflexos é feita pelo renderizador).
@@ -899,7 +1105,9 @@ const Scenery = (() => {
           else if (pos < len && h > 0.91) c = light;
           else if (vnoise(x, y, 3.2, sd + 4) < 0.13) c = dark;
           if (key === 'lava' && vnoise(x, y, 3, sd + 6) > 0.7) c = light;
-          if ((key === 'mud' || key === 'storm') && vnoise(x, y, 2.4, sd + 7) > 0.8) c = light;
+          if ((key === 'mud' || key === 'storm' || key === 'sand') && vnoise(x, y, 2.4, sd + 7) > 0.8) c = light;
+          if (key === 'fireGround' && vnoise(x, y, 2.2, sd + 6) > 0.74) c = hash2(x, y, sd + 9) < 0.5 ? light : C('#ffd84a');
+          if (key === 'oil' && vnoise(x, y, 3.4, sd + 6) > 0.8) c = hash2(x, y, sd + 9) < 0.5 ? light : C('#4ad8c0');
         }
         put(b, x, y, c);
       }

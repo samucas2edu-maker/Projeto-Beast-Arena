@@ -1,4 +1,4 @@
-# Beast Arena — arquitetura online (v0.13) e roteiro MMO
+# Beast Arena — arquitetura online (v0.14) e roteiro MMO
 
 O Beast Arena é um jogo **online com servidor autoritativo**. Ele nunca roda sem internet.
 
@@ -124,6 +124,8 @@ escolhe a equipe -> battle.start (HTTP)       confere o encontro e a trava de M;
                    <- montagem + resultado    venceu: M some (m-) e reaparece depois;
 reproduz a luta                               perdeu/fugiu: M volta a passear
 ```
+
+Um monstro do mapa pode ser um **bando** (v0.14): o servidor guarda os 3 a 6 monstros e manda ao aparelho só a aparência do líder e de 2 companheiros (`pack: { n, name, looks }`). O encontro traz o bando inteiro; a luta é no modo `pack`; a recompensa é a de um Alfa do nível médio; na docilização o jogador escolhe qual (`pick`, conferido e fixado pelo servidor), e a revanche traz só o escolhido — o aparelho reproduz com o mesmo `pick`.
 
 ### Troca entre jogadores
 
@@ -369,7 +371,7 @@ Feito até a v0.11:
 ### Decisões tomadas nesta versão (revisem!)
 1. **Mapas em vista de cima (3/4)**, como as arenas, em grade de células de 16 px, e não isométricos como no Wakfu. O formato lógico (grade, objetos, portais) não depende da projeção.
 2. **No celular, anda-se tocando no destino**, com caminho em 8 direções. No computador, setas/WASD também funcionam.
-3. **Cada monstro do mapa é 1 selvagem**, como diz o documento. O formato das áreas permite grupos no futuro.
+3. **Cada monstro do mapa é 1 selvagem** (um Alfa) **ou um bando** (v0.14: 3 a 6 da mesma família com um líder, um em cada quatro, ajustável por área). No mapa o bando é um só (o líder com 2 companheiros agrupados), para não poluir.
 4. **Monstros do mapa ficam na memória**: ao reiniciar o servidor, as áreas são povoadas de novo.
 5. **Loja, laboratório e cura são NPCs.** É preciso ir até eles, e **Voltar à vila** leva até eles de qualquer lugar. Desde a v0.11 eles atendem dentro de **estabelecimentos** (mapas `private`): cada grupo (ou jogador sem grupo) tem a sua cópia, então a distância até o NPC é clara e a multidão da vila fica do lado de fora. Guildas ainda não existem; quando existirem, podem entrar na mesma regra.
 
@@ -386,6 +388,8 @@ Feito até a v0.11:
 16. **Compras novas** (v0.12): Passe de Temporada (grátis e premium), assinatura mensal (energia, viagem grátis, cristais na diária, nome exclusivo), cosméticos (só aparência) e viagem rápida. Nada disso compra vitória.
 17. **Build livre** (v0.13): o corpo sugere, a build decide. A função sai das habilidades escolhidas (nos leques das partes), dos traços e dos reforços, e não dá atributos: um monstro de corpo de tanque pode virar suporte ou atacante. Esquivar é especial (biologia, traço ou habilidade, e a velocidade pesa).
 18. **Metas de dificuldade** (v0.13), com 10 níveis abaixo / no mesmo nível / 10 acima: selvagens ~60/75/95% sem plano e ~75/95/99% planejado; chefes ~1/5/15% sem plano e ~50/75/99% planejado. Contra chefes o planejamento decide (Formação dobrada, comportamentos que só a resposta certa vence); contra selvagens, o nível pesa mais.
+19. **Cenário vivo** (v0.14): habilidades de área deixam o chão com o efeito do elemento, os chãos reagem entre si e com o mapa, e os objetos do cenário têm comportamento (seguram tiros, quebram em áreas, explodem em cadeia, desabam). As áreas deixadas por objetos valem para os dois lados; as de habilidade, só contra o inimigo de quem usou.
+20. **Bandos com a mesma dificuldade do Alfa** (v0.14): é outro jeito de lutar (área, controle em grupo, proteger os aliados, derrubar o líder), não outro nível de desafio; rendem o mesmo que um Alfa.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
