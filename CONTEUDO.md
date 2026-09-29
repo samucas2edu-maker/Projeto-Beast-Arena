@@ -10,7 +10,7 @@ conteudo/
   npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
   dialogos/<id>.json    conversas (falas, opções, condições e efeitos)
   missoes.json          missões da história e secundárias
-  bosses.json           Bosses Regionais (chefe no mapa; luta de até 6 jogadores)
+  bosses.json           chefes: Boss Regional (solo, sorteado) e Boss Global (grupo, fixo)
   itens.json            itens de história (chaves, cartas, relíquias...)
   conquistas.json       conquistas (objetivo, prêmio e título)
   filtro.json           palavras proibidas no chat e nos nomes
@@ -57,7 +57,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
 | `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
 
-**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Poções: `docile`, `serene`, `harmony`. Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
+**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
 ## Mapas (`mapas/<id>.json`)
 
@@ -259,7 +259,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `{ "selfBeaten": true }` | já venceu **este** NPC treinador (útil em diálogo compartilhado) |
 | `{ "item": "id" }`, `{ "item": "id", "qty": 3 }` | tem o item na bolsa (pelo menos `qty`) |
 | `{ "title": "Explorador" }` | já ganhou o título |
-| `{ "boss": "rei_do_bosque" }` | já venceu aquele Boss Regional |
+| `{ "boss": "rei_do_bosque" }` | já venceu aquele chefe |
 | `{ "all": [...] }`, `{ "any": [...] }`, `{ "not": {...} }` | combinações |
 
 **Efeitos (`do`)**, lista aplicada em ordem:
@@ -299,7 +299,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | objetivo (`goal.type`) | campos |
 |---|---|
 | `talk` | `npc`: conversar com ele |
-| `defeat` | `count` e, se quiser, `map`, `family`, `element`, `kind` (`wild`, `trainer` ou `boss`) e `boss` (id de um Boss Regional). Conta cada monstro inimigo vencido (no chefe, conta 1 por vitória) |
+| `defeat` | `count` e, se quiser, `map`, `family`, `element`, `kind` (`wild`, `trainer` ou `boss`) e `boss` (id de um chefe). Conta cada monstro inimigo vencido (no chefe, conta 1 por vitória) |
 | `docilize` | `count` e, se quiser, `map`, `family`, `element` |
 | `visit` | `map`: entrar no mapa (se o jogador já estiver lá quando a etapa começar, ela conta na hora) |
 | `trainer` | `npc`: vencer aquele NPC treinador |
@@ -307,37 +307,70 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 
 A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
 
-## Bosses Regionais (`bosses.json`)
+## Chefes (`bosses.json`)
+
+Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
+
+- **`"regional"` (Soberano):** luta **solo**. O monstro é **sorteado** como os normais (família, elemento, nível e tamanho daqui; partes e habilidades aleatórias). Cada jogador tem o seu, guardado até vencê-lo; depois da vitória vem outro, e ele volta em `cooldown` segundos.
+- **`"global"`:** só **em grupo** (2 a 6 jogadores, 6 monstros no total divididos entre eles). O monstro é **fixo**, feito à mão (partes, habilidades, traços e cores). Um grupo por vez; vencido, volta em `respawn`.
+
+**Um chefe por mapa** (cada chefe é o único da sua área).
 
 ```json
 {
   "rei_do_bosque": {
-    "name": "Rei do Bosque", "map": "bosque", "x": 9, "y": 6,
-    "monster": { "family": "canine", "element": "earth", "level": 9, "size": 1.9 },
-    "minions": [{ "family": "canine", "level": 5 }],
-    "scale": { "hpPerPlayer": 2, "dmg": 1.2, "cc": 0.5 },
-    "players": [1, 6], "lobby": 20, "respawn": [300, 600],
-    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } },
-    "arena": "clareira_do_bosque", "placeholder": true
+    "name": "Rei do Bosque", "type": "regional", "map": "bosque", "x": 26, "y": 4, "arena": "ninho_do_rei",
+    "monster": { "family": "canine", "element": "earth", "level": 6, "size": 1.9 },
+    "hp": 7, "dmg": 0.3, "cc": 0.3,
+    "mechanics": [{ "type": "charge", "name": "Uivo Ancestral", "every": 14, "cast": 3.2, "power": 1.3, "first": 8 }],
+    "hint": "Carrega um uivo que atinge a equipe toda. Atordoar, petrificar ou silenciar durante a carga interrompe.",
+    "capture": 0.08, "cooldown": 600,
+    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
+  },
+  "hidra_do_brejo": {
+    "name": "Hidra do Brejo", "type": "global", "map": "covil_da_hidra", "x": 13, "y": 6, "arena": "toca_da_hidra",
+    "monster": { "family": "mythic", "element": "water", "level": 18, "size": 2.3,
+      "parts": { "body": 0, "head": 3, "arms": 2, "legs": 2 },
+      "abilities": { "basic": "claw", "passive": "thickHide", "special1": "breath", "special2": "tailSwipe" },
+      "traits": ["aggressive"], "colors": { "h": 150, "s": 0.4, "l": 0.33, "h2": 60, "s2": 0.35, "l2": 0.55, "h3": 35 } },
+    "hp": 10, "dmg": 0.5, "cc": 0.4,
+    "mechanics": [{ "type": "regen", "power": 0.02 }, { "type": "pulse", "every": 7, "power": 0.12 }],
+    "phases": [{ "below": 0.4, "dmg": 0.7 }],
+    "hint": "...", "capture": 0.03, "players": [2, 6], "lobby": 30, "respawn": [600, 1200],
+    "rewards": { "gold": 900, "items": { "bossToken": 3 } }
   }
 }
 ```
 
 | campo | o que é |
 |---|---|
-| `map`, `x`, `y` | onde o chefe fica parado (célula livre; ela passa a bloquear a passagem) |
-| `monster` | `family`, `level` (1–100), `element` (opcional) e `size` (0,7 a 2,4; só visual e raio). O chefe é sempre o mesmo monstro (gerado da semente do id) e usa o `name` do chefe |
-| `minions` | até 3 ajudantes (`family`, `level`, `element` opcional) que lutam ao lado do chefe |
-| `scale.hpPerPlayer` | vida do chefe = vida normal × este número × participantes (0,5 a 30) |
-| `scale.dmg` | multiplicador do dano do chefe (0,3 a 6) |
-| `scale.cc` | quanto o chefe resiste a atordoamento/silêncio (0 a 0,9 = até 90% menos tempo) |
-| `players` | `[mínimo, máximo]` de jogadores (1 a 6); sala cheia começa na hora |
-| `lobby` | segundos de espera por mais jogadores depois que o primeiro entra (5 a 180) |
-| `respawn` | `[mínimo, máximo]` em segundos para o chefe voltar depois de vencido |
-| `rewards` | **Recompensa** de cada vencedor (inteira para cada um) |
-| `arena` | arena desenhada da luta (opcional; sem ela, a do mapa ou a do bioma) |
+| `type` | `"regional"` (solo, sorteado) ou `"global"` (grupo, fixo) |
+| `map`, `x`, `y` | onde o chefe fica parado (célula livre; ela passa a bloquear a passagem). O construtor de mapas atualiza pela marca `{ "chefe": "id" }` da planta |
+| `monster` (regional) | `family`, `level` (1–100), `element` (opcional; sem ele, sorteado pelo bioma) e `size` (0,7 a 2,4). Nada mais: o resto é sorteado |
+| `monster` (global) | o monstro inteiro: `family`, `element`, `level`, `size`, `parts` (`body`, `head`, `arms`, `legs`: índice da parte na família), `abilities` (`basic`, `passive`, `special1`, `special2`: uma do leque da parte correspondente), `traits` (1 ou 2) e `colors` (`h`, `h2`, `h3` de 0 a 360; `s`, `l`, `s2`, `l2` de 0 a 1). Os atributos são os da família, 20% acima da média |
+| `hp`, `dmg`, `cc` | vida do chefe = vida do monstro × `hp` (1 a 80); dano × `dmg` (0,1 a 6, vale também para os comportamentos; chefe que depende dos comportamentos costuma ter `dmg` baixo); controles duram (1 − `cc`) do tempo (0 a 0,9) |
+| `mechanics` | até 4 comportamentos (tabela abaixo). Pelo menos um no chefe ou numa fase |
+| `phases` | até 3 fases: `{ "below": 0.5, "mechanics": [...], "dmg": 1.3 }`. Abaixo daquela fração da vida, troca os comportamentos e/ou o dano |
+| `hint` | dica curta de como enfrentar (até 200 letras), mostrada no painel do chefe |
+| `capture` | chance de docilizar com a poção especial (0 a 1; use valores bem pequenos). Poção Soberana (regional) ou Poção Celeste (global), uma tentativa por vitória |
+| `cooldown` | só regional: segundos até o jogador poder enfrentar de novo depois de vencer (padrão 600) |
+| `players`, `lobby`, `respawn` | só global: `[mínimo, máximo]` de jogadores (2 a 6), espera pelo grupo (5 a 180 s) e `[mínimo, máximo]` em segundos para voltar depois de vencido |
+| `rewards` | **Recompensa** de cada vencedor |
+| `arena` | arena desenhada da luta (opcional) |
 
-Cada jogador entra com **1 monstro** da equipe ativa, com a vida que ele tem. Se o tempo da luta acabar, o chefe vence. Vencer dá experiência ao monstro, a recompensa, conta em `bossWins` (conquistas) e nas missões `defeat` com `kind: "boss"`.
+**Comportamentos** (`"name"` opcional em todos, até 30 letras; ver `bossMech` em `js/battle.js`):
+
+| `type` | campos | o que faz | como se responde |
+|---|---|---|---|
+| `charge` | `every`, `cast`, `power`, `first`, `resist` | a cada `every` s conjura por `cast` s um golpe na equipe toda (`power` × a vida de um monstro do nível do chefe) | atordoar, petrificar ou silenciar durante a carga; `resist` (1 a 4) = quantos controles seguidos são precisos |
+| `pulse` | `every`, `power`, `first` | onda na equipe toda a cada `every` s | cura, escudo, Enraizar |
+| `regen` | `power` | cura `power` da vida do chefe por segundo | sangrando ou queimando (e 4 s depois) não se cura |
+| `shell` | `power` | corta essa fração do dano recebido | atordoado, petrificado ou com Defesa Reduzida fica exposto |
+| `enrage` | `after`, `every`, `step`, `max` | depois de `after` s, +`step` de dano a cada `every` s, até `max` | enfraquecido ou cansado, a fúria diminui |
+
+Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O chefe recebe metade da cura (um quarto sangrando ou queimando). Cada jogador leva **até 3 monstros** da equipe ativa, com a vida que eles têm. Vencer dá experiência (dividida entre os monstros de cada um), a recompensa, conta em `bossWins` e nas missões `defeat` com `kind: "boss"`.
+
+**Equilíbrio:** `npm run sim-chefes` mostra a taxa de vitória de equipes sem planejamento, planejadas e planejadas com 10 níveis a mais (alvos no começo de `tools/sim-chefes.js`).
 
 ## Itens de história (`itens.json`)
 

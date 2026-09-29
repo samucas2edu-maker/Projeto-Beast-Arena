@@ -6,7 +6,7 @@ O **servidor** controla o mundo e guarda o progresso:
 - onde cada jogador está e os caminhos que ele faz;
 - os monstros dos mapas;
 - as conversas e as missões;
-- cada luta (inclusive PvP, duelos e Bosses Regionais), a docilização e as recompensas;
+- cada luta (inclusive PvP, duelos e chefes), a docilização e as recompensas;
 - itens, trocas, correio, amizades, grupos, ranking e punições.
 
 O **aparelho** do jogador só **mostra** o que o servidor decidiu e **pede** ações.
@@ -27,7 +27,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
 | Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só) e **duelo** (simulado aqui) | mostra listas, convites e a janela de troca; reproduz o duelo |
 | Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, entradas do dia, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
-| Bosses Regionais | chefe no mapa, sala de espera, quem continua perto, **uma luta para todos**, recompensas, reaparecimento | mostra o chefe e a sala; pede para entrar/sair; reproduz a luta |
+| Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
 | Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
 
@@ -42,7 +42,7 @@ server/game.js        núcleo das regras e montagem dos módulos (objeto H com a
 server/progress.js    bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
 server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca, duelo
 server/pvp.js         Coliseu: defesa, oponentes, Elo, entradas, temporadas, replays
-server/bosses.js      a luta dos Bosses Regionais
+server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
@@ -82,12 +82,12 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, potions, items}`, `trade.ready/confirm/cancel`;
-    - `duel.invite {id}`, `duel.accept/decline`; `boss.join {id, monster}`, `boss.leave`.
+    - `duel.invite {id}`, `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`.
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
     - chegadas e saídas de jogadores (`+`/`-`) e caminhos (`mv`);
     - estado "em combate" (`st`);
-    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala de espera), `boss.fight` (a luta de todos);
+    - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `info`;
     - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite`, `duel`;
@@ -126,18 +126,30 @@ A/B: trade.ready, trade.confirm  -> os dois confirmaram: UMA transação carrega
 ```
 Mudar de mapa ou sair do jogo cancela a troca.
 
-### Boss Regional
+### Chefes
 
 ```
-tocar no chefe  -> boss.join {id, monstro}   confere o monstro (seu, na equipe, sem nocaute) e a distância;
-                                             longe: anda até lá e entra ao chegar
-                <- boss (sala de espera)     todos do canal veem a sala e o tempo
-... outros entram até o tempo acabar (ou a sala encher: começa já)
-                                             quem se afastou fica de fora; UMA transação carrega todos os
-                                             participantes, monta a luta (1 monstro de cada, com a vida
-                                             que tem agora) contra o chefe (vida x participantes, dano,
-                                             resistência) e simula; aplica vida, XP, recompensas, missões
-                <- boss.fight (para cada um) todos reproduzem a mesma luta; o chefe some e volta depois
+Boss Regional (Soberano), solo:
+tocar no chefe  -> (HTTP) boss.info {id}     o Soberano DESTE jogador (sorteado na 1a vez e guardado até
+                                             ser vencido), comportamentos, dica, espera, poção
+                -> boss.join {id, monsters}  confere os monstros (seus, na equipe, sem nocaute, até 3), a
+                                             espera depois da última vitória e a distância; longe: anda até lá
+                <- boss.fight                a luta começa na hora (sem sala); o chefe continua no mapa
+                                             para os outros. Vitória: XP dividida, recompensa, próximo
+                                             Soberano sorteado, espera "cooldown"
+
+Boss Global, só em grupo (2 a 6):
+tocar no chefe  -> boss.join {id, monsters}  sem grupo: recusado; sala de outro grupo: recusado
+                <- boss (sala do grupo)      todos do canal veem a sala e o tempo
+... entram os outros do grupo; quando todos do grupo que estão no canal entraram (ou o tempo acaba):
+                                             quem saiu do grupo ou se afastou fica de fora; UMA transação
+                                             carrega todos, divide os 6 monstros (dupla 3+3, trio 2+2+2...)
+                                             e simula contra o chefe fixo; aplica vida, XP, recompensas, missões
+                <- boss.fight (para cada um) todos reproduzem a mesma luta; vencido, o chefe some e volta depois
+
+Depois de vencer (os dois):
+                -> (HTTP) boss.docilize {potion}   uma tentativa, só com a poção especial do tipo do chefe
+                                                   (Soberana/Celeste), em até 10 min; boss.release desiste
 ```
 
 ### Coliseu (PvP assíncrono)
@@ -178,7 +190,7 @@ A arena desenhada (quando há) vai inteira na montagem da luta: o aparelho não 
 - Testes:
   - comparação servidor x aparelho em 40 lutas, nas revanches e em lutas em arenas desenhadas;
   - reprodução de todas as lutas vindas da API, na mão de vários jogadores.
-- O motor aceita até 6 lutadores por lado (só em Boss Regional) e chefes com `boss: { hp, dmg, cc }` na montagem: vida multiplicada, dano extra e menos tempo atordoado; danos "em % da vida" (queimadura, sangramento, lava, tempestade, impacto) usam a vida de um monstro normal. Tempo esgotado em luta de chefe: o chefe vence. As lutas de 1 a 3 por lado continuam idênticas bit a bit às da v0.7.
+- O motor aceita até 6 lutadores por lado (Boss Global) e chefes com `boss: { hp, dmg, cc, mechanics, phases }` na montagem: vida multiplicada, dano extra, menos tempo atordoado e **comportamentos** (golpe carregado, onda, regeneração, carapaça, fúria; ver `bossMech`), com fases. Danos, curas e escudos "em % da vida" usam a vida de um monstro normal; o chefe recebe metade da cura; sem Fúria da Arena, e tempo esgotado = o chefe vence. As lutas normais (1 a 3 por lado) continuam idênticas bit a bit.
 - **Falta testar no Safari do iPhone e no Firefox de verdade.**
 
 ## Conteúdo do mundo
@@ -200,7 +212,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - os destinos dos portais e as condições (requisitos);
 - as falas que ainda não apareceram;
 - as condições e as missões futuras;
-- os atributos dos chefes (o aparelho recebe só a aparência até a luta).
+- os atributos do Boss Global e o Soberano dos outros jogadores (o aparelho recebe a aparência; o painel mostra o Soberano de quem pergunta).
 
 ## Segurança já implementada
 
@@ -264,28 +276,28 @@ O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume
 
 Direção definida:
 - os jogadores se veem e interagem nos mapas, como num MMO;
-- as batalhas são de um jogador só, exceto batalhas especiais como os Bosses Regionais;
+- as batalhas são de um jogador só, exceto batalhas especiais como os Bosses Globais (em grupo);
 - monstros e bosses aparecem no mapa como no Wakfu.
 
-Feito até a v0.8:
+Feito até a v0.9:
 - mundo compartilhado em tempo real, canais, monstros visíveis por área com reaparecimento;
 - personagem; NPCs, diálogos e missões; arenas desenhadas; editores;
 - bolsa, drops, loja de compra e venda, bestiário, conquistas, títulos, recompensa diária, correio;
 - amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo amistoso;
 - Coliseu (PvP assíncrono) com ranking e temporadas;
-- Bosses Regionais (até 6 jogadores);
+- chefes: Bosses Regionais (solo) e Bosses Globais (em grupo), com comportamentos que pedem estratégia;
 - portais e NPCs que dependem da história;
-- moderação, filtro de palavras, segurança da conta, cópias do banco.
+- moderação, filtro de palavras, segurança da conta, cópias do banco;
+- o mundo de verdade (v0.9): história com prólogo e 8 capítulos, missões secundárias, mapas definitivos (vila, 8 regiões e 4 covis), NPCs, arenas, conquistas, e os chefes calibrados por simulação.
 
-### Próxima fase: criar o mundo (conteúdo)
-- Mapas definitivos das regiões e da vila, com as arenas de cada lugar.
+### Próxima fase
+- Testar a história e os chefes com gente de verdade e ajustar os números (níveis, prêmios, chefes).
 - Personagem: mais opções de visual (e roupas ganhas no jogo).
-- NPCs e história: capítulos da história principal (missões `main`), missões secundárias, marcadores e **desbloqueio de regiões por história** (portais com `requires`, NPCs com `if`, itens de missão).
-- Chefes de cada região (`conteudo/bosses.json`), conquistas e itens de história de verdade.
+- Mais conteúdo depois da história: novos covis, eventos, missões diárias.
 
 ### Depois
 1. **PvP ao vivo** (os dois online, luta simulada no servidor e reproduzida nos dois aparelhos) e proteção contra contas múltiplas (hoje: oponente escolhido pelo servidor e limite por adversário).
-2. **Chefes com fases** (mudar de comportamento abaixo de X% da vida) e com horário/evento.
+2. **Chefes com horário/evento** (as fases e os comportamentos já existem).
 3. **Ecossistema estilo Wakfu (opcional).** A população de uma família cai quando os jogadores caçam demais e pode ser reintroduzida. O formato das áreas já tem população e famílias por área.
 4. **Infraestrutura para muitos jogadores:**
    - PostgreSQL no lugar do SQLite (as funções de `server/db.js` ficam iguais);
@@ -300,13 +312,13 @@ Feito até a v0.8:
 4. **Monstros do mapa ficam na memória**: ao reiniciar o servidor, as áreas são povoadas de novo.
 5. **Loja, laboratório e cura são NPCs.** É preciso ir até eles, e **Voltar à vila** leva até eles de qualquer lugar.
 
-6. **Boss Regional**: 1 monstro por jogador, de 1 a 6 jogadores (por chefe, no conteúdo); o chefe fica parado no mapa e volta minutos depois de vencido; cada participante vencedor recebe a recompensa inteira (não é dividida).
+6. **Chefes**: Boss Regional solo (o Soberano sorteado de cada jogador, até 3 monstros); Boss Global só em grupo, fixo, 6 monstros divididos entre os jogadores; cada vencedor recebe a recompensa inteira (não é dividida); docilizar só com poção especial, uma tentativa por vitória.
 7. **PvP assíncrono** contra a equipe de defesa, com temporadas de 28 dias; os dois lados lutam de vida cheia e a vida real não muda.
 8. **Troca** de monstros, ouro, poções e itens entre jogadores perto um do outro, com dupla confirmação; itens de história não são trocáveis.
 9. **Recuperação de conta por código** (sem e-mail por enquanto).
 
 ### Decisões ainda em aberto
-1. Bosses Regionais: horário fixo/evento, fases, e se a recompensa deve depender do dano de cada um.
+1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
 2. PvP ao vivo: entra? O ranking separa por faixa de nível?
 3. Contas: login com Google/Apple? E recuperação por e-mail?
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?

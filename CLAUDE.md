@@ -3,7 +3,7 @@
 MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **português** (interface, comentários, documentação, mensagens de commit).
 
 ## Como rodar
-- `npm install` (uma vez; única dependência: `ws`) · `npm run dev` (http://localhost:8080, com Arena de Testes e ferramentas) · `npm start` (produção) · `npm test` (4 baterias: `tools/test.js`, `test-server.js`, `test-sistemas.js`, `test-mmo.js`; tem que passar antes de todo commit).
+- `npm install` (uma vez; única dependência: `ws`) · `npm run dev` (http://localhost:8080, com Arena de Testes e ferramentas) · `npm start` (produção) · `npm test` (5 baterias: `tools/test.js`, `test-server.js`, `test-sistemas.js`, `test-mmo.js`, `test-historia.js`; tem que passar antes de todo commit).
 - Node 22.5+ (usa `node:sqlite`). Banco em `data/` (não vai para o git), cópias diárias em `data/backups/`. Administração: `tools/admin.js`; primeiro admin com `ADMIN_USERS=usuario`.
 - Testes não podem depender de sorte: sorteios do servidor (drops, monstros) mudam a cada rodada, então repita até acontecer ou confira o que de fato aconteceu. O mundo ignora, sem responder, pedidos de caminho (`go`, `engage`, `boss.join`) a menos de 80 ms um do outro: espere ~100 ms entre eles.
 
@@ -19,13 +19,15 @@ MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **port
 ## Código compartilhado e determinismo
 - `js/util.js`, `js/data/*.js`, `js/monster.js` e `js/battle.js` rodam nos dois lados: o servidor carrega os mesmos arquivos em `server/shared.js` (lista `FILES`/`EXPORTS`: arquivo compartilhado novo entra lá **e** no `index.html`).
 - O motor de batalha precisa dar o mesmo resultado bit a bit no servidor e em qualquer navegador: nada de `Math.sin/cos/atan2/exp/hypot/random` em `js/battle.js` (use `dsin/dcos/datan2/dexp/dhypot`; aleatoriedade só visual: `vrand()`). Há teste que proíbe.
-- Mudou regra de batalha? Rode `npm test` (compara servidor x aparelho em dezenas de lutas). Lutas normais (1 a 3 por lado) não podem mudar por causa de chefes/6 por lado: compare checksums de lutas com semente fixa antes e depois.
+- Mudou regra de batalha? Rode `npm test` (compara servidor x aparelho em dezenas de lutas). Lutas normais (1 a 3 por lado) não podem mudar por causa de chefes/6 por lado: compare checksums de lutas com semente fixa antes e depois. Regra só de chefe fica atrás de `f.boss`/`mode === 'boss'`.
+- Chefes (`server/bosses.js`, `conteudo/bosses.json`): Soberano (regional) é solo e sorteado por jogador; Boss Global é fixo, só em grupo. Os comportamentos (`bossMech` em `js/battle.js`) pedem estratégia; nada de fraqueza de elemento. Mexeu em chefe ou no motor? Rode `npm run sim-chefes` e confira os alvos do começo de `tools/sim-chefes.js`. Docilizar chefe só com a poção especial (`POTIONS[id].boss`).
 - Som só na tela (`js/audio.js`, chamado por `battleview.js`), nunca dentro do motor.
 
 ## Mundo e conteúdo
 - Mapas exploráveis, arenas de batalha, NPCs, diálogos, missões, chefes (`bosses.json`), itens de história (`itens.json`), conquistas (`conquistas.json`) e o filtro (`filtro.json`) ficam em `conteudo/` (JSON), conferidos por `server/content.js` ao ligar o servidor e pelos testes. **Formato e passo a passo: `CONTEUDO.md`.**
 - Portais com `requires` e NPCs com `if` dependem da história de cada jogador: o mapa que vai para o aparelho é montado por jogador (`world.refreshVisibility` depois de comandos que mudam o progresso).
 - Mapas (exploração) e arenas (palco da luta) são coisas diferentes; mapas só apontam qual arena usar.
+- Mapas definitivos nascem de plantas em texto (`tools/plantas/*.txt`) montadas por `node tools/construir-mapas.js` (não sobrescreve mapa mudado no editor sem `--forcar`). Um chefe por mapa.
 - Editores (modo dev): `tools/editor-mapas.html`, `tools/editor-arenas.html`, prévias em `tools/mapas.html` e `tools/personagens.html`. Gravam direto em `conteudo/` e o mundo recarrega na hora.
 - Conteúdo provisório tem `"placeholder": true` (aparece como PROVISÓRIO). `tools/gerar-mundo.js` só cria arquivos que faltam (não sobrescreve sem `--forcar`).
 
@@ -37,4 +39,4 @@ MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **port
 - Preferências do aparelho (volume, vibração) podem usar `localStorage` (`Settings`); progresso nunca.
 
 ## Documentos
-- `README.md` (visão geral e como jogar), `ARQUITETURA.md` (servidor, protocolo, segurança, roteiro MMO), `CONTEUDO.md` (como criar o mundo), `Beast Arena.txt` (documento de design original).
+- `README.md` (visão geral e como jogar), `ARQUITETURA.md` (servidor, protocolo, segurança, roteiro MMO), `CONTEUDO.md` (como criar o mundo), `HISTORIA.md` (bíblia do mundo: história, regiões, personagens, chefes), `Beast Arena.txt` (documento de design original).

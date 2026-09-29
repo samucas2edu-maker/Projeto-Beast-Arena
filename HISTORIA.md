@@ -1,0 +1,185 @@
+# Beast Arena — história e mundo (bíblia do conteúdo)
+
+Este documento é a referência da história, das regiões e dos personagens. Tudo o que está aqui vira conteúdo em `conteudo/` (formato em [CONTEUDO.md](CONTEUDO.md)). É uma **proposta para revisar**: nomes, falas e a ordem dos capítulos podem mudar à vontade, e basta editar os arquivos JSON.
+
+## A premissa
+
+No **Vale da Alvorada**, pessoas e monstros vivem juntos graças ao **Sino da Alvorada**, que fica no Santuário Celeste, uma ilha que flutua acima das nuvens. Todo amanhecer o Sino toca. A canção dele acalma os monstros o bastante para que aceitem viver com as pessoas. É o orvalho desse amanhecer que dá força às poções de docilização.
+
+Há algumas semanas o Sino se calou. A **Companhia Ferrolho**, do ambicioso **Barão Ferraz**, tentou roubar o badalo do Sino para forjar uma "coleira-mestra", capaz de obrigar qualquer monstro a obedecer. O badalo se partiu em **8 fragmentos**, que caíram nas 8 regiões do vale:
+
+- o poder de cada fragmento transformou o monstro mais forte daquela região num **Soberano** furioso (os Bosses Regionais);
+- sem o Sino, os monstros andam inquietos;
+- a Ferrolho aproveita a confusão para vender as **Coleiras Ferrolho**, que prendem os monstros pelo medo.
+
+O jogador chega à **Vila Alvorada** como treinador iniciante. Com a ajuda do **Guia Tomé**, ele percorre as regiões, ajuda os moradores, enfrenta os agentes da Ferrolho, acalma os Soberanos e recupera os fragmentos. No fim, faz o Sino tocar de novo.
+
+**Tom:** aventura leve e otimista, com humor e amizade entre pessoas e monstros. O tema é **harmonia × dominação**: docilizar é convidar, a coleira é obrigar. Ninguém morre: os monstros são nocauteados e curados. Até os vilões têm conserto.
+
+**Depois da história:**
+- os Soberanos se acalmam, mas continuam sendo os monstros mais fortes de cada região, e voltam de tempos em tempos, cada vez de um jeito (Bosses Regionais, enfrentados sozinho);
+- quatro criaturas únicas acordam em covis escondidos, fortes demais para um treinador só (Bosses Globais, só em grupo);
+- o Coliseu da Mestra Leona continua com as temporadas de ranking.
+
+## Regiões e ordem de desbloqueio
+
+A vila fica no centro. Cada região abre quando o capítulo anterior termina. O portal fica fechado (vermelho, com cadeado) e um morador explica o motivo, até o jogador cumprir o requisito.
+
+| Cap. | Mapa | Região | Níveis | Como chega | O que fecha o caminho antes | Aliado | Agente da Ferrolho | Soberano |
+|---|---|---|---|---|---|---|---|---|
+| — | `vila` | Vila Alvorada | — | começo | — | Guia Tomé | — | — |
+| 1 | `bosque` | Bosque Verdejante | 1–6 | leste da vila | aberto desde o começo | Guarda-florestal Iara | Capataz Bruno | **Rei do Bosque** (canino, terra) |
+| 2 | `rio` | Rio Cristalino | 3–8 | oeste da vila | a ponte caiu (Carpinteiro Juca conserta) | Seu Jonas, o barqueiro | Engenheira Vera | **Dama das Águas** (peixe, água) |
+| 3 | `pantano` | Pântano Sombrio | 5–10 | leste do bosque | névoa venenosa (Iara não deixa passar) | Vó Benta, a herbalista | Doutor Mofo | **Rainha do Lodo** (aberração, terra) |
+| 4 | `montanha` | Montanha Rochosa | 7–13 | norte da vila | deslizamento (Guarda Beto) | Monja Tereza | Chefe de Mina Gregório | **Colosso de Pedra** (elemental, terra) |
+| 5 | `planicie` | Planície Tempestuosa | 9–15 | oeste do rio | trilha alagada (Seu Jonas) | Rancheira Marta | Tenente Faísca | **Fúria dos Céus** (ave, elétrico) |
+| 6 | `vulcao` | Cratera Vulcânica | 12–19 | norte da montanha | fumaça (Monja Tereza) | Ferreiro Tião | Forjadora Brasa | **Senhor das Brasas** (réptil, fogo) |
+| 7 | `ruinas` | Ruínas Assombradas | 15–22 | sul da vila | portão lacrado (Vigia Glória) | Arqueóloga Lúcia | Colecionador Sombra | **Rei Espectral** (fantasma) |
+| 8 | `santuario` | Santuário Celeste | 20–30 | sul das ruínas | ponte das nuvens apagada | Irmã Aurora | Barão Ferraz | **Guardiã da Alvorada** (deus), a final |
+
+Os níveis são dos monstros selvagens. A equipe do jogador deve chegar ao Soberano de cada capítulo mais ou menos no nível mais alto da faixa.
+
+## Personagens
+
+**Na vila**
+- **Guia Tomé:** o mentor. Cuida de quem está começando e junta as notícias das regiões. Sabe mais do Sino do que conta no começo: foi aprendiz da antiga Ordem da Alvorada.
+- **Curandeira Alma:** cura a equipe de graça. É doce, mas brava quando alguém maltrata monstros.
+- **Vendedor Bento:** vende poções e consumíveis e compra materiais. Piadista e sempre de olho numa promoção.
+- **Cientista Ivo:** faz as mutações. Estuda as coleiras, com certa inveja da tecnologia da Ferrolho.
+- **Mestra Leona:** comanda o Coliseu (PvP e ranking).
+- **Dona Cida** (horta), **Pedrinho** (sonha com um monstro Mítico), **Carteira Rita** (correio), **Carpinteiro Juca**, **Guarda Beto**, **Vigia Glória**: moradores que dão cor e missões pequenas.
+
+**A rival: Nina.** Treinadora talentosa e orgulhosa, que admira a "tecnologia" da Ferrolho.
+- **Rio:** desafia o jogador.
+- **Montanha:** usa uma coleira num dos monstros e vê o monstro dela tremer de medo. Tira a coleira e muda de lado.
+- **Vulcão:** vira aliada.
+- **Ruínas:** aceita uma revanche amigável.
+- **Santuário:** está ao lado do jogador no fim.
+
+**Aliados das regiões:** Guarda-florestal Iara (bosque), Seu Jonas (rio), Vó Benta (pântano), Monja Tereza (montanha), Rancheira Marta (planície), Ferreiro Tião (vulcão), Arqueóloga Lúcia (ruínas) e Irmã Aurora (santuário). Espíritos dos antigos guardiões aparecem nas ruínas.
+
+**A Companhia Ferrolho:**
+- **Barão Ferraz:** o dono. Acredita em "progresso a qualquer custo". No fim, reconhece o erro e promete replantar o que derrubou.
+- **Agentes:** Capataz Bruno (lenhadores), Engenheira Vera (represa), Doutor Mofo (experiências), Chefe de Mina Gregório (mina de cristais), Tenente Faísca (para-raios), Forjadora Brasa (a forja das coleiras) e Colecionador Sombra (ladrão de relíquias).
+- **Operários da Ferrolho:** treinadores comuns, com falas de quem só está cumprindo ordens.
+
+## Capítulos (missões principais)
+
+Cada capítulo é uma missão `main` com etapas em ordem (`conteudo/missoes.json`). O último passo é sempre levar o fragmento ao Guia Tomé. Na mesma conversa, o Guia já oferece o capítulo seguinte. O fragmento é item de história (não vende, não troca).
+
+| id | Capítulo | Etapas (resumo) | Fragmento | Título |
+|---|---|---|---|---|
+| `boas_vindas` | Prólogo: Bem-vindo à Vila Alvorada | falar com o Guia | — | — |
+| `primeiros_passos` | Prólogo: Primeiros passos | vencer 2 selvagens no bosque, docilizar 1, voltar ao Guia | — | — |
+| `cap1_bosque` | 1. O Bosque Inquieto | Iara · vencer 3 selvagens · Operário · Capataz Bruno · Rei do Bosque · Iara · Guia | Fragmento da Folha | Guarda do Bosque |
+| `cap2_rio` | 2. Águas Paradas | Jonas · docilizar 1 peixe no rio · Nina · Engenheira Vera · Dama das Águas · Jonas · Guia | Fragmento da Onda | Sentinela do Rio |
+| `cap3_pantano` | 3. A Névoa Verde | Vó Benta · juntar 3 Ectoplasmas · Assistente · Doutor Mofo · Rainha do Lodo · Vó Benta · Guia | Fragmento da Névoa | Alquimista do Pântano |
+| `cap4_montanha` | 4. O Coração da Montanha | Monja Tereza · vencer 4 selvagens na montanha · Nina · Gregório · Colosso de Pedra · Monja · Guia | Fragmento da Rocha | Pilar da Montanha |
+| `cap5_planicie` | 5. Tempestade Presa | Marta · docilizar 1 monstro na planície · vencer 3 monstros elétricos · Tenente Faísca · Fúria dos Céus · Marta · Guia | Fragmento do Trovão | Raio da Planície |
+| `cap6_vulcao` | 6. A Forja das Coleiras | Nina · Ferreiro Tião · vencer 4 selvagens na cratera · Forjadora Brasa · Senhor das Brasas · Tião · Guia | Fragmento da Chama | Chama da Cratera |
+| `cap7_ruinas` | 7. Ecos da Ordem | Lúcia · juntar 3 Páginas da Canção (com os espíritos) · Colecionador Sombra · Rei Espectral · Lúcia · Guia | Fragmento do Eco | Eco das Ruínas |
+| `cap8_santuario` | 8. O Sino da Alvorada | Irmã Aurora · Sentinela da Ferrolho · Barão Ferraz · falar com Ferraz · Guardiã da Alvorada · entregar os 8 fragmentos a Aurora · Guia | Fragmento do Céu (com Ferraz) | Luz da Alvorada |
+
+Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda"), para ninguém precisar escolher gênero.
+
+## Missões secundárias
+
+| Onde | Missão | O que pede |
+|---|---|---|
+| Vila | Carta para a Curandeira | levar a carta do Guia para a Alma |
+| Vila | A horta da Dona Cida | vencer 3 aves no bosque (estão comendo a horta) |
+| Vila | O sonho do Pedrinho | docilizar 1 ave e 1 peixe e mostrar a ele |
+| Vila | A coleira misteriosa | levar a Coleira Ferrolho (quebrada) ao Cientista Ivo |
+| Bosque | Os treinadores do bosque | vencer os 3 treinadores do bosque |
+| Rio | Escamas para as redes | juntar 5 Escamas para o Seu Jonas |
+| Pântano | Cogumelos que brilham | vencer 3 aberrações no pântano |
+| Montanha | A peregrinação | falar com os 3 monges da montanha |
+| Planície | Rebanho fugido | docilizar 2 monstros na planície |
+| Vulcão | Brasas para a forja | juntar 3 Essências de Fogo para o Tião |
+| Ruínas | Descanse em paz | vencer 5 fantasmas nas ruínas |
+| Ruínas | A revanche da Nina | vencer a Nina (equipe forte) |
+| Depois da história | Caçada aos Soberanos | vencer de novo os 8 Soberanos |
+
+## Chefes
+
+Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que pedem estratégia. Nenhum tem fraqueza de elemento: o que vence é montar a equipe certa para o jeito de lutar dele. O painel do chefe (tocar nele no mapa) mostra os comportamentos e como responder a cada um.
+
+| Comportamento | O que faz | Como responder |
+|---|---|---|
+| Golpe carregado (`charge`) | conjura por alguns segundos e acerta a equipe toda com força | atordoar, petrificar (Água em alvo com Terra) ou silenciar (Fogo em alvo Eletrizado) durante a carga interrompe; nos chefes globais a carga pede 2 ou 3 controles seguidos |
+| Onda (`pulse`) | de tempos em tempos fere a equipe toda | cura, escudos, Enraizar e muita vida |
+| Regeneração (`regen`) | o chefe se cura sem parar | sangrando ou queimando (Fogo em alvo com Terra), e até 4 s depois, ele não se cura |
+| Carapaça (`shell`) | corta boa parte do dano | atordoado, petrificado ou com a Defesa Reduzida (Maldição, Ferroada, Fratura) ele fica exposto |
+| Fúria (`enrage`) | fica mais forte com o tempo | enfraquecido (Rugido, Maldição) ou cansado (Fogo em alvo Molhado), a fúria diminui |
+
+Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
+
+**Calibração** (`npm run sim-chefes`, 50 lutas por caso; equipe "planejada" = a melhor da coleção para os comportamentos do chefe; Soberano com a coleção do capítulo, Boss Global em dupla):
+
+| Chefe | Tipo | Nível | Sem plano | Planejada | Planejada +10 níveis |
+|---|---|---|---|---|---|
+| Rei do Bosque | regional | 6 | 40% | 74% | 98% |
+| Dama das Águas | regional | 8 | 38% | 68% | 94% |
+| Rainha do Lodo | regional | 10 | 28% | 64% | 100% |
+| Colosso de Pedra | regional | 13 | 38% | 60% | 100% |
+| Fúria dos Céus | regional | 15 | 22% | 64% | 94% |
+| Senhor das Brasas | regional | 19 | 30% | 58% | 86% |
+| Rei Espectral | regional | 22 | 20% | 60% | 98% |
+| Guardiã da Alvorada | regional | 30 | 18% | 58% | 86% |
+| Hidra do Brejo | global | 18 | 8% | 54% | 98% |
+| Titã de Basalto | global | 25 | 12% | 52% | 82% |
+| Dragão da Tormenta | global | 32 | 16% | 50% | 88% |
+| Arauto do Eclipse | global | 40 | 10% | 50% | 80% |
+
+Alvos: Soberano sem plano ~25% (os dois primeiros um pouco mais fáceis), planejado ~60%; Boss Global sem plano ~10%, planejado ~50%; com 10 níveis a mais, 75% ou mais.
+
+**Docilizar um chefe** é bem difícil: só logo depois de vencer, uma tentativa por vitória, e só com a poção especial (Poção Soberana para Soberano, Poção Celeste para Boss Global, as duas vendidas na loja da vila).
+
+### Soberanos (Bosses Regionais)
+
+Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** Soberano: um monstro sorteado como os normais (partes e habilidades aleatórias), da família do Soberano, só que maior e mais forte. Ele fica guardado até ser vencido (quem perde pode estudar o chefe e voltar preparado); depois da vitória, o próximo é outro, e ele leva 10 minutos para voltar. Docilizado, fica 10% melhor que um monstro comum.
+
+| Soberano | Região | Família | Comportamento | Onde fica |
+|---|---|---|---|---|
+| Rei do Bosque | bosque | canino, terra | Uivo Ancestral (golpe carregado) | clareira do Rei, ao norte |
+| Dama das Águas | rio | peixe, água | Águas Curativas (regeneração) | lago acima da represa |
+| Rainha do Lodo | pântano | aberração, terra | Gás do Lodo (onda) | coração do lodaçal |
+| Colosso de Pedra | montanha | elemental, terra | Couraça de Pedra (carapaça) | fundo da mina |
+| Fúria dos Céus | planície | ave, elétrico | Tempestade Crescente (fúria) | olho da tempestade |
+| Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) | borda da cratera |
+| Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) | salão do eco |
+| Guardiã da Alvorada | santuário | deus, fogo | Égide (carapaça) → Julgamento (golpe carregado) → Luz Ardente (onda) | diante do Sino |
+
+Os aliados de cada capítulo dão a dica do comportamento (Iara, Jonas, Vó Benta, Monja Tereza, Marta, Tião, Lúcia e Aurora).
+
+### Bosses Globais (covis)
+
+Criaturas **únicas**, feitas à mão (partes, habilidades, traços e cores fixos), cada uma no seu covil (um chefe por área). Só em grupo, de 2 a 6 jogadores: são 6 monstros no total (dupla 3+3, trio 2+2+2, com mais gente 1 ou 2 de cada). Um grupo por vez; vencido, o chefe some e volta depois de 10 a 20 minutos. Combinam 2 ou 3 comportamentos, às vezes trocando por fase. Docilizado, vira um monstro normal uns 20% acima da média da família, e é único: cada jogador tem no máximo um, que não pode ser trocado nem sofrer mutação.
+
+| Chefe | Covil (entrada) | Nível | Comportamentos | Abre quando |
+|---|---|---|---|---|
+| Hidra do Brejo | Toca da Hidra (sul do pântano) | 18 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) | capítulo 5 concluído |
+| Titã de Basalto | Caldeira do Titã (leste do vulcão) | 25 | Pele de Basalto (carapaça) + Terremoto (golpe carregado, 2 controles) | capítulo 7 concluído |
+| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) | história concluída |
+| Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 40 | Véu (carapaça) + Sombra (onda) → Eclipse Total (golpe carregado) → Fúria do Eclipse | história concluída e Dragão vencido |
+
+## Mapas: o que cada um tem
+
+- **Vila Alvorada** (segura): praça com o poço e a estátua do Sino; casa do Guia; clínica da Curandeira; loja com barracas de feira; laboratório do Cientista; o Coliseu; horta com espantalho; lago com vitórias-régias; caixa do correio. Saídas: bosque (leste), rio (oeste, a ponte), montanha (norte) e ruínas (sul).
+- **Bosque Verdejante:** trilha sinuosa, acampamento da Iara (barraca e fogueira), acampamento dos lenhadores da Ferrolho (toras, tocos, a máquina), lago, clareira do Rei. Monstros: caninos, felinos, aves e répteis.
+- **Rio Cristalino:** o rio corta o mapa com pontes; cais do Seu Jonas com barco; represa da Ferrolho ao norte; bancos de areia e juncos. Monstros: peixes na margem, aves e répteis.
+- **Pântano Sombrio:** lama, poças, árvores secas e cogumelos; casa da Vó Benta; laboratório do Doutor Mofo. Monstros: aberrações, fantasmas, répteis e peixes.
+- **Montanha Rochosa:** trilha em zigue-zague entre penhascos, mosteiro, mina da Ferrolho (trilhos, carrinhos e tochas) e cristais. Monstros: aves, répteis, caninos e elementais.
+- **Planície Tempestuosa:** campos de capim alto, rancho com cercas e moinho, campo de para-raios da Ferrolho. Monstros: caninos, felinos, aves e elementais elétricos.
+- **Cratera Vulcânica:** rios de lava, casa do Ferreiro Tião e a forja das coleiras (máquinas, bandeiras e tochas). Monstros: elementais, répteis e aberrações de fogo.
+- **Ruínas Assombradas:** cemitério, colunas, altares e tochas; acampamento da Lúcia. Monstros: fantasmas, aberrações, humanoides e felinos.
+- **Santuário Celeste:** ilhas sobre as nuvens ligadas por pontes, pátio com a fonte sagrada, o Sino da Alvorada no alto. Monstros: míticos, deuses (raros), humanoides e elementais.
+- **Covis dos Bosses Globais** (um chefe em cada, sem monstros soltos): **Toca da Hidra** (poço escuro com ilha e passarela), **Caldeira do Titã** (platô de basalto cercado de lava, com ponte), **Pico da Tormenta** (subida de pedra com para-raios até o topo) e **Véu do Eclipse** (ilha de colunas e estátuas sobre as nuvens).
+
+## Regras para escrever falas
+
+- Frases curtas: o balão é pequeno no celular. Cada página tem no máximo umas 3 linhas.
+- `{player}` é o nome do personagem e `{npc}` o nome do NPC.
+- Os moradores comentam o que está acontecendo: use `if` com o estado dos capítulos (`{ "quest": "cap2_rio", "state": "done" }`).
+- Presentes de diálogo saem uma vez só. Recompensa de verdade vai na missão.
+- Uma opção que "sai" da conversa (sem `next`) sempre fecha com educação ("Até mais!").

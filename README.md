@@ -1,9 +1,11 @@
-# Beast Arena — versão para testes (v0.8 · sistemas base e visual novo do personagem e dos NPCs)
+# Beast Arena — versão para testes (v0.9 · o mundo de verdade: história, mapas e chefes)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
 
-**Na v0.8 o jogo ganhou todos os sistemas base de um MMO**: bolsa com itens que caem dos monstros, loja que compra e vende, bestiário, conquistas e títulos, recompensa diária, correio, amigos, sussurros, grupos, troca e duelo entre jogadores, o **Coliseu** (PvP com ranking e temporadas), os **Bosses Regionais** (luta de até 6 jogadores), portais e NPCs que dependem da história, moderação com filtro de palavras e punições, segurança da conta (trocar senha, código de recuperação, apagar conta), cópias de segurança do banco, sons e músicas. Tudo decidido pelo servidor. Detalhes na seção [Sistemas base (v0.8)](#sistemas-base-v08).
+**Na v0.9 o mundo ficou de verdade.** A história inteira do Vale da Alvorada (prólogo e 8 capítulos, com missões secundárias), os mapas definitivos da vila e das 8 regiões, 71 NPCs com falas, 30 arenas, e os **chefes** com comportamentos que pedem estratégia: os 8 **Soberanos** (Bosses Regionais, solo) e 4 **Bosses Globais** em covis próprios (só em grupo). Chefes podem ser docilizados, mas só com poções especiais e com chance bem baixa. Detalhes em [O mundo (v0.9)](#o-mundo-v09) e na bíblia do mundo, [HISTORIA.md](HISTORIA.md).
+
+**Na v0.8 o jogo ganhou todos os sistemas base de um MMO**: bolsa com itens que caem dos monstros, loja que compra e vende, bestiário, conquistas e títulos, recompensa diária, correio, amigos, sussurros, grupos, troca e duelo entre jogadores, o **Coliseu** (PvP com ranking e temporadas), os chefes, portais e NPCs que dependem da história, moderação com filtro de palavras e punições, segurança da conta (trocar senha, código de recuperação, apagar conta), cópias de segurança do banco, sons e músicas. Tudo decidido pelo servidor. Detalhes na seção [Sistemas base (v0.8)](#sistemas-base-v08).
 
 **Na v0.7 o mundo virou compartilhado, como num MMO.** Você cria o seu personagem, anda pelos mapas tocando no chão e vê os outros jogadores, com chat e emotes. Os monstros aparecem e passeiam pelos mapas no estilo Wakfu, e os NPCs têm conversas e missões. As batalhas continuam sendo só suas. A base está pronta para a próxima fase: criar os mapas, as arenas, o personagem, os NPCs e a história. O guia do formato e dos editores está em [CONTEUDO.md](CONTEUDO.md).
 
@@ -19,7 +21,8 @@ Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). A únic
 npm install        uma vez (instala o ws)
 npm start          servidor em http://localhost:8080
 npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
-npm test           4 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca...) e MMO (Coliseu, chefes, moderação)
+npm test           5 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca...), MMO (Coliseu, chefes, moderação) e a história completa
+npm run sim-chefes taxa de vitória contra cada chefe (equipe sem plano, planejada e planejada com 10 níveis a mais)
 npm run admin      administração pelo terminal (cargos, punições, correio, cópia do banco): node tools/admin.js
 ```
 
@@ -39,7 +42,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Tocar num NPC:** vai até ele e conversa.
 - **Tocar num monstro:** vai até ele e começa o encontro.
 - **Tocar num jogador:** perfil, sussurro, convite para o grupo, troca, duelo, amizade, acenar, bloquear e denunciar.
-- **Tocar num chefe (coroa):** painel do Boss Regional; escolha o monstro e entre na sala de espera.
+- **Tocar num chefe (coroa):** painel do chefe, com os comportamentos dele e como responder. Soberano: escolha até 3 monstros e enfrente na hora. Boss Global: só em grupo; entre na sala do grupo.
 - **Chat, emotes e Log:** botões no canto de baixo. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Coliseu, visual, configurações, conta, moderação).
 - **No computador:** setas/WASD andam e Enter abre o chat.
@@ -87,7 +90,9 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Sussurro, grupo (até 4) e chat do grupo | Tocando em outro jogador; chat com /w, /r e /g |
 | Troca e duelo amistoso (dois aparelhos perto) | Tocando em outro jogador |
 | Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Leona (vila) ou Mais › Coliseu |
-| Boss Regional (1 a 6 jogadores) | Rei do Bosque, no Bosque Verdejante |
+| Soberanos (Bosses Regionais, solo) | Um em cada região: do Rei do Bosque à Guardiã da Alvorada |
+| Bosses Globais (só em grupo) | Nos covis: Toca da Hidra, Caldeira do Titã, Pico da Tormenta e Véu do Eclipse |
+| Docilizar um chefe | Logo depois de vencer, com a Poção Soberana ou a Poção Celeste (loja da vila) |
 | Portais e NPCs que dependem da história | Conteúdo: `requires` nos portais e `if` nos NPCs ([CONTEUDO.md](CONTEUDO.md)) |
 | Moderação (denúncias, silenciar, suspender, renomear, anúncios) | Mais › Moderação (conta com cargo de moderador/admin) e `/mod` no chat |
 | Trocar senha, código de recuperação, apagar conta, "esqueci a senha" | Mais › Conta e segurança; tela de Entrar |
@@ -236,6 +241,23 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## O mundo (v0.9)
+
+| O quê | Onde |
+|---|---|
+| **História**: prólogo e 8 capítulos (Bosque, Rio, Pântano, Montanha, Planície, Vulcão, Ruínas, Santuário), cada um com aliado, agente da Ferrolho, Soberano e um fragmento do Sino; as regiões abrem conforme a história | `conteudo/missoes.json`, `conteudo/dialogos/`, [HISTORIA.md](HISTORIA.md) |
+| **Missões secundárias** (horta, sonho do Pedrinho, peregrinação, rebanho, forja, revanche da Nina, Caçada aos Soberanos...) | `conteudo/missoes.json` |
+| **Mapas definitivos**: a vila, as 8 regiões e 4 covis, desenhados em plantas de texto e montados pelo construtor | `tools/plantas/`, `tools/construir-mapas.js` |
+| **71 NPCs**, 30 arenas desenhadas, 36 conquistas e itens de história | `conteudo/` |
+| **Soberanos (Bosses Regionais)**: solo, até 3 monstros; cada jogador enfrenta o seu, um monstro sorteado da família do chefe (maior e mais forte), guardado até ser vencido | `conteudo/bosses.json` |
+| **Bosses Globais**: criaturas únicas feitas à mão, cada uma no seu covil; só em grupo (2 a 6), 6 monstros divididos entre os jogadores | `conteudo/bosses.json` |
+| **Comportamentos dos chefes**: golpe carregado (interrompa com atordoar, petrificar ou silenciar), onda (cure e proteja), regeneração (faça sangrar ou queimar), carapaça (atordoe ou reduza a defesa) e fúria (enfraqueça ou canse). Nenhum chefe tem fraqueza de elemento | `bossMech` em `js/battle.js` |
+| **Docilizar chefes**: uma tentativa por vitória, só com a Poção Soberana (regional) ou a Poção Celeste (global); o Soberano capturado fica 10% melhor que um monstro comum, o Global uns 20% (é único: não troca nem muta) | loja da vila |
+
+Os chefes foram calibrados por simulação (`npm run sim-chefes`): equipes sem planejamento perdem quase sempre, equipes montadas para os comportamentos do chefe vencem por volta de metade das vezes, e com 10 níveis a mais a maioria vence. Os números de cada chefe estão em [HISTORIA.md](HISTORIA.md).
+
+Testes novos: `tools/test-historia.js` joga a história inteira pelo servidor, do prólogo ao Sino tocando, e confere que cada região abre na hora certa; `tools/test-mmo.js` ganhou os chefes novos (Soberano solo e guardado por jogador, Boss Global em grupo e divisão dos 6 monstros, docilização com poção especial).
+
 ## Sistemas base (v0.8)
 
 Todos seguem a regra de ouro: **o servidor decide e confere; o aparelho só pede e mostra.**
@@ -254,7 +276,7 @@ Todos seguem a regra de ouro: **o servidor decide e confere; o aparelho só pede
 | **Duelo amistoso** | Luta simulada no servidor com as equipes dos dois, vida cheia, sem prêmio e sem mexer na vida dos monstros; os dois assistem à mesma luta |
 | **Coliseu (PvP)** | Cada um escolhe uma **defesa** (até 3 monstros). O servidor oferece 3 oponentes perto da sua pontuação (ninguém escolhe o adversário, o que dificulta combinar resultados). Pontuação estilo Elo (±16 contra alguém igual; quem defende ganha/perde metade), 10 entradas por dia, no máximo 3 ataques por dia contra a mesma pessoa, histórico com replay. Com poucos jogadores, **Gladiadores** do Coliseu completam a lista (valem metade dos pontos) |
 | **Temporadas** | 28 dias (configurável). No fim, quem lutou 5+ vezes recebe prêmio pelo correio por faixa (Bronze, Prata 1100, Ouro 1250, Diamante 1400, Mestre 1600) e títulos (Campeão e Pódio); a pontuação volta metade do caminho até 1000 |
-| **Bosses Regionais** | Chefes em `conteudo/bosses.json`, parados no mapa. Quem toca anda até lá e abre a **sala de espera**; outros jogadores perto entram até o tempo acabar (ou a sala encher). Uma luta só, simulada no servidor, com 1 monstro de cada jogador contra o chefe (vida extra por participante, mais dano e resistência a atordoamento) e seus ajudantes. Vitória: experiência, recompensa, Insígnia de Chefe, conquistas e missões; o chefe some e volta depois de um tempo |
+| **Chefes** | Chefes em `conteudo/bosses.json`, parados no mapa (na v0.9 viraram Soberanos solo e Bosses Globais em grupo, com comportamentos: veja [O mundo (v0.9)](#o-mundo-v09)). Vitória: experiência, recompensa, Insígnia de Chefe, conquistas e missões |
 | **Progressão da história** | Portais com requisito (`requires`, mesmo formato das condições de diálogo) aparecem com cadeado e só deixam passar quem cumpre; NPCs com `if` só aparecem para quem cumpre. Tudo recalculado na hora em que o progresso muda |
 | **Moderação** | Cargos jogador/moderador/administrador; filtro de palavras (`conteudo/filtro.json`) no chat, sussurros e nomes (pega maiúsculas, acentos, letras repetidas, plural e números no lugar de letras); silenciar, expulsar, suspender (moderador até 7 dias; admin para sempre), avisar (vai pelo correio), renomear personagem, anúncio para todos; fila de denúncias com as falas recentes da pessoa; tudo registrado |
 | **Segurança da conta** | Trocar senha (os outros aparelhos saem), código de recuperação (vale uma vez; o banco guarda só o hash) e apagar a conta |
@@ -368,7 +390,8 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ## Limitações conhecidas desta versão
 
-- **O conteúdo do mundo é provisório.** Mapas, NPCs, falas, missões, o chefe de exemplo e as conquistas foram criados só para testar, e a criação de verdade é a próxima fase ([CONTEUDO.md](CONTEUDO.md)). A história ainda não fecha nenhum portal (o recurso existe e está testado).
+- **O mundo é uma primeira versão para revisar.** Nomes, falas, ordem dos capítulos, níveis e prêmios estão em `conteudo/` e em [HISTORIA.md](HISTORIA.md), fáceis de mudar.
+- **Chefes calibrados só por simulação** (`npm run sim-chefes`), com equipes montadas por uma regra simples de "planejamento". Falta ver com gente de verdade, principalmente os Bosses Globais em grupo.
 - **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops e recompensas diárias. Todos os números ficam em `js/data/items.js`, `server/pvp.js` e nos arquivos de `conteudo/`.
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
@@ -386,7 +409,8 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 package.json          npm start / npm run dev / npm test / npm run admin (dependência: ws)
 Dockerfile            imagem do servidor (dados no volume /app/data)
 CLAUDE.md             regras do projeto para quem for mexer no código
-CONTEUDO.md           como criar mapas, arenas, NPCs, diálogos e missões
+CONTEUDO.md           como criar mapas, arenas, NPCs, diálogos, missões e chefes
+HISTORIA.md           a bíblia do mundo: história, regiões, personagens, capítulos e chefes
 server/               servidor autoritativo (ver ARQUITETURA.md)
   index.js            HTTP: arquivos do jogo (lista de permissão), API, editor (dev), saúde, desligamento
   world.js            mundo em tempo real (WebSocket /ws): canais, movimento, monstros do mapa, chefes e salas de espera,
@@ -395,7 +419,7 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   progress.js           bolsa, drops, bestiário, conquistas, títulos, recompensa diária, correio
   social.js             amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo
   pvp.js                Coliseu: defesa, oponentes, pontuação, ranking, temporadas, replays
-  bosses.js             luta dos Bosses Regionais (a sala de espera fica em world.js)
+  bosses.js             chefes: Soberano (solo, sorteado por jogador) e Boss Global (grupo, fixo), a luta e a docilização
   moderation.js         cargos, filtro de palavras, punições, denúncias, comandos /mod
   story.js            diálogos (condições e efeitos), marcadores da história e missões
   content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões, itens, conquistas, chefes, filtro)
@@ -439,13 +463,17 @@ tools/test.js         testes das regras do documento, do determinismo, do conte�
 tools/test-server.js  testes do servidor: contas, mundo com vários jogadores, NPCs, missões, lutas reproduzidas, trapaças
 tools/test-sistemas.js  testes dos sistemas: bolsa, loja, bestiário, conquistas, diária, correio, social, troca, duelo
 tools/test-mmo.js     testes de MMO: Coliseu, temporadas, chefes, história, filtro, moderação, conta, cópias do banco
+tools/test-historia.js    a história completa jogada pelo servidor (prólogo e 8 capítulos, regiões abrindo, Soberanos)
+tools/sim-chefes.js   simulador dos chefes: vitória sem plano, planejada e com 10 níveis a mais (npm run sim-chefes)
+tools/construir-mapas.js  constrói conteudo/mapas a partir das plantas em texto de tools/plantas/
 tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)
 tools/admin.js        administração pelo terminal (cargos, punições, senha, correio, denúncias, cópia do banco)
 tools/editor-mapas.html   editor de mapas exploráveis (modo dev; grava em conteudo/mapas)
 tools/editor-arenas.html  editor de arenas de batalha (modo dev; grava em conteudo/arenas)
 tools/mapas.html      prévia de todos os mapas com a arte do jogo
 tools/personagens.html    prévia de todas as opções de personagem (8 direções, caminhada, respiração e piscada)
-tools/gerar-mundo.js  gera o conteúdo provisório (só cria o que falta; --forcar sobrescreve)
+tools/plantas/        plantas dos mapas (terreno, objetos e marcas letra por letra)
+tools/gerar-mundo.js  gera conteúdo provisório (só cria o que falta; --forcar sobrescreve)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
 tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
