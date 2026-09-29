@@ -8,6 +8,43 @@
 // celular em pé: a arena ocupa pelo menos esta fração da altura da tela (o resto é HUD, controles e painel)
 const PORTRAIT_ARENA = 0.42;
 
+// ícone de um status para a aba Lutadores: o mesmo desenho 5x5 da arena (STATUS_ICONS), num quadrinho
+// escuro, em SVG nítido. Montado uma vez por status e copiado a cada uso.
+const _statusIconSvg = {};
+function statusIconEl(id) {
+  if (!_statusIconSvg[id]) {
+    const def = STATUS_DEFS[id];
+    const rows = STATUS_ICONS[def.icon] || STATUS_ICONS.plus;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 7 7');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('class', 'px-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const rect = (x, y, w, h, fill) => {
+      const r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', String(x)); r.setAttribute('y', String(y));
+      r.setAttribute('width', String(w)); r.setAttribute('height', String(h));
+      r.setAttribute('fill', fill);
+      svg.appendChild(r);
+    };
+    rect(0, 0, 7, 7, '#081014');
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length;) {
+        if (row[x] !== '#') { x++; continue; }
+        let n = 1;
+        while (x + n < row.length && row[x + n] === '#') n++;
+        rect(x + 1, y + 1, n, 1, def.color);
+        x += n;
+      }
+    });
+    _statusIconSvg[id] = svg;
+  }
+  return _statusIconSvg[id].cloneNode(true);
+}
+
 const BattleView = {
   battle: null,
   renderer: null,
@@ -18,6 +55,7 @@ const BattleView = {
   notified: false,
   lastSeq: 0,
   listT: 0,
+  flRows: null,   // linhas da aba Lutadores (uma por monstro)
   potionAnim: null,
   tab: 'list',   // aba aberta no celular: 'list' (Lutadores) ou 'log' (Registro)
 
@@ -34,6 +72,7 @@ const BattleView = {
     this.canvas = canvas;
     this.logEl = el('div', { class: 'battle-log', 'aria-live': 'polite' });
     this.listEl = el('div', { class: 'fighter-list' });
+    this.flRows = null;
     this.pauseBtn = el('button', { class: 'btn small', onclick: () => this.togglePause(), title: 'Espaço' }, 'Pausar');
     this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
     this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D: próxima habilidade e energia de cada monstro' }, 'Detalhes');
@@ -226,31 +265,84 @@ const BattleView = {
     if (atBottom) this.logEl.scrollTop = this.logEl.scrollHeight;
   },
 
+  // Aba Lutadores: os dois lados lado a lado, só com o que muda durante a luta: o que cada monstro
+  // faz (conjurando / próxima especial) e os status, em ícones (os mesmos da arena). Vida e energia
+  // já aparecem na arena e no topo; nível, função e traços ficam na ficha e na pré-luta. Tocar num
+  // monstro mostra o nome e o tempo de cada status. As linhas são montadas uma vez e só o que mudou
+  // é trocado (o toque e a rolagem não se perdem com a atualização).
   renderFighterList() {
     const b = this.battle;
     if (!b || !this.listEl) return;
-    this.listEl.innerHTML = '';
+    const all = b.realFighters(0).concat(b.realFighters(1));
+    if (!this.flRows || this.flRows.length !== all.length || all.some((f, i) => this.flRows[i].f !== f)) this.buildFighterList();
+    for (const row of this.flRows) this.updateFighterRow(row);
+  },
+
+  buildFighterList() {
+    const b = this.battle;
     const names = this.opts.sideNames || null;
     const mine = this.opts.side || 0;
-    for (const side of [0, 1]) {
+    const MODE_LABEL = { wild: 'SELVAGEM', pack: 'BANDO', trainer: 'OPONENTE', boss: 'CHEFE' };
+    this.flRows = [];
+    const cols = [0, 1].map((side) => {
       const label = names ? names[side] + (side === mine && b.mode !== 'boss' ? ' (você)' : '')
-        : side === 0 ? 'SUA EQUIPE' : (b.mode === 'wild' ? 'SELVAGEM' : b.mode === 'trainer' ? 'OPONENTE' : b.mode === 'boss' ? 'CHEFE' : 'LADO B');
-      this.listEl.appendChild(el('div', { class: 'tiny', style: { color: side === 0 ? '#5fd4ff' : '#ff6b6b', margin: side ? '8px 0 4px' : '0 0 4px' } }, label));
+        : side === 0 ? 'SUA EQUIPE' : MODE_LABEL[b.mode] || 'LADO B';
+      const col = el('div', { class: 'fl-col s' + side }, el('div', { class: 'fl-head tiny' }, label));
       for (const f of b.realFighters(side)) {
-        const traits = f.traits.map((t) => el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name));
-        const sts = f.statuses.filter((s) => s.id !== 'trailing').map((s) => el('span', { class: 'chip', style: { color: STATUS_DEFS[s.id].color }, title: STATUS_DEFS[s.id].desc }, STATUS_DEFS[s.id].name));
-        const intent = f.ko ? 'nocauteado' : b.state === 'ended' ? '' : f.cast ? 'conjurando ' + abilityName(f.cast.ab, f.element) : f.intent ? 'próxima: ' + abilityName(f.intent, f.element) + ' (' + Math.floor(f.energy) + '/' + Math.round(f.intent.cost) + ')' : '';
-        const role = f.role ? el('span', { class: 'role', style: { color: ROLES[f.role].color, borderColor: ROLES[f.role].color }, title: ROLES[f.role].desc }, ROLES[f.role].name) : null;
-        this.listEl.appendChild(el('div', { class: 'fl' }, [
-          el('span', { style: { color: ELEMENTS[f.element].color } }, '■'),
-          el('b', { style: { fontWeight: 'normal', color: f.alpha || f.boss ? '#ffb13b' : null } }, f.name + (f.alpha ? ' (Alfa)' : '')),
-          el('span', { class: 'muted' }, 'Nv ' + f.level),
-          role,
-          ...traits,
-          el('span', { class: 'muted' }, intent),
-          ...sts,
-        ]));
+        const lead = f.boss ? 'Chefe' : f.alpha ? 'Alfa' : f.pack && f.pack.lead ? 'Líder do bando' : null;
+        const row = {
+          f, sig: '', open: false,
+          sts: el('span', { class: 'fl-sts' }),
+          act: el('div', { class: 'fl-act' }),
+          info: el('div', { class: 'fl-info hidden' }),
+        };
+        row.el = el('div', { class: 'fl', onclick: () => { row.open = !row.open; row.sig = ''; this.updateFighterRow(row); } }, [
+          el('div', { class: 'fl-top' }, [
+            el('span', { class: 'fl-el', style: { color: ELEMENTS[f.element].color }, title: ELEMENTS[f.element].name }, '■'),
+            el('span', { class: 'fl-name' + (lead ? ' lead' : ''), title: lead }, f.name),
+            row.sts,
+          ]),
+          row.act,
+          row.info,
+        ]);
+        col.appendChild(row.el);
+        this.flRows.push(row);
       }
+      return col;
+    });
+    this.listEl.textContent = '';
+    this.listEl.appendChild(el('div', { class: 'fl-cols' }, cols));
+  },
+
+  updateFighterRow(row) {
+    const f = row.f, b = this.battle;
+    // (nocauteado: uma linha só, com o nome riscado e "K.O." como no topo)
+    const act = f.ko || b.state === 'ended' ? '' : f.cast ? 'conjurando ' + abilityName(f.cast.ab, f.element)
+      : f.intent ? 'próxima: ' + abilityName(f.intent, f.element) : '';
+    const sts = f.ko ? [] : f.statuses.filter((s) => s.id !== 'trailing' && STATUS_DEFS[s.id]);
+    // só mexe na tela quando algo visível mudou (aberto: também os segundos que faltam)
+    const sig = (f.ko ? 'ko|' : '') + act + '|' + sts.map((s) => s.id + (s.stacks > 1 ? '*' + s.stacks : '') + (row.open ? ':' + Math.ceil(s.dur - s.t) : '')).join(',') + (row.open ? '|open' : '');
+    if (sig === row.sig) return;
+    row.sig = sig;
+    row.el.classList.toggle('ko', !!f.ko);
+    row.el.classList.toggle('open', row.open);
+    row.act.textContent = act;
+    row.act.classList.toggle('cast', !!f.cast && !f.ko && b.state !== 'ended');
+    row.sts.textContent = '';
+    if (f.ko) row.sts.appendChild(el('span', { class: 'fl-ko' }, 'K.O.'));
+    for (const s of sts) {
+      const d = STATUS_DEFS[s.id];
+      row.sts.appendChild(el('span', { class: 'st', title: d.name + ': ' + d.desc }, [statusIconEl(s.id), s.stacks > 1 ? el('i', null, String(s.stacks)) : null]));
+    }
+    row.info.classList.toggle('hidden', !row.open);
+    if (!row.open) return;
+    row.info.textContent = '';
+    if (!sts.length) row.info.appendChild(el('span', { class: 'muted' }, f.ko ? 'fora da luta' : 'sem status'));
+    // (ícone + nome em letra clara: ensina os ícones e não some com as cores escuras)
+    for (const s of sts) {
+      const d = STATUS_DEFS[s.id];
+      const left = Math.ceil(s.dur - s.t);
+      row.info.appendChild(el('span', { class: 'fl-st' }, [statusIconEl(s.id), d.name + (s.stacks > 1 ? ' x' + s.stacks : '') + (left > 0 && left < 100 ? ' ' + left + 's' : '')]));
     }
   },
 

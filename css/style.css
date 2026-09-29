@@ -250,8 +250,32 @@ p { margin: 0 0 8px; }
 .battle-log .prop { color: #d8b88a; }
 .battle-log .heal { color: var(--ok); }
 .battle-log .sys { color: var(--gold); }
-.fighter-list { font-size: 16px; background: var(--bg2); border: 2px solid var(--border); padding: 6px 8px; overflow-y: auto; overscroll-behavior: contain; }
-.fighter-list .fl { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin-bottom: 3px; }
+/* aba Lutadores: aliados e inimigos lado a lado; cada monstro com nome, status (ícones) e ação */
+.fighter-list { font-size: 16px; line-height: 1.05; background: var(--bg2); border: 2px solid var(--border); padding: 5px; overflow-y: auto; overscroll-behavior: contain; }
+.fl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5px; align-items: start; }
+.fl-head { font-size: 7px; margin: 0 0 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-col.s0 .fl-head { color: #5fd4ff; }
+.fl-col.s1 .fl-head { color: #ff6b6b; }
+.fl { padding: 1px 4px 2px; margin-bottom: 2px; background: rgba(255, 255, 255, 0.03); border-left: 2px solid rgba(95, 212, 255, 0.45); cursor: pointer; }
+.fl-col.s1 .fl { border-left-color: rgba(255, 107, 107, 0.45); }
+.fl-top { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
+.fl-el { font-size: 12px; flex: none; }
+.fl-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-name.lead { color: #ffb13b; }
+.fl-sts { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.fl-sts:empty { display: none; }
+.fl-sts .st { position: relative; display: inline-flex; }
+.fl-sts .st i { position: absolute; right: -3px; bottom: -4px; font-style: normal; font-size: 12px; line-height: 1; color: #fff; text-shadow: 1px 0 #081014, -1px 0 #081014, 0 1px #081014, 0 -1px #081014; }
+.fl-act { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-act:empty { display: none; }
+.fl-act.cast { color: var(--gold); }
+.fl.ko { opacity: 0.45; }
+.fl.ko .fl-name { text-decoration: line-through; }
+.fl-ko { font-family: var(--pixel); font-size: 7px; color: var(--danger); }
+.fl.open { background: rgba(255, 255, 255, 0.07); }
+.fl.open .fl-act { white-space: normal; }
+.fl-info { display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 15px; margin-top: 2px; }
+.fl-st { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 @media (max-width: 1100px) {
   .battle-wrap {
     grid-template-columns: minmax(0, 1fr);
@@ -502,8 +526,9 @@ body.busy::after {
   }
   .battle-title { display: none; }
   .battle-canvas-box { align-self: center; }
-  .battle-controls { flex-wrap: wrap; }
-  .battle-controls .btn { min-height: 40px; }
+  /* (controles numa linha só quando cabem: sobra altura para a aba Lutadores) */
+  .battle-controls { flex-wrap: wrap; gap: 4px; }
+  .battle-controls .btn { min-height: 40px; font-size: 8px; padding-left: 3px; padding-right: 3px; }
 }
 
 /* =============================================================

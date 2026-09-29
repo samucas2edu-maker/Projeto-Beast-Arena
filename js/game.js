@@ -1346,6 +1346,7 @@ const Screens = {
         el('h3', null, 'A luta'),
         el('ul', null, [
           li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
+          li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
           li('Vitórias dão experiência (dividida entre quem lutou: levar menos monstros dá mais para cada um; nocauteados ganham metade), ouro e DNA.'),
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
         ]),

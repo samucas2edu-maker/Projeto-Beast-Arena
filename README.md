@@ -67,6 +67,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 
 O jogador não controla a luta — só escolhe quem vai lutar. Durante a batalha, abaixo da arena:
 **Pausar** · velocidade **1x/2x/4x** · **Detalhes** (próxima habilidade e energia de cada monstro) · **Pular** (mostra o resultado na hora; o servidor já decidiu a luta).
+Na aba **Lutadores**, sua equipe e os inimigos ficam lado a lado, só com o que muda na luta: o que cada monstro está fazendo (conjurando ou a próxima especial) e os status em ícones (os mesmos da arena); tocar num monstro mostra o nome e o tempo de cada status. Vida e energia ficam nas barras da arena.
 No teclado: `Espaço` pausa · `1`/`2`/`3` velocidade · `D` detalhes.
 
 ## Como jogar no celular
