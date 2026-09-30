@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -471,6 +471,34 @@ section('Diferença de nível e Formação contra chefes');
   const vsBoss = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [boss], { mode: 'boss' });
   check('Formação Completa: +18% contra selvagens e +36% contra chefes', normal.teams[0].formation === 'full' && Math.abs(normal.teams[0].dmg - 0.18) < 1e-9 && Math.abs(vsBoss.teams[0].dmg - 0.36) < 1e-9 && Math.abs(vsBoss.teams[0].dmgTaken + 0.36) < 1e-9,
     normal.teams[0].dmg + ' / ' + vsBoss.teams[0].dmg);
+}
+
+section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
+{
+  const SLOTS = ['basic', 'passive', 'special', 'special'];
+  check('12 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 12 && BOSS_MODEL_IDS.every((id) => {
+    const b = BOSS_MODELS[id];
+    return BOSS_PORTES[b.porte] && b.kit.length === 4 && b.kit.every((k, i) => ABILITIES[k] && ABILITIES[k].boss && ABILITIES[k].slot === SLOTS[i] && BUILD_ROLE[k] && AB_TEXT[k]) &&
+      ['head', 'arms', 'legs', 'body', 'special'].every((sl) => typeof b.parts[sl] === 'string');
+  }));
+  check('portes pequeno, médio e enorme (há chefe de cada um); docilizado bem menor, perto da equipe (1,2 a 1,5)', BOSS_PORTES.pequeno.size < BOSS_PORTES.medio.size && BOSS_PORTES.medio.size < BOSS_PORTES.enorme.size &&
+    Object.values(BOSS_PORTES).every((pt) => pt.tamed < pt.size && pt.tamed >= 1.2 && pt.tamed <= 1.5) && ['pequeno', 'medio', 'enorme'].every((k) => BOSS_MODEL_IDS.some((id) => BOSS_MODELS[id].porte === k)));
+  // o mesmo monstro na luta de chefe e docilizado
+  const kit = BOSS_MODELS.dragao_da_tormenta.kit;
+  const cr = Object.assign(mon({ family: 'mythic', seed: 721, level: 30 }), { model: 'dragao_da_tormenta', abilities: { basic: kit[0], passive: kit[1], special1: kit[2], special2: kit[3] } });
+  const tame = monsterAbilities(cr), asBoss = monsterAbilities(Object.assign({}, cr, { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } }));
+  check('na luta de chefe o kit vale na versão de chefe; docilizado, na equilibrada', asBoss.special1.range === ABILITIES[kit[2]].bossVer.range && tame.special1.range === ABILITIES[kit[2]].range && tame.special1.range < asBoss.special1.range);
+  let balanced = true;
+  for (const id of BOSS_MODEL_IDS) for (const k of BOSS_MODELS[id].kit) {
+    const ab = ABILITIES[k];
+    for (const key in ab.bossVer || {}) if (typeof ab.bossVer[key] === 'number' && typeof ab[key] === 'number' && ab.bossVer[key] < ab[key]) balanced = false;
+  }
+  check('a versão equilibrada nunca passa a de chefe', balanced);
+  check('criatura única: cada parte tem nome próprio e o leque é só a habilidade do kit (nada de trocar)', partName(cr, 'head') === BOSS_MODELS.dragao_da_tormenta.parts.head &&
+    JSON.stringify(partPool(cr, 'head')) === JSON.stringify([kit[2]]) && JSON.stringify(partPool(cr, 'arms')) === JSON.stringify([kit[0]]));
+  const inFight = arena([mon({ family: 'canine', seed: 722 })], [Object.assign(JSON.parse(JSON.stringify(cr)), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } })], { mode: 'boss' });
+  const outFight = arena([mon({ family: 'canine', seed: 722 })], [JSON.parse(JSON.stringify(cr))], { mode: 'wild' });
+  check('chefe grande entra mais para o meio da arena só na luta de chefe', inFight.fighters[1].y > outFight.fighters[1].y);
 }
 
 section('Traços com efeito real');

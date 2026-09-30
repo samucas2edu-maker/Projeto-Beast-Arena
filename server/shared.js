@@ -22,6 +22,7 @@ const FILES = [
   'js/data/biomes.js',
   'js/data/items.js',
   'js/data/abtext.js',
+  'js/data/bosses.js',
   'js/data/tips.js',
   'js/data/world.js',
   'js/data/avatar.js',
@@ -51,6 +52,7 @@ const EXPORTS = [
   'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'teamSynergy', 'monsterRating', 'regionTier',
   'PACK', 'PACK_NAMES', 'packSize', 'generatePack', 'ALPHA',
   'AB_TEXT', 'abilityDetail', 'abilityTextSegments',
+  'BOSS_PORTES', 'BOSS_MODELS', 'BOSS_MODEL_IDS', 'bossVersion', 'bossModelOf',
 ];
 
 function loadShared() {

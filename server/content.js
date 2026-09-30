@@ -512,8 +512,13 @@ function loadContent(G, dir = DIR) {
     if (map.safe) E('mapa seguro ("safe") não tem chefes');
     const inMap = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height && map.grid[b.y * map.width + b.x] === 1;
     if (!inMap) { E('célula ' + b.x + ',' + b.y + ' bloqueada ou fora de ' + b.map); continue; }
+    // criatura única (modelo inteiro, sem biologia de partes, com o kit de habilidades dela): js/data/bosses.js
+    const model = b.model != null ? b.model : null;
+    if (model != null && !own(G.BOSS_MODELS, model)) { E('"model": ' + G.BOSS_MODEL_IDS.join(' | ')); continue; }
     // regional: monstro sorteado como os normais (família, nível e tamanho daqui); global: fixo, feito à mão
-    const mon = b.type === 'global' ? checkBossMonster(G, b.monster, E) : checkRegionalMonster(G, b.monster, E);
+    // criatura única: o tamanho da luta vem do porte dela (pequeno, médio, enorme), se não vier aqui
+    if (model && b.monster && typeof b.monster === 'object' && b.monster.size == null) b.monster.size = G.BOSS_PORTES[G.BOSS_MODELS[model].porte].size;
+    const mon = b.type === 'global' ? checkBossMonster(G, b.monster, E, model) : checkRegionalMonster(G, b.monster, E);
     if (!mon) continue;
     if (!isNum(b.hp, 1, 80) || !isNum(b.dmg, 0.1, 6) || !isNum(b.cc, 0, 0.9)) E('"hp" (1–80), "dmg" (0.1–6) e "cc" (0–0.9): vida e dano do chefe e quanto os controles duram menos');
     const mechanics = checkMechanics(b.mechanics == null ? [] : b.mechanics, (m) => E('mechanics: ' + m));
@@ -554,12 +559,12 @@ function loadContent(G, dir = DIR) {
     const look = () => {
       const bm = JSON.parse(JSON.stringify(G.generateMonster({ family: mon.family, level: mon.level, element: mon.element || null, biome: map.biome, rng: G.makeRng(G.hashString('boss:' + id)) })));
       bm.name = b.name; bm.size = mon.size; bm.id = 'boss_' + id;
-      return bm;
+      return model ? asCreature(G, bm, model) : bm;
     };
     bosses[id] = {
-      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y,
-      mon: b.type === 'global' ? fixedMonster(G, id, b.name, mon, false) : look(),
-      captured: b.type === 'global' ? fixedMonster(G, id, b.name, mon, true) : null,
+      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y, model,
+      mon: b.type === 'global' ? fixedMonster(G, id, b.name, mon, false, model) : look(),
+      captured: b.type === 'global' ? fixedMonster(G, id, b.name, mon, true, model) : null,
       spec: { family: mon.family, element: mon.element || null, level: mon.level, size: mon.size, biome: map.biome },
       hp: b.hp, dmg: b.dmg, cc: b.cc, mechanics, phases, hint: b.hint, capture, cooldown,
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
@@ -698,7 +703,7 @@ function checkMechanics(list, E) {
   return out;
 }
 // { family, element, level, size, parts: { body, head, arms, legs }, abilities: { basic, passive, special1, special2 }, traits, colors }
-function checkBossMonster(G, mon, E) {
+function checkBossMonster(G, mon, E, model) {
   const own = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!mon || typeof mon !== 'object' || !own(G.FAMILIES, mon.family) || !Number.isInteger(mon.level) || mon.level < 1 || mon.level > G.MAX_LEVEL) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); return null; }
@@ -706,7 +711,15 @@ function checkBossMonster(G, mon, E) {
   const bad = (m) => { E('monster.' + m); ok = false; };
   const fam = G.FAMILIES[mon.family];
   if (!G.ELEMENT_IDS.includes(mon.element)) bad('element: ' + G.ELEMENT_IDS.join(' | '));
-  if (!num(mon.size, 0.7, 2.4)) bad('size de 0.7 a 2.4');
+  if (!num(mon.size, 0.7, 3)) bad('size de 0.7 a 3');
+  // criatura única: sem partes, habilidades nem cores (vêm do modelo e do kit dela)
+  if (model) {
+    const tr0 = mon.traits;
+    if (!Array.isArray(tr0) || tr0.length < 1 || tr0.length > 2 || !tr0.every((t) => own(G.TRAITS, t)) || new Set(tr0).size !== tr0.length) bad('traits: 1 ou 2 de ' + G.TRAIT_IDS.join(', '));
+    const extra = Object.keys(mon).filter((k) => !['family', 'element', 'level', 'size', 'traits'].includes(k));
+    if (extra.length) bad('criatura única ("model"): só "family", "element", "level", "size" e "traits" (' + extra.join(', ') + ' vêm do modelo)');
+    return ok ? mon : null;
+  }
   const parts = mon.parts || {};
   const abs = mon.abilities || {};
   const SLOT = { arms: 'basic', body: 'passive', head: 'special1', legs: 'special2' };
@@ -723,23 +736,35 @@ function checkBossMonster(G, mon, E) {
   if (!['h', 'h2', 'h3'].every((k) => num(c[k], 0, 360)) || !['s', 'l', 's2', 'l2'].every((k) => num(c[k], 0, 1))) bad('colors: { h, h2, h3 (0–360), s, l, s2, l2 (0–1) }');
   return ok ? mon : null;
 }
+// criatura única: modelo inteiro e o kit de habilidades do chefe (a biologia de partes não vale para ela)
+function asCreature(G, m, model) {
+  const kit = G.BOSS_MODELS[model].kit;
+  m.model = model;
+  m.abilities = { basic: kit[0], passive: kit[1], special1: kit[2], special2: kit[3] };
+  return m;
+}
+// tamanho do chefe docilizado: o do porte da criatura (perto dos monstros da equipe, só que grande)
+const tamedSize = (G, model, size) => (model ? G.BOSS_PORTES[G.BOSS_MODELS[model].porte].tamed : Math.min(size, CAPTURED_MAX_SIZE));
 // o monstro do chefe (e a versão capturada): sempre o mesmo, sem sorteio
-function fixedMonster(G, id, name, spec, captured) {
+function fixedMonster(G, id, name, spec, captured, model) {
   const fam = G.FAMILIES[spec.family];
   const baseStats = {};
   for (const k of G.STAT_KEYS) {
     const d = G.familyStatDef(spec.family, k);
     baseStats[k] = Math.round((d.lo + d.hi) / 2 * CAPTURED_BONUS.global * 10000) / 10000;
   }
-  const size = captured ? Math.min(spec.size, CAPTURED_MAX_SIZE) : spec.size;
+  const size = captured ? tamedSize(G, model, spec.size) : spec.size;
+  const sp = spec.parts || { body: 0, head: 0, arms: 0, legs: 0 };
+  const ab = spec.abilities || {};
   const mon = {
     id: 'boss_' + id, name, family: spec.family, element: spec.element,
-    parts: { body: spec.parts.body, head: spec.parts.head, arms: spec.parts.arms, legs: spec.parts.legs, special: fam.parts.special.findIndex((s) => s.element === spec.element) },
-    abilities: { basic: spec.abilities.basic, passive: spec.abilities.passive, special1: spec.abilities.special1, special2: spec.abilities.special2 },
+    parts: { body: sp.body, head: sp.head, arms: sp.arms, legs: sp.legs, special: fam.parts.special.findIndex((s) => s.element === spec.element) },
+    abilities: { basic: ab.basic, passive: ab.passive, special1: ab.special1, special2: ab.special2 },
     baseStats, growthMult: CAPTURED_BONUS.global, size, weight: G.round1(fam.baseWeight * size * size),
-    traits: spec.traits.slice(), docility: 0.05, colors: Object.assign({}, spec.colors),
+    traits: spec.traits.slice(), docility: 0.05, colors: Object.assign({ h: 0, s: 0.5, l: 0.5, h2: 0, s2: 0.5, l2: 0.6, h3: 40 }, spec.colors || {}),
     level: spec.level, xp: 0, hpFrac: 1, ko: false, battles: 0, wins: 0,
   };
+  if (model) asCreature(G, mon, model);
   if (captured) mon.origin = { boss: id, type: 'global' };
   return mon;
 }
@@ -765,7 +790,7 @@ function capturedRegional(G, id, bossMon) {
   const m = JSON.parse(JSON.stringify(bossMon));
   for (const k of Object.keys(m.baseStats)) m.baseStats[k] = Math.round(m.baseStats[k] * CAPTURED_BONUS.regional * 10000) / 10000;
   m.growthMult = Math.round((m.growthMult || 1) * CAPTURED_BONUS.regional * 10000) / 10000;
-  const size = Math.min(m.size, CAPTURED_MAX_SIZE);
+  const size = tamedSize(G, m.model, m.size);
   m.weight = G.round1(m.weight * (size / m.size) * (size / m.size));
   m.size = size;
   Object.assign(m, { xp: 0, hpFrac: 1, ko: false, battles: 0, wins: 0, origin: { boss: id, type: 'regional' } });
@@ -776,7 +801,7 @@ function capturedRegional(G, id, bossMon) {
 function checkRegionalMonster(G, mon, E) {
   if (!mon || typeof mon !== 'object' || !Object.prototype.hasOwnProperty.call(G.FAMILIES, mon.family) || !Number.isInteger(mon.level) || mon.level < 1 || mon.level > G.MAX_LEVEL) { E('"monster": { "family", "level" (1–' + G.MAX_LEVEL + ') } obrigatórios'); return null; }
   if (mon.element != null && !G.ELEMENT_IDS.includes(mon.element)) { E('monster.element: ' + G.ELEMENT_IDS.join(' | ')); return null; }
-  if (typeof mon.size !== 'number' || !(mon.size >= 0.7 && mon.size <= 2.4)) { E('monster.size de 0.7 a 2.4'); return null; }
+  if (typeof mon.size !== 'number' || !(mon.size >= 0.7 && mon.size <= 3)) { E('monster.size de 0.7 a 3'); return null; }
   const extra = Object.keys(mon).filter((k) => !['family', 'element', 'level', 'size'].includes(k));
   if (extra.length) { E('monster: o Soberano é sorteado, só "family", "element", "level" e "size" (' + extra.join(', ') + ' não)'); return null; }
   return mon;
@@ -833,4 +858,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, starterMonster, capturedRegional, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };

@@ -181,12 +181,15 @@ function leveledPassive(ab, lv) {
   }
   return Object.assign({}, ab, { mods, lv: Math.min(lv, PART_LV_MAX) });
 }
+// Chefe na luta de chefe (mon.boss): as habilidades do kit dele valem na versão de chefe (bossVersion, em
+// js/data/bosses.js); docilizado, na versão equilibrada.
 function monsterAbilities(mon) {
+  const pick = (id) => { const ab = ABILITIES[id]; return mon.boss && ab && ab.bossVer ? bossVersion(ab) : ab; };
   return {
-    basic: leveledAbility(ABILITIES[mon.abilities.basic], partLv(mon, 'arms')),
-    passive: leveledPassive(ABILITIES[mon.abilities.passive], partLv(mon, 'body')),
-    special1: leveledAbility(ABILITIES[mon.abilities.special1], partLv(mon, 'head')),
-    special2: leveledAbility(ABILITIES[mon.abilities.special2], partLv(mon, 'legs')),
+    basic: leveledAbility(pick(mon.abilities.basic), partLv(mon, 'arms')),
+    passive: leveledPassive(pick(mon.abilities.passive), partLv(mon, 'body')),
+    special1: leveledAbility(pick(mon.abilities.special1), partLv(mon, 'head')),
+    special2: leveledAbility(pick(mon.abilities.special2), partLv(mon, 'legs')),
   };
 }
 
@@ -308,6 +311,9 @@ function planTeam(n, choices, gen) {
 const TRAINER_PLAN = [1, 3, 5, 8];
 
 function partName(mon, slot) {
+  // criatura única (chefe): partes com nome próprio, que não se trocam
+  const bm = typeof bossModelOf === 'function' ? bossModelOf(mon) : null;
+  if (bm) return bm.parts[slot] || '?';
   const fam = FAMILIES[mon.family];
   const p = fam.parts[slot][mon.parts[slot]];
   return p ? p.name : '?';
@@ -359,6 +365,8 @@ function mutatePart(mon, slot, idx, rng, ability) {
 }
 // Leque da parte atual de um espaço do corpo (body, head, arms, legs): as habilidades que o monstro pode escolher ali
 function partPool(mon, slot) {
+  // criatura única (chefe): o leque de cada parte é só a habilidade do kit dela
+  if (typeof bossModelOf === 'function' && bossModelOf(mon)) { const ab = SLOT_ABILITY[slot] && mon.abilities ? mon.abilities[SLOT_ABILITY[slot]] : null; return ab ? [ab] : []; }
   const fam = mon && FAMILIES[mon.family];
   const p = fam && fam.parts[slot] && mon.parts ? fam.parts[slot][mon.parts[slot]] : null;
   return p ? p.pool.slice() : [];

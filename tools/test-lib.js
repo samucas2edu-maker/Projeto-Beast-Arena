@@ -31,7 +31,7 @@ function scoreboard() {
 function clientCode() {
   const ctx = vm.createContext({ console });
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const shared = ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js'];
+  const shared = ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js'];
   for (const f of shared) {
     if (!html.includes(f)) throw new Error('index.html não carrega ' + f);
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });

@@ -34,6 +34,7 @@ const CHAR_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{2,15}$/u;
 const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sistema', 'servidor', 'suporte', 'beastarena', 'staff'];
 
 const { nameKey } = require('./names');
+const { asCreature } = require('./content');
 
 function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   const E = G.ECONOMY;
@@ -113,8 +114,19 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     if (p.talk === undefined) p.talk = null;
     progress.init(p);
     pvp.init(p);
-    // aprimoramentos antigos (até a v0.14) viram estrelas das partes
-    if (p.monsters) for (const id in p.monsters) G.migratePartLv(p.monsters[id]);
+    // aprimoramentos antigos (até a v0.14) viram estrelas das partes; chefes docilizados antes da v0.15 viram a
+    // criatura única do chefe (modelo, kit e tamanho de docilizado)
+    if (p.monsters) for (const id in p.monsters) {
+      const m = p.monsters[id];
+      G.migratePartLv(m);
+      const def = m.origin && m.origin.boss && has(C().bosses, m.origin.boss) ? C().bosses[m.origin.boss] : null;
+      if (def && def.model && m.model !== def.model) {
+        asCreature(G, m, def.model);
+        const size = G.BOSS_PORTES[G.BOSS_MODELS[def.model].porte].tamed;
+        m.weight = G.round1(m.weight * (size / m.size) * (size / m.size));
+        m.size = size;
+      }
+    }
     p.v = STATE_VERSION;
     return p;
   }
@@ -499,7 +511,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
-    if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode sofrer mutação.');
+    if (m.model || (m.origin && m.origin.type === 'global')) fail(409, m.name + ' é uma criatura única: não pode sofrer mutação.');
     const slot = oneOf(a.slot, G.PART_SLOTS, 'Parte');
     const opts = G.FAMILIES[m.family].parts[slot];
     const idx = int(a.idx, 'Opção de parte', 0, opts.length - 1);
@@ -523,7 +535,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
-    if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: as habilidades dele não mudam.');
+    if (m.model || (m.origin && m.origin.type === 'global')) fail(409, m.name + ' é uma criatura única: as habilidades dele não mudam.');
     const slot = oneOf(a.slot, ['body', 'head', 'arms', 'legs'], 'Parte');
     const pool = G.partPool(m, slot);
     if (typeof a.ability !== 'string' || !pool.includes(a.ability)) fail(400, 'Essa habilidade não está no leque dessa parte.');

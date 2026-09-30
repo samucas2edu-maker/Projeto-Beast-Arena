@@ -102,6 +102,25 @@ Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda
 
 ## Chefes
 
+Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia de partes dos monstros comuns: o Dragão da Tormenta é um dragão completo, a Dama das Águas é uma serpente marinha completa. Cada um tem forma, cores, animações e um **kit de 4 habilidades** próprios (na luta de chefe, na versão de chefe: áreas maiores e efeitos mais longos) e um **porte**: pequeno, médio ou enorme. Os médios e enormes fazem a arena tremer com as passadas, e todos entram com apresentação, barra de vida própria e aviso na tela quando carregam um golpe.
+
+| Chefe | Criatura | Porte | Kit (básica · passiva · especial 1 · especial 2) |
+|---|---|---|---|
+| Rei do Bosque | lobo ancestral coberto de musgo, com coroa de galhos | Médio | Garras Musgosas · Pelagem de Musgo · Uivo do Rei · Bote Selvagem |
+| Dama das Águas | serpente marinha de véus e barbatanas, com uma pérola na fronte | Enorme | Açoite da Maré · Escamas Perolíferas · Jato Abissal · Maremoto |
+| Rainha do Lodo | monte de lama viva de muitos olhos, com coroa de ossos e juncos | Médio | Cuspe de Lodo · Corpo de Lodo · Miasma Real · Redemoinho de Lama |
+| Colosso de Pedra | gigante de rocha curvado sobre os punhos, com um cristal pulsando no peito | Enorme | Punho de Rocha · Couraça Viva · Terremoto · Queda do Colosso |
+| Fúria dos Céus | pássaro-trovão de asas abertas e crista de raios | Médio | Bicada Trovejante · Plumas Estáticas · Rajada de Raios · Mergulho Tempestuoso |
+| Senhor das Brasas | salamandra colossal de couro negro rachado de magma | Enorme | Mordida Incandescente · Sangue de Magma · Sopro de Lava · Chuva de Brasas |
+| Rei Espectral | rei fantasma de manto em farrapos, coroa flutuante e lanterna de almas | Pequeno | Toque Gélido · Forma Espectral · Lamento · Passo Espectral |
+| Guardiã da Alvorada | guardiã alada de armadura dourada, com disco de sol, lança e escudo | Médio | Lança Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
+| Hidra do Brejo | hidra de cinco pescoços numa poça de lodo | Enorme | Mordidas da Hidra · Cabeças que Renascem · Bafo do Brejo · Bote da Hidra |
+| Titã de Basalto | gigante de rocha vulcânica com coração de magma | Enorme | Punho de Basalto · Pele de Basalto · Pisão Vulcânico · Erupção |
+| Dragão da Tormenta | dragão completo de asas abertas, chifres de raio e cristais de tempestade | Enorme | Garra da Tormenta · Escamas de Tempestade · Sopro Relâmpago · Queda da Tormenta |
+| Arauto do Eclipse | vulto de sombra com um anel de eclipse em volta da cabeça | Pequeno | Orbe do Eclipse · Véu do Eclipse · Escuridão Total · Sombra Devoradora |
+
+**Docilizado**, o chefe continua sendo a mesma criatura, só que bem menor (perto do tamanho dos monstros da equipe, ainda grande: 1,25 pequeno, 1,35 médio, 1,5 enorme) e com as versões **equilibradas** das habilidades do kit. Nenhuma parte do corpo muda pela biologia: o Laboratório não faz mutação nem troca as habilidades dele (as estrelas das partes valem).
+
 Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que pedem estratégia. Nenhum tem fraqueza de elemento: o que vence é montar a equipe certa para o jeito de lutar dele. O painel do chefe (tocar nele no mapa) mostra os comportamentos e como responder a cada um.
 
 | Comportamento | O que faz | Como responder |
@@ -137,7 +156,7 @@ Alvos: Soberano com a melhor equipe (os iniciais ou uma montada para o chefe) ~6
 
 ### Soberanos (Bosses Regionais)
 
-Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** Soberano: um monstro sorteado como os normais (partes e habilidades aleatórias), da família do Soberano, só que maior e mais forte. Ele fica guardado até ser vencido (quem perde pode estudar o chefe e voltar preparado); depois da vitória, o próximo é outro, e ele leva 10 minutos para voltar. Docilizado, fica 10% melhor que um monstro comum.
+Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** Soberano: sempre a mesma criatura (forma e kit), com os atributos sorteados na faixa da família, só que maior e mais forte. Ele fica guardado até ser vencido (quem perde pode estudar o chefe e voltar preparado); depois da vitória, o próximo é outro, e ele leva 10 minutos para voltar. Docilizado, fica 10% melhor que um monstro comum.
 
 | Soberano | Região | Família | Comportamento | Onde fica |
 |---|---|---|---|---|
@@ -154,7 +173,7 @@ Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó 
 
 ### Bosses Globais (covis)
 
-Criaturas **únicas**, feitas à mão (partes, habilidades, traços e cores fixos), cada uma no seu covil (um chefe por área). Só em grupo, de 2 a 6 jogadores: são 6 monstros no total (dupla 3+3, trio 2+2+2, com mais gente 1 ou 2 de cada). Um grupo por vez; vencido, o chefe some e volta depois de 10 a 20 minutos. Combinam 2 ou 3 comportamentos, às vezes trocando por fase. Docilizado, vira um monstro normal uns 20% acima da média da família, e é único: cada jogador tem no máximo um, que não pode ser trocado nem sofrer mutação.
+Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no seu covil (um chefe por área). Só em grupo, de 2 a 6 jogadores: são 6 monstros no total (dupla 3+3, trio 2+2+2, com mais gente 1 ou 2 de cada). Um grupo por vez; vencido, o chefe some e volta depois de 10 a 20 minutos. Combinam 2 ou 3 comportamentos, às vezes trocando por fase. Docilizado, fica uns 20% acima da média da família e é único: cada jogador tem no máximo um, que não pode ser trocado nem sofrer mutação.
 
 | Chefe | Covil (entrada) | Nível | Comportamentos | Abre quando |
 |---|---|---|---|---|

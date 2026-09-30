@@ -314,7 +314,9 @@ class Battle {
     const spread = TEAM_SPREAD[Math.min(total, MAX_SIDE)];
     const x = ARENA_W / 2 + (spread[idx] || 0) + (side === 0 ? -10 : 10);
     const stagger = total === 3 ? (idx === 1 ? 10 : 0) : total > 3 ? (idx % 2) * 14 : 0;
-    const y = side === 0 ? B.y1 - 26 - stagger : B.y0 + 30 + stagger;
+    // chefe grande entra mais para o meio (o corpo inteiro aparece na arena); só em luta de chefe
+    const bossDrop = mon.boss && typeof mon.boss === 'object' ? clamp((mon.size - 1) * 50, 0, 100) : 0;
+    const y = side === 0 ? B.y1 - 26 - stagger : B.y0 + 30 + stagger + bossDrop;
     // Chefe: mais vida, mais dano e menos tempo atordoado ({ hp, dmg, cc } na montagem da luta),
     // mais comportamentos ("mechanics", ver bossMech) que pedem estratégia, e fases (abaixo de uma
     // fração da vida, troca de comportamentos e/ou de dano).

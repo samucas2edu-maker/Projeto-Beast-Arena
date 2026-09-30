@@ -21,7 +21,7 @@
 //    uma tentativa por vitória (boss.docilize).
 // =============================================================
 
-const { capturedRegional } = require('./content');
+const { capturedRegional, asCreature } = require('./content');
 
 const CAPTURE_MS = 10 * 60e3;   // tempo para tentar docilizar depois de vencer
 const MAX_MONSTERS = 3;          // por jogador
@@ -58,6 +58,8 @@ function createBosses(H) {
     }
     m.name = def.name;
     m.size = sp.size;
+    // criatura única (modelo e kit do chefe): vale também para Soberanos sorteados antes da v0.15
+    if (def.model && (m.model !== def.model || m.abilities.basic !== G.BOSS_MODELS[def.model].kit[0])) asCreature(G, m, def.model);
     return m;
   }
 

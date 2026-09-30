@@ -336,8 +336,16 @@ A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, crist
 
 Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 
-- **`"regional"` (Soberano):** luta **solo**. O monstro é **sorteado** como os normais (família, elemento, nível e tamanho daqui; partes e habilidades aleatórias). Cada jogador tem o seu, guardado até vencê-lo; depois da vitória vem outro, e ele volta em `cooldown` segundos.
-- **`"global"`:** só **em grupo** (2 a 6 jogadores, 6 monstros no total divididos entre eles). O monstro é **fixo**, feito à mão (partes, habilidades, traços e cores). Um grupo por vez; vencido, volta em `respawn`.
+- **`"regional"` (Soberano):** luta **solo**. Cada jogador tem o seu, guardado até vencê-lo; depois da vitória vem outro, e ele volta em `cooldown` segundos.
+- **`"global"`:** só **em grupo** (2 a 6 jogadores, 6 monstros no total divididos entre eles). Um grupo por vez; vencido, volta em `respawn`.
+
+**Criatura única (`"model"`).** Todo chefe da história é uma criatura inteira, feita à mão, **sem a biologia de partes** dos monstros comuns: um dragão é um dragão inteiro, uma serpente marinha é uma serpente inteira. `model` aponta para `BOSS_MODELS` em `js/data/bosses.js` (o id do modelo é o do chefe), que traz:
+
+- o **porte**: `pequeno`, `medio` ou `enorme` (`BOSS_PORTES`): tamanho na luta 1,5 / 2,1 / 2,8 e, docilizado, 1,25 / 1,35 / 1,5 (perto dos monstros da equipe, só que grandes);
+- o **kit**: 4 habilidades próprias (básica, passiva, especial 1 e 2; `BOSS_ABILITY_DEFS`). Na luta de chefe valem na **versão de chefe** (`bossVer`: mais fortes, de área maior); docilizado, o monstro usa a versão **equilibrada**;
+- o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada).
+
+Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca partes nem habilidades dele (as estrelas das partes valem). Chefe novo com modelo novo: acrescente o modelo e o kit em `js/data/bosses.js` (cada habilidade do kit nasce de uma habilidade base, com nome, números e, se quiser, texto próprios; a função da build e o texto da ficha vêm da base quando não há texto próprio) e o desenho em `js/models/bosses.js`. Sem `model`, o chefe usa o formato antigo (monstro de partes; abaixo).
 
 **Um chefe por mapa** (cada chefe é o único da sua área).
 
@@ -345,7 +353,8 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 {
   "rei_do_bosque": {
     "name": "Rei do Bosque", "type": "regional", "map": "bosque", "x": 26, "y": 4, "arena": "ninho_do_rei",
-    "monster": { "family": "canine", "element": "earth", "level": 6, "size": 1.9 },
+    "model": "rei_do_bosque",
+    "monster": { "family": "canine", "element": "earth", "level": 6 },
     "hp": 7, "dmg": 0.3, "cc": 0.3,
     "mechanics": [{ "type": "charge", "name": "Uivo Ancestral", "every": 14, "cast": 3.2, "power": 1.3, "first": 8 }],
     "hint": "Carrega um uivo que atinge a equipe toda. Atordoar, petrificar ou silenciar durante a carga interrompe.",
@@ -354,10 +363,8 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
   },
   "hidra_do_brejo": {
     "name": "Hidra do Brejo", "type": "global", "map": "covil_da_hidra", "x": 13, "y": 6, "arena": "toca_da_hidra",
-    "monster": { "family": "mythic", "element": "water", "level": 18, "size": 2.3,
-      "parts": { "body": 0, "head": 3, "arms": 2, "legs": 2 },
-      "abilities": { "basic": "claw", "passive": "thickHide", "special1": "breath", "special2": "tailSwipe" },
-      "traits": ["aggressive"], "colors": { "h": 150, "s": 0.4, "l": 0.33, "h2": 60, "s2": 0.35, "l2": 0.55, "h3": 35 } },
+    "model": "hidra_do_brejo",
+    "monster": { "family": "mythic", "element": "water", "level": 18, "traits": ["aggressive"] },
     "hp": 10, "dmg": 0.5, "cc": 0.4,
     "mechanics": [{ "type": "regen", "power": 0.02 }, { "type": "pulse", "every": 7, "power": 0.12 }],
     "phases": [{ "below": 0.4, "dmg": 0.7 }],
@@ -369,10 +376,11 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 
 | campo | o que é |
 |---|---|
-| `type` | `"regional"` (solo, sorteado) ou `"global"` (grupo, fixo) |
+| `type` | `"regional"` (solo) ou `"global"` (grupo) |
 | `map`, `x`, `y` | a casa do chefe (célula livre): ele passeia por perto (até 5 células), na metade da velocidade dos monstros, e para quando alguém vai enfrentá-lo. Quem está perto sente a tela tremer a cada passada. O construtor de mapas atualiza pela marca `{ "chefe": "id" }` da planta |
-| `monster` (regional) | `family`, `level` (1–100), `element` (opcional; sem ele, sorteado pelo bioma) e `size` (0,7 a 2,4). Nada mais: o resto é sorteado |
-| `monster` (global) | o monstro inteiro: `family`, `element`, `level`, `size`, `parts` (`body`, `head`, `arms`, `legs`: índice da parte na família), `abilities` (`basic`, `passive`, `special1`, `special2`: uma do leque da parte correspondente), `traits` (1 ou 2) e `colors` (`h`, `h2`, `h3` de 0 a 360; `s`, `l`, `s2`, `l2` de 0 a 1). Os atributos são os da família, 20% acima da média |
+| `model` | a criatura única (id de `BOSS_MODELS` em `js/data/bosses.js`): modelo, porte e kit de habilidades |
+| `monster` (com `model`) | regional: `family`, `level` (1–100) e `element` (opcional; sem ele, sorteado pelo bioma): os atributos são sorteados na faixa da família, a cada Soberano. Global: `family`, `element`, `level` e `traits` (1 ou 2); os atributos são os da família, 20% acima da média. Nos dois, `size` é opcional (0,7 a 3; sem ele, o do porte). A família dá os atributos (e conta nas missões e no bestiário); partes, habilidades e visual vêm do modelo |
+| `monster` (sem `model`) | regional: `family`, `level`, `element` (opcional) e `size` (0,7 a 3); o resto é sorteado. Global: o monstro inteiro: `family`, `element`, `level`, `size`, `parts` (`body`, `head`, `arms`, `legs`: índice da parte na família), `abilities` (`basic`, `passive`, `special1`, `special2`: uma do leque da parte correspondente), `traits` (1 ou 2) e `colors` (`h`, `h2`, `h3` de 0 a 360; `s`, `l`, `s2`, `l2` de 0 a 1) |
 | `hp`, `dmg`, `cc` | vida do chefe = vida do monstro × `hp` (1 a 80); dano × `dmg` (0,1 a 6, vale também para os comportamentos; chefe que depende dos comportamentos costuma ter `dmg` baixo); controles duram (1 − `cc`) do tempo (0 a 0,9) |
 | `mechanics` | até 4 comportamentos (tabela abaixo). Pelo menos um no chefe ou numa fase |
 | `phases` | até 3 fases: `{ "below": 0.5, "mechanics": [...], "dmg": 1.3 }`. Abaixo daquela fração da vida, troca os comportamentos e/ou o dano |

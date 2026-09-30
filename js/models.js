@@ -470,13 +470,15 @@ const Models = (() => {
   const DEFAULT_YAW = { front: 32, side: 90, back: 148 };
   const SPRITE_SCALE = 1.18;
 
+  // criatura única (chefe, mon.model): modelo inteiro próprio em vez da biologia de partes da família
+  const defOf = (mon) => (mon.model && DEFS['boss:' + mon.model]) || DEFS[mon.family] || DEFS.canine;
   function famScale(mon) {
-    const d = DEFS[mon.family];
+    const d = defOf(mon);
     return d && d.scale ? d.scale(mon) : 1;
   }
   function build(mon, pose) {
-    const d = DEFS[mon.family] || DEFS.canine;
-    const pal = palette(mon);
+    const d = defOf(mon);
+    const pal = d.palette ? d.palette(mon, palette(mon)) : palette(mon);
     CUR.iris = irisOf(mon);
     CUR.blink = !!(pose && pose.blink);
     const m2 = Object.assign({}, mon, { size: mon.size * famScale(mon) * SPRITE_SCALE });
@@ -484,12 +486,12 @@ const Models = (() => {
     return { prims: B.prims, decals: B.decals, mats: pal, hover: (B.hover || 0) * m2.size };
   }
   function viewYaw(mon, view) {
-    const d = DEFS[mon.family];
+    const d = defOf(mon);
     const v = (d && d.yaw && d.yaw(mon)) || DEFAULT_YAW;
     return v[view];
   }
   function hovers(mon) {
-    const d = DEFS[mon.family];
+    const d = defOf(mon);
     return !!(d && d.hovers && d.hovers(mon));
   }
 

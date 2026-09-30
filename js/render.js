@@ -283,6 +283,8 @@ class BattleRenderer {
     ctx.beginPath(); ctx.rect(0, this.top, this.vw, RH); ctx.clip();
     this.worldTransform(ctx);
     if (b.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * b.shake * 0.7), Math.round((Math.random() - 0.5) * b.shake * 0.7));
+    // passadas do chefe enorme: a tela treme um pouco (só visual, não mexe na luta)
+    if (this.stepShake > 0.2) { ctx.translate(0, Math.round(Math.sin(b.time * 60) * this.stepShake)); this.stepShake *= 0.82; }
     ctx.drawImage(this.bg, 0, 0);
     this.drawZones(ctx, b);
     this.drawAoes(ctx, b);
@@ -303,9 +305,65 @@ class BattleRenderer {
     this.drawParticles(ctx, b);
     for (const f of b.fighters) this.drawOverhead(ctx, f, b);
     this.drawTexts(ctx, b);
+    if (b.mode === 'boss') this.drawBossMood(ctx, b);
     ctx.restore();
     this.drawHud(ctx, b);
+    if (b.mode === 'boss') this.drawBossBar(ctx, b);
     this.drawBanner(ctx, b);
+  }
+
+  // ---------------- chefe: clima, barra de vida grande, golpe carregado e apresentação ----------------
+  bossOf(b) { return b.mode === 'boss' ? b.fighters.find((f) => f.boss && !f.isClone) || null : null; }
+  // vinheta escura nas bordas da arena e, no golpe carregado, a tela avermelha e o nome do golpe aparece
+  drawBossMood(ctx, b) {
+    if (!this.vignette) {
+      const c = document.createElement('canvas');
+      c.width = RW; c.height = RH;
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(RW / 2, RH / 2, RH * 0.35, RW / 2, RH / 2, RW * 0.62);
+      g.addColorStop(0, 'rgba(10,4,16,0)'); g.addColorStop(1, 'rgba(10,4,16,0.55)');
+      x.fillStyle = g; x.fillRect(0, 0, RW, RH);
+      this.vignette = c;
+    }
+    ctx.drawImage(this.vignette, 0, 0);
+    const f = this.bossOf(b);
+    if (!f || f.ko || !f.cast || !f.cast.ab.bossMove) return;
+    const p = clamp(f.cast.t / f.cast.total, 0, 1);
+    ctx.globalAlpha = 0.08 + 0.18 * p + 0.06 * Math.sin(b.time * 16);
+    ctx.fillStyle = '#ff3a1a'; ctx.fillRect(0, 0, RW, RH);
+    ctx.globalAlpha = 0.5 + 0.4 * Math.sin(b.time * 14);
+    ctx.fillStyle = '#ffb13b';
+    const rr = 18 + p * 60;
+    pxRing(ctx, px(f.x), px(f.y), rr, rr * 0.55, false);
+    ctx.globalAlpha = 1;
+    const name = (f.cast.ab.name || '').toUpperCase();
+    PixelFont.draw(ctx, name, RW / 2, 76, p > 0.66 && Math.floor(b.time * 10) % 2 ? '#ffffff' : '#ffb13b', { align: 'center', scale: 1, outline: '#2a0a04' });
+  }
+  // barra de vida do chefe: larga, com o nome, as fases (marcas) e a carga do golpe
+  drawBossBar(ctx, b) {
+    const f = this.bossOf(b);
+    if (!f || b.state === 'intro') return;
+    const W = this.vw;
+    // abaixo dos painéis das equipes (ou no topo da arena, quando o HUD fica nas faixas)
+    const n = Math.max(b.realFighters(0).length, b.realFighters(1).length);
+    const bw = Math.round(W * (this.bands ? 0.72 : 0.56));
+    const x = Math.round((W - bw) / 2), y = this.bands ? this.top + 3 : 2 + (n > 3 ? 7 : 11) * n + 6;
+    const hf = clamp(f.hp / f.maxHp, 0, 1);
+    this.panel(ctx, x - 3, y - 2, bw + 6, 17);
+    PixelFont.draw(ctx, this.fitText(f.name.toUpperCase(), bw - 4, true), W / 2, y, '#ffb13b', { align: 'center', small: true, shadow: null });
+    const by = y + 8;
+    ctx.fillStyle = HUD.outline; ctx.fillRect(x - 1, by - 1, bw + 2, 6);
+    ctx.fillStyle = '#2a0e10'; ctx.fillRect(x, by, bw, 4);
+    ctx.fillStyle = hf > 0.5 ? '#d8423a' : hf > 0.25 ? '#e8742a' : '#ff3a2a'; ctx.fillRect(x, by, Math.round(bw * hf), 4);
+    ctx.fillStyle = '#ff9a8a'; ctx.fillRect(x, by, Math.round(bw * hf), 1);
+    if (f.shield > 0) { ctx.fillStyle = '#9fd8ff'; ctx.fillRect(x, by + 3, Math.round(bw * clamp(f.shield / f.maxHp, 0, 1)), 1); }
+    // fases: marcas onde o chefe muda de comportamento
+    for (const ph of (f.boss.phases || [])) { ctx.fillStyle = '#ffe39a'; ctx.fillRect(x + Math.round(bw * ph.below), by - 1, 1, 6); }
+    // golpe carregado: barra laranja por cima
+    if (f.cast && f.cast.ab.bossMove) {
+      const p = clamp(f.cast.t / f.cast.total, 0, 1);
+      ctx.fillStyle = '#ffb13b'; ctx.fillRect(x, by + 5, Math.round(bw * p), 1);
+    }
   }
 
   // ---------------- zonas ----------------
@@ -665,6 +723,11 @@ class BattleRenderer {
     }
     st.koT = null;
     const an = this.animate(f, b, st);
+    if (f.boss && (an.pose === 'walkA' || an.pose === 'walkB') && an.pose !== st.stepPose) {
+      const bm = typeof bossModelOf === 'function' ? bossModelOf(f.mon) : null;
+      if (bm && bm.porte !== 'pequeno') this.stepShake = Math.max(this.stepShake || 0, bm.porte === 'enorme' ? 1.6 : 0.9);
+    }
+    st.stepPose = an.pose;
     const fr = MonsterSprites.get(f.mon, st.view, an.pose);
     const ox = an.ox, oy = an.oy;
     const floats = Models.hovers(f.mon);
@@ -704,7 +767,8 @@ class BattleRenderer {
     ctx.globalAlpha = alpha;
     ctx.drawImage(petrified ? MonsterSprites.variant(fr, 'stone') : fr.canvas, dx, dy);
     if (f.anim.hit > 0) {
-      ctx.globalAlpha = Math.min(1, f.anim.hit / 0.15) * alpha;
+      // chefe grande: o piscar de dano é mais leve (senão a figura inteira fica branca a toda hora)
+      ctx.globalAlpha = Math.min(1, f.anim.hit / 0.15) * alpha * (f.boss ? 0.35 : 1);
       ctx.drawImage(MonsterSprites.variant(fr, 'flash'), dx, dy);
     }
     ctx.restore();
@@ -1226,6 +1290,22 @@ class BattleRenderer {
 
   drawBanner(ctx, b) {
     let text = null, color = '#ffffff';
+    const boss = b.state === 'intro' && b.introT > 0.5 ? this.bossOf(b) : null;
+    if (boss) {
+      // chefe: faixa vermelha com o nome e o porte, e a tela treme na chegada
+      const bm = typeof bossModelOf === 'function' ? bossModelOf(boss.mon) : null;
+      const cy = this.top + RH / 2;
+      const k = clamp((1.6 - b.introT) / 0.3, 0, 1);
+      ctx.globalAlpha = 0.78 * k;
+      ctx.fillStyle = '#16060a'; ctx.fillRect(0, cy - 22, this.vw, 40);
+      ctx.fillStyle = '#8a1a14'; ctx.fillRect(0, cy - 22, this.vw, 1); ctx.fillRect(0, cy + 17, this.vw, 1);
+      ctx.globalAlpha = k;
+      PixelFont.draw(ctx, this.fitText(boss.name.toUpperCase(), this.vw / 2 - 8), this.vw / 2, cy - 16, '#ffb13b', { align: 'center', scale: 2, outline: '#2a0a04' });
+      PixelFont.draw(ctx, 'CHEFE' + (bm ? ' - PORTE ' + BOSS_PORTES[bm.porte].name.toUpperCase() : ''), this.vw / 2, cy + 9, '#ffd8c8', { align: 'center', small: true, shadow: null });
+      ctx.globalAlpha = 1;
+      if (b.introT > 1.3 && !this.bossRoar) { this.bossRoar = true; this.stepShake = 5; }
+      return;
+    }
     if (b.state === 'intro') {
       const n = Math.ceil(b.introT / 0.5);
       text = b.introT > 1.5 ? 'PREPARAR' : n >= 3 ? '3' : n === 2 ? '2' : n === 1 ? '1' : 'LUTEM!';

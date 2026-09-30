@@ -2,172 +2,318 @@
   "rei_do_bosque": {
     "name": "Rei do Bosque",
     "type": "regional",
+    "model": "rei_do_bosque",
     "map": "bosque",
     "x": 26,
     "y": 4,
     "arena": "ninho_do_rei",
-    "monster": { "family": "canine", "element": "earth", "level": 6, "size": 1.9 },
+    "monster": {
+      "family": "canine",
+      "element": "earth",
+      "level": 6
+    },
     "hp": 17.87,
     "dmg": 0.74,
     "cc": 0.3,
     "mechanics": [
-      { "type": "charge", "name": "Uivo Ancestral", "every": 14, "cast": 3.2, "power": 2, "resist": 2, "first": 8 }
+      {
+        "type": "charge",
+        "name": "Uivo Ancestral",
+        "every": 14,
+        "cast": 3.2,
+        "power": 2,
+        "resist": 2,
+        "first": 8
+      }
     ],
     "hint": "Carrega um uivo que fere a equipe toda. São precisos 2 controles seguidos (atordoar, silenciar, apavorar ou petrificar) para interromper: leve mais de um monstro que controla.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
+    "rewards": {
+      "gold": 150,
+      "items": {
+        "bossToken": 1,
+        "fur": 3
+      }
+    }
   },
   "dama_das_aguas": {
     "name": "Dama das Águas",
     "type": "regional",
+    "model": "dama_das_aguas",
     "map": "rio",
     "x": 5,
     "y": 5,
     "arena": "lago_da_dama",
-    "monster": { "family": "fish", "element": "water", "level": 8, "size": 2 },
+    "monster": {
+      "family": "fish",
+      "element": "water",
+      "level": 8
+    },
     "hp": 12.24,
     "dmg": 1.98,
     "cc": 0.3,
     "mechanics": [
-      { "type": "regen", "name": "Águas Curativas", "power": 0.05 }
+      {
+        "type": "regen",
+        "name": "Águas Curativas",
+        "power": 0.05
+      }
     ],
     "hint": "Cura-se muito rápido, sem parar: sem cortar a cura ela não cai. Monstros que fazem sangrar, queimar ou envenenar (Fogo em alvo com Terra) cortam a cura dela.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } }
+    "rewards": {
+      "gold": 200,
+      "items": {
+        "bossToken": 1,
+        "scale": 4
+      }
+    }
   },
   "rainha_do_lodo": {
     "name": "Rainha do Lodo",
     "type": "regional",
+    "model": "rainha_do_lodo",
     "map": "pantano",
     "x": 34,
     "y": 6,
     "arena": "trono_do_lodo",
-    "monster": { "family": "aberration", "element": "earth", "level": 10, "size": 2 },
+    "monster": {
+      "family": "aberration",
+      "element": "earth",
+      "level": 10
+    },
     "hp": 15.17,
     "dmg": 2.76,
     "cc": 0.3,
     "mechanics": [
-      { "type": "pulse", "name": "Gás do Lodo", "every": 6, "power": 0.12 }
+      {
+        "type": "pulse",
+        "name": "Gás do Lodo",
+        "every": 6,
+        "power": 0.12
+      }
     ],
     "hint": "Solta ondas de gás que ferem a equipe toda. Leve quem cura, protege ou tem muita vida.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } }
+    "rewards": {
+      "gold": 260,
+      "items": {
+        "bossToken": 1,
+        "oddEye": 3
+      }
+    }
   },
   "colosso_de_pedra": {
     "name": "Colosso de Pedra",
     "type": "regional",
+    "model": "colosso_de_pedra",
     "map": "montanha",
     "x": 5,
     "y": 5,
     "arena": "coracao_da_montanha",
-    "monster": { "family": "elemental", "element": "earth", "level": 13, "size": 2.2 },
+    "monster": {
+      "family": "elemental",
+      "element": "earth",
+      "level": 13
+    },
     "hp": 7.22,
     "dmg": 1.94,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Couraça de Pedra", "power": 0.85 }
+      {
+        "type": "shell",
+        "name": "Couraça de Pedra",
+        "power": 0.85
+      }
     ],
     "hint": "A couraça corta quase todo o dano. Atordoe, petrifique ou reduza a defesa dele (Maldição, Bico Perfurante) para acertar em cheio.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } }
+    "rewards": {
+      "gold": 330,
+      "items": {
+        "bossToken": 1,
+        "core": 3
+      }
+    }
   },
   "furia_dos_ceus": {
     "name": "Fúria dos Céus",
     "type": "regional",
+    "model": "furia_dos_ceus",
     "map": "planicie",
     "x": 9,
     "y": 6,
     "arena": "olho_da_tempestade",
-    "monster": { "family": "bird", "element": "electric", "level": 15, "size": 2.1 },
+    "monster": {
+      "family": "bird",
+      "element": "electric",
+      "level": 15
+    },
     "hp": 21.11,
     "dmg": 1.85,
     "cc": 0.3,
     "mechanics": [
-      { "type": "enrage", "name": "Tempestade Crescente", "after": 8, "every": 4, "step": 0.35, "max": 5 }
+      {
+        "type": "enrage",
+        "name": "Tempestade Crescente",
+        "after": 8,
+        "every": 4,
+        "step": 0.35,
+        "max": 5
+      }
     ],
     "hint": "Fica mais forte a cada instante. Enfraquecer (Rugido, Maldição) ou cansar (Fogo em alvo Molhado) segura a fúria.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } }
+    "rewards": {
+      "gold": 400,
+      "items": {
+        "bossToken": 1,
+        "feather": 4
+      }
+    }
   },
   "senhor_das_brasas": {
     "name": "Senhor das Brasas",
     "type": "regional",
+    "model": "senhor_das_brasas",
     "map": "vulcao",
     "x": 22,
     "y": 8,
     "arena": "cratera",
-    "monster": { "family": "reptile", "element": "fire", "level": 19, "size": 2.2 },
+    "monster": {
+      "family": "reptile",
+      "element": "fire",
+      "level": 19
+    },
     "hp": 23.95,
     "dmg": 0.5,
     "cc": 0.3,
     "mechanics": [
-      { "type": "charge", "name": "Erupção", "every": 11, "cast": 2.8, "power": 2, "resist": 2 }
+      {
+        "type": "charge",
+        "name": "Erupção",
+        "every": 11,
+        "cast": 2.8,
+        "power": 2,
+        "resist": 2
+      }
     ],
     "hint": "Carrega a Erupção, que arrasa a equipe toda. São precisos 2 controles seguidos para interromper: tenha prontos monstros que atordoam, petrificam ou silenciam.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } }
+    "rewards": {
+      "gold": 480,
+      "items": {
+        "bossToken": 2,
+        "essFire": 2
+      }
+    }
   },
   "rei_espectral": {
     "name": "Rei Espectral",
     "type": "regional",
+    "model": "rei_espectral",
     "map": "ruinas",
     "x": 33,
     "y": 26,
     "arena": "salao_do_eco",
-    "monster": { "family": "ghost", "element": "water", "level": 22, "size": 2 },
+    "monster": {
+      "family": "ghost",
+      "element": "water",
+      "level": 22
+    },
     "hp": 16.67,
     "dmg": 2.86,
     "cc": 0.3,
     "mechanics": [
-      { "type": "pulse", "name": "Lamento", "every": 4, "power": 0.135 }
+      {
+        "type": "pulse",
+        "name": "Lamento",
+        "every": 4,
+        "power": 0.135
+      }
     ],
     "hint": "O Lamento fere a equipe toda, sem parar. Leve quem cura e quem protege.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 560, "items": { "bossToken": 2, "ectoplasm": 4 } }
+    "rewards": {
+      "gold": 560,
+      "items": {
+        "bossToken": 2,
+        "ectoplasm": 4
+      }
+    }
   },
   "guardia_da_alvorada": {
     "name": "Guardiã da Alvorada",
     "type": "regional",
+    "model": "guardia_da_alvorada",
     "map": "santuario",
     "x": 21,
     "y": 33,
     "arena": "topo_do_sino",
-    "monster": { "family": "god", "element": "fire", "level": 30, "size": 2.3 },
+    "monster": {
+      "family": "god",
+      "element": "fire",
+      "level": 30
+    },
     "hp": 6.28,
     "dmg": 1.01,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Égide da Alvorada", "power": 0.75 }
+      {
+        "type": "shell",
+        "name": "Égide da Alvorada",
+        "power": 0.75
+      }
     ],
     "phases": [
       {
         "below": 0.66,
         "mechanics": [
-          { "type": "charge", "name": "Julgamento", "every": 12, "cast": 2.6, "power": 1.5, "resist": 2, "first": 3 }
+          {
+            "type": "charge",
+            "name": "Julgamento",
+            "every": 12,
+            "cast": 2.6,
+            "power": 1.5,
+            "resist": 2,
+            "first": 3
+          }
         ]
       },
       {
         "below": 0.33,
         "mechanics": [
-          { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.14 }
+          {
+            "type": "pulse",
+            "name": "Luz Ardente",
+            "every": 5,
+            "power": 0.14
+          }
         ]
       }
     ],
     "hint": "Luta de três jeitos: carapaça, depois golpe carregado (2 controles seguidos interrompem), por fim ondas. Leve quem reduz defesa ou atordoa, quem cura e quem aguenta.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 900, "items": { "bossToken": 3, "halo": 1 } }
+    "rewards": {
+      "gold": 900,
+      "items": {
+        "bossToken": 3,
+        "halo": 1
+      }
+    }
   },
   "hidra_do_brejo": {
     "name": "Hidra do Brejo",
     "type": "global",
+    "model": "hidra_do_brejo",
     "map": "covil_da_hidra",
     "x": 13,
     "y": 6,
@@ -176,29 +322,50 @@
       "family": "mythic",
       "element": "water",
       "level": 18,
-      "size": 2.3,
-      "parts": { "body": 0, "head": 3, "arms": 2, "legs": 2 },
-      "abilities": { "basic": "claw", "passive": "thickHide", "special1": "breath", "special2": "tailSwipe" },
-      "traits": ["aggressive"],
-      "colors": { "h": 150, "s": 0.4, "l": 0.33, "h2": 60, "s2": 0.35, "l2": 0.55, "h3": 35 }
+      "traits": [
+        "aggressive"
+      ]
     },
     "hp": 25.81,
     "dmg": 2.13,
     "cc": 0.4,
     "mechanics": [
-      { "type": "regen", "name": "Cabeças que Renascem", "power": 0.02 },
-      { "type": "pulse", "name": "Bafo do Brejo", "every": 7, "power": 0.12 }
+      {
+        "type": "regen",
+        "name": "Cabeças que Renascem",
+        "power": 0.02
+      },
+      {
+        "type": "pulse",
+        "name": "Bafo do Brejo",
+        "every": 7,
+        "power": 0.12
+      }
     ],
     "hint": "As cabeças renascem sem parar e o bafo fere o grupo todo. Sangrar ou queimar corta a cura; cura e escudo seguram o bafo.",
     "capture": 0.03,
-    "players": [2, 6],
+    "players": [
+      2,
+      6
+    ],
     "lobby": 30,
-    "respawn": [600, 1200],
-    "rewards": { "gold": 900, "items": { "bossToken": 3, "scale": 6, "essWater": 3 } }
+    "respawn": [
+      600,
+      1200
+    ],
+    "rewards": {
+      "gold": 900,
+      "items": {
+        "bossToken": 3,
+        "scale": 6,
+        "essWater": 3
+      }
+    }
   },
   "tita_de_basalto": {
     "name": "Titã de Basalto",
     "type": "global",
+    "model": "tita_de_basalto",
     "map": "caldeira_do_tita",
     "x": 19,
     "y": 10,
@@ -207,24 +374,37 @@
       "family": "elemental",
       "element": "fire",
       "level": 25,
-      "size": 2.4,
-      "parts": { "body": 1, "head": 4, "arms": 3, "legs": 4 },
-      "abilities": { "basic": "punch", "passive": "shell", "special1": "meteor", "special2": "stomp" },
-      "traits": ["defensive"],
-      "colors": { "h": 15, "s": 0.25, "l": 0.25, "h2": 20, "s2": 0.9, "l2": 0.5, "h3": 20 }
+      "traits": [
+        "defensive"
+      ]
     },
     "hp": 13.95,
     "dmg": 0.67,
     "cc": 0.4,
     "mechanics": [
-      { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
-      { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 2, "resist": 3 }
+      {
+        "type": "shell",
+        "name": "Pele de Basalto",
+        "power": 0.85
+      },
+      {
+        "type": "charge",
+        "name": "Terremoto",
+        "every": 12,
+        "cast": 3,
+        "power": 2,
+        "resist": 3
+      }
     ],
     "phases": [
       {
         "below": 0.35,
         "mechanics": [
-          { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
+          {
+            "type": "shell",
+            "name": "Pele de Basalto",
+            "power": 0.85
+          },
           {
             "type": "charge",
             "name": "Terremoto",
@@ -239,14 +419,28 @@
     ],
     "hint": "A pele corta quase todo o dano e o Terremoto arrasa o grupo. São precisos 3 controles seguidos para interromper: combinem quem atordoa, silencia e reduz a defesa.",
     "capture": 0.03,
-    "players": [2, 6],
+    "players": [
+      2,
+      6
+    ],
     "lobby": 30,
-    "respawn": [600, 1200],
-    "rewards": { "gold": 1300, "items": { "bossToken": 4, "core": 5, "essFire": 3 } }
+    "respawn": [
+      600,
+      1200
+    ],
+    "rewards": {
+      "gold": 1300,
+      "items": {
+        "bossToken": 4,
+        "core": 5,
+        "essFire": 3
+      }
+    }
   },
   "dragao_da_tormenta": {
     "name": "Dragão da Tormenta",
     "type": "global",
+    "model": "dragao_da_tormenta",
     "map": "pico_da_tormenta",
     "x": 13,
     "y": 4,
@@ -255,11 +449,9 @@
       "family": "mythic",
       "element": "electric",
       "level": 32,
-      "size": 2.4,
-      "parts": { "body": 0, "head": 0, "arms": 0, "legs": 0 },
-      "abilities": { "basic": "claw", "passive": "heavyBody", "special1": "breath", "special2": "crushingLeap" },
-      "traits": ["aggressive"],
-      "colors": { "h": 250, "s": 0.45, "l": 0.3, "h2": 55, "s2": 0.9, "l2": 0.6, "h3": 45 }
+      "traits": [
+        "aggressive"
+      ]
     },
     "hp": 26.09,
     "dmg": 1.45,
@@ -273,18 +465,39 @@
         "power": 2,
         "resist": 3
       },
-      { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 }
+      {
+        "type": "enrage",
+        "name": "Tormenta",
+        "after": 30,
+        "every": 6,
+        "step": 0.3,
+        "max": 3
+      }
     ],
     "hint": "O Relâmpago Supremo pede 3 controles seguidos para ser interrompido, e a Tormenta cresce rápido com o tempo: enfraqueça ou canse o dragão.",
     "capture": 0.03,
-    "players": [2, 6],
+    "players": [
+      2,
+      6
+    ],
     "lobby": 30,
-    "respawn": [600, 1200],
-    "rewards": { "gold": 1800, "items": { "bossToken": 5, "horn": 3, "essElectric": 4 } }
+    "respawn": [
+      600,
+      1200
+    ],
+    "rewards": {
+      "gold": 1800,
+      "items": {
+        "bossToken": 5,
+        "horn": 3,
+        "essElectric": 4
+      }
+    }
   },
   "arauto_do_eclipse": {
     "name": "Arauto do Eclipse",
     "type": "global",
+    "model": "arauto_do_eclipse",
     "map": "veu_do_eclipse",
     "x": 21,
     "y": 10,
@@ -293,23 +506,25 @@
       "family": "god",
       "element": "earth",
       "level": 40,
-      "size": 2.4,
-      "parts": { "body": 2, "head": 4, "arms": 2, "legs": 0 },
-      "abilities": {
-        "basic": "elementalBolt",
-        "passive": "elementalAura",
-        "special1": "mindBeam",
-        "special2": "elementalTrail"
-      },
-      "traits": ["strategist"],
-      "colors": { "h": 280, "s": 0.6, "l": 0.6, "h2": 45, "s2": 0.75, "l2": 0.65, "h3": 45 }
+      "traits": [
+        "strategist"
+      ]
     },
     "hp": 23.45,
     "dmg": 2.17,
     "cc": 0.4,
     "mechanics": [
-      { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },
-      { "type": "pulse", "name": "Sombra", "every": 8, "power": 0.12 }
+      {
+        "type": "shell",
+        "name": "Véu do Eclipse",
+        "power": 0.5
+      },
+      {
+        "type": "pulse",
+        "name": "Sombra",
+        "every": 8,
+        "power": 0.12
+      }
     ],
     "phases": [
       {
@@ -324,7 +539,12 @@
             "resist": 2,
             "first": 3
           },
-          { "type": "pulse", "name": "Sombra", "every": 8, "power": 0.12 }
+          {
+            "type": "pulse",
+            "name": "Sombra",
+            "every": 8,
+            "power": 0.12
+          }
         ]
       },
       {
@@ -339,15 +559,35 @@
             "resist": 3,
             "first": 4
           },
-          { "type": "enrage", "name": "Fúria do Eclipse", "after": 0, "every": 4, "step": 0.25, "max": 5 }
+          {
+            "type": "enrage",
+            "name": "Fúria do Eclipse",
+            "after": 0,
+            "every": 4,
+            "step": 0.25,
+            "max": 5
+          }
         ]
       }
     ],
     "hint": "Três fases: véu e sombras; depois o Eclipse Total (2 e depois 3 controles seguidos); por fim a fúria. Controle, cura e dano rápido.",
     "capture": 0.03,
-    "players": [2, 6],
+    "players": [
+      2,
+      6
+    ],
     "lobby": 30,
-    "respawn": [600, 1200],
-    "rewards": { "gold": 2500, "items": { "bossToken": 6, "halo": 3, "essEarth": 4 } }
+    "respawn": [
+      600,
+      1200
+    ],
+    "rewards": {
+      "gold": 2500,
+      "items": {
+        "bossToken": 6,
+        "halo": 3,
+        "essEarth": 4
+      }
+    }
   }
 }

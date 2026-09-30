@@ -30,7 +30,7 @@ const MonsterSprites = (() => {
 
   function monKey(mon) {
     const c = mon.colors || {};
-    return [mon.family, mon.parts.body, mon.parts.head, mon.parts.arms, mon.parts.legs, mon.element, mon.size,
+    return [mon.model || mon.family, mon.parts.body, mon.parts.head, mon.parts.arms, mon.parts.legs, mon.element, mon.size,
       round2(c.h || 0), round2(c.s || 0), round2(c.l || 0), round2(c.h2 || 0), round2(c.l2 || 0), round2(c.h3 || 0)].join('|');
   }
   const keyOf = (mon, view, pose) => monKey(mon) + '|' + view + '|' + pose;

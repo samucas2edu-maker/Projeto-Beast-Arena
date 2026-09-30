@@ -216,14 +216,14 @@ function createProgress(H) {
     if (!G.FAMILIES[m.family]) return;
     const e = dexEntry(p, m.family);
     e.seen[m.element] = (e.seen[m.element] || 0) + 1;
-    if (!e.look) e.look = lookOf(m);
+    if (!e.look && !m.model) e.look = lookOf(m);   // a página é da família: criatura única de chefe não vale
   }
   function tamed(p, m) {
     if (!G.FAMILIES[m.family]) return;
     const e = dexEntry(p, m.family);
     e.tamed[m.element] = (e.tamed[m.element] || 0) + 1;
     if (!e.seen[m.element]) e.seen[m.element] = 1;
-    e.look = lookOf(m);
+    if (!m.model) e.look = lookOf(m);
   }
   const dexTamedCount = (p) => Object.values(p.dex).reduce((s, e) => s + Object.keys(e.tamed).length, 0);
   const dexFamilies = (p) => Object.values(p.dex).filter((e) => Object.keys(e.tamed).length > 0).length;

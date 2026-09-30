@@ -41,7 +41,7 @@
 // =============================================================
 'use strict';
 const { loadShared } = require('../server/shared');
-const { loadContent } = require('../server/content');
+const { loadContent, asCreature } = require('../server/content');
 
 const G = loadShared();
 const C = loadContent(G);
@@ -200,6 +200,7 @@ function bossFighter(def, seed) {
     const sp = def.spec;
     mon = G.generateMonster({ family: sp.family, element: sp.element, level: sp.level, biome: sp.biome, rng: G.makeRng(seed * 13 + 7) });
     Object.assign(mon, { name: def.name, size: sp.size, id: 'boss' });
+    if (def.model) asCreature(G, mon, def.model);   // criatura única: modelo e kit do chefe
   } else mon = clone(def.mon);
   mon.boss = { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases };
   return mon;

@@ -64,7 +64,7 @@ function createPvp(H) {
   }
   // está no ranking: lutou, tem defesa ou já teve a defesa atacada
   const participates = (r) => !!r && (r.wins + r.losses > 0 || !!r.defense || r.rating !== START);
-  const publicMon = (m) => ({ name: m.name, family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors, level: m.level, traits: m.traits });
+  const publicMon = (m) => Object.assign({ name: m.name, family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors, level: m.level, traits: m.traits }, m.model ? { model: m.model } : null);
   const fresh = (m) => Object.assign(H.clone(m), { hpFrac: 1, ko: false });
 
   // Gladiadores do Coliseu (sem conta): equipe gerada da semente, do nível da equipe de quem procura
