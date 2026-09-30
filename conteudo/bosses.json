@@ -37,7 +37,7 @@
     "y": 5,
     "arena": "lago_da_dama",
     "monster": { "family": "fish", "element": "water", "level": 8 },
-    "hp": 4.9,
+    "hp": 3.4,
     "dmg": 3.36,
     "cc": 0.3,
     "mechanics": [
@@ -79,8 +79,8 @@
     "y": 5,
     "arena": "coracao_da_montanha",
     "monster": { "family": "elemental", "element": "earth", "level": 13 },
-    "hp": 1.57,
-    "dmg": 2.17,
+    "hp": 3.3,
+    "dmg": 1.085,
     "cc": 0.3,
     "mechanics": [
       { "type": "shell", "name": "Couraça de Pedra", "power": 0.85 },
@@ -101,7 +101,7 @@
     "y": 6,
     "arena": "olho_da_tempestade",
     "monster": { "family": "bird", "element": "electric", "level": 15 },
-    "hp": 11.68,
+    "hp": 15.3,
     "dmg": 1.22,
     "cc": 0.3,
     "mechanics": [
@@ -122,7 +122,7 @@
     "y": 8,
     "arena": "cratera",
     "monster": { "family": "reptile", "element": "fire", "level": 19 },
-    "hp": 5.52,
+    "hp": 4.64,
     "dmg": 0.735,
     "cc": 0.3,
     "mechanics": [
@@ -234,7 +234,7 @@
     "y": 10,
     "arena": "caldeira_do_tita",
     "monster": { "family": "elemental", "element": "fire", "level": 25, "traits": ["defensive"] },
-    "hp": 4.6,
+    "hp": 4,
     "dmg": 0.95,
     "cc": 0.4,
     "mechanics": [

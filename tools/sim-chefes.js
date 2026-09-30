@@ -46,7 +46,9 @@
 // (Colosso, Senhor das Brasas, Titã): o alvo vale para a melhor das duas.
 // Medido na v0.15 (chefes únicos: criatura inteira, kit próprio e porte enorme; 60 lutas por caso): sem plano
 // 4,8% · 6,5% · 18,5%; planejada 48,3% · 66,3% (a melhor das duas: 74,7%) · 85,9%.
-// Medido na v0.16 (funções-chave por raça; chefes só sentem as provas de quem tem a função): ver HISTORIA.md.
+// Medido na v0.16 (funções-chave por raça; chefes só sentem as provas de quem tem a função; 30 lutas por caso):
+// sem plano 2,5% · 6,3% · 21,1%; planejada 56,7% · 77,1% · 89,3%; só os iniciais 9,9%; equipe planejada para
+// outro chefe 31,5% (--cruzada; tabelas em HISTORIA.md).
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //

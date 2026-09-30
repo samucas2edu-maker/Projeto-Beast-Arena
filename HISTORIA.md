@@ -157,26 +157,43 @@ Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
-**Calibração** (v0.15, chefes únicos e enormes; `npm run sim-chefes`, 60 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe (no Boss Global, os dois jogadores com os iniciais). *Planejada*: a melhor equipe da coleção (com os iniciais) para os comportamentos do chefe, ajustada no Laboratório. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
+**Calibração** (v0.16, funções-chave por raça; `npm run sim-chefes`, 30 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe, com as builds de fábrica (no Boss Global, os dois jogadores com os iniciais). *Planejada*: como quem lê o painel do chefe — uma função-chave para cada prova, a cura que mais rende, Formação Completa e o Laboratório; das regras saem 3 opções (a melhor, a melhor sem os iniciais e os iniciais ajustados), cada uma testada em 4 lutas de treino. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
 
 | Chefe | Tipo | Nível | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
 |---|---|---|---|---|---|
-| Rei do Bosque | regional | 6 | 2% / 7% / 25% | 63% / 73% / 90% | 65% |
-| Dama das Águas | regional | 8 | 0% / 2% / 23% | 67% / 77% / 97% | 0% |
-| Rainha do Lodo | regional | 10 | 0% / 0% / 7% | 47% / 77% / 98% | 40% |
-| Colosso de Pedra | regional | 13 | 0% / 2% / 2% | 5% / 3% / 43% | 78% |
-| Fúria dos Céus | regional | 15 | 3% / 3% / 27% | 60% / 75% / 97% | 45% |
-| Senhor das Brasas | regional | 19 | 3% / 8% / 10% | 33% / 62% / 70% | 78% |
-| Rei Espectral | regional | 22 | 0% / 0% / 0% | 30% / 73% / 97% | 35% |
-| Guardiã da Alvorada | regional | 30 | 7% / 3% / 33% | 43% / 63% / 83% | 72% |
-| Hidra do Brejo | global | 18 | 5% / 7% / 15% | 50% / 72% / 98% | 40% |
-| Titã de Basalto | global | 25 | 18% / 23% / 35% | 62% / 70% / 80% | 53% |
-| Dragão da Tormenta | global | 32 | 13% / 20% / 38% | 57% / 78% / 90% | 23% |
-| Arauto do Eclipse | global | 40 | 7% / 3% / 7% | 63% / 73% / 88% | 28% |
+| Rei do Bosque | regional | 6 | 0% / 0% / 17% | 43% / 80% / 73% | 0% |
+| Dama das Águas | regional | 8 | 0% / 0% / 17% | 47% / 73% / 100% | 17% |
+| Rainha do Lodo | regional | 10 | 7% / 3% / 10% | 73% / 80% / 97% | 33% |
+| Colosso de Pedra | regional | 13 | 0% / 10% / 13% | 70% / 80% / 93% | 0% |
+| Fúria dos Céus | regional | 15 | 0% / 3% / 0% | 63% / 83% / 97% | 0% |
+| Senhor das Brasas | regional | 19 | 10% / 17% / 20% | 87% / 73% / 77% | 3% |
+| Rei Espectral | regional | 22 | 0% / 0% / 3% | 53% / 77% / 87% | 3% |
+| Guardiã da Alvorada | regional | 30 | 10% / 13% / 43% | 60% / 70% / 77% | 10% |
+| Hidra do Brejo | global | 18 | 0% / 10% / 63% | 17% / 73% / 97% | 53% |
+| Titã de Basalto | global | 25 | 0% / 7% / 17% | 47% / 83% / 97% | 0% |
+| Dragão da Tormenta | global | 32 | 0% / 0% / 10% | 43% / 73% / 83% | 0% |
+| Arauto do Eclipse | global | 40 | 3% / 13% / 40% | 77% / 80% / 93% | 0% |
 
-Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%; no mesmo nível vale a melhor equipe planejada (a do simulador ou os iniciais). Média dos 12: sem plano 4,8% / 6,5% / 18,5%; planejada 48,3% / 66,3% / 85,9%; a melhor das duas no mesmo nível vence 74,7%. A equipe "planejada" do simulador é uma regra simples e às vezes perde para os próprios iniciais (Colosso, Senhor das Brasas, Guardiã): quem pensa de verdade na equipe vence mais. Contra os Bosses Globais (6 monstros em dupla), equipes sem plano vencem mais que contra os Soberanos, porque 6 monstros sorteados costumam trazer alguma resposta ao comportamento.
+Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%. Média dos 12: sem plano 2,5% / 6,3% / 21,1%; planejada 56,7% / 77,1% / 89,3%; só os iniciais 9,9%. Os iniciais (Pedregulho: Proteção; Faísca: Ferimentos; Nascente: Cura e Cura contínua) só têm todas as respostas contra a Hidra do Brejo; contra os outros falta pelo menos uma função-chave e eles quase sempre perdem, a não ser que passem pelo Laboratório ou dividam a equipe com outras raças. Chefes de prova de sustentação (Rainha, Rei Espectral, Fúria) têm lutas longas, para a prova pesar; chefes de prova de dano (Dama, Senhor das Brasas, Titã) têm lutas curtas e duras.
 
-**Docilizar um chefe** é bem difícil: só logo depois de vencer, uma tentativa por vitória, e só com a poção especial (Poção Soberana para Soberano, Poção Celeste para Boss Global, as duas vendidas na loja da vila).
+**Cada chefe, uma equipe** (a mesma medição, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
+
+| Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |
+|---|---|---|---|
+| Rei do Bosque | 53% | 19% | Humanoides 30%, Felinos 27%, Répteis 23%, Caninos 17% |
+| Dama das Águas | 27% | 46% | Caninos 27%, Humanoides 23%, Peixes 13%, Répteis 13% |
+| Rainha do Lodo | 37% | 47% | Répteis 30%, Humanoides 27%, Caninos 20%, Peixes 17% |
+| Colosso de Pedra | 23% | 24% | Humanoides 33%, Peixes 17%, Aberrações 17%, Aves 13% |
+| Fúria dos Céus | 40% | 16% | Humanoides 30%, Peixes 23%, Elementais 13%, Caninos 10% |
+| Senhor das Brasas | 40% | 37% | Humanoides 33%, Répteis 30%, Elementais 13%, Aves 10% |
+| Rei Espectral | 20% | 6% | Elementais 37%, Humanoides 23%, Peixes 17%, Répteis 13% |
+| Guardiã da Alvorada | 80% | 40% | Répteis 33%, Caninos 27%, Humanoides 27%, Fantasmas 7% |
+| Hidra do Brejo | 67% | 23% | Répteis 37%, Caninos 28%, Humanoides 25%, Peixes 3% |
+| Titã de Basalto | 15% | 33% | Répteis 28%, Fantasmas 20%, Humanoides 15%, Aves 15% |
+| Dragão da Tormenta | 28% | 40% | Répteis 33%, Caninos 15%, Humanoides 15%, Felinos 12% |
+| Arauto do Eclipse | 33% | 47% | Humanoides 22%, Répteis 20%, Fantasmas 15%, Elementais 10% |
+
+Em média a equipe montada para outro chefe vence só 31,5% (contra 77% da própria), os iniciais são 39% dos monstros das equipes planejadas (a Proteção e a Paralisia do Pedregulho e a cura da Nascente servem a vários chefes, mas nunca a todos) e 9 das 11 raças aparecem com destaque em algum chefe (Criaturas Míticas e Deuses são raros na coleção). Humanoides e Répteis aparecem mais porque curam (Cura e Cura contínua) e protegem (Proteção e Paralisia), o que quase todo chefe pede em alguma fase.
 
 ### Soberanos (Bosses Regionais)
 
