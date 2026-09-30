@@ -33,6 +33,10 @@
 //   mais fortes; 100 lutas por caso): equipe x equipe 79% · 62% · 65% · 48% · tática 61%;
 //   Alfa:  sem plano 55% · 73% · 97%, planejada 80% · 93% · 99%
 //   Bando: sem plano 59% · 73% · 97%, planejada 82% · 90% · 100%
+// Medido na v0.16 com as funções-chave por raça (leques só com as funções da raça) e o Alfa com 2,85 de vida
+//   (era 3,0; 150 lutas por caso): equipe x equipe 75% · 59% · 59% · 41% · tática 59%;
+//   Alfa:  sem plano 53% · 71% · 96,5%, planejada 77% · 91,5% · 98,5%
+//   Bando: sem plano 53,5% · 75% · 95,5%, planejada 80% · 91% · 99%
 // O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
 // treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //

@@ -107,6 +107,10 @@ function profile(m) {
 }
 function needOf(def) {
   const out = {};
+  // funções-chave que o chefe pede (as mesmas do painel do chefe: mechKeys)
+  const all = (def.mechanics || []).concat(...(def.phases || []).map((ph) => ph.mechanics || []));
+  out._keys = [];
+  for (const m of all) for (const k of G.mechKeys(m.type, all)) if (!out._keys.includes(k)) out._keys.push(k);
   const add = (list) => { for (const m of list || []) out[m.type] = Math.max(out[m.type] || 0, m.type === 'charge' ? 1 + m.power : m.type === 'thorns' || m.type === 'ethereal' || m.type === 'shell' ? m.power * 2 : m.type === 'noheal' ? (m.power != null ? m.power : 0.5) : 1); };
   add(def.mechanics);
   for (const ph of def.phases || []) add(ph.mechanics);
@@ -117,6 +121,10 @@ function teamScore(team, need) {
   const P = team.map((m) => m._p || (Object.defineProperty(m, '_p', { value: profile(m) }), m._p));
   const s = (k) => P.reduce((t, p) => t + p[k], 0);
   let score = P.reduce((t, p) => t + p.power, 0) * 0.15;
+  // como quem lê o painel do chefe: primeiro uma resposta (função-chave) para cada prova
+  const have = new Set();
+  for (const m of team) for (const k of G.monsterKeys(m)) have.add(k);
+  for (const k of need._keys || []) if (have.has(k)) score += 3;
   // funções: tanque + suporte + dano (Formação Completa) valem muito contra qualquer chefe
   const syn = G.teamSynergy(team);
   score += syn.formation === 'full' ? 2.5 : syn.formation === 'partial' ? 1 : 0;

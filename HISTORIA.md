@@ -191,7 +191,7 @@ Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** 
 | Fúria dos Céus | planície | ave, elétrico | Tempestade Crescente (fúria) + Corpo de Tempestade (forma etérea) | olho da tempestade |
 | Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) + Couro em Brasa (espinhos) | borda da cratera |
 | Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) + Forma Espectral (forma etérea) + Lamento Mudo (silêncio) | salão do eco |
-| Guardiã da Alvorada | santuário | deus, fogo | Égide da Alvorada (carapaça) + Égide Radiante (espinhos) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Chama Purificadora (sem cura) | diante do Sino |
+| Guardiã da Alvorada | santuário | deus, fogo | Égide da Alvorada (carapaça) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Sentença | diante do Sino |
 
 Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine).
 

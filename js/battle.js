@@ -136,7 +136,7 @@ const TEAM_SPREAD = { 1: [0], 2: [-45, 45], 3: [-80, 0, 80], 4: [-105, -35, 35, 
 //   sem plano: ~60% com 10 níveis abaixo, ~75% no mesmo nível, ~95% com 10 acima
 //   planejados: ~75%, ~95% e ~99%   (regiões iniciais um pouco mais fáceis, as finais um pouco mais difíceis)
 const ALPHA = {
-  hp: 3.0, dmg: 1.28, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
+  hp: 2.85, dmg: 1.28, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
   cleave: 0.6, cleaveRange: 30,                 // o ataque básico acerta também um segundo inimigo por perto
   rageBelow: 0.5, rageDur: 6,                   // nível 1+: enfurece abaixo de metade da vida (uma vez)
   shellEvery: 12, shellPct: 0.05, shellDur: 4,  // nível 2+: escudo de tempos em tempos (quebre com dano rápido)

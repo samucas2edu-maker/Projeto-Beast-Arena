@@ -143,8 +143,8 @@
     "y": 26,
     "arena": "salao_do_eco",
     "monster": { "family": "ghost", "element": "water", "level": 22 },
-    "hp": 3.07,
-    "dmg": 4.631,
+    "hp": 26.73,
+    "dmg": 2.573,
     "cc": 0.3,
     "mechanics": [
       { "type": "pulse", "name": "Lamento", "every": 4, "power": 0.135 },
@@ -165,13 +165,12 @@
     "y": 33,
     "arena": "topo_do_sino",
     "monster": { "family": "god", "element": "fire", "level": 30 },
-    "hp": 5.04,
-    "dmg": 0.87,
+    "hp": 2.8,
+    "dmg": 0.652,
     "cc": 0.3,
     "mechanics": [
       { "type": "shell", "name": "Égide da Alvorada", "power": 0.75 },
-      { "type": "hunt", "name": "Sentença", "every": 12, "power": 0.65, "first": 7 },
-      { "type": "thorns", "name": "Égide Radiante", "power": 0.4 }
+      { "type": "hunt", "name": "Sentença", "every": 12, "power": 0.65, "first": 7 }
     ],
     "phases": [
       {
@@ -193,11 +192,11 @@
         "below": 0.33,
         "mechanics": [
           { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.14 },
-          { "type": "noheal", "name": "Chama Purificadora", "every": 9, "dur": 6, "first": 2, "power": 0.85 }
+          { "type": "hunt", "name": "Sentença", "every": 12, "power": 0.65, "first": 7 }
         ]
       }
     ],
-    "hint": "Três fases: Égide (Quebra de defesa e Tiro) e Sentença em quem tem menos vida (Proteção); Julgamento (Paralisia); ondas que cortam a cura (Cura, Purificação).",
+    "hint": "Três fases: a Égide só abre com Quebra de defesa; depois o Julgamento (Paralisia na carga); por fim ondas de luz (Cura). A Sentença cai em quem tem menos vida: leve Proteção.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 900, "items": { "bossToken": 3, "halo": 1 } }
@@ -235,8 +234,8 @@
     "y": 10,
     "arena": "caldeira_do_tita",
     "monster": { "family": "elemental", "element": "fire", "level": 25, "traits": ["defensive"] },
-    "hp": 2.86,
-    "dmg": 1.08,
+    "hp": 4.6,
+    "dmg": 0.95,
     "cc": 0.4,
     "mechanics": [
       { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
