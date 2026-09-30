@@ -49,6 +49,10 @@
 // Medido na v0.16 (funções-chave por raça; chefes só sentem as provas de quem tem a função; 30 lutas por caso):
 // sem plano 2,5% · 6,3% · 21,1%; planejada 56,7% · 77,1% · 89,3%; só os iniciais 9,9%; equipe planejada para
 // outro chefe 31,5% (--cruzada; tabelas em HISTORIA.md).
+// Medido na v0.17 (curas por categoria e mais fracas, escudos maiores e temporários, buffs e debuffs mais fortes,
+// versões de cada raça, Formação +24% (contra chefes os mesmos +36%) e vida/dano de 9 chefes reajustados; 30 lutas
+// por caso): sem plano 1,3% · 5,8% · 17,9%; planejada 57,5% · 75,4% · 89,2%; só os iniciais 6,5%. As tabelas do
+// planejador (SUSTAIN, SHIELD...) valem pela habilidade base: a versão de cada raça conta como a base.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
@@ -78,21 +82,23 @@ const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, confusion: 1, dive:
 // quanto cada cura/proteção segura de verdade numa luta de chefe (medido: suporte com cada uma no lugar da Luz Curativa)
 const SUSTAIN = { healingLight: 1, rejuvenate: 0.85, blessing: 0.8, soothingSong: 0.8, barrier: 0.75, healRain: 0.7, sanctuary: 0.45, cocoon: 0.5, lifeGift: 0.45, lifePulse: 0.4, healingAura: 0.5, drain: 0.5,
   fortify: 0.5, generousHeart: 0.5, garden: 0.3, guardAlly: 0.3, vampBite: 0.4, bloodPact: 0.4, swap: 0.25, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3,
-  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
+  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1, dome: 0.6 };
 const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
 const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3 };
 const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
 // provas novas (v0.16): purificar (Miasma), escudo/proteção (Imparável, Caçada), cura que não depende de especial (Silêncio)
 const CLEANSE = { soothingSong: 1, healRain: 1, warCry: 0.2 };
-const SHIELD = { barrier: 1, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2 };
-const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5 };
+const SHIELD = { barrier: 1, dome: 0.8, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2 };
+const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5, dome: 0.5 };
 const PASSIVE_SUSTAIN = { lifePulse: 1, healingAura: 0.8, generousHeart: 0.6, regeneration: 0.5, vampTouch: 0.4, bloodthirst: 0.3 };
+// as tabelas usam o id da habilidade base: a versão de cada raça (v0.17, js/data/racial.js) vale como a base
+const BASE = (a) => G.abilityBaseId(a);
 const MELEE_KINDS = new Set(['melee', 'flurry', 'grab', 'blink', 'dash', 'leap', 'dive', 'swoop', 'spin']);
 const isMelee = (ab) => !!ab && ab.dmg && (MELEE_KINDS.has(ab.kind) || (ab.kind === 'aoeSelf' && ab.power > 0));
 const isRanged = (ab) => !!ab && ab.dmg && !isMelee(ab) && (ab.range || 0) >= 60;
 function profile(m) {
   const abs = [m.abilities.basic, m.abilities.passive, m.abilities.special1, m.abilities.special2];
-  const sum = (T) => abs.reduce((s, a) => s + (T[a] || 0), 0);
+  const sum = (T) => abs.reduce((s, a) => s + (T[BASE(a)] || 0), 0);
   const st = G.computeStats(m);
   const basic = G.ABILITIES[m.abilities.basic], specials = [m.abilities.special1, m.abilities.special2].map((a) => G.ABILITIES[a]);
   const score = (fn) => (fn(basic) ? 1 : 0) + specials.reduce((t, ab) => t + (fn(ab) ? 0.3 : 0), 0);
@@ -171,7 +177,7 @@ const TRAIT_PREF = {
 // Laboratório: em cada parte, a habilidade do leque que mais puxa para a função (no suporte, a cura que mais
 // rende na luta: SUSTAIN); traço principal com afinidade, o mais forte que a família tem
 function buildFor(m, role) {
-  const val = (a) => ((G.BUILD_ROLE[a] || {})[role] || 0) + (role === 'support' ? 2 * (SUSTAIN[a] || 0) : 0);
+  const val = (a) => ((G.BUILD_ROLE[a] || {})[role] || 0) + (role === 'support' ? 2 * (SUSTAIN[BASE(a)] || 0) : 0);
   for (const slot of ['body', 'head', 'arms', 'legs']) {
     const ab = G.SLOT_ABILITY[slot];
     let best = m.abilities[ab], bv = val(best);
@@ -215,7 +221,7 @@ function labCounters(team, need, fixed) {
       for (const a of G.partPool(cur[i], slot)) {
         if (a === cur[i].abilities[key]) continue;
         // não larga a cura/proteção que já tem (sem ela a equipe cai rápido contra qualquer chefe)
-        if ((SUSTAIN[a] || 0) < (SUSTAIN[cur[i].abilities[key]] || 0)) continue;
+        if ((SUSTAIN[BASE(a)] || 0) < (SUSTAIN[BASE(cur[i].abilities[key])] || 0)) continue;
         const m2 = clone(cur[i]);
         m2.abilities[key] = a;
         // mantém a função de cada um (o suporte continua suporte, o tanque continua tanque)

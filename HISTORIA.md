@@ -157,26 +157,26 @@ Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
-**Calibração** (v0.16, funções-chave por raça; `npm run sim-chefes`, 30 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe, com as builds de fábrica (no Boss Global, os dois jogadores com os iniciais). *Planejada*: como quem lê o painel do chefe — uma função-chave para cada prova, a cura que mais rende, Formação Completa e o Laboratório; das regras saem 3 opções (a melhor, a melhor sem os iniciais e os iniciais ajustados), cada uma testada em 4 lutas de treino. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
+**Calibração** (v0.17: curas por categoria e mais fracas, escudos maiores e temporários, buffs e debuffs mais fortes, versões de cada raça e Formação Completa +24%; `npm run sim-chefes`, 30 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe, com as builds de fábrica (no Boss Global, os dois jogadores com os iniciais). *Planejada*: como quem lê o painel do chefe — uma função-chave para cada prova, a cura ou o escudo que mais rende, Formação Completa e o Laboratório; das regras saem 3 opções (a melhor, a melhor sem os iniciais e os iniciais ajustados), cada uma testada em 4 lutas de treino. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
 
 | Chefe | Tipo | Nível | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
 |---|---|---|---|---|---|
-| Rei do Bosque | regional | 6 | 0% / 0% / 17% | 43% / 80% / 73% | 0% |
-| Dama das Águas | regional | 8 | 0% / 0% / 17% | 47% / 73% / 100% | 17% |
-| Rainha do Lodo | regional | 10 | 7% / 3% / 10% | 73% / 80% / 97% | 33% |
-| Colosso de Pedra | regional | 13 | 0% / 10% / 13% | 70% / 80% / 93% | 0% |
-| Fúria dos Céus | regional | 15 | 0% / 3% / 0% | 63% / 83% / 97% | 0% |
-| Senhor das Brasas | regional | 19 | 10% / 17% / 20% | 87% / 73% / 77% | 3% |
-| Rei Espectral | regional | 22 | 0% / 0% / 3% | 53% / 77% / 87% | 3% |
-| Guardiã da Alvorada | regional | 30 | 10% / 13% / 43% | 60% / 70% / 77% | 10% |
-| Hidra do Brejo | global | 18 | 0% / 10% / 63% | 17% / 73% / 97% | 53% |
-| Titã de Basalto | global | 25 | 0% / 7% / 17% | 47% / 83% / 97% | 0% |
-| Dragão da Tormenta | global | 32 | 0% / 0% / 10% | 43% / 73% / 83% | 0% |
-| Arauto do Eclipse | global | 40 | 3% / 13% / 40% | 77% / 80% / 93% | 0% |
+| Rei do Bosque | regional | 6 | 0% / 3% / 23% | 63% / 77% / 80% | 3% |
+| Dama das Águas | regional | 8 | 3% / 3% / 20% | 63% / 77% / 100% | 43% |
+| Rainha do Lodo | regional | 10 | 3% / 3% / 10% | 57% / 87% / 100% | 0% |
+| Colosso de Pedra | regional | 13 | 0% / 7% / 10% | 63% / 73% / 97% | 3% |
+| Fúria dos Céus | regional | 15 | 3% / 0% / 3% | 70% / 80% / 93% | 0% |
+| Senhor das Brasas | regional | 19 | 3% / 10% / 17% | 57% / 67% / 73% | 0% |
+| Rei Espectral | regional | 22 | 0% / 0% / 3% | 57% / 80% / 100% | 3% |
+| Guardiã da Alvorada | regional | 30 | 3% / 13% / 37% | 67% / 47% / 83% | 23% |
+| Hidra do Brejo | global | 18 | 0% / 10% / 33% | 83% / 90% / 100% | 3% |
+| Titã de Basalto | global | 25 | 0% / 7% / 13% | 37% / 80% / 87% | 0% |
+| Dragão da Tormenta | global | 32 | 0% / 3% / 13% | 40% / 67% / 87% | 0% |
+| Arauto do Eclipse | global | 40 | 0% / 10% / 33% | 33% / 80% / 70% | 0% |
 
-Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%. Média dos 12: sem plano 2,5% / 6,3% / 21,1%; planejada 56,7% / 77,1% / 89,3%; só os iniciais 9,9%. Os iniciais (Pedregulho: Proteção; Faísca: Ferimentos; Nascente: Cura e Cura contínua) só têm todas as respostas contra a Hidra do Brejo; contra os outros falta pelo menos uma função-chave e eles quase sempre perdem, a não ser que passem pelo Laboratório ou dividam a equipe com outras raças. Chefes de prova de sustentação (Rainha, Rei Espectral, Fúria) têm lutas longas, para a prova pesar; chefes de prova de dano (Dama, Senhor das Brasas, Titã) têm lutas curtas e duras.
+Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%. Média dos 12: sem plano 1,3% / 5,8% / 17,9%; planejada 57,5% / 75,4% / 89,2%; só os iniciais 6,5% (na v0.16: 2,5% / 6,3% / 21,1%, 56,7% / 77,1% / 89,3% e 9,9%). Com 30 lutas por caso, cada número varia uns 8 pontos de uma rodada para outra. Os iniciais (Pedregulho: Proteção; Faísca: Ferimentos; Nascente: Cura e Cura contínua) quase sempre perdem sozinhos: contra cada chefe falta pelo menos uma função-chave, a não ser que passem pelo Laboratório ou dividam a equipe com outras raças (a Dama das Águas, que pede Ferimentos e Tiro, é a exceção: 43%). Chefes de prova de sustentação (Rainha, Rei Espectral, Fúria, Guardiã) têm lutas longas, para a prova pesar; chefes de prova de dano (Dama, Senhor das Brasas, Titã) têm lutas curtas e duras. A vida e o dano de 9 chefes foram reajustados: a maioria ficou mais forte, porque as versões de cada raça e a Formação Completa maior deixaram as equipes do jogador mais fortes (Hidra do Brejo 82% mais forte — a Redoma responde bem à onda e à Caçada —, Rainha, Senhor das Brasas e Titã uns 45%, Colosso 21%, Arauto 17%); o Rei do Bosque ficou 15% mais fraco e o Rei Espectral 7%.
 
-**Cada chefe, uma equipe** (a mesma medição, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
+**Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |
 |---|---|---|---|

@@ -37,6 +37,12 @@
 //   (era 3,0; 150 lutas por caso): equipe x equipe 75% · 59% · 59% · 41% · tática 59%;
 //   Alfa:  sem plano 53% · 71% · 96,5%, planejada 77% · 91,5% · 98,5%
 //   Bando: sem plano 53,5% · 75% · 95,5%, planejada 80% · 91% · 99%
+// Medido na v0.17 (curas mais fracas por categoria, escudos maiores e temporários, buffs e debuffs mais fortes,
+//   versões de cada raça e Formação Completa +24%; 100 lutas por caso): equipe x equipe 78% · 61% · 70% · 51% ·
+//   tática 54% (300 lutas; abaixo dos 60%: com curas mais fracas, curar na hora certa vale menos, e reforçar o
+//   foco da IA não muda isso); Alfa: sem plano 60,5% · 72% · 97%, planejada 85,5% · 90,5% · 99%;
+//   Bando: sem plano 55% · 70,5% · 96%, planejada 79,5% · 91,5% · 98% (com a Formação em +18%, a planejada
+//   perdia para a mal planejada com +10 níveis: 51%)
 // O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
 // treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //
