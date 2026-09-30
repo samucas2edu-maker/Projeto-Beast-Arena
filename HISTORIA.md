@@ -133,24 +133,24 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
-**Calibração** (v0.11; `npm run sim-chefes`, 60 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe (no Boss Global, os dois jogadores com os iniciais). *Planejada*: a melhor equipe da coleção (com os iniciais) para os comportamentos do chefe. Soberano com a coleção do capítulo; Boss Global em dupla.
+**Calibração** (v0.15, chefes únicos e enormes; `npm run sim-chefes`, 60 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe (no Boss Global, os dois jogadores com os iniciais). *Planejada*: a melhor equipe da coleção (com os iniciais) para os comportamentos do chefe, ajustada no Laboratório. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
 
-| Chefe | Tipo | Nível | Sem plano | Só os iniciais | Planejada | Planejada +10 níveis |
-|---|---|---|---|---|---|---|
-| Rei do Bosque | regional | 6 | 15% | 40% | 73% | 72% |
-| Dama das Águas | regional | 8 | 17% | 57% | 77% | 95% |
-| Rainha do Lodo | regional | 10 | 0% | 22% | 73% | 88% |
-| Colosso de Pedra | regional | 13 | 8% | 60% | 43% | 55% |
-| Fúria dos Céus | regional | 15 | 7% | 35% | 68% | 75% |
-| Senhor das Brasas | regional | 19 | 22% | 48% | 63% | 82% |
-| Rei Espectral | regional | 22 | 0% | 45% | 65% | 65% |
-| Guardiã da Alvorada | regional | 30 | 3% | 52% | 58% | 53% |
-| Hidra do Brejo | global | 18 | 3% | 2% | 55% | 68% |
-| Titã de Basalto | global | 25 | 12% | 53% | 27% | 40% |
-| Dragão da Tormenta | global | 32 | 13% | 0% | 48% | 48% |
-| Arauto do Eclipse | global | 40 | 2% | 22% | 57% | 65% |
+| Chefe | Tipo | Nível | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Rei do Bosque | regional | 6 | 2% / 7% / 25% | 63% / 73% / 90% | 65% |
+| Dama das Águas | regional | 8 | 0% / 2% / 23% | 67% / 77% / 97% | 0% |
+| Rainha do Lodo | regional | 10 | 0% / 0% / 7% | 47% / 77% / 98% | 40% |
+| Colosso de Pedra | regional | 13 | 0% / 2% / 2% | 5% / 3% / 43% | 78% |
+| Fúria dos Céus | regional | 15 | 3% / 3% / 27% | 60% / 75% / 97% | 45% |
+| Senhor das Brasas | regional | 19 | 3% / 8% / 10% | 33% / 62% / 70% | 78% |
+| Rei Espectral | regional | 22 | 0% / 0% / 0% | 30% / 73% / 97% | 35% |
+| Guardiã da Alvorada | regional | 30 | 7% / 3% / 33% | 43% / 63% / 83% | 72% |
+| Hidra do Brejo | global | 18 | 5% / 7% / 15% | 50% / 72% / 98% | 40% |
+| Titã de Basalto | global | 25 | 18% / 23% / 35% | 62% / 70% / 80% | 53% |
+| Dragão da Tormenta | global | 32 | 13% / 20% / 38% | 57% / 78% / 90% | 23% |
+| Arauto do Eclipse | global | 40 | 7% / 3% / 7% | 63% / 73% / 88% | 28% |
 
-Alvos: Soberano com a melhor equipe (os iniciais ou uma montada para o chefe) ~60–75%, sem plano 20% ou menos; Boss Global com a melhor equipe ~50–60%, sem plano ~10%. Os iniciais sozinhos vencem de 22% a 60%, conforme o chefe: o trio tem resposta para alguns comportamentos (as reações dele interrompem golpes carregados e quebram carapaças) e não para outros (contra a regeneração da Dama, por exemplo, falta quem faça sangrar ou queimar). O nível pesa pouco: 10 níveis a mais ajudam um pouco, mas o que decide é a equipe. A equipe "planejada" do simulador é uma regra simples e às vezes perde para os próprios iniciais (Colosso, Titã): quem pensa de verdade na equipe vence mais.
+Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%; no mesmo nível vale a melhor equipe planejada (a do simulador ou os iniciais). Média dos 12: sem plano 4,8% / 6,5% / 18,5%; planejada 48,3% / 66,3% / 85,9%; a melhor das duas no mesmo nível vence 74,7%. A equipe "planejada" do simulador é uma regra simples e às vezes perde para os próprios iniciais (Colosso, Senhor das Brasas, Guardiã): quem pensa de verdade na equipe vence mais. Contra os Bosses Globais (6 monstros em dupla), equipes sem plano vencem mais que contra os Soberanos, porque 6 monstros sorteados costumam trazer alguma resposta ao comportamento.
 
 **Docilizar um chefe** é bem difícil: só logo depois de vencer, uma tentativa por vitória, e só com a poção especial (Poção Soberana para Soberano, Poção Celeste para Boss Global, as duas vendidas na loja da vila).
 

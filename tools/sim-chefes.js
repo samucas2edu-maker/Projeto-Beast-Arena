@@ -34,6 +34,8 @@
 // Medido na v0.14 (habilidades e objetos novos; 60 lutas por caso): sem plano 6% · 7,5% · 22%;
 // planejada 52% · 74% (a melhor das duas) · 86%. A "planejada" do simulador às vezes perde para os iniciais
 // (Colosso, Senhor das Brasas, Titã): o alvo vale para a melhor das duas.
+// Medido na v0.15 (chefes únicos: criatura inteira, kit próprio e porte enorme; 60 lutas por caso): sem plano
+// 4,8% · 6,5% · 18,5%; planejada 48,3% · 66,3% (a melhor das duas: 74,7%) · 85,9%.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
