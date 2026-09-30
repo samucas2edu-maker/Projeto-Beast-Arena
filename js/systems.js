@@ -265,7 +265,42 @@ Object.assign(Screens, {
 
   // ---------------- Diário: missões, bestiário, conquistas ----------------
   diaryTabs(cur) {
-    return Screens.subTabs([['quests', 'Missões'], ['dex', 'Bestiário'], ['ach', 'Conquistas']], cur, (t) => (t === 'quests' ? Screens.quests() : t === 'dex' ? Screens.dex() : Screens.achievements()));
+    return Screens.subTabs([['quests', 'Missões'], ['daily', 'Diárias'], ['dex', 'Bestiário'], ['ach', 'Conquistas']], cur,
+      (t) => (t === 'quests' ? Screens.quests() : t === 'daily' ? Screens.dailyMissions() : t === 'dex' ? Screens.dex() : Screens.achievements()));
+  },
+  // missões diárias: cada uma dá energia; somadas, mais um dia inteiro de energia (o dobro da base do dia)
+  dailyMissions() {
+    if (!Game.s) return Game.continueGame();
+    Screens.current = 'daily';
+    Screens.topbar();
+    const list = dailyMissionView(Game.s, Date.now());
+    const total = list.reduce((a, m) => a + m.energy, 0), got = list.filter((m) => m.got).reduce((a, m) => a + m.energy, 0);
+    const box = el('div', null, [
+      el('h1', null, 'Diário'), Screens.diaryTabs('daily'),
+      el('p', { class: 'small' }, ['Hoje: ', el('b', { class: 'energy-text' }, '+' + got), ' de ' + total + ' de energia das missões diárias (a energia recupera ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia sozinha; as missões dão mais um dia inteiro). Zeram à meia-noite (UTC).']),
+    ]);
+    const grid = el('div', { class: 'grid cols-2' });
+    for (const m of list) {
+      const done = m.n >= m.count;
+      grid.appendChild(el('div', { class: 'panel daily-mission' + (m.got ? ' muted-offer' : '') }, [
+        el('h2', null, m.name),
+        el('p', { class: 'small' }, m.desc),
+        el('div', { class: 'qbar' }, el('span', { style: { width: Math.round(100 * m.n / m.count) + '%' } })),
+        el('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between', marginTop: '6px' } }, [
+          el('span', { class: 'small' }, [m.n + '/' + m.count + ' · ', UI.icon('bolt', 14), el('b', { class: 'energy-text' }, ' +' + m.energy)]),
+          m.got ? el('span', { class: 'small ok-text' }, 'Pego')
+            : el('button', { class: 'btn primary small', disabled: done ? null : true, onclick: () => Game.act(async () => {
+              const r = await Game.cmd('daily.mission', { id: m.id });
+              Sound.play('coin');
+              UI.toast(r.notes[0], 'ok', 3000);
+              Screens.dailyMissions();
+            }) }, 'Pegar'),
+        ]),
+      ]));
+    }
+    box.appendChild(grid);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => Screens.energyInfo() }, 'Energia'), Screens.backToWorld()]));
+    UI.setScreen(box);
   },
   dex() {
     if (!Game.s) return Game.continueGame();
@@ -396,14 +431,23 @@ Object.assign(Screens, {
     const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
     const full = i.v >= i.max;
     const toFull = full ? 0 : i.next + (i.max - i.v - 1) * i.per;
-    const o = CRYSTAL_SHOP.energy;
+    const o = CRYSTAL_SHOP.energy, eb = energyBuyInfo(Game.s, Date.now());
+    const dm = dailyMissionView(Game.s, Date.now());
+    const dmGot = dm.filter((m) => m.got).reduce((a, m) => a + m.energy, 0), dmAll = dm.reduce((a, m) => a + m.energy, 0);
+    const dmReady = dm.filter((m) => !m.got && m.n >= m.count).length;
     const md = UI.modal(el('div', null, [
       el('div', { class: 'crystal-balance' }, [UI.icon('bolt', 20), el('b', { class: 'energy-text' }, String(i.v)), el('span', { class: 'muted' }, ' / ' + i.max + ' de energia')]),
       el('div', { class: 'qbar' }, el('span', { style: { width: Math.min(100, Math.round(i.v / i.max * 100)) + '%' } })),
-      el('p', { class: 'small' }, full ? (i.v > i.max ? 'Acima do máximo (recargas passam do limite): ela não recupera até cair abaixo de ' + i.max + '.' : 'Cheia.') : 'Recupera 1 a cada ' + Math.round(i.per / 60000) + ' min. Próximo ponto em ' + mins(i.next) + '; cheia em ' + mins(toFull) + '.'),
+      el('p', { class: 'small' }, full ? (i.v > i.max ? 'Acima do teto (recargas, missões e prêmios passam do limite, até ' + ENERGY.cap + '): ela só volta a recuperar abaixo de ' + i.max + '.' : 'Cheia.') : 'Recupera 1 a cada ' + Math.round(i.per / 60000) + ' min (' + Math.round(24 * 60 * 60000 / i.per) + ' por dia). Próximo ponto em ' + mins(i.next) + '; cheia em ' + mins(toFull) + '.'),
       el('p', { class: 'small muted' }, 'A energia só é gasta nas atividades especiais: Soberano ' + ENERGY.cost.regional + ', Boss Global ' + ENERGY.cost.global + ' e luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam.'),
+      el('h3', null, 'Missões diárias'),
+      el('p', { class: 'small' }, ['Hoje: ', el('b', { class: 'energy-text' }, '+' + dmGot), ' de ' + dmAll + ' (mais um dia inteiro de energia).' + (dmReady ? ' ' + dmReady + (dmReady > 1 ? ' prêmios esperando.' : ' prêmio esperando.') : '')]),
+      el('h3', null, 'Comprar energia'),
+      el('p', { class: 'small muted' }, '+' + eb.amount + ' por recarga; o preço sobe a cada compra no dia (' + ENERGY.buy.prices.join(', ') + ' cristais) e volta ao começo à meia-noite (UTC). Hoje: ' + eb.n + ' de ' + ENERGY.buy.prices.length + '.'),
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
-        el('button', { class: 'btn primary', disabled: (Game.s.crystals || 0) < o.price || null, onclick: () => { md.close(); Screens.buyCrystalOffer('energy'); } }, [o.name + ' (+' + o.energy + ') · ' + o.price + ' ', UI.icon('crystal', 14)]),
+        el('button', { class: 'btn', onclick: () => { md.close(); Screens.dailyMissions(); } }, 'Missões diárias'),
+        eb.price == null ? el('button', { class: 'btn', disabled: true }, 'Recargas de hoje esgotadas')
+          : el('button', { class: 'btn primary', disabled: (Game.s.crystals || 0) < eb.price || null, onclick: () => { md.close(); Screens.buyCrystalOffer('energy', null, () => Screens.energyInfo()); } }, ['+' + eb.amount + ' · ' + eb.price + ' ', UI.icon('crystal', 14)]),
       ]),
     ]), { title: 'Energia', narrow: true });
   },
@@ -437,12 +481,14 @@ Object.assign(Screens, {
       const o = CRYSTAL_SHOP[id];
       if (o.group !== tab) continue;
       const active = o.boost && s.boosts && s.boosts[o.boost] && s.boosts[o.boost].wins > 0 ? s.boosts[o.boost].wins : 0;
+      const price = Screens.offerPrice(id);
       grid.appendChild(el('div', { class: 'panel crystal-offer' }, [
         el('h2', null, o.name),
         el('p', { class: 'small' }, o.desc),
         active ? el('p', { class: 'small ok-text' }, 'Ativo: ' + active + ' vitórias restantes.') : null,
-        el('button', { class: 'btn primary', disabled: (s.crystals || 0) < o.price || null, onclick: () => (id === 'dye' ? Screens.dyePicker() : Screens.buyCrystalOffer(id)) },
-          [id === 'dye' ? 'Escolher monstro · ' : 'Comprar · ', el('span', null, String(o.price)), ' ', UI.icon('crystal', 14)]),
+        price == null ? el('button', { class: 'btn', disabled: true }, 'Esgotado hoje')
+          : el('button', { class: 'btn primary', disabled: (s.crystals || 0) < price || null, onclick: () => (id === 'dye' ? Screens.dyePicker() : Screens.buyCrystalOffer(id)) },
+            [id === 'dye' ? 'Escolher monstro · ' : 'Comprar · ', el('span', null, String(price)), ' ', UI.icon('crystal', 14)]),
       ]));
     }
     body.appendChild(grid);
@@ -480,15 +526,19 @@ Object.assign(Screens, {
     }
     body.appendChild(grid);
   },
-  async buyCrystalOffer(id, extra) {
+  // preço de agora (a Recarga de Energia sobe a cada compra no dia; null = esgotada hoje)
+  offerPrice(id) { return id === 'energy' ? energyBuyInfo(Game.s, Date.now()).price : CRYSTAL_SHOP[id].price; },
+  async buyCrystalOffer(id, extra, after) {
     const o = CRYSTAL_SHOP[id];
-    if (!(await UI.confirm('Gastar ' + o.price + ' cristais em ' + o.name + '?', 'Comprar'))) return;
+    const price = Screens.offerPrice(id);
+    if (price == null) { UI.toast('Esgotado hoje. Volte amanhã!', 'bad'); return; }
+    if (!(await UI.confirm('Gastar ' + price + ' cristais em ' + o.name + '?', 'Comprar'))) return;
     Game.act(async () => {
       const r = await Game.cmd('crystals.buy', Object.assign({ offer: id }, extra || {}));
       Sound.play('coin');
       UI.toast(o.name + ': ' + (r.notes && r.notes.length ? r.notes[0] : 'feito!'), 'ok', 3200);
       Game.notes((r.notes || []).slice(1));
-      Screens.crystalShop(o.group);
+      if (after) after(); else Screens.crystalShop(o.group);
     });
   },
   // Tinta de Monstro: escolher o monstro e o tom (com prévia)

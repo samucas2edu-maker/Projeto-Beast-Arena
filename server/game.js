@@ -530,6 +530,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     G.mutatePart(m, slot, idx, G.makeRng(newSeed()), ability);
     // o nível (estrelas) é do tipo de parte: a parte nova já entra com ele
     p.stats.mutations++;
+    progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -548,6 +549,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     spendOn(p, m, cost);
     m.abilities[abSlot] = a.ability;
     p.stats.upgrades++;
+    progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -564,6 +566,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     spendOn(p, m, cost);
     m.genes = Object.assign({}, m.genes || {}, { [key]: G.geneLevel(m, key) + 1 });
     p.stats.upgrades++;
+    progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -585,6 +588,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     spendOn(p, m, cost);
     m.traits = next;
     p.stats.upgrades++;
+    progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -601,6 +605,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     spendOn(p, m, cost);
     m.partLv = Object.assign({}, m.partLv || {}, { [slot]: G.partLv(m, slot) + 1 });
     p.stats.upgrades++;
+    progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
   };
@@ -781,6 +786,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     if (rewards.won) {
       for (const m of enemies) notes.push(...questNotes(ctx, { type: 'defeat', kind: enc.kind, map: enc.map, family: m.family, element: m.element }));
       if (enc.kind === 'trainer') notes.push(...questNotes(ctx, { type: 'trainer', npc: enc.npc }));
+      progress.dailyTask(p, enc.kind === 'trainer' ? 'trainerWin' : 'wildWin');   // missões diárias
     }
     ctx.dirty = true;
     // mundo: monstro vencido some do mapa (volta depois); se perdeu, ele fica livre de novo
@@ -809,6 +815,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       rec.pick = pick;
     }
     p.potions[potion]--;
+    progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
     ctx.dirty = true;
     const wild = rec.setup.teamB[pick];
     const chance = G.docilityChance(wild) * G.POTIONS[potion].efficacy;
@@ -977,6 +984,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     // chefes (chamados pelo mundo): quem pode entrar e a luta
     bossCheck: (account, def, monsterIds) => bosses.check(account, def, monsterIds),
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
+    // aparência do Soberano de cada jogador no mapa (a mesma da luta)
+    bossLook: (account, def) => bosses.lookFor(account.id, def),
     // compra feita no app da Google Play: confere o token e entrega o pacote (assíncrono)
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
     checkVoided: () => payments.checkVoided(),

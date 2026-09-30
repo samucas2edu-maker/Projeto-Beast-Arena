@@ -6,11 +6,11 @@
   "daily": [
     { "gold": 50 },
     { "potions": { "docile": 2 } },
-    { "items": { "tonic": 2 }, "energy": 20 },
+    { "items": { "tonic": 2 }, "energy": 40 },
     { "gold": 100, "crystals": 5 },
-    { "items": { "elixir": 1 }, "energy": 20 },
+    { "items": { "elixir": 1 }, "energy": 40 },
     { "dna": 30, "potions": { "serene": 1 } },
-    { "gold": 200, "crystals": 15, "items": { "revive": 1 }, "energy": 30 }
+    { "gold": 200, "crystals": 15, "items": { "revive": 1 }, "energy": 60 }
   ],
   "pvp": { "biome": "plains", "arena": "coliseu", "seasonDays": 28 },
   "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },

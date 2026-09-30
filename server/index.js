@@ -103,7 +103,7 @@ function createServer(opts = {}) {
   // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
   const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
   for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }
-  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, visibility: game.visibility });
+  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, bossLook: game.bossLook, visibility: game.visibility });
   const started = Date.now();
   // cópias de segurança do banco (uma por dia; em memória, nenhuma)
   const backups = cfg.dbPath === ':memory:' ? null

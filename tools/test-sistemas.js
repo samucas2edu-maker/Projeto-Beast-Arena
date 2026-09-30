@@ -78,7 +78,7 @@ const CL = clientCode();
     await T.goToNpc(A, 'vendedor');
     r = await cmd(A.token, 'shop.list');
     check('catálogo tem poções e consumíveis com preço', r.status === 200 && r.json.catalog.some((x) => x.type === 'potion') && r.json.catalog.some((x) => x.id === 'tonic' && x.price === T.G.ITEMS.tonic.price));
-    grant('ana', (p) => { p.gold = 1000; p.items.scale = 5; p.items.carta_do_guia = 1; });
+    grant('ana', (p) => { p.gold = 1000; p.items.scale = 5; p.items.carta_do_guia = 1; p.items.elixir = 0; });   // os drops de antes podem ter trazido Elixir
     r = await cmd(A.token, 'shop.buy', { item: 'elixir', qty: 2 });
     check('comprar Elixir', r.status === 200 && r.json.state.items.elixir === 2 && r.json.state.gold === 1000 - 2 * T.G.ITEMS.elixir.price);
     r = await cmd(A.token, 'shop.buy', { item: 'scale', qty: 1 });

@@ -227,6 +227,24 @@ const { check, section } = sb;
         && r.json.state.stats.dnaSpent === st.stats.dnaSpent + G.skillCost(st.monsters[monId]) && r.json.state.monsters[monId].partLv.head === G.PART_LV_MAX,
         JSON.stringify({ status: r.status, err: r.json.error }));
       check('a função mostrada é a da build nova', G.monsterRole(r.json.state.monsters[monId]) === G.monsterRole(Object.assign({}, st.monsters[monId], { abilities: Object.assign({}, st.monsters[monId].abilities, { special1: other }) })));
+      // missões diárias: o servidor conta o que aconteceu (usar o Laboratório) e dá a energia uma vez por dia
+      const lab = G.dailyMissionView(r.json.state, Date.now()).find((x) => x.id === 'laboratorio');
+      check('missão diária: usar o Laboratório conta', lab && lab.n === 1 && !lab.got, JSON.stringify(lab));
+      r = await T.cmd(A.token, 'daily.missions');
+      check('lista das missões diárias (6, a do Laboratório cumprida)', r.status === 200 && r.json.missions.length === G.DAILY_MISSIONS.length && r.json.missions.find((x) => x.id === 'laboratorio').n === 1 && r.json.buy && r.json.energy);
+      r = await T.cmd(A.token, 'daily.mission', { id: 'coliseu' });
+      check('missão não cumprida: sem prêmio', r.status === 409);
+      r = await T.cmd(A.token, 'daily.mission', { id: '__proto__' });
+      check('missão que não existe: recusada', r.status === 400);
+      T.grant('ana_eco', (p) => { p.energy = { v: 100, t: Date.now() }; });
+      r = await T.cmd(A.token, 'daily.mission', { id: 'laboratorio' });
+      const labR = G.DAILY_MISSIONS.find((x) => x.id === 'laboratorio').reward.energy;
+      check('pegar o prêmio: +' + labR + ' de energia', r.status === 200 && r.json.state.energy.v === 100 + labR && r.json.missions.find((x) => x.id === 'laboratorio').got);
+      r = await T.cmd(A.token, 'daily.mission', { id: 'laboratorio' });
+      check('... só uma vez por dia', r.status === 409);
+      T.grant('ana_eco', (p) => { p.dailyMissions.day = '2000-01-01'; });
+      r = await T.cmd(A.token, 'daily.missions');
+      check('no dia seguinte as missões recomeçam', r.status === 200 && r.json.missions.every((x) => x.n === 0 && !x.got));
     }
 
     // ---------------- cristais: Loja de Cristais ----------------
@@ -265,14 +283,32 @@ const { check, section } = sb;
     T.grant('ana_eco', (p) => { p.bossAt = { rei_do_bosque: Date.now() - 1000 }; });
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'bossReset' });
     check('zera a espera dos Soberanos', r.status === 200 && !Object.keys(r.json.state.bossAt || {}).length);
-    // Recarga de Energia: +50, pode passar do máximo, até 3 por dia
-    T.grant('ana_eco', (p) => { p.energy = { v: 90, t: Date.now() }; p.crystals = Math.max(p.crystals, 200); });
+    // Recarga de Energia (fórmula dos jogos chineses): +120 por compra, preço crescente no dia, até 8 por dia
+    const EB = G.ENERGY.buy;
+    T.grant('ana_eco', (p) => { p.energy = { v: 200, t: Date.now() }; p.crystals = Math.max(p.crystals, 1000); p.energyBuy = null; });
+    let cr0 = (await T.state(A)).crystals;
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
-    check('Recarga de Energia: +50 (passa do máximo)', r.status === 200 && r.json.state.energy.v === 140);
-    for (let i = 0; i < 2; i++) r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
-    const crAfter3 = r.json.state.crystals;
+    check('Recarga de Energia: +' + EB.amount + ' (passa do teto) pelo primeiro preço (' + EB.prices[0] + ')', r.status === 200 && r.json.state.energy.v === 200 + EB.amount && r.json.state.crystals === cr0 - EB.prices[0], r.json.state && r.json.state.energy.v);
+    const paid = [EB.prices[0]];
+    for (let i = 1; i < EB.prices.length; i++) {
+      cr0 = r.json.state.crystals;
+      T.grant('ana_eco', (p) => { p.energy = { v: 100, t: Date.now() }; });
+      r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
+      paid.push(r.status === 200 ? cr0 - r.json.state.crystals : -1);
+    }
+    check('o preço sobe ao longo do dia (' + EB.prices.join(', ') + ')', paid.join(',') === EB.prices.join(','), paid.join(','));
+    const crAfter = r.json.state.crystals;
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
-    check('no máximo 3 recargas por dia (a quarta não cobra)', r.status === 409 && (await T.state(A)).crystals === crAfter3);
+    check('no máximo ' + EB.prices.length + ' recargas por dia (a seguinte não cobra)', r.status === 409 && (await T.state(A)).crystals === crAfter);
+    T.grant('ana_eco', (p) => { p.energyBuy.day = '2000-01-01'; });
+    check('no dia seguinte o preço volta ao começo', G.energyBuyInfo(await T.state(A), Date.now()).price === EB.prices[0]);
+    T.grant('ana_eco', (p) => { p.energy = { v: G.ENERGY.cap, t: Date.now() }; });
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'energy' });
+    check('energia no limite (' + G.ENERGY.cap + '): recarga recusada', r.status === 409);
+    // a fórmula: +1 a cada 6 min (240 por dia) até o teto de um dia inteiro; missões diárias dão mais um dia
+    const perDay = Math.round(24 * 60 / G.ENERGY.regenMinutes);
+    check('energia: +1 a cada 6 min, ' + perDay + ' por dia, teto de um dia inteiro', G.ENERGY.regenMinutes === 6 && perDay === 240 && G.ENERGY.max === perDay);
+    check('missões diárias somam mais um dia de energia (o dobro da base)', G.DAILY_MISSIONS.reduce((a, m) => a + (m.reward.energy || 0), 0) === perDay);
     // poções especiais
     st = await T.state(A);
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestial' });
@@ -505,7 +541,7 @@ const { check, section } = sb;
       r = await T.cmd(B.token, 'store.test', { product: 'assinatura_mensal' });
       const st = r.json.state;
       check('assinatura ativa por 30 dias', r.status === 200 && st.sub && st.sub.until > Date.now() + 29 * 86400e3);
-      check('assinante: energia máxima 150 e recuperação mais rápida', G.energyInfo(st, Date.now()).max === 150 && G.energyInfo(st, Date.now()).per < G.ENERGY.regenMinutes * 60000);
+      check('assinante: teto de energia maior (' + G.ENERGY.sub.max + ') e recuperação mais rápida', G.energyInfo(st, Date.now()).max === G.ENERGY.sub.max && G.ENERGY.sub.max > G.ENERGY.max && G.energyInfo(st, Date.now()).per < G.ENERGY.regenMinutes * 60000);
       r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
       check('assinante usa o Nome de Assinante', r.status === 200);
       r = await T.cmd(B.token, 'world.places');
@@ -516,7 +552,7 @@ const { check, section } = sb;
       check('assinante ganha +' + G.SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária', r.status === 200 && r.json.state.crystals >= cr0 + G.SUBSCRIPTION.dailyCrystals && r.json.got.some((x) => /assinatura/.test(x)));
       T.grant('bia_eco', (p) => { p.sub.until = Date.now() - 1000; });
       const st2 = await T.state(B);
-      check('assinatura vencida: benefícios acabam', G.energyInfo(st2, Date.now()).max === 100 && !G.cosmeticOn(st2, 'nameColor', Date.now()));
+      check('assinatura vencida: benefícios acabam', G.energyInfo(st2, Date.now()).max === G.ENERGY.max && !G.cosmeticOn(st2, 'nameColor', Date.now()));
       r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
       check('sem assinatura, o Nome de Assinante não pode ser usado', r.status === 409);
     }

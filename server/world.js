@@ -243,15 +243,30 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   // que estão no canal entram, ou quando a espera acaba. Vencido, some e volta depois de um tempo.
   // aparência para o mapa (criatura única de chefe: o modelo dela)
   const monLook = (x) => Object.assign({ family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, x.model ? { model: x.model } : null);
-  function bossPublic(bs) {
+  // Soberano (regional): cada jogador vê o SEU, sorteado e guardado por jogador (o mesmo do painel e da luta);
+  // Boss Global: o mesmo para todos. Guardado na sessão até a luta (vencer sorteia o próximo)
+  function bossLookFor(s, d) {
+    if (!s || d.type !== 'regional' || !hooks.bossLook) return d.mon;
+    if (!s.bossLooks) s.bossLooks = new Map();
+    let look = s.bossLooks.get(d.id);
+    if (!look) {
+      try { look = hooks.bossLook(s.account, d); }
+      catch (e) { console.error('[mundo] aparência do chefe', e); }
+      look = look ? monLook(look) : null;
+      if (look) s.bossLooks.set(d.id, look);
+    }
+    return look || d.mon;
+  }
+  function bossPublic(bs, s) {
     const d = bs.def;
     return Object.assign({
-      id: d.id, name: d.name, type: d.type, mon: monLook(d.mon), st: bs.state, players: d.players,
+      id: d.id, name: d.name, type: d.type, mon: monLook(bossLookFor(s, d)), st: bs.state, players: d.players,
       lobby: bs.state === 'lobby' ? { names: bs.lobby.members.map((m) => m.name), endsAt: bs.lobby.endsAt } : null,
       respawnAt: bs.state === 'dead' ? bs.respawnAt : 0,
     }, motionOut(bs.ent, Date.now()));
   }
-  const bossUpdate = (inst, bs) => broadcast(inst, Object.assign({ t: 'boss' }, bossPublic(bs)));
+  // cada jogador recebe o chefe com a aparência dele (o Soberano de cada um é diferente)
+  const bossUpdate = (inst, bs) => { for (const o of inst.players.values()) send(o, Object.assign({ t: 'boss' }, bossPublic(bs, o))); };
   const nearBoss = (s, bs, t, extra) => { const c = cellAt(s.ent, t), b = cellAt(bs.ent, t); return G.cellDist(c[0], c[1], b[0], b[1]) <= BOSS_RANGE + (extra || 0); };
   // os chefes também passeiam (mais devagar), perto de onde moram; param quando alguém vai enfrentá-los
   function bossWander(inst, bs, t) {
@@ -355,6 +370,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     setStatus(s, 'fight');
     send(s, { t: 'boss.fight', battle: { id: newId('boss'), setup: r.setup }, result: r.result, won: r.won, boss: bs.def.name, bossId: bs.def.id, type: bs.def.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
     api.refreshVisibility(s.accountId, mine.state);
+    // vencido, o Soberano dá lugar a outro (sorteado agora): o mapa deste jogador passa a mostrar o próximo
+    if (r.won) {
+      if (s.bossLooks) s.bossLooks.delete(bs.def.id);
+      send(s, Object.assign({ t: 'boss' }, bossPublic(bs, s)));
+    }
   }
   function bossLeave(s) {
     const id = s.bossId;
@@ -445,7 +465,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: map.private ? 1 : channelsOf(mapId).filter((i) => !i.key).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
-      bosses: [...inst.bosses.values()].map(bossPublic),
+      bosses: [...inst.bosses.values()].map((bs) => bossPublic(bs, s)),
       me: playerPublic(s, t), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);

@@ -2,7 +2,8 @@
 // =============================================================
 // Loja de Cristais ("premium que acelera") — tudo decidido aqui.
 //  - atalhos: bônus de XP/ouro/DNA por N vitórias, cura imediata,
-//    espera dos Soberanos zerada, Recarga de Energia (até 3 por dia)
+//    espera dos Soberanos zerada, Recarga de Energia (preço crescente no
+//    dia, como nos jogos chineses: ENERGY.buy / energyBuyInfo)
 //  - poções especiais e itens por cristais
 //  - visual: Tinta de Monstro (troca a cor principal)
 // O catálogo fica em js/data/items.js (CRYSTAL_SHOP), para a tela mostrar
@@ -20,7 +21,11 @@ function createStore(H) {
       if (typeof a.offer !== 'string' || !has(G.CRYSTAL_SHOP, a.offer)) fail(400, 'Oferta inválida.');
       const id = a.offer;
       const o = G.CRYSTAL_SHOP[id];
-      if (p.crystals < o.price) fail(409, 'Cristais insuficientes (você tem ' + Math.max(0, p.crystals) + ').');
+      // Recarga de Energia: o preço é o de agora (sobe a cada compra no dia)
+      const eb = o.energy ? G.energyBuyInfo(p, Date.now()) : null;
+      if (eb && eb.price == null) fail(409, 'Você já fez as ' + G.ENERGY.buy.prices.length + ' recargas de hoje. Volte amanhã!');
+      const price = eb ? eb.price : o.price;
+      if (p.crystals < price) fail(409, 'Cristais insuficientes (você tem ' + Math.max(0, p.crystals) + ').');
       const out = { offer: id, notes: [] };
       // confere e aplica o efeito; os cristais só saem se der certo (o comando roda numa transação)
       if (o.boost) {
@@ -46,14 +51,12 @@ function createStore(H) {
         for (const [bid] of waiting) delete p.bossAt[bid];
         out.notes.push('Os Soberanos estão prontos para outra luta.');
       } else if (o.energy) {
-        const today = new Date().toISOString().slice(0, 10);
-        if (!p.shopDay || p.shopDay.day !== today) p.shopDay = { day: today };
-        if ((p.shopDay[id] || 0) >= o.perDay) fail(409, 'Você já fez ' + o.perDay + ' recargas hoje. Volte amanhã!');
         const before = H.progress.energyOf(p).v;
         if (before >= G.ENERGY.cap) fail(409, 'Sua energia já está no limite (' + G.ENERGY.cap + ').');
-        H.progress.gainEnergy(p, o.energy);
-        p.shopDay[id] = (p.shopDay[id] || 0) + 1;
-        out.notes.push('Energia: ' + before + ' → ' + H.progress.energyOf(p).v + '.');
+        H.progress.gainEnergy(p, eb.amount);
+        p.energyBuy = { day: new Date().toISOString().slice(0, 10), n: eb.n + 1 };
+        const nx = G.energyBuyInfo(p, Date.now());
+        out.notes.push('Energia: ' + before + ' → ' + H.progress.energyOf(p).v + '.' + (nx.price != null ? ' Próxima recarga hoje: ' + nx.price + ' cristais.' : ' Acabaram as recargas de hoje.'));
       } else if (o.goods) {
         out.notes.push(...H.progress.applyRewards(p, o.goods));
       } else if (id === 'dye') {
@@ -70,7 +73,7 @@ function createStore(H) {
         out.monster = m;
         out.notes.push(m.name + ' ganhou uma cor nova!');
       } else fail(400, 'Oferta inválida.');
-      H.progress.spendCrystals(p, o.price, 'loja: ' + o.name);
+      H.progress.spendCrystals(p, price, 'loja: ' + o.name);
       ctx.dirty = true;
       return out;
     };

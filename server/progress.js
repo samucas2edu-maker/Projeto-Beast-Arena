@@ -107,6 +107,20 @@ function createProgress(H) {
     return i;
   }
   function energyOf(p) { const i = energySync(p); return { v: i.v, max: i.max, next: i.next }; }
+  // missões diárias (DAILY_MISSIONS em js/data/items.js): p.dailyMissions = { day, n: { id: feito }, got: { id: 1 } },
+  // zera no dia UTC seguinte. O servidor conta pelo que de fato aconteceu (dailyTask nos comandos e na luta).
+  function dailyMissionsOf(p, t = Date.now()) {
+    const day = dayOf(t);
+    if (!p.dailyMissions || p.dailyMissions.day !== day) p.dailyMissions = { day, n: {}, got: {} };
+    return p.dailyMissions;
+  }
+  function dailyTask(p, goal, n = 1) {
+    const d = dailyMissionsOf(p);
+    for (const m of G.DAILY_MISSIONS) if (m.goal === goal && !d.got[m.id]) d.n[m.id] = Math.min(m.count, (d.n[m.id] || 0) + n);
+  }
+  function dailyMissionList(p) {
+    return G.dailyMissionView(p, Date.now()).map((m, i) => Object.assign(m, { rewardText: describe(G.DAILY_MISSIONS[i].reward) }));
+  }
   // what: "enfrentar o Soberano", "lutar no Coliseu"... (falha 409 se não der)
   function needEnergy(p, n, what) {
     const i = energySync(p);
@@ -380,6 +394,23 @@ function createProgress(H) {
       return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
     };
 
+    // missões diárias: o que falta hoje e o que já dá para pegar (a energia delas soma mais um dia de energia)
+    Cmd['daily.missions'] = (ctx) => {
+      const p = H.need(ctx);
+      return { missions: dailyMissionList(p), energy: energyOf(p), buy: G.energyBuyInfo(p, Date.now()) };
+    };
+    Cmd['daily.mission'] = (ctx, a) => {
+      const p = H.need(ctx);
+      const m = typeof a.id === 'string' && G.DAILY_MISSION_IDS.includes(a.id) ? G.DAILY_MISSIONS.find((x) => x.id === a.id) : fail(400, 'Missão inválida.');
+      const d = dailyMissionsOf(p);
+      if (d.got[m.id]) fail(409, 'Você já pegou o prêmio dessa missão hoje.');
+      if ((d.n[m.id] || 0) < m.count) fail(409, 'Missão ainda não cumprida: ' + m.desc);
+      d.got[m.id] = 1;
+      const got = applyRewards(p, m.reward, null, 'missão diária');
+      ctx.dirty = true;
+      return { missions: dailyMissionList(p), got, notes: [m.name + ': ' + got.join(', ')] };
+    };
+
     // ---------- tutorial: dicas vistas ----------
     Cmd['tips.seen'] = (ctx, a) => {
       const p = H.need(ctx);
@@ -427,11 +458,11 @@ function createProgress(H) {
 
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
-    energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp,
+    energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
     boostMult, boostWin, applyRewards, drops,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,
-    READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info'],
+    READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info', 'daily.missions'],
   };
 }
 

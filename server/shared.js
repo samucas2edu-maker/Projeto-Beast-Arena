@@ -38,7 +38,7 @@ const EXPORTS = [
   'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'WILD_POTION_IDS', 'ECONOMY', 'mutationCost',
   'GENE_STEP', 'GENE_MAX', 'PART_LV_MAX', 'PART_LV_SLOTS', 'PART_LV', 'geneLevel', 'partLv', 'migratePartLv', 'geneCost', 'partLvCost', 'traitCost', 'skillCost', 'partPool',
   'releaseDna', 'battleDna', 'cleanUpgrades', 'monsterAbilities', 'STAT_DEFS',
-  'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'ENERGY', 'energyInfo', 'subActive', 'SUBSCRIPTION', 'TRAVEL', 'COSMETICS', 'COSMETIC_IDS', 'COSMETIC_KINDS', 'ownsCosmetic', 'cosmeticOn', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',
+  'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'ENERGY', 'energyInfo', 'energyBuyInfo', 'DAILY_MISSIONS', 'DAILY_MISSION_IDS', 'dailyMissionView', 'subActive', 'SUBSCRIPTION', 'TRAVEL', 'COSMETICS', 'COSMETIC_IDS', 'COSMETIC_KINDS', 'ownsCosmetic', 'cosmeticOn', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',
   'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'spawnWeights', 'withAffinityTrait', 'teamPlanScore', 'planTeam', 'TRAINER_PLAN', 'RARITY', 'computeStats', 'familyStatDef', 'round1', 'familyRanges', 'familySizeRange',
   'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart', 'xpForEnemy',
   'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',

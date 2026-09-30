@@ -63,6 +63,20 @@ function createBosses(H) {
     return m;
   }
 
+  // aparência do Soberano deste jogador no mapa: a mesma criatura sorteada que ele enfrenta na luta e vê no
+  // painel (sorteada e gravada aqui se ainda não existir). Boss Global: fixo, igual para todos (null).
+  function lookFor(accountId, def) {
+    if (!def || def.type !== 'regional') return null;
+    return db.tx(() => {
+      const p = H.upgrade(db.loadPlayer(accountId));
+      if (!p || p.phase !== 'playing') return null;
+      const before = JSON.stringify((p.sovereigns && has(p.sovereigns, def.id)) ? p.sovereigns[def.id] : null);
+      const m = sovereign(p, def);
+      if (JSON.stringify(m) !== before) db.savePlayer(accountId, p, Date.now());
+      return H.clone(m);
+    });
+  }
+
   // monstros escolhidos (ids da equipe ativa, sem repetir, sem nocaute)
   function pickTeam(p, ids) {
     if (!Array.isArray(ids) || !ids.length || ids.length > MAX_MONSTERS) fail(400, 'Escolha de 1 a ' + MAX_MONSTERS + ' monstros da equipe.');
@@ -122,7 +136,7 @@ function createBosses(H) {
       if (!list.length || (def.type === 'global' && list.length < def.players[0])) return null;
       if (def.type === 'regional' && list.length !== 1) return null;
       // a luta vai acontecer: cada um paga a energia (a transação desfaz tudo se algo falhar)
-      for (const x of list) H.progress.spendEnergy(x.p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name);
+      for (const x of list) { H.progress.spendEnergy(x.p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name); H.progress.dailyTask(x.p, 'bossFight'); }
       const bossMon = def.type === 'regional' ? sovereign(list[0].p, def) : def.mon;
       const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases } });
       if (uids.has(boss.id)) boss.id = H.newId('b');
@@ -246,6 +260,7 @@ function createBosses(H) {
       if (!(p.potions[potion] > 0)) fail(409, 'Você não tem ' + G.POTIONS[potion].name + '.');
       if (def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id)) fail(409, 'Você já tem ' + def.name + '.');
       p.potions[potion]--;
+      H.progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
       p.capture = null;
       ctx.dirty = true;
       if (!(H.rand() < def.capture * G.POTIONS[potion].efficacy)) return { success: false, name: def.name };
@@ -266,7 +281,7 @@ function createBosses(H) {
     };
   }
 
-  return { check, fight, info, register, shares, READ_ONLY: [] };
+  return { check, fight, info, lookFor, register, shares, READ_ONLY: [] };
 }
 
 // comportamentos do chefe para o painel (com a fase em que aparecem)

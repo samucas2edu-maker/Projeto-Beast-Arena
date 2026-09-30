@@ -269,6 +269,7 @@ function createPvp(H) {
         H.progress.gainGold(p, gold);
       }
       H.progress.spendEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
+      H.progress.dailyTask(p, 'pvp');   // missão diária
       if (won) H.progress.passXp(p, 'pvp');
       offers.list[i] = null;
       const res = H.outcome(b);

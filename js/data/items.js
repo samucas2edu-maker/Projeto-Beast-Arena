@@ -118,18 +118,49 @@ function cleanUpgrades(mon) {
 }
 
 // =============================================================
-// Energia: limita as atividades especiais — chefes (Soberanos e Bosses
-// Globais) e Coliseu (e, no futuro, eventos). Explorar, lutar na natureza
-// e contra treinadores, e a história inteira não gastam energia.
-// Recupera sozinha: 1 ponto a cada regenMinutes (cheia em 10 h). Recargas
-// (Loja de Cristais, recompensas) podem passar do máximo, até cap.
-// Assinantes: máximo maior e recuperação mais rápida.
+// Energia (a fórmula dos jogos chineses de celular): limita as atividades
+// especiais — chefes (Soberanos e Bosses Globais) e Coliseu (e, no futuro,
+// eventos). Explorar, lutar na natureza e contra treinadores, e a história
+// inteira não gastam energia.
+//  - recupera sozinha: +1 a cada regenMinutes (6 min = 240 por dia), até o
+//    teto natural max (240: um dia inteiro de recuperação);
+//  - acima do teto, só por compra, missões diárias e prêmios, até cap;
+//  - compra diária com preço crescente em cristais (buy: +120 por compra,
+//    o preço sobe ao longo do dia e zera à meia-noite UTC);
+//  - missões diárias (DAILY_MISSIONS) dão, somadas, mais um dia de energia
+//    (o dobro da base por dia).
+// Assinantes: teto maior e recuperação mais rápida.
 // =============================================================
 const ENERGY = {
-  max: 100, regenMinutes: 6, cap: 300,
-  cost: { regional: 20, global: 30, pvp: 10 },
-  sub: { max: 150, regenMult: 1.5 },
+  max: 240, regenMinutes: 6, cap: 999,
+  cost: { regional: 15, global: 25, pvp: 5 },
+  sub: { max: 360, regenMult: 1.5 },
+  buy: { amount: 120, prices: [30, 30, 60, 60, 90, 90, 120, 120] },
 };
+// energia comprada hoje (dia UTC): quantas compras, quantas faltam e o preço da próxima (null: acabou por hoje)
+function energyBuyInfo(p, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const n = p && p.energyBuy && p.energyBuy.day === day ? p.energyBuy.n : 0;
+  const prices = ENERGY.buy.prices;
+  return { n, left: Math.max(0, prices.length - n), price: n < prices.length ? prices[n] : null, amount: ENERGY.buy.amount };
+}
+// Missões diárias (zeram à meia-noite UTC): cada uma dá energia; somadas, dão mais um dia de energia (240,
+// o mesmo que a recuperação natural do dia). goal = o que conta (o servidor chama progress.dailyTask).
+const DAILY_MISSIONS = [
+  { id: 'natureza', name: 'Caçada do dia', desc: 'Vença 3 lutas na natureza.', goal: 'wildWin', count: 3, reward: { energy: 40 } },
+  { id: 'treinador', name: 'Duelo de treinadores', desc: 'Vença 1 treinador.', goal: 'trainerWin', count: 1, reward: { energy: 40 } },
+  { id: 'chefe', name: 'Desafio do chefe', desc: 'Enfrente 1 chefe (Soberano ou Boss Global).', goal: 'bossFight', count: 1, reward: { energy: 40 } },
+  { id: 'docilizar', name: 'Mão amiga', desc: 'Tente docilizar 1 monstro.', goal: 'tame', count: 1, reward: { energy: 40 } },
+  { id: 'laboratorio', name: 'Pesquisa', desc: 'Use o Laboratório 1 vez (habilidade, mutação, estrelas, traço ou reforço).', goal: 'lab', count: 1, reward: { energy: 40 } },
+  { id: 'coliseu', name: 'Arena', desc: 'Lute 1 vez no Coliseu.', goal: 'pvp', count: 1, reward: { energy: 40 } },
+];
+const DAILY_MISSION_IDS = DAILY_MISSIONS.map((m) => m.id);
+// como estão as missões de hoje (servidor e tela fazem a mesma conta; o dia é UTC, e o de ontem não conta)
+function dailyMissionView(p, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const d = p && p.dailyMissions && p.dailyMissions.day === day ? p.dailyMissions : { n: {}, got: {} };
+  return DAILY_MISSIONS.map((m) => ({ id: m.id, name: m.name, desc: m.desc, count: m.count, n: Math.min(m.count, (d.n && d.n[m.id]) || 0), got: !!(d.got && d.got[m.id]), energy: m.reward.energy || 0 }));
+}
 const subActive = (p, now) => !!(p && p.sub && p.sub.until > now);
 // Assinatura mensal (Google Play, conferida pelo servidor): energia (ENERGY.sub), viagem rápida grátis,
 // cristais a mais na recompensa diária e o Nome de Assinante
@@ -162,7 +193,8 @@ const CRYSTAL_SHOP = {
   boostDna:   { group: 'boost', name: 'Bônus de DNA', price: 40, boost: 'dna', mult: 1.5, wins: 20, desc: '+50% de DNA nas próximas 20 vitórias.' },
   heal:       { group: 'boost', name: 'Cura Imediata', price: 5, desc: 'Cura e revive todos os seus monstros, onde você estiver.' },
   bossReset:  { group: 'boost', name: 'Soberanos Prontos', price: 10, desc: 'Zera a espera para enfrentar os Soberanos (Bosses Regionais) de novo.' },
-  energy:     { group: 'boost', name: 'Recarga de Energia', price: 30, energy: 50, perDay: 3, desc: '+50 de energia (pode passar do máximo). Até 3 por dia.' },
+  // preço crescente ao longo do dia (ENERGY.buy; a tela mostra o de agora por energyBuyInfo)
+  energy:     { group: 'boost', name: 'Recarga de Energia', price: 30, energy: 120, desc: '+120 de energia (pode passar do teto). O preço sobe a cada compra no dia: 30, 30, 60, 60, 90, 90, 120 e 120 cristais (até 8 por dia).' },
   harmony3:   { group: 'goods', name: '3 Poções Harmonia', price: 24, goods: { potions: { harmony: 3 } }, desc: 'A melhor poção para monstros selvagens (eficácia 100%).' },
   sovereign:  { group: 'goods', name: 'Poção Soberana', price: 20, goods: { potions: { sovereign: 1 } }, desc: 'Docilize um Soberano (Boss Regional) logo depois de vencê-lo.' },
   celestial:  { group: 'goods', name: 'Poção Celeste', price: 80, goods: { potions: { celestial: 1 } }, desc: 'Docilize um Boss Global logo depois de vencê-lo.' },

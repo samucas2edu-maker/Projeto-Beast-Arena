@@ -330,7 +330,7 @@ const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
   NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', quests: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
   },
   go(tab) {
     if (tab === 'world') Screens.world();
@@ -343,6 +343,8 @@ const Screens = {
   tabBadge(id) {
     if (id === 'social') return (Game.badges.mail || 0) + (Game.badges.friends || 0);
     if (id === 'more') return Game.dailyReady() ? '!' : 0;
+    // missões diárias cumpridas com o prêmio esperando
+    if (id === 'diary' && Game.s) return dailyMissionView(Game.s, Date.now()).filter((m) => !m.got && m.n >= m.count).length;
     return 0;
   },
   // saídas das telas de loja/laboratório/equipe: de volta ao mundo
@@ -1424,7 +1426,7 @@ const Screens = {
         el('h3', null, 'Cristais'),
         el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
         el('h3', null, 'Energia (do domador)'),
-        el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, até ' + ENERGY.max + ') e também vem da recompensa diária e da Recarga de Energia na Loja de Cristais. Não é a mesma coisa que a energia dos monstros durante a luta.'),
+        el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),
         el('p', null, 'Os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
       ],
