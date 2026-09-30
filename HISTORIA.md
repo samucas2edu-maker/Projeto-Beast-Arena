@@ -125,19 +125,35 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 
 | Comportamento | O que faz | Como responder |
 |---|---|---|
-| Golpe carregado (`charge`) | conjura por alguns segundos e acerta a equipe toda com força | atordoar, petrificar (Água em alvo com Terra) ou silenciar (Fogo em alvo Eletrizado) durante a carga interrompe; nos chefes globais a carga pede 2 ou 3 controles seguidos |
-| Onda (`pulse`) | de tempos em tempos fere a equipe toda | cura, escudos, Enraizar e muita vida |
-| Regeneração (`regen`) | o chefe se cura sem parar | sangrando ou queimando (Fogo em alvo com Terra), e até 4 s depois, ele não se cura |
-| Carapaça (`shell`) | corta boa parte do dano | atordoado, petrificado ou com a Defesa Reduzida (Maldição, Ferroada, Fratura) ele fica exposto |
-| Fúria (`enrage`) | fica mais forte com o tempo | enfraquecido (Rugido, Maldição) ou cansado (Fogo em alvo Molhado), a fúria diminui |
-| Espinhos (`thorns`) | quem bate corpo a corpo leva de volta parte do dano | atiradores e dano de longe |
-| Forma Etérea (`ethereal`) | o dano físico quase não entra | dano elemental |
-| Miasma (`noheal`) | de tempos em tempos a cura da equipe cai muito por alguns segundos | purificar (Chuva Curativa, Canção Serena) tira; escudos seguram sem depender de cura |
-| Silêncio (`silence`) | de tempos em tempos a equipe fica sem especiais | cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
-| Imparável (`unstoppable`) | controles não pegam, nem para quebrar o golpe carregado | escudos, Proteger, Casulo e cura seguram o golpe; Defesa Reduzida ainda abre a carapaça |
-| Caçada (`hunt`) | salta no monstro mais ferido e o golpeia com força (Provocar não segura) | Proteger, Troca de Lugar, Casulo, escudos e esquiva |
+| Golpe carregado (`charge`) | conjura por alguns segundos e acerta a equipe toda com força | **Paralisia**: atordoar, petrificar, apavorar, confundir ou silenciar durante a carga interrompe (fora da carga, o chefe resiste a controle); nos Soberanos basta um controle na hora certa, nos chefes globais a carga pede 2 controles seguidos |
+| Onda (`pulse`) | de tempos em tempos fere a equipe toda | **Cura**: curas nas especiais; escudos e muita vida ajudam |
+| Regeneração (`regen`) | o chefe se cura sem parar | **Ferimentos**: sangrando ou envenenado, e até 4 s depois, ele não se cura |
+| Carapaça (`shell`) | corta boa parte do dano | **Quebra de defesa**: só com a Defesa Reduzida (Maldição, Bico Perfurante, Cuspe Ácido) ele fica exposto |
+| Fúria (`enrage`) | fica mais forte com o tempo | **Enfraquecimento**: enfraquecido (Rugido, Açoite) ou cansado, a fúria diminui |
+| Espinhos (`thorns`) | quem bate corpo a corpo leva de volta parte do dano | **Tiro**: ataque básico de longe |
+| Forma Etérea (`ethereal`) | o dano físico quase não entra | **Magia**: ataque básico elemental |
+| Miasma (`noheal`) | de tempos em tempos a cura da equipe cai muito por alguns segundos | **Purificação**: Chuva Curativa e Canção Serena tiram |
+| Silêncio (`silence`) | de tempos em tempos a equipe fica sem especiais | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
+| Imparável (`unstoppable`) | nem o golpe carregado se interrompe com controle | **Proteção**: escudos, Proteger e Casulo seguram o golpe |
+| Caçada (`hunt`) | salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força (Provocar não segura) | **Proteção**: Proteger, Troca de Lugar, Casulo e escudos (quem esquiva escapa) |
 
-Cada chefe junta **provas diferentes**, e cada prova quebra uma parte da equipe "de sempre" (tanque que provoca, suporte que só cura, dano corpo a corpo, controles): contra os Espinhos o dano corpo a corpo se volta contra quem bate, contra a Forma Etérea o dano físico some, o Miasma tira a força de quem só cura, o Imparável ignora os controles e a Caçada passa por cima do tanque. Assim a equipe montada para um chefe perde muito para outro, e planejar vale mais que subir de nível.
+Cada chefe junta **provas diferentes**, e cada prova quebra uma parte da equipe "de sempre" (tanque que provoca, suporte que só cura, dano corpo a corpo, controles): contra os Espinhos o dano corpo a corpo se volta contra quem bate, contra a Forma Etérea o dano físico some, o Miasma tira a força de quem só cura, o Imparável ignora os controles e a Caçada passa por cima do tanque e cai em quem é frágil. Assim a equipe montada para um chefe perde muito para outro, e planejar vale mais que subir de nível.
+
+Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada raça do mundo tem só algumas: é a natureza dela. Os Peixes vivem de água que cura e acalma, mas não sabem paralisar, proteger nem ferir; as Aves atacam de longe e quebram carapaças, mas não seguram ninguém; os Répteis protegem e paralisam, mas não curam. Assim nenhuma raça sozinha vence todos os chefes, e cada chefe pede uma mistura diferente. Os chefes **resistem a controle fora do golpe carregado**, e o efeito que responde a uma prova só pega neles vindo de quem tem a função-chave (um crítico que sangra, uma reação de elemento que atordoa ou um traço que enfraquece não contam).
+
+| Raça | Funções-chave (o resto são as fraquezas) |
+|---|---|
+| Peixes | Cura, Cura contínua, Purificação, Enfraquecimento |
+| Aves | Tiro, Quebra de defesa, Purificação |
+| Répteis | Proteção, Ferimentos, Paralisia |
+| Caninos | Ferimentos, Enfraquecimento, Proteção |
+| Felinos | Ferimentos, Paralisia, Enfraquecimento |
+| Fantasmas | Magia, Tiro, Quebra de defesa, Paralisia |
+| Aberrações | Ferimentos, Enfraquecimento, Quebra de defesa |
+| Elementais | Magia, Tiro, Proteção |
+| Humanoides | Cura, Cura contínua, Tiro |
+| Criaturas Míticas | Magia, Cura, Paralisia, Ferimentos |
+| Deuses | Cura, Cura contínua, Purificação, Proteção, Magia |
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
@@ -171,11 +187,11 @@ Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** 
 | Rei do Bosque | bosque | canino, terra | Uivo Ancestral (golpe carregado) + Bote Selvagem (caçada) | clareira do Rei, ao norte |
 | Dama das Águas | rio | peixe, água | Águas Curativas (regeneração) + Escamas Cortantes (espinhos) | lago acima da represa |
 | Rainha do Lodo | pântano | aberração, terra | Gás do Lodo (onda) + Miasma (sem cura) | coração do lodaçal |
-| Colosso de Pedra | montanha | elemental, terra | Couraça de Pedra (carapaça) + Inabalável (imparável) | fundo da mina |
+| Colosso de Pedra | montanha | elemental, terra | Couraça de Pedra (carapaça) + Lascas de Pedra (espinhos) + Ira da Montanha (fúria) | fundo da mina |
 | Fúria dos Céus | planície | ave, elétrico | Tempestade Crescente (fúria) + Corpo de Tempestade (forma etérea) | olho da tempestade |
 | Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) + Couro em Brasa (espinhos) | borda da cratera |
 | Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) + Forma Espectral (forma etérea) + Lamento Mudo (silêncio) | salão do eco |
-| Guardiã da Alvorada | santuário | deus, fogo | Égide (carapaça) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Chama Purificadora (sem cura) | diante do Sino |
+| Guardiã da Alvorada | santuário | deus, fogo | Égide da Alvorada (carapaça) + Égide Radiante (espinhos) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Chama Purificadora (sem cura) | diante do Sino |
 
 Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine).
 
@@ -187,7 +203,7 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 |---|---|---|---|---|
 | Hidra do Brejo | Toca da Hidra (sul do pântano) | 18 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) + Bote das Cabeças (caçada) | capítulo 5 concluído |
 | Titã de Basalto | Caldeira do Titã (leste do vulcão) | 25 | Pele de Basalto (carapaça) + Terremoto (golpe carregado) + Colosso Imparável (imparável: o Terremoto não se interrompe) | capítulo 7 concluído |
-| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 3 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
+| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
 | Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 40 | Véu (carapaça) + Penumbra (sem cura) + Sombra (onda) → Eclipse Total (golpe carregado) + Corpo de Sombra (forma etérea) → Fúria do Eclipse + Devorar (caçada) | história concluída e Dragão vencido |
 
 ## Mapas: o que cada um tem

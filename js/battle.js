@@ -54,19 +54,27 @@ const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 //  charge: golpe carregado devastador na equipe toda, conjuração longa e fixa
 //          -> atordoar, petrificar, apavorar ou silenciar durante a conjuração interrompe ("resist":
 //             quantos controles na mesma conjuração são precisos; os que não bastam são absorvidos).
-//             Interromper a carga funciona mesmo com o chefe imune a controle.
+//             Interromper a carga funciona mesmo com o chefe imune a controle. Fora da carga o chefe resiste a
+//             controle (atordoar, petrificar, apavorar, confundir, silenciar, enraizar): só a carga se quebra assim.
 //  pulse:  onda que atinge a equipe toda de tempos em tempos -> cura, escudo, muita vida
-//  regen:  o chefe se cura sozinho (fração da vida por s), menos enquanto sangra ou queima (e 4 s depois)
-//  shell:  carapaça que corta o dano, menos com o chefe atordoado/petrificado ou com a defesa reduzida
+//  regen:  o chefe se cura sozinho (fração da vida por s), menos enquanto sangra ou está envenenado (e 4 s depois)
+//  shell:  carapaça que corta o dano, menos com o chefe com a Defesa Reduzida (controle não abre)
 //  enrage: depois de "after" s, fica mais forte a cada "every" s; enfraquecido ou cansado, a fúria diminui
 // Provas que quebram a equipe genérica (tanque que atordoa + curandeiro + dano), cada uma de um jeito:
 //  thorns:      quem acerta o chefe corpo a corpo leva de volta "power" do dano      -> atiradores, dano à distância
 //  ethereal:    o dano físico que ele leva cai "power" (o elemental entra inteiro)      -> dano elemental
-//  noheal:      a cada "every" s, Ferida Profunda (cura −50%) na equipe por "dur" s    -> purificar, escudos, dano rápido
+//  noheal:      a cada "every" s, Ferida Profunda (cura −"power") na equipe por "dur" s -> purificar, escudos
 //  silence:     a cada "every" s, silencia a equipe por "dur" s                        -> ataque básico, passivas
-//  unstoppable: imune a controles; o golpe carregado não é interrompido                 -> escudo, Casulo, muita vida
-//  hunt:        a cada "every" s mira o inimigo mais ferido (ignora Provocação), salta e golpeia
+//  unstoppable: nem o golpe carregado se interrompe com controle                         -> escudo, Casulo, cura
+//  hunt:        a cada "every" s mira o inimigo com menos vida (ignora Provocação), salta e golpeia
 //               ("power" x a vida de um monstro do nível dele)                         -> Proteger, Casulo, escudo
+// Cada prova tem UMA resposta, a função-chave (KEY_FUNCTIONS em js/data/abilities.js), e cada raça tem poucas.
+// Por isso, num chefe, o efeito que responde a uma prova só pega vindo de quem leva a função-chave dele: crítico
+// que sangra, reação de elemento que atordoa, traço que enfraquece ou Rugido que interrompe não viram atalho.
+const BOSS_TRIAL_STATUS = {
+  stunned: 'paralisia', petrified: 'paralisia', feared: 'paralisia', confused: 'paralisia', silenced: 'paralisia',
+  bleeding: 'ferimentos', poisoned: 'ferimentos', grievous: 'ferimentos', armorBreak: 'quebra', weakened: 'enfraquecimento', tired: 'enfraquecimento',
+};
 function bossMech(m) {
   if (!m || typeof m !== 'object') return null;
   const name = (d) => (typeof m.name === 'string' && m.name ? m.name.slice(0, 30) : d);
@@ -383,7 +391,7 @@ class Battle {
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
       level: mon.level, size: mon.size, traits: mon.traits.slice(), ai,
-      role, tfx, alpha, pack, tactics: this.tactics[side], team: null,
+      role, tfx, alpha, pack, tactics: this.tactics[side], team: null, keys: boss ? [] : monsterKeys(mon),
       basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
       rangeMult: mods.rangeMult || 1,
       radius: BODY.base + BODY.perSize * mon.size,
@@ -514,10 +522,27 @@ class Battle {
     const def = STATUS_DEFS[id];
     if (!def || !(dur > 0)) return null;
     const hardish = def.dr === 'hard' || id === 'silenced';
-    // Imparável (comportamento de chefe): controles não pegam, nem para quebrar o golpe carregado
-    if (f.boss && f.boss.unstoppable && (def.kind === 'cc' || hardish || def.dr === 'root')) {
-      if (!(data && data.quiet)) this.addText(f.x, f.y - 28, 'IMPARÁVEL', '#ffb13b');
+    // Chefe: efeito de prova só de quem tem a função-chave (sem texto: é efeito de acompanhamento)
+    const trial = f.boss && BOSS_TRIAL_STATUS[id];
+    if (trial && !(src && !src.isClone && src.side !== f.side && src.keys && src.keys.includes(trial))) {
+      if (hardish && !(data && data.quiet) && !(this.time - (f.boss.resistT == null ? -9 : f.boss.resistT) < 1.2)) {
+        f.boss.resistT = this.time;
+        this.addText(f.x, f.y - 28, f.boss.unstoppable ? 'IMPARÁVEL' : 'RESISTIU', '#ffb13b');
+      }
       return null;
+    }
+    // Chefe: controle (atordoar, petrificar, apavorar, confundir, silenciar, enraizar) só serve para quebrar o golpe
+    // carregado; fora da carga ele resiste (cada comportamento tem a sua resposta: controle não é resposta para tudo).
+    // Imparável (comportamento): nem na carga.
+    if (f.boss && (hardish || def.dr === 'root')) {
+      const charging = f.cast && f.cast.ab.bossMove;
+      if (f.boss.unstoppable || !charging || !hardish) {
+        if (!(data && data.quiet) && !(this.time - (f.boss.resistT == null ? -9 : f.boss.resistT) < 1.2)) {
+          f.boss.resistT = this.time;
+          this.addText(f.x, f.y - 28, f.boss.unstoppable ? 'IMPARÁVEL' : 'RESISTIU', '#ffb13b');
+        }
+        return null;
+      }
     }
     // golpe carregado de chefe: cada controle conta; os primeiros são absorvidos pela carga, e o que
     // completa a conta quebra a carga mesmo se o chefe estiver imune ao controle em si
@@ -535,7 +560,8 @@ class Battle {
       if (f.boss) dur *= 1 - f.boss.cc;
       if (f.alpha) dur *= 1 - ALPHA.cc;
     }
-    if (id === 'armorBreak' && f.mods.noArmorBreak) return null;
+    // imune a Defesa Reduzida (Couraça), menos o chefe: nele a Defesa Reduzida é a resposta da Carapaça
+    if (id === 'armorBreak' && f.mods.noArmorBreak && !f.boss) return null;
     if (def.kind === 'mark') {
       if (f.mods.immuneOwnMark && ELEMENTS[f.element].status === id) return null;
       if (f.mods.markResist) dur *= 1 - f.mods.markResist;
@@ -628,8 +654,8 @@ class Battle {
           for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * m.power, { type: 'true', color: '#c9a0ff', mech: true });
           break;
         case 'regen':
-          // sangrando ou queimando (e até 4 s depois: a ferida demora a fechar) o chefe não se cura
-          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning') || this.hasStatus(f, 'poisoned')) m.cut = 4;
+          // sangrando ou envenenado (Ferimentos; até 4 s depois: a ferida demora a fechar) o chefe não se cura
+          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'poisoned')) m.cut = 4;
           else if (m.cut > 0) m.cut -= dt;
           else if (f.hp < f.maxHp) this.heal(f, f, f.maxHp * m.power * dt, { silent: true, mech: true });
           break;
@@ -663,7 +689,7 @@ class Battle {
           m.t = m.every;
           this.startCast(f, m.ab, prey, 'special', { noEnergy: true });
           this.addText(prey.x, prey.y - 30, 'PRESA!', '#ff6a5a', true);
-          this.addLog(f.name + ' mira ' + prey.name + ' (' + m.name + ')! Proteger, Casulo ou escudo salvam; Provocar não segura.', 'sys');
+          this.addLog(f.name + ' mira ' + prey.name + ', o de menos vida (' + m.name + ')! Proteger, Casulo ou escudo salvam; Provocar não segura.', 'sys');
           break;
         }
         case 'enrage': {
@@ -686,11 +712,12 @@ class Battle {
     B.rage = rage;
   }
 
-  // presa da Caçada: o inimigo mais ferido (fração da vida), que dá para alcançar
+  // presa da Caçada: o inimigo com menos vida (em pontos: passa por cima do tanque e cai em quem é frágil ou já
+  // está ferido; empate pela fração da vida)
   huntTarget(f) {
     let best = null, bv = Infinity;
     for (const e of this.enemiesOf(f, false)) {
-      const v = e.hp / e.maxHp + e.hp * 1e-6;
+      const v = e.hp + (e.hp / e.maxHp) * 1e-3;
       if (v < bv) { bv = v; best = e; }
     }
     return best;
@@ -1158,11 +1185,13 @@ class Battle {
     this.thinkProps(f);
   }
 
-  // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental)
+  // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental). Chefe: só quem
+  // tem Paralisia conta (BOSS_TRIAL_STATUS) e o "interromper" do Rugido não mexe com ele
   interruptAbility(f, e) {
+    if (e.boss && !(f.keys && f.keys.includes('paralisia'))) return null;
     for (const ab of f.specials) {
       const ap = ab.apply;
-      if (ab.interrupt || (ap && (ap.stun || ap.status === 'silenced' || ap.status === 'feared' || ap.status === 'confused'))) return ab;
+      if ((ab.interrupt && !e.boss) || (ap && (ap.stun || ap.status === 'silenced' || ap.status === 'feared' || ap.status === 'confused'))) return ab;
     }
     if (reactionsFor(f.element, e.statuses).some((r) => r.id === 'petrify' || r.id === 'overload' || r.id === 'shortCircuit')) {
       for (const ab of f.specials) if (ab.dmg === 'elemental') return ab;
@@ -2696,7 +2725,7 @@ class Battle {
         tgt.energy -= e; src.energy = Math.min(src.energyMax, src.energy + e);
         if (e >= 1) this.addText(tgt.x + 8, tgt.y - 16, '-' + Math.round(e) + ' EN', '#c08bff');
       }
-      if (ab.interrupt && tgt.cast) this.interruptCast(tgt);
+      if (ab.interrupt && tgt.cast && !tgt.boss) this.interruptCast(tgt);   // chefe: só Paralisia quebra a carga
       if (src.mods.drainHit && done > 0) tgt.energy = Math.max(0, tgt.energy - src.mods.drainHit);
       if (src.tfx.trick && done > 0 && this.alive(tgt) && this.rng() < src.tfx.trick) this.addStatus(tgt, SOFT_TRICKS[Math.floor(this.rng() * 3)], 2, { quiet: true }, src);
       // Defensivo: revida golpe corpo a corpo
@@ -2898,8 +2927,8 @@ class Battle {
         this.spawnParticles(tgt.x, tgt.y, '#a8a29a', 12);
       }
     }
-    // carapaça do chefe: corta o dano, a não ser que ele esteja atordoado/petrificado ou com a defesa reduzida
-    if (tgt.boss && tgt.boss.shell > 0 && !flat && !this.isCC(tgt) && !this.hasStatus(tgt, 'armorBreak')) amount *= 1 - tgt.boss.shell;
+    // carapaça do chefe: corta o dano, a não ser que ele esteja com a Defesa Reduzida (só isso abre)
+    if (tgt.boss && tgt.boss.shell > 0 && !flat && !this.hasStatus(tgt, 'armorBreak')) amount *= 1 - tgt.boss.shell;
     // forma etérea do chefe: o dano físico quase não entra (o elemental entra inteiro)
     if (tgt.boss && tgt.boss.ethereal > 0 && !flat && o.type === 'physical') amount *= 1 - tgt.boss.ethereal;
     if (!flat) {
@@ -3351,7 +3380,7 @@ class Battle {
     }
     // Força define a efetividade do arremesso; Peso a dificuldade de ser arremessado
     const d = clamp(THROW.base * Math.sqrt(this.strPower(f) / KNOCK.strRef) / Math.sqrt(Math.max(1, t.base.weight) / KNOCK.weightRef), 0, THROW.max);
-    if (d < THROW.min || this.hasStatus(t, 'fortified') || t.mods.noGrab) {
+    if (d < THROW.min || t.boss || this.hasStatus(t, 'fortified') || t.mods.noGrab) {
       this.addText(t.x, t.y - 26, t.mods.noGrab ? 'ESCORREGOU!' : 'PESADO DEMAIS!', '#ffb84d');
       this.applyAbilityHit(f, t, Object.assign({}, ab, { power: ab.power * 0.5 }), Object.assign({ melee: true }, o));
       return;

@@ -62,8 +62,8 @@ const ABILITIES = {
                  crit: { status: 'bleeding', dur: 4 }, desc: 'Cortes lentos e pesados que ignoram 35% da Defesa.' },
   chainLash:   { slot: 'basic', name: 'Corrente Espectral', kind: 'melee', dmg: 'elemental', power: 7, cost: 5, range: 30, vfx: 'whip',
                  hit: { every: 3, pull: 26 }, crit: { pull: 30 }, desc: 'Corrente fantasma de longo alcance; a cada 3 acertos, puxa o alvo.' },
-  lifePulse:   { slot: 'basic', name: 'Pulso Vital', kind: 'projectile', dmg: 'elemental', power: 6, cost: 5, range: 115, speed: 230, vfx: 'orb',
-                 hit: { healAlly: 0.5 }, crit: { regen: 3 }, desc: 'Disparo que cura o aliado mais ferido em metade do dano causado.' },
+  lifePulse:   { slot: 'basic', name: 'Pulso Vital', kind: 'projectile', dmg: 'elemental', power: 4, cost: 5, range: 115, speed: 230, vfx: 'orb',
+                 hit: { healAlly: 0.75 }, crit: { regen: 3 }, desc: 'Disparo fraco que cura o aliado mais ferido em 75% do dano causado.' },
   shieldBash:  { slot: 'basic', name: 'Golpe de Escudo', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 13, knock: 35, vfx: 'impact',
                  hit: { shieldPct: 0.03 }, crit: { stun: 0.5 }, desc: 'Cada acerto dá ao monstro um escudo de 3% da vida (acumula até 15%).' },
   vampTouch:   { slot: 'basic', name: 'Toque Vampírico', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, lifesteal: 0.3, vfx: 'bite',
@@ -374,6 +374,44 @@ const BUILD_ROLE = {
 // traço ou habilidade para isso (e a velocidade de movimento ainda pesa: lento quase
 // não esquiva). Habilidades que dão esquiva (passivas ágeis e especiais evasivas):
 const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agileRetreat', 'phantomStep', 'reflexes', 'smokeScreen', 'duplicate', 'ambush', 'shadowStep', 'counterStance'];
+
+// FUNÇÕES-CHAVE: a resposta que cada habilidade dá às provas dos chefes (uma por comportamento). Cada raça tem só
+// algumas (FAMILIES[f].keys em js/data/families.js) e nenhuma parte oferece habilidade de função que a raça não tem
+// (o teste confere): as fraquezas da raça são reais, e montar a equipe é juntar raças que se completam.
+// Tiro e Magia contam só no ataque básico (o dano de todo momento); especiais de dano não têm função-chave.
+const KEY_FUNCTIONS = {
+  paralisia:       { name: 'Paralisia', color: '#ffd43b', answers: ['charge'], desc: 'atordoar, petrificar, apavorar, confundir ou silenciar: quebra o golpe carregado dos chefes' },
+  cura:            { name: 'Cura', color: '#6dff8b', answers: ['pulse'], desc: 'curas nas especiais: seguram as ondas que ferem a equipe toda' },
+  curaContinua:    { name: 'Cura contínua', color: '#9dffb8', answers: ['silence'], desc: 'cura na passiva ou no ataque básico: continua mesmo com a equipe silenciada' },
+  purificacao:     { name: 'Purificação', color: '#8fe0ff', answers: ['noheal'], desc: 'tira efeitos negativos, como a Ferida Profunda do Miasma' },
+  protecao:        { name: 'Proteção', color: '#9fd8ff', answers: ['hunt', 'unstoppable'], desc: 'escudos, Proteger, Troca de Lugar e Casulo: salvam a presa da Caçada e aguentam o golpe que não se interrompe' },
+  ferimentos:      { name: 'Ferimentos', color: '#ff6b6b', answers: ['regen'], desc: 'sangrar e envenenar: cortam a regeneração' },
+  quebra:          { name: 'Quebra de defesa', color: '#ffae5c', answers: ['shell'], desc: 'Defesa Reduzida: a única coisa que abre a carapaça' },
+  enfraquecimento: { name: 'Enfraquecimento', color: '#c9a0ff', answers: ['enrage'], desc: 'enfraquecer: segura a fúria' },
+  tiro:            { name: 'Tiro', color: '#e8e2cf', answers: ['thorns'], desc: 'ataque básico de dano à distância: bate sem encostar nos espinhos (o Pulso Vital, de quem cura, bate pouco)' },
+  magia:           { name: 'Magia', color: '#b388ff', answers: ['ethereal'], desc: 'ataque básico de dano elemental: atravessa a forma etérea' },
+};
+const KEY_IDS = Object.keys(KEY_FUNCTIONS);
+// comportamento do chefe -> funções-chave que respondem (com Imparável, o golpe carregado pede Proteção, não Paralisia)
+function mechKeys(type, mechs) {
+  if (type === 'charge' && (mechs || []).some((m) => m.type === 'unstoppable')) type = 'unstoppable';
+  return KEY_IDS.filter((k) => KEY_FUNCTIONS[k].answers.includes(type));
+}
+const ABILITY_KEYS = {
+  punch: ['paralisia'], headbutt: ['paralisia'], hypnoGaze: ['paralisia'], sonicScream: ['paralisia'], telekinesis: ['paralisia'], terror: ['paralisia'],
+  silenceSeal: ['paralisia'], confusion: ['paralisia'], dive: ['paralisia'], crushingLeap: ['paralisia'], rockfall: ['paralisia'],
+  healingLight: ['cura'], rejuvenate: ['cura'], lifeGift: ['cura'], blessing: ['cura'], sanctuary: ['cura'], garden: ['cura'],
+  lifePulse: ['curaContinua'], healingAura: ['curaContinua'], generousHeart: ['curaContinua'], divinePresence: ['curaContinua'],
+  soothingSong: ['purificacao'], healRain: ['purificacao'],
+  barrier: ['protecao'], cocoon: ['protecao'], guardAlly: ['protecao'], swap: ['protecao'], guardian: ['protecao'],
+  claw: ['ferimentos'], sting: ['ferimentos'], vampBite: ['ferimentos'], quillVolley: ['ferimentos'], caltrops: ['ferimentos'], plague: ['ferimentos'],
+  sporeCloud: ['ferimentos'], toxicBody: ['ferimentos'],
+  curse: ['quebra'], drillPeck: ['quebra'], acidSpit: ['quebra', 'tiro'],
+  roar: ['enfraquecimento'], tentacleLash: ['enfraquecimento'],
+  pebbleToss: ['tiro'], elementalBolt: ['tiro', 'magia'], spectralOrb: ['tiro', 'magia'], scatterShot: ['tiro', 'magia'],
+  elementalTouch: ['magia'], chainLash: ['magia'],
+};
+const abilityKeys = (id) => ABILITY_KEYS[id] || [];
 
 function abilityName(ab, element) {
   if (!ab) return '?';

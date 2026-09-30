@@ -187,6 +187,13 @@ p { margin: 0 0 8px; }
 .trait { font-family: var(--pixel); font-size: 7px; padding: 2px 4px; border: 1px solid currentColor; display: inline-block; margin: 2px 2px 0 0; }
 .trait.aff { box-shadow: inset 0 0 0 1px currentColor; }
 .role { font-family: var(--pixel); font-size: 7px; padding: 1px 4px; border: 1px solid; display: inline-block; vertical-align: 1px; }
+/* funções-chave (o que responde às provas dos chefes): selos que se tocam na ficha, no painel do chefe e no diário */
+.kf-row { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.kf { font-family: var(--pixel); font-size: 7px; line-height: 1.2; padding: 4px 7px; min-height: 34px; background: rgba(0, 0, 0, 0.25); border: 1px solid; color: var(--text); cursor: pointer; }
+.kf.off { color: #7d8a96; border-color: #3a4a5a; border-style: dashed; }
+.kf[aria-pressed="true"] { background: rgba(255, 255, 255, 0.1); }
+.kf-box { margin-bottom: 8px; }
+.kf-box > div { margin-bottom: 4px; }
 .synergy { margin-top: 8px; padding: 6px 8px; border: 1px solid #2b4c51; background: rgba(8, 16, 20, 0.35); line-height: 1.5; }
 .synergy b { font-weight: normal; }
 @media (hover: hover) { .mcard:hover { border-color: var(--teal); } }

@@ -48,6 +48,7 @@ const EXPORTS = [
   'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK',
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
+  'KEY_FUNCTIONS', 'KEY_IDS', 'ABILITY_KEYS', 'abilityKeys', 'monsterKeys', 'fitPools', 'familyWeaknesses', 'familiesWithKey', 'mechKeys',
   'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
   'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'teamSynergy', 'monsterRating', 'regionTier',
   'PACK', 'PACK_NAMES', 'packSize', 'generatePack', 'ALPHA',

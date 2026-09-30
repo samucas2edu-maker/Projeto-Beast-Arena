@@ -299,20 +299,37 @@ section('Controle repetido vale menos (retornos decrescentes)');
   const durs = [];
   for (let i = 0; i < 4; i++) { const s = bt.addStatus(fb, 'slowed', 2, null, null); durs.push(s ? Math.round(s.dur * 100) / 100 : 0); bt.removeStatus(fb, 'slowed'); }
   check('lentidão repetida: inteira, metade, um quarto, nada', durs.join() === '2,1,0.5,0', durs.join());
-  // chefe: imune por mais tempo, mas a carga é quebrada mesmo assim
+  // chefe: fora do golpe carregado resiste a controle (controle não é resposta para tudo); na carga, o controle
+  // quebra o golpe e atordoa um instante; depois fica imune mais tempo (janela de 6 s), mas a carga ainda quebra
   const Bm = mon({ family: 'reptile', seed: 94 });
   Bm.boss = { hp: 5, dmg: 1, cc: 0, mechanics: [{ type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }] };
   const bb = arena([mon({ family: 'canine', seed: 93 })], [Bm], { mode: 'boss' });
   const [pa, boss] = bb.fighters;
   pa.mods = {};
-  bb.addStatus(boss, 'stunned', 1, null, pa);
-  for (let t = 0; t < 1.05; t += SIM_DT) { bb.time += SIM_DT; bb.updateStatuses(boss, SIM_DT); }
-  bb.time += 4;
-  check('chefe continua imune 5 s depois (janela de 6 s)', !bb.addStatus(boss, 'stunned', 1, null, pa));
+  pa.keys = ['paralisia', 'quebra'];   // quem controla leva Paralisia (e Quebra de defesa, para a Defesa Reduzida)
+  boss.mods = Object.assign({}, boss.mods, { noArmorBreak: true });   // Couraça: no chefe, a Defesa Reduzida pega mesmo assim
+  check('fora da carga o chefe resiste a atordoar, silenciar, petrificar e enraizar', !bb.addStatus(boss, 'stunned', 1, null, pa) && !bb.addStatus(boss, 'silenced', 1, null, pa)
+    && !bb.addStatus(boss, 'petrified', 1, null, pa) && !bb.addStatus(boss, 'rooted', 1, null, pa) && !bb.isCC(boss));
+  check('... mas efeitos negativos pegam (lentidão, Defesa Reduzida)', !!bb.addStatus(boss, 'slowed', 1, null, pa) && !!bb.addStatus(boss, 'armorBreak', 1, null, pa));
+  bb.removeStatus(boss, 'armorBreak');
   bb.startCast(boss, boss.boss.mechs[0].ab, boss, 'special', { noEnergy: true });
   check('chefe carregando o golpe', !!(boss.cast && boss.cast.ab.bossMove));
+  // sem Paralisia na build, o controle não conta (crítico, reação ou efeito de outra função não viram atalho)
+  pa.keys = ['ferimentos'];
+  bb.addStatus(boss, 'stunned', 1, null, pa); bb.addStatus(boss, 'silenced', 1, null, pa);
+  check('na carga, controle de quem não tem Paralisia não quebra o golpe', !!(boss.cast && boss.cast.ab.bossMove) && !bb.isCC(boss));
+  check('... nem Defesa Reduzida de quem não tem Quebra de defesa pega', !bb.addStatus(boss, 'armorBreak', 1, null, pa));
+  const roar = Object.assign({}, ABILITIES.roar, { apply: null, crit: null });
+  bb.applyAbilityHit(pa, boss, roar, { noCrit: true });
+  check('... e Rugido (interromper) não quebra o golpe do chefe', !!(boss.cast && boss.cast.ab.bossMove));
+  pa.keys = ['paralisia', 'quebra'];
   bb.addStatus(boss, 'stunned', 1, null, pa);
-  check('controle quebra a carga mesmo com o chefe imune', !boss.cast && !bb.isCC(boss));
+  check('na carga, o controle quebra o golpe e atordoa um instante', !boss.cast && bb.isCC(boss));
+  for (let t = 0; t < 1.05; t += SIM_DT) { bb.time += SIM_DT; bb.updateStatuses(boss, SIM_DT); }
+  bb.time += 4;
+  bb.startCast(boss, boss.boss.mechs[0].ab, boss, 'special', { noEnergy: true });
+  bb.addStatus(boss, 'stunned', 1, null, pa);
+  check('5 s depois (janela de 6 s), o controle ainda quebra a carga, sem atordoar', !boss.cast && !bb.isCC(boss));
 }
 
 section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparável e Caçada');
@@ -360,6 +377,7 @@ section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparáv
   // Imparável: controles não pegam nem quebram o golpe carregado; efeitos negativos pegam
   {
     const D = duel([{ type: 'unstoppable' }, { type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }]), pa = D.mine[0];
+    pa.keys = ['paralisia', 'quebra'];
     check('Imparável: atordoar, petrificar, enraizar e silenciar não pegam', !D.bb.addStatus(D.boss, 'stunned', 1, null, pa) && !D.bb.addStatus(D.boss, 'petrified', 1, null, pa)
       && !D.bb.addStatus(D.boss, 'rooted', 1, null, pa) && !D.bb.addStatus(D.boss, 'silenced', 1, null, pa));
     D.bb.startCast(D.boss, D.boss.boss.mechs.find((m) => m.type === 'charge').ab, D.boss, 'special', { noEnergy: true });
@@ -367,14 +385,48 @@ section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparáv
     check('... nem quebram o golpe carregado', !!(D.boss.cast && D.boss.cast.ab.bossMove));
     check('... mas Defesa Reduzida pega (abre a carapaça)', !!D.bb.addStatus(D.boss, 'armorBreak', 2, null, pa));
   }
+  // Regeneração: só Ferimentos cortam (sangrar ou envenenar, vindo de quem leva a função); queimar não
+  {
+    const D = duel([{ type: 'regen', power: 0.02 }]), pa = D.mine[0];
+    D.boss.hp = D.boss.maxHp * 0.5;
+    pa.keys = [];
+    check('Regeneração: sangramento de quem não tem Ferimentos não pega no chefe', !D.bb.addStatus(D.boss, 'bleeding', 3, { src: pa, quiet: true }, pa));
+    D.bb.addStatus(D.boss, 'burning', 3, { dps: 0, src: pa }, pa);
+    let h0 = D.boss.hp;
+    run(D, 0.5);
+    check('... queimando, o chefe continua se curando', D.boss.hp > h0);
+    D.bb.removeStatus(D.boss, 'burning');
+    pa.keys = ['ferimentos'];
+    check('... sangramento de quem tem Ferimentos pega', !!D.bb.addStatus(D.boss, 'bleeding', 3, { src: pa, quiet: true }, pa));
+    h0 = D.boss.hp;
+    run(D, 0.5);
+    check('... e sangrando ele não se cura', D.boss.hp <= h0 + 1e-9);
+  }
+  // cada efeito de prova só pega num chefe vindo de quem leva a função-chave dele (fora da carga, controle nunca pega)
+  {
+    const D = duel([]), pa = D.mine[0];
+    const soft = Object.keys(BOSS_TRIAL_STATUS).filter((id) => STATUS_DEFS[id].dr !== 'hard' && id !== 'silenced');
+    const bad = [];
+    for (const id of soft) {
+      pa.keys = KEY_IDS.filter((k) => k !== BOSS_TRIAL_STATUS[id]);
+      if (D.bb.addStatus(D.boss, id, 2, { quiet: true, src: pa }, pa)) bad.push(id + ' sem ' + BOSS_TRIAL_STATUS[id]);
+      pa.keys = [BOSS_TRIAL_STATUS[id]];
+      if (!D.bb.addStatus(D.boss, id, 2, { quiet: true, src: pa }, pa)) bad.push(id + ' com ' + BOSS_TRIAL_STATUS[id]);
+      D.bb.removeStatus(D.boss, id);
+    }
+    check('efeito de prova no chefe só de quem tem a função-chave (' + soft.join(', ') + ')', !bad.length && soft.length >= 6, bad.join('; '));
+    check('todo efeito de prova aponta para uma função-chave', Object.values(BOSS_TRIAL_STATUS).every((k) => KEY_IDS.includes(k)));
+  }
   // Caçada: salta no mais ferido (Provocar não segura) e golpeia
   {
     const D = duel([{ type: 'hunt', every: 10, cast: 0.5, power: 0.4, first: 1 }], [mon({ family: 'canine', seed: 141 }), mon({ family: 'canine', seed: 142 }), mon({ family: 'canine', seed: 143 })]);
     const prey = D.mine[2];
-    prey.hp = prey.maxHp * 0.6;
+    // o tanque (provocando) está mais ferido em proporção; a presa é quem tem menos vida em pontos
+    D.mine[0].hp = D.mine[0].maxHp * 0.3;
+    prey.hp = Math.min(D.mine[0].hp, D.mine[1].hp) * 0.8;
     D.bb.addStatus(D.boss, 'taunted', 5, { src: D.mine[0] }, D.mine[0]);
     run(D, 1.1);
-    check('Caçada: mira o monstro mais ferido, mesmo provocado', !!D.boss.cast && D.boss.cast.tgt === prey && D.boss.cast.ab.kind === 'bossHunt');
+    check('Caçada: mira o monstro com menos vida, mesmo provocado', !!D.boss.cast && D.boss.cast.tgt === prey && D.boss.cast.ab.kind === 'bossHunt');
     const h = prey.hp;
     for (let t = 0; t < 0.8 && D.boss.cast; t += SIM_DT) D.bb.update(SIM_DT);
     check('... salta até a presa e a golpeia', prey.hp < h && dhypot(D.boss.x - prey.x, D.boss.y - prey.y) < 90, (h - prey.hp).toFixed(1) + ' de dano');
@@ -415,14 +467,37 @@ section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
   check('Tiro Certeiro não pode ser esquivado', bt.applyAbilityHit(fa, fb, ABILITIES.snipe, { projectile: true }) === true);
 }
 
+section('Funções-chave: cada raça com poucas forças e fraquezas reais');
+{
+  const SLOTS4 = ['body', 'head', 'arms', 'legs'];
+  check('toda raça tem de 3 a 5 funções-chave e pelo menos 5 fraquezas', FAMILY_IDS.every((f) => FAMILIES[f].keys.length >= 3 && FAMILIES[f].keys.length <= 5 && familyWeaknesses(f).length >= 5),
+    FAMILY_IDS.map((f) => f + ':' + FAMILIES[f].keys.length).join(' '));
+  const out = [];
+  for (const f of FAMILY_IDS) for (const slot of SLOTS4) FAMILIES[f].parts[slot].forEach((p) => p.pool.forEach((a) => { if (abilityKeys(a).some((k) => !FAMILIES[f].keys.includes(k))) out.push(f + '/' + p.name + '/' + a); }));
+  check('nenhuma parte oferece habilidade de uma função que a raça não tem', !out.length, out.slice(0, 6).join(', '));
+  const cover = (f) => { const c = new Set(); for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) for (const a of p.pool) abilityKeys(a).forEach((k) => c.add(k)); return c; };
+  check('cada raça consegue de verdade cada função que tem', FAMILY_IDS.every((f) => FAMILIES[f].keys.every((k) => cover(f).has(k))));
+  check('cada função-chave existe em 3 a 5 raças', KEY_IDS.every((k) => familiesWithKey(k).length >= 3 && familiesWithKey(k).length <= 5), KEY_IDS.map((k) => k + ':' + familiesWithKey(k).length).join(' '));
+  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt'];
+  check('todo comportamento de chefe tem a sua função-chave de resposta', MECHS.every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
+  check('as habilidades com função-chave existem e toda parte tem pelo menos 2 no leque', Object.keys(ABILITY_KEYS).every((a) => ABILITIES[a])
+    && FAMILY_IDS.every((f) => SLOTS4.every((slot) => FAMILIES[f].parts[slot].every((p) => p.pool.length >= 2))));
+  // peixe (exemplo do projeto): cura, cura contínua, purificação e enfraquecimento; nada que paralise
+  check('peixe não tem Paralisia (nem Proteção, Tiro ou Magia)', ['paralisia', 'protecao', 'tiro', 'magia'].every((k) => familyWeaknesses('fish').includes(k)));
+  // monstro salvo antes dos leques novos: a habilidade fora do leque troca pela do leque da parte
+  const old = generateMonster({ family: 'canine', parts: { body: 0, head: 0, arms: 3, legs: 0 }, level: 10, rng: makeRng(7) });
+  old.abilities.basic = 'elementalTouch';
+  check('monstro salvo com habilidade fora do leque troca por uma do leque', fitPools(old) === 1 && partPool(old, 'arms').includes(old.abilities.basic) && fitPools(old) === 0);
+}
+
 section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
 {
   const build = (m, ab, traits) => { Object.assign(m.abilities, ab); m.traits = traits; return m; };
-  // o mesmo corpo de Tartaruga (leque de tanque): vira tanque, suporte ou atacante conforme o que se escolhe
-  const turtle = () => generateMonster({ family: 'reptile', parts: { body: 1, head: 2, arms: 1, legs: 0 }, element: 'fire', level: 10, rng: makeRng(101) });
-  const T = build(turtle(), { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']);
-  const S = build(turtle(), { basic: 'lifePulse', passive: 'healingAura', special1: 'barrier', special2: 'rejuvenate' }, ['caretaker']);
-  const D0 = build(turtle(), { basic: 'claw', passive: 'shell', special1: 'breath', special2: 'tailSwipe' }, ['aggressive']);
+  // o mesmo corpo de Tartaruga: vira tanque, suporte (de proteção: réptil não cura) ou atacante conforme o que se escolhe
+  const turtle = (legs) => generateMonster({ family: 'reptile', parts: { body: 1, head: 2, arms: 1, legs }, element: 'fire', level: 10, rng: makeRng(101) });
+  const T = build(turtle(0), { basic: 'claw', passive: 'guardian', special1: 'blindingFlash', special2: 'guardAlly' }, ['protector']);
+  const S = build(turtle(4), { basic: 'punch', passive: 'shell', special1: 'barrier', special2: 'cocoon' }, ['caretaker']);
+  const D0 = build(turtle(0), { basic: 'claw', passive: 'shell', special1: 'breath', special2: 'tailSwipe' }, ['aggressive']);
   check('mesmo corpo (Tartaruga), builds diferentes: Tanque, Suporte e Atacante', monsterRole(T) === 'tank' && monsterRole(S) === 'support' && monsterRole(D0) === 'striker', [T, S, D0].map(monsterRole).join());
   check('todas as escolhas estão nos leques das partes', [T, S, D0].every((m) => ['body', 'head', 'arms', 'legs'].every((sl) => partPool(m, sl).includes(m.abilities[SLOT_ABILITY[sl]]))));
   const bt0 = arena([T, S, D0], [mon({ family: 'canine', seed: 105 })]);

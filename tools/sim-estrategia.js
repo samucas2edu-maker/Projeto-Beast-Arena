@@ -29,6 +29,10 @@
 //   Alfa:  sem plano 53% · 74% · 95%, planejada 77% · 91% · 99%
 //   Bando (3 a 6, sorteado como no mundo): sem plano 51% · 72% · 97%, planejada 78% · 92% · 99%
 //   (cada tamanho de bando no mesmo nível: sem plano 72–78%, planejada 89–93%; PACK em js/battle.js)
+// Medido na v0.16 (curas reequilibradas: Luz Curativa mais fraca; Canção Serena, Chuva Curativa, Renovar e Barreira
+//   mais fortes; 100 lutas por caso): equipe x equipe 79% · 62% · 65% · 48% · tática 61%;
+//   Alfa:  sem plano 55% · 73% · 97%, planejada 80% · 93% · 99%
+//   Bando: sem plano 59% · 73% · 97%, planejada 82% · 90% · 100%
 // O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
 // treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //

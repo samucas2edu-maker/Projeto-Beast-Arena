@@ -30,7 +30,7 @@ const BOSS_ABILITY_DEFS = [
   ['kingHowl', 'roar', { name: 'Uivo do Rei', bossVer: { radius: 110, knock: 70, apply: { status: 'weakened', dur: 5 } } }],
   ['kingPounce', 'charge', { name: 'Bote Selvagem', bossVer: { range: 220, power: 32 } }],
   // Dama das Águas: serpente marinha de véus e barbatanas, com uma pérola na fronte
-  ['ladyTideLash', 'whip', { name: 'Açoite da Maré', dmg: 'elemental', power: 7, hit: { every: 3, pull: 26 }, bossVer: { range: 48 } }],
+  ['ladyTideLash', 'whip', { name: 'Açoite da Maré', keys: ['magia'], dmg: 'elemental', power: 7, hit: { every: 3, pull: 26 }, bossVer: { range: 48 } }],
   ['ladyPearlScales', 'regeneration', { name: 'Escamas Perolíferas', mods: { regenPct: 0.012, edefAdd: 0.06 }, desc: '' },
     'Escamas de madrepérola: recupera {mods.regenPct:%} da vida por segundo (menos enquanto Sangra, Queima ou está Envenenada) e tem +{mods.edefAdd:%} de [K:defesa:Defesa Elemental].'],
   ['ladyAbyssJet', 'jet', { name: 'Jato Abissal', names: null, bossVer: { range: 240, knock: 70 } }],
@@ -44,30 +44,30 @@ const BOSS_ABILITY_DEFS = [
   // Colosso de Pedra: gigante de rocha e musgo com um cristal pulsando no peito
   ['colossusFist', 'punch', { name: 'Punho de Rocha', power: 10, knock: 60, bossVer: { range: 18, knock: 90 } }],
   ['colossusShell', 'shell', { name: 'Couraça Viva', mods: { defAdd: 0.14, noArmorBreak: true }, desc: '' },
-    'Pele de rocha maciça: +{mods.defAdd:%} de [K:defesa:Defesa] e imune a [S:armorBreak].'],
+    'Pele de rocha maciça: +{mods.defAdd:%} de [K:defesa:Defesa]; docilizado, fica imune a [S:armorBreak] (na luta de chefe, não: é a resposta da carapaça).'],
   ['colossusQuake', 'quake', { name: 'Terremoto', bossVer: { radius: 100, knock: 50 } }],
   ['colossusLeap', 'crushingLeap', { name: 'Queda do Colosso', bossVer: { radius: 50, knock: 100 } }],
   // Fúria dos Céus: pássaro-trovão de asas enormes com penas que soltam faíscas
-  ['furyPeck', 'peck', { name: 'Bicada Trovejante', dmg: 'elemental', power: 5, bossVer: { range: 18 } }],
+  ['furyPeck', 'peck', { name: 'Bicada Trovejante', keys: ['magia'], dmg: 'elemental', power: 5, bossVer: { range: 18 } }],
   ['furyStaticPlumes', 'conduit', { name: 'Plumas Estáticas', mods: { regenMult: 1.25, reactionEnergy: 15, evadeProj: 0.15 }, desc: '' },
     'Penas carregadas de estática: +{mods.regenMult:+%} de [K:energia:energia] por segundo, +{mods.reactionEnergy} de energia a cada reação que causar e {mods.evadeProj:%} de chance de desviar de projéteis.'],
   ['furyThunderChain', 'chainBolt', { name: 'Rajada de Raios', names: null, bossVer: { jumps: 5, jumpRange: 130 } }],
   ['furyStormDive', 'swoop', { name: 'Mergulho Tempestuoso', bossVer: { range: 200, knock: 90 } }],
   // Senhor das Brasas: salamandra colossal com rachaduras de magma e espinhos em chamas
-  ['emberBite', 'claw', { name: 'Mordida Incandescente', dmg: 'elemental', power: 7, hit: undefined, crit: { status: 'weakened', dur: 2 }, elemFx: { fire: { burn: 2 } }, bossVer: { range: 20 } },
+  ['emberBite', 'claw', { name: 'Mordida Incandescente', keys: ['magia'], dmg: 'elemental', power: 7, hit: undefined, crit: { status: 'weakened', dur: 2 }, elemFx: { fire: { burn: 2 } }, bossVer: { range: 20 } },
     'Morde com mandíbulas em brasa, causando [D] e deixando o alvo [S:burning] por {elemFx.fire.burn} s (mais 15% do dano por segundo).'],
   ['emberMagmaBlood', 'hotBlood', { name: 'Sangue de Magma', mods: { lowHpAtkSpd: 0.3, lowHpDmg: 0.15, thorns: 0.08 }, desc: '' },
     'Sangue de magma: abaixo de 50% da vida, +{mods.lowHpAtkSpd:%} de velocidade de ataque e +{mods.lowHpDmg:%} de dano; quem o golpeia corpo a corpo se queima com {mods.thorns:%} do dano.'],
   ['emberLavaBreath', 'breath', { name: 'Sopro de Lava', names: null, bossVer: { range: 110, angle: 80 } }],
   ['emberRain', 'elementRain', { name: 'Chuva de Brasas', names: null, bossVer: { radius: 90, count: 8 } }],
   // Rei Espectral: pequeno rei fantasma de coroa e lanterna, com correntes e manto em farrapos
-  ['wraithTouch', 'vampTouch', { name: 'Toque Gélido', dmg: 'elemental', power: 7, lifesteal: 0.3, bossVer: { range: 22 } }],
+  ['wraithTouch', 'vampTouch', { name: 'Toque Gélido', keys: ['magia'], dmg: 'elemental', power: 7, lifesteal: 0.3, bossVer: { range: 22 } }],
   ['wraithEthereal', 'ethereal', { name: 'Forma Espectral', mods: { ignorePhys: 0.25, evadeProj: 0.1 }, desc: '' },
     'Meio fora deste mundo: {mods.ignorePhys:%} de chance de golpes físicos atravessarem sem causar dano e {mods.evadeProj:%} de chance de desviar de projéteis.'],
   ['wraithLament', 'terror', { name: 'Lamento', bossVer: { range: 190 } }],
   ['wraithStep', 'shadowStep', { name: 'Passo Espectral', bossVer: { range: 230 } }],
   // Guardiã da Alvorada: guardiã alada de armadura dourada, com um halo de sol
-  ['dawnSpear', 'whip', { name: 'Lança Solar', dmg: 'elemental', power: 8, range: 30, hit: { every: 3, status: 'blinded', dur: 1.5 }, crit: { stun: 0.4 }, bossVer: { range: 44 } },
+  ['dawnSpear', 'whip', { name: 'Lança Solar', keys: ['magia'], dmg: 'elemental', power: 8, range: 30, hit: { every: 3, status: 'blinded', dur: 1.5 }, crit: { stun: 0.4 }, bossVer: { range: 44 } },
     'Estocada da lança solar a até {range} px, causando [D]. A cada {hit.every} acertos, o brilho deixa o alvo [S:blinded] por {hit.dur} s.'],
   ['dawnPresence', 'divinePresence', { name: 'Presença da Alvorada', mods: { auraEnergy: 2.5, auraHeal: 0.1, defAdd: 0.06 }, desc: '' },
     'Aliados a até 95 px ganham +{mods.auraEnergy} de [K:energia:energia] por segundo e recebem {mods.auraHeal:%} mais [K:cura:cura]; ela tem +{mods.defAdd:%} de [K:defesa:Defesa].'],
@@ -80,13 +80,13 @@ const BOSS_ABILITY_DEFS = [
   ['hydraBogBreath', 'channelBreath', { name: 'Bafo do Brejo', names: null, bossVer: { range: 100, angle: 70 } }],
   ['hydraLunge', 'hook', { name: 'Bote da Hidra', bossVer: { range: 230 } }],
   // Titã de Basalto: gigante de rocha vulcânica com veias de lava e placas de obsidiana
-  ['titanFist', 'punch', { name: 'Punho de Basalto', dmg: 'elemental', power: 10, knock: 60, bossVer: { range: 18, knock: 90 } }],
+  ['titanFist', 'punch', { name: 'Punho de Basalto', keys: ['paralisia', 'magia'], dmg: 'elemental', power: 10, knock: 60, bossVer: { range: 18, knock: 90 } }],
   ['titanBasaltSkin', 'heavyBody', { name: 'Pele de Basalto', mods: { hpMult: 1.15, weightMult: 1.6, defAdd: 0.06 }, desc: '' },
     'Pele de basalto: +{mods.hpMult:+%} de vida máxima, +{mods.weightMult:+%} de peso (resiste a empurrões e arremessos) e +{mods.defAdd:%} de [K:defesa:Defesa].'],
   ['titanStomp', 'stomp', { name: 'Pisão Vulcânico', bossVer: { radius: 80 } }],
   ['titanEruption', 'meteor', { name: 'Erupção', names: null, bossVer: { radius: 60 } }],
   // Dragão da Tormenta: dragão de asas enormes, chifres de raio e tempestade ao longo da espinha
-  ['stormClaw', 'claw', { name: 'Garra da Tormenta', dmg: 'elemental', power: 9, hit: { every: 4, stun: 0.3 }, crit: { stun: 0.5 }, bossVer: { range: 22 } },
+  ['stormClaw', 'claw', { name: 'Garra da Tormenta', keys: ['paralisia', 'magia'], dmg: 'elemental', power: 9, hit: { every: 4, stun: 0.3 }, crit: { stun: 0.5 }, bossVer: { range: 22 } },
     'Rasga o alvo com garras carregadas, causando [D]. A cada {hit.every} acertos, a descarga deixa o alvo [S:stunned] por {hit.stun} s.'],
   ['stormScales', 'elementalAura', { name: 'Escamas de Tempestade', mods: { elemMult: 1.15, statusDurMult: 1.5 }, desc: '' },
     'Escamas carregadas: +{mods.elemMult:+%} de [K:elemento:Elemento] e as [K:marca:marcas] que o dragão aplica duram {mods.statusDurMult:+%} a mais.'],
@@ -138,7 +138,10 @@ const BOSS_MODEL_IDS = Object.keys(BOSS_MODELS);
     const ab = Object.assign({}, base, over, { id, boss: true });
     if (over.names === null || !over.names) delete ab.names;
     if (over.desc === '') delete ab.desc;
+    delete ab.keys;
     ABILITIES[id] = ab;
+    // funções-chave: as da base, a menos que a versão própria mude o que ela faz (over.keys)
+    ABILITY_KEYS[id] = (over.keys || ABILITY_KEYS[baseId] || []).slice();
     BUILD_ROLE[id] = Object.assign({}, BUILD_ROLE[baseId]);
     AB_TEXT[id] = text || AB_TEXT[baseId];
     if (DODGE_ABILITIES.includes(baseId)) DODGE_ABILITIES.push(id);

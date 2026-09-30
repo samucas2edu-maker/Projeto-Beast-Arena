@@ -292,6 +292,13 @@ Object.assign(Screens, {
         table.appendChild(el('div', { class: 'dex-row' }, [el('span', { class: 'dex-fam' }, [face, el('span', null, d ? FAMILIES[f].plural : '???')])].concat(cells)));
       }
       body.appendChild(el('div', { class: 'panel' }, table));
+      // funções-chave de cada raça já vista (as que faltam são as fraquezas dela)
+      const kinfo = UI.keyInfoBox();
+      const rows = FAMILY_IDS.filter((f) => r.dex[f]).map((f) => el('div', { class: 'small', style: { marginBottom: '4px' } }, [el('b', null, FAMILIES[f].plural + ': '), UI.keyChips(FAMILIES[f].keys, kinfo)]));
+      if (rows.length) {
+        body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Funções-chave das raças'),
+          el('p', { class: 'small muted' }, 'O que cada raça que você já viu traz contra as provas dos chefes; o que falta é fraqueza dela. Toque numa função para ver o que ela faz.')].concat(rows, [kinfo])));
+      }
     });
   },
   achievements() {
@@ -856,17 +863,17 @@ Object.assign(Screens, {
   // Global: só em grupo, com sala de espera do grupo. Os dois mostram os comportamentos e como responder.
   _bossModal: null,
   BOSS_MECH_TEXT: {
-    charge: ['Golpe carregado', 'Atinge a equipe toda com força. Atordoar, petrificar ou silenciar durante a carga interrompe o golpe.'],
-    pulse: ['Onda', 'Fere a equipe toda de tempos em tempos. Cura, escudos e Enraizar seguram as ondas.'],
-    regen: ['Regeneração', 'O chefe se cura sem parar. Sangrando ou queimando (e alguns segundos depois), ele não se cura.'],
-    shell: ['Carapaça', 'Corta boa parte do dano. Atordoado, petrificado ou com a Defesa Reduzida, ele fica exposto.'],
+    charge: ['Golpe carregado', 'Atinge a equipe toda com força. Atordoar, petrificar, apavorar, confundir ou silenciar durante a carga interrompe o golpe; fora da carga, o chefe resiste a controles.'],
+    pulse: ['Onda', 'Fere a equipe toda de tempos em tempos. Curas nas especiais seguram as ondas; escudos ajudam.'],
+    regen: ['Regeneração', 'O chefe se cura sem parar. Sangrando ou envenenado (e alguns segundos depois), ele não se cura.'],
+    shell: ['Carapaça', 'Corta boa parte do dano. Só a Defesa Reduzida abre (Maldição, Bico Perfurante, Cuspe Ácido); controle não abre.'],
     enrage: ['Fúria', 'Fica mais forte com o tempo. Enfraquecido ou Cansado, a fúria diminui.'],
-    thorns: ['Espinhos', 'Quem bate corpo a corpo leva de volta parte do dano. Atiradores e dano de longe não sofrem.'],
-    ethereal: ['Forma Etérea', 'O dano físico quase não entra. Leve dano elemental.'],
-    noheal: ['Miasma', 'De tempos em tempos a cura da sua equipe cai muito por alguns segundos. Purificar (Chuva Curativa, Canção Serena) tira; escudos seguram sem depender de cura.'],
+    thorns: ['Espinhos', 'Quem bate corpo a corpo leva de volta parte do dano. Ataque básico de longe não sofre.'],
+    ethereal: ['Forma Etérea', 'O dano físico quase não entra. Ataque básico elemental entra inteiro.'],
+    noheal: ['Miasma', 'De tempos em tempos a cura da sua equipe cai muito por alguns segundos. Purificar (Chuva Curativa, Canção Serena) tira.'],
     silence: ['Silêncio', 'De tempos em tempos sua equipe fica sem habilidades especiais. Cura que vem do ataque básico ou da passiva continua.'],
-    unstoppable: ['Imparável', 'Controles não pegam (nem para interromper o golpe carregado). Escudos, Proteger e Casulo seguram o golpe.'],
-    hunt: ['Caçada', 'Salta no monstro mais ferido e o golpeia com força; Provocar não segura. Proteger, Troca de Lugar, Casulo e escudos salvam a presa; quem esquiva escapa.'],
+    unstoppable: ['Imparável', 'Nem durante o golpe carregado os controles pegam: escudos, Proteger e Casulo seguram o golpe.'],
+    hunt: ['Caçada', 'Salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força; Provocar não segura. Proteger, Troca de Lugar, Casulo e escudos salvam a presa; quem esquiva escapa.'],
   },
   closeBossPanel() {
     const b = Screens._bossModal;
@@ -907,13 +914,22 @@ Object.assign(Screens, {
     if (st.err) b.appendChild(el('p', { class: 'small danger-text' }, st.err));
     if (!info) { b.appendChild(el('p', { class: 'small muted' }, 'Carregando...')); return; }
     // comportamentos e como responder
+    // cada prova pede uma função-chave (e cada raça tem poucas: a equipe precisa misturar raças)
     b.appendChild(el('h3', null, 'Comportamentos'));
+    // (o painel se redesenha a cada segundo: a função tocada fica guardada em st.kf e aparece de novo)
+    const kinfo = UI.keyInfoBox((k) => { st.kf = ['m', k]; }), need = [];
     for (const x of info.mechanics) {
       const tx = Screens.BOSS_MECH_TEXT[x.type] || [x.type, ''];
-      b.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [
+      const ks = mechKeys(x.type, info.mechanics);
+      for (const k of ks) if (!need.includes(k)) need.push(k);
+      b.appendChild(el('div', { class: 'small', style: { marginBottom: '6px' } }, [
         el('b', { class: 'gold-text' }, (x.name || tx[0]) + (x.below ? ' (abaixo de ' + Math.round(x.below * 100) + '% da vida)' : '')), ' — ' + tx[1],
+        ks.length ? el('div', { style: { marginTop: '2px' } }, ['Responde: ', UI.keyChips(ks, kinfo)]) : null,
       ]));
     }
+    b.appendChild(kinfo);
+    if (st.kf && st.kf[0] === 'm') kinfo.pick(st.kf[1]);
+    b.appendChild(el('p', { class: 'small muted' }, 'Num chefe, o efeito que responde a uma prova só pega vindo de quem tem a função-chave (crítico, reação de elemento ou traço não contam).'));
     if (info.hint) b.appendChild(el('p', { class: 'small', style: { marginTop: '6px' } }, info.hint));
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(info.rewards)));
     const pot = info.potion && POTIONS[info.potion];
@@ -967,6 +983,17 @@ Object.assign(Screens, {
       if (inLobby && st.choice.length) send();   // troca os monstros na sala
       Screens.renderBossPanel();
     } }))));
+    // o que a escolha leva das respostas que este chefe pede
+    const chosen = team.filter((x) => st.choice.includes(x.id));
+    const have = need.filter((k) => chosen.some((x) => monsterKeys(x).includes(k)));
+    const miss = need.filter((k) => !have.includes(k));
+    const tinfo = UI.keyInfoBox((k) => { st.kf = ['t', k]; });
+    b.appendChild(el('div', { class: 'small', style: { marginTop: '6px' } }, [
+      el('div', { style: { marginBottom: '4px' } }, ['Sua escolha responde: ', have.length ? UI.keyChips(have, tinfo) : el('span', { class: 'muted' }, 'nenhuma prova')]),
+      miss.length ? el('div', null, ['Falta: ', UI.keyChips(miss, tinfo, true)]) : el('div', { class: 'ok-text' }, 'Sua escolha tem resposta para cada prova.'),
+      tinfo,
+    ]));
+    if (st.kf && st.kf[0] === 't') tinfo.pick(st.kf[1]);
     b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, inLobby
       ? [el('button', { class: 'btn danger', onclick: () => { World.bossLeave(); } }, 'Sair da sala')]
       : [el('button', { class: 'btn gold', disabled: st.choice.length ? null : true, onclick: () => { send(); UI.toast('Indo até o chefe...'); } }, global ? 'Entrar na sala' : 'Enfrentar')]));

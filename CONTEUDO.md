@@ -395,19 +395,37 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 
 | `type` | campos | o que faz | como se responde |
 |---|---|---|---|
-| `charge` | `every`, `cast`, `power`, `first`, `resist` | a cada `every` s conjura por `cast` s um golpe na equipe toda (`power` × a vida de um monstro do nível do chefe) | atordoar, petrificar ou silenciar durante a carga; `resist` (1 a 4) = quantos controles seguidos são precisos |
-| `pulse` | `every`, `power`, `first` | onda na equipe toda a cada `every` s | cura, escudo, Enraizar |
-| `regen` | `power` | cura `power` da vida do chefe por segundo | sangrando ou queimando (e 4 s depois) não se cura |
-| `shell` | `power` | corta essa fração do dano recebido | atordoado, petrificado ou com Defesa Reduzida fica exposto |
-| `enrage` | `after`, `every`, `step`, `max` | depois de `after` s, +`step` de dano a cada `every` s, até `max` | enfraquecido ou cansado, a fúria diminui |
-| `thorns` | `power` | quem acerta o chefe corpo a corpo leva de volta `power` do dano (0,05 a 1) | atiradores e dano de longe |
-| `ethereal` | `power` | o dano físico cai essa fração (0,1 a 0,9); o elemental entra inteiro | dano elemental |
-| `noheal` | `every`, `dur`, `power`, `first` | a cada `every` s, Ferida Profunda na equipe por `dur` s, cortando `power` da cura (0,3 a 1; padrão 0,5) | purificar (Chuva Curativa, Canção Serena), escudos |
-| `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa), atiradores |
-| `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | escudos, Proteger, Casulo e cura seguram o golpe carregado; Defesa Reduzida ainda abre a carapaça |
-| `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro mais ferido (Provocar não segura), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | Proteger, Troca de Lugar, Casulo, escudos e esquiva |
+| `charge` | `every`, `cast`, `power`, `first`, `resist` | a cada `every` s conjura por `cast` s um golpe na equipe toda (`power` × a vida de um monstro do nível do chefe); fora da carga o chefe resiste a controle | **Paralisia**: atordoar, petrificar, apavorar, confundir ou silenciar durante a carga; `resist` (1 a 4) = quantos controles seguidos são precisos |
+| `pulse` | `every`, `power`, `first` | onda na equipe toda a cada `every` s | **Cura** (curas nas especiais); escudos ajudam |
+| `regen` | `power` | cura `power` da vida do chefe por segundo | **Ferimentos**: sangrando ou envenenado (e 4 s depois) não se cura |
+| `shell` | `power` | corta essa fração do dano recebido | **Quebra de defesa**: só com Defesa Reduzida ele fica exposto (controle não abre) |
+| `enrage` | `after`, `every`, `step`, `max` | depois de `after` s, +`step` de dano a cada `every` s, até `max` | **Enfraquecimento**: enfraquecido ou cansado, a fúria diminui |
+| `thorns` | `power` | quem acerta o chefe corpo a corpo leva de volta `power` do dano (0,05 a 1) | **Tiro**: ataque básico de longe |
+| `ethereal` | `power` | o dano físico cai essa fração (0,1 a 0,9); o elemental entra inteiro | **Magia**: ataque básico elemental |
+| `noheal` | `every`, `dur`, `power`, `first` | a cada `every` s, Ferida Profunda na equipe por `dur` s, cortando `power` da cura (0,3 a 1; padrão 0,5) | **Purificação** (Chuva Curativa, Canção Serena) |
+| `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
+| `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | **Proteção**: escudos, Proteger e Casulo seguram o golpe carregado |
+| `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro com menos vida (Provocar não segura; quase nunca é o tanque), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | **Proteção**: Proteger, Troca de Lugar, Casulo, escudos (quem esquiva escapa) |
 
 Cada chefe da história junta **provas diferentes** (duas ou três, e troca nas fases), para que cada um peça uma equipe diferente: a equipe montada para um chefe perde muito para outro (`npm run sim-chefes` e o diagnóstico da matriz cruzada). `dur` fica menor que `every` e o `cast` da Caçada também.
+
+Cada prova tem **uma resposta, a função-chave** (em negrito na tabela; `KEY_FUNCTIONS` em `js/data/abilities.js`), e cada raça tem só 3 a 5 das 10 (`keys` em cada família de `js/data/families.js`; as outras são as fraquezas dela). Assim nenhuma raça responde a tudo e cada chefe pede uma mistura diferente de raças. Num chefe, o efeito que responde a uma prova (controle, sangrar ou envenenar, Defesa Reduzida, enfraquecer ou cansar) **só pega vindo de quem leva a função-chave** (`BOSS_TRIAL_STATUS` em `js/battle.js`): o sangramento do crítico da Lâmina, o atordoar de uma reação de elemento ou o Enfraquecido de um traço não contam. O painel do chefe mostra a resposta de cada prova, as raças que a têm e o que falta na equipe escolhida.
+
+| raça | funções-chave |
+|---|---|
+| Peixes | Cura, Cura contínua, Purificação, Enfraquecimento |
+| Aves | Tiro, Quebra de defesa, Purificação |
+| Répteis | Proteção, Ferimentos, Paralisia |
+| Caninos | Ferimentos, Enfraquecimento, Proteção |
+| Felinos | Ferimentos, Paralisia, Enfraquecimento |
+| Fantasmas | Magia, Tiro, Quebra de defesa, Paralisia |
+| Aberrações | Ferimentos, Enfraquecimento, Quebra de defesa |
+| Elementais | Magia, Tiro, Proteção |
+| Humanoides | Cura, Cura contínua, Tiro |
+| Criaturas Míticas | Magia, Cura, Paralisia, Ferimentos |
+| Deuses | Cura, Cura contínua, Purificação, Proteção, Magia |
+
+Uma habilidade só entra no leque de uma parte se todas as funções-chave dela (`ABILITY_KEYS`) forem da raça (o teste confere). Habilidade nova que responde a uma prova entra em `ABILITY_KEYS`; habilidade de chefe (`BOSS_ABILITY_DEFS`) herda as da base, a menos que mude o que ela faz (`keys` na definição).
 
 Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O chefe recebe metade da cura (um quarto sangrando ou queimando). Cada jogador leva **até 3 monstros** da equipe ativa, com a vida que eles têm. Vencer dá experiência (dividida entre os monstros de cada um), a recompensa, conta em `bossWins` e nas missões `defeat` com `kind: "boss"`.
 

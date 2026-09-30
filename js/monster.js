@@ -365,6 +365,29 @@ function mutatePart(mon, slot, idx, rng, ability) {
   }
   return true;
 }
+// funções-chave que o monstro cobre com as habilidades que usa agora (para a ficha, o painel do chefe e a luta de chefe)
+function monsterKeys(mon) {
+  const out = [];
+  if (!mon || !mon.abilities) return out;
+  for (const id of Object.values(mon.abilities)) for (const k of abilityKeys(id)) if (!out.includes(k)) out.push(k);
+  return KEY_IDS.filter((k) => out.includes(k));
+}
+// habilidade fora do leque da parte (monstro salvo antes dos leques da v0.16): troca pela do leque que mais puxa para
+// a função atual do monstro (criatura única de chefe não muda). Devolve quantas trocou.
+function fitPools(mon) {
+  if (!mon || !mon.abilities || !mon.parts || mon.model) return 0;
+  const role = monsterRole(mon);
+  let n = 0;
+  for (const slot of ['body', 'head', 'arms', 'legs']) {
+    const key = SLOT_ABILITY[slot], pool = partPool(mon, slot);
+    if (!pool.length || pool.includes(mon.abilities[key])) continue;
+    let best = pool[0], bv = -1;
+    for (const a of pool) { const v = (BUILD_ROLE[a] || {})[role] || 0; if (v > bv) { bv = v; best = a; } }
+    mon.abilities[key] = best;
+    n++;
+  }
+  return n;
+}
 // Leque da parte atual de um espaço do corpo (body, head, arms, legs): as habilidades que o monstro pode escolher ali
 function partPool(mon, slot) {
   // criatura única (chefe): o leque de cada parte é só a habilidade do kit dela

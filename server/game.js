@@ -115,10 +115,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     progress.init(p);
     pvp.init(p);
     // aprimoramentos antigos (até a v0.14) viram estrelas das partes; chefes docilizados antes da v0.15 viram a
-    // criatura única do chefe (modelo, kit e tamanho de docilizado)
+    // criatura única do chefe (modelo, kit e tamanho de docilizado); habilidade que saiu do leque da parte (v0.16:
+    // cada raça só com as suas funções-chave) troca pela do leque mais parecida com a função do monstro
     if (p.monsters) for (const id in p.monsters) {
       const m = p.monsters[id];
       G.migratePartLv(m);
+      G.fitPools(m);
       const def = m.origin && m.origin.boss && has(C().bosses, m.origin.boss) ? C().bosses[m.origin.boss] : null;
       if (def && def.model && m.model !== def.model) {
         asCreature(G, m, def.model);
@@ -144,6 +146,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   function addMonster(p, m) {
     if (m.hpFrac == null) m.hpFrac = 1;
     G.migratePartLv(m);
+    G.fitPools(m);
     p.monsters[m.id] = m;
     if (p.team.length < MAX_TEAM) { p.team.push(m.id); return 'team'; }
     p.reserve.push(m.id);

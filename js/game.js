@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.15.0';
+const GAME_VERSION = '0.16.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1429,19 +1429,20 @@ const Screens = {
         el('p', null, 'Os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
       ],
       chefes: [
-        el('p', null, 'Chefes não têm fraqueza de elemento: têm comportamentos que pedem estratégia. Leia o painel do chefe (toque nele no mapa) e monte a equipe certa.'),
+        el('p', null, 'Chefes não têm fraqueza de elemento: têm provas, e cada prova tem uma resposta, a função-chave. Cada raça tem só algumas funções-chave (veja na ficha do monstro), então cada chefe pede uma mistura diferente de raças. Leia o painel do chefe (toque nele no mapa): ele mostra a resposta de cada prova e o que falta na sua equipe.'),
+        el('p', null, 'Num chefe, o efeito que responde a uma prova só pega vindo de quem tem a função-chave: um crítico que sangra, uma reação de elemento que atordoa ou um traço que enfraquece não contam.'),
         el('ul', null, [
-          li('Golpe carregado: atordoar, petrificar ou silenciar durante a carga interrompe o golpe.'),
-          li('Ondas: ferem a equipe toda de tempos em tempos; leve quem cura, protege ou aguenta.'),
-          li('Regeneração: sangrar ou queimar corta a cura do chefe.'),
-          li('Carapaça: corta o dano; atordoar ou quebrar a defesa abre a guarda.'),
-          li('Fúria: cresce com o tempo; enfraquecer ou cansar o chefe segura.'),
-          li('Espinhos: quem bate corpo a corpo apanha de volta; leve atiradores.'),
-          li('Forma Etérea: o dano físico quase não entra; leve dano elemental.'),
-          li('Miasma: a cura da equipe cai muito por alguns segundos; purificar tira, escudos seguram.'),
-          li('Silêncio: a equipe fica sem especiais por alguns segundos; cura no ataque básico ou na passiva continua.'),
-          li('Imparável: controles não pegam; escudos e proteção seguram o golpe carregado.'),
-          li('Caçada: o chefe salta no monstro mais ferido; proteger, trocar de lugar, casulo, escudo ou esquiva salvam.'),
+          li('Golpe carregado → Paralisia: atordoar, petrificar, apavorar, confundir ou silenciar durante a carga interrompe o golpe. Fora da carga, chefes resistem a controles.'),
+          li('Ondas → Cura: ferem a equipe toda de tempos em tempos; curas nas especiais seguram.'),
+          li('Regeneração → Ferimentos: sangrar ou envenenar corta a cura do chefe.'),
+          li('Carapaça → Quebra de defesa: corta o dano; só a Defesa Reduzida abre a guarda.'),
+          li('Fúria → Enfraquecimento: cresce com o tempo; enfraquecer ou cansar o chefe segura.'),
+          li('Espinhos → Tiro: quem bate corpo a corpo apanha de volta; ataque básico de longe não.'),
+          li('Forma Etérea → Magia: o dano físico quase não entra; ataque básico elemental entra inteiro.'),
+          li('Miasma → Purificação: a cura da equipe cai muito por alguns segundos; purificar tira.'),
+          li('Silêncio → Cura contínua: a equipe fica sem especiais por alguns segundos; cura no ataque básico ou na passiva continua.'),
+          li('Imparável → Proteção: nem na carga os controles pegam; escudos, Proteger e Casulo seguram o golpe carregado.'),
+          li('Caçada → Proteção: o chefe salta no monstro com menos vida; proteger, trocar de lugar, casulo ou escudo salvam (quem esquiva escapa).'),
         ]),
         el('h3', null, 'Soberanos (Bosses Regionais)'),
         el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),

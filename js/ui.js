@@ -307,6 +307,48 @@ const UI = {
     return el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color }, title: ROLES[r].desc }, ROLES[r].name);
   },
 
+  // Funções-chave (o que responde a cada prova dos chefes): selos que se tocam; o quadro explica a função e diz
+  // quais raças a têm (cada raça tem poucas, então toda raça tem fraquezas)
+  // onShow(k): avisa qual função foi tocada (tela que se redesenha sozinha guarda e mostra de novo com info.pick)
+  keyInfoBox(onShow) {
+    const info = el('div', { class: 'stp-info hidden', role: 'status' });
+    info.chips = [];
+    info.pick = (k) => { const c = info.chips.find((x) => x.dataset.k === k); if (c) info.show(k, c); };
+    info.show = (k, chip) => {
+      const K = KEY_FUNCTIONS[k];
+      if (onShow) onShow(k);
+      for (const c of info.chips) c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
+      info.textContent = '';
+      info.classList.remove('hidden');
+      info.appendChild(el('b', null, K.name));
+      info.appendChild(document.createTextNode(': ' + K.desc + '. Raças que têm: ' + familiesWithKey(k).map((f) => FAMILIES[f].plural).join(', ') + '.'));
+    };
+    return info;
+  },
+  keyChips(keys, info, off) {
+    return el('span', { class: 'kf-row' }, keys.map((k) => {
+      const K = KEY_FUNCTIONS[k];
+      const b = el('button', { type: 'button', class: 'kf' + (off ? ' off' : ''), 'aria-pressed': 'false', 'data-k': k, style: off ? null : { color: K.color, borderColor: K.color },
+        onclick: (ev) => { ev.stopPropagation(); if (info) info.show(k, b); } }, K.name);
+      if (info) info.chips.push(b);
+      return b;
+    }));
+  },
+  // ficha: forças e fraquezas da raça e o que a build de agora leva
+  keyBox(mon) {
+    const fam = FAMILIES[mon.family];
+    const info = this.keyInfoBox();
+    const box = el('div', { class: 'small kf-box' });
+    const mine = monsterKeys(mon);
+    if (!mon.model) {
+      box.appendChild(el('div', null, [el('b', null, 'Forças da raça (' + fam.plural + '): '), this.keyChips(fam.keys, info)]));
+      box.appendChild(el('div', null, [el('b', null, 'Fraquezas: '), this.keyChips(familyWeaknesses(mon.family), info, true)]));
+    }
+    box.appendChild(el('div', null, [el('b', null, (mon.model ? 'Esta criatura leva' : 'Esta build leva') + ': '), mine.length ? this.keyChips(mine, info) : el('span', { class: 'muted' }, 'nenhuma')]));
+    box.appendChild(info);
+    return box;
+  },
+
   // Sinergia de uma equipe: formação, ressonância, reações e ataques combinados possíveis
   synergyBox(mons) {
     const list = mons.filter(Boolean);
@@ -612,6 +654,8 @@ const UI = {
       right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + (mon.model ? '. Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : '. Troque habilidades, traços e reforços no Laboratório para mudar a função.')]));
     }
     right.appendChild(this.dodgeLine(mon));
+    right.appendChild(el('h3', null, 'Funções-chave'));
+    right.appendChild(this.keyBox(mon));
     right.appendChild(el('h3', null, 'Traços'));
     const traits = el('div', { style: { marginBottom: '8px' } });
     mon.traits.forEach((t, i) => {
