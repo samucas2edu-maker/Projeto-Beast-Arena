@@ -52,6 +52,47 @@ const STATUS_ICONS = {
 // zonas do ambiente desenhadas como nuvens/efeitos (sem arte de chão)
 const ENV_STYLED = { swarm: 1, mist: 1, toxic: 1 };
 
+// Categoria visual de uma habilidade: cor e ícone do balão com o nome sobre quem a usa
+const AB_CATS = {
+  heal:    { color: '#6dff8b', icon: 'plus' },
+  shield:  { color: '#9fd8ff', icon: 'shield' },
+  buff:    { color: '#ffd43b', icon: 'up' },
+  debuff:  { color: '#c9a0ff', icon: 'down' },
+  control: { color: '#ff9ad5', icon: 'stars' },
+  defense: { color: '#e8c98a', icon: 'guard' },
+  damage:  { color: '#ffffff', icon: 'swords' },
+};
+function abilityCat(ab) {
+  const k = ab.kind, t = ab.tags || [];
+  if (k === 'shieldAlly' || k === 'cocoon' || t.includes('shield')) return 'shield';
+  if (k === 'heal' || k === 'healAoe' || k === 'hot' || t.includes('heal') || t.includes('revive')) return 'heal';
+  if (t.includes('cc') || (t.includes('control') && !t.includes('damage') && !t.includes('debuff'))) return 'control';
+  if (t.includes('debuff') || t.includes('mark')) return 'debuff';
+  if (k === 'buffAllies' || k === 'selfBuff' || k === 'energyGift' || t.includes('buff')) return 'buff';
+  if (t.includes('defensive') || t.includes('guard') || t.includes('taunt') || t.includes('wall')) return 'defense';
+  return 'damage';
+}
+// ícone 5x5 ampliado (s = tamanho do "pixel")
+function drawIconBig(ctx, icon, x, y, color, s) {
+  const P = STATUS_ICONS[icon];
+  if (!P) return;
+  ctx.fillStyle = 'rgba(8,16,20,0.8)';
+  ctx.fillRect(x - 1, y - 1, 5 * s + 2, 5 * s + 2);
+  ctx.fillStyle = color;
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (P[j][i] === '#') ctx.fillRect(x + i * s, y + j * s, s, s);
+}
+// seta (^ ou v) de 7x4 px com sombra, para buffs e debuffs
+function drawChevron(ctx, x, y, up, color) {
+  for (const [pass, col] of [[1, '#081014'], [0, color]]) {
+    ctx.fillStyle = col;
+    for (let j = 0; j < 4; j++) {
+      const d = up ? j : 3 - j;
+      ctx.fillRect(x + 3 - d, y + j + pass, 1, 1);
+      ctx.fillRect(x + 3 + d, y + j + pass, 1, 1);
+    }
+  }
+}
+
 function drawIcon(ctx, icon, x, y, color) {
   const P = STATUS_ICONS[icon];
   if (!P) return;
@@ -324,6 +365,7 @@ class BattleRenderer {
     this.drawVfx(ctx);
     for (const f of b.fighters) this.drawOverhead(ctx, f, b);
     this.drawTexts(ctx, b);
+    this.drawCallouts(ctx, b);
     if (b.mode === 'boss') this.drawBossMood(ctx, b);
     ctx.restore();
     // clarão do golpe final no chefe
@@ -889,13 +931,77 @@ class BattleRenderer {
       ctx.globalAlpha = 1;
     }
     if (f.shield > 0) {
-      ctx.fillStyle = '#9fd8ff';
-      ctx.globalAlpha = 0.5 + 0.2 * Math.sin(b.time * 8);
-      const h = fr.bottom - fr.top;
-      pxRing(ctx, gx, dy + fr.top + h / 2, (fr.right - fr.left) * 0.62, h * 0.62, false);
+      // bolha do escudo: translúcida, com borda dupla quando o escudo é grande; pisca no último segundo
+      const h = fr.bottom - fr.top, cy = dy + fr.top + h / 2;
+      const rx = (fr.right - fr.left) * 0.62 + 1, ry = h * 0.62 + 1;
+      const ending = f.shieldT < 1 && Math.sin(b.time * 30) < 0;
+      if (!ending) {
+        ctx.fillStyle = '#9fd8ff';
+        ctx.globalAlpha = 0.16 + 0.05 * Math.sin(b.time * 5);
+        pxEllipse(ctx, gx, cy, rx, ry);
+        ctx.globalAlpha = 0.7 + 0.2 * Math.sin(b.time * 8);
+        ctx.fillStyle = '#c9ecff';
+        pxRing(ctx, gx, cy, rx, ry, false);
+        if (f.shield >= f.maxHp * 0.2) pxRing(ctx, gx, cy, rx + 1, ry + 1, false);
+        ctx.globalAlpha = 0.95; ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(gx - rx * 0.55), Math.round(cy - ry * 0.62), 2, 1);
+        ctx.fillRect(Math.round(gx - rx * 0.7), Math.round(cy - ry * 0.45), 1, 1);
+      }
       ctx.globalAlpha = 1;
     }
     if (f.cast && f.cast.tgt && f.cast.tgt !== f && !f.cast.tgt.ko && !f.cast.tgt.dead) this.drawReticle(ctx, f.cast.tgt, f.side === 0 ? '#5ff0d8' : '#ff7a6a', b);
+  }
+
+  // caixa do corpo na tela (para efeitos em volta do lutador): centro, raios, topo e pé
+  bodyBox(f) {
+    const st = this.state(f);
+    const fr = MonsterSprites.frame(f.mon, st.view, 'idle');
+    const top = px(f.y) - fr.ay + fr.top - px(f.z || 0);
+    const w = fr.right - fr.left, h = fr.bottom - fr.top;
+    return { x: px(f.x), y: top + h / 2, rx: w * 0.62, ry: h * 0.62, top, foot: px(f.y), w, h };
+  }
+
+  // Nome da habilidade num balão sobre quem a usa: ícone e cor da categoria (cura, escudo, buff,
+  // debuff, controle, defesa, dano no elemento), borda da cor do lado; balões não se sobrepõem.
+  drawCallouts(ctx, b) {
+    const placed = [];
+    const x0 = Math.round(this.camX) + 1, x1 = Math.round(this.camX) + this.vw - 1;
+    // com o HUD por cima da arena, os balões ficam abaixo dos painéis das equipes
+    const n = Math.max(b.realFighters(0).length, b.realFighters(1).length);
+    const minY = this.bands ? 1 : 5 + (n > 3 ? 7 : 11) * n;
+    for (const fx of b.fx) {
+      if (fx.type !== 'callout' || !fx.f || fx.f.dead || fx.f.ko) continue;
+      const f = fx.f, ab = fx.ab;
+      const catId = abilityCat(ab), cat = AB_CATS[catId];
+      const elemental = catId === 'damage' && (ab.dmg === 'elemental' || ab.kind === 'zone');
+      const color = fx.cut ? '#8a9a98' : elemental ? ELEMENTS[f.element].light : cat.color;
+      const icon = elemental ? (STATUS_DEFS[ELEMENTS[f.element].status] || {}).icon || cat.icon : cat.icon;
+      const tw = PixelFont.measure(fx.text, 1, true);
+      const W = tw + 12, H = 9;
+      const st = this.state(f);
+      const fr = MonsterSprites.frame(f.mon, st.view, 'idle');
+      const head = px(f.y) - fr.ay + fr.top - px(f.z || 0) - 4;
+      const rise = fx.t < 0.12 ? Math.round((0.12 - fx.t) / 0.12 * 3) : 0;
+      let x = clamp(px(f.x) - (W >> 1), x0, x1 - W), y = Math.max(minY, head - 10 - H + rise);
+      // sobe até não cobrir outro balão (perto do topo, desce)
+      for (let guard = 0; guard < 8; guard++) {
+        const hit = placed.find((p) => x < p.x + p.w + 1 && x + W + 1 > p.x && y < p.y + p.h + 1 && y + H + 1 > p.y);
+        if (!hit) break;
+        y = hit.y - H - 1 >= minY ? hit.y - H - 1 : hit.y + hit.h + 1;
+      }
+      placed.push({ x, y, w: W, h: H });
+      const left = fx.dur - fx.t;
+      ctx.globalAlpha = clamp(left / 0.3, 0, 1);
+      ctx.fillStyle = 'rgba(8,16,20,0.86)';
+      ctx.fillRect(x, y, W, H);
+      ctx.fillStyle = f.side === 0 ? '#5ff0d8' : '#ff7a6a';
+      ctx.fillRect(x, y, W, 1); ctx.fillRect(x, y + H - 1, W, 1); ctx.fillRect(x, y, 1, H); ctx.fillRect(x + W - 1, y, 1, H);
+      const P = STATUS_ICONS[icon];
+      if (P) { ctx.fillStyle = color; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (P[j][i] === '#') ctx.fillRect(x + 2 + i, y + 2 + j, 1, 1); }
+      PixelFont.draw(ctx, fx.text, x + 9, y + 2, color, { small: true, shadow: null });
+      if (fx.cut) { ctx.fillStyle = '#c9c9c9'; ctx.fillRect(x + 8, y + 4, tw + 2, 1); }
+    }
+    ctx.globalAlpha = 1;
   }
 
   // silhueta tingida (cache por cor)
@@ -944,6 +1050,7 @@ class BattleRenderer {
     const hf = clamp(f.hp / f.maxHp, 0, 1);
     ctx.fillStyle = hf > 0.5 ? (f.side === 0 ? HUD.hp : HUD.enemy) : hf > 0.25 ? '#ffc94d' : '#ff4d4d';
     ctx.fillRect(x, top, Math.round(w * hf), 2);
+    this.shieldBar(ctx, f, x, top, w, 2);
     ctx.fillStyle = HUD.en;
     ctx.fillRect(x, top + 2, Math.round(w * clamp(f.energy / f.energyMax, 0, 1)), 1);
     if (f.pack && f.pack.lead) {
@@ -1139,6 +1246,76 @@ class BattleRenderer {
           break;
         }
         case 'shield': { ctx.fillStyle = '#c9a86b'; pxRing(ctx, X, Y - 8, 9 + k * 3, 7 + k * 2, false); break; }
+        case 'healBig': {
+          // cura de alvo único: coluna de luz verde desce sobre o alvo, cruz grande subindo e anel no chão
+          const bx = fx.f && !fx.f.dead ? this.bodyBox(fx.f) : null;
+          const x = bx ? bx.x : X, foot = bx ? bx.foot : Y, top = bx ? bx.top : Y - 16;
+          const y0 = Math.max(0, top - 30), y1 = Math.round(y0 + (foot - y0) * Math.min(1, k * 4));
+          const fade = k < 0.5 ? 1 : a * 2;
+          ctx.globalAlpha = fade * 0.45; ctx.fillStyle = '#6dff8b'; ctx.fillRect(x - 6, y0, 13, y1 - y0);
+          ctx.globalAlpha = fade * 0.9; ctx.fillStyle = '#e8fff0'; ctx.fillRect(x - 1, y0, 3, y1 - y0);
+          ctx.globalAlpha = fade; ctx.fillStyle = '#6dff8b';
+          pxRing(ctx, x, foot, 8 + k * 8, 3 + k * 3, false); pxRing(ctx, x, foot, 4 + k * 5, 1.5 + k * 2, true);
+          // cruz grande sobe da cabeça
+          const cy = Math.round(top - 6 - k * 10);
+          ctx.fillStyle = '#081014'; ctx.fillRect(x - 5, cy - 2, 11, 5); ctx.fillRect(x - 2, cy - 5, 5, 11);
+          ctx.fillStyle = '#6dff8b'; ctx.fillRect(x - 4, cy - 1, 9, 3); ctx.fillRect(x - 1, cy - 4, 3, 9);
+          ctx.fillStyle = '#e8fff0'; ctx.fillRect(x - 3, cy, 7, 1); ctx.fillRect(x, cy - 3, 1, 7);
+          ctx.fillStyle = '#6dff8b';
+          for (let i = 0; i < 3; i++) {
+            const sx = x + (i - 1) * 9, sy = Math.round(foot - 4 - ((k * 1.4 + i * 0.3) % 1) * (foot - top + 8));
+            ctx.fillRect(sx - 1, sy, 3, 1); ctx.fillRect(sx, sy - 1, 1, 3);
+          }
+          break;
+        }
+        case 'healWave': {
+          // cura em área: onda verde que se abre de quem cura, com cruzes na borda
+          const r = fx.r * RS * (0.2 + k * 0.8);
+          ctx.globalAlpha = a * 0.2; ctx.fillStyle = '#6dff8b'; pxEllipse(ctx, X, Y, r, r * 0.62);
+          ctx.globalAlpha = a; ctx.fillStyle = '#b8ffc8'; pxRing(ctx, X, Y, r, r * 0.62, false);
+          ctx.fillStyle = '#6dff8b';
+          for (let i = 0; i < 6; i++) {
+            const an = (i / 6) * Math.PI * 2 + k * 1.5, cx = Math.round(X + Math.cos(an) * r), cy = Math.round(Y + Math.sin(an) * r * 0.62 - 3);
+            ctx.fillRect(cx - 1, cy, 3, 1); ctx.fillRect(cx, cy - 1, 1, 3);
+          }
+          break;
+        }
+        case 'shieldForm': {
+          // escudo sendo erguido: a bolha se fecha em volta do alvo, com brilhos correndo pela borda
+          if (!fx.f || fx.f.dead) break;
+          const bx = this.bodyBox(fx.f), grow = (1 - Math.min(1, k * 2.2)) * 10;
+          const rx = bx.rx + 1 + grow, ry = bx.ry + 1 + grow * 0.8;
+          ctx.globalAlpha = Math.min(1, a * 1.6) * 0.3; ctx.fillStyle = '#9fd8ff'; pxEllipse(ctx, bx.x, bx.y, rx, ry);
+          ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = '#e8f8ff'; pxRing(ctx, bx.x, bx.y, rx, ry, false); pxRing(ctx, bx.x, bx.y, rx + 1, ry + 1, true);
+          ctx.fillStyle = '#ffffff';
+          for (let i = 0; i < 6; i++) {
+            const an = (i / 6) * Math.PI * 2 + k * 4;
+            ctx.fillRect(Math.round(bx.x + Math.cos(an) * rx) - 1, Math.round(bx.y + Math.sin(an) * ry), 3, 1);
+            ctx.fillRect(Math.round(bx.x + Math.cos(an) * rx), Math.round(bx.y + Math.sin(an) * ry) - 1, 1, 3);
+          }
+          break;
+        }
+        case 'statusPop': {
+          // efeito que pegou: buff = setas subindo; debuff = setas descendo; controle = ícone grande saltando
+          if (!fx.f || fx.f.dead || fx.f.ko) break;
+          const bx = this.bodyBox(fx.f);
+          if (fx.kind === 'cc') {
+            const jump = Math.round(Math.abs(Math.sin(k * Math.PI * 2)) * 3);
+            ctx.globalAlpha = Math.min(1, a * 2);
+            drawIconBig(ctx, fx.icon, bx.x - 5, bx.top - 22 - jump, fx.color, 2);
+            break;
+          }
+          const up = fx.kind === 'buff';
+          ctx.globalAlpha = Math.min(1, a * 1.8);
+          for (let i = 0; i < 3; i++) {
+            const lane = (i - 1) * Math.max(6, Math.round(bx.w * 0.4));
+            const ph = (k + i * 0.33) % 1;
+            const y = up ? Math.round(bx.foot - 4 - ph * (bx.h + 6)) : Math.round(bx.top - 6 + ph * (bx.h + 2));
+            drawChevron(ctx, bx.x + lane - 3, y, up, fx.color);
+          }
+          drawIcon(ctx, fx.icon, bx.x - 2, Math.round(bx.top - 12 - (up ? k * 5 : 0)), fx.color);
+          break;
+        }
         case 'poof': case 'smoke': {
           ctx.fillStyle = fx.type === 'smoke' ? '#6a6480' : '#e8e8f0';
           for (let i = 0; i < 6; i++) { const an = (i / 6) * Math.PI * 2, r = 2 + k * 6; ctx.fillRect(Math.round(X + Math.cos(an) * r) - 1, Math.round(Y - 6 + Math.sin(an) * r * 0.7) - 1, 2, 2); }
@@ -1334,6 +1511,15 @@ class BattleRenderer {
     PixelFont.draw(ctx, left, 6, y + 2, recent ? (la.side === 0 ? '#d8f4ec' : '#ffd0c4') : HUD.muted, { shadow: null });
   }
 
+  // escudo na barra de vida: faixa azul-clara depois da vida (no fim da barra se passar do máximo)
+  shieldBar(ctx, f, x, y, w, h) {
+    if (!(f.shield > 0) || f.ko) return;
+    const sw = Math.max(1, Math.round(w * clamp(f.shield / f.maxHp, 0, 1)));
+    const sx = Math.min(x + Math.round(w * clamp(f.hp / f.maxHp, 0, 1)), x + w - sw);
+    ctx.fillStyle = '#c9ecff';
+    ctx.fillRect(sx, y, sw, h);
+  }
+
   // corta o texto (com "..") para caber em maxW pixels
   fitText(text, maxW, small) {
     if (PixelFont.measure(text, 1, small) <= maxW) return text;
@@ -1372,6 +1558,7 @@ class BattleRenderer {
         ctx.fillStyle = HUD.hpBg;
         ctx.fillRect(bx, ry + 5, bw, 1);
         ctx.fillStyle = main; ctx.fillRect(bx, ry + 5, Math.round(bw * hf), 1);
+        this.shieldBar(ctx, f, bx, ry + 5, bw, 1);
         return;
       }
       ctx.fillStyle = ELEMENTS[f.element].color;
@@ -1399,6 +1586,7 @@ class BattleRenderer {
       }
       ctx.fillStyle = main; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 2);
       ctx.fillStyle = light; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 1);
+      this.shieldBar(ctx, f, bx, ry + 8, bw, 2);
       ctx.fillStyle = HUD.en;
       ctx.fillRect(bx, ry + 10, Math.round(bw * clamp(f.energy / f.energyMax, 0, 1)), 1);
     });

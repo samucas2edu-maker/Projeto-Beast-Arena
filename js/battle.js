@@ -576,6 +576,7 @@ class Battle {
       dur *= m;
     }
     let s = this.hasStatus(f, id);
+    if (!this.headless) this.statusPop(f, id, def, !!s);
     if (s) {
       s.dur = Math.max(s.dur - s.t, dur);
       s.t = 0;
@@ -602,6 +603,16 @@ class Battle {
       this.addStatus(f, 'exposed', Math.max(s.dur, EXPOSED_DUR));
     }
     return s;
+  }
+  // efeito que acabou de pegar: setas subindo (buff) ou descendo (debuff) e o ícone do controle
+  // saltando sobre o alvo; renovação só mostra de novo depois de um tempo (zonas renovam sem parar)
+  statusPop(f, id, def, renewed) {
+    if (def.kind === 'mark' || id === 'trailing') return;
+    const pops = this.pops || (this.pops = new Map());
+    const key = f.id + ':' + id, last = pops.get(key);
+    if (renewed && last != null && this.time - last < 1.6) return;
+    pops.set(key, this.time);
+    this.addFx({ type: 'statusPop', f, kind: def.kind, icon: def.icon, color: def.color, dur: def.kind === 'cc' ? 1 : 0.9 });
   }
   // multiplicador de duração pelos retornos decrescentes (0 = imune agora)
   drMult(f, group) {
@@ -2068,6 +2079,8 @@ class Battle {
         if (this.rng() < 0.6) this.notifyThreat(tgt, { type: 'area', x: f.x, y: f.y, r: 30 });
       }
     }
+    // nome da habilidade sobre quem a usa, do começo da conjuração até o efeito (só visual)
+    if (kind === 'special' && !this.headless) this.addFx({ type: 'callout', f, ab, text: abilityName(ab, f.element), dur: total + 1.3 });
     if (kind === 'special' && ab.tags && ab.tags.includes('damage') && tgt && tgt.side !== f.side && !extra.joint) {
       this.maybeJoint(f, ab, tgt);
     }
@@ -2077,6 +2090,7 @@ class Battle {
   interruptCast(f, text) {
     if (!f.cast) return;
     if (f.cast.kind === 'special') f.energy = Math.min(f.energyMax, f.energy + f.cast.ab.cost * 0.5);
+    if (!this.headless) for (const fx of this.fx) if (fx.type === 'callout' && fx.f === f && !fx.cut) { fx.cut = true; fx.dur = Math.min(fx.dur, fx.t + 0.6); }
     this.addText(f.x, f.y - 26, text || 'INTERROMPIDO', text ? '#ffd27a' : '#c9c9c9', !!text);
     if (text) this.addLog(f.name + ': ' + text.toLowerCase().replace('!', '') + '!', 'sys');
     f.cast = null;
@@ -2272,12 +2286,12 @@ class Battle {
         if (ab.emergency && tgt.hp / tgt.maxHp < 0.3) amt *= ab.emergency;
         this.heal(f, tgt, amt, { crit, ability: true });
         if (crit && ab.crit && ab.crit.regen) this.addStatus(tgt, 'regen', ab.crit.regen, { src: f });
-        this.addFx({ type: 'heal', x: tgt.x, y: tgt.y, dur: 0.6 });
+        this.addFx({ type: 'healBig', f: tgt, x: tgt.x, y: tgt.y, dur: 0.9 });
         break;
       }
       case 'healAoe': {
         const crit = this.rng() < this.critChance(f, null);
-        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius, color: '#6dff8b', dur: 0.6, vfx: 'song' });
+        this.addFx({ type: 'healWave', x: f.x, y: f.y, r: ab.radius, dur: 0.7 });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit, ability: true });
@@ -2311,7 +2325,7 @@ class Battle {
       }
       case 'shieldAlly': {
         this.addShield(tgt, tgt.pctHp * (ab.shieldPct || 0.2) * this.healPower(f), ab.duration || 5);
-        this.addFx({ type: 'shield', x: tgt.x, y: tgt.y, dur: 0.6 });
+        this.addFx({ type: 'shieldForm', f: tgt, x: tgt.x, y: tgt.y, dur: 0.8 });
         this.addFx({ type: 'link', a: f, b: tgt, dur: 0.5, color: '#9fd8ff' });
         this.addText(tgt.x, tgt.y - 28, 'BARREIRA!', '#9fd8ff');
         break;
