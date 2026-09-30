@@ -10,6 +10,8 @@
 // =============================================================
 
 const px = (v) => Math.round(v * RS);
+// quem rasteja (serpente): a onda corre pelo corpo em 4 quadros (fase 0, 90, 180 e 270 graus)
+const SLITHER = ['pass', 'walkA', 'walkC', 'walkB'];
 
 // Ícones de status 5x5
 const STATUS_ICONS = {
@@ -251,12 +253,20 @@ class BattleRenderer {
     // no ar (salto, recuo) e pouso
     if (z > 1.5) { out.pose = 'jump'; return out; }
     if (t - st.landT < 0.14) { out.pose = 'land'; return out; }
+    // voadores: as asas batem o tempo todo (mais rápido quando se deslocam), sem passos no chão
+    if (Models.flies(f.mon)) {
+      const going = Math.hypot(f.vx, f.vy) > 12 || (dt > 0 && moved / dt > 14);
+      st.flapPh = (st.flapPh == null ? st.off || 0 : st.flapPh) + (f.boss ? 1.5 : 2.4) * (going ? 1.4 : 1) * dt;
+      const ph = Math.floor(st.flapPh * 4) % 4;
+      out.pose = ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
+      return out;
+    }
     // andando: o ciclo acompanha a distância percorrida (os pés não "patinam")
     if (Math.hypot(f.vx, f.vy) > 12 || (dt > 0 && moved / dt > 14)) {
       const rate = clamp(moved / 22 / (dt || 1 / 60), 1.3, 3.2);   // ciclos de passo por segundo
       st.walkPh += rate * dt;
       const ph = Math.floor(st.walkPh * 4) % 4;
-      out.pose = ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
+      out.pose = Models.slithers(f.mon) ? SLITHER[ph] : ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
       return out;
     }
     // parado: respira e pisca de vez em quando
@@ -273,9 +283,17 @@ class BattleRenderer {
   }
 
   // ---------------- quadro ----------------
+  // relógio visual: o da luta para quando ela acaba; este segue, para a queda final não congelar
+  vtime(b) { return b.time + (b.state === 'ended' ? b.endT : 0); }
+  // quanto a tela final espera depois do fim (a queda do chefe leva mais tempo)
+  endHold(b) { return this.bossDeath ? 3.4 : 1.3; }
+
   render() {
     const ctx = this.ctx, b = this.battle;
     MonsterSprites.pump(4);   // poses restantes, alguns quadros por vez
+    const vt = this.vtime(b), fdt = this.lastVt != null ? clamp(vt - this.lastVt, 0, 0.1) : 0;
+    this.lastVt = vt;
+    this.stepVfx(fdt);
     this.updateCamera(b);
     if (this.bands) { ctx.fillStyle = '#0b141c'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     ctx.save();
@@ -284,7 +302,7 @@ class BattleRenderer {
     this.worldTransform(ctx);
     if (b.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * b.shake * 0.7), Math.round((Math.random() - 0.5) * b.shake * 0.7));
     // passadas do chefe (que anda no chão): a tela treme um pouco (só visual, não mexe na luta)
-    if (this.stepShake > 0.2) { ctx.translate(0, Math.round(Math.sin(b.time * 60) * this.stepShake)); this.stepShake *= 0.82; }
+    if (this.stepShake > 0.2) { ctx.translate(Math.round(Math.cos(vt * 47) * this.stepShake * 0.4), Math.round(Math.sin(vt * 60) * this.stepShake)); this.stepShake *= 0.82; }
     ctx.drawImage(this.bg, 0, 0);
     this.drawZones(ctx, b);
     this.drawAoes(ctx, b);
@@ -303,12 +321,43 @@ class BattleRenderer {
     this.drawProjectiles(ctx, b);
     this.drawFx(ctx, b);
     this.drawParticles(ctx, b);
+    this.drawVfx(ctx);
     for (const f of b.fighters) this.drawOverhead(ctx, f, b);
     this.drawTexts(ctx, b);
     if (b.mode === 'boss') this.drawBossMood(ctx, b);
     ctx.restore();
+    // clarão do golpe final no chefe
+    if (this.whiteFlash > 0) {
+      ctx.globalAlpha = Math.min(1, this.whiteFlash) * 0.8; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, this.top, this.vw, RH); ctx.globalAlpha = 1;
+      this.whiteFlash -= fdt * 4;
+    }
     this.drawHud(ctx, b);
     this.drawBanner(ctx, b);
+  }
+
+  // ---------------- partículas da tela (poeira, estouros, fumaça): só visual, no relógio visual ----------------
+  puff(x, y, n, o) {
+    const list = this.vfx || (this.vfx = []);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (o.speed || 20) * (0.4 + Math.random() * 0.6);
+      list.push({ x: x + (Math.random() - 0.5) * (o.spread || 0), y: y + (Math.random() - 0.5) * (o.spreadY || 0), vx: Math.cos(a) * sp * (o.flat ? 1.6 : 1),
+        vy: o.flat ? Math.sin(a) * sp * 0.35 - (o.lift || 0) : Math.sin(a) * sp - (o.lift || 0), g: o.g || 0, t: 0, life: (o.life || 0.6) * (0.6 + Math.random() * 0.6),
+        color: o.colors[Math.floor(Math.random() * o.colors.length)], size: o.size || 1, drag: o.drag || 0 });
+    }
+  }
+  stepVfx(dt) {
+    if (!this.vfx || !this.vfx.length || !dt) return;
+    for (const p of this.vfx) { p.t += dt; p.vy += p.g * dt; if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt; } p.x += p.vx * dt; p.y += p.vy * dt; }
+    this.vfx = this.vfx.filter((p) => p.t < p.life);
+  }
+  drawVfx(ctx) {
+    if (!this.vfx || !this.vfx.length) return;
+    for (const p of this.vfx) {
+      ctx.globalAlpha = clamp(1 - p.t / p.life, 0, 1) * (p.size > 1 ? 0.8 : 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // ---------------- chefe: clima, golpe carregado e apresentação (a barra do chefe é a linha dele no painel, drawTeamPanel) ----------------
@@ -607,7 +656,7 @@ class BattleRenderer {
       return;
     }
     const st = this.state(f);
-    const fr = MonsterSprites.frame(f.mon, f.ko ? (st.hx > 0 ? 'sr' : 'sl') : st.view, 'idle');
+    const fr = MonsterSprites.frame(f.mon, f.ko ? (st.koView || st.view) : st.view, 'idle');
     const floats = Models.hovers(f.mon) && !f.ko;
     let w = Math.max(5, (fr.right - fr.left) * 0.36);
     if (floats) w *= 0.75;
@@ -681,6 +730,92 @@ class BattleRenderer {
     ctx.drawImage(art.canvas, px(f.x) - art.ax, top - art.h + 5);
   }
 
+  // ---------------- nocaute ----------------
+  // Monstro comum: o golpe (piscada), o próprio modelo desaba em 3 quadros (pernas cedem, barriga no chão,
+  // cabeça tomba), poeira e um quique no impacto, a cor apaga um pouco (nada de preto) e estrelinhas giram
+  // por uns segundos. Chefe: cambaleia com estouros de luz, desaba devagar com tremor forte, poeira e onda
+  // de choque, e a fúria sai do corpo em fumaça escura; a faixa de vitória espera a queda (endHold).
+  drawKo(ctx, f, b, st, gx, gy) {
+    const t = this.vtime(b);
+    const boss = !!f.boss;
+    if (st.koT == null) {
+      st.koT = t; st.koView = st.view; st.koHit = false; st.koStep = 0; st.koAir = null;
+      if (boss) { this.bossDeath = { f, t0: t }; this.whiteFlash = 1; this.stepShake = Math.max(this.stepShake || 0, 5); }
+      for (const p of ['hurt', 'ko1', 'ko2', 'ko3']) MonsterSprites.get(f.mon, st.koView, p);
+    }
+    const e = t - st.koT;
+    const T = boss ? { stag: 1.0, fall: 0.62 } : { stag: 0.09, fall: 0.27 };
+    let pose, flash = 0, ox = 0, oy = 0;
+    if (e < T.stag) {
+      pose = boss ? (Math.floor(e / 0.17) % 2 ? 'windup' : 'hurt') : 'hurt';
+      if (boss) {
+        ox = Math.round(Math.sin(e * 38) * 1.5);
+        // estouros de luz saindo do corpo enquanto ele cambaleia
+        const burst = [0.08, 0.42, 0.74].findIndex((x, i) => e >= x && st.koStep <= i);
+        if (burst >= 0) {
+          st.koStep = burst + 1;
+          const fr0 = MonsterSprites.get(f.mon, st.koView, 'idle');
+          const bx = gx - fr0.ax + fr0.left + Math.random() * (fr0.right - fr0.left), by = gy - fr0.ay + fr0.top + Math.random() * (fr0.bottom - fr0.top) * 0.7;
+          this.puff(bx, by, 26, { speed: 55, life: 0.55, colors: ['#ffffff', '#fff2b0', ELEMENTS[f.element].light, ELEMENTS[f.element].color], g: 40 });
+          this.stepShake = Math.max(this.stepShake || 0, 3);
+        }
+      } else flash = 1 - e / T.stag;
+    } else {
+      const p = clamp((e - T.stag) / T.fall, 0, 1), pp = p * p;   // cai acelerando
+      pose = pp < 0.3 ? 'ko1' : pp < 0.72 ? 'ko2' : 'ko3';
+      // quem voa ou flutua cai lá do alto (o quadro desmaiado já está no chão)
+      if (st.koAir == null) { const f0 = MonsterSprites.frame(f.mon, st.koView, 'idle'); st.koAir = Models.hovers(f.mon) ? Math.max(0, f0.ay - f0.bottom - 1) : 0; }
+      oy -= Math.round(st.koAir * (1 - pp));
+      const since = e - T.stag - T.fall;
+      if (p >= 1 && !st.koHit) {
+        st.koHit = true;
+        const frk = MonsterSprites.get(f.mon, st.koView, 'ko3'), w = Math.max(6, (frk.right - frk.left) * 0.5);
+        this.puff(gx, gy, boss ? 46 : 12, { speed: boss ? 34 : 16, spread: w * 1.4, spreadY: 3, flat: true, lift: boss ? 6 : 3, life: boss ? 1.1 : 0.55, drag: 2.2, size: boss ? 2 : 1, colors: ['#cdbfa3', '#b3a58a', '#e6dcc4'] });
+        if (boss) {
+          this.stepShake = Math.max(this.stepShake || 0, 8);
+          this.bossDeath.ring = { x: gx, y: gy, t0: t, w };
+        } else this.stepShake = Math.max(this.stepShake || 0, 1.2);
+      }
+      if (since > 0 && since < 0.1) oy = -1;
+      // chefe: a fúria sai do corpo em fumaça escura subindo
+      if (boss && since > 0 && since < 1.8) {
+        const frk = MonsterSprites.get(f.mon, st.koView, 'ko3');
+        for (let i = since < 0.7 ? 2 : 1; i > 0; i--) {
+          const sx = gx - frk.ax + frk.left + Math.random() * (frk.right - frk.left), sy = gy - frk.ay + frk.top + Math.random() * (frk.bottom - frk.top) * 0.5;
+          this.puff(sx, sy, 1, { speed: 5, lift: 12 + Math.random() * 12, life: 1.6, drag: 0.6, colors: ['#2a1838', '#3d2452', '#5a3a78', '#6d4a8e'], size: Math.random() < 0.5 ? 3 : 2 });
+        }
+      }
+    }
+    const fr = MonsterSprites.get(f.mon, st.koView, pose);
+    const dx = gx - fr.ax + ox, dy = gy - fr.ay + oy;
+    // onda de choque do chefe no chão
+    if (boss && this.bossDeath && this.bossDeath.ring) {
+      const R = this.bossDeath.ring, k = clamp((t - R.t0) / 0.55, 0, 1);
+      if (k < 1) { ctx.globalAlpha = (1 - k) * 0.8; ctx.fillStyle = '#fff2d0'; pxRing(ctx, R.x, R.y, R.w + k * R.w * 2.2, (R.w + k * R.w * 2.2) * 0.4, false); ctx.globalAlpha = 1; }
+    }
+    ctx.drawImage(fr.canvas, dx, dy);
+    // a cor apaga um pouco (o chefe, acalmado, um pouco mais devagar)
+    const fade = clamp((e - T.stag - T.fall * 0.4) / (boss ? 1.4 : 0.6), 0, 1);
+    if (fade > 0) { ctx.globalAlpha = fade * 0.55; ctx.drawImage(MonsterSprites.variant(fr, 'faded'), dx, dy); ctx.globalAlpha = 1; }
+    if (flash > 0) { ctx.globalAlpha = flash; ctx.drawImage(MonsterSprites.variant(fr, 'flash'), dx, dy); ctx.globalAlpha = 1; }
+    // estrelinhas girando sobre a cabeça (monstro comum), somem aos poucos
+    const se = e - T.stag - T.fall;
+    if (!boss && se > 0 && se < 4.2) {
+      const hx = dx + (fr.left + fr.right) / 2, hy = dy + fr.top - 2;
+      const a = clamp(se < 3.4 ? 1 : (4.2 - se) / 0.8, 0, 1);
+      const orb = Math.max(5, Math.min(9, (fr.right - fr.left) * 0.3));
+      for (let i = 0; i < 3; i++) {
+        const an = t * 4 + i * 2.094, sx = Math.round(hx + Math.cos(an) * orb), sy = Math.round(hy + Math.sin(an) * orb * 0.36);
+        ctx.globalAlpha = a * (Math.sin(an) > 0 ? 1 : 0.55);
+        // estrela de 5 px com contorno escuro (aparece na grama e na areia)
+        ctx.fillStyle = '#4a3200'; ctx.fillRect(sx - 3, sy - 1, 7, 3); ctx.fillRect(sx - 1, sy - 3, 3, 7);
+        ctx.fillStyle = '#ffe066'; ctx.fillRect(sx - 2, sy, 5, 1); ctx.fillRect(sx, sy - 2, 1, 5);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, sy, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   // ---------------- lutadores ----------------
   drawFighter(ctx, f, b) {
     if (f.dead) return;
@@ -692,25 +827,9 @@ class BattleRenderer {
       for (let i = 0; i < 3; i++) ctx.fillRect(gx - 3 + i * 3, gy - 2 - Math.floor((t + i * 3) % 5), 1, 1);
       return;
     }
-    if (f.ko) {
-      // nocaute: sobressalto, tomba de lado (olhos fechados), quica e perde a cor
-      if (st.koT == null) st.koT = b.time;
-      const e = b.time - st.koT;
-      const fr = MonsterSprites.get(f.mon, st.hx > 0 ? 'sr' : 'sl', 'hurt');
-      const k = clamp((e - 0.12) / 0.3, 0, 1), fk = k * k;
-      const hop = e < 0.12 ? Math.round(Math.sin(e / 0.12 * Math.PI) * 2) : e > 0.42 && e < 0.54 ? 1 : 0;
-      const midH = (fr.top + fr.bottom) / 2 - fr.ay;
-      const gray = clamp((e - 0.35) / 0.35, 0, 1);
-      ctx.save();
-      if (st.hx > 0) { ctx.translate(Math.round(gx - midH * fk), Math.round(gy - (fr.ax - fr.left - 1) * fk - hop)); ctx.rotate(-fk * Math.PI / 2); }
-      else { ctx.translate(Math.round(gx + midH * fk), Math.round(gy - (fr.right - fr.ax - 1) * fk - hop)); ctx.rotate(fk * Math.PI / 2); }
-      ctx.globalAlpha = 1 - gray * 0.15;
-      ctx.drawImage(fr.canvas, -fr.ax, -fr.ay);
-      if (gray > 0) { ctx.globalAlpha = gray * 0.85; ctx.drawImage(MonsterSprites.variant(fr, 'gray'), -fr.ax, -fr.ay); }
-      ctx.restore();
-      return;
-    }
+    if (f.ko) { this.drawKo(ctx, f, b, st, gx, gy); return; }
     st.koT = null;
+    if (!st.koWarm && f.hp < f.maxHp * 0.45 && !f.isClone) { st.koWarm = true; for (const p of ['hurt', 'ko1', 'ko2', 'ko3']) MonsterSprites.get(f.mon, st.view, p); }
     const an = this.animate(f, b, st);
     if (f.boss && (an.pose === 'walkA' || an.pose === 'walkB') && an.pose !== st.stepPose) {
       const bm = typeof bossModelOf === 'function' ? bossModelOf(f.mon) : null;
@@ -1313,6 +1432,8 @@ class BattleRenderer {
     } else if (b.state === 'running' && b.fightTime < 0.6) {
       text = 'LUTEM!'; color = '#ffd87a';
     } else if (b.state === 'ended') {
+      // a queda do chefe vem antes da faixa (a vitória aparece quando ele já está no chão)
+      if (this.bossDeath && this.vtime(b) - this.bossDeath.t0 < 2.4) return;
       // quem assiste pode ser do lado B (duelo, defesa no Coliseu): vitória é do ponto de vista dele
       const won = b.winner === (this.opts.side || 0);
       text = won ? 'VITÓRIA!' : 'DERROTA';

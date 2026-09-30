@@ -400,6 +400,14 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `regen` | `power` | cura `power` da vida do chefe por segundo | sangrando ou queimando (e 4 s depois) não se cura |
 | `shell` | `power` | corta essa fração do dano recebido | atordoado, petrificado ou com Defesa Reduzida fica exposto |
 | `enrage` | `after`, `every`, `step`, `max` | depois de `after` s, +`step` de dano a cada `every` s, até `max` | enfraquecido ou cansado, a fúria diminui |
+| `thorns` | `power` | quem acerta o chefe corpo a corpo leva de volta `power` do dano (0,05 a 1) | atiradores e dano de longe |
+| `ethereal` | `power` | o dano físico cai essa fração (0,1 a 0,9); o elemental entra inteiro | dano elemental |
+| `noheal` | `every`, `dur`, `power`, `first` | a cada `every` s, Ferida Profunda na equipe por `dur` s, cortando `power` da cura (0,3 a 1; padrão 0,5) | purificar (Chuva Curativa, Canção Serena), escudos |
+| `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa), atiradores |
+| `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | escudos, Proteger, Casulo e cura seguram o golpe carregado; Defesa Reduzida ainda abre a carapaça |
+| `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro mais ferido (Provocar não segura), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | Proteger, Troca de Lugar, Casulo, escudos e esquiva |
+
+Cada chefe da história junta **provas diferentes** (duas ou três, e troca nas fases), para que cada um peça uma equipe diferente: a equipe montada para um chefe perde muito para outro (`npm run sim-chefes` e o diagnóstico da matriz cruzada). `dur` fica menor que `every` e o `cast` da Caçada também.
 
 Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O chefe recebe metade da cura (um quarto sangrando ou queimando). Cada jogador leva **até 3 monstros** da equipe ativa, com a vida que eles têm. Vencer dá experiência (dividida entre os monstros de cada um), a recompensa, conta em `bossWins` e nas missões `defeat` com `kind: "boss"`.
 

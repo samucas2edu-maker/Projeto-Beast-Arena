@@ -18,15 +18,20 @@ const MonsterSprites = (() => {
     blink:  { p: { blink: true } },                           // piscada
     walkA:  { p: { walk: 1 } },
     walkB:  { p: { walk: -1 } },
+    walkC:  { p: { walk: 2 } },                               // só quem rasteja (4º quadro da onda; ver SLITHER)
     pass:   { p: {}, sq: [0.97, 1.04] },                      // passagem do passo (corpo sobe)
     windup: { p: { atk: -1 }, sq: [1.08, 0.91] },             // preparação do golpe
     atk:    { p: { atk: 1 }, sq: [0.94, 1.07] },              // golpe (estica para frente)
     hurt:   { p: { atk: -0.6, blink: true }, sq: [1.05, 0.93] },
     jump:   { p: { walk: 0.5 }, sq: [0.92, 1.1] },
     land:   { p: {}, sq: [1.12, 0.87] },
+    // desmaio: o próprio modelo desaba (pernas cedem, barriga no chão, cabeça tomba), olhos fechados
+    ko1:    { p: { ko: 0.4, atk: -0.5, blink: true } },
+    ko2:    { p: { ko: 0.75, atk: -0.3, blink: true }, sq: [1.04, 0.97] },
+    ko3:    { p: { ko: 1, blink: true }, sq: [1.06, 0.9] },
   };
   // ordem da fila de segundo plano (o que aparece primeiro na luta vem antes)
-  const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land'];
+  const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land', 'ko1', 'ko2', 'ko3'];
 
   function monKey(mon) {
     const c = mon.colors || {};
@@ -90,9 +95,10 @@ const MonsterSprites = (() => {
     return queue.length;
   }
   // quadros parados na hora (todas as vistas); o resto vai para a fila
+  const posesOf = (mon) => (Models.slithers(mon) ? WARM_ORDER.concat('walkC') : WARM_ORDER);
   function warm(mon) {
     for (const v in VIEWS) frame(mon, v, 'idle');
-    for (const p of WARM_ORDER) for (const v in VIEWS) enqueue(mon, v, p, false);
+    for (const p of posesOf(mon)) for (const v in VIEWS) enqueue(mon, v, p, false);
   }
   // início de batalha: na hora só a vista em que cada um começa; depois as outras vistas
   // paradas de todos e então as poses, pose por pose (todos ficam prontos juntos).
@@ -100,14 +106,14 @@ const MonsterSprites = (() => {
   function warmBattle(list) {
     for (const { mon, view } of list) frame(mon, view, 'idle');
     for (const { mon } of list) for (const v in VIEWS) enqueue(mon, v, 'idle', false);
-    for (const p of WARM_ORDER) for (const { mon } of list) for (const v in VIEWS) enqueue(mon, v, p, false);
+    for (const p of WARM_ORDER.concat('walkC')) for (const { mon } of list) if (p !== 'walkC' || Models.slithers(mon)) for (const v in VIEWS) enqueue(mon, v, p, false);
   }
   // tudo de uma vez (ferramentas / testes)
   function prewarm(mon) {
-    for (const v in VIEWS) for (const p in POSES) frame(mon, v, p);
+    for (const v in VIEWS) for (const p in POSES) if (p !== 'walkC' || Models.slithers(mon)) frame(mon, v, p);
   }
 
-  // variantes: branco (acerto), cinza (nocaute), pedra (petrificado)
+  // variantes: branco (acerto), cinza, apagado (nocaute), pedra (petrificado)
   function variant(f, kind) {
     if (f[kind]) return f[kind];
     const c = document.createElement('canvas');
@@ -121,6 +127,8 @@ const MonsterSprites = (() => {
       const g = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
       if (kind === 'flash') { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; }
       else if (kind === 'gray') { const v = g * 0.72; d[i] = v; d[i + 1] = v; d[i + 2] = v * 1.06; }
+      // apagado (nocaute): perde parte da cor sem escurecer
+      else if (kind === 'faded') { d[i] = d[i] * 0.35 + g * 0.65 + 10; d[i + 1] = d[i + 1] * 0.35 + g * 0.65 + 10; d[i + 2] = d[i + 2] * 0.35 + g * 0.65 + 16; }
       else if (kind === 'stone') { const v = g * 0.5 + 72; d[i] = v; d[i + 1] = v * 0.97; d[i + 2] = v * 0.9; }
     }
     ctx.putImageData(img, 0, 0);

@@ -239,7 +239,9 @@ const BattleView = {
       Sound.music(null);
       Sound.play(b.winner === (this.opts.side || 0) ? 'win' : 'lose');
     }
-    if (b.state === 'ended' && b.endT > 1.3 && !this.notified) {
+    // a tela final espera a queda do último (e a do chefe, que é mais longa)
+    const hold = this.renderer && this.renderer.endHold ? this.renderer.endHold(b) : 1.3;
+    if (b.state === 'ended' && b.endT > hold && !this.notified) {
       this.notified = true;
       if (this.opts.onEnd) this.opts.onEnd(b);
     }

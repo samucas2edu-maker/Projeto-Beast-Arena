@@ -861,6 +861,12 @@ Object.assign(Screens, {
     regen: ['Regeneração', 'O chefe se cura sem parar. Sangrando ou queimando (e alguns segundos depois), ele não se cura.'],
     shell: ['Carapaça', 'Corta boa parte do dano. Atordoado, petrificado ou com a Defesa Reduzida, ele fica exposto.'],
     enrage: ['Fúria', 'Fica mais forte com o tempo. Enfraquecido ou Cansado, a fúria diminui.'],
+    thorns: ['Espinhos', 'Quem bate corpo a corpo leva de volta parte do dano. Atiradores e dano de longe não sofrem.'],
+    ethereal: ['Forma Etérea', 'O dano físico quase não entra. Leve dano elemental.'],
+    noheal: ['Miasma', 'De tempos em tempos a cura da sua equipe cai muito por alguns segundos. Purificar (Chuva Curativa, Canção Serena) tira; escudos seguram sem depender de cura.'],
+    silence: ['Silêncio', 'De tempos em tempos sua equipe fica sem habilidades especiais. Cura que vem do ataque básico ou da passiva continua.'],
+    unstoppable: ['Imparável', 'Controles não pegam (nem para interromper o golpe carregado). Escudos, Proteger e Casulo seguram o golpe.'],
+    hunt: ['Caçada', 'Salta no monstro mais ferido e o golpeia com força; Provocar não segura. Proteger, Troca de Lugar, Casulo e escudos salvam a presa; quem esquiva escapa.'],
   },
   closeBossPanel() {
     const b = Screens._bossModal;

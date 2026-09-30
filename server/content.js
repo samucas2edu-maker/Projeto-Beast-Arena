@@ -680,8 +680,15 @@ const MECHS = {
   regen: { power: [0.001, 0.1] },
   shell: { power: [0.05, 0.9] },
   enrage: { after: [0, 200], every: [1, 60], step: [0.01, 2], max: [1, 6] },
+  thorns: { power: [0.05, 1] },
+  ethereal: { power: [0.1, 0.9] },
+  unstoppable: {},
+  noheal: { every: [3, 60], dur: [1, 30], power: [0.3, 1], first: [0.5, 60] },
+  silence: { every: [3, 60], dur: [0.5, 8], first: [0.5, 60] },
+  hunt: { every: [4, 60], cast: [0.4, 3], power: [0.05, 2], first: [1, 60] },
 };
-const MECH_REQUIRED = { charge: ['every', 'cast', 'power'], pulse: ['every', 'power'], regen: ['power'], shell: ['power'], enrage: ['after', 'every', 'step', 'max'] };
+const MECH_REQUIRED = { charge: ['every', 'cast', 'power'], pulse: ['every', 'power'], regen: ['power'], shell: ['power'], enrage: ['after', 'every', 'step', 'max'],
+  thorns: ['power'], ethereal: ['power'], unstoppable: [], noheal: ['every', 'dur'], silence: ['every', 'dur'], hunt: ['every', 'power'] };
 function checkMechanics(list, E) {
   if (!Array.isArray(list) || list.length > 4) { E('lista de até 4 comportamentos'); return []; }
   const out = [];
@@ -698,6 +705,8 @@ function checkMechanics(list, E) {
     }
     for (const k of MECH_REQUIRED[m.type]) if (m[k] == null) EM(m.type + ' precisa de "' + k + '"');
     if (m.type === 'charge' && m.cast >= m.every) EM('charge: "cast" menor que "every"');
+    if (m.type === 'hunt' && m.cast != null && m.cast >= m.every) EM('hunt: "cast" menor que "every"');
+    if ((m.type === 'noheal' || m.type === 'silence') && m.dur >= m.every) EM(m.type + ': "dur" menor que "every"');
     out.push(JSON.parse(JSON.stringify(m)));
   });
   return out;

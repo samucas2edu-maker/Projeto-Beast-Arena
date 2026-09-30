@@ -39,7 +39,7 @@
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
-// Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2]
+// Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada]
 // =============================================================
 'use strict';
 const { loadShared } = require('../server/shared');
@@ -52,31 +52,47 @@ const args = process.argv.slice(2);
 const N = +(args.find((a) => /^\d+$/.test(a)) || 40);
 const only = (args.find((a) => /^[a-z_,]+$/.test(a)) || '').split(',').filter(Boolean);
 const PLAYERS = +((args.find((a) => a.startsWith('--jogadores=')) || '--jogadores=2').split('=')[1]);
+const CROSS = args.includes('--cruzada');
 const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
 
 // ---------------- ferramentas de cada monstro contra cada comportamento ----------------
 const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, confusion: 1, dive: 0.8, headbutt: 0.6, sonicScream: 0.7, roar: 0.6, telekinesis: 0.5, rockfall: 0.5, crushingLeap: 0.4, charge: 0.3,
   grabThrow: 0.3, hook: 0.2, punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15, quake: 0.1 };
-const SUSTAIN = { healingLight: 1, soothingSong: 1, blessing: 1, sanctuary: 0.9, healRain: 0.9, barrier: 0.8, rejuvenate: 0.8, cocoon: 0.8, lifeGift: 0.7, lifePulse: 0.4, healingAura: 0.5, drain: 0.5, fortify: 0.5,
-  generousHeart: 0.5, garden: 0.5, guardAlly: 0.4, vampBite: 0.4, bloodPact: 0.4, swap: 0.35, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3, reap: 0.3,
-  heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
+// quanto cada cura/proteção segura de verdade numa luta de chefe (medido: suporte com cada uma no lugar da Luz Curativa)
+const SUSTAIN = { healingLight: 1, rejuvenate: 0.85, blessing: 0.8, soothingSong: 0.8, barrier: 0.75, healRain: 0.7, sanctuary: 0.45, cocoon: 0.5, lifeGift: 0.45, lifePulse: 0.4, healingAura: 0.5, drain: 0.5,
+  fortify: 0.5, generousHeart: 0.5, garden: 0.3, guardAlly: 0.3, vampBite: 0.4, bloodPact: 0.4, swap: 0.25, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3,
+  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1 };
 const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
 const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3 };
 const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
+// provas novas (v0.16): purificar (Miasma), escudo/proteção (Imparável, Caçada), cura que não depende de especial (Silêncio)
+const CLEANSE = { soothingSong: 1, healRain: 1, warCry: 0.2 };
+const SHIELD = { barrier: 1, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2 };
+const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5 };
+const PASSIVE_SUSTAIN = { lifePulse: 1, healingAura: 0.8, generousHeart: 0.6, regeneration: 0.5, vampTouch: 0.4, bloodthirst: 0.3 };
 const ELEM_AB = new Set(Object.keys(G.ABILITIES).filter((id) => G.ABILITIES[id].dmg === 'elemental'));
+const MELEE_KINDS = new Set(['melee', 'flurry', 'grab', 'blink', 'dash', 'leap', 'dive', 'swoop', 'spin']);
+const isMelee = (ab) => !!ab && ab.dmg && (MELEE_KINDS.has(ab.kind) || (ab.kind === 'aoeSelf' && ab.power > 0));
+const isRanged = (ab) => !!ab && ab.dmg && !isMelee(ab) && (ab.range || 0) >= 60;
 function profile(m) {
   const abs = [m.abilities.basic, m.abilities.passive, m.abilities.special1, m.abilities.special2];
   const sum = (T) => abs.reduce((s, a) => s + (T[a] || 0), 0);
   const st = G.computeStats(m);
+  const basic = G.ABILITIES[m.abilities.basic], specials = [m.abilities.special1, m.abilities.special2].map((a) => G.ABILITIES[a]);
+  const score = (fn) => (fn(basic) ? 1 : 0) + specials.reduce((t, ab) => t + (fn(ab) ? 0.3 : 0), 0);
   return {
     interrupt: sum(INTERRUPT), sustain: sum(SUSTAIN), bleed: sum(BLEED), armor: sum(ARMOR), calm: sum(CALM),
+    cleanse: sum(CLEANSE), shield: sum(SHIELD), protect: sum(PROTECT), passiveSustain: sum(PASSIVE_SUSTAIN),
+    melee: score(isMelee), ranged: score(isRanged),
+    elemDmg: score((ab) => ab && ab.dmg === 'elemental'), physDmg: score((ab) => ab && ab.dmg === 'physical'),
+    evasive: abs.filter((a) => G.DODGE_ABILITIES.includes(a)).length * 0.5,
     elem: abs.some((a) => ELEM_AB.has(a)) ? m.element : null,
     power: st.hp / 60 + (st.str + st.elem) / 25 + st.def * 2 + st.atkSpd,
   };
 }
 function needOf(def) {
   const out = {};
-  const add = (list) => { for (const m of list || []) out[m.type] = Math.max(out[m.type] || 0, m.type === 'charge' ? 1 + m.power : 1); };
+  const add = (list) => { for (const m of list || []) out[m.type] = Math.max(out[m.type] || 0, m.type === 'charge' ? 1 + m.power : m.type === 'thorns' || m.type === 'ethereal' ? m.power * 2 : m.type === 'noheal' ? (m.power != null ? m.power : 0.5) : 1); };
   add(def.mechanics);
   for (const ph of def.phases || []) add(ph.mechanics);
   return out;
@@ -91,11 +107,21 @@ function teamScore(team, need) {
   // funções: tanque + suporte + dano (Formação Completa) valem muito contra qualquer chefe
   const syn = G.teamSynergy(team);
   score += syn.formation === 'full' ? 2.5 : syn.formation === 'partial' ? 1 : 0;
-  if (need.charge) score += 4 * need.charge * sat(s('interrupt') + 0.8 * pair('earth', 'water') + 0.7 * pair('electric', 'fire'));
-  if (need.pulse) score += 4 * sat(s('sustain'));
+  // Imparável: controles e petrificar não pegam (nem quebram a carga); o golpe só se aguenta com escudo e proteção
+  const cc = need.unstoppable ? 0 : 1;
+  const heal = need.noheal ? 1 - 0.8 * need.noheal : 1;   // Miasma: a cura rende menos (need.noheal = quanto ele corta)
+  if (need.charge) score += 4 * need.charge * sat(cc * (s('interrupt') + 0.8 * pair('earth', 'water') + 0.7 * pair('electric', 'fire')) + (1 - cc) * (s('shield') + 0.5 * s('protect') + 0.4 * heal * s('sustain')));
+  if (need.pulse) score += 4 * sat(heal * s('sustain') + (need.noheal ? 0.6 * s('shield') : 0));
   if (need.regen) score += 4 * sat(s('bleed') + 0.9 * pair('earth', 'fire'));
-  if (need.shell) score += 4 * sat(s('armor') + 0.4 * s('interrupt') + 0.8 * pair('earth', 'electric') + 0.5 * pair('earth', 'water'));
+  if (need.shell) score += 4 * sat(s('armor') + cc * 0.4 * s('interrupt') + 0.8 * pair('earth', 'electric') + cc * 0.5 * pair('earth', 'water'));
   if (need.enrage) score += 3 * sat(s('calm') + 0.6 * pair('water', 'fire'));
+  // Espinhos: quem bate corpo a corpo apanha de volta; atiradores e dano de longe
+  if (need.thorns) score += 4 * sat(s('ranged') * 0.8) - 1.6 * need.thorns * s('melee');
+  // Forma Etérea: o dano físico quase não entra; dano elemental
+  if (need.ethereal) score += 4 * sat(s('elemDmg') * 0.8) - 1.2 * need.ethereal * s('physDmg');
+  if (need.noheal) score += (2 + 2 * need.noheal) * sat(s('cleanse') + 0.5 * s('shield'));
+  if (need.silence) score += 3 * sat(s('passiveSustain') + 0.3 * s('ranged'));
+  if (need.hunt) score += 3 * sat(s('protect') + 0.6 * s('shield') + 0.4 * s('evasive'));
   return score;
 }
 const COMB = {};
@@ -107,17 +133,28 @@ function combos(n, k) {
   rec(0, []);
   return (COMB[key] = out);
 }
-// Laboratório: em cada parte, a habilidade do leque que mais puxa para a função; traço principal com afinidade
+// traço principal que quem planeja escolhe para cada função (o mais forte com afinidade: Cuidador no suporte...)
+const TRAIT_PREF = {
+  support: ['caretaker', 'protector', 'leader', 'resilient', 'patient'],
+  tank: ['protector', 'defensive', 'stubborn', 'resilient', 'leader', 'vengeful'],
+  striker: ['aggressive', 'hunter', 'reckless', 'vengeful', 'loner', 'stubborn', 'agitated'],
+  ranged: ['hunter', 'strategist', 'loner', 'patient', 'cowardly'],
+  controller: ['strategist', 'trickster', 'agitated', 'patient'],
+};
+// Laboratório: em cada parte, a habilidade do leque que mais puxa para a função (no suporte, a cura que mais
+// rende na luta: SUSTAIN); traço principal com afinidade, o mais forte que a família tem
 function buildFor(m, role) {
+  const val = (a) => ((G.BUILD_ROLE[a] || {})[role] || 0) + (role === 'support' ? 2 * (SUSTAIN[a] || 0) : 0);
   for (const slot of ['body', 'head', 'arms', 'legs']) {
     const ab = G.SLOT_ABILITY[slot];
-    let best = m.abilities[ab], bv = (G.BUILD_ROLE[best] || {})[role] || 0;
-    for (const a of G.partPool(m, slot)) { const v = (G.BUILD_ROLE[a] || {})[role] || 0; if (v > bv + 1e-9) { best = a; bv = v; } }
+    let best = m.abilities[ab], bv = val(best);
+    for (const a of G.partPool(m, slot)) { const v = val(a); if (v > bv + 1e-9) { best = a; bv = v; } }
     m.abilities[ab] = best;
   }
   const r = G.monsterRole(m);
-  const allowed = Object.keys(G.FAMILIES[m.family].traitWeights || {}).filter((t) => G.TRAITS[t] && G.TRAITS[t].roles.includes(r));
-  if (allowed.length && !G.hasAffinity(m.traits, r)) m.traits = [allowed[0]].concat(m.traits.filter((t) => t !== allowed[0]).slice(0, 1));
+  const fam = G.FAMILIES[m.family].traitWeights || {};
+  const pick = (TRAIT_PREF[r] || []).find((t) => fam[t] != null && G.TRAITS[t] && G.TRAITS[t].roles.includes(r));
+  if (pick && m.traits[0] !== pick) m.traits = [pick].concat(m.traits.filter((t) => t !== pick).slice(0, 1));
   return m;
 }
 function builtAs(m, want) {
@@ -240,6 +277,28 @@ function run(def, mode, dl) {
   }
   return { rate: w / N, time: t / N, to };
 }
+// --cruzada: quanto os iniciais aparecem nas equipes planejadas e quanto vence, contra cada chefe, a equipe
+// planejada para OUTRO chefe do mesmo tipo (no nível deste). Planejar vale quando essa fica bem abaixo da própria.
+function crossReport() {
+  const all = Object.values(C.bosses).filter((d) => !only.length || only.includes(d.id));
+  const starterNames = new Set(Object.values(C.world.starterMons).map((m) => m.name));
+  const M = Math.max(4, Math.round(N / 3));
+  const teams = {};
+  for (const def of Object.values(C.bosses)) teams[def.id] = Array.from({ length: M }, (_, i) => teamFor(def, 'plan', 0, i + 1));
+  console.log('\nMatriz cruzada (' + M + ' equipes por chefe): iniciais nas planejadas · equipe planejada para outro chefe, contra este');
+  let sumShare = 0, sumCross = 0;
+  for (const def of all) {
+    const share = teams[def.id].reduce((a, t) => a + t.filter((m) => starterNames.has(m.name)).length / t.length, 0) / M;
+    let w = 0, n = 0;
+    for (const o of Object.values(C.bosses)) {
+      if (o.id === def.id || o.type !== def.type) continue;
+      for (let i = 0; i < M; i++) { if (fight(def, teams[o.id][i].map((m) => Object.assign(clone(m), { level: def.mon.level })), (i + 1) * 104729).win) w++; n++; }
+    }
+    sumShare += share; sumCross += w / n;
+    console.log(def.id.padEnd(22) + ('iniciais ' + Math.round(share * 100) + '%').padEnd(16) + 'equipe de outro chefe ' + Math.round(100 * w / n) + '%');
+  }
+  console.log('média'.padEnd(22) + ('iniciais ' + Math.round(100 * sumShare / all.length) + '%').padEnd(16) + 'equipe de outro chefe ' + Math.round(100 * sumCross / all.length) + '%');
+}
 
 const pct = (r) => String(Math.round(r.rate * 100)).padStart(3) + '%';
 console.log('Chefes: ' + N + ' lutas por caso' + (PLAYERS !== 2 ? ' (globais com ' + PLAYERS + ' jogadores)' : '') + '\n');
@@ -251,3 +310,4 @@ for (const def of Object.values(C.bosses)) {
   console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + '         ' + rs.slice(0, 3).map(pct).join('  ') + '               ' + rs.slice(3, 6).map(pct).join('  ') + '    ' + pct(rs[6]) +
     '        (' + rs.slice(3, 6).map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
 }
+if (CROSS) crossReport();

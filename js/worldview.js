@@ -322,7 +322,7 @@ const WorldView = {
     const me = World.me();
     if (!me) return;
     for (const e of World.ents.values()) {
-      if (e.kind !== 'boss' || !e.path || e.st === 'dead') continue;
+      if (e.kind !== 'boss' || !e.path || e.st === 'dead' || (e.mon && Models.hovers(e.mon))) continue;   // quem voa não pisa
       const step = Math.floor(e.walkPh);
       if (step === e.lastStep) continue;
       e.lastStep = step;
@@ -490,10 +490,11 @@ const WorldView = {
       if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
       const hx = e.hx || 1;
       const view = !moving ? 'fr' : e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
-      const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+      const fly = Models.flies(e.mon);
+      const pose = fly ? this.flapPose(t, 1.5, 0) : moving ? (Models.slithers(e.mon) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(e.walkPh * 2) & 3] : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
       const f = MonsterSprites.get(e.mon, view, pose);
       const base = MonsterSprites.frame(e.mon, view, 'idle');
-      const rx = Math.max(8, (base.right - base.left) * 0.45);
+      const rx = Math.max(8, (base.right - base.left) * (Models.hovers(e.mon) ? 0.34 : 0.45));
       const k = (Math.sin(t / 260) + 1) / 2;
       ctx.globalAlpha = 0.25 + k * 0.2;
       ctx.fillStyle = e.st === 'lobby' ? '#5fd4ff' : '#ff4d3a';
@@ -509,13 +510,14 @@ const WorldView = {
       if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
       const hx = e.hx || 1;
       const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
-      const pose = moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
+      const fly = Models.flies(e.mon);
+      const pose = fly ? this.flapPose(t, 2.4, e.walkPh) : moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
       const f = MonsterSprites.get(e.mon, view, pose);
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
       ctx.globalAlpha = (e.st === 'fight' ? 0.55 : 1) * born;
       ctx.fillStyle = 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * 0.34), 2.2);
+      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
       ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
       ctx.globalAlpha = 1;
       return;
@@ -528,6 +530,8 @@ const WorldView = {
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
   },
+  // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro)
+  flapPose(t, hz, ph) { return ['walkA', 'pass', 'walkB', 'pass'][Math.floor((t / 1000 * hz + (ph || 0)) * 4) & 3]; },
   // companheiro do bando: mesmo passo e direção do líder, um pouco mais escuro (fica em segundo plano)
   drawFollower(ctx, fl, t) {
     const e = fl.e, look = e.pack.looks[fl.i], q = fl.q, T = WORLD_TILE;
@@ -537,7 +541,7 @@ const WorldView = {
     const hx = e.hx || 1;
     const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
     const ph = e.walkPh + 0.7 + fl.i * 1.3;
-    const pose = e.path ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const pose = Models.flies(look) ? this.flapPose(t, 2.4, ph) : e.path ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
     const f = MonsterSprites.get(look, view, pose);
     const base = MonsterSprites.frame(look, view, 'idle');
     const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;

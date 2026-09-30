@@ -315,6 +315,72 @@ section('Controle repetido vale menos (retornos decrescentes)');
   check('controle quebra a carga mesmo com o chefe imune', !boss.cast && !bb.isCC(boss));
 }
 
+section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparável e Caçada');
+{
+  const mkBoss = (mechanics) => { const m = mon({ family: 'reptile', seed: 131 }); m.boss = { hp: 5, dmg: 1, cc: 0, mechanics }; return m; };
+  const duel = (mechanics, team) => {
+    const bb = arena(team || [mon({ family: 'canine', seed: 132 }), mon({ family: 'canine', seed: 133 })], [mkBoss(mechanics)], { mode: 'boss' });
+    const boss = bb.fighters.find((f) => f.boss);
+    boss.mods = Object.assign({}, boss.mods, { ignorePhys: 0, thorns: 0 });
+    return { bb, boss, mine: bb.fighters.filter((f) => f.side === 0) };
+  };
+  const run = (D, secs) => { for (let t = 0; t < secs; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.stepBoss(D.boss, SIM_DT); } };
+  // Espinhos: só o golpe corpo a corpo volta
+  {
+    const D = duel([{ type: 'thorns', power: 0.5 }]), pa = D.mine[0];
+    pa.shield = 0;
+    const h0 = pa.hp; D.bb.dealDamage(pa, D.boss, 20, { type: 'physical', melee: true });
+    const back = h0 - pa.hp, h1 = pa.hp;
+    D.bb.dealDamage(pa, D.boss, 20, { type: 'physical' });
+    check('Espinhos: o golpe corpo a corpo volta para quem bate; o de longe, não', back > 0 && pa.hp === h1, back.toFixed(2));
+  }
+  // Forma Etérea: físico cai, elemental entra inteiro (mesmo chefe com e sem a prova)
+  {
+    const hit = (mechs, type) => { const D = duel(mechs), h = D.boss.hp; D.bb.dealDamage(D.mine[0], D.boss, 20, { type }); return h - D.boss.hp; };
+    const rp = hit([{ type: 'ethereal', power: 0.6 }], 'physical') / hit([], 'physical'), re = hit([{ type: 'ethereal', power: 0.6 }], 'elemental') / hit([], 'elemental');
+    check('Forma Etérea: dano físico cai 60%, o elemental entra inteiro', Math.abs(rp - 0.4) < 1e-6 && Math.abs(re - 1) < 1e-6, rp.toFixed(3) + ' / ' + re.toFixed(3));
+  }
+  // Miasma: Ferida Profunda mais forte na equipe toda (a comum continua em 50%)
+  {
+    const D = duel([{ type: 'noheal', every: 10, dur: 6, power: 0.75, first: 0.5 }]);
+    const m0 = D.bb.healTakenMult(D.mine[0]);
+    run(D, 0.6);
+    check('Miasma: a equipe toda fica com Ferida Profunda e recebe 75% menos cura', D.mine.every((f) => D.bb.hasStatus(f, 'grievous')) && Math.abs(D.bb.healTakenMult(D.mine[0]) / m0 - 0.25) < 1e-6,
+      (D.bb.healTakenMult(D.mine[0]) / m0).toFixed(3));
+    const E = duel([]), n0 = E.bb.healTakenMult(E.mine[0]);
+    E.bb.addStatus(E.mine[0], 'grievous', 3, null, E.boss);
+    check('... a Ferida Profunda comum continua em 50%', Math.abs(E.bb.healTakenMult(E.mine[0]) / n0 - 0.5) < 1e-6);
+  }
+  // Silêncio: a equipe toda sem especiais
+  {
+    const D = duel([{ type: 'silence', every: 10, dur: 2, first: 0.5 }]);
+    run(D, 0.6);
+    check('Silêncio: a equipe toda fica silenciada', D.mine.every((f) => D.bb.hasStatus(f, 'silenced')));
+  }
+  // Imparável: controles não pegam nem quebram o golpe carregado; efeitos negativos pegam
+  {
+    const D = duel([{ type: 'unstoppable' }, { type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }]), pa = D.mine[0];
+    check('Imparável: atordoar, petrificar, enraizar e silenciar não pegam', !D.bb.addStatus(D.boss, 'stunned', 1, null, pa) && !D.bb.addStatus(D.boss, 'petrified', 1, null, pa)
+      && !D.bb.addStatus(D.boss, 'rooted', 1, null, pa) && !D.bb.addStatus(D.boss, 'silenced', 1, null, pa));
+    D.bb.startCast(D.boss, D.boss.boss.mechs.find((m) => m.type === 'charge').ab, D.boss, 'special', { noEnergy: true });
+    D.bb.addStatus(D.boss, 'stunned', 1, null, pa); D.bb.addStatus(D.boss, 'stunned', 1, null, pa);
+    check('... nem quebram o golpe carregado', !!(D.boss.cast && D.boss.cast.ab.bossMove));
+    check('... mas Defesa Reduzida pega (abre a carapaça)', !!D.bb.addStatus(D.boss, 'armorBreak', 2, null, pa));
+  }
+  // Caçada: salta no mais ferido (Provocar não segura) e golpeia
+  {
+    const D = duel([{ type: 'hunt', every: 10, cast: 0.5, power: 0.4, first: 1 }], [mon({ family: 'canine', seed: 141 }), mon({ family: 'canine', seed: 142 }), mon({ family: 'canine', seed: 143 })]);
+    const prey = D.mine[2];
+    prey.hp = prey.maxHp * 0.6;
+    D.bb.addStatus(D.boss, 'taunted', 5, { src: D.mine[0] }, D.mine[0]);
+    run(D, 1.1);
+    check('Caçada: mira o monstro mais ferido, mesmo provocado', !!D.boss.cast && D.boss.cast.tgt === prey && D.boss.cast.ab.kind === 'bossHunt');
+    const h = prey.hp;
+    for (let t = 0; t < 0.8 && D.boss.cast; t += SIM_DT) D.bb.update(SIM_DT);
+    check('... salta até a presa e a golpeia', prey.hp < h && dhypot(D.boss.x - prey.x, D.boss.y - prey.y) < 90, (h - prey.hp).toFixed(1) + ' de dano');
+  }
+}
+
 section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
 {
   // um com Agilidade (fonte de esquiva) e outro de corpo pesado com Protetor (nenhuma fonte)
@@ -410,7 +476,7 @@ section('Descrições: toda habilidade tem ficha detalhada, com os números tira
   const ep = elementPartDetail({ element: 'fire', partLv: { special: 3 } });
   check('parte especial: marcas +8% e reações +6% por estrela', ep.lv === 3 && ep.rows[0].vals[2] === '16' && ep.rows[1].vals[4] === '24' && ep.rows[0].pre === '+' && ep.rows[0].unit === '%', JSON.stringify(ep));
   const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA');
-  check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === '17', hl && JSON.stringify(hl));
+  check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === String(ABILITIES.healingLight.power / 2), hl && JSON.stringify(hl));
   // alcance, área e conjuração em toda especial (ritmo no básico); empurrão, puxão e arremesso em px
   const noGeo = Object.values(ABILITIES).filter((a) => a.slot !== 'passive').filter((a) => {
     const ks = abilityDetail(a, {}).head.map((h) => h.k);

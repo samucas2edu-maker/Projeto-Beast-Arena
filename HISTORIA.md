@@ -102,7 +102,7 @@ Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda
 
 ## Chefes
 
-Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia de partes dos monstros comuns: o Dragão da Tormenta é um dragão completo, a Dama das Águas é uma serpente marinha completa. Cada um tem forma, cores, animações e um **kit de 4 habilidades** próprios (na luta de chefe, na versão de chefe: áreas maiores e efeitos mais longos) e todos lutam no **porte enorme**. Os que andam no chão fazem a arena tremer com as passadas, e todos entram com apresentação, barra de chefe (com as fases) e aviso na tela quando carregam um golpe. O chefe não pisca a cada golpe que leva: pisca quando recebe um efeito (um controle ou um efeito negativo).
+Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia de partes dos monstros comuns: o Dragão da Tormenta é um dragão completo, a Dama das Águas é uma serpente marinha completa, que rasteja em S com o corpo todo no chão e o pescoço erguido como uma naja. Cada um tem forma, cores, animações e um **kit de 4 habilidades** próprios (na luta de chefe, na versão de chefe: áreas maiores e efeitos mais longos) e todos lutam no **porte enorme**. Os que andam no chão fazem a arena tremer com as passadas (a Fúria dos Céus e o Dragão da Tormenta voam: batem as asas no ar, com a sombra no chão), e todos entram com apresentação, barra de chefe (com as fases) e aviso na tela quando carregam um golpe. O chefe não pisca a cada golpe que leva: pisca quando recebe um efeito (um controle ou um efeito negativo). Vencido, ele cambaleia com estouros de luz, a tela treme e clareia, desaba com uma nuvem de poeira e uma onda de choque, a fúria sai do corpo em fumaça escura e ele fica deitado, calmo; só então aparece a vitória.
 
 | Chefe | Criatura | Porte | Kit (básica · passiva · especial 1 · especial 2) |
 |---|---|---|---|
@@ -114,7 +114,7 @@ Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia d
 | Senhor das Brasas | salamandra colossal de couro negro rachado de magma | Enorme | Mordida Incandescente · Sangue de Magma · Sopro de Lava · Chuva de Brasas |
 | Rei Espectral | rei fantasma de manto em farrapos, coroa flutuante e lanterna de almas | Enorme | Toque Gélido · Forma Espectral · Lamento · Passo Espectral |
 | Guardiã da Alvorada | guardiã alada de armadura dourada, com disco de sol, lança e escudo | Enorme | Lança Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
-| Hidra do Brejo | hidra de cinco pescoços numa poça de lodo | Enorme | Mordidas da Hidra · Cabeças que Renascem · Bafo do Brejo · Bote da Hidra |
+| Hidra do Brejo | hidra de cinco pescoços, atarracada e coberta de musgo | Enorme | Mordidas da Hidra · Cabeças que Renascem · Bafo do Brejo · Bote da Hidra |
 | Titã de Basalto | gigante de rocha vulcânica com coração de magma | Enorme | Punho de Basalto · Pele de Basalto · Pisão Vulcânico · Erupção |
 | Dragão da Tormenta | dragão completo de asas abertas, chifres de raio e cristais de tempestade | Enorme | Garra da Tormenta · Escamas de Tempestade · Sopro Relâmpago · Queda da Tormenta |
 | Arauto do Eclipse | vulto de sombra com um anel de eclipse em volta da cabeça | Enorme | Orbe do Eclipse · Véu do Eclipse · Escuridão Total · Sombra Devoradora |
@@ -130,6 +130,14 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 | Regeneração (`regen`) | o chefe se cura sem parar | sangrando ou queimando (Fogo em alvo com Terra), e até 4 s depois, ele não se cura |
 | Carapaça (`shell`) | corta boa parte do dano | atordoado, petrificado ou com a Defesa Reduzida (Maldição, Ferroada, Fratura) ele fica exposto |
 | Fúria (`enrage`) | fica mais forte com o tempo | enfraquecido (Rugido, Maldição) ou cansado (Fogo em alvo Molhado), a fúria diminui |
+| Espinhos (`thorns`) | quem bate corpo a corpo leva de volta parte do dano | atiradores e dano de longe |
+| Forma Etérea (`ethereal`) | o dano físico quase não entra | dano elemental |
+| Miasma (`noheal`) | de tempos em tempos a cura da equipe cai muito por alguns segundos | purificar (Chuva Curativa, Canção Serena) tira; escudos seguram sem depender de cura |
+| Silêncio (`silence`) | de tempos em tempos a equipe fica sem especiais | cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
+| Imparável (`unstoppable`) | controles não pegam, nem para quebrar o golpe carregado | escudos, Proteger, Casulo e cura seguram o golpe; Defesa Reduzida ainda abre a carapaça |
+| Caçada (`hunt`) | salta no monstro mais ferido e o golpeia com força (Provocar não segura) | Proteger, Troca de Lugar, Casulo, escudos e esquiva |
+
+Cada chefe junta **provas diferentes**, e cada prova quebra uma parte da equipe "de sempre" (tanque que provoca, suporte que só cura, dano corpo a corpo, controles): contra os Espinhos o dano corpo a corpo se volta contra quem bate, contra a Forma Etérea o dano físico some, o Miasma tira a força de quem só cura, o Imparável ignora os controles e a Caçada passa por cima do tanque. Assim a equipe montada para um chefe perde muito para outro, e planejar vale mais que subir de nível.
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
@@ -160,14 +168,14 @@ Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** 
 
 | Soberano | Região | Família | Comportamento | Onde fica |
 |---|---|---|---|---|
-| Rei do Bosque | bosque | canino, terra | Uivo Ancestral (golpe carregado) | clareira do Rei, ao norte |
-| Dama das Águas | rio | peixe, água | Águas Curativas (regeneração) | lago acima da represa |
-| Rainha do Lodo | pântano | aberração, terra | Gás do Lodo (onda) | coração do lodaçal |
-| Colosso de Pedra | montanha | elemental, terra | Couraça de Pedra (carapaça) | fundo da mina |
-| Fúria dos Céus | planície | ave, elétrico | Tempestade Crescente (fúria) | olho da tempestade |
-| Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) | borda da cratera |
-| Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) | salão do eco |
-| Guardiã da Alvorada | santuário | deus, fogo | Égide (carapaça) → Julgamento (golpe carregado) → Luz Ardente (onda) | diante do Sino |
+| Rei do Bosque | bosque | canino, terra | Uivo Ancestral (golpe carregado) + Bote Selvagem (caçada) | clareira do Rei, ao norte |
+| Dama das Águas | rio | peixe, água | Águas Curativas (regeneração) + Escamas Cortantes (espinhos) | lago acima da represa |
+| Rainha do Lodo | pântano | aberração, terra | Gás do Lodo (onda) + Miasma (sem cura) | coração do lodaçal |
+| Colosso de Pedra | montanha | elemental, terra | Couraça de Pedra (carapaça) + Inabalável (imparável) | fundo da mina |
+| Fúria dos Céus | planície | ave, elétrico | Tempestade Crescente (fúria) + Corpo de Tempestade (forma etérea) | olho da tempestade |
+| Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) + Couro em Brasa (espinhos) | borda da cratera |
+| Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) + Forma Espectral (forma etérea) + Lamento Mudo (silêncio) | salão do eco |
+| Guardiã da Alvorada | santuário | deus, fogo | Égide (carapaça) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Chama Purificadora (sem cura) | diante do Sino |
 
 Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine).
 
@@ -177,10 +185,10 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 
 | Chefe | Covil (entrada) | Nível | Comportamentos | Abre quando |
 |---|---|---|---|---|
-| Hidra do Brejo | Toca da Hidra (sul do pântano) | 18 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) | capítulo 5 concluído |
-| Titã de Basalto | Caldeira do Titã (leste do vulcão) | 25 | Pele de Basalto (carapaça) + Terremoto (golpe carregado, 2 controles) | capítulo 7 concluído |
-| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) | história concluída |
-| Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 40 | Véu (carapaça) + Sombra (onda) → Eclipse Total (golpe carregado) → Fúria do Eclipse | história concluída e Dragão vencido |
+| Hidra do Brejo | Toca da Hidra (sul do pântano) | 18 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) + Bote das Cabeças (caçada) | capítulo 5 concluído |
+| Titã de Basalto | Caldeira do Titã (leste do vulcão) | 25 | Pele de Basalto (carapaça) + Terremoto (golpe carregado) + Colosso Imparável (imparável: o Terremoto não se interrompe) | capítulo 7 concluído |
+| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 3 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
+| Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 40 | Véu (carapaça) + Penumbra (sem cura) + Sombra (onda) → Eclipse Total (golpe carregado) + Corpo de Sombra (forma etérea) → Fúria do Eclipse + Devorar (caçada) | história concluída e Dragão vencido |
 
 ## Mapas: o que cada um tem
 

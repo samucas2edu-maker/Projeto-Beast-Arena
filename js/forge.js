@@ -176,6 +176,9 @@ const Forge = (() => {
     const matb = new Int16Array(N).fill(-1), grp = new Int16Array(N).fill(-1), band = new Int8Array(N).fill(-1);
     const local = new Array(prims.length);
     const mats = model.mats;
+    // corte no chão (modelo caído: as pernas somem por baixo do corpo, como dobradas)
+    const clipY = model.clipY != null ? model.clipY : null;
+    const dist = clipY === null ? sceneDist : (list, n, x, y, z) => Math.max(sceneDist(list, n, x, y, z), clipY - y);
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const X = minX + i + 0.5, Y = minY + j + 0.5;
@@ -196,7 +199,7 @@ const Forge = (() => {
         let t = t0, hit = false, px = 0, py = 0, pz = 0;
         for (let s = 0; s < 90 && t < t1; s++) {
           px = om[0] + dmu[0] * t; py = om[1] + dmu[1] * t; pz = om[2] + dmu[2] * t;
-          const d = sceneDist(local, n, px, py, pz);
+          const d = dist(local, n, px, py, pz);
           if (d < 0.03) { hit = true; break; }
           t += Math.max(d * 0.9 * smin, 0.02);
         }
@@ -209,8 +212,8 @@ const Forge = (() => {
         if (bp.pat && bp.mat2 >= 0 && bp.pat(px, py, pz)) mi = bp.mat2;
         // normal (tetraedro)
         const e = 0.3;
-        const f1 = sceneDist(local, n, px + e, py - e, pz - e), f2 = sceneDist(local, n, px - e, py - e, pz + e);
-        const f3 = sceneDist(local, n, px - e, py + e, pz - e), f4 = sceneDist(local, n, px + e, py + e, pz + e);
+        const f1 = dist(local, n, px + e, py - e, pz - e), f2 = dist(local, n, px - e, py - e, pz + e);
+        const f3 = dist(local, n, px - e, py + e, pz - e), f4 = dist(local, n, px + e, py + e, pz + e);
         let nx = f1 - f2 - f3 + f4, ny = -f1 - f2 + f3 + f4, nz = -f1 + f2 - f3 + f4;
         if (scaled) { nx /= SX; ny /= SY; nz /= SZ; }   // normal no espaço escalado
         const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;

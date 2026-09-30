@@ -11,7 +11,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, zigSpike, spark, flame, flameFan, ember, bubble, bubbles,
-    waveCrest, waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine } = Models.kit;
+    waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine } = Models.kit;
   const { rampHex } = Forge;
   const K = packRgba(22, 16, 30, 255);
 
@@ -44,7 +44,7 @@
   }
   function dragon(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.atk || 0;
+    const w = pose.walk || 0, atk = pose.atk || 0, fly = !!pose.fly, fl = pose.flap || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
     const by = 8.6 + rear * 1.4 - Math.abs(w) * 0.3;
     // ---------- tronco: peito alto, quadril mais baixo ----------
@@ -53,8 +53,10 @@
     B.E(0, by + 0.6 + rear, 6.8 + lunge * 0.8, 3.6, 4.6, 1.8, M.belly, { k: 1.2, g: G.body });            // peito dourado
     for (let i = 0; i < 5; i++) B.E(0, by - 4.1, 3.6 - i * 2.2, 2.8 - i * 0.2, 0.7, 1.2, M.belly, { k: 0.8, g: G.body });
     // ---------- pernas (quatro, garras de marfim) ----------
+    // no ar (voando) as patas ficam recolhidas junto da barriga, um pouco para trás
+    const up = fly ? by - 6.4 : 0;
     const leg = (x, z, g, ph, front) => {
-      const lift = Math.max(0, ph) * 1.4, zf = z + ph * 2.4;
+      const lift = Math.max(0, ph) * 1.4 + up, zf = z + ph * 2.4 - (fly ? 2.0 : 0);
       if (front) {
         B.C(x, by + 0.6, z, x * 1.1, 3.6 + lift, zf + 1.0, 2.0, 1.6, M.body, { k: 1.2, g });
         B.C(x * 1.1, 3.6 + lift, zf + 1.0, x * 1.12, 1.1 + lift, zf + 1.8, 1.6, 1.3, M.body, { k: 0.8, g });
@@ -68,14 +70,14 @@
     leg(3.6, 4.4 - rear * 1.2, G.fl, w, true); leg(-3.6, 4.4 - rear * 1.2, G.fr, -w, true);
     leg(4.0, -7.4, G.hl, -w, false); leg(-4.0, -7.4, G.hr, w, false);
     // ---------- cauda longa (ondula ao andar) com lâmina de raio ----------
-    const tail = spine(9, { z0: -10, z1: -29, y0: by - 1.2, y1: 2.6, r0: 3.2, r1: 0.8, amp: 3.6 + Math.abs(w) * 1.2, waves: 0.75, phase: w * 1.2, lift: 2.0, taper: 1.1 });
+    const tail = spine(9, { z0: -10, z1: -29, y0: by - 1.2, y1: fly ? by - 3.0 : 2.6, r0: 3.2, r1: 0.8, amp: 3.6 + Math.abs(w || fl * 0.6) * 1.2, waves: 0.75, phase: (w || fl * 0.6) * 1.2, lift: 2.0, taper: 1.1 });
     drawSpine(B, tail, M.body, { k: 1.1, g: G.tail });
     const te = tail[tail.length - 1];
     zigSpike(B, te.x, te.y + 0.4, te.z, te.x + 2.0, te.y + 6.0, te.z - 3.8, 1.1, { g: G.tail, mat: M.spark });
     zigSpike(B, te.x, te.y, te.z, te.x - 1.8, te.y + 3.6, te.z - 4.6, 0.9, { g: G.tail, mat: M.volt, dir: -1 });
     for (let i = 1; i < tail.length - 1; i += 2) spike(B, tail[i].x, tail[i].y + tail[i].r * 0.8, tail[i].z, tail[i].x, tail[i].y + tail[i].r + 2.0 - i * 0.12, tail[i].z - 1.2, 0.7, M.horn, { g: G.tail });
-    // ---------- asas de morcego abertas para cima (sobem na preparação, batem ao andar) ----------
-    const flap = w * 3.2 + rear * 3.6 - lunge * 3.0;
+    // ---------- asas de morcego abertas para cima (sobem na preparação, batem ao andar; no ar batem forte) ----------
+    const flap = fly ? fl * 7.5 - 2.5 + rear * 2 : w * 3.2 + rear * 3.6 - lunge * 3.0;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
       const sh = [sd * 4.2, by + 4.4, -2.6];
@@ -124,53 +126,57 @@
   }
 
   // ============================================================
-  // DAMA DAS ÁGUAS (enorme): serpente marinha inteira. O pescoço sai do lago num S alto e a cabeça olha para
-  // baixo; atrás, as corcovas do corpo e a ponta da cauda saem da água. Cabeça de dragão marinho com véus de
-  // barbatana e uma pérola na fronte. Escamas azul-marinho, ventre perolado, barbatanas turquesa.
+  // DAMA DAS ÁGUAS (enorme): serpente marinha inteira, rastejando. O corpo longo fica todo no chão em S e
+  // uma onda corre dele até a cauda (pose.walk = fase da onda: 0, 1, 2 e -1 são os quatro quadros do rastejar,
+  // ver SLITHER em render.js); a parte da frente se ergue como uma naja, com a cabeça olhando para a frente.
+  // Cabeça de dragão marinho com véus de barbatana e uma pérola na fronte. Escamas azul-marinho, ventre
+  // perolado, barbatanas turquesa, faixas escuras no lombo.
   // ============================================================
-  function hump(B, x0, x1, z, h, r, g) {
-    const pts = [];
-    for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push({ x: lerp(x0, x1, t), y: -0.8 + Math.sin(t * Math.PI) * h, z: z - Math.sin(t * Math.PI) * 0.8, r: r * (0.85 + 0.15 * Math.sin(t * Math.PI)) }); }
-    drawSpine(B, pts, M.body, { k: 1.0, g });
-    for (let i = 1; i < 6; i++) spike(B, pts[i].x, pts[i].y + r * 0.8, pts[i].z, pts[i].x, pts[i].y + r + 1.6, pts[i].z - 0.8, 0.5, M.mark, { g });
-    return pts;
-  }
   function serpent(mon, pose) {
     const B = builder(mon.size);
     const w = pose.walk || 0, atk = pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    // lago de onde ela sai, com ondas e espuma em volta do pescoço
-    B.E(0, 0.2, -3, 15, 0.45, 12, M.water, { k: 0.4, g: G.deco });
-    B.T(-2.0, 0.5, 1.6, 3.8, 0.6, M.foam, { k: 0.3, g: G.deco });
-    for (const [x, z, d] of [[-11, 3, -1], [10, 1, 1], [-6, -11, -1], [8, -11, 1]]) waveCrest(B, x, 0.1, z, 0.8, { dir: d });
-    // corcovas do corpo saindo da água atrás (arcos) e a ponta da cauda
-    hump(B, 4.0, 12.5, -5.0, 6.2 + w * 0.8, 2.2, G.seg);
-    hump(B, -3.0, -11.5, -9.0, 5.0 - w * 0.8, 1.9, G.seg + 1);
-    const tl = [[-12.5, 0, -7], [-14.0, 3.4 + w * 0.6, -6.2], [-14.6, 6.6, -5.6], [-14.2, 8.8 + w, -5.2]];
-    B.limb(tl, 1.7, 0.6, M.body, { k: 0.8, g: G.tail });
-    B.E(-14.0, 9.8 + w, -5.0, 0.4, 2.4, 1.8, M.mark, { k: 0.6, g: G.tail, rot: [0, -60, 0] });            // barbatana da cauda
-    // pescoço alto em S, com a curva de lado (aparece de frente)
-    const sway = w * 1.0;
-    const hy = 24.6 + rear * 1.8 - lunge * 3.6, hz = 4.0 + lunge * 5.6 - rear * 2.2, hx = 1.2 - sway * 0.6;
-    const neck = [[-2.0, -0.4, 1.4], [3.6 + sway, 5.6, 0.4], [4.4 + sway, 11.0, -0.4], [-1.4 - sway * 0.6, 16.4 + rear, 0.2 + lunge], [-2.2, 20.6 + rear * 1.4 - lunge * 2, hz - 3.0], [hx, hy - 1.8, hz - 1.6]];
-    B.limb(neck, 3.0, 2.1, M.body, { k: 1.5, g: G.body });
-    for (let i = 0; i < neck.length - 1; i++) {                                                          // ventre perolado
+    // ---------- corpo deitado em S: do pescoço (frente) até a ponta da cauda ----------
+    const N = 15, ph = w * Math.PI / 2;
+    const body = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const r = lerp(2.7, 0.55, Math.pow(t, 1.15));
+      const amp = (2.2 + 3.4 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * (1 - t * 0.25);
+      body.push({ x: Math.sin(t * 1.3 * Math.PI * 2 - ph) * amp * Math.min(1, t * 4 + 0.15), y: r * 0.92, z: lerp(2.4, -27, t), r });
+    }
+    const band = (x, y, z) => Math.sin(z * 0.95 + Math.sin(x * 0.4)) > 0.55 && y > 0.9;
+    drawSpine(B, body, M.body, { k: 1.1, g: G.body, mat2: M.mark, pat: band });
+    // barbatana ao longo do lombo e leque na ponta da cauda
+    for (let i = 1; i < N - 2; i += 2) {
+      const p = body[i];
+      spike(B, p.x, p.y + p.r * 0.7, p.z, p.x, p.y + p.r + 1.3 - i * 0.05, p.z - 1.0, 0.5, M.acc, { g: G.deco });
+    }
+    const te = body[N - 1], tp = body[N - 2];
+    for (const sd of [1, -1]) B.E(te.x + sd * 1.1, te.y + 0.4, te.z - 0.8, 0.35, 1.6, 2.4, M.mark, { k: 0.5, g: G.tail, rot: [0, Math.atan2(te.x - tp.x, te.z - tp.z) * 180 / Math.PI, sd * 40] });
+    // ---------- pescoço erguido (naja): sai da frente do corpo e sobe; preparação recua, golpe avança ----------
+    const b0 = body[0];
+    const hy = 14.2 + rear * 2.2 - lunge * 4.6, hz = 8.4 + lunge * 6.0 - rear * 2.6, hx = b0.x * 0.25;
+    const sway = w ? Math.sin(ph) * 0.6 : 0;
+    const neck = [[b0.x, b0.y, b0.z], [b0.x * 0.7 + sway, 3.6, 4.6], [b0.x * 0.4 + sway, 7.6 + rear * 0.6, 6.4 - rear * 0.6], [hx - sway * 0.4, 11.0 + rear * 1.4 - lunge * 2.4, 7.0 + lunge * 2.6 - rear * 1.6], [hx, hy - 1.6, hz - 1.4]];
+    B.limb(neck, 2.7, 1.9, M.body, { k: 1.3, g: G.body });
+    for (let i = 1; i < neck.length - 1; i++) {                                                          // ventre perolado
       const p = neck[i], q = neck[i + 1];
-      B.C(p[0], p[1], p[2] + 2.0, q[0], q[1], q[2] + 1.8, 1.2, 1.1, M.belly, { k: 0.8, g: G.body });
+      B.C(p[0], p[1], p[2] + 1.7, q[0], q[1], q[2] + 1.5, 1.2, 1.0, M.belly, { k: 0.8, g: G.body });
     }
-    // crista de barbatana ao longo da nuca (véu d'água)
-    for (let i = 1; i < neck.length; i++) {
-      const p = neck[i];
-      B.E(p[0], p[1] + 0.8, p[2] - 2.6, 0.42, 2.3, 1.7, M.mark, { k: 0.8, g: G.deco, rot: [18, 0, 0] });
-      B.C(p[0], p[1] + 0.2, p[2] - 1.8, p[0], p[1] + 2.6, p[2] - 4.4, 0.32, 0.14, M.acc, { k: 0, g: G.deco });
-    }
-    // barbatanas laterais no meio do pescoço
+    // capelo de naja: barbatanas abertas dos lados do pescoço
     const mid = neck[2];
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.fl : G.fr;
-      B.E(mid[0] + sd * 3.0, mid[1] - 0.6 + rear, mid[2] + 0.4, 0.4, 2.4, 3.0, M.mark, { k: 0.8, g, rot: [sd * -20, 10, sd * (50 + w * 12)] });
+      B.E(mid[0] + sd * 2.8, mid[1] + 0.6 + rear, mid[2] - 0.6, 0.4, 3.0, 2.6, M.mark, { k: 0.8, g, rot: [sd * -14, 8, sd * (40 + rear * 16)] });
     }
-    // cabeça de dragão marinho olhando para a frente e um pouco para baixo
+    // crista de barbatana na nuca (véu d'água)
+    for (let i = 2; i < neck.length; i++) {
+      const p = neck[i];
+      B.E(p[0], p[1] + 0.8, p[2] - 2.2, 0.4, 2.0, 1.5, M.mark, { k: 0.8, g: G.deco, rot: [18, 0, 0] });
+      B.C(p[0], p[1] + 0.2, p[2] - 1.6, p[0], p[1] + 2.4, p[2] - 3.8, 0.3, 0.12, M.acc, { k: 0, g: G.deco });
+    }
+    // ---------- cabeça de dragão marinho, olhando para a frente e um pouco para baixo ----------
     const open = lunge * 1.6 + rear * 0.5;
     B.E(hx, hy, hz, 2.9, 2.6, 3.3, M.body, { k: 1.3, g: G.head, rot: [0, 14, 0] });
     B.E(hx, hy - 1.1, hz + 3.2, 2.0, 1.4, 3.0, M.body, { k: 1.0, g: G.head, rot: [0, 18, 0] });        // focinho
@@ -348,8 +354,6 @@
       B.limb([[sd * 6.4, 7.4, 1.4], [sd * 9.6, 10.4 + rear * 2.6 - lunge, 2.4 + lunge * 2.4], [sd * 10.4, 13.6 + rear * 3.4 - lunge * 3, 3.2 + lunge * 4.4], [sd * 9.6, 15.2 + rear * 3.6 - lunge * 4.6, 4.2 + lunge * 5.6]], 2.0, 0.9, M.body, { k: 1.2, g });
       for (const d of [-0.7, 0.7]) B.C(sd * 9.6, 15.2 + rear * 3.6 - lunge * 4.6, 4.2 + lunge * 5.6, sd * (9.6 + d), 16.6 + rear * 3.8 - lunge * 5.4, 5.2 + lunge * 6.2, 0.45, 0.12, M.bone, { k: 0, g });
     }
-    // poças tóxicas em volta
-    for (const [x, z, r] of [[-9, 6, 2.2], [9.4, 5, 1.8], [0, -8.6, 2.4]]) B.E(x, 0.25, z, r, 0.2, r * 0.8, M.glow, { k: 0.3, g: G.deco });
     B.hover = 0;
     return B;
   }
@@ -406,14 +410,14 @@
   // ============================================================
   function thunderbird(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.atk || 0;
+    const w = pose.walk || 0, atk = pose.atk || 0, fly = !!pose.fly, fl = pose.flap || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
     const hip = 6.4 + rear * 0.8 - Math.abs(w) * 0.3;
-    // pernas e garras
+    // pernas e garras (no ar ficam recolhidas, garras para trás)
     for (const sd of [1, -1]) {
-      const g = sd > 0 ? G.hl : G.hr, ph = sd * w, lift = Math.max(0, ph) * 1.0;
-      B.C(sd * 2.2, hip, 0.2, sd * 2.4, 2.2 + lift, 0.6 + ph * 1.6, 1.0, 0.8, M.beak, { k: 0.6, g });
-      for (const d of [-0.9, 0, 0.9]) B.C(sd * 2.4, 1.2 + lift, 0.8 + ph * 1.6, sd * 2.4 + d, 0.3 + lift, 2.6 + ph * 1.6, 0.42, 0.12, M.dark, { k: 0, g });
+      const g = sd > 0 ? G.hl : G.hr, ph = sd * w, lift = Math.max(0, ph) * 1.0 + (fly ? hip - 4.2 : 0), bz = fly ? -1.6 : 0;
+      B.C(sd * 2.2, hip, 0.2, sd * 2.4, 2.2 + lift, 0.6 + ph * 1.6 + bz, 1.0, 0.8, M.beak, { k: 0.6, g });
+      for (const d of [-0.9, 0, 0.9]) B.C(sd * 2.4, 1.2 + lift, 0.8 + ph * 1.6 + bz, sd * 2.4 + d, 0.3 + lift, 2.6 + ph * 1.6 + bz * 2.2, 0.42, 0.12, M.dark, { k: 0, g });
     }
     // corpo erguido e peito claro
     B.E(0, hip + 5.2, 0, 4.6, 6.0, 4.2, M.body, { g: G.body, rot: [0, 16 - lunge * 14, 0] });
@@ -421,8 +425,8 @@
     // cauda em leque
     for (let i = -2; i <= 2; i++) B.C(i * 0.6, hip + 1.4, -3.0, i * 2.4, hip - 1.2, -9.4, 1.0, 0.4, i % 2 ? M.mark : M.body, { k: 0.5, g: G.tail });
     zigSpike(B, 0, hip - 0.4, -8.8, 0, hip + 2.2, -12.6, 0.8, { g: G.tail, mat: M.spark });
-    // asas de penas abertas para cima (batem ao andar)
-    const flap = w * 3.6 + rear * 4 - lunge * 3;
+    // asas de penas abertas para cima (batem ao andar; no ar batem forte)
+    const flap = fly ? fl * 8 - 3 + rear * 2 : w * 3.6 + rear * 4 - lunge * 3;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
       const sh = [sd * 3.8, hip + 8.4, -0.6], el = [sd * 9.0, hip + 12.4 + flap, -2.4], wr = [sd * 14.6, hip + 15.2 + flap * 1.5, -3.6];
@@ -575,7 +579,7 @@
   }
 
   // ============================================================
-  // HIDRA DO BREJO (enorme): corpo atarracado numa poça de lodo e cinco pescoços longos em leque (o do meio,
+  // HIDRA DO BREJO (enorme): corpo atarracado e cinco pescoços longos em leque (o do meio,
   // maior), que sobem do peito e se curvam para a frente; cabeças de serpente com chifres, presas e olhos
   // acesos, cada uma balançando no seu ritmo. Musgo e juncos no lombo; no golpe as cabeças mergulham.
   // ============================================================
@@ -583,18 +587,17 @@
     const B = builder(mon.size);
     const w = pose.walk || 0, atk = pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    B.E(0, 0.3, 0, 13, 0.5, 10, M.water, { k: 0.4, g: G.deco });                                         // poça de lodo
     const by = 5.0 + rear * 0.6 - Math.abs(w) * 0.3;
     B.E(0, by, -2.6, 7.0, 4.8, 7.4, M.body, { g: G.body });
     B.E(0, by + 0.8, 2.0 + lunge * 0.6, 6.0, 4.6, 4.2, M.body, { k: 2.2, g: G.body });
     B.E(0, by - 2.2, 2.6 + lunge * 0.6, 4.2, 1.6, 3.4, M.belly, { k: 1.0, g: G.body });
     for (const [x, z] of [[-3.6, -3.4], [3.2, -4.6], [0, -6.6]]) moss(B, x, by + 4.2, z, 2.0, G.body);
     for (let i = 0; i < 7; i++) B.C(-4.4 + i * 1.5, by + 3.4, -4 - (i % 3), -4.8 + i * 1.6, by + 6.8 + (i % 2), -4.6 - (i % 3), 0.3, 0.1, M.leaf, { k: 0, g: G.deco });   // juncos
-    // patas curtas afundadas no lodo
+    // patas curtas e grossas
     for (const [x, z, g, ph] of [[5.2, 3.8, G.fl, w], [-5.2, 3.8, G.fr, -w], [5.4, -6.4, G.hl, -w], [-5.4, -6.4, G.hr, w]]) {
       B.C(x, by - 1.4, z, x * 1.1, 1.0 + Math.max(0, ph), z + ph * 1.6 + 0.8, 2.0, 1.6, M.body, { k: 1.0, g });
     }
-    // cauda que some na poça
+    // cauda grossa arrastando no chão
     B.limb([[0, by - 1, -9], [w * 2, 2.6, -13.2], [w * 3, 0.8, -16.2]], 2.6, 1.2, M.body, { k: 1.0, g: G.tail });
     // cinco pescoços em leque: sobem do peito e se curvam para a frente
     const heads = [[-10.8, 14.6, 6.6, G.neck2, 0.9], [-5.8, 19.4, 8.2, G.neck3, 1.0], [0, 22.6, 9.2, G.head, 1.2], [5.8, 19.4, 8.2, G.seg, 1.0], [10.8, 14.6, 6.6, G.seg + 1, 0.9]];
@@ -732,13 +735,13 @@
 
   // escala visual pelo tamanho: grande na luta de chefe, bem menor docilizado (perto dos monstros da equipe)
   const bossScale = (base) => (mon) => base * clamp(0.45 + 0.125 * mon.size, 0.5, 1);
-  Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON_PAL, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
-  Models.register('boss:dama_das_aguas', { build: serpent, palette: SERPENT_PAL, scale: bossScale(1.05), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
+  Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON_PAL, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
+  Models.register('boss:dama_das_aguas', { build: serpent, palette: SERPENT_PAL, scale: bossScale(1.05), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, slithers: () => true });
   Models.register('boss:rei_do_bosque', { build: wolfKing, palette: WOLF_PAL, scale: bossScale(1.45), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
   Models.register('boss:rei_espectral', { build: wraithKing, palette: WRAITH_PAL, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
   Models.register('boss:rainha_do_lodo', { build: slimeQueen, palette: SLIME_PAL, scale: bossScale(1.35), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
   Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM_PAL, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
-  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD_PAL, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
+  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD_PAL, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
   Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER_PAL, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false });
   Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN_PAL, scale: bossScale(1.15), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => true });
   Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA_PAL, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });

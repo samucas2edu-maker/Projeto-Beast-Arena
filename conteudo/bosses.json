@@ -20,9 +20,10 @@
         "power": 2,
         "resist": 2,
         "first": 8
-      }
+      },
+      { "type": "hunt", "name": "Bote Selvagem", "every": 11, "power": 0.75, "first": 6 }
     ],
-    "hint": "Carrega um uivo que fere a equipe toda. São precisos 2 controles seguidos (atordoar, silenciar, apavorar ou petrificar) para interromper: leve mais de um monstro que controla.",
+    "hint": "Carrega um uivo que fere a equipe toda (2 controles seguidos interrompem) e salta no monstro mais ferido: Provocar não segura o Bote, mas Proteger, escudo e cura salvam.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
@@ -40,9 +41,10 @@
     "dmg": 2.24,
     "cc": 0.3,
     "mechanics": [
-      { "type": "regen", "name": "Águas Curativas", "power": 0.05 }
+      { "type": "regen", "name": "Águas Curativas", "power": 0.05 },
+      { "type": "thorns", "name": "Escamas Cortantes", "power": 0.5 }
     ],
-    "hint": "Cura-se muito rápido, sem parar: sem cortar a cura ela não cai. Monstros que fazem sangrar, queimar ou envenenar (Fogo em alvo com Terra) cortam a cura dela.",
+    "hint": "Cura-se sem parar, e as escamas cortam quem bate de perto (metade do dano volta). Corte a cura de longe: sangrar (Rajada de Espinhos, Estrepes), queimar ou envenenar.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } }
@@ -60,9 +62,10 @@
     "dmg": 2.58,
     "cc": 0.3,
     "mechanics": [
-      { "type": "pulse", "name": "Gás do Lodo", "every": 6, "power": 0.12 }
+      { "type": "pulse", "name": "Gás do Lodo", "every": 6, "power": 0.12 },
+      { "type": "noheal", "name": "Miasma", "every": 9, "dur": 6, "first": 2, "power": 0.75 }
     ],
-    "hint": "Solta ondas de gás que ferem a equipe toda. Leve quem cura, protege ou tem muita vida.",
+    "hint": "Ondas de gás ferem a equipe toda e o Miasma corta a cura pela metade. Purifique (Canção Serena, Chuva Curativa), use escudos (Barreira, Casulo) e acabe rápido.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } }
@@ -80,9 +83,10 @@
     "dmg": 2.17,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Couraça de Pedra", "power": 0.85 }
+      { "type": "shell", "name": "Couraça de Pedra", "power": 0.85 },
+      { "type": "unstoppable", "name": "Inabalável" }
     ],
-    "hint": "A couraça corta quase todo o dano. Atordoe, petrifique ou reduza a defesa dele (Maldição, Bico Perfurante) para acertar em cheio.",
+    "hint": "A couraça corta quase todo o dano e ele é inabalável (atordoar e petrificar não pegam). Só reduzir a defesa abre: Maldição, Bico Perfurante, Cuspe Ácido, Fratura.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } }
@@ -100,9 +104,10 @@
     "dmg": 1.22,
     "cc": 0.3,
     "mechanics": [
-      { "type": "enrage", "name": "Tempestade Crescente", "after": 8, "every": 4, "step": 0.35, "max": 5 }
+      { "type": "enrage", "name": "Tempestade Crescente", "after": 8, "every": 4, "step": 0.35, "max": 5 },
+      { "type": "ethereal", "name": "Corpo de Tempestade", "power": 0.65 }
     ],
-    "hint": "Fica mais forte a cada instante. Enfraquecer (Rugido, Maldição) ou cansar (Fogo em alvo Molhado) segura a fúria.",
+    "hint": "Fica mais forte a cada instante, e o corpo de tempestade deixa o dano físico passar (−65%). Leve dano elemental e quem enfraquece (Rugido, Maldição) ou cansa (Fogo em alvo Molhado).",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } }
@@ -120,9 +125,10 @@
     "dmg": 0.49,
     "cc": 0.3,
     "mechanics": [
-      { "type": "charge", "name": "Erupção", "every": 11, "cast": 2.8, "power": 2, "resist": 2 }
+      { "type": "charge", "name": "Erupção", "every": 11, "cast": 2.8, "power": 2, "resist": 2 },
+      { "type": "thorns", "name": "Couro em Brasa", "power": 0.5 }
     ],
-    "hint": "Carrega a Erupção, que arrasa a equipe toda. São precisos 2 controles seguidos para interromper: tenha prontos monstros que atordoam, petrificam ou silenciam.",
+    "hint": "Carrega a Erupção (2 controles seguidos interrompem) e o couro em brasa queima quem bate de perto (35% volta). Controle e dano de longe: Olhar Hipnótico, Selo do Silêncio, Telecinese, atiradores.",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } }
@@ -140,9 +146,11 @@
     "dmg": 3.43,
     "cc": 0.3,
     "mechanics": [
-      { "type": "pulse", "name": "Lamento", "every": 4, "power": 0.135 }
+      { "type": "pulse", "name": "Lamento", "every": 4, "power": 0.135 },
+      { "type": "ethereal", "name": "Forma Espectral", "power": 0.75 },
+      { "type": "silence", "name": "Lamento Mudo", "every": 11, "dur": 3, "first": 6 }
     ],
-    "hint": "O Lamento fere a equipe toda, sem parar. Leve quem cura e quem protege.",
+    "hint": "O Lamento fere e às vezes silencia a equipe; o dano físico atravessa o corpo dele (−75%). Leve dano elemental e cura que não usa especial (Pulso Vital, Aura Curativa).",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 560, "items": { "bossToken": 2, "ectoplasm": 4 } }
@@ -160,7 +168,8 @@
     "dmg": 0.87,
     "cc": 0.3,
     "mechanics": [
-      { "type": "shell", "name": "Égide da Alvorada", "power": 0.75 }
+      { "type": "shell", "name": "Égide da Alvorada", "power": 0.75 },
+      { "type": "hunt", "name": "Sentença", "every": 12, "power": 0.65, "first": 7 }
     ],
     "phases": [
       {
@@ -174,17 +183,19 @@
             "power": 1.5,
             "resist": 2,
             "first": 3
-          }
+          },
+          { "type": "hunt", "name": "Sentença", "every": 12, "power": 0.65, "first": 8 }
         ]
       },
       {
         "below": 0.33,
         "mechanics": [
-          { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.14 }
+          { "type": "pulse", "name": "Luz Ardente", "every": 5, "power": 0.14 },
+          { "type": "noheal", "name": "Chama Purificadora", "every": 9, "dur": 6, "first": 2, "power": 0.7 }
         ]
       }
     ],
-    "hint": "Luta de três jeitos: carapaça, depois golpe carregado (2 controles seguidos interrompem), por fim ondas. Leve quem reduz defesa ou atordoa, quem cura e quem aguenta.",
+    "hint": "Três fases: Égide (reduza a defesa) e Sentença no mais ferido (proteja); Julgamento (2 controles seguidos); ondas que cortam a cura (purifique).",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 900, "items": { "bossToken": 3, "halo": 1 } }
@@ -202,10 +213,11 @@
     "dmg": 2.13,
     "cc": 0.4,
     "mechanics": [
-      { "type": "regen", "name": "Cabeças que Renascem", "power": 0.02 },
-      { "type": "pulse", "name": "Bafo do Brejo", "every": 7, "power": 0.12 }
+      { "type": "regen", "name": "Cabeças que Renascem", "power": 0.03 },
+      { "type": "pulse", "name": "Bafo do Brejo", "every": 7, "power": 0.12 },
+      { "type": "hunt", "name": "Bote das Cabeças", "every": 9, "power": 0.6, "first": 5 }
     ],
-    "hint": "As cabeças renascem sem parar e o bafo fere o grupo todo. Sangrar ou queimar corta a cura; cura e escudo seguram o bafo.",
+    "hint": "As cabeças renascem sem parar (sangrar ou queimar corta), o bafo fere o grupo todo e o Bote das Cabeças pega o mais ferido: cura, escudo e quem protege (Proteger, Troca de Lugar).",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,
@@ -226,7 +238,8 @@
     "cc": 0.4,
     "mechanics": [
       { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
-      { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 2, "resist": 3 }
+      { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 1.3, "resist": 3 },
+      { "type": "unstoppable", "name": "Colosso Imparável" }
     ],
     "phases": [
       {
@@ -238,14 +251,15 @@
             "name": "Terremoto",
             "every": 9,
             "cast": 2.8,
-            "power": 2,
+            "power": 1.3,
             "resist": 3,
             "first": 3
-          }
+          },
+          { "type": "unstoppable", "name": "Colosso Imparável" }
         ]
       }
     ],
-    "hint": "A pele corta quase todo o dano e o Terremoto arrasa o grupo. São precisos 3 controles seguidos para interromper: combinem quem atordoa, silencia e reduz a defesa.",
+    "hint": "A pele corta quase todo o dano e nada o interrompe. Reduzam a defesa (Maldição, Fratura) e aguentem o Terremoto com escudos (Barreira, Casulo) e muita vida.",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,
@@ -266,9 +280,10 @@
     "cc": 0.4,
     "mechanics": [
       { "type": "charge", "name": "Relâmpago Supremo", "every": 11, "cast": 2.8, "power": 2, "resist": 3 },
-      { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 }
+      { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 },
+      { "type": "silence", "name": "Trovão Ensurdecedor", "every": 13, "dur": 3, "first": 9 }
     ],
-    "hint": "O Relâmpago Supremo pede 3 controles seguidos para ser interrompido, e a Tormenta cresce rápido com o tempo: enfraqueça ou canse o dragão.",
+    "hint": "O Relâmpago pede 3 controles seguidos e o trovão silencia o grupo: usem controles fora dos especiais (Golpe de Escudo, reações). Enfraqueçam ou cansem a Tormenta.",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,
@@ -289,6 +304,7 @@
     "cc": 0.4,
     "mechanics": [
       { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },
+      { "type": "noheal", "name": "Penumbra", "every": 10, "dur": 6, "first": 3, "power": 0.7 },
       { "type": "pulse", "name": "Sombra", "every": 8, "power": 0.12 }
     ],
     "phases": [
@@ -304,26 +320,19 @@
             "resist": 2,
             "first": 3
           },
+          { "type": "ethereal", "name": "Corpo de Sombra", "power": 0.7 },
           { "type": "pulse", "name": "Sombra", "every": 8, "power": 0.12 }
         ]
       },
       {
         "below": 0.3,
         "mechanics": [
-          {
-            "type": "charge",
-            "name": "Eclipse Total",
-            "every": 11,
-            "cast": 2.6,
-            "power": 0.9,
-            "resist": 3,
-            "first": 4
-          },
-          { "type": "enrage", "name": "Fúria do Eclipse", "after": 0, "every": 4, "step": 0.25, "max": 5 }
+          { "type": "enrage", "name": "Fúria do Eclipse", "after": 0, "every": 4, "step": 0.25, "max": 5 },
+          { "type": "hunt", "name": "Devorar", "every": 10, "power": 0.7, "first": 3 }
         ]
       }
     ],
-    "hint": "Três fases: véu e sombras; depois o Eclipse Total (2 e depois 3 controles seguidos); por fim a fúria. Controle, cura e dano rápido.",
+    "hint": "Três fases: véu e Penumbra (reduzam a defesa, purifiquem); Eclipse Total (2 controles) e corpo de sombra (físico −70%); por fim fúria e Devorar no mais ferido.",
     "capture": 0.03,
     "players": [2, 6],
     "lobby": 30,

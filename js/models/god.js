@@ -82,7 +82,7 @@
       switch (P.arms) {
         case 0: for (const dy of [0, -2.6]) { B.C(0, dy, 0, X(sd * 6.8), Y(0.6 + dy * 1.2), 1.4, 1, 0.9, M.skin, { k: 0.6, g }); B.E(X(sd * 7), Y(0.2 + dy * 1.2), 1.6, 1.2, 1.2, 1.2, M.skin, { k: 0.3, g }); } break;
         case 1: B.E(X(sd * 7.2), Y(0.6 + (pose.walk || 0) * sd), 2, 1.6, 1.6, 1.6, M.glow, { k: 0, g }); break;
-        case 2: B.C(0, 0, 0, X(sd * 5.4), Y(-1), 1, 1, 0.9, M.skin, { k: 0.6, g }); B.E(X(sd * 6.6), Y(5), -2.4, 1, 5.6, 3.8, M.white, { k: 0.8, g: sd > 0 ? G.wingL : G.wingR, rot: [sd * 10, 0, sd * -32] }); break;
+        case 2: B.C(0, 0, 0, X(sd * 5.4), Y(-1), 1, 1, 0.9, M.skin, { k: 0.6, g }); B.E(X(sd * 6.6), Y(5), -2.4, 1, 5.6, 3.8, M.white, { k: 0.8, g: sd > 0 ? G.wingL : G.wingR, rot: [sd * 10, 0, sd * (-32 - (pose.fly ? (pose.flap || 0) * 26 : 0))] }); break;
         case 3: B.C(0, 0, 0, X(sd * 5.8), Y(-1.2), 1.2, 1.4, 1.2, M.metal, { k: 0.6, g }); B.E(X(sd * 6), Y(-1.8), 1.4, 1.5, 1.5, 1.5, M.metal, { k: 0.3, g }); break;
         default: B.C(0, 0, 0, X(sd * 2), Y(-0.4), 3, 1, 0.9, M.skin, { k: 0.6, g }); break;
       }
@@ -164,5 +164,7 @@
     scale: (mon) => SCALE[mon.parts.body] || 1,
     yaw: () => ({ front: 16, side: 90, back: 164 }),
     hovers: (mon) => mon.parts.legs !== 1 && mon.parts.legs !== 3,
+    // Asas Seráficas: voa (no pedestal, não)
+    flies: (mon) => mon.parts.arms === 2 && mon.parts.legs !== 1,
   });
 })();

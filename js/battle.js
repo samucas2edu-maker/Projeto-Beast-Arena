@@ -59,6 +59,14 @@ const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 //  regen:  o chefe se cura sozinho (fração da vida por s), menos enquanto sangra ou queima (e 4 s depois)
 //  shell:  carapaça que corta o dano, menos com o chefe atordoado/petrificado ou com a defesa reduzida
 //  enrage: depois de "after" s, fica mais forte a cada "every" s; enfraquecido ou cansado, a fúria diminui
+// Provas que quebram a equipe genérica (tanque que atordoa + curandeiro + dano), cada uma de um jeito:
+//  thorns:      quem acerta o chefe corpo a corpo leva de volta "power" do dano      -> atiradores, dano à distância
+//  ethereal:    o dano físico que ele leva cai "power" (o elemental entra inteiro)      -> dano elemental
+//  noheal:      a cada "every" s, Ferida Profunda (cura −50%) na equipe por "dur" s    -> purificar, escudos, dano rápido
+//  silence:     a cada "every" s, silencia a equipe por "dur" s                        -> ataque básico, passivas
+//  unstoppable: imune a controles; o golpe carregado não é interrompido                 -> escudo, Casulo, muita vida
+//  hunt:        a cada "every" s mira o inimigo mais ferido (ignora Provocação), salta e golpeia
+//               ("power" x a vida de um monstro do nível dele)                         -> Proteger, Casulo, escudo
 function bossMech(m) {
   if (!m || typeof m !== 'object') return null;
   const name = (d) => (typeof m.name === 'string' && m.name ? m.name.slice(0, 30) : d);
@@ -76,10 +84,38 @@ function bossMech(m) {
     case 'regen': return { type: 'regen', power: clamp(+m.power || 0.01, 0.001, 0.1), cut: 0 };
     case 'shell': return { type: 'shell', power: clamp(+m.power || 0.5, 0, 0.9) };
     case 'enrage': return { type: 'enrage', after: clamp(m.after != null ? +m.after || 0 : 30, 0, 200), every: clamp(+m.every || 10, 1, 60), step: clamp(+m.step || 0.2, 0.01, 2), max: clamp(+m.max || 2, 1, 6), t: 0, n: 0 };
+    case 'thorns': return { type: 'thorns', power: clamp(+m.power || 0.3, 0.05, 1), name: name('Espinhos') };
+    case 'ethereal': return { type: 'ethereal', power: clamp(+m.power || 0.6, 0.1, 0.9), name: name('Forma Etérea') };
+    case 'unstoppable': return { type: 'unstoppable', name: name('Imparável') };
+    case 'noheal': {
+      const every = clamp(+m.every || 10, 3, 60);
+      return { type: 'noheal', every, dur: clamp(+m.dur || 6, 1, 30), power: clamp(m.power != null ? +m.power : 0.5, 0.3, 1), name: name('Miasma'), t: clamp(m.first != null ? +m.first : 3, 0.5, 60) };
+    }
+    case 'silence': {
+      const every = clamp(+m.every || 12, 3, 60);
+      return { type: 'silence', every, dur: clamp(+m.dur || 2.5, 0.5, 8), name: name('Silêncio'), t: clamp(m.first != null ? +m.first : every * 0.6, 0.5, 60) };
+    }
+    case 'hunt': {
+      const every = clamp(+m.every || 12, 4, 60);
+      const mech = { type: 'hunt', every, cast: clamp(+m.cast || 1, 0.4, 3), power: clamp(+m.power || 0.4, 0.05, 2), name: name('Caçada'), t: clamp(m.first != null ? +m.first : every * 0.6, 1, 60) };
+      mech.ab = { id: 'bossHunt', slot: 'special', name: mech.name, kind: 'bossHunt', dmg: null, power: 0, cost: 0, cast: mech.cast, fixedCast: true, tags: ['damage'], hunt: mech };
+      return mech;
+    }
     default: return null;
   }
 }
 const bossMechs = (list) => (Array.isArray(list) ? list.slice(0, 4).map(bossMech).filter(Boolean) : []);
+// chaves dos comportamentos que valem o tempo todo (carapaça, espinhos, forma etérea, imparável)
+function bossKeys(B) {
+  let shell = 0, thorns = 0, ethereal = 0, unstoppable = false;
+  for (const m of B.mechs) {
+    if (m.type === 'shell') shell = Math.max(shell, m.power);
+    else if (m.type === 'thorns') thorns = Math.max(thorns, m.power);
+    else if (m.type === 'ethereal') ethereal = Math.max(ethereal, m.power);
+    else if (m.type === 'unstoppable') unstoppable = true;
+  }
+  B.shell = shell; B.thorns = thorns; B.ethereal = ethereal; B.unstoppable = unstoppable;
+}
 const START_ENERGY = 20;
 const ENERGY_MAX = 100;
 // posições de entrada de cada equipe (1 a 6 lutadores por lado; 4+ só em Boss Global)
@@ -324,9 +360,9 @@ class Battle {
       hp: Math.max(1, +mon.boss.hp || 1), dmg: Math.max(0.1, +mon.boss.dmg || 1), cc: clamp(+mon.boss.cc || 0, 0, 0.9),
       mechs: bossMechs(mon.boss.mechanics),
       phases: Array.isArray(mon.boss.phases) ? mon.boss.phases.slice(0, 3).map((ph) => ({ below: clamp(+ph.below || 0, 0.05, 0.95), mechanics: Array.isArray(ph.mechanics) ? ph.mechanics : null, dmg: ph.dmg != null ? Math.max(0.1, +ph.dmg) : null })).sort((x, y) => y.below - x.below) : [],
-      phase: 0, shell: 0, rage: 0,
+      phase: 0, shell: 0, rage: 0, thorns: 0, ethereal: 0, unstoppable: false,
     } : null;
-    if (boss) boss.baseDmg = boss.dmg;
+    if (boss) { boss.baseDmg = boss.dmg; bossKeys(boss); }
     const alpha = !boss && side === 1 && this.alphaTier != null
       ? { tier: this.alphaTier, raged: false, shellT: ALPHA.shellEvery * 0.6, quakeT: ALPHA.quakeEvery * 0.8 } : null;
     // Bando: cada membro vale menos quanto maior o bando; o primeiro é o líder
@@ -478,6 +514,11 @@ class Battle {
     const def = STATUS_DEFS[id];
     if (!def || !(dur > 0)) return null;
     const hardish = def.dr === 'hard' || id === 'silenced';
+    // Imparável (comportamento de chefe): controles não pegam, nem para quebrar o golpe carregado
+    if (f.boss && f.boss.unstoppable && (def.kind === 'cc' || hardish || def.dr === 'root')) {
+      if (!(data && data.quiet)) this.addText(f.x, f.y - 28, 'IMPARÁVEL', '#ffb13b');
+      return null;
+    }
     // golpe carregado de chefe: cada controle conta; os primeiros são absorvidos pela carga, e o que
     // completa a conta quebra a carga mesmo se o chefe estiver imune ao controle em si
     if (f.boss && f.cast && f.cast.ab.bossMove && hardish) {
@@ -559,6 +600,7 @@ class Battle {
       if (ph.mechanics) {
         if (f.cast && f.cast.ab.bossMove) { f.cast = null; f.anim.castGlow = 0; }
         B.mechs = bossMechs(ph.mechanics);
+        bossKeys(B);
       }
       if (ph.dmg != null) B.baseDmg = ph.dmg;
       this.addText(f.x, f.y - 42, 'NOVA FASE!', '#ff6a5a', true);
@@ -594,6 +636,36 @@ class Battle {
         case 'shell':
           shell = Math.max(shell, m.power);
           break;
+        case 'noheal':
+          m.t -= dt;
+          if (m.t > 0) break;
+          m.t = m.every;
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: 420, color: '#8fd65a', dur: 0.5 });
+          this.addText(f.x, f.y - 42, m.name.toUpperCase() + '!', '#8fd65a', true);
+          this.addLog(f.name + ' usou ' + m.name + ': a cura da sua equipe cai ' + Math.round(m.power * 100) + '% por ' + m.dur + ' s (purificar tira).', 'sys');
+          for (const e of this.enemiesOf(f, false)) this.addStatus(e, 'grievous', m.dur, { noDr: true, healMult: 1 - m.power }, f);
+          break;
+        case 'silence':
+          m.t -= dt;
+          if (m.t > 0) break;
+          m.t = m.every;
+          this.addFx({ type: 'ring', x: f.x, y: f.y, r: 420, color: '#b8c4ff', dur: 0.5 });
+          this.addText(f.x, f.y - 42, m.name.toUpperCase() + '!', '#b8c4ff', true);
+          this.addLog(f.name + ' usou ' + m.name + ': sua equipe fica sem habilidades especiais por ' + m.dur + ' s.', 'sys');
+          for (const e of this.enemiesOf(f, false)) this.addStatus(e, 'silenced', m.dur, null, f);
+          break;
+        case 'hunt': {
+          if (f.cast && f.cast.ab === m.ab) break;   // mirando agora
+          m.t -= dt;
+          if (m.t > 0 || f.cast || f.action || this.isCC(f) || this.hasStatus(f, 'silenced')) break;
+          const prey = this.huntTarget(f);
+          if (!prey) break;
+          m.t = m.every;
+          this.startCast(f, m.ab, prey, 'special', { noEnergy: true });
+          this.addText(prey.x, prey.y - 30, 'PRESA!', '#ff6a5a', true);
+          this.addLog(f.name + ' mira ' + prey.name + ' (' + m.name + ')! Proteger, Casulo ou escudo salvam; Provocar não segura.', 'sys');
+          break;
+        }
         case 'enrage': {
           // enfraquecido ou cansado, a fúria diminui em vez de crescer
           if (this.hasStatus(f, 'weakened') || this.hasStatus(f, 'tired')) m.t = Math.max(0, m.t - dt);
@@ -610,8 +682,18 @@ class Battle {
       }
     }
     B.dmg = B.baseDmg * mul;
-    B.shell = shell;
+    bossKeys(B);
     B.rage = rage;
+  }
+
+  // presa da Caçada: o inimigo mais ferido (fração da vida), que dá para alcançar
+  huntTarget(f) {
+    let best = null, bv = Infinity;
+    for (const e of this.enemiesOf(f, false)) {
+      const v = e.hp / e.maxHp + e.hp * 1e-6;
+      if (v < bv) { bv = v; best = e; }
+    }
+    return best;
   }
 
   // Alfa (selvagem que vale por 3): comportamentos por nível
@@ -878,7 +960,8 @@ class Battle {
     for (const o of this.fighters) {
       if (o.side === tgt.side && !o.isClone && this.alive(o) && o.mods.auraHeal && dist2(o.x, o.y, tgt.x, tgt.y) < 95 * 95) { m += o.mods.auraHeal; break; }
     }
-    if (this.hasStatus(tgt, 'grievous')) m *= 0.5;
+    const gv = this.hasStatus(tgt, 'grievous');
+    if (gv) m *= gv.healMult != null ? gv.healMult : 0.5;   // (o Miasma de chefe corta mais: healMult)
     return m;
   }
   // (luta de chefe não tem Fúria da Arena: quem pressiona é o próprio chefe, e o tempo acaba em MAX_FIGHT_TIME)
@@ -2013,7 +2096,7 @@ class Battle {
     const ab = c.ab;
     let tgt = c.tgt;
     // alvo sumiu? tenta outro no alcance
-    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge',
+    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt',
       'hot', 'shieldAlly', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
     if (needsEnemy && !this.targetable(tgt)) {
       const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
@@ -2071,6 +2154,21 @@ class Battle {
           const g = ab.ground, dd = (ab.range + f.radius) * (g.at || 0.7);
           this.leaveGround(f, f.x + dcos(base) * dd, f.y + dsin(base) * dd, g.r, g.dur, g.power);
         }
+        break;
+      }
+      case 'bossHunt': {
+        // Caçada: cai ao lado da presa (a Provocação não segura) e golpeia forte; Proteger, Casulo e escudo salvam
+        const prey = this.targetable(tgt) ? tgt : this.huntTarget(f);
+        if (!prey) break;
+        const ddx = f.x - prey.x, ddy = f.y - prey.y, ll = dhypot(ddx, ddy) || 1;
+        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+        f.x = clamp(prey.x + ddx / ll * (prey.radius + f.radius + 2), ARENA.x0 + f.radius, ARENA.x1 - f.radius);
+        f.y = clamp(prey.y + ddy / ll * (prey.radius + f.radius + 2), ARENA.y0 + f.radius, ARENA.y1 - f.radius);
+        this.faceTo(f, prey.x);
+        this.addFx({ type: 'ring', x: prey.x, y: prey.y, r: 34, color: '#ff6a5a', dur: 0.35, vfx: 'quake' });
+        this.shake = Math.max(this.shake, 4);
+        this.addText(prey.x, prey.y - 40, ab.name.toUpperCase() + '!', '#ff6a5a', true);
+        this.dealDamage(f, prey, f.pctHp * ab.hunt.power, { type: 'physical', color: '#ff6a5a', mech: true, melee: true });
         break;
       }
       case 'bossCharge': {
@@ -2382,7 +2480,7 @@ class Battle {
       }
       case 'healRain': {
         const z = this.makeZone({ type: 'ability', style: 'healRain', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 50, duration: ab.duration || 5, owner: f, ab, element: null });
-        z.heal = 0.012 * this.healPower(f);
+        z.heal = (ab.tick || 0.012) * this.healPower(f);   // cura por pulso (a cada 0,5 s) em % da vida
         this.zones.push(z);
         // a chuva apaga o fogo do chão
         for (const g of this.zones) if (g.ground === 'fire' && !g.done && dist(g.x, g.y, z.x, z.y) < g.r + z.r) g.done = true;
@@ -2802,6 +2900,8 @@ class Battle {
     }
     // carapaça do chefe: corta o dano, a não ser que ele esteja atordoado/petrificado ou com a defesa reduzida
     if (tgt.boss && tgt.boss.shell > 0 && !flat && !this.isCC(tgt) && !this.hasStatus(tgt, 'armorBreak')) amount *= 1 - tgt.boss.shell;
+    // forma etérea do chefe: o dano físico quase não entra (o elemental entra inteiro)
+    if (tgt.boss && tgt.boss.ethereal > 0 && !flat && o.type === 'physical') amount *= 1 - tgt.boss.ethereal;
     if (!flat) {
       if (o.type === 'physical') amount *= 1 - this.defense(tgt) * (1 - (o.armorPen || 0));
       else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt) * (1 - (o.armorPen || 0));
@@ -2866,8 +2966,9 @@ class Battle {
       if (blast) this.addFx({ type: 'explosion', x: tgt.x, y: tgt.y, r: T.overloadRadius, dur: 0.4 });
     }
     // Espinhos
-    if (o.melee && tgt.mods.thorns && srcOk && this.alive(src) && amount > 0) {
-      this.dealDamage(tgt, src, amount * tgt.mods.thorns, { type: 'true', raw: true, color: '#c9a86b', noGuard: true });
+    const thorns = (tgt.mods.thorns || 0) + (tgt.boss ? tgt.boss.thorns : 0);
+    if (o.melee && thorns && srcOk && this.alive(src) && amount > 0 && src.side !== tgt.side) {
+      this.dealDamage(tgt, src, amount * thorns, { type: 'true', raw: true, color: '#c9a86b', noGuard: true });
     }
     // Corpo Tóxico: quem golpeia corpo a corpo leva veneno
     if (o.melee && tgt.mods.toxic && srcOk && this.alive(src) && amount > 0 && src.side !== tgt.side) this.addPoison(tgt, src, tgt.mods.toxic);

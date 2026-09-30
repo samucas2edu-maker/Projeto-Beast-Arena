@@ -538,11 +538,12 @@ const Screens = {
       for (const m of mons) {
         // respira (quadro achatado) e pisca de vez em quando
         let pose = 'idle';
-        if (!reduce) pose = (t + m.ph * 7) % 19 === 0 ? 'blink' : (t + m.ph) % 4 < 2 ? 'idle' : 'breath';
+        if (!reduce) pose = Models.flies(m.mon) ? ['walkA', 'pass', 'walkB', 'pass'][(t + m.ph) & 3]   // voador: bate as asas
+          : (t + m.ph * 7) % 19 === 0 ? 'blink' : (t + m.ph) % 4 < 2 ? 'idle' : 'breath';
         const fr = MonsterSprites.frame(m.mon, m.view, pose);
         const base = MonsterSprites.frame(m.mon, m.view, 'idle');
         ctx.fillStyle = 'rgba(18,40,20,0.36)';
-        pxEllipse(ctx, m.x, m.y + 1, Math.max(5, (base.right - base.left) * 0.36), 2.2);
+        pxEllipse(ctx, m.x, m.y + 1, Math.max(5, (base.right - base.left) * (Models.hovers(m.mon) ? 0.27 : 0.36)), 2.2);
         ctx.drawImage(fr.canvas, m.x - fr.ax, m.y - fr.ay);
       }
     };
@@ -1435,6 +1436,12 @@ const Screens = {
           li('Regeneração: sangrar ou queimar corta a cura do chefe.'),
           li('Carapaça: corta o dano; atordoar ou quebrar a defesa abre a guarda.'),
           li('Fúria: cresce com o tempo; enfraquecer ou cansar o chefe segura.'),
+          li('Espinhos: quem bate corpo a corpo apanha de volta; leve atiradores.'),
+          li('Forma Etérea: o dano físico quase não entra; leve dano elemental.'),
+          li('Miasma: a cura da equipe cai muito por alguns segundos; purificar tira, escudos seguram.'),
+          li('Silêncio: a equipe fica sem especiais por alguns segundos; cura no ataque básico ou na passiva continua.'),
+          li('Imparável: controles não pegam; escudos e proteção seguram o golpe carregado.'),
+          li('Caçada: o chefe salta no monstro mais ferido; proteger, trocar de lugar, casulo, escudo ou esquiva salvam.'),
         ]),
         el('h3', null, 'Soberanos (Bosses Regionais)'),
         el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),

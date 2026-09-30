@@ -128,7 +128,7 @@ const Models = (() => {
   }
   // íris colorida (uma por monstro) e piscar: definidos a cada montagem em build()
   const IRIS = ['#f0a82e', '#e0483c', '#3aae5a', '#3f8fe6', '#9a5ae0', '#e8c43a', '#2fb5a8', '#c0602a'].map((hx) => { const [r, g, b] = hexToRgb(hx); return packRgba(r, g, b, 255); });
-  const CUR = { iris: IRIS[0], blink: false };
+  const CUR = { iris: IRIS[0], blink: false, root: null };
   function irisOf(mon) { const c = mon.colors || {}; return IRIS[Math.abs(Math.floor((c.h3 || 0) * 3.7 + (c.s2 || 0) * 11 + (c.l2 || 0) * 7)) % IRIS.length]; }
   const mirror = (rows) => rows.map((r) => r.split('').reverse().join(''));
   // olhos no estilo das criaturas de jogo: grandes, com contorno, brilho e íris colorida.
@@ -201,7 +201,8 @@ const Models = (() => {
   // fica relativo a ele (posição, rotação e tamanho). Os padrões (pat) usam coordenadas do modelo.
   function builder(s) {
     const prims = [], decals = [];
-    let F = { o: [0, 0, 0], R: null, k: 1 };
+    // encaixe-raiz (desmaio: o modelo inteiro tomba e afunda; ver build)
+    let F = CUR.root ? { o: CUR.root.o.slice(), R: CUR.root.R, k: 1 } : { o: [0, 0, 0], R: null, k: 1 };
     const stack = [];
     const P = (x, y, z) => {
       if (!F.R) return [(F.o[0] + x * F.k) * s, (F.o[1] + y * F.k) * s, (F.o[2] + z * F.k) * s];
@@ -435,7 +436,9 @@ const Models = (() => {
       [o.hx, o.hz, G.hl, -sw, 1, false], [-o.hx, o.hz, G.hr, sw, -1, false],
     ];
     const st = o.stride != null ? o.stride : 2.0;
-    for (const [x, z, g, ph, side, front] of L) cb(x, z, z + ph * st, Math.max(0, ph) * 1.0, g, side, front);
+    // em voo (pose.fly): patas dobradas junto do corpo, as da frente para a frente e as de trás esticadas para trás
+    const tuck = pose.fly ? (o.tuck != null ? o.tuck : 2.8) : 0;
+    for (const [x, z, g, ph, side, front] of L) cb(x, z, z + ph * st + (tuck ? (front ? 1.0 : -2.0) : 0), Math.max(0, ph) * 1.0 + (front ? tuck : tuck * 0.7), g, side, front);
   }
   // cadeia serpenteante: pontos ao longo de z com onda lateral; devolve [{x,y,z,r}]
   function spine(n, o) {
@@ -463,7 +466,8 @@ const Models = (() => {
   const pitchOf = (a, b) => -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)) * 180 / Math.PI;
 
   // ---------------- registro das famílias ----------------
-  // def: { build(mon, pose, pal) -> B (com B.hover), yaw(mon) -> {front, side, back}, scale(mon) -> nº, hovers(mon) -> bool }
+  // def: { build(mon, pose, pal) -> B (com B.hover), yaw(mon) -> {front, side, back}, scale(mon) -> nº, hovers(mon) -> bool,
+  //        flies(mon) -> bool (voa com asas; opcional flyAlt(mon)), slithers(mon) -> bool (rasteja: 4 quadros de onda) }
   const DEFS = {};
   function register(id, def) { DEFS[id] = def; }
 
@@ -476,23 +480,69 @@ const Models = (() => {
     const d = defOf(mon);
     return d && d.scale ? d.scale(mon) : 1;
   }
+  // ponto mais baixo de cada peça (aproximado; unidades já com o tamanho)
+  function primBottom(p) {
+    switch (p.t) {
+      case 0: return p.cy - p.ry;
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - p.hy - p.r;
+      default: return p.cy - (p.m ? p.R + p.r : p.r);
+    }
+  }
+  // voadores (asas de verdade: aves que voam, míticos alados, deuses com asas, chefes alados): ficam no ar,
+  // com as pernas recolhidas e as asas batendo (pose.fly; pose.flap = -1..1 no lugar do passo). O modelo inteiro
+  // sobe FLY_ALT; a âncora continua no chão, então a sombra fica embaixo (render.js). Quem já flutua não sobe mais.
+  const FLY_ALT = 9;
+  function flies(mon) {
+    const d = defOf(mon);
+    return !!(d && d.flies && d.flies(mon));
+  }
   function build(mon, pose) {
     const d = defOf(mon);
     const pal = d.palette ? d.palette(mon, palette(mon)) : palette(mon);
     CUR.iris = irisOf(mon);
     CUR.blink = !!(pose && pose.blink);
     const m2 = Object.assign({}, mon, { size: mon.size * famScale(mon) * SPRITE_SCALE });
-    const B = d.build(m2, pose || {}, pal);
-    return { prims: B.prims, decals: B.decals, mats: pal, hover: (B.hover || 0) * m2.size };
+    const fly = flies(mon), down = !!(pose && pose.ko > 0);
+    if (fly) pose = Object.assign({}, pose, { fly: 1, flap: (pose && pose.walk) || 0, walk: 0 });
+    const lift = fly && !down && !(d.hovers && d.hovers(mon)) ? (d.flyAlt ? d.flyAlt(mon) : FLY_ALT) : 0;
+    CUR.root = lift ? { o: [0, lift, 0], R: null } : null;
+    let B = d.build(m2, pose || {}, pal);
+    CUR.root = null;
+    let clipY = null;
+    if (down) {
+      // desmaio (nocaute): as pernas cedem e o corpo desaba de barriga no chão, tombando para a frente (a cabeça
+      // cai) e um pouco de lado. O modelo inteiro afunda até a barriga encostar no chão; o que passa do chão
+      // não é desenhado (as pernas ficam como dobradas por baixo). Quem flutua cai no chão do mesmo jeito.
+      let belly = Infinity, top = 0;
+      for (const p of B.prims) {
+        if (p.g === G.body) belly = Math.min(belly, primBottom(p));
+        top = Math.max(top, p.bc[1] + p.br * 0.5);
+      }
+      if (belly === Infinity) belly = 0;
+      const k = Math.min(1, pose.ko), drop = (Math.max(0, belly) + top * 0.12) / B.s * k;
+      const R = rot3(0, 30 * k, 13 * k);
+      CUR.root = { o: [0, -drop, 0], R };
+      B = d.build(m2, pose, pal);
+      CUR.root = null;
+      clipY = 0;
+    }
+    return { prims: B.prims, decals: B.decals, mats: pal, hover: ((B.hover || 0) + lift) * m2.size, clipY };
   }
   function viewYaw(mon, view) {
     const d = defOf(mon);
     const v = (d && d.yaw && d.yaw(mon)) || DEFAULT_YAW;
     return v[view];
   }
+  // rasteja (serpente inteira no chão): o passo é uma onda que corre pelo corpo, em 4 quadros (walk 0, 1, 2, -1)
+  function slithers(mon) {
+    const d = defOf(mon);
+    return !!(d && d.slithers && d.slithers(mon));
+  }
+  // fora do chão (flutua ou voa): sombra menor, balanço no ar e sem passadas pesadas
   function hovers(mon) {
     const d = defOf(mon);
-    return !!(d && d.hovers && d.hovers(mon));
+    return !!(d && ((d.hovers && d.hovers(mon)) || (d.flies && d.flies(mon))));
   }
 
   const kit = {
@@ -500,5 +550,5 @@ const Models = (() => {
     flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
     quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
   };
-  return { build, viewYaw, hovers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS };
+  return { build, viewYaw, hovers, flies, slithers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS };
 })();

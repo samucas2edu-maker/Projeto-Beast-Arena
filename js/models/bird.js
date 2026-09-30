@@ -79,7 +79,7 @@
   }
 
   function baseBeijaFlor(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 1.6, wig = pose.walk || 0;
+    const lean = (pose.atk || 0) * 1.6, wig = pose.fly ? pose.flap || 0 : pose.walk || 0;
     const hov = 7 + Math.abs(wig) * 0.8;
     const by = hov + 5;
     B.E(0, by, 0, 3.2, 4.6, 3.0, M.body, { g: G.body, rot: [0, -28, 0] });            // corpo fino inclinado
@@ -128,11 +128,14 @@
   }
 
   // asas: 0 pequenas · 1 largas · 2 asas-lâmina (fio de metal) · 3 plumadas (penas soltas) · 4 de rapina (grandes, erguidas)
+  // Em voo (pose.fly) abrem para os lados e batem: pose.flap +1 no alto, -1 embaixo (abertura por tipo de asa).
+  const FLY_OPEN = [70, -10, 40, 45, -60];                                // asas na horizontal (graus de giro)
   function wings(B, P, Wk, pose, el) {
     const flap = pose.walk ? pose.walk * 10 : 0;
+    const fly = pose.fly && P.body !== 4 ? FLY_OPEN[P.arms] + (pose.flap || 0) * 34 : 0;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
-      B.push(Wk.at(sd), 0, 0, Wk.roll ? Wk.roll(sd) : 0, Wk.k || 1);
+      B.push(Wk.at(sd), 0, 0, (Wk.roll ? Wk.roll(sd) : 0) + sd * fly, Wk.k || 1);
       let tip;
       switch (P.arms) {
         case 0: B.E(sd * 0.2, 0.4, -0.4, 1.1, 3.4, 2.8, M.body2, { k: 0.6, g, rot: [0, 0, sd * (12 + flap)] }); tip = [sd * 0.8, -2.4, -1.0]; break;
@@ -252,6 +255,7 @@
   function bird(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const K = (BASES[P.body] || basePassaro)(B, mon, pose, P);
+    if (pose.fly) K.legs.tucked = true;                                  // no ar: pernas recolhidas
     tail(B, P, K.tail, mon.element);
     wings(B, P, K.wings, pose, mon.element);
     legs(B, P, K.legs, pose);
@@ -267,5 +271,7 @@
     scale: (mon) => SCALE[mon.parts.body] || 1.02,
     yaw: () => ({ front: 26, side: 90, back: 154 }),
     hovers: (mon) => mon.parts.body === 4,
+    // voam: Pássaro, Águia e Beija-flor (Pinguim e Avestruz andam)
+    flies: (mon) => mon.parts.body === 0 || mon.parts.body === 3 || mon.parts.body === 4,
   });
 })();

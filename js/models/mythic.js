@@ -38,13 +38,16 @@
     if (P.legs === 4) B.E(ank[0], 0.9 + lift, ank[2] + 0.6, 1.4, 1.0, 1.5, M.dark, { k: 0.4, g });
     else for (const d of [-0.8, 0, 0.8]) B.C(ank[0], 1.0 + lift, ank[2], ank[0] + d, 0.3 + lift, ank[2] + 1.9, 0.4, 0.15, P.legs === 0 ? M.dark : M.beak, { k: 0, g });
   }
+  // em voo (pose.fly) as asas batem: pose.flap +1 no alto, -1 embaixo
+  const FLY_OPEN = -45;                                                  // asas na horizontal (graus de giro)
   function wings(B, P, W, pose) {
     if (!(P.arms === 0 || P.arms === 1 || P.arms === 4)) return;
     const flap = pose.walk ? Math.abs(pose.walk) * 12 : 0;
+    const fly = pose.fly ? FLY_OPEN + (pose.flap || 0) * 34 : 0;
     const wingMat = P.arms === 4 ? M.glow : P.arms === 1 ? M.white : M.mark;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
-      B.push(W.at(sd), 0, 0, 0, W.k || 1);
+      B.push(W.at(sd), 0, 0, sd * fly, W.k || 1);
       B.E(sd * 2.4, 4.0, -1.2, 0.5, 5.6, 4.0, wingMat, { k: 0.6, g, rot: [sd * 22, 0, sd * (-46 - flap)] });
       if (P.arms === 0) { spike(B, sd * -1.0, -0.2, 0, sd * 5.6, 8.0, -2.2, 0.75, M.body, { g }); spike(B, sd * 4.4, 6.6, -1.8, sd * 6.4, 1.2, -3.2, 0.4, M.body, { g }); }
       if (P.arms === 1) B.E(sd * 3.4, 5.6, -1.4, 0.45, 4.2, 3.0, M.mark, { k: 0.5, g, rot: [sd * 22, 0, sd * (-50 - flap)] });
@@ -241,5 +244,7 @@
     scale: (mon) => SCALE[mon.parts.body] || 0.95,
     yaw: (mon) => (mon.parts.body === 4 ? { front: 26, side: 90, back: 154 } : null),
     hovers: () => false,
+    // voam os que têm asas (braços 0, 1 e 4)
+    flies: (mon) => mon.parts.arms === 0 || mon.parts.arms === 1 || mon.parts.arms === 4,
   });
 })();
