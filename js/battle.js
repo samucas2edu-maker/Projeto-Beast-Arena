@@ -25,7 +25,25 @@
 const ARENA_W = 480, ARENA_H = 360;
 const ARENA = { x0: 30, y0: 62, x1: 450, y1: 334 };
 const SIM_DT = 1 / 60;
-const KNOCK_FADE = dexp(-7 * SIM_DT);   // empurrão perde força a cada passo (a conta não muda: calcula uma vez)
+// Empurrão (knockback): o alvo sai a força × 2,2 × √(Força de quem empurra ÷ 15) ÷ √(peso do alvo ÷ 50) px/s
+// (até 420) e freia 7/s; bater em parede ou obstáculo a mais de 110 px/s dá impacto. Puxão (chicote, corrente):
+// sai a puxão × 4 px/s, sem depender de peso nem de Força. As fichas mostram as distâncias por knockDistance.
+const KNOCK = { mult: 2.2, max: 420, strRef: 15, weightRef: 50, fade: 7, pullMult: 4, slam: 110 };
+const KNOCK_FADE = dexp(-KNOCK.fade * SIM_DT);   // empurrão perde força a cada passo (a conta não muda: calcula uma vez)
+// Arremesso (Agarrar e Arremessar): 75 px × √(Força ÷ 15) ÷ √(peso ÷ 50), até 180; abaixo de 22 px, pesado demais
+const THROW = { base: 75, max: 180, min: 22 };
+// Corpo: raio de 8,5 + 5 × tamanho px (tamanho 1,0 -> 13,5 px). Golpes corpo a corpo e áreas em volta de si
+// contam a partir da borda do corpo: um monstro maior alcança mais longe do centro.
+const BODY = { base: 8.5, perSize: 5 };
+const bodyRadius = (size) => BODY.base + BODY.perSize * size;
+// distâncias (sem bater em nada) para as fichas: empurrão, puxão e arremesso
+const KNOCK_TRAVEL = SIM_DT / (1 - KNOCK_FADE);   // px andados por px/s de empurrão até parar (~0,15)
+function knockDistance(force, str, weight) {
+  const imp = clamp(force * Math.sqrt(Math.max(1, str) / KNOCK.strRef) / Math.sqrt(Math.max(1, weight) / KNOCK.weightRef) * KNOCK.mult, 0, KNOCK.max);
+  return imp * KNOCK_TRAVEL;
+}
+function pullDistance(pull) { return pull * KNOCK.pullMult * KNOCK_TRAVEL; }
+function throwDistance(str, weight) { return clamp(THROW.base * Math.sqrt(str / KNOCK.strRef) / Math.sqrt(Math.max(1, weight) / KNOCK.weightRef), 0, THROW.max); }
 const OVERTIME_START = 50;   // após isso o dano cresce ("Fúria da Arena")
 const OVERTIME_RATE = 0.05;  // +5% de dano por segundo de prorrogação
 const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
@@ -330,7 +348,7 @@ class Battle {
       role, tfx, alpha, pack, tactics: this.tactics[side], team: null,
       basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
       rangeMult: mods.rangeMult || 1,
-      radius: 8.5 + 5 * mon.size,
+      radius: BODY.base + BODY.perSize * mon.size,
       x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, facing: side === 0 ? 1 : -1,
       maxHp, hp: maxHp * startFrac, energy: Math.min(ENERGY_MAX, START_ENERGY + (tfx.startEnergy || 0)), energyMax: ENERGY_MAX,
       base: {
@@ -1822,7 +1840,7 @@ class Battle {
     if (immovable) { f.kx = 0; f.ky = 0; }
     f.x += (mvx + f.kx) * dt;
     f.y += (mvy + f.ky) * dt;
-    const fr = dt === SIM_DT ? KNOCK_FADE : dexp(-7 * dt);
+    const fr = dt === SIM_DT ? KNOCK_FADE : dexp(-KNOCK.fade * dt);
     f.kx *= fr; f.ky *= fr;
     this.collide(f);
   }
@@ -1838,7 +1856,7 @@ class Battle {
       if (d < minD) {
         f.x = p.x + dx / d * minD;
         f.y = p.y + dy / d * minD;
-        if (kspeed > 110) this.slam(f, kspeed, p);
+        if (kspeed > KNOCK.slam) this.slam(f, kspeed, p);
         // cancela a componente da velocidade de empurrão contra o objeto
         const dot = (f.kx * dx + f.ky * dy) / d;
         if (dot < 0) { f.kx -= dot * dx / d; f.ky -= dot * dy / d; }
@@ -1851,7 +1869,7 @@ class Battle {
     if (f.y < B.y0 + f.radius * 0.5) { f.y = B.y0 + f.radius * 0.5; if (f.ky < 0) { hitWall = true; } }
     if (f.y > B.y1 - f.radius * 0.3) { f.y = B.y1 - f.radius * 0.3; if (f.ky > 0) { hitWall = true; } }
     if (hitWall) {
-      if (kspeed > 110) this.slam(f, kspeed, null);
+      if (kspeed > KNOCK.slam) this.slam(f, kspeed, null);
       f.kx *= -0.2; f.ky *= -0.2;
     }
     for (const o of this.fighters) {
@@ -2629,7 +2647,7 @@ class Battle {
     }
     if (h.pull && !tgt.mods.noGrab && !tgt.boss && !this.hasStatus(tgt, 'fortified')) {
       const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
-      tgt.kx += dx / l * h.pull * 4; tgt.ky += dy / l * h.pull * 4;
+      tgt.kx += dx / l * h.pull * KNOCK.pullMult; tgt.ky += dy / l * h.pull * KNOCK.pullMult;
     }
     if (h.ricochet && o.projectile && !o.ricochet) {
       let e2 = null, bd = h.ricochet * h.ricochet;
@@ -2656,7 +2674,7 @@ class Battle {
     if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun, { quiet: true }, src);
     if (c.pull && !tgt.mods.noGrab && !tgt.boss) {
       const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
-      tgt.kx += dx / l * c.pull * 4; tgt.ky += dy / l * c.pull * 4;
+      tgt.kx += dx / l * c.pull * KNOCK.pullMult; tgt.ky += dy / l * c.pull * KNOCK.pullMult;
     }
     if (c.regen) this.addStatus(src, 'regen', c.regen, { src });
     if (c.doubleHit && !o.noCrit) {
@@ -2698,10 +2716,10 @@ class Battle {
   // Força aumenta empurrões; Peso do alvo reduz
   knockback(src, tgt, force, fromX, fromY) {
     if (!this.alive(tgt) || tgt.action || this.hasStatus(tgt, 'fortified') || this.hasStatus(tgt, 'petrified') || this.hasStatus(tgt, 'cocooned')) return;
-    const strF = src && !src.isClone ? Math.sqrt(Math.max(1, this.strPower(src)) / 15) : 1;
-    const wF = Math.sqrt(Math.max(1, tgt.base.weight) / 50);
+    const strF = src && !src.isClone ? Math.sqrt(Math.max(1, this.strPower(src)) / KNOCK.strRef) : 1;
+    const wF = Math.sqrt(Math.max(1, tgt.base.weight) / KNOCK.weightRef);
     const res = 1 - Math.min(0.8, (tgt.tfx && tgt.tfx.knockResist) || 0);
-    const imp = clamp(force * strF / wF * 2.2 * res, 0, 420);
+    const imp = clamp(force * strF / wF * KNOCK.mult * res, 0, KNOCK.max);
     let dx = tgt.x - fromX, dy = tgt.y - fromY;
     const l = dhypot(dx, dy);
     if (l < 0.5) { dx = 0; dy = tgt.side === 0 ? 1 : -1; } else { dx /= l; dy /= l; }
@@ -3229,8 +3247,8 @@ class Battle {
       return;
     }
     // Força define a efetividade do arremesso; Peso a dificuldade de ser arremessado
-    const d = clamp(75 * Math.sqrt(this.strPower(f) / 15) / Math.sqrt(Math.max(1, t.base.weight) / 50), 0, 180);
-    if (d < 22 || this.hasStatus(t, 'fortified') || t.mods.noGrab) {
+    const d = clamp(THROW.base * Math.sqrt(this.strPower(f) / KNOCK.strRef) / Math.sqrt(Math.max(1, t.base.weight) / KNOCK.weightRef), 0, THROW.max);
+    if (d < THROW.min || this.hasStatus(t, 'fortified') || t.mods.noGrab) {
       this.addText(t.x, t.y - 26, t.mods.noGrab ? 'ESCORREGOU!' : 'PESADO DEMAIS!', '#ffb84d');
       this.applyAbilityHit(f, t, Object.assign({}, ab, { power: ab.power * 0.5 }), Object.assign({ melee: true }, o));
       return;
@@ -4104,6 +4122,21 @@ function battleChecksum(b) {
   return h.toString(36);
 }
 
+// Valores de luta de um monstro sozinho (sem aliados, inimigos nem status), pela mesma conta do motor: as telas
+// mostram o que a luta usa (vida com passiva e traços, movimento com o tamanho, esquiva, crítico, alcance...)
+function fighterPreview(mon) {
+  const b = new Battle({ teamA: [mon], teamB: [], headless: true, introTime: 0, seed: 1 });
+  const f = b.fighters[0];
+  const atkSpd = b.atkSpeed(f);
+  return {
+    hp: f.maxHp, regen: b.energyRegen(f), move: b.moveSpeed(f), atkSpd, atkSpdNoBasic: atkSpd / ((f.basic && f.basic.atkSpdMult) || 1),
+    crit: b.critChance(f, null), def: b.defense(f), edef: b.edefense(f), evasion: f.evasion, agility: b.agilityOf(f),
+    castSpd: clamp(f.base.castSpd, 0, 0.6), str: b.strPower(f), elem: b.elemPower(f),
+    weight: f.base.weight, radius: f.radius, rangeMult: f.rangeMult, size: f.size,
+    basicShot: !!(f.basic && f.basic.kind === 'projectile'),
+    basicRange: f.basic ? (f.basic.range || 12) * (f.basic.kind === 'projectile' ? f.rangeMult : 1) : 0,
+  };
+}
 // Roda a luta até o fim com as MESMAS opções usadas no aparelho (inclusive a contagem
 // inicial), só sem o visual. É o que o servidor usa para decidir as lutas.
 function runToEnd(b, maxSteps) {

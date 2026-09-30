@@ -273,6 +273,16 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## Estrelas das partes, fichas e atributos (v0.15, em andamento)
+
+| O quê | Como funciona |
+|---|---|
+| **Estrelas das partes** | Cada tipo de parte (cabeça, braços, pernas/cauda, corpo e parte especial) sobe de 1★ a 5★ no Laboratório, com DNA. O nível é do tipo: trocar a cabeça mantém as estrelas da cabeça. Detalhes na linha do Laboratório em [Economia](#economia-tutorial-e-google-play-v010) |
+| **Fichas de habilidade** | No estilo das fichas de MOBA: energia, **conjuração** (e o tempo neste monstro, com a velocidade de conjuração dele), **alcance e área em px** (golpes corpo a corpo e áreas em volta de si contam da borda do corpo, então monstros maiores alcançam mais longe; a ficha mostra quanto, do centro), velocidade dos tiros, **empurrões, puxões e arremessos em px** com a regra de escala (Força de quem empurra, peso do alvo; o tamanho entra pelo peso), valores de 1★ a 5★ e o escalonamento pela Força ou pelo Elemento. As distâncias saem da mesma conta do motor (`knockDistance`, `pullDistance`, `throwDistance`, conferidas no `npm test`) |
+| **Painel de atributos** | Todos os atributos em ícones, em duas colunas (como o painel de atributos dos MOBAs): vida, energia por segundo, tamanho, peso (kg), alcance do ataque básico (px), esquiva, crescimento e docilidade em cima; Força, Elemento, Defesa, Defesa elemental, velocidade de ataque, velocidade de conjuração, criticidade e movimento embaixo. Embaixo de cada número vem a **faixa da raça** no nível do monstro e onde ele está nela; tocar num atributo explica o efeito e mostra o valor em luta |
+| **Docilização** | A janela "Docilizar?" mostra o painel com as faixas da raça (para saber se vale a poção) e o resultado mostra os atributos de quem entrou para a equipe. Tamanho e peso sempre em números |
+| **Faixas da raça** | Base sorteada mais o crescimento por nível (×0,9 a ×1,1), até o teto; tamanho = o da raça ±3 desvios (dentro de 0,7 a 1,5); peso = peso da raça × tamanho² (±15%); docilidade = a da raça ±8%. O tamanho agora respeita a faixa ao nascer (antes, cerca de 1 monstro em 400 passava dela) |
+
 ## Habilidades novas, cenário vivo e bandos (v0.14)
 
 **Habilidades novas (29).** Todas entram nos leques das partes com a cara da biologia (Tubarão com Sede de Sangue, Cabeça Bocuda com Mordida Vampírica, Patas de Aranha com Teia, Corpo de Gosma com Pegadas Elementais, Chama Viva com Lança-chamas...), puxam para uma função (`BUILD_ROLE`) e podem ser escolhidas no Laboratório.

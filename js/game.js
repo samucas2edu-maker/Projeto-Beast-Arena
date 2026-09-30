@@ -865,6 +865,8 @@ const Screens = {
       el('div', { class: 'small' }, speciesName(wild)),
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
     ])]));
+    // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
+    body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
     body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
@@ -901,6 +903,7 @@ const Screens = {
         el('div', { class: 'tiny ok-text' }, 'DOCILIZADO!'),
         el('div', { class: 'small' }, wild.name + ' juntou-se a você ' + (ctx.docilWhere === 'team' ? '(na equipe).' : '(na reserva — a equipe já tem 3).')),
       ])]));
+      body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
     } else if (ctx.mode === 'wild' && won && ctx.released) {
       body.appendChild(el('p', { class: 'small' }, ctx.pack && ctx.pick == null ? 'O bando foi deixado em paz.' : ctx.enemies[ctx.pick || 0].name + ' foi deixado em paz.'));
     } else if (ctx.mode === 'wild' && won && Game.potionCount() === 0) {
@@ -1118,7 +1121,7 @@ const Screens = {
       else {
         kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
           : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
-        if (pending.ability) kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name));
+        if (pending.ability) kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon) }));
         else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
         if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
       }
@@ -1225,8 +1228,7 @@ const Screens = {
     panel.appendChild(el('p', { class: 'small muted' }, 'Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
       + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes.'));
     const abs = monsterAbilities(mon);
-    const st = computeStats(mon);
-    const stats = { str: st.str, elem: st.elem };
+    const stats = UI.abilityStats(mon);
     const SLOTS = [['head', 'special1', 'ESPECIAL'], ['arms', 'basic', 'ATAQUE BÁSICO'], ['legs', 'special2', 'ESPECIAL'], ['body', 'passive', 'PASSIVA'], ['special', null, 'ELEMENTO']];
     const list = el('div', { class: 'lab-list' });
     for (const [slot, abSlot, label] of SLOTS) {

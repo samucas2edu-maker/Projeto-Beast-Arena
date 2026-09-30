@@ -263,6 +263,24 @@ section('Peso e Força nos empurrões');
   fb.base.weight = 50; fb.kx = 0; fa.base.str = 10; bt.knockback(fa, fb, 100, fb.x - 10, fb.y); const weak = Math.abs(fb.kx);
   fb.kx = 0; fa.base.str = 60; bt.knockback(fa, fb, 100, fb.x - 10, fb.y); const strong = Math.abs(fb.kx);
   check('mais Força empurra mais', strong > weak, weak.toFixed(0) + ' vs ' + strong.toFixed(0));
+  // as fichas usam a mesma conta do motor: empurrão (sem bater em nada), puxão e arremesso em px
+  const fresh = () => { fb.tfx = {}; fb.mods = {}; fb.statuses = []; fb.action = null; fb.x = 240; fb.y = 200; fb.kx = 0; fb.ky = 0; fb.vx = 0; fb.vy = 0; fa.x = 180; fa.y = 200; };
+  fresh(); fb.base.weight = 50; fa.base.str = 24;
+  bt.knockback(fa, fb, 110, fa.x, fa.y);
+  let x0 = fb.x;
+  for (let i = 0; i < 400; i++) bt.physics(fb, SIM_DT, false);
+  check('ficha = motor: empurrão (força 110, Força 24, alvo de 50 kg) anda knockDistance px', Math.abs((fb.x - x0) - knockDistance(110, 24, 50)) < 0.01, (fb.x - x0).toFixed(2) + ' vs ' + knockDistance(110, 24, 50).toFixed(2));
+  fresh(); fb.base.weight = 120;
+  fb.kx = 0; bt.applyHitFx(fa, fb, { hit: { pull: 26 } }, {}, 0);
+  x0 = fb.x;
+  for (let i = 0; i < 400; i++) bt.physics(fb, SIM_DT, false);
+  check('ficha = motor: puxão 26 anda pullDistance px (sem depender do peso)', Math.abs((x0 - fb.x) - pullDistance(26)) < 0.01, (x0 - fb.x).toFixed(2) + ' vs ' + pullDistance(26).toFixed(2));
+  fresh(); fb.base.weight = 50; fa.x = fb.x - fa.radius - fb.radius - 2;
+  bt.grabThrow(fa, fb, ABILITIES.grabThrow, {});
+  const th = fb.action;
+  check('ficha = motor: arremesso (Força 24, alvo de 50 kg) vai throwDistance px', th && th.type === 'thrown' && Math.abs(dhypot(th.tx - th.fx, th.ty - th.fy) - throwDistance(24, 50)) < 0.01,
+    th ? dhypot(th.tx - th.fx, th.ty - th.fy).toFixed(2) + ' vs ' + throwDistance(24, 50).toFixed(2) : 'sem arremesso');
+  check('corpo: raio de 8,5 + 5 × tamanho', fa.radius === bodyRadius(fa.size) && Math.abs(bodyRadius(1) - 13.5) < 1e-9);
 }
 
 section('Controle repetido vale menos (retornos decrescentes)');
@@ -393,6 +411,19 @@ section('Descrições: toda habilidade tem ficha detalhada, com os números tira
   check('parte especial: marcas +8% e reações +6% por estrela', ep.lv === 3 && ep.rows[0].vals[2] === '16' && ep.rows[1].vals[4] === '24' && ep.rows[0].pre === '+' && ep.rows[0].unit === '%', JSON.stringify(ep));
   const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA');
   check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === '17', hl && JSON.stringify(hl));
+  // alcance, área e conjuração em toda especial (ritmo no básico); empurrão, puxão e arremesso em px
+  const noGeo = Object.values(ABILITIES).filter((a) => a.slot !== 'passive').filter((a) => {
+    const ks = abilityDetail(a, {}).head.map((h) => h.k);
+    return !ks.includes('ALCANCE') || !ks.includes('ÁREA') || !ks.includes(a.slot === 'basic' ? 'RITMO' : 'CONJURAÇÃO');
+  }).map((a) => a.id);
+  check('toda habilidade diz alcance, área e conjuração (o básico, o ritmo)', !noGeo.length, noGeo.join());
+  const kn = Object.values(ABILITIES).filter((a) => a.knock).filter((a) => { const r = abilityDetail(a, {}).rows.find((x) => x.k === 'EMPURRÃO'); return !r || !/^\d+ px num alvo de 50 kg/.test(r.v); }).map((a) => a.id);
+  check('todo empurrão aparece em px (alvo de 50 kg, Força 15)', !kn.length, kn.join());
+  const hb = abilityDetail(ABILITIES.headbutt, { stats: { str: 20, elem: 15, castSpd: 0.2, atkSpd: 1, size: 1.2, rangeMult: 1 } });
+  const hbCast = hb.head.find((h) => h.k === 'CONJURAÇÃO'), hbRange = hb.head.find((h) => h.k === 'ALCANCE'), hbKnock = hb.rows.find((r) => r.k === 'EMPURRÃO');
+  check('Cabeçada: conjuração 0,4 s (0,32 s com 20% de velocidade de conjuração), alcance da borda do corpo (12 + 14,5 px do centro no tamanho 1,2) e empurrão de 37 px',
+    hbCast.v === '0,4 s' && /^0,32 s/.test(hbCast.now) && /^27 px do centro/.test(hbRange.now) && hbKnock.v.startsWith('37 px') && /42 px com a Força deste monstro \(20\)/.test(hbKnock.nowText),
+    JSON.stringify([hbCast, hbRange, hbKnock.v, hbKnock.nowText]));
   const en = abilityDetail(ABILITIES.fierceBite, {}).head.find((h) => h.k === 'ENERGIA');
   check('energia por estrela da parte (-4% por estrela)', en && en.vals.join('|') === '24|23|22,1|21,1|20,2', en && en.vals.join('|'));
 }

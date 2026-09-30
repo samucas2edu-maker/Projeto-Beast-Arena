@@ -392,7 +392,8 @@ function abilitySummary(ab) {
   if (ab.power && !ab.dmg && ab.kind && ab.kind.startsWith('heal')) parts.push('Cura ' + fmtNum(ab.power, ab.lv > 1 ? 1 : 0));
   parts.push('Energia ' + fmtNum(ab.cost, ab.lv > 1 ? 1 : 0));
   if (ab.cast) parts.push('Conjuração ' + fmtNum(ab.cast) + 's');
-  if (ab.range && ab.range > 40) parts.push('Alcance ' + ab.range);
+  if (ab.range) parts.push('Alcance ' + ab.range + ' px');
+  if (ab.radius) parts.push('Raio ' + ab.radius + ' px');
   return parts.join(' · ');
 }
 
@@ -404,9 +405,9 @@ function critText(ab) {
   if (c.stun) out.push('atordoa por ' + fmtNum(c.stun) + 's');
   if (c.knockMult) out.push('empurrão ' + fmtNum(c.knockMult) + 'x mais forte');
   if (c.doubleHit) out.push('acerta duas vezes');
-  if (c.pull) out.push('puxa o alvo');
+  if (c.pull) out.push('puxa o alvo ' + (typeof pullDistance === 'function' ? Math.round(pullDistance(c.pull)) + ' px' : 'para perto'));
   if (c.statusDurMult) out.push('marca elemental dura ' + fmtNum(c.statusDurMult) + 'x mais');
-  if (c.splash) out.push('respinga em inimigos próximos');
+  if (c.splash) out.push('respinga metade do dano nos inimigos a até ' + c.splash + ' px do alvo');
   if (c.regen) out.push('regeneração por ' + c.regen + 's');
   if (c.shieldPct) out.push('escudo de ' + Math.round(c.shieldPct * 100) + '% da vida');
   if (c.durMult) out.push('zona dura ' + fmtNum(c.durMult) + 'x mais');

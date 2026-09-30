@@ -53,6 +53,37 @@ const PIXEL_ICONS = {
     rows: ['...o...', '..obo..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
   starOff: { pal: { o: '#4d6479', a: '#1c2b3a' },
     rows: ['...o...', '..oao..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
+  // atributos (painel de atributos da ficha e da docilização)
+  st_hp: { pal: { o: '#7a1f2e', a: '#ff5a6e', b: '#ffd0d6' },
+    rows: ['.oo...oo.', 'oaao.oaao', 'oabaoaaao', 'oaaaaaaao', 'oaaaaaaao', '.oaaaaao.', '..oaaao..', '...oao...', '....o....'] },
+  st_regen: { pal: { o: '#0e5a53', a: '#3fc8b8', b: '#eafffb' },
+    rows: ['....o....', '...oao...', '..oaaao..', '.oaabaao.', 'oaabbbaao', 'oaaabaaao', 'oaaaaaaao', '.oaaaaao.', '..ooooo..'] },
+  st_size: { pal: { a: '#c9b3ff' },
+    rows: ['....aaaaa', '.......aa', '......a.a', '.....a..a', 'a...a...a', 'a..a.....', 'a.a......', 'aa.......', 'aaaaa....'] },
+  st_weight: { pal: { o: '#39434e', a: '#8d99a6', b: '#dfe6ee' },
+    rows: ['...ooo...', '...o.o...', '..ooooo..', '..oaaao..', '.oabaaao.', '.oaaaaao.', 'oaaaaaaao', 'oaaaaaaao', 'ooooooooo'] },
+  st_range: { pal: { o: '#d9e2ec', a: '#ff9b3d', b: '#ff4d4d' },
+    rows: ['..ooooo..', '.o.....o.', 'o..aaa..o', 'o.a...a.o', 'o.a.b.a.o', 'o.a...a.o', 'o..aaa..o', '.o.....o.', '..ooooo..'] },
+  st_evasion: { pal: { a: '#9fe0ff', b: '#e8f8ff' },
+    rows: ['.........', '...aaaabb', '.........', 'aaaaabb..', '.........', '..aaaaabb', '.........', 'aaaabb...', '.........'] },
+  st_growth: { pal: { o: '#2f6b2f', a: '#7ee07e' },
+    rows: ['....o....', '...oao...', '..oaaao..', '.oaaaaao.', 'oooaaaooo', '...oao...', '...oao...', '...oao...', '...ooo...'] },
+  st_str: { pal: { a: '#ffb45a', b: '#fff0d8', c: '#b0773a', h: '#7a4a24' },
+    rows: ['.......ab', '......aba', '.....aba.', '....aba..', '.c.aba...', '..cba....', '..hcc....', '.h.......', 'h........'] },
+  st_elem: { pal: { o: '#26324a', a: '#9fb4ff', b: '#ffffff' },
+    rows: ['..ooooo..', '.oaaaaao.', 'oabbaaaao', 'oabaaaaao', 'oaaaaaaao', 'oaaaaaaao', 'oaaaaaaao', '.oaaaaao.', '..ooooo..'] },
+  st_def: { pal: { o: '#7a5a10', a: '#f2c14e', b: '#fff1b8' },
+    rows: ['ooooooooo', 'oaaaaaaao', 'oabbaaaao', 'oabaaaaao', 'oaaaaaaao', '.oaaaaao.', '.oaaaaao.', '..oaaao..', '...ooo...'] },
+  st_edef: { pal: { o: '#1d4a7a', a: '#4f9cff', b: '#d8ecff' },
+    rows: ['ooooooooo', 'oaaaaaaao', 'oaabbbaao', 'oabaaabao', 'oabaaabao', '.oabbbao.', '.oaaaaao.', '..oaaao..', '...ooo...'] },
+  st_atkSpd: { pal: { a: '#ffd43b' },
+    rows: ['.........', 'a...a....', 'aa..aa...', '.aa..aa..', '..aa..aa.', '.aa..aa..', 'aa..aa...', 'a...a....', '.........'] },
+  st_castSpd: { pal: { o: '#d9e2ec', a: '#c08bff' },
+    rows: ['ooooooooo', '.oaaaaao.', '..oaaao..', '...oao...', '....o....', '...o.o...', '..o.a.o..', '.o.aaa.o.', 'ooooooooo'] },
+  st_crit: { pal: { a: '#ff4d4d' },
+    rows: ['......a.a', '.....a.a.', '....a.a.a', '...a.a.a.', '..a.a.a..', '.a.a.a...', 'a.a.a....', '.a.a.....', 'a.a......'] },
+  st_move: { pal: { o: '#5a3a1a', a: '#d08a4a', b: '#f3c89a' },
+    rows: ['...ooo...', '...oao...', '...oao...', '...oao...', '...obaoo.', '..oaaaaao', '.oaaaaaao', '.ooooooo.', '.........'] },
 };
 
 // Consultas do layout de celular (as mesmas do CSS)
@@ -104,11 +135,11 @@ const UI = {
     document.body.classList.remove('has-tabbar');
   },
 
-  icon(name, size) {
+  icon(name, size, palOver) {
     const def = PIXEL_ICONS[name];
     if (!def) return null;
     const rows = Array.isArray(def) ? def : def.rows;
-    const pal = Array.isArray(def) ? {} : def.pal;
+    const pal = Object.assign({}, Array.isArray(def) ? {} : def.pal, palOver || null);
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     const w = rows[0].length, h = rows.length;
@@ -365,26 +396,95 @@ const UI = {
     return card;
   },
 
-  // Atributos: nome, valor, barra até o teto da família e o teto
-  // (no celular cada atributo ocupa duas linhas: nome e valor / barra e teto)
-  statTable(mon) {
+  // Painel de atributos (como o painel de atributos dos MOBAs): ícone e número em duas colunas, os secundários
+  // em cima e os principais embaixo. opts.ranges: embaixo de cada número, a faixa que a raça pode ter no nível do
+  // monstro (sem DNA) e onde ele está nela. Tocar num atributo explica o que ele faz e mostra o valor em luta
+  // (fighterPreview: a mesma conta do motor, com passiva, traços e tamanho).
+  statPanel(mon, opts = {}) {
+    const fam = FAMILIES[mon.family];
     const st = computeStats(mon);
-    const list = el('div', { class: 'stat-list' });
-    for (const k of STAT_KEYS) {
-      const d = familyStatDef(mon.family, k);
-      const v = st[k];
-      const frac = clamp(v / d.cap, 0, 1);
-      const gl = geneLevel(mon, k);
-      list.appendChild(el('div', { class: 'stat-row' }, [
-        el('span', { class: 'st-name' }, gl ? [STAT_DEFS[k].name + ' ', el('span', { class: 'dna-text', title: 'Reforço de DNA: +' + Math.round(GENE_STEP * gl * 100) + '%' }, '+'.repeat(gl))] : STAT_DEFS[k].name),
-        el('span', { class: 'st-v' }, fmtStat(k, v)),
-        el('div', { class: 'bar en st-bar' }, el('i', { style: { width: (frac * 100).toFixed(1) + '%', background: '#5fd4c4' } })),
-        el('span', { class: 'st-cap', title: 'Teto da família (' + FAMILIES[mon.family].plural + ')' }, 'teto ' + fmtStat(k, d.cap)),
-      ]));
-    }
-    list.appendChild(el('div', { class: 'stat-row' }, [el('span', { class: 'st-name' }, 'Tamanho'), el('span', { class: 'st-v' }, mon.size.toFixed(2) + 'x'), el('span', { class: 'st-note' }, 'maior = recebe e causa mais críticos')]));
-    list.appendChild(el('div', { class: 'stat-row' }, [el('span', { class: 'st-name' }, 'Peso'), el('span', { class: 'st-v' }, mon.weight.toFixed(1) + ' kg'), el('span', { class: 'st-note' }, 'mais peso = difícil de empurrar/arremessar')]));
-    return list;
+    const pv = fighterPreview(mon);
+    const rg = familyRanges(mon.family, mon.level);
+    const n = (v, d) => (d ? v.toFixed(d) : String(Math.round(v))).replace('.', ',');
+    const p1 = (v) => n(v * 100, 1), p0 = (v) => n(v * 100);
+    const px = (v) => Math.round(v) + ' px';
+    const spd = sizeSpeed(mon.size);
+    const src = dodgeSources(mon);
+    const E = ELEMENTS[mon.element];
+    const lvTxt = ' em luta';
+    // f: número (sem unidade); u: unidade; pre: antes do número; rg: faixa da raça; gene: reforço de DNA
+    const S = {
+      hp: { icon: 'st_hp', name: 'Vida', v: st.hp, f: n, rg: rg.hp, gene: 'hp',
+        info: () => 'Vida máxima.' + (Math.round(pv.hp) !== Math.round(st.hp) ? ' ' + n(pv.hp) + lvTxt + ' (com a passiva e os traços).' : '') },
+      enRegen: { icon: 'st_regen', name: 'Energia por segundo', v: st.enRegen, f: (v) => n(v, 1), u: '/s', rg: rg.enRegen, gene: 'enRegen',
+        info: () => 'Energia que recupera por segundo: a barra vai de 0 a 100 e as especiais gastam energia. ' + n(pv.regen, 1) + '/s' + lvTxt + '.' },
+      size: { icon: 'st_size', name: 'Tamanho', v: mon.size, f: (v) => n(v, 2), rg: rg.size,
+        info: () => 'Escala do corpo (1,00 = normal): o corpo tem ' + px(pv.radius) + ' de raio. Maior causa e recebe mais críticos (+10% de crítico a cada 1,0 acima de 1), anda mais devagar (movimento ×' + n(spd, 2) + ') e alcança mais longe, porque golpes corpo a corpo e áreas em volta de si contam da borda do corpo. O peso vem daqui: peso da raça × tamanho² (±15%).' },
+      weight: { icon: 'st_weight', name: 'Peso', v: mon.weight, f: (v) => n(v, 1), u: ' kg', rg: rg.weight,
+        info: () => 'Quanto mais pesado, menos é empurrado e arremessado (× √(50 ÷ peso)): um empurrão que leva um alvo de 50 kg a ' + px(knockDistance(110, 15, 50)) + ' leva este monstro a ' + px(knockDistance(110, 15, pv.weight)) + '.' + (Math.abs(pv.weight - mon.weight) > 0.05 ? ' ' + n(pv.weight, 1) + ' kg' + lvTxt + ' (passiva).' : '') },
+      range: { icon: 'st_range', name: 'Alcance do ataque básico', v: pv.basicRange, f: n, u: ' px', rg: null,
+        info: () => (pv.basicShot ? 'Ataque básico à distância: mira a até ' + px(pv.basicRange) + ' (o tiro vai 30 px além).' : 'Ataque básico corpo a corpo: ' + px(pv.basicRange) + ' da borda do corpo (' + px(pv.basicRange + pv.radius) + ' do centro).') + ' Vem dos braços (a habilidade do ataque básico).' },
+      evasion: { icon: 'st_evasion', name: 'Esquiva', v: pv.evasion, f: p0, u: '%', rg: null,
+        info: () => src.length ? 'Chance de esquivar de ataques básicos: ' + p1(pv.evasion) + '%. Vem de ' + src.join(', ') + ', vezes a agilidade (a velocidade: ×' + n(pv.agility, 2) + ').'
+          : 'Não esquiva: só esquiva quem tem fonte (passiva ágil, traço evasivo ou habilidade evasiva). Com fonte, a velocidade multiplica (agilidade ×' + n(pv.agility, 2) + ').' },
+      growth: { icon: 'st_growth', name: 'Crescimento', v: mon.growthMult || 1, f: (v) => n(v, 2), pre: '×', rg: rg.growth,
+        info: () => 'Quanto os atributos crescem a cada nível, comparado ao crescimento da raça. Sorteado ao nascer; não muda.' },
+      docility: { icon: 'potion', name: 'Docilidade', v: mon.docility || 0, f: p0, u: '%', rg: rg.docility,
+        info: () => 'Sorteada ao nascer. A chance de aceitar a docilização é a docilidade menos 0,2% por nível acima do 1 (agora ' + p1(docilityChance(mon)) + '%), vezes a eficácia da poção.' },
+      str: { icon: 'st_str', name: 'Força', v: st.str, f: n, rg: rg.str, gene: 'str',
+        info: () => 'Dano físico: poder × (0,5 + Força ÷ 30); com ' + n(st.str) + ', ×' + n(dmgMult(st.str), 2) + '. Também empurra e arremessa mais longe (× √(Força ÷ 15)).' },
+      elem: { icon: 'st_elem', name: 'Elemento', v: st.elem, f: n, rg: rg.elem, gene: 'elem', pal: { o: E.dark, a: E.color, b: E.light },
+        info: () => 'Dano elemental (' + E.name + '), curas e zonas: poder × (0,5 + Elemento ÷ 30); com ' + n(pv.elem) + ', ×' + n(dmgMult(pv.elem), 2) + '.' + (Math.abs(pv.elem - st.elem) > 0.05 ? ' ' + n(pv.elem) + lvTxt + ' (passiva).' : '') },
+      def: { icon: 'st_def', name: 'Defesa', v: st.def, f: p1, u: '%', rg: rg.def, gene: 'def',
+        info: () => 'Reduz o dano físico recebido: ' + p1(pv.def) + '%' + lvTxt + ' (no máximo 80%).' },
+      edef: { icon: 'st_edef', name: 'Defesa elemental', v: st.edef, f: p1, u: '%', rg: rg.edef, gene: 'edef',
+        info: () => 'Reduz o dano elemental recebido: ' + p1(pv.edef) + '%' + lvTxt + ' (no máximo 80%).' },
+      atkSpd: { icon: 'st_atkSpd', name: 'Velocidade de ataque', v: st.atkSpd, f: (v) => n(v, 2), u: '/s', rg: rg.atkSpd, gene: 'atkSpd',
+        info: () => 'Ataques básicos por segundo: ' + n(pv.atkSpd, 2) + lvTxt + ' (um a cada ' + n(1 / pv.atkSpd, 2) + ' s), com o ataque básico e a passiva.' },
+      castSpd: { icon: 'st_castSpd', name: 'Velocidade de conjuração', v: st.castSpd, f: p1, u: '%', rg: rg.castSpd, gene: 'castSpd',
+        info: () => 'Encurta a conjuração das especiais: tempo × (1 − ' + p1(pv.castSpd) + '%); uma de 0,6 s leva ' + n(0.6 * (1 - pv.castSpd), 2) + ' s. No máximo 60%.' },
+      crit: { icon: 'st_crit', name: 'Criticidade', v: st.crit, f: p1, u: '%', rg: rg.crit, gene: 'crit',
+        info: () => 'Chance de crítico (+25% de dano e o efeito de crítico da habilidade): ' + p1(pv.crit) + '%' + lvTxt + ' (o tamanho soma +10% a cada 1,0 acima de 1).' },
+      moveSpd: { icon: 'st_move', name: 'Velocidade de movimento', v: st.moveSpd, f: n, rg: rg.moveSpd, gene: 'moveSpd',
+        info: () => 'Em px por segundo: ' + n(pv.move) + ' px/s' + lvTxt + ' (tamanho ×' + n(spd, 2) + '). Mais rápido também esquiva melhor, se tiver fonte de esquiva.' },
+    };
+    const TOP = ['hp', 'enRegen', 'size', 'weight', 'range', 'evasion', 'growth', 'docility'];
+    const BOTTOM = ['str', 'elem', 'def', 'edef', 'atkSpd', 'castSpd', 'crit', 'moveSpd'];
+    const txt = (d, v) => (d.pre || '') + d.f(v) + (d.u || '');
+    const info = el('div', { class: 'stp-info hidden', role: 'status' });
+    const cells = {};
+    const show = (k) => {
+      const d = S[k];
+      for (const c of Object.values(cells)) c.setAttribute('aria-pressed', 'false');
+      cells[k].setAttribute('aria-pressed', 'true');
+      info.textContent = '';
+      info.classList.remove('hidden');
+      const gl = d.gene ? geneLevel(mon, d.gene) : 0;
+      const range = d.rg ? 'Faixa da raça (' + fam.plural + (STAT_DEFS[k] ? ', nível ' + mon.level : '') + '): ' + (d.pre || '') + d.f(d.rg.lo) + '–' + d.f(d.rg.hi) + (d.u || '') + (d.rg.cap != null ? ' · teto no nível ' + MAX_LEVEL + ': ' + d.f(d.rg.cap) + (d.u || '') : '') + '. ' : '';
+      info.appendChild(el('b', null, d.name + ': ' + txt(d, d.v)));
+      info.appendChild(document.createTextNode(' · ' + range + d.info() + (gl ? ' Reforço de DNA: +' + Math.round(GENE_STEP * gl * 100) + '% (' + gl + ' de ' + GENE_MAX + ').' : '')));
+    };
+    const cell = (k) => {
+      const d = S[k];
+      const gl = d.gene ? geneLevel(mon, d.gene) : 0;
+      const kids = [this.icon(d.icon, 18, d.pal), el('span', { class: 'stp-v' }, [txt(d, d.v), gl ? el('span', { class: 'stp-dna' }, '+'.repeat(gl)) : null])];
+      if (opts.ranges && d.rg) {
+        const span = d.rg.hi - d.rg.lo;
+        const frac = span > 1e-9 ? (d.v - d.rg.lo) / span : 1;
+        kids.push(el('span', { class: 'stp-r' }, (d.pre || '') + d.f(d.rg.lo) + '–' + d.f(d.rg.hi) + (d.u || '')));
+        kids.push(el('span', { class: 'stp-bar' + (frac > 1.001 ? ' over' : '') }, el('i', { style: { width: (clamp(frac, 0, 1) * 100).toFixed(0) + '%' } })));
+      } else if (opts.ranges) kids.push(el('span', { class: 'stp-r' }, '—'));
+      const c = el('button', { class: 'stp-c', type: 'button', 'aria-pressed': 'false', title: d.name, 'aria-label': d.name + ': ' + txt(d, d.v), onclick: () => show(k) }, kids);
+      cells[k] = c;
+      return c;
+    };
+    return el('div', { class: 'stp' }, [
+      el('div', { class: 'stp-grid' }, TOP.map(cell)),
+      el('div', { class: 'stp-sep' }),
+      el('div', { class: 'stp-grid' }, BOTTOM.map(cell)),
+      info,
+      el('div', { class: 'stp-legend' }, (opts.ranges ? 'Embaixo de cada número: a faixa da raça (' + fam.plural + ') no nível ' + mon.level + ' e onde este monstro está nela. ' : '') + 'Toque num atributo para ver o que ele faz.'),
+    ]);
   },
 
   // estrelas do nível de uma parte (1 a 5)
@@ -420,7 +520,8 @@ const UI = {
         opts.showStars !== false ? this.stars(d.lv) : null,
         el('span', { class: 'abx-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
       ]),
-      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', null, [el('i', null, h.k + ': '), ...(h.vals ? leveled(h.vals, h.pre, h.unit) : [h.v])]))),
+      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', { class: h.wide ? 'abx-wide' : null }, [el('i', null, h.k + ': '), ...(h.vals ? leveled(h.vals, h.pre, h.unit) : [h.v]),
+        h.now ? el('span', { class: 'abx-hnow' }, ' (' + h.now + ')') : null]))),
     ]);
     const text = el('div', { class: 'abx-text' }, [
       el('p', null, d.text.map((s) => (s.kw ? el('b', { class: 'abx-kw', style: { color: s.c } }, s.t) : s.t))),
@@ -438,6 +539,8 @@ const UI = {
           r.scale ? el('span', { class: 'abx-sc' }, [' (+', ...leveled(r.scale.vals, null, '%'), ' da ' + r.scale.stat + ')']) : null,
         ] : [r.v]),
         r.now ? el('div', { class: 'abx-now' }, '≈ ' + r.now + ' com ' + r.scale.stat + ' ' + r.nowStat + ' (antes da defesa do alvo)') : null,
+        r.nowText ? el('div', { class: 'abx-now' }, r.nowText) : null,
+        r.note ? el('div', { class: 'abx-now' }, r.note) : null,
       ])),
     ]) : null;
     return el('div', { class: 'abx' }, [head, el('div', { class: 'abx-body' }, [text, vals])]);
@@ -462,10 +565,15 @@ const UI = {
     ]);
   },
 
+  // atributos do monstro para os valores "neste monstro" das fichas de habilidade (a mesma conta do motor)
+  abilityStats(mon) {
+    const pv = fighterPreview(mon);
+    return { str: pv.str, elem: pv.elem, castSpd: pv.castSpd, atkSpd: pv.atkSpdNoBasic, size: mon.size, rangeMult: pv.rangeMult };
+  },
+
   abilityList(mon) {
     const ab = monsterAbilities(mon);
-    const st = computeStats(mon);
-    const stats = { str: st.str, elem: st.elem };
+    const stats = this.abilityStats(mon);
     return el('div', { class: 'ab-list' }, [
       this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats }),
       this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats }),
@@ -522,7 +630,7 @@ const UI = {
     });
     right.appendChild(traits);
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
-    right.appendChild(this.statTable(mon));
+    right.appendChild(this.statPanel(mon, { ranges: true }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));
     right.appendChild(this.abilityList(mon));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Biologia'));

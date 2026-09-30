@@ -204,12 +204,6 @@ p { margin: 0 0 8px; }
 .detail .left { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .sprite-big { width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; background: #0f1a26; border: 2px solid var(--border); }
 .sprite-big .portrait { box-shadow: none; max-width: 100%; height: auto; }
-.stat-list { display: grid; gap: 2px; font-size: 18px; }
-.stat-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 64px minmax(60px, 1fr) 92px; align-items: center; column-gap: 8px; padding: 1px 4px; }
-.stat-row .st-v { text-align: right; white-space: nowrap; }
-.stat-row .st-bar { height: 5px; }
-.stat-row .st-cap { color: var(--muted); font-size: 15px; white-space: nowrap; }
-.stat-row .st-note { grid-column: 3 / 5; color: var(--muted); font-size: 15px; }
 .ab-list { display: grid; gap: 6px; }
 .ab { background: var(--bg2); border: 1px solid var(--border); padding: 6px 8px; }
 .ab .ab-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -219,6 +213,25 @@ p { margin: 0 0 8px; }
 .ab .ab-desc { font-size: 17px; }
 .ab .ab-crit { font-size: 16px; color: #ffe066; }
 /* ficha de habilidade (estilo das fichas de MOBA): cabeçalho, texto com palavras-chave e coluna de valores por aprimoramento */
+/* painel de atributos: ícone e número em duas colunas (secundários em cima, principais embaixo) */
+.stp { background: #0b1620; border: 2px solid #26394b; padding: 6px; min-width: 0; }
+.stp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 8px; }
+.stp-sep { height: 1px; background: #2a3d50; margin: 5px 2px; }
+.stp-c { display: grid; grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: auto; align-items: center; column-gap: 7px; row-gap: 1px;
+  text-align: left; background: none; border: 1px solid transparent; color: var(--text); padding: 4px 5px; min-height: 34px; cursor: pointer; font: inherit; min-width: 0; }
+.stp-c > .px-icon { grid-row: 1 / span 3; align-self: center; }
+.stp-c[aria-pressed="true"] { border-color: #3d5870; background: rgba(255, 255, 255, 0.04); }
+@media (hover: hover) { .stp-c:hover { border-color: #3d5870; background: rgba(255, 255, 255, 0.04); } }
+.stp-v { font-size: 19px; line-height: 1; white-space: nowrap; color: #f2f5f8; }
+.stp-dna { color: #7ee07e; font-size: 13px; margin-left: 3px; }
+.stp-r { font-size: 13px; color: var(--muted); white-space: nowrap; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+.stp-bar { display: block; height: 2px; background: #1c2b3a; }
+.stp-bar > i { display: block; height: 100%; background: #5fd4c4; }
+.stp-bar.over > i { background: var(--gold); }
+.stp-info { margin-top: 6px; padding: 6px 8px; background: rgba(0, 0, 0, 0.28); border-left: 2px solid #3d5870; font-size: 15px; line-height: 1.25; }
+.stp-info b { font-weight: normal; color: var(--gold); }
+.docil-stats { margin-top: 8px; }
+.stp-legend { margin-top: 5px; font-size: 13px; color: var(--muted); line-height: 1.2; }
 .abx { background: var(--bg2); border: 2px solid var(--border); min-width: 0; }
 .abx-head { padding: 7px 10px 6px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; }
 .abx-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
@@ -228,6 +241,8 @@ p { margin: 0 0 8px; }
 .abx-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; }
 .abx-meta i { font-style: normal; font-family: var(--pixel); font-size: 7px; color: #8fb3ff; letter-spacing: 0.5px; }
 .abx-meta b { font-weight: normal; }
+.abx-meta .abx-wide { flex-basis: 100%; }
+.abx-hnow { color: var(--muted); font-size: 14px; }
 .abx-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; padding: 8px 10px 10px; }
 .abx-text p { margin: 0 0 6px; font-size: 18px; line-height: 1.2; }
 .abx-text p:last-child { margin-bottom: 0; }
@@ -488,15 +503,6 @@ body.busy::after {
 
   .sprite-big { width: 150px; height: 150px; }
   .lab-preview .sprite-big { width: 140px; height: 140px; }
-  .stat-row {
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name v" "bar cap";
-    row-gap: 3px; padding: 4px 2px; border-bottom: 1px solid rgba(60, 90, 115, 0.4);
-  }
-  .stat-row .st-name { grid-area: name; }
-  .stat-row .st-v { grid-area: v; }
-  .stat-row .st-bar { grid-area: bar; }
-  .stat-row .st-cap { grid-area: cap; }
-  .stat-row .st-note { grid-column: 1 / -1; }
 
   /* ---------- batalha em tela cheia (sem cabeçalho nem abas) ---------- */
   body.in-battle #topbar, body.in-battle #tabbar { display: none !important; }

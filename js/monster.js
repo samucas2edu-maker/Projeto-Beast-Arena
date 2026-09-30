@@ -28,6 +28,33 @@ function speciesName(mon) {
   return FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
 }
 
+// Sorteios de nascença: tamanho (normal em volta do da raça, cortado em 3 desvios e em 0,7 a 1,5),
+// crescimento por nível (×0,9 a ×1,1 do da raça) e docilidade (a da raça ±0,08)
+const SIZE_SPREAD = 0.12;
+const GROWTH_RANGE = [0.9, 1.1];
+const DOCILITY_SPREAD = 0.08;
+function familySizeRange(familyId) {
+  const b = FAMILIES[familyId].sizeBias;
+  return { lo: Math.max(0.7, b - 3 * SIZE_SPREAD), hi: Math.min(1.5, b + 3 * SIZE_SPREAD) };
+}
+// Faixa de cada atributo que a raça pode ter num nível, sem reforço de DNA: o sorteio de base (lo a hi) mais o
+// crescimento por nível (×0,9 a ×1,1), sempre até o teto; e as faixas de tamanho, peso, crescimento e docilidade.
+function familyRanges(familyId, level) {
+  const fam = FAMILIES[familyId];
+  const L = clamp(Math.round(level || 1), 1, MAX_LEVEL);
+  const out = {};
+  for (const k of STAT_KEYS) {
+    const d = familyStatDef(familyId, k);
+    out[k] = { lo: Math.min(d.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap), hi: Math.min(d.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap), cap: d.cap };
+  }
+  const sz = familySizeRange(familyId);
+  out.size = sz;
+  out.weight = { lo: fam.baseWeight * sz.lo * sz.lo * 0.85, hi: fam.baseWeight * sz.hi * sz.hi * 1.15 };
+  out.growth = { lo: GROWTH_RANGE[0], hi: GROWTH_RANGE[1] };
+  out.docility = { lo: clamp(fam.docility - DOCILITY_SPREAD, 0.03, 0.9), hi: clamp(fam.docility + DOCILITY_SPREAD, 0.03, 0.9) };
+  return out;
+}
+
 function generateMonster(opts = {}) {
   const rng = opts.rng || makeRng(randomSeed());
   const familyId = opts.family && FAMILIES[opts.family] ? opts.family : rng.pick(FAMILY_IDS);
@@ -55,8 +82,9 @@ function generateMonster(opts = {}) {
     const d = familyStatDef(familyId, k);
     baseStats[k] = rng.range(d.lo, d.hi);
   }
-  const growthMult = rng.range(0.9, 1.1);
-  const size = clamp(rng.normal(fam.sizeBias, 0.12), 0.7, 1.5);
+  const growthMult = rng.range(GROWTH_RANGE[0], GROWTH_RANGE[1]);
+  const sizeR = familySizeRange(familyId);
+  const size = clamp(rng.normal(fam.sizeBias, SIZE_SPREAD), sizeR.lo, sizeR.hi);
   // "O tamanho influencia diretamente no peso"
   const weight = fam.baseWeight * size * size * rng.range(0.85, 1.15);
 
@@ -83,7 +111,7 @@ function generateMonster(opts = {}) {
     size: round2(size),
     weight: round1(weight),
     traits,
-    docility: clamp(fam.docility + rng.range(-0.08, 0.08), 0.03, 0.9),
+    docility: clamp(fam.docility + rng.range(-DOCILITY_SPREAD, DOCILITY_SPREAD), 0.03, 0.9),
     colors: rollColors(rng, fam),
     level,
     xp: 0,

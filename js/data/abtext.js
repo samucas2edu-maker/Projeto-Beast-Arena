@@ -26,15 +26,15 @@ const AB_TEXT = {
   finSlap: 'Dá um tapa forte com a nadadeira que causa [D] e joga o alvo para longe: bom para afastar inimigos de aliados frágeis.',
   sting: 'Ferroa o alvo, causando [D]. Cada ferroada aplica uma dose de [S:poisoned]; o veneno acumula até 5 doses e cada dose tira vida ao longo do tempo.',
   peck: 'Bica o alvo muito depressa, causando [D]. Ataca {atkSpdMult:+%} mais rápido que o normal.',
-  whip: 'Chicoteia o alvo com alcance maior que o de um golpe corpo a corpo comum, causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
+  whip: 'Chicoteia o alvo a até {range} px (bem mais que um golpe corpo a corpo comum), causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
   elementalBolt: 'Dispara uma rajada do elemento que causa [D] ao primeiro inimigo atingido e o deixa com a [K:marca:marca do elemento].',
   spectralOrb: 'Lança um orbe espectral lento que persegue o alvo até acertar, causando [D]. Por perseguir, é muito difícil de esquivar.',
   pebbleToss: 'Arremessa uma pedra que causa [D] ao alvo e ricocheteia no inimigo mais perto dele (a até {hit.ricochet} px), causando metade do dano.',
   elementalTouch: 'Golpeia com o elemento do monstro, causando [D]. A [K:marca:marca] que deixa no alvo dura {markMult:+%} a mais.',
   wingBuffet: 'Bate as asas contra o alvo, causando [D], empurrando-o e deixando-o [S:slowed] por {hit.dur} s.',
-  tentacleLash: 'Açoita o alvo com tentáculos, com alcance maior que o corpo a corpo comum, causando [D]. A cada {hit.every} acertos, o alvo fica [S:weakened] por {hit.dur} s (causa 20% menos dano).',
+  tentacleLash: 'Açoita o alvo com tentáculos a até {range} px (mais que o corpo a corpo comum), causando [D]. A cada {hit.every} acertos, o alvo fica [S:weakened] por {hit.dur} s (causa 20% menos dano).',
   bladeArm: 'Corta com lâminas pesadas, causando [D] que ignora {armorPen:%} da [K:defesa:Defesa] do alvo. Ataca {atkSpdMult:-%} mais devagar que o normal.',
-  chainLash: 'Açoita com uma corrente espectral de longo alcance, causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
+  chainLash: 'Açoita com uma corrente espectral a até {range} px, causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
   lifePulse: 'Dispara um pulso de energia vital que causa [D] ao inimigo e [K:cura:cura] o aliado mais ferido em {hit.healAlly:%} do dano causado.',
   shieldBash: 'Golpeia com o escudo, causando [D] e empurrando o alvo. Cada acerto dá ao monstro um [K:escudo:escudo] de {hit.shieldPct:%} da vida máxima, que acumula até 15%.',
   vampTouch: 'Golpe vampírico que causa [D] e recupera {lifesteal:%} do dano causado como [K:cura:vida].',
@@ -62,8 +62,8 @@ const AB_TEXT = {
   lightFrame: '+{mods.atkSpdMult:+%} de velocidade de ataque e {mods.weightMult:-%} menos peso. [K:esquiva:Esquiva]: {mods.dodgeAdd:%} de chance de sair do caminho de ataques anunciados e +{mods.evadeAdd:%} contra ataques básicos; quanto mais rápido, melhor.',
   ironWill: 'Controles duram {mods.ccReduce:%} menos neste monstro: [S:stunned], [S:petrified], [S:feared], [S:silenced] e [S:rooted].',
   scavenger: 'Frutas e cristais do cenário rendem o dobro para este monstro, e ele usa o cenário com mais frequência.',
-  guardian: 'Protege quem está ao lado: recebe {mods.guard:%} do dano dos aliados por perto no lugar deles e atrai a atenção dos inimigos. Com um aliado por perto, ganha +{mods.guardDef:%} de [K:defesa:Defesa].',
-  imposing: 'Atrai muito a atenção dos inimigos por perto e, a cada {mods.tauntPulse} s, deixa os que estão perto [S:taunted] por 2 s.',
+  guardian: 'Protege quem está ao lado: recebe {mods.guard:%} do dano dos aliados a até 55 px no lugar deles e atrai a atenção dos inimigos a até 70 px. Com um aliado a até 90 px, ganha +{mods.guardDef:%} de [K:defesa:Defesa].',
+  imposing: 'Atrai muito a atenção dos inimigos a até 70 px e, a cada {mods.tauntPulse} s, deixa os que estão a até 70 px (de borda a borda) [S:taunted] por 2 s.',
   healingAura: 'Aliados a até 80 px recuperam {mods.healAura:%} da vida máxima por segundo, e as [K:cura:curas] e os [K:escudo:escudos] deste monstro são {mods.healPower:%} mais fortes.',
   predator: '+{mods.execute:%} de dano em alvos com menos de 35% da vida. Ao nocautear um inimigo, recupera {mods.koHeal:%} da vida e {mods.koEnergy} de [K:energia:energia].',
   sniper: '+{mods.farDmg:%} de dano em alvos a mais de 90 px.',
@@ -86,10 +86,10 @@ const AB_TEXT = {
   hypnoGaze: 'Encara o alvo e o hipnotiza: ele fica [S:stunned] por {apply.stun} s.',
   sonicScream: 'Grito em cone que causa [D] a todos à frente, empurra com força e deixa os atingidos [S:silenced] por {apply.dur} s.',
   telekinesis: 'Ergue com a mente o objeto do cenário mais perto e o arremessa no alvo, causando [D] (escala com o [K:elemento:Elemento]) e deixando-o [S:stunned] por {apply.stun} s. Sem objeto por perto, dispara um orbe psíquico.',
-  mindBeam: 'Raio mental instantâneo e de longo alcance que causa [D] e rouba {drain} de [K:energia:energia] do alvo.',
+  mindBeam: 'Raio mental instantâneo, a até {range} px, que causa [D] e rouba {drain} de [K:energia:energia] do alvo.',
   healingLight: '[K:cura:Cura] o aliado com menos vida (ou o próprio monstro). Em quem está abaixo de 30% da vida, cura {emergency:+%} a mais.',
   soothingSong: 'Canta para os aliados a até {radius} px: todos recuperam [K:cura:vida] e se livram de todos os efeitos negativos.',
-  meteor: 'Marca uma área de raio {radius} no alvo; após {delay} s, ela é atingida com força, causando [D] a todos dentro (dá para sair a tempo) e deixando o [K:chao:chão] com o efeito do elemento. Efeito extra: Água empurra, Eletricidade e Terra atordoam, Fogo queima.',
+  meteor: 'Marca uma área de raio {radius} px no alvo; após {delay} s, ela é atingida com força, causando [D] a todos dentro (dá para sair a tempo) e deixando o [K:chao:chão] com o efeito do elemento. Efeito extra: Água empurra, Eletricidade e Terra atordoam, Fogo queima.',
   elementalStorm: 'Cria por {duration} s uma zona do elemento de raio {radius} que causa [D] a cada 0,5 s aos inimigos dentro dela e os deixa com a [K:marca:marca do elemento].',
   blessing: 'Revive um aliado nocauteado com 35% da vida. Sem ninguém nocauteado, [K:cura:cura] o aliado mais ferido e lhe dá um [K:escudo:escudo] de 12% da vida.',
   duplicate: 'Cria 2 ilusões do monstro por {duration} s; os inimigos gastam golpes nelas.',
@@ -99,7 +99,7 @@ const AB_TEXT = {
   quillVolley: 'Dispara {count} espinhos em leque; cada um causa [D] e tem {hit.chance:%} de chance de deixar o alvo [S:bleeding] por {hit.dur} s.',
   taunt: 'Provoca os inimigos a até {radius} px: por {duration} s eles só atacam este monstro, que recebe 25% menos dano enquanto provoca.',
   barrier: 'Envolve o aliado em mais perigo num [K:escudo:escudo] de {shieldPct:%} da vida máxima dele, que dura {duration} s.',
-  sanctuary: 'Consagra uma área de raio {radius} por {duration} s: aliados dentro recuperam 2,5% da vida por segundo e recebem 15% menos dano.',
+  sanctuary: 'Consagra uma área de raio {radius} px por {duration} s: aliados dentro recuperam 2,5% da vida por segundo e recebem 15% menos dano.',
   mercyStrike: 'Golpe certeiro que causa [D]. Em alvos com menos de {execute.below:%} da vida, causa {execute.bonus:%} a mais (mais que o dobro).',
   frenzy: 'Entra em frenesi: fica [S:enraged] por {apply.dur} s (+35% de dano, +25% de velocidade de ataque e +20% de movimento).',
   markPrey: 'Marca o alvo como presa: ele fica [S:marked] por {apply.dur} s (recebe 25% mais dano de todos), e os aliados passam a caçá-lo.',
@@ -107,23 +107,23 @@ const AB_TEXT = {
   chainBolt: 'Descarga que atinge o alvo e salta para até {jumps} inimigos a até {jumpRange} px; cada salto causa {falloff:%} do dano do anterior, e todos ficam com a [K:marca:marca do elemento].',
   terror: 'Apavora o alvo: ele fica [S:feared] por {apply.dur} s, fugindo sem conseguir agir.',
   blindingFlash: 'Clarão ofuscante: os inimigos a até {radius} px ficam [S:blinded] por {apply.dur} s (40% de chance de errar ataques básicos e golpes corpo a corpo).',
-  vortex: 'Abre um vórtice de raio {radius} por {duration} s que puxa os inimigos para o centro e causa [D] a cada 0,5 s. Junta todos para os golpes em área.',
+  vortex: 'Abre um vórtice de raio {radius} px por {duration} s que puxa os inimigos para o centro e causa [D] a cada 0,5 s. Junta todos para os golpes em área.',
   silenceSeal: 'Sela a voz do alvo: causa [D] e o deixa [S:silenced] por {apply.dur} s (não usa especiais e perde a conjuração).',
   detonate: 'Consome as marcas e os efeitos negativos do alvo para causar [D], com +{detonate:%} de dano para cada efeito consumido (até 4).',
   flurry: 'Desfere {hits} golpes rápidos seguidos, cada um causando [D]; cada golpe pode ser crítico.',
   energyGift: 'Transfere {amount} de [K:energia:energia] ao aliado que está mais perto de usar uma especial, ótimo para montar combinações.',
   channelBreath: 'Solta o elemento num cone de {angle}° por {duration} s, causando [D] a cada {tick} s a todos os atingidos e deixando o [K:chao:chão] com o efeito do elemento. No Lança-chamas, o chão pega fogo e incendeia arbustos.',
-  elementRain: 'Faz chover o elemento numa área de raio {radius}: {count} impactos seguidos causam [D] a quem estiver embaixo e deixam o [K:chao:chão] com o efeito do elemento.',
+  elementRain: 'Faz chover o elemento numa área de raio {radius} px: {count} impactos seguidos causam [D] a quem estiver embaixo e deixam o [K:chao:chão] com o efeito do elemento.',
   sporeCloud: 'Solta uma nuvem de esporos de raio {radius} por {duration} s: os inimigos dentro ficam [S:poisoned] (acumula) e com [S:grievous] (recebem 50% menos cura).',
   confusion: 'Confunde o alvo por {apply.dur} s: [S:confused], ele anda sem rumo e golpeia quem estiver mais perto, até os próprios aliados.',
   vampBite: 'Mordida vampírica que causa [D], recupera {lifesteal:%} do dano causado como [K:cura:vida] e deixa o alvo [S:bleeding] por {apply.dur} s.',
   plague: 'Infecta o alvo com a [S:plague] por {plague.dur} s: ele perde {plague.pct:%} da vida por segundo. Quando a praga acaba ou o alvo cai, ela pula para o aliado dele mais perto (até {plague.jumps} vezes, a até {plague.range} px).',
   lifeGift: 'Dá {selfPct:%} da própria vida ao aliado mais ferido, que [K:cura:recupera] {healPct:%} da vida máxima dele e fica [S:regen] por 3 s.',
-  healRain: 'Chuva curativa numa área de raio {radius} por {duration} s: aliados dentro recuperam [K:cura:vida] e se livram de [S:burning], [S:bleeding], [S:poisoned], [S:plague] e [S:grievous]. Também apaga o fogo do chão.',
+  healRain: 'Chuva curativa numa área de raio {radius} px por {duration} s: aliados dentro recuperam [K:cura:vida] e se livram de [S:burning], [S:bleeding], [S:poisoned], [S:plague] e [S:grievous]. Também apaga o fogo do chão.',
   bloodPact: 'Sela um pacto com os aliados a até {radius} px: por {apply.dur} s eles ficam com [S:vampiric] e recuperam 25% do dano que causarem.',
   stickyBomb: 'Gruda uma carga do elemento no alvo; após {delay} s ela explode, causando [D] a todos os inimigos a até {radius} px dele, empurrando-os e deixando o [K:chao:chão] com o efeito do elemento.',
   charge: 'Avança contra o alvo, causando [D] e arremessando-o. Se ele bater numa parede ou num obstáculo, fica [S:stunned] por {wallStun} s.',
-  crushingLeap: 'Salta na área do alvo; a aterrissagem, num raio de {radius}, causa [D], empurra e deixa os atingidos [S:stunned] por {apply.stun} s. Dá para sair do lugar a tempo.',
+  crushingLeap: 'Salta na área do alvo; a aterrissagem, num raio de {radius} px, causa [D], empurra e deixa os atingidos [S:stunned] por {apply.stun} s. Dá para sair do lugar a tempo.',
   tailSwipe: 'Gira a cauda e atinge todos a até {radius} px, causando [D] e jogando-os para longe: ótimo para tirar inimigos de cima dos aliados.',
   agileRetreat: 'Salta {dashDist} px para longe do inimigo e ganha um [K:escudo:escudo] de {shieldPct:%} da vida. Também serve de reação para escapar de um ataque anunciado.',
   stomp: 'Pisa forte no chão: causa [D] aos inimigos a até {radius} px e os deixa [S:slowed] por {apply.dur} s.',
@@ -131,7 +131,7 @@ const AB_TEXT = {
   fortify: 'Finca raízes no chão: fica [S:fortified] por {apply.dur} s (recebe 40% menos dano e não pode ser empurrado) e recupera {apply.healPct:%} da vida.',
   elementalTrail: 'Por {duration} s, corre mais rápido e deixa um rastro do elemento que causa [D] a cada 0,5 s e marca os inimigos que passam por ele.',
   ambush: 'Some por {duration} s: fica [S:stealth] (não pode ser alvo e os inimigos perdem a mira), e o próximo ataque é crítico com +50% de dano.',
-  dive: 'Mergulha no chão (intocável por {duration} s) e emerge sob o alvo, causando [D] numa área pequena e deixando os atingidos [S:stunned] por {apply.stun} s.',
+  dive: 'Mergulha no chão (intocável por {duration} s) e emerge sob o alvo, causando [D] num raio de {radius} px e deixando os atingidos [S:stunned] por {apply.stun} s.',
   swoop: 'Voa através do alvo e volta, causando [D] e empurrando-o; fica intocável durante o voo.',
   grabThrow: 'Agarra o alvo e o arremessa, causando [D]. A distância depende da [K:forca:Força] deste monstro e do peso do alvo; se o alvo bater num obstáculo, sofre dano extra e fica atordoado.',
   shadowStep: 'Teleporta-se para as costas do alvo e ataca, causando [D]; o golpe não pode ser esquivado.',
@@ -140,16 +140,16 @@ const AB_TEXT = {
   counterStance: 'Por {duration} s, esquiva todo golpe corpo a corpo e revida na hora com um golpe que causa [D] e deixa o atacante [S:stunned] por 0,4 s.',
   rejuvenate: 'Os {count} aliados mais feridos ficam [S:regen] e recuperam {healPct:%} da vida ao longo de {duration} s.',
   hook: 'Lança um gancho em linha reta; o primeiro inimigo atingido sofre [D], é puxado até este monstro e fica [S:rooted] por {apply.dur} s. Ótimo para tirar curandeiros e atiradores de trás.',
-  rootSnare: 'Raízes brotam na área do alvo (raio {radius}) após {delay} s: os inimigos ali sofrem [D] e ficam [S:rooted] por {apply.dur} s.',
+  rootSnare: 'Raízes brotam na área do alvo (raio de {radius} px) após {delay} s: os inimigos ali sofrem [D] e ficam [S:rooted] por {apply.dur} s.',
   trap: 'Esconde uma armadilha no caminho do alvo por até {duration} s: o primeiro inimigo que pisar nela sofre [D] e fica [S:rooted] por {apply.dur} s.',
   reflexes: 'Fica com [S:evasive] por {apply.dur} s: +45% de esquiva, e esquiva todos os ataques anunciados.',
-  smokeScreen: 'Solta uma nuvem de fumaça de raio {radius} por {duration} s: aliados dentro esquivam 40% dos ataques à distância e não podem ser mirados de longe.',
+  smokeScreen: 'Solta uma nuvem de fumaça de raio {radius} px por {duration} s: aliados dentro esquivam 40% dos ataques à distância e não podem ser mirados de longe.',
   phantomStep: 'Reação: quando um ataque anunciado vem na sua direção, some e reaparece a {dashDist} px dali, intangível por {duration} s.',
   mirror: 'Fica com [S:reflecting] por {apply.dur} s: projéteis que o atingiriam voltam para quem os lançou.',
   quake: 'Faz o chão tremer: causa [D] aos inimigos a até {radius} px, deixa-os [S:slowed] por {apply.dur} s e arremessa neles até {props} pedras e caixotes que estiverem a até {propRange} px.',
-  rockfall: 'Derruba pedras numa área de raio {radius}; após {delay} s, quem estiver embaixo sofre [D] e fica [S:stunned] por {apply.stun} s. Ficam {rocks} pedras no chão por {rocksDur} s: bloqueiam passagem e projéteis e podem ser arremessadas.',
+  rockfall: 'Derruba pedras numa área de raio {radius} px; após {delay} s, quem estiver embaixo sofre [D] e fica [S:stunned] por {apply.stun} s. Ficam {rocks} pedras no chão por {rocksDur} s: bloqueiam passagem e projéteis e podem ser arremessadas.',
   wave: 'Uma onda do elemento avança em linha reta: causa [D] e empurra todos no caminho (quebra em obstáculos) e deixa o [K:chao:chão] com o efeito do elemento por onde passa.',
-  caltrops: 'Espalha estrepes numa área de raio {radius} por {duration} s: os inimigos que passam por ela ficam [S:slowed] e [S:bleeding].',
+  caltrops: 'Espalha estrepes numa área de raio {radius} px por {duration} s: os inimigos que passam por ela ficam [S:slowed] e [S:bleeding].',
   web: 'Lança uma teia na área do alvo: quem estiver nela sofre [D] e fica [S:rooted] por {apply.dur} s; a teia fica no chão por {webZone.dur} s deixando [S:slowed] quem passa.',
   garden: 'Faz brotar {count} abóboras perto dos aliados mais feridos (duram {duration} s): quem da própria equipe comer recupera 25% da vida.',
   totem: 'Ergue um totem do elemento por {duration} s que dispara sozinho no inimigo mais perto (até {reach} px) a cada {every} s, causando [D]. O totem é um obstáculo e pode ser destruído.',
@@ -208,7 +208,110 @@ function abilityTextSegments(ab, element) {
   return out;
 }
 
-const AB_KNOCK = (k) => (k >= 100 ? 'muito forte' : k >= 70 ? 'forte' : k >= 45 ? 'médio' : 'leve');
+// Referência das distâncias de empurrão e arremesso nas fichas: quem empurra com Força 15, alvo de 50 kg
+const AB_REF = { str: 15, weight: 50 };
+const abPx = (v) => abNum(Math.round(v)) + ' px';
+
+// Alcance e área de cada tipo de habilidade, medidos como o motor mede (js/battle.js):
+//  - "da borda do corpo": conta a partir da borda do corpo de quem usa (o corpo tem 8,5 + 5 × tamanho px de
+//    raio), então um monstro maior alcança mais longe do centro (edge: a ficha mostra quanto, com o tamanho);
+//  - tiros: o alcance é a distância para mirar; o tiro voa 30 px além.
+// Devolve { range, area, rangeEdge, areaEdge, rangeShot, rows: [[rótulo, valor]] }
+function abGeo(ab) {
+  const g = { range: null, area: null, rangeEdge: false, areaEdge: false, rangeShot: false, rows: [] };
+  const R = ab.range, r = ab.radius;
+  const edge = (v) => abPx(v) + ' da borda do corpo';
+  const shot = (what) => { g.range = abPx(R) + ' (' + what + ' vai até ' + abPx(R + 30) + ')'; g.rangeShot = true; };
+  const self = (t) => { g.range = t || 'em si'; };
+  switch (ab.kind) {
+    case 'melee': g.range = edge(R || 12) + ' (corpo a corpo)'; g.rangeEdge = true; g.area = '1 alvo'; break;
+    case 'flurry':
+      g.range = edge(R || 14) + ' (corpo a corpo)'; g.rangeEdge = true;
+      g.area = '1 alvo, ' + (ab.hits || 5) + ' golpes seguidos (1 a cada ' + abNum(ab.interval || 0.12) + ' s); corre atrás do alvo por até 1,4 s';
+      break;
+    case 'grab': g.range = edge(R || 16) + ' (corpo a corpo)'; g.rangeEdge = true; g.area = '1 alvo, arremessado para longe'; break;
+    case 'projectile':
+      shot('o tiro');
+      g.area = ab.pierce ? 'atravessa: acerta todos os inimigos no caminho' : ab.homing ? '1 alvo (o tiro persegue o alvo)' : 'o primeiro inimigo no caminho (obstáculos bloqueiam)';
+      g.rows.push(['VELOCIDADE DO TIRO', abNum(ab.speed || 240) + ' px/s']);
+      break;
+    case 'multiProjectile':
+      shot('cada tiro');
+      g.area = (ab.count || 3) + ' tiros em leque de ' + abNum((ab.spread || 12) * ((ab.count || 3) - 1)) + '° (cada um para no primeiro inimigo)';
+      g.rows.push(['VELOCIDADE DOS TIROS', abNum(ab.speed || 240) + ' px/s']);
+      break;
+    case 'hook':
+      shot('o gancho');
+      g.area = 'o primeiro inimigo no caminho, puxado até encostar em si';
+      g.rows.push(['VELOCIDADE DO GANCHO', abNum(ab.speed || 240) + ' px/s']);
+      break;
+    case 'wave':
+      shot('a onda');
+      g.area = 'faixa de ' + abPx((ab.width || 14) * 2) + ' de largura que atravessa todos os inimigos no caminho';
+      g.rows.push(['VELOCIDADE DA ONDA', abNum(ab.speed || 200) + ' px/s']);
+      break;
+    case 'telekinesis':
+      g.range = abPx(R);
+      g.area = '1 alvo: arremessa o objeto mais perto de si (a até 170 px), que voa até 260 px; sem objeto, lança um orbe psíquico (até 200 px)';
+      g.rows.push(['VELOCIDADE DO OBJETO', abNum(ab.speed || 230) + ' px/s']);
+      break;
+    case 'cone': case 'channel':
+      g.range = edge(R); g.rangeEdge = true;
+      g.area = 'cone de ' + abNum(ab.angle || 50) + '° à frente' + (ab.kind === 'channel' ? ', que gira atrás do alvo' : '');
+      break;
+    case 'aoeSelf': self(); g.area = 'raio de ' + edge(r); g.areaEdge = true; break;
+    case 'spin': self('em si (anda até o alvo enquanto gira)'); g.area = 'raio de ' + edge(r); g.areaEdge = true; break;
+    case 'quake':
+      self(); g.area = 'raio de ' + edge(r); g.areaEdge = true;
+      g.rows.push(['OBJETOS ARREMESSADOS', 'até ' + (ab.props || 3) + ', a até ' + abPx(ab.propRange || 110) + ' de si']);
+      break;
+    case 'taunt': self(); g.area = 'inimigos a até ' + abPx(r || 90) + ' (de borda a borda)'; break;
+    case 'buffAllies': case 'healAoe': self(); g.area = 'aliados a até ' + abPx(r) + ' de si (de centro a centro), inclusive ele mesmo'; break;
+    case 'smoke': self(); g.area = 'nuvem de ~' + abPx(r || 55) + ' de raio em volta de si'; break;
+    case 'aoeTarget':
+      g.range = abPx(R); g.area = 'círculo de ' + abPx(r) + ' de raio no alvo (acerta quem encostar nele)';
+      g.rows.push(['CAI DEPOIS DE', abNum(ab.delay || 1) + ' s']);
+      break;
+    case 'rain':
+      g.range = abPx(R || 60);
+      g.area = (ab.count || 5) + ' impactos de ' + abPx(ab.impact || 20) + ' de raio espalhados num círculo de ' + abPx(r || 55) + ' (o 1º cai no alvo)';
+      g.rows.push(['IMPACTOS', 'o 1º depois de ' + abNum(ab.delay || 0.6) + ' s, os outros a cada ' + abNum(ab.interval || 0.22) + ' s']);
+      break;
+    case 'bomb':
+      g.range = abPx(R || 60); g.area = 'explode num círculo de ' + abPx(r || 44) + ' em volta do alvo (a carga anda com ele)';
+      g.rows.push(['EXPLODE DEPOIS DE', abNum(ab.delay || 2) + ' s']);
+      break;
+    case 'zone': case 'spores': case 'caltrops': case 'healRain': case 'sanctuary':
+      g.range = abPx(R || 60); g.area = 'mancha de ~' + abPx(r || 44) + ' de raio no alvo';
+      break;
+    case 'vortex':
+      g.range = abPx(R || 60); g.area = 'círculo de ' + abPx(r || 70) + ' de raio no alvo';
+      g.rows.push(['PUXÃO', 'para o centro, a até ' + abNum(ab.pull || 85) + ' px/s (60% disso na borda); chefes 20%, escorregadios 50%']);
+      break;
+    case 'trap': g.range = abPx(R || 60) + ' (no caminho do alvo)'; g.area = 'armadilha de ' + abPx(r || 14) + ' de raio (dispara no 1º inimigo que pisar)'; break;
+    case 'beam': case 'gaze': g.range = abPx(R || 60); g.area = '1 alvo (direto, sem projétil: não dá para bloquear)'; break;
+    case 'chain': g.range = abPx(R || 60); g.area = '1 alvo, depois salta para o inimigo mais perto a até ' + abPx(ab.jumpRange || 90); break;
+    case 'heal': case 'revive': case 'shieldAlly': case 'guard': case 'energyGift': case 'lifeGift': case 'cocoon':
+      g.range = abPx(R || 60); g.area = '1 aliado'; break;
+    case 'swap': g.range = abPx(R || 60); g.area = '1 aliado; no lugar novo, provoca os inimigos a até ' + abPx(r || 60) + ' (de borda a borda)'; break;
+    case 'wall': g.range = 'entre a equipe e o alvo (a até 70 px do centro da equipe)'; g.area = 'muralha de 3 blocos (~58 px de largura)'; break;
+    case 'totem': g.range = abPx(R || 60) + ' (o totem fica a 65% do caminho até o alvo)'; g.area = 'o inimigo mais perto do totem, a até ' + abPx(ab.reach || 70); break;
+    case 'garden': self('perto dos aliados mais feridos (20 px atrás deles)'); g.area = (ab.count || 2) + ' abóboras'; break;
+    case 'dash':
+      g.range = abPx(R || 60); g.area = '1 alvo: corre até ele a 3,2× o movimento (pelo menos 170 px/s) por até 0,6 s';
+      break;
+    case 'leap': g.range = abPx(R || 60); g.area = 'círculo de ' + abPx(r) + ' de raio onde cai (0,6 s no ar; acerta quem encostar)'; break;
+    case 'dive': g.range = abPx(R || 60); g.area = 'círculo de ' + abPx(r) + ' de raio onde emerge (mais meio corpo)'; break;
+    case 'swoop': g.range = abPx(R || 60); g.area = '1 alvo: voa até ele a 3,5× o movimento (pelo menos 210 px/s) e volta'; break;
+    case 'blink': g.range = abPx(R || 60); g.area = '1 alvo: aparece colado nele e golpeia'; break;
+    case 'clones': self(); g.area = '2 ilusões, a 28 px de cada lado'; break;
+    case 'trail': self(); g.area = 'rastro: poças de ' + abPx(11) + ' de raio a cada 0,28 s, que duram 2,5 s'; break;
+    case 'counter': self(); g.area = 'revida quem o golpear corpo a corpo'; break;
+    case 'phase': case 'retreat': self('em si (reação a ataques anunciados)'); g.area = 'só ele'; break;
+    default: self(); g.area = 'só ele';
+  }
+  return g;
+}
 const AB_STAT_NAME = { str: 'Força', elem: 'Elemento' };
 // passivas: rótulo e formato de cada modificador numérico (os que são só "sim" ficam no texto)
 const AB_MOD_ROWS = {
@@ -219,13 +322,13 @@ const AB_MOD_ROWS = {
   lowHpCrit: ['CRÍTICO (ALVO ABAIXO DE 50%)', '+%'], chaseMove: ['PERSEGUIÇÃO', '+%'], ignorePhys: ['GOLPE FÍSICO ATRAVESSA', '%'],
   allyKoDmg: ['DANO POR ALIADO CAÍDO', '+%'], allyKoDef: ['DANO RECEBIDO POR ALIADO CAÍDO', '-%'], moveMult: ['MOVIMENTO', 'x+%'],
   evadeAdd: ['ESQUIVA DE ATAQUES BÁSICOS', '+%'], dodgeAdd: ['ESQUIVA DE ATAQUES ANUNCIADOS', '%'], reactionResist: ['DANO DE REAÇÕES', '-%'],
-  auraEnergy: ['ENERGIA DOS ALIADOS', '+n/s'], auraHeal: ['CURA RECEBIDA PELOS ALIADOS', '+%'], unstable: ['ATRIBUTO SORTEADO', '+%'],
+  auraEnergy: ['ENERGIA DOS ALIADOS (A ATÉ 95 PX)', '+n/s'], auraHeal: ['CURA RECEBIDA PELOS ALIADOS (A ATÉ 95 PX)', '+%'], unstable: ['ATRIBUTO SORTEADO', '+%'],
   critAdd: ['CRÍTICO', '+%'], rangeMult: ['ALCANCE À DISTÂNCIA', 'x+%'], atkSpdMult: ['VEL. DE ATAQUE', 'x+%'], ccReduce: ['CONTROLES NELE', '-dur'],
-  guard: ['DANO DOS ALIADOS QUE RECEBE', '%'], guardDef: ['DEFESA (COM ALIADO PERTO)', '+%'], tauntPulse: ['PROVOCA A CADA', 's'],
-  healAura: ['CURA DOS ALIADOS', '%/s'], healPower: ['FORÇA DAS CURAS E ESCUDOS', '+%'], koHeal: ['VIDA AO NOCAUTEAR', '%'],
+  guard: ['DANO DOS ALIADOS QUE RECEBE (A ATÉ 55 PX)', '%'], guardDef: ['DEFESA (COM ALIADO A ATÉ 90 PX)', '+%'], tauntPulse: ['PROVOCA A CADA', 's'],
+  healAura: ['CURA DOS ALIADOS (A ATÉ 80 PX)', '%/s'], healPower: ['FORÇA DAS CURAS E ESCUDOS', '+%'], koHeal: ['VIDA AO NOCAUTEAR', '%'],
   koEnergy: ['ENERGIA AO NOCAUTEAR', 'n'], execute: ['DANO EM ALVOS ABAIXO DE 35%', '+%'], farDmg: ['DANO A MAIS DE 90 PX', '+%'],
   ccMult: ['DURAÇÃO DOS CONTROLES', 'x+%'], drainHit: ['ENERGIA ROUBADA POR ACERTO', 'n'], lifesteal: ['ROUBO DE VIDA', '%'],
-  rescueHeal: ['CURA DE RESGATE', '%'], rescueCd: ['RECARGA DO RESGATE', 's'], packDmg: ['DANO POR ALIADO PERTO', '+%'], terrain: ['DANO NO PRÓPRIO CHÃO', '+%'],
+  rescueHeal: ['CURA DE RESGATE', '%'], rescueCd: ['RECARGA DO RESGATE', 's'], packDmg: ['DANO POR ALIADO A ATÉ 80 PX', '+%'], terrain: ['DANO NO PRÓPRIO CHÃO', '+%'],
 };
 function abModVal(v, how) {
   const nu = (n, u, p) => ({ p: p || '', n, u: u || '' });
@@ -252,19 +355,19 @@ function abSheet(ab, element) {
   const nu = (n, u, p) => ({ p: p || '', n, u: u || '' });
   const s = (v) => nu(abNum(v), ' s');
   const pc = (v, u) => nu(abNum(v * 100), '%' + (u || ''));
+  let geo = null;
   // ---- cabeçalho ----
   if (ab.slot === 'passive') head.push({ k: 'PASSIVA', v: 'sempre ativa' });
   else {
     head.push({ k: 'ENERGIA', v: nu(abNum1(ab.cost)) });
-    if (ab.cast) head.push({ k: 'CONJURAÇÃO', v: s(ab.cast) });
-    if (ab.range) head.push({ k: 'ALCANCE', v: ab.range <= 40 ? 'corpo a corpo' : abNum(ab.range) + ' px' });
-    if (ab.radius) head.push({ k: 'RAIO', v: abNum(ab.radius) + ' px' });
-    if (ab.angle) head.push({ k: 'ÂNGULO', v: abNum(ab.angle) + '°' });
-    if (ab.width) head.push({ k: 'LARGURA', v: abNum(ab.width * 2) + ' px' });
-    if (ab.speed) head.push({ k: 'VELOCIDADE', v: abNum(ab.speed) });
-    if (ab.delay) head.push({ k: 'ATRASO', v: s(ab.delay) });
-    if (ab.duration) head.push({ k: 'DURAÇÃO', v: s(ab.duration) });
+    // o ataque básico não tem conjuração: sai a cada 1 ÷ velocidade de ataque; as especiais conjuram antes
+    if (ab.slot === 'basic') head.push({ k: 'RITMO', v: '1 golpe a cada 1 ÷ vel. de ataque', geo: 'atk' });
+    else head.push({ k: 'CONJURAÇÃO', v: ab.cast > 0 ? s(ab.cast) : 'instantânea', geo: ab.cast > 0 ? 'cast' : null });
     if (ab.atkSpdMult && ab.slot === 'basic') head.push({ k: 'VEL. DE ATAQUE', v: (ab.atkSpdMult >= 1 ? '+' : '-') + abNum(Math.abs(ab.atkSpdMult - 1) * 100) + '%' });
+    geo = abGeo(ab);
+    head.push({ k: 'ALCANCE', v: geo.range, geo: geo.rangeEdge ? 'edge' : geo.rangeShot ? 'shot' : null, wide: true });
+    head.push({ k: 'ÁREA', v: geo.area, geo: geo.areaEdge ? 'areaEdge' : null, wide: true });
+    if (ab.duration) head.push({ k: 'DURAÇÃO', v: s(ab.duration) });
   }
   // ---- dano, cura e escudo (com escalonamento) ----
   const stat = ab.dmg === 'elemental' || ab.scale === 'elem' ? 'elem' : 'str';
@@ -298,7 +401,7 @@ function abSheet(ab, element) {
     if (hit.status2) row(stName(hit.status2) + cada, s(hit.dur2), { c: stColor(hit.status2) });
     if (hit.stun) row('ATORDOAMENTO' + cada, s(hit.stun), { c: stColor('stunned') });
     if (hit.poison) row('VENENO', nu(String(hit.poison), ' dose por acerto (até 5)'), { c: stColor('poisoned') });
-    if (hit.pull) row('PUXÃO' + cada, abNum(hit.pull) + ' px');
+    if (hit.pull) row('PUXÃO' + cada, abPx(pullDistance(hit.pull)) + ' na direção de quem usa', { note: 'Não depende de peso nem de Força; não puxa chefes nem quem é escorregadio.' });
     if (hit.ricochet) row('RICOCHETE', '50% do dano, a até ' + abNum(hit.ricochet) + ' px');
     if (hit.splash) row('RESPINGO', '50% do dano, a até ' + abNum(hit.splash) + ' px');
     if (hit.healAlly) row('CURA NO ALIADO MAIS FERIDO', pc(hit.healAlly, ' do dano'), { c: AB_KW.cura });
@@ -306,13 +409,22 @@ function abSheet(ab, element) {
   }
   if (ab.elemFx) {
     const E = ab.elemFx, parts = [];
-    if (E.water) parts.push('Água: empurra');
+    if (E.water) parts.push('Água: empurra ' + abPx(knockDistance(E.water.knock, AB_REF.str, AB_REF.weight)) + (ab.kind === 'channel' ? ' por pulso' : ''));
     if (E.electric) parts.push('Eletricidade: atordoa ' + abNum(E.electric.stun) + ' s');
     if (E.fire) parts.push('Fogo: queima ' + abNum(E.fire.burn) + ' s');
     if (E.earth) parts.push(E.earth.stun ? 'Terra: atordoa ' + abNum(E.earth.stun) + ' s' : 'Terra: Lento ' + abNum(E.earth.dur) + ' s');
     row('EFEITO POR ELEMENTO', parts.join(' · '));
   }
-  if (ab.knock) row('EMPURRÃO', AB_KNOCK(ab.knock));
+  if (ab.knock) row('EMPURRÃO', abPx(knockDistance(ab.knock, AB_REF.str, AB_REF.weight)) + ' num alvo de ' + AB_REF.weight + ' kg (com Força ' + AB_REF.str + ')', {
+    knock: ab.knock,
+    note: 'Escala com a Força de quem empurra (× √(Força ÷ 15)) e com o peso do alvo (× √(50 ÷ peso)), até ' + abPx(knockDistance(1e9, 1, 1)) +
+      '. O tamanho pesa pelo peso (peso da raça × tamanho²). Bater em parede ou obstáculo ainda rápido: 4% da vida de dano e 0,3 s atordoado.',
+  });
+  if (ab.kind === 'grab') row('ARREMESSO', abPx(throwDistance(AB_REF.str, AB_REF.weight)) + ' num alvo de ' + AB_REF.weight + ' kg (com Força ' + AB_REF.str + ')', {
+    throw: true,
+    note: 'Escala com a Força (× √(Força ÷ 15)) e com o peso do alvo (× √(50 ÷ peso)), até ' + abPx(THROW.max) + '; abaixo de ' + abPx(THROW.min) +
+      ' não arremessa (pesado demais: metade do dano). Batendo em obstáculo ou parede: +60% do dano e 0,6 s atordoado.',
+  });
   if (ab.armorPen) row('IGNORA DEFESA', abNum(ab.armorPen * 100) + '%', { c: AB_KW.defesa });
   if (ab.bleedBonus) row('EM ALVO SANGRANDO', '+' + abNum(ab.bleedBonus * 100) + '% de dano e cura 20% do dano', { c: stColor('bleeding') });
   if (ab.execute) row('ABAIXO DE ' + abNum(ab.execute.below * 100) + '% DA VIDA', '+' + abNum(ab.execute.bonus * 100) + '% de dano');
@@ -323,25 +435,25 @@ function abSheet(ab, element) {
   if (ab.detonate) row('POR EFEITO CONSUMIDO', '+' + abNum(ab.detonate * 100) + '% de dano (até 4)');
   if (ab.plague) { row('PRAGA POR SEGUNDO', pc(ab.plague.pct, ' da vida'), { c: stColor('plague') }); row('DURAÇÃO DA PRAGA', s(ab.plague.dur), { c: stColor('plague') }); row('SALTOS DA PRAGA', ab.plague.jumps + ' (a até ' + abNum(ab.plague.range) + ' px)'); }
   if (ab.kind === 'chain') row('SALTOS', ab.jumps + ' (' + abNum(ab.falloff * 100) + '% do dano a cada salto, a até ' + abNum(ab.jumpRange) + ' px)');
-  if (ab.hits) row('GOLPES', String(ab.hits));
-  if (ab.count && ab.kind !== 'garden' && ab.kind !== 'hot') row(ab.kind === 'rain' ? 'IMPACTOS' : 'PROJÉTEIS', String(ab.count));
   if (ab.count && ab.kind === 'hot') row('ALIADOS', String(ab.count));
   if (ab.count && ab.kind === 'garden') row('ABÓBORAS', ab.count + ' (25% da vida cada)', { c: AB_KW.cura });
   if (ab.share) row('DANO DESVIADO PARA SI', abNum(ab.share * 100) + '%');
   if (ab.wallStun) row('ATORDOA AO BATER', s(ab.wallStun), { c: stColor('stunned') });
   if (ab.tick) row('A CADA', s(ab.tick));
-  if (ab.every && ab.kind === 'totem') row('DISPARO', 'a cada ' + abNum(ab.every) + ' s, até ' + abNum(ab.reach) + ' px');
+  if (ab.every && ab.kind === 'totem') row('DISPARO', 'a cada ' + abNum(ab.every) + ' s');
   if (ab.ground) row('CHÃO COM EFEITO', nu(abNum(ab.ground.dur), ' s', 'raio ' + abNum(ab.ground.r) + ' px por '), { c: AB_KW.chao });
   if (ab.webZone) row('TEIA NO CHÃO', nu(abNum(ab.webZone.dur), ' s', 'raio ' + abNum(ab.webZone.r) + ' px por '));
   if (ab.rocks) row('PEDRAS NO CHÃO', nu(abNum(ab.rocksDur), ' s', ab.rocks + ' por '));
-  if (ab.props) row('OBJETOS ARREMESSADOS', 'até ' + ab.props + ' (a até ' + abNum(ab.propRange) + ' px)');
-  if (ab.dashDist) row('DISTÂNCIA', abNum(ab.dashDist) + ' px');
+  if (ab.dashDist) row('DISTÂNCIA', abPx(ab.dashDist) + (ab.kind === 'retreat' ? ' para longe do inimigo, em 0,3 s' : ', some e reaparece fora do ataque'));
+  if (geo) for (const [k, v] of geo.rows) row(k, v);
   if (ab.mods) for (const k in AB_MOD_ROWS) if (typeof ab.mods[k] === 'number') row(AB_MOD_ROWS[k][0], abModVal(ab.mods[k], AB_MOD_ROWS[k][1]));
   return { head, rows };
 }
 
 // Ficha completa: a habilidade em cada estrela da parte (1★ a 5★). O que muda com a estrela vira uma lista
-// "1★ / 2★ / 3★ / 4★ / 5★" (a UI destaca a atual). opts: { element, lv (estrela atual da parte), stats (str, elem) }
+// "1★ / 2★ / 3★ / 4★ / 5★" (a UI destaca a atual). opts: { element, lv (estrela atual da parte), stats }
+// stats (do monstro, para os valores "neste monstro"): { str, elem, castSpd, atkSpd (sem o do ataque básico),
+// size, rangeMult }
 function abilityDetail(abIn, opts = {}) {
   const base = (abIn && ABILITIES[abIn.id]) || abIn;
   const lv = Math.max(1, Math.min(opts.lv != null ? opts.lv : (abIn && abIn.lv) || 1, PART_LV_MAX));
@@ -357,10 +469,32 @@ function abilityDetail(abIn, opts = {}) {
     if (f && typeof f === 'object' && vs.every((v) => v && typeof v === 'object' && v.p === f.p && v.u === f.u)) return { pre: f.p || null, vals: vs.map((v) => v.n), unit: f.u || null };
     return { vals: vs.map(str) };
   };
-  const head = sheets[0].head.map((h, i) => Object.assign({ k: h.k }, zip((sh) => sh.head[i].v)));
+  const st = opts.stats || null;
+  // valores deste monstro: conjuração com a velocidade de conjuração, ritmo do básico, alcance e área com o
+  // tamanho do corpo (medidos da borda), tiro com o alcance da passiva
+  const nowOf = (h) => {
+    if (!st || !h.geo) return null;
+    switch (h.geo) {
+      case 'cast': return st.castSpd != null ? abNum(base.cast * (1 - clamp(st.castSpd, 0, 0.6))) + ' s neste monstro' : null;
+      case 'atk': return st.atkSpd ? '1 golpe a cada ' + abNum(1 / (st.atkSpd * (base.atkSpdMult || 1))) + ' s neste monstro' : null;
+      case 'edge': return st.size != null ? abPx(base.range + bodyRadius(st.size)) + ' do centro neste monstro, de corpo com ' + abPx(bodyRadius(st.size)) + ' de raio' : null;
+      case 'areaEdge': return st.size != null ? 'raio de ' + abPx(base.radius + bodyRadius(st.size)) + ' do centro neste monstro' : null;
+      case 'shot': return st.rangeMult && st.rangeMult !== 1 ? abPx(base.range * st.rangeMult) + ' neste monstro (passiva)' : null;
+    }
+    return null;
+  };
+  const head = sheets[0].head.map((h, i) => Object.assign({ k: h.k }, h.wide ? { wide: true } : null, zip((sh) => sh.head[i].v), nowOf(h) ? { now: nowOf(h) } : null));
   const rows = sheets[0].rows.map((r, i) => {
     const out = { k: r.k, c: r.c || null };
-    if (r.power == null) return Object.assign(out, zip((sh) => sh.rows[i].v));
+    if (r.note) out.note = r.note;
+    if (r.power == null) {
+      // empurrão e arremesso com a Força deste monstro (alvo de 50 kg e de 120 kg)
+      if (st && st.str != null && (r.knock || r.throw)) {
+        const d = (w) => abPx(r.knock ? knockDistance(r.knock, st.str, w) : throwDistance(st.str, w));
+        out.nowText = '≈ ' + d(AB_REF.weight) + ' com a Força deste monstro (' + abNum1(st.str) + ') num alvo de ' + AB_REF.weight + ' kg; ' + d(120) + ' num de 120 kg; ' + d(20) + ' num de 20 kg';
+      }
+      return Object.assign(out, zip((sh) => sh.rows[i].v));
+    }
     const b = zip((sh) => abNum1(sh.rows[i].power * 0.5)), sc = zip((sh) => abPct(sh.rows[i].power / 30 * 100));
     out.vals = b.vals || [b.v];
     out.scale = { vals: sc.vals || [sc.v], stat: AB_STAT_NAME[r.stat] };
