@@ -124,8 +124,9 @@ const S = (name, element) => ({ name, element });
 const FAMILIES = {
   fish: {
     name: 'Peixe', plural: 'Peixes', rarity: 'common', docility: 0.50,
-    desc: 'Nadadores ágeis. Nadam mais rápido em zonas de água.',
-    stats: { hp: 0.9, enRegen: 1.1, atkSpd: 1.1, moveSpd: 1.15, elem: 1.15, str: 0.9, def: 0.8, edef: 1.1 },
+    desc: 'Nadadores ágeis e de reflexos rápidos: conjuram e se movem depressa, mas têm pouca Força e pouco Elemento. Rendem mais com efeitos negativos, reforços para a equipe e esquivas, que não dependem de nenhum dos dois. Nadam mais rápido em zonas de água.',
+    // arquétipo: conjuração e movimento altos, energia rápida; Força e Elemento baixos
+    stats: { hp: 0.9, enRegen: 1.2, castSpd: 1.45, atkSpd: 1.1, moveSpd: 1.25, elem: 0.8, str: 0.8, def: 0.8, edef: 1.1 },
     sizeBias: 0.95, baseWeight: 30, floats: true,
     traitWeights: { agitated: 3, defensive: 3, cowardly: 2, aggressive: 2, trickster: 2, strategist: 1, caretaker: 1, protector: 1, patient: 1, loner: 1 },
     palette: { hues: [190, 200, 170, 25, 330, 45, 210], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.35 },
