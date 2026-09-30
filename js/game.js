@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.14.0';
+const GAME_VERSION = '0.15.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1056,8 +1056,8 @@ const Screens = {
     panel.appendChild(el('p', { class: 'small muted' }, 'Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
       + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
       + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível.'));
-    if (mon.origin && mon.origin.type === 'global') {
-      panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é único: as partes e as habilidades dele não mudam. Atributos, traços e aprimoramentos podem ser melhorados.'));
+    if (mon.model || (mon.origin && mon.origin.type === 'global')) {
+      panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é uma criatura única: as partes e as habilidades dele não mudam. Atributos, traços e as estrelas das partes podem ser melhorados.'));
       panel.appendChild(UI.abilityList(mon));
       return null;
     }
@@ -1441,7 +1441,7 @@ const Screens = {
         el('h3', null, 'Bosses Globais'),
         el('p', null, 'Quatro criaturas únicas em covis que abrem com a história. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
         el('h3', null, 'Docilizar um chefe'),
-        el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. O Boss Global docilizado é único: não pode ser trocado, vendido nem sofrer mutação.'),
+        el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],
       social: [
         el('ul', null, [

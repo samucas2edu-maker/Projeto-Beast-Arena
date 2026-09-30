@@ -481,8 +481,8 @@ section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
     return BOSS_PORTES[b.porte] && b.kit.length === 4 && b.kit.every((k, i) => ABILITIES[k] && ABILITIES[k].boss && ABILITIES[k].slot === SLOTS[i] && BUILD_ROLE[k] && AB_TEXT[k]) &&
       ['head', 'arms', 'legs', 'body', 'special'].every((sl) => typeof b.parts[sl] === 'string');
   }));
-  check('portes pequeno, médio e enorme (há chefe de cada um); docilizado bem menor, perto da equipe (1,2 a 1,5)', BOSS_PORTES.pequeno.size < BOSS_PORTES.medio.size && BOSS_PORTES.medio.size < BOSS_PORTES.enorme.size &&
-    Object.values(BOSS_PORTES).every((pt) => pt.tamed < pt.size && pt.tamed >= 1.2 && pt.tamed <= 1.5) && ['pequeno', 'medio', 'enorme'].every((k) => BOSS_MODEL_IDS.some((id) => BOSS_MODELS[id].porte === k)));
+  check('todo chefe da história luta no porte enorme (2,8); docilizado fica bem menor, perto da equipe (1,5)', BOSS_MODEL_IDS.every((id) => BOSS_MODELS[id].porte === 'enorme') &&
+    BOSS_PORTES.enorme.size === 2.8 && BOSS_PORTES.enorme.tamed === 1.5 && Object.values(BOSS_PORTES).every((pt) => pt.tamed < pt.size && pt.tamed >= 1.2 && pt.tamed <= 1.5));
   // o mesmo monstro na luta de chefe e docilizado
   const kit = BOSS_MODELS.dragao_da_tormenta.kit;
   const cr = Object.assign(mon({ family: 'mythic', seed: 721, level: 30 }), { model: 'dragao_da_tormenta', abilities: { basic: kit[0], passive: kit[1], special1: kit[2], special2: kit[3] } });

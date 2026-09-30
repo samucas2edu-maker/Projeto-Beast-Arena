@@ -243,7 +243,7 @@ const CL = clientCode();
     check('longe do chefe: anda até ele e a luta começa na hora (sem sala)', fa && posA && Math.max(Math.abs(posA.x - bossDef.x), Math.abs(posA.y - bossDef.y)) <= 4 && !B.c.got((x) => x.t === 'boss' && x.st !== 'idle'));
     const bossF = fa && fa.battle.setup.teamB[0];
     check('a luta: os 3 monstros do jogador contra o Soberano dele', fa && fa.type === 'regional' && fa.battle.setup.teamA.length === 3 && fa.yours.length === 3 && bossF.id === sov.id && JSON.stringify(bossF.abilities) === JSON.stringify(sov.abilities));
-    check('o Soberano é a criatura única do chefe (modelo e kit próprios, porte médio)', bossF && bossF.model === 'rei_do_bosque' && bossF.abilities.basic === T.G.BOSS_MODELS.rei_do_bosque.kit[0] && bossF.size === T.G.BOSS_PORTES.medio.size);
+    check('o Soberano é a criatura única do chefe (modelo e kit próprios, porte enorme)', bossF && bossF.model === 'rei_do_bosque' && bossF.abilities.basic === T.G.BOSS_MODELS.rei_do_bosque.kit[0] && bossF.size === T.G.BOSS_PORTES.enorme.size);
     check('o chefe tem os comportamentos do conteúdo', bossF && bossF.boss.hp === bossDef.hp && bossF.boss.dmg === bossDef.dmg && bossF.boss.cc === bossDef.cc && JSON.stringify(bossF.boss.mechanics) === JSON.stringify(bossDef.mechanics) && fa.battle.setup.mode === 'boss');
     check('o aparelho reproduz a luta do chefe igual ao servidor', fa && replayOk(fa.battle.setup, fa.result));
     check('vitória (equipe forte)', fa && fa.won && fa.result.winner === 0);
@@ -277,7 +277,7 @@ const CL = clientCode();
     r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
     const cap = r.json && r.json.monster;
     check('docilizou o Soberano (a poção foi gasta)', r.status === 200 && r.json.success && cap && r.json.state.potions.sovereign === 1 && r.json.state.monsters[cap.id]);
-    check('capturado: a mesma criatura, 10% melhor, bem menor (porte médio docilizado), sem nada de chefe', cap && cap.family === bossF.family && cap.model === bossF.model && JSON.stringify(cap.abilities) === JSON.stringify(bossF.abilities) && Math.abs(cap.baseStats.hp - bossF.baseStats.hp * 1.1) < 0.01 && Math.abs(cap.growthMult - bossF.growthMult * 1.1) < 0.001 && cap.size === T.G.BOSS_PORTES.medio.tamed && !cap.boss && cap.origin && cap.origin.type === 'regional');
+    check('capturado: a mesma criatura, 10% melhor, bem menor (porte enorme docilizado), sem nada de chefe', cap && cap.family === bossF.family && cap.model === bossF.model && JSON.stringify(cap.abilities) === JSON.stringify(bossF.abilities) && Math.abs(cap.baseStats.hp - bossF.baseStats.hp * 1.1) < 0.01 && Math.abs(cap.growthMult - bossF.growthMult * 1.1) < 0.001 && cap.size === T.G.BOSS_PORTES.enorme.tamed && !cap.boss && cap.origin && cap.origin.type === 'regional');
     r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
     check('uma tentativa por vitória: a segunda é recusada', r.status === 409);
     // Boss Regional não tem sala: dois jogadores ao mesmo tempo, cada um com a sua luta
@@ -378,7 +378,7 @@ const CL = clientCode();
       m.size = 1.5; m.weight = 60;
     });
     const oldR = (await T.state(A)).monsters[capR.id];
-    check('chefe docilizado antes da v0.15 vira a criatura única (modelo, kit e tamanho de docilizado)', oldR && oldR.model === 'rei_do_bosque' && JSON.stringify(Object.values(oldR.abilities)) === JSON.stringify(T.G.BOSS_MODELS.rei_do_bosque.kit) && oldR.size === T.G.BOSS_PORTES.medio.tamed && Math.abs(oldR.weight - T.G.round1(60 * (oldR.size / 1.5) ** 2)) < 0.11);
+    check('chefe docilizado antes da v0.15 vira a criatura única (modelo, kit e tamanho de docilizado)', oldR && oldR.model === 'rei_do_bosque' && JSON.stringify(Object.values(oldR.abilities)) === JSON.stringify(T.G.BOSS_MODELS.rei_do_bosque.kit) && oldR.size === T.G.BOSS_PORTES.enorme.tamed && Math.abs(oldR.weight - T.G.round1(60 * (oldR.size / 1.5) ** 2)) < 0.11);
     // sair do mapa tira da sala do grupo
     grant('ana', strong);
     await T.teleport(A, 'covil_da_hidra', cs[0][0], cs[0][1]);

@@ -102,24 +102,24 @@ Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda
 
 ## Chefes
 
-Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia de partes dos monstros comuns: o Dragão da Tormenta é um dragão completo, a Dama das Águas é uma serpente marinha completa. Cada um tem forma, cores, animações e um **kit de 4 habilidades** próprios (na luta de chefe, na versão de chefe: áreas maiores e efeitos mais longos) e um **porte**: pequeno, médio ou enorme. Os médios e enormes fazem a arena tremer com as passadas, e todos entram com apresentação, barra de vida própria e aviso na tela quando carregam um golpe.
+Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia de partes dos monstros comuns: o Dragão da Tormenta é um dragão completo, a Dama das Águas é uma serpente marinha completa. Cada um tem forma, cores, animações e um **kit de 4 habilidades** próprios (na luta de chefe, na versão de chefe: áreas maiores e efeitos mais longos) e todos lutam no **porte enorme**. Os que andam no chão fazem a arena tremer com as passadas, e todos entram com apresentação, barra de chefe (com as fases) e aviso na tela quando carregam um golpe. O chefe não pisca a cada golpe que leva: pisca quando recebe um efeito (um controle ou um efeito negativo).
 
 | Chefe | Criatura | Porte | Kit (básica · passiva · especial 1 · especial 2) |
 |---|---|---|---|
-| Rei do Bosque | lobo ancestral coberto de musgo, com coroa de galhos | Médio | Garras Musgosas · Pelagem de Musgo · Uivo do Rei · Bote Selvagem |
+| Rei do Bosque | lobo ancestral coberto de musgo, com coroa de galhos | Enorme | Garras Musgosas · Pelagem de Musgo · Uivo do Rei · Bote Selvagem |
 | Dama das Águas | serpente marinha de véus e barbatanas, com uma pérola na fronte | Enorme | Açoite da Maré · Escamas Perolíferas · Jato Abissal · Maremoto |
-| Rainha do Lodo | monte de lama viva de muitos olhos, com coroa de ossos e juncos | Médio | Cuspe de Lodo · Corpo de Lodo · Miasma Real · Redemoinho de Lama |
+| Rainha do Lodo | monte de lama viva de muitos olhos, com coroa de ossos e juncos | Enorme | Cuspe de Lodo · Corpo de Lodo · Miasma Real · Redemoinho de Lama |
 | Colosso de Pedra | gigante de rocha curvado sobre os punhos, com um cristal pulsando no peito | Enorme | Punho de Rocha · Couraça Viva · Terremoto · Queda do Colosso |
-| Fúria dos Céus | pássaro-trovão de asas abertas e crista de raios | Médio | Bicada Trovejante · Plumas Estáticas · Rajada de Raios · Mergulho Tempestuoso |
+| Fúria dos Céus | pássaro-trovão de asas abertas e crista de raios | Enorme | Bicada Trovejante · Plumas Estáticas · Rajada de Raios · Mergulho Tempestuoso |
 | Senhor das Brasas | salamandra colossal de couro negro rachado de magma | Enorme | Mordida Incandescente · Sangue de Magma · Sopro de Lava · Chuva de Brasas |
-| Rei Espectral | rei fantasma de manto em farrapos, coroa flutuante e lanterna de almas | Pequeno | Toque Gélido · Forma Espectral · Lamento · Passo Espectral |
-| Guardiã da Alvorada | guardiã alada de armadura dourada, com disco de sol, lança e escudo | Médio | Lança Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
+| Rei Espectral | rei fantasma de manto em farrapos, coroa flutuante e lanterna de almas | Enorme | Toque Gélido · Forma Espectral · Lamento · Passo Espectral |
+| Guardiã da Alvorada | guardiã alada de armadura dourada, com disco de sol, lança e escudo | Enorme | Lança Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
 | Hidra do Brejo | hidra de cinco pescoços numa poça de lodo | Enorme | Mordidas da Hidra · Cabeças que Renascem · Bafo do Brejo · Bote da Hidra |
 | Titã de Basalto | gigante de rocha vulcânica com coração de magma | Enorme | Punho de Basalto · Pele de Basalto · Pisão Vulcânico · Erupção |
 | Dragão da Tormenta | dragão completo de asas abertas, chifres de raio e cristais de tempestade | Enorme | Garra da Tormenta · Escamas de Tempestade · Sopro Relâmpago · Queda da Tormenta |
-| Arauto do Eclipse | vulto de sombra com um anel de eclipse em volta da cabeça | Pequeno | Orbe do Eclipse · Véu do Eclipse · Escuridão Total · Sombra Devoradora |
+| Arauto do Eclipse | vulto de sombra com um anel de eclipse em volta da cabeça | Enorme | Orbe do Eclipse · Véu do Eclipse · Escuridão Total · Sombra Devoradora |
 
-**Docilizado**, o chefe continua sendo a mesma criatura, só que bem menor (perto do tamanho dos monstros da equipe, ainda grande: 1,25 pequeno, 1,35 médio, 1,5 enorme) e com as versões **equilibradas** das habilidades do kit. Nenhuma parte do corpo muda pela biologia: o Laboratório não faz mutação nem troca as habilidades dele (as estrelas das partes valem).
+**Docilizado**, o chefe continua sendo a mesma criatura, só que bem menor (tamanho 1,5: perto dos monstros da equipe, ainda grande) e com as versões **equilibradas** das habilidades do kit. Nenhuma parte do corpo muda pela biologia: o Laboratório não faz mutação nem troca as habilidades dele (as estrelas das partes valem).
 
 Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que pedem estratégia. Nenhum tem fraqueza de elemento: o que vence é montar a equipe certa para o jeito de lutar dele. O painel do chefe (tocar nele no mapa) mostra os comportamentos e como responder a cada um.
 

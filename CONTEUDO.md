@@ -341,7 +341,7 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 
 **Criatura única (`"model"`).** Todo chefe da história é uma criatura inteira, feita à mão, **sem a biologia de partes** dos monstros comuns: um dragão é um dragão inteiro, uma serpente marinha é uma serpente inteira. `model` aponta para `BOSS_MODELS` em `js/data/bosses.js` (o id do modelo é o do chefe), que traz:
 
-- o **porte**: `pequeno`, `medio` ou `enorme` (`BOSS_PORTES`): tamanho na luta 1,5 / 2,1 / 2,8 e, docilizado, 1,25 / 1,35 / 1,5 (perto dos monstros da equipe, só que grandes);
+- o **porte** (`BOSS_PORTES`): todo chefe da história luta no porte **enorme** (tamanho 2,8) e, docilizado, fica com 1,5 (perto dos monstros da equipe, só que grande). Nada de chefe pequeno; `pequeno` (1,5 / 1,25) e `medio` (2,1 / 1,35) ficam no quadro só para conteúdo futuro (um teste confere que os chefes da história são todos enormes);
 - o **kit**: 4 habilidades próprias (básica, passiva, especial 1 e 2; `BOSS_ABILITY_DEFS`). Na luta de chefe valem na **versão de chefe** (`bossVer`: mais fortes, de área maior); docilizado, o monstro usa a versão **equilibrada**;
 - o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada).
 

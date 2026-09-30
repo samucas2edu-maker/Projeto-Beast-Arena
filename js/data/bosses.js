@@ -3,8 +3,9 @@
 // Chefes únicos: cada chefe é uma criatura inteira, feita à mão, sem a biologia de partes dos monstros
 // comuns (um dragão é um dragão inteiro, uma serpente marinha é uma serpente inteira). Aqui ficam os dados
 // que valem nos dois lados (servidor e aparelho):
-//  - porte (pequeno, médio, enorme): tamanho na luta de chefe e quando docilizado (bem menor, perto do
-//    tamanho dos monstros da equipe, só que grande);
+//  - porte: tamanho na luta de chefe e quando docilizado (bem menor, perto do tamanho dos monstros da
+//    equipe, só que grande). Todos os chefes da história lutam no porte ENORME (decisão de design: nada
+//    de chefe pequeno); pequeno e médio ficam no quadro para conteúdo futuro;
 //  - nomes das "partes", só para as telas (a criatura não troca partes: nada de mutação nem troca de
 //    habilidade no Laboratório; as estrelas das partes continuam valendo);
 //  - o kit de habilidades: cada habilidade é própria do chefe (derivada de uma habilidade base, com nome,
@@ -102,21 +103,21 @@ const BOSS_ABILITY_DEFS = [
 // modelo -> dados da criatura (nome, porte, nomes das partes e kit: arms = ataque básico, body = passiva,
 // head = especial 1, legs = especial 2, como nas partes dos monstros comuns)
 const BOSS_MODELS = {
-  rei_do_bosque: { name: 'Rei do Bosque', porte: 'medio', kit: ['kingMossClaw', 'kingMossHide', 'kingHowl', 'kingPounce'],
+  rei_do_bosque: { name: 'Rei do Bosque', porte: 'enorme', kit: ['kingMossClaw', 'kingMossHide', 'kingHowl', 'kingPounce'],
     parts: { head: 'Cabeça Coroada', arms: 'Garras Musgosas', legs: 'Patas do Bosque', body: 'Pelagem de Musgo', special: 'Coroa de Galhos' } },
   dama_das_aguas: { name: 'Dama das Águas', porte: 'enorme', kit: ['ladyTideLash', 'ladyPearlScales', 'ladyAbyssJet', 'ladyTidalWave'],
     parts: { head: 'Cabeça de Véus', arms: 'Barbatanas-Açoite', legs: 'Cauda Serpentina', body: 'Escamas Perolíferas', special: 'Pérola da Fronte' } },
-  rainha_do_lodo: { name: 'Rainha do Lodo', porte: 'medio', kit: ['queenSludge', 'queenToxicBody', 'queenSporeCloud', 'queenMireVortex'],
+  rainha_do_lodo: { name: 'Rainha do Lodo', porte: 'enorme', kit: ['queenSludge', 'queenToxicBody', 'queenSporeCloud', 'queenMireVortex'],
     parts: { head: 'Coroa de Ossos', arms: 'Tentáculos de Lama', legs: 'Base de Lodo', body: 'Corpo de Lodo', special: 'Olhos do Brejo' } },
   colosso_de_pedra: { name: 'Colosso de Pedra', porte: 'enorme', kit: ['colossusFist', 'colossusShell', 'colossusQuake', 'colossusLeap'],
     parts: { head: 'Cabeça de Rocha', arms: 'Punhos de Rocha', legs: 'Pernas de Pilar', body: 'Couraça Viva', special: 'Cristal do Peito' } },
-  furia_dos_ceus: { name: 'Fúria dos Céus', porte: 'medio', kit: ['furyPeck', 'furyStaticPlumes', 'furyThunderChain', 'furyStormDive'],
+  furia_dos_ceus: { name: 'Fúria dos Céus', porte: 'enorme', kit: ['furyPeck', 'furyStaticPlumes', 'furyThunderChain', 'furyStormDive'],
     parts: { head: 'Crista de Trovão', arms: 'Bico de Raio', legs: 'Garras de Tempestade', body: 'Plumas Estáticas', special: 'Asas da Tormenta' } },
   senhor_das_brasas: { name: 'Senhor das Brasas', porte: 'enorme', kit: ['emberBite', 'emberMagmaBlood', 'emberLavaBreath', 'emberRain'],
     parts: { head: 'Cabeça de Magma', arms: 'Mandíbulas Incandescentes', legs: 'Cauda de Brasas', body: 'Couro Rachado', special: 'Espinhos de Chamas' } },
-  rei_espectral: { name: 'Rei Espectral', porte: 'pequeno', kit: ['wraithTouch', 'wraithEthereal', 'wraithLament', 'wraithStep'],
+  rei_espectral: { name: 'Rei Espectral', porte: 'enorme', kit: ['wraithTouch', 'wraithEthereal', 'wraithLament', 'wraithStep'],
     parts: { head: 'Coroa Espectral', arms: 'Mãos Gélidas', legs: 'Manto em Farrapos', body: 'Forma Espectral', special: 'Lanterna das Almas' } },
-  guardia_da_alvorada: { name: 'Guardiã da Alvorada', porte: 'medio', kit: ['dawnSpear', 'dawnPresence', 'dawnJudgement', 'dawnAegis'],
+  guardia_da_alvorada: { name: 'Guardiã da Alvorada', porte: 'enorme', kit: ['dawnSpear', 'dawnPresence', 'dawnJudgement', 'dawnAegis'],
     parts: { head: 'Elmo Solar', arms: 'Lança Solar', legs: 'Asas de Aurora', body: 'Armadura Dourada', special: 'Halo da Alvorada' } },
   hidra_do_brejo: { name: 'Hidra do Brejo', porte: 'enorme', kit: ['hydraBites', 'hydraRegrowth', 'hydraBogBreath', 'hydraLunge'],
     parts: { head: 'Cinco Cabeças', arms: 'Presas da Hidra', legs: 'Cauda do Brejo', body: 'Corpo de Lodo', special: 'Coração do Brejo' } },
@@ -124,7 +125,7 @@ const BOSS_MODELS = {
     parts: { head: 'Cabeça Vulcânica', arms: 'Punhos de Basalto', legs: 'Pernas de Obsidiana', body: 'Pele de Basalto', special: 'Veias de Lava' } },
   dragao_da_tormenta: { name: 'Dragão da Tormenta', porte: 'enorme', kit: ['stormClaw', 'stormScales', 'stormBreath', 'stormDive'],
     parts: { head: 'Cabeça de Dragão', arms: 'Garras da Tormenta', legs: 'Asas de Tempestade', body: 'Escamas de Tempestade', special: 'Chifres de Raio' } },
-  arauto_do_eclipse: { name: 'Arauto do Eclipse', porte: 'pequeno', kit: ['eclipseOrb', 'eclipseVeil', 'eclipseDarkness', 'eclipseDevour'],
+  arauto_do_eclipse: { name: 'Arauto do Eclipse', porte: 'enorme', kit: ['eclipseOrb', 'eclipseVeil', 'eclipseDarkness', 'eclipseDevour'],
     parts: { head: 'Máscara do Eclipse', arms: 'Mãos de Sombra', legs: 'Manto do Vazio', body: 'Véu do Eclipse', special: 'Anel do Eclipse' } },
 };
 const BOSS_MODEL_IDS = Object.keys(BOSS_MODELS);

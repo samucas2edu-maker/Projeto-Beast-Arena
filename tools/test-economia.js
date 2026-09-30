@@ -247,8 +247,10 @@ const { check, section } = sb;
     r = null;
     for (let i = 0; i < 5 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
     const rb = r && r.json && r.json.result ? r.json.result.rewards : null;
-    const enemy = r && r.json && r.json.battle ? r.json.battle.setup.teamB[0] : null;
-    const goldBase = enemy ? (G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * enemy.level) * G.ECONOMY.wildAlphaMult : 0;
+    // (pode ser um bando: o ouro usa a média de nível de todos os inimigos, como no servidor)
+    const enemies = r && r.json && r.json.battle ? r.json.battle.setup.teamB : null;
+    const avgLv = enemies ? enemies.reduce((s, m) => s + m.level, 0) / enemies.length : 0;
+    const goldBase = enemies ? (G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * avgLv) * G.ECONOMY.wildAlphaMult : 0;
     check('bônus de ouro aplicado na vitória (+50%)', rb && rb.won && rb.gold === Math.round(goldBase * 1.5) && rb.boosts.includes('gold'), JSON.stringify(rb && { gold: rb.gold, base: goldBase }));
     check('bônus desconta uma vitória', r && r.json.state.boosts.gold.wins === 39);
     // cura imediata

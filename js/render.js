@@ -283,7 +283,7 @@ class BattleRenderer {
     ctx.beginPath(); ctx.rect(0, this.top, this.vw, RH); ctx.clip();
     this.worldTransform(ctx);
     if (b.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * b.shake * 0.7), Math.round((Math.random() - 0.5) * b.shake * 0.7));
-    // passadas do chefe enorme: a tela treme um pouco (só visual, não mexe na luta)
+    // passadas do chefe (que anda no chão): a tela treme um pouco (só visual, não mexe na luta)
     if (this.stepShake > 0.2) { ctx.translate(0, Math.round(Math.sin(b.time * 60) * this.stepShake)); this.stepShake *= 0.82; }
     ctx.drawImage(this.bg, 0, 0);
     this.drawZones(ctx, b);
@@ -308,12 +308,27 @@ class BattleRenderer {
     if (b.mode === 'boss') this.drawBossMood(ctx, b);
     ctx.restore();
     this.drawHud(ctx, b);
-    if (b.mode === 'boss') this.drawBossBar(ctx, b);
     this.drawBanner(ctx, b);
   }
 
-  // ---------------- chefe: clima, barra de vida grande, golpe carregado e apresentação ----------------
+  // ---------------- chefe: clima, golpe carregado e apresentação (a barra do chefe é a linha dele no painel, drawTeamPanel) ----------------
   bossOf(b) { return b.mode === 'boss' ? b.fighters.find((f) => f.boss && !f.isClone) || null : null; }
+  // o chefe não pisca a cada golpe (a figura enorme ficaria branca a toda hora): pisca quando recebe um efeito,
+  // um controle ou efeito negativo novo, ou renovado por um inimigo (zona que só renova o efeito não conta)
+  bossEffectFlash(f, b, st) {
+    const seen = st.fxSeen || (st.fxSeen = {});
+    let got = false;
+    for (const s of f.statuses) {
+      const kind = STATUS_DEFS[s.id].kind;
+      if (kind !== 'cc' && kind !== 'debuff') continue;
+      const prev = seen[s.id];
+      if (prev == null || (s.t < prev - 1e-6 && !s.noDr && !s.quiet)) got = true;
+      seen[s.id] = s.t;
+    }
+    for (const id in seen) if (!f.statuses.some((s) => s.id === id)) delete seen[id];
+    if (got && !(b.time - (st.fxAt == null ? -9 : st.fxAt) < 0.35)) st.fxAt = b.time;
+    return st.fxAt == null ? 0 : clamp(1 - (b.time - st.fxAt) / 0.2, 0, 1) * 0.85;
+  }
   // vinheta escura nas bordas da arena e, no golpe carregado, a tela avermelha e o nome do golpe aparece
   drawBossMood(ctx, b) {
     if (!this.vignette) {
@@ -338,32 +353,6 @@ class BattleRenderer {
     ctx.globalAlpha = 1;
     const name = (f.cast.ab.name || '').toUpperCase();
     PixelFont.draw(ctx, name, RW / 2, 76, p > 0.66 && Math.floor(b.time * 10) % 2 ? '#ffffff' : '#ffb13b', { align: 'center', scale: 1, outline: '#2a0a04' });
-  }
-  // barra de vida do chefe: larga, com o nome, as fases (marcas) e a carga do golpe
-  drawBossBar(ctx, b) {
-    const f = this.bossOf(b);
-    if (!f || b.state === 'intro') return;
-    const W = this.vw;
-    // abaixo dos painéis das equipes (ou no topo da arena, quando o HUD fica nas faixas)
-    const n = Math.max(b.realFighters(0).length, b.realFighters(1).length);
-    const bw = Math.round(W * (this.bands ? 0.72 : 0.56));
-    const x = Math.round((W - bw) / 2), y = this.bands ? this.top + 3 : 2 + (n > 3 ? 7 : 11) * n + 6;
-    const hf = clamp(f.hp / f.maxHp, 0, 1);
-    this.panel(ctx, x - 3, y - 2, bw + 6, 17);
-    PixelFont.draw(ctx, this.fitText(f.name.toUpperCase(), bw - 4, true), W / 2, y, '#ffb13b', { align: 'center', small: true, shadow: null });
-    const by = y + 8;
-    ctx.fillStyle = HUD.outline; ctx.fillRect(x - 1, by - 1, bw + 2, 6);
-    ctx.fillStyle = '#2a0e10'; ctx.fillRect(x, by, bw, 4);
-    ctx.fillStyle = hf > 0.5 ? '#d8423a' : hf > 0.25 ? '#e8742a' : '#ff3a2a'; ctx.fillRect(x, by, Math.round(bw * hf), 4);
-    ctx.fillStyle = '#ff9a8a'; ctx.fillRect(x, by, Math.round(bw * hf), 1);
-    if (f.shield > 0) { ctx.fillStyle = '#9fd8ff'; ctx.fillRect(x, by + 3, Math.round(bw * clamp(f.shield / f.maxHp, 0, 1)), 1); }
-    // fases: marcas onde o chefe muda de comportamento
-    for (const ph of (f.boss.phases || [])) { ctx.fillStyle = '#ffe39a'; ctx.fillRect(x + Math.round(bw * ph.below), by - 1, 1, 6); }
-    // golpe carregado: barra laranja por cima
-    if (f.cast && f.cast.ab.bossMove) {
-      const p = clamp(f.cast.t / f.cast.total, 0, 1);
-      ctx.fillStyle = '#ffb13b'; ctx.fillRect(x, by + 5, Math.round(bw * p), 1);
-    }
   }
 
   // ---------------- zonas ----------------
@@ -725,7 +714,7 @@ class BattleRenderer {
     const an = this.animate(f, b, st);
     if (f.boss && (an.pose === 'walkA' || an.pose === 'walkB') && an.pose !== st.stepPose) {
       const bm = typeof bossModelOf === 'function' ? bossModelOf(f.mon) : null;
-      if (bm && bm.porte !== 'pequeno') this.stepShake = Math.max(this.stepShake || 0, bm.porte === 'enorme' ? 1.6 : 0.9);
+      if (bm && bm.porte !== 'pequeno' && !Models.hovers(f.mon)) this.stepShake = Math.max(this.stepShake || 0, bm.porte === 'enorme' ? 1.6 : 0.9);
     }
     st.stepPose = an.pose;
     const fr = MonsterSprites.get(f.mon, st.view, an.pose);
@@ -766,9 +755,9 @@ class BattleRenderer {
     }
     ctx.globalAlpha = alpha;
     ctx.drawImage(petrified ? MonsterSprites.variant(fr, 'stone') : fr.canvas, dx, dy);
-    if (f.anim.hit > 0) {
-      // chefe grande: o piscar de dano é mais leve (senão a figura inteira fica branca a toda hora)
-      ctx.globalAlpha = Math.min(1, f.anim.hit / 0.15) * alpha * (f.boss ? 0.35 : 1);
+    const flash = f.boss ? this.bossEffectFlash(f, b, st) : f.anim.hit > 0 ? Math.min(1, f.anim.hit / 0.15) : 0;
+    if (flash > 0) {
+      ctx.globalAlpha = flash * alpha;
       ctx.drawImage(MonsterSprites.variant(fr, 'flash'), dx, dy);
     }
     ctx.restore();
@@ -1279,6 +1268,16 @@ class BattleRenderer {
       const bx = x + 3, bw = w - 6;
       ctx.fillStyle = HUD.hpBg;
       ctx.fillRect(bx, ry + 8, bw, 2);
+      if (f.boss) {
+        // chefe: barra de chefe (vermelha, com as marcas das fases) e, embaixo, a carga do golpe carregado
+        ctx.fillStyle = hf > 0.5 ? '#d8423a' : hf > 0.25 ? '#e8742a' : '#ff3a2a'; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 2);
+        ctx.fillStyle = '#ff9a8a'; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 1);
+        for (const ph of (f.boss.phases || [])) { ctx.fillStyle = '#ffe39a'; ctx.fillRect(bx + Math.round(bw * ph.below), ry + 7, 1, 4); }
+        const cast = f.cast && f.cast.ab.bossMove ? clamp(f.cast.t / f.cast.total, 0, 1) : 0;
+        ctx.fillStyle = cast ? '#ffb13b' : HUD.en;
+        ctx.fillRect(bx, ry + 10, Math.round(bw * (cast || clamp(f.energy / f.energyMax, 0, 1))), 1);
+        return;
+      }
       ctx.fillStyle = main; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 2);
       ctx.fillStyle = light; ctx.fillRect(bx, ry + 8, Math.round(bw * hf), 1);
       ctx.fillStyle = HUD.en;

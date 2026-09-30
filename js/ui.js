@@ -593,7 +593,7 @@ const UI = {
     left.appendChild(big);
     left.appendChild(el('div', { class: 'tiny' }, speciesName(mon)));
     left.appendChild(el('div', { class: 'tiny', style: { color: rar.color } }, rar.name));
-    if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, mon.origin.type === 'global' ? 'Único · Boss Global docilizado' : 'Soberano docilizado'));
+    if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, (mon.model ? 'Criatura única · ' : mon.origin.type === 'global' ? 'Único · ' : '') + (mon.origin.type === 'global' ? 'Boss Global docilizado' : 'Soberano docilizado')));
     left.appendChild(this.elementBadge(mon.element));
     if (opts.showDocility) left.appendChild(el('div', { class: 'small' }, 'Docilidade: ' + fmtPct(docilityChance(mon))));
     const xpNeed = xpToNext(mon.level);
@@ -609,7 +609,7 @@ const UI = {
     const role = monsterRole(mon);
     if (role) {
       right.appendChild(el('h3', null, 'Função (pela build)'));
-      right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + '. Troque habilidades, traços e reforços no Laboratório para mudar a função.']));
+      right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + (mon.model ? '. Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : '. Troque habilidades, traços e reforços no Laboratório para mudar a função.')]));
     }
     right.appendChild(this.dodgeLine(mon));
     right.appendChild(el('h3', null, 'Traços'));

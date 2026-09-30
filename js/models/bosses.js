@@ -738,9 +738,9 @@
   Models.register('boss:rei_espectral', { build: wraithKing, palette: WRAITH_PAL, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
   Models.register('boss:rainha_do_lodo', { build: slimeQueen, palette: SLIME_PAL, scale: bossScale(1.35), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
   Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM_PAL, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
-  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD_PAL, scale: bossScale(1.25), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
+  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD_PAL, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
   Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER_PAL, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false });
-  Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN_PAL, scale: bossScale(1.3), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => true });
+  Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN_PAL, scale: bossScale(1.15), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => true });
   Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA_PAL, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
   Models.register('boss:tita_de_basalto', { build: titan, palette: TITAN_PAL, scale: bossScale(1.1), yaw: () => ({ front: 28, side: 90, back: 152 }), hovers: () => false });
   Models.register('boss:arauto_do_eclipse', { build: herald, palette: HERALD_PAL, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });

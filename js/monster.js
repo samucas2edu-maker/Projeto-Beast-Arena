@@ -25,7 +25,9 @@ function makeName(rng, familyId, element) {
 }
 
 function speciesName(mon) {
-  return FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
+  // criatura única de chefe: o nome dela na frente ("Dragão da Tormenta · Criatura Mítica de Eletricidade")
+  const bm = typeof bossModelOf === 'function' ? bossModelOf(mon) : null;
+  return (bm ? bm.name + ' · ' : '') + FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
 }
 
 // Sorteios de nascença: tamanho (normal em volta do da raça, cortado em 3 desvios e em 0,7 a 1,5),
