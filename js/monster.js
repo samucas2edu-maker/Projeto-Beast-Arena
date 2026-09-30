@@ -150,6 +150,8 @@ function leveledAbility(ab, lv) {
   const kp = 1 + PART_LV.power * s, ke = 1 + PART_LV.effect * s, kc = 1 - PART_LV.cost * s;
   const o = Object.assign({}, ab, { lv: s + 1 });
   if (ab.power) o.power = ab.power * kp;
+  if (ab.shield) o.shield = ab.shield * kp;
+  if (ab.tickHeal) o.tickHeal = ab.tickHeal * kp;
   if (ab.cost) o.cost = ab.cost * kc;
   for (const k of ['duration', 'shieldPct', 'healPct', 'lifesteal']) if (ab[k]) o[k] = ab[k] * ke;
   const scaleIn = (obj, keys, k) => { const c = Object.assign({}, obj); for (const x of keys) if (typeof c[x] === 'number') c[x] *= k; return c; };
@@ -381,6 +383,9 @@ function fitPools(mon) {
   for (const slot of ['body', 'head', 'arms', 'legs']) {
     const key = SLOT_ABILITY[slot], pool = partPool(mon, slot);
     if (!pool.length || pool.includes(mon.abilities[key])) continue;
+    // habilidade que virou versão de raça (v0.17): fica a versão da mesma habilidade
+    const own = typeof raceAbility === 'function' ? raceAbility(abilityBaseId(mon.abilities[key]), mon.family) : null;
+    if (own && pool.includes(own)) { mon.abilities[key] = own; n++; continue; }
     let best = pool[0], bv = -1;
     for (const a of pool) { const v = (BUILD_ROLE[a] || {})[role] || 0; if (v > bv) { bv = v; best = a; } }
     mon.abilities[key] = best;

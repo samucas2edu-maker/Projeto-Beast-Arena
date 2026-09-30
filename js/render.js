@@ -1081,7 +1081,7 @@ class BattleRenderer {
       const light = p.element ? ELEMENTS[p.element].light : '#ffffff';
       if (p.prop) {
         const art = Scenery.prop(p.prop.type, p.prop.variant, b.biomeId);
-        if (p.ab.id === 'telekinesis' || p.ab.vfx === 'psy') {
+        if ((p.ab.base || p.ab.id) === 'telekinesis' || p.ab.vfx === 'psy') {
           ctx.fillStyle = 'rgba(192,139,255,0.5)';
           ctx.fillRect(x - art.ax - 1, y - art.ay - 4, art.w + 2, art.h + 2);
         }
@@ -1136,7 +1136,7 @@ class BattleRenderer {
           break;
         default: {
           ctx.fillStyle = col;
-          const r = p.ab.id === 'spectralOrb' ? 2 : 1;
+          const r = (p.ab.base || p.ab.id) === 'spectralOrb' ? 2 : 1;
           ctx.fillRect(x - r, y - r - 1, r * 2 + 1, r * 2 + 1);
           ctx.fillStyle = light;
           ctx.fillRect(x - r + 1, y - r, 1, 1);

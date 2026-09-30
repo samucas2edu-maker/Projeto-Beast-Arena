@@ -173,7 +173,7 @@ const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
 // quem protege (guarda ou Presença Imponente) chama a atenção dos inimigos a até 70 px
 const TAUNT_RANGE = 70;
 // Exposto (aplicado por quem tem Perturbador): +12% de dano recebido
-const EXPOSED_DMG = 0.12, EXPOSED_DUR = 3;
+const EXPOSED_DUR = 3;   // (o dano a mais do Exposto: STATUS_TUNING.exposed)
 // Diferença de nível (dano de quem ataca x nível do alvo), até ±40%. Com nível igual não muda nada.
 // Contra a natureza, treinadores e chefes o jogador (lado 0) ganha muito quando está acima (above: 2,5% por
 // nível, nos dois sentidos) e perde pouco quando está abaixo (below: 0,4% por nível); no Coliseu, no duelo e
@@ -832,6 +832,7 @@ class Battle {
     if (over) {
       for (const s of over) {
         if (s.id === 'plague') this.spreadPlague(f, s);
+        else if (s.healAmt) this.heal(this.alive(s.src) ? s.src : f, f, s.healAmt, { ability: true });
         else if (s.healPct) this.heal(this.alive(s.src) ? s.src : f, f, f.pctHp * s.healPct, { ability: true });
       }
     }
@@ -843,9 +844,9 @@ class Battle {
     if (f.tfx.lowHpMove && f.hp < f.maxHp * 0.5) v *= 1 + f.tfx.lowHpMove;
     if (f.mods.chaseMove && f.target && !f.target.isClone && f.target.hp < f.target.maxHp * 0.5) v *= 1 + f.mods.chaseMove;
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
-    if (this.hasStatus(f, 'slowed')) v *= 0.65;
-    if (this.hasStatus(f, 'hasted')) v *= 1.2;
-    if (this.hasStatus(f, 'enraged')) v *= 1.2;
+    if (this.hasStatus(f, 'slowed')) v *= STATUS_TUNING.slowed.move;
+    if (this.hasStatus(f, 'hasted')) v *= STATUS_TUNING.hasted.move;
+    if (this.hasStatus(f, 'enraged')) v *= STATUS_TUNING.enraged.move;
     if (this.hasStatus(f, 'avenging')) v *= 1.2;
     if (this.hasStatus(f, 'trailing')) v *= 1.3;
     if (this.hasStatus(f, 'stealth')) v *= 1.3;
@@ -860,8 +861,8 @@ class Battle {
   atkSpeed(f) {
     let v = f.base.atkSpd * (f.mods.atkSpdMult || 1) * ((f.basic && f.basic.atkSpdMult) || 1) * (1 + (f.tfx.atkSpd || 0) + (f.team ? f.team.atkSpd : 0));
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
-    if (this.hasStatus(f, 'hasted')) v *= 1.25;
-    if (this.hasStatus(f, 'enraged')) v *= 1.25;
+    if (this.hasStatus(f, 'hasted')) v *= STATUS_TUNING.hasted.atk;
+    if (this.hasStatus(f, 'enraged')) v *= STATUS_TUNING.enraged.atk;
     if (f.mods.lowHpAtkSpd && f.hp < f.maxHp * 0.5) v *= 1 + f.mods.lowHpAtkSpd;
     if (f.alpha) v *= ALPHA.atkSpd;
     return Math.max(0.2, v);
@@ -882,20 +883,20 @@ class Battle {
   defense(f) {
     let d = f.base.def + (f.mods.defAdd || 0) + (f.tfx.def || 0);
     if (f.mods.guardDef && !this.isAlone(f)) d += f.mods.guardDef;
-    if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
+    if (this.hasStatus(f, 'armorBreak')) d *= STATUS_TUNING.armorBreak.def;
     return clamp(d, 0, 0.8);
   }
   edefense(f) {
     let d = f.base.edef + (f.mods.edefAdd || 0) + (f.tfx.def || 0);
-    if (this.hasStatus(f, 'armorBreak')) d *= 0.5;
+    if (this.hasStatus(f, 'armorBreak')) d *= STATUS_TUNING.armorBreak.def;
     return clamp(d, 0, 0.8);
   }
   // (noGap: comportamentos de chefe — golpe carregado e onda — não sentem a diferença de nível: só a resposta certa os vence)
   dmgDealtMult(src, tgt, noGap) {
     if (!src || src.isClone) return 1;
     let m = 1;
-    if (this.hasStatus(src, 'weakened')) m *= 0.8;
-    if (this.hasStatus(src, 'enraged')) m *= 1.35;
+    if (this.hasStatus(src, 'weakened')) m *= STATUS_TUNING.weakened.dmg;
+    if (this.hasStatus(src, 'enraged')) m *= STATUS_TUNING.enraged.dmg;
     if (this.hasStatus(src, 'avenging')) m *= 1 + Math.max(0.2, src.tfx.avenge || 0);
     if (src.mods.allyKoDmg) m *= 1 + src.mods.allyKoDmg * this.koAllies(src);
     if (src.mods.lowHpDmg && src.hp < src.maxHp * 0.5) m *= 1 + src.mods.lowHpDmg;
@@ -980,10 +981,11 @@ class Battle {
   }
   dmgTakenMult(tgt) {
     let m = 1;
-    if (this.hasStatus(tgt, 'fortified')) m *= 0.6;
-    if (this.hasStatus(tgt, 'taunting')) m *= 0.75;
-    if (this.hasStatus(tgt, 'marked')) m *= 1.25;
-    if (this.hasStatus(tgt, 'exposed')) m *= 1 + EXPOSED_DMG;
+    if (this.hasStatus(tgt, 'fortified')) m *= STATUS_TUNING.fortified.taken;
+    if (this.hasStatus(tgt, 'taunting')) m *= STATUS_TUNING.taunting.taken;
+    if (this.hasStatus(tgt, 'marked')) m *= STATUS_TUNING.marked.taken;
+    if (this.hasStatus(tgt, 'exposed')) m *= STATUS_TUNING.exposed.taken;
+    if (this.hasStatus(tgt, 'armorBreak')) m *= STATUS_TUNING.armorBreak.taken;
     const tf = tgt.tfx || {};
     m *= Math.max(0.3, 1 + (tf.dmgTaken || 0) + (tgt.team ? tgt.team.dmgTaken : 0));
     if (tf.loner && this.isAlone(tgt)) m *= 1 - tf.loner * 0.67;
@@ -993,13 +995,21 @@ class Battle {
     return m;
   }
   healPower(src) { return src && !src.isClone && src.tfx ? 1 + (src.mods.healPower || 0) + (src.tfx.heal || 0) : 1; }
+  // cura e escudo na escala do dano (Poder x (0,5 + Elemento / 30)); o escudo já sai com o poder de cura de quem dá
+  // (as habilidades antigas de chefe ainda usam % da vida: shieldPct)
+  healBase(src, power) { return power * dmgMult(this.elemPower(src)); }
+  shieldOf(src, tgt, ab, fallbackPct) {
+    if (ab.shield) return this.healBase(src, ab.shield) * this.healPower(src);
+    return tgt.pctHp * (ab.shieldPct || fallbackPct || 0) * this.healPower(src);
+  }
+  critShield(src, a, c) { if (c && (c.shield || c.shieldPct)) this.addShield(a, c.shield ? this.healBase(src, c.shield) * this.healPower(src) : a.pctHp * c.shieldPct * this.healPower(src), 4); }
   healTakenMult(tgt) {
     let m = 1 + (tgt.team ? tgt.team.heal : 0);
     for (const o of this.fighters) {
       if (o.side === tgt.side && !o.isClone && this.alive(o) && o.mods.auraHeal && dist2(o.x, o.y, tgt.x, tgt.y) < 95 * 95) { m += o.mods.auraHeal; break; }
     }
     const gv = this.hasStatus(tgt, 'grievous');
-    if (gv) m *= gv.healMult != null ? gv.healMult : 0.5;   // (o Miasma de chefe corta mais: healMult)
+    if (gv) m *= gv.healMult != null ? gv.healMult : STATUS_TUNING.grievous.heal;   // (o Miasma de chefe corta mais: healMult)
     return m;
   }
   // (luta de chefe não tem Fúria da Arena: quem pressiona é o próprio chefe, e o tempo acaba em MAX_FIGHT_TIME)
@@ -1383,6 +1393,14 @@ class Battle {
       }
       case 'hot': return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.85 && !this.hasStatus(a, 'regen')) ? f : null;
       case 'shieldAlly': return this.endangeredAlly(f, true);
+      case 'shieldAoe': {
+        // vale quando pelo menos 2 da equipe (contando este) estão perto e a luta está apertando para alguém ali
+        const R = ab.radius || 100;
+        const near = this.alliesOf(f, true).filter((a) => dhypot(a.x - f.x, a.y - f.y) <= R);
+        if (near.length < 2) return null;
+        const pressed = near.some((a) => a.hp / a.maxHp < 0.8 || this.enemiesOf(f, false).some((e) => e.target === a && this.edgeDist(e, a) < 60));
+        return pressed && near.filter((a) => a.shield > a.pctHp * 0.05).length < near.length ? f : null;
+      }
       case 'guard': {
         const a = this.endangeredAlly(f, false);
         return a && !this.hasStatus(a, 'guarded') ? a : null;
@@ -2140,7 +2158,7 @@ class Battle {
     let tgt = c.tgt;
     // alvo sumiu? tenta outro no alcance
     const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt',
-      'hot', 'shieldAlly', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
+      'hot', 'shieldAlly', 'shieldAoe', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
     if (needsEnemy && !this.targetable(tgt)) {
       const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
       if (!alt) {
@@ -2296,7 +2314,7 @@ class Battle {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit, ability: true });
           a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
-          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
+          if (crit) this.critShield(f, a, ab.crit);
           this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
         }
         break;
@@ -2308,9 +2326,9 @@ class Battle {
           this.addLog(`${f.name} reviveu ${tgt.name}!`, 'heal', f.side);
         } else {
           this.heal(f, tgt, ab.power * dmgMult(this.elemPower(f)), { crit, ability: true });
-          this.addShield(tgt, tgt.pctHp * 0.12 * this.healPower(f), 4);
+          this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.12), 4);
         }
-        if (crit && ab.crit && ab.crit.shieldPct) this.addShield(tgt, tgt.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
+        if (crit) this.critShield(f, tgt, ab.crit);
         this.addFx({ type: 'holy', x: tgt.x, y: tgt.y, dur: 0.8 });
         break;
       }
@@ -2318,16 +2336,28 @@ class Battle {
         // os mais feridos regeneram ao longo do tempo
         const list = this.alliesOf(f, true).filter((a) => a.hp < a.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id).slice(0, ab.count || 2);
         for (const a of list) {
-          this.addStatus(a, 'regen', ab.duration || 6, { src: f, hps: a.pctHp * (ab.healPct || 0.2) * this.healPower(f) / (ab.duration || 6) });
+          const total = ab.power ? this.healBase(f, ab.power) : a.pctHp * (ab.healPct || 0.2);
+          this.addStatus(a, 'regen', ab.duration || 6, { src: f, hps: total * this.healPower(f) / (ab.duration || 6) });
           this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
         }
         break;
       }
       case 'shieldAlly': {
-        this.addShield(tgt, tgt.pctHp * (ab.shieldPct || 0.2) * this.healPower(f), ab.duration || 5);
+        this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.2), ab.duration || 5);
         this.addFx({ type: 'shieldForm', f: tgt, x: tgt.x, y: tgt.y, dur: 0.8 });
         this.addFx({ type: 'link', a: f, b: tgt, dur: 0.5, color: '#9fd8ff' });
         this.addText(tgt.x, tgt.y - 28, 'BARREIRA!', '#9fd8ff');
+        break;
+      }
+      case 'shieldAoe': {
+        // escudo em área: menor que o de alvo único, em quem estiver perto (inclusive este monstro), e dura menos
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius || 100, color: '#9fd8ff', dur: 0.5 });
+        for (const a of this.alliesOf(f, true)) {
+          if (dhypot(a.x - f.x, a.y - f.y) > (ab.radius || 100)) continue;
+          this.addShield(a, this.shieldOf(f, a, ab, 0.12), ab.duration || 3.5);
+          this.addFx({ type: 'shieldForm', f: a, x: a.x, y: a.y, dur: 0.7 });
+        }
+        this.addText(f.x, f.y - 30, 'REDOMA!', '#9fd8ff');
         break;
       }
       case 'guard': {
@@ -2345,7 +2375,8 @@ class Battle {
       }
       case 'sanctuary': {
         const z = this.makeZone({ type: 'ability', style: 'sanctuary', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 48, duration: ab.duration || 6, owner: f, ab, element: null });
-        z.heal = 0.025 * this.healPower(f);
+        if (ab.tickHeal) z.healAmt = this.healBase(f, ab.tickHeal) * this.healPower(f);
+        else z.heal = 0.025 * this.healPower(f);
         this.zones.push(z);
         this.addFx({ type: 'holy', x: z.x, y: z.y, dur: 0.8 });
         break;
@@ -2401,7 +2432,7 @@ class Battle {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.addStatus(a, ab.apply.status, ab.apply.dur);
           if (ab.cleanse) a.statuses = a.statuses.filter((s) => !ab.cleanse.includes(s.id));
-          if (crit && ab.crit && ab.crit.shieldPct) this.addShield(a, a.pctHp * ab.crit.shieldPct * this.healPower(f), 4);
+          if (crit) this.critShield(f, a, ab.crit);
         }
         break;
       }
@@ -2419,7 +2450,7 @@ class Battle {
         let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
         const ll = dhypot(ddx, ddy) || 1;
         f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
-        this.addShield(f, f.pctHp * (ab.shieldPct || 0.15), 4);
+        this.addShield(f, ab.shield ? this.healBase(f, ab.shield) * this.healPower(f) : f.pctHp * (ab.shieldPct || 0.15), 4);
         this.ghost(f);
         break;
       }
@@ -2515,7 +2546,7 @@ class Battle {
       case 'lifeGift': {
         const cost = Math.min(f.hp - 1, f.pctHp * (ab.selfPct || 0.12));
         if (cost > 0) { f.hp -= cost; this.addText(f.x, f.y - 20, '-' + Math.round(cost), '#ff6d8b'); }
-        this.heal(f, tgt, tgt.pctHp * (ab.healPct || 0.25), { ability: true });
+        this.heal(f, tgt, ab.power ? this.healBase(f, ab.power) : tgt.pctHp * (ab.healPct || 0.25), { ability: true });
         this.addStatus(tgt, 'regen', 3, { src: f });
         this.addFx({ type: 'link', a: f, b: tgt, dur: 0.6, color: '#ff6d8b' });
         this.addFx({ type: 'heal', x: tgt.x, y: tgt.y, dur: 0.6 });
@@ -2523,7 +2554,9 @@ class Battle {
       }
       case 'healRain': {
         const z = this.makeZone({ type: 'ability', style: 'healRain', x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 50, duration: ab.duration || 5, owner: f, ab, element: null });
-        z.heal = (ab.tick || 0.012) * this.healPower(f);   // cura por pulso (a cada 0,5 s) em % da vida
+        // cura por pulso (a cada 0,5 s) na escala do dano; sem tickHeal (versões antigas), em % da vida
+        if (ab.tickHeal) z.healAmt = this.healBase(f, ab.tickHeal) * this.healPower(f);
+        else z.heal = (ab.tick || 0.012) * this.healPower(f);
         this.zones.push(z);
         // a chuva apaga o fogo do chão
         for (const g of this.zones) if (g.ground === 'fire' && !g.done && dist(g.x, g.y, z.x, z.y) < g.r + z.r) g.done = true;
@@ -2587,7 +2620,7 @@ class Battle {
         f.x = a.x; f.y = a.y; a.x = x0; a.y = y0;
         a.dodge = null;
         this.addStatus(a, 'phased', 0.6);
-        this.addShield(a, a.pctHp * (ab.shieldPct || 0.1) * this.healPower(f), 3);
+        this.addShield(a, this.shieldOf(f, a, ab, 0.1), 3);
         for (const e of this.enemiesOf(f, false)) {
           if (this.edgeDist(f, e) > (ab.radius || 60)) continue;
           if (this.addStatus(e, 'taunted', ab.duration || 2, { src: f, quiet: true }, f)) e.target = f;
@@ -2601,7 +2634,7 @@ class Battle {
         if (tgt.cast) this.interruptCast(tgt);
         if (tgt.action && tgt.action.type !== 'thrown' && tgt.action.type !== 'pulled') this.endAction(tgt, true);
         tgt.dodge = null;
-        this.addStatus(tgt, 'cocooned', ab.duration || 2, { healPct: (ab.healPct || 0.15), src: f });
+        this.addStatus(tgt, 'cocooned', ab.duration || 2, ab.power ? { healAmt: this.healBase(f, ab.power), src: f } : { healPct: (ab.healPct || 0.15), src: f });
         for (const e of this.fighters) if (e.target === tgt) e.target = null;
         this.addFx({ type: 'shield', x: tgt.x, y: tgt.y, dur: 0.6 });
         this.addText(tgt.x, tgt.y - 30, 'CASULO!', '#efe2bf', true);
@@ -2649,7 +2682,7 @@ class Battle {
   // (cobertura, fumaça, pele escorregadia) e, com Reflexos, também as especiais
   evadeChance(src, tgt, ab, o) {
     if (ab.sure || (src && src.mods && src.mods.trueSight) || tgt.boss || this.isCC(tgt) || this.hasStatus(tgt, 'rooted')) return 0;
-    const evasive = this.hasStatus(tgt, 'evasive') ? 0.45 : 0;
+    const evasive = this.hasStatus(tgt, 'evasive') ? STATUS_TUNING.evasive.dodge : 0;
     let ev = 0;
     if (o.isBasic) ev = tgt.evasion + evasive;
     else if (o.melee || o.projectile) ev = evasive;
@@ -2671,7 +2704,7 @@ class Battle {
     // Contra-golpe: esquiva o corpo a corpo e revida
     if (o.melee && srcOk && !o.counter && this.hasStatus(tgt, 'countering') && this.alive(src)) { this.counterHit(tgt, src); return false; }
     // cego: erra básicos e golpes corpo a corpo
-    if (srcOk && (o.isBasic || o.melee) && this.hasStatus(src, 'blinded') && this.rng() < 0.4) { this.addText(tgt.x, tgt.y - 20, 'ERROU', '#9aa7b8'); return false; }
+    if (srcOk && (o.isBasic || o.melee) && this.hasStatus(src, 'blinded') && this.rng() < STATUS_TUNING.blinded.miss) { this.addText(tgt.x, tgt.y - 20, 'ERROU', '#9aa7b8'); return false; }
     const ev = this.evadeChance(src, tgt, ab, o);
     if (ev > 0 && this.rng() < ev) {
       this.dodged(tgt, src, o.projectile ? 'DESVIOU' : 'ESQUIVA');
@@ -2679,7 +2712,7 @@ class Battle {
     }
     let mult = o.mult || 1;
     if (!o.isBasic && ab.slot === 'special' && srcOk && src.tfx.special) mult *= 1 + src.tfx.special;
-    if (ab.execute && tgt.hp / tgt.maxHp < ab.execute.below) { mult *= 1 + ab.execute.bonus; this.addText(tgt.x, tgt.y - 32, 'MISERICÓRDIA!', '#ff5d5d'); }
+    if (ab.execute && tgt.hp / tgt.maxHp < ab.execute.below) { mult *= 1 + ab.execute.bonus; if (!ab.execute.quiet) this.addText(tgt.x, tgt.y - 32, 'MISERICÓRDIA!', '#ff5d5d'); }
     let bleedHit = false;
     if (ab.bleedBonus && this.hasStatus(tgt, 'bleeding')) { mult *= 1 + ab.bleedBonus; bleedHit = true; }
     if (ab.farBonus && srcOk && dist2(o.originX != null ? o.originX : src.x, o.originY != null ? o.originY : src.y, tgt.x, tgt.y) > ab.farBonus.dist * ab.farBonus.dist) mult *= 1 + ab.farBonus.bonus;
@@ -2714,7 +2747,7 @@ class Battle {
     if (srcOk && done > 0 && this.alive(src)) {
       let ls = ab.lifesteal || 0;
       if (src.mods.lifesteal) ls += src.mods.lifesteal * (src.mods.bleedSteal && this.hasStatus(tgt, 'bleeding') ? 2 : 1);
-      if (this.hasStatus(src, 'vampiric')) ls += 0.25;
+      if (this.hasStatus(src, 'vampiric')) ls += STATUS_TUNING.vampiric.steal;
       if (ls > 0) this.heal(src, src, done * ls, { silent: done * ls < 2 });
     }
     if (!this.alive(tgt)) return true;
@@ -3992,7 +4025,7 @@ class Battle {
         if (z.style) {
           const ally = f.side === z.side;
           switch (z.style) {
-            case 'sanctuary': if (ally && f.hp < f.maxHp) this.heal(z.owner, f, f.pctHp * (z.heal || 0.025) * 0.5, { silent: true }); break;
+            case 'sanctuary': if (ally && f.hp < f.maxHp) this.heal(z.owner, f, z.healAmt != null ? z.healAmt : f.pctHp * (z.heal || 0.025) * 0.5, { silent: true }); break;
             case 'vortex':
               if (!ally) this.dealDamage(this.alive(z.owner) ? z.owner : null, f, z.power || 4, { type: 'elemental', element: z.element, color: z.element ? ELEMENTS[z.element].light : '#ffffff' });
               break;
@@ -4024,7 +4057,7 @@ class Battle {
             case 'web': if (!ally) this.addStatus(f, 'slowed', 0.6, { noDr: true }); break;
             case 'healRain':
               if (ally) {
-                if (f.hp < f.maxHp) this.heal(z.owner, f, f.pctHp * (z.heal || 0.012), { silent: true });
+                if (f.hp < f.maxHp) this.heal(z.owner, f, z.healAmt != null ? z.healAmt : f.pctHp * (z.heal || 0.012), { silent: true });
                 if (f.statuses.length) f.statuses = f.statuses.filter((st) => st.id !== 'burning' && st.id !== 'bleeding' && st.id !== 'poisoned' && st.id !== 'plague' && st.id !== 'grievous');
               }
               break;

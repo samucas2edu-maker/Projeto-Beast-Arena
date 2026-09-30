@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js',
+for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js',
   'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
@@ -366,7 +366,7 @@ section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparáv
       (D.bb.healTakenMult(D.mine[0]) / m0).toFixed(3));
     const E = duel([]), n0 = E.bb.healTakenMult(E.mine[0]);
     E.bb.addStatus(E.mine[0], 'grievous', 3, null, E.boss);
-    check('... a Ferida Profunda comum continua em 50%', Math.abs(E.bb.healTakenMult(E.mine[0]) / n0 - 0.5) < 1e-6);
+    check('... a Ferida Profunda comum continua na força normal (' + Math.round((1 - STATUS_TUNING.grievous.heal) * 100) + '% menos cura)', Math.abs(E.bb.healTakenMult(E.mine[0]) / n0 - STATUS_TUNING.grievous.heal) < 1e-6);
   }
   // Silêncio: a equipe toda sem especiais
   {
@@ -492,7 +492,8 @@ section('Funções-chave: cada raça com poucas forças e fraquezas reais');
 
 section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
 {
-  const build = (m, ab, traits) => { Object.assign(m.abilities, ab); m.traits = traits; return m; };
+  // (cada raça tem a sua versão da habilidade: raceAbility troca a base pela versão da raça)
+  const build = (m, ab, traits) => { for (const k in ab) ab[k] = raceAbility(ab[k], m.family); Object.assign(m.abilities, ab); m.traits = traits; return m; };
   // o mesmo corpo de Tartaruga: vira tanque, suporte (de proteção: réptil não cura) ou atacante conforme o que se escolhe
   const turtle = (legs) => generateMonster({ family: 'reptile', parts: { body: 1, head: 2, arms: 1, legs }, element: 'fire', level: 10, rng: makeRng(101) });
   const T = build(turtle(0), { basic: 'claw', passive: 'guardian', special1: 'blindingFlash', special2: 'guardAlly' }, ['protector']);
@@ -511,7 +512,7 @@ section('Funções saem da build: tanque protege, provocação, formação, ress
   const E = mon({ family: 'canine', seed: 104 });
   const bt = arena([T, S, D], [E]);
   const [ft, fs, fd, fe] = bt.fighters;
-  check('na luta: formação (+18%) e Chama Viva (+12%) somam no dano da equipe', Math.abs(bt.teams[0].dmg - 0.30) < 1e-9 && Math.abs(bt.teams[0].dmgTaken + 0.18) < 1e-9);
+  check('na luta: formação (+' + Math.round(FORMATION.full.dmg * 100) + '%) e Chama Viva (+12%) somam no dano da equipe', Math.abs(bt.teams[0].dmg - (FORMATION.full.dmg + 0.12)) < 1e-9 && Math.abs(bt.teams[0].dmgTaken - FORMATION.full.dmgTaken) < 1e-9);
   // guarda (Guardião): o aliado ao lado recebe 30% menos; quem protege aguenta a parte dele
   for (const f of [ft, fs, fd]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
   ft.mods = { guard: ABILITIES.guardian.mods.guard };
@@ -533,7 +534,7 @@ section('Funções saem da build: tanque protege, provocação, formação, ress
 section('Descrições: toda habilidade tem ficha detalhada, com os números tirados dos próprios dados');
 {
   const ids = Object.keys(ABILITIES);
-  check('toda habilidade tem texto detalhado (AB_TEXT)', ids.every((id) => AB_TEXT[id]), ids.filter((id) => !AB_TEXT[id]).join());
+  check('toda habilidade tem texto detalhado (AB_TEXT; a versão de uma raça usa o da base mais a diferença)', ids.every((id) => abTextOf(id)), ids.filter((id) => !abTextOf(id)).join());
   check('nenhum texto sobrando sem habilidade', Object.keys(AB_TEXT).every((id) => ABILITIES[id]), Object.keys(AB_TEXT).filter((id) => !ABILITIES[id]).join());
   const bad = [];
   for (const id of ids) for (const element of [null].concat(ELEMENT_IDS)) {
@@ -550,7 +551,7 @@ section('Descrições: toda habilidade tem ficha detalhada, com os números tira
   check('efeitos duram mais com as estrelas (Sangrando: 2,5 s na 1ª, +5% por estrela)', bl && bl.vals && bl.vals[0] === '2,5' && bl.vals[4] === '3' && bl.unit === ' s', bl && JSON.stringify(bl));
   const ep = elementPartDetail({ element: 'fire', partLv: { special: 3 } });
   check('parte especial: marcas +8% e reações +6% por estrela', ep.lv === 3 && ep.rows[0].vals[2] === '16' && ep.rows[1].vals[4] === '24' && ep.rows[0].pre === '+' && ep.rows[0].unit === '%', JSON.stringify(ep));
-  const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA');
+  const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA (ALVO ÚNICO)');
   check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === String(ABILITIES.healingLight.power / 2), hl && JSON.stringify(hl));
   // alcance, área e conjuração em toda especial (ritmo no básico); empurrão, puxão e arremesso em px
   const noGeo = Object.values(ABILITIES).filter((a) => a.slot !== 'passive').filter((a) => {
@@ -602,7 +603,7 @@ section('Diferença de nível e Formação contra chefes');
   const [fa, fb] = w.fighters;
   fa.level = 30; fb.level = 20; fa.mods = {}; fa.tfx = {}; fb.mods = {}; fb.tfx = {};
   check('golpe carregado e onda de chefe ignoram a diferença de nível', Math.abs(w.dmgDealtMult(fa, fb, true) / w.dmgDealtMult(fa, fb) - 1 / 1.25) < 1e-9);
-  // Formação Completa (builds de tanque, suporte e dano): contra chefe vale o dobro
+  // Formação Completa (builds de tanque, suporte e dano): contra chefe vale mais (FORMATION.bossMult)
   const mk = (seed, ab, traits) => { const m = mon({ family: 'reptile', seed, parts: { body: 1, head: 2, arms: 1, legs: 0 } }); Object.assign(m.abilities, ab); m.traits = traits; m.element = ['water', 'fire', 'earth'][seed % 3]; return m; };
   const team = [mk(711, { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']),
     mk(712, { basic: 'lifePulse', passive: 'healingAura', special1: 'barrier', special2: 'rejuvenate' }, ['caretaker']),
@@ -610,7 +611,8 @@ section('Diferença de nível e Formação contra chefes');
   const boss = Object.assign(mon({ family: 'canine', seed: 714 }), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } });
   const normal = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [mon({ family: 'canine', seed: 715 })], { mode: 'wild' });
   const vsBoss = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [boss], { mode: 'boss' });
-  check('Formação Completa: +18% contra selvagens e +36% contra chefes', normal.teams[0].formation === 'full' && Math.abs(normal.teams[0].dmg - 0.18) < 1e-9 && Math.abs(vsBoss.teams[0].dmg - 0.36) < 1e-9 && Math.abs(vsBoss.teams[0].dmgTaken + 0.36) < 1e-9,
+  const FB = FORMATION.full.dmg * FORMATION.bossMult;
+  check('Formação Completa: +' + Math.round(FORMATION.full.dmg * 100) + '% contra selvagens e +' + Math.round(FB * 100) + '% contra chefes (mais que contra selvagens)', FORMATION.bossMult > 1 && normal.teams[0].formation === 'full' && Math.abs(normal.teams[0].dmg - FORMATION.full.dmg) < 1e-9 && Math.abs(vsBoss.teams[0].dmg - FB) < 1e-9 && Math.abs(vsBoss.teams[0].dmgTaken + FB) < 1e-9,
     normal.teams[0].dmg + ' / ' + vsBoss.teams[0].dmg);
 }
 
@@ -927,14 +929,14 @@ section('Habilidades novas: área, cenário, cura, efeitos negativos e roubo de 
   p1.x = 100; p1.y = 200; p2.x = 160; p2.y = 200;
   bt4.executeAbility(p1, ABILITIES.bloodPact, p1, null);
   check('Pacto de Sangue: aliados por perto recuperam vida ao causar dano', !!bt4.hasStatus(p1, 'vampiric') && !!bt4.hasStatus(p2, 'vampiric'));
-  // Ferida Profunda corta a cura pela metade
+  // Ferida Profunda corta a cura (STATUS_TUNING.grievous)
   ({ bt, fa, fb } = duel('earth'));
   fb.hp = 100;
   const c1 = bt.heal(null, fb, 50);
   fb.hp = 100;
   bt.addStatus(fb, 'grievous', 3);
   const c2b = bt.heal(null, fb, 50);
-  check('Ferida Profunda: -50% de cura', Math.abs(c2b - c1 / 2) < 1e-6);
+  check('Ferida Profunda: ' + Math.round((1 - STATUS_TUNING.grievous.heal) * 100) + '% menos cura', Math.abs(c2b - c1 * STATUS_TUNING.grievous.heal) < 1e-6);
   // Praga: ao acabar pula para o aliado do alvo mais perto; ao cair o alvo, também
   const bt5 = arena([mon({ family: 'ghost', seed: 530 })], [mon({ family: 'canine', seed: 531 }), mon({ family: 'canine', seed: 532 }), mon({ family: 'canine', seed: 533 })]);
   const [pg, q1, q2, q3] = bt5.fighters.map((f) => quiet(f));
@@ -1012,7 +1014,67 @@ section('Habilidades novas: área, cenário, cura, efeitos negativos e roubo de 
   for (let i = 0; i < 3; i++) bt8.applyAbilityHit(s1, s2, ABILITIES.acidSpit, { projectile: true, isBasic: true, noCrit: true });
   check('Cuspe Ácido: a cada 3 acertos, Ferida Profunda e Defesa Reduzida', !!bt8.hasStatus(s2, 'grievous') && !!bt8.hasStatus(s2, 'armorBreak'));
   check('toda habilidade nova está em algum leque de partes', ['vampTouch', 'acidSpit', 'scatterShot', 'bloodthirst', 'generousHeart', 'elementalSteps', 'toxicBody', 'packInstinct', 'terrainAffinity', 'channelBreath', 'elementRain', 'sporeCloud', 'confusion', 'vampBite', 'plague', 'lifeGift', 'healRain', 'bloodPact', 'stickyBomb', 'quake', 'rockfall', 'wave', 'caltrops', 'web', 'garden', 'totem', 'swap', 'reap', 'cocoon']
-    .every((a) => FAMILY_IDS.some((fid) => ['body', 'head', 'arms', 'legs'].some((sl) => FAMILIES[fid].parts[sl].some((p) => p.pool.includes(a))))));
+    .every((a) => FAMILY_IDS.some((fid) => ['body', 'head', 'arms', 'legs'].some((sl) => FAMILIES[fid].parts[sl].some((p) => p.pool.includes(raceAbility(a, fid)))))));
+}
+
+section('Curas e escudos: alvo único x área (v0.17)');
+{
+  const A = ABILITIES, HL = A.healingLight.power;
+  const pulses = (ab) => ab.tickHeal * ab.duration / 0.5;
+  check('cura em vários alvos: em cada um, menos que a de alvo único, mas não a metade',
+    [A.soothingSong.power, A.rejuvenate.power, pulses(A.healRain), pulses(A.sanctuary)].every((v) => v < HL && v > HL / 2),
+    [A.soothingSong.power, A.rejuvenate.power, pulses(A.healRain), pulses(A.sanctuary)].map((v) => (v / HL).toFixed(2)).join(' '));
+  check('escudo de alvo único: bem maior que a cura de alvo único (1,6x ou mais), por pouco tempo', A.barrier.shield >= HL * 1.6 && A.barrier.duration <= 5);
+  check('escudo em área: em cada um, menos que o de alvo único (mais da metade) e dura menos', A.dome.shield < A.barrier.shield && A.dome.shield > A.barrier.shield / 2 && A.dome.duration < A.barrier.duration);
+  const bt = arena([mon({ family: 'reptile', seed: 911 }), mon({ family: 'reptile', seed: 912 }), mon({ family: 'reptile', seed: 913 })], [mon({ family: 'canine', seed: 914 })]);
+  const [s1, s2, s3] = bt.fighters.map((f) => quiet(f));
+  s1.x = 100; s1.y = 200; s2.x = 150; s2.y = 200; s3.x = 400; s3.y = 200;
+  bt.executeAbility(s1, A.barrier, s2, null);
+  const single = s2.shield;
+  s2.shield = 0; s2.shieldT = 0;
+  bt.executeAbility(s1, A.dome, s1, null);
+  check('Redoma: escudo em quem está perto (inclusive em si), menor que o da Barreira; longe não pega', s1.shield > 0 && s2.shield > 0 && s3.shield === 0 && s2.shield < single, single.toFixed(1) + ' x ' + s2.shield.toFixed(1));
+  for (let i = 0; i < (A.dome.duration + 0.1) / SIM_DT; i++) bt.stepFighter(s2, SIM_DT);
+  check('o escudo some depois do tempo', s2.shield === 0);
+  const heal = bt.healBase(s1, HL), shield = bt.healBase(s1, A.barrier.shield);
+  check('na mesma escala do dano: cura e escudo crescem com o Elemento de quem usa', shield / heal > 1.6 && bt.healBase(Object.assign({}, s1, { base: Object.assign({}, s1.base, { elem: s1.base.elem + 30 }) }), HL) > heal);
+}
+
+section('Buffs e debuffs mais fortes (v0.17)');
+{
+  const T = STATUS_TUNING;
+  const dm = (def) => (1 - def * T.armorBreak.def) * T.armorBreak.taken / (1 - def);
+  check('Defesa Reduzida pesa: +20% de dano ou mais num alvo de defesa média (0,15)', dm(0.15) >= 1.2, dm(0.15).toFixed(3));
+  check('Enfraquecido: -30% de dano; Marcado: +35% de dano recebido', T.weakened.dmg <= 0.7 && T.marked.taken >= 1.35);
+  check('Acelerado e Enfurecido mais fortes', T.hasted.atk >= 1.35 && T.enraged.dmg >= 1.4);
+  const { bt, fb } = duel('fire');
+  const t0 = bt.dmgTakenMult(fb), d0 = bt.defense(fb);
+  bt.addStatus(fb, 'armorBreak', 5);
+  check('o motor usa a tabela: Defesa Reduzida corta a defesa e aumenta o dano recebido', d0 > 0 && Math.abs(bt.defense(fb) - d0 * T.armorBreak.def) < 1e-9 && Math.abs(bt.dmgTakenMult(fb) / t0 - T.armorBreak.taken) < 1e-9);
+  check('as fichas leem a tabela (Maldição mostra os números atuais)', abilityTextSegments(ABILITIES.curse, 'fire').map((x) => x.t).join('').includes(Math.round((1 - T.armorBreak.def) * 100) + '%'));
+}
+
+section('Habilidades únicas por raça (v0.17): nenhuma igual entre biologias');
+{
+  const where = {};
+  for (const fid of FAMILY_IDS) for (const sl of ['body', 'head', 'arms', 'legs']) for (const p of FAMILIES[fid].parts[sl]) for (const a of p.pool) (where[a] = where[a] || new Set()).add(fid);
+  const shared = Object.keys(where).filter((a) => where[a].size > 1);
+  check('nenhuma habilidade aparece nos leques de duas raças', !shared.length, shared.join());
+  const names = {};
+  for (const a of Object.keys(where)) (names[ABILITIES[a].name] = names[ABILITIES[a].name] || []).push(a);
+  const dup = Object.keys(names).filter((n) => names[n].length > 1);
+  check('nenhum nome repetido entre as habilidades dos leques', !dup.length, dup.join());
+  const vs = Object.keys(where).filter((a) => ABILITIES[a].base);
+  check('toda versão de raça diz no que difere da base (nota com números)', vs.length > 400 && vs.every((a) => ABILITIES[a].raceNote && /\d|Elemento/.test(ABILITIES[a].raceNote)), vs.filter((a) => !ABILITIES[a].raceNote).join());
+  check('a versão tem as mesmas funções-chave e a mesma função da build da base', vs.every((a) => JSON.stringify(ABILITY_KEYS[a]) === JSON.stringify(ABILITY_KEYS[ABILITIES[a].base]) && JSON.stringify(BUILD_ROLE[a]) === JSON.stringify(BUILD_ROLE[ABILITIES[a].base])));
+  const varies = (base) => { const v = Object.values(RACE_VARIANTS[base]).map((id) => JSON.stringify(Object.assign({}, ABILITIES[id], { id: 0, name: 0, names: 0, race: 0, raceNote: 0, desc: 0 }))); return new Set(v).size === v.length; };
+  check('as versões da mesma habilidade são diferentes entre si (números, escala ou detalhe)', Object.keys(RACE_VARIANTS).every(varies), Object.keys(RACE_VARIANTS).filter((b) => !varies(b)).join());
+  check('Elemental: golpe físico vira dano elemental; Fantasma: físico escala com o Elemento', ABILITIES.charge_elemental.dmg === 'elemental' && ABILITIES.charge.dmg === 'physical' && ABILITIES.whirl_ghost.scale === 'elem');
+  const old = generateMonster({ family: 'canine', level: 10, rng: makeRng(77) });
+  old.abilities.special2 = 'charge'; old.parts.legs = FAMILIES.canine.parts.legs.findIndex((p) => p.pool.includes('charge_canine'));
+  check('monstro salvo com a habilidade antiga fica com a versão da raça dela', fitPools(old) >= 1 && old.abilities.special2 === 'charge_canine');
+  const nm = abilityName(ABILITIES.breath_reptile, 'fire');
+  check('nome por elemento também ganha o nome da raça', nm !== abilityName(ABILITIES.breath, 'fire') && nm.startsWith(abilityName(ABILITIES.breath, 'fire')), nm);
 }
 
 section('Objetos do cenário: bloqueiam tiros, quebram em áreas, explodem, desabam');

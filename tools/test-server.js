@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // "aparelho": carrega o código compartilhado à parte, como o navegador faria
 const client = vm.createContext({ console });
-for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
+for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), client, { filename: f });
 }
 const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole })', client);

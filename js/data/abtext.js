@@ -15,6 +15,7 @@
 //   {campo:%}      em porcentagem (0.3 -> 30%)
 //   {campo:+%}     bônus de um multiplicador (1.45 -> 45%)
 //   {campo:-%}     redução de um multiplicador (0.8 -> 20%)
+//   {ST.status.campo} força de um efeito (STATUS_TUNING em js/data/elements.js), com os mesmos formatos
 // O dano de uma habilidade é Poder x (0,5 + atributo / 30): metade do Poder de base
 // e Poder/30 por ponto de Força (físico) ou de Elemento (elemental, curas e zonas).
 // =============================================================
@@ -32,13 +33,13 @@ const AB_TEXT = {
   pebbleToss: 'Arremessa uma pedra que causa [D] ao alvo e ricocheteia no inimigo mais perto dele (a até {hit.ricochet} px), causando metade do dano.',
   elementalTouch: 'Golpeia com o elemento do monstro, causando [D]. A [K:marca:marca] que deixa no alvo dura {markMult:+%} a mais.',
   wingBuffet: 'Bate as asas contra o alvo, causando [D], empurrando-o e deixando-o [S:slowed] por {hit.dur} s.',
-  tentacleLash: 'Açoita o alvo com tentáculos a até {range} px (mais que o corpo a corpo comum), causando [D]. A cada {hit.every} acertos, o alvo fica [S:weakened] por {hit.dur} s (causa 20% menos dano).',
+  tentacleLash: 'Açoita o alvo com tentáculos a até {range} px (mais que o corpo a corpo comum), causando [D]. A cada {hit.every} acertos, o alvo fica [S:weakened] por {hit.dur} s (causa {ST.weakened.dmg:-%} menos dano).',
   bladeArm: 'Corta com lâminas pesadas, causando [D] que ignora {armorPen:%} da [K:defesa:Defesa] do alvo. Ataca {atkSpdMult:-%} mais devagar que o normal.',
   chainLash: 'Açoita com uma corrente espectral a até {range} px, causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
   lifePulse: 'Dispara um pulso de energia vital que causa [D] ao inimigo e [K:cura:cura] o aliado mais ferido em {hit.healAlly:%} do dano causado.',
   shieldBash: 'Golpeia com o escudo, causando [D] e empurrando o alvo. Cada acerto dá ao monstro um [K:escudo:escudo] de {hit.shieldPct:%} da vida máxima, que acumula até 15%.',
   vampTouch: 'Golpe vampírico que causa [D] e recupera {lifesteal:%} do dano causado como [K:cura:vida].',
-  acidSpit: 'Cospe ácido à distância, causando [D]. A cada {hit.every} acertos, o alvo fica com [S:grievous] por {hit.dur} s (recebe 50% menos cura) e com [S:armorBreak] por {hit.dur2} s.',
+  acidSpit: 'Cospe ácido à distância, causando [D]. A cada {hit.every} acertos, o alvo fica com [S:grievous] por {hit.dur} s (recebe {ST.grievous.heal:-%} menos cura) e com [S:armorBreak] por {hit.dur2} s.',
   scatterShot: 'Dispara uma carga do elemento que estoura no alvo, causando [D]; metade desse dano respinga nos inimigos a até {hit.splash} px dele.',
 
   // ---------------- passivas ----------------
@@ -82,31 +83,32 @@ const AB_TEXT = {
   headbutt: 'Cabeçada que causa [D], arremessa o alvo para trás e o deixa [S:stunned] por {apply.stun} s.',
   breath: 'Sopra o elemento num cone de {angle}° à frente, causando [D] a todos os inimigos atingidos e deixando o [K:chao:chão] com o efeito do elemento. Efeito extra por elemento: Água empurra, Eletricidade deixa [S:stunned] por um instante, Fogo deixa [S:burning] (e o chão pega fogo) e Terra deixa [S:slowed].',
   jet: 'Dispara um jato veloz em linha reta que atravessa os inimigos, causando [D] e empurrando todos no caminho.',
-  roar: 'Ruge contra os inimigos a até {radius} px: todos ficam [S:weakened] por {apply.dur} s (causam 20% menos dano), são empurrados e perdem a conjuração que estavam fazendo.',
+  roar: 'Ruge contra os inimigos a até {radius} px: todos ficam [S:weakened] por {apply.dur} s (causam {ST.weakened.dmg:-%} menos dano), são empurrados e perdem a conjuração que estavam fazendo.',
   hypnoGaze: 'Encara o alvo e o hipnotiza: ele fica [S:stunned] por {apply.stun} s.',
   sonicScream: 'Grito em cone que causa [D] a todos à frente, empurra com força e deixa os atingidos [S:silenced] por {apply.dur} s.',
   telekinesis: 'Ergue com a mente o objeto do cenário mais perto e o arremessa no alvo, causando [D] (escala com o [K:elemento:Elemento]) e deixando-o [S:stunned] por {apply.stun} s. Sem objeto por perto, dispara um orbe psíquico.',
   mindBeam: 'Raio mental instantâneo, a até {range} px, que causa [D] e rouba {drain} de [K:energia:energia] do alvo.',
-  healingLight: '[K:cura:Cura] o aliado com menos vida (ou o próprio monstro). Em quem está abaixo de 30% da vida, cura {emergency:+%} a mais.',
-  soothingSong: 'Canta para os aliados a até {radius} px: todos recuperam [K:cura:vida] e se livram de todos os efeitos negativos.',
+  healingLight: 'Cura de alvo único: [K:cura:cura] forte no aliado com menos vida (ou no próprio monstro). Em quem está abaixo de 30% da vida, cura {emergency:+%} a mais.',
+  soothingSong: 'Cura em área: os aliados a até {radius} px recuperam [K:cura:vida] (cada um, cerca de 70% de uma cura de alvo único) e se livram de todos os efeitos negativos.',
   meteor: 'Marca uma área de raio {radius} px no alvo; após {delay} s, ela é atingida com força, causando [D] a todos dentro (dá para sair a tempo) e deixando o [K:chao:chão] com o efeito do elemento. Efeito extra: Água empurra, Eletricidade e Terra atordoam, Fogo queima.',
   elementalStorm: 'Cria por {duration} s uma zona do elemento de raio {radius} que causa [D] a cada 0,5 s aos inimigos dentro dela e os deixa com a [K:marca:marca do elemento].',
-  blessing: 'Revive um aliado nocauteado com 35% da vida. Sem ninguém nocauteado, [K:cura:cura] o aliado mais ferido e lhe dá um [K:escudo:escudo] de 12% da vida.',
+  blessing: 'Revive um aliado nocauteado com 35% da vida. Sem ninguém nocauteado, [K:cura:cura] o aliado mais ferido e lhe dá um [K:escudo:escudo] por 4 s.',
   duplicate: 'Cria 2 ilusões do monstro por {duration} s; os inimigos gastam golpes nelas.',
   warCry: 'Grito de guerra que deixa os aliados a até {radius} px [S:hasted] por {apply.dur} s e os livra de [S:slowed], [S:tired] e [S:rooted].',
   drain: 'Drena a vida do alvo com um raio que causa [D] e recupera {lifesteal:%} do dano causado como [K:cura:vida].',
-  curse: 'Amaldiçoa o alvo: causa [D] e o deixa com [S:armorBreak] (defesas pela metade) por {apply.dur} s e [S:weakened] por {apply.dur2} s.',
+  curse: 'Amaldiçoa o alvo: causa [D] e o deixa com [S:armorBreak] (defesas {ST.armorBreak.def:-%} menores e +{ST.armorBreak.taken:+%} de dano recebido) por {apply.dur} s e [S:weakened] (causa {ST.weakened.dmg:-%} menos dano) por {apply.dur2} s.',
   quillVolley: 'Dispara {count} espinhos em leque; cada um causa [D] e tem {hit.chance:%} de chance de deixar o alvo [S:bleeding] por {hit.dur} s.',
-  taunt: 'Provoca os inimigos a até {radius} px: por {duration} s eles só atacam este monstro, que recebe 25% menos dano enquanto provoca.',
-  barrier: 'Envolve o aliado em mais perigo num [K:escudo:escudo] de {shieldPct:%} da vida máxima dele, que dura {duration} s.',
-  sanctuary: 'Consagra uma área de raio {radius} px por {duration} s: aliados dentro recuperam 2,5% da vida por segundo e recebem 15% menos dano.',
+  taunt: 'Provoca os inimigos a até {radius} px: por {duration} s eles só atacam este monstro, que recebe {ST.taunting.taken:-%} menos dano enquanto provoca.',
+  barrier: 'Escudo de alvo único: envolve o aliado em mais perigo num [K:escudo:escudo] grande (quase o dobro de uma cura de alvo único) que absorve o dano e some depois de {duration} s.',
+  dome: 'Escudo em área: este monstro e os aliados a até {radius} px ganham um [K:escudo:escudo] cada (cerca de 60% do escudo de alvo único) que some depois de {duration} s. Bom antes de um golpe em área.',
+  sanctuary: 'Consagra uma área de raio {radius} px por {duration} s: aliados dentro [K:cura:recuperam vida] a cada 0,5 s e recebem 15% menos dano.',
   mercyStrike: 'Golpe certeiro que causa [D]. Em alvos com menos de {execute.below:%} da vida, causa {execute.bonus:%} a mais (mais que o dobro).',
-  frenzy: 'Entra em frenesi: fica [S:enraged] por {apply.dur} s (+35% de dano, +25% de velocidade de ataque e +20% de movimento).',
-  markPrey: 'Marca o alvo como presa: ele fica [S:marked] por {apply.dur} s (recebe 25% mais dano de todos), e os aliados passam a caçá-lo.',
+  frenzy: 'Entra em frenesi: fica [S:enraged] por {apply.dur} s (+{ST.enraged.dmg:+%} de dano, +{ST.enraged.atk:+%} de velocidade de ataque e +{ST.enraged.move:+%} de movimento).',
+  markPrey: 'Marca o alvo como presa: ele fica [S:marked] por {apply.dur} s (recebe {ST.marked.taken:+%} mais dano de todos), e os aliados passam a caçá-lo.',
   snipe: 'Mira devagar e dispara um tiro rapidíssimo que causa [D] e não pode ser esquivado. Contra alvos a mais de {farBonus.dist} px, causa {farBonus.bonus:%} a mais.',
   chainBolt: 'Descarga que atinge o alvo e salta para até {jumps} inimigos a até {jumpRange} px; cada salto causa {falloff:%} do dano do anterior, e todos ficam com a [K:marca:marca do elemento].',
   terror: 'Apavora o alvo: ele fica [S:feared] por {apply.dur} s, fugindo sem conseguir agir.',
-  blindingFlash: 'Clarão ofuscante: os inimigos a até {radius} px ficam [S:blinded] por {apply.dur} s (40% de chance de errar ataques básicos e golpes corpo a corpo).',
+  blindingFlash: 'Clarão ofuscante: os inimigos a até {radius} px ficam [S:blinded] por {apply.dur} s ({ST.blinded.miss:%} de chance de errar ataques básicos e golpes corpo a corpo).',
   vortex: 'Abre um vórtice de raio {radius} px por {duration} s que puxa os inimigos para o centro e causa [D] a cada 0,5 s. Junta todos para os golpes em área.',
   silenceSeal: 'Sela a voz do alvo: causa [D] e o deixa [S:silenced] por {apply.dur} s (não usa especiais e perde a conjuração).',
   detonate: 'Consome as marcas e os efeitos negativos do alvo para causar [D], com +{detonate:%} de dano para cada efeito consumido (até 4).',
@@ -114,21 +116,21 @@ const AB_TEXT = {
   energyGift: 'Transfere {amount} de [K:energia:energia] ao aliado que está mais perto de usar uma especial, ótimo para montar combinações.',
   channelBreath: 'Solta o elemento num cone de {angle}° por {duration} s, causando [D] a cada {tick} s a todos os atingidos e deixando o [K:chao:chão] com o efeito do elemento. No Lança-chamas, o chão pega fogo e incendeia arbustos.',
   elementRain: 'Faz chover o elemento numa área de raio {radius} px: {count} impactos seguidos causam [D] a quem estiver embaixo e deixam o [K:chao:chão] com o efeito do elemento.',
-  sporeCloud: 'Solta uma nuvem de esporos de raio {radius} por {duration} s: os inimigos dentro ficam [S:poisoned] (acumula) e com [S:grievous] (recebem 50% menos cura).',
+  sporeCloud: 'Solta uma nuvem de esporos de raio {radius} por {duration} s: os inimigos dentro ficam [S:poisoned] (acumula) e com [S:grievous] (recebem {ST.grievous.heal:-%} menos cura).',
   confusion: 'Confunde o alvo por {apply.dur} s: [S:confused], ele anda sem rumo e golpeia quem estiver mais perto, até os próprios aliados.',
   vampBite: 'Mordida vampírica que causa [D], recupera {lifesteal:%} do dano causado como [K:cura:vida] e deixa o alvo [S:bleeding] por {apply.dur} s.',
   plague: 'Infecta o alvo com a [S:plague] por {plague.dur} s: ele perde {plague.pct:%} da vida por segundo. Quando a praga acaba ou o alvo cai, ela pula para o aliado dele mais perto (até {plague.jumps} vezes, a até {plague.range} px).',
-  lifeGift: 'Dá {selfPct:%} da própria vida ao aliado mais ferido, que [K:cura:recupera] {healPct:%} da vida máxima dele e fica [S:regen] por 3 s.',
-  healRain: 'Chuva curativa numa área de raio {radius} px por {duration} s: aliados dentro recuperam [K:cura:vida] e se livram de [S:burning], [S:bleeding], [S:poisoned], [S:plague] e [S:grievous]. Também apaga o fogo do chão.',
-  bloodPact: 'Sela um pacto com os aliados a até {radius} px: por {apply.dur} s eles ficam com [S:vampiric] e recuperam 25% do dano que causarem.',
+  lifeGift: 'Dá {selfPct:%} da própria vida ao aliado mais ferido, que recebe uma [K:cura:cura] de alvo único e fica [S:regen] por 3 s.',
+  healRain: 'Chuva curativa numa área de raio {radius} px por {duration} s: aliados dentro recuperam [K:cura:vida] a cada 0,5 s e se livram de [S:burning], [S:bleeding], [S:poisoned], [S:plague] e [S:grievous]. Também apaga o fogo do chão.',
+  bloodPact: 'Sela um pacto com os aliados a até {radius} px: por {apply.dur} s eles ficam com [S:vampiric] e recuperam {ST.vampiric.steal:%} do dano que causarem.',
   stickyBomb: 'Gruda uma carga do elemento no alvo; após {delay} s ela explode, causando [D] a todos os inimigos a até {radius} px dele, empurrando-os e deixando o [K:chao:chão] com o efeito do elemento.',
   charge: 'Avança contra o alvo, causando [D] e arremessando-o. Se ele bater numa parede ou num obstáculo, fica [S:stunned] por {wallStun} s.',
   crushingLeap: 'Salta na área do alvo; a aterrissagem, num raio de {radius} px, causa [D], empurra e deixa os atingidos [S:stunned] por {apply.stun} s. Dá para sair do lugar a tempo.',
   tailSwipe: 'Gira a cauda e atinge todos a até {radius} px, causando [D] e jogando-os para longe: ótimo para tirar inimigos de cima dos aliados.',
-  agileRetreat: 'Salta {dashDist} px para longe do inimigo e ganha um [K:escudo:escudo] de {shieldPct:%} da vida. Também serve de reação para escapar de um ataque anunciado.',
+  agileRetreat: 'Salta {dashDist} px para longe do inimigo e ganha um [K:escudo:escudo] pequeno por 4 s. Também serve de reação para escapar de um ataque anunciado.',
   stomp: 'Pisa forte no chão: causa [D] aos inimigos a até {radius} px e os deixa [S:slowed] por {apply.dur} s.',
   whirl: 'Gira por {duration} s, atingindo tudo a até {radius} px a cada {tick} s ([D] por acerto) e puxando os inimigos para perto.',
-  fortify: 'Finca raízes no chão: fica [S:fortified] por {apply.dur} s (recebe 40% menos dano e não pode ser empurrado) e recupera {apply.healPct:%} da vida.',
+  fortify: 'Finca raízes no chão: fica [S:fortified] por {apply.dur} s (recebe {ST.fortified.taken:-%} menos dano e não pode ser empurrado) e recupera {apply.healPct:%} da vida.',
   elementalTrail: 'Por {duration} s, corre mais rápido e deixa um rastro do elemento que causa [D] a cada 0,5 s e marca os inimigos que passam por ele.',
   ambush: 'Some por {duration} s: fica [S:stealth] (não pode ser alvo e os inimigos perdem a mira), e o próximo ataque é crítico com +50% de dano.',
   dive: 'Mergulha no chão (intocável por {duration} s) e emerge sob o alvo, causando [D] num raio de {radius} px e deixando os atingidos [S:stunned] por {apply.stun} s.',
@@ -138,11 +140,11 @@ const AB_TEXT = {
   guardAlly: 'Liga-se ao aliado em mais perigo por {duration} s e recebe {share:%} do dano que ele sofreria.',
   stoneWall: 'Ergue uma muralha de pedra entre a equipe e os inimigos por {duration} s: ela bloqueia projéteis e a passagem.',
   counterStance: 'Por {duration} s, esquiva todo golpe corpo a corpo e revida na hora com um golpe que causa [D] e deixa o atacante [S:stunned] por 0,4 s.',
-  rejuvenate: 'Os {count} aliados mais feridos ficam [S:regen] e recuperam {healPct:%} da vida ao longo de {duration} s.',
+  rejuvenate: 'Cura em vários alvos: os {count} aliados mais feridos ficam [S:regen] e [K:cura:recuperam vida] ao longo de {duration} s (cada um, cerca de 75% de uma cura de alvo único).',
   hook: 'Lança um gancho em linha reta; o primeiro inimigo atingido sofre [D], é puxado até este monstro e fica [S:rooted] por {apply.dur} s. Ótimo para tirar curandeiros e atiradores de trás.',
   rootSnare: 'Raízes brotam na área do alvo (raio de {radius} px) após {delay} s: os inimigos ali sofrem [D] e ficam [S:rooted] por {apply.dur} s.',
   trap: 'Esconde uma armadilha no caminho do alvo por até {duration} s: o primeiro inimigo que pisar nela sofre [D] e fica [S:rooted] por {apply.dur} s.',
-  reflexes: 'Fica com [S:evasive] por {apply.dur} s: +45% de esquiva, e esquiva todos os ataques anunciados.',
+  reflexes: 'Fica com [S:evasive] por {apply.dur} s: +{ST.evasive.dodge:%} de esquiva, e esquiva todos os ataques anunciados.',
   smokeScreen: 'Solta uma nuvem de fumaça de raio {radius} px por {duration} s: aliados dentro esquivam 40% dos ataques à distância e não podem ser mirados de longe.',
   phantomStep: 'Reação: quando um ataque anunciado vem na sua direção, some e reaparece a {dashDist} px dali, intangível por {duration} s.',
   mirror: 'Fica com [S:reflecting] por {apply.dur} s: projéteis que o atingiriam voltam para quem os lançou.',
@@ -153,9 +155,9 @@ const AB_TEXT = {
   web: 'Lança uma teia na área do alvo: quem estiver nela sofre [D] e fica [S:rooted] por {apply.dur} s; a teia fica no chão por {webZone.dur} s deixando [S:slowed] quem passa.',
   garden: 'Faz brotar {count} abóboras perto dos aliados mais feridos (duram {duration} s): quem da própria equipe comer recupera 25% da vida.',
   totem: 'Ergue um totem do elemento por {duration} s que dispara sozinho no inimigo mais perto (até {reach} px) a cada {every} s, causando [D]. O totem é um obstáculo e pode ser destruído.',
-  swap: 'Troca de lugar com o aliado em perigo: ele some por um instante e ganha um [K:escudo:escudo] de {shieldPct:%} da vida, e este monstro provoca os inimigos dali por {duration} s.',
+  swap: 'Troca de lugar com o aliado em perigo: ele some por um instante e ganha um [K:escudo:escudo] por 3 s, e este monstro provoca os inimigos dali por {duration} s.',
   reap: 'Golpe giratório que causa [D] a todos a até {radius} px, recupera {lifesteal:%} do dano causado como [K:cura:vida] e deixa os atingidos com [S:grievous] por {apply.dur} s.',
-  cocoon: 'Envolve o aliado em mais perigo (ou a si mesmo) num [S:cocooned] por {duration} s: ele não recebe dano nem age e, ao sair, recupera {healPct:%} da vida.',
+  cocoon: 'Envolve o aliado em mais perigo (ou a si mesmo) num [S:cocooned] por {duration} s: ele não recebe dano nem age e, ao sair, recebe uma [K:cura:cura].',
 };
 
 // cores das palavras-chave (as de status vêm de STATUS_DEFS)
@@ -174,6 +176,7 @@ const abNum1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 const abPct = (v) => (v >= 10 ? String(Math.round(v)) : abNum1(v));
 function abPath(ab, path) {
   let v = ab;
+  if (path.startsWith('ST.')) { v = STATUS_TUNING; path = path.slice(3); }
   for (const k of path.split('.')) { if (v == null) return undefined; v = v[k]; }
   return v;
 }
@@ -185,9 +188,16 @@ function abFmt(v, how) {
   return abNum(v);
 }
 
+// texto da ficha: o próprio ou, na versão de uma raça (js/data/racial.js), o da base mais a diferença da raça
+function abTextOf(id) {
+  if (AB_TEXT[id]) return AB_TEXT[id];
+  const ab = ABILITIES[id];
+  if (ab && ab.base && AB_TEXT[ab.base]) return AB_TEXT[ab.base] + (ab.raceNote ? ' ' + ab.raceNote : '');
+  return null;
+}
 // Texto -> pedaços [{ t, c (cor), kw (é palavra-chave) }]
 function abilityTextSegments(ab, element) {
-  const src = AB_TEXT[ab.id] || ab.desc || '';
+  const src = abTextOf(ab.id) || ab.desc || '';
   const out = [];
   const push = (t, c) => { if (t) out.push(c ? { t, c, kw: true } : { t }); };
   const re = /\[D\]|\[S:([a-zA-Z]+)\]|\[K:([a-z]+):([^\]]+)\]|\{([a-zA-Z0-9.]+)(?::([+-]?%))?\}/g;
@@ -266,7 +276,7 @@ function abGeo(ab) {
       g.rows.push(['OBJETOS ARREMESSADOS', 'até ' + (ab.props || 3) + ', a até ' + abPx(ab.propRange || 110) + ' de si']);
       break;
     case 'taunt': self(); g.area = 'inimigos a até ' + abPx(r || 90) + ' (de borda a borda)'; break;
-    case 'buffAllies': case 'healAoe': self(); g.area = 'aliados a até ' + abPx(r) + ' de si (de centro a centro), inclusive ele mesmo'; break;
+    case 'buffAllies': case 'healAoe': case 'shieldAoe': self(); g.area = 'aliados a até ' + abPx(r) + ' de si (de centro a centro), inclusive ele mesmo'; break;
     case 'smoke': self(); g.area = 'nuvem de ~' + abPx(r || 55) + ' de raio em volta de si'; break;
     case 'aoeTarget':
       g.range = abPx(R); g.area = 'círculo de ' + abPx(r) + ' de raio no alvo (acerta quem encostar nele)';
@@ -377,8 +387,15 @@ function abSheet(ab, element) {
     const per = { flurry: ' POR GOLPE', spin: ' POR ACERTO', channel: ' POR TOQUE', zone: ' A CADA 0,5 S', trail: ' A CADA 0,5 S', vortex: ' A CADA 0,5 S', rain: ' POR IMPACTO', multiProjectile: ' POR ESPINHO', totem: ' POR DISPARO', chain: ' NO 1º ALVO', counter: ' DO REVIDE' }[ab.kind] || '';
     scaled(tipo + per, ab.power, stat, { c: ab.dmg === 'elemental' ? (element && ELEMENTS[element] ? ELEMENTS[element].color : AB_KW.ele) : AB_KW.fis });
   }
-  if ((ab.kind === 'heal' || ab.kind === 'healAoe') && ab.power > 0) scaled('CURA', ab.power, 'elem', { c: AB_KW.cura });
-  if (ab.kind === 'revive') { row('REVIVE COM', nu('35', '% da vida'), { c: AB_KW.cura }); scaled('CURA (SEM NOCAUTEADOS)', ab.power, 'elem', { c: AB_KW.cura }); row('ESCUDO (SEM NOCAUTEADOS)', nu('12', '% da vida'), { c: AB_KW.escudo }); }
+  if ((ab.kind === 'heal' || ab.kind === 'lifeGift') && ab.power > 0) scaled('CURA (ALVO ÚNICO)', ab.power, 'elem', { c: AB_KW.cura });
+  if (ab.kind === 'healAoe' && ab.power > 0) scaled('CURA EM CADA ALIADO', ab.power, 'elem', { c: AB_KW.cura });
+  if (ab.kind === 'hot' && ab.power > 0) scaled('CURA EM CADA UM (AO LONGO DO TEMPO)', ab.power, 'elem', { c: AB_KW.cura });
+  if (ab.kind === 'cocoon' && ab.power > 0) scaled('CURA AO SAIR', ab.power, 'elem', { c: AB_KW.cura });
+  if (ab.tickHeal) scaled('CURA A CADA 0,5 S', ab.tickHeal, 'elem', { c: AB_KW.cura });
+  if (ab.kind === 'revive') {
+    row('REVIVE COM', nu('35', '% da vida'), { c: AB_KW.cura }); scaled('CURA (SEM NOCAUTEADOS)', ab.power, 'elem', { c: AB_KW.cura });
+    if (ab.shield) scaled('ESCUDO (SEM NOCAUTEADOS)', ab.shield, 'elem', { c: AB_KW.escudo }); else row('ESCUDO (SEM NOCAUTEADOS)', nu('12', '% da vida'), { c: AB_KW.escudo });
+  } else if (ab.shield) scaled(ab.kind === 'shieldAoe' ? 'ESCUDO EM CADA ALIADO' : ab.kind === 'shieldAlly' ? 'ESCUDO (ALVO ÚNICO)' : 'ESCUDO', ab.shield, 'elem', { c: AB_KW.escudo });
   if (ab.emergency) row('CURA ABAIXO DE 30% DA VIDA', nu(abNum((ab.emergency - 1) * 100), '%', '+'), { c: AB_KW.cura });
   if (ab.shieldPct) row('ESCUDO', pc(ab.shieldPct, ' da vida'), { c: AB_KW.escudo });
   if (ab.healPct) row(ab.kind === 'hot' ? 'CURA (AO LONGO DO TEMPO)' : ab.kind === 'cocoon' ? 'CURA AO SAIR' : 'CURA', pc(ab.healPct, ' da vida'), { c: AB_KW.cura });

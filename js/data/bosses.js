@@ -72,7 +72,7 @@ const BOSS_ABILITY_DEFS = [
   ['dawnPresence', 'divinePresence', { name: 'Presença da Alvorada', mods: { auraEnergy: 2.5, auraHeal: 0.1, defAdd: 0.06 }, desc: '' },
     'Aliados a até 95 px ganham +{mods.auraEnergy} de [K:energia:energia] por segundo e recebem {mods.auraHeal:%} mais [K:cura:cura]; ela tem +{mods.defAdd:%} de [K:defesa:Defesa].'],
   ['dawnJudgement', 'meteor', { name: 'Julgamento', names: null, bossVer: { radius: 56, delay: 1.3 } }],
-  ['dawnAegis', 'barrier', { name: 'Égide da Aurora', bossVer: { shieldPct: 0.3 } }],
+  ['dawnAegis', 'barrier', { name: 'Égide da Aurora', bossVer: { shield: 50, duration: 6 } }],
   // Hidra do Brejo: hidra de cinco cabeças em pescoços longos, coberta de lodo e juncos
   ['hydraBites', 'bladeArm', { name: 'Mordidas da Hidra', power: 10, atkSpdMult: 1, armorPen: 0.2, bossVer: { range: 24 } }],
   ['hydraRegrowth', 'regeneration', { name: 'Cabeças que Renascem', mods: { regenPct: 0.014 }, desc: '' },

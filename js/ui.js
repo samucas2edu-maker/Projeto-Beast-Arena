@@ -360,7 +360,7 @@ const UI = {
     const missing = [!has.tank && 'um Tanque', !has.support && 'um Suporte', !has.dmg && 'alguém de dano'].filter(Boolean);
     if (list.length < 2) line('Formação', 'lutando sozinho, sem formação.', '#8aa3b5');
     else if (syn.formation === 'full') line(FORMATION.full.name, FORMATION.full.desc.split(': ')[1], '#6dff8b');
-    else if (syn.formation === 'partial') line(FORMATION.partial.name, '+4% de dano e -4% de dano recebido. Falta ' + missing.join(' e ') + ' para a Formação Completa (+18%).', '#ffcc4d');
+    else if (syn.formation === 'partial') line(FORMATION.partial.name, '+' + Math.round(FORMATION.partial.dmg * 100) + '% de dano e -' + Math.round(FORMATION.partial.dmg * 100) + '% de dano recebido. Falta ' + missing.join(' e ') + ' para a Formação Completa (+' + Math.round(FORMATION.full.dmg * 100) + '%).', '#ffcc4d');
     else line('Formação', 'nenhuma. Tanque + Suporte + dano dão +18% de dano e -18% de dano recebido.', '#ff9f7a');
     for (const r of syn.resonance) line('Ressonância ' + RESONANCE[r.element].name, RESONANCE[r.element].desc + (r.trio ? ' (tripla: x1,75)' : ''), ELEMENTS[r.element].color);
     if (syn.reactions.length) line('Reações', syn.reactions.map((id) => REACTIONS.find((x) => x.id === id).name).join(', '), '#c08bff');

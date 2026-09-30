@@ -106,10 +106,12 @@ const GENE_ROLE = {
 };
 // Formação: a trindade tanque + suporte + dano (Atacante, Atirador ou Controlador) na mesma equipe.
 // Contra chefes vale o dobro (bossMult): lá, planejar a equipe decide a luta.
+// (v0.17: +24% / -24%, para planejar a equipe continuar valendo com curas mais fracas; contra chefes vale 1,5x,
+//  os mesmos +36% de antes)
 const FORMATION = {
-  bossMult: 2,
-  full:    { name: 'Formação Completa', dmg: 0.18, dmgTaken: -0.18, desc: 'Tanque, Suporte e alguém de dano (Atacante, Atirador ou Controlador): +18% de dano e -18% de dano recebido para todos.' },
-  partial: { name: 'Formação Parcial', dmg: 0.04, dmgTaken: -0.04, desc: 'Duas das três partes (tanque, suporte, dano): +4% de dano e -4% de dano recebido para todos.' },
+  bossMult: 1.5,
+  full:    { name: 'Formação Completa', dmg: 0.24, dmgTaken: -0.24, desc: 'Tanque, Suporte e alguém de dano (Atacante, Atirador ou Controlador): +24% de dano e -24% de dano recebido para todos.' },
+  partial: { name: 'Formação Parcial', dmg: 0.06, dmgTaken: -0.06, desc: 'Duas das três partes (tanque, suporte, dano): +6% de dano e -6% de dano recebido para todos.' },
 };
 const DAMAGE_ROLES = ['striker', 'ranged', 'controller'];
 function formationOf(roles) {
@@ -183,7 +185,7 @@ const FAMILIES = {
       body:    [P('Corpo de Lagarto', ['agility', 'hunter', 'regeneration', 'terrainAffinity']), P('Corpo de Tartaruga', ['shell', 'guardian']), P('Corpo de Serpente', ['slippery', 'disruptor', 'toxicBody']),
                 P('Corpo de Crocodilo', ['thickHide', 'ironWill', 'bloodthirst']), P('Corpo de Dinossauro', ['hotBlood', 'predator', 'packInstinct'])],
       head:    [P('Focinho de Lagarto', ['fierceBite', 'breath', 'channelBreath']), P('Mandíbula de Crocodilo', ['fierceBite', 'headbutt', 'mercyStrike', 'vampBite']), P('Gola de Babados', ['breath', 'blindingFlash', 'barrier', 'sporeCloud']),
-                P('Cabeça Chifruda', ['headbutt', 'taunt', 'warCry']), P('Capuz de Naja', ['hypnoGaze', 'jet', 'silenceSeal', 'plague'])],
+                P('Cabeça Chifruda', ['headbutt', 'taunt', 'warCry', 'dome']), P('Capuz de Naja', ['hypnoGaze', 'jet', 'silenceSeal', 'plague'])],
       arms:    [P('Garras Curtas', ['claw', 'punch']), P('Patas Escamosas', ['claw', 'punch']), P('Braços Espinhosos', ['sting', 'claw']),
                 P('Garras Largas', ['claw', 'bladeArm']), P('Membros Atarracados', ['punch', 'shieldBash'])],
       legs:    [P('Cauda Grossa', ['tailSwipe', 'fortify', 'guardAlly', 'swap']), P('Cauda de Clava', ['tailSwipe', 'stomp', 'quake']), P('Cauda Espinhosa', ['whirl', 'tailSwipe', 'counterStance', 'caltrops']),
@@ -205,7 +207,7 @@ const FAMILIES = {
     parts: {
       body:    [P('Corpo de Lobo', ['braveHeart', 'predator', 'packInstinct']), P('Corpo de Buldogue', ['heavyBody', 'imposing']), P('Corpo de Galgo', ['lightFrame', 'disruptor', 'elementalSteps']),
                 P('Corpo Felpudo', ['scavenger', 'guardian', 'braveHeart']), P('Corpo de Lobisomem', ['hotBlood', 'regeneration', 'bloodthirst'])],
-      head:    [P('Focinho de Lobo', ['fierceBite', 'warCry', 'markPrey', 'bloodPact']), P('Orelhas de Raposa', ['duplicate', 'breath', 'trap']), P('Cabeça de Buldogue', ['fierceBite', 'taunt', 'roar']),
+      head:    [P('Focinho de Lobo', ['fierceBite', 'warCry', 'markPrey', 'bloodPact']), P('Orelhas de Raposa', ['duplicate', 'breath', 'trap']), P('Cabeça de Buldogue', ['fierceBite', 'taunt', 'roar', 'dome']),
                 P('Juba de Hiena', ['roar', 'fierceBite', 'frenzy', 'plague']), P('Focinho Farejador', ['breath', 'warCry', 'channelBreath', 'markPrey'])],
       arms:    [P('Patas Dianteiras', ['claw', 'shieldBash']), P('Garras Afiadas', ['claw', 'bladeArm', 'vampTouch']), P('Patas Largas', ['claw', 'shieldBash']),
                 P('Patas Ágeis', ['claw', 'bladeArm']), P('Patas com Esporões', ['sting', 'claw'])],
@@ -278,7 +280,7 @@ const FAMILIES = {
                 P('Cabeça com Auréola', ['blessing', 'healingLight', 'barrier', 'lifeGift']), P('Olhar Onisciente', ['meteor', 'mindBeam', 'chainBolt', 'stickyBomb'])],
       arms:    [P('Braços Múltiplos', ['elementalTouch', 'shieldBash']), P('Mãos de Luz', ['elementalTouch', 'lifePulse']), P('Asas Seráficas', ['wingBuffet', 'elementalTouch']),
                 P('Braços Dourados', ['bladeArm', 'shieldBash']), P('Mãos Sábias', ['lifePulse', 'chainLash', 'elementalTouch'])],
-      legs:    [P('Base Flutuante', ['fortify', 'elementalTrail', 'energyGift', 'garden']), P('Pedestal', ['stomp', 'fortify', 'stoneWall', 'quake']), P('Túnica Esvoaçante', ['agileRetreat', 'elementalTrail', 'rejuvenate', 'cocoon']),
+      legs:    [P('Base Flutuante', ['fortify', 'elementalTrail', 'energyGift', 'garden']), P('Pedestal', ['stomp', 'fortify', 'stoneWall', 'quake', 'dome']), P('Túnica Esvoaçante', ['agileRetreat', 'elementalTrail', 'rejuvenate', 'cocoon']),
                 P('Pernas Titânicas', ['stomp', 'rootSnare', 'quake']), P('Cauda de Cometa', ['elementalTrail', 'charge', 'wave'])],
       special: [S('Cálice das Marés', 'water'), S('Coroa de Raios', 'electric'), S('Halo Solar', 'fire'), S('Orbe Terrestre', 'earth')],
     },
@@ -325,7 +327,7 @@ const FAMILIES = {
       arms:    [P('Punhos Flutuantes', ['pebbleToss', 'elementalTouch']), P('Braços de Energia', ['elementalBolt', 'elementalTouch', 'scatterShot']), P('Lâminas Cristalinas', ['bladeArm', 'elementalBolt']),
                 P('Braços de Pedra', ['pebbleToss', 'shieldBash']), P('Tentáculos Elementais', ['whip', 'elementalTouch'])],
       legs:    [P('Base Rodopiante', ['whirl', 'elementalTrail', 'mirror', 'wave']), P('Pernas de Pedra', ['stomp', 'fortify', 'stoneWall', 'quake']), P('Fragmentos Flutuantes', ['agileRetreat', 'elementalTrail', 'energyGift', 'totem']),
-                P('Cauda de Energia', ['elementalTrail', 'charge', 'reflexes']), P('Base Sólida', ['fortify', 'stomp', 'stoneWall'])],
+                P('Cauda de Energia', ['elementalTrail', 'charge', 'reflexes']), P('Base Sólida', ['fortify', 'stomp', 'stoneWall', 'dome'])],
       special: [S('Essência Aquática', 'water'), S('Essência Voltaica', 'electric'), S('Essência Ígnea', 'fire'), S('Essência Telúrica', 'earth')],
     },
   },

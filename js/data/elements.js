@@ -17,6 +17,30 @@ const ELEMENTS = {
 };
 const ELEMENT_IDS = ['water', 'electric', 'fire', 'earth'];
 
+// Força dos efeitos (v0.17: buffs e debuffs mais fortes). O motor (js/battle.js) e os textos usam
+// estes números: mudou aqui, muda a luta e a descrição.
+//  atk/move = multiplicador da vel. de ataque/movimento · dmg = do dano causado · taken = do dano recebido
+//  def = multiplicador das defesas · steal = roubo de vida · dodge = esquiva · miss = chance de errar
+//  heal = multiplicador da cura recebida
+const STATUS_TUNING = {
+  hasted:     { atk: 1.35, move: 1.25 },
+  enraged:    { dmg: 1.4, atk: 1.3, move: 1.2 },
+  fortified:  { taken: 0.5 },
+  taunting:   { taken: 0.7 },
+  vampiric:   { steal: 0.35 },
+  evasive:    { dodge: 0.5 },
+  weakened:   { dmg: 0.7 },
+  marked:     { taken: 1.35 },
+  armorBreak: { def: 0.2, taken: 1.12 },
+  slowed:     { move: 0.55 },
+  blinded:    { miss: 0.5 },
+  grievous:   { heal: 0.4 },
+  exposed:    { taken: 1.15 },
+  tired:      { mult: 0.65 },
+};
+const stUp = (v) => '+' + Math.round((v - 1) * 100) + '%';
+const stDown = (v) => '-' + Math.round((1 - v) * 100) + '%';
+
 // Status. kind: 'mark' = marca elemental (habilita reações),
 // 'debuff' = negativo (removível por limpeza), 'cc' = controle,
 // 'buff' = positivo.
@@ -25,39 +49,39 @@ const STATUS_DEFS = {
   wet:        { name: 'Molhado',        kind: 'mark',   color: '#4aa8ff', icon: 'drop',   desc: 'Marca de Água. Reage com Eletricidade, Fogo e Terra.' },
   charged:    { name: 'Eletrizado',     kind: 'mark',   color: '#ffd43b', icon: 'bolt',   desc: 'Marca de Eletricidade. Reage com Fogo, Água e Terra.' },
   earthed:    { name: 'Enlameado',      kind: 'mark',   color: '#b5835a', icon: 'rock',   desc: 'Marca de Terra. Reage com Fogo, Água e Eletricidade.' },
-  tired:      { name: 'Cansado',        kind: 'debuff', color: '#9aa7b8', icon: 'tired',  dr: 'slow', desc: '-30% vel. de movimento, de ataque e recarga de energia.' },
+  tired:      { name: 'Cansado',        kind: 'debuff', color: '#9aa7b8', icon: 'tired',  dr: 'slow', desc: stDown(STATUS_TUNING.tired.mult) + ' vel. de movimento, de ataque e recarga de energia.' },
   petrified:  { name: 'Petrificado',    kind: 'cc',     color: '#a8a29a', icon: 'stone',  dr: 'hard', desc: 'Não pode se mover nem agir. O próximo golpe estilhaça a pedra (+50%).' },
   silenced:   { name: 'Silenciado',     kind: 'debuff', color: '#c08bff', icon: 'mute',   dr: 'silence', desc: 'Não pode usar habilidades especiais.' },
-  armorBreak: { name: 'Defesa Reduzida',kind: 'debuff', color: '#ff9f43', icon: 'crack',  desc: 'Defesa e Defesa Elemental reduzidas pela metade.' },
+  armorBreak: { name: 'Defesa Reduzida',kind: 'debuff', color: '#ff9f43', icon: 'crack',  desc: 'Defesa e Defesa Elemental ' + stDown(STATUS_TUNING.armorBreak.def) + ' e ' + stUp(STATUS_TUNING.armorBreak.taken) + ' de dano recebido.' },
   burning:    { name: 'Queimando',      kind: 'debuff', color: '#ff6b35', icon: 'flame',  desc: 'Recebe dano de fogo ao longo do tempo.' },
   bleeding:   { name: 'Sangrando',      kind: 'debuff', color: '#e0445a', icon: 'blood',  desc: 'Recebe dano físico ao longo do tempo.' },
   stunned:    { name: 'Atordoado',      kind: 'cc',     color: '#fff07a', icon: 'stars',  dr: 'hard', desc: 'Não pode se mover nem agir.' },
-  slowed:     { name: 'Lento',          kind: 'debuff', color: '#7fb3d5', icon: 'slow',   dr: 'slow', desc: '-35% vel. de movimento.' },
-  weakened:   { name: 'Enfraquecido',   kind: 'debuff', color: '#b38bd9', icon: 'down',   desc: '-20% de dano causado.' },
+  slowed:     { name: 'Lento',          kind: 'debuff', color: '#7fb3d5', icon: 'slow',   dr: 'slow', desc: stDown(STATUS_TUNING.slowed.move) + ' vel. de movimento.' },
+  weakened:   { name: 'Enfraquecido',   kind: 'debuff', color: '#b38bd9', icon: 'down',   desc: stDown(STATUS_TUNING.weakened.dmg) + ' de dano causado.' },
   poisoned:   { name: 'Envenenado',     kind: 'debuff', color: '#8fd14f', icon: 'poison', desc: 'Perde vida com o tempo; acumula até 5 doses.' },
-  blinded:    { name: 'Cego',           kind: 'debuff', color: '#f0e6a8', icon: 'blind',  dr: 'blind', desc: '40% de chance de errar ataques básicos e golpes corpo a corpo.' },
+  blinded:    { name: 'Cego',           kind: 'debuff', color: '#f0e6a8', icon: 'blind',  dr: 'blind', desc: Math.round(STATUS_TUNING.blinded.miss * 100) + '% de chance de errar ataques básicos e golpes corpo a corpo.' },
   feared:     { name: 'Apavorado',      kind: 'cc',     color: '#9a6cff', icon: 'fear',   dr: 'hard', desc: 'Foge de quem o assustou, sem conseguir agir.' },
   rooted:     { name: 'Preso',          kind: 'debuff', color: '#8a6a3a', icon: 'root',   dr: 'root', desc: 'Não pode se mover (mas ataca quem estiver ao alcance).' },
-  marked:     { name: 'Marcado',        kind: 'debuff', color: '#ff4d6d', icon: 'target', desc: 'Recebe +25% de dano de todos.' },
+  marked:     { name: 'Marcado',        kind: 'debuff', color: '#ff4d6d', icon: 'target', desc: 'Recebe ' + stUp(STATUS_TUNING.marked.taken) + ' de dano de todos.' },
   taunted:    { name: 'Provocado',      kind: 'debuff', color: '#ff7a3d', icon: 'taunt',  dr: 'taunt', desc: 'Só consegue atacar quem o provocou.' },
-  exposed:    { name: 'Exposto',        kind: 'debuff', color: '#ffb0c8', icon: 'expose', desc: 'Recebe +12% de dano (efeito de um Controlador).' },
-  hasted:     { name: 'Acelerado',      kind: 'buff',   color: '#7dffb0', icon: 'up',     desc: '+25% vel. de ataque e +20% vel. de movimento.' },
-  fortified:  { name: 'Enraizado',      kind: 'buff',   color: '#c9a86b', icon: 'shield', desc: '-40% de dano recebido e imune a empurrões.' },
-  enraged:    { name: 'Enfurecido',     kind: 'buff',   color: '#ff3b3b', icon: 'rage',   desc: '+35% de dano, +25% vel. de ataque e +20% vel. de movimento.' },
+  exposed:    { name: 'Exposto',        kind: 'debuff', color: '#ffb0c8', icon: 'expose', desc: 'Recebe ' + stUp(STATUS_TUNING.exposed.taken) + ' de dano (efeito de um Controlador).' },
+  hasted:     { name: 'Acelerado',      kind: 'buff',   color: '#7dffb0', icon: 'up',     desc: stUp(STATUS_TUNING.hasted.atk) + ' vel. de ataque e ' + stUp(STATUS_TUNING.hasted.move) + ' vel. de movimento.' },
+  fortified:  { name: 'Enraizado',      kind: 'buff',   color: '#c9a86b', icon: 'shield', desc: stDown(STATUS_TUNING.fortified.taken) + ' de dano recebido e imune a empurrões.' },
+  enraged:    { name: 'Enfurecido',     kind: 'buff',   color: '#ff3b3b', icon: 'rage',   desc: stUp(STATUS_TUNING.enraged.dmg) + ' de dano, ' + stUp(STATUS_TUNING.enraged.atk) + ' vel. de ataque e ' + stUp(STATUS_TUNING.enraged.move) + ' vel. de movimento.' },
   stealth:    { name: 'Oculto',         kind: 'buff',   color: '#8a8aa8', icon: 'eye',    desc: 'Não pode ser alvo. Próximo ataque é crítico.' },
   regen:      { name: 'Regenerando',    kind: 'buff',   color: '#6dff8b', icon: 'plus',   desc: 'Recupera vida ao longo do tempo.' },
   trailing:   { name: 'Rastro',         kind: 'buff',   color: '#ffffff', icon: 'up',     desc: 'Deixa um rastro elemental e se move mais rápido.' },
   guarded:    { name: 'Protegido',      kind: 'buff',   color: '#ffd43b', icon: 'guard',  desc: 'Parte do dano recebido vai para quem o protege.' },
-  taunting:   { name: 'Provocando',     kind: 'buff',   color: '#ff7a3d', icon: 'taunt',  desc: '-25% de dano recebido enquanto provoca.' },
-  evasive:    { name: 'Reflexos',       kind: 'buff',   color: '#9fe0ff', icon: 'wing',   desc: '+45% de esquiva; esquiva sempre os ataques anunciados.' },
+  taunting:   { name: 'Provocando',     kind: 'buff',   color: '#ff7a3d', icon: 'taunt',  desc: stDown(STATUS_TUNING.taunting.taken) + ' de dano recebido enquanto provoca.' },
+  evasive:    { name: 'Reflexos',       kind: 'buff',   color: '#9fe0ff', icon: 'wing',   desc: '+' + Math.round(STATUS_TUNING.evasive.dodge * 100) + '% de esquiva; esquiva sempre os ataques anunciados.' },
   countering: { name: 'Contra-golpe',   kind: 'buff',   color: '#ffe066', icon: 'swords', desc: 'Esquiva golpes corpo a corpo e revida na hora.' },
   reflecting: { name: 'Espelho',        kind: 'buff',   color: '#c9f0ff', icon: 'mirror', desc: 'Devolve os projéteis a quem os lançou.' },
   phased:     { name: 'Intangível',     kind: 'buff',   color: '#b8b8e8', icon: 'eye',    desc: 'Não pode ser alvo por um instante.' },
   avenging:   { name: 'Vingança',       kind: 'buff',   color: '#b3001b', icon: 'rage',   desc: '+35% de dano e +20% de velocidade depois de ver um aliado cair.' },
-  grievous:   { name: 'Ferida Profunda',kind: 'debuff', color: '#c2334d', icon: 'wound',  desc: 'Recebe 50% menos cura (e regenera menos).' },
+  grievous:   { name: 'Ferida Profunda',kind: 'debuff', color: '#c2334d', icon: 'wound',  desc: 'Recebe ' + Math.round((1 - STATUS_TUNING.grievous.heal) * 100) + '% menos cura (e regenera menos).' },
   confused:   { name: 'Confuso',        kind: 'cc',     color: '#ff9ad5', icon: 'confuse', dr: 'hard', desc: 'Anda sem rumo e golpeia quem estiver mais perto, aliado ou inimigo (sem especiais).' },
   plague:     { name: 'Praga',          kind: 'debuff', color: '#9bd14f', icon: 'skull',  desc: 'Perde vida com o tempo; quando acaba (ou o alvo cai), passa para o aliado dele mais perto.' },
-  vampiric:   { name: 'Pacto de Sangue',kind: 'buff',   color: '#d0304a', icon: 'fang',   desc: 'Recupera 25% do dano que causa.' },
+  vampiric:   { name: 'Pacto de Sangue',kind: 'buff',   color: '#d0304a', icon: 'fang',   desc: 'Recupera ' + Math.round(STATUS_TUNING.vampiric.steal * 100) + '% do dano que causa.' },
   cocooned:   { name: 'Casulo',         kind: 'buff',   color: '#efe2bf', icon: 'cocoon', desc: 'Dentro de um casulo: não recebe dano nem age; ao sair, recupera vida.' },
 };
 
@@ -97,7 +121,7 @@ const REACTIONS = [
 const ELEMENT_TUNING = {
   markDuration: 5,        // s que uma marca elemental dura
   tiredDuration: 4,
-  tiredMult: 0.7,         // -30%
+  tiredMult: STATUS_TUNING.tired.mult,
   petrifyDuration: 2,
   petrifyShatter: 0.5,    // próximo golpe no petrificado: +50%
   silenceDuration: 3,

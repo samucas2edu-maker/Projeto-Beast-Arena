@@ -82,7 +82,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 
 - **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
   - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
-  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `mail.list/read/claim/delete`, `tips.seen/reset`.
+  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `daily.missions` e `daily.mission {id}` (missões diárias de energia: o servidor conta cada tarefa onde ela acontece e confere que está feita), `mail.list/read/claim/delete`, `tips.seen/reset`.
   - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/mine/create/cancel/fill`.
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile`.
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
@@ -179,6 +179,7 @@ passe premium (passe_temporada): produto comum; libera a trilha premium da tempo
 
 ```
 Boss Regional (Soberano), solo:
+(no mapa, a mensagem `boss` é montada por jogador: cada um vê o SEU Soberano, o mesmo da luta — hooks.bossLook)
 tocar no chefe  -> (HTTP) boss.info {id}     o Soberano DESTE jogador (sorteado na 1a vez e guardado até
                                              ser vencido), comportamentos, dica, espera, poção
                 -> boss.join {id, monsters}  confere os monstros (seus, na equipe, sem nocaute, até 3), a
@@ -350,6 +351,7 @@ Feito até a v0.11:
 - economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial;
 - combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`; estabelecimentos por grupo, chefes andando, raridade;
 - energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
+- habilidades únicas por raça e energia nova (v0.17): cada raça com a sua versão de cada habilidade (`js/data/racial.js`), curas e escudos por categoria (alvo único x área, escudo temporário e maior que a cura), buffs e debuffs mais fortes (`STATUS_TUNING`), nome e efeito de cada habilidade visíveis na luta, energia no formato dos jogos chineses (240 por dia, recarga paga de preço crescente, missões diárias que dão mais 240) e o Soberano igual no mapa e na luta para cada jogador.
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 ### Próxima fase
@@ -390,6 +392,9 @@ Feito até a v0.11:
 18. **Metas de dificuldade** (v0.13), com 10 níveis abaixo / no mesmo nível / 10 acima: selvagens ~60/75/95% sem plano e ~75/95/99% planejado; chefes ~1/5/15% sem plano e ~50/75/99% planejado. Contra chefes o planejamento decide (Formação dobrada, comportamentos que só a resposta certa vence); contra selvagens, o nível pesa mais.
 19. **Cenário vivo** (v0.14): habilidades de área deixam o chão com o efeito do elemento, os chãos reagem entre si e com o mapa, e os objetos do cenário têm comportamento (seguram tiros, quebram em áreas, explodem em cadeia, desabam). As áreas deixadas por objetos valem para os dois lados; as de habilidade, só contra o inimigo de quem usou.
 20. **Bandos com a mesma dificuldade do Alfa** (v0.14): é outro jeito de lutar (área, controle em grupo, proteger os aliados, derrubar o líder), não outro nível de desafio; rendem o mesmo que um Alfa.
+21. **Energia dos jogos chineses** (v0.17): um dia inteiro de energia por dia (+1 a cada 6 min até 240), recarga paga com preço que sobe a cada compra no dia (volta ao começo à meia-noite UTC) e missões diárias que dão o dobro da energia base; atividades especiais baratas (Soberano 15, Boss Global 25, Coliseu 5).
+22. **Nenhuma habilidade igual entre raças** (v0.17): cada raça tem a sua versão (nome e biologia próprios: números, escala ou um detalhe); a função-chave e a função da build continuam as da base, para que montar a equipe siga as mesmas regras.
+23. **Cura x escudo** (v0.17): a cura de alvo único é a maior cura; em vários alvos, cada um recebe menos (mas não a metade); o escudo de alvo único é quase o dobro de uma cura e some em alguns segundos; o escudo em área é menor. Curar resolve o dano que já veio; o escudo prepara para o que vem.
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
