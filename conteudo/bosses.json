@@ -37,7 +37,7 @@
     "y": 5,
     "arena": "lago_da_dama",
     "monster": { "family": "fish", "element": "water", "level": 8 },
-    "hp": 2.78,
+    "hp": 4.9,
     "dmg": 3.36,
     "cc": 0.3,
     "mechanics": [
@@ -58,8 +58,8 @@
     "y": 6,
     "arena": "trono_do_lodo",
     "monster": { "family": "aberration", "element": "earth", "level": 10 },
-    "hp": 2.95,
-    "dmg": 1.6,
+    "hp": 7.38,
+    "dmg": 0.8,
     "cc": 0.3,
     "mechanics": [
       { "type": "pulse", "name": "Gás do Lodo", "every": 5, "power": 0.18 },
@@ -211,8 +211,8 @@
     "y": 6,
     "arena": "toca_da_hidra",
     "monster": { "family": "mythic", "element": "water", "level": 18, "traits": ["aggressive"] },
-    "hp": 11.58,
-    "dmg": 2.13,
+    "hp": 6.11,
+    "dmg": 2.876,
     "cc": 0.4,
     "mechanics": [
       { "type": "regen", "name": "Cabeças que Renascem", "power": 0.03 },
@@ -301,8 +301,8 @@
     "y": 10,
     "arena": "veu_do_eclipse",
     "monster": { "family": "god", "element": "earth", "level": 40, "traits": ["strategist"] },
-    "hp": 12.12,
-    "dmg": 3.645,
+    "hp": 5.68,
+    "dmg": 2.734,
     "cc": 0.4,
     "mechanics": [
       { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },
