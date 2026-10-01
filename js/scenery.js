@@ -568,13 +568,14 @@ const Scenery = (() => {
     }
   }
   // pedra facetada: cada faceta (célula) com um tom só, arestas escuras
-  function stoneFacets(b, cx, cy, rx, ry, seed, pal = STONE2, glow = false) {
+  // (scale: tamanho das facetas; as pedras pequenas usam o padrão, a pedreira da vila usa facetas maiores)
+  function stoneFacets(b, cx, cy, rx, ry, seed, pal = STONE2, glow = false, scale = 3.6) {
     for (let y = Math.floor(cy - ry - 1); y <= Math.ceil(cy + ry + 1); y++) {
       for (let x = Math.floor(cx - rx - 1); x <= Math.ceil(cx + rx + 1); x++) {
         const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
         const d2 = nx * nx + ny * ny;
         if (d2 > 1 + (hash2(x, y, seed) - 0.5) * 0.2) continue;
-        const w = worley(x, y, 3.6, seed + 7);
+        const w = worley(x, y, scale, seed + 7);
         const fx = (x + 0.5 - w.ox - cx) / rx, fy = (y + 0.5 - w.oy - cy) / ry;
         const fz = Math.sqrt(Math.max(0, 1 - fx * fx - fy * fy));
         let t = (-0.55 * fx - 0.75 * fy + 0.45 * fz + (w.id - 0.5) * 0.45 + 0.68) / 1.5;

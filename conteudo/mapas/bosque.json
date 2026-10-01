@@ -513,7 +513,7 @@
     ["pine", 47, 33]
   ],
   "portals": [
-    { "x": 0, "y": 15, "w": 1, "h": 3, "to": "vila", "tx": 41, "ty": 16, "label": "Vila Alvorada" },
+    { "x": 0, "y": 15, "w": 1, "h": 3, "to": "vila", "tx": 53, "ty": 21, "label": "Vila Alvorada" },
     {
       "x": 47,
       "y": 20,

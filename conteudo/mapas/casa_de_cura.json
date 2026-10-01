@@ -34,11 +34,11 @@
     ["rug", 7, 8]
   ],
   "portals": [
-    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 10, "ty": 12, "label": "Vila Alvorada" }
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 11, "ty": 14, "label": "Vila Alvorada" }
   ],
   "npcs": [
     { "id": "curandeira", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "227a25a95bf20676"
+  "plantaHash": "4d49c3dc8ea128c3"
 }

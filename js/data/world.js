@@ -26,6 +26,8 @@ const TERRAIN = {
   d: { name: 'Terra', walk: true, art: 'dirt' },
   s: { name: 'Areia', walk: true, art: 'sand' },
   p: { name: 'Calçamento', walk: true, art: 'paving' },
+  o: { name: 'Calçada portuguesa', walk: true, art: 'calcada' },      // praça da vila (borda de basalto e ondas)
+  r: { name: 'Mosaico do Sol', walk: true, art: 'sun' },              // o sol no meio da praça (elipse na região)
   m: { name: 'Lama', walk: true, art: 'mud' },
   b: { name: 'Ponte', walk: true, art: 'bridge' },
   w: { name: 'Água', walk: false, art: 'water' },
@@ -63,6 +65,12 @@ const WORLD_OBJECTS = {
   bigHouse:  { name: 'Casarão', foot: [6, 3] },
   tent:      { name: 'Tenda', foot: [3, 2] },
   statue:    { name: 'Estátua', foot: [2, 1] },
+  // praça da vila
+  fountain:  { name: 'Chafariz', foot: [4, 2] },
+  planter:   { name: 'Canteiro', foot: [3, 2] },
+  bench:     { name: 'Banco', foot: [2, 1] },
+  // pedreira: rocha cortada em degraus com veios de cobre (minério de nível 1 na vila)
+  quarry:    { name: 'Pedreira', foot: [3, 2] },
   rod:       { name: 'Para-raios', foot: [1, 1] },
   volcanic:  { name: 'Rocha vulcânica', foot: [1, 1] },
   reeds:     { name: 'Juncos', foot: [1, 1], block: false },
@@ -116,7 +124,7 @@ const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 // repetem depois de usar todos os estilos (OBJECT_STYLES; casa e casarão dividem a sequência; o teste confere a
 // vila). As casas começam pelo estilo do bioma (HOME_STYLE_OF: 0 enxaimel, 1 pedra, 2 toras, 3 taipa com sapê);
 // o resto sai da posição.
-const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4 };
+const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4, planter: 2 };
 const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0 };
 function objectVariants(map) {
   const n = {}, base = hashString(String(map.id || ''));

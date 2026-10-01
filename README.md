@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.25 · vila com construções próprias)
+# Beast Arena — versão para testes (v0.26 · praça da vila e coleta de nível 1)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.26 a vila cresceu, o centro virou uma praça e a vila ganhou coleta de nível 1 em lugares próprios.** O mapa passou de 44×34 para **56×44 células** para tudo ganhar espaço: cada canto virou um bairro (a Casa de Cura e duas casas a noroeste, a horta e o rio a oeste, o lago no norte, o Empório com as barracas na rua do bosque e o Laboratório logo acima, a pedreira no nordeste, a Oficina e o Coliseu a sudeste) e agora são **4 casas de moradores, uma de cada estilo**. O retângulo de calçamento cinza com o poço no meio deu lugar a uma **calçada portuguesa** (pedrinhas claras com borda de basalto e a onda preta correndo pelas bordas), com um **mosaico do Sol** de 16 raios no meio, o **chafariz** em cima dele (bacia redonda, taça com jatos e o sol dourado no alto), a estátua, **4 canteiros** com árvores e flores, **4 bancos** e os postes; o Guia Elias fica na frente do chafariz e o poço foi para a horta. A coleta da vila passou de 5 recursos soltos (sem minério) para **8 ao mesmo tempo, todos de nível 1, sorteados com o mesmo peso entre as 4 profissões (em média 2 de cada) e cada um no lugar que combina com ele**: pesca no lago (que ganhou um píer), minério em volta de uma **pedreira** nova no canto nordeste (rocha cortada em degraus com veios de cobre), lenha na clareira das toras ao sul do Coliseu e plantação nos caminhos da horta. Nada nasce na praça nem nas estradas. Detalhes em [Praça da vila e coleta de nível 1 (v0.26)](#praça-da-vila-e-coleta-de-nível-1-v026).
 
 **Na v0.25 cada construção da vila tem a sua cara.** A **Casa de Cura** virou uma clínica branca de telhado verde-água, com o coração com a cruz no frontão, porta de vidro sob a marquise, janelas de arco com floreiras e canteiros de ervas; o **Laboratório** é de pedra azulada com frisos de cobre, cúpula de vidro com algo crescendo lá dentro, chaminé soltando fumaça verde, antena, a placa da hélice de DNA e uma escotilha de líquido borbulhando; o **Empório** tem fachada de loja com a tabuleta pintada (moeda, poção e saco), toldo listrado sobre vitrines cheias, a placa da moeda pendurada e um barril de maçãs na porta. As **casas dos moradores** ganharam 4 estilos (enxaimel com telha de barro, pedra com ardósia e hera, cabana de toras com alpendre e taipa com sapê) que nunca se repetem no mesmo mapa e combinam com o bioma, e as duas barracas de feira ficaram de cores diferentes. Por dentro também: azulejo, leitos e armários de remédios na Casa de Cura; piso de aço, paredes de chapa com cano de cobre e tanques de cultivo no Laboratório; prateleiras de poções, sacos de grão e queijos no Empório. Detalhes em [Vila com construções próprias (v0.25)](#vila-com-construções-próprias-v025).
 
@@ -306,6 +308,49 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Praça da vila e coleta de nível 1 (v0.26)
+
+**A vila cresceu** de 44×34 para 56×44 células (mais 65% de área), porque o canto nordeste tinha ficado espremido (Laboratório, Empório, barracas, lago e coleta um em cima do outro) e o Coliseu encostava na mata. Agora cada canto é um bairro com espaço em volta:
+
+| Onde | O quê |
+|---|---|
+| Centro | A praça, com um anel de grama em volta e as quatro estradas chegando no meio de cada lado |
+| Noroeste | A Casa de Cura (a noroeste da praça, como o Guia diz) com a casa de enxaimel ao lado e a de sapê mais ao norte |
+| Oeste | O rio com a ponte do Carpinteiro Tomasz, a casa de pedra e a horta com o poço |
+| Norte | A trilha da Montanha (com o Guarda Idris) e o lago com o píer |
+| Leste | A rua do Bosque com o Empório e as duas barracas, o Laboratório logo acima e a pedreira no canto nordeste |
+| Sudeste | A Oficina das Profissões (bancada, caixotes e a carroça de materiais), a casa de toras, o Coliseu e a clareira dos lenhadores |
+| Sul | A estrada das Ruínas, com a Vigia Imani no portão |
+
+As direções que os moradores falam continuam certas (Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles, Bosque a leste, ponte a oeste, Montanha ao norte, Ruínas ao sul). Os portais dos outros mapas acham a chegada na vila pelo nome, então só os destinos mudaram (Bosque, Rio e Montanha tinham sido mexidos no editor: lá foi trocado só o destino do portal).
+
+Antes, o centro da Vila Alvorada era um retângulo de calçamento cinza liso com quatro tufos de flores, a estátua e o poço no meio. Agora é uma praça de verdade:
+
+| O quê | Como é |
+|---|---|
+| **Calçada portuguesa** (terreno `o`) | Pedrinhas de calcário claro, cada uma de um tom, com o rejunte de areia; uma faixa de basalto em volta e a onda preta (como a de Copacabana) correndo pelas bordas |
+| **Mosaico do Sol** (terreno `r`) | Um sol de 16 raios dourados e vermelhos feito das mesmas pedrinhas, com aro claro e borda de basalto; o desenho se ajusta ao tamanho da mancha de `r` no mapa |
+| **Chafariz** (`fountain`, 4×2) | No meio do mosaico: bacia redonda de pedra clara com a água e anéis de reflexo, coluna com uma taça, jatos caindo na bacia e o sol dourado da Vila Alvorada no alto |
+| **Canteiros** (`planter`, 3×2) | 4 canteiros elevados de pedra nos cantos da praça, com grama e flores: os do oeste com cipreste e flores amarelas, os do leste com árvore de copa redonda e flores rosa (os dois estilos se alternam) |
+| **Bancos** (`bench`, 2×1) | 4 bancos de tábuas com pés e braços de ferro, dos lados do mosaico |
+
+A estátua ficou no alto do mosaico, a caixa do correio e os 4 postes na calçada, o Guia Elias na frente do chafariz (olhando para quem chega) e o poço foi para a horta, que ganhou caminhos de terra em cruz entre os canteiros (o espantalho mudou de canto).
+
+**Coleta de nível 1 na vila.** Antes eram 5 recursos ao mesmo tempo (plantação, lenha e pesca, sem minério) que podiam nascer em qualquer canto da vila (a plantação, em qualquer grama ou terra, até no meio das estradas). Agora são **8 por canal, todos de nível 1, sorteados com o mesmo peso entre as 4 profissões de coleta (em média 2 de cada)**, cada profissão no seu lugar:
+
+| Profissão | Onde |
+|---|---|
+| **Pescador** | No lago do norte, de pé na margem ou no **píer** de madeira novo (no meio do lago, a água funda, só com montaria que nada, como nos outros mapas) |
+| **Mineiro** | Em volta da **pedreira** (`quarry`, 3×2), no canto nordeste: rocha cinza cortada em degraus, veios e pepitas de cobre, blocos cortados no chão e a picareta cravada no degrau de cima |
+| **Lenhador** | Na clareira do canto sudeste, ao lado do Coliseu, entre os tocos, as toras empilhadas e o pinheiral |
+| **Fazendeiro** | Nos caminhos de terra entre os canteiros da horta |
+
+Para isso, `recursos.json` ganhou o campo opcional **`areas`**: retângulos por profissão (`"miner": [[47, 5, 53, 8]]`), e só os lugares de dentro valem para aquela profissão (as que não aparecem continuam usando o mapa todo). O servidor confere os retângulos ao ligar e continua escolhendo os lugares pelo mapa (ao lado de pedra para o minério, de árvore para a lenha...), longe de portas, NPCs e da chegada.
+
+**Decisões minhas (revisem):** a praça segue o calçadão de Copacabana (pedras claras com a onda preta) e o sol do mosaico é o da Vila Alvorada; a pedreira é de cobre porque o Cobre é o metal de nível 1; o lago, a pedreira e a clareira ficam fora do caminho de quem passa (nenhum deles encosta numa estrada); a vila maior deixa a caminhada um pouco mais longa (da beira da praça até cada saída são de 17 a 21 células; antes, de 12 a 15).
+
+Testes novos: o chafariz fica no meio do mosaico do sol, a praça tem calçada, 4 canteiros e bancos; as direções que o Guia dá batem com o mapa (Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima); a vila tem recursos de nível 1 das 4 profissões, cada uma só dentro da área dela (pesca na água, perto do píer; minério ao lado da pedreira; lenha ao lado de árvores, do toco e das toras; plantação na terra da horta) e o conferidor recusa `areas` errado (`tools/test.js`); os recursos que o mundo cria na vila nascem só nas áreas (`tools/test-profissoes.js`).
 
 ## Vila com construções próprias (v0.25)
 

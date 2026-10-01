@@ -36,11 +36,11 @@
     ["plant", 13, 7]
   ],
   "portals": [
-    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 33, "ty": 15, "label": "Vila Alvorada" }
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 41, "ty": 20, "label": "Vila Alvorada" }
   ],
   "npcs": [
     { "id": "vendedor", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "8773d7e7fc9069ab"
+  "plantaHash": "1fcb19eedeca76c0"
 }

@@ -1701,6 +1701,32 @@ section('Mundo: conteúdo (conteudo/) conferido');
     const hasFloor = (id, t) => c.maps[id].ground.some((r) => r.includes(t));
     check('interiores com a cara de cada um: azulejo, armários de remédio e leitos na Casa de Cura; ladrilho, tanques e bancadas no Laboratório; prateleiras de mercadorias no Empório',
       hasFloor('casa_de_cura', 't') && hasObj('casa_de_cura', 'cabinet') && hasObj('casa_de_cura', 'bed') && hasFloor('laboratorio', 'k') && hasObj('laboratorio', 'tank') && hasObj('laboratorio', 'labTable') && hasObj('emporio', 'goods'));
+    // v0.26: a praça da vila tem calçada, o mosaico do sol com o chafariz no meio, canteiros e bancos
+    const fountain = vilaMap.objects.find((o) => o[0] === 'fountain');
+    const sunCells = [];
+    vilaMap.ground.forEach((row, y) => [...row].forEach((t, x) => { if (t === 'r') sunCells.push([x, y]); }));
+    const sx = sunCells.map((c) => c[0]), sy = sunCells.map((c) => c[1]);
+    const sunMid = [(Math.min(...sx) + Math.max(...sx) + 1) / 2, (Math.min(...sy) + Math.max(...sy) + 1) / 2];
+    check('praça da vila: calçada portuguesa, chafariz no meio do mosaico do sol, 4 canteiros e bancos',
+      hasFloor(vilaMap.id, 'o') && !!fountain && sunCells.length >= 24 && fountain[1] + 2 === sunMid[0] && fountain[2] === sunMid[1] && vilaMap.objects.filter((o) => o[0] === 'planter').length === 4 && vilaMap.objects.filter((o) => o[0] === 'bench').length >= 2,
+      JSON.stringify({ fountain, sunMid }));
+    // as direções que o Guia dá no diálogo: Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles
+    const midOf = (o) => [o[1] + G.WORLD_OBJECTS[o[0]].foot[0] / 2, o[2] + 1 - G.WORLD_OBJECTS[o[0]].foot[1] / 2];
+    const [clx, cly] = midOf(vilaMap.objects.find((o) => o[0] === 'clinic')), [shx, shy] = midOf(vilaMap.objects.find((o) => o[0] === 'shop')), [lbx, lby] = midOf(vilaMap.objects.find((o) => o[0] === 'lab'));
+    check('vila: as direções que o Guia dá batem com o mapa (Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles)',
+      clx < sunMid[0] && cly < sunMid[1] && shx > sunMid[0] + 5 && vilaMap.objects.filter((o) => o[0] === 'stall').every((o) => o[1] > sunMid[0] + 5) && lby < shy && Math.abs(lbx - shx) <= 8,
+      JSON.stringify({ clinic: [clx, cly], shop: [shx, shy], lab: [lbx, lby], praca: sunMid }));
+    // coleta de nível 1 na vila: as 4 profissões de coleta, cada uma só no lugar dela (lago, pedreira, clareira, horta)
+    const rv = c.resources[vilaMap.id];
+    const inAreas = (job) => rv.cells[job].every(([x, y]) => rv.areas[job].some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+    check('coleta na vila: nível 1 e as 4 profissões, cada uma com lugares só na área dela',
+      rv && rv.levels[0] === 1 && rv.levels[1] === 1 && G.NODE_JOB_IDS.every((j) => rv.jobs.some(([k]) => k === j) && rv.areas[j] && rv.cells[j].length >= 4 && inAreas(j)),
+      rv && G.NODE_JOB_IDS.map((j) => j + ' ' + rv.cells[j].length).join(', '));
+    const near = (x, y, types) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => vilaMap.objects.some((o) => types.includes(o[0]) && x + dx >= o[1] && x + dx < o[1] + G.WORLD_OBJECTS[o[0]].foot[0] && y + dy <= o[2] && y + dy > o[2] - G.WORLD_OBJECTS[o[0]].foot[1])));
+    check('... pesca na água do lago (com o píer), minério em volta da pedreira, lenha na clareira (toras e toco) e a horta entre os canteiros',
+      rv.cells.fisher.every(([x, y]) => vilaMap.ground[y][x] === 'w') && vilaMap.ground.some((r) => r.includes('b')) && hasObj(vilaMap.id, 'quarry') && rv.cells.miner.every(([x, y]) => near(x, y, ['quarry']))
+      && hasObj(vilaMap.id, 'logs') && hasObj(vilaMap.id, 'stump') && rv.cells.lumberjack.every(([x, y]) => near(x, y, ['tree', 'pine', 'stump', 'logs']))
+      && rv.cells.farmer.every(([x, y]) => vilaMap.ground[y][x] === 'd' && near(x, y, ['crops'])));
   }
   // conteúdo quebrado de propósito: o conferidor aponta cada problema
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-ruim-'));
@@ -1723,6 +1749,9 @@ section('Mundo: conteúdo (conteudo/) conferido');
   const quests = J('missoes.json');
   quests.primeiros_passos.steps[3].goal.npc = 'npc_fantasma';
   W('missoes.json', quests);
+  const res = J('recursos.json');
+  res.bosque.areas = { fisher: [[0, 0, 999, 1]], ladrao: [[0, 0, 1, 1]] };
+  W('recursos.json', res);
   const ar = J('arenas/clareira_do_bosque.json');
   ar.props.push(['rock', 240, 320]);
   ar.props.push(['dragao', 200, 200]);
@@ -1739,6 +1768,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta efeito de diálogo desconhecido', has(/efeito desconhecido: "voar"/));
   check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
+  check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

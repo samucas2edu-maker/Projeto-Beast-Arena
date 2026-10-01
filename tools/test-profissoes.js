@@ -130,6 +130,10 @@ const { check, section } = sb;
     const RC = T.content().resources;
     check('recursos.json: vila e regiões com recursos', RC.vila && RC.bosque && RC.vulcao && RC.vila.levels[0] === 1);
     check('cada canal tem os seus recursos (a vila mostra os dela ao entrar)', ca.map.map.id === 'vila' && Array.isArray(ca.map.nodes) && ca.map.nodes.length > 0 && ca.map.nodes.every((n) => n.lv === 1 && G.NODE_JOB_IDS.includes(n.job)));
+    // v0.26: na vila cada profissão só nasce no lugar dela (lago, pedreira, clareira do lenhador, horta: "areas")
+    const inArea = (n) => (RC.vila.areas[n.job] || []).some(([x0, y0, x1, y1]) => n.x >= x0 && n.x <= x1 && n.y >= y0 && n.y <= y1);
+    check('vila: os recursos nascem só no lugar de cada profissão', ca.map.nodes.every(inArea) && [...T.world._debug.channels.get('vila')[0].nodes.values()].every(inArea),
+      JSON.stringify(ca.map.nodes.map((n) => [n.job, n.x, n.y])));
     const instOf = (mapId, n = 1) => T.world._debug.channels.get(mapId).find((i) => i.n === n);
     const free = (map, x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.grid[y * map.width + x] === 1;
     const near = (mapId, x, y) => {

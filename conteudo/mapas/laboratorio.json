@@ -34,11 +34,11 @@
     ["labTable", 12, 8]
   ],
   "portals": [
-    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 33, "ty": 11, "label": "Vila Alvorada" }
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 48, "ty": 15, "label": "Vila Alvorada" }
   ],
   "npcs": [
     { "id": "cientista", "x": 7, "y": 3, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "155ce9f987dfa091"
+  "plantaHash": "ba5d20a063ff4ba4"
 }

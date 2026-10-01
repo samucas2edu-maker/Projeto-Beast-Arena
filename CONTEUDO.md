@@ -111,6 +111,8 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `d` | terra (trilha) | sim |
 | `s` | areia | sim |
 | `p` | calçamento | sim |
+| `o` | calçada portuguesa (praça da vila: pedrinhas de calcário com borda de basalto e a onda de Copacabana) | sim |
+| `r` | mosaico do sol (o desenho se ajusta à mancha de `r`: um sol de 16 raios dentro dela; ponha o chafariz no meio) | sim |
 | `m` | lama | sim |
 | `b` | ponte | sim |
 | `w` | água | não |
@@ -128,9 +130,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 |---|---|
 | `tree`, `pine`, `deadTree`, `palm`, `bush`, `rock`, `crystal`, `pillar`, `tombstone`, `crate`, `barrel`, `fence`, `lamp`, `sign`, `rod`, `volcanic`, `stump` | 1×1 |
 | `bigRock` | 2×2 |
-| `well`, `statue` | 2×1 |
-| `house`, `lab` (Laboratório), `shop` (Empório) | 4×2 |
-| `tent` | 3×2 |
+| `well`, `statue`, `bench` (banco) | 2×1 |
+| `house`, `lab` (Laboratório), `shop` (Empório), `fountain` (chafariz) | 4×2 |
+| `tent`, `planter` (canteiro com árvore), `quarry` (pedreira) | 3×2 |
 | `bigHouse`, `clinic` (Casa de Cura) | 6×3 |
 | `reeds`, `flowers`, `mushroom` | 1×1 (**não** bloqueiam) |
 | móveis dos estabelecimentos: `plant` (vaso), `tank` (tanque de cultivo) · `shelf` (estante), `cabinet` (armário de remédios), `goods` (prateleira de mercadorias), `labTable` (bancada), `weapons` (suporte de armas) · `counter` (balcão) · `bed` (leito) | 1×1 · 2×1 · 3×1 · 1×2 |
@@ -138,7 +140,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 
 **Construções** (v0.25): cada estabelecimento da vila tem o seu desenho — `clinic` (Casa de Cura: reboco branco, telhado verde-água, o coração com a cruz no frontão, porta de vidro sob a marquise), `lab` (Laboratório: pedra azulada, cúpula de vidro, chaminé com fumaça verde, placa da hélice de DNA) e `shop` (Empório: fachada de loja com a tabuleta, toldo listrado, vitrines e a placa da moeda). As casas (`house`, `bigHouse`) têm 4 estilos — 0 enxaimel com telha de barro, 1 pedra com ardósia e hera, 2 toras com alpendre, 3 taipa com sapê — e não se repetem no mesmo mapa: o estilo sai da ordem da casa no mapa, começando pelo do bioma (`HOME_STYLE_OF`/`objectVariants` em `js/data/world.js`; casa e casarão dividem a sequência). As barracas (`stall`, 4 cores) e as tendas (`tent`, 2) também se alternam. O teste confere que nenhuma construção da vila repete o desenho de outra.
 
-Nas plantas (`tools/plantas/`), os móveis são `6` vaso, `+` estante, `D` bancada, `7` armas, `-` balcão, `5` leito e `_` tapete; os estabelecimentos são `h` Casa de Cura, `a` Laboratório e `e` Empório. A legenda de uma planta pode trocar o que um símbolo é só nela (`"objetos": { "+": "cabinet" }`): é assim que o `+` vira armário de remédios na Casa de Cura e prateleira de mercadorias no Empório, e o `6` vira tanque no Laboratório. Os interiores usam `f`, `t` ou `k` no piso e `x` nas paredes (veja `casa_de_cura.txt`).
+**Praça** (v0.26): o centro da Vila Alvorada é de calçada portuguesa (`o`) com o mosaico do sol (`r`) e o chafariz (`fountain`: bacia de pedra clara, taça com jatos e o sol dourado no alto) no meio, canteiros (`planter`, 2 estilos que se alternam: árvore de copa redonda com flores rosa e cipreste com flores amarelas) e bancos (`bench`). A **pedreira** (`quarry`: rocha cinza cortada em degraus, veios de cobre, blocos soltos e a picareta cravada) é o lugar do minério na vila.
+
+Nas plantas (`tools/plantas/`), os móveis são `6` vaso, `+` estante, `D` bancada, `7` armas, `-` balcão, `5` leito e `_` tapete; os estabelecimentos são `h` Casa de Cura, `a` Laboratório e `e` Empório; a praça usa `u` chafariz, `n` canteiro e `i` banco, e `q` é a pedreira. A legenda de uma planta pode trocar o que um símbolo é só nela (`"objetos": { "+": "cabinet" }`): é assim que o `+` vira armário de remédios na Casa de Cura e prateleira de mercadorias no Empório, e o `6` vira tanque no Laboratório. Os interiores usam `f`, `t` ou `k` no piso e `x` nas paredes (veja `casa_de_cura.txt`). O chão embaixo de cada objeto é o terreno mais comum em volta; a legenda pode dizer qual é por símbolo (`"chao": { ";": "o", "u": "r" }`): na vila, a caixa de correio, os postes, os canteiros e os bancos ficam na calçada e o chafariz e a estátua em cima do mosaico (sem isso, um empate no "mais comum" pode esticar o mosaico para fora do desenho).
 
 As cercas (`fence`) se ligam sozinhas com as vizinhas. Para criar um tipo novo de terreno ou de objeto, é preciso mudar o código em dois lugares:
 - as regras, em `js/data/world.js`;
@@ -520,7 +524,9 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 ```json
 {
   "bosque": { "levels": [1, 2], "count": 12, "jobs": { "lumberjack": 4, "farmer": 3, "miner": 2, "fisher": 2 } },
-  "vulcao": { "levels": [4, 6], "count": 12, "jobs": { "miner": 6, "farmer": 2, "fisher": 2 } }
+  "vulcao": { "levels": [4, 6], "count": 12, "jobs": { "miner": 6, "farmer": 2, "fisher": 2 } },
+  "vila": { "levels": [1, 1], "count": 8, "jobs": { "farmer": 2, "lumberjack": 2, "fisher": 2, "miner": 2 },
+    "areas": { "fisher": [[29, 2, 42, 10]], "miner": [[47, 5, 53, 8]], "lumberjack": [[47, 34, 52, 39]], "farmer": [[9, 31, 17, 37]] } }
 }
 ```
 
@@ -530,8 +536,9 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `levels` | `[mínimo, máximo]` (1 a 10): o nível de cada recurso é sorteado nessa faixa. Quanto mais longe da vila, maior |
 | `count` | quantos recursos ao mesmo tempo em cada canal (1 a 40) |
 | `jobs` | peso de cada profissão de coleta no sorteio: `miner`, `lumberjack`, `farmer`, `fisher` (o Caçador não tem recurso no mapa) |
+| `areas` | opcional (v0.26): onde cada profissão pode ter recurso, em retângulos `[x0, y0, x1, y1]` (células, com as bordas) dentro do mapa. Só os lugares de dentro valem para aquela profissão; as que não aparecem usam o mapa todo. Serve para pôr cada coleta no lugar que combina com ela (na vila: pesca no lago do píer, minério em volta da pedreira, lenha na clareira das toras e a horta nos caminhos entre os canteiros) e longe da praça |
 
-Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável nadando) recebe uma parte dos recursos de pesca, só para quem tem montaria que nada, com raridades melhores. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
+Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, pedreiras, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável nadando) recebe uma parte dos recursos de pesca, só para quem tem montaria que nada, com raridades melhores. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. Com `areas`, só os lugares de dentro dos retângulos daquela profissão. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
 
 A raridade (Comum 60%, Incomum 25%, Raro 10%, Épico 4%, Lendário 1%), o tempo de coleta, a energia, quantos jogadores coletam cada recurso e o tempo até outro nascer ficam em `js/data/jobs.js` (`JOB_RARITY`, `JOB_TUNING`). Depois de mexer, rode `npm run sim-profissoes`: ele mostra quantos recursos de cada nível existem ao mesmo tempo em todos os mapas e avisa se algum nível ficou sem recurso. As horas de jogo para levar cada profissão do 1 ao 10 (alvo: ~100 h de graça e ~50 h pagando) ficam em `npm run sim-ritmo`. O XP de cada receita sai sozinho do custo de coletar os ingredientes dela (`recipeXp`): receita nova não precisa de número de XP.
 

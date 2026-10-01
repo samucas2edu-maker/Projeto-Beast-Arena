@@ -34,13 +34,19 @@ const WorldArt = (() => {
   // pisos: azulejo branco e verde-água (Casa de Cura) e ladrilho xadrez de aço (Laboratório)
   const TILE = ['#9eacb2', '#b4c0c6', '#cfe8e2', '#dff0ec', '#edf3f4', '#fafcfc'].map(C);
   const CHECK = ['#2c313a', '#464e5a', '#58616f', '#6a7482', '#7d8795', '#949eac'].map(C);
+  // praça da vila: calçada portuguesa (calcário claro, basalto) e o mosaico do sol (ouro e terracota)
+  const LIME = ['#9e978a', '#bdb6a7', '#d3cdbf', '#e3ded2', '#efebe2', '#faf8f2'].map(C);
+  const LIME_LIGHT = [LIME[3], LIME[4], LIME[4], LIME[5]];
+  const BASALT = ['#1e1e24', '#2a2a31', '#34343c', '#4a4a54'].map(C);
+  const SUN_GOLD = ['#c88a28', '#dca63a', '#ebbf55', '#f8dc86'].map(C);
+  const SUN_RED = ['#9c4222', '#b8552c', '#cc6a3a', '#e48a58'].map(C);
   const PAVE = {
     ruins: ['#2a2733', '#3a3746', '#4b4758', '#5d596b', '#716d80', '#8a86a0'],
     sanctuary: ['#a39c8a', '#bdb6a2', '#d2cbb7', '#e3ddca', '#f1ecdc', '#fbf8ef'],
     volcano: ['#1e1817', '#2c2422', '#3b3130', '#4b3f3d', '#5c4f4c', '#6e605c'],
     default: ['#4e4a44', '#625d56', '#78726a', '#8e887e', '#a49e93', '#bab4a8'],
   };
-  const STRAIGHT = new Set(['p', 'b', 'c', 'v', 'f', 't', 'k', 'x']);   // bordas retas (construído / relevo)
+  const STRAIGHT = new Set(['p', 'o', 'r', 'b', 'c', 'v', 'f', 't', 'k', 'x']);   // bordas retas (construído / relevo)
   // sombra larga no chão / sem sombra (enfeites rentes ao chão)
   const BUILDINGS = new Set(['house', 'bigHouse', 'clinic', 'lab', 'shop', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
   const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops', 'rug']);
@@ -125,6 +131,71 @@ const WorldArt = (() => {
         for (const [x, y] of cells) bridgeH[y * W + x] = horiz;
       }
     }
+    // praça (calçada portuguesa 'o' e mosaico do sol 'r'): pedrinhas de ~4 px com rejunte de areia; na borda da
+    // praça, faixa de basalto e uma onda preta (como em Copacabana); cada região de 'r' é uma elipse com o sol
+    // (raios de ouro e terracota) centrada no retângulo dela, e o resto do retângulo é calçada
+    const plazaT = (t) => t === 'o' || t === 'r';
+    const sunBox = new Map();
+    {
+      const seen = new Uint8Array(W * H);
+      for (let y0 = 0; y0 < H; y0++) for (let x0 = 0; x0 < W; x0++) {
+        if (at(x0, y0) !== 'r' || seen[y0 * W + x0]) continue;
+        const cells = [[x0, y0]];
+        seen[y0 * W + x0] = 1;
+        let x1 = x0, x2 = x0, y1 = y0, y2 = y0;
+        for (let i = 0; i < cells.length; i++) {
+          const [x, y] = cells[i];
+          x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || at(nx, ny) !== 'r') continue;
+            seen[ny * W + nx] = 1; cells.push([nx, ny]);
+          }
+        }
+        for (const [x, y] of cells) sunBox.set(y * W + x, [x1, y1, x2, y2]);
+      }
+    }
+    // cada pedrinha tem uma cor só: o desenho (onda, anéis, raios) é decidido no centro dela
+    const cube = (px, py, palAt) => {
+      const row = py >> 2, off = (hash2(row, 0, sd + 50) * 4) | 0;
+      const lx = (px + off) & 3, ly = py & 3, col = (px + off) >> 2;
+      if (lx === 0 || ly === 0) return LIME[1];
+      let qx = col * 4 - off + 2, qy = row * 4 + 2;
+      if (!plazaT(at(qx >> 4, qy >> 4))) { qx = px; qy = py; }
+      const pal = palAt(qx, qy), h = hash2(col, row, sd + 51);
+      return lx === 1 && ly === 1 ? pal[pal.length - 1] : pal[h < 0.18 ? 0 : h < 0.75 ? 1 : Math.min(2, pal.length - 1)];
+    };
+    const edgeDist = (px, py) => {   // distância até a borda da praça e a coordenada ao longo dela
+      const cx = px >> 4, cy = py >> 4, lx = px & 15, ly = py & 15;
+      const open = (dx, dy) => !plazaT(at(cx + dx, cy + dy));
+      const dl = open(-1, 0) ? lx : open(-2, 0) ? 16 + lx : 99, dr = open(1, 0) ? 15 - lx : open(2, 0) ? 31 - lx : 99;
+      const du = open(0, -1) ? ly : open(0, -2) ? 16 + ly : 99, dd = open(0, 1) ? 15 - ly : open(0, 2) ? 31 - ly : 99;
+      const d = Math.min(dl, dr, du, dd);
+      return [d, d === dl || d === dr ? py : px];
+    };
+    // calçada: faixa de basalto na borda e, logo para dentro, uma onda preta (como em Copacabana)
+    const calcadaPal = (x, y) => {
+      const [d, a] = edgeDist(x, y);
+      if (d < 4) return BASALT;
+      if (d < 16 && Math.abs(d - (10 + 3 * Math.sin(a * Math.PI / 14))) < 2.2) return BASALT;
+      return LIME_LIGHT;
+    };
+    // mosaico do sol: anel de basalto, anel claro, anel dourado e 16 raios pontudos de ouro e terracota
+    const sunPal = (x, y) => {
+      const box = sunBox.get((y >> 4) * W + (x >> 4));
+      if (!box) return calcadaPal(x, y);
+      const ccx = (box[0] + box[2] + 1) * 8, ccy = (box[1] + box[3] + 1) * 8;
+      const u = (x + 0.5 - ccx) / ((box[2] - box[0] + 1) * 8 - 1), v = (y + 0.5 - ccy) / ((box[3] - box[1] + 1) * 8 - 1);
+      const r = Math.sqrt(u * u + v * v);
+      if (r > 1) return calcadaPal(x, y);
+      if (r > 0.92) return BASALT;
+      if (r > 0.86) return LIME_LIGHT;
+      if (r > 0.76) return SUN_GOLD;
+      if (r < 0.3) return SUN_GOLD;
+      const t = (Math.atan2(v, u) + Math.PI) / (Math.PI / 8), sec = Math.floor(t) & 15, frac = t - Math.floor(t);
+      if (Math.abs(frac - 0.5) * 2 < Math.min(1, (0.8 - r) / 0.4)) return sec & 1 ? SUN_RED : SUN_GOLD;
+      return LIME_LIGHT;
+    };
     // 2) cor de cada pixel
     for (let py = 0; py < PH; py++) {
       for (let px = 0; px < PW; px++) {
@@ -225,6 +296,8 @@ const WorldArt = (() => {
             if (hash2(px >> 3, py >> 3, sd + 46) < 0.08 && lx > 2 && ly > 2 && lx + ly < 8) c = TILE[odd ? 3 : 5];
             break;
           }
+          case 'calcada': c = cube(px, py, calcadaPal); break;
+          case 'sun': c = cube(px, py, sunPal); break;
           case 'checker': {
             // ladrilho xadrez de aço com rebites nos cantos
             const lx = px & 7, ly = py & 7, odd = ((px >> 3) + (py >> 3)) & 1;
@@ -1491,6 +1564,179 @@ const WorldArt = (() => {
         S.dome(b, ax + 23, ay - 15, 6, 6.4, [C('#5a1e1e'), C('#8a2e2e'), C('#b84a4a'), GOLD.map(C)[3], GOLD.map(C)[5]], {});
         break;
       }
+      case 'fountain': {
+        // chafariz da praça: bacia redonda de pedra clara com a água e os reflexos, coluna com uma taça, jatos caindo
+        // na bacia e o sol dourado no alto (Vila Alvorada)
+        b = mk(4 * T + 8, 64); ax = 4; ay = 62;
+        const SN = pal(['#7c776c', '#9e988a', '#bdb7a8', '#d7d1c3', '#ebe6da', '#f8f5ee']);
+        const WA = pal(['#1d4474', '#24568c', '#2e69a3', '#3c80b9', '#5d9fd0', '#9fd0ee', '#e2f6ff']);
+        const GDc = GOLD.map(C);
+        const cx = ax + 2 * T, cy = ay - 19, rx = 31, ry = 12;
+        // parede da frente da bacia
+        for (let x = cx - rx; x <= cx + rx; x++) {
+          const u = (x + 0.5 - cx) / rx;
+          if (Math.abs(u) > 1) continue;
+          const yt = Math.round(cy + ry * Math.sqrt(1 - u * u));
+          for (let y = yt; y < yt + 7; y++) {
+            let k = clamp(Math.round(3.2 - u * 1.6 - (y - yt) * 0.15), 1, 5);
+            if (y === yt + 6) k = 0;
+            if (y === yt + 2) k = Math.max(0, k - 1);
+            S.put(b, x, y, SN[k]);
+          }
+        }
+        // borda e água com anéis de reflexo
+        for (let y = cy - ry - 1; y <= cy + ry + 1; y++) for (let x = cx - rx - 1; x <= cx + rx + 1; x++) {
+          const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry;
+          if (u * u + v * v > 1) continue;
+          const ui = (x + 0.5 - cx) / (rx - 4), vi = (y + 0.5 - cy) / (ry - 3), di = Math.sqrt(ui * ui + vi * vi);
+          if (di > 1) { S.put(b, x, y, SN[v < 0 ? 5 : u > 0.5 ? 3 : 4]); continue; }
+          let k = clamp(Math.round(2.4 + vi * 1.2 - ui * 0.4), 1, 4);
+          if (Math.abs(di - 0.62) < 0.05 || Math.abs(di - 0.86) < 0.04) k = 5;
+          if (vi < -0.62) k = Math.max(0, k - 1);
+          S.put(b, x, y, WA[k]);
+        }
+        // coluna e taça de cima
+        const top = cy - 24;
+        for (let y = top; y <= cy; y++) for (let x = cx - 3; x <= cx + 3; x++) S.put(b, x, y, SN[x < cx - 1 ? 5 : x > cx + 1 ? 2 : 4]);
+        box(b, cx - 5, cy - 2, 11, 3, SN[3]); box(b, cx - 5, cy - 2, 11, 1, SN[5]);
+        for (let y = top - 5; y <= top + 5; y++) for (let x = cx - 12; x <= cx + 12; x++) {
+          const u = (x + 0.5 - cx) / 12, v = (y + 0.5 - top) / 4.4;
+          if (u * u + v * v > 1) continue;
+          S.put(b, x, y, v > 0.25 ? SN[clamp(Math.round(3 - u * 1.4), 1, 5)] : u * u + v * v < 0.5 ? WA[v < -0.2 ? 5 : 4] : SN[5]);
+        }
+        // jatos caindo da taça na bacia, com respingos
+        for (const side of [-1, 1]) for (let i = 0; i <= 20; i++) {
+          const t = i / 20, x = Math.round(cx - 0.5 + side * (10 + 12 * t)), y = Math.round(top + 1 - 6 * t + 29 * t * t);
+          S.put(b, x, y, WA[6]); S.put(b, x, y + 1, WA[5]);
+        }
+        for (const [x, y] of [[cx - 23, cy - 1], [cx + 22, cy - 1], [cx - 21, cy], [cx + 20, cy], [cx - 24, cy + 1], [cx + 23, cy + 1]]) S.put(b, x, y, WA[6]);
+        // o sol dourado no alto
+        const sy = top - 10;
+        box(b, cx - 1, sy + 3, 2, 3, SN[2]);
+        for (let a = 0; a < 8; a++) {
+          const ang = a * Math.PI / 4;
+          S.put(b, Math.round(cx - 0.5 + Math.cos(ang) * 5.6), Math.round(sy + Math.sin(ang) * 5.2), GDc[4]);
+        }
+        S.dome(b, cx - 0.5, sy, 3.4, 3.2, [GDc[1], GDc[2], GDc[3], GDc[4], GDc[5]], {});
+        break;
+      }
+      case 'planter': {
+        // canteiro elevado da praça: borda de pedra, grama com flores e uma árvore (0: copa redonda e flores rosa;
+        // 1: cipreste podado e flores amarelas)
+        b = mk(3 * T + 4, 58); ax = 2; ay = 54;
+        const v = (variant | 0) % 2, Wd = 3 * T, cx = ax + Wd / 2;
+        const SN = pal(['#6a655b', '#8e887b', '#b0aa9b', '#cdc7b8', '#e4dfd2']);
+        const GR = pal(['#2a5a22', '#3a7a2e', '#4e9a3a', '#6ab84c']);
+        const FL = v ? pal(['#ffcc4d', '#ff9f43', '#fff4b0']) : pal(['#ff8fb8', '#ffffff', '#ff5a8a']);
+        box(b, ax, ay - 30, Wd, 24, SN[3]);                                  // borda de cima e dos lados
+        box(b, ax, ay - 30, Wd, 1, SN[4]); box(b, ax + Wd - 1, ay - 30, 1, 24, SN[1]);
+        for (let y = ay - 28; y < ay - 8; y++) for (let x = ax + 3; x < ax + Wd - 3; x++) {
+          const h = hash2(x, y, seed);
+          S.put(b, x, y, h < 0.06 ? C('#5a3a20') : GR[clamp(Math.round(2 + (S.vnoise(x, y, 3, seed) - 0.5) * 2.4 - (y < ay - 25 ? 1 : 0)), 0, 3)]);
+          if (h > 0.93) { S.put(b, x, y, FL[(hash2(y, x, seed) * 3) | 0]); S.put(b, x, y + 1, GR[0]); }
+        }
+        box(b, ax, ay - 8, Wd, 2, SN[4]);                                     // borda da frente e a face de pedra
+        for (let y = ay - 6; y < ay; y++) for (let x = ax; x < ax + Wd; x++) {
+          const row = (y - ay + 6) >> 1, bx = (x - ax + (row & 1) * 4) >> 3;
+          S.put(b, x, y, ((x - ax + (row & 1) * 4) & 7) === 0 || y === ay - 1 ? SN[0] : SN[clamp(2 + Math.round((hash2(bx, row, seed) - 0.5) * 1.4), 1, 3)]);
+        }
+        if (v === 0) {
+          S.dome(b, cx + 1, ay - 15.5, 6, 1.6, [GR[0], GR[0], GR[1], GR[1], GR[1]], {});
+          for (let y = ay - 30; y < ay - 15; y++) { S.put(b, cx - 1, y, C('#5a3a20')); S.put(b, cx, y, C('#6e4a2a')); }
+          crown(b, cx, ay - 37, 11, 9.5, seed, CAN);
+        } else {
+          S.dome(b, cx + 1, ay - 16.5, 5, 1.5, [GR[0], GR[0], GR[1], GR[1], GR[1]], {});
+          for (let y = ay - 52; y < ay - 17; y++) {
+            const f = (y - (ay - 52)) / 35, half = 1 + Math.sin(f * Math.PI) * 6.5;
+            for (let x = Math.floor(cx - half); x <= Math.ceil(cx + half); x++) {
+              const nx = (x + 0.5 - cx) / half;
+              S.put(b, x, y, CAN[clamp(Math.round(5 - nx * 2.6 - f * 1.2 + (hash2(x, y >> 1, seed) - 0.5) * 1.6), 0, 9)]);
+            }
+          }
+        }
+        break;
+      }
+      case 'bench': {
+        // banco da praça: assento e encosto de tábuas, pés e braços de ferro
+        b = mk(2 * T + 4, 26); ax = 2; ay = 22;
+        const IR = pal(['#1a1c20', '#2e3238', '#454b54']);
+        for (const lx of [ax + 2, ax + 2 * T - 4]) {
+          box(b, lx, ay - 16, 2, 16, IR[1]); S.put(b, lx, ay - 16, IR[2]);
+          box(b, lx - 1, ay - 1, 4, 1, IR[0]);
+          box(b, lx - 1, ay - 9, 4, 1, IR[2]);
+        }
+        for (const [y, h] of [[ay - 15, 2], [ay - 12, 2]]) { box(b, ax, y, 2 * T, h, WD[3]); box(b, ax, y, 2 * T, 1, WD[4]); }
+        box(b, ax - 1, ay - 9, 2 * T + 2, 3, WD[3]); box(b, ax - 1, ay - 9, 2 * T + 2, 1, WD[5]); box(b, ax - 1, ay - 7, 2 * T + 2, 1, WD[1]);
+        for (let x = ax + 5; x < ax + 2 * T - 3; x += 6) S.put(b, x, ay - 8, WD[2]);
+        break;
+      }
+      case 'quarry': {
+        // pedreira (minério da vila): rocha cinza com a frente cortada em degraus, veios de cobre nas faces,
+        // blocos cortados no chão e a picareta cravada no degrau de cima
+        const Wd = 3 * T;
+        b = mk(Wd + 8, 62); ax = 4; ay = 58;
+        const RK = pal(['#2c2b29', '#46443f', '#64615a', '#858177', '#a9a598', '#cfcbbf']);
+        const CU = pal(['#5a2a12', '#94481e', '#c8692c', '#ec9a4e', '#ffd09a']);
+        const PT = pal(['#2b6e55', '#48a383']);
+        const MTq = METALS.map(C);
+        S.groundShadow(b, ax + Wd / 2 + 2, ay - 2, Wd * 0.52, 4);
+        // a massa de rocha natural (atrás e dos lados)
+        S.stoneFacets(b, ax + 11, ay - 22, 11, 13, seed + 1, RK, false, 6.5);
+        S.stoneFacets(b, ax + 25, ay - 34, 16, 15, seed + 2, RK, false, 7);
+        S.stoneFacets(b, ax + 39, ay - 24, 11, 14, seed + 3, RK, false, 6.5);
+        // degraus cortados: tampo claro (visto de cima) e face reta com marcas do cinzel e veios de cobre
+        const steps = [[ax + 13, ax + 37, ay - 41, 4, 7], [ax + 9, ax + 41, ay - 30, 4, 7], [ax + 6, ax + 44, ay - 19, 4, 8]];
+        steps.forEach(([x0, x1, yt, tread, rise], L) => {
+          for (let y = yt; y < yt + tread + rise; y++) {
+            const j0 = Math.round((hash2(y >> 1, L, seed + 4) - 0.5) * 3), j1 = Math.round((hash2(y >> 1, L, seed + 5) - 0.5) * 3);
+            for (let x = x0 + j0; x <= x1 + j1; x++) {
+              let c;
+              if (y < yt + tread) {
+                const h = hash2(x, y, seed + 6 + L);
+                c = y === yt + tread - 1 ? RK[5] : h < 0.12 ? RK[3] : h > 0.93 ? RK[5] : RK[4];
+              } else {
+                const yy = y - yt - tread;
+                const h = hash2(x >> 1, y, seed + 9 + L);
+                c = yy === rise - 1 ? RK[1] : x <= x0 + j0 + 1 ? RK[1] : x >= x1 + j1 - 1 ? RK[2] : ((x - x0 + L * 2) % 6 === 0 && yy > 1 && yy < rise - 2) ? RK[2] : h < 0.15 ? RK[2] : RK[3];
+                // um veio de cobre atravessando a face na diagonal (com um leve zigue-zague)
+                const v = x - x0 - yy * 1.3 - L * 9 - 5 - (yy % 3 === 1 ? 1 : 0);
+                if (v >= 0 && v < 2 && yy < rise - 1 && x > x0 + j0 + 1 && x < x1 + j1 - 1) c = CU[v < 1 ? 3 : 2];
+              }
+              S.put(b, x, y, c);
+            }
+          }
+          // pepitas de cobre (com brilho) e pátina verde nas faces
+          for (let i = 0; i < 3; i++) {
+            const x = x0 + 14 + L * 3 + i * 7 + ((hash2(i, L, seed + 12) * 3) | 0), y = yt + tread + 2 + ((hash2(L, i, seed + 13) * (rise - 4)) | 0);
+            if (i === 2) { S.put(b, x, y, PT[1]); S.put(b, x + 1, y, PT[0]); S.put(b, x, y + 1, PT[0]); continue; }
+            S.put(b, x, y, CU[4]); S.put(b, x + 1, y, CU[2]); S.put(b, x, y + 1, CU[2]); S.put(b, x + 1, y + 1, CU[0]);
+          }
+        });
+        // pedras naturais da frente dos lados (a borda do corte)
+        S.stoneFacets(b, ax + 5, ay - 9, 6, 7, seed + 14, RK, false, 5);
+        S.stoneFacets(b, ax + Wd - 3, ay - 11, 7, 9, seed + 15, RK, false, 5);
+        S.darkBase(b, ax + 5, ay - 2, 5, seed + 16);
+        S.darkBase(b, ax + Wd - 3, ay - 2, 6, seed + 17);
+        // blocos cortados no chão (tampo, frente e lado) e pedaços de cobre
+        const block = (x, y, w, h, d) => {
+          box(b, x + 1, y - h - d, w, d, RK[5]);
+          box(b, x, y - h, w, h, RK[3]); box(b, x, y - h, w, 1, RK[4]); box(b, x, y - 1, w, 1, RK[1]);
+          for (let i = 0; i < d; i++) box(b, x + w + i - (i < d - 1 ? 0 : 0), y - h - i, 1, h, RK[i === d - 1 ? 1 : 2]);
+        };
+        block(ax + 13, ay - 1, 9, 5, 2);
+        block(ax + 15, ay - 6, 6, 4, 2);
+        block(ax + 27, ay - 1, 7, 4, 2);
+        for (const [x, y] of [[ax + 37, ay - 3], [ax + 40, ay - 1], [ax + 24, ay - 1]]) S.dome(b, x, y - 1, 1.8, 1.4, [CU[0], CU[1], CU[2], CU[3], CU[4]], {});
+        // picareta cravada no degrau de cima: a ponta da esquerda enterrada na pedra, cabo para cima e para a direita
+        const px0 = ax + 20, py0 = ay - 34;
+        for (let i = 0; i < 12; i++) { S.put(b, px0 + 4 + Math.round(i * 0.6), py0 - 4 - i, WD[i % 4 === 0 ? 3 : 4]); S.put(b, px0 + 5 + Math.round(i * 0.6), py0 - 4 - i, WD[1]); }
+        for (let i = -4; i <= 6; i++) {
+          const x = px0 + 4 + i, y = py0 - 5 + Math.round(i * 0.5) + Math.round(i * i * 0.06);
+          S.put(b, x, y, MTq[i === 6 ? 5 : 4]); S.put(b, x, y + 1, MTq[1]);
+        }
+        box(b, px0 + 3, py0 - 6, 3, 3, MTq[2]); S.put(b, px0 + 3, py0 - 6, MTq[5]);
+        break;
+      }
       case 'cabinet': {
         // armário de remédios (Casa de Cura): branco, portas de vidro com frascos, gavetas e a cruz verde no alto
         const Wd = 2 * T;
@@ -1637,7 +1883,7 @@ const WorldArt = (() => {
     const img = ctx.createImageData(map.width, map.height);
     const px = new Uint32Array(img.data.buffer);
     const P = S.PAL[map.biome] || S.PAL.forest;
-    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2], floor: FIXED.wood[4], tile: TILE[4], checker: CHECK[3], wall: WALL[1] };
+    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2], floor: FIXED.wood[4], tile: TILE[4], checker: CHECK[3], calcada: LIME[4], sun: SUN_GOLD[2], wall: WALL[1] };
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) px[y * map.width + x] = COL[TERRAIN[map.ground[y][x]].art] || COL.grass;
     for (const o of map.objects) {
       const def = WORLD_OBJECTS[o[0]];

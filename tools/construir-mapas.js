@@ -42,6 +42,10 @@ const OBJ = {
   4: 'workbench',
   // estabelecimentos da vila, cada um com o seu desenho: h Casa de Cura (hospital), a lAboratório, e Empório
   h: 'clinic', a: 'lab', e: 'shop',
+  // praça: u chafariz (a bacia), n canteiro, i banco
+  u: 'fountain', n: 'planter', i: 'bench',
+  // pedreira (minério de nível 1 na vila)
+  q: 'quarry',
 };
 // chão embaixo de alguns objetos (os outros pegam o terreno mais comum em volta)
 const UNDER = { '~': 'w', ')': 'w', ':': 'd' };

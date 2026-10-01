@@ -618,10 +618,12 @@ function loadContent(G, dir = DIR) {
     }
   }
   // ---------------- recursos das profissões (conteudo/recursos.json) ----------------
-  // { "<mapa>": { "levels": [mín, máx], "count": quantos ao mesmo tempo, "jobs": { "miner": peso, ... } } }
+  // { "<mapa>": { "levels": [mín, máx], "count": quantos ao mesmo tempo, "jobs": { "miner": peso, ... },
+  //   "areas": { "fisher": [[x0, y0, x1, y1], ...], ... } } }
   // Os lugares saem do próprio mapa: Mineiro perto de pedras, rochedos, cristais e penhascos; Lenhador perto de
   // árvores; Fazendeiro na grama e na terra; Pescador na água da margem (e na lava); água funda (a 2+ células da
   // margem) só com montaria que nada. Tudo alcançável a partir da chegada, longe de portais, NPCs e da chegada.
+  // "areas" (opcional) escolhe onde cada profissão nasce: só os lugares dela dentro dos retângulos valem.
   const resources = {};
   const resFile = path.join(dir, 'recursos.json');
   const resRaw = fs.existsSync(resFile) ? readJson(resFile) || {} : {};
@@ -637,13 +639,24 @@ function loadContent(G, dir = DIR) {
     if (!isInt(r.count, 1, 40)) { E('"count": quantos recursos ao mesmo tempo (1 a 40)'); continue; }
     if (!isObj(r.jobs) || !Object.keys(r.jobs).length || !Object.entries(r.jobs).every(([k, v]) => G.NODE_JOB_IDS.includes(k) && isNum(v, 0.01, 1000))) { E('"jobs": { ' + G.NODE_JOB_IDS.map((j) => '"' + j + '": peso').join(', ') + ' }'); continue; }
     const cells = resourceCells(G, map);
+    if (r.areas != null) {
+      const okRect = (a) => Array.isArray(a) && a.length === 4 && isInt(a[0], 0, map.width - 1) && isInt(a[1], 0, map.height - 1) && isInt(a[2], a[0], map.width - 1) && isInt(a[3], a[1], map.height - 1);
+      if (!isObj(r.areas) || !Object.entries(r.areas).every(([k, list]) => G.NODE_JOB_IDS.includes(k) && Array.isArray(list) && list.length && list.every(okRect))) {
+        E('"areas": { "profissão": [[x0, y0, x1, y1], ...] } com retângulos dentro do mapa'); continue;
+      }
+      for (const [job, list] of Object.entries(r.areas)) {
+        const inside = (c) => list.some(([x0, y0, x1, y1]) => c[0] >= x0 && c[0] <= x1 && c[1] >= y0 && c[1] <= y1);
+        cells[job] = cells[job].filter(inside);
+        if (job === 'fisher') cells.deep = cells.deep.filter(inside);
+      }
+    }
     const jobs = [];
     for (const [job, w] of Object.entries(r.jobs)) {
       if (cells[job].length || (job === 'fisher' && cells.deep.length)) jobs.push([job, w]);
       else warnings.push('conteudo/recursos.json › ' + id + ': nenhum lugar para ' + G.JOBS[job].name + ' neste mapa (ficou de fora)');
     }
     if (!jobs.length) { E('nenhuma profissão tem lugar neste mapa'); continue; }
-    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells };
+    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells, areas: r.areas ? JSON.parse(JSON.stringify(r.areas)) : null };
     Object.defineProperty(rc, 'cellSet', { value: Object.fromEntries(G.NODE_JOB_IDS.map((j) => [j, new Set(cells[j].map((c) => c[0] + ',' + c[1]))])) });
     Object.defineProperty(rc, 'deepSet', { value: new Set(cells.deep.map((c) => c[0] + ',' + c[1])) });
     resources[id] = rc;
@@ -701,7 +714,7 @@ function loadContent(G, dir = DIR) {
 }
 
 // ---------------- recursos: lugares de cada profissão num mapa ----------------
-const MINE_NEAR = new Set(['rock', 'bigRock', 'crystal', 'volcanic', 'pillar']);
+const MINE_NEAR = new Set(['rock', 'bigRock', 'crystal', 'volcanic', 'pillar', 'quarry']);
 const WOOD_NEAR = new Set(['tree', 'pine', 'deadTree', 'palm', 'stump', 'logs']);
 const FARM_GROUND = new Set(['g', 'G', 'd', 'm']);
 function resourceCells(G, map) {
