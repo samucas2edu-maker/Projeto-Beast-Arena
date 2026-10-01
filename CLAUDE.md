@@ -2,6 +2,14 @@
 
 MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **português** (interface, comentários, documentação, mensagens de commit).
 
+## Decisões do dono do jogo para as próximas versões (combinadas em 01/10/2026; ainda não feitas)
+Quando mexer nesses sistemas, siga isto: vale mais que as regras abaixo que conflitarem (funções-chave por raça, efeito de prova só de quem tem a função-chave, traços que só ajustam a IA, nome da habilidade num balão sobre quem usa). Ao implementar cada item, reescreva as regras do sistema e tire o item daqui.
+1. **Cada raça com uma função primária e uma secundária**, e a biologia mostra isso. Exemplo do dono: **Peixes** têm primária **Suporte de buffs e debuffs** (recarga e conjuração muito boas, mas pouca força de cura, porque cura escala com Elemento) e secundária **Dano ao longo do tempo** (é fixo: não escala com Força nem com Elemento; o peixe aplica os acúmulos e não deixa cair, então eles se somam muitas vezes e no fim da luta dão muito dano). Vale para toda raça. Muda o jeito atual das raças. A tabela das outras raças e as regras dos acúmulos ainda vão ser combinadas.
+2. **Acabar com a regra "só quem tem a função-chave aplica efeito no chefe"**: todo monstro pode aplicar efeitos em chefes. Os chefes ficam mais fáceis, então recalibrar depois (`npm run sim-chefes`).
+3. **Os traços ditam a IA e a estratégia do monstro** (hoje pesam pouco). Ex.: o **Estrategista** sempre usa habilidade de controle quando o alvo está carregando uma habilidade. Cada traço com um comportamento marcante.
+4. **Tela de estatísticas durante a luta**: quem causou mais dano, quem curou mais, quem recebeu mais dano etc.
+5. **Na luta, nada de nome de habilidade em cima da cabeça dos monstros** (os balões de `callout` da v0.17 "ficaram horríveis"): só o visual da própria habilidade, e o visual tem que mostrar o que ela é. Ex.: uma habilidade que lança chamas numa área em cone na frente do monstro tem visual de fogo.
+
 ## Como rodar
 - `npm install` (uma vez; única dependência: `ws`) · `npm run dev` (http://localhost:8080, com Arena de Testes e ferramentas) · `npm start` (produção) · `npm test` (6 baterias: `tools/test.js`, `test-server.js`, `test-sistemas.js`, `test-mmo.js`, `test-historia.js`, `test-economia.js`; tem que passar antes de todo commit).
 - Node 22.5+ (usa `node:sqlite`). Banco em `data/` (não vai para o git), cópias diárias em `data/backups/`. Administração: `tools/admin.js`; primeiro admin com `ADMIN_USERS=usuario`.
