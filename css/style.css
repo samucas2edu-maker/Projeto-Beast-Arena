@@ -721,6 +721,9 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 .form-field input, .form-field select { width: 100%; }
 .narrow-screen { max-width: 640px; margin: 0 auto; }
 .item-dot { width: 14px; height: 14px; border: 2px solid #0b121b; flex-shrink: 0; transform: rotate(45deg); margin: 0 3px; }
+/* sela: a própria montaria (retrato em pixel art, 1 pixel da arte = 1 px) */
+.mount-icon { width: 52px; height: 42px; flex-shrink: 0; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse 22px 5px at 50% 92%, rgba(0, 0, 0, 0.35), transparent); }
+.mount-icon canvas { image-rendering: pixelated; display: block; }
 .item-row, .friend-row { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; flex-wrap: wrap; }
 .it-info, .fr-info { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 2px; }
 .it-info b, .fr-info b { font-weight: normal; font-family: var(--pixel); font-size: 9px; line-height: 1.5; }

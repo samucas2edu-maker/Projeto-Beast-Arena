@@ -17,6 +17,7 @@ const WorldView = {
   raf: 0, last: 0,
   marker: null,
   fx: [],
+  lines: [],
   keys: new Set(), keyT: 0,
   bubbles: new Map(),
 
@@ -85,6 +86,7 @@ const WorldView = {
     this.ctx = canvas.getContext('2d');
     this.camInit = false;
     this.fx = [];
+    this.lines = [];
     // toque / clique
     let down = null;
     canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -337,6 +339,7 @@ const WorldView = {
     this.keyMove(t);
     Avatar.pump(4);
     MonsterSprites.pump(4);
+    Mounts.pump(4);
     this.draw(t);
   },
   // cada passada de um chefe andando por perto sacode a tela (mais forte quanto mais perto; até ~9 células)
@@ -415,6 +418,7 @@ const WorldView = {
       else if (it.fl) this.drawFollower(ctx, it.fl, t);
       else this.drawEnt(ctx, it.e, t);
     }
+    this.drawLines(ctx, t);
     this.drawFx(ctx, t);
     this.labels = [];
     this.drawPortalLabels(ctx, m);
@@ -448,8 +452,10 @@ const WorldView = {
     this.nodeGlow(ctx, n, t, x, y);
     const sp = WorldArt.node(n.job, n.rar, World.map.biome, n.x * 7 + n.y);
     const born = n.born ? clamp((performance.now() - n.born) / 500, 0, 1) : 1;
+    // golpe da ferramenta: o recurso treme um instante
+    const hit = n.hitT && t - n.hitT < 160 ? (Math.floor((t - n.hitT) / 40) % 2 ? 1 : -1) : 0;
     ctx.globalAlpha = (n.done ? 0.4 : 1) * born;
-    ctx.drawImage(sp.canvas, x - Math.round(sp.w / 2), y - sp.h + 2);
+    ctx.drawImage(sp.canvas, x - Math.round(sp.w / 2) + hit, y - sp.h + 2);
     ctx.globalAlpha = 1;
   },
   // pesca: círculos na água (na lava, bolhas) e um peixe pulando de vez em quando; água funda tem borda tracejada
@@ -654,51 +660,173 @@ const WorldView = {
     // parado: respira e pisca (cada personagem numa fase própria, para não piscarem juntos)
     if (e.idlePh == null) e.idlePh = (hashString(String(e.id)) % 997) / 997 * 3.7;
     e.lift = 0;
-    if (e.mt) { this.drawMount(ctx, e, t, fx, fy); return; }
-    const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : e.st === 'gather' ? this.workPose(t, e.idlePh) : Avatar.idlePose(t, e.idlePh);
+    // coletando: o golpe da profissão (ferramenta na mão, virado para o recurso)
+    const ws = e.st === 'gather' && !moving ? this.workState(e, t) : null;
+    if (ws) { e.dir = this.gatherDir(e); this.workTick(e, ws, t); }
+    if (e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt)) { this.drawMount(ctx, e, t, fx, fy, ws); return; }
+    const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : ws ? this.workPose(e, ws) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, pose);
   },
-  // coletando: um passo de trabalho (balança o corpo no ritmo da ferramenta)
-  workPose(t, ph) { return ['walkA', 'idle', 'walkB', 'idle'][Math.floor(t / 220 + (ph || 0)) & 3]; },
-  // montaria (sela do Domador): a criatura anda e o treinador vai sentado em cima; na água, só o
-  // lombo aparece (nadando)
-  drawMount(ctx, e, t, fx, fy) {
-    const look = e.mt, moving = !!e.path;
-    if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
-    const hx = e.hx || 1;
-    const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
-    const fly = Models.flies(look);
-    const pose = fly ? this.flapPose(t, 2, e.idlePh) : moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh) & 3] : ((t / 1000 + e.idlePh) % 1.6 < 0.8 ? 'idle' : 'breath');
-    const f = MonsterSprites.get(look, view, pose);
-    const base = MonsterSprites.frame(look, view, 'idle');
-    const m = World.map;
-    const cx = Math.round(e.x), cy = Math.round(e.y);
-    const wet = !fly && m && m.ground[cy] && m.ground[cy][cx] === 'w';
-    const body = base.ay - base.top;
-    if (wet) {
-      // nadando: corta a parte de baixo e desenha a linha da água
-      const cut = Math.round(body * 0.3);
-      const hgt = f.ay - cut;
-      if (hgt > 0) ctx.drawImage(f.canvas, 0, 0, f.canvas.width, hgt, fx - f.ax, fy - f.ay, f.canvas.width, hgt);
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = '#e2f6ff';
-      const r = Math.max(6, (base.right - base.left) * 0.4);
-      for (let a = 0; a < 14; a++) { const an = a / 14 * Math.PI * 2 + t / 600; ctx.fillRect(Math.round(fx + Math.cos(an) * r), Math.round(fy - cut + Math.sin(an) * 1.6), 1, 1); }
-      ctx.globalAlpha = 1;
-      e.lift = Math.round(body * 0.62) - Math.round(cut * 0.5);
-    } else {
-      ctx.fillStyle = 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(6, (base.right - base.left) * (Models.hovers(look) ? 0.26 : 0.36)), 2.2);
-      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
-      e.lift = Math.round(body * 0.62);
+  // ---------------- trabalho das profissões (só na tela) ----------------
+  // picareta, machado e enxada: preparar (fase 0) -> golpe (1, o impacto no fim da preparação) -> voltar (2);
+  // period = um golpe (ms), a = fim da preparação, b = duração do golpe (frações). A vara de pesca lança,
+  // espera com a linha na água e, no fim da espera (o meu jogador), puxa o peixe.
+  WORK: {
+    miner: { tool: 'pick', period: 780, a: 0.44, b: 0.24 },
+    lumberjack: { tool: 'axe', period: 840, a: 0.46, b: 0.22 },
+    farmer: { tool: 'hoe', period: 960, a: 0.4, b: 0.3 },
+    fisher: { tool: 'rod' },
+  },
+  // para onde olha quem coleta: para o recurso, mas sempre de lado ou na diagonal (de frente ou de costas o golpe
+  // some atrás do corpo); olhando para o oeste a ferramenta vai na mão esquerda, do lado da câmera
+  gatherDir(e) {
+    const g = e.gat, d = Avatar.dirOf(g.x - Math.round(e.x), g.y - Math.round(e.y)) || e.dir;
+    return d === 's' || d === 'n' ? d + (g.west ? 'w' : 'e') : d;
+  },
+  workPose(e, ws, ride) {
+    const left = e.dir === 'w' || e.dir === 'sw' || e.dir === 'nw';
+    const pose = (ride ? 'ride.' : '') + 'work.' + ws.tool + '.' + ws.phase + '.' + ws.tier + (left ? '.l' : '');
+    // as 3 fases desta direção ficam prontas logo no começo (a fila da tela faz aos poucos)
+    const wk = ws.tool + ws.tier + e.dir + (ride ? 'r' : '');
+    if (e.gat && e.gat.warm !== wk) {
+      e.gat.warm = wk;
+      for (let i = 0; i < 3; i++) {
+        const p = (ride ? 'ride.' : '') + 'work.' + ws.tool + '.' + i + '.' + ws.tier + (left ? '.l' : '');
+        if (ride) Avatar.getRaw(e.look, e.dir, p); else Avatar.get(e.look, e.dir, p);
+      }
     }
-    // o treinador, sentado (sem passo de caminhada; balança um pouco com a montaria)
-    const bob = moving ? (Math.floor(e.walkPh * 2) & 1) : 0;
-    const a = Avatar.get(e.look, e.dir, e.st === 'gather' ? this.workPose(t, e.idlePh) : Avatar.idlePose(t, e.idlePh));
-    ctx.drawImage(a.canvas, fx - a.ax, fy - a.ay - e.lift + bob);
+    return pose;
+  },
+  workState(e, t) {
+    const W = this.WORK[e.job];
+    if (!W || !e.gat) return null;
+    const me = e.me && World.gather ? World.gather : null;
+    const tier = me && Game.s ? (bestTool(Game.s, e.job) || { lv: e.gat.tl }).lv : e.gat.tl;
+    const el = Math.max(0, t - e.gat.t0);
+    if (W.tool === 'rod') {
+      const left = me ? me.ms - (t - me.at) : Infinity;
+      const pull = left < 620;
+      return { tool: 'rod', tier, phase: pull ? 2 : el < 360 ? 0 : 1, el, cast: el >= 360, pull, hits: el >= 560 ? 1 : 0 };
+    }
+    const cyc = el / W.period, f = cyc - Math.floor(cyc);
+    return { tool: W.tool, tier, phase: f < W.a ? 0 : f < W.a + W.b ? 1 : 2, hits: Math.floor(cyc - W.a) + 1 };
+  },
+  // impactos: lascas e faíscas saem do recurso, que treme; o som só do meu
+  workTick(e, ws, t) {
+    if (!e.gat || ws.hits <= e.gat.hits) return;
+    e.gat.hits = ws.hits;
+    const T = WORLD_TILE, x = e.gat.x * T + 8, y = e.gat.y * T + 9;
+    const n = World.nodeAt(e.gat.x, e.gat.y);
+    if (n) n.hitT = t;
+    const R = (a, b) => a + Math.random() * (b - a);
+    const add = (o) => this.fx.push(Object.assign({ x, y, t: performance.now(), g: 0, s: 1 }, o));
+    if (e.job === 'miner') {
+      for (let i = 0; i < 4; i++) add({ vx: R(-55, 55), vy: R(-95, -40), g: 120, life: R(160, 280), c: i % 2 ? '#fff6b0' : '#ffd84a' });
+      for (let i = 0; i < 3; i++) add({ vx: R(-35, 35), vy: R(-70, -35), g: 340, life: R(380, 520), c: i % 2 ? '#9aa4ae' : '#6c7480', s: 2 });
+    } else if (e.job === 'lumberjack') {
+      for (let i = 0; i < 4; i++) add({ y: y - 4, vx: R(-50, 50), vy: R(-80, -30), g: 320, life: R(380, 560), c: i % 2 ? '#e2b47a' : '#a87a4a', s: i % 2 ? 2 : 1 });
+      if (Math.random() < 0.7) add({ y: y - 12, vx: R(-14, 14), vy: R(-10, 6), g: 30, life: R(800, 1100), c: '#7ed36a', s: 2 });
+    } else if (e.job === 'farmer') {
+      for (let i = 0; i < 5; i++) add({ y: y + 1, vx: R(-45, 45), vy: R(-75, -30), g: 330, life: R(360, 520), c: i % 2 ? '#7a5434' : '#a0784c', s: i < 2 ? 2 : 1 });
+      add({ y: y - 3, vx: R(-20, 20), vy: R(-60, -40), g: 200, life: 500, c: '#9bd14f', s: 1 });
+    } else if (e.job === 'fisher') {
+      for (let i = 0; i < 6; i++) add({ vx: Math.cos(i) * 26, vy: R(-40, -15), g: 160, life: R(260, 380), c: '#e2f6ff' });
+    }
+    if (e.me) Sound.play({ miner: 'mine', lumberjack: 'chop', farmer: 'dig', fisher: 'cast' }[e.job] || 'hit');
+  },
+  // pesca: linha da ponta da vara até a boia (que balança na água); puxando, a boia vem para perto
+  castLine(e, ws, t, ax, ay, pose, base) {
+    if (!ws.cast || !e.gat) return;
+    const tip = Avatar.tipOf(e.dir, pose);
+    if (!tip) return;
+    const T = WORLD_TILE;
+    const bx = e.gat.x * T + 8 - this.camX, by = e.gat.y * T + 9 - this.camY;
+    const o = base || [ax, ay];
+    this.lines.push({ x1: o[0] + tip[0], y1: o[1] + tip[1], x2: bx, y2: by, pull: ws.pull, el: ws.el, t });
+  },
+  drawLines(ctx, t) {
+    for (const L of this.lines) {
+      // a boia: balança; mergulha de vez em quando (beliscada); puxando, desliza para a vara
+      const k = L.pull ? 0.35 : 0;
+      const dip = !L.pull && Math.sin(t / 900 + L.x2) > 0.93 ? 2 : 0;
+      const bx = Math.round(lerp(L.x2, L.x1, k)), by = Math.round(lerp(L.y2, L.y1, k) + Math.sin(t / 320) * (L.pull ? 0 : 1) + dip);
+      // linha com barriga (curva) da ponta até a boia
+      const mx = (L.x1 + bx) / 2, my = Math.max(L.y1, by) + (L.pull ? 1 : 4);
+      const n = Math.max(6, Math.round(Math.hypot(bx - L.x1, by - L.y1)));
+      ctx.fillStyle = 'rgba(236,236,226,0.85)';
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+        ctx.fillRect(Math.round(a * L.x1 + b * mx + c * bx), Math.round(a * L.y1 + b * my + c * by), 1, 1);
+      }
+      // anéis na água em volta da boia
+      const ph = ((t / 1300) + (L.x2 % 7) / 7) % 1;
+      ctx.globalAlpha = 0.7 * (1 - ph);
+      ctx.fillStyle = '#e2f6ff';
+      const r = 2 + ph * 5;
+      for (let a = 0; a < 10; a++) { const an = a / 10 * Math.PI * 2; ctx.fillRect(Math.round(bx + Math.cos(an) * r), Math.round(by + 1 + Math.sin(an) * r * 0.45), 1, 1); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#10141c'; ctx.fillRect(bx - 1, by - 2, 3, 4);
+      ctx.fillStyle = '#ff4a3a'; ctx.fillRect(bx, by - 1, 1, 1);
+      ctx.fillStyle = '#f4f4ec'; ctx.fillRect(bx, by, 1, 1);
+    }
+    this.lines = [];
+  },
+  // coletou (o meu): o recurso salta do lugar até o treinador; na pesca, o peixe pula da água
+  onGathered(m) {
+    const me = World.me(), n = World.nodes.get(m.id);
+    if (!me || !n) return;
+    const T = WORLD_TILE, rar = JOB_RARITY[n.rar] || JOB_RARITY.comum;
+    const x = n.x * T + 8, y = n.y * T + 8, tx = me.x * T + 8, ty = me.y * T - 6 - (me.lift || 0);
+    const now = performance.now();
+    this.fx.push({ x, y, vx: (tx - x) / 0.5, vy: (ty - y) / 0.5 - 90, g: 360, t: now, life: 500, c: n.job === 'fisher' ? '#7fb8e0' : rar.color, s: 3 });
+    if (n.job === 'fisher') {
+      for (let i = 0; i < 8; i++) this.fx.push({ x, y, vx: Math.cos(i * 0.8) * 34, vy: -30 - Math.random() * 40, g: 200, t: now, life: 420, c: '#e2f6ff', s: 1 });
+      Sound.play('splash');
+    }
+  },
+  // montaria (sela do Domador): criatura própria (js/models/mounts.js) com o treinador sentado, desenhados à
+  // parte e juntados pela profundidade. Correndo, o quadro anda com a distância (gait.stride células por
+  // ciclo); parada, respira e pisca; na água funda nada com só o lombo de fora (e rema devagar parada); as
+  // aladas voam baixo enquanto andam
+  drawMount(ctx, e, t, fx, fy, ws) {
+    const d = Mounts.def(e.mt), moving = !!e.path, m = World.map;
+    const cx = Math.round(e.x), cy = Math.round(e.y);
+    const wet = !!(d.swim && m && m.ground[cy] && m.ground[cy][cx] === 'w');
+    const cells = e.walkPh / 2;
+    let mpose, rpose;
+    const idle = Avatar.idlePose(t, e.idlePh);
+    if (wet) mpose = 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
+    else if (moving) mpose = 'run' + ((Math.floor(cells / d.gait.stride * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
+    else {
+      const s2 = t / 1000 + e.idlePh * 1.7;
+      mpose = s2 % 4.9 < 0.14 ? 'blink' : idle === 'breath' ? 'breath' : 'idle';
+    }
+    if (ws) rpose = this.workPose(e, ws, true);
+    else rpose = moving ? 'ride' : idle === 'idle' ? 'ride' : 'ride.' + idle;
+    // os passos da direção de agora ficam prontos antes de precisar (montado e parado)
+    if (!moving && e._warm !== e.mt + e.dir) { e._warm = e.mt + e.dir; for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i); }
+    const f = Mounts.ride(e.look, e.mt, e.dir, mpose, rpose);
+    const flying = moving && (d.fly || d.hover) && !wet;
+    if (wet) {
+      // linha da água: anéis em volta (mais largos andando: a esteira)
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#e2f6ff';
+      const r = d.shadow + (moving ? 2 : 0);
+      for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2 + t / 700; ctx.fillRect(Math.round(fx + Math.cos(an) * r), Math.round(fy + Math.sin(an) * 2), 1, 1); }
+      if (moving) for (let i = 0; i < 4; i++) { const ph = ((t / 500 + i / 4) % 1); ctx.globalAlpha = 0.6 * (1 - ph); ctx.fillRect(Math.round(fx - Math.cos(i) * (r + ph * 6)), Math.round(fy + 1 + ph * 2), 2, 1); }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = flying ? 'rgba(12,24,12,0.22)' : 'rgba(12,24,12,0.35)';
+      pxEllipse(ctx, fx, fy + 1, flying || d.hover ? d.shadow * 0.75 : d.shadow, flying || d.hover ? 1.8 : 2.4);
+    }
+    ctx.drawImage(Mounts.canvasOf(f), fx - f.ax, fy - f.ay);
+    const fa = Avatar.frame(e.look, 's', 'idle');
+    e.lift = Math.max(0, (f.ay - f.top) - (fa.ay - fa.top));
+    if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, rpose, [fx - f.ax + f.tipAt[0], fy - f.ay + f.tipAt[1]]);
   },
   // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro)
   flapPose(t, hz, ph) { return ['walkA', 'pass', 'walkB', 'pass'][Math.floor((t / 1000 * hz + (ph || 0)) * 4) & 3]; },
@@ -840,14 +968,16 @@ const WorldView = {
   poof(e) {
     for (let i = 0; i < 10; i++) this.fx.push({ x: e.x * WORLD_TILE + 8, y: e.y * WORLD_TILE + 6, vx: (Math.random() - 0.5) * 30, vy: -Math.random() * 20, t: performance.now(), life: 500 + Math.random() * 300 });
   },
+  // partículas: fumaça dos monstros e o que sai da coleta (lascas, faíscas, terra, respingos); g = gravidade
   drawFx(ctx) {
     const now = performance.now();
     this.fx = this.fx.filter((p) => now - p.t < p.life);
     for (const p of this.fx) {
       const a = (now - p.t) / 1000;
-      ctx.globalAlpha = 1 - (now - p.t) / p.life;
-      ctx.fillStyle = '#f0f4f8';
-      ctx.fillRect(Math.round(p.x + p.vx * a - this.camX), Math.round(p.y + p.vy * a - this.camY), 2, 2);
+      ctx.globalAlpha = Math.min(1, 1.6 * (1 - (now - p.t) / p.life));
+      ctx.fillStyle = p.c || '#f0f4f8';
+      const sz = p.s || 2;
+      ctx.fillRect(Math.round(p.x + p.vx * a - this.camX), Math.round(p.y + p.vy * a + 0.5 * (p.g || 0) * a * a - this.camY), sz, sz);
     }
     ctx.globalAlpha = 1;
   },
@@ -855,7 +985,7 @@ const WorldView = {
   warm() {
     for (const e of World.ents.values()) {
       if (e.kind === 'monster' || e.kind === 'boss') MonsterSprites.frame(e.mon, 'fr', 'idle');
-      else { Avatar.frame(e.look, e.dir || 's', 'idle'); if (e.mt) MonsterSprites.frame(e.mt, 'fr', 'idle'); }
+      else { Avatar.frame(e.look, e.dir || 's', 'idle'); if (e.mt && Mounts.def(e.mt)) Mounts.get(e.mt, e.dir || 's', 'idle'); }
     }
   },
 };

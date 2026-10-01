@@ -159,7 +159,7 @@ function createJobs(H) {
     const g = G.gearOf(p);
     const fx = G.trainerFx(p);
     const mount = G.mountOf(p);
-    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, swim: !!fx.swim, mount: mount ? mount.look : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
+    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, swim: !!fx.swim, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
   }
   function pushGear(accountId, p) {
     const ch = db.characterByAccount(accountId);

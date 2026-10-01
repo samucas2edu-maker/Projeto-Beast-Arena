@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.21.0';
+const GAME_VERSION = '0.22.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -218,6 +218,7 @@ const Game = {
   },
   onGathered(m) {
     if (m.state) this.s = m.state;
+    if (WorldView.isMounted()) WorldView.onGathered(m);
     const it = ITEMS[m.item];
     UI.toast('+' + m.n + ' ' + (it ? it.name : m.item) + ' · +' + m.xp + ' XP de ' + JOBS[m.job].name, 'ok');
     Sound.play(m.up ? 'level' : 'coin');
@@ -304,6 +305,7 @@ const Game = {
         title: ctx.mode === 'wild' ? (ctx.pack ? 'Bando selvagem · ' : 'Monstro selvagem · ') + place : ctx.trainer.fullName + ' · ' + place,
         rightLabel: () => ctx.mode === 'wild' ? 'POÇÕES: ' + this.potionCount() : ctx.trainer.fullName.toUpperCase(),
         onEnd: (b) => this.onBattleEnd(ctx, b),
+        extract: r.result.rewards ? r.result.rewards.extract : null,   // Caçador: o bumerangue no fim da vitória
         playerTrainerSeed: this.s.trainerSeed,
         playerLook: this.character ? this.character.look : null,
         enemyLook: ctx.trainer ? ctx.trainer.look : null,

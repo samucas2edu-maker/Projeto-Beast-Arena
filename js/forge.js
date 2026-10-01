@@ -289,8 +289,10 @@ const Forge = (() => {
     for (let k = 0; k < N; k++) if (line[k]) col[k] = mats[matb[k]].ramp[0];
     // olhos e detalhes desenhados em pixel
     if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ], cam);
-    // contorno externo (preto levemente tingido)
+    // contorno externo (preto levemente tingido); opt.depth: devolve também a profundidade de cada pixel
+    // (o contorno fica com a do pixel vizinho), para juntar dois desenhos pela profundidade (montaria + treinador)
     const out = new Uint32Array(col);
+    const keep = !!(opt && opt.depth);
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const k = j * W + i;
@@ -300,13 +302,22 @@ const Forge = (() => {
         else if (i < W - 1 && matb[k + 1] >= 0) q = k + 1;
         else if (j > 0 && matb[k - W] >= 0) q = k - W;
         else if (j < H - 1 && matb[k + W] >= 0) q = k + W;
-        if (q >= 0) out[k] = mats[matb[q]].ramp[0];
+        if (q >= 0) { out[k] = mats[matb[q]].ramp[0]; if (keep) dep[k] = dep[q]; }
       }
     }
     // área opaca (para sombra/posicionamento)
     let top = H, bottom = 0, left = W, right = 0;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (out[j * W + i] >>> 24) { top = Math.min(top, j); bottom = Math.max(bottom, j); left = Math.min(left, i); right = Math.max(right, i); }
-    return { buf: out, w: W, h: H, ax: -minX, ay: -minY, top, bottom, left, right };
+    const res = { buf: out, w: W, h: H, ax: -minX, ay: -minY, top, bottom, left, right };
+    if (keep) res.dep = dep;
+    return res;
+  }
+  // profundidade (no desenho) de um ponto do modelo: a mesma conta do raio (para juntar desenhos)
+  function depthOf(x, y, z, yawDeg, pitchDeg) {
+    const cam = pitchDeg != null ? camera(pitchDeg) : CAM;
+    const a = yawDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const w = [x * ca + z * sa, y, -x * sa + z * ca];
+    return { sx: w[0], sy: -(w[1] * cam.CP - w[2] * cam.SP), t: FAR + w[0] * cam.DW[0] + w[1] * cam.DW[1] + w[2] * cam.DW[2] };
   }
 
   // Olhos, boca etc. (padrões de pixels) projetados a partir de âncoras 3D
@@ -354,5 +365,5 @@ const Forge = (() => {
     return c;
   }
 
-  return { ramp, rampHex, ell, cone, box, torus, render, toCanvas, rotMat };
+  return { ramp, rampHex, ell, cone, box, torus, render, toCanvas, rotMat, depthOf, FAR };
 })();

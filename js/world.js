@@ -107,7 +107,7 @@ const World = {
       case '+': this.upsertPlayer(m); break;
       case '-': this.ents.delete(m.id); break;
       case 'mv': case 'mmv': this.setPath(m.id, m.p); break;
-      case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) { e.st = m.st || ''; e.job = m.job || null; } break; }
+      case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) { e.st = m.st || ''; e.job = m.job || null; this.setGather(e, m.st === 'gather' && Number.isInteger(m.nx) ? [m.nx, m.ny, m.tl] : null); } break; }
       // ---------- recursos das profissões (cada canal tem os seus) ----------
       case 'n+': this.nodes.set(m.id, this.nodeOf(m)); break;
       case 'n-': { const n = this.nodes.get(m.id); if (n) { this.nodes.delete(m.id); this.emit('nodeGone', n); } break; }
@@ -229,14 +229,22 @@ const World = {
     // montaria e skin (equipamento do treinador): velocidade e aparência vêm do servidor
     e.spd = typeof p.spd === 'number' && p.spd > 0 ? p.spd : 1;
     e.speed = WORLD_SPEED * e.spd;
-    e.mt = p.mt && typeof p.mt === 'object' ? p.mt : null;
+    e.mt = typeof p.mt === 'string' && typeof Mounts !== 'undefined' && Mounts.def(p.mt) ? p.mt : null;   // modelo da montaria
     e.sw = !!p.sw;
     e.job = p.job || null;
+    if (!e.gat || !Array.isArray(p.gn)) this.setGather(e, p.st === 'gather' && Array.isArray(p.gn) ? p.gn : null);
     e.title = p.title || null;
     e.st = p.st || '';
     e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
     e.me = p.id === this.meId;
     if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
+  },
+  // coleta de um jogador (o recurso [x, y, nível da ferramenta]): marca o começo do golpe e de que lado ele fica
+  // (west: recurso bem ao norte ou ao sul é golpeado na diagonal do lado para onde o personagem já olhava;
+  // a tela vira para o recurso quando ele para de andar: WorldView.gatherDir)
+  setGather(e, gn) {
+    if (!gn || !Number.isInteger(gn[0]) || !Number.isInteger(gn[1])) { e.gat = null; return; }
+    e.gat = { x: gn[0], y: gn[1], tl: clamp(gn[2] | 0, 1, JOB_MAX), t0: performance.now(), hits: 0, west: e.dir === 'w' || e.dir === 'sw' || e.dir === 'nw' };
   },
   addMonster(m) {
     const e = { id: m.id, kind: 'monster', mon: m.mon, name: m.mon.name, level: m.mon.level, x: m.x, y: m.y, path: null, k: 0, speed: MONSTER_SPEED, dir: 's', walkPh: Math.random() * 4, st: m.st || '', born: performance.now() };

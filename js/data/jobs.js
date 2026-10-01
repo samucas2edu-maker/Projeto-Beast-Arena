@@ -353,25 +353,24 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
   recipe('colar_' + lv, 'jeweler', lv, { item: cid, n: 1 }, { [R('pepita', lv)]: 2, [R('perola', lv)]: 1, [R('gemaRara', lv)]: 1 });
 }
 
-// Domador: selas (a montaria aparece no mapa; speed = +velocidade no mapa; swim = anda na água funda)
-// look: aparência da criatura (as mesmas peças dos monstros)
-const C3 = (h, s, l, h2, s2, l2, h3) => ({ h, s, l, h2, s2, l2, h3 });
+// Domador: selas. Cada sela traz a sua montaria, uma criatura própria (modelo em js/models/mounts.js, nada do
+// gerador de monstros): speed = +velocidade no mapa; swim = atravessa a água funda nadando
 const SADDLES = [
-  { key: 'lobo', lv: 1, name: 'Sela de Lobo Cinzento', speed: 0.15, look: { family: 'canine', parts: { body: 0, head: 0, arms: 0, legs: 0, special: 3 }, element: 'earth', size: 1.15, colors: C3(210, 0.08, 0.55, 210, 0.1, 0.78, 30) } },
-  { key: 'lagarto', lv: 2, name: 'Sela de Lagarto Corredor', speed: 0.2, look: { family: 'reptile', parts: { body: 0, head: 0, arms: 0, legs: 0, special: 3 }, element: 'earth', size: 1.2, colors: C3(100, 0.45, 0.45, 60, 0.4, 0.7, 40) } },
-  { key: 'ave', lv: 3, name: 'Sela de Ave Corredora', speed: 0.25, fx: { gatherSpeed: 0.03 }, look: { family: 'bird', parts: { body: 2, head: 2, arms: 0, legs: 1, special: 3 }, element: 'earth', size: 1.25, colors: C3(35, 0.35, 0.6, 20, 0.3, 0.82, 30) } },
-  { key: 'lince', lv: 4, name: 'Sela de Lince', speed: 0.3, look: { family: 'feline', parts: { body: 2, head: 2, arms: 3, legs: 0, special: 3 }, element: 'earth', size: 1.15, colors: C3(35, 0.55, 0.55, 30, 0.3, 0.85, 20) } },
-  { key: 'tartaruga', lv: 5, name: 'Sela de Tartaruga do Rio', speed: 0.15, swim: true, look: { family: 'reptile', parts: { body: 1, head: 0, arms: 4, legs: 3, special: 0 }, element: 'water', size: 1.25, colors: C3(160, 0.4, 0.45, 45, 0.4, 0.65, 190) } },
-  { key: 'loboAlfa', lv: 6, name: 'Sela de Lobo Alfa', speed: 0.35, fx: { docility: 0.03 }, look: { family: 'canine', parts: { body: 0, head: 0, arms: 1, legs: 2, special: 1 }, element: 'electric', size: 1.3, colors: C3(230, 0.25, 0.3, 200, 0.5, 0.72, 50) } },
-  { key: 'tigre', lv: 7, name: 'Sela de Tigre de Guerra', speed: 0.4, fx: { dropRate: 0.05 }, look: { family: 'feline', parts: { body: 1, head: 3, arms: 2, legs: 4, special: 2 }, element: 'fire', size: 1.3, colors: C3(25, 0.75, 0.5, 0, 0, 0.92, 10) } },
-  { key: 'peixeVoador', lv: 8, name: 'Sela de Peixe-Voador', speed: 0.35, swim: true, fx: { gatherSpeed: 0.05 }, look: { family: 'fish', parts: { body: 0, head: 0, arms: 1, legs: 4, special: 0 }, element: 'water', size: 1.3, colors: C3(195, 0.6, 0.55, 185, 0.45, 0.82, 200) } },
-  { key: 'grifo', lv: 9, name: 'Sela de Grifo', speed: 0.5, fx: { jobXp: 0.05 }, look: { family: 'mythic', parts: { body: 1, head: 1, arms: 1, legs: 1, special: 3 }, element: 'earth', size: 1.35, colors: C3(40, 0.5, 0.55, 0, 0, 0.92, 30) } },
-  { key: 'dragao', lv: 10, name: 'Sela de Dragão Celeste', speed: 0.6, swim: true, fx: { docility: 0.03, jobXp: 0.05 }, look: { family: 'mythic', parts: { body: 0, head: 0, arms: 0, legs: 0, special: 0 }, element: 'water', size: 1.4, colors: C3(200, 0.6, 0.55, 190, 0.5, 0.85, 210) } },
+  { key: 'lobo', lv: 1, name: 'Sela de Lobo Cinzento', speed: 0.15 },
+  { key: 'lagarto', lv: 2, name: 'Sela de Lagarto Corredor', speed: 0.2 },
+  { key: 'ave', lv: 3, name: 'Sela de Ave Corredora', speed: 0.25, fx: { gatherSpeed: 0.03 } },
+  { key: 'lince', lv: 4, name: 'Sela de Lince', speed: 0.3 },
+  { key: 'tartaruga', lv: 5, name: 'Sela de Tartaruga do Rio', speed: 0.15, swim: true },
+  { key: 'loboAlfa', lv: 6, name: 'Sela de Lobo Alfa', speed: 0.35, fx: { docility: 0.03 } },
+  { key: 'tigre', lv: 7, name: 'Sela de Tigre de Guerra', speed: 0.4, fx: { dropRate: 0.05 } },
+  { key: 'peixeVoador', lv: 8, name: 'Sela de Peixe-Voador', speed: 0.35, swim: true, fx: { gatherSpeed: 0.05 } },
+  { key: 'grifo', lv: 9, name: 'Sela de Grifo', speed: 0.5, fx: { jobXp: 0.05 } },
+  { key: 'dragao', lv: 10, name: 'Sela de Dragão Celeste', speed: 0.6, swim: true, fx: { docility: 0.03, jobXp: 0.05 } },
 ];
 for (const s of SADDLES) {
   const id = 'sl_' + s.key;
   const fx = Object.assign({ moveSpeed: s.speed }, s.fx || {});
-  JOB_ITEMS[id] = { name: s.name, kind: 'saddle', job: 'tamer', lv: s.lv, fx, mount: { look: s.look, swim: !!s.swim }, sell: 30 * s.lv, color: '#7dffb0' };
+  JOB_ITEMS[id] = { name: s.name, kind: 'saddle', job: 'tamer', lv: s.lv, fx, mount: { model: s.key, swim: !!s.swim }, sell: 30 * s.lv, color: '#7dffb0' };
   recipe('sela_' + s.key, 'tamer', s.lv, { item: id, n: 1 },
     plus({ [R('couro', s.lv)]: 3, [R('la', s.lv)]: 2, [R('tora', s.lv)]: 2, [R('minerio', s.lv)]: 1, [R('pelagem', s.lv)]: 1 }, s.lv, [[9, 'osso', 1]]), { shop: true });
 }
@@ -405,7 +404,7 @@ const MASTERPIECES = [
     item: { id: 'f_lendario', name: 'Banquete Lendário', kind: 'consumable', use: { food: { str: 0.08, elem: 0.08, def: 0.08, hp: 0.08 }, battles: 8 }, sell: 300, color: '#ffb13b' } },
   { key: 'sela_unicornio', job: 'tamer', lv: 7, cost: { cacLend: 1, madLend: 1, couro: 3, pelagem: 1 },
     item: { id: 'sl_unicornio', name: 'Sela de Unicórnio', kind: 'saddle', fx: { moveSpeed: 0.5, docility: 0.04, gatherSpeed: 0.05 }, sell: 900, color: '#ffb13b',
-      mount: { swim: false, look: { family: 'mythic', parts: { body: 2, head: 2, arms: 3, legs: 4, special: 1 }, element: 'electric', size: 1.35, colors: C3(50, 0.15, 0.92, 45, 0.7, 0.62, 280) } } } },
+      mount: { model: 'unicornio', swim: false } } },
   { key: 'traje_artesao', job: 'tailor', lv: 7, cost: { fazLend: 1, cacLend: 1, la: 3, fibra: 1 },
     item: { id: 'sk_artesao', name: 'Traje do Mestre Artesão', kind: 'skin', fx: { gatherSpeed: 0.06, jobXp: 0.06 }, sell: 700, color: '#ffb13b',
       look: { outfit: 'gibao', hat: 'capacete', color: 4, color2: 1, hatColor: 4 } } },
@@ -413,7 +412,7 @@ const MASTERPIECES = [
     item: { id: 'j_colar_vinculo', name: 'Colar do Vínculo', kind: 'jewel', slot: 'colar', fx: { docility: 0.08, regen: 0.012 }, sell: 1500, color: '#ffb13b' } },
   { key: 'sela_fenix', job: 'tamer', lv: 10, cost: { madLend: 1, cacLend: 1, pelagem: 2, couro: 3 },
     item: { id: 'sl_fenix', name: 'Sela de Fênix', kind: 'saddle', fx: { moveSpeed: 0.7, jobXp: 0.08, dropRate: 0.08 }, sell: 1800, color: '#ffb13b',
-      mount: { swim: false, look: { family: 'mythic', parts: { body: 4, head: 1, arms: 1, legs: 3, special: 2 }, element: 'fire', size: 1.4, colors: C3(18, 0.85, 0.55, 45, 0.9, 0.62, 5) } } } },
+      mount: { model: 'fenix', swim: false } } },
 ];
 for (const m of MASTERPIECES) {
   const it = Object.assign({ job: m.job, lv: m.lv, masterpiece: true }, m.item);

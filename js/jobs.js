@@ -191,6 +191,16 @@ Object.assign(Screens, {
   },
 
   // ---------------- equipamento do treinador ----------------
+  // ícone de um item na lista: a sela mostra a própria montaria (js/models/mounts.js); o resto, o losango da cor
+  itemIcon(d, color) {
+    if (d && d.kind === 'saddle' && d.mount && typeof Mounts !== 'undefined' && Mounts.def(d.mount.model)) return el('span', { class: 'mount-icon' }, Mounts.portrait(d.mount.model));
+    return el('span', { class: 'item-dot', style: { background: color || (d ? d.color : '#2a3440') } });
+  },
+  // a descrição da sela ganha o jeito de andar da montaria
+  itemDesc(d) {
+    if (d && d.kind === 'saddle' && d.mount && typeof Mounts !== 'undefined' && Mounts.def(d.mount.model)) return d.desc + ' ' + Mounts.blurb(d.mount.model);
+    return d ? d.desc : '';
+  },
   GEAR_LABELS: { colar: 'Colar', anel1: 'Anel (mão direita)', anel2: 'Anel (mão esquerda)', sela: 'Sela (montaria)', skin: 'Skin (aparência)' },
   jobsGear(body) {
     const s = Game.s, g = gearOf(s);
@@ -204,8 +214,8 @@ Object.assign(Screens, {
       if (d) actions.push(el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.unequip', { slot }) }, 'Tirar'));
       if (slot === 'sela' && d) actions.push(el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.mount', { on: !g.mounted }) }, g.mounted ? 'Descer' : 'Montar'));
       panel.appendChild(el('div', { class: 'item-row' }, [
-        el('span', { class: 'item-dot', style: { background: d ? d.color : '#2a3440' } }),
-        el('div', { class: 'it-info' }, [el('b', null, Screens.GEAR_LABELS[slot] + ': ' + (d ? d.name : '—')), d ? el('span', { class: 'small muted' }, d.desc + (slot === 'sela' ? (g.mounted ? ' (montado)' : ' (guardada: monte para valer)') : '')) : null]),
+        Screens.itemIcon(d),
+        el('div', { class: 'it-info' }, [el('b', null, Screens.GEAR_LABELS[slot] + ': ' + (d ? d.name : '—')), d ? el('span', { class: 'small muted' }, Screens.itemDesc(d) + (slot === 'sela' ? (g.mounted ? ' (montado)' : ' (guardada: monte para valer)') : '')) : null]),
       ].concat(actions)));
     }
     body.appendChild(panel);
@@ -218,7 +228,7 @@ Object.assign(Screens, {
       const btns = d.kind === 'jewel' && d.slot === 'anel'
         ? [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel1' }) }, 'Mão direita'), el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel2' }) }, 'Mão esquerda')]
         : [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id }) }, 'Equipar')];
-      box.appendChild(el('div', { class: 'item-row' }, [el('span', { class: 'item-dot', style: { background: d.color } }), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, d.desc)])].concat(btns)));
+      box.appendChild(el('div', { class: 'item-row' }, [Screens.itemIcon(d), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, Screens.itemDesc(d))])].concat(btns)));
     }
     body.appendChild(box);
   },

@@ -227,7 +227,7 @@ function createBosses(H) {
             capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined };
+          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;
         H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens

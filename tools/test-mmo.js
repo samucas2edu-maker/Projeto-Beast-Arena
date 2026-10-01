@@ -265,6 +265,7 @@ const CL = clientCode();
     e = await A.c.waitFor((x) => x.t === 'err');
     check('sem energia (o Soberano pede ' + T.G.ENERGY.cost.regional + '): recusado', e && /Energia insuficiente/.test(e.text));
     grant('ana', fullEnergy);
+    grant('ana', (p) => { p.items.t_trapper_10 = 1; p.jobs.trapper = { lv: 10, xp: 0 }; });   // Caçador: extrai do chefe
     await sleep(100);
     A.c.drain(); B.c.drain();
     A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA });
@@ -280,6 +281,9 @@ const CL = clientCode();
     check('vitória (equipe forte)', fa && fa.won && fa.result.winner === 0);
     check('a luta do Soberano gastou ' + T.G.ENERGY.cost.regional + ' de energia', fa && fa.state.energy.v === 300 - T.G.ENERGY.cost.regional, fa && JSON.stringify(fa.state.energy));
     check('recompensa, experiência para cada monstro e insígnia de chefe', fa && fa.rewards && fa.rewards.got.length > 0 && fa.state.items.bossToken === 1 && fa.rewards.xp.length === 3);
+    const exB = fa && fa.rewards.extract;
+    check('Caçador: extrai do chefe e a tela recebe o que saiu (o bumerangue passa no fim da luta)', !!exB && Object.values(exB.items).reduce((a, n) => a + n, 0) === 1 &&
+      Object.keys(exB.items).every((id) => fa.state.items[id] >= 1 && T.G.ITEMS[id].job === 'trapper'), JSON.stringify(exB));
     check('conta vitórias contra chefes e conquista', fa && fa.state.stats.bossWins === 1 && fa.notes.some((n) => /Caçador de chefes/.test(n)));
     check('missão "vencer o chefe" concluída', fa && fa.notes.some((n) => /Teste do Chefe/.test(n)) && fa.state.quests.teste_boss.done);
     check('a vida dos monstros depois da luta continua', fa && fa.state.monsters[teamA[0]].hpFrac === fa.result.fighters.find((f) => f.uid === fa.yours[0]).hpFrac);

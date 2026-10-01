@@ -355,9 +355,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     try { need = hooks.gatherCheck(s.account, nodeInfo(n)); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível coletar.' }); if (!e.status) console.error('[mundo] coleta', e); return; }
     n.busy.add(s.accountId);
-    s.gather = { id: n.id, job: n.job, until: t + need.ms };
+    // os outros veem o golpe certo: a profissão, o recurso (para onde virar e mirar) e o nível da ferramenta
+    s.gather = { id: n.id, job: n.job, until: t + need.ms, x: n.x, y: n.y, tl: need.tool ? need.tool.lv : 1 };
     s.status = 'gather';
-    broadcast(s.inst, { t: 'st', id: s.id, st: 'gather', job: n.job });
+    broadcast(s.inst, { t: 'st', id: s.id, st: 'gather', job: n.job, nx: n.x, ny: n.y, tl: s.gather.tl });
     send(s, { t: 'gather.start', id: n.id, ms: need.ms, energy: need.energy });
     nodeUpdate(s.inst, n);
   }
@@ -605,11 +606,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   // ---------------- jogadores ----------------
-  // spd: velocidade (montaria e skin; o aparelho anima com ela); mt: montaria (aparência da criatura);
-  // job: profissão de quem está coletando agora
+  // spd: velocidade (montaria e skin; o aparelho anima com ela); mt: montaria (o modelo da criatura, js/models/mounts.js);
+  // job/gn: profissão e recurso [x, y, nível da ferramenta] de quem está coletando agora
   function playerPublic(s, t) {
     return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined,
-      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.swim || undefined, job: s.gather ? s.gather.job : undefined }, motionOut(s.ent, t));
+      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.swim || undefined, job: s.gather ? s.gather.job : undefined,
+      gn: s.gather ? [s.gather.x, s.gather.y, s.gather.tl] : undefined }, motionOut(s.ent, t));
   }
   // aparência e velocidade do equipamento do treinador (server/jobs.js: gearView)
   function applyGear(s, v) {

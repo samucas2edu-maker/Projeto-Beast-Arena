@@ -92,6 +92,8 @@ const BattleView = {
   listT: 0,
   flRows: null,   // linhas da aba Lutadores (uma por monstro)
   potionAnim: null,
+  extractAnim: null,     // Caçador: o bumerangue passando pelos vencidos (opts.extract)
+  extractPlayed: false,
   tab: 'list',   // aba aberta no celular: 'list' (Lutadores), 'log' (Registro) ou 'stats' (Estatísticas)
   statsT: 0,
 
@@ -103,6 +105,8 @@ const BattleView = {
     this.paused = false;
     this.lastSeq = 0;
     this.potionAnim = null;
+    this.extractAnim = null;
+    this.extractPlayed = false;
 
     const canvas = el('canvas', { width: String(RW), height: String(RH), 'aria-label': 'Arena de batalha' });
     this.canvas = canvas;
@@ -284,6 +288,7 @@ const BattleView = {
     }
     this.renderer.render();
     if (this.potionAnim) this.drawPotion(now);
+    if (this.extractAnim) this.drawExtract(now);
     this.updateLog();
     this.listT -= dt;
     if (this.listT <= 0) { this.listT = 0.25; this.renderFighterList(); }
@@ -295,8 +300,12 @@ const BattleView = {
       Sound.music(null);
       Sound.play(b.winner === (this.opts.side || 0) ? 'win' : 'lose');
     }
-    // a tela final espera a queda do último (e a do chefe, que é mais longa)
-    const hold = this.renderer && this.renderer.endHold ? this.renderer.endHold(b) : 1.3;
+    // a tela final espera a queda do último (e a do chefe, que é mais longa) e o bumerangue do Caçador
+    let hold = this.renderer && this.renderer.endHold ? this.renderer.endHold(b) : 1.3;
+    if (b.state === 'ended' && this.wantsExtract(b)) {
+      if (!this.extractAnim && b.endT > hold - 0.35) this.playExtract();
+      hold += 1.3;
+    }
     if (b.state === 'ended' && b.endT > hold && !this.notified) {
       this.notified = true;
       if (this.opts.onEnd) this.opts.onEnd(b);
@@ -401,6 +410,77 @@ const BattleView = {
       const d = STATUS_DEFS[s.id];
       const left = Math.ceil(s.dur - s.t);
       row.info.appendChild(el('span', { class: 'fl-st' }, [statusIconEl(s.id), d.name + (s.stacks > 1 ? ' x' + s.stacks : '') + (left > 0 && left < 100 ? ' ' + left + 's' : '')]));
+    }
+  },
+
+  // ---------- Caçador: o bumerangue extrai recursos dos vencidos ----------
+  // opts.extract = o que o servidor já entregou (rewards.extract); a tela só mostra, uma vez por luta
+  wantsExtract(b) {
+    const ex = this.opts.extract;
+    return !this.extractPlayed && !!ex && !!ex.items && Object.keys(ex.items).length > 0 && b.winner === (this.opts.side || 0);
+  },
+  playExtract() {
+    const b = this.battle;
+    const targets = b.realFighters(this.opts.side ? 0 : 1).map((f) => ({ x: f.x, y: f.y - 14 })).sort((p, q) => p.x - q.x);
+    if (!targets.length) { this.extractPlayed = true; return; }
+    const cam = this.renderer ? this.renderer.camX : 0;
+    const from = { x: (cam + 11) / RS, y: ARENA.y1 - 40 };
+    const pts = [from, ...targets, from];
+    const len = [0];
+    for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const ids = Object.keys(this.opts.extract.items);
+    const tool = Game.s && typeof bestTool === 'function' ? bestTool(Game.s, 'trapper') : null;
+    this.extractAnim = {
+      t0: performance.now(), dur: 1150, pts, len, hit: 0, trail: [],
+      colors: ids.map((id) => (ITEMS[id] && ITEMS[id].color) || '#ffd84a'),
+      metal: Avatar.TOOL_METAL[((tool && tool.lv) || 1) - 1] || '#c87533',
+      n: ids.reduce((s, id) => s + (this.opts.extract.items[id] | 0), 0),
+    };
+    Sound.play('whirl');
+  },
+  drawExtract(now) {
+    const a = this.extractAnim, b = this.battle, ctx = this.renderer.ctx;
+    const k = clamp((now - a.t0) / a.dur, 0, 1);
+    // posição no caminho (treinador > vencidos > treinador), em arcos para cima entre um ponto e outro
+    const d = k * a.len[a.len.length - 1];
+    let i = 1;
+    while (i < a.len.length - 1 && a.len[i] < d) i++;
+    const seg = Math.max(1e-6, a.len[i] - a.len[i - 1]), u = clamp((d - a.len[i - 1]) / seg, 0, 1);
+    const P = a.pts[i - 1], Q = a.pts[i];
+    const x = lerp(P.x, Q.x, u), y = lerp(P.y, Q.y, u) - Math.sin(u * Math.PI) * Math.min(26, seg * 0.35);
+    // passou por um vencido: brilhos nas cores do que saiu dele
+    while (a.hit < a.pts.length - 2 && d >= a.len[a.hit + 1]) {
+      const t = a.pts[a.hit + 1];
+      for (let j = 0; j < 12; j++) {
+        const an = Math.random() * Math.PI * 2, sp = 25 + Math.random() * 45;
+        b.particles.push({ x: t.x, y: t.y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 30, life: 0.7, t: 0, color: j % 3 ? a.colors[j % a.colors.length] : '#ffffff', size: 2 });
+      }
+      Sound.play('coin');
+      a.hit++;
+    }
+    a.trail.push([x, y]);
+    if (a.trail.length > 7) a.trail.shift();
+    ctx.save();
+    this.renderer.worldTransform(ctx);   // mesma câmera da arena
+    a.trail.forEach(([tx, ty], j) => { ctx.globalAlpha = 0.12 + j * 0.05; ctx.fillStyle = '#f4f4ec'; ctx.fillRect(Math.round(tx * RS) - 1, Math.round(ty * RS) - 1, 2, 2); });
+    ctx.globalAlpha = 1;
+    // o bumerangue girando: dois braços em V (contorno escuro e o metal da ferramenta)
+    const cx = Math.round(x * RS), cy = Math.round(y * RS), th = (now - a.t0) / 1000 * 24;
+    for (const pass of [0, 1]) {
+      ctx.fillStyle = pass ? a.metal : '#10141c';
+      for (const an of [th, th + 1.9]) {
+        for (let r = 0; r <= 7; r++) {
+          const px = Math.round(cx + Math.cos(an) * r), py = Math.round(cy + Math.sin(an) * r);
+          if (pass) ctx.fillRect(px, py, 2, 2); else ctx.fillRect(px - 1, py - 1, 4, 4);
+        }
+      }
+    }
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cx, cy, 1, 1);
+    ctx.restore();
+    if (k >= 1) {
+      b.texts.push({ x: a.pts[0].x + 20, y: a.pts[0].y - 6, text: '+' + a.n + ' CAÇADOR', color: '#ffd84a', big: false, t: 0, dur: 1.2 });
+      this.extractAnim = null;
+      this.extractPlayed = true;
     }
   },
 

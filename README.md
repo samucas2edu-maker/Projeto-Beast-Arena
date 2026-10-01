@@ -297,6 +297,26 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
 
+## Montarias únicas e animações de coleta (v0.22)
+
+| O quê | Como funciona |
+|---|---|
+| **Montarias próprias** | As 12 selas trazem criaturas feitas só para isso (`js/models/mounts.js`), nada do gerador de monstros: Lobo Cinzento, Lagarto Corredor, Ave Corredora, Lince, Tartaruga do Rio, Lobo Alfa, Tigre de Guerra, Peixe-Voador, Grifo, Dragão Celeste e, nas obras-primas, Unicórnio e Fênix. Cada uma com sela, manta, rédeas e detalhes próprios (crina, chifre, listras, carapaça, asas de penas, chamas) |
+| **Treinador montado** | Sentado na sela, pernas nos flancos e mãos nas rédeas. Montaria e treinador são desenhados à parte e juntados pela profundidade de cada pixel: o pescoço passa na frente das pernas e o treinador na frente da garupa, em todas as 8 direções |
+| **Andar** | Cada montaria tem o seu passo (galope do lobo, do tigre e do unicórnio; corrida do lagarto e da ave; saltos do lince; passo firme da tartaruga; voo do grifo e da fênix; ondulação do dragão), em 6 quadros que avançam com a distância percorrida (as patas não "patinam"). Parada, respira e pisca. Os quadros são feitos aos poucos e os da direção de agora ficam prontos enquanto ela está parada |
+| **Nadar e voar** | Na água funda, as que nadam (tartaruga, peixe-voador e dragão) ficam com só o lombo de fora, com anéis em volta e esteira andando. Grifo e fênix levantam voo enquanto correm (a sombra fica no chão); peixe-voador e dragão flutuam |
+| **Coleta** | Cada profissão com o seu golpe em 3 tempos (preparar, golpear, voltar): picareta no minério, machado na madeira, enxada na terra; a vara de pesca lança, espera com a boia balançando (e às vezes afundando) e puxa no fim. A ferramenta tem a cor do nível dela (Cobre a Oricalco). Faíscas e lascas, serragem e folhas, terra e brotos, respingos: saem do recurso, que treme a cada golpe, e o que foi coletado salta até o treinador (o peixe pula da água). Sons próprios para cada golpe, a linha e o peixe |
+| **De lado, sempre** | Quem coleta vira para o recurso, mas de lado ou na diagonal (de frente ou de costas o golpe some atrás do corpo); olhando para o oeste, a ferramenta passa para a mão esquerda, do lado da câmera. Montado, coleta da sela, com o golpe descendo pelo flanco da montaria |
+| **Todos veem** | O servidor avisa a todos qual recurso cada jogador coleta e o nível da ferramenta: os outros veem o mesmo golpe, a mesma ferramenta e a mesma linha de pesca |
+| **Caçador** | No fim da vitória em que o Caçador extrai algo (selvagens e chefes), o bumerangue sai do treinador, passa girando por cada monstro vencido soltando brilhos nas cores do que saiu e volta, antes da docilização e do resultado |
+| **Telas** | A bolsa e *Profissões › Equipamento* mostram cada sela com o retrato da própria montaria e o jeito de ela andar |
+
+Prévia animada de todas as montarias (8 direções, correndo, paradas, nadando, com e sem o treinador) e dos golpes de coleta a pé e montado: `tools/montarias.html` (modo dev).
+
+**Decisões minhas (revisem):** as aladas voam só correndo (paradas, pousam); o golpe da coleta é sempre de lado ou na diagonal e vai para a mão esquerda olhando para o oeste; a vara puxa no último pouco mais de meio segundo da espera (só quem pesca sabe quanto falta: os outros veem lançar e esperar); montado, o golpe no chão desce pelo flanco da montaria; os ícones das selas mostram a montaria parada de três quartos.
+
+Testes novos (`tools/test.js`): toda sela com uma montaria própria registrada (sem aparência de monstro) e nenhuma repetida; nado igual na sela e no modelo; todas as poses montam com assento e a linha da água; a corrida muda ao longo do passo; cada montaria desenhada com o treinador por cima; as 4 ferramentas nas 3 fases, nas duas mãos, a pé e montado, com a mão alcançando o cabo; a mão esquerda é o espelho da direita; a ponta da vara aparece em toda direção; todo som pedido pela tela existe. `tools/test-mmo.js`: o Caçador extrai do Soberano e a tela recebe o que saiu. `tools/test-profissoes.js`: todos veem a montaria pelo modelo.
+
 ## Ritmo de progressão (v0.21)
 
 | O quê | Como funciona |
@@ -327,7 +347,7 @@ Testes novos: XP dividida, curva depois da história, passe premium + assinatura
 | **Cozinheiro** | Comidas que curam um monstro, curam a equipe toda, revivem, ou dão **bônus de atributos** (Força, Elemento, Defesa, Vida ou velocidade de ataque, de +5% a +14%) nas próximas lutas que não são PvP (natureza, treinadores e chefes; uma comida de cada vez) |
 | **Fabricante de Poções** | As poções de docilização (Dócil, Serena, Harmonia, Soberana, Celeste) e duas que **só ele faz**: Radiante (eficácia 115%) e Primordial (130%) |
 | **Joalheiro** | Um colar e dois anéis: docilidade dos monstros enfrentados (+2% a +8%), regeneração fora da luta (vida por minuto), coleta mais rápida, XP de profissão e chance de materiais. Os efeitos somam, com teto |
-| **Domador** | 12 selas. Montado, o treinador anda mais rápido no mapa (+15% a +70%) e todos veem a montaria (lobo, lagarto, ave corredora, lince, tartaruga, tigre, peixe-voador, grifo, dragão, unicórnio, fênix). **Tartaruga, Peixe-Voador e Dragão nadam**: atravessam a água funda, onde nascem peixes mais raros. Algumas selas dão efeitos extras |
+| **Domador** | 12 selas. Montado, o treinador anda mais rápido no mapa (+15% a +70%) e todos veem a montaria (desde a v0.22, criaturas próprias: lobo, lagarto, ave corredora, lince, tartaruga, tigre, peixe-voador, grifo, dragão, unicórnio, fênix). **Tartaruga, Peixe-Voador e Dragão nadam**: atravessam a água funda, onde nascem peixes mais raros. Algumas selas dão efeitos extras |
 | **Alfaiate** | 11 skins com roupas e chapéus novos (macacão, gibão, traje nobre; capacete com lanterna, chapéu de palha, capuz, coroa), que só existem como skin. A skin cobre a aparência no mapa (o personagem salvo não muda); algumas dão pequenos efeitos (velocidade no mapa, coleta mais rápida, XP de profissão) |
 | **Comércio** | Tudo das profissões vende no Vendedor (ouro), troca entre jogadores e vai ao **Mercado de Jogadores** (aba *Itens*: lotes à venda e pedidos de compra por item, com o melhor preço de cada lado, o livro de cada item e a média do dia) |
 | **Números** | `npm run sim-profissoes`: maximizar uma profissão de coleta levava ~900 coletas e ~2.000 de energia; uma de fabricação, de 160 a 260 fabricações (na v0.21 virou ~4.000 coletas e ~100 h de graça: veja [Ritmo de progressão (v0.21)](#ritmo-de-progressão-v021)). Todo nível de cada profissão de coleta aparece em algum mapa |

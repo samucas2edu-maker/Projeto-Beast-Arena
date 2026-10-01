@@ -99,7 +99,8 @@ const Sound = {
     src.connect(f); f.connect(g); g.connect(o.bus || this.sfxBus);
     src.start(t0);
   },
-  // name: ui, hit, crit, ko, reaction, win, lose, coin, level, tame, refuse, notify, error, boss, door
+  // name: ui, hit, crit, ko, reaction, win, lose, coin, level, tame, refuse, notify, error, boss, door,
+  // mine, chop, dig, cast, splash, whirl
   play(name) {
     if (!Settings.v.sfx || !this.ensure() || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
@@ -123,6 +124,14 @@ const Sound = {
       case 'error': this.tone(140, t, 0.16, { type: 'square', vol: 0.14 }); break;
       case 'boss': this.tone(55, t, 0.9, { to: 45, type: 'sawtooth', vol: 0.3 }); [57, 60, 64].forEach((k, i) => this.tone(n(k), t + 0.2 + i * 0.18, 0.3, { type: 'square', vol: 0.14 })); break;
       case 'door': this.noise(t, 0.18, { freq: 900, vol: 0.2 }); this.tone(n(64), t + 0.05, 0.12, { type: 'triangle', vol: 0.14 }); break;
+      // profissões: picareta na pedra, machado na madeira, enxada na terra, linha de pesca e peixe saindo da água
+      case 'mine': this.noise(t, 0.05, { freq: 3800, filter: 'highpass', vol: 0.2 }); this.tone(n(96), t, 0.07, { type: 'triangle', vol: 0.15 }); this.tone(n(103), t + 0.01, 0.05, { type: 'square', vol: 0.05 }); break;
+      case 'chop': this.tone(230, t, 0.08, { to: 120, type: 'triangle', vol: 0.26 }); this.noise(t, 0.06, { freq: 1100, vol: 0.2 }); break;
+      case 'dig': this.noise(t, 0.13, { freq: 520, vol: 0.32 }); this.tone(95, t, 0.08, { to: 60, type: 'triangle', vol: 0.16 }); break;
+      case 'cast': this.noise(t, 0.2, { freq: 2600, filter: 'highpass', vol: 0.1 }); this.tone(1100, t, 0.18, { to: 380, type: 'triangle', vol: 0.05 }); break;
+      case 'splash': this.noise(t, 0.28, { freq: 2200, vol: 0.26 }); this.tone(320, t, 0.12, { to: 130, type: 'triangle', vol: 0.12 }); break;
+      // Caçador: o bumerangue zunindo (ida e volta)
+      case 'whirl': [0, 0.09, 0.18].forEach((d, i) => this.noise(t + d, 0.06, { freq: 1600 + i * 500, filter: 'bandpass', vol: 0.14 })); break;
       default: break;
     }
   },

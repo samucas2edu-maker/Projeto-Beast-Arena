@@ -39,6 +39,7 @@ Object.assign(Game, {
       rightLabel: () => (m.type === 'global' ? 'BOSS GLOBAL' : 'BOSS REGIONAL'),
       sideNames: [m.type === 'global' ? 'Seu grupo' : 'Sua equipe', m.boss], side: 0, music: 'boss',
       playerLook: Game.character ? Game.character.look : null,
+      extract: m.rewards ? m.rewards.extract : null,   // Caçador: o bumerangue no fim da vitória
       onEnd: (b) => {
         Game.verifyReplay(b, m.result);
         if (m.state) Game.s = m.state;
@@ -194,8 +195,8 @@ Object.assign(Screens, {
         // profissões: por profissão, nível e raridade
         if (items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
         list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), el('p', { class: 'small muted' }, note)].concat(items.map((it) => el('div', { class: 'item-row' }, [
-          el('span', { class: 'item-dot', style: { background: it.rarity ? JOB_RARITY[it.rarity].color : it.color || '#8aa3b5' } }),
-          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, it.desc + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : ''))]),
+          Screens.itemIcon(ITEMS[it.id] || it, it.rarity ? JOB_RARITY[it.rarity].color : it.color || '#8aa3b5'),
+          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : ''))]),
           kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
             : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
               : ['jewel', 'saddle', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar') : null,

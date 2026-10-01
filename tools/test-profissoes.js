@@ -277,7 +277,7 @@ const { check, section } = sb;
       check('equipar sela (sai da bolsa)', r.status === 200 && r.json.state.gear.sela === 'sl_tartaruga' && !r.json.state.items.sl_tartaruga);
       r = await T.cmd(A.token, 'jobs.mount', { on: true });
       const plus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt, 2000);
-      check('montado: todos veem a montaria e a velocidade maior', r.status === 200 && plus && plus.spd === 1.15 && plus.mt.family === 'reptile');
+      check('montado: todos veem a montaria (criatura própria, não um monstro) e a velocidade maior', r.status === 200 && plus && plus.spd === 1.15 && plus.mt === 'tartaruga');
       m = await gather(A, nd, 6000);
       check('com a tartaruga: nada até a água funda e pesca', m && m.t === 'gather.start', JSON.stringify(m));
       m = await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);

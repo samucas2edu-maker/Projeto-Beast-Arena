@@ -1734,6 +1734,64 @@ section('Arenas desenhadas: mesma luta no servidor e no aparelho');
   check('12 lutas numa arena desenhada: idênticas nos dois lados', same === total, same + '/' + total);
 }
 
+section('Montarias únicas e animações de coleta (v0.22)');
+{
+  // os modelos da tela (sem navegador): montarias (js/models/mounts.js, já carregado com os outros modelos) e o treinador
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/avatar.js'), 'utf8'), { filename: 'js/avatar.js' });
+  const saddles = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'saddle');
+  check('toda sela traz uma montaria própria (modelo de js/models/mounts.js, nada do gerador de monstros)', saddles.length >= 12 && saddles.every((id) => {
+    const m = ITEMS[id].mount;
+    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => k === 'model' || k === 'swim');
+  }), saddles.filter((id) => !ITEMS[id].mount || !Mounts.def(ITEMS[id].mount.model)).join());
+  check('... cada sela com a sua criatura (nenhuma repetida) e nada a mais registrado', new Set(saddles.map((id) => ITEMS[id].mount.model)).size === saddles.length && Mounts.ids().length === saddles.length);
+  check('a sela que nada (água funda) é a da montaria que nada, e só ela', saddles.every((id) => !!ITEMS[id].mount.swim === !!Mounts.def(ITEMS[id].mount.model).swim));
+  const poses = (id) => ['idle', 'breath', 'blink'].concat(Array.from({ length: Mounts.RUN }, (_, i) => 'run' + i)).concat(Mounts.def(id).swim ? Array.from({ length: Mounts.SWIM }, (_, i) => 'swim' + i).concat(['swimI']) : []);
+  const bad = [];
+  for (const id of Mounts.ids()) for (const p of poses(id)) {
+    const b = Mounts.build(id, p);
+    if (!b.prims.length || !b.seat || b.seat.length !== 3 || !b.seat.every(Number.isFinite)) bad.push(id + ':' + p);
+    if (p.startsWith('swim') !== (b.clipY != null)) bad.push(id + ':' + p + ' (linha da água)');
+  }
+  check('toda montaria monta todas as poses (parada, respirando, piscando, ' + Mounts.RUN + ' de corrida e as de nado), com assento', !bad.length, bad.slice(0, 6).join(', '));
+  const sig = (b) => JSON.stringify(b.prims);
+  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
+  // o desenho de verdade de cada uma (de três quartos), e o treinador sentado nela, juntados pela profundidade
+  const drawn = Mounts.ids().map((id) => {
+    const mf = Mounts.frame(id, 'se', 'idle'), rf = Avatar.raw(DEFAULT_LOOK, 'se', 'ride');
+    const c = Mounts.compose(mf, rf, 'se');
+    const n = (f) => { let k = 0; for (const v of f.buf) if (v >>> 24) k++; return k; };
+    return { id, mount: n(mf), rider: n(rf), both: n(c), inside: mf.ax + mf.seat[0] >= 0 && mf.ax + mf.seat[0] < mf.w && mf.ay + mf.seat[1] >= 0 && mf.ay + mf.seat[1] < mf.h };
+  });
+  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4),
+    drawn.filter((d) => !(d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
+  // coleta: ferramenta na mão (as 3 fases), dos dois lados, a pé e montado; a mão alcança o cabo (braço de 2 ossos)
+  const tools = ['pick', 'axe', 'hoe', 'rod'];
+  let reach = true, built = true, mirror = true;
+  const idleN = Avatar.build(DEFAULT_LOOK, 'idle').prims.length;
+  for (const t of tools) for (const ph of [0, 1, 2]) for (const left of [false, true]) for (const ride of [false, true]) {
+    const P = Avatar.toolPose(t, ph, left, ride), sd = left ? 1 : -1;
+    const h = [P.h[0], P.h[1] + (P.dip || 0), P.h[2] - (P.lean || 0)];
+    if (Math.hypot(h[0] - sd * 3.9, h[1] - 12.5, h[2]) > 4.6) reach = false;
+    const pose = (ride ? 'ride.' : '') + 'work.' + t + '.' + ph + '.3' + (left ? '.l' : '');
+    if (Avatar.build(DEFAULT_LOOK, pose).prims.length <= idleN) built = false;
+    const a = Avatar.toolTip(t, ph, false, ride), b = Avatar.toolTip(t, ph, true, ride);
+    if (Math.abs(a[0] + b[0]) > 1e-9 || a[1] !== b[1] || a[2] !== b[2]) mirror = false;
+  }
+  check('coleta: picareta, machado, enxada e vara nas 3 fases, a pé e montado, nas duas mãos', built);
+  check('... a mão sempre alcança o cabo (o braço tem 4,6 de comprimento)', reach);
+  check('... na mão esquerda é o espelho da direita (olhando para o oeste a ferramenta fica do lado da câmera)', mirror);
+  check('... a ponta da vara (onde sai a linha) aparece na tela em toda direção', Avatar.DIRS.every((d) => [0, 1, 2].every((ph) => Array.isArray(Avatar.tipOf(d, 'work.rod.' + ph + '.1')))));
+  // sons: todo som que a tela pede existe (coleta, pesca, bumerangue...)
+  const audio = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  const asked = new Set();
+  for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter((x) => x.endsWith('.js'))) {
+    for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/Sound\.play\('([a-z]+)'\)/g)) asked.add(m[1]);
+    for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/\{ miner: '([a-z]+)', lumberjack: '([a-z]+)', farmer: '([a-z]+)', fisher: '([a-z]+)' \}/g)) m.slice(1).forEach((x) => asked.add(x));
+  }
+  const missing = [...asked].filter((n) => !new RegExp("case '" + n + "'").test(audio));
+  check('todo som pedido pela tela existe em js/audio.js (golpes de coleta, pesca, bumerangue)', ['mine', 'chop', 'dig', 'cast', 'splash', 'whirl'].every((n) => asked.has(n)) && !missing.length, missing.join(', '));
+}
+
 section('Personagem: aparência');
 {
   check('aparência padrão é válida', validLook(DEFAULT_LOOK));
