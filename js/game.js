@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.26.1';
+const GAME_VERSION = '0.27.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -582,7 +582,7 @@ const Screens = {
       for (const m of mons) {
         // respira (quadro achatado) e pisca de vez em quando
         let pose = 'idle';
-        if (!reduce) pose = Models.flies(m.mon) ? ['walkA', 'pass', 'walkB', 'pass'][(t + m.ph) & 3]   // voador: bate as asas
+        if (!reduce) pose = Models.flies(m.mon) ? MonsterSprites.flapPose((t + m.ph) / MonsterSprites.FLY.length)   // voador: bate as asas
           : (t + m.ph * 7) % 19 === 0 ? 'blink' : (t + m.ph) % 4 < 2 ? 'idle' : 'breath';
         const fr = MonsterSprites.frame(m.mon, m.view, pose);
         const base = MonsterSprites.frame(m.mon, m.view, 'idle');

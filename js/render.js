@@ -294,12 +294,12 @@ class BattleRenderer {
     // no ar (salto, recuo) e pouso
     if (z > 1.5) { out.pose = 'jump'; return out; }
     if (t - st.landT < 0.14) { out.pose = 'land'; return out; }
-    // voadores: as asas batem o tempo todo (mais rápido quando se deslocam), sem passos no chão
+    // voadores: as asas batem o tempo todo (mais rápido quando se deslocam), sem passos no chão; o quadro sai da fase
+    // da batida (o corpo sobe e desce junto, dentro do modelo)
     if (Models.flies(f.mon)) {
       const going = Math.hypot(f.vx, f.vy) > 12 || (dt > 0 && moved / dt > 14);
       st.flapPh = (st.flapPh == null ? st.off || 0 : st.flapPh) + (f.boss ? 1.5 : 2.4) * (going ? 1.4 : 1) * dt;
-      const ph = Math.floor(st.flapPh * 4) % 4;
-      out.pose = ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
+      out.pose = MonsterSprites.flapPose(st.flapPh);
       return out;
     }
     // andando: o ciclo acompanha a distância percorrida (os pés não "patinam")
@@ -886,8 +886,9 @@ class BattleRenderer {
     st.stepPose = an.pose;
     const fr = MonsterSprites.get(f.mon, st.view, an.pose);
     const ox = an.ox, oy = an.oy;
+    // quem flutua balança no ar; quem bate asas já sobe e desce no próprio quadro (no ritmo da batida)
     const floats = Models.hovers(f.mon);
-    const bob = floats ? Math.round(Math.sin(b.time * 3 + st.off) * 1.2) : 0;
+    const bob = floats && !Models.flies(f.mon) ? Math.round(Math.sin(b.time * 3 + st.off) * 1.2) : 0;
     const z = px(f.z || 0);
     const dx = gx - fr.ax + ox, dy = gy - fr.ay + oy + bob - z;
     const petrified = b.hasStatus(f, 'petrified');

@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.26 · praça da vila e coleta de nível 1)
+# Beast Arena — versão para testes (v0.27 · batida de asa de verdade)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.27 os monstros que voam batem as asas como os de verdade.** Antes, a asa era uma placa dura girando em volta de um ponto (no Dragão da Tormenta e na Fúria dos Céus o cotovelo e o punho só subiam e desciam, e os ossos esticavam e encolhiam) e o corpo ficava parado no ar. Agora cada asa tem **ombro, cotovelo e punho, com os ossos sempre do mesmo tamanho**, e a batida tem **6 quadros** (eram 3): no alto as asas ficam quase em pé e abertas; descem esticadas, varrendo para a frente, com a ponta entortando para cima pela resistência do ar; embaixo ficam abaixo do corpo e à frente; e sobem **dobradas em Z** (o punho vai na frente e a mão vem arrastada), abrindo de novo só no alto. **O corpo acompanha:** sobe no fim da descida, afunda na subida e empina de leve; a cabeça fica mais parada que o corpo e a cauda vem atrasada. Vale para as aves que voam, os míticos alados (asa de dragão com dedos e membrana, emplumada e rúnica), o deus de Asas Seráficas (as asas saíram das mãos e foram para as costas), os dois chefes alados (a Fúria dos Céus agora voa de corpo deitado, garras recolhidas e cabeça de nível) e as montarias aladas (Grifo e Fênix). Detalhes em [Batida de asa de verdade (v0.27)](#batida-de-asa-de-verdade-v027).
 
 **Na v0.26 a vila cresceu, o centro virou uma praça e a vila ganhou coleta de nível 1 em lugares próprios.** O mapa passou de 44×34 para **56×44 células** para tudo ganhar espaço: cada canto virou um bairro (a Casa de Cura e duas casas a noroeste, a horta e o rio a oeste, o lago no norte, o Empório com as barracas na rua do bosque e o Laboratório logo acima, a pedreira no nordeste, a Oficina e o Coliseu a sudeste) e agora são **4 casas de moradores, uma de cada estilo**. O retângulo de calçamento cinza com o poço no meio deu lugar a uma **calçada portuguesa** (pedrinhas claras com a onda preta, que na beira se desfazem em degradê na terra batida em volta, sem borda reta), com um **mosaico do Sol** de 16 raios no meio, o **chafariz** em cima dele (bacia redonda, taça com jatos e o sol dourado no alto), a estátua, **4 canteiros** com árvores e flores, **4 bancos** e os postes; o Guia Elias fica na frente do chafariz e o poço foi para a horta. A coleta da vila passou de 5 recursos soltos (sem minério) para **8 ao mesmo tempo, todos de nível 1, sorteados com o mesmo peso entre as 4 profissões (em média 2 de cada) e cada um no lugar que combina com ele**: pesca no lago (que ganhou um píer), minério em volta de uma **pedreira** nova no canto nordeste (rocha cortada em degraus com veios de cobre), lenha na clareira das toras ao sul do Coliseu e plantação nos caminhos da horta. Nada nasce na praça nem nas estradas. Detalhes em [Praça da vila e coleta de nível 1 (v0.26)](#praça-da-vila-e-coleta-de-nível-1-v026).
 
@@ -308,6 +310,45 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Batida de asa de verdade (v0.27)
+
+**O problema.** A batida antiga tinha 3 quadros (asa em cima, no meio e embaixo) e a asa era uma peça só, girando inteira em volta de um ponto do corpo (nas aves e nos míticos) ou presa na ponta do braço (no deus alado). Nos dois chefes alados era pior: o cotovelo e o punho só subiam e desciam, então os ossos da asa esticavam e encolhiam a cada batida. E o corpo não se mexia: só as asas.
+
+**A batida nova** é um ciclo de 6 quadros, como o de uma ave de verdade (o golpe de força para baixo e a recuperação dobrada):
+
+| Quadro | Asas | Corpo |
+|---|---|---|
+| 1 | No alto, quase em pé, abertas e inclinadas para trás | No ponto mais baixo |
+| 2 | Descendo esticadas, a ponta entortada para cima pela resistência do ar | Começa a subir, empinando de leve |
+| 3 | Abertas na horizontal, varrendo para a frente | Subindo |
+| 4 | Embaixo do corpo e à frente | No ponto mais alto |
+| 5 | Subindo dobradas em Z: o punho vai na frente, a mão vem arrastada para trás e para baixo | Afundando, com o focinho baixando |
+| 6 | O punho chega no alto, a mão ainda atrás, abrindo | Afundando |
+
+- **Asa articulada** (`Models.kit.wingArm` em `js/models.js`): úmero, antebraço e mão de comprimento fixo, presos no ombro e girando nele. A dobra é a das aves (em Z: o úmero vai para trás, o antebraço volta para a frente e a mão vai para trás), a varrida gira a asa dentro do plano dela (a asa erguida inclina para trás e a abaixada vai para a frente, o caminho da ponta das aves em voo) e a asa vai **pronada** na descida (o bordo da frente mais baixo) e **supinada** na subida.
+- **Asa de penas** (`featherWing`): placas no plano da asa com o lado de baixo mais claro (como as coberteiras de baixo das aves: é o lado que aparece de lado com a asa erguida), as secundárias no braço e as primárias em leque na mão. Dobrada, as penas deitam para trás ao longo do corpo e o leque fecha.
+- **Asa de membrana** (`membraneWing`): os dedos abrem na descida e fecham na subida, com os ossos saltando por cima da membrana, a borda recortada entre as pontas e a membrana presa no flanco.
+- **O corpo no ritmo**: o modelo inteiro sobe e desce e empina com a batida (dentro do quadro, sem o estica-e-achata do sprite); a cabeça compensa e fica mais parada que o corpo; a cauda vem atrasada (desce enquanto o corpo sobe).
+
+**Quem mudou:**
+
+| Quem | Como ficou |
+|---|---|
+| Aves que voam (Pássaro, Águia, Beija-flor) | Os 5 tipos de asa viraram asas de penas articuladas, mais curtas e largas (no estilo dos monstros, de cabeça grande); as asas largas com a mão na cor de marcação, as plumadas com as penas alternadas, a de rapina maior, a lâmina com o fio de metal na borda. O Beija-flor continua batendo na horizontal (a asa varre para a frente e para trás), como os de verdade parados no ar |
+| Míticos alados | Asa de dragão (membrana na cor de marcação, dedos e polegar com garra), emplumada (branca, a parte de baixo e as pontas na cor de marcação) e rúnica (de luz). Asas maiores, do tamanho do corpo; a cabeça fica parada e a cauda acompanha |
+| Deus de Asas Seráficas | As asas saíram das mãos e foram para as costas, entre as omoplatas (brancas, pontas douradas); os braços ficaram curtos, dos lados |
+| Dragão da Tormenta | Asa de membrana articulada, com batida mais curta e pesada (é enorme) e as asas mais erguidas; a cabeça no alto do pescoço fica quase parada e uma onda desce pela cauda no ritmo da batida |
+| Fúria dos Céus | No ar o corpo deita para a frente (as aves voam de corpo quase na horizontal), as garras vão recolhidas para trás, a cabeça fica de nível e a cauda em leque acompanha a batida com atraso; as asas de penas giram no ombro |
+| Grifo e Fênix (montarias) | Voando, a mesma asa articulada, com o corpo (e o treinador na sela) subindo no fim da descida; parados, as asas ficam dobradas encostadas no flanco |
+
+**Onde aparece:** na luta (inclusive na demonstração das habilidades), no mapa (selvagens, bandos e chefes), na vitrine do título e no catálogo (`tools/gerador.html`). Os quadros de voo são `fly0`…`fly5` (`MonsterSprites.FLY`); quem voa não usa mais os quadros de passo, e a tela escolhe o quadro pela fase da batida (`MonsterSprites.flapPose`). Os chefes que voam não fazem mais a tela tremer como passadas, nem na luta nem no mapa (o mapa já dizia "quem voa não pisa").
+
+**Custo:** os quadros de quem voa ficaram de 1,3 a 2 vezes mais caros de montar (mais peças na asa e 3 quadros a mais por vista). São feitos uma vez, em segundo plano, e guardados.
+
+**Decisões minhas (revisem):** asas maiores em alguns monstros (Pássaro, Águia, míticos e deus), para aparecerem em volta da cabeça grande; o lado de baixo das asas de penas mais claro (a barriga) e, na asa emplumada dos míticos, na cor de marcação; no alto da batida as asas ficam a 70° (e não em pé de vez, 90°), para aparecerem dos lados da cabeça de frente e atrás dela de lado; o corpo sobe e desce cerca de 1 pixel em cada sentido no tamanho normal (mais nos chefes, que são enormes).
+
+Testes novos (`tools/test.js`): o ciclo tem 6 quadros e fecha em si mesmo; no alto as asas ficam erguidas e abertas e embaixo abaixo do corpo; na descida a asa vai esticada e pronada e na subida dobrada e supinada; o corpo sobe na descida e afunda na subida; os ossos da asa têm o mesmo tamanho em todo quadro, dos dois lados, presos no ombro; a dobra é em Z; a asa erguida inclina para trás e a abaixada vai para a frente; todo voador (aves, míticos, deus alado e os dois chefes) monta todos os quadros sem conta quebrada e o corpo sobe e desce com a batida; quem voa usa os 6 quadros da batida e nenhum de passo, e quem anda não ganha quadros de voo; a luta, o mapa e a vitrine escolhem o quadro pela fase da batida.
 
 ## Praça da vila e coleta de nível 1 (v0.26)
 

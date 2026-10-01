@@ -6,7 +6,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, builder, flame, spike, bolt, rockPlate, quadLegs,
-    flameFan, ember, bubble, zigSpike, spark, rockCluster, moss } = Models.kit;
+    flameFan, ember, bubble, zigSpike, spark, rockCluster, moss, featherWing, membraneWing, headSteady, tailLag, wingGlide } = Models.kit;
 
   // ---------------- membros ----------------
   function frontLeg(B, P, g, hip, fz, fy, k) {
@@ -38,25 +38,33 @@
     if (P.legs === 4) B.E(ank[0], 0.9 + lift, ank[2] + 0.6, 1.4, 1.0, 1.5, M.dark, { k: 0.4, g });
     else for (const d of [-0.8, 0, 0.8]) B.C(ank[0], 1.0 + lift, ank[2], ank[0] + d, 0.3 + lift, ank[2] + 1.9, 0.4, 0.15, P.legs === 0 ? M.dark : M.beak, { k: 0, g });
   }
-  // em voo (pose.fly) as asas batem: pose.flap +1 no alto, -1 embaixo
-  const FLY_OPEN = -45;                                                  // asas na horizontal (graus de giro)
+  // asas: 0 de dragão (membrana entre os dedos) · 1 emplumadas (brancas, a parte de baixo e as pontas na cor de marcação) ·
+  // 4 rúnicas (de luz). Giram no ombro, no ritmo da batida (pose.wing, ver Models.kit.wingArm): a de dragão desce com os
+  // dedos abertos e a membrana esticada até o flanco e sobe com o punho na frente e os dedos fechados; as de penas
+  // dobram em Z na subida.
+  const DRAGON_WING = { L: [3.0, 3.6], fingers: [7.2, 6.4, 5.2, 3.8], spread: 104, r: 0.85, mr: 0.85 };
+  const FEATHER_WING = { L: [2.4, 3.0, 2.0], p1: 3.6, p2: 6.2, n1: 6, n2: 5, w: 1.45, r: 1.15, fan: 80, nTip: 3 };
+  const RUNE_WING = { L: [2.4, 3.0, 2.0], p1: 4.4, p2: 5.4, n1: 4, n2: 3, w: 1.6, r: 0.8, fan: 66, th: 0.8 };
+  const WING_K = 1.35;                                                   // asas grandes: do tamanho do corpo
   function wings(B, P, W, pose) {
     if (!(P.arms === 0 || P.arms === 1 || P.arms === 4)) return;
-    const flap = pose.walk ? Math.abs(pose.walk) * 12 : 0;
-    const fly = pose.fly ? FLY_OPEN + (pose.flap || 0) * 34 : 0;
-    const wingMat = P.arms === 4 ? M.glow : P.arms === 1 ? M.white : M.mark;
+    const a = pose.wing || wingGlide;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
-      B.push(W.at(sd), 0, 0, sd * fly, W.k || 1);
-      B.E(sd * 2.4, 4.0, -1.2, 0.5, 5.6, 4.0, wingMat, { k: 0.6, g, rot: [sd * 22, 0, sd * (-46 - flap)] });
-      if (P.arms === 0) { spike(B, sd * -1.0, -0.2, 0, sd * 5.6, 8.0, -2.2, 0.75, M.body, { g }); spike(B, sd * 4.4, 6.6, -1.8, sd * 6.4, 1.2, -3.2, 0.4, M.body, { g }); }
-      if (P.arms === 1) B.E(sd * 3.4, 5.6, -1.4, 0.45, 4.2, 3.0, M.mark, { k: 0.5, g, rot: [sd * 22, 0, sd * (-50 - flap)] });
+      B.push(W.at(sd), 0, 0, 0, (W.k || 1) * WING_K);
+      if (P.arms === 0) {
+        membraneWing(B, sd, [0, 0, 0], a, Object.assign({}, DRAGON_WING, { g, mat: M.body, skin: M.mark, thumb: M.claw, flank: [sd * 0.4, -2.8, -4.6] }));
+      } else if (P.arms === 1) {
+        featherWing(B, sd, [0, 0, 0], a, Object.assign({}, FEATHER_WING, { g, mat: M.white, feather: M.white, tipMat: M.mark, under: M.mark }));
+      } else {
+        featherWing(B, sd, [0, 0, 0], a, Object.assign({}, RUNE_WING, { g, mat: M.glow, feather: M.glow }));
+      }
       B.pop();
     }
   }
   function tail(B, P, T, pose, el) {
     const sway = pose.walk || 0;
-    B.push(T.o, 0, T.pitch || 0, 0, T.k || 1);
+    B.push(T.o, 0, (T.pitch || 0) + tailLag(pose, 9), 0, T.k || 1);
     const tips = [[sway * 2.2, 3.4 - T.y, -9.0], [sway * 1.6, 8.6, -4.2], [sway * 3, 3.2 - T.y, -9.8], [sway, 4.4, -9.4], [sway * 1.4, -5.0, -3.4]];
     switch (P.legs) {
       case 1: B.limb([[0, 1, 0], [sway, 3, -3], [sway * 1.5, 6, -4]], 1.0, 0.7, M.body, { k: 0.8, g: G.tail }); B.E(sway * 1.6, 6.8, -4.2, 2.0, 2.3, 2.0, M.mark, { k: 0.8, g: G.tail }); break;
@@ -231,6 +239,7 @@
     const P = mon.parts, B = builder(mon.size);
     const lean = (pose.atk || 0) * 1.8;
     const K = (BASES[P.body] || baseDragao)(B, P, pose, lean);
+    if (pose.wing) K.head.c = [K.head.c[0], K.head.c[1] + headSteady(pose), K.head.c[2]];   // em voo a cabeça fica mais parada
     wings(B, P, K.wings, pose);
     tail(B, P, K.tail, pose, mon.element);
     heads(B, P, K.head, B.s, pal, mon.element);

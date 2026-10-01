@@ -708,6 +708,70 @@ section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
   }));
 }
 
+section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ritmo');
+{
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/sprites.js'), 'utf8'), { filename: 'js/sprites.js' });
+  const fp = Models.flightPose, K = Models.kit, N = Models.FLY_FRAMES;
+  const frames = Array.from({ length: N }, (_, i) => fp(i / N));
+  const same = (a, b) => ['up', 'fold', 'sweep', 'lag', 'aoa', 'bob', 'pitch'].every((k) => Math.abs(a[k] - b[k]) < 1e-9);
+  check('o ciclo tem 6 quadros e fecha em si mesmo (a fase 1 é a 0)', N === 6 && same(fp(0), fp(1)) && same(fp(0.25), fp(1.25)));
+  check('no alto as asas ficam erguidas e abertas; embaixo, abaixo do corpo',
+    frames[0].up > 60 && frames[0].fold < 0.15 && fp(0.5).up < -20 && Math.max(...frames.map((f) => f.up)) === frames[0].up);
+  check('descida (golpe de força): asa esticada e pronada (bordo da frente mais baixo), varrendo para a frente',
+    [1, 2].every((i) => frames[i].fold < 0.05 && frames[i].aoa < 0) && frames[3].sweep > frames[0].sweep);
+  check('subida (recuperação): a asa dobra e vai supinada (bordo de trás mais baixo)', [4, 5].every((i) => frames[i].fold > 0.5 && frames[i].aoa > 0));
+  check('o corpo sobe na descida e afunda na subida (mais alto perto do fim da descida, mais baixo no alto da batida)',
+    fp(0.55).bob > 0.95 && fp(0.05).bob < -0.95 && frames.some((f) => f.pitch < -1) && frames.some((f) => f.pitch > 1));
+  // a asa articulada: ossos de tamanho fixo, presos no ombro
+  const L = [2.1, 2.7, 1.9], sh = [3.8, 11, -0.8], d = (a, b) => K.v3.len(K.v3.sub(a, b));
+  const states = frames.concat([K.wingGlide, fp(0.07), fp(0.37), fp(0.63), fp(0.91), Object.assign({}, fp(0), { fold: 1 })]);
+  let bones = true, root = true;
+  for (const sd of [1, -1]) for (const a of states) for (const amp of [1, 0.82]) {
+    const s0 = [sd * sh[0], sh[1], sh[2]], k = K.wingArm(sd, s0, L, a, { amp, base: [8, 0] });
+    if (Math.abs(d(k.sh, k.el) - L[0]) > 1e-9 || Math.abs(d(k.el, k.wr) - L[1]) > 1e-9 || Math.abs(d(k.wr, k.tip) - L[2]) > 1e-9) bones = false;
+    if (d(k.sh, s0) > 1e-12 || Math.sign(k.wr[0] - s0[0]) !== sd) root = false;
+  }
+  check('asa articulada: úmero, antebraço e mão do mesmo tamanho em todo quadro (nada estica), dos dois lados', bones);
+  check('... a asa gira presa no ombro e fica do lado dela', root);
+  const fold = K.wingArm(1, [0, 0, 0], L, Object.assign({}, fp(0), { fold: 1, sweep: 0, lag: 0 }));
+  const back = (a, b) => K.v3.dot(K.v3.sub(b, a), fold.Cd);
+  check('dobrada em Z, como as aves: o úmero vai para trás, o antebraço volta para a frente (o punho na frente) e a mão vai para trás',
+    back(fold.sh, fold.el) > 0 && back(fold.el, fold.wr) < 0 && back(fold.wr, fold.tip) > 0);
+  const top = K.wingArm(1, [0, 0, 0], L, frames[0]), bottom = K.wingArm(1, [0, 0, 0], L, fp(0.5));
+  check('no alto a asa erguida inclina para trás; embaixo vai para a frente (o caminho da ponta das aves em voo)',
+    top.tip[1] > 3 && top.tip[2] < 0 && bottom.tip[1] < -1 && bottom.tip[2] > 0);
+  // todos os voadores (aves, míticos alados, deus alado e os chefes alados) montam todas as poses, sem conta quebrada
+  const fly = [
+    mon({ family: 'bird', seed: 801, parts: { body: 0, head: 0, arms: 1, legs: 2 } }), mon({ family: 'bird', seed: 802, parts: { body: 3, head: 3, arms: 4, legs: 0 } }),
+    mon({ family: 'bird', seed: 803, parts: { body: 4, head: 2, arms: 2, legs: 4 } }), mon({ family: 'mythic', seed: 804, parts: { body: 0, head: 0, arms: 0, legs: 0 } }),
+    mon({ family: 'mythic', seed: 805, parts: { body: 1, head: 1, arms: 1, legs: 1 } }), mon({ family: 'mythic', seed: 806, parts: { body: 4, head: 2, arms: 4, legs: 3 } }),
+    mon({ family: 'god', seed: 807, parts: { body: 2, head: 0, arms: 2, legs: 0 } }),
+    Object.assign(mon({ family: 'mythic', seed: 808 }), { model: 'dragao_da_tormenta', size: 2.8 }), Object.assign(mon({ family: 'bird', seed: 809 }), { model: 'furia_dos_ceus', size: 2.8 }),
+  ];
+  const finite = (B) => B.prims.length > 0 && B.prims.every((p) => p.bc.every(Number.isFinite) && Number.isFinite(p.br) && (!p.m || p.m.every(Number.isFinite)));
+  const POSE_LIST = MonsterSprites.FLY.concat(['idle', 'breath', 'atk', 'windup', 'hurt', 'ko1', 'ko2', 'ko3']);
+  check('todo voador monta todos os quadros (6 de voo, parado, golpe, preparação, dano e desmaio) sem conta quebrada',
+    fly.every((m) => Models.flies(m) && POSE_LIST.every((ps) => finite(Models.build(m, MonsterSprites.POSES[ps].p)))));
+  check('... e o corpo inteiro sobe e desce com a batida (mais alto no fim da descida que no alto da batida)',
+    fly.every((m) => Models.build(m, { flyPh: 0.5 }).prims[0].bc[1] - Models.build(m, { flyPh: 0 }).prims[0].bc[1] > 0.5));
+  const walker = mon({ family: 'canine', seed: 810 }), snake = Object.assign(mon({ family: 'reptile', seed: 811 }), { model: 'dama_das_aguas', size: 2.8 });
+  const steps = ['walkA', 'walkB', 'pass'];
+  check('quem voa usa os 6 quadros da batida e nenhum quadro de passo; quem anda não ganha quadros de voo',
+    fly.every((m) => MonsterSprites.FLY.every((p) => MonsterSprites.posesOf(m).includes(p)) && !steps.some((p) => MonsterSprites.posesOf(m).includes(p))) &&
+    !MonsterSprites.posesOf(walker).some((p) => /^fly/.test(p)) && steps.every((p) => MonsterSprites.posesOf(walker).includes(p)) &&
+    MonsterSprites.posesOf(snake).includes('walkC'));
+  check('a fase da batida escolhe o quadro: uma batida passa pelos 6, em ordem, e a seguinte repete',
+    JSON.stringify(Array.from({ length: 12 }, (_, i) => MonsterSprites.flapPose(i / 6 + 0.01))) === JSON.stringify(MonsterSprites.FLY.concat(MonsterSprites.FLY)));
+  // a tela troca os passos pela batida: quem escolhe o quadro do voador sempre passa pela fase da batida
+  const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  check('os chefes alados e as montarias aladas usam a asa articulada do kit (nada de cotovelo e punho que só sobem e descem)',
+    /membraneWing\(B, sd/.test(src('js/models/bosses.js')) && /featherWing\(B, sd, T\(/.test(src('js/models/bosses.js')) && /Models\.kit\.featherWing\(/.test(src('js/models/mounts.js')) &&
+    !/flap \* 1\.6|flap \* 1\.5/.test(src('js/models/bosses.js')) && /js\/models\.js/.test(src('tools/montarias.html')));
+  check('a luta, o mapa e a vitrine do título desenham o voador pelos quadros da batida (MonsterSprites.flapPose)',
+    /out\.pose = MonsterSprites\.flapPose\(st\.flapPh\)/.test(src('js/render.js')) && /flapPose\(t, hz, ph\) \{ return MonsterSprites\.flapPose/.test(src('js/worldview.js')) &&
+    /Models\.flies\(m\.mon\) \? MonsterSprites\.flapPose/.test(src('js/game.js')));
+}
+
 section('Traços com efeito real');
 {
   const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);

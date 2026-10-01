@@ -171,7 +171,13 @@ function startAnim() {
   animTimer = setInterval(() => {
     t++;
     const [pose, dx, dy] = seq[t % seq.length];
-    for (const a of animated) if (a.canvas.isConnected) drawInto(a.canvas, a.mon, 'side', pose, a.zoom, dx, dy);
+    // quem voa: no lugar dos passos, o ciclo da batida de asa (o corpo sobe e desce no próprio quadro)
+    const step = pose === 'walkA' || pose === 'walkB' || pose === 'pass';
+    for (const a of animated) {
+      if (!a.canvas.isConnected) continue;
+      if (step && Models.flies(a.mon)) drawInto(a.canvas, a.mon, 'side', MonsterSprites.flapPose(t / MonsterSprites.FLY.length), a.zoom, dx);
+      else drawInto(a.canvas, a.mon, 'side', pose, a.zoom, dx, dy);
+    }
   }, 90);
 }
 function row(n, opts, rng, zoom) {

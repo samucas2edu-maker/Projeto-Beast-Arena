@@ -347,7 +347,7 @@ const WorldView = {
     const me = World.me();
     if (!me) return;
     for (const e of World.ents.values()) {
-      if (e.kind !== 'boss' || !e.path || e.st === 'dead' || (e.mon && Models.hovers(e.mon))) continue;   // quem voa não pisa
+      if (e.kind !== 'boss' || !e.path || e.st === 'dead' || (e.mon && (Models.hovers(e.mon) || Models.flies(e.mon)))) continue;   // quem voa ou flutua não pisa
       const step = Math.floor(e.walkPh);
       if (step === e.lastStep) continue;
       e.lastStep = step;
@@ -828,8 +828,8 @@ const WorldView = {
     e.lift = Math.max(0, (f.ay - f.top) - (fa.ay - fa.top));
     if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, rpose, [fx - f.ax + f.tipAt[0], fy - f.ay + f.tipAt[1]]);
   },
-  // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro)
-  flapPose(t, hz, ph) { return ['walkA', 'pass', 'walkB', 'pass'][Math.floor((t / 1000 * hz + (ph || 0)) * 4) & 3]; },
+  // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro), quadros do ciclo de voo
+  flapPose(t, hz, ph) { return MonsterSprites.flapPose(t / 1000 * hz + (ph || 0)); },
   // companheiro do bando: mesmo passo e direção do líder, um pouco mais escuro (fica em segundo plano)
   drawFollower(ctx, fl, t) {
     const e = fl.e, look = e.pack.looks[fl.i], q = fl.q, T = WORLD_TILE;

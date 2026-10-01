@@ -129,7 +129,13 @@ const Mounts = (() => {
       },
       pop() { F = stack.pop(); },
       L,
-      E(x, y, z, rx, ry, rz, mat, o) { const c = P(x, y, z); prims.push(ell(c[0], c[1], c[2], rx * s, ry * s, rz * s, mat, Object.assign(opt(o), { m: rotOf(o) }))); },
+      // o.axes = [eixo x, eixo y, eixo z] do elipsoide no encaixe atual (vetores unitários; ex.: o plano de uma asa)
+      E(x, y, z, rx, ry, rz, mat, o) {
+        const c = P(x, y, z);
+        let m = rotOf(o);
+        if (o && o.axes) { const A = o.axes.map((v) => (F.R ? mulv(F.R, v) : v)); m = [].concat(A[0], A[1], A[2]); }
+        prims.push(ell(c[0], c[1], c[2], rx * s, ry * s, rz * s, mat, Object.assign(opt(o), { m })));
+      },
       C(ax, ay, az, bx, by, bz, r1, r2, mat, o) { const a = P(ax, ay, az), b = P(bx, by, bz); prims.push(cone(a[0], a[1], a[2], b[0], b[1], b[2], r1 * s, r2 * s, mat, opt(o))); },
       X(x, y, z, hx, hy, hz, r, mat, o) { const c = P(x, y, z); prims.push(box(c[0], c[1], c[2], hx * s, hy * s, hz * s, r * s, mat, Object.assign(opt(o), { m: rotOf(o) }))); },
       T(x, y, z, R, r, mat, o) { const c = P(x, y, z); prims.push(torus(c[0], c[1], c[2], R * s, r * s, mat, Object.assign(opt(o), { m: rotOf(o) }))); },
@@ -601,23 +607,17 @@ const Mounts = (() => {
     return B;
   }
 
-  // asa de penas: braço (ombro -> cotovelo -> punho) e um leque de penas do punho e do antebraço.
-  // open: 0 = dobrada ao longo do corpo, 1 = aberta; flap: -1..1 (cima/baixo); sd = lado
-  function featherWing(B, sd, sh, open, flap, o) {
-    const g = sd > 0 ? 20 : 21;
-    const span = o.span || 9;
-    const el = [sh[0] + sd * lerp(1.2, span * 0.42, open), sh[1] + lerp(0.6, 1.0 + flap * span * 0.22, open), sh[2] + lerp(-2.6, -0.6, open)];
-    const wr = [sh[0] + sd * lerp(1.6, span * 0.86, open), sh[1] + lerp(-0.2, 1.6 + flap * span * 0.5, open), sh[2] + lerp(-6.0, -1.4, open)];
-    B.limb([sh, el, wr], o.r || 1.3, 0.8, o.mat, { k: 0.6, g });
-    const n = o.n || 5;
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const base = mix(wr, el, t * 0.9);
-      const len = (o.feather || 6) * (1 - t * 0.45);
-      const dir = norm([sd * lerp(0.9, 0.25, t) * open + sd * 0.15 * (1 - open), lerp(0.1 + flap * 0.5, -0.55, t) * open - 0.25 * (1 - open), lerp(-0.4, -1.0, t) * (open * 0.6 + 0.4)]);
-      const tip = add(base, mul(dir, len));
-      B.C(base[0], base[1], base[2], tip[0], tip[1], tip[2], o.fw || 1.0, 0.35, i < 2 && o.tipMat != null ? o.tipMat : o.featherMat, { k: 0.4, g });
-    }
+  // asa de penas (Models.kit.featherWing, a mesma dos monstros): voando, gira presa no ombro no ritmo da batida
+  // (Models.flightPose com a fase do passo: desce esticada e sobe dobrada em Z, os ossos sempre do mesmo tamanho);
+  // parada, fica dobrada junto do corpo. sd = lado
+  const WING_REST = { ph: -1, up: -72, fold: 1, sweep: 0, lag: 6, aoa: 0, bob: 0, pitch: 0, flap: -1 };   // de lado, junto do flanco
+  function featherWing(B, sd, sh, open, ph, o) {
+    const span = o.span || 9, fl = o.feather || 6;
+    // dobrada, encosta por fora do flanco (o ombro fica um pouco para fora do corpo)
+    Models.kit.featherWing(B, sd, open ? sh : [sh[0] + sd * 0.9, sh[1] + 0.4, sh[2]], open ? Models.flightPose(ph) : WING_REST, {
+      g: sd > 0 ? 20 : 21, L: [span * 0.3, span * 0.36, span * 0.24], p1: fl * 0.72, p2: fl * 0.8, n1: o.n || 5, n2: 4, w: o.fw || 1.0,
+      r: o.r || 1.3, fan: 74, nTip: 2, mat: o.mat, feather: o.featherMat, tipMat: o.tipMat, f: open ? null : [92, -78, 98],
+    });
   }
 
   // ============================================================
@@ -683,8 +683,7 @@ const Mounts = (() => {
     const B = builder(1.5);
     const moving = pose.run != null, ph = moving ? pose.run : 0;
     const fly = moving;
-    const flap = fly ? Math.sin(ph * TAU) : 0;
-    const alt = fly ? 5.0 + Math.sin(ph * TAU + 1.2) * 0.8 : 0;
+    const alt = fly ? 5.0 + Models.flightPose(ph).bob * 0.8 : 0;            // sobe no fim da descida, afunda na subida
     const by = 10.6 + alt + (pose.breath ? -0.3 : 0);
     const tuck = fly ? 1 : 0;
     // ---------- patas: da frente de águia (amarelas, garras), de trás de leão ----------
@@ -713,7 +712,7 @@ const Mounts = (() => {
     B.limb([[0, 1.2, -8.6], [tw, 0.4, -11.4], [tw * 1.5, 1.6, -13.8]], 1.0, 0.7, M.body, { k: 0.5, g: 2 });
     B.E(tw * 1.5, 1.8, -14.4, 1.2, 1.4, 1.5, M.dark, { k: 0.5, g: 2 });
     // asas: dobradas ao longo do corpo (parado) ou abertas batendo (voando)
-    for (const sd of [1, -1]) featherWing(B, sd, [sd * 3.2, 3.2, 3.2], fly ? 1 : 0, flap, { span: 13, mat: M.feather, featherMat: M.feather, tipMat: M.feather2, feather: 7.5, fw: 1.2, n: 6 });
+    for (const sd of [1, -1]) featherWing(B, sd, [sd * 3.2, 3.2, 3.2], fly, ph, { span: 13, mat: M.feather, featherMat: M.feather, tipMat: M.feather2, feather: 7.5, fw: 1.2, n: 6 });
     saddle(B, 4.6, -0.6, 3.4, { girth: 5.4 });
     // ---------- cabeça de águia ----------
     B.push([0, 3.6, 7.6], 0, fly ? 4 : -6, 0);
@@ -859,8 +858,8 @@ const Mounts = (() => {
   function phoenix(pose) {
     const B = builder(1.62);
     const moving = pose.run != null, ph = moving ? pose.run : 0;
-    const fly = moving, flap = fly ? Math.sin(ph * TAU) : 0;
-    const alt = fly ? 5.6 + Math.sin(ph * TAU + 1.2) * 0.8 : 0;
+    const fly = moving;
+    const alt = fly ? 5.6 + Models.flightPose(ph).bob * 0.8 : 0;            // sobe no fim da descida, afunda na subida
     const flick = pose.breath ? 1 : 0;
     const by = 12.0 + alt + (pose.breath ? -0.3 : 0);
     // pernas douradas (de pé) ou recolhidas (voando)
@@ -884,7 +883,7 @@ const Mounts = (() => {
       B.C(p2[0], p2[1] + 0.2, p2[2] + 0.5, p2[0], p2[1] + 1.6 + flick * 0.6, p2[2] - 0.8, 0.8, 0.15, M.flameCore, { k: 0, g: 2 });
     }
     // asas (pontas em chama)
-    for (const sd of [1, -1]) featherWing(B, sd, [sd * 3.0, 2.6, 2.0], fly ? 1 : 0, flap, { span: 13, mat: M.body, featherMat: M.accent, tipMat: M.flame, feather: 7.6, fw: 1.25, n: 6 });
+    for (const sd of [1, -1]) featherWing(B, sd, [sd * 3.0, 2.6, 2.0], fly, ph, { span: 13, mat: M.body, featherMat: M.accent, tipMat: M.flame, feather: 7.6, fw: 1.25, n: 6 });
     saddle(B, 3.8, -0.4, 3.0, { girth: 4.8 });
     // ---------- cabeça com crista de fogo ----------
     B.push([0, 4.2, 5.0], 0, fly ? 6 : -4, 0);

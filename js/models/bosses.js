@@ -11,7 +11,8 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, zigSpike, spark, flame, flameFan, ember, bubble, bubbles,
-    waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine, rampList } = Models.kit;
+    waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine, rampList,
+    membraneWing, featherWing, headSteady, tailLag, wingGlide, v3 } = Models.kit;
   const { rampHex } = Forge;
   const K = packRgba(22, 16, 30, 255);
 
@@ -67,18 +68,6 @@
   // para cima (ossos, dedos e membranas), chifres em raio e cristais de tempestade na espinha; a cauda longa
   // termina numa lâmina de raio. Escamas índigo, barriga dourada, membranas violeta.
   // ============================================================
-  // membrana de asa: leque de cones finos do punho até a borda (em arcos entre as pontas dos dedos)
-  function membrane(B, wrist, tips, mat, g, r) {
-    for (let i = 0; i < tips.length - 1; i++) {
-      const a = tips[i], b = tips[i + 1];
-      for (let k = 1; k <= 4; k++) {
-        const t = k / 5, sag = Math.sin(t * Math.PI) * 0.16;   // borda recortada (curva para dentro)
-        const px = lerp(a[0], b[0], t), py = lerp(a[1], b[1], t), pz = lerp(a[2], b[2], t);
-        const ex = lerp(px, wrist[0], sag), ey = lerp(py, wrist[1], sag), ez = lerp(pz, wrist[2], sag);
-        B.C(wrist[0], wrist[1], wrist[2], ex, ey, ez, r * 0.5, r, mat, { k: 0.9, g });
-      }
-    }
-  }
   function dragon(mon, pose) {
     const B = builder(mon.size);
     const w = pose.walk || 0, atk = pose.atk || 0, fly = !!pose.fly, fl = pose.flap || 0;
@@ -106,34 +95,33 @@
     };
     leg(3.6, 4.4 - rear * 1.2, G.fl, w, true); leg(-3.6, 4.4 - rear * 1.2, G.fr, -w, true);
     leg(4.0, -7.4, G.hl, -w, false); leg(-4.0, -7.4, G.hr, w, false);
-    // ---------- cauda longa (ondula ao andar) com lâmina de raio ----------
-    const tail = spine(9, { z0: -10, z1: -29, y0: by - 1.2, y1: fly ? by - 3.0 : 2.6, r0: 3.2, r1: 0.8, amp: 3.6 + Math.abs(w || fl * 0.6) * 1.2, waves: 0.75, phase: (w || fl * 0.6) * 1.2, lift: 2.0, taper: 1.1 });
+    // ---------- cauda longa (ondula ao andar; no ar, uma onda desce por ela no ritmo da batida) com lâmina de raio ----------
+    const ph = fly && pose.wing && pose.wing.ph >= 0 ? pose.wing.ph : null;
+    const tail = spine(9, ph != null
+      ? { z0: -10, z1: -29, y0: by - 1.2, y1: by - 3.0, r0: 3.2, r1: 0.8, amp: 1.6, waves: 0.75, phase: 0.4, lift: 2.0, taper: 1.1,
+        vamp: 3.4, vwaves: 0.8, vphase: -ph * Math.PI * 2 + 1.2 }
+      : { z0: -10, z1: -29, y0: by - 1.2, y1: fly ? by - 3.0 : 2.6, r0: 3.2, r1: 0.8, amp: 3.6 + Math.abs(w || fl * 0.6) * 1.2, waves: 0.75, phase: (w || fl * 0.6) * 1.2, lift: 2.0, taper: 1.1 });
     drawSpine(B, tail, M.body, { k: 1.1, g: G.tail });
     const te = tail[tail.length - 1];
     zigSpike(B, te.x, te.y + 0.4, te.z, te.x + 2.0, te.y + 6.0, te.z - 3.8, 1.1, { g: G.tail, mat: M.spark });
     zigSpike(B, te.x, te.y, te.z, te.x - 1.8, te.y + 3.6, te.z - 4.6, 0.9, { g: G.tail, mat: M.volt, dir: -1 });
     for (let i = 1; i < tail.length - 1; i += 2) spike(B, tail[i].x, tail[i].y + tail[i].r * 0.8, tail[i].z, tail[i].x, tail[i].y + tail[i].r + 2.0 - i * 0.12, tail[i].z - 1.2, 0.7, M.horn, { g: G.tail });
-    // ---------- asas de morcego abertas para cima (sobem na preparação, batem ao andar; no ar batem forte) ----------
-    const flap = fly ? fl * 7.5 - 2.5 + rear * 2 : w * 3.2 + rear * 3.6 - lunge * 3.0;
+    // ---------- asas de morcego (Models.kit.membraneWing): giram no ombro com os ossos de tamanho fixo, os dedos abrem
+    // na descida e fecham na subida, a membrana vai dos dedos até o flanco. Chefe enorme: batida mais curta e pesada,
+    // asas mais erguidas. Na preparação (atk < 0) sobem abertas; no golpe descem. ----------
+    const a = pose.wing || wingGlide;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
-      const sh = [sd * 4.2, by + 4.4, -2.6];
-      const el = [sd * 10.4, by + 10.8 + flap, -5.0];
-      const wr = [sd * 15.2, by + 15.6 + flap * 1.6, -6.6];
-      B.limb([sh, el, wr], 1.5, 0.95, M.body, { k: 0.8, g });                                     // braço da asa
-      B.C(wr[0], wr[1], wr[2], wr[0] + sd * 1.6, wr[1] + 3.2, wr[2] - 0.6, 0.8, 0.15, M.horn, { k: 0.2, g });   // garra do polegar
-      const tips = [
-        [sd * 24.6, by + 13.6 + flap * 1.2, -8.6], [sd * 23.6, by + 7.4 + flap, -9.4],
-        [sd * 19.6, by + 1.8 + flap * 0.6, -9.0], [sd * 12.6, by - 1.0 + flap * 0.3, -7.4],
-      ];
-      for (const t of tips) B.C(wr[0], wr[1], wr[2], t[0], t[1], t[2], 0.62, 0.22, M.body, { k: 0.3, g });   // dedos
-      membrane(B, wr, tips, M.mark, g, 1.25);
-      membrane(B, wr, [tips[3], [sd * 5.0, by + 1.6, -4.8]], M.mark, g, 1.2);                    // até o flanco
-      spark(B, tips[0][0], tips[0][1], tips[0][2], 1.3, g);
-      spark(B, tips[2][0], tips[2][1] - 0.4, tips[2][2], 1.0, g);
+      const k = membraneWing(B, sd, [sd * 4.2, by + 4.4, -2.6], a, {
+        g, L: [6.4, 8.2], fingers: [12.4, 12.8, 11.2, 8.8], spread: 112, r: 1.5, mr: 1.3, amp: 0.82, base: [10, 0],
+        mat: M.body, skin: M.mark, thumb: M.horn, flank: [sd * 4.6, by + 0.4, -9.0],
+      });
+      spark(B, k.tips[0][0], k.tips[0][1], k.tips[0][2], 1.3, g);
+      spark(B, k.tips[2][0], k.tips[2][1] - 0.4, k.tips[2][2], 1.0, g);
     }
     // ---------- pescoço alto em S ----------
-    const hy = by + 15.2 + rear * 2.4 - lunge * 3.2, hz = 11.4 + lunge * 6.4 - rear * 2.2;
+    // no ar a cabeça fica mais parada que o corpo (compensa o sobe e desce da batida)
+    const hy = by + 15.2 + rear * 2.4 - lunge * 3.2 + (fly ? headSteady(pose) * 1.4 : 0), hz = 11.4 + lunge * 6.4 - rear * 2.2;
     const neck = [[0, by + 3.4, 6.4], [0, by + 8.2, 7.6 + lunge * 1.6], [0, hy - 4.2, hz - 4.6 + lunge], [0, hy - 1.0, hz - 1.4]];
     B.limb(neck, 3.2, 2.3, M.body, { k: 1.6, g: G.neck2 });
     for (let i = 0; i < 3; i++) B.E(neck[i][0], neck[i][1] - 0.2, neck[i][2] + 2.4, 1.8, 1.4, 1.0, M.belly, { k: 0.6, g: G.neck2 });
@@ -442,47 +430,60 @@
   }
 
   // ============================================================
-  // FÚRIA DOS CÉUS (média): pássaro-trovão de pé, asas de penas abertas para cima com as pontas amarelas,
-  // crista de raios, bico dourado, garras e cauda em leque. Penas azul-tempestade, olhos acesos.
+  // FÚRIA DOS CÉUS (média): pássaro-trovão, asas de penas com as pontas amarelas, crista de raios, bico dourado,
+  // garras e cauda em leque. Penas azul-tempestade, olhos acesos. No ar o corpo deita para a frente (as aves voam
+  // de corpo quase na horizontal), as garras vão recolhidas para trás e a cabeça fica de nível, mais parada que o
+  // corpo; as asas giram no ombro (Models.kit.featherWing) e a cauda acompanha a batida com atraso.
   // ============================================================
   function thunderbird(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.atk || 0, fly = !!pose.fly, fl = pose.flap || 0;
+    const w = pose.walk || 0, atk = pose.atk || 0, fly = !!pose.fly;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
     const hip = 6.4 + rear * 0.8 - Math.abs(w) * 0.3;
+    // o corpo gira em volta do centro dele (cy): de pé no chão, deitado para a frente no ar (menos ao empinar)
+    const cy = hip + 5.2, tilt = fly ? 34 - rear * 18 + lunge * 8 : 0;
+    const ct = Math.cos(tilt * Math.PI / 180), st = Math.sin(tilt * Math.PI / 180);
+    const T = (x, y, z) => [x, cy + (y - cy) * ct - z * st, (y - cy) * st + z * ct];   // ponto do corpo -> modelo
+    B.push([0, cy, 0], 0, tilt, 0, 1);
     // pernas e garras (no ar ficam recolhidas, garras para trás)
     for (const sd of [1, -1]) {
-      const g = sd > 0 ? G.hl : G.hr, ph = sd * w, lift = Math.max(0, ph) * 1.0 + (fly ? hip - 4.2 : 0), bz = fly ? -1.6 : 0;
-      B.C(sd * 2.2, hip, 0.2, sd * 2.4, 2.2 + lift, 0.6 + ph * 1.6 + bz, 1.0, 0.8, M.beak, { k: 0.6, g });
-      for (const d of [-0.9, 0, 0.9]) B.C(sd * 2.4, 1.2 + lift, 0.8 + ph * 1.6 + bz, sd * 2.4 + d, 0.3 + lift, 2.6 + ph * 1.6 + bz * 2.2, 0.42, 0.12, M.dark, { k: 0, g });
+      const g = sd > 0 ? G.hl : G.hr;
+      if (fly) {
+        const knee = [sd * 2.4, -6.6, -1.2], foot = [sd * 2.2, -7.6, -4.2];
+        B.C(sd * 2.2, hip - cy, 0.2, knee[0], knee[1], knee[2], 1.0, 0.8, M.beak, { k: 0.6, g });
+        B.C(knee[0], knee[1], knee[2], foot[0], foot[1], foot[2], 0.8, 0.7, M.beak, { k: 0.5, g });
+        for (const d of [-0.9, 0, 0.9]) B.C(foot[0], foot[1], foot[2], foot[0] + d, foot[1] - 0.9, foot[2] - 1.6, 0.42, 0.12, M.dark, { k: 0, g });
+        continue;
+      }
+      const ph = sd * w, lift = Math.max(0, ph) * 1.0;
+      B.C(sd * 2.2, hip - cy, 0.2, sd * 2.4, 2.2 + lift - cy, 0.6 + ph * 1.6, 1.0, 0.8, M.beak, { k: 0.6, g });
+      for (const d of [-0.9, 0, 0.9]) B.C(sd * 2.4, 1.2 + lift - cy, 0.8 + ph * 1.6, sd * 2.4 + d, 0.3 + lift - cy, 2.6 + ph * 1.6, 0.42, 0.12, M.dark, { k: 0, g });
     }
-    // corpo erguido e peito claro
-    B.E(0, hip + 5.2, 0, 4.6, 6.0, 4.2, M.body, { g: G.body, rot: [0, 16 - lunge * 14, 0] });
-    B.E(0, hip + 4.8, 2.4 + lunge, 3.2, 4.6, 1.8, M.belly, { k: 1.4, g: G.body });
-    // cauda em leque
-    for (let i = -2; i <= 2; i++) B.C(i * 0.6, hip + 1.4, -3.0, i * 2.4, hip - 1.2, -9.4, 1.0, 0.4, i % 2 ? M.mark : M.body, { k: 0.5, g: G.tail });
-    zigSpike(B, 0, hip - 0.4, -8.8, 0, hip + 2.2, -12.6, 0.8, { g: G.tail, mat: M.spark });
-    // asas de penas abertas para cima (batem ao andar; no ar batem forte)
-    const flap = fly ? fl * 8 - 3 + rear * 2 : w * 3.6 + rear * 4 - lunge * 3;
+    // corpo e peito claro
+    B.E(0, 0, 0, 4.6, 6.0, 4.2, M.body, { g: G.body, rot: [0, 16 - lunge * 14, 0] });
+    B.E(0, -0.4, 2.4 + lunge, 3.2, 4.6, 1.8, M.belly, { k: 1.4, g: G.body });
+    // cauda em leque (no ar vem atrasada na batida)
+    B.push([0, hip + 1.4 - cy, -3.0], 0, tailLag(pose, 10), 0, 1);
+    for (let i = -2; i <= 2; i++) B.C(i * 0.6, 0, 0, i * 2.4, -2.6, -6.4, 1.0, 0.4, i % 2 ? M.mark : M.body, { k: 0.5, g: G.tail });
+    zigSpike(B, 0, -1.8, -5.8, 0, 0.8, -9.6, 0.8, { g: G.tail, mat: M.spark });
+    B.pop();
+    B.pop();
+    // asas de penas: giram no ombro, no ritmo da batida (bate mais curto e pesado que as aves pequenas)
+    const a = pose.wing || wingGlide;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
-      const sh = [sd * 3.8, hip + 8.4, -0.6], el = [sd * 9.0, hip + 12.4 + flap, -2.4], wr = [sd * 14.6, hip + 15.2 + flap * 1.5, -3.6];
-      B.limb([sh, el, wr], 1.6, 0.9, M.body, { k: 0.8, g });
-      // penas: primárias longas saindo do punho e secundárias do antebraço
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5, bx = lerp(el[0], wr[0], t), by2 = lerp(el[1], wr[1], t), bz = lerp(el[2], wr[2], t);
-        const len = 5.4 + t * 4.6;
-        B.C(bx, by2, bz, bx + sd * (1.8 + t * 3.4), by2 - len, bz - 1.6 - t, 1.0, 0.35, t > 0.6 ? M.mark : M.body, { k: 0.4, g });
-      }
-      for (let i = 0; i < 4; i++) {
-        const t = i / 3, bx = lerp(sh[0], el[0], t), by2 = lerp(sh[1], el[1], t), bz = lerp(sh[2], el[2], t);
-        B.C(bx, by2, bz, bx + sd * 0.6, by2 - 5.6 + t, bz - 1.2, 1.0, 0.4, M.body, { k: 0.5, g });
-      }
-      spark(B, wr[0] + sd * 3.4, wr[1] - 6.2, wr[2] - 2.2, 1.1, g);
+      const k = featherWing(B, sd, T(sd * 3.6, hip + 8.6, -0.8), a, {
+        g, L: [5.0, 6.0, 4.0], p1: 7.0, p2: 8.4, n1: 7, n2: 6, w: 2.0, r: 1.6, fan: 76, nTip: 4, th: 1.3, amp: 0.85, base: [6, 0],
+        mat: M.body, feather: M.body, tipMat: M.mark, under: M.belly,
+      });
+      const e = v3.add(k.tip, v3.mul(k.d3, 4.2));
+      spark(B, e[0], e[1], e[2], 1.1, g);
     }
-    // pescoço, cabeça, bico e crista de raios
-    const hy = hip + 11.4 + rear * 1.2 - lunge * 1.0, hz = 2.0 + lunge * 3.0;
-    B.C(0, hip + 8.6, 1.0, 0, hy - 1.2, hz - 0.6, 2.4, 2.0, M.body, { k: 1.2, g: G.head });
+    // pescoço, cabeça, bico e crista de raios: a cabeça fica de nível (no ar, à frente do corpo deitado, compensando o
+    // sobe e desce da batida)
+    const nb = T(0, hip + 8.6, 1.0);
+    const hy = (fly ? cy + 5.4 + headSteady(pose) * 1.2 : hip + 11.4) + rear * 1.2 - lunge * 1.0, hz = (fly ? 5.6 : 2.0) + lunge * 3.0;
+    B.C(nb[0], nb[1], nb[2], 0, hy - 1.2, hz - 0.6, 2.4, 2.0, M.body, { k: 1.2, g: G.head });
     B.E(0, hy, hz, 2.6, 2.4, 2.8, M.body, { k: 1.2, g: G.head });
     const open = lunge * 1.2 + rear * 0.6;
     B.C(0, hy - 0.2, hz + 2.4, 0, hy - 1.8, hz + 5.4, 1.3, 0.25, M.beak, { k: 0.3, g: G.head });          // bico curvo
