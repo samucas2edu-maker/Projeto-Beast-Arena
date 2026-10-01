@@ -1,0 +1,15 @@
+{
+  "vila": { "levels": [1, 1], "count": 5, "jobs": { "farmer": 2, "lumberjack": 1, "fisher": 2 } },
+  "bosque": { "levels": [1, 2], "count": 12, "jobs": { "lumberjack": 4, "farmer": 3, "miner": 2, "fisher": 2 } },
+  "rio": { "levels": [1, 3], "count": 12, "jobs": { "fisher": 5, "farmer": 2, "lumberjack": 2, "miner": 2 } },
+  "pantano": { "levels": [2, 4], "count": 12, "jobs": { "farmer": 3, "fisher": 4, "lumberjack": 3 } },
+  "montanha": { "levels": [3, 4], "count": 12, "jobs": { "miner": 5, "lumberjack": 2, "farmer": 2 } },
+  "planicie": { "levels": [3, 5], "count": 12, "jobs": { "farmer": 5, "miner": 2, "lumberjack": 2 } },
+  "vulcao": { "levels": [4, 6], "count": 12, "jobs": { "miner": 6, "farmer": 2, "fisher": 2 } },
+  "ruinas": { "levels": [5, 7], "count": 12, "jobs": { "miner": 3, "lumberjack": 3, "farmer": 3 } },
+  "santuario": { "levels": [7, 10], "count": 14, "jobs": { "miner": 3, "farmer": 3, "fisher": 2, "lumberjack": 3 } },
+  "covil_da_hidra": { "levels": [5, 8], "count": 8, "jobs": { "fisher": 4, "farmer": 2, "lumberjack": 2 } },
+  "caldeira_do_tita": { "levels": [8, 9], "count": 8, "jobs": { "miner": 4, "farmer": 2, "fisher": 2 } },
+  "pico_da_tormenta": { "levels": [9, 10], "count": 8, "jobs": { "miner": 4, "farmer": 3 } },
+  "veu_do_eclipse": { "levels": [10, 10], "count": 8, "jobs": { "miner": 3, "farmer": 3 } }
+}

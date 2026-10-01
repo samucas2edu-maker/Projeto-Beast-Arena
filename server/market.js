@@ -6,7 +6,10 @@
 //    pedidos de compra ("pago 20 cristais por 10.000 ouro"). Quem aceita
 //    leva o lote inteiro.
 //  - monstros: à venda por um preço em cristais.
-// O que está à venda (ouro, DNA, monstro) ou os cristais de um pedido
+//  - itens (v0.20): tudo das profissões (recursos, ferramentas, receitas,
+//    comidas, joias, selas e skins) e as poções de docilização, em lotes
+//    ("vendo 10 Minério de Cobre por 4 cristais") e pedidos de compra.
+// O que está à venda (ouro, DNA, monstro, itens) ou os cristais de um pedido
 // ficam guardados no mercado até alguém aceitar, o dono cancelar ou a
 // oferta vencer (voltam para o dono). Quem recebe cristais paga a taxa
 // do mercado (MARKET_FEE, sai do jogo). Aceitar uma oferta carrega e
@@ -19,7 +22,8 @@ const OFFER_DAYS = 7;             // uma oferta vale 7 dias
 const MAX_OPEN = 10;              // ofertas abertas por jogador
 const MAX_PRICE = 100000;         // cristais por oferta
 const LOT = { gold: { min: 100, max: 10000000, per: 1000, name: 'ouro' }, dna: { min: 10, max: 1000000, per: 100, name: 'DNA' } };
-const KINDS = ['gold', 'dna', 'monster'];
+const KINDS = ['gold', 'dna', 'monster', 'item'];
+const ITEM_MAX = 9999;            // itens por lote
 
 function createMarket(H) {
   const { db, G, fail } = H;
@@ -29,7 +33,18 @@ function createMarket(H) {
   const C = () => H.C();
   const nameOf = (id) => { const c = db.characterByAccount(id); return c ? c.name : '?'; };
   const fmt = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const what = (o) => (o.kind === 'monster' ? (o.monster ? o.monster.name : 'monstro') : fmt(o.qty) + ' ' + LOT[o.kind].name);
+  // itens negociáveis: os das profissões e as poções ("p:<poção>"); qualquer outra coisa é recusada
+  function goods(id) {
+    if (typeof id !== 'string' || id.length > 40) return null;
+    if (id.startsWith('p:')) { const k = id.slice(2); return has(G.POTIONS, k) ? { id, potion: k, name: G.POTIONS[k].name } : null; }
+    return has(G.ITEMS, id) && G.ITEMS[id].job ? { id, item: id, name: G.ITEMS[id].name } : null;
+  }
+  const goodsCount = (p, g) => (g.potion ? (has(p.potions, g.potion) ? p.potions[g.potion] : 0) : H.progress.count(p, g.item));
+  const goodsTake = (p, g, n) => { if (g.potion) p.potions[g.potion] -= n; else H.progress.takeItem(p, g.item, n); };
+  const goodsGive = (p, g, n) => { if (g.potion) p.potions[g.potion] = (has(p.potions, g.potion) ? p.potions[g.potion] : 0) + n; else H.progress.addItem(p, g.item, n); };
+  const goodsName = (id) => { const g = goods(id); return g ? g.name : '?'; };
+  const what = (o) => (o.kind === 'monster' ? (o.monster ? o.monster.name : 'monstro')
+    : o.kind === 'item' ? fmt(o.qty) + 'x ' + goodsName(o.item) : fmt(o.qty) + ' ' + LOT[o.kind].name);
 
   function needAccess(p) {
     const req = (C().world.market || {}).requires || null;
@@ -39,7 +54,7 @@ function createMarket(H) {
   function view(o, me) {
     return {
       id: o.id, kind: o.kind, side: o.side, qty: o.qty, price: o.price, unit: o.unit,
-      monster: o.monster || null, seller: nameOf(o.account_id), mine: o.account_id === me,
+      monster: o.monster || null, item: o.item || null, itemName: o.item ? goodsName(o.item) : null, seller: nameOf(o.account_id), mine: o.account_id === me,
       created: o.created, expires: o.expires, status: o.status, closed: o.closed || null,
     };
   }
@@ -49,6 +64,7 @@ function createMarket(H) {
     if (o.side === 'buy') H.progress.gainCrystals(p, o.price, 'mercado: pedido devolvido', 'transfer');
     else if (o.kind === 'gold') p.gold += o.qty;
     else if (o.kind === 'dna') p.dna += o.qty;
+    else if (o.kind === 'item') { const g = goods(o.item); if (g) goodsGive(p, g, o.qty); }
     else if (o.kind === 'monster' && o.monster) {
       const m = o.monster;
       if (p.monsters[m.id]) m.id = H.newId('m');
@@ -89,6 +105,36 @@ function createMarket(H) {
         last: db.lastTrades(kind, 8),
       };
     };
+    // itens: sem "item", o resumo (melhor preço de cada lado por item, com filtro de profissão);
+    // com "item", o livro daquele item (lotes à venda e pedidos), as últimas vendas e a média do dia
+    Cmd['market.items'] = (ctx, a) => {
+      H.need(ctx);
+      const t = now();
+      const me = ctx.account.id;
+      if (a.item != null) {
+        const g = goods(a.item);
+        if (!g) fail(400, 'Esse item não é negociado no Mercado.');
+        const st = db.itemStats(g.id, t - DAY);
+        return {
+          item: g.id, name: g.name, fee: G.MARKET_FEE,
+          sells: db.bookItem(g.id, 'sell', t, 30).map((o) => view(o, me)),
+          buys: db.bookItem(g.id, 'buy', t, 30).map((o) => view(o, me)),
+          day: { trades: st.n || 0, qty: st.qty || 0, avg: st.qty ? st.price / st.qty : null },
+          last: db.itemTrades(g.id, 8),
+        };
+      }
+      const job = a.job != null && a.job !== '' ? H.oneOf(a.job, G.JOB_IDS.concat(['potion']), 'Profissão') : null;
+      const rows = {};
+      for (const r of db.itemSummary(t)) {
+        const g = goods(r.item);
+        if (!g) continue;
+        const j = g.potion ? 'potion' : G.ITEMS[g.item].job;
+        if (job && j !== job) continue;
+        const e = rows[r.item] || (rows[r.item] = { item: r.item, name: g.name, job: j, lv: g.potion ? null : G.ITEMS[g.item].lv, sell: null, buy: null });
+        e[r.side] = { n: r.n, qty: r.qty, best: r.side === 'sell' ? r.lo : r.hi };
+      }
+      return { items: Object.values(rows).sort((x, y) => (x.job < y.job ? -1 : x.job > y.job ? 1 : (x.lv || 0) - (y.lv || 0) || (x.name < y.name ? -1 : 1))).slice(0, 300), fee: G.MARKET_FEE };
+    };
     // monstros à venda (filtros opcionais)
     Cmd['market.monsters'] = (ctx, a) => {
       H.need(ctx);
@@ -118,7 +164,16 @@ function createMarket(H) {
       const price = int(a.price, 'Preço', 1, MAX_PRICE);
       if (db.countOpenOffers(me) >= MAX_OPEN) fail(409, 'Você já tem ' + MAX_OPEN + ' ofertas abertas. Cancele alguma antes.');
       const o = { accountId: me, kind, side, price, expires: now() + OFFER_DAYS * DAY };
-      if (kind === 'monster') {
+      if (kind === 'item') {
+        const g = goods(a.item);
+        if (!g) fail(400, 'Esse item não é negociado no Mercado.');
+        const qty = int(a.qty, 'Quantidade', 1, ITEM_MAX);
+        Object.assign(o, { qty, unit: price / qty, item: g.id });
+        if (side === 'sell') {
+          if (goodsCount(p, g) < qty) fail(409, 'Você não tem ' + fmt(qty) + 'x ' + g.name + (g.potion ? '' : ' na bolsa (o que está equipado não entra)') + '.');
+          goodsTake(p, g, qty);
+        } else H.progress.spendCrystals(p, price, 'mercado: pedido de ' + fmt(qty) + 'x ' + g.name);
+      } else if (kind === 'monster') {
         const m = H.own(p, a.monster);
         if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser vendido.');
         if (Object.keys(p.monsters).length <= 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
@@ -167,6 +222,7 @@ function createMarket(H) {
         H.progress.spendCrystals(me, o.price, 'mercado: compra de ' + what(o));
         if (o.kind === 'gold') me.gold += o.qty;
         else if (o.kind === 'dna') H.progress.gainDna(me, o.qty);
+        else if (o.kind === 'item') { const g = goods(o.item); if (!g) fail(409, 'Essa oferta não está mais disponível.'); goodsGive(me, g, o.qty); }
         else {
           const m = o.monster;
           if (me.monsters[m.id]) m.id = H.newId('m');
@@ -178,12 +234,20 @@ function createMarket(H) {
         other.stats.marketSales++;
         notice = 'Vendido: ' + what(o) + ' por ' + o.price + ' cristais (taxa ' + fee + ').';
       } else {
-        // pedido de compra: eu entrego o ouro/DNA e recebo os cristais guardados, menos a taxa
-        const have = o.kind === 'gold' ? me.gold : me.dna;
-        if (have < o.qty) fail(409, 'Você não tem ' + fmt(o.qty) + ' ' + L.name + '.');
-        if (o.kind === 'gold') me.gold -= o.qty; else me.dna -= o.qty;
+        // pedido de compra: eu entrego o ouro/DNA/itens e recebo os cristais guardados, menos a taxa
+        if (o.kind === 'item') {
+          const g = goods(o.item);
+          if (!g) fail(409, 'Essa oferta não está mais disponível.');
+          if (goodsCount(me, g) < o.qty) fail(409, 'Você não tem ' + fmt(o.qty) + 'x ' + g.name + '.');
+          goodsTake(me, g, o.qty);
+          goodsGive(other, g, o.qty);
+        } else {
+          const have = o.kind === 'gold' ? me.gold : me.dna;
+          if (have < o.qty) fail(409, 'Você não tem ' + fmt(o.qty) + ' ' + L.name + '.');
+          if (o.kind === 'gold') me.gold -= o.qty; else me.dna -= o.qty;
+          if (o.kind === 'gold') other.gold += o.qty; else H.progress.gainDna(other, o.qty);
+        }
         H.progress.gainCrystals(me, o.price - fee, 'mercado: venda de ' + what(o), 'transfer');
-        if (o.kind === 'gold') other.gold += o.qty; else H.progress.gainDna(other, o.qty);
         me.stats.marketSales++;
         other.stats.marketBuys++;
         notice = 'Seu pedido foi atendido: ' + what(o) + ' por ' + o.price + ' cristais.';
@@ -192,7 +256,7 @@ function createMarket(H) {
       if (!db.closeOffer(o.id, 'done', now(), ctx.account.id)) fail(409, 'Alguém aceitou essa oferta antes de você.');
       H.progress.check(other);
       db.savePlayer(o.account_id, other, now());
-      db.insertMarketLog({ offer: o.id, kind: o.kind, side: o.side, qty: o.qty, price: o.price, fee, seller: o.side === 'sell' ? o.account_id : ctx.account.id, buyer: o.side === 'sell' ? ctx.account.id : o.account_id }, now());
+      db.insertMarketLog({ offer: o.id, kind: o.kind, item: o.item || null, side: o.side, qty: o.qty, price: o.price, fee, seller: o.side === 'sell' ? o.account_id : ctx.account.id, buyer: o.side === 'sell' ? ctx.account.id : o.account_id }, now());
       H.progress.sendMail(o.account_id, { sender: 'Mercado de Jogadores', subject: notice.slice(0, 80), body: notice + ' Quem aceitou: ' + nameOf(ctx.account.id) + '.' });
       ctx.dirty = true;
       ctx.after = () => H.world.pushTo(o.account_id, { t: 'market', text: notice });
@@ -200,7 +264,7 @@ function createMarket(H) {
     };
   }
 
-  return { register, sweep, LOT, READ_ONLY: ['market.book', 'market.monsters', 'market.mine'] };
+  return { register, sweep, LOT, goods, READ_ONLY: ['market.book', 'market.monsters', 'market.items', 'market.mine'] };
 }
 
 module.exports = { createMarket };

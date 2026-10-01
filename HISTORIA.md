@@ -47,6 +47,7 @@ Os níveis são dos monstros selvagens. A equipe do jogador deve chegar ao Sober
 - **Vendedor Kenji:** vende poções e consumíveis e compra materiais. Piadista e sempre de olho numa promoção.
 - **Cientista Nadia:** faz as mutações. Estuda as coleiras, com certa inveja da tecnologia da Ferrolho.
 - **Mestra Soraya:** comanda o Coliseu (PvP e ranking).
+- **Artesã Iolanda:** cuida da Oficina das Profissões, a bancada ao ar livre perto da estrada do bosque. Sabe um pouco de cada ofício e acha que todo treinador deveria aprender pelo menos um ("ou onze"). Vende as ferramentas de começo e as receitas comuns; as receitas raras, diz ela, "o vale guarda para quem anda por ele" (caem de monstros e chefes).
 - **Jardineira Hana** (horta), **Ravi** (sonha com um monstro Mítico), **Carteira Dalia** (correio), **Carpinteiro Tomasz**, **Guarda Idris**, **Vigia Imani**: moradores que dão cor e missões pequenas.
 
 **A rival: Kira.** Treinadora talentosa e orgulhosa, que admira a "tecnologia" da Ferrolho.
@@ -278,7 +279,7 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 
 ## Mapas: o que cada um tem
 
-- **Vila Alvorada** (segura): praça com o poço e a estátua do Sino; casa do Guia; clínica da Curandeira; loja com barracas de feira; laboratório da Cientista; o Coliseu; horta com espantalho; lago com vitórias-régias; caixa do correio. Saídas: bosque (leste), rio (oeste, a ponte), montanha (norte) e ruínas (sul).
+- **Vila Alvorada** (segura): praça com o poço e a estátua do Sino; casa do Guia; clínica da Curandeira; loja com barracas de feira; laboratório da Cientista; o Coliseu; a Oficina das Profissões (bancada da Artesã Iolanda, entre a estrada do bosque e o Coliseu); horta com espantalho; lago com vitórias-régias; caixa do correio. Saídas: bosque (leste), rio (oeste, a ponte), montanha (norte) e ruínas (sul).
 - **Bosque Verdejante:** trilha sinuosa, acampamento da Tamsin (barraca e fogueira), acampamento dos lenhadores da Ferrolho (toras, tocos, a máquina), lago, clareira do Rei. Monstros: caninos, felinos, aves e répteis.
 - **Rio Cristalino:** o rio corta o mapa com pontes; cais do Mateo com barco; represa da Ferrolho ao norte; bancos de areia e juncos. Monstros: peixes na margem, aves e répteis.
 - **Pântano Sombrio:** lama, poças, árvores secas e cogumelos; casa da Vovó Ingrid; laboratório do Doutor Mortimer. Monstros: aberrações, fantasmas, répteis e peixes.
@@ -288,6 +289,10 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 - **Ruínas Assombradas:** cemitério, colunas, altares e tochas; acampamento da Farah. Monstros: fantasmas, aberrações, humanoides e felinos.
 - **Santuário Celeste:** ilhas sobre as nuvens ligadas por pontes, pátio com a fonte sagrada, o Sino da Alvorada no alto. Monstros: míticos, deuses (raros), humanoides e elementais.
 - **Covis dos Bosses Globais** (um chefe em cada, sem monstros soltos): **Toca da Hidra** (poço escuro com ilha e passarela), **Caldeira do Titã** (platô de basalto cercado de lava, com ponte), **Pico da Tormenta** (subida de pedra com para-raios até o topo) e **Véu do Eclipse** (ilha de colunas e estátuas sobre as nuvens).
+
+### Recursos das profissões (v0.20)
+
+Os recursos nascem pelos mapas e combinam com o lugar (`conteudo/recursos.json`): a vila tem plantas, galhos e peixes de nível 1 (bom para começar); o bosque, madeira; o rio, peixes (e água funda para quem nada); o pântano, ervas, algas e madeira; a montanha, minérios e pedras preciosas; a planície, grãos e fibras; o vulcão, metais e a pesca na lava; as ruínas, um pouco de tudo; o santuário e os covis, os níveis mais altos. Os nomes seguem uma escada de materiais do nível 1 ao 10 (Cobre, Estanho, Ferro, Prata, Ouro, Platina, Cobalto, Mithril, Adamantita, Oricalco; Pinho a Sequoia Celeste; Trigo ao Grão Celeste...), e os **lendários** têm nomes próprios ligados à região (Lírio Eterno do Pântano, Pedra do Trovão, Carpa de Lava, Flor Celeste...).
 
 ## Regras para escrever falas
 

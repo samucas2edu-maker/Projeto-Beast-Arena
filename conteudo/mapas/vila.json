@@ -241,6 +241,7 @@
     ["mailbox", 26, 14],
     ["sign", 6, 15],
     ["well", 21, 18],
+    ["workbench", 34, 19],
     ["bush", 38, 19],
     ["pine", 41, 19],
     ["tree", 42, 19],
@@ -572,9 +573,10 @@
     { "id": "carteira_rita", "x": 25, "y": 14, "dir": "s" },
     { "id": "guia", "x": 20, "y": 17, "dir": "e" },
     { "id": "juca", "x": 6, "y": 19, "dir": "e" },
+    { "id": "oficina", "x": 37, "y": 19, "dir": "w" },
     { "id": "morador_1", "x": 12, "y": 23, "dir": "s" },
     { "id": "vigia_gloria", "x": 24, "y": 30, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "da6e4e1ebc0b82d9"
+  "plantaHash": "95ae79a0ce337ebb"
 }

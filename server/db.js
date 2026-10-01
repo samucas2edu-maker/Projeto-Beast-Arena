@@ -159,6 +159,12 @@ const MIGRATIONS = [
     updated INTEGER NOT NULL,
     PRIMARY KEY (lo, hi)
   );`,
+  // 6: itens no Mercado de Jogadores (v0.20: recursos, ferramentas, receitas e fabricados das profissões,
+  //    e poções): lotes à venda e pedidos de compra por item ("p:<poção>" para poções)
+  `ALTER TABLE market_offers ADD COLUMN item TEXT;
+  ALTER TABLE market_log ADD COLUMN item TEXT;
+  CREATE INDEX IF NOT EXISTS market_item ON market_offers(status, kind, item, side, unit);
+  CREATE INDEX IF NOT EXISTS market_log_item ON market_log(item, created);`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -296,8 +302,8 @@ function openDb(file) {
     purchasesOfProduct: db.prepare("SELECT * FROM purchases WHERE provider = ? AND product_id = ? AND status = 'credited' ORDER BY id DESC LIMIT 5000"),
     listPurchases: db.prepare('SELECT p.*, c.name AS char_name FROM purchases p LEFT JOIN characters c ON c.account_id = p.account_id ORDER BY p.id DESC LIMIT ?'),
     // Mercado de Jogadores
-    insertOffer: db.prepare(`INSERT INTO market_offers (account_id, kind, side, qty, price, unit, monster, family, element, level, status, created, expires)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`),
+    insertOffer: db.prepare(`INSERT INTO market_offers (account_id, kind, side, qty, price, unit, monster, family, element, level, item, status, created, expires)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`),
     offerById: db.prepare('SELECT * FROM market_offers WHERE id = ?'),
     closeOffer: db.prepare('UPDATE market_offers SET status = ?, closed = ?, other = ? WHERE id = ? AND status = \'open\''),
     openOffersOf: db.prepare("SELECT * FROM market_offers WHERE account_id = ? AND status = 'open' ORDER BY id DESC"),
@@ -308,7 +314,14 @@ function openDb(file) {
     monsterOffers: db.prepare(`SELECT * FROM market_offers WHERE status = 'open' AND kind = 'monster' AND expires > ?
       AND (? IS NULL OR family = ?) AND (? IS NULL OR element = ?) AND level BETWEEN ? AND ? ORDER BY price ASC, id ASC LIMIT ?`),
     expiredOffers: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND expires <= ? ORDER BY expires LIMIT ?"),
-    insertMarketLog: db.prepare('INSERT INTO market_log (offer, kind, side, qty, price, fee, seller, buyer, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    insertMarketLog: db.prepare('INSERT INTO market_log (offer, kind, side, qty, price, fee, seller, buyer, created, item) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    // itens: livro de um item e o resumo (melhor preço de cada lado por item)
+    bookItemSell: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND kind = 'item' AND item = ? AND side = 'sell' AND expires > ? ORDER BY unit ASC, id ASC LIMIT ?"),
+    bookItemBuy: db.prepare("SELECT * FROM market_offers WHERE status = 'open' AND kind = 'item' AND item = ? AND side = 'buy' AND expires > ? ORDER BY unit DESC, id ASC LIMIT ?"),
+    itemSummary: db.prepare(`SELECT item, side, COUNT(*) AS n, SUM(qty) AS qty, MIN(unit) AS lo, MAX(unit) AS hi FROM market_offers
+      WHERE status = 'open' AND kind = 'item' AND expires > ? GROUP BY item, side LIMIT 2000`),
+    itemStats: db.prepare("SELECT COUNT(*) AS n, SUM(qty) AS qty, SUM(price) AS price FROM market_log WHERE kind = 'item' AND item = ? AND created > ?"),
+    itemTrades: db.prepare("SELECT qty, price, side, created FROM market_log WHERE kind = 'item' AND item = ? ORDER BY id DESC LIMIT ?"),
     marketStats: db.prepare('SELECT COUNT(*) AS n, SUM(qty) AS qty, SUM(price) AS price FROM market_log WHERE kind = ? AND created > ?'),
     lastTrades: db.prepare('SELECT qty, price, side, created FROM market_log WHERE kind = ? ORDER BY id DESC LIMIT ?'),
   };
@@ -459,7 +472,7 @@ function openDb(file) {
     listPurchases: (limit) => q.listPurchases.all(limit || 50),
     // Mercado de Jogadores
     insertOffer: (o, now) => Number(q.insertOffer.run(o.accountId, o.kind, o.side, o.qty, o.price, o.unit, o.monster ? JSON.stringify(o.monster) : null,
-      o.family || null, o.element || null, o.level || 0, now, o.expires).lastInsertRowid),
+      o.family || null, o.element || null, o.level || 0, o.item || null, now, o.expires).lastInsertRowid),
     offerById: (id) => offerRow(q.offerById.get(id)),
     closeOffer: (id, status, now, other) => q.closeOffer.run(status, now, other || null, id).changes > 0,
     openOffersOf: (id) => q.openOffersOf.all(id).map(offerRow),
@@ -468,7 +481,11 @@ function openDb(file) {
     book: (kind, side, now, limit) => (side === 'sell' ? q.bookSell : q.bookBuy).all(kind, now, limit || 30).map(offerRow),
     monsterOffers: (f, now, limit) => q.monsterOffers.all(now, f.family || null, f.family || null, f.element || null, f.element || null, f.minLevel || 1, f.maxLevel || 100, limit || 40).map(offerRow),
     expiredOffers: (now, limit) => q.expiredOffers.all(now, limit || 50).map(offerRow),
-    insertMarketLog: (e, now) => q.insertMarketLog.run(e.offer, e.kind, e.side, e.qty, e.price, e.fee, e.seller || null, e.buyer || null, now),
+    insertMarketLog: (e, now) => q.insertMarketLog.run(e.offer, e.kind, e.side, e.qty, e.price, e.fee, e.seller || null, e.buyer || null, now, e.item || null),
+    bookItem: (item, side, now, limit) => (side === 'sell' ? q.bookItemSell : q.bookItemBuy).all(item, now, limit || 30).map(offerRow),
+    itemSummary: (now) => q.itemSummary.all(now),
+    itemStats: (item, since) => q.itemStats.get(item, since),
+    itemTrades: (item, limit) => q.itemTrades.all(item, limit || 8),
     marketStats: (kind, since) => q.marketStats.get(kind, since),
     lastTrades: (kind, limit) => q.lastTrades.all(kind, limit || 10),
     close: () => db.close(),

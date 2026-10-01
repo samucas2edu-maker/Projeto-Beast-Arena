@@ -20,6 +20,9 @@ const World = {
   channel: 1,
   channels: 1,
   ents: new Map(),        // id -> entidade (jogador, NPC, monstro ou chefe)
+  nodes: new Map(),       // id -> recurso das profissões { job, lv, rar, item, x, y, left, max, deep, done }
+  gather: null,           // coleta em andamento deste jogador { id, ms, at, energy }
+  pendingGather: null,    // indo até um recurso (o servidor começa a coleta ao chegar)
   chat: [],               // últimas mensagens (mapa, grupo, sussurros e avisos)
   party: null,            // grupo atual { id, leader, members: [{ name, map, channel, leader }] }
   trade: null,            // troca em andamento (visão do servidor)
@@ -49,6 +52,8 @@ const World = {
     this.status = 'off';
     this.map = null;
     this.ents.clear();
+    this.nodes.clear();
+    this.gather = null;
     this.party = null;
     this.trade = null;
   },
@@ -102,7 +107,14 @@ const World = {
       case '+': this.upsertPlayer(m); break;
       case '-': this.ents.delete(m.id); break;
       case 'mv': case 'mmv': this.setPath(m.id, m.p); break;
-      case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) e.st = m.st || ''; break; }
+      case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) { e.st = m.st || ''; e.job = m.job || null; } break; }
+      // ---------- recursos das profissões (cada canal tem os seus) ----------
+      case 'n+': this.nodes.set(m.id, this.nodeOf(m)); break;
+      case 'n-': { const n = this.nodes.get(m.id); if (n) { this.nodes.delete(m.id); this.emit('nodeGone', n); } break; }
+      case 'nst': { const n = this.nodes.get(m.id); if (n) n.left = m.left; break; }
+      case 'gather.start': this.pendingGather = null; this.gather = { id: m.id, ms: m.ms, at: performance.now(), energy: m.energy }; this.emit('gatherStart', m); break;
+      case 'gather.done': { this.gather = null; const n = this.nodes.get(m.id); if (n) n.done = true; this.emit('gathered', m); break; }
+      case 'gather.stop': this.gather = null; this.pendingGather = null; if (m.text) this.emit('gatherStop', m); break;
       case 'm+': this.addMonster(m); break;
       case 'm-': {
         const e = this.ents.get(m.id);
@@ -119,7 +131,7 @@ const World = {
       case 'emo': { const e = this.ents.get(m.id); if (e) e.emote = { id: m.e, until: performance.now() + 2600 }; break; }
       case 'enc': this.emit('encounter', m); break;
       case 'note': this.emit('note', m); break;
-      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.emit('err', m.text); break;
+      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.pendingGather = null; this.emit('err', m.text); break;
       case 'info': this.emit('info', m.text); break;
       case 'sys': this.pushChat({ kind: 'sys', name: 'Aviso', text: m.text }); this.emit('sys', m.text); break;
       // notícia para todo mundo (vitória num duelo): só no chat, sem alerta
@@ -196,9 +208,15 @@ const World = {
     for (const p of m.players) this.upsertPlayer(p);
     for (const mo of m.monsters) this.addMonster(mo);
     for (const b of m.bosses || []) this.upsertBoss(b);
+    this.nodes = new Map((m.nodes || []).map((n) => [n.id, this.nodeOf(n)]));
+    this.gather = null;
+    this.pendingGather = null;
     if (first) this.chat = (m.chat || []).map((c) => ({ name: c.name, text: c.text, at: c.at, old: true }));
     this.pendingTalk = null;
     this.emit('map', { first });
+  },
+  nodeOf(n) {
+    return { id: n.id, job: n.job, lv: n.lv, rar: n.rar, item: n.item, x: n.x, y: n.y, left: n.left, max: n.max, deep: !!n.deep, done: !!n.done, born: performance.now() };
   },
   upsertPlayer(p) {
     let e = this.ents.get(p.id);
@@ -208,6 +226,12 @@ const World = {
     }
     e.name = p.name;
     e.look = p.look;
+    // montaria e skin (equipamento do treinador): velocidade e aparência vêm do servidor
+    e.spd = typeof p.spd === 'number' && p.spd > 0 ? p.spd : 1;
+    e.speed = WORLD_SPEED * e.spd;
+    e.mt = p.mt && typeof p.mt === 'object' ? p.mt : null;
+    e.sw = !!p.sw;
+    e.job = p.job || null;
     e.title = p.title || null;
     e.st = p.st || '';
     e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
@@ -247,6 +271,8 @@ const World = {
   // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)
   bossJoin(id, monsters) { this.pendingTalk = null; this.pendingBoss = id; return this.send({ t: 'boss.join', id, monsters }); },
   bossLeave() { this.pendingBoss = null; return this.send({ t: 'boss.leave' }); },
+  // recurso: anda até ele e coleta (ferramenta, nível, energia e distância conferidos no servidor)
+  gatherAt(id) { this.pendingTalk = null; this.pendingGather = id; return this.send({ t: 'gather', id }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"
   idle() { return this.send({ t: 'idle' }); },
@@ -294,6 +320,10 @@ const World = {
   // quem está nesta célula (para o toque)
   isWalkable(x, y) {
     const m = this.map;
-    return !!m && x >= 0 && y >= 0 && x < m.width && y < m.height && this.walk[y * m.width + x] === 1;
+    if (!m || x < 0 || y < 0 || x >= m.width || y >= m.height) return false;
+    if (this.walk[y * m.width + x] === 1) return true;
+    const me = this.me();
+    return !!(me && me.sw && m.ground[y][x] === 'w');   // montaria que nada
   },
+  nodeAt(x, y) { for (const n of this.nodes.values()) if (n.x === x && n.y === y) return n; return null; },
 };

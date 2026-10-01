@@ -1,0 +1,36 @@
+{
+  "id": "oficina",
+  "start": "oi",
+  "nodes": {
+    "oi": {
+      "text": [
+        "Bem-vindo à Oficina das Profissões, {player}! Aqui todo treinador aprende um ofício. Ou onze: dá para levar todos ao nível 10.",
+        "Quer começar? Compre uma ferramenta de nível 1 e vá coletar. Quer fabricar? Aprenda uma receita e faça aqui na bancada."
+      ],
+      "choices": [
+        { "text": "Abrir a Oficina", "do": [{ "open": "jobs" }] },
+        { "text": "Como funciona a coleta?", "next": "coleta" },
+        { "text": "E a fabricação?", "next": "fabricacao" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "coleta": {
+      "text": [
+        "Mineiro (picareta), Lenhador (machado), Fazendeiro (enxada) e Pescador (vara de pesca) coletam o que nasce nos mapas. Toque no recurso e espere: de 1 a 60 segundos, conforme a raridade e o nível.",
+        "Cada recurso gasta um pouco de energia. Quanto mais longe da vila, maior o nível. E fique de olho: até no começo pode aparecer um Lendário!",
+        "O Caçador (bumerangue) não precisa procurar nada: depois de cada vitória contra selvagens ele tira couro, lã, carne e mais de cada monstro, docilizado ou não.",
+        "Uma ferramenta de nível 2 coleta recursos de nível 1 e 2, e assim por diante. Mas só se usa ferramenta até o nível da sua profissão."
+      ],
+      "next": "oi"
+    },
+    "fabricacao": {
+      "text": [
+        "Cozinheiro faz comidas que curam, revivem ou dão bônus nas lutas que não são PvP. Fabricante de Poções faz as poções de docilização.",
+        "Joalheiro faz anéis e colares (mais docilidade, regeneração fora da luta...). Domador faz selas: montaria corre mais e algumas nadam.",
+        "Alfaiate costura skins para o seu personagem. E o Ferreiro forja as ferramentas de todo mundo.",
+        "Receitas: algumas eu vendo; as outras caem de monstros e chefes, vêm de missões e eventos, ou do Mercado. Use a receita na bolsa para aprender, e ela fica com você para sempre."
+      ],
+      "next": "oi"
+    }
+  }
+}

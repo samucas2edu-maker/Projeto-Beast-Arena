@@ -24,13 +24,13 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'conteudo');
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 const DIRS8 = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
-const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp'];
-const OPEN_UI = ['shop', 'lab', 'team', 'pvp'];
+const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp', 'jobs'];
+const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs'];
 const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
-  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys'];
+  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted'];
 const ITEM_KINDS = ['quest', 'material', 'token'];
 
 function loadContent(G, dir = DIR) {
@@ -253,7 +253,7 @@ function loadContent(G, dir = DIR) {
     const name = n.name != null ? n.name : trainer && trainer.name;
     if (!isStr(name, 30)) E('"name" obrigatório (até 30 letras)');
     let look;
-    if (n.look != null) { if (!G.validLook(n.look)) E('"look" inválido (veja js/data/avatar.js)'); look = n.look; }
+    if (n.look != null) { if (!G.validLook(n.look, true)) E('"look" inválido (veja js/data/avatar.js)'); look = n.look; }
     else look = G.lookFromSeed(n.seed != null ? n.seed : trainer && trainer.seed != null ? trainer.seed * 7 + 3 : G.hashString('npc:' + id));
     // catálogo próprio de um vendedor (sem ele: todas as poções e consumíveis com preço)
     let shop = null;
@@ -617,6 +617,38 @@ function loadContent(G, dir = DIR) {
       }
     }
   }
+  // ---------------- recursos das profissões (conteudo/recursos.json) ----------------
+  // { "<mapa>": { "levels": [mín, máx], "count": quantos ao mesmo tempo, "jobs": { "miner": peso, ... } } }
+  // Os lugares saem do próprio mapa: Mineiro perto de pedras, rochedos, cristais e penhascos; Lenhador perto de
+  // árvores; Fazendeiro na grama e na terra; Pescador na água da margem (e na lava); água funda (a 2+ células da
+  // margem) só com montaria que nada. Tudo alcançável a partir da chegada, longe de portais, NPCs e da chegada.
+  const resources = {};
+  const resFile = path.join(dir, 'recursos.json');
+  const resRaw = fs.existsSync(resFile) ? readJson(resFile) || {} : {};
+  if (!isObj(resRaw)) errors.push('conteudo/recursos.json: deve ser um objeto { "mapa": { ... } }');
+  else for (const id of Object.keys(resRaw)) {
+    const r = resRaw[id];
+    const E = (m) => errors.push('conteudo/recursos.json › ' + id + ': ' + m);
+    const map = okMaps[id];
+    if (!map) { E('mapa desconhecido'); continue; }
+    if (map.private) { E('estabelecimento ("private") não tem recursos'); continue; }
+    if (!isObj(r)) { E('deve ser um objeto { "levels", "count", "jobs" }'); continue; }
+    if (!Array.isArray(r.levels) || !isInt(r.levels[0], 1, G.JOB_MAX) || !isInt(r.levels[1], r.levels[0], G.JOB_MAX)) { E('"levels": [mínimo, máximo] de 1 a ' + G.JOB_MAX); continue; }
+    if (!isInt(r.count, 1, 40)) { E('"count": quantos recursos ao mesmo tempo (1 a 40)'); continue; }
+    if (!isObj(r.jobs) || !Object.keys(r.jobs).length || !Object.entries(r.jobs).every(([k, v]) => G.NODE_JOB_IDS.includes(k) && isNum(v, 0.01, 1000))) { E('"jobs": { ' + G.NODE_JOB_IDS.map((j) => '"' + j + '": peso').join(', ') + ' }'); continue; }
+    const cells = resourceCells(G, map);
+    const jobs = [];
+    for (const [job, w] of Object.entries(r.jobs)) {
+      if (cells[job].length || (job === 'fisher' && cells.deep.length)) jobs.push([job, w]);
+      else warnings.push('conteudo/recursos.json › ' + id + ': nenhum lugar para ' + G.JOBS[job].name + ' neste mapa (ficou de fora)');
+    }
+    if (!jobs.length) { E('nenhuma profissão tem lugar neste mapa'); continue; }
+    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells };
+    Object.defineProperty(rc, 'cellSet', { value: Object.fromEntries(G.NODE_JOB_IDS.map((j) => [j, new Set(cells[j].map((c) => c[0] + ',' + c[1]))])) });
+    Object.defineProperty(rc, 'deepSet', { value: new Set(cells.deep.map((c) => c[0] + ',' + c[1])) });
+    resources[id] = rc;
+  }
+
   for (const { v, E } of pendingTeleports) {
     const to = okMaps[v.map];
     if (!to) E('teleport: mapa desconhecido ' + v.map);
@@ -665,7 +697,65 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, resources, warnings };
+}
+
+// ---------------- recursos: lugares de cada profissão num mapa ----------------
+const MINE_NEAR = new Set(['rock', 'bigRock', 'crystal', 'volcanic', 'pillar']);
+const WOOD_NEAR = new Set(['tree', 'pine', 'deadTree', 'palm', 'stump', 'logs']);
+const FARM_GROUND = new Set(['g', 'G', 'd', 'm']);
+function resourceCells(G, map) {
+  const W = map.width, H = map.height;
+  const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && map.grid[y * W + x] === 1;
+  const ground = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? map.ground[y][x] : null);
+  // o que tem em cada célula (objetos ocupam o pé inteiro)
+  const objAt = new Map();
+  for (const o of map.objects) {
+    const [fw, fh] = G.WORLD_OBJECTS[o[0]].foot;
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) objAt.set((o[1] + i) + ',' + (o[2] - j), o[0]);
+  }
+  // alcance: a pé (a partir da chegada) e nadando (água também)
+  const flood = (ok) => {
+    const seen = new Uint8Array(W * H);
+    if (!map.spawn) return seen;
+    const q = [map.spawn[1] * W + map.spawn[0]];
+    seen[q[0]] = 1;
+    while (q.length) {
+      const c = q.pop(), cx = c % W, cy = (c - cx) / W;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy;
+        if ((dx || dy) && ok(nx, ny) && !seen[ny * W + nx] && (!(dx && dy) || (ok(cx + dx, cy) && ok(cx, cy + dy)))) { seen[ny * W + nx] = 1; q.push(ny * W + nx); }
+      }
+    }
+    return seen;
+  };
+  const onFoot = flood(walk);
+  const swimOk = (x, y) => walk(x, y) || ground(x, y) === 'w';
+  const swimming = flood(swimOk);
+  const reach = (x, y) => walk(x, y) && onFoot[y * W + x] === 1;
+  // longe de portais, NPCs e da chegada (não atrapalha quem passa)
+  const avoid = new Set();
+  const mark = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) avoid.add((x + dx) + ',' + (y + dy)); };
+  for (const p of map.portals) for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) mark(x, y, 1);
+  for (const n of map.npcs) mark(n.x, n.y, 1);
+  if (map.spawn) mark(map.spawn[0], map.spawn[1], 2);
+  const around = (x, y, fn) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && fn(x + dx, y + dy)) return true; return false; };
+  const out = { miner: [], lumberjack: [], farmer: [], fisher: [], deep: [] };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const key = x + ',' + y;
+    if (avoid.has(key)) continue;
+    const t = ground(x, y);
+    if (reach(x, y) && !objAt.has(key)) {
+      if (around(x, y, (ax, ay) => MINE_NEAR.has(objAt.get(ax + ',' + ay)) || ground(ax, ay) === 'c')) out.miner.push([x, y]);
+      if (around(x, y, (ax, ay) => WOOD_NEAR.has(objAt.get(ax + ',' + ay)))) out.lumberjack.push([x, y]);
+      if (FARM_GROUND.has(t)) out.farmer.push([x, y]);
+    } else if ((t === 'w' || t === 'l') && !objAt.has(key)) {
+      // margem: pesca de pé, de uma célula vizinha alcançável; água funda: só nadando (2+ células da margem)
+      if (around(x, y, reach)) out.fisher.push([x, y]);
+      else if (t === 'w' && swimming[y * W + x] && !around(x, y, walk)) out.deep.push([x, y]);
+    }
+  }
+  return out;
 }
 // ---------------- chefes: monstro fixo e comportamentos ----------------
 const BOSS_TYPES = ['regional', 'global'];

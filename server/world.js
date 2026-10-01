@@ -112,6 +112,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   const walker = (map) => (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.grid[y * map.width + x] === 1;
+  // jogador com montaria que nada também anda na água (v0.20: pesca em água funda)
+  const walkerFor = (s, map) => {
+    const base = walker(map);
+    return s && s.swim ? (x, y) => base(x, y) || (x >= 0 && y >= 0 && x < map.width && y < map.height && map.ground[y][x] === 'w') : base;
+  };
   const inPortal = (map, x, y) => map.portals.find((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) || null;
 
   // ---------------- instâncias (canais) ----------------
@@ -124,10 +129,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const list = channelsOf(mapId);
     let n = 1;
     while (list.some((i) => i.n === n)) n++;
-    const inst = { mapId, n, players: new Map(), monsters: new Map(), spawns: new Map(), bosses: new Map(), chat: [], emptySince: Date.now() };
+    const inst = { mapId, n, players: new Map(), monsters: new Map(), spawns: new Map(), bosses: new Map(), nodes: new Map(), nodeDue: [], chat: [], emptySince: Date.now() };
     list.push(inst);
     list.sort((a, b) => a.n - b.n);
     fillSpawns(inst, Date.now(), true);
+    fillNodes(inst, Date.now(), true);
     for (const d of Object.values(C.bosses || {})) {
       if (d.map !== mapId) continue;
       inst.bosses.set(d.id, { def: d, state: 'idle', lobby: null, respawnAt: 0, until: 0, won: false,
@@ -237,6 +243,157 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     broadcast(inst, { t: 'mmv', id: m.id, p: [[s.x, s.y]] });
   }
 
+  // ---------------- recursos das profissões (v0.20) ----------------
+  // Cada canal tem os seus (conteudo/recursos.json: níveis do mapa, quantos ao mesmo tempo e o peso de cada
+  // profissão). Recurso: { job, lv, rar, item, x, y, max, by (quem já coletou), busy (coletando agora) }.
+  // Cada jogador coleta um recurso uma vez; quando max jogadores coletaram, ele some e, 30 s depois, outro
+  // recurso sorteado nasce no lugar. Recurso que ninguém termina some depois de 8 a 12 min (e outro nasce).
+  const DEEP_RARITY = { comum: 20, incomum: 30, raro: 30, epico: 15, lendario: 5 };   // água funda: mais raros
+  const resConf = (mapId) => (C.resources && Object.prototype.hasOwnProperty.call(C.resources, mapId) ? C.resources[mapId] : null);
+  function nodePublic(n, s) {
+    return { id: n.id, job: n.job, lv: n.lv, rar: n.rar, item: n.item, x: n.x, y: n.y, left: n.max - n.by.size - n.busy.size, max: n.max, deep: n.deep || undefined, done: s && n.by.has(s.accountId) ? true : undefined };
+  }
+  const weightedPick = (pairs) => {
+    let x = rand() * pairs.reduce((sum, [, w]) => sum + w, 0);
+    for (const [k, w] of pairs) { x -= w; if (x < 0) return k; }
+    return pairs[pairs.length - 1][0];
+  };
+  function freeCell(inst, list) {
+    const sp = G.JOB_TUNING.spacing;
+    for (let tries = 0; tries < 12 && list.length; tries++) {
+      const c = list[randInt(0, list.length - 1)];
+      let ok = true;
+      for (const o of inst.nodes.values()) if (G.cellDist(o.x, o.y, c[0], c[1]) < sp) { ok = false; break; }
+      if (ok) return c;
+    }
+    return null;
+  }
+  // sorteia um recurso (cell: nasce neste lugar, se alguma profissão do mapa servir para ele)
+  function spawnNode(inst, t, cell) {
+    const rc = resConf(inst.mapId);
+    if (!rc) return null;
+    let job = null, deep = false, at = null;
+    if (cell) {
+      const key = cell[0] + ',' + cell[1];
+      const fits = rc.jobs.filter(([j]) => rc.cellSet[j].has(key) || (j === 'fisher' && rc.deepSet.has(key)));
+      if (fits.length) { job = weightedPick(fits); at = cell; deep = job === 'fisher' && rc.deepSet.has(key); }
+    }
+    if (!job) {
+      job = weightedPick(rc.jobs);
+      deep = job === 'fisher' && rc.cells.deep.length > 0 && (!rc.cells.fisher.length || rand() < G.JOB_TUNING.deepFishing);
+      at = freeCell(inst, deep ? rc.cells.deep : rc.cells[job]);
+    }
+    if (!at) return null;
+    const lv = randInt(rc.levels[0], rc.levels[1]);
+    const W = deep ? DEEP_RARITY : null;
+    const rar = weightedPick(G.JOB_RARITY_IDS.map((r) => [r, W ? W[r] : G.JOB_RARITY[r].weight]));
+    const cats = G.JOB_RES_POOL[job][rar];
+    const n = {
+      id: newId('n'), job, lv, rar, item: G.resId(cats[randInt(0, cats.length - 1)], lv), x: at[0], y: at[1], deep,
+      max: G.JOB_RARITY[rar].max, by: new Set(), busy: new Set(),
+      until: t + randInt(G.JOB_TUNING.lifeSec[0], G.JOB_TUNING.lifeSec[1]) * 1000,
+    };
+    inst.nodes.set(n.id, n);
+    return n;
+  }
+  function fillNodes(inst, t, initial) {
+    const rc = resConf(inst.mapId);
+    if (!rc) return;
+    if (initial) { for (let i = 0; i < rc.count * 3 && inst.nodes.size < rc.count; i++) spawnNode(inst, t, null); return; }
+    inst.nodeDue.sort((a, b) => a.at - b.at);
+    while (inst.nodeDue.length && inst.nodeDue[0].at <= t) {
+      const due = inst.nodeDue.shift();
+      if (inst.nodes.size >= rc.count) continue;
+      const n = spawnNode(inst, t, due.cell) || spawnNode(inst, t, null);
+      if (n) for (const s of inst.players.values()) send(s, Object.assign({ t: 'n+' }, nodePublic(n, s)));
+    }
+  }
+  // o recurso some (todo coletado: outro nasce no mesmo lugar; vencido: em outro lugar)
+  function removeNode(inst, n, t, samePlace) {
+    if (!inst.nodes.delete(n.id)) return;
+    inst.nodeDue.push({ at: t + G.JOB_TUNING.respawnSec * 1000, cell: samePlace ? [n.x, n.y] : null });
+    for (const id of n.busy) { const s = inst.players.get(id); if (s && s.gather && s.gather.id === n.id) stopGather(s, 'O recurso acabou.'); }
+    broadcast(inst, { t: 'n-', id: n.id });
+  }
+  const nodeUpdate = (inst, n) => broadcast(inst, { t: 'nst', id: n.id, left: n.max - n.by.size - n.busy.size });
+  const nodeInfo = (n) => ({ job: n.job, lv: n.lv, rar: n.rar, item: n.item });
+  // perto o bastante para coletar (água: da margem; a célula do recurso pode ser de água)
+  const nearNode = (s, n, t) => { const c = cellAt(s.ent, t); return G.cellDist(c[0], c[1], n.x, n.y) <= 1; };
+  function onGather(s, a) {
+    const t = Date.now();
+    if (!pathBudget(s, t)) return;
+    const n = typeof a.id === 'string' ? s.inst.nodes.get(a.id) : null;
+    if (s.gather) stopGather(s, null);
+    if (!n) { send(s, { t: 'err', text: 'Esse recurso não está mais aqui.' }); return; }
+    if (n.by.has(s.accountId)) { send(s, { t: 'err', text: 'Você já coletou este recurso. Cada jogador coleta um recurso uma vez: procure outro.' }); return; }
+    if (n.by.size + n.busy.size >= n.max) { send(s, { t: 'err', text: 'Esse recurso já está com o máximo de coletores (' + n.max + ').' }); return; }
+    if (s.status === 'fight') setStatus(s, '');
+    s.pendingEngage = null;
+    s.pendingBoss = null;
+    try { hooks.gatherCheck(s.account, nodeInfo(n)); }
+    catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível coletar.' }); if (!e.status) console.error('[mundo] coleta', e); return; }
+    if (nearNode(s, n, t)) { startGather(s, n, t); return; }
+    const map = mapOf(s.inst);
+    const from = nextStart(s.ent, t);
+    const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, n.x, n.y, { near: 1, maxLen: G.MAX_PATH });
+    if (!path) { send(s, { t: 'err', text: n.deep && !s.swim ? 'Esse recurso está em água funda: só com uma montaria que nada.' : 'Não dá para chegar até esse recurso.' }); return; }
+    setPath(s.ent, path, from.at);
+    broadcast(s.inst, { t: 'mv', id: s.id, p: path });
+    s.pendingGather = n.id;
+    if (!s.ent.path) tryGather(s, t);
+  }
+  function tryGather(s, t) {
+    const n = s.pendingGather && s.inst.nodes.get(s.pendingGather);
+    s.pendingGather = null;
+    if (!n) { send(s, { t: 'err', text: 'Esse recurso não está mais aqui.' }); return; }
+    if (!nearNode(s, n, t)) { send(s, { t: 'err', text: 'Chegue mais perto do recurso.' }); return; }
+    startGather(s, n, t);
+  }
+  function startGather(s, n, t) {
+    if (n.by.has(s.accountId) || n.by.size + n.busy.size >= n.max) { send(s, { t: 'err', text: 'Alguém chegou antes: esse recurso já está com o máximo de coletores.' }); return; }
+    let need;
+    try { need = hooks.gatherCheck(s.account, nodeInfo(n)); }
+    catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível coletar.' }); if (!e.status) console.error('[mundo] coleta', e); return; }
+    n.busy.add(s.accountId);
+    s.gather = { id: n.id, job: n.job, until: t + need.ms };
+    s.status = 'gather';
+    broadcast(s.inst, { t: 'st', id: s.id, st: 'gather', job: n.job });
+    send(s, { t: 'gather.start', id: n.id, ms: need.ms, energy: need.energy });
+    nodeUpdate(s.inst, n);
+  }
+  // a espera acabou: o jogo entrega o recurso (tudo conferido de novo)
+  function finishGather(s, t) {
+    const g = s.gather;
+    s.gather = null;
+    const inst = s.inst;
+    const n = inst.nodes.get(g.id);
+    if (s.status === 'gather') { s.status = ''; broadcast(inst, { t: 'st', id: s.id, st: '' }); }
+    if (!n) { send(s, { t: 'gather.stop', text: 'O recurso acabou.' }); return; }
+    n.busy.delete(s.accountId);
+    let r;
+    try { r = hooks.gather(s.account, nodeInfo(n)); }
+    catch (e) {
+      send(s, { t: 'gather.stop', text: e.status ? e.message : 'Não foi possível coletar.' });
+      if (!e.status) console.error('[mundo] coleta', e);
+      nodeUpdate(inst, n);
+      return;
+    }
+    n.by.add(s.accountId);
+    send(s, Object.assign({ t: 'gather.done', id: n.id }, r));
+    if (n.by.size >= n.max) removeNode(inst, n, t, true);
+    else nodeUpdate(inst, n);
+  }
+  // coleta interrompida (andou, lutou, mudou de mapa...): libera a vaga
+  function stopGather(s, text) {
+    const g = s.gather;
+    if (!g) return;
+    s.gather = null;
+    const n = s.inst && s.inst.nodes.get(g.id);
+    if (n) { n.busy.delete(s.accountId); nodeUpdate(s.inst, n); }
+    if (s.status === 'gather') { s.status = ''; if (s.inst) broadcast(s.inst, { t: 'st', id: s.id, st: '' }); }
+    send(s, { t: 'gather.stop', text: text || null });
+  }
+
   // ---------------- chefes ----------------
   // Regional (Soberano): solo. Cada jogador enfrenta o seu, na hora (sem sala); o chefe fica no mapa para os outros.
   // Global: só em grupo. A sala é do grupo que chegou primeiro (um grupo por vez); começa quando todos do grupo
@@ -323,12 +480,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível entrar.' }); if (!e.status) console.error('[mundo] chefe', e); return; }
     if (s.status === 'fight') setStatus(s, '');
     s.pendingEngage = null;
+    s.pendingGather = null;
+    if (s.gather) stopGather(s, null);
     stopBoss(s.inst, bs, t, BOSS_HOLD);     // o chefe espera quem vem enfrentá-lo
     if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); return; }
     // longe: anda até o chefe e entra quando chegar
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
-    const path = findPath(map.width, map.height, walker(map), from.x, from.y, bs.ent.x, bs.ent.y, { near: 1, maxLen: G.MAX_PATH });
+    const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, bs.ent.x, bs.ent.y, { near: 1, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até o chefe.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path });
@@ -446,19 +605,53 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   // ---------------- jogadores ----------------
+  // spd: velocidade (montaria e skin; o aparelho anima com ela); mt: montaria (aparência da criatura);
+  // job: profissão de quem está coletando agora
   function playerPublic(s, t) {
-    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined }, motionOut(s.ent, t));
+    return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined,
+      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.swim || undefined, job: s.gather ? s.gather.job : undefined }, motionOut(s.ent, t));
   }
+  // aparência e velocidade do equipamento do treinador (server/jobs.js: gearView)
+  function applyGear(s, v) {
+    if (v.baseLook) s.baseLook = v.baseLook;
+    s.spd = v.spd || 1;
+    s.swim = !!v.swim;
+    s.mount = v.mount || null;
+    s.skin = v.skin || null;
+    if (s.char) s.char.look = lookOf(s);
+    if (!s.inst || !s.ent) return;
+    // para no próximo passo (o resto do caminho tinha a velocidade antiga) e sai da água se não nada mais
+    const t = Date.now(), map = mapOf(s.inst);
+    let moved = false;
+    if (s.ent.path) {
+      const from = nextStart(s.ent, t);
+      setPath(s.ent, [[from.x, from.y]], from.at);
+      s.pendingEngage = null; s.pendingBoss = null; s.pendingGather = null;
+      moved = true;
+    }
+    s.ent.speed = G.WORLD_SPEED * s.spd;
+    const walk = walkerFor(s, map);
+    if (!walk(s.ent.x, s.ent.y)) {
+      const pos = nearestWalkable(map.width, map.height, walk, s.ent.x, s.ent.y);
+      if (pos) { setPath(s.ent, [[pos[0], pos[1]]], t); moved = true; }
+    }
+    broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, t)));
+    // os aparelhos param o personagem no mesmo lugar (o caminho antigo acabou)
+    if (moved) broadcast(s.inst, { t: 'mv', id: s.id, p: [[s.ent.x, s.ent.y]] });
+  }
+  // aparência no mapa: a do personagem com a skin por cima
+  const lookOf = (s) => (s.skin && s.baseLook ? Object.assign({}, s.baseLook, s.skin) : s.baseLook || (s.char && s.char.look));
   const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
     const map = C.maps[mapId];
     const inst = pickInstance(mapId, prefer, s);
-    const pos = nearestWalkable(map.width, map.height, walker(map), x, y) || map.spawn;
-    s.ent = { x: pos[0], y: pos[1], path: null, times: null, t0: t, speed: G.WORLD_SPEED };
+    const pos = nearestWalkable(map.width, map.height, walkerFor(s, map), x, y) || map.spawn;
+    s.ent = { x: pos[0], y: pos[1], path: null, times: null, t0: t, speed: G.WORLD_SPEED * (s.spd || 1) };
     s.inst = inst;
     s.pendingEngage = null;
     s.pendingBoss = null;
+    s.pendingGather = null;
     inst.players.set(s.accountId, s);
     // o que este jogador vê (NPCs que dependem da história, portais fechados)
     s.vis = visibilityFor(s, map, null);
@@ -467,6 +660,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map((bs) => bossPublic(bs, s)),
+      nodes: [...inst.nodes.values()].map((n) => nodePublic(n, s)),
       me: playerPublic(s, t), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
@@ -492,6 +686,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const inst = s.inst;
     if (!inst) return;
     if (s.bossId || s.pendingBoss) bossLeave(s);
+    if (s.gather) stopGather(s, null);
+    s.pendingGather = null;
     inst.players.delete(s.accountId);
     if (!inst.players.size) inst.emptySince = Date.now();
     broadcast(inst, { t: '-', id: s.id });
@@ -546,7 +742,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (s.status === 'fight') setStatus(s, '');
     s.pendingEngage = null;
     s.pendingBoss = null;
-    const walk = walker(map);
+    s.pendingGather = null;
+    if (s.gather) stopGather(s, null);       // andar interrompe a coleta
+    const walk = walkerFor(s, map);
     const from = nextStart(s.ent, t);
     // destino bloqueado (árvore, NPC...): vai até o lado
     const near = walk(a.x, a.y) ? 0 : 1;
@@ -566,11 +764,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     if (m.state === 'fight') { send(s, { t: 'err', text: 'Esse monstro já está em combate.' }); return; }
     if (m.reservedBy && m.reservedBy !== s.accountId && m.reserveUntil > t) { send(s, { t: 'err', text: 'Outro jogador está indo enfrentar esse monstro.' }); return; }
     if (s.status === 'fight') setStatus(s, '');
+    s.pendingGather = null;
+    if (s.gather) stopGather(s, null);
     // o monstro para de passear e espera
     stopMonster(inst, m, t);
     const mc = [m.x, m.y];
     const from = nextStart(s.ent, t);
-    const walk = walker(map);
+    const walk = walkerFor(s, map);
     const path = findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: 1, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até esse monstro.' }); return; }
     setPath(s.ent, path, from.at);
@@ -688,6 +888,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
           case 'channel': onChannel(s, a); break;
           case 'boss.join': onBossJoin(s, a); break;
           case 'boss.leave': bossLeave(s); break;
+          case 'gather': onGather(s, a); break;
+          case 'gather.stop': stopGather(s, null); break;
           case 'idle': if (s.status === 'fight') setStatus(s, ''); break;   // voltou da tela de luta
           case 'ping': send(s, { t: 'pong', c: typeof a.c === 'number' ? a.c : 0, now: Date.now() }); break;
           default: if (Object.prototype.hasOwnProperty.call(handlers, a.t)) handlers[a.t](s, a); break;
@@ -762,9 +964,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
         if (!map) continue;
         for (const s of [...inst.players.values()]) {
           if (s.status === 'fight' && s.fightUntil && t > s.fightUntil) setStatus(s, '');
+          if (s.gather && t >= s.gather.until) finishGather(s, t);
           if (!settle(s.ent, t)) continue;
           if (s.pendingEngage) { tryEngage(s, t); continue; }
           if (s.pendingBoss) { tryBossJoin(s, t); continue; }
+          if (s.pendingGather) { tryGather(s, t); continue; }
           const portal = inPortal(map, s.ent.x, s.ent.y);
           if (portal) {
             // portal com requisito: confere o progresso de agora (não o que o aparelho acha)
@@ -777,6 +981,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
           }
         }
         bossTick(inst, t);
+        // recursos: o que ninguém terminou vence e dá lugar a outro (mesmo sem ninguém vendo)
+        for (const n of inst.nodes.values()) if (t > n.until && !n.busy.size) removeNode(inst, n, t, false);
+        fillNodes(inst, t, false);
         if (!inst.players.size) continue;        // ninguém vendo: monstros ficam parados
         for (const m of inst.monsters.values()) {
           settle(m, t);
@@ -992,9 +1199,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     refreshCharacter(accountId, ch) {
       const s = sessions.get(accountId);
       if (!s) return;
+      s.baseLook = ch.look;
       s.char = { name: ch.name, look: ch.look, title: ch.title || null };
+      s.char.look = lookOf(s);
       if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
     },
+    // equipamento do treinador mudou (server/jobs.js): montaria, skin e velocidade no mapa
+    setGear(accountId, v) { const s = sessions.get(accountId); if (s) applyGear(s, v); },
+    applyGear,
     stats() {
       let inst = 0, monsters = 0;
       for (const list of channels.values()) { inst += list.length; for (const i of list) monsters += i.monsters.size; }

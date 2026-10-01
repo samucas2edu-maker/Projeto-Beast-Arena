@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.19 · diferença de nível em toda luta, teto das lutas e duelos por convite)
+# Beast Arena — versão para testes (v0.20 · profissões: coleta, fabricação, montarias, skins e joias)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.20 chegaram as profissões.** Todo treinador pode aprender as **11 profissões** e levar cada uma do nível 1 ao 10. As de **coleta** — Mineiro (picareta), Lenhador (machado), Fazendeiro (enxada) e Pescador (vara de pesca) — pegam os **recursos que nascem pelos mapas** (cada canal tem os seus; quanto mais longe da vila, maior o nível): toque num recurso e espere de 1 a 60 segundos, conforme a raridade (Comum, Incomum, Raro, Épico e Lendário) e o nível; cada recurso gasta um pouco de energia, aceita alguns jogadores diferentes e, coletado por completo, dá lugar a outro 30 segundos depois. O **Caçador** (bumerangue) extrai couro, lã, carne, ossos e pelagens de cada selvagem vencido, docilizado ou não. As de **fabricação** — Cozinheiro (comidas que curam, revivem ou dão bônus nas lutas que não são PvP), Fabricante de Poções (as poções de docilização, inclusive duas que só ele faz), Joalheiro (anéis e colares: mais docilidade, regeneração fora da luta, coleta mais rápida...), Domador (**selas: a montaria aparece no mapa, corre mais e algumas nadam na água funda**), Alfaiate (**skins** com roupas novas) e Ferreiro (as ferramentas de todo mundo) — fazem receitas na **bancada da Oficina das Profissões**, nova na vila (Artesã Iolanda). Ferramenta e receita só até o nível da profissão; uma ferramenta de nível N coleta até o nível N. Tudo das profissões pode ser vendido, trocado e negociado no **Mercado de Jogadores**, que ganhou a aba *Itens*. Detalhes em [Profissões (v0.20)](#profissões-v020).
 
 **Na v0.19 o nível pesa igual em toda luta.** Para cada nível de diferença entre dois monstros, quem está acima causa **+10% de dano** e quem está abaixo, **−5%** (até 10 níveis: no máximo o dobro e a metade), na natureza, contra treinadores e chefes, no Coliseu e no duelo, e também nos golpes dos chefes e nos danos ao longo do tempo. E **ninguém enfrenta um monstro mais de 10 níveis acima do seu monstro mais fraco**: no mapa o nível de quem está fora do alcance aparece em vermelho, a escolha da equipe marca *FRACO DEMAIS* quem não pode entrar, e o servidor confere em toda luta. O **duelo** virou convite: toque em qualquer jogador do mapa (não precisa chegar perto) e desafie; o duelo não dá XP nem mexe na vida dos monstros, a **vitória aparece no chat de todos** e fica guardado o **placar** de vitórias e derrotas contra cada jogador (no convite, no fim do duelo e no perfil). E quem não quer ser incomodado liga o **Não perturbe** nas Configurações: sem convites de duelo nem sussurros. Detalhes em [Diferença de nível, teto das lutas e duelos (v0.19)](#diferença-de-nível-teto-das-lutas-e-duelos-v019).
 
@@ -41,7 +43,7 @@ Precisa do **Node.js 22.5 ou mais novo** (usa o SQLite que vem no Node). A únic
 npm install        uma vez (instala o ws)
 npm start          servidor em http://localhost:8080
 npm run dev        o mesmo, com a Arena de Testes, os editores de mapa/arena e as ferramentas (tools/)
-npm test           6 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca, dicas...), MMO (Coliseu, chefes, moderação), a história completa e a economia (DNA, cristais, mercado, compras)
+npm test           7 baterias: regras e conteúdo, servidor, sistemas (bolsa, social, troca, dicas...), MMO (Coliseu, chefes, moderação), a história completa, a economia (DNA, cristais, mercado, compras) e as profissões
 npm run sim-chefes taxa de vitória contra cada chefe (equipe sem plano, planejada e planejada com 10 níveis a mais)
 npm run sim-estrategia  equipe planejada x equipes sem plano ou mal montadas com mais nível, o Alfa e a tática da IA
 npm run sim-economia  o que um jogador ganha e gasta (XP, ouro, DNA, cristais) capítulo a capítulo da história
@@ -290,6 +292,29 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Profissões (v0.20)
+
+| O quê | Como funciona |
+|---|---|
+| **11 profissões, nível 1 a 10** | Todas começam no nível 1 e todas podem chegar ao 10 (XP para subir: 150 × N^1,8). Em *Equipe › Profissões*: níveis e XP, receitas e fabricação, a Oficina e o equipamento. Recurso ou receita bem abaixo do seu nível rende menos XP |
+| **Coleta no mapa** | Os recursos nascem pelos mapas (`conteudo/recursos.json`: níveis de cada mapa, quantos ao mesmo tempo e o peso de cada profissão) nos lugares certos: minério perto de pedras, rochedos, cristais e penhascos; madeira perto das árvores; plantas na grama e na terra; peixes na margem (e na lava do vulcão). Cada canal tem os seus. Toque num recurso: o personagem vai até ele e coleta (barra de progresso). Andar interrompe |
+| **Raridade, tempo e energia** | Comum 60% · Incomum 25% · Raro 10% · Épico 4% · Lendário 1%. Há lendário de nível 1 e comum de nível 10. Espera de 1,5 s (comum, nível 1) a 60 s (lendário, nível 10); energia de 1 (comum) a 5 (lendário), +1 a cada 4 níveis do recurso |
+| **Quantos coletam** | Cada jogador coleta um recurso uma vez; cada recurso aceita 5/4/3/2/1 jogadores diferentes (do comum ao lendário). Coletado por completo: some para todos e outro recurso sorteado nasce **no mesmo lugar 30 s depois**. Recurso que ninguém termina some depois de 8 a 12 minutos e outro nasce em outro lugar |
+| **Ferramentas** | Picareta, machado, enxada, bumerangue e vara de pesca, do nível 1 ao 10 (Cobre, Estanho, Ferro... Oricalco). A de nível 1 a Oficina vende (60 ouro); as outras o Ferreiro faz. Uma ferramenta de nível N coleta recursos até o nível N, e só se usa ferramenta até o nível da profissão (a melhor que dá entra sozinha) |
+| **Caçador** | Depois de cada vitória contra selvagens (e contra chefes), extrai um recurso de **cada monstro vencido**, docilizado ou não, sem gastar energia. O nível do recurso vem do nível do monstro (1 a 3 → 1 ... 28+ → 10) e o bumerangue precisa alcançá-lo |
+| **Fabricação** | Receita aprendida fica para sempre: o pergaminho vem da Oficina (as comuns), de monstros (3% das vitórias), chefes (40% nos Soberanos, sempre nos Bosses Globais), missões, eventos ou do Mercado, e se aprende na bolsa. Fabricar só na bancada, até 20 de uma vez. **Todo recurso comum, incomum, raro e épico é ingrediente** de alguma receita do nível dele; os **lendários** entram nas **obras-primas** (6 receitas raras: Anel da Fortuna, Banquete Lendário, Sela de Unicórnio, Traje do Mestre Artesão, Colar do Vínculo, Sela de Fênix) e valem muito na venda |
+| **Cozinheiro** | Comidas que curam um monstro, curam a equipe toda, revivem, ou dão **bônus de atributos** (Força, Elemento, Defesa, Vida ou velocidade de ataque, de +5% a +14%) nas próximas lutas que não são PvP (natureza, treinadores e chefes; uma comida de cada vez) |
+| **Fabricante de Poções** | As poções de docilização (Dócil, Serena, Harmonia, Soberana, Celeste) e duas que **só ele faz**: Radiante (eficácia 115%) e Primordial (130%) |
+| **Joalheiro** | Um colar e dois anéis: docilidade dos monstros enfrentados (+2% a +8%), regeneração fora da luta (vida por minuto), coleta mais rápida, XP de profissão e chance de materiais. Os efeitos somam, com teto |
+| **Domador** | 12 selas. Montado, o treinador anda mais rápido no mapa (+15% a +70%) e todos veem a montaria (lobo, lagarto, ave corredora, lince, tartaruga, tigre, peixe-voador, grifo, dragão, unicórnio, fênix). **Tartaruga, Peixe-Voador e Dragão nadam**: atravessam a água funda, onde nascem peixes mais raros. Algumas selas dão efeitos extras |
+| **Alfaiate** | 11 skins com roupas e chapéus novos (macacão, gibão, traje nobre; capacete com lanterna, chapéu de palha, capuz, coroa), que só existem como skin. A skin cobre a aparência no mapa (o personagem salvo não muda); algumas dão pequenos efeitos (velocidade no mapa, coleta mais rápida, XP de profissão) |
+| **Comércio** | Tudo das profissões vende no Vendedor (ouro), troca entre jogadores e vai ao **Mercado de Jogadores** (aba *Itens*: lotes à venda e pedidos de compra por item, com o melhor preço de cada lado, o livro de cada item e a média do dia) |
+| **Números** | `npm run sim-profissoes`: maximizar uma profissão de coleta leva ~900 coletas e ~2.000 de energia (8 dias de energia natural, 4 com as missões diárias); uma de fabricação, de 160 a 260 fabricações e 700 a 1.400 recursos. Todo nível de cada profissão de coleta aparece em algum mapa |
+
+**Decisões minhas (revisem):** receita aprendida vale para sempre (o pergaminho some ao aprender); cada recurso tem um número máximo de jogadores *diferentes* (5/4/3/2/1) e cada um coleta uma vez; recurso que ninguém termina vence em 8 a 12 minutos (não estava no pedido; evita mapas "parados"); o Caçador extrai de graça, de cada monstro vencido (bando inteiro e chefes também); a Oficina vende só as ferramentas de nível 1 e as receitas comuns; joias, selas e skins não pedem nível para equipar (o nível é para fabricar); a docilidade das joias vale só para selvagens (chefes seguem só com a poção especial); comida dura algumas lutas (5 a 8), uma de cada vez; pesca na lava do vulcão; montarias que nadam abrem a água funda (a "área especial" das montarias).
+
+Testes novos: `tools/test-profissoes.js` (114 conferências: dados, coleta no mundo com ferramenta, nível, energia, um por jogador, máximo de coletores, troca no mesmo lugar, recurso vencido, canais, água funda só nadando, Caçador, receitas, bancada, fabricação, joias, montaria, skin, comidas, motor com comida igual no aparelho e itens no Mercado).
 
 ## Diferença de nível, teto das lutas e duelos (v0.19)
 
@@ -675,6 +700,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 - **Assinatura sem avisos em tempo real da Google** (notificações por Pub/Sub): renovação, cancelamento e estorno são conferidos quando o jogo abre, de hora em hora perto do vencimento e na leitura dos estornos.
 - **Google Play:** o código das compras está pronto e testado contra um servidor imitado; falta criar o app e os produtos no Play Console e a conta de serviço (passo a passo em [PLAY_STORE.md](PLAY_STORE.md)). A política de privacidade (`privacidade.html`) é um modelo: precisa ser completada e revisada por um advogado (LGPD).
 - **O Mercado depende de gente:** com poucos jogadores há poucas ofertas; os preços se formam com o tempo.
+- **Profissões com números iniciais:** XP, tempos, energia, preços e receitas (`JOB_TUNING`, `JOB_RARITY` e receitas em `js/data/jobs.js`, lugares em `conteudo/recursos.json`) foram medidos só com `npm run sim-profissoes`. Missões e eventos que dão receitas ainda não existem (as receitas raras caem de monstros e chefes). Os recursos de cada canal ficam só na memória do servidor (ao reiniciar, nascem de novo).
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
 - Sem e-mail nem login com Google/Apple: a recuperação da conta depende do código de recuperação que o jogador gerou antes.
@@ -702,7 +728,8 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   social.js             amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca e duelo
   pvp.js                Coliseu: defesa, oponentes, pontuação, ranking, temporadas, replays
   store.js              Loja de Cristais (atalhos, poções, tinta) e o extrato de cristais
-  market.js             Mercado de Jogadores: ofertas de ouro, DNA e monstros por cristais, guardadas no servidor
+  market.js             Mercado de Jogadores: ofertas de ouro, DNA, monstros e itens (profissões e poções) por cristais, guardadas no servidor
+  jobs.js               profissões: coleta (conferida a cada recurso), Caçador, receitas, bancada, Oficina, equipamento do treinador, comidas
   payments.js           compras com dinheiro: confere na Google Play (conta de serviço), entrega uma vez, estornos, assinatura (renovações)
   season.js             Passe de Temporada: temporada pelo calendário, pontos por jogar, prêmios grátis e premium
   bosses.js             chefes: Soberano (solo, sorteado por jogador) e Boss Global (grupo, fixo), a luta e a docilização
@@ -716,7 +743,8 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)
   shared.js           carrega os mesmos arquivos de regras do jogo que o aparelho usa
 conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json, itens.json,
-                      conquistas.json, bosses.json, loja.json (pacotes pagos), passe.json (Passe de Temporada), filtro.json (ver CONTEUDO.md)
+                      conquistas.json, bosses.json, loja.json (pacotes pagos), passe.json (Passe de Temporada), filtro.json,
+                      recursos.json (recursos das profissões por mapa) (ver CONTEUDO.md)
 PLAY_STORE.md         como publicar na Google Play (TWA) e configurar as compras
 privacidade.html      política de privacidade (modelo a completar) · excluir-conta.html: exclusão de conta pela web
 data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)
@@ -728,7 +756,8 @@ fonts/                fontes Press Start 2P e VT323 (licença OFL) e fonts.css c
 icons/                ícones do app (gerados por tools/icones.html)
 js/util.js            RNG com semente, matemática, cores
 js/data/*.js          dados: elementos/reações/ressonância/ataques combinados, traços, habilidades, famílias, partes e funções, locais, itens e economia (DNA, Loja de Cristais),
-                      dicas do tutorial, mundo (terrenos e objetos), opções do personagem
+                      dicas do tutorial, mundo (terrenos e objetos), opções do personagem, profissões (jobs.js: recursos, ferramentas,
+                      receitas, comidas, joias, selas, skins e os efeitos do treinador)
 js/monster.js         geração procedural, atributos por nível, XP, mutação, encontros
 js/battle.js          motor da batalha automática + IA (funções, formação, retornos decrescentes, esquiva, Alfa, tática; roda igual no servidor e no aparelho: determinístico)
 js/forge.js           Forja: renderiza modelos 3D simples direto em pixel art (contorno, sombras, olhos)
@@ -748,6 +777,7 @@ js/avatar.js          personagem e NPCs (modelo 3D em pixel art, 8 direções, c
 js/ui.js, js/battleview.js, js/game.js, js/main.js   telas e fluxo do jogo (ui.js: ícones, folhas e botão voltar)
 js/social.js          aparelho: perfil, amigos, grupo, correio, convites, troca e duelo
 js/systems.js         aparelho: bolsa, loja, diário (bestiário, conquistas), diária, Loja de Cristais, Mercado, Coliseu, chefes, configurações, conta, moderação
+js/jobs.js            aparelho: Equipe › Profissões (níveis, fabricar, Oficina, equipamento)
 js/store.js           aparelho: compras pela Google Play (Digital Goods API + Payment Request) e a aba Comprar
 js/tips.js            aparelho: o tutorial (dica com destaque, uma de cada vez)
 js/audio.js           som e música gerados na hora (WebAudio) e as configurações do aparelho
@@ -758,9 +788,11 @@ tools/test-sistemas.js  testes dos sistemas: bolsa, loja, bestiário, conquistas
 tools/test-mmo.js     testes de MMO: Coliseu, temporadas, chefes, história, filtro, moderação, conta, cópias do banco
 tools/test-historia.js    a história completa jogada pelo servidor (prólogo e 8 capítulos, regiões abrindo, Soberanos)
 tools/test-economia.js    testes da economia: DNA, Laboratório, Loja de Cristais, mercado, trocas com cristais, compras e estornos
+tools/test-profissoes.js  testes das profissões: coleta no mundo, Caçador, receitas, fabricação, equipamento, comidas e itens no Mercado
 tools/sim-economia.js simulador da economia da história: XP, ouro, DNA e cristais por capítulo (npm run sim-economia)
 tools/sim-chefes.js   simulador dos chefes: vitória sem plano, planejada e com 10 níveis a mais (npm run sim-chefes)
 tools/sim-estrategia.js  simulador de estratégia: equipe planejada x nível, o Alfa e a tática da IA (npm run sim-estrategia)
+tools/sim-profissoes.js  simulador das profissões: tempo, energia e recursos até o nível 10 e recursos de cada nível nos mapas (npm run sim-profissoes)
 tools/construir-mapas.js  constrói conteudo/mapas a partir das plantas em texto de tools/plantas/
 tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)
 tools/admin.js        administração pelo terminal (cargos, punições, senha, correio, denúncias, cópia do banco)

@@ -23,7 +23,7 @@ ggggwwSggggggggppppppppppppppddddddddddddddd
 ddddbbdddddddddppppppppppppppddddddddddddddd
 ddddbbdddddddddppppppppppppppddddddddddddddd
 ddddbbdddddddddppppppWWppppppdddddggddddgggg
-ggggwwddddddgggppppppppppppppgggddggggBggPTT
+ggggwwddddddgggppppppppppppppgggdd444gBggPTT
 TPggwwggHHHHgggpp**pppppp**ppgggddgggTgggTPP
 TTTgwwggHHHHgggLppppppppppppLgggdd*ggggPgPPP
 PPPgwwgggddggggggggggddddgggggggddgggggggTTT
@@ -59,7 +59,7 @@ TTPPPPPPTTTPPPPPTPPPgddddTTPTPPPTTPPTTPTTPPP
 O........................................e.E
 O.o.................1......................E
 O...........................................
-......9.....................................
+......9..............................j......
 ......................@.....................
 ............................................
 ............................................
@@ -93,6 +93,10 @@ O...........................................
     "8": {
       "npc": "carteira_rita",
       "dir": "s"
+    },
+    "j": {
+      "npc": "oficina",
+      "dir": "w"
     },
     "9": {
       "npc": "juca",

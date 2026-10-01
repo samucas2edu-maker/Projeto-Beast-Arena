@@ -23,6 +23,7 @@ const { createStore } = require('./store');
 const { createMarket } = require('./market');
 const { createPayments } = require('./payments');
 const { createSeason } = require('./season');
+const { createJobs } = require('./jobs');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
@@ -56,6 +57,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   };
   const progress = createProgress(H);
   H.progress = progress;
+  const jobs = createJobs(H);
+  H.jobs = jobs;
   const season = createSeason(H);
   H.season = season;
   const story = createStory({ G, content, fail, progress });
@@ -114,6 +117,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (p.talk === undefined) p.talk = null;
     progress.init(p);
     pvp.init(p);
+    jobs.init(p);
+    jobs.regenSync(p);   // regeneração fora da luta (joias): conta o tempo desde a última vez
     // aprimoramentos antigos (até a v0.14) viram estrelas das partes; chefes docilizados antes da v0.15 viram a
     // criatura única do chefe (modelo, kit e tamanho de docilizado); habilidade que saiu do leque da parte (v0.16:
     // cada raça só com as suas funções-chave) troca pela do leque mais parecida com a função do monstro
@@ -205,6 +210,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     };
     progress.init(p);
     pvp.init(p);
+    jobs.init(p);
     addMonster(p, starter);
     progress.tamed(p, starter);
     if (starter.starter) { p.given['starter:' + starter.starter] = true; p.flags['inicial_' + starter.starter] = true; }
@@ -503,7 +509,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   // loja e laboratório são NPCs: é preciso estar perto deles
   // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis
   const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
-    : G.POTION_IDS.concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
   Cmd['shop.list'] = (ctx) => {
     need(ctx);
     const npc = needRole(ctx, 'shop', 'um vendedor');
@@ -791,6 +797,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       pack: enc.pack ? tier : undefined,
       auras: H.auraMap([[p, ids]]),
     });
+    // comida com bônus do Cozinheiro: vale nesta luta (gasta uma das lutas dela)
+    const food = jobs.foodFor(p, setup.teamA);
     const b = simulate(setup);
     const rec = {
       id: newId('b'), accountId: ctx.account.id, kind: enc.kind, biome: setup.biome, map: enc.map || null,
@@ -800,7 +808,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     persistHp(p, b);
     const rewards = reward(p, rec, b);
     if (enc.kind === 'trainer') for (const m of enemies) progress.seen(p, m);
-    if (rewards.won && enc.kind === 'wild') rewards.drops = progress.drops(p, enemies.slice(0, 1), rand);
+    if (rewards.won && enc.kind === 'wild') {
+      rewards.drops = progress.drops(p, enemies.slice(0, 1), rand);
+      // Caçador: extrai recursos de cada monstro vencido (docilizado ou não); receitas às vezes caem
+      rewards.extract = jobs.trapperExtract(p, enemies, rand);
+      const avg = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
+      rewards.recipe = jobs.recipeDrop(p, 'wild', avg, rand);
+    }
+    if (food) rewards.food = food;
     rec.status = rewards.won && enc.kind === 'wild' ? 'docilize' : 'done';
     db.insertBattle(rec, rec.created);
     p.encounter = null;
@@ -840,7 +855,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
     ctx.dirty = true;
     const wild = rec.setup.teamB[pick];
-    const chance = G.docilityChance(wild) * G.POTIONS[potion].efficacy;
+    // joias (e algumas montarias) do treinador aumentam a docilidade dos monstros enfrentados
+    const chance = Math.min(0.99, G.docilityChance(wild) * G.POTIONS[potion].efficacy * (1 + (G.trainerFx(p).docility || 0)));
     if (rand() < chance) {
       const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
@@ -947,12 +963,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   market.register(Cmd);
   payments.register(Cmd);
   season.register(Cmd);
+  jobs.register(Cmd);
   social.attach();
+  jobs.attach();
   moderation.attach();
   store.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY, jobs.READ_ONLY));
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
@@ -1008,6 +1026,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
     // aparência do Soberano de cada jogador no mapa (a mesma da luta)
     bossLook: (account, def) => bosses.lookFor(account.id, def),
+    // recursos das profissões (chamados pelo mundo): quem pode coletar e a coleta
+    gatherCheck: (account, node) => jobs.gatherCheck(account, node),
+    gather: (account, node) => jobs.gather(account, node),
     // compra feita no app da Google Play: confere o token e entrega o pacote (assíncrono)
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
     checkVoided: () => payments.checkVoided(),

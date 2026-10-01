@@ -27,7 +27,7 @@ const Avatar = (() => {
     const c = (hh, ss, ll) => { const [r, g, b] = hslToRgb(hh, clamp(ss, 0, 1), clamp(ll, 0, 1)); return packRgba(r, g, b, 255); };
     return { ramp: [c(h - 6, s * 0.55, 0.12), c(h - 5, s * 0.95, l * 0.68), c(h - 3, s * 0.95, l * 0.85), c(h, s, l), c(h + 3, s * 0.85, l + (1 - l) * 0.35), c(h + 5, s * 0.5, l + (1 - l) * 0.7)], shiny: false, emissive: false, flat: false };
   }
-  const MT = { skin: 0, cloth: 1, pants: 2, hat: 3, hair: 4, shoe: 5, detail: 6, white: 7, dark: 8, metal: 9, gold: 10 };
+  const MT = { skin: 0, cloth: 1, pants: 2, hat: 3, hair: 4, shoe: 5, detail: 6, white: 7, dark: 8, metal: 9, gold: 10, leather: 11, lamp: 12 };
   function materials(look) {
     const c1 = pick('color', look);
     const m = [];
@@ -43,6 +43,8 @@ const Avatar = (() => {
     m[MT.dark] = Forge.rampHex('#2e2a36');
     m[MT.metal] = Forge.rampHex('#b4bec8', { shiny: true });
     m[MT.gold] = Forge.rampHex('#e8b94a', { shiny: true });
+    m[MT.leather] = Forge.ramp(24, 0.48, 0.32);
+    m[MT.lamp] = Forge.rampHex('#fff2b0', { emissive: true });
     return m;
   }
 
@@ -106,7 +108,7 @@ const Avatar = (() => {
     const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob + up, z: p.z, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
     const hair = pick('hair', look), hat = pick('hat', look), outfit = pick('outfit', look);
     const skirt = outfit === 'vestido', robe = outfit === 'manto';
-    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto'].includes(outfit);
+    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto', 'gibao', 'nobre'].includes(outfit);
     const sleeveMat = outfit === 'jaleco' ? MT.white : MT.cloth;
 
     // ---- pernas: coxa + canela + sapato, separadas (vão entre as pernas) e sem se fundir ----
@@ -171,6 +173,30 @@ const Avatar = (() => {
         E(0, 9.2, 3.8, 0.8, 0.75, 0.4, MT.gold, { g: 0, k: 0 });                            // fivela
         T(0, 13.6, -0.8, 2.9, 1.1, MT.cloth, { g: 0 });                                     // capuz caído
         break;
+      // roupas que só existem como skin (Alfaiate)
+      case 'macacao':
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });                                   // camisa
+        E(0, 9.7, 1.3, 3.1, 3.1, 1.7, MT.pants, { g: 0, k: 0.4 });                        // peitilho do macacão
+        for (const sd of [1, -1]) C(sd * 1.7, 13.4, 1.5, sd * 1.6, 10.6, 2.7, 0.45, 0.45, MT.pants, { g: 0, k: 0 });   // alças
+        for (const sd of [1, -1]) E(sd * 1.6, 10.9, 2.95, 0.5, 0.5, 0.3, MT.metal, { g: 0, k: 0 });                   // botões
+        E(0, 9.6, 3.0, 1.3, 0.85, 0.3, MT.detail, { g: 0, k: 0 });                         // bolso
+        break;
+      case 'gibao':
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });                                   // camisa
+        E(0, TY + 0.1, 0.1, 3.7, 3.3, 2.7, MT.leather, { g: 0, k: 0.4 });                 // gibão de couro
+        E(0, TY + 0.4, 2.5, 1.0, 2.7, 0.6, MT.cloth, { g: 0, k: 0.3 });                   // camisa na abertura
+        T(0, 8.8, 0, 3.5, 0.65, MT.dark, { g: 0 });                                        // cinto
+        E(0, 8.8, 3.4, 0.8, 0.75, 0.4, MT.metal, { g: 0, k: 0 });                          // fivela
+        E(2.7, 8.3, 2.2, 0.9, 1.1, 0.7, MT.leather, { g: 0, k: 0.2 });                     // bolsinha no cinto
+        break;
+      case 'nobre':
+        E(0, TY, 0, 3.5, 3.5, 2.6, MT.cloth, { g: 0 });
+        C(0, 9.4, 0, 0, 6.2 - up, -0.3, 3.5, 3.9, MT.cloth, { g: 9, k: 0.6 });            // casaca até o meio da coxa
+        C(0, 13.0, 2.5, 0, 6.4 - up, 3.9, 0.35, 0.45, MT.gold, { g: 9, k: 0 });           // debrum dourado
+        E(0, 13.7, 0.4, 3.0, 1.0, 2.4, MT.white, { g: 0, k: 0.3 });                       // gola alta
+        for (let i = 0; i < 3; i++) E(0.95, 12.2 - i * 1.3, 2.75, 0.4, 0.4, 0.3, MT.gold, { g: 0, k: 0 });   // botões
+        T(0, 9.0, 0, 3.5, 0.5, MT.gold, { g: 0 });                                         // faixa
+        break;
       default: // camiseta
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
         E(0, 13.3, 1.6, 1.8, 0.7, 0.9, MT.detail, { g: 0, k: 0.3 });                       // gola
@@ -185,6 +211,7 @@ const Avatar = (() => {
       if (robe) C(el[0], el[1], el[2], hd[0], hd[1] + 0.3, hd[2], 1.05, 1.7, MT.cloth, { g, k: 0.2 });   // manga larga
       else C(el[0], el[1], el[2], hd[0], hd[1], hd[2], 1.0, 0.9, fore, { g, k: 0.2 });
       if (outfit === 'armadura') E(sd * 4.0, 13.0, 0, 1.9, 1.3, 1.9, MT.metal, { g, k: 0.3 });   // ombreira
+      if (outfit === 'nobre') E(sd * 4.0, 13.1, 0, 1.6, 0.8, 1.6, MT.gold, { g, k: 0.3 });       // dragona
       E(hd[0], hd[1] - 0.25, hd[2], 1.15, 1.15, 1.15, MT.skin, { g, k: 0.2 });                  // mão
     }
     // ---- cabeça ----
@@ -272,6 +299,31 @@ const Avatar = (() => {
       case 'laco':
         for (const sd of [1, -1]) E(sd * 2.2, HY + 6.4, HZ - 0.4, 2.1, 1.5, 0.9, MT.hat, { g: 6, k: 0.5, rot: [0, 0, sd * -18] });
         E(0, HY + 6.4, HZ - 0.2, 0.9, 0.9, 0.9, MT.detail, { g: 6, k: 0.3 });
+        break;
+      // acessórios que só existem como skin (Alfaiate)
+      case 'capacete':
+        E(0, HY + 3.4, HZ - 0.3, 6.5, 4.4, 6.1, MT.hat, { g: 6 });                         // casco
+        E(0, HY + 1.7, HZ + 0.2, 7.1, 0.6, 6.7, MT.hat, { g: 6, k: 0.4 });                 // aba
+        E(0, HY + 4.4, HZ + 5.6, 1.6, 1.5, 0.9, MT.metal, { g: 6, k: 0.3 });               // lanterna
+        E(0, HY + 4.4, HZ + 6.3, 1.0, 1.0, 0.35, MT.lamp, { g: 6, k: 0 });
+        break;
+      case 'palha':
+        E(0, HY + 3.6, HZ, 10.0, 0.6, 9.6, MT.hat, { g: 6, k: 0.4 });                     // aba bem larga
+        E(0, HY + 5.4, HZ - 0.3, 4.8, 2.4, 4.6, MT.hat, { g: 6 });                        // copa
+        T(0, HY + 4.3, HZ - 0.2, 4.7, 0.55, MT.detail, { g: 6 });                          // fita
+        break;
+      case 'capuz':
+        E(0, HY + 1.0, HZ - 1.6, 6.9, 6.6, 6.4, MT.hat, { g: 6 });                         // capuz (o rosto fica de fora)
+        C(0, HY + 4.6, HZ - 5.2, 0, HY + 2.0, HZ - 8.6, 2.2, 0.4, MT.hat, { g: 6, k: 0.4 });   // ponta caída atrás
+        T(0, HY - 4.4, HZ - 0.6, 4.6, 0.9, MT.hat, { g: 6 });                               // gola do capuz
+        break;
+      case 'coroa':
+        T(0, HY + 5.4, HZ - 0.5, 4.2, 0.8, MT.gold, { g: 6 });                             // aro
+        for (let i = 0; i < 5; i++) {
+          const a = i / 5 * Math.PI * 2;
+          C(Math.sin(a) * 4.1, HY + 5.6, HZ - 0.5 + Math.cos(a) * 4.1, Math.sin(a) * 3.8, HY + 8.0, HZ - 0.5 + Math.cos(a) * 3.8, 0.95, 0.2, MT.gold, { g: 6, k: 0.3 });   // pontas
+        }
+        E(0, HY + 5.5, HZ + 3.7, 0.75, 0.75, 0.4, MT.hat, { g: 6, k: 0 });                 // pedra (cor do acessório)
         break;
       default: break;
     }

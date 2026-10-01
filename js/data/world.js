@@ -97,6 +97,8 @@ const WORLD_OBJECTS = {
   plant:     { name: 'Vaso de planta', foot: [1, 1] },
   rug:       { name: 'Tapete', foot: [3, 2], block: false },
   weapons:   { name: 'Suporte de armas', foot: [2, 1] },
+  // Oficina das Profissões (na vila)
+  workbench: { name: 'Bancada das Profissões', foot: [3, 1] },
 };
 const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 

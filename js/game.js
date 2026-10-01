@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.19.0';
+const GAME_VERSION = '0.20.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -178,6 +178,11 @@ const Game = {
     World.on('encounter', (m) => this.onEncounter(m));
     World.on('boss', (m) => Screens.refreshBossPanel(m.id));
     World.on('bossFight', (m) => this.onBossFight(m));
+    // profissões: coleta no mapa (o servidor decide; a tela só avisa)
+    World.on('gatherStart', () => { Sound.play('ui'); Tips.maybe('coleta'); });
+    World.on('gathered', (m) => this.onGathered(m));
+    World.on('gatherStop', (m) => UI.toast(m.text, 'warn'));
+    World.on('nodeGone', (n) => WorldView.poof(n));
     Social.bind();
     World.on('bye', (b) => {
       if (b.reason === 'version') { location.reload(); return; }
@@ -192,6 +197,32 @@ const Game = {
       UI.toast(b.text || 'Desconectado do mundo.', 'warn', 5000);
     });
     setInterval(() => { if (WorldView.isMounted()) WorldView.refreshChat(); }, 4000);
+  },
+  // tocar num recurso: avisa antes o que dá para saber aqui (ferramenta, nível, energia); o servidor confere tudo
+  gatherNode(n) {
+    const s = this.s;
+    if (!s) return;
+    const job = JOBS[n.job], lv = jobLevel(s, n.job), tool = bestTool(s, n.job);
+    if (!tool) {
+      const top = topToolOwned(s, n.job);
+      UI.toast(top ? 'Sua ferramenta é nível ' + top.lv + ', acima do seu nível de ' + job.name + ' (' + lv + ').'
+        : 'Você precisa de ' + (/a$/.test(job.tool) ? 'uma ' : 'um ') + job.tool.toLowerCase() + ' para coletar isto. Compre na Oficina das Profissões, na vila.', 'warn', 4500);
+      Tips.maybe('profissoes');
+      return;
+    }
+    if (n.lv > tool.lv) { UI.toast('Recurso nível ' + n.lv + ': sua ferramenta (nível ' + tool.lv + ') só coleta até o nível ' + tool.lv + '.', 'warn', 4500); return; }
+    const need = gatherEnergy(n.lv, n.rar);
+    if (energyInfo(s, Date.now()).v < need) { UI.toast('Energia insuficiente para coletar (precisa de ' + need + ').', 'warn'); return; }
+    if (n.deep && !(World.me() && World.me().sw)) { UI.toast('Esse recurso está em água funda: só com uma montaria que nada (Domador).', 'warn', 4500); return; }
+    World.gatherAt(n.id);
+  },
+  onGathered(m) {
+    if (m.state) this.s = m.state;
+    const it = ITEMS[m.item];
+    UI.toast('+' + m.n + ' ' + (it ? it.name : m.item) + ' · +' + m.xp + ' XP de ' + JOBS[m.job].name, 'ok');
+    Sound.play(m.up ? 'level' : 'coin');
+    this.notes(m.notes);
+    Screens.topbar();
   },
   engage(e) {
     if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
@@ -238,6 +269,7 @@ const Game = {
       else if (r.open === 'lab') Screens.lab();
       else if (r.open === 'team') Screens.team();
       else if (r.open === 'pvp') Screens.pvp();
+      else if (r.open === 'jobs') Screens.jobs('oficina');
     });
   },
   recall() {
@@ -338,7 +370,7 @@ const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
   NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
   },
   go(tab) {
     if (tab === 'world') Screens.world();
@@ -646,7 +678,7 @@ const Screens = {
       stage.appendChild(Avatar.portrait(look, UI.isMobile() ? 5 : 6, dir));
     };
     const rows = el('div', { class: 'char-opts' });
-    const label = (k) => (AVATAR_NAMES[k] ? AVATAR_NAMES[k][look[k]] : (look[k] + 1) + '/' + AVATAR_OPTIONS[k].length);
+    const label = (k) => (AVATAR_NAMES[k] ? AVATAR_NAMES[k][look[k]] : (look[k] + 1) + '/' + avatarChoices(k));
     const swatch = (k) => {
       const c = AVATAR_OPTIONS[k][look[k]];
       if (!Array.isArray(c)) return null;
@@ -656,7 +688,8 @@ const Screens = {
     const renderRows = () => {
       rows.innerHTML = '';
       for (const k of AVATAR_KEYS) {
-        const step = (d) => { look[k] = (look[k] + d + AVATAR_OPTIONS[k].length) % AVATAR_OPTIONS[k].length; renderRows(); paint(); };
+        // roupas e chapéus das skins (Alfaiate) ficam de fora: só se usam equipando a skin
+        const step = (d) => { const n = avatarChoices(k); look[k] = ((look[k] % n) + d + n) % n; renderRows(); paint(); };
         rows.appendChild(el('div', { class: 'char-row' }, [
           el('span', { class: 'char-lab' }, AVATAR_LABELS[k]),
           el('button', { class: 'btn small', onclick: () => step(-1), 'aria-label': 'Anterior' }, '<'),
@@ -888,10 +921,12 @@ const Screens = {
     ])]));
     // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
     body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
-    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    // joias e montarias do treinador somam docilidade (o servidor faz a mesma conta, até 99%)
+    const jewel = trainerFx(Game.s).docility || 0;
+    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção' + (jewel ? ' × ' + fmtPct(1 + jewel) + ' (suas joias)' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
-      const chance = base * POTIONS[p].efficacy;
+      const chance = Math.min(0.99, base * POTIONS[p].efficacy * (1 + jewel));
       body.appendChild(el('div', { class: 'potion-opt' }, [
         el('span', { class: 'potion-dot', style: { background: POTIONS[p].color } }),
         el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
@@ -938,6 +973,15 @@ const Screens = {
     if (rw.drops && Object.keys(rw.drops).length) {
       body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
     }
+    // profissões: o que o Caçador extraiu, receita que caiu e a comida com bônus
+    if (rw.extract) {
+      const ex = rw.extract;
+      const got = Object.entries(ex.items || {}).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', ');
+      if (got) body.appendChild(el('p', null, ['Caçador: ', el('span', { class: 'gold-text' }, got), ex.xp ? ' (+' + ex.xp + ' XP de Caçador' + (ex.up ? ', nível ' + ex.lv + '!' : '') + ')' : '']));
+      for (const n of ex.notes || []) body.appendChild(el('p', { class: 'small muted' }, n));
+    }
+    if (rw.recipe) body.appendChild(el('p', { class: 'ok-text' }, 'Receita encontrada: ' + (ITEMS[rw.recipe] ? ITEMS[rw.recipe].name : rw.recipe) + ' (na bolsa: toque em Aprender).'));
+    if (rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
     if (rw.xp) {
       for (const x of rw.xp) {
         const m = Game.mon(x.id);
@@ -973,7 +1017,7 @@ const Screens = {
     Screens.current = 'team';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa']], 'team', () => Screens.bag()),
+    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa'], ['jobs', 'Profissões']], 'team', (t) => (t === 'bag' ? Screens.bag() : Screens.jobs())),
       el('p', { class: 'muted' }, 'Até 3 monstros na equipe ativa; o resto fica na reserva. Toque em um monstro para ver a ficha e as ações.')]);
     const act = (name, args, done) => Game.act(async () => { await Game.cmd(name, args); if (done) done(); Screens.team(); });
     const actionsFor = (m) => {
@@ -1370,6 +1414,7 @@ const Screens = {
           li('Vendedor Kenji: poções, Tônicos, Elixires e Sementes da Vida; compra os materiais que os monstros deixam cair.'),
           li('Cientista Nadia: o Laboratório (mutação e melhorias com DNA).'),
           li('Mestra Soraya: o Coliseu (PvP e ranking).'),
+          li('Artesã Iolanda: a Oficina das Profissões (ferramentas, receitas e a bancada para fabricar).'),
         ]),
         el('h3', null, 'Dicas'),
         el('p', null, 'As dicas aparecem uma vez, na hora certa, e ficam guardadas na sua conta.'),
@@ -1448,9 +1493,9 @@ const Screens = {
         el('h3', null, 'Cristais'),
         el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
         el('h3', null, 'Energia (do domador)'),
-        el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
+        el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + ' e cada recurso coletado pelas profissões de ' + gatherEnergy(1, 'comum') + ' a ' + gatherEnergy(JOB_MAX, 'lendario') + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),
-        el('p', null, 'Os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
+        el('p', null, 'Os preços são dos jogadores: venda ouro, DNA, monstros e os itens das profissões (recursos, ferramentas, receitas, comidas, joias, selas, skins e poções) por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
       ],
       chefes: [
         el('p', null, 'Chefes não têm fraqueza de elemento: têm provas, e cada prova tem uma resposta, a função-chave. Cada raça tem só algumas funções-chave (veja na ficha do monstro), então cada chefe pede uma mistura diferente de raças. Leia o painel do chefe (toque nele no mapa): ele mostra a resposta de cada prova e o que falta na sua equipe.'),
@@ -1475,6 +1520,30 @@ const Screens = {
         el('h3', null, 'Docilizar um chefe'),
         el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],
+      profissoes: [
+        el('p', null, 'Todo treinador pode aprender as ' + JOB_IDS.length + ' profissões e levar cada uma do nível 1 ao ' + JOB_MAX + '. A Oficina das Profissões fica na vila (Artesã Iolanda), com a bancada onde se fabrica. Em Equipe › Profissões você vê os níveis, as receitas, a Oficina e o equipamento.'),
+        el('h3', null, 'Coleta'),
+        el('ul', null, GATHER_JOB_IDS.map((j) => li(JOBS[j].name + ' (' + JOBS[j].tool.toLowerCase() + '): ' + JOBS[j].desc))),
+        el('ul', null, [
+          li('XP de coleta: coletando. Para começar, compre a ferramenta de nível 1 na Oficina (' + JOB_TUNING.toolPrice + ' ouro). As de nível 2 a ' + JOB_MAX + ' o Ferreiro faz.'),
+          li('Uma ferramenta de nível N coleta recursos até o nível N, e você só usa ferramenta até o nível da sua profissão (a melhor que dá entra sozinha).'),
+          li('Os recursos nascem pelos mapas (cada canal tem os seus): quanto mais longe da vila, maior o nível. Toque num deles e espere de 1 a 60 segundos, conforme a raridade e o nível. Andar interrompe.'),
+          li('Raridades: ' + JOB_RARITY_IDS.map((r) => JOB_RARITY[r].name).join(', ') + '. Há lendário de nível 1 e comum de nível 10. Cada recurso aceita alguns jogadores diferentes (' + JOB_RARITY_IDS.map((r) => JOB_RARITY[r].max).join('/') + ', do comum ao lendário), cada um coleta uma vez; quando todos coletaram, outro nasce no lugar ' + JOB_TUNING.respawnSec + ' segundos depois. Recurso que ninguém termina some depois de alguns minutos.'),
+          li('Cada recurso gasta energia: ' + gatherEnergy(1, 'comum') + ' (comum) a ' + gatherEnergy(1, 'lendario') + ' (lendário) no nível 1, +1 a cada ' + JOB_TUNING.energyEvery + ' níveis.'),
+          li('Pesca: na margem da água (e na lava do vulcão). Na água funda, só com uma montaria que nada (selas do Domador): os peixes de lá são mais raros.'),
+          li('Caçador: não precisa procurar nada. Depois de cada vitória contra selvagens (e chefes), extrai recursos de cada monstro vencido, docilizado ou não, sem gastar energia. O nível do recurso vem do nível do monstro, e o bumerangue precisa alcançá-lo.'),
+        ]),
+        el('h3', null, 'Fabricação'),
+        el('ul', null, CRAFT_JOB_IDS.map((j) => li(JOBS[j].name + ': ' + JOBS[j].desc))),
+        el('ul', null, [
+          li('XP de fabricação: fabricando na bancada. Primeiro consiga a receita: algumas a Oficina vende; as outras caem de monstros (raras) e chefes (sempre nos Bosses Globais), vêm de missões e eventos, ou do Mercado. Use "Aprender" na bolsa: a receita fica com você para sempre.'),
+          li('Receita e ferramenta só até o nível da profissão. Recurso ou receita bem abaixo do seu nível rende menos XP.'),
+          li('Obras-primas: receitas raras que usam os recursos lendários. Fora delas, o lendário vale muito na venda e no Mercado.'),
+          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias, sela e skin se equipam em Profissões › Equipamento: 1 colar, 2 anéis, 1 sela (monte para valer) e 1 skin.'),
+        ]),
+        el('h3', null, 'Comércio'),
+        el('p', null, 'Tudo das profissões (recursos, ferramentas, receitas, comidas, poções, joias, selas e skins) pode ser vendido no Vendedor (ouro), trocado entre jogadores ou negociado no Mercado de Jogadores (cristais).'),
+      ],
       social: [
         el('ul', null, [
           li('Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo, adicionar amigo, bloquear ou denunciar.'),
@@ -1496,7 +1565,7 @@ const Screens = {
     };
     const box = el('div', { class: 'panel help' }, [
       el('h1', null, 'Como jogar'),
-      Screens.subTabs([['comeco', 'Começo'], ['lutas', 'Lutas'], ['monstros', 'Monstros'], ['economia', 'Economia'], ['chefes', 'Chefes'], ['social', 'Social']], tab, (t) => Screens.help(t)),
+      Screens.subTabs([['comeco', 'Começo'], ['lutas', 'Lutas'], ['monstros', 'Monstros'], ['economia', 'Economia'], ['profissoes', 'Profissões'], ['chefes', 'Chefes'], ['social', 'Social']], tab, (t) => Screens.help(t)),
     ].concat(TABS[tab] || TABS.comeco, [
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]));

@@ -22,6 +22,8 @@ const TIPS = {
   cristais:    { title: 'Cristais', target: '.res-crystal', text: 'Cristais são a moeda especial: compram atalhos na Loja de Cristais e valem no Mercado de Jogadores. Toque aqui para abrir a loja.' },
   laboratorio: { title: 'Laboratório', target: '.subtabs', text: 'Mutação troca partes do corpo; Atributos, Traços e Habilidades melhoram o monstro. Tudo com DNA.' },
   chefe:       { title: 'Chefes', text: 'Chefes têm comportamentos especiais (golpe carregado, ondas, cura...). Leia o painel e monte a equipe certa: vence quem tem estratégia, não só força.' },
-  mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA e monstros por cristais, ou compre de quem está vendendo.' },
+  mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA, monstros e itens das profissões por cristais, ou compre de quem está vendendo.' },
+  profissoes:  { title: 'Profissões', text: 'Todo treinador pode aprender as 11 profissões (do nível 1 ao 10). Coleta: compre uma ferramenta de nível 1 na Oficina das Profissões, na vila, e toque nos recursos do mapa. Fabricação: aprenda receitas e faça na bancada da Oficina.' },
+  coleta:      { title: 'Coletando', after: 'profissoes', text: 'Espere a barra encher (de 1 a 60 segundos, conforme a raridade e o nível). Andar interrompe. Cada recurso gasta um pouco de energia e cada jogador coleta um recurso uma vez; quando todos coletaram, outro nasce no lugar 30 segundos depois.' },
 };
 const TIP_IDS = Object.keys(TIPS);

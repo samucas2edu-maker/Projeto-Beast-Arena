@@ -62,6 +62,22 @@
     },
     "dialogue": "cientista"
   },
+  "oficina": {
+    "name": "Artesã Iolanda",
+    "role": "jobs",
+    "look": {
+      "skin": 2,
+      "hair": 1,
+      "hairColor": 3,
+      "hat": 3,
+      "hatColor": 7,
+      "outfit": 5,
+      "color": 6,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "oficina"
+  },
   "coliseu": {
     "name": "Mestra Soraya",
     "role": "pvp",

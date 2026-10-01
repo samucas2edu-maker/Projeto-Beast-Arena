@@ -147,6 +147,8 @@ function createBosses(H) {
       if (def.type === 'regional' && list.length !== 1) return null;
       // a luta vai acontecer: cada um paga a energia (a transação desfaz tudo se algo falhar)
       for (const x of list) { H.progress.spendEnergy(x.p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name); H.progress.dailyTask(x.p, 'bossFight'); }
+      // comida com bônus do Cozinheiro: cada um nos próprios monstros (gasta uma das lutas dela)
+      for (const x of list) x.food = H.jobs.foodFor(x.p, x.mons.map((mm) => mm.copy));
       const bossMon = def.type === 'regional' ? sovereign(list[0].p, def) : def.mon;
       const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases } });
       if (uids.has(boss.id)) boss.id = H.newId('b');
@@ -211,6 +213,11 @@ function createBosses(H) {
           const boosts = H.progress.boostWin(p);
           H.progress.passXp(p, 'boss');
           H.progress.seen(p, bossMon);
+          // profissões: receita que cai do chefe e o que o Caçador extrai dele
+          const rc = H.jobs.recipeDrop(p, def.type, bossMon.level, H.rand);
+          if (rc) got.push(G.ITEMS[rc].name);
+          const extract = H.jobs.trapperExtract(p, [bossMon], H.rand);
+          if (extract) { for (const [id, n] of Object.entries(extract.items)) got.push('+' + n + ' ' + G.ITEMS[id].name + ' (Caçador)'); notes.push(...extract.notes); }
           // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória
           let capture = null;
           const owned = def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id);
@@ -219,7 +226,7 @@ function createBosses(H) {
             capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, got, first, capture, owned, boosts };
+          rewards = { xp, got, first, capture, owned, boosts, food: x.food || undefined };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;
         H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens

@@ -8,12 +8,15 @@
 const POTIONS = {
   docile:  { name: 'Poção Dócil',    efficacy: 0.65, price: 40,  color: '#7dd3fc', desc: 'Poção básica de docilização (eficácia 65%).' },
   serene:  { name: 'Poção Serena',   efficacy: 0.85, price: 100, color: '#a78bfa', desc: 'Poção refinada (eficácia 85%).' },
-  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção (eficácia 100%).' },
+  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção da loja (eficácia 100%).' },
+  // só o Fabricante de Poções faz (craft: não estão à venda nas lojas; js/data/jobs.js)
+  radiant: { name: 'Poção Radiante', efficacy: 1.15, price: 0, craft: true, color: '#ffe08a', desc: 'Só o Fabricante de Poções faz (nível 6): eficácia 115%, melhor que a Harmonia.' },
+  primordial: { name: 'Poção Primordial', efficacy: 1.30, price: 0, craft: true, color: '#ff8af0', desc: 'Só o Fabricante de Poções faz (nível 9): eficácia 130%, a melhor para monstros selvagens.' },
   // especiais: as únicas que docilizam um chefe, logo depois de vencê-lo (uma tentativa por vitória)
   sovereign: { name: 'Poção Soberana', efficacy: 1.00, price: 600, color: '#ff9d5c', boss: 'regional', desc: 'Única poção capaz de docilizar um Soberano (Boss Regional) logo depois de vencê-lo. Uma tentativa por vitória.' },
   celestial: { name: 'Poção Celeste', efficacy: 1.00, price: 2500, color: '#9ff0ff', boss: 'global', desc: 'Única poção capaz de docilizar um Boss Global logo depois de vencê-lo. Uma tentativa por vitória.' },
 };
-const POTION_IDS = ['docile', 'serene', 'harmony', 'sovereign', 'celestial'];
+const POTION_IDS = ['docile', 'serene', 'harmony', 'radiant', 'primordial', 'sovereign', 'celestial'];
 const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as que servem para monstros selvagens
 
 const ECONOMY = {

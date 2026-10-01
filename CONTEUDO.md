@@ -1,4 +1,4 @@
-# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos, missões, chefes, itens, conquistas e pacotes
+# Conteúdo do mundo — como criar mapas, arenas, NPCs, diálogos, missões, chefes, itens, conquistas, pacotes e recursos das profissões
 
 Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos JSON. O **servidor** carrega, confere e usa esses arquivos. O aparelho recebe só o que precisa na hora: o mapa em que o jogador entrou, a fala atual do NPC e o diário de missões. Nada da história vaza antes da hora, e ninguém consegue trapacear editando arquivos no aparelho.
 
@@ -16,6 +16,7 @@ conteudo/
   loja.json             pacotes comprados com dinheiro (Google Play), passe premium e assinatura
   passe.json            Passe de Temporada: calendário, pontos por jogar e os prêmios de cada nível
   filtro.json           palavras proibidas no chat e nos nomes
+  recursos.json         recursos das profissões em cada mapa (níveis, quantos ao mesmo tempo, peso de cada profissão)
 ```
 
 > **Mapas e arenas são coisas diferentes.**
@@ -212,7 +213,7 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 |---|---|
 | `name` | nome mostrado (treinador gerado já vem com nome e título) |
 | `look` | aparência (índices das listas de `js/data/avatar.js`); sem ela, é sorteada pela `seed` ou pelo id |
-| `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `trainer` |
+| `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `jobs` (Oficina das Profissões: ferramentas, receitas e a bancada para fabricar), `trainer` |
 | `shop` | catálogo deste vendedor (lista de poções e itens com preço, ex.: `["docile", "tonic"]`); sem ele, vende todas as poções e consumíveis |
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
 | `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 nas duas últimas; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
@@ -225,14 +226,16 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 | `skin` | mais clara | | | | | mais escura | | | | |
 | `hair` | curto | espetado | longo | rabo de cavalo | coque | careca | franja | cacheado | maria-chiquinha | |
 | `hairColor` | preto | castanho-escuro | castanho | loiro | ruivo | branco | azul | rosa | | |
-| `hat` (acessório) | nenhum | boné | gorro | faixa | chapéu de aba | touca (com cruz) | óculos | elmo | laço | |
+| `hat` (acessório) | nenhum | boné | gorro | faixa | chapéu de aba | touca (com cruz) | óculos | elmo | laço | capacete com lanterna\* |
 | `hatColor` | branco | vermelho | azul | verde | amarelo | preto | roxo | marrom | | |
-| `outfit` | camiseta | jaqueta com mochila | vestido | túnica | jaleco | avental | armadura (com capa) | manto | | |
+| `outfit` | camiseta | jaqueta com mochila | vestido | túnica | jaleco | avental | armadura (com capa) | manto | macacão\* | gibão de couro\* |
 | `color` (roupa) | vermelho | azul | verde | amarelo | roxo | turquesa | marrom | branco | preto | rosa |
 | `color2` (calça) | azul-escuro | marrom | branco | azul | verde-escuro | preto | | | | |
 | `eyes` | escuros | azuis | verdes | castanhos | | | | | | |
 
-Opções novas entram sempre no **fim** das listas (os índices salvos nas contas não podem mudar).
+\* Opções que só existem como **skin** (Alfaiate, v0.20): `hat` 9 capacete com lanterna, 10 chapéu de palha, 11 capuz, 12 coroa; `outfit` 8 macacão, 9 gibão de couro, 10 traje nobre (`AVATAR_SKIN_OPTS` em `js/data/avatar.js`). O jogador não as escolhe ao criar o personagem; **NPCs podem usá-las**.
+
+Opções novas entram sempre no **fim** das listas (os índices salvos nas contas não podem mudar); opções só de skin ficam depois das normais.
 
 O NPC é colocado num mapa pelo `npcs` do mapa (editor de mapas » NPC), no máximo em um lugar. A célula dele fica bloqueada. Para falar com ele, o jogador precisa estar ao lado (o servidor confere).
 
@@ -297,7 +300,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `{ "title": "Amigo da Vila" }` | dá um título |
 | `{ "heal": true }` | cura toda a equipe |
 | `{ "monster": "suporte" }` | entrega um monstro inicial de `mundo.json › starters` (uma vez só por jogador; liga o marcador `inicial_<id>`, útil em condições como `{ "notFlag": "inicial_suporte" }`) |
-| `{ "open": "shop" \| "lab" \| "team" \| "pvp" }` | abre a loja / o laboratório / a equipe / o Coliseu (loja, laboratório e Coliseu só funcionam perto de NPC com esse papel) |
+| `{ "open": "shop" \| "lab" \| "team" \| "pvp" \| "jobs" }` | abre a loja / o laboratório / a equipe / o Coliseu / a Oficina das Profissões (loja, laboratório, Coliseu e Oficina só funcionam perto de NPC com esse papel) |
 | `{ "battle": true }` | desafio do NPC treinador (só em diálogo de NPC com `trainer`) |
 | `{ "teleport": { "map": "rio", "x": 36, "y": 15 } }` | leva o jogador para outro lugar |
 
@@ -451,7 +454,7 @@ Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O c
 
 | `goal.type` | conta |
 |---|---|
-| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades`, `crystalsEarned`, `crystalsSpent`, `dnaEarned`, `dnaSpent`, `released` (monstros libertados), `mutations`, `upgrades` (melhorias no Laboratório), `marketSales`, `marketBuys` |
+| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades`, `crystalsEarned`, `crystalsSpent`, `dnaEarned`, `dnaSpent`, `released` (monstros libertados), `mutations`, `upgrades` (melhorias no Laboratório), `marketSales`, `marketBuys`, `gathered` (recursos coletados), `crafted` (itens fabricados), `extracted` (recursos do Caçador) |
 | `dexTamed` / `dexFamilies` | combinações família × elemento docilizadas / famílias com pelo menos uma docilizada |
 | `familyComplete` | `family` docilizada nos 4 elementos |
 | `level` | maior nível que um monstro **treinado pelo jogador** alcançou |
@@ -507,6 +510,28 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
 | `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |
 | `product` | o pacote de `loja.json` com `"seasonPass": true` |
+
+## Recursos das profissões (`recursos.json`)
+
+```json
+{
+  "bosque": { "levels": [1, 2], "count": 12, "jobs": { "lumberjack": 4, "farmer": 3, "miner": 2, "fisher": 2 } },
+  "vulcao": { "levels": [4, 6], "count": 12, "jobs": { "miner": 6, "farmer": 2, "fisher": 2 } }
+}
+```
+
+| campo | o que é |
+|---|---|
+| chave | o id do mapa (estabelecimentos, `"private": true`, não têm recursos) |
+| `levels` | `[mínimo, máximo]` (1 a 10): o nível de cada recurso é sorteado nessa faixa. Quanto mais longe da vila, maior |
+| `count` | quantos recursos ao mesmo tempo em cada canal (1 a 40) |
+| `jobs` | peso de cada profissão de coleta no sorteio: `miner`, `lumberjack`, `farmer`, `fisher` (o Caçador não tem recurso no mapa) |
+
+Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável nadando) recebe uma parte dos recursos de pesca, só para quem tem montaria que nada, com raridades melhores. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
+
+A raridade (Comum 60%, Incomum 25%, Raro 10%, Épico 4%, Lendário 1%), o tempo de coleta, a energia, quantos jogadores coletam cada recurso e o tempo até outro nascer ficam em `js/data/jobs.js` (`JOB_RARITY`, `JOB_TUNING`). Depois de mexer, rode `npm run sim-profissoes`: ele mostra quantos recursos de cada nível existem ao mesmo tempo em todos os mapas e avisa se algum nível ficou sem recurso.
+
+A **bancada** da Oficina é o objeto `workbench` (3×1, símbolo `4` nas plantas de `tools/plantas/`); a fabricação acontece perto do NPC de papel `jobs` (a Artesã Iolanda, na vila).
 
 ## Filtro de palavras (`filtro.json`)
 

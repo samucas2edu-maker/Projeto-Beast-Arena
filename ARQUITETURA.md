@@ -52,7 +52,8 @@ server/pvp.js         Coliseu: defesa, oponentes, Elo, energia por luta, tempora
 server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
 server/store.js       Loja de Cristais e extrato de cristais
-server/market.js      Mercado de Jogadores (ofertas de ouro, DNA e monstros por cristais)
+server/market.js      Mercado de Jogadores (ofertas de ouro, DNA, monstros e itens das profissões por cristais)
+server/jobs.js        profissões: coleta (conferida a cada recurso), Caçador, receitas, bancada, Oficina, equipamento do treinador, comidas
 server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos, assinaturas
 server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios grátis e premium
 server/story.js       diálogos, marcadores da história e missões
@@ -83,7 +84,8 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 - **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
   - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
   - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `daily.missions` e `daily.mission {id}` (missões diárias de energia: o servidor conta cada tarefa onde ela acontece e confere que está feita), `mail.list/read/claim/delete`, `tips.seen/reset`.
-  - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/mine/create/cancel/fill`.
+  - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/items/mine/create/cancel/fill` (`kind: 'item'` com `item`: um item das profissões ou `p:<poção>`).
+  - Profissões: `jobs.shop/buy` (Oficina, perto da Artesã), `jobs.learn {item}` (receita da bolsa vira conhecida), `jobs.craft {recipe, qty}` (na bancada), `jobs.equip {item, slot}`, `jobs.unequip {slot}`, `jobs.mount {on}`; `item.use` também usa as comidas (para a equipe e de bônus, sem monstro).
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile` (com `duel`, o placar de quem olha contra o perfil), `social.dnd {on}` ("Não perturbe").
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
@@ -95,11 +97,13 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
-    - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`.
+    - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`;
+    - `gather {id}` (anda até o recurso e coleta), `gather.stop`.
   - O servidor envia:
-    - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
-    - chegadas e saídas de jogadores (`+`/`-`) e caminhos (`mv`);
-    - estado "em combate" (`st`);
+    - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, recursos das profissões com `done` para os que este jogador já coletou, chat recente);
+    - recursos: `n+` (nasceu), `n-` (sumiu), `nst` (vagas que sobram); a coleta deste jogador: `gather.start {id, ms, energy}`, `gather.done` (item, XP, nível e o estado novo), `gather.stop` (interrompida, com o motivo);
+    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = aparência da montaria, `sw` = nada, e a aparência já com a skin) e caminhos (`mv`);
+    - estado "em combate" ou "coletando" (`st`, com `job` = profissão de quem coleta);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `news` (vitória num duelo, para o chat de todos), `info`;
@@ -141,11 +145,31 @@ A/B: trade.ready, trade.confirm  -> os dois confirmaram: UMA transação carrega
 ```
 Mudar de mapa ou sair do jogo cancela a troca. Quem recebe cristais numa troca paga a mesma taxa do Mercado (5%, no mínimo 1), para a troca não virar um jeito de fugir dela.
 
+### Coleta das profissões (v0.20)
+
+```
+aparelho                                     servidor (server/world.js + server/jobs.js)
+--------                                     --------
+toca no recurso R  -> gather {R}             confere R (existe, vaga, não coletado por este jogador) e o
+                                             progresso: ferramenta (até o nível da profissão; nível da
+                                             ferramenta >= nível de R), energia; calcula o caminho até ao lado
+                   <- mv (caminho)            (montaria que nada também anda na água: recurso em água funda)
+                                             ao chegar: confere tudo de novo; ocupa uma vaga de R
+                   <- gather.start {ms}       todos veem "st: gather" com a profissão; nst (vagas)
+espera (barra)                               fim da espera: UMA transação (energia, recurso, XP, conquistas)
+                   <- gather.done + estado    R guarda quem coletou; cheio: n- para todos e outro recurso
+                                             nasce no mesmo lugar 30 s depois (n+); vencido: em outro lugar
+andar/enfrentar/chefe/canal -> gather.stop    a vaga volta (nst)
+```
+Os recursos são de cada canal e ficam só na memória (como os monstros). Os lugares saem do próprio mapa (`resourceCells`): minério perto de pedras e penhascos, madeira perto de árvores, plantas na grama/terra, peixes na margem (e na lava), água funda (2+ células da margem, alcançável nadando); nunca perto de portal, NPC ou da chegada. O Caçador não usa o mapa: `trapperExtract` roda dentro da transação da vitória (`battle.start` e chefes).
+
+Equipamento do treinador (`p.gear`): os efeitos (docilidade, regeneração, coleta, XP, materiais) são lidos do progresso no servidor (`trainerFx`); a velocidade, a montaria e a skin vão ao mundo por `world.setGear` depois do comando (`ctx.after`) e ao conectar (`onHello`). Equipar/desmontar no meio da água com montaria que nada é recusado; se o jogador perder o nado de outro jeito, o mundo o tira da água (célula mais próxima em terra).
+
 ### Mercado de Jogadores
 
 ```
 A: market.create {kind, side, qty, price}   confere o prólogo, o limite de ofertas e o preço; o que A vende (ouro,
-                                            DNA ou o monstro) ou os cristais do pedido SAEM do progresso na hora
+   (item: + {item})                         DNA, o monstro ou o lote de itens) ou os cristais do pedido SAEM do progresso na hora
                                             e ficam guardados na oferta (market_offers)
 B: market.fill {id}                         UMA transação: carrega a oferta e os dois progressos, confere tudo de
                                             novo (oferta aberta, não é de B, saldo de B), move, cobra a taxa de
@@ -354,6 +378,7 @@ Feito até a v0.11:
 - energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
 - habilidades únicas por raça e energia nova (v0.17): cada raça com a sua versão de cada habilidade (`js/data/racial.js`), curas e escudos por categoria (alvo único x área, escudo temporário e maior que a cura), buffs e debuffs mais fortes (`STATUS_TUNING`), nome e efeito de cada habilidade visíveis na luta, energia no formato dos jogos chineses (240 por dia, recarga paga de preço crescente, missões diárias que dão mais 240) e o Soberano com as cores dele (uma das 6 variações da criatura, com um toque próprio, sorteadas no servidor), igual no mapa e na luta para cada jogador.
 - raças, traços e visual (v0.18): cada raça com uma função primária e uma secundária (`RACE_FUNCS` em `js/data/families.js`; atributos, leques e versões das habilidades puxam para as duas), danos ao longo do tempo novos (Toxina fixa, veneno pela vida atual, Definhar e Colheita) e redução de dano fixa, efeitos em chefes vindos de qualquer monstro, o traço principal como cérebro da IA (`brain`/`brainOf` em `js/data/traits.js`; a tática da região é só a execução), estatísticas da luta (`f.stats`, fora do checksum) o visual de cada habilidade, reação e Ataque Combinado na tela (`js/skillfx.js`: o motor só avisa com os fx `skill`, `skillHit`, `reaction` e `combo`, fora do modo headless) e a demonstração de cada habilidade antes de escolher ou comprar (`js/abdemo.js`: mini-luta só no aparelho, sem servidor).
+- profissões (v0.20): 11 profissões do nível 1 ao 10; recursos nos mapas por canal (`conteudo/recursos.json`), coleta conferida no servidor com espera, energia e vagas por recurso; Caçador depois das vitórias; receitas aprendidas e fabricadas na bancada da Oficina (vila); joias, selas (montaria no mapa; algumas nadam) e skins; comidas com bônus fora do PvP; itens no Mercado (aba Itens, tabela `market_offers` com `item`, migração 6). Números em `npm run sim-profissoes`.
 - nível e duelo (v0.19): diferença de nível universal (+10% por nível acima, −5% por nível abaixo, até 10) e teto das lutas (ninguém enfrenta inimigo mais de 10 níveis acima do seu monstro mais fraco), conferido no servidor em encontros, treinadores, chefes, Coliseu e duelos; duelo por convite para qualquer jogador do mapa, com placar entre os dois (tabela `duels`) e a vitória no chat de todos; "Não perturbe" (`social.dnd`).
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
@@ -402,6 +427,8 @@ Feito até a v0.11:
 25. **Todo monstro aplica efeitos nos chefes** (v0.18): a função-chave deixou de ser exigida para o efeito pegar; fora do golpe carregado o chefe continua resistindo a controle. Os chefes não foram recalibrados: os traços ditando a IA deixam a equipe bem montada ainda mais decisiva.
 26. **O traço principal é o cérebro do monstro** (v0.18): ele decide o jeito de lutar (alvo, energia, interrupções, fuga, proteção) e o segundo vale metade; a tática da região é só a qualidade da execução.
 27. **Na luta, só o visual da habilidade** (v0.18): nada de nome sobre quem usa; cada habilidade tem um desenho próprio pelo tipo e pelo elemento, e as estatísticas da luta mostram quem fez o quê.
+28. **Nível pesa igual em toda luta** (v0.19): +10% de dano por nível acima e −5% por nível abaixo, até 10 níveis, para os dois lados e em todo tipo de luta; ninguém enfrenta inimigo mais de 10 níveis acima do seu monstro mais fraco.
+29. **Profissões** (v0.20): receita aprendida vale para sempre; cada recurso aceita um número de jogadores *diferentes* pela raridade (5/4/3/2/1) e cada um coleta uma vez; recurso que ninguém termina vence em 8 a 12 min; o Caçador extrai de graça (sem energia), de cada monstro vencido, inclusive de chefes; a Oficina vende só as ferramentas de nível 1 e as receitas comuns (as raras e as obras-primas caem de monstros e chefes); joias, selas e skins equipam sem nível; a docilidade das joias vale só para selvagens; comida dura algumas lutas, uma de cada vez; montarias que nadam são a "área especial" das selas (água funda, com peixes mais raros); pesca também na lava do vulcão; coletar gasta energia (a única atividade comum que gasta).
 
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
@@ -410,3 +437,5 @@ Feito até a v0.11:
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?
 5. Economia: a taxa de 5% basta para frear o comércio de ouro e cristais por dinheiro fora do jogo, ou precisa de limite diário no Mercado?
 6. Cristais grátis depois da história: hoje vêm pouco (diária ~20 por semana e Coliseu); o resto vem do Mercado. É o ritmo certo?
+7. **Diferença de nível (v0.19) x metas antigas de "10 níveis abaixo":** com +10%/−5% por nível, 10 níveis de diferença decidem a luta e as metas antigas de "10 níveis abaixo" (selvagens ~60%/75%, chefes ~1%/50%) ficaram fora de alcance (medido: selvagens 9,5%/18%, chefes 0,3%/14,2%, sem plano/planejada). Opções: manter a regra e trocar essas metas; suavizar os percentuais (ex.: +5%/−3%); ou recalibrar selvagens e chefes. Esperando a decisão.
+8. **Profissões:** receitas por missões e eventos (ainda não existem); recursos escassos no fim (madeira e peixe de nível 9–10 aparecem em poucos mapas); se a energia da coleta deve ter um teto diário separado; e se as ferramentas devem gastar com o uso (hoje duram para sempre).

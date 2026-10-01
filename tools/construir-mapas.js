@@ -38,6 +38,8 @@ const OBJ = {
   3: 'cage', '~': 'lilypad', ',': 'bones',
   // móveis dos estabelecimentos
   '-': 'counter', '+': 'shelf', 5: 'bed', D: 'labTable', 6: 'plant', _: 'rug', 7: 'weapons',
+  // Oficina das Profissões
+  4: 'workbench',
 };
 // chão embaixo de alguns objetos (os outros pegam o terreno mais comum em volta)
 const UNDER = { '~': 'w', ')': 'w', ':': 'd' };

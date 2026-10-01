@@ -6,6 +6,7 @@
 //  - tocar num NPC: vai até ele e conversa
 //  - tocar num monstro: vai até ele e começa o encontro
 //  - tocar num jogador: cartão com o nome (e acenar)
+//  - tocar num recurso das profissões: vai até ele e coleta (barra de progresso)
 // Pixel art ampliada por número inteiro (nítida em qualquer tela).
 // =============================================================
 
@@ -31,6 +32,13 @@ const WorldView = {
     star: ['..#..', '.###.', '#####', '.###.', '..#..'],
     arena: ['#...#', '##.##', '.###.', '##.##', '#...#'],
     paw: ['.#.#.', '#...#', '.###.', '#####', '.###.'],
+    // ferramentas das profissões (quem está coletando) e a bancada da Oficina
+    miner: ['.###.', '#.#.#', '..#..', '..#..', '..#..'],
+    lumberjack: ['##...', '###..', '.##..', '...#.', '....#'],
+    farmer: ['##...', '.#...', '..#..', '...#.', '....#'],
+    fisher: ['....#', '...#.', '..#.#', '.#..#', '#...#'],
+    trapper: ['####.', '#....', '#....', '#....', '.....'],
+    anvil: ['#####', '.###.', '..#..', '.###.', '#####'],
   },
 
   // ---------------- montar / desmontar ----------------
@@ -251,7 +259,7 @@ const WorldView = {
     if (e.kind === 'monster' || e.kind === 'boss') f = MonsterSprites.frame(e.mon, 'fr', 'idle');
     else f = Avatar.frame(e.look, 's', 'idle');
     const w = Math.max(16, f.w) + (e.pack ? 12 : 0), h = Math.max(22, f.h);
-    return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2 - (e.pack ? 4 : 0), y1: fy + 4, sort: fy, hh: h };
+    return { x0: fx - w / 2, x1: fx + w / 2, y0: fy - f.ay - 2 - (e.pack ? 4 : 0) - (e.lift || 0), y1: fy + 4, sort: fy, hh: h };
   },
   tap(cx, cy) {
     if (!World.map || World.status !== 'online') return;
@@ -264,6 +272,10 @@ const WorldView = {
       const pri = (e.kind === 'boss' ? 4 : e.kind === 'monster' ? 3 : e.kind === 'npc' ? 2 : 1) * 10000 + r.sort;
       if (!best || pri > best.pri) best = { e, pri };
     }
+    // recurso das profissões: a célula dele (ou o desenho, um pouco acima)
+    const tx = Math.floor(p.x / WORLD_TILE), ty = Math.floor(p.y / WORLD_TILE);
+    const node = World.nodeAt(tx, ty) || World.nodeAt(tx, ty + 1);
+    if (node && (!best || best.e.kind === 'player')) { this.tapNode(node); return; }
     if (best) {
       const e = best.e;
       if (e.kind === 'boss') { Screens.bossPanel(e.bossId); return; }
@@ -307,6 +319,15 @@ const WorldView = {
   },
   // tocar em outro jogador: ações sociais (perfil, sussurro, grupo, troca, duelo...)
   playerCard(e) { Screens.playerMenu(e); },
+  // tocar num recurso: confere o que dá para conferir aqui (o servidor decide) e pede a coleta
+  tapNode(n) {
+    const name = (ITEMS[n.item] && ITEMS[n.item].name) || 'Recurso';
+    const rar = JOB_RARITY[n.rar] || JOB_RARITY.comum;
+    if (n.done) { UI.toast('Você já coletou este ' + name + ' (' + rar.name + ', nível ' + n.lv + '). Cada jogador coleta um recurso uma vez: procure outro.', 'warn'); return; }
+    if (World.gather && World.gather.id === n.id) return;
+    this.marker = { x: n.x, y: n.y, t: performance.now() };
+    Game.gatherNode(n);
+  },
 
   // ---------------- quadro ----------------
   frame(t) {
@@ -368,6 +389,7 @@ const WorldView = {
     const sw = Math.min(g.width - sx, VW - (sx - cx)), sh = Math.min(g.height - sy, VH - (sy - cy));
     if (sw > 0 && sh > 0) ctx.drawImage(g, sx, sy, sw, sh, sx - cx, sy - cy, sw, sh);
     this.drawWater(ctx, m, t);
+    this.drawFishing(ctx, t);
     this.drawPortals(ctx, m, t);
     this.drawMarker(ctx, t);
     // objetos + personagens ordenados pela base
@@ -375,6 +397,11 @@ const WorldView = {
     for (const o of World.objs) {
       if (o.px - cx > VW || o.px + o.sp.w - cx < 0 || o.py - cy > VH || o.py + o.sp.h - cy < 0) continue;
       items.push({ s: o.sort, o });
+    }
+    for (const n of World.nodes.values()) {
+      if (n.job === 'fisher') continue;   // pesca: ondas na água (drawFishing)
+      if (n.x * T - cx > VW + 16 || n.x * T - cx < -32 || n.y * T - cy > VH + 16 || n.y * T - cy < -32) continue;
+      items.push({ s: n.y * T + 10, n });
     }
     for (const e of World.ents.values()) {
       items.push({ s: e.y * T + 12, e });
@@ -384,6 +411,7 @@ const WorldView = {
     items.sort((a, b) => a.s - b.s);
     for (const it of items) {
       if (it.o) ctx.drawImage(it.o.sp.canvas, it.o.px - cx, it.o.py - cy);
+      else if (it.n) this.drawNode(ctx, it.n, t);
       else if (it.fl) this.drawFollower(ctx, it.fl, t);
       else this.drawEnt(ctx, it.e, t);
     }
@@ -391,7 +419,107 @@ const WorldView = {
     this.labels = [];
     this.drawPortalLabels(ctx, m);
     for (const it of items) if (it.e) this.drawTags(ctx, it.e, t);
+    this.drawNodeTags(ctx, t);
+    this.drawGatherBar(ctx, t);
     this.placeBubbles(t);
+  },
+  // ---------------- recursos das profissões ----------------
+  // brilho no chão na cor da raridade (pulsa mais nos raros); já coletado por mim: apagado
+  nodeGlow(ctx, n, t, x, y) {
+    const rar = JOB_RARITY[n.rar] || JOB_RARITY.comum, ri = JOB_RARITY_IDS.indexOf(n.rar);
+    if (n.done) return;
+    const k = (Math.sin(t / (420 - ri * 50) + n.x) + 1) / 2;
+    ctx.globalAlpha = 0.18 + ri * 0.05 + k * 0.12;
+    ctx.fillStyle = rar.color;
+    pxEllipse(ctx, x, y, 6 + ri + k, 2.4 + k * 0.6);
+    ctx.globalAlpha = 1;
+    // brilhos subindo nos raros, épicos e lendários
+    if (ri >= 2) for (let i = 0; i < ri; i++) {
+      const ph = ((t / 900 + i / ri + hash2(n.x, n.y, i)) % 1);
+      ctx.globalAlpha = 1 - ph;
+      ctx.fillStyle = i % 2 ? '#ffffff' : rar.color;
+      ctx.fillRect(Math.round(x - 5 + hash2(n.x, i, n.y) * 10), Math.round(y - 2 - ph * 14), 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  },
+  drawNode(ctx, n, t) {
+    const T = WORLD_TILE;
+    const x = Math.round(n.x * T + 8 - this.camX), y = Math.round(n.y * T + 13 - this.camY);
+    this.nodeGlow(ctx, n, t, x, y);
+    const sp = WorldArt.node(n.job, n.rar, World.map.biome, n.x * 7 + n.y);
+    const born = n.born ? clamp((performance.now() - n.born) / 500, 0, 1) : 1;
+    ctx.globalAlpha = (n.done ? 0.4 : 1) * born;
+    ctx.drawImage(sp.canvas, x - Math.round(sp.w / 2), y - sp.h + 2);
+    ctx.globalAlpha = 1;
+  },
+  // pesca: círculos na água (na lava, bolhas) e um peixe pulando de vez em quando; água funda tem borda tracejada
+  drawFishing(ctx, t) {
+    const T = WORLD_TILE, m = World.map;
+    for (const n of World.nodes.values()) {
+      if (n.job !== 'fisher') continue;
+      const x = Math.round(n.x * T + 8 - this.camX), y = Math.round(n.y * T + 9 - this.camY);
+      if (x < -20 || y < -20 || x > this.VW + 20 || y > this.VH + 20) continue;
+      const rar = JOB_RARITY[n.rar] || JOB_RARITY.comum;
+      const lava = m.ground[n.y] && m.ground[n.y][n.x] === 'l';
+      ctx.globalAlpha = n.done ? 0.35 : 1;
+      for (let i = 0; i < 2; i++) {
+        const ph = ((t / 1400 + i * 0.5 + (n.x * 0.37) % 1) % 1);
+        const r = 2 + ph * 6;
+        ctx.globalAlpha = (n.done ? 0.3 : 0.9) * (1 - ph);
+        ctx.fillStyle = i ? rar.color : (lava ? '#fff0b0' : '#e2f6ff');
+        for (let a = 0; a < 12; a++) { const an = a / 12 * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(an) * r), Math.round(y + Math.sin(an) * r * 0.45), 1, 1); }
+      }
+      // peixe pulando (a cada ~3 s)
+      const jp = ((t / 3000 + hash2(n.x, n.y, 3)) % 1);
+      if (!n.done && jp < 0.16) {
+        const f = jp / 0.16, jx = x - 4 + f * 8, jy = y - Math.sin(f * Math.PI) * 7;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = lava ? '#ff8a3a' : rar.color;
+        ctx.fillRect(Math.round(jx) - 1, Math.round(jy), 3, 1);
+        ctx.fillRect(Math.round(jx) + (f < 0.5 ? -2 : 2), Math.round(jy) - 1, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+      if (n.deep) {   // água funda: só com montaria que nada
+        ctx.fillStyle = '#9ff5ff';
+        for (let a = 0; a < 16; a += 2) { const an = a / 16 * Math.PI * 2 + t / 2000; ctx.fillRect(Math.round(x + Math.cos(an) * 9), Math.round(y + Math.sin(an) * 4), 1, 1); }
+      }
+    }
+  },
+  // nível do recurso (na cor da raridade) quando o jogador está perto
+  drawNodeTags(ctx) {
+    const me = World.me();
+    if (!me) return;
+    const T = WORLD_TILE;
+    for (const n of World.nodes.values()) {
+      if (n.done || Math.max(Math.abs(n.x - me.x), Math.abs(n.y - me.y)) > 7) continue;
+      const x = Math.round(n.x * T + 8 - this.camX), y = Math.round(n.y * T - 9 - this.camY);
+      if (x < -10 || y < -10 || x > this.VW + 10 || y > this.VH + 10) continue;
+      const rar = JOB_RARITY[n.rar] || JOB_RARITY.comum;
+      const txt = 'NV' + n.lv;
+      // não cobre o nome de quem está por perto (nem o recurso que estou coletando)
+      const w = PixelFont.measure(txt, 1, true) + 10;
+      if ((World.gather && World.gather.id === n.id) || this.labels.some((l) => Math.abs(l.x - x) < (l.w + w) / 2 && Math.abs(l.y - y) < 8)) continue;
+      this.labels.push({ x, y, w });
+      PixelFont.draw(ctx, txt, x + 3, y, rar.color, { align: 'center', small: true, outline: '#0b1118', shadow: null });
+      this.icon(ctx, n.job, x - PixelFont.measure(txt, 1, true) / 2 - 5, y, '#e8f1f2');
+    }
+  },
+  // coleta deste jogador: barra acima da cabeça (o tempo vem do servidor)
+  drawGatherBar(ctx) {
+    const g = World.gather, me = World.me();
+    if (!g || !me) return;
+    const T = WORLD_TILE, n = World.nodes.get(g.id);
+    const f = clamp((performance.now() - g.at) / g.ms, 0, 1);
+    // acima do nome (o nome fica 7 px acima da cabeça; montado, mais alto)
+    const fr = Avatar.frame(me.look, 's', 'idle');
+    const x = Math.round(me.x * T + 8 - this.camX), y = Math.round(me.y * T + 12 - this.camY) - fr.ay + fr.top - 13 - (me.lift || 0);
+    const w = 22;
+    ctx.fillStyle = '#0b1118'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 5);
+    ctx.fillStyle = '#2a3440'; ctx.fillRect(x - w / 2, y, w, 3);
+    ctx.fillStyle = n ? (JOB_RARITY[n.rar] || JOB_RARITY.comum).color : '#ffe07a';
+    ctx.fillRect(x - w / 2, y, Math.round(w * f), 3);
+    const left = Math.max(0, Math.ceil((g.ms - (performance.now() - g.at)) / 1000));
+    PixelFont.draw(ctx, left + 'S', x, y - 8, '#ffffff', { align: 'center', small: true, outline: '#0b1118', shadow: null });
   },
   drawWater(ctx, m, t) {
     // brilhos na água e na lava (animação leve por cima do chão)
@@ -525,11 +653,52 @@ const WorldView = {
     }
     // parado: respira e pisca (cada personagem numa fase própria, para não piscarem juntos)
     if (e.idlePh == null) e.idlePh = (hashString(String(e.id)) % 997) / 997 * 3.7;
-    const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : Avatar.idlePose(t, e.idlePh);
+    e.lift = 0;
+    if (e.mt) { this.drawMount(ctx, e, t, fx, fy); return; }
+    const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : e.st === 'gather' ? this.workPose(t, e.idlePh) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+  },
+  // coletando: um passo de trabalho (balança o corpo no ritmo da ferramenta)
+  workPose(t, ph) { return ['walkA', 'idle', 'walkB', 'idle'][Math.floor(t / 220 + (ph || 0)) & 3]; },
+  // montaria (sela do Domador): a criatura anda e o treinador vai sentado em cima; na água, só o
+  // lombo aparece (nadando)
+  drawMount(ctx, e, t, fx, fy) {
+    const look = e.mt, moving = !!e.path;
+    if (e.dir === 'e' || e.dir === 'ne' || e.dir === 'se') e.hx = 1; else if (e.dir === 'w' || e.dir === 'nw' || e.dir === 'sw') e.hx = -1;
+    const hx = e.hx || 1;
+    const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
+    const fly = Models.flies(look);
+    const pose = fly ? this.flapPose(t, 2, e.idlePh) : moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh) & 3] : ((t / 1000 + e.idlePh) % 1.6 < 0.8 ? 'idle' : 'breath');
+    const f = MonsterSprites.get(look, view, pose);
+    const base = MonsterSprites.frame(look, view, 'idle');
+    const m = World.map;
+    const cx = Math.round(e.x), cy = Math.round(e.y);
+    const wet = !fly && m && m.ground[cy] && m.ground[cy][cx] === 'w';
+    const body = base.ay - base.top;
+    if (wet) {
+      // nadando: corta a parte de baixo e desenha a linha da água
+      const cut = Math.round(body * 0.3);
+      const hgt = f.ay - cut;
+      if (hgt > 0) ctx.drawImage(f.canvas, 0, 0, f.canvas.width, hgt, fx - f.ax, fy - f.ay, f.canvas.width, hgt);
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = '#e2f6ff';
+      const r = Math.max(6, (base.right - base.left) * 0.4);
+      for (let a = 0; a < 14; a++) { const an = a / 14 * Math.PI * 2 + t / 600; ctx.fillRect(Math.round(fx + Math.cos(an) * r), Math.round(fy - cut + Math.sin(an) * 1.6), 1, 1); }
+      ctx.globalAlpha = 1;
+      e.lift = Math.round(body * 0.62) - Math.round(cut * 0.5);
+    } else {
+      ctx.fillStyle = 'rgba(12,24,12,0.35)';
+      pxEllipse(ctx, fx, fy + 1, Math.max(6, (base.right - base.left) * (Models.hovers(look) ? 0.26 : 0.36)), 2.2);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      e.lift = Math.round(body * 0.62);
+    }
+    // o treinador, sentado (sem passo de caminhada; balança um pouco com a montaria)
+    const bob = moving ? (Math.floor(e.walkPh * 2) & 1) : 0;
+    const a = Avatar.get(e.look, e.dir, e.st === 'gather' ? this.workPose(t, e.idlePh) : Avatar.idlePose(t, e.idlePh));
+    ctx.drawImage(a.canvas, fx - a.ax, fy - a.ay - e.lift + bob);
   },
   // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro)
   flapPose(t, hz, ph) { return ['walkA', 'pass', 'walkB', 'pass'][Math.floor((t / 1000 * hz + (ph || 0)) * 4) & 3]; },
@@ -609,7 +778,7 @@ const WorldView = {
       return;
     }
     const f = Avatar.frame(e.look, 's', 'idle');
-    let top = fy - f.ay + f.top - 7;
+    let top = fy - f.ay + f.top - 7 - (e.lift || 0);
     // nomes vizinhos não se sobrepõem: o da frente sobe um pouco
     const w = PixelFont.measure(e.name, 1, true) + 4;
     for (let tries = 0; tries < 4; tries++) {
@@ -623,7 +792,7 @@ const WorldView = {
     let iy = top - 8;
     if (e.kind === 'npc') {
       const target = Game.questTargets();
-      const ic = target.has(e.npcId) ? ['bang', '#ffcc4d'] : e.role === 'healer' ? ['plus', '#6dff8b'] : e.role === 'shop' ? ['coin', '#ffcc4d'] : e.role === 'lab' ? ['flask', '#b58cff'] : e.role === 'pvp' ? ['arena', '#ff9a7a'] : null;
+      const ic = target.has(e.npcId) ? ['bang', '#ffcc4d'] : e.role === 'healer' ? ['plus', '#6dff8b'] : e.role === 'shop' ? ['coin', '#ffcc4d'] : e.role === 'lab' ? ['flask', '#b58cff'] : e.role === 'pvp' ? ['arena', '#ff9a7a'] : e.role === 'jobs' ? ['anvil', '#ffd43b'] : null;
       if (ic) {
         this.icon(ctx, ic[0], fx - 2, iy + (ic[0] === 'bang' ? Math.floor(t / 300) % 2 : 0), ic[1]);
         this.labels.push({ x: fx, y: iy, w: 8 });
@@ -631,6 +800,8 @@ const WorldView = {
       }
     }
     if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, iy, '#ffcc4d');
+    // coletando: a ferramenta da profissão balançando (o meu tem a barra de progresso)
+    if (e.st === 'gather' && e.job && this.ICONS[e.job] && !(e.me && World.gather)) this.icon(ctx, e.job, fx - 2, iy - (Math.floor(t / 220) % 2), '#e8f1f2');
     if (e.emote && performance.now() < e.emote.until) {
       const txt = EMOTES[e.emote.id] || '';
       const w = PixelFont.measure(txt, 1, true) + 6;
@@ -684,7 +855,7 @@ const WorldView = {
   warm() {
     for (const e of World.ents.values()) {
       if (e.kind === 'monster' || e.kind === 'boss') MonsterSprites.frame(e.mon, 'fr', 'idle');
-      else Avatar.frame(e.look, e.dir || 's', 'idle');
+      else { Avatar.frame(e.look, e.dir || 's', 'idle'); if (e.mt) MonsterSprites.frame(e.mt, 'fr', 'idle'); }
     }
   },
 };

@@ -407,7 +407,11 @@ class Battle {
     if (tfx.noFlee) ai.flee = 0;
     // ataque básico à distância: mantém distância (vem da build, não de um rótulo)
     if (ab.basic && ab.basic.kind === 'projectile') ai.keepDist += 40;
-    const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (tfx.hp || 0));
+    // comida do Cozinheiro (v0.20): o servidor põe mon.food só nas lutas que não são PvP; + fração dos atributos
+    // (sem comida nada muda: as lutas de sempre dão o mesmo resultado)
+    const food = !boss && mon.food && typeof mon.food === 'object' ? mon.food : null;
+    const fd = (k) => (food && typeof food[k] === 'number' ? clamp(food[k], 0, 0.5) : 0);
+    const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (tfx.hp || 0)) * (1 + fd('hp'));
     const normalHp = st.hp * hpMul;
     const maxHp = normalHp * (boss ? boss.hp : 1) * (alpha ? ALPHA.hp : 1) * (pack ? PACK.hp[pack.n] * (pack.lead ? PACK.leaderHp : 1) : 1);
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
@@ -421,8 +425,8 @@ class Battle {
       x, y, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, facing: side === 0 ? 1 : -1,
       maxHp, hp: maxHp * startFrac, energy: Math.min(ENERGY_MAX, START_ENERGY + (tfx.startEnergy || 0)), energyMax: ENERGY_MAX,
       base: {
-        regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd, move: st.moveSpd,
-        elem: st.elem, str: st.str, def: st.def, edef: st.edef, crit: st.crit,
+        regen: st.enRegen, castSpd: st.castSpd, atkSpd: st.atkSpd * (1 + fd('spd')), move: st.moveSpd,
+        elem: st.elem * (1 + fd('elem')), str: st.str * (1 + fd('str')), def: st.def * (1 + fd('def')), edef: st.edef * (1 + fd('def')), crit: st.crit,
         weight: mon.weight * (mods.weightMult || 1) * (boss ? 4 : alpha ? ALPHA.weight : 1),
       },
       statuses: [], shield: 0, shieldT: 0,

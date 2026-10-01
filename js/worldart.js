@@ -1023,6 +1023,35 @@ const WorldArt = (() => {
         S.dome(b, ax + 23, ay - 15, 6, 6.4, [C('#5a1e1e'), C('#8a2e2e'), C('#b84a4a'), GOLD.map(C)[3], GOLD.map(C)[5]], {});
         break;
       }
+      // bancada das profissões (Oficina, na vila): mesa grossa com bigorna, martelo, picareta,
+      // um peixe, minério, um frasco e um rolo de tecido (um pouco de cada profissão)
+      case 'workbench': {
+        const Wd = 3 * T;
+        b = mk(Wd + 4, 40); ax = 2; ay = 36;
+        const MT = METALS.map(C);
+        // pernas e tampo
+        for (const lx of [ax + 2, ax + Wd / 2 - 1, ax + Wd - 5]) { box(b, lx, ay - 11, 3, 11, WD[1]); box(b, lx, ay - 11, 1, 11, WD[3]); }
+        box(b, ax + 2, ay - 4, Wd - 4, 2, WD[0]);
+        box(b, ax, ay - 16, Wd, 5, WD[3]); box(b, ax, ay - 16, Wd, 1, WD[5]); box(b, ax, ay - 12, Wd, 1, WD[1]);
+        for (let x = ax + 6; x < ax + Wd - 2; x += 11) box(b, x, ay - 15, 1, 3, WD[2]);
+        // bigorna
+        box(b, ax + 5, ay - 21, 12, 3, MT[3]); box(b, ax + 5, ay - 21, 12, 1, MT[5]); box(b, ax + 2, ay - 20, 4, 2, MT[4]);
+        box(b, ax + 8, ay - 18, 6, 2, MT[2]);
+        // martelo deitado
+        box(b, ax + 19, ay - 18, 9, 1, WD[1]); box(b, ax + 18, ay - 20, 3, 4, MT[4]); box(b, ax + 18, ay - 20, 3, 1, MT[5]);
+        // frasco e rolo de tecido
+        S.dome(b, ax + 32, ay - 19, 2.8, 2.8, ['#3a1e5a', '#6a3e9a', '#c08bff', '#c08bff', '#ffffff'].map(C), {});
+        box(b, ax + 31, ay - 24, 2, 3, C('#c9f0ff'));
+        for (let y = ay - 20; y < ay - 16; y++) for (let x = ax + 37; x < ax + 44; x++) S.put(b, x, y, C(y === ay - 20 ? '#ffc8e4' : (x + y) % 3 ? '#ff9ed2' : '#d870a8'));
+        // minério e peixe
+        S.dome(b, ax + 25, ay - 17.5, 2.2, 1.6, ['#454d55', '#5d6770', '#9aa4ae', '#e8c060', '#fff2b0'].map(C), {});
+        for (let i = 0; i < 7; i++) { S.put(b, ax + 38 + i, ay - 15, C(i === 0 ? '#2e5a8a' : '#7fb8e0')); S.put(b, ax + 38 + i, ay - 14, C('#4a86b8')); }
+        S.put(b, ax + 37, ay - 16, C('#4a86b8')); S.put(b, ax + 37, ay - 13, C('#4a86b8'));
+        // picareta encostada na ponta
+        for (let i = 0; i < 16; i++) S.put(b, ax + Wd - 1 - (i >> 2), ay - 2 - i, WD[i % 5 === 0 ? 1 : 2]);
+        for (let i = -4; i <= 4; i++) S.put(b, ax + Wd - 5 + i, ay - 19 + Math.round(i * i * 0.18), MT[i === 0 ? 5 : 4]);
+        break;
+      }
       default: {
         // objetos das arenas (pedras, arbustos, cristais...) servem também no mundo
         const map = { bush: 'bush', rock: 'rock', bigRock: 'bigRock', crystal: 'crystal', pillar: 'pillar', tombstone: 'tombstone', crate: 'crate', volcanic: 'volcanic', rod: 'rod', reeds: 'reeds', mushroom: 'mushroom' };
@@ -1085,5 +1114,76 @@ const WorldArt = (() => {
     return c;
   }
 
-  return { ground, sprite, objectsOf, minimap, FIXED };
+  // ---------------- recursos das profissões ----------------
+  // sprite do recurso no chão: Mineiro (rocha com veios/pedras na cor da raridade), Lenhador (toras e um galho
+  // com folhas), Fazendeiro (touceira com espigas/flores). O Pescador é desenhado na hora (ondas na água).
+  // { canvas, w, h } com a base no meio de baixo
+  const nodeCache = new Map();
+  function node(job, rar, biome, variant) {
+    const k = job + '|' + rar + '|' + biome + '|' + (variant | 0);
+    let sp = nodeCache.get(k);
+    if (sp) return sp;
+    const R = C((JOB_RARITY[rar] || JOB_RARITY.comum).color);
+    const RL = shadeCol(R, 1.35), RD = shadeCol(R, 0.6);
+    const seed = hashString(k);
+    const rare = JOB_RARITY_IDS.indexOf(rar);
+    let b;
+    if (job === 'miner') {
+      b = mk(18, 16);
+      const ST = STONE_OF(biome).map(C);
+      S.dome(b, 9, 12, 7.5, 5.5, [ST[0], ST[1], ST[2], ST[3], ST[4]], {});
+      S.dome(b, 5, 13, 3.6, 2.6, [ST[0], ST[1], ST[2], ST[3], ST[4]], {});
+      // veios e pedras na cor da raridade
+      const n = 3 + rare;
+      for (let i = 0; i < n; i++) {
+        const x = 4 + Math.floor(hash2(i, 1, seed) * 10), y = 8 + Math.floor(hash2(i, 2, seed) * 5);
+        S.put(b, x, y, R); S.put(b, x + 1, y, RL); S.put(b, x, y + 1, RD);
+      }
+      if (rare >= 2) {   // cristal saindo da rocha
+        for (let i = 0; i < 6; i++) { S.put(b, 11, 3 + i, i < 2 ? RL : R); S.put(b, 12, 4 + i, RD); }
+        for (let i = 0; i < 4; i++) { S.put(b, 8, 6 + i, i < 1 ? RL : R); S.put(b, 9, 7 + i, RD); }
+      }
+    } else if (job === 'lumberjack') {
+      b = mk(20, 16);
+      const BK = ['#2a1a0e', '#4a3018', '#6a4624', '#8a5e32', '#a87a44'].map(C);
+      const RG = ['#8d6235', '#b88a52', '#d8b27a', '#ecd0a0'].map(C);
+      const log = (x0, x1, cy, r) => {
+        for (let x = x0; x <= x1; x++) for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+          const ny = (y + 0.5 - cy) / r;
+          if (Math.abs(ny) <= 1) S.put(b, x, y, BK[clamp(Math.round(2.6 - ny * 1.8), 0, 4)]);
+        }
+        for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(x0 - r * 0.7); x <= x0 + r * 0.7; x++) {
+          const nx = (x + 0.5 - x0) / (r * 0.7), ny = (y + 0.5 - cy) / r, d = Math.sqrt(nx * nx + ny * ny);
+          if (d <= 1) S.put(b, x, y, d > 0.8 ? BK[1] : RG[[3, 2, 3, 1, 2, 0][Math.floor(d * 6)]]);
+        }
+      };
+      log(4, 16, 12, 2.6);
+      log(6, 14, 8.5, 2.3);
+      // galho com folhas (as folhas brilham na cor da raridade nos raros)
+      for (let i = 0; i < 7; i++) S.put(b, 13 + (i >> 1), 6 - i, BK[2]);
+      const LF = rare >= 2 ? [RD, R, RL] : ['#2e6a2a', '#4a9a3a', '#7ac85a'].map(C);
+      S.dome(b, 16, 1.5, 2.6, 1.8, [LF[0], LF[0], LF[1], LF[2], LF[2]], {});
+      S.dome(b, 13, 3, 2, 1.5, [LF[0], LF[0], LF[1], LF[2], LF[2]], {});
+      if (rare >= 1) { S.put(b, 9, 7, R); S.put(b, 10, 7, RL); }   // resina/cerne na ponta
+    } else {
+      // Fazendeiro: touceira de folhas com espigas e flores
+      b = mk(18, 18);
+      const LF = ['#2a5a22', '#3f7f30', '#5aa840', '#86d060'].map(C);
+      S.dome(b, 9, 15, 7, 3, [LF[0], LF[1], LF[2], LF[3], LF[3]], {});
+      const n = 5 + (variant | 0) % 3;
+      for (let i = 0; i < n; i++) {
+        const x = 3 + Math.round((i + 0.5) / n * 12), h = 6 + Math.floor(hash2(i, 3, seed) * 6);
+        for (let y = 0; y < h; y++) S.put(b, x + (y > h - 3 && i % 2 ? 1 : 0), 14 - y, LF[y % 3 === 0 ? 1 : 2]);
+        const tx = x + (i % 2 ? 1 : 0), ty = 14 - h;
+        // espiga (comum) ou flor (raridade)
+        if (rare === 0) { S.put(b, tx, ty, C('#f0d070')); S.put(b, tx, ty - 1, C('#e8c050')); S.put(b, tx + 1, ty, C('#c8a030')); }
+        else { S.put(b, tx, ty, R); S.put(b, tx - 1, ty, RD); S.put(b, tx + 1, ty, RD); S.put(b, tx, ty - 1, RL); S.put(b, tx, ty + 1, RD); }
+      }
+    }
+    sp = { canvas: S.toCanvas(b), w: b.w, h: b.h };
+    nodeCache.set(k, sp);
+    return sp;
+  }
+
+  return { ground, sprite, objectsOf, minimap, node, FIXED };
 })();

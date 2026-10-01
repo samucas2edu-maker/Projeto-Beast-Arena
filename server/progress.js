@@ -206,9 +206,11 @@ function createProgress(H) {
   function drops(p, enemies, rand) {
     const got = {};
     const R = G.DROP_RATES;
+    // joias e skins do treinador aumentam a chance dos materiais (dropRate)
+    const more = 1 + (G.trainerFx(p).dropRate || 0);
     for (const m of enemies) {
-      if (rand() < R.material) got[G.FAMILY_DROP[m.family]] = (got[G.FAMILY_DROP[m.family]] || 0) + 1;
-      if (rand() < R.essence) got[G.ELEMENT_DROP[m.element]] = (got[G.ELEMENT_DROP[m.element]] || 0) + 1;
+      if (rand() < Math.min(1, R.material * more)) got[G.FAMILY_DROP[m.family]] = (got[G.FAMILY_DROP[m.family]] || 0) + 1;
+      if (rand() < Math.min(1, R.essence * more)) got[G.ELEMENT_DROP[m.element]] = (got[G.ELEMENT_DROP[m.element]] || 0) + 1;
       if (rand() < R.consumable) {
         const entries = Object.entries(R.consumables);
         let x = rand() * entries.reduce((s, [, w]) => s + w, 0), pick = entries[0][0];
@@ -303,6 +305,21 @@ function createProgress(H) {
       const def = has(G.ITEMS, id) ? G.ITEMS[id] : null;
       if (!def || def.kind !== 'consumable') fail(400, 'Esse item não pode ser usado assim.');
       if (count(p, id) < 1) fail(409, 'Você não tem ' + def.name + '.');
+      // comidas do Cozinheiro sem alvo: cura a equipe inteira ou dá bônus nas próximas lutas que não são PvP
+      if (def.use.healTeam) {
+        const team = H.teamMons(p).filter((x) => !x.ko && x.hpFrac < 1);
+        if (!team.length) fail(409, 'A equipe já está com a vida cheia (nocauteados não voltam com isto).');
+        for (const x of team) x.hpFrac = Math.min(1, (x.hpFrac || 0) + def.use.healTeam);
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { team: team.map((x) => x.id) };
+      }
+      if (def.use.food) {
+        p.food = { id, stats: Object.assign({}, def.use.food), battles: def.use.battles };
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { food: p.food };
+      }
       const m = H.own(p, a.monster);
       if (def.use.revive) {
         if (!m.ko) fail(409, m.name + ' não está nocauteado.');
@@ -336,7 +353,10 @@ function createProgress(H) {
       const p = H.need(ctx);
       const list = Object.entries(p.items).map(([id, n]) => {
         const d = itemDef(id) || { name: id, kind: 'quest', desc: '' };
-        return { id, qty: n, name: d.name, kind: d.kind, desc: d.desc || '', sell: d.sell || 0, color: d.color || null, use: d.use || null };
+        // profissões: profissão, nível, raridade, receita (já conhecida?), lugar da joia
+        return { id, qty: n, name: d.name, kind: d.kind, desc: d.desc || '', sell: d.sell || 0, color: d.color || null, use: d.use || null,
+          job: d.job || undefined, lv: d.lv || undefined, rarity: d.rarity || undefined, recipe: d.recipe || undefined,
+          known: d.recipe ? has(p.recipes, d.recipe) : undefined, slot: d.slot || undefined };
       });
       return { items: list };
     };
