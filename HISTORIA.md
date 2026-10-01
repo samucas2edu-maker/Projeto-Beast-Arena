@@ -176,6 +176,25 @@ Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (q
 
 Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%. Média dos 12: sem plano 1,3% / 5,8% / 17,9%; planejada 57,5% / 75,4% / 89,2%; só os iniciais 6,5% (na v0.16: 2,5% / 6,3% / 21,1%, 56,7% / 77,1% / 89,3% e 9,9%). Com 30 lutas por caso, cada número varia uns 8 pontos de uma rodada para outra. Os iniciais (Pedregulho: Proteção; Faísca: Ferimentos; Nascente: Cura e Cura contínua) quase sempre perdem sozinhos: contra cada chefe falta pelo menos uma função-chave, a não ser que passem pelo Laboratório ou dividam a equipe com outras raças (a Dama das Águas, que pede Ferimentos e Tiro, é a exceção: 43%). Chefes de prova de sustentação (Rainha, Rei Espectral, Fúria, Guardiã) têm lutas longas, para a prova pesar; chefes de prova de dano (Dama, Senhor das Brasas, Titã) têm lutas curtas e duras. A vida e o dano de 9 chefes foram reajustados: a maioria ficou mais forte, porque as versões de cada raça e a Formação Completa maior deixaram as equipes do jogador mais fortes (Hidra do Brejo 82% mais forte — a Redoma responde bem à onda e à Caçada —, Rainha, Senhor das Brasas e Titã uns 45%, Colosso 21%, Arauto 17%); o Rei do Bosque ficou 15% mais fraco e o Rei Espectral 7%.
 
+**Medição da v0.18** (raças com função primária e secundária, efeitos no chefe vindos de qualquer monstro e traços ditando a IA; **sem recalibrar**, por decisão do dono do jogo: com os traços ditando a IA, montar uma boa equipe pesa ainda mais; `npm run sim-chefes`, 30 lutas por caso):
+
+| Chefe | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|
+| Rei do Bosque | 10% / 10% / 73% | 73% / 77% / 93% | 33% |
+| Dama das Águas | 7% / 23% / 53% | 67% / 73% / 100% | 43% |
+| Rainha do Lodo | 0% / 7% / 20% | 30% / 40% / 73% | 0% |
+| Colosso de Pedra | 7% / 7% / 33% | 93% / 100% / 100% | 10% |
+| Fúria dos Céus | 0% / 3% / 10% | 67% / 73% / 93% | 0% |
+| Senhor das Brasas | 13% / 33% / 60% | 67% / 83% / 87% | 13% |
+| Rei Espectral | 0% / 0% / 0% | 27% / 43% / 77% | 3% |
+| Guardiã da Alvorada | 10% / 20% / 47% | 70% / 80% / 93% | 43% |
+| Hidra do Brejo | 3% / 10% / 43% | 3% / 17% / 77% | 0% |
+| Titã de Basalto | 13% / 30% / 33% | 57% / 97% / 100% | 0% |
+| Dragão da Tormenta | 7% / 20% / 43% | 77% / 90% / 90% | 13% |
+| Arauto do Eclipse | 13% / 20% / 67% | 77% / 93% / 93% | 3% |
+
+Média dos 12: sem plano 6,9% / 15,2% / 40,2%; planejada 59% / 72,2% / 89,7%; só os iniciais 13,4%. Sem plano, os chefes ficaram bem mais fáceis (os efeitos de prova pegam vindos de qualquer monstro); para a equipe planejada do simulador, a Hidra do Brejo, o Rei Espectral e a Rainha do Lodo ficaram mais difíceis.
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |

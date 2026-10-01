@@ -53,6 +53,11 @@
 // versões de cada raça, Formação +24% (contra chefes os mesmos +36%) e vida/dano de 9 chefes reajustados; 30 lutas
 // por caso): sem plano 1,3% · 5,8% · 17,9%; planejada 57,5% · 75,4% · 89,2%; só os iniciais 6,5%. As tabelas do
 // planejador (SUSTAIN, SHIELD...) valem pela habilidade base: a versão de cada raça conta como a base.
+// Medido na v0.18 (raças com função primária e secundária, efeitos no chefe vindos de qualquer monstro, traços ditando
+// a IA; SEM recalibrar, por decisão do dono do jogo; 30 lutas por caso): sem plano 6,9% · 15,2% · 40,2%; planejada
+// 59% · 72,2% · 89,7%; só os iniciais 13,4%. Sem plano ficou bem mais fácil (os efeitos pegam vindos de qualquer
+// monstro); para a planejada do simulador ficaram mais difíceis a Hidra do Brejo (3% · 17% · 77%), o Rei Espectral
+// (27% · 43% · 77%) e a Rainha do Lodo (30% · 40% · 73%).
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
