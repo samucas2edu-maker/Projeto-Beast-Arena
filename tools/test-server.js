@@ -747,6 +747,11 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('o mundo recarrega o mapa na hora', ca3.map && ca3.map.map.name === 'Vila Renomeada');
     r = await req('POST', '/api/dev/content/maps/..%2Fnpcs', { data: good });
     check('nome de arquivo com caminho: recusado', r.status === 404 || r.status === 400);
+    r = await req('GET', '/api/dev/content/bosses');
+    const dragon = r.json && r.json.data && r.json.data.dragao_da_tormenta;
+    check('chefes para o gerador de monstros: os 12, com modelo, família, elemento, nível e tamanho', r.status === 200 && Object.keys(r.json.data).length === 12 &&
+      !!dragon && dragon.model === 'dragao_da_tormenta' && dragon.type === 'global' && dragon.family === 'mythic' && dragon.element === 'electric' && dragon.size === 2.8 &&
+      Object.values(r.json.data).every((b) => b.model && b.family && b.level > 0));
 
     section('Arquivos servidos (lista de permissão)');
     for (const p of ['/', '/index.html', '/js/battle.js', '/js/worldart.js', '/css/style.css', '/icons/icon-192.png', '/tools/editor-mapas.html']) {
@@ -766,6 +771,8 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     const pbase = 'http://127.0.0.1:' + prod.server.address().port;
     r = await fetch(pbase + '/api/dev/content/maps');
     check('editor de conteúdo desligado', r.status === 404);
+    r = await fetch(pbase + '/api/dev/content/bosses');
+    check('dados dos chefes para o gerador: desligados', r.status === 404);
     r = await fetch(pbase + '/tools/editor-mapas.html');
     check('ferramentas (tools/) não são entregues', r.status === 404);
     prod.server.close();

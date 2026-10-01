@@ -178,6 +178,15 @@ function createServer(opts = {}) {
       for (const [id, n] of Object.entries(content.npcs)) looks[id] = n.look;
       return sendJson(res, 200, { data: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, looks });
     }
+    // chefes: aparência de cada um para o gerador de monstros (tools/gerador.html: família, elemento, nível e tamanho)
+    if (url.pathname === '/api/dev/content/bosses' && req.method === 'GET') {
+      const data = {};
+      for (const [id, b] of Object.entries(content.bosses)) {
+        const sp = b.spec || {};
+        data[id] = { name: b.name, type: b.type, model: b.model || null, family: sp.family, element: sp.element || null, level: sp.level, size: sp.size, biome: sp.biome || null };
+      }
+      return sendJson(res, 200, { data });
+    }
     if (url.pathname === '/api/dev/content/check' && req.method === 'GET') {
       try { const c = loadContent(G, cfg.contentDir); return sendJson(res, 200, { ok: true, warnings: c.warnings }); }
       catch (e) { return sendJson(res, 200, { ok: false, problems: e.errors || [e.message], warnings: e.warnings || [] }); }

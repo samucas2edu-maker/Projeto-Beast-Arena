@@ -60,7 +60,7 @@ MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **port
 - Chefes passeiam perto de casa (`bossWander`, `BOSS_SPEED`); distâncias usam a posição atual (`bs.ent`), nunca `def.x/def.y`. A tela treme com as passadas (`WorldView.bossQuake`), só no aparelho.
 - Aparecimento de monstros passa sempre por `spawnWeights` (raridade da família: Míticos e Deuses bem mais raros). Treinadores das regiões avançadas (e líderes, `"leader": true`) montam a equipe com `planTeam`.
 - Mapas definitivos nascem de plantas em texto (`tools/plantas/*.txt`) montadas por `node tools/construir-mapas.js` (não sobrescreve mapa mudado no editor sem `--forcar`). Um chefe por mapa.
-- Editores (modo dev): `tools/editor-mapas.html`, `tools/editor-arenas.html`, prévias em `tools/mapas.html`, `tools/personagens.html` e `tools/montarias.html` (montarias animadas e golpes de coleta). Gravam direto em `conteudo/` e o mundo recarrega na hora.
+- Editores (modo dev): `tools/editor-mapas.html`, `tools/editor-arenas.html`, prévias em `tools/mapas.html`, `tools/personagens.html` e `tools/montarias.html` (montarias animadas e golpes de coleta). Gravam direto em `conteudo/` e o mundo recarrega na hora. O gerador de monstros (`tools/gerador.html`) só mostra: as famílias e os 12 chefes, com as variações de cor dos Soberanos (os dados dos chefes vêm de `/api/dev/content/bosses`, desligada em produção).
 - Conteúdo provisório tem `"placeholder": true` (aparece como PROVISÓRIO). `tools/gerar-mundo.js` só cria arquivos que faltam (não sobrescreve sem `--forcar`).
 
 ## Interface

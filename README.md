@@ -246,7 +246,7 @@ O estilo foi refeito para ficar próximo do `Modelo Visual.mp4` (paleta amostrad
 - **Objetos** sem contorno preto, com musgo e capim na base: arbustos densos (alguns com olhinhos), pedras facetadas (o material muda por local: basalto na cratera, mármore no santuário), caixotes de tábuas, cristais, abóboras.
 - **HUD** translúcido azul-petróleo com barras de vida verde-água (salmão para o lado inimigo); números de dano em fonte pixel pequena; treinadores "chibi" de boné nas bordas.
 - A tela inicial (clareira com monstros), as cartas e fichas (monstro sobre um pedaço de grama) e as miniaturas do mapa usam a mesma arte.
-- `tools/gerador.html` é uma tabela para gerar vários monstros (filtros por família, corpo e elemento; modo "um de cada corpo" mostra as 55 bases). `tools/galeria.html` mostra as partes de cada família, as 6 vistas e sorteios.
+- `tools/gerador.html` é um catálogo para gerar vários monstros (filtros por família, corpo e elemento; modo "um de cada corpo" mostra as 55 bases), cada um em cartão com frente, lado animado e costas, e serve no celular. Na família **Chefes** aparecem os 12 chefes como o servidor os monta (família, elemento, nível e tamanho de `conteudo/bosses.json`), nas cores originais, em Soberanos sorteados ou com todas as 6 variações de cor de cada Soberano, no tamanho docilizado ou no da luta. `tools/galeria.html` mostra as partes de cada família, as 6 vistas e sorteios.
 
 Consequência na jogabilidade: como os sprites ficaram maiores, o raio de colisão dos monstros passou de 7 + 4,5×tamanho para **8,5 + 5×tamanho** e os raios dos objetos foram ajustados ao tamanho da nova arte (`js/data/biomes.js`). Os 80 testes continuam passando e 300 lutas simuladas rodam sem erros (duração média ≈ 20 s); os números de balanceamento abaixo foram medidos antes dessa mudança.
 
@@ -1016,7 +1016,7 @@ tools/personagens.html    prévia de todas as opções de personagem (8 direçõ
 tools/plantas/        plantas dos mapas (terreno, objetos e marcas letra por letra)
 tools/gerar-mundo.js  gera conteúdo provisório (só cria o que falta; --forcar sobrescreve)
 tools/sim.js          simulação em massa para balanceamento (node tools/sim.js 300 10)
-tools/gerador.html    tabela para gerar vários monstros, comparar as bases e ver as animações (abrir no navegador)
+tools/gerador.html    catálogo para gerar vários monstros e os 12 chefes, comparar as bases e ver as animações (abrir no navegador; os dados dos chefes vêm do servidor em modo dev)
 tools/galeria.html    galeria de sprites por parte, vistas e poses (abrir no navegador)
 tools/icones.html     gera os ícones do app com a arte do jogo (abrir no navegador e baixar)
 tools/fontes.js       gera fonts/fonts.css a partir dos .woff2 (node tools/fontes.js)
