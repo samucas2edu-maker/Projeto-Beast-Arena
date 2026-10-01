@@ -46,7 +46,7 @@ const EXPORTS = [
   'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',
   'KNOCK', 'THROW', 'BODY', 'bodyRadius', 'knockDistance', 'pullDistance', 'throwDistance', 'fighterPreview',
   'ARENA', 'ARENA_W', 'ARENA_H', 'PROP_DEFS', 'ZONE_DEFS',
-  'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED', 'BOSS_SPEED',
+  'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'OBJECT_STYLES', 'HOME_STYLE_OF', 'objectVariants', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED', 'BOSS_SPEED',
   'TALK_RANGE', 'ENGAGE_RANGE', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK', 'AVATAR_SKIN_OPTS', 'avatarChoices',
   'JOB_MAX', 'JOBS', 'JOB_IDS', 'GATHER_JOB_IDS', 'CRAFT_JOB_IDS', 'NODE_JOB_IDS', 'JOB_RARITY', 'JOB_RARITY_IDS', 'JOB_TUNING', 'RES_CATS', 'RES_CAT_IDS', 'JOB_RES_POOL',

@@ -1683,6 +1683,24 @@ section('Mundo: conteúdo (conteudo/) conferido');
       const top = bands[STORY.indexOf(OPENS[b.id])][1];
       return b.mon.level > top && b.mon.level <= top + G.LEVEL_CAP;
     }), gb.map((b) => b.id + ' ' + b.mon.level).join(', '));
+    // v0.25: nenhuma construção da vila repete o desenho de outra (casas e barracas em estilos diferentes:
+    // objectVariants) e cada estabelecimento é uma construção própria, com a porta levando ao seu interior
+    const vilaMap = c.maps[c.world.startMap];
+    const vv = G.objectVariants(vilaMap);
+    const BUILD = new Set(['house', 'bigHouse', 'clinic', 'lab', 'shop', 'tent', 'stall', 'coliseum', 'bell', 'machine', 'altar', 'windmill', 'statue', 'well']);
+    const looks = vilaMap.objects.map((o, i) => [o[0], vv[i]]).filter(([t]) => BUILD.has(t)).map(([t, v]) => t + (G.OBJECT_STYLES[t] ? ':' + v : ''));
+    check('vila: nenhuma construção repete o desenho de outra', looks.length >= 8 && new Set(looks).size === looks.length, looks.join(', '));
+    const ESTAB = { clinic: 'casa_de_cura', lab: 'laboratorio', shop: 'emporio', coliseum: 'saguao_do_coliseu' };
+    const doors = Object.entries(ESTAB).filter(([type, inside]) => {
+      const o = vilaMap.objects.find((x) => x[0] === type);
+      const fw = G.WORLD_OBJECTS[type].foot[0];
+      return o && vilaMap.portals.some((p) => p.to === inside && p.y === o[2] + 1 && p.x >= o[1] && p.x + (p.w || 1) <= o[1] + fw);
+    });
+    check('vila: Casa de Cura, Laboratório, Empório e Coliseu são construções próprias, com a porta de cada uma levando ao interior dela', doors.length === 4, doors.map(([t]) => t).join(', '));
+    const hasObj = (id, t) => c.maps[id].objects.some((o) => o[0] === t);
+    const hasFloor = (id, t) => c.maps[id].ground.some((r) => r.includes(t));
+    check('interiores com a cara de cada um: azulejo, armários de remédio e leitos na Casa de Cura; ladrilho, tanques e bancadas no Laboratório; prateleiras de mercadorias no Empório',
+      hasFloor('casa_de_cura', 't') && hasObj('casa_de_cura', 'cabinet') && hasObj('casa_de_cura', 'bed') && hasFloor('laboratorio', 'k') && hasObj('laboratorio', 'tank') && hasObj('laboratorio', 'labTable') && hasObj('emporio', 'goods'));
   }
   // conteúdo quebrado de propósito: o conferidor aponta cada problema
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-ruim-'));

@@ -32,8 +32,10 @@ const TERRAIN = {
   l: { name: 'Lava', walk: false, art: 'lava' },
   c: { name: 'Penhasco', walk: false, art: 'cliff' },
   v: { name: 'Vazio (nuvens)', walk: false, art: 'void' },
-  // interiores (estabelecimentos da vila)
+  // interiores (estabelecimentos da vila). A face da parede combina com o piso da sala (js/worldart.js)
   f: { name: 'Piso de madeira', walk: true, art: 'floor' },
+  t: { name: 'Piso de azulejo', walk: true, art: 'tile' },             // Casa de Cura
+  k: { name: 'Piso de ladrilho xadrez', walk: true, art: 'checker' },  // Laboratório
   x: { name: 'Parede', walk: false, art: 'wall' },
 };
 const TERRAIN_IDS = Object.keys(TERRAIN);
@@ -68,6 +70,10 @@ const WORLD_OBJECTS = {
   mushroom:  { name: 'Cogumelos', foot: [1, 1], block: false },
   stump:     { name: 'Toco', foot: [1, 1] },
   // construções e marcos
+  // estabelecimentos da vila: cada um com o seu desenho (o pé é o da casa ou do casarão)
+  clinic:    { name: 'Casa de Cura', foot: [6, 3] },
+  lab:       { name: 'Laboratório', foot: [4, 2] },
+  shop:      { name: 'Empório', foot: [4, 2] },
   coliseum:  { name: 'Coliseu', foot: [8, 4] },
   bell:      { name: 'Sino da Alvorada', foot: [3, 2] },
   windmill:  { name: 'Moinho', foot: [2, 2] },
@@ -97,10 +103,35 @@ const WORLD_OBJECTS = {
   plant:     { name: 'Vaso de planta', foot: [1, 1] },
   rug:       { name: 'Tapete', foot: [3, 2], block: false },
   weapons:   { name: 'Suporte de armas', foot: [2, 1] },
+  cabinet:   { name: 'Armário de remédios', foot: [2, 1] },   // Casa de Cura
+  tank:      { name: 'Tanque de cultivo', foot: [1, 1] },     // Laboratório
+  goods:     { name: 'Prateleira de mercadorias', foot: [2, 1] },   // Empório
   // Oficina das Profissões (na vila)
   workbench: { name: 'Bancada das Profissões', foot: [3, 1] },
 };
 const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
+
+// Variante do desenho de cada objeto do mapa (a mesma no aparelho e nas ferramentas). As construções que se repetem
+// (casas, casarões, tendas, barracas) ganham estilos diferentes pela ordem em que aparecem no mapa: duas só se
+// repetem depois de usar todos os estilos (OBJECT_STYLES; casa e casarão dividem a sequência; o teste confere a
+// vila). As casas começam pelo estilo do bioma (HOME_STYLE_OF: 0 enxaimel, 1 pedra, 2 toras, 3 taipa com sapê);
+// o resto sai da posição.
+const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4 };
+const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0 };
+function objectVariants(map) {
+  const n = {}, base = hashString(String(map.id || ''));
+  return map.objects.map(([type, x, y]) => {
+    const styles = OBJECT_STYLES[type];
+    if (styles) {
+      const home = type === 'house' || type === 'bigHouse', key = home ? 'home' : type;
+      const k = n[key] || 0;
+      n[key] = k + 1;
+      return ((home && HOME_STYLE_OF[map.biome] != null ? HOME_STYLE_OF[map.biome] : base) + k) % styles;
+    }
+    if (type === 'crops') return ((y >> 1) + (x >> 3)) % 4;   // canteiros inteiros com a mesma planta
+    return hash2(x, y, 5) * 4 | 0;
+  });
+}
 
 // Emotes (balão sobre o personagem)
 const EMOTES = {

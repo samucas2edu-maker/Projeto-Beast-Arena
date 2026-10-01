@@ -11,21 +11,21 @@
   "ground": [
     "xxxxxxxxxxxxxxx",
     "xxxxxxxxxxxxxxx",
-    "xfffffffffffxxx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xxxxxxfffxxxxxx"
+    "xtttttttttttxxx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xtttttttttttttx",
+    "xxxxxxtttxxxxxx"
   ],
   "objects": [
-    ["shelf", 1, 2],
+    ["cabinet", 1, 2],
     ["plant", 4, 2],
     ["plant", 10, 2],
-    ["shelf", 12, 2],
+    ["cabinet", 12, 2],
     ["counter", 6, 3],
     ["bed", 1, 6],
     ["bed", 3, 6],
@@ -40,5 +40,5 @@
     { "id": "curandeira", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "04d37e9eb2e72efa"
+  "plantaHash": "227a25a95bf20676"
 }

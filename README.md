@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.24 · experiência pela diferença de nível)
+# Beast Arena — versão para testes (v0.25 · vila com construções próprias)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.25 cada construção da vila tem a sua cara.** A **Casa de Cura** virou uma clínica branca de telhado verde-água, com o coração com a cruz no frontão, porta de vidro sob a marquise, janelas de arco com floreiras e canteiros de ervas; o **Laboratório** é de pedra azulada com frisos de cobre, cúpula de vidro com algo crescendo lá dentro, chaminé soltando fumaça verde, antena, a placa da hélice de DNA e uma escotilha de líquido borbulhando; o **Empório** tem fachada de loja com a tabuleta pintada (moeda, poção e saco), toldo listrado sobre vitrines cheias, a placa da moeda pendurada e um barril de maçãs na porta. As **casas dos moradores** ganharam 4 estilos (enxaimel com telha de barro, pedra com ardósia e hera, cabana de toras com alpendre e taipa com sapê) que nunca se repetem no mesmo mapa e combinam com o bioma, e as duas barracas de feira ficaram de cores diferentes. Por dentro também: azulejo, leitos e armários de remédios na Casa de Cura; piso de aço, paredes de chapa com cano de cobre e tanques de cultivo no Laboratório; prateleiras de poções, sacos de grão e queijos no Empório. Detalhes em [Vila com construções próprias (v0.25)](#vila-com-construções-próprias-v025).
 
 **Na v0.24 a experiência depende da diferença de nível.** Cada vitória compara o nível de cada inimigo com o do **monstro mais fraco da sua equipe que lutou**: cada nível que o inimigo estiver abaixo dele tira 20% da experiência (**5 ou mais abaixo: nenhuma**); acima, a experiência vem inteira até 5 níveis e **cai 10% por nível** depois disso (uma equipe de nível mínimo 10 contra um monstro de nível 16 ganha 10% a menos; no teto das lutas, 10 acima, a metade). Vale para selvagens (cada monstro do bando conta), treinadores e chefes (no Boss Global, para cada jogador com os monstros que ele levou); ouro, DNA e itens não mudam. A tela avisa antes da luta (escolha da equipe e painel do chefe), explica no resultado e, **no mapa, o nível aparece em cinza** quando aquele monstro não dá experiência a nenhum monstro da sua equipe (e apagado quando dá menos). Com o conteúdo de agora (selvagens até o 50) a experiência acaba perto do **nível 55** (~25 h de jogo de graça); o Arauto do Eclipse (56, em grupo) ainda rende até o 60. O alvo do 1 ao 100 (~70 h de graça e ~35 h pagando) passa a depender das regiões acima do 50: com a escada continuando no ritmo da história, a curva de agora dá ~79 h e ~41 h. Detalhes em [Experiência pela diferença de nível (v0.24)](#experiência-pela-diferença-de-nível-v024).
 
@@ -83,7 +85,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
 - **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
 - **No computador:** setas/WASD andam e Enter abre o chat.
-- **Mais » Voltar à vila:** leva de volta à vila. A Curandeira atende na Casa de Cura (o casarão verde).
+- **Mais » Voltar à vila:** leva de volta à vila. A Curandeira atende na Casa de Cura (a casa branca com o coração na fachada).
 
 ### Controles na batalha
 
@@ -147,6 +149,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Não perturbe (sem convites de duelo nem sussurros) | *Mais › Configurações › Social* |
 | Diferença de nível e teto das lutas (nível em vermelho no mapa, *FRACO DEMAIS* na escolha da equipe) | Qualquer região com monstros bem mais fortes que a sua equipe (Santuário com a equipe inicial) |
 | Experiência pela diferença de nível (aviso na escolha da equipe e no painel do chefe, explicação no resultado, nível em cinza no mapa) | Volte com uma equipe forte a uma região do começo (Bosque) |
+| Construções com cara própria (Casa de Cura, Laboratório, Empório, casas em 4 estilos) e os interiores de cada uma | Vila Alvorada: ande pela vila e entre nos estabelecimentos; `tools/mapas.html` mostra todos os mapas |
 | Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Soraya (vila) ou Mais › Coliseu |
 | Soberanos (Bosses Regionais, solo) | Um em cada região: do Rei do Bosque à Guardiã da Alvorada |
 | Bosses Globais (só em grupo) | Nos covis: Toca da Hidra, Caldeira do Titã, Pico da Tormenta e Véu do Eclipse |
@@ -303,6 +306,26 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Vila com construções próprias (v0.25)
+
+Antes, o Laboratório e o Empório eram a mesma casa marrom, lado a lado, e a Casa de Cura era o mesmo casarão com outra cor de telhado. Agora cada construção é reconhecível de longe:
+
+| Construção | Como é |
+|---|---|
+| **Casa de Cura** (`clinic`, 6×3) | Reboco branco, telhado verde-água com claraboias, frontão com o coração e a cruz num disco branco, porta dupla de vidro sob a marquise com luminárias, janelas de arco com floreiras e canteiros de ervas na entrada |
+| **Laboratório** (`lab`, 4×2) | Blocos de pedra azulada com frisos e cano de cobre, teto de zinco com uma cúpula de vidro (algo verde cresce lá dentro), chaminé de metal soltando fumaça verde, antena com luz vermelha, porta de aço com escotilha, placa com a hélice de DNA, escotilha de líquido borbulhando e uma janela com frascos |
+| **Empório** (`shop`, 4×2) | Fachada de loja (sobe acima do telhado) com a tabuleta pintada (moeda, poção e saco), toldo listrado vermelho e creme, duas vitrines (poções e maçãs; pão, queijo e sacos), porta de madeira com vidro, placa da moeda pendurada, barril de maçãs e sacas de grão |
+| **Casas dos moradores** (`house` 4×2, `bigHouse` 6×3) | 4 estilos: enxaimel (reboco e vigas, telha de barro, floreiras), pedra (cor da pedra do bioma, ardósia, venezianas verdes, porta de arco, hera), toras (pontas das toras nos cantos, tabuinhas com musgo, alpendre com banco e lampião) e taipa (sapê arredondado, janelas redondas, porta azul, vasos de barro). Nunca se repetem no mesmo mapa; cada bioma começa pelo seu (pedra na montanha e no vulcão, toras no rio e no pântano, sapê na planície e na vila) |
+| **Barracas de feira** | 4 cores (toldo e mercadorias) que se alternam: as duas da vila agora são diferentes |
+
+**Por dentro:** a Casa de Cura tem piso de azulejo branco e verde-água, paredes brancas com faixa verde-água, armários de remédios (portas de vidro com frascos e a cruz verde) e os leitos; o Laboratório tem piso de ladrilho xadrez de aço, paredes de chapa com rebites e um cano de cobre, tanques de cultivo com uma criaturinha dormindo, bancadas e estantes; o Empório tem prateleiras de mercadorias (poções, sacos de grão, pães e queijos com etiquetas), barris e caixotes. O Saguão do Coliseu continua de pedra.
+
+Os textos do Guia e da missão que mandavam procurar o "casarão verde" agora descrevem a casa branca com o coração na fachada. Só mudaram arte e conteúdo: os pés das construções, os caminhos e as portas continuam onde estavam.
+
+**Decisões minhas (revisem):** o símbolo da Casa de Cura é um coração com a cruz (e não a cruz vermelha sobre fundo branco, que é o emblema protegido da Cruz Vermelha); as casas escolhem o estilo pela ordem no mapa a partir do estilo do bioma (dá para trocar a ordem em `HOME_STYLE_OF`); a fumaça das chaminés é parada (desenhada no sprite).
+
+Testes novos: nenhuma construção da vila repete o desenho de outra; Casa de Cura, Laboratório, Empório e Coliseu são construções próprias com a porta levando ao interior de cada uma; e cada interior tem o seu piso e os seus móveis (`tools/test.js`).
 
 ## Experiência pela diferença de nível (v0.24)
 

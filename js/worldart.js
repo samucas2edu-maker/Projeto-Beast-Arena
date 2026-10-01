@@ -25,23 +25,30 @@ const WorldArt = (() => {
     sky: ['#9ec0e2', '#b2cfea', '#c5dcf1', '#d8e8f6', '#eaf3fb', '#ffffff'].map(C),
     rail: ['#2a1a10', '#5a3a20', '#8a5a30'].map(C),
   };
-  // paredes dos interiores: topo escuro e reboco claro na face
+  // paredes dos interiores: topo escuro e reboco claro na face (a face combina com o piso da sala: reboco branco
+  // com faixa verde-água na Casa de Cura, chapas de aço com um cano de cobre no Laboratório)
   const WALL = ['#1e1712', '#2c221a', '#7a5c44', '#9c7a5c', '#b89878', '#d2b692'].map(C);
+  const WCLIN = ['#1d5c56', '#287c74', '#379e93', '#5cc2b4', '#d2d8d6', '#e4e8e7', '#f3f6f5'].map(C);
+  const WLAB = ['#22272e', '#343b45', '#4f5a68', '#626e7e', '#76838f', '#a6b0b8'].map(C);
+  const WCU = ['#80441a', '#ac6228', '#d48a44'].map(C);
+  // pisos: azulejo branco e verde-água (Casa de Cura) e ladrilho xadrez de aço (Laboratório)
+  const TILE = ['#9eacb2', '#b4c0c6', '#cfe8e2', '#dff0ec', '#edf3f4', '#fafcfc'].map(C);
+  const CHECK = ['#2c313a', '#464e5a', '#58616f', '#6a7482', '#7d8795', '#949eac'].map(C);
   const PAVE = {
     ruins: ['#2a2733', '#3a3746', '#4b4758', '#5d596b', '#716d80', '#8a86a0'],
     sanctuary: ['#a39c8a', '#bdb6a2', '#d2cbb7', '#e3ddca', '#f1ecdc', '#fbf8ef'],
     volcano: ['#1e1817', '#2c2422', '#3b3130', '#4b3f3d', '#5c4f4c', '#6e605c'],
     default: ['#4e4a44', '#625d56', '#78726a', '#8e887e', '#a49e93', '#bab4a8'],
   };
-  const STRAIGHT = new Set(['p', 'b', 'c', 'v', 'f', 'x']);   // bordas retas (construído / relevo)
+  const STRAIGHT = new Set(['p', 'b', 'c', 'v', 'f', 't', 'k', 'x']);   // bordas retas (construído / relevo)
   // sombra larga no chão / sem sombra (enfeites rentes ao chão)
-  const BUILDINGS = new Set(['house', 'bigHouse', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
+  const BUILDINGS = new Set(['house', 'bigHouse', 'clinic', 'lab', 'shop', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
   const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops', 'rug']);
 
   // ---------------- cor ----------------
   function shadeCol(c, k) {
     const r = c & 255, g = (c >>> 8) & 255, bl = (c >>> 16) & 255;
-    return packRgba(Math.round(r * k), Math.round(g * k), Math.round(bl * k), 255);
+    return packRgba(Math.min(255, Math.round(r * k)), Math.min(255, Math.round(g * k)), Math.min(255, Math.round(bl * k)), 255);
   }
   // escurece pixels já pintados dentro de uma elipse (sombra no chão)
   function shadowEllipse(b, cx, cy, rx, ry, k) {
@@ -210,11 +217,41 @@ const WorldArt = (() => {
             if (hash2(px, py, sd + 42) < 0.02) c = FIXED.wood[2];
             break;
           }
+          case 'tile': {
+            // azulejos de 8x8, brancos e verde-água alternados, com rejunte claro
+            const lx = px & 7, ly = py & 7, odd = ((px >> 3) + (py >> 3)) & 1;
+            if (lx === 0 || ly === 0) c = TILE[1];
+            else c = TILE[odd ? 2 + (lx === 1 || ly === 1 ? 1 : 0) : 4 + (lx === 1 || ly === 1 ? 1 : 0)];
+            if (hash2(px >> 3, py >> 3, sd + 46) < 0.08 && lx > 2 && ly > 2 && lx + ly < 8) c = TILE[odd ? 3 : 5];
+            break;
+          }
+          case 'checker': {
+            // ladrilho xadrez de aço com rebites nos cantos
+            const lx = px & 7, ly = py & 7, odd = ((px >> 3) + (py >> 3)) & 1;
+            if (lx === 0 || ly === 0) c = CHECK[0];
+            else c = CHECK[odd ? 2 + (lx === 1 || ly === 1 ? 1 : 0) : 4 + (lx === 1 || ly === 1 ? 1 : 0)];
+            if ((lx === 2 || lx === 6) && (ly === 2 || ly === 6)) c = CHECK[odd ? 1 : 3];
+            break;
+          }
           case 'wall': {
-            // parede vista de cima e de frente: onde embaixo não é parede aparece a face (reboco com rodapé)
+            // parede vista de cima e de frente: onde embaixo não é parede aparece a face (reboco com rodapé); a face
+            // combina com o piso da sala (azulejo: Casa de Cura; ladrilho xadrez: Laboratório)
             const cx = px >> 4, cy = py >> 4, ly = py & 15;
-            const face = at(cx, cy + 1) !== 'x' && cy + 1 < H;
-            if (face) {
+            const below = cy + 1 < H ? at(cx, cy + 1) : 'x';
+            const face = below !== 'x';
+            if (face && below === 't') {
+              if (ly >= 13) c = WCLIN[ly === 15 ? 0 : 1];
+              else if (ly <= 1) c = WALL[1];
+              else if (ly === 9 || ly === 10) c = WCLIN[ly === 9 ? 3 : 2];
+              else c = WCLIN[clamp(5 + Math.floor((S.vnoise(px, py, 3, sd + 43) - 0.5) * 1.4) - (ly > 11 ? 1 : 0), 4, 6)];
+            } else if (face && below === 'k') {
+              const sx = px & 7;
+              if (ly >= 13) c = WLAB[ly === 15 ? 0 : 1];
+              else if (ly <= 1) c = WALL[1];
+              else if (ly === 4 || ly === 5) c = WCU[ly === 4 ? 2 : 1];
+              else c = sx === 0 ? WLAB[1] : WLAB[clamp(3 + (sx === 1 ? 1 : 0) - (ly > 10 ? 1 : 0), 2, 4)];
+              if ((sx === 2 || sx === 6) && (ly === 2 || ly === 11)) c = WLAB[5];
+            } else if (face) {
               if (ly >= 13) c = FIXED.wood[ly === 15 ? 0 : 2];
               else if (ly <= 1) c = WALL[1];
               else c = WALL[clamp(3 + Math.floor((S.vnoise(px, py, 3, sd + 43) - 0.5) * 1.6 + (hash2(px, py, sd + 44) - 0.5) * 0.6) - (ly > 10 ? 1 : 0), 2, 5)];
@@ -362,6 +399,472 @@ const WorldArt = (() => {
       : biome === 'ruins' ? ['#2e2c38', '#474556', '#63607a', '#827f98', '#a6a3b8']
         : ['#46464e', '#5e5e68', '#7a7a86', '#9a9aa6', '#bcbcc6']);
 
+  // ---------------- construções: casas dos moradores e estabelecimentos ----------------
+  // Cada estabelecimento tem o seu desenho (dá para saber o que é de longe) e as casas têm 4 estilos (parede,
+  // telhado e detalhes); objectVariants (js/data/world.js) não repete o estilo no mesmo mapa.
+  const pal = (hexes) => hexes.map(C);
+  const GLASS = ['#4d7d99', '#86bcd8', '#d6f0fa'];
+  // trapézio de telhado: de yTop (cumeeira, recuada inset px de cada lado) a yBot (beiral, de x0 a x1)
+  function roofShape(b, x0, x1, yTop, yBot, inset, fn) {
+    for (let y = yTop; y <= yBot; y++) {
+      const f = (y - yTop) / Math.max(1, yBot - yTop), ins = Math.round((1 - f) * inset);
+      for (let x = x0 + ins; x <= x1 - ins; x++) { const c = fn(x, y, f, x - x0 - ins, x1 - ins - x); if (c != null) S.put(b, x, y, c); }
+    }
+  }
+  // janela retangular com caixilho, reflexo e cruz
+  function windowRect(b, x, y, w, h, frame, opt = {}) {
+    const G = pal(opt.glass || GLASS);
+    box(b, x - 1, y - 1, w + 2, h + 2, frame);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) S.put(b, x + i, y + j, i + j < 3 ? G[2] : j < h / 2 ? G[1] : G[0]);
+    if (opt.cross !== false) { box(b, x + (w >> 1), y, 1, h, frame); box(b, x, y + (h >> 1), w, 1, frame); }
+  }
+  // janela de arco (topo redondo)
+  function windowArch(b, x, y, w, h, frame) {
+    const G = pal(GLASS), r = w / 2, cx = x + r, cy = y + r;
+    for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) {
+      const px = x + i, py = y + j;
+      const inArc = py >= cy || (px + 0.5 - cx) ** 2 + (py + 0.5 - cy) ** 2 <= (r + 1) ** 2;
+      if (!inArc) continue;
+      const inner = i >= 0 && i < w && j >= 0 && j < h && (py >= cy || (px + 0.5 - cx) ** 2 + (py + 0.5 - cy) ** 2 <= r * r);
+      S.put(b, px, py, inner ? (i + (j - 2) < 3 ? G[2] : j < h / 2 ? G[1] : G[0]) : frame);
+    }
+    box(b, x + (w >> 1), y + 1, 1, h - 1, frame); box(b, x, y + Math.round(h * 0.55), w, 1, frame);
+  }
+  // floreira embaixo da janela
+  function flowerBox(b, x, y, w, boxCol, flowers, seed) {
+    box(b, x, y + 1, w, 2, boxCol); box(b, x, y + 2, w, 1, shadeCol(boxCol, 0.7));
+    for (let i = 0; i < w; i++) {
+      const h = hash2(x + i, y, seed);
+      S.put(b, x + i, y, C(h < 0.55 ? '#3f7f30' : '#5aa840'));
+      if (h > 0.6) S.put(b, x + i, y - 1, flowers[(hash2(i, x, seed) * flowers.length) | 0]);
+    }
+  }
+  // fumaça da chaminé (bolhas que sobem e se desfazem para a direita)
+  function smoke(b, x, y, tint) {
+    const R = pal(tint || ['#6e6a66', '#8e8a84', '#b4b0aa', '#d8d4ce', '#f2f0ec']);
+    [[x, y - 3, 3], [x + 3, y - 8, 2.6], [x + 7, y - 12, 2.1]].forEach(([cx, cy, r], i) => S.dome(b, cx, cy, r, r * 0.85, i < 2 ? R : R.slice(1).concat([R[4]]), {}));
+  }
+  // coração com a cruz (o sinal da Casa de Cura)
+  function heartSign(b, cx, cy, r) {
+    const RD = pal(['#7a1424', '#c22a3e', '#e8465a', '#ff8a96']);
+    for (let y = Math.floor(cy - r * 1.3); y <= Math.ceil(cy + r * 1.2); y++) for (let x = Math.floor(cx - r * 1.4); x <= Math.ceil(cx + r * 1.4); x++) {
+      const nx = (x + 0.5 - cx) / r, ny = -(y + 0.5 - cy) / r + 0.18;
+      if (Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny > 0) continue;
+      S.put(b, x, y, RD[clamp(Math.round(2 - nx * 0.9 + ny * 0.7), 0, 3)]);
+    }
+    const W = C('#ffffff');
+    box(b, cx - 1, cy - 3, 2, 6, W); box(b, cx - 3, cy - 1, 6, 2, W);
+  }
+
+  // ----- casas dos moradores: 0 enxaimel (reboco e vigas, telha de barro), 1 pedra (ardósia), 2 toras (telhado de
+  // tabuinhas com musgo, alpendre), 3 taipa (sapê) -----
+  function paintHome(b, ax, ay, fw, style, biome, seed) {
+    const Wd = fw * T, big = fw > 4;
+    const wallH = big ? 28 : 22, yW = ay - wallH, roofH = big ? 30 : 24, yR = yW - roofH;
+    const cx = ax + Wd / 2;
+    const WD = FIXED.wood;
+    const wins = big ? [ax + 8, ax + 22, ax + Wd - 30, ax + Wd - 16] : [ax + 7, ax + Wd - 15];
+    const wy = yW + (big ? 8 : 6);
+    let chim = null;   // [x, cor] da chaminé
+    if (style === 0) {
+      // reboco claro com vigas de madeira escura (postes, travessa no meio e mãos-francesas)
+      const PL = pal(['#b8ae9c', '#d2c8b4', '#e4dbc8', '#f1e9d8']), TB = pal(['#2e1c10', '#4a2e1a', '#6a4426']);
+      for (let y = yW; y < ay; y++) for (let x = ax; x < ax + Wd; x++) S.put(b, x, y, PL[clamp(2 + Math.round((S.vnoise(x, y, 3, seed) - 0.5) * 1.6) - (y > ay - 4 ? 1 : 0), 0, 3)]);
+      const mid = yW + Math.round(wallH * 0.48);
+      for (let x = ax; x < ax + Wd; x += 16) for (let y = yW; y < ay; y++) { S.put(b, x, y, TB[2]); S.put(b, x + 1, y, TB[1]); }
+      for (let y = yW; y < ay; y++) { S.put(b, ax + Wd - 2, y, TB[2]); S.put(b, ax + Wd - 1, y, TB[0]); }
+      box(b, ax, yW, Wd, 2, TB[1]); box(b, ax, mid, Wd, 2, TB[2]); box(b, ax, mid + 1, Wd, 1, TB[0]);
+      for (let x0 = ax + 2; x0 < ax + Wd - 4; x0 += 16) for (let i = 0; i < 13; i++) {   // mãos-francesas embaixo
+        const x = x0 + i, y = ay - 1 - Math.round(i * (ay - mid - 3) / 13);
+        if (y > mid + 1) { S.put(b, x, y, TB[1]); S.put(b, x, y - 1, TB[2]); }
+      }
+      // telhado de telha de barro: fileiras de capas arredondadas
+      const TC = pal(['#4a1a10', '#7a2c1a', '#a4402a', '#c25a3a', '#dc7a54']);
+      roofShape(b, ax - 3, ax + Wd + 2, yR, yW + 2, 4, (x, y, f) => {
+        const row = Math.floor((y - yR) / 5), ly = (y - yR) % 5, lx = (x + (row & 1) * 3) % 6;
+        if (y >= yW + 1) return TC[0];
+        let k = clamp(Math.round(1.6 + f * 1.4 + (hash2(x >> 1, row, seed) - 0.5) * 0.9 + (lx < 3 ? 0.6 : -0.3)), 1, 4);
+        if (ly === 4 || (ly === 3 && (lx === 0 || lx === 5))) k = 0;
+        return TC[k];
+      });
+      box(b, ax + 1, yR - 1, Wd - 2, 2, TC[4]);
+      chim = [ax + Wd - 15, pal(['#5a2a1e', '#8a4430', '#a85a40'])];
+    } else if (style === 1) {
+      // pedras irregulares (a cor da pedra é a do bioma) e hera subindo pelo canto
+      const ST = STONE_OF(biome).map(C);
+      for (let y = yW; y < ay; y++) for (let x = ax; x < ax + Wd; x++) {
+        const w = S.worley(x, y * 1.4, 4.2, seed + 3);
+        let c = ST[clamp(Math.round(1.8 + (w.id - 0.5) * 1.8 - (w.oy) * 0.12), 1, 4)];
+        if (w.d2 - w.d1 < 0.9) c = ST[0];
+        S.put(b, x, y, c);
+      }
+      for (let y = yW; y < ay; y++) S.put(b, ax + Wd - 1, y, ST[0]);
+      const IV = pal(['#1e4a1e', '#2e6a2a', '#4a9a3a', '#7ac85a']);
+      for (let i = 0; i < 70; i++) {   // hera: cachos de folhas no canto esquerdo, mais densa embaixo
+        const y = ay - 1 - Math.floor(Math.pow(hash2(i, 1, seed), 0.7) * (wallH + 4)), x = ax + Math.floor(hash2(i, 2, seed) * hash2(i, 3, seed) * 14);
+        S.put(b, x, y, IV[1 + ((hash2(i, 4, seed) * 3) | 0)]); S.put(b, x + 1, y, IV[0]);
+      }
+      // ardósia: placas retangulares desencontradas
+      const SL = pal(['#1a222c', '#28323e', '#364454', '#4a5a6e', '#62768c']);
+      roofShape(b, ax - 3, ax + Wd + 2, yR, yW + 2, 3, (x, y, f) => {
+        const row = Math.floor((y - yR) / 4), ly = (y - yR) % 4, lx = (x + (row & 1) * 4) % 8;
+        if (y >= yW + 1) return SL[0];
+        if (ly === 3 || lx === 0) return SL[1];
+        return SL[clamp(Math.round(2 + f * 0.8 + (hash2((x + (row & 1) * 4) >> 3, row, seed) - 0.5) * 1.6), 2, 4)];
+      });
+      box(b, ax + 1, yR - 1, Wd - 2, 2, SL[3]);
+      chim = [ax + 9, STONE_OF(biome).slice(1).map(C)];
+    } else if (style === 2) {
+      // toras deitadas (as pontas aparecem nos cantos)
+      const LG = pal(['#3a2412', '#5a3a1c', '#7a5028', '#9a6a36', '#b88448']);
+      for (let y = yW; y < ay; y++) {
+        const ly = (y - yW) % 4;
+        for (let x = ax; x < ax + Wd; x++) S.put(b, x, y, LG[ly === 3 ? 0 : ly === 0 ? 3 : clamp(2 + Math.round((hash2(x >> 3, (y - yW) >> 2, seed) - 0.5) * 1.4), 1, 3)]);
+      }
+      for (let y = yW + 1; y < ay; y += 4) for (const x0 of [ax - 2, ax + Wd - 1]) {
+        S.dome(b, x0 + 1.5, y + 1, 2, 1.8, pal(['#5a3a1c', '#9a6a36', '#c8a06a', '#e0c08a', '#e0c08a']), {});
+        S.put(b, x0 + 1, y + 1, LG[1]);
+      }
+      // tabuinhas de madeira com musgo
+      const SH = pal(['#2e2012', '#4a361e', '#66502c', '#82683a', '#9c8048']), MS = pal(['#2e4a1a', '#426a24', '#5a8a30']);
+      roofShape(b, ax - 3, ax + Wd + 2, yR, yW + 2, 4, (x, y, f) => {
+        const row = Math.floor((y - yR) / 4), ly = (y - yR) % 4;
+        const sw = 3 + ((hash2(x >> 2, row, seed) * 3) | 0), lx = (x + row * 5) % sw;
+        if (y >= yW + 1) return SH[0];
+        if (ly === 3 || lx === 0) return SH[1];
+        if (S.fbm(x, y, 6, seed + 9) > 0.62) return MS[clamp(Math.round(1 + f + (hash2(x, y, seed) - 0.5)), 0, 2)];
+        return SH[clamp(Math.round(2.2 + f * 1.2 + (hash2(x >> 2, row, seed + 1) - 0.5)), 2, 4)];
+      });
+      box(b, ax + 1, yR - 1, Wd - 2, 2, SH[4]);
+      chim = [ax + Wd - 13, pal(['#2e343a', '#454d55', '#5d6770'])];
+    } else {
+      // taipa cor de barro e sapê (palha grossa, beiral arredondado)
+      const AD = pal(['#8a5a2a', '#a8723a', '#c48c4c', '#d8a462', '#e6b878']);
+      for (let y = yW; y < ay; y++) for (let x = ax; x < ax + Wd; x++) S.put(b, x, y, AD[clamp(Math.round(2.6 + (S.vnoise(x, y, 4, seed) - 0.5) * 1.8 - (y > ay - 3 ? 1.2 : 0) - (x > ax + Wd - 3 ? 1 : 0)), 0, 4)]);
+      const TH = pal(['#4a3612', '#6e521c', '#927028', '#b48e38', '#d0aa4c', '#e6c468']);
+      roofShape(b, ax - 4, ax + Wd + 3, yR + 1, yW + 3, 6, (x, y, f, dl, dr) => {
+        const dy = y - yR - 1, rc = 8;   // cumeeira arredondada (cantos de raio rc)
+        if (dy < rc && Math.min(dl, dr) < Math.round(rc - Math.sqrt(rc * rc - (rc - dy) * (rc - dy)))) return null;
+        const strand = hash2(x, (y - yR) >> 2, seed);
+        let k = clamp(Math.round(2.4 + f * 1.4 + (strand - 0.5) * 2.2), 0, 5);
+        if (y >= yW + 2 - (hash2(x >> 1, 7, seed) < 0.4 ? 1 : 0)) k = Math.max(0, k - 2);
+        return TH[k];
+      });
+      for (let x = ax - 3; x <= ax + Wd + 2; x++) if (hash2(x, 3, seed) < 0.5) S.put(b, x, yW + 4, TH[1]);   // fiapos do beiral
+    }
+    // porta
+    const dw = big ? 12 : 10, dh = big ? 17 : 15, dx = Math.round(cx - dw / 2);
+    if (style === 1) {
+      // porta de arco, carvalho escuro com cravos
+      const OK = pal(['#2a1a0e', '#4a2e18', '#6a4424']), JAMB = STONE_OF(biome).map(C)[0];
+      for (let y = ay - dh - 1; y < ay; y++) for (let x = dx - 1; x <= dx + dw; x++) {
+        const r = dw / 2 + 1, ccx = dx + dw / 2, ccy = ay - dh + r - 1;
+        if (y < ccy && (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2 > r * r) continue;
+        const edge = x === dx - 1 || x === dx + dw || (y < ccy && (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2 > (r - 1) ** 2);
+        S.put(b, x, y, edge ? JAMB : OK[(x - dx) % 4 === 0 ? 0 : (x - dx) < dw / 2 ? 2 : 1]);
+      }
+      for (const yy of [ay - dh + 5, ay - 4]) for (let x = dx + 1; x < dx + dw - 1; x += 3) S.put(b, x, yy, C('#8a8f96'));
+      S.put(b, dx + dw - 3, ay - dh / 2, C('#c8ccd2'));
+    } else {
+      const DC = style === 3 ? pal(['#16304e', '#24507e', '#3a6ea6']) : style === 2 ? pal(['#3a2412', '#5a3a1c', '#7a5028']) : [WD[0], WD[1], WD[2]];
+      box(b, dx - 1, ay - dh - 1, dw + 2, dh + 1, style === 3 ? C('#6a4a2a') : WD[0]);
+      box(b, dx, ay - dh, dw, dh, DC[2]);
+      for (let x = dx + 2; x < dx + dw; x += 3) for (let y = ay - dh; y < ay; y++) S.put(b, x, y, DC[1]);
+      box(b, dx, ay - dh, 1, dh, DC[0]);
+      S.put(b, dx + dw - 2, ay - dh / 2, C('#ffd46a'));
+    }
+    // janelas
+    const GL = pal(GLASS);
+    for (const wx of wins) {
+      if (style === 3 && !big) {
+        // janela redonda na taipa
+        const r = 4.5, ccx = wx + 4, ccy = wy + 4;
+        for (let y = Math.floor(ccy - r - 1); y <= ccy + r + 1; y++) for (let x = Math.floor(ccx - r - 1); x <= ccx + r + 1; x++) {
+          const d = Math.sqrt((x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2);
+          if (d > r + 1) continue;
+          S.put(b, x, y, d > r ? C('#6a4a2a') : GL[y < ccy - 1 ? (x < ccx - 1 ? 2 : 1) : 0]);
+        }
+        box(b, wx + 4, wy - 1, 1, 10, C('#6a4a2a')); box(b, wx - 1, wy + 4, 10, 1, C('#6a4a2a'));
+        continue;
+      }
+      windowRect(b, wx, wy, 8, 7, style === 2 ? pal(['#3a2412'])[0] : style === 1 ? C('#3a2a1c') : WD[0]);
+      if (style === 0) flowerBox(b, wx - 1, wy + 9, 10, WD[2], pal(['#e8503a', '#ff8a6a', '#fff0b0']), seed + wx);
+      if (style === 1) {   // venezianas verdes abertas
+        const SV = pal(['#1e4a2a', '#2e6a3a', '#3f8a4a']);
+        for (const sx of [wx - 5, wx + 9]) { box(b, sx, wy - 1, 4, 9, SV[1]); for (let y = wy; y < wy + 7; y += 2) box(b, sx, y, 4, 1, SV[2]); box(b, sx + (sx < wx ? 0 : 3), wy - 1, 1, 9, SV[0]); }
+      }
+    }
+    // alpendre da cabana de toras: telhadinho, dois esteios, banco e lampião
+    if (style === 2) {
+      const PW = pal(['#3a2412', '#5a3a1c', '#7a5028', '#9a6a36']);
+      box(b, dx - 6, ay - dh - 5, dw + 12, 3, PW[2]); box(b, dx - 6, ay - dh - 5, dw + 12, 1, PW[3]); box(b, dx - 6, ay - dh - 3, dw + 12, 1, PW[0]);
+      for (const px of [dx - 5, dx + dw + 3]) box(b, px, ay - dh - 2, 2, dh + 2, PW[1]);
+      box(b, ax + 3, ay - 6, 9, 2, PW[3]); box(b, ax + 4, ay - 4, 1, 4, PW[0]); box(b, ax + 10, ay - 4, 1, 4, PW[0]);
+      box(b, dx + dw + 6, ay - dh + 2, 3, 4, C('#ffd46a')); box(b, dx + dw + 6, ay - dh + 1, 3, 1, C('#2e343a')); S.put(b, dx + dw + 7, ay - dh + 3, C('#fff6c8'));
+    }
+    // vasos de barro na porta da casa de taipa
+    if (style === 3) for (const px of [dx - 6, dx + dw + 2]) {
+      S.dome(b, px + 2, ay - 2.5, 2.6, 2.4, pal(['#5a2e1a', '#8a4a2a', '#b86a3a', '#d8905a', '#d8905a']), {});
+      S.dome(b, px + 2, ay - 6, 2.4, 2.2, pal(['#1e4a1e', '#2e6a2a', '#4a9a3a', '#7ac85a', '#7ac85a']), {});
+    }
+    // chaminé com fumaça
+    if (chim) {
+      const [hx, CH] = chim;
+      box(b, hx, yR - 7, 6, 10, CH[1]); box(b, hx, yR - 7, 1, 10, CH[2]); box(b, hx - 1, yR - 9, 8, 2, CH[0]);
+      smoke(b, hx + 3, yR - 10);
+    }
+  }
+
+  // ----- Casa de Cura: reboco branco, telhado verde-água, frontão com o coração e a cruz, porta de vidro sob a
+  // marquise, janelas de arco com floreiras e canteiros de ervas -----
+  function paintClinic(b, ax, ay, seed) {
+    const Wd = 6 * T, wallH = 30, yW = ay - wallH, cx = ax + Wd / 2;
+    const PL = pal(['#9c968a', '#bdb7aa', '#d9d4c8', '#ebe7dd', '#f8f6f0']);
+    const TE = pal(['#123a37', '#1d5c56', '#287c74', '#379e93', '#5cc2b4', '#a2e4d8']);
+    // parede de reboco, rodapé verde-água e base de pedra clara
+    for (let y = yW; y < ay; y++) for (let x = ax; x < ax + Wd; x++) {
+      let k = clamp(Math.round(3 + (S.vnoise(x, y, 4, seed) - 0.5) * 1.2 + (hash2(x, y, seed) - 0.5) * 0.4), 2, 4);
+      if (x > ax + Wd - 3) k = 2;
+      S.put(b, x, y, PL[k]);
+    }
+    box(b, ax, ay - 4, Wd, 4, C('#8a9098')); box(b, ax, ay - 4, Wd, 1, C('#a6acb4')); box(b, ax, ay - 1, Wd, 1, C('#5e646c'));
+    box(b, ax, ay - 7, Wd, 2, TE[2]); box(b, ax, ay - 7, Wd, 1, TE[3]);
+    box(b, ax, yW, Wd, 3, TE[2]); box(b, ax, yW, Wd, 1, TE[4]); box(b, ax, yW + 2, Wd, 1, TE[1]);
+    // pilastras brancas nos cantos e dos lados da entrada
+    for (const px of [ax, ax + Wd - 4, cx - 18, cx + 15]) { box(b, px, yW + 3, 3, ay - 7 - yW - 3, PL[4]); box(b, px + 2, yW + 3, 1, ay - 7 - yW - 3, PL[2]); }
+    // janelas de arco com floreiras (duas de cada lado)
+    for (const wx of [ax + 6, ax + 23, ax + Wd - 15, ax + Wd - 32]) {
+      windowArch(b, wx, yW + 7, 9, 12, TE[2]);
+      flowerBox(b, wx - 1, yW + 21, 11, TE[1], pal(['#ff8fb8', '#ffffff', '#ffd0e0']), seed + wx);
+    }
+    // telhado de quatro águas, telhas verde-água, beiral com friso branco
+    const yR = yW - 24;
+    roofShape(b, ax - 3, ax + Wd + 2, yR, yW + 1, 9, (x, y, f, dl, dr) => {
+      const row = Math.floor((y - yR) / 4), ly = (y - yR) % 4, lx = (x + (row & 1) * 3) % 6;
+      if (y === yW + 1) return PL[4];
+      if (y === yW) return TE[0];
+      if (ly === 3 || lx === 0) return TE[1];
+      if (dl < 2) return TE[4];                // aresta iluminada das águas laterais
+      if (dr < 2) return TE[1];
+      return TE[clamp(Math.round(4 - f * 1.6 + (ly === 0 ? 0.5 : 0) + (hash2(x >> 1, row, seed) - 0.5) * 0.8), 2, 5)];
+    });
+    box(b, ax + 7, yR - 1, Wd - 14, 2, TE[5]);
+    for (const kx of [ax + 14, ax + Wd - 24]) {   // claraboias
+      box(b, kx - 1, yR + 6, 12, 7, TE[0]);
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 10; i++) S.put(b, kx + i, yR + 7 + j, i + j < 3 ? C('#e6f6fc') : j < 2 ? C('#9cc8de') : C('#6ea4c0'));
+      box(b, kx + 5, yR + 7, 1, 5, TE[1]);
+    }
+    // frontão sobre a entrada com o sinal (coração com a cruz num disco branco)
+    const half = 22, yApex = yW - 26;
+    for (let y = yApex; y <= yW + 2; y++) {
+      const hw = Math.round(half * (y - yApex) / (yW + 2 - yApex));
+      for (let x = cx - hw; x < cx + hw; x++) {
+        const edge = x < cx - hw + 2 || x >= cx + hw - 2;
+        S.put(b, x, y, edge ? TE[x < cx ? 3 : 2] : PL[clamp(Math.round(3.4 + (hash2(x, y, seed + 3) - 0.5) * 0.6) - (x > cx + hw - 6 ? 1 : 0), 2, 4)]);
+      }
+    }
+    box(b, cx - 1, yApex - 4, 2, 4, TE[1]); S.dome(b, cx, yApex - 5, 1.8, 1.8, [TE[2], TE[3], TE[4], TE[5], TE[5]], {});
+    const sy = yW - 9;
+    for (let y = sy - 8; y <= sy + 8; y++) for (let x = cx - 8; x <= cx + 8; x++) {
+      const d = Math.sqrt((x + 0.5 - cx) ** 2 + (y + 0.5 - sy) ** 2);
+      if (d <= 8) S.put(b, x, y, d > 6.8 ? TE[1] : d > 6 ? TE[3] : C('#ffffff'));
+    }
+    heartSign(b, cx, sy, 4.4);
+    // marquise sobre a porta, dois esteios brancos e luminárias
+    const mq = ay - 26;
+    box(b, cx - 15, mq, 30, 3, TE[3]); box(b, cx - 15, mq, 30, 1, TE[5]); box(b, cx - 15, mq + 2, 30, 1, TE[1]); box(b, cx - 15, mq + 3, 30, 1, PL[1]);
+    for (const px of [cx - 14, cx + 12]) { box(b, px, mq + 3, 2, ay - 4 - mq - 3, PL[4]); S.put(b, px + 1, mq + 3, PL[2]); }
+    for (const lx of [cx - 11, cx + 9]) { box(b, lx, mq + 6, 2, 3, C('#ffe9a0')); box(b, lx, mq + 5, 2, 1, TE[1]); S.put(b, lx, mq + 6, C('#fffbe0')); }
+    // porta dupla de vidro com caixilho verde-água e degrau
+    const dy0 = ay - 22;
+    box(b, cx - 9, dy0 - 1, 18, 19, TE[1]);
+    for (let y = dy0; y < ay - 4; y++) for (let x = cx - 8; x < cx + 8; x++) {
+      const lx = x - (cx - 8), lyy = y - dy0;
+      S.put(b, x, y, lx === 7 || lx === 8 ? TE[2] : lyy > 11 ? TE[3] : (lx % 8) + lyy < 5 ? C('#e6f6fc') : lyy < 6 ? C('#9cc8de') : C('#6ea4c0'));
+    }
+    S.put(b, cx - 2, dy0 + 9, C('#f6d060')); S.put(b, cx + 1, dy0 + 9, C('#f6d060'));
+    box(b, cx - 11, ay - 4, 22, 2, C('#c4c8ce')); box(b, cx - 11, ay - 4, 22, 1, C('#e2e6ea'));
+    // canteiros de ervas dos dois lados da entrada
+    for (const px of [cx - 27, cx + 19]) {
+      box(b, px, ay - 4, 8, 4, C('#9a5a3a')); box(b, px, ay - 4, 8, 1, C('#c07a50'));
+      for (let i = 0; i < 8; i++) {
+        const h = 2 + ((hash2(px + i, 1, seed) * 3) | 0);
+        for (let y = 0; y < h; y++) S.put(b, px + i, ay - 5 - y, C(y === h - 1 && hash2(i, px, seed) < 0.4 ? '#ff8fb8' : (i + y) & 1 ? '#3f8a30' : '#5aaa40'));
+      }
+    }
+  }
+
+  // ----- Laboratório: blocos de pedra azulada com frisos de cobre, cúpula de vidro com um brilho verde dentro,
+  // chaminé de metal soltando fumaça verde, antena, placa com a hélice de DNA, escotilha de líquido borbulhando
+  // e uma janela com frascos -----
+  function paintLab(b, ax, ay, seed) {
+    const Wd = 4 * T, wallH = 26, yW = ay - wallH, cx = ax + Wd / 2;
+    const ST = pal(['#2a3140', '#38414f', '#4a5568', '#5e6b82', '#76859e', '#98a8c0']);
+    const CU = pal(['#4e2810', '#80441a', '#ac6228', '#d48a44', '#f2bc78']);
+    const MT = METALS.map(C);
+    const GN = pal(['#0e3a24', '#1d6a3a', '#2ea658', '#5cdc84', '#b6ffce']);
+    const PU = pal(['#3a1e5a', '#6a3e9a', '#9a6ad0', '#caa2f2']);
+    // blocos de pedra (fiadas desencontradas), base escura
+    for (let y = yW; y < ay; y++) {
+      const row = Math.floor((y - yW) / 5), ly = (y - yW) % 5;
+      for (let x = ax; x < ax + Wd; x++) {
+        const lx = (x - ax + (row & 1) * 5) % 10, blk = Math.floor((x - ax + (row & 1) * 5) / 10);
+        let k = clamp(Math.round(2.6 + (hash2(blk, row, seed) - 0.5) * 1.6), 2, 4);
+        if (ly === 0) k = Math.min(5, k + 1);
+        if (ly === 4 || lx === 0) k = 0;
+        S.put(b, x, y, ST[k]);
+      }
+    }
+    box(b, ax, ay - 3, Wd, 3, ST[1]); box(b, ax, ay - 1, Wd, 1, ST[0]);
+    box(b, ax, yW, Wd, 2, CU[3]); box(b, ax, yW + 1, Wd, 1, CU[1]);
+    for (let x = ax + 2; x < ax + Wd; x += 5) S.put(b, x, yW + 1, CU[4]);
+    // cano de cobre descendo pelo canto direito
+    for (let y = yW + 2; y < ay - 3; y++) { S.put(b, ax + Wd - 4, y, CU[3]); S.put(b, ax + Wd - 3, y, CU[1]); }
+    for (let y = yW + 6; y < ay - 3; y += 7) box(b, ax + Wd - 5, y, 4, 1, CU[4]);
+    // porta de aço com rebites e escotilha
+    box(b, cx - 7, ay - 19, 14, 19, CU[1]);
+    for (let y = ay - 18; y < ay; y++) for (let x = cx - 6; x < cx + 6; x++) S.put(b, x, y, MT[x < cx - 4 ? 4 : x > cx + 3 ? 2 : 3]);
+    for (let y = ay - 17; y < ay; y += 3) { S.put(b, cx - 5, y, MT[5]); S.put(b, cx + 4, y, MT[5]); }
+    box(b, cx - 6, ay - 9, 12, 1, MT[1]);
+    S.dome(b, cx, ay - 14, 2.6, 2.6, [GN[1], GN[2], GN[3], GN[4], GN[4]], {});
+    // placa com a hélice de DNA
+    box(b, cx - 10, yW + 2, 20, 7, CU[1]); box(b, cx - 9, yW + 3, 18, 5, ST[0]);
+    for (let i = 0; i < 16; i++) {
+      const x = cx - 8 + i, s = Math.sin(i * Math.PI / 4), a = yW + 5 + Math.round(s * 1.6), bb = yW + 5 - Math.round(s * 1.6);
+      if (i % 2 === 0 && Math.abs(s) < 0.95) for (let y = Math.min(a, bb) + 1; y < Math.max(a, bb); y++) S.put(b, x, y, C('#e6f0f6'));
+      S.put(b, x, a, GN[3]); S.put(b, x, bb, PU[3]);
+    }
+    // escotilha redonda com líquido verde borbulhando
+    const ex = ax + 11, ey = yW + 13;
+    for (let y = ey - 7; y <= ey + 7; y++) for (let x = ex - 7; x <= ex + 7; x++) {
+      const d = Math.sqrt((x + 0.5 - ex) ** 2 + (y + 0.5 - ey) ** 2);
+      if (d > 6.6) continue;
+      let c;
+      if (d > 5) c = CU[clamp(Math.round(3 - (x - ex) * 0.25 - (y - ey) * 0.25), 1, 4)];
+      else if (y > ey - 1) c = GN[clamp(Math.round(3 - (y - ey) * 0.35), 1, 3)];
+      else c = (x - ex) + (y - ey) < -5 ? C('#cfeef6') : ST[1];
+      S.put(b, x, y, c);
+    }
+    for (const [bx, by] of [[ex - 2, ey + 2], [ex + 1, ey], [ex + 2, ey + 3], [ex - 1, ey - 1]]) S.put(b, bx, by, GN[4]);
+    // janela com frascos
+    const jx = ax + Wd - 20, jy = yW + 9;
+    box(b, jx - 1, jy - 1, 12, 11, CU[2]);
+    box(b, jx, jy, 10, 9, C('#18323e'));
+    for (let i = 0; i < 4; i++) box(b, jx + 2 - (i >> 1), jy + 5 + i, 3 + (i >> 1) * 2, 1, C(i < 2 ? '#ffb15a' : '#ff8a3a'));
+    box(b, jx + 3, jy + 3, 1, 2, C('#cfeef6'));
+    box(b, jx + 7, jy + 3, 2, 6, PU[2]); box(b, jx + 7, jy + 2, 2, 1, C('#e6f0f6'));
+    box(b, jx, jy + 9, 10, 1, CU[1]);
+    S.put(b, jx + 1, jy, C('#cfeef6')); S.put(b, jx, jy + 1, C('#cfeef6'));
+    // teto plano de chapas de zinco, com mureta na frente
+    const yR = yW - 12;
+    for (let y = yR; y < yW; y++) for (let x = ax - 1; x <= ax + Wd; x++) S.put(b, x, y, (x - ax) % 8 === 0 ? MT[3] : MT[clamp(4 - (y - yR > 7 ? 1 : 0) + (hash2(x >> 3, y >> 2, seed) < 0.2 ? 1 : 0), 3, 5)]);
+    box(b, ax - 1, yW - 2, Wd + 2, 2, ST[4]); box(b, ax - 1, yW - 2, Wd + 2, 1, ST[5]);
+    box(b, ax - 1, yR, Wd + 2, 1, MT[5]);
+    // cúpula de vidro com nervuras e um brilho verde lá dentro
+    const dcx = ax + 21, dby = yW - 4, dr = 14;
+    for (let y = dby - dr; y <= dby; y++) for (let x = dcx - dr; x <= dcx + dr; x++) {
+      const nx = (x + 0.5 - dcx) / dr, ny = (y + 0.5 - dby) / dr, d2 = nx * nx + ny * ny;
+      if (d2 > 1) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - d2));
+      let c = pal(['#24505e', '#357a8c', '#5aa8ba', '#94d8e6', '#e4fbff'])[clamp(Math.round(1.6 - nx * 1.2 - ny * 0.6 + nz * 0.6), 0, 4)];
+      if (ny > -0.45 && Math.abs(nx) < 0.38) c = d2 < 0.12 ? GN[4] : GN[2];   // o que cresce lá dentro
+      if (Math.abs(nx) < 0.04 || Math.abs(Math.abs(nx) - 0.55) < 0.06 || Math.abs(ny + 0.5) < 0.05) c = MT[3];
+      S.put(b, x, y, c);
+    }
+    box(b, dcx - dr - 1, dby, 2 * dr + 3, 2, CU[2]); box(b, dcx - dr - 1, dby, 2 * dr + 3, 1, CU[4]);
+    S.put(b, dcx - 6, dby - 9, C('#ffffff')); S.put(b, dcx - 5, dby - 10, C('#ffffff'));
+    // antena com luz vermelha
+    for (let y = yW - 24; y < yW - 6; y++) S.put(b, ax + 40, y, MT[4]);
+    box(b, ax + 38, yW - 16, 5, 1, MT[3]);
+    S.put(b, ax + 40, yW - 25, C('#ff4a3a')); S.put(b, ax + 39, yW - 25, C('#ff9a8a')); S.put(b, ax + 40, yW - 26, C('#ffd0c8'));
+    // chaminé de metal com cintas de cobre e fumaça esverdeada
+    const hx = ax + Wd - 15;
+    box(b, hx, yW - 30, 6, 26, MT[3]); box(b, hx, yW - 30, 1, 26, MT[4]); box(b, hx + 5, yW - 30, 1, 26, MT[2]);
+    for (const yy of [yW - 22, yW - 12]) box(b, hx, yy, 6, 2, CU[2]);
+    box(b, hx - 1, yW - 32, 8, 2, MT[4]); box(b, hx - 1, yW - 31, 8, 1, MT[2]);
+    smoke(b, hx + 3, yW - 32, ['#3e6a4e', '#5e9472', '#86c49c', '#bce8cc', '#eafff2']);
+  }
+
+  // ----- Empório: fachada de loja (sobe acima do telhado) com a tabuleta pintada (moeda, poção e saco), toldo
+  // listrado sobre duas vitrines com mercadorias, porta de madeira, placa da moeda pendurada, barril de maçãs e
+  // sacas de grão na frente -----
+  function paintShop(b, ax, ay, seed) {
+    const Wd = 4 * T, wallH = 24, yW = ay - wallH, cx = ax + Wd / 2;
+    const WB = pal(['#4a2a12', '#6a3e1c', '#8a5428', '#a86c36', '#c48a4a', '#dca866']);
+    const GD = GOLD.map(C);
+    // telhado vermelho escuro atrás da fachada
+    const yF = yW - 17;
+    roofShape(b, ax + 4, ax + Wd - 5, yF - 8, yF + 2, 3, (x, y, f) => {
+      const row = Math.floor((y - yF + 8) / 3);
+      return pal(['#4a1a14', '#6e2a1e', '#8e3a28'])[(y - yF + 8) % 3 === 2 ? 0 : (x + row) % 5 === 0 ? 0 : 1 + (f > 0.5 ? 1 : 0)];
+    });
+    // tábuas na vertical (paredes) e na horizontal (fachada)
+    for (let y = yW; y < ay; y++) for (let x = ax; x < ax + Wd; x++) {
+      const bd = (x - ax) >> 2;
+      S.put(b, x, y, (x - ax) % 4 === 0 ? WB[1] : WB[clamp(Math.round(3 + (hash2(bd, 0, seed) - 0.5) * 1.6 + (hash2(x, y >> 2, seed) - 0.5) * 0.4), 2, 4)]);
+    }
+    for (let y = yF; y < yW; y++) for (let x = ax - 1; x <= ax + Wd; x++) {
+      const row = (y - yF) >> 2;
+      S.put(b, x, y, (y - yF) % 4 === 3 ? WB[1] : WB[clamp(Math.round(3.4 + (hash2(row, (x + row * 7) >> 4, seed + 1) - 0.5) * 1.4), 2, 5)]);
+    }
+    // topo da fachada: cornija com o centro mais alto
+    box(b, ax - 2, yF - 2, Wd + 4, 2, WB[5]); box(b, ax - 2, yF, Wd + 4, 1, WB[0]);
+    box(b, cx - 13, yF - 6, 26, 4, WB[3]); box(b, cx - 14, yF - 7, 28, 2, WB[5]); box(b, cx - 13, yF - 3, 26, 1, WB[1]);
+    // tabuleta: moeda, poção e saco pintados
+    box(b, cx - 21, yF + 2, 42, 12, WB[0]); box(b, cx - 20, yF + 3, 40, 10, C('#efe2bf')); box(b, cx - 20, yF + 12, 40, 1, C('#cdbb92'));
+    S.dome(b, cx - 12, yF + 8, 3.6, 3.6, [GD[1], GD[2], GD[3], GD[4], GD[5]], {}); box(b, cx - 12, yF + 6, 1, 4, GD[1]);
+    box(b, cx - 1, yF + 4, 2, 2, C('#e6f0f6')); S.dome(b, cx, yF + 9, 3.2, 3, pal(['#6a1424', '#b02a3a', '#e8465a', '#ff9aa6', '#ffffff']), {});
+    S.dome(b, cx + 12, yF + 9, 3.6, 3.2, pal(['#4a2e14', '#7a5028', '#a87a44', '#d0a464', '#e8c48a']), {}); box(b, cx + 11, yF + 5, 3, 1, C('#7a5028'));
+    // toldo listrado (vermelho e creme) com a barra recortada
+    const AW = pal(['#c83c3c', '#f2ead8']), AS = pal(['#922a2a', '#d4c8b0']);
+    for (let y = yW + 1; y <= yW + 6; y++) for (let x = ax - 2; x <= ax + Wd + 1; x++) {
+      const st = Math.floor((x - ax + 2) / 4) & 1;
+      if (y === yW + 6 && ((x - ax + 2) & 3) === 3) continue;
+      S.put(b, x, y, y === yW + 1 ? shadeCol(AW[st], 1.08) : y >= yW + 5 ? AS[st] : AW[st]);
+    }
+    box(b, ax, yW + 7, Wd, 1, WB[1]);
+    // vitrines com mercadorias
+    const vit = (vx, goods) => {
+      box(b, vx - 1, yW + 8, 18, 12, WB[0]);
+      box(b, vx, yW + 9, 16, 10, C('#33505e'));
+      box(b, vx, yW + 14, 16, 1, WB[2]);
+      goods(vx);
+      S.put(b, vx + 1, yW + 9, C('#cfeef6')); S.put(b, vx, yW + 10, C('#cfeef6')); S.put(b, vx + 2, yW + 9, C('#9cc8de'));
+    };
+    vit(ax + 3, (vx) => {
+      [['#e8465a', 1], ['#4aa8ff', 5], ['#6dff8b', 9], ['#c08bff', 13]].forEach(([col, i]) => { box(b, vx + i, yW + 11, 2, 3, C(col)); S.put(b, vx + i, yW + 10, C('#e6f0f6')); });
+      for (let i = 0; i < 5; i++) S.dome(b, vx + 2 + i * 3, yW + 17, 1.3, 1.3, pal(['#7a1414', '#c22a2a', '#e84a3a', '#ff9a7a', '#ffffff']), {});
+    });
+    vit(ax + Wd - 19, (vx) => {
+      S.dome(b, vx + 4, yW + 16.5, 3, 2.4, pal(['#4a2e14', '#7a5028', '#a87a44', '#d0a464', '#e8c48a']), {});
+      S.dome(b, vx + 11, yW + 17, 3.4, 1.8, pal(['#7a4a14', '#b8782a', '#d89e46', '#f0c070', '#ffe0a0']), {});
+      box(b, vx + 3, yW + 11, 4, 3, C('#f0c040')); S.put(b, vx + 3, yW + 11, C('#fff0a0'));
+      S.dome(b, vx + 11, yW + 12, 2, 2, GD.slice(1), {});
+    });
+    // porta de madeira com vidro e maçaneta
+    box(b, cx - 7, ay - 18, 14, 18, WB[0]);
+    box(b, cx - 6, ay - 17, 12, 17, WB[3]);
+    for (let y = ay - 17; y < ay; y++) S.put(b, cx, y, WB[1]);
+    box(b, cx - 5, ay - 15, 4, 5, C('#86bcd8')); box(b, cx + 1, ay - 15, 4, 5, C('#86bcd8'));
+    S.put(b, cx - 5, ay - 15, C('#d6f0fa')); S.put(b, cx + 1, ay - 15, C('#d6f0fa'));
+    S.put(b, cx - 2, ay - 8, GD[4]); S.put(b, cx + 1, ay - 8, GD[4]);
+    // placa da moeda pendurada num braço de ferro
+    const MT = METALS.map(C);
+    box(b, ax + Wd - 1, yW + 2, 8, 1, MT[1]); box(b, ax + Wd + 2, yW + 3, 1, 2, MT[2]); box(b, ax + Wd + 5, yW + 3, 1, 2, MT[2]);
+    S.dome(b, ax + Wd + 4, yW + 9, 4.2, 4.2, [GD[0], GD[2], GD[3], GD[4], GD[5]], {});
+    box(b, ax + Wd + 3, yW + 7, 2, 4, GD[1]); box(b, ax + Wd + 2, yW + 8, 4, 2, GD[1]);
+    // barril de maçãs e sacas de grão na frente
+    for (let y = ay - 9; y < ay; y++) for (let x = ax + 1; x <= ax + 8; x++) {
+      const nx = (x - 4.5 - ax) / 4;
+      S.put(b, x, y, y === ay - 7 || y === ay - 3 ? C(nx < 0 ? '#8a9098' : '#4e545c') : WB[clamp(Math.floor(3.4 - nx * 1.6), 0, 5)]);
+    }
+    for (let i = 0; i < 6; i++) S.dome(b, ax + 2.5 + (i % 3) * 2.2, ay - 10 - (i >> 1 & 1) - (i > 2 ? 1 : 0), 1.3, 1.2, pal(['#7a1414', '#c22a2a', '#e84a3a', '#ff9a7a', '#ffffff']), {});
+    for (const [sx, sy] of [[ax + Wd - 9, ay - 1], [ax + Wd - 4, ay - 1], [ax + Wd - 7, ay - 5]]) {
+      S.dome(b, sx, sy - 2.5, 3, 2.8, pal(['#6a5a3a', '#8e7c54', '#b4a074', '#d4c294', '#e8dab0']), {});
+      box(b, sx - 1, sy - 6, 2, 1, C('#6a5a3a'));
+    }
+  }
+
   function paint(type, variant, biome) {
     const P = S.PAL[biome] || S.PAL.forest;
     const seed = hashString(type + '|' + variant + '|' + biome);
@@ -491,60 +994,25 @@ const WorldArt = (() => {
         break;
       }
       case 'house': case 'bigHouse': {
-        const big = type === 'bigHouse';
-        const fw = big ? 6 : 4, fh = big ? 3 : 2;
-        const Wd = fw * T, wallH = big ? 30 : 22, roofH = big ? 30 : 24;
-        const Hh = fh * T + wallH + roofH - fh * T + 8;
-        b = mk(Wd + 2, Hh + 4);
-        ax = 1; ay = Hh;
-        const roofs = [['#7a2e22', '#9a3e2c', '#b85438', '#d06c48'], ['#24466e', '#2e5a8a', '#3a70a6', '#5a8ec2'], ['#2e5a2e', '#3a6e38', '#4a8446', '#66a05c'], ['#5a3a20', '#6e4a2a', '#8a5e36', '#a67444']];
-        const R = roofs[(variant | 0) % roofs.length].map(C);
-        const WL = (biome === 'ruins' || biome === 'sanctuary' ? ['#8a8676', '#a39e8e', '#bcb7a6', '#d2cdbc', '#e6e1d0'] : ['#8a6a48', '#a88560', '#c8a47a', '#dcbc92', '#ecd4ae']).map(C);
-        const yBase = ay, yWallTop = yBase - wallH;
-        // parede da frente
-        for (let y = yWallTop; y < yBase; y++) for (let x = 1; x <= Wd; x++) {
-          const beam = x === 1 || x === Wd || (x - 1) % 16 === 0;
-          let c = WL[clamp(2 + (hash2(x >> 2, y >> 1, seed) < 0.3 ? 1 : 0) - (y > yBase - 3 ? 1 : 0), 0, 4)];
-          if ((y - yWallTop) % 5 === 4) c = WL[1];
-          if (beam) c = WD[x === Wd ? 0 : 2];
-          S.put(b, x, y, c);
-        }
-        box(b, 1, yBase - 2, Wd, 2, C('#4a4036'));        // base
-        // porta
-        const dw = 10, dx = Math.floor((Wd - dw) / 2) + 1, dh = big ? 18 : 15;
-        box(b, dx - 1, yBase - dh - 1, dw + 2, dh + 1, WD[0]);
-        box(b, dx, yBase - dh, dw, dh, WD[2]);
-        for (let y = yBase - dh; y < yBase; y++) S.put(b, dx + dw / 2, y, WD[1]);
-        S.put(b, dx + dw - 2, yBase - dh / 2, C('#ffd46a'));
-        // janelas
-        const wins = big ? [10, Wd - 20, 10 + (Wd - 40) / 2 + 20] : [7, Wd - 15];
-        for (const wx of wins.slice(0, big ? 2 : 2)) {
-          const wy = yWallTop + (big ? 8 : 6);
-          box(b, wx - 1, wy - 1, 10, 9, WD[0]);
-          box(b, wx, wy, 8, 7, C('#9fd0ee'));
-          box(b, wx, wy, 3, 2, C('#e2f6ff'));
-          box(b, wx + 3, wy, 1, 7, WD[1]); box(b, wx, wy + 3, 8, 1, WD[1]);
-        }
-        // telhado (visto de frente e de cima)
-        const yRoofTop = yWallTop - roofH;
-        for (let y = yRoofTop; y <= yWallTop + 2; y++) {
-          const f = (y - yRoofTop) / (roofH + 2);
-          const inset = Math.round((1 - f) * 3);
-          for (let x = 1 - 1 + inset; x <= Wd + 1 - inset; x++) {
-            const row = Math.floor((y - yRoofTop) / 4);
-            const shingle = ((x + (row & 1) * 3) % 6 === 0);
-            let c = R[clamp(Math.floor(1 + f * 2.2 + (hash2(x >> 1, row, seed) - 0.5) * 0.8), 0, 3)];
-            if ((y - yRoofTop) % 4 === 3 || shingle) c = R[0];
-            if (y >= yWallTop + 1) c = R[0];
-            S.put(b, x, y, c);
-          }
-        }
-        box(b, 3, yRoofTop - 1, Wd - 4, 2, R[3]);                // cumeeira
-        if (!big || variant % 2 === 0) {                          // chaminé
-          const cxm = Wd - 14;
-          box(b, cxm, yRoofTop - 8, 6, 10, C('#6a4a3a'));
-          box(b, cxm - 1, yRoofTop - 9, 8, 2, C('#4a3228'));
-        }
+        const fw = type === 'bigHouse' ? 6 : 4;
+        b = mk(fw * T + 10, fw > 4 ? 88 : 76);
+        ax = 4; ay = b.h - 3;
+        paintHome(b, ax, ay, fw, (variant | 0) % 4, biome, seed);
+        break;
+      }
+      case 'clinic': {
+        b = mk(6 * T + 8, 68); ax = 4; ay = 65;
+        paintClinic(b, ax, ay, seed);
+        break;
+      }
+      case 'lab': {
+        b = mk(4 * T + 8, 77); ax = 4; ay = 74;
+        paintLab(b, ax, ay, seed);
+        break;
+      }
+      case 'shop': {
+        b = mk(4 * T + 16, 54); ax = 4; ay = 51;
+        paintShop(b, ax, ay, seed);
         break;
       }
       case 'tent': {
@@ -1023,6 +1491,76 @@ const WorldArt = (() => {
         S.dome(b, ax + 23, ay - 15, 6, 6.4, [C('#5a1e1e'), C('#8a2e2e'), C('#b84a4a'), GOLD.map(C)[3], GOLD.map(C)[5]], {});
         break;
       }
+      case 'cabinet': {
+        // armário de remédios (Casa de Cura): branco, portas de vidro com frascos, gavetas e a cruz verde no alto
+        const Wd = 2 * T;
+        b = mk(Wd + 2, 40); ax = 1; ay = 38;
+        const WH = pal(['#8e989e', '#c0c8cc', '#e0e6e8', '#f6f9fa']);
+        box(b, ax, ay - 32, Wd, 32, WH[2]); box(b, ax, ay - 32, Wd, 1, WH[3]); box(b, ax + Wd - 1, ay - 32, 1, 32, WH[1]); box(b, ax, ay - 1, Wd, 1, WH[0]);
+        const LQ = ['#e8465a', '#4aa8ff', '#5fd4a0', '#ffcc4d', '#c08bff', '#ff9f43'];
+        [ax + 2, ax + Wd / 2 + 1].forEach((dx, d) => {
+          box(b, dx, ay - 30, Wd / 2 - 3, 19, C('#cfe6ee'));
+          for (let k = 0; k < 2; k++) {
+            const y0 = ay - 30 + k * 10;
+            box(b, dx, y0 + 9, Wd / 2 - 3, 1, WH[1]);
+            for (let i = 0; i < 3; i++) {
+              const col = C(LQ[(i + k * 3 + d * 2) % 6]), x = dx + 1 + i * 4;
+              if ((i + k + d) % 3 === 0) { S.dome(b, x + 1, y0 + 6.5, 1.8, 2, [shadeCol(col, 0.55), shadeCol(col, 0.8), col, col, C('#ffffff')], {}); S.put(b, x + 1, y0 + 3, C('#e6f0f6')); }
+              else { box(b, x, y0 + 4, 2, 5, col); S.put(b, x, y0 + 3, C('#ffffff')); S.put(b, x + 1, y0 + 4, shadeCol(col, 0.7)); }
+            }
+          }
+          S.put(b, dx, ay - 30, C('#ffffff')); S.put(b, dx + 1, ay - 30, C('#ffffff')); S.put(b, dx, ay - 29, C('#ffffff'));
+        });
+        box(b, ax + Wd / 2 - 1, ay - 31, 1, 20, WH[1]);
+        box(b, ax + 2, ay - 9, Wd - 4, 7, WH[1]); box(b, ax + 3, ay - 8, Wd / 2 - 4, 5, WH[3]); box(b, ax + Wd / 2 + 1, ay - 8, Wd / 2 - 4, 5, WH[3]);
+        S.put(b, ax + Wd / 4, ay - 6, C('#7d8890')); S.put(b, ax + 3 * Wd / 4, ay - 6, C('#7d8890'));
+        const gx = ax + Wd / 2;
+        box(b, gx - 4, ay - 38, 8, 7, WH[3]); box(b, gx - 4, ay - 32, 8, 1, WH[1]);
+        box(b, gx - 1, ay - 37, 2, 5, C('#2ea658')); box(b, gx - 3, ay - 35, 6, 2, C('#2ea658'));
+        break;
+      }
+      case 'tank': {
+        // tanque de cultivo (Laboratório): cilindro de vidro com líquido verde, bolhas e uma criaturinha dormindo
+        b = mk(T + 2, 40); ax = 1; ay = 38;
+        const MT = METALS.map(C), GN = pal(['#0e3a24', '#1d6a3a', '#2ea658', '#5cdc84', '#b6ffce']);
+        box(b, ax + 1, ay - 6, 14, 6, MT[2]); box(b, ax + 1, ay - 6, 14, 1, MT[4]); box(b, ax + 1, ay - 1, 14, 1, MT[0]);
+        S.put(b, ax + 4, ay - 3, C('#ff4a3a')); S.put(b, ax + 7, ay - 3, C('#6dff8b'));
+        for (let y = ay - 30; y < ay - 6; y++) for (let x = ax + 2; x < ax + 14; x++) {
+          const nx = (x + 0.5 - (ax + 8)) / 6;
+          let c = GN[clamp(Math.round(2.6 - nx * 1.2 - (y < ay - 27 ? 1 : 0)), 1, 4)];
+          if (y < ay - 28) c = C('#9cc8de');   // ar em cima do líquido
+          if (x === ax + 2 || x === ax + 13) c = C('#5a8a9a');
+          if (x === ax + 4 && y > ay - 28) c = GN[4];
+          S.put(b, x, y, c);
+        }
+        S.dome(b, ax + 8, ay - 15, 3.4, 4.2, pal(['#0a2a18', '#123a22', '#1a4e2c', '#26663a', '#26663a']), {});
+        S.dome(b, ax + 8, ay - 21, 2.6, 2.4, pal(['#0a2a18', '#123a22', '#1a4e2c', '#26663a', '#26663a']), {});
+        S.put(b, ax + 9, ay - 21, C('#b6ffce'));
+        for (const [bx, by] of [[ax + 5, ay - 12], [ax + 11, ay - 18], [ax + 6, ay - 24], [ax + 10, ay - 9]]) S.put(b, bx, by, GN[4]);
+        box(b, ax + 1, ay - 33, 14, 3, MT[3]); box(b, ax + 1, ay - 33, 14, 1, MT[5]); box(b, ax + 1, ay - 31, 14, 1, MT[1]);
+        for (const tx of [ax + 4, ax + 11]) box(b, tx, ay - 38, 2, 5, MT[tx < ax + 8 ? 4 : 2]);
+        break;
+      }
+      case 'goods': {
+        // prateleira de mercadorias (Empório): poções, sacos de grão, pães e queijos, com etiquetas de preço
+        const Wd = 2 * T;
+        b = mk(Wd + 2, 40); ax = 1; ay = 38;
+        box(b, ax, ay - 34, Wd, 34, WD[2]); box(b, ax + 2, ay - 32, Wd - 4, 31, WD[0]);
+        for (let k = 0; k < 3; k++) {
+          const y0 = ay - 30 + k * 10;
+          box(b, ax + 1, y0 + 8, Wd - 2, 2, WD[4]); box(b, ax + 1, y0 + 8, Wd - 2, 1, WD[5]);
+          for (let i = 0; i < 4; i++) {
+            const x = ax + 4 + i * 7;
+            if (k === 0) { const col = C(['#e8465a', '#4aa8ff', '#6dff8b', '#c08bff'][i]); S.dome(b, x + 1, y0 + 5.5, 2.2, 2.4, [shadeCol(col, 0.5), shadeCol(col, 0.78), col, col, C('#ffffff')], {}); box(b, x + 1, y0 + 1, 1, 2, C('#c9a46a')); }
+            else if (k === 1) S.dome(b, x + 1.5, y0 + 5, 3, 3, pal(i & 1 ? ['#4a2e14', '#7a5028', '#a87a44', '#d0a464', '#e8c48a'] : ['#6a5a3a', '#8e7c54', '#b4a074', '#d4c294', '#e8dab0']), {});
+            else if (i & 1) S.dome(b, x + 1.5, y0 + 6, 3, 1.8, pal(['#7a4a14', '#b8782a', '#d89e46', '#f0c070', '#ffe0a0']), {});
+            else S.dome(b, x + 1.5, y0 + 5.5, 2.6, 2.4, pal(['#8a6a10', '#c8a020', '#f0c840', '#ffe070', '#fff2b0']), {});
+            S.put(b, x + 3, y0 + 9, C('#f2ead8'));   // etiqueta
+          }
+        }
+        box(b, ax, ay - 35, Wd, 2, WD[3]); box(b, ax, ay - 35, Wd, 1, WD[5]);
+        break;
+      }
       // bancada das profissões (Oficina, na vila): mesa grossa com bigorna, martelo, picareta,
       // um peixe, minério, um frasco e um rolo de tecido (um pouco de cada profissão)
       case 'workbench': {
@@ -1074,12 +1612,11 @@ const WorldArt = (() => {
   function objectsOf(map) {
     const W = map.width;
     const fenceAt = new Set(map.objects.filter((o) => o[0] === 'fence').map((o) => o[1] + ',' + o[2]));
+    const variants = objectVariants(map);   // estilos das construções sem repetir no mapa (js/data/world.js)
     return map.objects.map((o, i) => {
       const [type, x, y] = o;
       const def = WORLD_OBJECTS[type] || { foot: [1, 1] };
-      let variant = hash2(x, y, 5) * 4 | 0;
-      if (type === 'house' || type === 'bigHouse' || type === 'tent') variant = (x * 7 + y * 3) % 4;
-      if (type === 'crops') variant = ((y >> 1) + (x >> 3)) % 4;   // canteiros inteiros com a mesma planta
+      let variant = variants[i];
       if (type === 'fence') {
         const h = fenceAt.has((x - 1) + ',' + y) || fenceAt.has((x + 1) + ',' + y);
         const v = fenceAt.has(x + ',' + (y - 1)) || fenceAt.has(x + ',' + (y + 1));
@@ -1100,7 +1637,7 @@ const WorldArt = (() => {
     const img = ctx.createImageData(map.width, map.height);
     const px = new Uint32Array(img.data.buffer);
     const P = S.PAL[map.biome] || S.PAL.forest;
-    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2], floor: FIXED.wood[4], wall: WALL[1] };
+    const COL = { grass: C(P.grass[3]), tall: C(P.shade[4]), dirt: C(P.patch[1]), sand: FIXED.sand[3], paving: C('#9a968c'), mud: FIXED.mud[3], bridge: FIXED.wood[3], water: FIXED.water[3], lava: FIXED.lava[4], cliff: C(P.canopy[3]), void: FIXED.sky[2], floor: FIXED.wood[4], tile: TILE[4], checker: CHECK[3], wall: WALL[1] };
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) px[y * map.width + x] = COL[TERRAIN[map.ground[y][x]].art] || COL.grass;
     for (const o of map.objects) {
       const def = WORLD_OBJECTS[o[0]];

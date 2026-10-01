@@ -22,10 +22,10 @@
     "xxxxxxfffxxxxxx"
   ],
   "objects": [
-    ["shelf", 1, 2],
-    ["shelf", 4, 2],
-    ["shelf", 9, 2],
-    ["shelf", 12, 2],
+    ["goods", 1, 2],
+    ["goods", 4, 2],
+    ["goods", 9, 2],
+    ["goods", 12, 2],
     ["counter", 6, 3],
     ["barrel", 1, 4],
     ["crate", 13, 4],
@@ -42,5 +42,5 @@
     { "id": "vendedor", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "c72ca950db648548"
+  "plantaHash": "8773d7e7fc9069ab"
 }

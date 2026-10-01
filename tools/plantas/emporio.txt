@@ -6,6 +6,7 @@ private: true
 fill: f
 
 # Estabelecimento do Vendedor Kenji. Só você e o seu grupo se veem aqui dentro.
+# "+" aqui é a prateleira de mercadorias.
 
 == terreno ==
 xxxxxxxxxxxxxxx
@@ -35,6 +36,9 @@ xxxxxxfffxxxxxx
 
 == legenda ==
 {
+  "objetos": {
+    "+": "goods"
+  },
   "marcas": {
     "3": {
       "npc": "vendedor",

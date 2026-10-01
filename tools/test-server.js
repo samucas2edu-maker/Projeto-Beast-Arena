@@ -274,7 +274,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     m = await ca.waitFor((x) => x.t === 'mv', 500);
     check('destino fora do mapa é ignorado', !m);
     // árvore/objeto: vai até o lado
-    const obj = vila.objects.find((o) => G.WORLD_OBJECTS[o[0]].block !== false && Math.abs(o[1] - start[0]) + Math.abs(o[2] - start[1]) < 14 && o[0] !== 'house');
+    const obj = vila.objects.find((o) => G.WORLD_OBJECTS[o[0]].block !== false && Math.abs(o[1] - start[0]) + Math.abs(o[2] - start[1]) < 14 && !['house', 'clinic', 'lab', 'shop'].includes(o[0]));
     ca.send({ t: 'go', x: obj[1], y: obj[2] });
     m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me);
     const endCell = m && m.p[m.p.length - 1];

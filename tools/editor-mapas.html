@@ -95,7 +95,7 @@ let tool = { kind: 'terrain', value: 'g' };
 let undo = [];
 let dragging = null, fast = false, repaintTimer = 0;
 const cv = $('cv'), ctx = cv.getContext('2d');
-const TCOL = { g: '#8aa846', G: '#4a7040', d: '#d8b46a', s: '#e4d29c', p: '#9a968c', m: '#53402b', b: '#a0703c', w: '#2e69a3', l: '#f7801f', c: '#4b3f3d', v: '#c5dcf1' };
+const TCOL = { g: '#8aa846', G: '#4a7040', d: '#d8b46a', s: '#e4d29c', p: '#9a968c', m: '#53402b', b: '#a0703c', w: '#2e69a3', l: '#f7801f', c: '#4b3f3d', v: '#c5dcf1', f: '#ae7c45', t: '#dff0ec', k: '#6c7686', x: '#2c221a' };
 
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });

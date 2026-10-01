@@ -11,15 +11,15 @@
   "ground": [
     "xxxxxxxxxxxxxxx",
     "xxxxxxxxxxxxxxx",
-    "xfffffffffffxxx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xfffffffffffffx",
-    "xxxxxxfffxxxxxx"
+    "xkkkkkkkkkkkxxx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xkkkkkkkkkkkkkx",
+    "xxxxxxkkkxxxxxx"
   ],
   "objects": [
     ["shelf", 1, 2],
@@ -28,9 +28,8 @@
     ["shelf", 12, 2],
     ["labTable", 1, 4],
     ["labTable", 12, 4],
-    ["plant", 1, 6],
-    ["rug", 6, 7],
-    ["plant", 13, 6],
+    ["tank", 1, 6],
+    ["tank", 13, 6],
     ["labTable", 1, 8],
     ["labTable", 12, 8]
   ],
@@ -41,5 +40,5 @@
     { "id": "cientista", "x": 7, "y": 3, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "1f42a4f986373682"
+  "plantaHash": "155ce9f987dfa091"
 }

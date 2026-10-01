@@ -118,7 +118,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `c` | penhasco | não |
 | `v` | vazio/nuvens (borda de ilha flutuante) | não |
 | `f` | piso de madeira (interiores) | sim |
-| `x` | parede (interiores; onde embaixo não é parede aparece a face, com rodapé) | não |
+| `t` | piso de azulejo (interiores: Casa de Cura) | sim |
+| `k` | piso de ladrilho xadrez (interiores: Laboratório) | sim |
+| `x` | parede (interiores; onde embaixo não é parede aparece a face, com rodapé). A face combina com o piso da sala: reboco branco com faixa verde-água em cima do azulejo, chapas de aço com um cano de cobre em cima do ladrilho, reboco com rodapé de madeira no resto | não |
 
 **Objetos** (largura×altura em células; todos bloqueiam, exceto os marcados)
 
@@ -127,14 +129,16 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `tree`, `pine`, `deadTree`, `palm`, `bush`, `rock`, `crystal`, `pillar`, `tombstone`, `crate`, `barrel`, `fence`, `lamp`, `sign`, `rod`, `volcanic`, `stump` | 1×1 |
 | `bigRock` | 2×2 |
 | `well`, `statue` | 2×1 |
-| `house` | 4×2 |
+| `house`, `lab` (Laboratório), `shop` (Empório) | 4×2 |
 | `tent` | 3×2 |
-| `bigHouse` | 6×3 |
+| `bigHouse`, `clinic` (Casa de Cura) | 6×3 |
 | `reeds`, `flowers`, `mushroom` | 1×1 (**não** bloqueiam) |
-| móveis dos estabelecimentos: `plant` (vaso) · `shelf` (estante), `labTable` (bancada), `weapons` (suporte de armas) · `counter` (balcão) · `bed` (leito) | 1×1 · 2×1 · 3×1 · 1×2 |
+| móveis dos estabelecimentos: `plant` (vaso), `tank` (tanque de cultivo) · `shelf` (estante), `cabinet` (armário de remédios), `goods` (prateleira de mercadorias), `labTable` (bancada), `weapons` (suporte de armas) · `counter` (balcão) · `bed` (leito) | 1×1 · 2×1 · 3×1 · 1×2 |
 | `rug` (tapete) | 3×2 (**não** bloqueia) |
 
-Nas plantas (`tools/plantas/`), os móveis são `6` vaso, `+` estante, `D` bancada, `7` armas, `-` balcão, `5` leito e `_` tapete; os interiores usam `f` e `x` no terreno (veja `casa_de_cura.txt`).
+**Construções** (v0.25): cada estabelecimento da vila tem o seu desenho — `clinic` (Casa de Cura: reboco branco, telhado verde-água, o coração com a cruz no frontão, porta de vidro sob a marquise), `lab` (Laboratório: pedra azulada, cúpula de vidro, chaminé com fumaça verde, placa da hélice de DNA) e `shop` (Empório: fachada de loja com a tabuleta, toldo listrado, vitrines e a placa da moeda). As casas (`house`, `bigHouse`) têm 4 estilos — 0 enxaimel com telha de barro, 1 pedra com ardósia e hera, 2 toras com alpendre, 3 taipa com sapê — e não se repetem no mesmo mapa: o estilo sai da ordem da casa no mapa, começando pelo do bioma (`HOME_STYLE_OF`/`objectVariants` em `js/data/world.js`; casa e casarão dividem a sequência). As barracas (`stall`, 4 cores) e as tendas (`tent`, 2) também se alternam. O teste confere que nenhuma construção da vila repete o desenho de outra.
+
+Nas plantas (`tools/plantas/`), os móveis são `6` vaso, `+` estante, `D` bancada, `7` armas, `-` balcão, `5` leito e `_` tapete; os estabelecimentos são `h` Casa de Cura, `a` Laboratório e `e` Empório. A legenda de uma planta pode trocar o que um símbolo é só nela (`"objetos": { "+": "cabinet" }`): é assim que o `+` vira armário de remédios na Casa de Cura e prateleira de mercadorias no Empório, e o `6` vira tanque no Laboratório. Os interiores usam `f`, `t` ou `k` no piso e `x` nas paredes (veja `casa_de_cura.txt`).
 
 As cercas (`fence`) se ligam sozinhas com as vizinhas. Para criar um tipo novo de terreno ou de objeto, é preciso mudar o código em dois lugares:
 - as regras, em `js/data/world.js`;

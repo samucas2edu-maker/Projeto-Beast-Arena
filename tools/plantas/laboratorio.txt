@@ -3,22 +3,23 @@ name: Laboratório de DNA
 biome: forest
 safe: true
 private: true
-fill: f
+fill: k
 
 # Estabelecimento da Cientista Nadia. Só você e o seu grupo se veem aqui dentro.
+# Piso de ladrilho xadrez (k), paredes de aço com cano de cobre; "6" aqui é o tanque de cultivo.
 
 == terreno ==
 xxxxxxxxxxxxxxx
 xxxxxxxxxxxxxxx
-x++fDDfffDDf++x
-xfffffffffffffx
-xDDfffffffffDDx
-xfffffffffffffx
-x6ffff___ffff6x
-xfffff___fffffx
-xDDfffffffffDDx
-xfffffffffffffx
-xxxxxxfffxxxxxx
+x++kDDkkkDDk++x
+xkkkkkkkkkkkkkx
+xDDkkkkkkkkkDDx
+xkkkkkkkkkkkkkx
+x6kkkkkkkkkkk6x
+xkkkkkkkkkkkkkx
+xDDkkkkkkkkkDDx
+xkkkkkkkkkkkkkx
+xxxxxxkkkxxxxxx
 
 == marcas ==
 ...............
@@ -35,6 +36,9 @@ xxxxxxfffxxxxxx
 
 == legenda ==
 {
+  "objetos": {
+    "6": "tank"
+  },
   "marcas": {
     "4": {
       "npc": "cientista",

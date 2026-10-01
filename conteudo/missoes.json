@@ -13,7 +13,7 @@
     "desc": "Monte sua equipe e mostre ao Guia que ela luta bem junta no Bosque Verdejante, a leste da vila.",
     "main": true,
     "steps": [
-      { "desc": "Fale com a Curandeira Amara (casarão verde, a noroeste da praça)", "goal": { "type": "talk", "npc": "curandeira" } },
+      { "desc": "Fale com a Curandeira Amara (Casa de Cura: a casa branca com o coração na fachada, a noroeste da praça)", "goal": { "type": "talk", "npc": "curandeira" } },
       { "desc": "Vença 2 monstros selvagens no Bosque Verdejante", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
@@ -143,7 +143,7 @@
     "name": "Carta para a Curandeira",
     "desc": "O Guia Elias pediu para entregar uma carta à Curandeira Amara.",
     "steps": [
-      { "desc": "Entregue a carta à Curandeira Amara (casarão da vila)", "goal": { "type": "talk", "npc": "curandeira" } }
+      { "desc": "Entregue a carta à Curandeira Amara (Casa de Cura, na vila)", "goal": { "type": "talk", "npc": "curandeira" } }
     ],
     "rewards": { "gold": 60, "items": { "tonic": 2 } }
   },

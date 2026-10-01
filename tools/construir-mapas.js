@@ -40,6 +40,8 @@ const OBJ = {
   '-': 'counter', '+': 'shelf', 5: 'bed', D: 'labTable', 6: 'plant', _: 'rug', 7: 'weapons',
   // Oficina das Profissões
   4: 'workbench',
+  // estabelecimentos da vila, cada um com o seu desenho: h Casa de Cura (hospital), a lAboratório, e Empório
+  h: 'clinic', a: 'lab', e: 'shop',
 };
 // chão embaixo de alguns objetos (os outros pegam o terreno mais comum em volta)
 const UNDER = { '~': 'w', ')': 'w', ':': 'd' };

@@ -183,9 +183,9 @@
     ["tree", 43, 7],
     ["tree", 0, 8],
     ["tree", 1, 8],
-    ["bigHouse", 8, 10],
+    ["clinic", 8, 10],
     ["reeds", 24, 8],
-    ["house", 32, 9],
+    ["lab", 32, 9],
     ["tree", 41, 8],
     ["tree", 42, 8],
     ["tree", 43, 8],
@@ -218,7 +218,7 @@
     ["pine", 2, 12],
     ["lamp", 15, 12],
     ["lamp", 28, 12],
-    ["house", 32, 13],
+    ["shop", 32, 13],
     ["tree", 42, 12],
     ["tree", 43, 12],
     ["pine", 0, 13],
@@ -578,5 +578,5 @@
     { "id": "vigia_gloria", "x": 24, "y": 30, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "95ae79a0ce337ebb"
+  "plantaHash": "77c622eeb6b46c50"
 }
