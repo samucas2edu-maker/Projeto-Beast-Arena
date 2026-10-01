@@ -409,23 +409,23 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 
 Cada chefe da história junta **provas diferentes** (duas ou três, e troca nas fases), para que cada um peça uma equipe diferente: a equipe montada para um chefe perde muito para outro (`npm run sim-chefes` e o diagnóstico da matriz cruzada). `dur` fica menor que `every` e o `cast` da Caçada também.
 
-Cada prova tem **uma resposta, a função-chave** (em negrito na tabela; `KEY_FUNCTIONS` em `js/data/abilities.js`), e cada raça tem só 3 a 5 das 10 (`keys` em cada família de `js/data/families.js`; as outras são as fraquezas dela). Assim nenhuma raça responde a tudo e cada chefe pede uma mistura diferente de raças. Num chefe, o efeito que responde a uma prova (controle, sangrar ou envenenar, Defesa Reduzida, enfraquecer ou cansar) **só pega vindo de quem leva a função-chave** (`BOSS_TRIAL_STATUS` em `js/battle.js`): o sangramento do crítico da Lâmina, o atordoar de uma reação de elemento ou o Enfraquecido de um traço não contam. O painel do chefe mostra a resposta de cada prova, as raças que a têm e o que falta na equipe escolhida.
+Cada prova tem **uma resposta, a função-chave** (em negrito na tabela; `KEY_FUNCTIONS` em `js/data/abilities.js`). Desde a v0.18 cada raça tem uma função primária e uma secundária (`funcs` em cada família de `js/data/families.js`, `RACE_FUNCS`), e as funções-chave dela saem dos leques das partes: são as funções-chave das habilidades que ela pode ter (`ABILITY_KEYS`; `keys` da família); as que faltam são as fraquezas dela. Assim nenhuma raça responde a tudo (só o Humanoide, versátil, chega perto) e cada chefe pede uma mistura diferente de raças; toda prova tem resposta em pelo menos 2 raças (o teste confere). Num chefe, o efeito que responde a uma prova (controle, sangrar ou envenenar, Defesa Reduzida, enfraquecer ou cansar) pega vindo de **qualquer** monstro; fora do golpe carregado o chefe continua resistindo a controle.
 
-| raça | funções-chave |
-|---|---|
-| Peixes | Cura, Cura contínua, Purificação, Enfraquecimento |
-| Aves | Tiro, Quebra de defesa, Purificação |
-| Répteis | Proteção, Ferimentos, Paralisia |
-| Caninos | Ferimentos, Enfraquecimento, Proteção |
-| Felinos | Ferimentos, Paralisia, Enfraquecimento |
-| Fantasmas | Magia, Tiro, Quebra de defesa, Paralisia |
-| Aberrações | Ferimentos, Enfraquecimento, Quebra de defesa |
-| Elementais | Magia, Tiro, Proteção |
-| Humanoides | Cura, Cura contínua, Tiro |
-| Criaturas Míticas | Magia, Cura, Paralisia, Ferimentos |
-| Deuses | Cura, Cura contínua, Purificação, Proteção, Magia |
+| raça | funções (primária · secundária) | funções-chave |
+|---|---|---|
+| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro |
+| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro |
+| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento |
+| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos |
+| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia |
+| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Elementais | Mago · Suporte de debuffs | Ferimentos, Quebra de defesa, Enfraquecimento, Tiro, Magia |
+| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia |
+| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
+| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
 
-Uma habilidade só entra no leque de uma parte se todas as funções-chave dela (`ABILITY_KEYS`) forem da raça (o teste confere). Habilidade nova que responde a uma prova entra em `ABILITY_KEYS`; habilidade de chefe (`BOSS_ABILITY_DEFS`) herda as da base, a menos que mude o que ela faz (`keys` na definição).
+Habilidade nova que responde a uma prova entra em `ABILITY_KEYS` (e passa a ser força das raças em cujos leques ela estiver); habilidade de chefe (`BOSS_ABILITY_DEFS`) herda as da base, a menos que mude o que ela faz (`keys` na definição).
 
 Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O chefe recebe metade da cura (um quarto sangrando ou queimando). Cada jogador leva **até 3 monstros** da equipe ativa, com a vida que eles têm. Vencer dá experiência (dividida entre os monstros de cada um), a recompensa, conta em `bossWins` e nas missões `defeat` com `kind: "boss"`.
 

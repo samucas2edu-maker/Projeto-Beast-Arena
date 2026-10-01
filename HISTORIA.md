@@ -139,21 +139,21 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 
 Cada chefe junta **provas diferentes**, e cada prova quebra uma parte da equipe "de sempre" (tanque que provoca, suporte que só cura, dano corpo a corpo, controles): contra os Espinhos o dano corpo a corpo se volta contra quem bate, contra a Forma Etérea o dano físico some, o Miasma tira a força de quem só cura, o Imparável ignora os controles e a Caçada passa por cima do tanque e cai em quem é frágil. Assim a equipe montada para um chefe perde muito para outro, e planejar vale mais que subir de nível.
 
-Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada raça do mundo tem só algumas: é a natureza dela. Os Peixes vivem de água que cura e acalma, mas não sabem paralisar, proteger nem ferir; as Aves atacam de longe e quebram carapaças, mas não seguram ninguém; os Répteis protegem e paralisam, mas não curam. Assim nenhuma raça sozinha vence todos os chefes, e cada chefe pede uma mistura diferente. Os chefes **resistem a controle fora do golpe carregado**, e o efeito que responde a uma prova só pega neles vindo de quem tem a função-chave (um crítico que sangra, uma reação de elemento que atordoa ou um traço que enfraquece não contam).
+Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada raça do mundo traz só algumas: é a natureza dela. Desde a v0.18 cada raça tem uma **função primária e uma secundária**, e as funções-chave saem das habilidades que a biologia dela dá. Os Peixes enfraquecem, purificam e envenenam com Toxina, mas quase não curam; as Aves atiram e quebram carapaças, mas não seguram ninguém; os Répteis paralisam e envenenam, mas não curam nem protegem; só os Deuses e os Humanoides curam de verdade. Assim nenhuma raça sozinha vence todos os chefes, e cada chefe pede uma mistura diferente. Os chefes **resistem a controle fora do golpe carregado**; o efeito que responde a uma prova pega neles vindo de **qualquer** monstro (até a v0.17, só de quem levava a função-chave).
 
-| Raça | Funções-chave (o resto são as fraquezas) |
-|---|---|
-| Peixes | Cura, Cura contínua, Purificação, Enfraquecimento |
-| Aves | Tiro, Quebra de defesa, Purificação |
-| Répteis | Proteção, Ferimentos, Paralisia |
-| Caninos | Ferimentos, Enfraquecimento, Proteção |
-| Felinos | Ferimentos, Paralisia, Enfraquecimento |
-| Fantasmas | Magia, Tiro, Quebra de defesa, Paralisia |
-| Aberrações | Ferimentos, Enfraquecimento, Quebra de defesa |
-| Elementais | Magia, Tiro, Proteção |
-| Humanoides | Cura, Cura contínua, Tiro |
-| Criaturas Míticas | Magia, Cura, Paralisia, Ferimentos |
-| Deuses | Cura, Cura contínua, Purificação, Proteção, Magia |
+| Raça | Funções (primária · secundária) | Funções-chave (o resto são as fraquezas) |
+|---|---|---|
+| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro |
+| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro |
+| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento |
+| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos |
+| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia |
+| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Elementais | Mago · Suporte de debuffs | Ferimentos, Quebra de defesa, Enfraquecimento, Tiro, Magia |
+| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia |
+| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
+| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 

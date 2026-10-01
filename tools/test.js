@@ -1211,6 +1211,98 @@ section('Buffs e debuffs mais fortes (v0.17)');
   check('as fichas leem a tabela (Maldição mostra os números atuais)', abilityTextSegments(ABILITIES.curse, 'fire').map((x) => x.t).join('').includes(Math.round((1 - T.armorBreak.def) * 100) + '%'));
 }
 
+section('Danos ao longo do tempo (v0.18): Toxina fixa, veneno pela vida atual, Definhar, Colheita e redução de dano fixa');
+{
+  const T = STATUS_TUNING;
+  const run = (bt, f, secs) => { const h = f.hp; for (let i = 0; i < Math.round(secs / SIM_DT); i++) bt.updateStatuses(f, SIM_DT); return h - f.hp; };
+  // Toxina (peixe): o valor da dose é fixo; Força e Elemento de quem aplica não mudam nada, só o nível
+  const A = duel('water'), B = duel('water'), C = duel('water');
+  B.fa.base.str *= 3; B.fa.base.elem *= 3;
+  C.fa.level = 60;
+  for (const D of [A, B, C]) D.bt.addToxin(D.fa, D.fb, 3);
+  const ta = run(A.bt, A.fb, 2), tb = run(B.bt, B.fb, 2), tc = run(C.bt, C.fb, 2);
+  check('Toxina: dano fixo por dose, igual com Força e Elemento 3x maiores', ta > 0 && Math.abs(ta - tb) < 1e-9, ta.toFixed(3) + ' x ' + tb.toFixed(3));
+  const per = (lv) => 3 * T.toxin.dps * levelHpScale(lv);
+  check('Toxina: 3 doses = 3x o valor da dose, que cresce só com o nível de quem aplica',
+    Math.abs(A.bt.dotRate(A.fb, A.bt.hasStatus(A.fb, 'toxin')) - per(A.fa.level)) < 1e-9 && Math.abs(tc / ta - per(60) / per(A.fa.level)) < 1e-6, (tc / ta).toFixed(3));
+  for (let i = 0; i < 12; i++) A.bt.addToxin(A.fa, A.fb, 1);
+  check('Toxina: até ' + T.toxin.max + ' doses', A.bt.hasStatus(A.fb, 'toxin').stacks === T.toxin.max);
+  const R = duel('water');
+  R.bt.addToxin(R.fa, R.fb, 1);
+  run(R.bt, R.fb, T.toxin.dur - 0.5);
+  R.bt.addToxin(R.fa, R.fb, 1);
+  run(R.bt, R.fb, 2);
+  const rs = R.bt.hasStatus(R.fb, 'toxin');
+  check('Toxina: a dose nova renova as antigas (sem deixar cair, elas se somam)', !!rs && rs.stacks === 2);
+  // Veneno (réptil): fração da vida ATUAL por dose, até o teto (menor em chefe)
+  const P = duel('earth'), Q = duel('earth');
+  Q.fb.hp = Q.fb.maxHp / 2;
+  P.bt.addPoison(P.fa, P.fb, 4); Q.bt.addPoison(Q.fa, Q.fb, 4);
+  const ps = P.bt.hasStatus(P.fb, 'poisoned');
+  check('Veneno: ' + fmtNum(T.poisoned.pct * 100, 1) + '% da vida ATUAL por dose por segundo', Math.abs(P.bt.dotRate(P.fb, ps) - P.fb.hp * 4 * T.poisoned.pct) < 1e-9);
+  const pa = run(P.bt, P.fb, 2), pb = run(Q.bt, Q.fb, 2);
+  check('... com metade da vida, metade do dano', Math.abs(pa / pb - 2) < 1e-9, (pa / pb).toFixed(4));
+  P.bt.addPoison(P.fa, P.fb, 20);
+  const pmax = P.bt.hasStatus(P.fb, 'poisoned');
+  check('Veneno: no máximo ' + Math.round(T.poisoned.cap * 100) + '% por segundo (' + fmtNum(T.poisoned.bossCap * 100, 1) + '% em chefe)', pmax.stacks === T.poisoned.max
+    && Math.abs(P.bt.dotRate(P.fb, pmax) - P.fb.hp * T.poisoned.cap) < 1e-9 && Math.abs(P.bt.dotRate(Object.assign({}, P.fb, { boss: {} }), pmax) - P.fb.hp * T.poisoned.bossCap) < 1e-9);
+  // Definhar (fantasma): acelera do começo ao fim
+  const W = duel('fire');
+  W.bt.addStatus(W.fb, 'withering', 4, { src: W.fa }, W.fa);
+  const w1 = run(W.bt, W.fb, 1);
+  run(W.bt, W.fb, 2);
+  const w4 = run(W.bt, W.fb, 1);
+  check('Definhar: o último segundo tira bem mais que o primeiro (' + Math.round(T.withering.start * 100) + '% a ' + Math.round(T.withering.end * 100) + '% da vida por segundo)', w1 > 0 && w4 > w1 * 2, w1.toFixed(1) + ' -> ' + w4.toFixed(1));
+  // Colheita: faz cair de uma vez o que faltava dos danos ao longo do tempo
+  const H = duel('water');
+  H.bt.addToxin(H.fa, H.fb, 3); H.bt.addPoison(H.fa, H.fb, 4);
+  run(H.bt, H.fb, 1);
+  const left = H.fb.statuses.filter((x) => DOT_STATUS.includes(x.id)).reduce((t, x) => t + H.bt.dotLeft(H.fb, x), 0);
+  const h0 = H.fb.hp;
+  H.bt.harvestDots(H.fa, H.fb, ABILITIES.soulHarvest.consumeDots);
+  check('Colheita de Almas: o que faltava cai de uma vez (x' + fmtNum(ABILITIES.soulHarvest.consumeDots, 1) + ') e os efeitos acabam',
+    left > 0 && Math.abs(h0 - H.fb.hp - left * ABILITIES.soulHarvest.consumeDots) < 1e-6 && !H.bt.hasStatus(H.fb, 'toxin') && !H.bt.hasStatus(H.fb, 'poisoned'));
+  // redução de dano fixa: tira um tanto de cada golpe (crescendo com o nível), mas sobra no mínimo 25%
+  const F = duel('fire');
+  const hit = (amount, mods) => { F.fb.mods = mods; F.fb.hp = F.fb.maxHp; return F.bt.dealDamage(F.fa, F.fb, amount, { type: 'physical' }); };
+  const red = ABILITIES.chitinPlates.mods.flatReduce * levelHpScale(F.fb.level);
+  const big0 = hit(60, {}), big1 = hit(60, { flatReduce: ABILITIES.chitinPlates.mods.flatReduce });
+  const small0 = hit(2, {}), small1 = hit(2, { flatReduce: ABILITIES.chitinPlates.mods.flatReduce });
+  check('Redução de dano fixa: tira o mesmo valor de cada golpe (castiga muitos golpes fracos), sobrando no mínimo 25%',
+    big0 > red * 4 && Math.abs(big0 - big1 - red) < 1e-9 && Math.abs(small1 - small0 * 0.25) < 1e-9, big0.toFixed(2) + '->' + big1.toFixed(2) + ' · ' + small0.toFixed(2) + '->' + small1.toFixed(2));
+}
+
+section('Estatísticas da luta (v0.18): cada monstro conta o que fez, fora do checksum');
+{
+  const { bt, fa, fb } = duel('water');
+  bt.dealDamage(fa, fb, 30, { type: 'physical' });
+  check('dano causado e recebido', fa.stats.dmgDealt > 0 && Math.abs(fa.stats.dmgDealt - fb.stats.dmgTaken) < 1e-9);
+  bt.addToxin(fa, fb, 2);
+  for (let i = 0; i < Math.round(2 / SIM_DT); i++) bt.updateStatuses(fb, SIM_DT);
+  check('dano ao longo do tempo (também entra no dano causado)', fa.stats.dotDealt > 0 && fa.stats.dmgDealt > fa.stats.dotDealt);
+  bt.addStatus(fb, 'stunned', 1.5, null, fa);
+  check('tempo de controle aplicado', Math.abs(fa.stats.ccTime - 1.5) < 1e-9, String(fa.stats.ccTime));
+  fb.cast = { kind: 'special', ab: ABILITIES.healingLight, t: 0 };
+  bt.interruptCast(fb, null, fa);
+  check('interrupções', fa.stats.interrupts === 1 && !fb.cast);
+  fa.hp = fa.maxHp - 100;
+  bt.heal(fa, fa, 40);
+  bt.addShield(fa, 25, 3, fa);
+  check('cura e escudo dados', Math.abs(fa.stats.healed - 40) < 1e-9 && Math.abs(fa.stats.shieldGiven - 25) < 1e-9, fa.stats.healed + ' · ' + fa.stats.shieldGiven);
+  bt.dealDamage(fa, fb, fb.hp + 10, { type: 'true', raw: true });
+  check('abates', fa.stats.kos === 1);
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8');
+  const block = bv.slice(bv.indexOf('const BATTLE_STATS'), bv.indexOf('];', bv.indexOf('const BATTLE_STATS')));
+  const keys = [...block.matchAll(/\['(\w+)'/g)].map((m) => m[1]);
+  check('a aba Estatísticas só mostra o que o motor conta', keys.length >= 8 && keys.every((k) => typeof fa.stats[k] === 'number'), keys.join(', '));
+  // contar não muda a luta: o checksum (servidor x aparelho) não lê as estatísticas de cada monstro
+  const rng = makeRng(4242);
+  const b2 = runToEnd(new Battle({ teamA: [generateMonster({ level: 20, rng }), generateMonster({ level: 20, rng })], teamB: [generateMonster({ level: 20, rng })], biome: 'forest', seed: 99, headless: true }));
+  const c0 = battleChecksum(b2);
+  for (const f of b2.fighters) for (const k of keys) f.stats[k] += 1000;
+  check('as estatísticas ficam fora do checksum', battleChecksum(b2) === c0);
+}
+
 section('Habilidades únicas por raça (v0.17): nenhuma igual entre biologias');
 {
   const where = {};
