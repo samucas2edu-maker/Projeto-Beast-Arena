@@ -2,13 +2,25 @@
 
 MMO de monstros para celular (web/PWA) com batalhas automáticas. Tudo em **português** (interface, comentários, documentação, mensagens de commit).
 
-## Decisões do dono do jogo para as próximas versões (combinadas em 01/10/2026; ainda não feitas)
+## Decisões do dono do jogo para as próximas versões (combinadas em 01/10/2026; em implementação)
 Quando mexer nesses sistemas, siga isto: vale mais que as regras abaixo que conflitarem (funções-chave por raça, efeito de prova só de quem tem a função-chave, traços que só ajustam a IA, nome da habilidade num balão sobre quem usa). Ao implementar cada item, reescreva as regras do sistema e tire o item daqui.
-1. **Cada raça com uma função primária e uma secundária**, e a biologia mostra isso. Exemplo do dono: **Peixes** têm primária **Suporte de buffs e debuffs** (recarga e conjuração muito boas, mas pouca força de cura, porque cura escala com Elemento) e secundária **Dano ao longo do tempo** (é fixo: não escala com Força nem com Elemento; o peixe aplica os acúmulos e não deixa cair, então eles se somam muitas vezes e no fim da luta dão muito dano). Vale para toda raça. Muda o jeito atual das raças. A tabela das outras raças e as regras dos acúmulos ainda vão ser combinadas.
-2. **Acabar com a regra "só quem tem a função-chave aplica efeito no chefe"**: todo monstro pode aplicar efeitos em chefes. Os chefes ficam mais fáceis, então recalibrar depois (`npm run sim-chefes`).
-3. **Os traços ditam a IA e a estratégia do monstro** (hoje pesam pouco). Ex.: o **Estrategista** sempre usa habilidade de controle quando o alvo está carregando uma habilidade. Cada traço com um comportamento marcante.
-4. **Tela de estatísticas durante a luta**: quem causou mais dano, quem curou mais, quem recebeu mais dano etc.
-5. **Na luta, nada de nome de habilidade em cima da cabeça dos monstros** (os balões de `callout` da v0.17 "ficaram horríveis"): só o visual da própria habilidade, e o visual tem que mostrar o que ela é. Ex.: uma habilidade que lança chamas numa área em cone na frente do monstro tem visual de fogo.
+1. **Cada raça com uma função primária e uma secundária** (a biologia, os leques e as versões das habilidades mostram isso; a raça foca nas duas, só o Humanoide faz quase tudo). Tabela do dono:
+   - **Peixe**: Suporte de buffs e debuffs (recarga e conjuração muito boas, pouca força de cura: cura escala com Elemento) · Dano ao longo do tempo de valor fixo (não escala com Força nem Elemento; acúmulos que o peixe não deixa cair, somando muito dano no fim da luta).
+   - **Ave**: Atirador crítico · Suporte de buffs de velocidade (de ataque, de movimento e de recuperação de energia).
+   - **Réptil**: Lutador (dano moderado, aguenta moderadamente com escudos em si mesmo) · Dano ao longo do tempo (venenos pela vida ATUAL do alvo, acumulando até 5% da vida atual por segundo; em chefes, até 2,5%).
+   - **Canino**: Lutador (dano moderado, aguenta moderadamente com roubo de vida) · Controlador (atordoar e silenciar).
+   - **Felino**: Assassino crítico (depende de críticos) · Assassino de velocidade de ataque (muitos ataques por segundo; sofre com redução de dano fixa).
+   - **Fantasma**: Assassino de dano ao longo do tempo · Controlador (medo, que faz o alvo fugir dele, e debuffs como lentidão).
+   - **Deus**: Curandeiro completo (cura em grupo e individual) · Tanque.
+   - **Aberração**: Tanque · Assassino de tanques (ignora Defesa na maior parte das habilidades).
+   - **Elemental**: Mago · Suporte de debuffs.
+   - **Humanoide**: Versátil (uma habilidade para quase cada função).
+   - **Mítico**: Atirador crítico · Mago.
+2. **Acabar com a regra "só quem tem a função-chave aplica efeito no chefe"**: todo monstro pode aplicar efeitos em chefes. **Não recalibrar os chefes** por isso (o dono decidiu: com os traços novos, uma equipe bem montada vence na maior parte das vezes).
+3. **Os traços ditam a IA e a estratégia do monstro**: o primeiro traço é o "cérebro" e o segundo ajusta; a tática da região vira só o quanto ele acerta na execução. Aprovados: Estrategista (guarda o controle para quando o alvo começa a carregar; busca reações), Agressivo (vai no mais perto e gasta energia assim que pode), Impetuoso (golpes rápidos em vez de conjurações longas; avança mesmo ferido), Caçador (persegue o de menos vida), Covarde (fica longe, foge ferido), Defensivo (defesa e escudo antes de golpe anunciado; contra-ataca), Protetor (colado no aliado mais frágil, intercepta), Cuidador (cura o mais ferido antes de tudo; guarda energia), Líder (escolhe o alvo do time; buffs de equipe primeiro), Paciente (guarda energia para a especial mais forte e espera o momento), Teimoso (não troca de alvo até cair, nem com Provocação), Vingativo (vai atrás de quem feriu ou derrubou um aliado), Solitário (longe do grupo, atrás de isolados), Brincalhão (cenário, empurrões e trocas de lugar), Agitado (muda de posição e alvo o tempo todo), Resiliente (com pouca vida, defende e se cura). Mais traços no futuro.
+4. **Tela de estatísticas durante a luta** (aprovada): aba ao lado de Lutadores e Registro, ao vivo e no fim: dano causado e recebido, cura, escudo, dano ao longo do tempo, tempo de controle aplicado, interrupções e abates, com barras e destaque para o melhor de cada coisa.
+5. **Na luta, nada de nome de habilidade em cima da cabeça dos monstros**: só o visual da própria habilidade, e o visual mostra o que ela é (ex.: chamas em cone têm visual de fogo). Trabalhar muito bem o visual de cada habilidade.
+6. **Página de auditoria das habilidades** (só para o dono, fora do jogo): lista com a representação visual de cada habilidade, para ele aprovar o visual e a diversidade.
 
 ## Como rodar
 - `npm install` (uma vez; única dependência: `ws`) · `npm run dev` (http://localhost:8080, com Arena de Testes e ferramentas) · `npm start` (produção) · `npm test` (6 baterias: `tools/test.js`, `test-server.js`, `test-sistemas.js`, `test-mmo.js`, `test-historia.js`, `test-economia.js`; tem que passar antes de todo commit).
