@@ -148,18 +148,20 @@ const PACK = {
   hp: { 3: 0.76, 4: 0.55, 5: 0.415, 6: 0.33 }, dmg: { 3: 0.76, 4: 0.55, 5: 0.415, 6: 0.33 },
   leaderHp: 1.5, lead: 0.1, moraleDur: 5,
   howlEvery: 14, howlHeal: 0.08, howlHaste: 3,
-  gang: 0.08, gangMax: 3, ambushDur: 2.5,
+  gang: 0.06, gangMax: 3, ambushDur: 2.5,
 };
-// Tática da IA (0 a 3). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
+// Tática da IA (0 a 3): o quanto o monstro acerta na execução (o jeito de lutar é do traço principal, o cérebro:
+// ver js/data/traits.js). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
+//  exec: chance de o cérebro fazer o que quer na hora certa (interromper, erguer a defesa, segurar energia...)
 //  dodge: esquiva de ataques anunciados (só vale para quem tem fonte de esquiva)
 //  focus: foco em marcados e em quem está mais perto de cair
-//  interrupt: chance de largar tudo para interromper uma conjuração | combos: ataques conjuntos
+//  interrupt: chance de quem não é Estrategista largar tudo para interromper uma conjuração | combos: ataques conjuntos
 //  noise: quanto a escolha de alvo é no impulso
 const TACTICS = [
-  { dodge: 0.45, focus: 0, interrupt: 0, combos: 0.3, noise: 1.0 },
-  { dodge: 0.75, focus: 0.5, interrupt: 0.3, combos: 0.6, noise: 0.5 },
-  { dodge: 1, focus: 1, interrupt: 0.8, combos: 1, noise: 0.15 },
-  { dodge: 1.15, focus: 1.5, interrupt: 1, combos: 1.4, noise: 0.1 },
+  { exec: 0.4, dodge: 0.45, focus: 0, interrupt: 0, combos: 0.3, noise: 1.0 },
+  { exec: 0.65, dodge: 0.75, focus: 0.5, interrupt: 0.12, combos: 0.6, noise: 0.5 },
+  { exec: 0.85, dodge: 1, focus: 1, interrupt: 0.3, combos: 1, noise: 0.15 },
+  { exec: 1, dodge: 1.15, focus: 1.5, interrupt: 0.4, combos: 1.4, noise: 0.1 },
 ];
 // Esquiva de ataque anunciado: passo rápido (dash) com um instante de invulnerabilidade a ele
 const DODGE = { cd: 1.6, dash: 0.22, mult: 3.4, iframes: 0.26 };
@@ -247,6 +249,9 @@ class Battle {
     this.alphaTier = this.mode === 'wild' ? clamp(Math.round(+opts.alpha || 0), 0, 3) : null;
     this.packTier = this.mode === 'pack' ? clamp(Math.round(+opts.pack || 0), 0, 3) : null;
     this.teams = [null, null];
+    // cérebro dos traços: o alvo que o Líder escolheu para a equipe e quem derrubou um aliado (Vingativo), por lado
+    this.calls = [null, null];
+    this.grudge = [null, null];
 
     this.buildArena(opts.arenaSeed != null ? opts.arenaSeed : this.seed);
     (opts.teamA || []).forEach((m, i, arr) => this.spawnFighter(m, 0, i, arr.length));
@@ -393,7 +398,7 @@ class Battle {
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
-      level: mon.level, size: mon.size, traits: mon.traits.slice(), ai,
+      level: mon.level, size: mon.size, traits: mon.traits.slice(), ai, brain: boss ? {} : brainOf(mon.traits),
       role, tfx, alpha, pack, tactics: this.tactics[side], team: null, keys: boss ? [] : monsterKeys(mon),
       basic: ab.basic, specials: [ab.special1, ab.special2].filter(Boolean), passive: ab.passive, mods,
       rangeMult: mods.rangeMult || 1,
@@ -1106,7 +1111,7 @@ class Battle {
     if (f.shield > 0) { f.shieldT -= dt; if (f.shieldT <= 0) f.shield = 0; }
     if (this.hasStatus(f, 'trailing')) this.dropTrail(f, dt);
     f.strafeT -= dt;
-    if (f.strafeT <= 0) { f.strafe = -f.strafe; f.strafeT = 1.5 + this.rng() * 3; }
+    if (f.strafeT <= 0) { f.strafe = -f.strafe; f.strafeT = (1.5 + this.rng() * 3) * (1 - 0.6 * (f.brain.agitated || 0)); }
     if (f.rescueCd > 0) f.rescueCd -= dt;
 
     // zona fixa do mapa em que está
@@ -1213,6 +1218,8 @@ class Battle {
     const enemies = this.enemiesOf(f, true);
     if (!enemies.length) { f.target = null; return; }
     f.target = this.chooseTarget(f, enemies);
+    // Líder: o alvo dele vira o alvo da equipe
+    if (f.brain.leader && f.target) this.calls[f.side] = { by: f, t: f.target };
     f.intentT -= 0.2;
     if (f.intent && f.energy >= f.intent.cost && this.abilityTarget(f, f.intent) === null) f.intentStale += 0.2;
     else f.intentStale = 0;
@@ -1221,18 +1228,87 @@ class Battle {
       f.intentT = 3 + this.rng() * 1.5;
       f.intentStale = 0;
     }
-    // alguém conjurando algo perigoso (golpe carregado de chefe ou especial demorada): quem consegue
-    // interromper (atordoar, apavorar, silenciar, reação) larga o resto e tenta. Contra chefe todos tentam.
-    const T = TACTICS[f.tactics];
-    const c = enemies.find((e) => e.cast && e.cast.kind === 'special' && (e.cast.ab.bossMove || e.cast.total >= 0.6));
-    if (c && (c.cast.ab.bossMove || this.rng() < T.interrupt)) {
-      const ab = this.interruptAbility(f, c);
+    // alguém conjurando: quem consegue interromper (atordoar, apavorar, silenciar, reação) decide uma vez por
+    // conjuração se larga o resto e tenta. O Estrategista sempre tenta (a tática é a qualidade da execução) e vê até
+    // as conjurações curtas; os outros, às vezes, só nas demoradas; contra o golpe carregado do chefe, todos.
+    const T = TACTICS[f.tactics], ws = this.tw(f, 'strategist');
+    let c = null;
+    for (const e of enemies) {
+      if (!e.cast || e.cast.kind !== 'special' || !(e.cast.ab.bossMove || e.cast.total >= 0.6 || (ws && e.cast.total >= 0.25))) continue;
+      if (!c || e === f.target) c = e;
+    }
+    if (c) {
+      const seen = c.cast.seen || (c.cast.seen = {});
+      if (seen[f.id] == null) seen[f.id] = !!c.cast.ab.bossMove || this.rng() < Math.max(ws * T.exec, T.interrupt);
+      const ab = seen[f.id] ? this.interruptAbility(f, c) : null;
       if (ab && (c.cast.ab.bossMove || !this.ccImmune(c))) {
         f.target = c;
         if (f.intent !== ab) { f.intent = ab; f.intentT = 2; f.intentStale = 0; }
+        this.thinkProps(f);
+        return;
+      }
+    }
+    // Cuidador: aliado quase caindo -> larga o resto e vai salvá-lo (a melhor cura, escudo ou proteção que tiver)
+    const wc = this.tw(f, 'caretaker');
+    if (wc && !this.hasStatus(f, 'silenced')) {
+      const low = this.weakestAlly(f, true);
+      if (low && low.hp / low.maxHp < (0.15 + 0.2 * wc) * (0.6 + 0.4 * T.exec)) {
+        const h = this.rescueAbility(f);
+        if (h && f.intent !== h) { f.intent = h; f.intentT = 2; f.intentStale = 0; }
       }
     }
     this.thinkProps(f);
+  }
+
+  // peso de um traço no cérebro do monstro (1 se é o principal, 0,5 se é o segundo, 0 se não tem)
+  tw(f, id) { return f.brain[id] || 0; }
+  // habilidade de controle de verdade (interrompe: atordoar, silenciar, apavorar, confundir)
+  ctlAbility(ab) {
+    const ap = ab.apply;
+    return !!(ab.interrupt || (ap && (ap.stun || ap.status === 'silenced' || ap.status === 'feared' || ap.status === 'confused')));
+  }
+  rescueTag(ab) { const t = ab.tags || []; return t.includes('heal') || t.includes('shield') || t.includes('guard'); }
+  // a especial que mais salva um aliado agora (cura, escudo ou proteção), se houver alvo para ela
+  rescueAbility(f) {
+    let best = null, bv = 0;
+    for (const ab of f.specials) {
+      if (!this.rescueTag(ab) || this.abilityTarget(f, ab) == null) continue;
+      const v = 1 + (ab.power || 0) + (ab.shield || 0) * 1.2 + (ab.tickHeal || 0) * (ab.duration || 0) * 2;
+      if (v > bv) { bv = v; best = ab; }
+    }
+    return best;
+  }
+  // energia que o cérebro guarda para outra coisa: o Estrategista, para o controle; o Cuidador (com aliado ferido),
+  // para a cura (nada a guardar quando a própria habilidade já é essa)
+  reserveFor(f, ab) {
+    const W = f.brain;
+    let r = 0;
+    if (W.strategist && ab && !this.ctlAbility(ab)) {
+      let c = Infinity;
+      for (const x of f.specials) if (x !== ab && this.ctlAbility(x)) c = Math.min(c, x.cost);
+      if (c < Infinity) r = c * W.strategist;
+    }
+    if (W.caretaker && ab && !this.rescueTag(ab) && this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.7)) {
+      let c = Infinity;
+      for (const x of f.specials) if (x !== ab && this.rescueTag(x)) c = Math.min(c, x.cost);
+      if (c < Infinity) r = Math.max(r, c * W.caretaker);
+    }
+    return r;
+  }
+  // o aliado mais frágil (menos vida máxima e Defesa), que o Protetor acompanha
+  fragileAlly(f) {
+    let best = null, bv = Infinity;
+    for (const a of this.alliesOf(f, false)) {
+      const v = a.maxHp * (1 + this.defense(a)) * (a.role === 'support' ? 0.8 : 1);
+      if (v < bv) { bv = v; best = a; }
+    }
+    return best;
+  }
+  // inimigo longe dos aliados dele (Solitário): 0 colado, 1,5 sozinho
+  isolation(e) {
+    let d = Infinity;
+    for (const o of this.alliesOf(e, false)) d = Math.min(d, dhypot(o.x - e.x, o.y - e.y));
+    return d === Infinity ? 1.5 : Math.min(1.5, d / 100);
   }
 
   // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental). Chefe: o
@@ -1249,13 +1325,20 @@ class Battle {
   }
 
   chooseTarget(f, enemies) {
+    const W = f.brain;
+    // Teimoso (traço principal): não troca de alvo até ele cair, nem com Provocação
+    if (W.stubborn >= 1 && f.target && f.target.side !== f.side && enemies.includes(f.target) && this.targetable(f.target)) return f.target;
     // provocado: só quem provocou
     const tt = this.hasStatus(f, 'taunted');
     if (tt && tt.src && tt.src.side !== f.side && this.targetable(tt.src)) return tt.src;
     const ai = f.ai, T = TACTICS[f.tactics];
-    const weak = ai.protect > 0.5 ? this.weakestAlly(f, false) : null;
+    const weak = ai.protect > 0.5 || W.caretaker ? this.weakestAlly(f, false) : null;
     const guardian = f.role === 'tank' || ai.protect > 0.5;
     const smart = f.tactics >= 2;
+    // cérebro: alvo escolhido pelo Líder da equipe, quem derrubou um aliado (Vingativo), o aliado que o Protetor acompanha
+    const call = this.calls[f.side], callT = call && call.by !== f && this.alive(call.by) ? call.t : null;
+    const grudge = W.vengeful ? this.grudge[f.side] : null;
+    const frag = W.protector ? this.fragileAlly(f) : null;
     let best = null, bestS = -Infinity, near = null, nd = Infinity;
     for (const e of enemies) {
       const d = dhypot(e.x - f.x, e.y - f.y);
@@ -1284,8 +1367,26 @@ class Battle {
         // (simulado: correr atrás de curandeiros ou juntar todos no mesmo alvo rende menos)
         if (smart) s += T.focus * (1 - Math.min(1, e.hp * (1 - this.defense(e)) / (1.1 * f.pctHp)));
         if (f.role === 'striker' && hpf < 0.35) s += 0.5;
+        // cérebro (o traço principal vale inteiro; o segundo, metade)
+        if (W.aggressive) s -= d / 90 * 1.4 * W.aggressive;                                   // o mais perto
+        if (W.reckless) s -= d / 90 * 0.8 * W.reckless;
+        if (W.hunter) s += W.hunter * ((1 - hpf) * 3.2 + (e === f.target && hpf < 0.7 ? 1.2 : 0));   // o de menos vida, até cair
+        if (W.stubborn && e === f.target) s += 2 * W.stubborn;
+        if (W.agitated && e === f.target) s -= 0.9 * W.agitated;                               // troca de alvo o tempo todo
+        if (W.defensive && f.lastAttacker === e && this.time - f.lastHitT < 4) s += 1.6 * W.defensive;   // revida
+        if (W.resilient && e.target === f && f.hp < f.maxHp * 0.4) s += 1.2 * W.resilient;
+        if (W.cowardly && e.target === f) s -= W.cowardly;                                      // quem não está olhando para ele
+        // (a distância quase não pesa para o Vingativo atrás de quem derrubou um aliado, nem para o Protetor atrás de quem
+        //  ameaça o aliado frágil; o Solitário roda o campo atrás de isolados que ninguém da equipe ataca)
+        const far = d / 90 * (0.6 + ai.approach);
+        if (W.vengeful) s += W.vengeful * (e === grudge ? 2 + far : this.alliesOf(f, false).some((a) => a.lastAttacker === e && this.time - a.lastHitT < 3) ? 1 : 0);
+        if (frag && e.target === frag) s += W.protector * (2.2 + far * 0.8);
+        if (W.caretaker && weak && e.target === weak) s += 0.8 * W.caretaker;
+        if (W.loner) s += W.loner * (1.6 * this.isolation(e) - (this.alliesOf(f, false).some((a) => a.target === e) ? 1.4 : 0) + far * 0.5);
+        if (W.strategist && e.cast && e.cast.kind === 'special') s += 1.2 * W.strategist;
+        if (callT === e) s += 1.1;                                                              // o alvo do Líder
       }
-      s += this.rng() * T.noise;
+      s += this.rng() * T.noise * (1 + (W.agitated || 0));
       if (s > bestS) { bestS = s; best = e; }
     }
     return best || near;
@@ -1332,8 +1433,10 @@ class Battle {
 
   chooseIntent(f) {
     if (!f.specials.length) return null;
+    const W = f.brain;
     const allies = this.alliesOf(f, true);
     const enemies = this.enemiesOf(f, false);
+    const casting = enemies.some((e) => e.cast && e.cast.kind === 'special');
     const lowAlly = allies.reduce((m, a) => Math.min(m, a.hp / a.maxHp), 1);
     const koCount = this.koAllies(f);
     const hpFrac = f.hp / f.maxHp;
@@ -1380,6 +1483,23 @@ class Battle {
       if (tags.includes('selfbuff')) s *= t && this.edgeDist(f, t) < 50 ? 1.3 : 0.5;
       if (tags.includes('peel')) s *= allies.some((a) => a !== f && this.enemyWithin(a, 25)) ? 1.4 : 1;
       if (ab.dmg === 'elemental' && t && this.hasReactableMark(t, f.element)) s *= 1 + 1.2 * f.ai.strat;
+      // cérebro: o traço principal decide o que vale usar (o segundo vale metade)
+      const quick = (ab.cast || 0) <= 0.3, slow = (ab.cast || 0) >= 0.5;
+      if (W.aggressive) s *= tags.includes('damage') ? 1 + 0.7 * W.aggressive : tags.some((x) => x === 'defensive' || x === 'heal' || x === 'shield') ? 1 - 0.5 * W.aggressive : 1;
+      if (W.reckless) s *= (slow ? 1 - 0.6 * W.reckless : quick ? 1 + 0.5 * W.reckless : 1) * (tags.includes('mobility') ? 1 + 0.5 * W.reckless : 1);
+      if (W.hunter && tags.some((x) => x === 'execute' || x === 'mobility' || x === 'mark')) s *= 1 + 0.9 * W.hunter;
+      if (W.cowardly) s *= (tags.includes('evasive') || tags.includes('mobility') || ab.kind === 'retreat' || ab.kind === 'smoke' || ab.kind === 'stealth' ? 1 + (threatened ? 1.2 : 0.3) * W.cowardly : 1) * (tags.includes('melee') ? 1 - 0.4 * W.cowardly : 1);
+      if (W.defensive && (tags.includes('defensive') || tags.includes('counter') || ab.kind === 'counter')) s *= 1 + 0.6 * W.defensive;
+      if (W.protector && tags.some((x) => x === 'guard' || x === 'taunt' || x === 'shield' || x === 'peel')) s *= 1 + W.protector;
+      if (W.caretaker && tags.some((x) => x === 'heal' || x === 'hot' || x === 'shield' || x === 'cleanse' || x === 'revive')) s *= 1 + W.caretaker;
+      if (W.leader && (tags.includes('buff') || tags.includes('energy'))) s *= 1 + (f.buffed ? 0.4 : 1.6) * W.leader;   // buffs de equipe primeiro
+      if (W.patient) s *= Math.max(0.2, 1 + 1.6 * W.patient * (Math.max(10, ab.cost) / 28 - 1));                      // a especial mais forte
+      if (W.trickster && (ab.knock || ab.pull || ab.kind === 'swap' || ab.kind === 'grab' || tags.some((x) => x === 'pull' || x === 'trick' || x === 'prop' || x === 'zone'))) s *= 1 + 0.9 * W.trickster;
+      if (W.agitated && tags.some((x) => x === 'mobility' || x === 'zone' || x === 'prop')) s *= 1 + 0.6 * W.agitated;
+      if (W.resilient && hpFrac < 0.4 && tags.some((x) => x === 'selfheal' || x === 'defensive' || x === 'shield' || x === 'heal')) s *= 1 + 1.6 * W.resilient;
+      if (W.loner && (tags.includes('buff') || tags.includes('heal'))) s *= 1 - 0.4 * W.loner;
+      if (W.strategist && this.ctlAbility(ab)) s *= casting ? 1 + 2 * W.strategist : 1 - 0.7 * W.strategist;            // guarda o controle
+      if (W.vengeful && tags.includes('damage') && t && t === this.grudge[f.side]) s *= 1 + 0.6 * W.vengeful;
       // variedade: evita repetir a mesma habilidade seguidas vezes
       if (f.lastSpecialId === ab.id) s *= 0.55;
       s *= 0.75 + 0.25 * (40 / Math.max(10, ab.cost));
@@ -1551,9 +1671,15 @@ class Battle {
 
   wantsBasic(f) {
     if (!f.intent || this.hasStatus(f, 'silenced')) return true;
-    if (f.energy - f.basic.cost >= f.intent.cost) return true;
-    // falta muito para a especial: bater agora quase não a atrasa
-    if ((f.intent.cost - f.energy + f.basic.cost) / Math.max(1, this.energyRegen(f)) > 1.5) return true;
+    const W = f.brain, need = f.intent.cost + this.reserveFor(f, f.intent);
+    if (f.energy - f.basic.cost >= need) return true;
+    // Agressivo e Impetuoso nunca seguram energia
+    if ((W.aggressive || 0) + (W.reckless || 0) >= 1) return true;
+    // falta muito para a especial: bater agora quase não a atrasa (o Paciente segura mesmo assim)
+    if (!W.patient && (need - f.energy + f.basic.cost) / Math.max(1, this.energyRegen(f)) > 1.5) return true;
+    // Paciente: guarda energia para a especial mais forte; Estrategista e Cuidador: guardam a do controle ou da cura
+    if (W.patient && this.rng() < W.patient * TACTICS[f.tactics].exec) return false;
+    if (need > f.intent.cost) return false;
     // quem luta com tática só segura energia quando a especial é urgente
     if (f.tactics >= 2 && !this.urgentIntent(f)) return true;
     // "Dependendo do traço ele pode optar por esperar a energia carregar"
@@ -1592,11 +1718,12 @@ class Battle {
       this.throwCarried(f, t);
       return true;
     }
-    // 3) habilidade especial (quando a energia chega ao custo)
+    // 3) habilidade especial (quando a energia chega ao custo, mais o que o cérebro guarda para outra coisa)
     const ab = f.intent;
-    if (ab && !this.hasStatus(f, 'silenced') && f.energy >= ab.cost) {
+    if (ab && !this.hasStatus(f, 'silenced') && f.energy >= ab.cost + this.reserveFor(f, ab)) {
       const tgt = this.abilityTarget(f, ab);
-      if (tgt && this.inAbilityRange(f, ab, tgt)) {
+      if (tgt && this.inAbilityRange(f, ab, tgt) && this.goodMoment(f, ab, tgt)) {
+        f.waitT = null;
         this.startCast(f, ab, tgt, 'special');
         return true;
       }
@@ -1620,6 +1747,19 @@ class Battle {
       return true;
     }
     return false;
+  }
+
+  // Paciente: o golpe em área espera ter vários inimigos dentro (até uns segundos; depois usa assim mesmo)
+  goodMoment(f, ab, tgt) {
+    const W = f.brain, tags = ab.tags || [];
+    if (!W.patient || !tags.includes('aoe') || !tags.includes('damage') || !tgt || tgt.side === f.side) return true;
+    const foes = this.enemiesOf(f, false);
+    if (foes.length < 2) return true;
+    const cx = ab.kind === 'aoeSelf' || ab.kind === 'spin' || ab.kind === 'quake' ? f.x : tgt.x, cy = ab.kind === 'aoeSelf' || ab.kind === 'spin' || ab.kind === 'quake' ? f.y : tgt.y;
+    const R = (ab.radius || ab.range || 40) + 10;
+    if (foes.filter((e) => dhypot(e.x - cx, e.y - cy) < R + e.radius).length >= 2) return true;
+    if (f.waitT == null) f.waitT = this.time;
+    return this.time - f.waitT > 2.5 * W.patient * TACTICS[f.tactics].exec;
   }
 
   // objeto explosivo ao alcance com inimigos em volta e nenhum aliado (o melhor: mais inimigos)
@@ -1652,6 +1792,14 @@ class Battle {
     if (!this.hasStatus(f, 'silenced')) {
       const re = f.specials.find((ab) => ab.reactive && f.energy >= ab.cost);
       if (re && (evasive || this.rng() < Math.max(0.6, f.ai.dodge) * T.dodge)) { this.useReactive(f, re, th); return; }
+      // Defensivo: com o golpe anunciado vindo, ergue a defesa antes dele (escudo, Enraizar, contra-ataque)
+      const wd = this.tw(f, 'defensive');
+      const g = wd ? f.specials.find((ab) => f.energy >= ab.cost && ((ab.tags || []).some((x) => x === 'defensive' || x === 'shield') || ab.kind === 'counter')) : null;
+      if (g && this.rng() < wd * T.exec) {
+        const self = g.kind === 'selfBuff' || g.kind === 'counter';
+        const tg = self ? (this.hasStatus(f, g.kind === 'counter' ? 'countering' : g.apply.status) ? null : f) : this.abilityTarget(f, g);
+        if (tg) { this.startCast(f, g, tg, 'special'); return; }
+      }
     }
     if (f.dodgeCd > 0 && !evasive) return;
     // passo de esquiva: só com fonte (traço evasivo ou passiva ágil), vezes a agilidade (lento quase não esquiva)
@@ -1814,10 +1962,12 @@ class Battle {
   movementGoal(f) {
     const enemies = this.enemiesOf(f, true);
     if (!enemies.length) return null;
+    const W = f.brain;
     const hpFrac = f.hp / f.maxHp;
     const readySoon = f.intent && f.energy >= f.intent.cost - this.energyRegen(f) * 0.6;
-    // Fugir (Covarde etc.)
-    if (f.ai.flee > 0 && hpFrac < f.ai.flee && !readySoon) {
+    // Fugir (Covarde etc.; o Resiliente e o Impetuoso nunca fogem)
+    const fleeAt = W.resilient >= 1 || W.reckless >= 1 ? 0 : Math.max(f.ai.flee, 0.45 * (W.cowardly || 0));
+    if (fleeAt > 0 && hpFrac < fleeAt && !readySoon) {
       let cx = 0, cy = 0;
       for (const e of enemies) { cx += e.x; cy += e.y; }
       cx /= enemies.length; cy /= enemies.length;
@@ -1830,6 +1980,23 @@ class Battle {
     const t = f.target && this.targetable(f.target) ? f.target : null;
     if (!t) return null;
     if (f.prop.carrying) return this.rangeGoal(f, t, 105);
+    // Covarde: bate e recua de quem vem para cima dele
+    if (W.cowardly >= 0.5 && !readySoon && f.basicCd > 0.15) {
+      const ch = enemies.find((e) => e.target === f && this.edgeDist(f, e) < 40 + 40 * W.cowardly);
+      if (ch) {
+        let dx = f.x - ch.x, dy = f.y - ch.y;
+        const l = dhypot(dx, dy) || 1;
+        return { x: clamp(f.x + dx / l * 60, ARENA.x0 + 20, ARENA.x1 - 20), y: clamp(f.y + dy / l * 60, ARENA.y0 + 20, ARENA.y1 - 20), stop: 4 };
+      }
+    }
+    // Protetor: colado no aliado mais frágil, entre ele e o perigo
+    if (W.protector) {
+      const w = this.fragileAlly(f);
+      if (w && (W.protector >= 1 || w.hp / w.maxHp < 0.85)) {
+        const threat = this.nearestEnemyTo(f, w);
+        if (threat) return { x: w.x * 0.55 + threat.x * 0.45, y: w.y * 0.55 + threat.y * 0.45, stop: 6 };
+      }
+    }
 
     const ab = f.intent;
     if (ab && (ab.kind === 'heal' || ab.kind === 'revive' || ab.kind === 'shieldAlly' || ab.kind === 'guard' || ab.kind === 'energyGift' || ab.kind === 'sanctuary'
@@ -1899,7 +2066,13 @@ class Battle {
   // se espalham em ângulos diferentes (cercam o alvo em vez de se amontoar).
   rangeGoal(f, t, d) {
     let base = datan2(f.y - t.y, f.x - t.x);
-    if (t.side !== f.side && !f.isClone) {
+    const lone = f.brain.loner >= 0.5 && t.side !== f.side && !f.isClone ? this.alliesOf(f, false) : null;
+    if (lone && lone.length) {
+      // Solitário: chega pelo outro lado do alvo, longe do grupo
+      let cx = 0, cy = 0;
+      for (const a of lone) { cx += a.x; cy += a.y; }
+      base = datan2(t.y - cy / lone.length, t.x - cx / lone.length);
+    } else if (t.side !== f.side && !f.isClone) {
       const mates = this.fighters.filter((a) => a.side === f.side && !a.isClone && this.alive(a) && a.target === t);
       if (mates.length > 1) {
         mates.sort((a, b) => a.id - b.id);
@@ -1911,7 +2084,7 @@ class Battle {
         }
       }
     }
-    const ang = base + f.strafe * 0.3;
+    const ang = base + f.strafe * (0.3 + 0.5 * (f.brain.agitated || 0));   // o Agitado não para quieto
     return {
       x: clamp(t.x + dcos(ang) * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius),
       y: clamp(t.y + dsin(ang) * d, ARENA.y0 + f.radius, ARENA.y1 - f.radius),
@@ -2199,6 +2372,7 @@ class Battle {
     this.setLastAction(f, nm);
     if (c.kind === 'special') {
       f.lastSpecialId = ab.id;
+      if ((ab.tags || []).includes('buff')) f.buffed = true;   // (o Líder usa os buffs de equipe primeiro)
       this.addLog(`${f.name} usou ${nm}!`, 'ability', f.side);
     }
     this.executeAbility(f, ab, tgt, c);
@@ -3222,6 +3396,8 @@ class Battle {
     this.stats.kos++;
     const srcOk = src && !src.isClone && src !== tgt;
     if (srcOk) src.stats.kos++;
+    // Vingativo: quem derrubou um aliado vira o alvo dele
+    if (srcOk && src.side !== tgt.side) this.grudge[tgt.side] = src;
     this.addText(tgt.x, tgt.y - 30, 'NOCAUTE!', '#ff5d5d', true);
     this.addLog(`${tgt.name} foi nocauteado!`, 'ko', tgt.side);
     this.shake = Math.max(this.shake, 5);

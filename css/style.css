@@ -196,6 +196,8 @@ p { margin: 0 0 8px; }
 .kf-box > div { margin-bottom: 4px; }
 .race-funcs .rf b { color: var(--gold); }
 .race-funcs .rf.sec b { color: #9fd8ff; }
+.trait-brain { margin: 2px 0 6px; color: #cfe3e8; }
+.trait-brain b { font-weight: normal; color: var(--gold); }
 .synergy { margin-top: 8px; padding: 6px 8px; border: 1px solid #2b4c51; background: rgba(8, 16, 20, 0.35); line-height: 1.5; }
 .synergy b { font-weight: normal; }
 @media (hover: hover) { .mcard:hover { border-color: var(--teal); } }

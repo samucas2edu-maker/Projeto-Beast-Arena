@@ -43,6 +43,11 @@
 //   foco da IA não muda isso); Alfa: sem plano 60,5% · 72% · 97%, planejada 85,5% · 90,5% · 99%;
 //   Bando: sem plano 55% · 70,5% · 96%, planejada 79,5% · 91,5% · 98% (com a Formação em +18%, a planejada
 //   perdia para a mal planejada com +10 níveis: 51%)
+// Medido na v0.18 (raças com função primária e secundária, traços ditando a IA e o Cerco do bando em +6% por
+//   membro; 100 lutas por caso): equipe x equipe 79% · 59% · 66% · 43% · tática 62% (a tática agora é a execução
+//   do cérebro de cada traço); Alfa: sem plano 58% · 77% · 96%, planejada 79,5% · 90% · 99,5%;
+//   Bando: sem plano 49% · 76% · 92,5%, planejada 83,5% · 92,5% · 97,5% (o bando 2 sem plano, 10 níveis abaixo,
+//   fica em ~44%: o líder escolhe o alvo e o bando foca)
 // O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
 // treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
 //

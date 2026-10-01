@@ -388,7 +388,7 @@ const UI = {
       const tr = TRAITS[t];
       if (!tr) return;
       const aff = i === 0 && hasAffinity(mon.traits, role);
-      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: tr.desc + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : '')));
+      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: traitText(t) + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : '')));
     });
     if (bonds) {
       for (const b of bonds) {
@@ -676,6 +676,7 @@ const UI = {
       const aff = i === 0 && hasAffinity(mon.traits, role);
       traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name + (i > 0 ? ' (2º)' : '')), ' ' + tr.desc,
         aff ? el('span', { style: { color: '#6dff8b' } }, ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.') : null,
+        el('div', { class: 'trait-brain' }, [el('b', null, i > 0 ? 'Ajusta o jeito de lutar (metade): ' : 'Jeito de lutar: '), tr.brain]),
         i > 0 ? el('span', { class: 'muted' }, ' Como segundo traço, vale metade.') : null]));
     });
     (opts.bonds || []).forEach((b) => {

@@ -700,6 +700,121 @@ section('Traços com efeito real');
   check('... só uma vez por luta', fb.ko);
 }
 
+section('Traços ditam a IA (v0.18): o traço principal é o cérebro, o segundo vale metade');
+{
+  check('todo traço tem o seu comportamento (brain) e o motor usa cada um', TRAIT_IDS.every((id) => TRAITS[id].brain && TRAITS[id].brain.length > 20)
+    && TRAIT_IDS.every((id) => new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))),
+    TRAIT_IDS.filter((id) => !new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))).join());
+  check('o principal vale 1 e o segundo 0,5; chefe não tem cérebro', JSON.stringify(brainOf(['strategist', 'caretaker'])) === '{"strategist":1,"caretaker":0.5}'
+    && Object.keys(arena([mon({ family: 'canine', seed: 1201 })], [Object.assign(mon({ family: 'canine', seed: 1202 }), { boss: { hp: 2 } })]).fighters[1].brain).length === 0);
+  const A = ABILITIES, setup = (brain, n) => {
+    const bt = arena([mon({ family: 'canine', seed: 1203 }), mon({ family: 'fish', seed: 1204 })], Array.from({ length: n || 2 }, (_, i) => mon({ family: 'reptile', seed: 1210 + i })));
+    bt.fighters.forEach((f) => { quiet(f); f.brain = {}; });
+    const f = bt.fighters[0];
+    f.brain = brain;
+    return { bt, f, al: bt.fighters[1], e1: bt.fighters[2], e2: bt.fighters[3] };
+  };
+  // Estrategista: sempre interrompe com controle (até conjurações curtas); os outros, às vezes e só nas demoradas
+  const tryCut = (brain, total) => {
+    let n = 0;
+    for (let i = 0; i < 200; i++) {
+      const { bt, f, e1, e2 } = setup(brain);
+      f.specials = [A.silencingHowl, A.venomFang]; f.intent = A.venomFang; f.intentT = 9;
+      f.x = 200; f.y = 200; e1.x = 240; e1.y = 200; e2.x = 400; e2.y = 300;
+      bt.rng = makeRng(500 + i);
+      e1.cast = { kind: 'special', ab: A.meteor, t: 0, total };
+      bt.think(f);
+      if (f.intent === A.silencingHowl && f.target === e1) n++;
+    }
+    return n;
+  };
+  const sLong = tryCut({ strategist: 1 }, 0.8), sShort = tryCut({ strategist: 1 }, 0.3), aLong = tryCut({ aggressive: 1 }, 0.8), aShort = tryCut({ aggressive: 1 }, 0.3);
+  check('Estrategista: sempre larga tudo para interromper quem conjura, até conjurações curtas', sLong === 200 && sShort === 200, sLong + ' e ' + sShort + ' de 200');
+  check('... os outros só às vezes (e nunca nas curtas)', aLong > 40 && aLong < 130 && aShort === 0, aLong + ' e ' + aShort + ' de 200');
+  {
+    const { bt, f } = setup({ strategist: 1 });
+    f.specials = [A.silencingHowl, A.venomFang];
+    check('Estrategista: guarda energia para o controle (gasta só o que passa do custo dele)', bt.reserveFor(f, A.venomFang) === A.silencingHowl.cost && bt.reserveFor(f, A.silencingHowl) === 0);
+  }
+  // alvo: o Agressivo vai no mais perto; o Caçador, no de menos vida
+  const pick = (brain) => {
+    const { bt, f, e1, e2 } = setup(brain);
+    f.x = 150; f.y = 200; e1.x = 200; e1.y = 200; e2.x = 360; e2.y = 200; e2.hp = e2.maxHp * 0.3; f.target = null;
+    return bt.chooseTarget(f, [e1, e2]) === e1 ? 'perto' : 'ferido';
+  };
+  check('Agressivo vai no inimigo mais perto; Caçador, no de menos vida', pick({ aggressive: 1 }) === 'perto' && pick({ hunter: 1 }) === 'ferido', pick({ aggressive: 1 }) + ' / ' + pick({ hunter: 1 }));
+  {
+    const { bt, f, e1, e2 } = setup({ stubborn: 1 });
+    f.x = 150; f.y = 200; e1.x = 200; e1.y = 200; e2.x = 300; e2.y = 200;
+    f.target = e1;
+    bt.addStatus(f, 'taunted', 3, { src: e2 }, e2);
+    const stub = bt.chooseTarget(f, [e1, e2]);
+    f.brain = {};
+    check('Teimoso não troca de alvo nem com Provocação (os outros obedecem)', stub === e1 && bt.chooseTarget(f, [e1, e2]) === e2);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ protector: 1 });
+    f.x = 150; f.y = 200; al.x = 300; al.y = 260; al.maxHp = al.hp = 1000; f.maxHp = f.hp = 5000;
+    e1.x = 180; e1.y = 200; e1.target = f; e2.x = 330; e2.y = 260; e2.target = al;
+    check('Protetor: vai em quem ameaça o aliado mais frágil, mesmo com outro inimigo em cima dele', bt.chooseTarget(f, [e1, e2]) === e2);
+    f.target = e2;
+    const g = bt.movementGoal(f);
+    check('... e fica entre o aliado frágil e a ameaça', g && Math.abs(g.x - (al.x * 0.55 + e2.x * 0.45)) < 1e-6 && g.stop === 6);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({});
+    f.x = 200; f.y = 200; e1.x = 260; e1.y = 170; e2.x = 260; e2.y = 230; f.target = null;
+    bt.calls[0] = { by: al, t: e2 };
+    const withCall = bt.chooseTarget(f, [e1, e2]);
+    bt.calls[0] = { by: al, t: e1 };
+    check('Líder: os aliados vão no alvo que ele escolheu', withCall === e2 && bt.chooseTarget(f, [e1, e2]) === e1);
+    al.brain = { leader: 1 }; al.target = null;
+    bt.think(al);
+    check('... e quem escolhe é o Líder', bt.calls[0] && bt.calls[0].by === al && bt.calls[0].t === al.target);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ vengeful: 1 });
+    f.x = 150; f.y = 200; e1.x = 190; e1.y = 200; e2.x = 380; e2.y = 300;
+    bt.knockOut(al, e2);
+    check('Vingativo: vai atrás de quem derrubou um aliado, mesmo longe', bt.grudge[0] === e2 && bt.chooseTarget(f, [e1, e2]) === e2);
+  }
+  {
+    const { bt, f, al } = setup({ caretaker: 1 });
+    f.specials = [A.healingLight, A.venomFang]; f.intent = A.venomFang; f.intentT = 9;
+    al.x = f.x + 40; al.y = f.y; al.hp = al.maxHp * 0.2;
+    bt.think(f);
+    check('Cuidador: aliado quase caindo -> larga o resto e vai curar', f.intent === A.healingLight);
+    al.hp = al.maxHp * 0.6;
+    check('... e com aliado ferido guarda energia para a cura', bt.reserveFor(f, A.venomFang) === A.healingLight.cost);
+  }
+  {
+    const { bt, f } = setup({ defensive: 1 });
+    f.specials = [A.fortify]; f.energy = 100;
+    f.threat = { at: 0, type: 'area', x: f.x + 5, y: f.y, r: 30 };
+    bt.checkThreats(f);
+    check('Defensivo: golpe anunciado vindo -> ergue a defesa antes dele', f.cast && f.cast.ab === A.fortify);
+  }
+  {
+    const { bt, f } = setup({ patient: 1 });
+    f.intent = A.quake; f.energy = 10;
+    const pat = [0, 1, 2, 3, 4].every(() => !bt.wantsBasic(f));
+    f.brain = { aggressive: 1 };
+    check('Paciente segura a energia para a especial; Agressivo gasta assim que pode', pat && [0, 1, 2, 3, 4].every(() => bt.wantsBasic(f)));
+  }
+  {
+    const flees = (brain, hp) => { const { bt, f, e1 } = setup(brain); f.x = 200; f.y = 200; e1.x = 240; e1.y = 200; f.target = e1; f.hp = f.maxHp * hp; f.intent = null; const g = bt.movementGoal(f); return !!(g && g.x < f.x - 20); };
+    check('Covarde foge ferido (45% da vida); Resiliente e Impetuoso nunca fogem', flees({ cowardly: 1 }, 0.4) && !flees({ resilient: 1 }, 0.1) && !flees({ reckless: 1 }, 0.1));
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ loner: 1 }, 3), e3 = bt.fighters[4];
+    f.x = 150; f.y = 200; al.x = 170; al.y = 210; al.target = e1;
+    e1.x = 230; e1.y = 200; e3.x = 240; e3.y = 230; e2.x = 330; e2.y = 120; f.target = null;
+    const lone = bt.chooseTarget(f, [e1, e2, e3]);
+    f.brain = {};
+    check('Solitário: vai no inimigo isolado que ninguém da equipe ataca (os outros, no mais perto)', lone === e2 && bt.chooseTarget(f, [e1, e2, e3]) !== e2);
+  }
+}
+
 section('Reações novas, Eletrocutar em cadeia e Petrificar estilhaçando');
 {
   const sc = reactionCase('water', 'charged');

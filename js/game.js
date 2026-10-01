@@ -1192,14 +1192,14 @@ const Screens = {
     const fam = FAMILIES[mon.family];
     const cost = traitCost(mon);
     const role = monsterRole(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
+    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
       + (role ? 'Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço principal que combina com ela vale 50% a mais (marcado com +). ' : '') + 'Cada troca custa ' + cost + ' DNA.'));
     const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
     const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
     for (const slot of [0, 1]) {
       const cur = mon.traits[slot] || null;
       const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
-        el('p', { class: 'small' }, cur ? [el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), ' ' + TRAITS[cur].desc] : 'Nenhum.')]);
+        el('p', { class: 'small' }, cur ? [el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), ' ' + traitText(cur)] : 'Nenhum.')]);
       const opts = el('div', { class: 'row', style: { gap: '6px' } });
       for (const t of allowed) {
         if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
@@ -1214,7 +1214,7 @@ const Screens = {
       if (pending && pending.slot === slot) {
         const t = pending.trait;
         row.appendChild(el('div', { class: 'panel', style: { marginTop: '8px', background: '#16263a' } }, [
-          el('p', { class: 'small' }, t ? [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc] : 'Tirar o segundo traço.'),
+          el('p', { class: 'small' }, t ? [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + traitText(t)] : 'Tirar o segundo traço.'),
           el('div', { class: 'btn-row' }, [
             Screens.labButton('Confirmar', cost, 'lab.trait', { id: mon.id, slot, trait: t }, () => mon.name + ' mudou de jeito!', 'traits'),
             el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'traits') }, 'Cancelar'),
@@ -1314,7 +1314,7 @@ const Screens = {
     const E = ECONOMY;
     const li = (...parts) => el('li', null, parts);
     const reactionItems = REACTIONS.map((r) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: ELEMENTS[r.trigger].color } }, r.name + ': '), r.desc]));
-    const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + TRAITS[t].desc,
+    const traitItems = TRAIT_IDS.map((t) => el('li', null, [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + traitText(t),
       el('span', { class: 'muted' }, ' (combina com ' + TRAITS[t].roles.map((r) => ROLES[r].name).join(', ') + ')')]));
     const roleItems = ROLE_IDS.map((r) => el('li', null, [el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color } }, ROLES[r].name), ' ' + ROLES[r].desc]));
     const comboItems = Object.keys(COMBOS).map((k) => el('li', null, [el('b', { style: { fontWeight: 'normal', color: COMBOS[k].colors[1] } }, COMBOS[k].name + ' '),
@@ -1375,7 +1375,7 @@ const Screens = {
         el('p', null, 'Subir de nível ajuda: contra a natureza, treinadores e chefes, estar acima do inimigo pesa bastante (e estar abaixo atrapalha pouco). Mas planejar vale mais: uma equipe bem montada vence uma sem plano mesmo com 10 níveis a menos, e contra chefes a Formação Completa vale ainda mais (+' + Math.round(FORMATION.full.dmg * FORMATION.bossMult * 100) + '%). O que mais pesa:'),
         el('ul', null, [
           li('Funções (saem da build): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Não é o corpo que decide: um monstro de corpo pesado pode virar suporte ou atacante, conforme as habilidades, traços e reforços que você escolher. A função não dá atributos; o que conta são as peças. Tanque + Suporte + dano formam a Formação Completa (+' + Math.round(FORMATION.full.dmg * 100) + '% de dano e -' + Math.round(FORMATION.full.dmg * 100) + '% de dano recebido para todos).'),
-          li('Traços: cada um muda a luta de verdade. O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade. Troque traços no Laboratório.'),
+          li('Traços: cada um muda a luta de verdade. O traço principal é o cérebro do monstro: decide o jeito de lutar (o Estrategista guarda o controle para interromper quem conjura, o Protetor fica colado no aliado mais frágil, o Caçador persegue o mais ferido...). O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade (efeitos e jeito de lutar). Troque traços no Laboratório.'),
           li('Elementos: reações entre elementos diferentes, Ressonância entre iguais e Ataques Combinados quando dois monstros de elementos diferentes atacam juntos.'),
         ]),
         el('h3', null, 'Controle, esquiva e tamanho'),
