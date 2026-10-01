@@ -52,7 +52,7 @@ const STATUS_ICONS = {
 // zonas do ambiente desenhadas como nuvens/efeitos (sem arte de chão)
 const ENV_STYLED = { swarm: 1, mist: 1, toxic: 1 };
 
-// Categoria visual de uma habilidade: cor e ícone do balão com o nome sobre quem a usa
+// Categoria visual de uma habilidade (cura, escudo, buff, debuff, controle, defesa, dano): cor e ícone
 const AB_CATS = {
   heal:    { color: '#6dff8b', icon: 'plus' },
   shield:  { color: '#9fd8ff', icon: 'shield' },
@@ -365,7 +365,6 @@ class BattleRenderer {
     this.drawVfx(ctx);
     for (const f of b.fighters) this.drawOverhead(ctx, f, b);
     this.drawTexts(ctx, b);
-    this.drawCallouts(ctx, b);
     if (b.mode === 'boss') this.drawBossMood(ctx, b);
     ctx.restore();
     // clarão do golpe final no chefe
@@ -959,49 +958,6 @@ class BattleRenderer {
     const top = px(f.y) - fr.ay + fr.top - px(f.z || 0);
     const w = fr.right - fr.left, h = fr.bottom - fr.top;
     return { x: px(f.x), y: top + h / 2, rx: w * 0.62, ry: h * 0.62, top, foot: px(f.y), w, h };
-  }
-
-  // Nome da habilidade num balão sobre quem a usa: ícone e cor da categoria (cura, escudo, buff,
-  // debuff, controle, defesa, dano no elemento), borda da cor do lado; balões não se sobrepõem.
-  drawCallouts(ctx, b) {
-    const placed = [];
-    const x0 = Math.round(this.camX) + 1, x1 = Math.round(this.camX) + this.vw - 1;
-    // com o HUD por cima da arena, os balões ficam abaixo dos painéis das equipes
-    const n = Math.max(b.realFighters(0).length, b.realFighters(1).length);
-    const minY = this.bands ? 1 : 5 + (n > 3 ? 7 : 11) * n;
-    for (const fx of b.fx) {
-      if (fx.type !== 'callout' || !fx.f || fx.f.dead || fx.f.ko) continue;
-      const f = fx.f, ab = fx.ab;
-      const catId = abilityCat(ab), cat = AB_CATS[catId];
-      const elemental = catId === 'damage' && (ab.dmg === 'elemental' || ab.kind === 'zone');
-      const color = fx.cut ? '#8a9a98' : elemental ? ELEMENTS[f.element].light : cat.color;
-      const icon = elemental ? (STATUS_DEFS[ELEMENTS[f.element].status] || {}).icon || cat.icon : cat.icon;
-      const tw = PixelFont.measure(fx.text, 1, true);
-      const W = tw + 12, H = 9;
-      const st = this.state(f);
-      const fr = MonsterSprites.frame(f.mon, st.view, 'idle');
-      const head = px(f.y) - fr.ay + fr.top - px(f.z || 0) - 4;
-      const rise = fx.t < 0.12 ? Math.round((0.12 - fx.t) / 0.12 * 3) : 0;
-      let x = clamp(px(f.x) - (W >> 1), x0, x1 - W), y = Math.max(minY, head - 10 - H + rise);
-      // sobe até não cobrir outro balão (perto do topo, desce)
-      for (let guard = 0; guard < 8; guard++) {
-        const hit = placed.find((p) => x < p.x + p.w + 1 && x + W + 1 > p.x && y < p.y + p.h + 1 && y + H + 1 > p.y);
-        if (!hit) break;
-        y = hit.y - H - 1 >= minY ? hit.y - H - 1 : hit.y + hit.h + 1;
-      }
-      placed.push({ x, y, w: W, h: H });
-      const left = fx.dur - fx.t;
-      ctx.globalAlpha = clamp(left / 0.3, 0, 1);
-      ctx.fillStyle = 'rgba(8,16,20,0.86)';
-      ctx.fillRect(x, y, W, H);
-      ctx.fillStyle = f.side === 0 ? '#5ff0d8' : '#ff7a6a';
-      ctx.fillRect(x, y, W, 1); ctx.fillRect(x, y + H - 1, W, 1); ctx.fillRect(x, y, 1, H); ctx.fillRect(x + W - 1, y, 1, H);
-      const P = STATUS_ICONS[icon];
-      if (P) { ctx.fillStyle = color; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (P[j][i] === '#') ctx.fillRect(x + 2 + i, y + 2 + j, 1, 1); }
-      PixelFont.draw(ctx, fx.text, x + 9, y + 2, color, { small: true, shadow: null });
-      if (fx.cut) { ctx.fillStyle = '#c9c9c9'; ctx.fillRect(x + 8, y + 4, tw + 2, 1); }
-    }
-    ctx.globalAlpha = 1;
   }
 
   // silhueta tingida (cache por cor)

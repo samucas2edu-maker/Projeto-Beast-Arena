@@ -45,6 +45,41 @@ function statusIconEl(id) {
   return _statusIconSvg[id].cloneNode(true);
 }
 
+// Estatísticas da luta (aba ao vivo e no fim): em cada categoria, quem fez mais, com barra; o melhor fica em destaque.
+// Os números vêm de f.stats, que o motor só conta (não mudam a luta). Dano ao longo do tempo também entra no dano causado.
+const BATTLE_STATS = [
+  ['dmgDealt', 'Dano causado', '#ff9a5c', true],
+  ['dmgTaken', 'Dano recebido', '#ff6b6b', true],
+  ['healed', 'Cura', '#6dff8b', true],
+  ['shieldGiven', 'Escudo', '#9fd8ff'],
+  ['dotDealt', 'Dano ao longo do tempo', '#b4ff6a'],
+  ['ccTime', 'Controle aplicado', '#ff9ad5', false, (v) => fmtNum(v, 1) + ' s'],
+  ['interrupts', 'Interrupções', '#ffd43b'],
+  ['kos', 'Abates', '#e8f1f2'],
+];
+function battleStatsEl(b, side) {
+  const all = b.realFighters(0).concat(b.realFighters(1));
+  const mine = side || 0;
+  const box = el('div', { class: 'bstats' });
+  for (const [key, label, color, always, fmt] of BATTLE_STATS) {
+    const rows = all.map((f) => ({ f, v: f.stats[key] || 0 })).filter((r) => r.v > 0.05).sort((a, c) => c.v - a.v);
+    if (!rows.length && !always) continue;
+    const top = rows.length ? rows[0].v : 1;
+    const cat = el('div', { class: 'bst-cat' }, el('div', { class: 'bst-head' }, label));
+    if (!rows.length) cat.appendChild(el('div', { class: 'bst-none muted' }, 'ninguém ainda'));
+    rows.forEach((r, i) => {
+      const val = fmt ? fmt(r.v) : fmtInt(Math.round(r.v));
+      cat.appendChild(el('div', { class: 'bst-row' + (i === 0 ? ' best' : '') + (r.f.side === mine ? ' mine' : ' foe') }, [
+        el('span', { class: 'bst-name' }, r.f.name),
+        el('span', { class: 'bst-bar' }, el('i', { style: { width: Math.max(3, Math.round(r.v / top * 100)) + '%', background: color } })),
+        el('span', { class: 'bst-val' }, val),
+      ]));
+    });
+    box.appendChild(cat);
+  }
+  return box;
+}
+
 const BattleView = {
   battle: null,
   renderer: null,
@@ -57,7 +92,8 @@ const BattleView = {
   listT: 0,
   flRows: null,   // linhas da aba Lutadores (uma por monstro)
   potionAnim: null,
-  tab: 'list',   // aba aberta no celular: 'list' (Lutadores) ou 'log' (Registro)
+  tab: 'list',   // aba aberta no celular: 'list' (Lutadores), 'log' (Registro) ou 'stats' (Estatísticas)
+  statsT: 0,
 
   start(battle, opts = {}) {
     this.stop();
@@ -72,6 +108,7 @@ const BattleView = {
     this.canvas = canvas;
     this.logEl = el('div', { class: 'battle-log', 'aria-live': 'polite' });
     this.listEl = el('div', { class: 'fighter-list' });
+    this.statsEl = el('div', { class: 'battle-stats' });
     this.flRows = null;
     this.pauseBtn = el('button', { class: 'btn small', onclick: () => this.togglePause(), title: 'Espaço' }, 'Pausar');
     this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
@@ -83,12 +120,14 @@ const BattleView = {
     this.tabBtns = {
       list: el('button', { class: 'btn small', onclick: () => this.setTab('list') }, 'Lutadores'),
       log: el('button', { class: 'btn small', onclick: () => this.setTab('log') }, 'Registro'),
+      stats: el('button', { class: 'btn small', onclick: () => this.setTab('stats') }, 'Estatísticas'),
     };
     this.secs = {
       log: el('section', { class: 'bs-sec bs-log' }, [el('h3', null, 'Registro'), this.logEl]),
       list: el('section', { class: 'bs-sec bs-list' }, [el('h3', null, 'Lutadores'), this.listEl]),
+      stats: el('section', { class: 'bs-sec bs-stats' }, [el('h3', null, 'Estatísticas'), this.statsEl]),
     };
-    const side = el('div', { class: 'battle-side' }, [el('div', { class: 'bs-tabs' }, [this.tabBtns.list, this.tabBtns.log]), this.secs.log, this.secs.list]);
+    const side = el('div', { class: 'battle-side' }, [el('div', { class: 'bs-tabs' }, [this.tabBtns.list, this.tabBtns.log, this.tabBtns.stats]), this.secs.log, this.secs.list, this.secs.stats]);
     this.wrapEl = el('div', { class: 'battle-wrap' }, [this.titleEl, el('div', { class: 'battle-canvas-box' }, canvas), this.controlsEl,
       el('div', { class: 'battle-hint small muted' }, 'O jogador não controla a luta: os monstros decidem sozinhos pelos seus traços.'), side]);
     UI.setScreen(this.wrapEl, { full: true, keepBattle: true, battle: true });
@@ -180,11 +219,26 @@ const BattleView = {
   setTab(t) {
     this.tab = t;
     if (!this.secs) return;
-    for (const k of ['list', 'log']) {
+    for (const k of ['list', 'log', 'stats']) {
       this.secs[k].classList.toggle('active', k === t);
       this.tabBtns[k].classList.toggle('active', k === t);
     }
     if (t === 'log') this.logEl.scrollTop = this.logEl.scrollHeight;
+    if (t === 'stats') this.renderStats();
+  },
+
+  // aba Estatísticas: refeita a cada meio segundo enquanto está à vista (no computador fica sempre à vista)
+  renderStats() {
+    if (!this.battle || !this.statsEl) return;
+    const y = this.statsEl.scrollTop;
+    this.statsEl.textContent = '';
+    this.statsEl.appendChild(battleStatsEl(this.battle, this.opts.side || 0));
+    this.statsEl.scrollTop = y;
+  },
+
+  // botão das telas de fim de luta: as estatísticas finais num quadro por cima
+  statsButton(b, side) {
+    return el('button', { class: 'btn', onclick: () => UI.modal(battleStatsEl(b, side || 0), { title: 'Estatísticas da luta', narrow: true }) }, 'Estatísticas');
   },
 
   setSpeed(s) {
@@ -233,6 +287,8 @@ const BattleView = {
     this.updateLog();
     this.listT -= dt;
     if (this.listT <= 0) { this.listT = 0.25; this.renderFighterList(); }
+    this.statsT -= dt;
+    if (this.statsT <= 0) { this.statsT = 0.5; if (this.secs.stats.offsetParent) this.renderStats(); }
     if (b.state === 'ended') this.skipBtn.disabled = true;
     if (b.state === 'ended' && !this.endSound) {
       this.endSound = true;

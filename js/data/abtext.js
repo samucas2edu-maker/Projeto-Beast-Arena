@@ -10,7 +10,7 @@
 // Marcas no texto:
 //   [D]            tipo de dano da habilidade ("dano físico" / "dano elemental")
 //   [S:status]     nome do status, na cor dele (STATUS_DEFS)
-//   [K:tipo:texto] palavra-chave (cura, escudo, energia, forca, elemento, defesa, marca, chao, esquiva)
+//   [K:tipo:texto] palavra-chave (cura, escudo, energia, forca, elemento, defesa, marca, chao, esquiva, critico)
 //   {campo.sub}    número tirado da habilidade (ex.: {apply.dur} = 2,5)
 //   {campo:%}      em porcentagem (0.3 -> 30%)
 //   {campo:+%}     bônus de um multiplicador (1.45 -> 45%)
@@ -25,7 +25,7 @@ const AB_TEXT = {
   claw: 'Ataca com as garras em golpes rápidos, causando [D] ao alvo. A cada {hit.every} acertos, o alvo fica [S:bleeding] por {hit.dur} s.',
   punch: 'Soca o alvo, causando [D] e empurrando-o. A cada {hit.every} acertos, o soco deixa o alvo [S:stunned] por {hit.stun} s.',
   finSlap: 'Dá um tapa forte com a nadadeira que causa [D] e joga o alvo para longe: bom para afastar inimigos de aliados frágeis.',
-  sting: 'Ferroa o alvo, causando [D]. Cada ferroada aplica uma dose de [S:poisoned]; o veneno acumula até 5 doses e cada dose tira vida ao longo do tempo.',
+  sting: 'Ferroa o alvo, causando [D]. Cada ferroada aplica uma dose de [S:poisoned]: cada dose tira {ST.poisoned.pct:%} da vida ATUAL por segundo, até {ST.poisoned.max} doses.',
   peck: 'Bica o alvo muito depressa, causando [D]. Ataca {atkSpdMult:+%} mais rápido que o normal.',
   whip: 'Chicoteia o alvo a até {range} px (bem mais que um golpe corpo a corpo comum), causando [D]. A cada {hit.every} acertos, puxa o alvo para perto.',
   elementalBolt: 'Dispara uma rajada do elemento que causa [D] ao primeiro inimigo atingido e o deixa com a [K:marca:marca do elemento].',
@@ -43,7 +43,7 @@ const AB_TEXT = {
   scatterShot: 'Dispara uma carga do elemento que estoura no alvo, causando [D]; metade desse dano respinga nos inimigos a até {hit.splash} px dele.',
 
   // ---------------- passivas ----------------
-  shell: 'Uma couraça dura dá +{mods.defAdd:%} de [K:defesa:Defesa] e deixa o monstro imune a [S:armorBreak].',
+  shell: 'Uma couraça dura dá +{mods.defAdd:%} de [K:defesa:Defesa], tira {mods.flatReduce} de cada golpe recebido no nível 1 (cresce com o nível; nunca mais que 75% do golpe) e deixa o monstro imune a [S:armorBreak].',
   thickHide: 'O couro grosso dá +{mods.edefAdd:%} de [K:defesa:Defesa Elemental], e as [K:marca:marcas elementais] duram {mods.markResist:%} menos neste monstro.',
   regeneration: 'Recupera {mods.regenPct:%} da vida máxima por segundo. Enquanto estiver [S:bleeding], [S:burning] ou [S:poisoned], recupera só um quarto disso.',
   slippery: 'A pele escorregadia dá {mods.evadeProj:%} de chance de desviar de projéteis, e o monstro não pode ser agarrado nem puxado.',
@@ -158,12 +158,42 @@ const AB_TEXT = {
   swap: 'Troca de lugar com o aliado em perigo: ele some por um instante e ganha um [K:escudo:escudo] por 3 s, e este monstro provoca os inimigos dali por {duration} s.',
   reap: 'Golpe giratório que causa [D] a todos a até {radius} px, recupera {lifesteal:%} do dano causado como [K:cura:vida] e deixa os atingidos com [S:grievous] por {apply.dur} s.',
   cocoon: 'Envolve o aliado em mais perigo (ou a si mesmo) num [S:cocooned] por {duration} s: ele não recebe dano nem age e, ao sair, recebe uma [K:cura:cura].',
+
+  // ---------------- v0.18: funções das raças ----------------
+  jellySting: 'Ferroada leve que causa [D] e aplica uma dose de [S:toxin] a cada acerto. Cada dose causa um dano fixo por segundo (não escala com [K:forca:Força] nem com [K:elemento:Elemento]); cada dose nova renova todas, até {ST.toxin.max}, por {ST.toxin.dur} s. No crítico, aplica mais uma dose.',
+  urchinVolley: 'Dispara {count} espinhos em leque; cada um causa [D] e aplica uma dose de [S:toxin] (dano fixo por dose, até {ST.toxin.max} doses renovadas a cada acerto).',
+  inkSpray: 'Esguicha tinta num cone de {range} px: os inimigos atingidos ficam [S:blinded] por {apply.dur} s (erram {ST.blinded.miss:%} dos ataques básicos e golpes corpo a corpo) e [S:slowed] por {apply.dur2} s.',
+  currentHymn: 'Canta para a equipe: os aliados a até {radius} px ficam [S:enraged] por {apply.dur} s (+{ST.enraged.dmg:+%} de dano, +{ST.enraged.atk:+%} de velocidade de ataque e +{ST.enraged.move:+%} de movimento).',
+  toxinGlands: 'O ataque básico também aplica {mods.toxinBasic} dose de [S:toxin] a cada acerto, e as doses que este monstro aplica duram {mods.toxinDur:+%} a mais (fica mais fácil não deixar cair).',
+  featherDart: 'Atira uma pena afiada que causa [D] ao primeiro inimigo no caminho, com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  featherStorm: 'Dispara {count} penas em leque; cada uma causa [D], com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  tailwind: 'Uma corrente de vento empurra a equipe: os aliados a até {radius} px ficam [S:hasted] (+{ST.hasted.atk:+%} de velocidade de ataque e +{ST.hasted.move:+%} de movimento) e [S:energized] (+{ST.energized.regen:+%} de [K:energia:energia] por segundo) por {apply.dur} s.',
+  dawnSong: 'Canto que desperta a equipe: os aliados a até {radius} px ficam [S:energized] por {apply.dur} s (+{ST.energized.regen:+%} de [K:energia:energia] por segundo) e se livram de [S:slowed] e [S:tired].',
+  airCurrents: 'O monstro e os aliados a até 110 px dele atacam e se movem +{mods.auraSpeed:%} mais rápido (vale a maior aura, não somam).',
+  venomFang: 'Morde o alvo, causando [D], e injeta {apply.poison} doses de [S:poisoned]: cada dose tira {ST.poisoned.pct:%} da vida ATUAL por segundo, até {ST.poisoned.max} doses ({ST.poisoned.cap:%} por segundo; em chefes, até {ST.poisoned.bossCap:%}). No crítico, injeta mais {crit.poison} doses.',
+  poisonSpit: 'Cospe veneno à distância, causando [D] e aplicando uma dose de [S:poisoned] a cada acerto (cada dose tira {ST.poisoned.pct:%} da vida ATUAL por segundo).',
+  venomCloud: 'Uma nuvem venenosa cai na área do alvo (raio de {radius} px) após {delay} s: os inimigos ali sofrem [D] e recebem {apply.poison} doses de [S:poisoned].',
+  scaleArmor: 'Endurece as escamas: ganha um [K:escudo:escudo] em si mesmo por {apply.shieldDur} s e fica [S:fortified] por {apply.dur} s (recebe {ST.fortified.taken:-%} menos dano e não pode ser empurrado).',
+  reactiveScales: 'Ao levar um golpe, as escamas reagem: ganha um [K:escudo:escudo] de {mods.hitShield:%} da vida por 4 s (no máximo a cada {mods.hitShieldCd} s).',
+  silencingHowl: 'Uivo que corta o ar: os inimigos a até {radius} px ficam [S:silenced] por {apply.dur} s (sem especiais), e quem estava conjurando é interrompido.',
+  quickClaws: 'Arranha o alvo muitas vezes por segundo, causando [D] a cada golpe e atacando {atkSpdMult:+%} mais rápido que o normal. Golpes fracos e rápidos sentem mais a [K:defesa:redução de dano fixa] dos tanques.',
+  precisePounce: 'Salta para as costas do alvo e ataca, causando [D] que não pode ser esquivado, com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  huntRhythm: 'Acelera o próprio ritmo: fica [S:hasted] por {apply.dur} s (+{ST.hasted.atk:+%} de velocidade de ataque e +{ST.hasted.move:+%} de movimento).',
+  lethalInstinct: '+{mods.critAdd:%} de chance de [K:critico:crítico], e os críticos deste monstro causam +{mods.critDmg:%} a mais.',
+  wither: 'Lança uma maldição que faz o alvo ficar [S:withering] por {apply.dur} s: ele perde de {ST.withering.start:%} a {ST.withering.end:%} da vida por segundo, cada vez mais depressa até o fim.',
+  soulHarvest: 'Colhe a alma do alvo com um raio que causa [D]: tudo o que ainda faltava dos danos ao longo do tempo nele ([S:bleeding], [S:poisoned], [S:toxin], [S:burning], [S:plague], [S:withering]) cai de uma vez, {consumeDots:+%} mais forte, e esses efeitos acabam.',
+  direPresence: 'Os danos ao longo do tempo que este monstro aplica causam {mods.dotMult:+%} a mais.',
+  chillTouch: 'Toque frio que causa [D]. A cada {hit.every} acertos, o alvo fica [S:slowed] por {hit.dur} s; no crítico, fica [S:feared] por {crit.dur} s (foge deste monstro).',
+  corrosiveBite: 'Mordida ácida que causa [D] ignorando toda a [K:defesa:Defesa] do alvo e o deixa com [S:armorBreak] por {apply.dur} s.',
+  piercingStinger: 'Ferroada que causa [D] ignorando {armorPen:%} da [K:defesa:Defesa] do alvo: feita para furar tanques.',
+  chitinPlates: 'Placas duras tiram {mods.flatReduce} de cada golpe recebido no nível 1 (cresce com o nível, como a vida; nunca mais que 75% do golpe) e dão +{mods.defAdd:%} de [K:defesa:Defesa]. Quem bate muitas vezes e fraco sofre mais.',
+  erosion: 'Desgasta a área do alvo (raio de {radius} px) após {delay} s: os inimigos ali ficam com [S:armorBreak] (defesas {ST.armorBreak.def:-%} menores) por {apply.dur} s e [S:weakened] (causam {ST.weakened.dmg:-%} menos dano) por {apply.dur2} s.',
 };
 
 // cores das palavras-chave (as de status vêm de STATUS_DEFS)
 const AB_KW = {
   fis: '#ff9f43', ele: '#7fd7ff', cura: '#6dff8b', escudo: '#9fe0ff', energia: '#f4d35e', forca: '#ff9f43',
-  elemento: '#c8a2ff', defesa: '#d8c690', marca: '#7fd7ff', chao: '#d8b88a', esquiva: '#9fe0ff',
+  elemento: '#c8a2ff', defesa: '#d8c690', marca: '#7fd7ff', chao: '#d8b88a', esquiva: '#9fe0ff', critico: '#ffe066',
 };
 
 // número no formato brasileiro, até 2 casas (0,35 · 1,2 · 40)

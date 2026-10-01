@@ -37,6 +37,11 @@ const STATUS_TUNING = {
   grievous:   { heal: 0.4 },
   exposed:    { taken: 1.15 },
   tired:      { mult: 0.65 },
+  energized:  { regen: 1.6 },
+  // danos ao longo do tempo (v0.18)
+  poisoned:   { pct: 0.005, cap: 0.05, bossCap: 0.025, max: 10, dur: 4 },   // Veneno: % da vida ATUAL por dose por segundo, até o teto
+  toxin:      { dps: 0.35, max: 10, dur: 4.5 },   // Toxina: dano FIXO por dose por segundo (no nível 1; cresce com o nível de quem aplica)
+  withering:  { start: 0.01, end: 0.05 },   // Definhando: % da vida por segundo, subindo do começo ao fim
 };
 const stUp = (v) => '+' + Math.round((v - 1) * 100) + '%';
 const stDown = (v) => '-' + Math.round((1 - v) * 100) + '%';
@@ -58,7 +63,9 @@ const STATUS_DEFS = {
   stunned:    { name: 'Atordoado',      kind: 'cc',     color: '#fff07a', icon: 'stars',  dr: 'hard', desc: 'Não pode se mover nem agir.' },
   slowed:     { name: 'Lento',          kind: 'debuff', color: '#7fb3d5', icon: 'slow',   dr: 'slow', desc: stDown(STATUS_TUNING.slowed.move) + ' vel. de movimento.' },
   weakened:   { name: 'Enfraquecido',   kind: 'debuff', color: '#b38bd9', icon: 'down',   desc: stDown(STATUS_TUNING.weakened.dmg) + ' de dano causado.' },
-  poisoned:   { name: 'Envenenado',     kind: 'debuff', color: '#8fd14f', icon: 'poison', desc: 'Perde vida com o tempo; acumula até 5 doses.' },
+  poisoned:   { name: 'Envenenado',     kind: 'debuff', color: '#8fd14f', icon: 'poison', desc: 'Perde ' + fmtNum(STATUS_TUNING.poisoned.pct * 100, 1) + '% da vida ATUAL por segundo por dose; acumula até ' + STATUS_TUNING.poisoned.max + ' doses (no máximo ' + Math.round(STATUS_TUNING.poisoned.cap * 100) + '% por segundo; em chefes, ' + fmtNum(STATUS_TUNING.poisoned.bossCap * 100, 1) + '%).' },
+  toxin:      { name: 'Toxina',         kind: 'debuff', color: '#3fd6c0', icon: 'poison', desc: 'Perde vida com o tempo: dano fixo por dose (não depende de Força nem de Elemento). Cada dose nova renova todas, até ' + STATUS_TUNING.toxin.max + '; se o tempo acabar, perde todas.' },
+  withering:  { name: 'Definhando',     kind: 'debuff', color: '#a98ae0', icon: 'skull',  desc: 'Perde vida cada vez mais depressa: de ' + Math.round(STATUS_TUNING.withering.start * 100) + '% a ' + Math.round(STATUS_TUNING.withering.end * 100) + '% da vida por segundo, do começo ao fim do efeito.' },
   blinded:    { name: 'Cego',           kind: 'debuff', color: '#f0e6a8', icon: 'blind',  dr: 'blind', desc: Math.round(STATUS_TUNING.blinded.miss * 100) + '% de chance de errar ataques básicos e golpes corpo a corpo.' },
   feared:     { name: 'Apavorado',      kind: 'cc',     color: '#9a6cff', icon: 'fear',   dr: 'hard', desc: 'Foge de quem o assustou, sem conseguir agir.' },
   rooted:     { name: 'Preso',          kind: 'debuff', color: '#8a6a3a', icon: 'root',   dr: 'root', desc: 'Não pode se mover (mas ataca quem estiver ao alcance).' },
@@ -66,6 +73,7 @@ const STATUS_DEFS = {
   taunted:    { name: 'Provocado',      kind: 'debuff', color: '#ff7a3d', icon: 'taunt',  dr: 'taunt', desc: 'Só consegue atacar quem o provocou.' },
   exposed:    { name: 'Exposto',        kind: 'debuff', color: '#ffb0c8', icon: 'expose', desc: 'Recebe ' + stUp(STATUS_TUNING.exposed.taken) + ' de dano (efeito de um Controlador).' },
   hasted:     { name: 'Acelerado',      kind: 'buff',   color: '#7dffb0', icon: 'up',     desc: stUp(STATUS_TUNING.hasted.atk) + ' vel. de ataque e ' + stUp(STATUS_TUNING.hasted.move) + ' vel. de movimento.' },
+  energized:  { name: 'Energizado',     kind: 'buff',   color: '#7de8ff', icon: 'bolt',   desc: stUp(STATUS_TUNING.energized.regen) + ' de energia por segundo.' },
   fortified:  { name: 'Enraizado',      kind: 'buff',   color: '#c9a86b', icon: 'shield', desc: stDown(STATUS_TUNING.fortified.taken) + ' de dano recebido e imune a empurrões.' },
   enraged:    { name: 'Enfurecido',     kind: 'buff',   color: '#ff3b3b', icon: 'rage',   desc: stUp(STATUS_TUNING.enraged.dmg) + ' de dano, ' + stUp(STATUS_TUNING.enraged.atk) + ' vel. de ataque e ' + stUp(STATUS_TUNING.enraged.move) + ' vel. de movimento.' },
   stealth:    { name: 'Oculto',         kind: 'buff',   color: '#8a8aa8', icon: 'eye',    desc: 'Não pode ser alvo. Próximo ataque é crítico.' },

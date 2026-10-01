@@ -68,13 +68,8 @@ const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 //  unstoppable: nem o golpe carregado se interrompe com controle                         -> escudo, Casulo, cura
 //  hunt:        a cada "every" s mira o inimigo com menos vida (ignora Provocação), salta e golpeia
 //               ("power" x a vida de um monstro do nível dele)                         -> Proteger, Casulo, escudo
-// Cada prova tem UMA resposta, a função-chave (KEY_FUNCTIONS em js/data/abilities.js), e cada raça tem poucas.
-// Por isso, num chefe, o efeito que responde a uma prova só pega vindo de quem leva a função-chave dele: crítico
-// que sangra, reação de elemento que atordoa, traço que enfraquece ou Rugido que interrompe não viram atalho.
-const BOSS_TRIAL_STATUS = {
-  stunned: 'paralisia', petrified: 'paralisia', feared: 'paralisia', confused: 'paralisia', silenced: 'paralisia',
-  bleeding: 'ferimentos', poisoned: 'ferimentos', grievous: 'ferimentos', armorBreak: 'quebra', weakened: 'enfraquecimento', tired: 'enfraquecimento',
-};
+// Cada prova tem UMA resposta (KEY_FUNCTIONS em js/data/abilities.js); o efeito que responde pega no chefe vindo de
+// qualquer monstro (a resposta é o efeito, não quem o aplica).
 function bossMech(m) {
   if (!m || typeof m !== 'object') return null;
   const name = (d) => (typeof m.name === 'string' && m.name ? m.name.slice(0, 30) : d);
@@ -168,6 +163,14 @@ const TACTICS = [
 ];
 // Esquiva de ataque anunciado: passo rápido (dash) com um instante de invulnerabilidade a ele
 const DODGE = { cd: 1.6, dash: 0.22, mult: 3.4, iframes: 0.26 };
+// Crítico: dano x1,25 (habilidades e passivas somam com critDmg: Instinto Letal, Bote Preciso...)
+const CRIT_MULT = 1.25;
+// Correntes de Ar: alcance da aura de velocidade
+const SPEED_AURA_R = 110;
+// efeitos que guardam quem os aplicou (o dano conta para ele, Presença Funesta vale, o Apavorado foge dele)
+const SRC_STATUS = { feared: 1, taunted: 1, bleeding: 1, withering: 1 };
+// danos ao longo do tempo (a Colheita consome todos)
+const DOT_STATUS = ['bleeding', 'poisoned', 'burning', 'plague', 'toxin', 'withering'];
 // Guarda (Guardião, Protetor, Proteger Aliado): dano de aliados ao lado que vai para quem protege
 const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
 // quem protege (guarda ou Presença Imponente) chama a atenção dos inimigos a até 70 px
@@ -408,7 +411,7 @@ class Battle {
       prop: { goal: null, cd: 1 + this.rng() * 2.5, carrying: null, interacting: null },
       strafe: this.rng() < 0.5 ? -1 : 1, strafeT: 1 + this.rng() * 3,
       anim: { hit: 0, attack: 0, attackDx: 0, attackDy: 0, bob: this.rng() * 10, castGlow: 0 },
-      stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, guarded: 0, uses: {} },
+      stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kos: 0, crits: 0, reactions: 0, dodges: 0, guarded: 0, uses: {}, shieldGiven: 0, dotDealt: 0, ccTime: 0, interrupts: 0 },
       nextCrit: false, lastAttacker: null, lastHitT: -99, slamCd: 0, isClone: false, dead: false,
       jointGlow: 0, zone: null,
       // retornos decrescentes de controle; contadores de acertos e de reações
@@ -522,15 +525,6 @@ class Battle {
     const def = STATUS_DEFS[id];
     if (!def || !(dur > 0)) return null;
     const hardish = def.dr === 'hard' || id === 'silenced';
-    // Chefe: efeito de prova só de quem tem a função-chave (sem texto: é efeito de acompanhamento)
-    const trial = f.boss && BOSS_TRIAL_STATUS[id];
-    if (trial && !(src && !src.isClone && src.side !== f.side && src.keys && src.keys.includes(trial))) {
-      if (hardish && !(data && data.quiet) && !(this.time - (f.boss.resistT == null ? -9 : f.boss.resistT) < 1.2)) {
-        f.boss.resistT = this.time;
-        this.addText(f.x, f.y - 28, f.boss.unstoppable ? 'IMPARÁVEL' : 'RESISTIU', '#ffb13b');
-      }
-      return null;
-    }
     // Chefe: controle (atordoar, petrificar, apavorar, confundir, silenciar, enraizar) só serve para quebrar o golpe
     // carregado; fora da carga ele resiste (cada comportamento tem a sua resposta: controle não é resposta para tudo).
     // Imparável (comportamento): nem na carga.
@@ -552,7 +546,7 @@ class Battle {
         this.addText(f.x, f.y - 30, 'RESISTIU ' + f.cast.hits + '/' + f.cast.ab.bossMove.resist, '#ffd27a');
         return null;
       }
-      this.interruptCast(f, 'CARGA QUEBRADA!');
+      this.interruptCast(f, 'CARGA QUEBRADA!', src);
     }
     if (def.kind === 'cc' || def.dr === 'silence' || def.dr === 'root') {
       const red = Math.min(0.75, (f.mods.ccReduce || 0) + (f.tfx.ccReduce || 0));
@@ -576,27 +570,30 @@ class Battle {
       dur *= m;
     }
     let s = this.hasStatus(f, id);
+    const before = s ? Math.max(0, s.dur - s.t) : 0;
     if (!this.headless) this.statusPop(f, id, def, !!s);
     if (s) {
       s.dur = Math.max(s.dur - s.t, dur);
       s.t = 0;
-      s.done = 0; // efeitos ao longo do tempo recomeçam a contagem (o restante já entra no novo total)
+      s.done = 0; s.paidT = 0; // efeitos ao longo do tempo recomeçam a contagem (o restante já entra no novo total)
       if (data) Object.assign(s, data);
     } else {
       s = Object.assign({ id, t: 0, dur, tick: 0 }, data || {});
       f.statuses.push(s);
     }
+    // (estatística: o tempo de controle que este efeito somou, para quem aplicou)
+    if (hostile && (def.kind === 'cc' || def.dr === 'silence' || def.dr === 'root')) src.stats.ccTime += Math.max(0, s.dur - before);
     if (def.dr && !noDr) {
       if (def.dr === 'hard') f.dr.hardUntil = this.time + s.dur + (f.boss ? DR_TUNING.bossImmune : f.alpha ? DR_TUNING.alphaImmune : DR_TUNING.hardImmune);
       else { const g = f.dr.soft[def.dr]; g.end = Math.max(g.end, this.time + s.dur); }
     }
     if (def.kind === 'cc') {
-      if (f.cast) this.interruptCast(f);
+      if (f.cast) this.interruptCast(f, null, hostile ? src : null);
       if (f.prop.interacting) f.prop.interacting = null;
       if (f.action && f.action.type !== 'thrown' && f.action.type !== 'pulled') this.endAction(f, true);
       f.dodge = null;
     }
-    if (id === 'silenced' && f.cast && f.cast.kind === 'special') this.interruptCast(f);
+    if (id === 'silenced' && f.cast && f.cast.kind === 'special') this.interruptCast(f, null, hostile ? src : null);
     if (id === 'rooted' && f.action && MOBILITY_KINDS.includes(f.action.type)) this.endAction(f, true);
     // Controlador: o alvo fica Exposto enquanto sofre um efeito negativo dele
     if (hostile && src.mods.exposes && (def.kind === 'debuff' || def.kind === 'cc') && id !== 'exposed') {
@@ -624,9 +621,17 @@ class Battle {
   isCC(f) { return !!(this.hasStatus(f, 'stunned') || this.hasStatus(f, 'petrified') || this.hasStatus(f, 'feared') || this.hasStatus(f, 'confused')); }
   ccImmune(f) { return this.time < f.dr.hardUntil && !this.isCC(f); }
   addPoison(src, f, n) {
-    const s = this.hasStatus(f, 'poisoned');
-    const stacks = Math.min(5, (s ? s.stacks || 1 : 0) + n);
-    this.addStatus(f, 'poisoned', 4, { stacks, src }, src);
+    const T = STATUS_TUNING.poisoned, s = this.hasStatus(f, 'poisoned');
+    const stacks = Math.min(T.max, (s ? s.stacks || 1 : 0) + n);
+    this.addStatus(f, 'poisoned', T.dur, { stacks, src }, src);
+  }
+  // Toxina (v0.18): cada dose nova renova todas (até o teto); o valor de cada dose é fixo (não escala com Força
+  // nem com Elemento): cresce só com o nível de quem aplica, na mesma conta da vida (vale igual em qualquer nível)
+  addToxin(src, f, n) {
+    const T = STATUS_TUNING.toxin, s = this.hasStatus(f, 'toxin');
+    const stacks = Math.min(T.max, (s ? s.stacks || 1 : 0) + n);
+    const dps = Math.max(T.dps * levelHpScale(src && src.level ? src.level : 1), s ? s.dps || 0 : 0);
+    this.addStatus(f, 'toxin', T.dur * ((src && src.mods && src.mods.toxinDur) || 1), { stacks, src, dps }, src);
   }
 
   // Chefe: fases e comportamentos (cada um com o seu jeito de ser combatido; ver bossMech)
@@ -665,8 +670,9 @@ class Battle {
           for (const e of this.enemiesOf(f, true)) this.dealDamage(f, e, f.pctHp * m.power, { type: 'true', color: '#c9a0ff', mech: true });
           break;
         case 'regen':
-          // sangrando ou envenenado (Ferimentos; até 4 s depois: a ferida demora a fechar) o chefe não se cura
-          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'poisoned')) m.cut = 4;
+          // com dano ao longo do tempo de Ferimentos (sangrar, veneno, Toxina, Definhar; até 4 s depois: a ferida demora a
+          // fechar) o chefe não se cura
+          if (this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'poisoned') || this.hasStatus(f, 'toxin') || this.hasStatus(f, 'withering')) m.cut = 4;
           else if (m.cut > 0) m.cut -= dt;
           else if (f.hp < f.maxHp) this.heal(f, f, f.maxHp * m.power * dt, { silent: true, mech: true });
           break;
@@ -747,7 +753,7 @@ class Battle {
       A.shellT -= dt;
       if (A.shellT <= 0) {
         A.shellT = ALPHA.shellEvery;
-        this.addShield(f, f.maxHp * ALPHA.shellPct, ALPHA.shellDur);
+        this.addShield(f, f.maxHp * ALPHA.shellPct, ALPHA.shellDur, f);
         this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
         this.addText(f.x, f.y - 40, 'COURAÇA!', '#9fd8ff', true);
       }
@@ -797,28 +803,39 @@ class Battle {
   // Efeitos ao longo do tempo (queimadura, sangramento, veneno, regeneração):
   // aplicados a cada 0,5s e, ao expirar, o restante — o total é sempre exato.
   dotRate(f, s) {
-    if (s.id === 'burning') return s.dps;
-    if (s.id === 'bleeding') return f.pctHp * 0.015;
-    if (s.id === 'poisoned') return f.pctHp * 0.005 * (s.stacks || 1);
-    if (s.id === 'plague') return f.pctHp * (s.pct || 0.012);
+    const m = (s.src && s.src.mods && s.src.mods.dotMult) || 1;   // Presença Funesta: dano ao longo do tempo maior
+    if (s.id === 'burning') return s.dps * m;
+    if (s.id === 'bleeding') return f.pctHp * 0.015 * m;
+    // Veneno (v0.18): % da vida ATUAL por dose, até o teto (5%/s; em chefe, 2,5%/s)
+    if (s.id === 'poisoned') { const T = STATUS_TUNING.poisoned; return f.hp * Math.min(T.pct * (s.stacks || 1), f.boss ? T.bossCap : T.cap) * m; }
+    // Toxina (v0.18): dano FIXO por dose (o valor vem de quem aplicou: não depende da vida do alvo)
+    if (s.id === 'toxin') return (s.dps || 0) * (s.stacks || 1) * m;
+    // Definhando (v0.18): % da vida que sobe do começo ao fim do efeito
+    if (s.id === 'withering') { const T = STATUS_TUNING.withering, k = clamp(s.t / s.dur, 0, 1); return f.pctHp * (T.start + (T.end - T.start) * k) * m; }
+    if (s.id === 'plague') return f.pctHp * (s.pct || 0.012) * m;
     return s.hps != null ? s.hps : f.pctHp * 0.02;
   }
 
   updateStatuses(f, dt) {
     for (const s of f.statuses) {
       s.t += dt;
-      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen' || s.id === 'poisoned' || s.id === 'plague') {
+      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen' || s.id === 'poisoned' || s.id === 'plague' || s.id === 'toxin' || s.id === 'withering') {
         s.tick += dt;
         const finished = s.t >= s.dur;
         if (s.tick >= 0.5 || finished) {
           s.tick = 0;
-          const due = this.dotRate(f, s) * Math.min(s.t, s.dur) - (s.done || 0);
+          // taxa que muda com o tempo (vida atual, rampa): paga o trecho desde o último pulso
+          const upto = Math.min(s.t, s.dur), variable = s.id === 'poisoned' || s.id === 'withering';
+          const due = variable ? this.dotRate(f, s) * (upto - (s.paidT || 0)) : this.dotRate(f, s) * upto - (s.done || 0);
+          if (variable) s.paidT = upto;
           if (due > 1e-6) {
             s.done = (s.done || 0) + due;
             if (s.id === 'burning') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: ELEMENTS.fire.color });
             else if (s.id === 'bleeding') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#e0445a' });
             else if (s.id === 'poisoned') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#8fd14f' });
             else if (s.id === 'plague') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#9bd14f' });
+            else if (s.id === 'toxin') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#3fd6c0' });
+            else if (s.id === 'withering') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#a98ae0' });
             else this.heal(s.src || f, f, due, { silent: true });
           }
           if (!this.alive(f)) return;
@@ -847,6 +864,7 @@ class Battle {
     if (this.hasStatus(f, 'slowed')) v *= STATUS_TUNING.slowed.move;
     if (this.hasStatus(f, 'hasted')) v *= STATUS_TUNING.hasted.move;
     if (this.hasStatus(f, 'enraged')) v *= STATUS_TUNING.enraged.move;
+    v *= 1 + this.speedAura(f);
     if (this.hasStatus(f, 'avenging')) v *= 1.2;
     if (this.hasStatus(f, 'trailing')) v *= 1.3;
     if (this.hasStatus(f, 'stealth')) v *= 1.3;
@@ -863,13 +881,24 @@ class Battle {
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
     if (this.hasStatus(f, 'hasted')) v *= STATUS_TUNING.hasted.atk;
     if (this.hasStatus(f, 'enraged')) v *= STATUS_TUNING.enraged.atk;
+    v *= 1 + this.speedAura(f);
     if (f.mods.lowHpAtkSpd && f.hp < f.maxHp * 0.5) v *= 1 + f.mods.lowHpAtkSpd;
     if (f.alpha) v *= ALPHA.atkSpd;
     return Math.max(0.2, v);
   }
+  // Correntes de Ar (v0.18): o monstro e os aliados perto dele atacam e andam mais rápido (vale a maior aura)
+  speedAura(f) {
+    let best = 0;
+    for (const o of this.fighters) {
+      if (!o.mods.auraSpeed || o.side !== f.side || o.isClone || !this.alive(o)) continue;
+      if (o === f || dist2(o.x, o.y, f.x, f.y) < SPEED_AURA_R * SPEED_AURA_R) best = Math.max(best, o.mods.auraSpeed);
+    }
+    return best;
+  }
   energyRegen(f) {
     let v = f.base.regen * (f.mods.regenMult || 1) * (1 + (f.tfx.regen || 0) + (f.team ? f.team.regen : 0) + this.leaderBonus(f, 'leaderRegen'));
     if (this.hasStatus(f, 'tired')) v *= ELEMENT_TUNING.tiredMult;
+    if (this.hasStatus(f, 'energized')) v *= STATUS_TUNING.energized.regen;
     if (f.alpha) v *= ALPHA.regen;
     for (const o of this.fighters) {
       if (o === f || o.side !== f.side || o.isClone || !this.alive(o)) continue;
@@ -1002,7 +1031,7 @@ class Battle {
     if (ab.shield) return this.healBase(src, ab.shield) * this.healPower(src);
     return tgt.pctHp * (ab.shieldPct || fallbackPct || 0) * this.healPower(src);
   }
-  critShield(src, a, c) { if (c && (c.shield || c.shieldPct)) this.addShield(a, c.shield ? this.healBase(src, c.shield) * this.healPower(src) : a.pctHp * c.shieldPct * this.healPower(src), 4); }
+  critShield(src, a, c) { if (c && (c.shield || c.shieldPct)) this.addShield(a, c.shield ? this.healBase(src, c.shield) * this.healPower(src) : a.pctHp * c.shieldPct * this.healPower(src), 4, src); }
   healTakenMult(tgt) {
     let m = 1 + (tgt.team ? tgt.team.heal : 0);
     for (const o of this.fighters) {
@@ -1069,7 +1098,7 @@ class Battle {
     if (!f.ko) this.stepRole(f, dt);
     if (f.ko) return;
     if (f.mods.regenPct) {
-      const wounded = this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning') || this.hasStatus(f, 'poisoned');
+      const wounded = this.hasStatus(f, 'bleeding') || this.hasStatus(f, 'burning') || this.hasStatus(f, 'poisoned') || this.hasStatus(f, 'toxin') || this.hasStatus(f, 'withering');
       this.heal(f, f, f.pctHp * f.mods.regenPct * (wounded ? 0.25 : 1) * dt, { silent: true });
     }
     f.energy = Math.min(f.energyMax, f.energy + this.energyRegen(f) * dt);
@@ -1206,10 +1235,9 @@ class Battle {
     this.thinkProps(f);
   }
 
-  // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental). Chefe: só quem
-  // tem Paralisia conta (BOSS_TRIAL_STATUS) e o "interromper" do Rugido não mexe com ele
+  // habilidade especial que interrompe a conjuração de "e" com certeza (ou por reação elemental). Chefe: o
+  // "interromper" do Rugido não mexe com ele (só controle de verdade quebra a carga)
   interruptAbility(f, e) {
-    if (e.boss && !(f.keys && f.keys.includes('paralisia'))) return null;
     for (const ab of f.specials) {
       const ap = ab.apply;
       if ((ab.interrupt && !e.boss) || (ap && (ap.stun || ap.status === 'silenced' || ap.status === 'feared' || ap.status === 'confused'))) return ab;
@@ -1467,7 +1495,7 @@ class Battle {
       case 'totem': return t && !this.props.some((p) => p.def.totem && p.owner === f && !p.gone) ? t : null;
       case 'healRain': {
         const w = this.weakestAlly(f, true);
-        const dots = this.alliesOf(f, true).some((a) => a.statuses.some((s) => s.id === 'burning' || s.id === 'poisoned' || s.id === 'plague' || s.id === 'bleeding'));
+        const dots = this.alliesOf(f, true).some((a) => a.statuses.some((s) => DOT_STATUS.includes(s.id)));
         if (!w || (w.hp / w.maxHp > 0.75 && !dots)) return null;
         return w;
       }
@@ -2097,18 +2125,16 @@ class Battle {
         if (this.rng() < 0.6) this.notifyThreat(tgt, { type: 'area', x: f.x, y: f.y, r: 30 });
       }
     }
-    // nome da habilidade sobre quem a usa, do começo da conjuração até o efeito (só visual)
-    if (kind === 'special' && !this.headless) this.addFx({ type: 'callout', f, ab, text: abilityName(ab, f.element), dur: total + 1.3 });
     if (kind === 'special' && ab.tags && ab.tags.includes('damage') && tgt && tgt.side !== f.side && !extra.joint) {
       this.maybeJoint(f, ab, tgt);
     }
     if (total <= 0.02) this.finishCast(f);
   }
 
-  interruptCast(f, text) {
+  interruptCast(f, text, by) {
     if (!f.cast) return;
+    if (by && !by.isClone && by.side !== f.side) by.stats.interrupts++;   // (estatística)
     if (f.cast.kind === 'special') f.energy = Math.min(f.energyMax, f.energy + f.cast.ab.cost * 0.5);
-    if (!this.headless) for (const fx of this.fx) if (fx.type === 'callout' && fx.f === f && !fx.cut) { fx.cut = true; fx.dur = Math.min(fx.dur, fx.t + 0.6); }
     this.addText(f.x, f.y - 26, text || 'INTERROMPIDO', text ? '#ffd27a' : '#c9c9c9', !!text);
     if (text) this.addLog(f.name + ': ' + text.toLowerCase().replace('!', '') + '!', 'sys');
     f.cast = null;
@@ -2326,7 +2352,7 @@ class Battle {
           this.addLog(`${f.name} reviveu ${tgt.name}!`, 'heal', f.side);
         } else {
           this.heal(f, tgt, ab.power * dmgMult(this.elemPower(f)), { crit, ability: true });
-          this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.12), 4);
+          this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.12), 4, f);
         }
         if (crit) this.critShield(f, tgt, ab.crit);
         this.addFx({ type: 'holy', x: tgt.x, y: tgt.y, dur: 0.8 });
@@ -2343,7 +2369,7 @@ class Battle {
         break;
       }
       case 'shieldAlly': {
-        this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.2), ab.duration || 5);
+        this.addShield(tgt, this.shieldOf(f, tgt, ab, 0.2), ab.duration || 5, f);
         this.addFx({ type: 'shieldForm', f: tgt, x: tgt.x, y: tgt.y, dur: 0.8 });
         this.addFx({ type: 'link', a: f, b: tgt, dur: 0.5, color: '#9fd8ff' });
         this.addText(tgt.x, tgt.y - 28, 'BARREIRA!', '#9fd8ff');
@@ -2354,7 +2380,7 @@ class Battle {
         this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius || 100, color: '#9fd8ff', dur: 0.5 });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > (ab.radius || 100)) continue;
-          this.addShield(a, this.shieldOf(f, a, ab, 0.12), ab.duration || 3.5);
+          this.addShield(a, this.shieldOf(f, a, ab, 0.12), ab.duration || 3.5, f);
           this.addFx({ type: 'shieldForm', f: a, x: a.x, y: a.y, dur: 0.7 });
         }
         this.addText(f.x, f.y - 30, 'REDOMA!', '#9fd8ff');
@@ -2431,6 +2457,7 @@ class Battle {
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.addStatus(a, ab.apply.status, ab.apply.dur);
+          if (ab.apply.status2) this.addStatus(a, ab.apply.status2, ab.apply.dur2 || ab.apply.dur);
           if (ab.cleanse) a.statuses = a.statuses.filter((s) => !ab.cleanse.includes(s.id));
           if (crit) this.critShield(f, a, ab.crit);
         }
@@ -2439,7 +2466,9 @@ class Battle {
       case 'selfBuff': {
         const st = ab.apply.status;
         this.addStatus(f, st, ab.apply.dur);
+        if (ab.apply.status2) this.addStatus(f, ab.apply.status2, ab.apply.dur2 || ab.apply.dur);
         if (ab.apply.healPct) this.heal(f, f, f.pctHp * ab.apply.healPct, { ability: true });
+        if (ab.apply.shield) this.addShield(f, this.healBase(f, ab.apply.shield) * this.healPower(f), ab.apply.shieldDur || 5, f);
         if (st === 'enraged') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 30, color: '#ff3b3b', dur: 0.4, vfx: 'roar' }); this.addText(f.x, f.y - 30, 'FRENESI!', '#ff3b3b'); }
         else if (st === 'evasive') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 24, color: '#9fe0ff', dur: 0.4 }); this.ghost(f); }
         else this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
@@ -2450,7 +2479,7 @@ class Battle {
         let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
         const ll = dhypot(ddx, ddy) || 1;
         f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
-        this.addShield(f, ab.shield ? this.healBase(f, ab.shield) * this.healPower(f) : f.pctHp * (ab.shieldPct || 0.15), 4);
+        this.addShield(f, ab.shield ? this.healBase(f, ab.shield) * this.healPower(f) : f.pctHp * (ab.shieldPct || 0.15), 4, f);
         this.ghost(f);
         break;
       }
@@ -2620,7 +2649,7 @@ class Battle {
         f.x = a.x; f.y = a.y; a.x = x0; a.y = y0;
         a.dodge = null;
         this.addStatus(a, 'phased', 0.6);
-        this.addShield(a, this.shieldOf(f, a, ab, 0.1), 3);
+        this.addShield(a, this.shieldOf(f, a, ab, 0.1), 3, f);
         for (const e of this.enemiesOf(f, false)) {
           if (this.edgeDist(f, e) > (ab.radius || 60)) continue;
           if (this.addStatus(e, 'taunted', ab.duration || 2, { src: f, quiet: true }, f)) e.target = f;
@@ -2631,7 +2660,7 @@ class Battle {
         break;
       }
       case 'cocoon': {
-        if (tgt.cast) this.interruptCast(tgt);
+        if (tgt.cast) this.interruptCast(tgt, null, f);
         if (tgt.action && tgt.action.type !== 'thrown' && tgt.action.type !== 'pulled') this.endAction(tgt, true);
         tgt.dodge = null;
         this.addStatus(tgt, 'cocooned', ab.duration || 2, ab.power ? { healAmt: this.healBase(f, ab.power), src: f } : { healPct: (ab.healPct || 0.15), src: f });
@@ -2726,7 +2755,7 @@ class Battle {
         this.addFx({ type: 'burst', x: tgt.x, y: tgt.y - 6, color: '#ffb13b', dur: 0.4 });
       }
     }
-    let isCrit = !o.noCrit && srcOk && (src.nextCrit || this.rng() < this.critChance(src, tgt));
+    let isCrit = !o.noCrit && srcOk && (src.nextCrit || this.rng() < this.critChance(src, tgt) + (ab.critAdd || 0));
     if (srcOk && src.nextCrit && !o.noCrit) {
       mult *= 1.5;
       src.nextCrit = false;
@@ -2739,7 +2768,7 @@ class Battle {
       const useElem = ab.dmg === 'elemental' || ab.scale === 'elem' || o.scaleElem;
       const stat = useElem ? this.elemPower(src) : this.strPower(src);
       let amount = ab.power * dmgMult(stat) * mult * this.rng.range(0.92, 1.08);
-      if (isCrit) amount *= 1.25;
+      if (isCrit) amount *= CRIT_MULT + (ab.critDmg || 0) + (src.mods.critDmg || 0);
       const markMult = (isCrit && ab.crit && ab.crit.statusDurMult ? ab.crit.statusDurMult : 1) * (ab.markMult || 1);
       done = this.dealDamage(src, tgt, amount, { type: ab.dmg === 'elemental' ? 'elemental' : 'physical', element, crit: isCrit, melee: !!o.melee, markMult, ab, armorPen: ab.armorPen || 0 });
     }
@@ -2750,6 +2779,10 @@ class Battle {
       if (this.hasStatus(src, 'vampiric')) ls += STATUS_TUNING.vampiric.steal;
       if (ls > 0) this.heal(src, src, done * ls, { silent: done * ls < 2 });
     }
+    // Glândulas de Toxina: o ataque básico também aplica uma dose
+    if (o.isBasic && srcOk && done > 0 && src.mods.toxinBasic && this.alive(tgt)) this.addToxin(src, tgt, src.mods.toxinBasic);
+    // Colheita (v0.18): o que ainda faltava dos danos ao longo do tempo do alvo cai de uma vez, mais forte
+    if (ab.consumeDots && srcOk && this.alive(tgt)) done += this.harvestDots(src, tgt, ab.consumeDots);
     if (!this.alive(tgt)) return true;
     if (ab.apply) this.applyEffects(src, tgt, ab.apply, isCrit, ab);
     if (ab.plague && srcOk) {
@@ -2772,7 +2805,7 @@ class Battle {
         tgt.energy -= e; src.energy = Math.min(src.energyMax, src.energy + e);
         if (e >= 1) this.addText(tgt.x + 8, tgt.y - 16, '-' + Math.round(e) + ' EN', '#c08bff');
       }
-      if (ab.interrupt && tgt.cast && !tgt.boss) this.interruptCast(tgt);   // chefe: só Paralisia quebra a carga
+      if (ab.interrupt && tgt.cast && !tgt.boss) this.interruptCast(tgt, null, src);   // chefe: só Paralisia quebra a carga
       if (src.mods.drainHit && done > 0) tgt.energy = Math.max(0, tgt.energy - src.mods.drainHit);
       if (src.tfx.trick && done > 0 && this.alive(tgt) && this.rng() < src.tfx.trick) this.addStatus(tgt, SOFT_TRICKS[Math.floor(this.rng() * 3)], 2, { quiet: true }, src);
       // Defensivo: revida golpe corpo a corpo
@@ -2781,13 +2814,32 @@ class Battle {
     return true;
   }
 
+  // dano que ainda falta de cada dano ao longo do tempo do alvo (sem contar o que já caiu)
+  dotLeft(f, s) {
+    const left = Math.max(0, s.dur - s.t);
+    if (s.id === 'withering') { const T = STATUS_TUNING.withering, k = clamp(s.t / s.dur, 0, 1); return f.pctHp * (T.start + (T.end - T.start) * (k + 1) / 2) * left * ((s.src && s.src.mods && s.src.mods.dotMult) || 1); }
+    return this.dotRate(f, s) * left;
+  }
+  harvestDots(src, tgt, mult) {
+    let total = 0;
+    const ids = [];
+    for (const s of tgt.statuses) if (DOT_STATUS.includes(s.id)) { total += this.dotLeft(tgt, s); ids.push(s.id); }
+    if (!ids.length) return 0;
+    tgt.statuses = tgt.statuses.filter((s) => !ids.includes(s.id));
+    this.addText(tgt.x, tgt.y - 34, 'COLHEITA!', '#a98ae0', true);
+    this.addFx({ type: 'burst', x: tgt.x, y: tgt.y - 8, color: '#a98ae0', dur: 0.45 });
+    return this.dealDamage(src, tgt, total * mult, { type: 'true', raw: true, color: '#a98ae0' });
+  }
+
   applyEffects(src, tgt, ap, isCrit, ab) {
     if (ap.stun) {
       const d = isCrit && ab.crit && ab.crit.stun ? Math.max(ab.crit.stun, ap.stun) : ap.stun;
       this.addStatus(tgt, 'stunned', d, null, src);
     }
-    if (ap.status && STATUS_DEFS[ap.status].kind !== 'buff') this.addStatus(tgt, ap.status, ap.dur, ap.status === 'feared' || ap.status === 'taunted' ? { src } : null, src);
-    if (ap.status2) this.addStatus(tgt, ap.status2, ap.dur2, null, src);
+    if (ap.status && STATUS_DEFS[ap.status].kind !== 'buff') this.addStatus(tgt, ap.status, ap.dur, SRC_STATUS[ap.status] ? { src } : null, src);
+    if (ap.status2) this.addStatus(tgt, ap.status2, ap.dur2, SRC_STATUS[ap.status2] ? { src } : null, src);
+    if (ap.poison) this.addPoison(src, tgt, ap.poison);
+    if (ap.toxin) this.addToxin(src, tgt, ap.toxin);
   }
 
   // efeito a mais conforme o elemento de quem usou (Sopro, Queda Elemental)
@@ -2809,9 +2861,10 @@ class Battle {
     if (h.chance && this.rng() >= h.chance) return;
     if (!this.alive(tgt)) return;
     if (h.stun) this.addStatus(tgt, 'stunned', h.stun, { quiet: true }, src);
-    if (h.status) this.addStatus(tgt, h.status, h.dur, Object.assign({ quiet: true }, h.status === 'bleeding' ? { src } : null), src);
-    if (h.status2) this.addStatus(tgt, h.status2, h.dur2, { quiet: true }, src);
+    if (h.status) this.addStatus(tgt, h.status, h.dur, Object.assign({ quiet: true }, SRC_STATUS[h.status] ? { src } : null), src);
+    if (h.status2) this.addStatus(tgt, h.status2, h.dur2, Object.assign({ quiet: true }, SRC_STATUS[h.status2] ? { src } : null), src);
     if (h.poison) this.addPoison(src, tgt, h.poison);
+    if (h.toxin) this.addToxin(src, tgt, h.toxin);
     // respingo: metade do dano nos inimigos em volta do alvo (Rajada Dispersa)
     if (h.splash && !o.splashHit) {
       for (const e of this.enemiesOf(src, false)) {
@@ -2846,7 +2899,9 @@ class Battle {
 
   applyCritEffect(src, tgt, ab, o) {
     const c = ab.crit;
-    if (c.status) this.addStatus(tgt, c.status, c.dur, c.status === 'bleeding' ? { src, quiet: true } : { quiet: true }, src);
+    if (c.status) this.addStatus(tgt, c.status, c.dur, SRC_STATUS[c.status] ? { src, quiet: true } : { quiet: true }, src);
+    if (c.toxin) this.addToxin(src, tgt, c.toxin);
+    if (c.poison) this.addPoison(src, tgt, c.poison);
     if (c.stun && !(ab.apply && ab.apply.stun)) this.addStatus(tgt, 'stunned', c.stun, { quiet: true }, src);
     if (c.pull && !tgt.mods.noGrab && !tgt.boss) {
       const dx = src.x - tgt.x, dy = src.y - tgt.y, l = dhypot(dx, dy) || 1;
@@ -2982,6 +3037,9 @@ class Battle {
       if (o.type === 'physical') amount *= 1 - this.defense(tgt) * (1 - (o.armorPen || 0));
       else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt) * (1 - (o.armorPen || 0));
       amount *= this.dmgDealtMult(src, tgt, o.mech) * this.dmgTakenMult(tgt) * this.overtimeMult();
+      // redução de dano fixa (v0.18; Couraça, Placas Quitinosas...): tira um tanto de cada golpe (cresce com o nível, como
+      // a vida). Quem bate muitas vezes e fraco (assassino de velocidade de ataque) sente mais. Nunca mais que 75% do golpe.
+      if (tgt.mods.flatReduce && (o.type === 'physical' || o.type === 'elemental')) amount = Math.max(amount * 0.25, amount - tgt.mods.flatReduce * levelHpScale(tgt.level));
     }
     if (dotConvert) {
       // "recebe o dobro de dano, porém ao longo de 4 segundos"
@@ -3013,8 +3071,14 @@ class Battle {
     if (amount > 0) {
       tgt.hp -= amount;
       tgt.stats.dmgTaken += amount;
+      // Escamas Reativas: ao levar um golpe, ganha um escudo (com recarga)
+      if (!o.dot && tgt.mods.hitShield && tgt.hp > 0 && this.time >= (tgt.hitShieldT || 0)) {
+        tgt.hitShieldT = this.time + (tgt.mods.hitShieldCd || 5);
+        this.addShield(tgt, tgt.pctHp * tgt.mods.hitShield * this.healPower(tgt), 4, tgt);
+        if (!this.headless) this.addFx({ type: 'shieldForm', f: tgt, dur: 0.5 });
+      }
       if (o.guardHit) tgt.stats.guarded += amount;
-      if (srcOk && src !== tgt) src.stats.dmgDealt += amount;
+      if (srcOk && src !== tgt) { src.stats.dmgDealt += amount; if (o.dot) src.stats.dotDealt += amount; }
       tgt.anim.hit = 0.15;
       const col = o.color || (o.crit ? '#ffe066' : o.element ? ELEMENTS[o.element].light : '#ffffff');
       const shown = Math.max(1, Math.round(amount));
@@ -3128,8 +3192,10 @@ class Battle {
     return real;
   }
 
-  addShield(tgt, amount, dur) {
+  addShield(tgt, amount, dur, src) {
     if (!this.alive(tgt)) return;
+    // (estatística: o quanto o escudo cresceu, para quem deu)
+    if (src && !src.isClone && amount > tgt.shield) src.stats.shieldGiven += amount - tgt.shield;
     tgt.shield = Math.max(tgt.shield, amount);
     tgt.shieldT = Math.max(tgt.shieldT, dur);
   }
@@ -3445,7 +3511,7 @@ class Battle {
     if (bestP) { dirX = bestP.x - t.x; dirY = bestP.y - t.y; l = dhypot(dirX, dirY) || 1; dirX /= l; dirY /= l; }
     const isCrit = this.rng() < this.critChance(f, t);
     if (isCrit) { f.stats.crits++; this.stats.crits++; }
-    if (t.cast) this.interruptCast(t);
+    if (t.cast) this.interruptCast(t, null, f);
     t.prop.interacting = null;
     t.dodge = null;
     t.action = { type: 'thrown', fx: t.x, fy: t.y, tx: t.x + dirX * d, ty: t.y + dirY * d, t: 0, dur: 0.3 + d / 450, by: f, ab, o, crit: isCrit };
@@ -3463,7 +3529,7 @@ class Battle {
     const dx = t.x - f.x, dy = t.y - f.y, l = dhypot(dx, dy) || 1;
     const stop = f.radius + t.radius + 4;
     if (l <= stop + 4) return;
-    if (t.cast) this.interruptCast(t);
+    if (t.cast) this.interruptCast(t, null, f);
     t.prop.interacting = null;
     t.dodge = null;
     t.action = { type: 'pulled', fx: t.x, fy: t.y, tx: f.x + dx / l * stop, ty: f.y + dy / l * stop, t: 0, dur: clamp(l / 500, 0.15, 0.4) };

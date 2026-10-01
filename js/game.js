@@ -942,8 +942,8 @@ const Screens = {
     const summary = b.summary();
     const reacts = Object.entries(summary.stats.reactions).map(([k, v]) => REACTIONS.find((r) => r.id === k).name + ' ×' + v).join(', ');
     body.appendChild(el('p', { class: 'small muted' }, 'Duração ' + fmtTime(summary.time) + ' · Críticos ' + summary.stats.crits + ' · Esquivas ' + summary.stats.dodges + (summary.stats.joint ? ' · Ataques conjuntos ' + summary.stats.joint : '') + (reacts ? ' · Reações: ' + reacts : '')));
-    const actions = [el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mapa')];
-    if (!won || allKo) actions.unshift(el('button', { class: 'btn gold', onclick: () => { m.close(); Game.recall(); } }, 'Voltar à vila'));
+    const actions = [BattleView.statsButton(b), el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mapa')];
+    if (!won || allKo) actions.splice(1, 0, el('button', { class: 'btn gold', onclick: () => { m.close(); Game.recall(); } }, 'Voltar à vila'));
     body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, actions));
     Screens.topbar();
     const m = UI.modal(body, { title: won ? 'Vitória!' : 'Derrota', narrow: true, closable: false });
@@ -1587,6 +1587,7 @@ const Screens = {
           el('p', { class: 'small muted' }, 'Reações: ' + reacts + ' · Ataques conjuntos: ' + sm.stats.joint + ' · Usos do cenário: ' + sm.stats.propUses),
           el('div', { class: 'table-scroll' }, el('table', { class: 'sim-table' }, [el('tr', null, ['Monstro', 'Dano', 'Recebido', 'Cura', 'Críticos', 'Esquivas', 'Final'].map((h) => el('th', null, h))), ...rows])),
           el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
+            BattleView.statsButton(b),
             el('button', { class: 'btn', onclick: () => { m.close(); Game.act(() => this.sandboxWatch()); } }, 'Assistir de novo'),
             el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.sandbox(); } }, 'Voltar à Arena de Testes'),
           ]),

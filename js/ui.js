@@ -334,14 +334,27 @@ const UI = {
       return b;
     }));
   },
-  // ficha: forças e fraquezas da raça e o que a build de agora leva
+  // funções da raça (primária e secundária; o Humanoide é versátil); brief: só os nomes (o que fazem fica no title)
+  raceFuncs(familyId, brief) {
+    const fu = (FAMILIES[familyId] && FAMILIES[familyId].funcs) || [];
+    const out = [];
+    fu.forEach((x, i) => {
+      const R = RACE_FUNCS[x];
+      if (i) out.push(' · ');
+      out.push(el('span', { class: 'rf' + (i ? ' sec' : ''), title: R.desc }, [el('b', null, R.name),
+        brief ? null : el('span', { class: 'muted' }, ' (' + (fu.length > 1 ? (i ? 'secundária' : 'primária') + ': ' : '') + R.desc + ')')]));
+    });
+    return el('span', { class: 'race-funcs' }, out);
+  },
+  // ficha: funções, forças e fraquezas da raça e o que a build de agora leva
   keyBox(mon) {
     const fam = FAMILIES[mon.family];
     const info = this.keyInfoBox();
     const box = el('div', { class: 'small kf-box' });
     const mine = monsterKeys(mon);
     if (!mon.model) {
-      box.appendChild(el('div', null, [el('b', null, 'Forças da raça (' + fam.plural + '): '), this.keyChips(fam.keys, info)]));
+      box.appendChild(el('div', null, [el('b', null, 'Funções da raça (' + fam.plural + '): '), this.raceFuncs(mon.family)]));
+      box.appendChild(el('div', null, [el('b', null, 'Forças contra os chefes: '), this.keyChips(fam.keys, info)]));
       box.appendChild(el('div', null, [el('b', null, 'Fraquezas: '), this.keyChips(familyWeaknesses(mon.family), info, true)]));
     }
     box.appendChild(el('div', null, [el('b', null, (mon.model ? 'Esta criatura leva' : 'Esta build leva') + ': '), mine.length ? this.keyChips(mine, info) : el('span', { class: 'muted' }, 'nenhuma')]));

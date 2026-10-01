@@ -194,6 +194,8 @@ p { margin: 0 0 8px; }
 .kf[aria-pressed="true"] { background: rgba(255, 255, 255, 0.1); }
 .kf-box { margin-bottom: 8px; }
 .kf-box > div { margin-bottom: 4px; }
+.race-funcs .rf b { color: var(--gold); }
+.race-funcs .rf.sec b { color: #9fd8ff; }
 .synergy { margin-top: 8px; padding: 6px 8px; border: 1px solid #2b4c51; background: rgba(8, 16, 20, 0.35); line-height: 1.5; }
 .synergy b { font-weight: normal; }
 @media (hover: hover) { .mcard:hover { border-color: var(--teal); } }
@@ -326,6 +328,21 @@ p { margin: 0 0 8px; }
 .fl.open .fl-act { white-space: normal; }
 .fl-info { display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 15px; margin-top: 2px; }
 .fl-st { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* aba Estatísticas: categorias com barras; o melhor de cada uma em destaque (faixa e valor dourados; o nome fica na cor do lado) */
+.battle-stats { font-size: 15px; line-height: 1.1; background: var(--bg2); border: 2px solid var(--border); padding: 5px 6px; overflow-y: auto; overscroll-behavior: contain; max-height: 320px; }
+.bstats { display: flex; flex-direction: column; gap: 7px; }
+.bst-head { font-family: var(--pixel); font-size: 7px; color: var(--muted); margin-bottom: 3px; }
+.bst-row { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto; align-items: center; gap: 6px; margin-bottom: 1px; }
+.bst-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bst-row.mine .bst-name { color: #bfe9ff; }
+.bst-row.foe .bst-name { color: #ffc4bd; }
+.bst-bar { height: 7px; background: rgba(255, 255, 255, 0.06); }
+.bst-bar i { display: block; height: 100%; }
+.bst-val { font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; }
+.bst-row.best { background: rgba(255, 212, 59, 0.09); }
+.bst-row.best .bst-val { color: var(--gold); }
+.bst-none { font-size: 14px; }
+.modal .battle-stats, .modal .bstats { max-height: none; }
 @media (max-width: 1100px) {
   .battle-wrap {
     grid-template-columns: minmax(0, 1fr);
@@ -532,7 +549,7 @@ body.busy::after {
   .bs-sec h3 { display: none; }
   .bs-sec:not(.active) { display: none; }
   .bs-sec.active { flex: 1; }
-  .battle-log, .fighter-list { flex: 1; height: auto; min-height: 0; }
+  .battle-log, .fighter-list, .battle-stats { flex: 1; height: auto; min-height: 0; max-height: none; }
 }
 
 /* tela em pé bem alta (tablet): Lutadores e Registro juntos, um embaixo do outro (sem abas), em vez de um
@@ -543,7 +560,8 @@ body.busy::after {
   .bs-sec h3 { display: block; font-size: 9px; }
   .bs-sec.bs-list { order: -1; flex: 0 1 auto; max-height: 42%; }
   .bs-sec.bs-log { flex: 1 1 0; }
-  .fighter-list { flex: 0 1 auto; }
+  .bs-sec.bs-stats { flex: 0 1 auto; max-height: 34%; }
+  .fighter-list, .battle-stats { flex: 0 1 auto; }
 }
 
 /* celular em pé (tela estreita): o nome do jogo sai do cabeçalho e os contadores usam a largura toda

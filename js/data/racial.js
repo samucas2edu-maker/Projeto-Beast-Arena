@@ -73,10 +73,10 @@ const RACE_PASSIVE = {
   fish:       { key: 'moveMult', v: 1.06, how: 'mult' },
   bird:       { key: 'rangeMult', v: 1.06, how: 'mult' },
   reptile:    { key: 'defAdd', v: 0.03, how: 'add' },
-  canine:     { key: 'chaseMove', v: 0.06, how: 'add' },
+  canine:     { key: 'lifesteal', v: 0.03, how: 'add' },
   feline:     { key: 'critAdd', v: 0.03, how: 'add' },
   ghost:      { key: 'ignorePhys', v: 0.04, how: 'add' },
-  aberration: { key: 'lifesteal', v: 0.03, how: 'add' },
+  aberration: { key: 'flatReduce', v: 0.5, how: 'add' },
   elemental:  { key: 'elemMult', v: 1.04, how: 'mult' },
   humanoid:   { key: 'regenMult', v: 1.05, how: 'mult' },
   mythic:     { key: 'hpMult', v: 1.04, how: 'mult' },
@@ -111,8 +111,8 @@ function raceVariant(base, fam) {
       mul('cost', 0.9);
       if (hasMag()) mag(0.9); else durs(0.9);
       break;
-    case 'bird':   // do alto: alcance e deslocamento; de perto, golpes mais rápidos
-      if (ab.range >= 60) { mul('range', 1.2); mul('speed', 1.15); if (hasMag()) mag(0.93); else mul('cost', 1.05); }
+    case 'bird':   // do alto: alcance, deslocamento e tiros críticos (atirador crítico); de perto, golpes mais rápidos
+      if (ab.range >= 60) { mul('range', 1.2); mul('speed', 1.15); if (raceHits(ab)) ab.critAdd = r2((ab.critAdd || 0) + 0.08); if (hasMag()) mag(0.93); else mul('cost', 1.05); }
       else if (ab.radius) { mul('radius', 1.12); if (hasMag()) mag(0.95); else mul('cost', 1.05); }
       else if (ab.dashDist) mul('dashDist', 1.2);
       else if (basic) { ab.atkSpdMult = r2((ab.atkSpdMult || 1) * 1.08); mag(0.95); }
@@ -126,12 +126,12 @@ function raceVariant(base, fam) {
       if (basic) ab.atkSpdMult = r2((ab.atkSpdMult || 1) * 0.9);
       else if (ab.cast > 0.05) mul('cast', 1.3); else mul('cost', 1.1);
       break;
-    case 'canine': // caça em bando: o ferido sofre mais
-      if (raceHits(ab) && !ab.execute) { ab.execute = { below: 0.5, bonus: 0.2, quiet: true }; mag(0.95); }
-      else { mul('cost', 0.85); durs(0.92); }
+    case 'canine': // lutador que rouba vida; controles (atordoar, silenciar) mais longos
+      if (raceHits(ab)) { ab.lifesteal = r2((ab.lifesteal || 0) + 0.12); mag(0.95); }
+      else { mul('cost', 0.9); durs(1.12); }
       break;
-    case 'feline': // precisão: atravessa a defesa
-      if (raceHits(ab)) { ab.armorPen = r2(Math.min(0.75, (ab.armorPen || 0) + 0.25)); mag(0.97); }
+    case 'feline': // assassino: mais chance de crítico e críticos mais fortes
+      if (raceHits(ab)) { ab.critAdd = r2((ab.critAdd || 0) + 0.08); ab.critDmg = r2((ab.critDmg || 0) + 0.25); mag(0.95); }
       else if (ab.cast > 0.05) { mul('cast', 0.75); mul('cost', 0.95); } else mul('cost', 0.88);
       break;
     case 'ghost':  // o físico escala com o Elemento; o elemental atravessa parte da Defesa Elemental
@@ -139,8 +139,8 @@ function raceVariant(base, fam) {
       else if (raceHits(ab)) { ab.armorPen = r2(Math.min(0.75, (ab.armorPen || 0) + 0.15)); mag(0.97); }
       else { durs(1.15); mul('cost', 1.08); }
       break;
-    case 'aberration': // se alimenta do que fere
-      if (raceHits(ab)) { ab.lifesteal = r2((ab.lifesteal || 0) + 0.12); mag(0.95); }
+    case 'aberration': // assassino de tanques: fura a Defesa
+      if (raceHits(ab)) { ab.armorPen = r2(Math.min(1, (ab.armorPen || 0) + 0.4)); mag(0.95); }
       else { if (hasDur()) durs(1.2); if (hasMag()) mag(0.93); else mul('cost', 1.08); }
       break;
     case 'elemental': // o físico vira elemental (marca e reage); o elemental fica mais forte e marca por mais tempo
@@ -182,9 +182,10 @@ function raceNoteOf(ab, base, fam) {
       moveMult: '+#% de velocidade de movimento', rangeMult: '+#% de alcance à distância', defAdd: '+# de Defesa',
       chaseMove: '+#% de velocidade para perseguir alvos com menos de 50% da vida', critAdd: '+# de chance de crítico',
       ignorePhys: '+#% de chance de golpes físicos o atravessarem', lifesteal: 'recupera #% do dano que causa', elemMult: '+#% de Elemento',
+      flatReduce: 'tira mais # de cada golpe recebido (no nível 1)',
       regenMult: '+#% de energia por segundo', hpMult: '+#% de vida', healPower: '+#% de força nas curas e escudos',
     }[P.key];
-    const n = P.how === 'mult' ? Math.round((P.v - 1) * 100) : P.key === 'defAdd' || P.key === 'critAdd' ? Math.round(P.v * 100) + '%' : Math.round(P.v * 100);
+    const n = P.how === 'mult' ? Math.round((P.v - 1) * 100) : P.key === 'defAdd' || P.key === 'critAdd' ? Math.round(P.v * 100) + '%' : P.key === 'flatReduce' ? String(P.v).replace('.', ',') : Math.round(P.v * 100);
     out.push(txt.replace('#', n));
   } else {
     if (ab.dmg === 'elemental' && base.dmg === 'physical') out.push('vira dano elemental (marca o alvo, causa reações, escala com o Elemento)');
@@ -192,6 +193,8 @@ function raceNoteOf(ab, base, fam) {
     if (ab.execute && !base.execute) out.push('+' + Math.round(ab.execute.bonus * 100) + '% de dano em alvos abaixo de ' + Math.round(ab.execute.below * 100) + '% da vida');
     if ((ab.armorPen || 0) > (base.armorPen || 0) + 1e-9) out.push('ignora mais ' + Math.round(((ab.armorPen || 0) - (base.armorPen || 0)) * 100) + '% da ' + (ab.dmg === 'elemental' ? 'Defesa Elemental' : 'Defesa'));
     if ((ab.lifesteal || 0) > (base.lifesteal || 0) + 1e-9) out.push('recupera ' + Math.round(((ab.lifesteal || 0) - (base.lifesteal || 0)) * 100) + '% do dano causado como vida');
+    if ((ab.critAdd || 0) > (base.critAdd || 0) + 1e-9) out.push('+' + Math.round(((ab.critAdd || 0) - (base.critAdd || 0)) * 100) + '% de chance de crítico');
+    if ((ab.critDmg || 0) > (base.critDmg || 0) + 1e-9) out.push('críticos ' + Math.round(((ab.critDmg || 0) - (base.critDmg || 0)) * 100) + '% mais fortes');
     if (ab.hit && ab.hit.healAlly && !(base.hit && base.hit.healAlly)) out.push('cada acerto cura o aliado mais ferido em ' + Math.round(ab.hit.healAlly * 100) + '% do dano');
     if ((ab.markMult || 1) > (base.markMult || 1) + 1e-9) out.push('marcas ' + pct(ab.markMult, base.markMult || 1) + '% mais longas');
     cmp('cast', 'conjuração #% mais lenta', 'conjuração #% mais rápida');
@@ -250,4 +253,9 @@ const RACE_VARIANTS = {};   // id da base -> { raça: id da versão }
 // versão da raça de uma habilidade (a própria, se não tiver versão)
 const raceAbility = (id, fam) => (RACE_VARIANTS[id] && RACE_VARIANTS[id][fam]) || id;
 // id da habilidade base (a própria, se não for versão de raça)
-const abilityBaseId = (id) => (ABILITIES[id] && ABILITIES[id].base) || id;
+// (versão que deixou de existir, ex.: a raça não tem mais a habilidade no leque: tira o sufixo da raça)
+const abilityBaseId = (id) => {
+  if (ABILITIES[id]) return ABILITIES[id].base || id;
+  const i = typeof id === 'string' ? id.lastIndexOf('_') : -1;
+  return i > 0 && FAMILIES[id.slice(i + 1)] && ABILITIES[id.slice(0, i)] ? id.slice(0, i) : id;
+};

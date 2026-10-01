@@ -294,7 +294,7 @@ const Social = {
         const m = UI.modal(el('div', null, [
           el('p', null, won ? 'Você venceu o duelo contra ' + msg.opponent.name + '!' : msg.opponent.name + ' venceu o duelo.'),
           el('p', { class: 'small muted' }, 'Duelo amistoso: sem prêmio e sem mudar a vida dos monstros.'),
-          el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mundo')]),
+          el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [BattleView.statsButton(b, side), el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mundo')]),
         ]), { title: won ? 'Vitória!' : 'Derrota', narrow: true, closable: false });
       },
     });

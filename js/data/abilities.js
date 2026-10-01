@@ -87,7 +87,7 @@ const ABILITIES = {
   // ---------------------------------------------------------
   // PASSIVAS (definidas pelo corpo) — sempre ativas, sem custo
   // ---------------------------------------------------------
-  shell:         { slot: 'passive', name: 'Couraça', mods: { defAdd: 0.12, noArmorBreak: true }, desc: '+12% de Defesa; imune a Defesa Reduzida.' },
+  shell:         { slot: 'passive', name: 'Couraça', mods: { defAdd: 0.12, noArmorBreak: true, flatReduce: 1.5 }, desc: '+12% de Defesa, tira um valor fixo de cada golpe recebido e é imune a Defesa Reduzida.' },
   thickHide:     { slot: 'passive', name: 'Couro Grosso', mods: { edefAdd: 0.12, markResist: 0.5 }, desc: '+12% de Defesa Elemental; marcas elementais duram metade nele.' },
   regeneration:  { slot: 'passive', name: 'Regeneração', mods: { regenPct: 0.012 }, desc: 'Recupera 1,2% da vida por segundo, menos enquanto Sangra, Queima ou está Envenenado.' },
   slippery:      { slot: 'passive', name: 'Pele Escorregadia', mods: { evadeProj: 0.25, noGrab: true }, desc: '25% de chance de desviar de projéteis; não pode ser agarrado nem puxado.' },
@@ -321,6 +321,66 @@ const ABILITIES = {
                   apply: { status: 'grievous', dur: 3 }, tags: ['damage', 'aoe', 'melee', 'selfheal'], desc: 'Golpe giratório que fere todos ao redor, recupera 35% do dano causado e deixa Ferida Profunda (-50% de cura) por 3 s.' },
   cocoon:       { slot: 'special', name: 'Casulo', kind: 'cocoon', dmg: null, power: 18, cost: 30, cast: 0.3, range: 150, duration: 2, vfx: 'shield',
                   tags: ['shield', 'heal'], desc: 'Envolve o aliado em mais perigo (ou a si mesmo) num casulo por 2 s: não recebe dano nem age; ao sair, recebe uma cura.' },
+
+  // ---------------- v0.18: habilidades das funções de cada raça ----------------
+  // Peixe: suporte de buffs e debuffs; dano ao longo do tempo de valor fixo (Toxina)
+  jellySting:   { slot: 'basic', name: 'Ferrão de Água-viva', kind: 'melee', dmg: 'physical', power: 5, cost: 4, range: 18, vfx: 'toxin',
+                  hit: { toxin: 1 }, crit: { toxin: 1 }, desc: 'Ferroada leve que aplica uma dose de Toxina a cada acerto (dano fixo por dose, que não depende de Força nem de Elemento).' },
+  urchinVolley: { slot: 'special', name: 'Espinhos de Ouriço', kind: 'multiProjectile', dmg: 'physical', power: 5, cost: 26, cast: 0.4, range: 130, speed: 240, count: 5, spread: 12, vfx: 'urchin',
+                  hit: { toxin: 1 }, tags: ['damage', 'ranged', 'aoe', 'dot'], desc: 'Dispara 5 espinhos em leque; cada acerto causa pouco dano e aplica uma dose de Toxina.' },
+  inkSpray:     { slot: 'special', name: 'Jato de Tinta', kind: 'cone', dmg: null, power: 0, cost: 24, cast: 0.35, range: 72, angle: 56, vfx: 'ink',
+                  apply: { status: 'blinded', dur: 3, status2: 'slowed', dur2: 3 }, tags: ['debuff', 'control', 'aoe'], desc: 'Esguicha tinta em cone: os inimigos atingidos ficam Cegos e Lentos por 3 s.' },
+  currentHymn:  { slot: 'special', name: 'Hino da Correnteza', kind: 'buffAllies', dmg: null, power: 0, cost: 34, cast: 0.5, radius: 140, vfx: 'hymn',
+                  apply: { status: 'enraged', dur: 4 }, tags: ['buff'], desc: 'Canta para a equipe: os aliados a até 140 px ficam Enfurecidos por 4 s (mais dano e mais velocidade).' },
+  toxinGlands:  { slot: 'passive', name: 'Glândulas de Toxina', mods: { toxinBasic: 1, toxinDur: 1.3 }, desc: 'O ataque básico também aplica uma dose de Toxina, e as doses deste monstro duram 30% a mais.' },
+  // Ave: atirador crítico; suporte de buffs de velocidade
+  featherDart:  { slot: 'basic', name: 'Dardo de Pena', kind: 'projectile', dmg: 'physical', power: 6, cost: 4, range: 135, speed: 320, vfx: 'feather',
+                  critAdd: 0.12, critDmg: 0.4, desc: 'Atira uma pena afiada: chance de crítico maior e críticos mais fortes.' },
+  featherStorm: { slot: 'special', name: 'Tempestade de Penas', kind: 'multiProjectile', dmg: 'physical', power: 9, cost: 30, cast: 0.5, range: 150, speed: 290, count: 4, spread: 9, vfx: 'feather',
+                  critAdd: 0.15, critDmg: 0.4, tags: ['damage', 'ranged', 'aoe'], desc: 'Dispara 4 penas em leque, com chance de crítico maior e críticos mais fortes.' },
+  tailwind:     { slot: 'special', name: 'Vento a Favor', kind: 'buffAllies', dmg: null, power: 0, cost: 30, cast: 0.4, radius: 150, vfx: 'tailwind',
+                  apply: { status: 'hasted', dur: 6, status2: 'energized', dur2: 6 }, tags: ['buff', 'energy'], desc: 'Uma corrente de vento empurra a equipe: os aliados a até 150 px ficam Acelerados e Energizados por 6 s.' },
+  dawnSong:     { slot: 'special', name: 'Canto da Alvorada', kind: 'buffAllies', dmg: null, power: 0, cost: 24, cast: 0.5, radius: 150, vfx: 'song',
+                  apply: { status: 'energized', dur: 8 }, cleanse: ['slowed', 'tired'], tags: ['buff', 'energy'], desc: 'Canto que desperta a equipe: os aliados a até 150 px ficam Energizados por 8 s e se livram de Lento e Cansado.' },
+  airCurrents:  { slot: 'passive', name: 'Correntes de Ar', mods: { auraSpeed: 0.12 }, desc: 'O monstro e os aliados a até 110 px dele atacam e andam 12% mais rápido.' },
+  // Réptil: lutador com escudos em si; venenos pela vida atual
+  venomFang:    { slot: 'special', name: 'Presa Venenosa', kind: 'melee', dmg: 'physical', power: 18, cost: 24, cast: 0.35, range: 14, vfx: 'venom',
+                  apply: { poison: 3 }, crit: { poison: 2 }, tags: ['damage', 'melee', 'dot'], desc: 'Morde e injeta 3 doses de veneno (cada dose tira 0,5% da vida atual por segundo).' },
+  poisonSpit:   { slot: 'basic', name: 'Cuspe Venenoso', kind: 'projectile', dmg: 'physical', power: 5, cost: 5, range: 110, speed: 220, vfx: 'venom',
+                  hit: { poison: 1 }, desc: 'Cospe veneno à distância: cada acerto aplica uma dose de veneno.' },
+  venomCloud:   { slot: 'special', name: 'Nuvem Venenosa', kind: 'aoeTarget', dmg: 'physical', power: 6, cost: 30, cast: 0.5, range: 160, radius: 42, delay: 0.45, vfx: 'venomCloud',
+                  apply: { poison: 2 }, tags: ['damage', 'aoe', 'ranged', 'dot'], desc: 'Solta uma nuvem venenosa numa área: os inimigos ali sofrem pouco dano e recebem 2 doses de veneno.' },
+  scaleArmor:   { slot: 'special', name: 'Escamas Endurecidas', kind: 'selfBuff', dmg: null, power: 0, cost: 24, cast: 0.2, vfx: 'scales',
+                  apply: { status: 'fortified', dur: 3, shield: 30, shieldDur: 5 }, tags: ['defensive', 'shield'], desc: 'Endurece as escamas: ganha um escudo em si mesmo e fica Enraizado por 3 s (metade do dano e imune a empurrões).' },
+  reactiveScales: { slot: 'passive', name: 'Escamas Reativas', mods: { hitShield: 0.06, hitShieldCd: 4 }, desc: 'Ao levar um golpe, ganha um escudo de 6% da vida (no máximo a cada 4 s).' },
+  // Canino: controlador de atordoar e silenciar (o roubo de vida vem da biologia)
+  silencingHowl: { slot: 'special', name: 'Uivo Silenciador', kind: 'aoeSelf', dmg: null, power: 0, cost: 28, cast: 0.4, radius: 75, interrupt: true, vfx: 'howl',
+                  apply: { status: 'silenced', dur: 1.8 }, tags: ['control', 'debuff', 'interrupt', 'aoe'], desc: 'Uivo que corta o ar: os inimigos a até 75 px ficam Silenciados por 1,8 s (e quem estava conjurando é interrompido).' },
+  // Felino: assassino crítico; assassino de velocidade de ataque
+  quickClaws:   { slot: 'basic', name: 'Garras Velozes', kind: 'melee', dmg: 'physical', power: 4.5, cost: 3, range: 13, atkSpdMult: 1.6, vfx: 'claws',
+                  desc: 'Arranha muitas vezes por segundo: golpes fracos e muito rápidos (sofre com redução de dano fixa).' },
+  precisePounce: { slot: 'special', name: 'Bote Preciso', kind: 'blink', dmg: 'physical', power: 24, cost: 27, cast: 0.3, range: 160, sure: true, vfx: 'pounce',
+                  critAdd: 0.4, critDmg: 0.6, tags: ['damage', 'mobility'], desc: 'Salta nas costas do alvo e ataca com muito mais chance de crítico, e críticos bem mais fortes.' },
+  huntRhythm:   { slot: 'special', name: 'Ritmo de Caça', kind: 'selfBuff', dmg: null, power: 0, cost: 22, cast: 0.1, vfx: 'rhythm',
+                  apply: { status: 'hasted', dur: 6 }, tags: ['buff', 'selfbuff'], desc: 'Acelera o próprio ritmo: fica Acelerado por 6 s.' },
+  lethalInstinct: { slot: 'passive', name: 'Instinto Letal', mods: { critAdd: 0.06, critDmg: 0.5 }, desc: '+6% de chance de crítico e críticos +50% mais fortes.' },
+  // Fantasma: assassino de dano ao longo do tempo; controlador de medo e lentidão
+  wither:       { slot: 'special', name: 'Definhar', kind: 'beam', dmg: null, power: 0, cost: 28, cast: 0.5, range: 160, vfx: 'wither',
+                  apply: { status: 'withering', dur: 6 }, tags: ['debuff', 'dot'], desc: 'Faz o alvo Definhar por 6 s: ele perde vida cada vez mais depressa.' },
+  soulHarvest:  { slot: 'special', name: 'Colheita de Almas', kind: 'beam', dmg: 'elemental', power: 8, cost: 30, cast: 0.4, range: 160, consumeDots: 1.5, vfx: 'harvest',
+                  tags: ['damage', 'ranged', 'detonate'], desc: 'Colhe a alma do alvo: tudo o que faltava dos danos ao longo do tempo nele cai de uma vez, 50% mais forte.' },
+  direPresence: { slot: 'passive', name: 'Presença Funesta', mods: { dotMult: 1.3 }, desc: 'Os danos ao longo do tempo que este monstro aplica causam 30% a mais.' },
+  chillTouch:   { slot: 'basic', name: 'Toque Gélido', kind: 'melee', dmg: 'elemental', power: 7, cost: 5, range: 16, vfx: 'chill',
+                  hit: { every: 2, status: 'slowed', dur: 2 }, crit: { status: 'feared', dur: 0.8 }, desc: 'Toque frio que causa dano elemental; a cada 2 acertos deixa o alvo Lento.' },
+  // Aberração: tanque; assassino de tanques (ignora a Defesa)
+  corrosiveBite: { slot: 'special', name: 'Mordida Corrosiva', kind: 'melee', dmg: 'physical', power: 22, cost: 27, cast: 0.35, range: 14, armorPen: 1, vfx: 'corrode',
+                  apply: { status: 'armorBreak', dur: 4 }, tags: ['damage', 'melee', 'debuff'], desc: 'Mordida ácida que ignora toda a Defesa do alvo e o deixa com Defesa Reduzida.' },
+  piercingStinger: { slot: 'basic', name: 'Ferrão Perfurante', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 16, armorPen: 0.6, vfx: 'pierce',
+                  desc: 'Ferroada que ignora 60% da Defesa do alvo.' },
+  chitinPlates: { slot: 'passive', name: 'Placas Quitinosas', mods: { flatReduce: 2.5, defAdd: 0.05 }, desc: 'Placas duras tiram um valor fixo de cada golpe recebido (quem bate muitas vezes e fraco sofre mais) e dão +5% de Defesa.' },
+  // Elemental: suporte de debuffs
+  erosion:      { slot: 'special', name: 'Erosão', kind: 'aoeTarget', dmg: null, power: 0, cost: 28, cast: 0.5, range: 170, radius: 44, delay: 0.5, vfx: 'erosion',
+                  apply: { status: 'armorBreak', dur: 4, status2: 'weakened', dur2: 4 }, tags: ['debuff', 'aoe', 'ranged'], desc: 'Desgasta uma área: os inimigos ali ficam com Defesa Reduzida e Enfraquecidos por 4 s.' },
 };
 
 for (const id in ABILITIES) ABILITIES[id].id = id;
@@ -379,6 +439,17 @@ const BUILD_ROLE = {
   wave: { ranged: 0.7, controller: 0.5 }, caltrops: { controller: 1, tank: 0.2 }, web: { controller: 1.1 },
   garden: { support: 1.2 }, totem: { ranged: 0.7, controller: 0.4 }, swap: { tank: 1.2, support: 0.3 },
   reap: { striker: 0.8, tank: 0.3 }, cocoon: { support: 1.1, tank: 0.3 },
+  // (v0.18: funções das raças)
+  jellySting: { controller: 0.6, striker: 0.4 }, urchinVolley: { controller: 0.6, ranged: 0.5 }, inkSpray: { controller: 1, support: 0.3 },
+  currentHymn: { support: 1.4 }, toxinGlands: { controller: 0.8, striker: 0.4 },
+  featherDart: { ranged: 1.1 }, featherStorm: { ranged: 1.2 }, tailwind: { support: 1.3 }, dawnSong: { support: 1.2 }, airCurrents: { support: 1.1 },
+  venomFang: { striker: 0.7, controller: 0.4 }, poisonSpit: { ranged: 0.6, controller: 0.5 }, venomCloud: { controller: 0.9, ranged: 0.3 },
+  scaleArmor: { tank: 1, striker: 0.2 }, reactiveScales: { tank: 1.1 },
+  silencingHowl: { controller: 1.2 },
+  quickClaws: { striker: 1.1 }, precisePounce: { striker: 1.2 }, huntRhythm: { striker: 1 }, lethalInstinct: { striker: 1.2 },
+  wither: { controller: 0.8, striker: 0.5 }, soulHarvest: { striker: 0.8, ranged: 0.5 }, direPresence: { controller: 0.8, striker: 0.4 }, chillTouch: { controller: 0.7, striker: 0.3 },
+  corrosiveBite: { striker: 1.1 }, piercingStinger: { striker: 1 }, chitinPlates: { tank: 1.3 },
+  erosion: { controller: 1, support: 0.3 },
 };
 
 // Fontes de ESQUIVA: esquivar não é de todo monstro. Só esquiva quem tem biologia,
@@ -386,9 +457,9 @@ const BUILD_ROLE = {
 // não esquiva). Habilidades que dão esquiva (passivas ágeis e especiais evasivas):
 const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agileRetreat', 'phantomStep', 'reflexes', 'smokeScreen', 'duplicate', 'ambush', 'shadowStep', 'counterStance'];
 
-// FUNÇÕES-CHAVE: a resposta que cada habilidade dá às provas dos chefes (uma por comportamento). Cada raça tem só
-// algumas (FAMILIES[f].keys em js/data/families.js) e nenhuma parte oferece habilidade de função que a raça não tem
-// (o teste confere): as fraquezas da raça são reais, e montar a equipe é juntar raças que se completam.
+// FUNÇÕES-CHAVE: a resposta que cada habilidade dá às provas dos chefes (uma por comportamento). As forças de cada
+// raça (FAMILIES[f].keys em js/data/families.js) são as que os leques dela oferecem e as outras são as fraquezas:
+// montar a equipe é juntar raças que se completam. Qualquer monstro aplica efeitos no chefe (v0.18).
 // Tiro e Magia contam só no ataque básico (o dano de todo momento); especiais de dano não têm função-chave.
 const KEY_FUNCTIONS = {
   paralisia:       { name: 'Paralisia', color: '#ffd43b', answers: ['charge'], desc: 'atordoar, petrificar, apavorar, confundir ou silenciar: quebra o golpe carregado dos chefes' },
@@ -396,7 +467,7 @@ const KEY_FUNCTIONS = {
   curaContinua:    { name: 'Cura contínua', color: '#9dffb8', answers: ['silence'], desc: 'cura na passiva ou no ataque básico: continua mesmo com a equipe silenciada' },
   purificacao:     { name: 'Purificação', color: '#8fe0ff', answers: ['noheal'], desc: 'tira efeitos negativos, como a Ferida Profunda do Miasma' },
   protecao:        { name: 'Proteção', color: '#9fd8ff', answers: ['hunt', 'unstoppable'], desc: 'escudos, Proteger, Troca de Lugar e Casulo: salvam a presa da Caçada e aguentam o golpe que não se interrompe' },
-  ferimentos:      { name: 'Ferimentos', color: '#ff6b6b', answers: ['regen'], desc: 'sangrar e envenenar: cortam a regeneração' },
+  ferimentos:      { name: 'Ferimentos', color: '#ff6b6b', answers: ['regen'], desc: 'sangrar, envenenar, Toxina e Definhar: cortam a regeneração' },
   quebra:          { name: 'Quebra de defesa', color: '#ffae5c', answers: ['shell'], desc: 'Defesa Reduzida: a única coisa que abre a carapaça' },
   enfraquecimento: { name: 'Enfraquecimento', color: '#c9a0ff', answers: ['enrage'], desc: 'enfraquecer: segura a fúria' },
   tiro:            { name: 'Tiro', color: '#e8e2cf', answers: ['thorns'], desc: 'ataque básico de dano à distância: bate sem encostar nos espinhos (o Pulso Vital, de quem cura, bate pouco)' },
@@ -421,6 +492,10 @@ const ABILITY_KEYS = {
   roar: ['enfraquecimento'], tentacleLash: ['enfraquecimento'],
   pebbleToss: ['tiro'], elementalBolt: ['tiro', 'magia'], spectralOrb: ['tiro', 'magia'], scatterShot: ['tiro', 'magia'],
   elementalTouch: ['magia'], chainLash: ['magia'],
+  // (v0.18)
+  jellySting: ['ferimentos'], urchinVolley: ['ferimentos'], toxinGlands: ['ferimentos'], venomFang: ['ferimentos'], poisonSpit: ['ferimentos', 'tiro'],
+  venomCloud: ['ferimentos'], wither: ['ferimentos'], silencingHowl: ['paralisia'], corrosiveBite: ['quebra'], erosion: ['quebra', 'enfraquecimento'],
+  featherDart: ['tiro'], chillTouch: ['magia'],
 };
 const abilityKeys = (id) => ABILITY_KEYS[id] || [];
 

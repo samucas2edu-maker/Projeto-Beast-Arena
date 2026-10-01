@@ -59,7 +59,7 @@ Object.assign(Game, {
         if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', ') || '—'), rw.first ? ' (primeira vitória contra este chefe!)' : '']));
         if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Vejam o que ele fez e voltem com a estratégia certa.' : 'O chefe venceu desta vez. Curem os monstros, olhem os comportamentos dele no painel e tentem de novo.'));
         const close = () => { md.close(); Screens.world(); };
-        const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } });
+        const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, BattleView.statsButton(b));
         if (won && rw && rw.capture) Screens.bossCaptureBox(body, actions, m.boss, rw.capture, close);
         else {
           if (won && rw && rw.owned) body.appendChild(el('p', { class: 'small muted' }, 'Você já tem ' + m.boss + ': ele é único.'));
@@ -327,12 +327,13 @@ Object.assign(Screens, {
         table.appendChild(el('div', { class: 'dex-row' }, [el('span', { class: 'dex-fam' }, [face, el('span', null, d ? FAMILIES[f].plural : '???')])].concat(cells)));
       }
       body.appendChild(el('div', { class: 'panel' }, table));
-      // funções-chave de cada raça já vista (as que faltam são as fraquezas dela)
+      // funções de cada raça já vista (primária e secundária) e as funções-chave dela (as que faltam são as fraquezas)
       const kinfo = UI.keyInfoBox();
-      const rows = FAMILY_IDS.filter((f) => r.dex[f]).map((f) => el('div', { class: 'small', style: { marginBottom: '4px' } }, [el('b', null, FAMILIES[f].plural + ': '), UI.keyChips(FAMILIES[f].keys, kinfo)]));
+      const rows = FAMILY_IDS.filter((f) => r.dex[f]).map((f) => el('div', { class: 'small', style: { marginBottom: '6px' } }, [el('b', null, FAMILIES[f].plural + ': '), UI.raceFuncs(f, true),
+        el('div', null, ['Forças contra os chefes: ', UI.keyChips(FAMILIES[f].keys, kinfo)])]));
       if (rows.length) {
-        body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Funções-chave das raças'),
-          el('p', { class: 'small muted' }, 'O que cada raça que você já viu traz contra as provas dos chefes; o que falta é fraqueza dela. Toque numa função para ver o que ela faz.')].concat(rows, [kinfo])));
+        body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Funções das raças'),
+          el('p', { class: 'small muted' }, 'No que cada raça que você já viu é boa (função primária e secundária) e o que ela traz contra as provas dos chefes; o que falta é fraqueza dela. Toque numa força para ver o que ela faz.')].concat(rows, [kinfo])));
       }
     });
   },
@@ -860,6 +861,7 @@ Object.assign(Screens, {
             pv.gold ? el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + pv.gold)]) : null,
             el('p', { class: 'small muted' }, 'Energia: ' + r.energy.v + ' (cada luta gasta ' + r.energy.cost + ')'),
             el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [
+              BattleView.statsButton(b),
               el('button', { class: 'btn', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mundo'),
               el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Coliseu'),
             ]),
@@ -903,7 +905,7 @@ Object.assign(Screens, {
           Game.verifyReplay(b, r.result);
           const md = UI.modal(el('div', null, [
             el('p', null, (r.result.winner === r.side ? 'Você venceu' : 'Você perdeu') + ' esta luta.'),
-            el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Voltar ao Coliseu')]),
+            el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [BattleView.statsButton(b, r.side), el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Voltar ao Coliseu')]),
           ]), { title: 'Fim do replay', narrow: true, closable: false });
         },
       });
@@ -981,7 +983,6 @@ Object.assign(Screens, {
     }
     b.appendChild(kinfo);
     if (st.kf && st.kf[0] === 'm') kinfo.pick(st.kf[1]);
-    b.appendChild(el('p', { class: 'small muted' }, 'Num chefe, o efeito que responde a uma prova só pega vindo de quem tem a função-chave (crítico, reação de elemento ou traço não contam).'));
     if (info.hint) b.appendChild(el('p', { class: 'small', style: { marginTop: '6px' } }, info.hint));
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(info.rewards)));
     const pot = info.potion && POTIONS[info.potion];
