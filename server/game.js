@@ -36,7 +36,7 @@ const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sis
 const { nameKey } = require('./names');
 const { asCreature } = require('./content');
 
-function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
+function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs }) {
   const E = G.ECONOMY;
   const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
@@ -45,7 +45,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const fail = (status, msg) => { throw new HttpError(status, msg); };
   // H: ferramentas compartilhadas com os módulos (progresso, social, PvP, bosses, moderação)
-  const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM };
+  const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM, duelWatchMs };
   // auras (cosmético) dos monstros de uma luta: [[progresso, [ids dos monstros na luta]], ...] -> { id: aura }
   // (só a tela usa; o motor ignora)
   H.auraMap = (pairs) => {
@@ -145,6 +145,22 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     return p.monsters[id];
   };
   const teamMons = (p) => p.team.map((id) => p.monsters[id]).filter(Boolean);
+  // Teto das lutas (LEVEL_CAP em js/battle.js): o monstro mais forte do outro lado pode estar no máximo 10 níveis
+  // acima do monstro mais fraco que vai lutar. levelCapFail: confere os que lutam; levelCapReach: algum monstro da
+  // equipe (sem nocaute) consegue enfrentar esses inimigos? (para recusar o encontro antes de ele começar)
+  const levelCapFail = (fighters, enemies) => {
+    const i = G.levelCapIssue(fighters, enemies);
+    if (i) fail(409, 'Forte demais para a sua equipe: o inimigo tem nível ' + i.max + ' e o seu monstro mais fraco, nível ' + i.min
+      + '. Cada monstro enfrenta até ' + G.LEVEL_CAP + ' níveis acima dele (aqui, até o nível ' + i.cap + '): tire da luta os de nível mais baixo.');
+  };
+  const levelCapReach = (p, enemies) => teamMons(p).some((m) => !m.ko && m.hpFrac > 0 && !G.levelCapIssue([m], enemies));
+  const levelCapRefuse = (p, enemies, what) => {
+    if (levelCapReach(p, enemies)) return;
+    const max = Math.max(...enemies.map((m) => m.level || 1));
+    fail(409, what + ' (nível ' + max + ') é forte demais para a sua equipe: cada monstro enfrenta até ' + G.LEVEL_CAP + ' níveis acima dele. Volte com monstros a partir do nível ' + (max - G.LEVEL_CAP) + '.');
+  };
+  H.levelCapFail = levelCapFail;
+  H.levelCapRefuse = levelCapRefuse;
   function addMonster(p, m) {
     if (m.hpFrac == null) m.hpFrac = 1;
     G.migratePartLv(m);
@@ -637,9 +653,11 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     const res = { dialog: out.dialog, notes: out.notes, healed: !!out.healed, open: out.open || null };
     if (out.battle) {
       if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os antes de lutar.');
+      const enc = trainerEncounter(out.npc);
+      levelCapRefuse(p, enc.team, 'A equipe de ' + enc.name);
       dropEncounter(ctx);
       db.closeOpenBattles(ctx.account.id);
-      p.encounter = trainerEncounter(out.npc);
+      p.encounter = enc;
       p.talk = null;
       res.dialog = null;
       res.encounter = p.encounter;
@@ -711,6 +729,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       const ctx = { account, p: upgrade(db.loadPlayer(account.id)), dirty: false };
       const p = need(ctx);
       if (!teamMons(p).some((m) => !m.ko)) fail(409, 'Todos os monstros da equipe estão nocauteados. Cure-os antes de lutar.');
+      levelCapRefuse(p, wm.pack || [wm.mon], wm.pack ? 'Esse bando' : 'Esse monstro');
       if (p.encounter && p.encounter.worldMon && p.encounter.worldMon !== wm.id) world.releaseMonster(account.id, p.encounter.worldMon);
       db.closeOpenBattles(account.id);
       p.encounter = { id: newId('e'), kind: 'wild', biome: wm.biome, map: wm.map, monster: clone(wm.mon), pack: wm.pack ? clone(wm.pack) : null, worldMon: wm.id, spawn: wm.spawn, arena: wm.arena, created: Date.now() };
@@ -757,6 +776,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
     }
     // bando: todos contra a equipe (mesma dificuldade do Alfa, ver PACK em js/battle.js)
     const enemies = enc.kind === 'wild' ? (enc.pack || [enc.monster]) : enc.team;
+    levelCapFail(a.monsterIds.map((id) => p.monsters[id]), enemies);
     const arena = arenaLayout(enc.arena);
     db.closeOpenBattles(ctx.account.id);
     const ids = a.monsterIds.slice();

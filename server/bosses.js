@@ -99,12 +99,17 @@ function createBosses(H) {
     return last ? last + def.cooldown * 1000 - Date.now() : 0;
   };
 
+  // nível do chefe (o Soberano sorteado tem o nível da ficha; o Boss Global é fixo)
+  const bossLevel = (def) => (def.type === 'regional' ? def.spec.level : def.mon.level) || 1;
+
   // o jogador pode entrar na luta com estes monstros?
   function check(account, def, monsterIds) {
     const p = H.upgrade(db.loadPlayer(account.id));
     if (!p || p.phase !== 'playing') fail(409, 'Comece o jogo com a sua equipe inicial antes.');
     if (p.encounter) fail(409, 'Termine ou saia do encontro atual antes.');
     const team = pickTeam(p, monsterIds);
+    // teto das lutas: o chefe no máximo 10 níveis acima do monstro mais fraco que entra (LEVEL_CAP)
+    H.levelCapFail(team, [{ level: bossLevel(def) }]);
     const wait = cooldownLeft(p, def);
     if (wait > 0) fail(409, def.name + ' ainda está se recuperando da última luta. Volte em ' + fmtWait(wait) + '.');
     H.progress.needEnergy(p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name);
@@ -134,6 +139,8 @@ function createBosses(H) {
           uids.add(copy.id);
           mons.push({ m, copy });
         }
+        // teto das lutas (conferido ao entrar na sala; aqui de novo): quem não pode, fica de fora
+        if (mons.length && G.levelCapIssue(mons.map((x) => x.m), [{ level: bossLevel(def) }])) return;
         if (mons.length) list.push({ accountId: mb.accountId, p, mons });
       });
       if (!list.length || (def.type === 'global' && list.length < def.players[0])) return null;

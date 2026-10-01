@@ -48,8 +48,16 @@
 //   do cérebro de cada traço); Alfa: sem plano 58% · 77% · 96%, planejada 79,5% · 90% · 99,5%;
 //   Bando: sem plano 49% · 76% · 92,5%, planejada 83,5% · 92,5% · 97,5% (o bando 2 sem plano, 10 níveis abaixo,
 //   fica em ~44%: o líder escolhe o alvo e o bando foca)
-// O nível pesa pela vantagem de diferença de nível (LEVEL_GAP em js/battle.js): contra a natureza,
-// treinadores e chefes, estar acima ajuda muito e estar abaixo atrapalha pouco.
+// Medido na v0.19 (diferença de nível universal: +10% de dano por nível acima do alvo e −5% por nível abaixo, até
+//   10, em toda luta e para os dois lados; SEM recalibrar; 200 lutas por caso; diferenças intermediárias com 100):
+//   no mesmo nível nada muda; com 10 níveis de diferença o nível decide (quem está acima causa o dobro e recebe a
+//   metade). Equipe x equipe: planejada x sem plano 78% no mesmo nível, 57% contra +2 níveis, 34% contra +4, 17%
+//   contra +6, 5% contra +8 e 2% contra +10 (a estratégia vale uns 2 a 3 níveis); planejada x mal planejada 2% com
+//   +10 e 0% com +20; tática 59%. Alfa (regiões 1 e 2, média), 10 · 8 · 6 · 4 · 2 níveis abaixo / igual / 10 acima:
+//   sem plano 9,5% · 16,5% · 29,5% · 31,5% · 55% / 76% / 99,5%; planejada 18% · 31,5% · 45% · 61% · 80% / 92,5% / 100%.
+//   Bando: sem plano 3% / 77,5% / 99%, planejada 10,5% / 89,5% / 100%. As metas de "10 níveis abaixo" ficaram fora
+//   de alcance com a regra nova; o teto das lutas (LEVEL_CAP) proíbe mais de 10 níveis abaixo.
+// O nível pesa pela diferença de nível no dano (LEVEL_GAP/levelGapMult em js/battle.js): universal desde a v0.19.
 //
 // Uso:  node tools/sim-estrategia.js [lutas por caso] [nível]
 // =============================================================

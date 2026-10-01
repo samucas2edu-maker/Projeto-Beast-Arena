@@ -476,25 +476,131 @@ const CL = clientCode();
     check('alguém mudou de mapa: troca cancelada', !!m);
 
     // ---------------------------------------------------------
-    section('Duelo amistoso');
-    await T.teleport(B, 'vila', cells[1][0], cells[1][1]);
-    grant('ana', (p) => { p.monsters[A.mon].hpFrac = 0.4; });
-    const hpBefore = (await T.state(A)).monsters[A.mon].hpFrac;
+    section('Duelo: convite no mapa, placar e anúncio');
+    // Bia longe da Ana: o convite de duelo vale para qualquer jogador do mesmo mapa
+    await T.teleport(B, 'vila', far[0], far[1]);
+    // a Ana está no nível 100: forte demais para a Bia (cada lado enfrenta até 10 níveis acima do seu mais fraco)
     A.c.drain(); B.c.drain();
     A.c.send({ t: 'duel.invite', id: bEnt() });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('teto das lutas: equipe forte demais para a do outro, duelo recusado', m && /forte demais/.test(m.text), m && m.text);
+    await sleep(100);
+    B.c.send({ t: 'duel.invite', id: A.c.me });
+    m = await B.c.waitFor((x) => x.t === 'err');
+    check('... nos dois sentidos (a equipe do outro é forte demais para a sua)', m && /A equipe de Ana é forte demais/.test(m.text), m && m.text);
+    check('... e o convite nem chega', !A.c.got((x) => x.t === 'duel.invite') && !B.c.got((x) => x.t === 'duel.invite'));
+    // equipes a até 10 níveis uma da outra
+    grant('ana', (p) => { for (const id of p.team) p.monsters[id].level = 20; p.monsters[A.mon].hpFrac = 0.4; });
+    grant('bia', (p) => { for (const id of p.team) p.monsters[id].level = 12; });
+    const before = { a: await T.state(A), b: await T.state(B) };
+    A.c.drain(); B.c.drain(); C.c.drain();
+    A.c.send({ t: 'duel.invite', id: bEnt() });
     m = await B.c.waitFor((x) => x.t === 'duel.invite');
-    check('desafio chega', m && m.from === 'Ana');
+    check('desafio chega a qualquer jogador do mapa (mesmo longe)', m && m.from === 'Ana');
+    check('o convite mostra o placar entre os dois (ainda zerado)', m && m.record && m.record.w === 0 && m.record.l === 0 && m.record.d === 0, JSON.stringify(m && m.record));
     B.c.send({ t: 'duel.accept' });
     const da = await A.c.waitFor((x) => x.t === 'duel');
     const db2 = await B.c.waitFor((x) => x.t === 'duel');
     check('duelo simulado no servidor para os dois (mesma luta)', da && db2 && da.battle.id === db2.battle.id && da.side === 0 && db2.side === 1);
     const bd = CL.replay(da.battle.setup);
     check('o aparelho reproduz o duelo igual ao servidor', CL.battleChecksum(bd) === da.result.checksum && bd.winner === da.result.winner);
-    check('duelo usa vida cheia e não mexe na vida dos monstros', da.battle.setup.teamA.every((x) => x.hpFrac === 1) && (await T.state(A)).monsters[A.mon].hpFrac === hpBefore);
-    check('duelos contam na estatística', (await T.state(A)).stats.duels === 1 && (await T.state(B)).stats.duels === 1);
+    const after = { a: await T.state(A), b: await T.state(B) };
+    const sameMons = (x, y) => Object.keys(x.monsters).every((id) => y.monsters[id] && ['hpFrac', 'ko', 'xp', 'level'].every((k) => y.monsters[id][k] === x.monsters[id][k]));
+    check('duelo usa vida cheia e não mexe na vida dos monstros', da.battle.setup.teamA.every((x) => x.hpFrac === 1) && after.a.monsters[A.mon].hpFrac === 0.4 && sameMons(before.a, after.a) && sameMons(before.b, after.b));
+    check('duelo não dá XP nem prêmio', ['gold', 'crystals', 'dna'].every((k) => after.a[k] === before.a[k] && after.b[k] === before.b[k]) && after.a.stats.wins === before.a.stats.wins && after.b.stats.wins === before.b.stats.wins);
+    check('duelos contam na estatística', after.a.stats.duels === 1 && after.b.stats.duels === 1);
+    const aWon = da.result.winner === 0;
+    check('placar entre os dois na mensagem do duelo (cada um do seu lado)', da.record && db2.record && da.record.w === (aWon ? 1 : 0) && da.record.l === (aWon ? 0 : 1) && db2.record.w === da.record.l && db2.record.l === da.record.w, JSON.stringify([da.record, db2.record]));
+    const [wn, ln] = aWon ? ['Ana', 'Bia Luz'] : ['Bia Luz', 'Ana'];
+    m = await C.c.waitFor((x) => x.t === 'news');
+    check('a vitória aparece no chat de todo mundo (até de quem não duelou)', m && m.text.startsWith(wn + ' venceu ' + ln + ' num duelo') && /1 a 0/.test(m.text), m && m.text);
+    check('... e no dos dois', !!(await A.c.waitFor((x) => x.t === 'news')) && !!(await B.c.waitFor((x) => x.t === 'news')));
+    check('o placar fica no banco (fora do progresso que vai ao aparelho)', T.db.duelRecord(A.id, B.id).w === da.record.w && T.db.duelRecord(B.id, A.id).w === db2.record.w && !JSON.stringify(after.a).includes('duelRec'));
+    r = await cmd(A.token, 'char.profile', { name: 'Bia Luz' });
+    check('o perfil mostra o placar de quem olha contra o outro', r.status === 200 && r.json.profile.duel && r.json.profile.duel.w === da.record.w && r.json.profile.duel.l === da.record.l);
+    r = await cmd(C.token, 'char.profile', { name: 'Ana' });
+    check('... quem nunca duelou vê zero', r.status === 200 && r.json.profile.duel.w === 0 && r.json.profile.duel.l === 0);
+    r = await cmd(A.token, 'char.profile', { name: 'Ana' });
+    check('... e no próprio perfil não há placar', r.status === 200 && r.json.profile.duel === null);
     B.c.send({ t: 'duel.accept' });
     m = await B.c.waitFor((x) => x.t === 'err');
     check('aceitar desafio que não existe: aviso', !!m);
+    // a volta: quem recebe vê o placar do seu lado, e o placar soma
+    await sleep(100);
+    A.c.drain(); B.c.drain();
+    B.c.send({ t: 'duel.invite', id: A.c.me });
+    m = await A.c.waitFor((x) => x.t === 'duel.invite');
+    check('desafio de volta: o placar vem do lado de quem recebe', m && m.from === 'Bia Luz' && m.record.w === da.record.w && m.record.l === da.record.l);
+    A.c.send({ t: 'duel.accept' });
+    const d2 = await A.c.waitFor((x) => x.t === 'duel');
+    check('o placar soma os duelos', d2 && d2.side === 1 && d2.record.w + d2.record.l === 2 && T.db.duelRecord(A.id, B.id).w === d2.record.w);
+    await A.c.waitFor((x) => x.t === 'news');
+
+    // ---------------------------------------------------------
+    section('Não perturbe: sem convites de duelo nem sussurros');
+    r = await cmd(B.token, 'social.dnd', { on: 'sim' });
+    check('opção inválida: recusada', r.status === 400);
+    r = await cmd(B.token, 'social.dnd', { on: true });
+    check('ligar "Não perturbe" (fica na conta)', r.status === 200 && r.json.dnd === true && r.json.state.dnd === true);
+    await sleep(100);
+    A.c.drain(); B.c.drain();
+    A.c.send({ t: 'duel.invite', id: bEnt() });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('com "Não perturbe", o convite de duelo é recusado', m && /Não perturbe/.test(m.text), m && m.text);
+    A.c.send({ t: 'whisper', to: 'Bia Luz', text: 'oi' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('... e o sussurro também', m && /Não perturbe/.test(m.text), m && m.text);
+    await sleep(150);
+    check('... e nada chega para quem está em "Não perturbe"', !B.c.got((x) => x.t === 'duel.invite' || x.t === 'whisper'));
+    await T.online(B);   // entrou de novo (outro aparelho): continua valendo
+    A.c.drain();
+    A.c.send({ t: 'whisper', to: 'Bia Luz', text: 'oi de novo' });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('"Não perturbe" continua depois de entrar de novo', m && /Não perturbe/.test(m.text));
+    r = await cmd(B.token, 'social.dnd', { on: false });
+    check('desligar "Não perturbe"', r.status === 200 && r.json.dnd === false);
+    // quem bloqueou um dos dois não vê a notícia do duelo
+    await cmd(C.token, 'block.add', { name: 'Ana' });
+    await sleep(100);
+    A.c.drain(); B.c.drain(); C.c.drain();
+    A.c.send({ t: 'duel.invite', id: bEnt() });
+    m = await B.c.waitFor((x) => x.t === 'duel.invite');
+    check('sem "Não perturbe", o convite volta a chegar', !!m);
+    B.c.send({ t: 'duel.accept' });
+    await A.c.waitFor((x) => x.t === 'duel');
+    m = await B.c.waitFor((x) => x.t === 'news');
+    await sleep(150);
+    check('quem bloqueou um dos dois não recebe a notícia do duelo', !!m && !C.c.got((x) => x.t === 'news'));
+    await cmd(C.token, 'block.remove', { name: 'Ana' });
+
+    // ---------------------------------------------------------
+    section('Teto das lutas: até 10 níveis acima do monstro mais fraco');
+    // Caio com a equipe inicial (nível 5): no Santuário os monstros têm nível 20 ou mais
+    const sant = T.content().maps.santuario;
+    await T.teleport(C, 'santuario', sant.spawn[0], sant.spawn[1]);
+    await sleep(100);
+    const nearestWild = (pl) => {
+      const pos = T.world.presence(pl.id);
+      return [...T.world._debug.channels.get(pos.map).find((i) => i.n === pos.channel).monsters.values()]
+        .filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y))[0];
+    };
+    const wild = nearestWild(C);
+    check('no Santuário, todo monstro está mais de 10 níveis acima da equipe inicial', wild && wild.mon.level > 5 + T.G.LEVEL_CAP, wild && wild.mon.level);
+    C.c.drain();
+    C.c.send({ t: 'engage', id: wild.id });
+    m = await C.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+    check('monstro forte demais para todos da equipe: o encontro é recusado', m && m.t === 'err' && /forte demais/.test(m.text), m && (m.text || m.t));
+    check('... e nada muda no progresso', !(await T.state(C)).encounter);
+    // um monstro fraco junto de dois fortes: os fortes lutam, o fraco não entra
+    grant('caio', (p) => { p.team.forEach((id, i) => { const mm = p.monsters[id]; mm.level = i === 0 ? 5 : 30; mm.hpFrac = 1; mm.ko = false; }); p.encounter = null; });
+    const cTeam = (await T.state(C)).team.slice();
+    await sleep(100);
+    r = await T.fightNearest(C, cTeam);
+    check('com o fraco junto, a luta é recusada (o servidor confere quem luta)', r && r.status === 409 && /Forte demais/.test(r.json.error), r && JSON.stringify(r.json));
+    const enc = (await T.state(C)).encounter;
+    r = await cmd(C.token, 'battle.start', { encounterId: enc.id, monsterIds: cTeam.slice(1) });
+    check('... sem o fraco, a luta começa', r.status === 200 && r.json.battle.setup.teamA.length === 2);
+    if (r.status === 200 && r.json.result.canDocilize) await cmd(C.token, 'battle.release', { battleId: r.json.battle.id });
 
     // ---------------------------------------------------------
     section('Tutorial: dicas vistas ficam na conta');

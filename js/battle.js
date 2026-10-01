@@ -179,11 +179,26 @@ const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
 const TAUNT_RANGE = 70;
 // Exposto (aplicado por quem tem Perturbador): +12% de dano recebido
 const EXPOSED_DUR = 3;   // (o dano a mais do Exposto: STATUS_TUNING.exposed)
-// Diferença de nível (dano de quem ataca x nível do alvo), até ±40%. Com nível igual não muda nada.
-// Contra a natureza, treinadores e chefes o jogador (lado 0) ganha muito quando está acima (above: 2,5% por
-// nível, nos dois sentidos) e perde pouco quando está abaixo (below: 0,4% por nível); no Coliseu, no duelo e
-// na Arena de Testes vale o mesmo para os dois lados (pvp). Metas em tools/sim-estrategia.js e tools/sim-chefes.js.
-const LEVEL_GAP = { above: 0.025, below: 0.004, pvp: 0.012, max: 0.4 };
+// Diferença de nível (v0.19, regra do dono do jogo, igual em todos os modos de luta): quem ataca causa +10% de
+// dano para cada nível acima do alvo e -5% para cada nível abaixo, até 10 níveis (+100% / -50%). Vale para todo
+// dano de um monstro em outro: golpes, habilidades, comportamentos de chefe e danos ao longo do tempo (o que
+// nasce de outro golpe — respingo de reação, espinhos — já veio com a diferença e não conta de novo).
+// LEVEL_CAP: lutas contra monstros mais de 10 níveis acima do monstro mais fraco da equipe não começam
+// (levelCapIssue, conferido no servidor em cada tipo de luta e avisado na tela).
+const LEVEL_GAP = { above: 0.10, below: 0.05, max: 10 };
+const LEVEL_CAP = 10;
+function levelGapMult(attackerLevel, targetLevel) {
+  const d = clamp((attackerLevel || 1) - (targetLevel || 1), -LEVEL_GAP.max, LEVEL_GAP.max);
+  return d >= 0 ? 1 + d * LEVEL_GAP.above : 1 + d * LEVEL_GAP.below;
+}
+// Teto das lutas: o monstro mais forte do outro lado pode estar no máximo LEVEL_CAP níveis acima do monstro mais
+// fraco da equipe. Devolve null (pode lutar) ou { min, max, cap } (o mais fraco, o mais forte do outro lado e o teto).
+function levelCapIssue(team, enemies) {
+  const lv = (m) => (m && m.level) || 1;
+  if (!team || !team.length || !enemies || !enemies.length) return null;
+  const min = Math.min(...team.map(lv)), max = Math.max(...enemies.map(lv));
+  return max > min + LEVEL_CAP ? { min, max, cap: min + LEVEL_CAP } : null;
+}
 // Agilidade: quanto a velocidade de movimento deixa esquivar (0 = não esquiva). 38 px/s ou menos: 0;
 // 60 px/s: 1; 73 px/s ou mais: 1,6. Multiplica as fontes de esquiva (não cria esquiva sozinha).
 const AGILITY = { slow: 38, span: 22, max: 1.6 };
@@ -925,8 +940,7 @@ class Battle {
     if (this.hasStatus(f, 'armorBreak')) d *= STATUS_TUNING.armorBreak.def;
     return clamp(d, 0, 0.8);
   }
-  // (noGap: comportamentos de chefe — golpe carregado e onda — não sentem a diferença de nível: só a resposta certa os vence)
-  dmgDealtMult(src, tgt, noGap) {
+  dmgDealtMult(src, tgt) {
     if (!src || src.isClone) return 1;
     let m = 1;
     if (this.hasStatus(src, 'weakened')) m *= STATUS_TUNING.weakened.dmg;
@@ -940,7 +954,7 @@ class Battle {
     const tf = src.tfx;
     m *= Math.max(0.3, 1 + (tf.dmg || 0) + (src.team ? src.team.dmg : 0) + this.leaderBonus(src, 'leaderDmg'));
     if (tgt && !tgt.isClone) {
-      if (!noGap) m *= this.levelGap(src, tgt);
+      m *= this.levelGap(src, tgt);
       const hpf = tgt.hp / tgt.maxHp;
       if (tf.execute && hpf < 0.4) m *= 1 + tf.execute;
       if (src.mods.execute && hpf < 0.35) m *= 1 + src.mods.execute;
@@ -1002,17 +1016,8 @@ class Battle {
     }
   }
 
-  // diferença de nível entre quem ataca e o alvo (LEVEL_GAP)
-  levelGap(src, tgt) {
-    const d = (src.level || 1) - (tgt.level || 1);
-    if (!d) return 1;
-    let rate = LEVEL_GAP.pvp;
-    if (this.mode === 'wild' || this.mode === 'pack' || this.mode === 'trainer' || this.mode === 'boss') {
-      const playerAbove = src.side === 0 ? d > 0 : d < 0;
-      rate = playerAbove ? LEVEL_GAP.above : LEVEL_GAP.below;
-    }
-    return 1 + clamp(d * rate, -LEVEL_GAP.max, LEVEL_GAP.max);
-  }
+  // diferença de nível entre quem ataca e o alvo (LEVEL_GAP: +10% por nível acima, -5% por nível abaixo, até 10)
+  levelGap(src, tgt) { return levelGapMult(src.level, tgt.level); }
   dmgTakenMult(tgt) {
     let m = 1;
     if (this.hasStatus(tgt, 'fortified')) m *= STATUS_TUNING.fortified.taken;
@@ -3007,7 +3012,8 @@ class Battle {
     tgt.statuses = tgt.statuses.filter((s) => !ids.includes(s.id));
     this.addText(tgt.x, tgt.y - 34, 'COLHEITA!', '#a98ae0', true);
     this.addFx({ type: 'burst', x: tgt.x, y: tgt.y - 8, color: '#a98ae0', dur: 0.45 });
-    return this.dealDamage(src, tgt, total * mult, { type: 'true', raw: true, color: '#a98ae0' });
+    // (o que faltava dos danos ao longo do tempo, com a diferença de nível de quem colhe, como cada pulso teria)
+    return this.dealDamage(src, tgt, total * mult * (src && !src.isClone ? this.levelGap(src, tgt) : 1), { type: 'true', raw: true, color: '#a98ae0' });
   }
 
   applyEffects(src, tgt, ap, isCrit, ab) {
@@ -3215,11 +3221,11 @@ class Battle {
     if (!flat) {
       if (o.type === 'physical') amount *= 1 - this.defense(tgt) * (1 - (o.armorPen || 0));
       else if (o.type === 'elemental') amount *= 1 - this.edefense(tgt) * (1 - (o.armorPen || 0));
-      amount *= this.dmgDealtMult(src, tgt, o.mech) * this.dmgTakenMult(tgt) * this.overtimeMult();
+      amount *= this.dmgDealtMult(src, tgt) * this.dmgTakenMult(tgt) * this.overtimeMult();
       // redução de dano fixa (v0.18; Couraça, Placas Quitinosas...): tira um tanto de cada golpe (cresce com o nível, como
       // a vida). Quem bate muitas vezes e fraco (assassino de velocidade de ataque) sente mais. Nunca mais que 75% do golpe.
       if (tgt.mods.flatReduce && (o.type === 'physical' || o.type === 'elemental')) amount = Math.max(amount * 0.25, amount - tgt.mods.flatReduce * levelHpScale(tgt.level));
-    }
+    } else if (o.dot && srcOk && src !== tgt) amount *= this.levelGap(src, tgt);   // dano ao longo do tempo: só a diferença de nível
     if (dotConvert) {
       // "recebe o dobro de dano, porém ao longo de 4 segundos"
       const total = amount * (1 + (2 - 1) * k);

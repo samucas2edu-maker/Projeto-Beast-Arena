@@ -32,7 +32,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Passe de Temporada, cosméticos, viagem rápida | temporada pelo calendário, pontos por jogar, prêmios; cosméticos comprados e em uso (a cor do nome vai para o mundo, a aura para a montagem da luta); lugares visitados e a viagem | mostra e pede |
 | Tutorial | guarda as dicas que cada conta já viu | mostra a dica com destaque na hora certa |
 | Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
-| Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só) e **duelo** (simulado aqui) | mostra listas, convites e a janela de troca; reproduz o duelo |
+| Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só), **duelo** (simulado aqui, com o placar entre os dois na tabela `duels` e o anúncio da vitória no chat de todos) e "Não perturbe" (sem convites de duelo nem sussurros) | mostra listas, convites e a janela de troca; reproduz o duelo |
 | Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, energia gasta por luta, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
 | Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
 | Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
@@ -84,7 +84,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
   - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `daily.missions` e `daily.mission {id}` (missões diárias de energia: o servidor conta cada tarefa onde ela acontece e confere que está feita), `mail.list/read/claim/delete`, `tips.seen/reset`.
   - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/mine/create/cancel/fill`.
-  - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile`.
+  - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile` (com `duel`, o placar de quem olha contra o perfil), `social.dnd {on}` ("Não perturbe").
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
 - **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}` e `POST /api/auth/delete {username, password}` (exclusão de conta pela web, exigida pela Google Play).
@@ -95,15 +95,15 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
-    - `duel.invite {id}`, `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`.
+    - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`.
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, chat recente);
     - chegadas e saídas de jogadores (`+`/`-`) e caminhos (`mv`);
     - estado "em combate" (`st`);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - `vis` (NPCs e portais que este jogador vê mudaram);
-    - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `info`;
-    - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite`, `duel`;
+    - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `news` (vitória num duelo, para o chat de todos), `info`;
+    - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite` (com `record`, o placar de quem recebe contra quem desafiou), `duel` (com `record`);
     - `friend`, `mail`, `pvp.defense` (alguém enfrentou sua defesa), `market` (alguém aceitou a sua oferta no Mercado);
     - `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo: `auth`, `ban`, `kick`, `rename`, `other`, `restart`...).
 
@@ -244,7 +244,7 @@ A montagem também leva a **tática** de cada lado (`tactics: [a, b]`, de 0 a 3)
 - Testes:
   - comparação servidor x aparelho em 40 lutas, nas revanches e em lutas em arenas desenhadas;
   - reprodução de todas as lutas vindas da API, na mão de vários jogadores.
-- Combate estratégico (v0.11, revisto na v0.13), tudo dentro do motor e determinístico: funções pela build (`monsterRole`, a partir de `BUILD_ROLE`, traços e reforços; a função não dá atributos), esquiva só com fonte (`dodgeSources`, `agilityOf`), diferença de nível no dano (`LEVEL_GAP`/`levelGap`: assimétrica contra a natureza, treinadores e chefes, simétrica no PvP; golpe carregado e onda de chefe não a sentem), Formação dobrada contra chefes (`FORMATION.bossMult`), formação e ressonância (`teamSynergy`), efeitos dos traços (`traitFx`, com afinidade), retornos decrescentes dos controles (`DR_TUNING`), esquiva com passo rápido, guarda, provocação, muralhas temporárias (objetos com `temp`, que não entram nas arenas desenhadas), ataques combinados (`COMBOS`), o Alfa (`ALPHA`) e a tática da IA (`TACTICS`). Os testes comparam servidor x aparelho com táticas e Alfas sorteados.
+- Combate estratégico (v0.11, revisto na v0.13), tudo dentro do motor e determinístico: funções pela build (`monsterRole`, a partir de `BUILD_ROLE`, traços e reforços; a função não dá atributos), esquiva só com fonte (`dodgeSources`, `agilityOf`), diferença de nível no dano (`LEVEL_GAP`/`levelGapMult`: desde a v0.19 universal, +10% por nível acima e −5% por nível abaixo, até 10, também nos comportamentos de chefe e nos danos ao longo do tempo; teto de 10 níveis entre o inimigo e o monstro mais fraco que luta, `LEVEL_CAP`/`levelCapIssue`, conferido no servidor em todo tipo de luta), Formação dobrada contra chefes (`FORMATION.bossMult`), formação e ressonância (`teamSynergy`), efeitos dos traços (`traitFx`, com afinidade), retornos decrescentes dos controles (`DR_TUNING`), esquiva com passo rápido, guarda, provocação, muralhas temporárias (objetos com `temp`, que não entram nas arenas desenhadas), ataques combinados (`COMBOS`), o Alfa (`ALPHA`) e a tática da IA (`TACTICS`). Os testes comparam servidor x aparelho com táticas e Alfas sorteados.
 - O motor aceita até 6 lutadores por lado (Boss Global) e chefes com `boss: { hp, dmg, cc, mechanics, phases }` na montagem: vida multiplicada, dano extra, menos tempo atordoado e **comportamentos** (golpe carregado, onda, regeneração, carapaça, fúria; ver `bossMech`), com fases. Danos, curas e escudos "em % da vida" usam a vida de um monstro normal; o chefe recebe metade da cura; sem Fúria da Arena, e tempo esgotado = o chefe vence. As lutas normais (1 a 3 por lado) continuam idênticas bit a bit.
 - **Falta testar no Safari do iPhone e no Firefox de verdade.**
 
@@ -292,6 +292,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Na tela, sempre como texto (nunca como HTML).
 - **Social.**
   - Troca: conferida na oferta e **de novo na hora de trocar**, numa transação só; ninguém fica sem monstros; itens de história não são trocáveis; distância conferida no servidor.
+  - Duelo: convite para qualquer jogador do mesmo mapa (bloqueio e "Não perturbe" conferidos no servidor); o teto de níveis é conferido nos dois sentidos no convite e de novo na luta; sem XP, sem prêmio e sem mudar a vida dos monstros. O placar fica no banco (tabela `duels`), fora do progresso que vai ao aparelho (que não vê ids de conta). A vitória vai para o chat de todos (`news`) quando a luta termina na tela, e enquanto ela passa os dois não duelam de novo (o chat não vira uma enxurrada).
   - Denúncia: no máximo uma por hora contra a mesma pessoa; o contexto (falas recentes da pessoa no canal, mapa) é juntado pelo servidor.
   - Convites (grupo, troca, duelo) expiram em 90 s.
 - **Coliseu.** Oponentes escolhidos pelo servidor; limite por dia e por adversário; luta simulada no servidor; conta suspensa fora da lista.
@@ -353,6 +354,7 @@ Feito até a v0.11:
 - energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
 - habilidades únicas por raça e energia nova (v0.17): cada raça com a sua versão de cada habilidade (`js/data/racial.js`), curas e escudos por categoria (alvo único x área, escudo temporário e maior que a cura), buffs e debuffs mais fortes (`STATUS_TUNING`), nome e efeito de cada habilidade visíveis na luta, energia no formato dos jogos chineses (240 por dia, recarga paga de preço crescente, missões diárias que dão mais 240) e o Soberano com as cores dele (uma das 6 variações da criatura, com um toque próprio, sorteadas no servidor), igual no mapa e na luta para cada jogador.
 - raças, traços e visual (v0.18): cada raça com uma função primária e uma secundária (`RACE_FUNCS` em `js/data/families.js`; atributos, leques e versões das habilidades puxam para as duas), danos ao longo do tempo novos (Toxina fixa, veneno pela vida atual, Definhar e Colheita) e redução de dano fixa, efeitos em chefes vindos de qualquer monstro, o traço principal como cérebro da IA (`brain`/`brainOf` em `js/data/traits.js`; a tática da região é só a execução), estatísticas da luta (`f.stats`, fora do checksum) o visual de cada habilidade, reação e Ataque Combinado na tela (`js/skillfx.js`: o motor só avisa com os fx `skill`, `skillHit`, `reaction` e `combo`, fora do modo headless) e a demonstração de cada habilidade antes de escolher ou comprar (`js/abdemo.js`: mini-luta só no aparelho, sem servidor).
+- nível e duelo (v0.19): diferença de nível universal (+10% por nível acima, −5% por nível abaixo, até 10) e teto das lutas (ninguém enfrenta inimigo mais de 10 níveis acima do seu monstro mais fraco), conferido no servidor em encontros, treinadores, chefes, Coliseu e duelos; duelo por convite para qualquer jogador do mapa, com placar entre os dois (tabela `duels`) e a vitória no chat de todos; "Não perturbe" (`social.dnd`).
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 ### Próxima fase

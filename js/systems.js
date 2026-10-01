@@ -123,17 +123,24 @@ Object.assign(Screens, {
     });
   },
   // escolher monstros (defesa do Coliseu, luta, uso de item)
-  pickMonsters({ title, list, max, min, selected, note, okLabel, allowKo }) {
+  // enemyLevel: nível do inimigo mais forte de uma luta (quem fica mais de LEVEL_CAP níveis abaixo não entra)
+  pickMonsters({ title, list, max, min, selected, note, okLabel, allowKo, enemyLevel }) {
     return new Promise((resolve) => {
       let done = false;
-      const pick = new Set(selected || []);
+      const weak = (m) => enemyLevel != null && UI.tooWeak(m, enemyLevel);
+      const pick = new Set((selected || []).filter((id) => !list.some((m) => m.id === id && weak(m))));
       const grid = el('div', { class: 'grid mgrid compact' });
       const ok = el('button', { class: 'btn primary' }, okLabel || 'Confirmar');
       const render = () => {
         grid.innerHTML = '';
         for (const m of list) {
-          grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: !!allowKo, onclick: () => {
+          const w = weak(m), gap = enemyLevel != null && !w ? UI.levelGapText(m.level, enemyLevel) : '';
+          grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: !!allowKo, title: w ? 'Fraco demais para esta luta' : undefined,
+            extra: w ? el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ff8a7a' } }, 'FRACO DEMAIS')
+              : gap ? el('div', { class: 'small', style: { color: levelGapMult(m.level, enemyLevel) > 1 ? '#7dffb0' : '#ffb0a0' } }, gap) : undefined,
+            onclick: () => {
             if (!allowKo && m.ko) { UI.toast(m.name + ' está nocauteado.', 'warn'); return; }
+            if (w) { UI.toast(m.name + ' (nível ' + m.level + ') é fraco demais para esta luta: cada monstro enfrenta até ' + LEVEL_CAP + ' níveis acima dele, e aqui o inimigo mais forte tem nível ' + enemyLevel + '.', 'warn', 5000); return; }
             if (pick.has(m.id)) pick.delete(m.id);
             else if (max === 1) { pick.clear(); pick.add(m.id); }
             else if (pick.size < max) pick.add(m.id);
@@ -144,7 +151,7 @@ Object.assign(Screens, {
       };
       render();
       ok.addEventListener('click', () => { done = true; md.close(); resolve(list.filter((m) => pick.has(m.id)).map((m) => m.id)); });
-      const md = UI.modal(el('div', null, [note ? el('p', { class: 'small muted' }, note) : null, grid,
+      const md = UI.modal(el('div', null, [note ? el('p', { class: 'small muted' }, note) : null, enemyLevel != null ? el('p', { class: 'small muted' }, UI.LEVEL_RULE) : null, grid,
         el('div', { class: 'btn-row sticky-actions' }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Cancelar'), ok])]),
       { title, onClose: () => { if (!done) { done = true; resolve(null); } } });
     });
@@ -838,7 +845,8 @@ Object.assign(Screens, {
   async pvpFight(offer) {
     const team = Game.teamMons();
     const all = team.concat(Game.reserveMons());
-    const ids = await Screens.pickMonsters({ title: 'Quem vai lutar? (1 a 3)', list: all, max: 3, min: 1, selected: team.map((m) => m.id).slice(0, 3), allowKo: true, note: 'No Coliseu todos lutam de vida cheia.', okLabel: 'Lutar!' });
+    const enemyLevel = Math.max(...offer.team.map((m) => m.level || 1));
+    const ids = await Screens.pickMonsters({ title: 'Quem vai lutar? (1 a 3)', list: all, max: 3, min: 1, selected: team.map((m) => m.id).slice(0, 3), allowKo: true, note: 'No Coliseu todos lutam de vida cheia.', okLabel: 'Lutar!', enemyLevel });
     if (!ids) return;
     Game.act(async () => {
       const r = await Net.cmd('pvp.fight', { index: offer.i, monsters: ids });
@@ -1025,12 +1033,21 @@ Object.assign(Screens, {
     }
     const team = Game.teamMons().filter((x) => !x.ko);
     if (!team.length) { b.appendChild(el('p', { class: 'danger-text small' }, 'Sua equipe está nocauteada. Cure-a com a Curandeira.')); return; }
-    if (!st.choice) st.choice = team.map((x) => x.id);
-    st.choice = st.choice.filter((id) => team.some((x) => x.id === id));
+    // teto das lutas: quem está mais de LEVEL_CAP níveis abaixo do chefe não entra (o servidor confere)
+    const bossLv = info.mon && info.mon.level ? info.mon.level : e.level;
+    const weak = (x) => UI.tooWeak(x, bossLv);
+    if (!st.choice) st.choice = team.filter((x) => !weak(x)).map((x) => x.id);
+    st.choice = st.choice.filter((id) => team.some((x) => x.id === id && !weak(x)));
     b.appendChild(el('h3', null, 'Quem vai lutar (1 a 3)'));
+    b.appendChild(el('p', { class: 'small muted' }, UI.LEVEL_RULE));
+    if (team.every(weak)) b.appendChild(el('p', { class: 'small danger-text' }, e.name + ' (nível ' + bossLv + ') é forte demais para a sua equipe: volte com monstros a partir do nível ' + (bossLv - LEVEL_CAP) + '.'));
     if (global) b.appendChild(el('p', { class: 'small muted' }, 'São 6 monstros no total: em dupla, 3 de cada; em trio, 2 de cada; com mais gente, 1 ou 2. Entram os primeiros que você escolher.'));
     const send = () => { if (st.choice.length) World.bossJoin(e.bossId, st.choice); };
-    b.appendChild(el('div', { class: 'grid mgrid compact' }, team.map((x) => UI.monsterCard(x, { selected: st.choice.includes(x.id), onclick: () => {
+    b.appendChild(el('div', { class: 'grid mgrid compact' }, team.map((x) => UI.monsterCard(x, { selected: st.choice.includes(x.id),
+      extra: weak(x) ? el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ff8a7a' } }, 'FRACO DEMAIS')
+        : UI.levelGapText(x.level, bossLv) ? el('div', { class: 'small', style: { color: levelGapMult(x.level, bossLv) > 1 ? '#7dffb0' : '#ffb0a0' } }, UI.levelGapText(x.level, bossLv)) : undefined,
+      onclick: () => {
+      if (weak(x)) { UI.toast(x.name + ' (nível ' + x.level + ') é fraco demais para ' + e.name + ' (nível ' + bossLv + '): cada monstro enfrenta até ' + LEVEL_CAP + ' níveis acima dele.', 'warn', 5000); return; }
       if (st.choice.includes(x.id)) st.choice = st.choice.filter((id) => id !== x.id);
       else if (st.choice.length < 3) st.choice.push(x.id);
       if (inLobby && st.choice.length) send();   // troca os monstros na sala
@@ -1098,6 +1115,20 @@ Object.assign(Screens, {
         toggle('bubbles', 'Balões de fala no mapa'),
         el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
       ]),
+      Game.s ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Social'),
+        el('label', { class: 'set-row toggle' }, [
+          el('input', { type: 'checkbox', checked: Game.s.dnd ? true : null, onchange: (ev) => {
+            const on = ev.target.checked, box = ev.target;
+            Game.act(async () => {
+              const r = await Game.cmd('social.dnd', { on });
+              UI.toast(r.dnd ? 'Não perturbe ligado: ninguém pode desafiar você para duelos nem sussurrar.' : 'Não perturbe desligado.', 'ok');
+            }).then(() => { box.checked = !!(Game.s && Game.s.dnd); });
+          } }),
+          el('span', null, ['Não perturbe', el('span', { class: 'small muted' }, ' — sem convites de duelo nem sussurros')]),
+        ]),
+        el('p', { class: 'small muted' }, 'Vale na sua conta, em qualquer aparelho. O chat do mapa e do grupo continuam.'),
+      ]) : null,
       Game.s ? el('div', { class: 'panel' }, [
         el('h2', null, 'Tutorial'),
         el('p', { class: 'small muted' }, 'As dicas aparecem uma vez, na hora certa. Quer ver todas de novo?'),

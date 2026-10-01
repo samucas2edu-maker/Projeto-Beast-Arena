@@ -178,6 +178,8 @@ function createPvp(H) {
       const r = ratingRow(me, false);
       const rating = r ? r.rating : START;
       const found = [], seen = new Set();
+      // teto das lutas (LEVEL_CAP): só oponentes que pelo menos o seu monstro mais forte pode enfrentar
+      const myBest = Math.max(1, ...Object.values(p.monsters).map((m) => m.level || 1));
       for (const w of [100, 250, 600, 100000]) {
         for (const c of db.pvpCandidates(me, rating - w, rating + w, rating, 12)) {
           if (seen.has(c.id)) continue;
@@ -189,6 +191,7 @@ function createPvp(H) {
           const def = defenseOf(dp);
           // defesa sumiu (monstros trocados/libertados): sai da lista de oponentes
           if (!def.length) { const row = db.ratingOf(c.id); if (row) { row.defense = 0; db.saveRating(row, t); } continue; }
+          if (G.levelCapIssue([{ level: myBest }], def)) continue;
           found.push({ kind: 'player', id: c.id, rating: c.rating });
         }
         if (found.length >= 8) break;
@@ -232,6 +235,8 @@ function createPvp(H) {
         defName = c ? c.name : '?';
         defLook = c ? c.look : null;
       } else teamB = botTeam(o);
+      // teto das lutas: os monstros do oponente no máximo 10 níveis acima do seu monstro mais fraco (LEVEL_CAP)
+      H.levelCapFail(ids.map((id) => p.monsters[id]), teamB);
       const pvpCfg = C().world.pvp || {};
       const arena = H.arenaLayout(pvpCfg.arena || null);
       const setup = H.clone({

@@ -155,7 +155,7 @@ Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada
 | Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
 | Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
 
-Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe (quem está acima do nível sente menos); chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
+Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe e, desde a v0.19, sente a diferença de nível como qualquer golpe (+10% por nível acima do alvo e −5% por nível abaixo, até 10); ninguém enfrenta um chefe mais de 10 níveis acima do seu monstro mais fraco que entra na luta; chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
 **Calibração** (v0.17: curas por categoria e mais fracas, escudos maiores e temporários, buffs e debuffs mais fortes, versões de cada raça e Formação Completa +24%; `npm run sim-chefes`, 30 lutas por caso). *Sem plano*: 3 monstros sorteados da coleção. *Só os iniciais*: os 3 monstros iniciais no nível do chefe, com as builds de fábrica (no Boss Global, os dois jogadores com os iniciais). *Planejada*: como quem lê o painel do chefe — uma função-chave para cada prova, a cura ou o escudo que mais rende, Formação Completa e o Laboratório; das regras saem 3 opções (a melhor, a melhor sem os iniciais e os iniciais ajustados), cada uma testada em 4 lutas de treino. Soberano com a coleção do capítulo; Boss Global em dupla. Níveis da equipe: 10 abaixo, igual e 10 acima do chefe.
 
@@ -194,6 +194,25 @@ Metas: sem plano ~1% / 5% / 15%; planejada ~50% / 75% / 99%. Média dos 12: sem 
 | Arauto do Eclipse | 13% / 20% / 67% | 77% / 93% / 93% | 3% |
 
 Média dos 12: sem plano 6,9% / 15,2% / 40,2%; planejada 59% / 72,2% / 89,7%; só os iniciais 13,4%. Sem plano, os chefes ficaram bem mais fáceis (os efeitos de prova pegam vindos de qualquer monstro); para a equipe planejada do simulador, a Hidra do Brejo, o Rei Espectral e a Rainha do Lodo ficaram mais difíceis.
+
+**Medição da v0.19** (diferença de nível universal: +10% de dano por nível acima do alvo e −5% por nível abaixo, até 10, também nos comportamentos dos chefes e nos danos ao longo do tempo; **sem recalibrar**; `npm run sim-chefes`, 30 lutas por caso). No mesmo nível nada mudou (a diferença é zero); com 10 níveis de diferença o nível decide a luta:
+
+| Chefe | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|
+| Rei do Bosque | 0% / 10% / 100% | 33% / 77% / 100% | 33% |
+| Dama das Águas | 3% / 23% / 97% | 10% / 73% / 100% | 43% |
+| Rainha do Lodo | 0% / 7% / 97% | 0% / 40% / 100% | 0% |
+| Colosso de Pedra | 0% / 7% / 63% | 47% / 100% / 100% | 10% |
+| Fúria dos Céus | 0% / 3% / 27% | 30% / 73% / 100% | 0% |
+| Senhor das Brasas | 0% / 33% / 87% | 47% / 83% / 100% | 13% |
+| Rei Espectral | 0% / 0% / 7% | 0% / 43% / 100% | 3% |
+| Guardiã da Alvorada | 0% / 20% / 97% | 3% / 80% / 100% | 43% |
+| Hidra do Brejo | 0% / 10% / 97% | 0% / 17% / 100% | 0% |
+| Titã de Basalto | 0% / 30% / 70% | 0% / 97% / 100% | 0% |
+| Dragão da Tormenta | 0% / 20% / 70% | 0% / 90% / 93% | 13% |
+| Arauto do Eclipse | 0% / 20% / 97% | 0% / 93% / 100% | 3% |
+
+Média dos 12: sem plano 0,3% / 15,3% / 75,8%; planejada 14,2% / 72,2% / 99,4%; só os iniciais 13,4%. As metas de 10 níveis abaixo (planejada ~50%) e de 10 acima sem plano (~15%) ficaram fora de alcance com a regra nova: com 10 níveis de diferença, quem está acima causa o dobro e recebe a metade.
 
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 

@@ -737,6 +737,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.account = account;
     s.char = { name: ch.name, look: ch.look, title: ch.title || null };
     s.blocked = new Set(db.blockedIds(account.id));
+    s.dnd = !!p.dnd;   // "Não perturbe": sem convites de duelo nem sussurros (server/social.js)
     for (const f of helloHooks) { try { f(s, account); } catch (e) { console.error('[mundo] entrada no jogo', e); } }
     sessions.set(account.id, s);
     byName.set(nameKey(ch.name), s);
@@ -969,6 +970,16 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     // falas recentes de uma conta no canal de quem denuncia (contexto da denúncia)
     recentChat(s, accountId) { return s.inst ? s.inst.chat.filter((c) => c.acc === accountId).map((c) => ({ text: c.text, at: c.at })) : []; },
     announce(text) { for (const s of sessions.values()) send(s, { t: 'sys', text }); },
+    // notícia no chat de todo mundo (ex.: vitória num duelo), sem alerta na tela;
+    // quem bloqueou alguém citado (about: contas) não recebe
+    news(text, about) {
+      const at = Date.now();
+      for (const s of sessions.values()) {
+        if (about && s.blocked && about.some((id) => s.blocked.has(id))) continue;
+        send(s, { t: 'news', text, at });
+      }
+    },
+    setDnd(accountId, on) { const s = sessions.get(accountId); if (s) s.dnd = !!on; },
     setBlocked(accountId, set) { const s = sessions.get(accountId); if (s) s.blocked = set; },
     // personagem mudou (nome/aparência): atualiza para quem está vendo
     // cor do nome (cosmético): todos no canal veem na hora

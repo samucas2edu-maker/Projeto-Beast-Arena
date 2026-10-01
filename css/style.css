@@ -779,6 +779,8 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 .wh-line.whisper, .wh-line.whisper b { color: #e0b0ff; }
 .wh-line.party b { color: #7dffb0; }
 .wh-line.sys, .wh-line.sys b { color: var(--gold); }
+.wh-line.news { color: #ffd9a8; }
+.wh-line.news b { color: #ff9f43; }
 .chat-history { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; background: #0b121b; border: 1px solid var(--border); padding: 8px; }
 .chat-history .wh-line { text-shadow: none; }
 /* quadro do grupo no mapa */

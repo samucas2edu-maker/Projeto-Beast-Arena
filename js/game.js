@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.18.0';
+const GAME_VERSION = '0.19.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -195,8 +195,16 @@ const Game = {
   },
   engage(e) {
     if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
+    // teto das lutas: nem anda até um monstro forte demais para a equipe (o servidor confere de novo)
+    const lv = e.level || (e.mon && e.mon.level) || 1;
+    if (!this.canFace(lv)) {
+      UI.toast((e.pack ? 'Esse bando' : 'Esse monstro') + ' (nível ' + lv + ') é forte demais para a sua equipe: cada monstro enfrenta até ' + LEVEL_CAP + ' níveis acima dele. Volte com monstros a partir do nível ' + (lv - LEVEL_CAP) + '.', 'warn', 5000);
+      return;
+    }
     World.engage(e.id);
   },
+  // algum monstro da equipe (sem nocaute) consegue enfrentar um inimigo deste nível? (LEVEL_CAP)
+  canFace(level) { return this.teamMons().some((m) => !m.ko && !UI.tooWeak(m, level)); },
   // monstro do mapa alcançado: o servidor já criou o encontro
   onEncounter(m) {
     if (m.state) this.s = m.state;
@@ -778,7 +786,10 @@ const Screens = {
     Screens.current = 'prebattle';
     Screens.topbar();
     const team = Game.teamMons();
-    const selected = new Set(team.filter((m) => !m.ko).map((m) => m.id).slice(0, MAX_TEAM));
+    // teto das lutas: quem está mais de 10 níveis abaixo do inimigo mais forte não entra (o servidor confere)
+    const enemyMax = Math.max(...ctx.enemies.map((m) => m.level || 1));
+    const weak = (m) => UI.tooWeak(m, enemyMax);
+    const selected = new Set(team.filter((m) => !m.ko && !weak(m)).map((m) => m.id).slice(0, MAX_TEAM));
     const box = el('div', null);
     const packName = ctx.pack ? (PACK_NAMES[ctx.enemies[0].family] || 'Bando') : null;
     const title = ctx.mode === 'wild' ? (ctx.pack ? 'Um bando selvagem apareceu! (' + packName + ' de ' + ctx.enemies.length + ')' : 'Um monstro selvagem apareceu!') : 'Desafio: ' + ctx.trainer.fullName;
@@ -817,15 +828,21 @@ const Screens = {
       myGrid.innerHTML = '';
       for (const m of team) {
         const sel = selected.has(m.id);
+        const w = !m.ko && weak(m);
+        const gap = UI.levelGapText(m.level, enemyMax);
         myGrid.appendChild(UI.monsterCard(m, {
           selected: sel,
-          title: m.ko ? 'Nocauteado — cure com a Curandeira' : 'Toque para incluir/remover da batalha',
+          title: m.ko ? 'Nocauteado — cure com a Curandeira' : w ? 'Fraco demais para esta luta' : 'Toque para incluir/remover da batalha',
           onclick: () => {
             if (m.ko) { UI.toast(m.name + ' está nocauteado. Cure com a Curandeira da vila.', 'warn'); return; }
+            if (w) { UI.toast(m.name + ' (nível ' + m.level + ') é fraco demais para esta luta: cada monstro enfrenta até ' + LEVEL_CAP + ' níveis acima dele, e aqui o inimigo tem nível ' + enemyMax + '.', 'warn', 5000); return; }
             if (sel) selected.delete(m.id); else if (selected.size < MAX_TEAM) selected.add(m.id);
             renderMine();
           },
-          extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: sel ? '#ffcc4d' : '#8aa3b5' } }, sel ? 'VAI LUTAR' : (m.ko ? 'NOCAUTEADO' : 'FORA')),
+          extra: el('div', null, [
+            el('div', { class: 'tiny', style: { marginTop: '4px', color: sel ? '#ffcc4d' : w ? '#ff8a7a' : '#8aa3b5' } }, sel ? 'VAI LUTAR' : (m.ko ? 'NOCAUTEADO' : w ? 'FRACO DEMAIS' : 'FORA')),
+            gap && !m.ko && !w ? el('div', { class: 'small', style: { color: levelGapMult(m.level, enemyMax) > 1 ? '#7dffb0' : '#ffb0a0' } }, gap) : null,
+          ]),
           bonds: Game.bondsOf(m),
         }));
       }
@@ -836,6 +853,7 @@ const Screens = {
     box.appendChild(el('div', { class: 'panel' }, [
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)')]),
       el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre os participantes: levar menos monstros dá mais XP para cada um.'),
+      el('p', { class: 'small muted' }, UI.LEVEL_RULE + (ctx.enemies.length > 1 ? ' (contra o inimigo de nível mais alto: ' + enemyMax + ')' : '')),
       myGrid,
       mySyn,
     ]));
@@ -1376,7 +1394,7 @@ const Screens = {
         el('h3', null, 'Energia e habilidades'),
         el('p', null, 'Cada monstro tem 4 habilidades, uma de cada parte do corpo: ataque básico (braços), passiva (corpo) e dois especiais (cabeça e pernas/cauda). Cada parte oferece um leque de opções, e no Laboratório você escolhe qual usar: é assim que se monta a build. A energia sobe com o tempo; quando atinge o custo do especial planejado, ele é conjurado. Movimentar-se e usar o cenário não gasta energia.'),
         el('h3', null, 'Estratégia vale mais que nível'),
-        el('p', null, 'Subir de nível ajuda: contra a natureza, treinadores e chefes, estar acima do inimigo pesa bastante (e estar abaixo atrapalha pouco). Mas planejar vale mais: uma equipe bem montada vence uma sem plano mesmo com 10 níveis a menos, e contra chefes a Formação Completa vale ainda mais (+' + Math.round(FORMATION.full.dmg * FORMATION.bossMult * 100) + '%). O que mais pesa:'),
+        el('p', null, 'Subir de nível ajuda, em toda luta e para os dois lados: cada nível acima do alvo dá +' + Math.round(LEVEL_GAP.above * 100) + '% de dano e cada nível abaixo, −' + Math.round(LEVEL_GAP.below * 100) + '% (até ' + LEVEL_GAP.max + ' níveis de diferença). E cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele: quem está mais abaixo fica de fora da luta. Mas planejar vale mais que alguns níveis, e contra chefes a Formação Completa vale ainda mais (+' + Math.round(FORMATION.full.dmg * FORMATION.bossMult * 100) + '%). O que mais pesa:'),
         el('ul', null, [
           li('Funções (saem da build): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Não é o corpo que decide: um monstro de corpo pesado pode virar suporte ou atacante, conforme as habilidades, traços e reforços que você escolher. A função não dá atributos; o que conta são as peças. Tanque + Suporte + dano formam a Formação Completa (+' + Math.round(FORMATION.full.dmg * 100) + '% de dano e -' + Math.round(FORMATION.full.dmg * 100) + '% de dano recebido para todos).'),
           li('Traços: cada um muda a luta de verdade. O traço principal é o cérebro do monstro: decide o jeito de lutar (o Estrategista guarda o controle para interromper quem conjura, o Protetor fica colado no aliado mais frágil, o Caçador persegue o mais ferido...). O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade (efeitos e jeito de lutar). Troque traços no Laboratório.'),
@@ -1459,7 +1477,9 @@ const Screens = {
       ],
       social: [
         el('ul', null, [
-          li('Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo amistoso, adicionar amigo, bloquear ou denunciar.'),
+          li('Toque em outro jogador para ver o perfil, sussurrar, convidar para o grupo, pedir troca, desafiar para duelo, adicionar amigo, bloquear ou denunciar.'),
+          li('Duelo: desafie qualquer jogador do mesmo mapa, tocando nele ou em Social › Neste mapa (não precisa chegar perto). Lutam as equipes dos dois, sem XP, sem prêmio e sem mexer na vida dos monstros. A vitória aparece no chat de todos e o perfil mostra o seu placar contra cada jogador. Cada lado só enfrenta monstros até ' + LEVEL_CAP + ' níveis acima do seu mais fraco.'),
+          li('Não perturbe (Configurações): ninguém pode desafiar você para duelos nem sussurrar; o chat do mapa e do grupo continuam.'),
           li('Chat: /w nome mensagem (sussurro), /r mensagem (responder), /g mensagem (grupo). O botão Log mostra as últimas conversas.'),
           li('Troca: os dois montam a oferta (monstros, ouro, cristais, DNA, poções, itens), marcam PRONTO e confirmam. O servidor confere tudo de novo na hora; quem recebe cristais paga a taxa do mercado.'),
           li('Coliseu (PvP): escolha uma equipe de defesa e enfrente a defesa de outros domadores escolhidos pelo servidor perto da sua pontuação. Cada luta gasta ' + ENERGY.cost.pvp + ' de energia; no fim da temporada todos recebem prêmios pelo correio.'),

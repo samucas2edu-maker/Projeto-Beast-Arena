@@ -57,7 +57,7 @@ async function startServer(opts = {}, prepare) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-'));
   fs.cpSync(path.join(ROOT, 'conteudo'), dir, { recursive: true });
   if (prepare) prepare(dir);
-  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir }, opts));
+  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir, duelWatchMs: 30 }, opts));
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + srv.server.address().port;
   const T = { srv, db: srv.db, world: srv.world, G: srv.G, game: srv.game, base, dir, content: () => srv.content() };

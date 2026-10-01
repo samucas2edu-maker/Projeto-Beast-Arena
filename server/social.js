@@ -8,8 +8,11 @@
 //  - troca entre jogadores próximos: cada um oferece monstros, ouro,
 //    poções e itens; os dois marcam "pronto" e depois "confirmar"; a
 //    troca acontece numa transação só, conferindo tudo de novo
-//  - duelo amistoso: luta simulada no servidor com as equipes dos dois,
-//    sem prêmio e sem mexer na vida dos monstros
+//  - duelo amistoso: convite para qualquer jogador do mesmo mapa; luta simulada
+//    no servidor com as equipes dos dois, sem XP, sem prêmio e sem mexer na vida
+//    dos monstros; a vitória aparece no chat de todo mundo e o placar entre os
+//    dois fica guardado (vitórias, derrotas e empates contra cada jogador)
+//  - "Não perturbe": quem liga não recebe convites de duelo nem sussurros
 // =============================================================
 
 const { nameKey } = require('./names');
@@ -19,11 +22,10 @@ const MAX_PENDING = 30;
 const PARTY_MAX = 4;
 const INVITE_MS = 90e3;
 const TRADE_RANGE = 3;
-const DUEL_RANGE = 5;
 const REPORT_REASONS = ['ofensa', 'spam', 'trapaca', 'nome', 'outro'];
 
 function createSocial(H) {
-  const { db, fail, world } = H;
+  const { db, fail, world, G } = H;
   const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const str = (...a) => H.str(...a);
   const now = () => Date.now();
@@ -142,8 +144,19 @@ function createSocial(H) {
           pvp: r && r.wins + r.losses > 0 ? { rating: Math.round(r.rating), wins: r.wins, losses: r.losses } : null,
           friend: (() => { const row = db.friendRow(ctx.account.id, c.id); return row ? row.status : null; })(),
           blocked: db.isBlocked(ctx.account.id, c.id),
+          // placar dos duelos de quem olha contra esse jogador
+          duel: c.id === ctx.account.id ? null : db.duelRecord(ctx.account.id, c.id),
         },
       };
+    };
+    // "Não perturbe": sem convites de duelo nem sussurros (conferido no servidor, na hora de cada pedido)
+    Cmd['social.dnd'] = (ctx, a) => {
+      const p = H.need(ctx);
+      if (typeof a.on !== 'boolean') fail(400, 'Opção inválida.');
+      p.dnd = a.on;
+      ctx.dirty = true;
+      ctx.after = () => world.setDnd(ctx.account.id, a.on);
+      return { dnd: p.dnd };
     };
   }
 
@@ -156,7 +169,8 @@ function createSocial(H) {
   const send = (s, msg) => world.sendTo(s, msg);
   const err = (s, text) => send(s, { t: 'err', text });
   const info = (s, text) => send(s, { t: 'info', text });
-  const busy = (s) => s.status === 'fight' || !!s.tradeId;
+  // em luta, em troca ou assistindo a um duelo (o duelo é simulado na hora, mas a luta passa na tela de quem duela)
+  const busy = (s) => s.status === 'fight' || !!s.tradeId || (s.duelUntil || 0) > now();
 
   // ---------------- sussurro ----------------
   function whisper(s, name, raw) {
@@ -165,6 +179,7 @@ function createSocial(H) {
     const o = world.sessionByName(name);
     if (!o || o === s) { err(s, (o ? 'Você não pode sussurrar para si mesmo.' : (name + ' não está online.'))); return; }
     if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível enviar a mensagem.'); return; }
+    if (o.dnd) { err(s, o.char.name + ' está em "Não perturbe" e não recebe sussurros agora.'); return; }
     if (!world.chatBudget(s)) return;
     const final = world.passSay(s, text);
     if (final == null) return;
@@ -340,6 +355,18 @@ function createSocial(H) {
   }
 
   // ---------------- duelo amistoso ----------------
+  // o placar entre dois jogadores fica no banco (tabela duels: db.duelRecord/addDuel), fora do progresso que vai ao aparelho
+  // equipe do duelo: a equipe ativa, de vida cheia (o duelo não mexe na vida dos monstros)
+  const duelTeam = (p) => p.team.slice(0, H.MAX_TEAM).map((id) => Object.assign(H.clone(p.monsters[id]), { hpFrac: 1, ko: false }));
+  // teto das lutas nos dois sentidos (LEVEL_CAP): cada lado só enfrenta até 10 níveis acima do seu monstro mais fraco
+  function duelCapIssue(pMe, pOther, otherName) {
+    const A = duelTeam(pMe), B = duelTeam(pOther);
+    let i = G.levelCapIssue(A, B);
+    if (i) return 'A equipe de ' + otherName + ' é forte demais para a sua: tem um monstro de nível ' + i.max + ' e o seu mais fraco tem nível ' + i.min + ' (cada monstro enfrenta até ' + G.LEVEL_CAP + ' níveis acima dele).';
+    i = G.levelCapIssue(B, A);
+    if (i) return 'A sua equipe é forte demais para a de ' + otherName + ': o seu monstro mais forte tem nível ' + i.max + ' e o mais fraco de ' + otherName + ', nível ' + i.min + ' (cada monstro enfrenta até ' + G.LEVEL_CAP + ' níveis acima dele).';
+    return null;
+  }
   function duel(sa, sb) {
     const map = H.C().maps[sa.inst.mapId];
     let res;
@@ -347,8 +374,9 @@ function createSocial(H) {
       res = db.tx(() => {
         const pa = H.upgrade(db.loadPlayer(sa.accountId)), pb = H.upgrade(db.loadPlayer(sb.accountId));
         if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Duelo cancelado.');
-        const team = (p) => p.team.slice(0, H.MAX_TEAM).map((id) => Object.assign(H.clone(p.monsters[id]), { hpFrac: 1, ko: false }));
-        const A = team(pa), B = team(pb);
+        const cap = duelCapIssue(pa, pb, sb.char.name);
+        if (cap) fail(409, cap);
+        const A = duelTeam(pa), B = duelTeam(pb);
         const arena = H.arenaLayout(map.arena);
         const setup = H.clone({
           teamA: A, teamB: B, biome: arena ? arena.biome : map.biome, mode: 'duel', seed: H.newSeed(),
@@ -358,9 +386,12 @@ function createSocial(H) {
         });
         const b = H.simulate(setup);
         pa.stats.duels++; pb.stats.duels++;
+        // placar entre os dois (sem XP e sem mexer na vida dos monstros: só o placar e a estatística mudam)
+        db.addDuel(sa.accountId, sb.accountId, b.winner === 0 ? sa.accountId : b.winner === 1 ? sb.accountId : null, now());
+        const recA = db.duelRecord(sa.accountId, sb.accountId), recB = db.duelRecord(sb.accountId, sa.accountId);
         db.savePlayer(sa.accountId, pa, now());
         db.savePlayer(sb.accountId, pb, now());
-        return { setup, result: H.outcome(b) };
+        return { setup, result: H.outcome(b), recA, recB, winner: b.winner, secs: b.fightTime };
       });
     } catch (e) {
       err(sa, e.status ? e.message : 'Duelo cancelado.'); err(sb, e.status ? e.message : 'Duelo cancelado.');
@@ -368,8 +399,19 @@ function createSocial(H) {
       return;
     }
     const battle = { id: 'd' + (seq++), setup: res.setup };
-    send(sa, { t: 'duel', battle, result: res.result, side: 0, opponent: { name: sb.char.name, look: sb.char.look } });
-    send(sb, { t: 'duel', battle, result: res.result, side: 1, opponent: { name: sa.char.name, look: sa.char.look } });
+    // tempo da luta na tela de quem duela: até lá nenhum dos dois duela nem troca de novo (e o chat não vira uma
+    // enxurrada de vitórias); a vitória vai para o chat de todos só no fim, sem estragar a surpresa
+    const watch = typeof H.duelWatchMs === 'number' ? H.duelWatchMs : (Math.min(180, Math.max(10, res.secs || 0)) + 6) * 1000;
+    sa.duelUntil = sb.duelUntil = now() + watch;
+    send(sa, { t: 'duel', battle, result: res.result, side: 0, opponent: { name: sb.char.name, look: sb.char.look }, record: res.recA });
+    send(sb, { t: 'duel', battle, result: res.result, side: 1, opponent: { name: sa.char.name, look: sa.char.look }, record: res.recB });
+    // vitória: aparece no chat de todo mundo (menos de quem bloqueou um dos dois)
+    if (res.winner === 0 || res.winner === 1) {
+      const [win, lose, rec] = res.winner === 0 ? [sa.char.name, sb.char.name, res.recA] : [sb.char.name, sa.char.name, res.recB];
+      const text = win + ' venceu ' + lose + ' num duelo! Placar entre os dois: ' + rec.w + ' a ' + rec.l + (rec.d ? ' (' + rec.d + (rec.d > 1 ? ' empates)' : ' empate)') : '') + '.';
+      const t = setTimeout(() => world.news(text, [sa.accountId, sb.accountId]), watch);
+      if (t.unref) t.unref();
+    }
   }
 
   // ---------------- mensagens ----------------
@@ -483,14 +525,20 @@ function createSocial(H) {
     });
     world.handle('trade.cancel', (s) => { const tr = s.tradeId && trades.get(s.tradeId); if (tr) tradeCancel(tr, s.char.name + ' cancelou a troca.'); });
 
+    // convite de duelo: qualquer jogador no mesmo mapa (não precisa chegar perto)
     world.handle('duel.invite', (s, a) => {
       const o = world.sessionByEntity(s, a.id);
-      if (!o || o === s) { err(s, 'Esse jogador não está aqui.'); return; }
-      if (world.distance(s, o) > DUEL_RANGE) { err(s, 'Chegue mais perto para desafiar.'); return; }
-      if (busy(s) || busy(o)) { err(s, 'Não dá para duelar agora.'); return; }
+      if (!o || o === s) { err(s, 'Esse jogador não está neste mapa.'); return; }
       if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível desafiar.'); return; }
+      if (o.dnd) { err(s, o.char.name + ' está em "Não perturbe" e não recebe convites de duelo agora.'); return; }
+      if (busy(s) || busy(o)) { err(s, 'Não dá para duelar agora.'); return; }
+      let pMe, pOther;
+      try { pMe = H.upgrade(db.loadPlayer(s.accountId)); pOther = H.upgrade(db.loadPlayer(o.accountId)); } catch (e) { err(s, 'Não foi possível desafiar.'); return; }
+      if (!pMe || !pOther || pMe.phase !== 'playing' || pOther.phase !== 'playing') { err(s, 'Não foi possível desafiar.'); return; }
+      const cap = duelCapIssue(pMe, pOther, o.char.name);
+      if (cap) { err(s, cap); return; }
       o.duelInvite = { from: s.accountId, at: now() };
-      send(o, { t: 'duel.invite', from: s.char.name });
+      send(o, { t: 'duel.invite', from: s.char.name, record: db.duelRecord(o.accountId, s.accountId) });
       info(s, 'Desafio enviado para ' + o.char.name + '.');
     });
     world.handle('duel.accept', (s) => {
@@ -498,7 +546,7 @@ function createSocial(H) {
       s.duelInvite = null;
       const o = inv && now() - inv.at < INVITE_MS && world.sessionOf(inv.from);
       if (!o) { err(s, 'O desafio expirou.'); return; }
-      if (world.distance(s, o) > DUEL_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
+      if (o.inst !== s.inst) { err(s, o.char.name + ' saiu deste mapa: o desafio acabou.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para duelar agora.'); return; }
       duel(o, s);
     });

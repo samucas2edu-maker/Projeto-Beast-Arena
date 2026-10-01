@@ -37,8 +37,8 @@
 //                     10 níveis abaixo   mesmo nível   10 níveis acima
 //   sem planejamento        ~1%              ~5%            ~15%
 //   planejada              ~50%             ~75%            ~99%
-// O planejamento vale mais que 20 níveis; o nível ainda pesa (vantagem por diferença de nível no
-// dano: LEVEL_GAP em js/battle.js). Nos primeiros chefes "10 abaixo" para no nível 1.
+// O nível pesa pela diferença de nível no dano (LEVEL_GAP em js/battle.js; universal desde a v0.19).
+// Nos primeiros chefes "10 abaixo" para no nível 1.
 // Medido na v0.13 (média dos 12): sem plano 3,5% · 7% · 21%; planejada 57% · 75% (a melhor equipe:
 // a planejada ou os iniciais) · 89%.
 // Medido na v0.14 (habilidades e objetos novos; 60 lutas por caso): sem plano 6% · 7,5% · 22%;
@@ -58,6 +58,11 @@
 // 59% · 72,2% · 89,7%; só os iniciais 13,4%. Sem plano ficou bem mais fácil (os efeitos pegam vindos de qualquer
 // monstro); para a planejada do simulador ficaram mais difíceis a Hidra do Brejo (3% · 17% · 77%), o Rei Espectral
 // (27% · 43% · 77%) e a Rainha do Lodo (30% · 40% · 73%).
+// Medido na v0.19 (diferença de nível universal: +10% por nível acima do alvo, −5% por nível abaixo, até 10, também
+// nos comportamentos do chefe e nos danos ao longo do tempo; SEM recalibrar; 30 lutas por caso): sem plano 0,3% · 15,3% ·
+// 75,8%; planejada 14,2% · 72,2% · 99,4%; só os iniciais 13,4%. No mesmo nível nada muda; com 10 níveis de diferença o
+// nível decide (quem está acima causa o dobro e recebe a metade): as metas de "10 abaixo" e de "sem plano, 10 acima"
+// ficaram fora de alcance com a regra nova. O teto das lutas (LEVEL_CAP) proíbe mais de 10 níveis abaixo.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //

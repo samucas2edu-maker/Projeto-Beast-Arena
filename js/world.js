@@ -122,6 +122,8 @@ const World = {
       case 'err': this.pendingTalk = null; this.pendingBoss = null; this.emit('err', m.text); break;
       case 'info': this.emit('info', m.text); break;
       case 'sys': this.pushChat({ kind: 'sys', name: 'Aviso', text: m.text }); this.emit('sys', m.text); break;
+      // notícia para todo mundo (vitória num duelo): só no chat, sem alerta
+      case 'news': this.pushChat({ kind: 'news', name: 'Duelo', text: m.text }); this.emit('news', m.text); break;
       case 'pong': this.rtt = Math.round(performance.now() - (m.c || 0)); break;
       case 'bye': this.bye = { reason: m.reason, text: m.text }; this.emit('bye', this.bye); break;
       // ---------- social ----------
@@ -133,7 +135,7 @@ const World = {
       case 'party': this.party = m.party; this.emit('party', m.party); break;
       case 'party.invite': this.emit('invite', { kind: 'party', from: m.from }); break;
       case 'trade.request': this.emit('invite', { kind: 'trade', from: m.from }); break;
-      case 'duel.invite': this.emit('invite', { kind: 'duel', from: m.from }); break;
+      case 'duel.invite': this.emit('invite', { kind: 'duel', from: m.from, record: m.record || null }); break;
       case 'trade': this.trade = m.trade; this.emit('trade', m); break;
       case 'trade.done': this.trade = null; this.emit('tradeDone', m); break;
       case 'duel': this.emit('duel', m); break;

@@ -151,6 +151,14 @@ const MIGRATIONS = [
     qty INTEGER NOT NULL, price INTEGER NOT NULL, fee INTEGER NOT NULL, seller INTEGER, buyer INTEGER, created INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS market_log_kind ON market_log(kind, created);`,
+  // 5: placar dos duelos entre dois jogadores (v0.19): uma linha por par, com a conta de id menor em lo
+  `CREATE TABLE IF NOT EXISTS duels (
+    lo INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    hi INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    lo_wins INTEGER NOT NULL DEFAULT 0, hi_wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0,
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (lo, hi)
+  );`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -248,6 +256,10 @@ function openDb(file) {
     listModLog: db.prepare(`SELECT m.id, m.action, m.detail, m.created, ac.name AS actor_name, tc.name AS target_name
       FROM mod_log m LEFT JOIN characters ac ON ac.account_id = m.actor LEFT JOIN characters tc ON tc.account_id = m.target
       ORDER BY m.id DESC LIMIT ?`),
+    // placar dos duelos (lo = conta de id menor)
+    duelRow: db.prepare('SELECT lo_wins, hi_wins, draws FROM duels WHERE lo = ? AND hi = ?'),
+    addDuel: db.prepare(`INSERT INTO duels (lo, hi, lo_wins, hi_wins, draws, updated) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lo, hi) DO UPDATE SET lo_wins = lo_wins + excluded.lo_wins, hi_wins = hi_wins + excluded.hi_wins, draws = draws + excluded.draws, updated = excluded.updated`),
     // ranking PvP
     ratingOf: db.prepare('SELECT account_id, season, rating, wins, losses, best, defense, updated FROM ratings WHERE account_id = ?'),
     upsertRating: db.prepare(`INSERT INTO ratings (account_id, season, rating, wins, losses, best, defense, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -399,6 +411,16 @@ function openDb(file) {
     blocksOf: (id) => q.blocksOf.all(id),
     blockedIds: (id) => q.blockedIds.all(id).map((r) => r.id),
     isBlocked: (id, other) => !!q.isBlocked.get(id, other),
+    // duelos: placar de id contra other ({ w, l, d } do ponto de vista de id); winner = id da conta vencedora (0 = empate)
+    duelRecord(id, other) {
+      const r = q.duelRow.get(Math.min(id, other), Math.max(id, other));
+      if (!r) return { w: 0, l: 0, d: 0 };
+      return id < other ? { w: r.lo_wins, l: r.hi_wins, d: r.draws } : { w: r.hi_wins, l: r.lo_wins, d: r.draws };
+    },
+    addDuel(a, b, winner, now) {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      q.addDuel.run(lo, hi, winner === lo ? 1 : 0, winner === hi ? 1 : 0, winner ? 0 : 1, now);
+    },
     insertReport: (reporter, target, reason, context, now) => Number(q.insertReport.run(reporter, target, reason, context, now).lastInsertRowid),
     listReports: (status) => q.listReports.all(status || 'open'),
     updateReport: (id, status, handler, now, note) => q.updateReport.run(status, handler, now, note || null, id),

@@ -23,7 +23,9 @@ const Social = {
       else UI.toast('Sussurro de ' + m.from + ': ' + m.text, undefined, 4000);
     });
     World.on('party', () => { if (WorldView.isMounted()) WorldView.refreshParty(); if (Screens.current === 'social' && Screens.socialTab === 'party') Screens.social('party'); });
-    World.on('invite', (inv) => this.showInvite(inv.kind, inv.from));
+    World.on('invite', (inv) => this.showInvite(inv.kind, inv.from, inv.record));
+    // vitória num duelo (de qualquer jogador): vai para o chat
+    World.on('news', () => { if (WorldView.isMounted()) WorldView.refreshChat(); });
     World.on('trade', (m) => this.tradeUpdate(m));
     World.on('tradeDone', (m) => {
       this.closeTrade();
@@ -54,11 +56,19 @@ const Social = {
     World.on('pvpDefense', (m) => UI.toast(m.attacker + ' enfrentou sua defesa no Coliseu e ' + (m.won ? 'perdeu' : 'venceu') + ' (' + (m.delta >= 0 ? '+' : '') + m.delta + ' pontos).', m.won ? 'ok' : 'warn', 5000));
   },
 
+  // placar dos duelos contra um jogador ({ w, l, d })
+  recordText(r) {
+    if (!r || !(r.w || r.l || r.d)) return 'vocês ainda não duelaram';
+    const n = (v, one, many) => v + ' ' + (v === 1 ? one : many);
+    return n(r.w, 'vitória', 'vitórias') + ' e ' + n(r.l, 'derrota', 'derrotas') + (r.d ? ' (' + n(r.d, 'empate', 'empates') + ')' : '');
+  },
+  DUEL_RULES: 'Duelo: sem XP, sem prêmio e sem mexer na vida dos monstros. A vitória aparece no chat de todos e entra no placar entre vocês.',
+
   // ---------------- convites (grupo, troca, duelo) ----------------
-  showInvite(kind, from) {
+  showInvite(kind, from, record) {
     const text = kind === 'party' ? from + ' convidou você para o grupo.'
       : kind === 'trade' ? from + ' quer trocar monstros e itens com você.'
-        : from + ' desafiou você para um duelo amistoso (sem prêmio e sem mexer na vida dos monstros).';
+        : from + ' desafiou você para um duelo.';
     Sound.play('notify');
     Sound.vibrate(40);
     let answered = false;
@@ -70,6 +80,8 @@ const Social = {
     };
     const m = UI.modal(el('div', null, [
       el('p', null, text),
+      kind === 'duel' ? el('p', { class: 'small' }, 'Seu placar contra ' + from + ': ' + this.recordText(record) + '.') : null,
+      kind === 'duel' ? el('p', { class: 'small muted' }, this.DUEL_RULES) : null,
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
         el('button', { class: 'btn', onclick: () => answer(false) }, 'Recusar'),
         el('button', { class: 'btn primary', onclick: () => answer(true) }, 'Aceitar'),
@@ -102,7 +114,7 @@ const Social = {
         el('button', { class: 'btn block', onclick: act(() => World.emote('wave')) }, 'Acenar'),
         el('button', { class: 'btn block danger', onclick: act(() => this.report(name)) }, 'Denunciar'),
       ]),
-      el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'Troca e duelo só com quem está pertinho de você.'),
+      el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'Troca só com quem está pertinho de você; duelo com qualquer jogador deste mapa (sem XP e sem mexer na vida dos monstros).'),
     ]);
     const m = UI.modal(body, { title: 'Jogador', narrow: true });
   },
@@ -124,6 +136,9 @@ const Social = {
       const actions = [];
       if (p.friend !== 'accepted') actions.push(el('button', { class: 'btn small primary', disabled: p.friend === 'pending' || null, onclick: () => { m.close(); this.addFriend(p.name); } }, p.friend === 'pending' ? 'Pedido enviado' : 'Adicionar amigo'));
       if (p.online) actions.push(el('button', { class: 'btn small', onclick: () => { m.close(); if (Screens.current !== 'world') Screens.world(); WorldView.toggleChat(true, '/w ' + p.name + ' '); } }, 'Sussurrar'));
+      // no mesmo mapa: dá para desafiar daqui (o servidor confere tudo de novo)
+      const here = [...World.ents.values()].find((e) => e.kind === 'player' && !e.me && e.name === p.name);
+      if (here) actions.push(el('button', { class: 'btn small', onclick: () => { m.close(); World.send({ t: 'duel.invite', id: here.id }); } }, 'Duelo'));
       actions.push(p.blocked
         ? el('button', { class: 'btn small', onclick: () => { m.close(); this.unblock(p.name); } }, 'Desbloquear')
         : el('button', { class: 'btn small', onclick: () => { m.close(); this.block(p.name); } }, 'Bloquear'));
@@ -139,6 +154,7 @@ const Social = {
         ]),
         el('p', { class: 'small', style: { marginTop: '8px' } }, 'Monstros: ' + p.monsters + ' · Bestiário: ' + p.dex + ' · Conquistas: ' + p.achievements
           + (p.pvp ? ' · Coliseu: ' + p.pvp.rating + ' pontos (' + p.pvp.wins + 'V/' + p.pvp.losses + 'D)' : '')),
+        p.duel ? el('p', { class: 'small' }, 'Seus duelos contra ' + p.name + ': ' + this.recordText(p.duel) + '.') : null,
         p.top.length ? el('h3', null, 'Monstros mais fortes') : null,
         p.top.length ? top : null,
         el('div', { class: 'btn-row', style: { marginTop: '10px' } }, actions),
@@ -293,7 +309,8 @@ const Social = {
         const won = msg.result.winner === side;
         const m = UI.modal(el('div', null, [
           el('p', null, won ? 'Você venceu o duelo contra ' + msg.opponent.name + '!' : msg.opponent.name + ' venceu o duelo.'),
-          el('p', { class: 'small muted' }, 'Duelo amistoso: sem prêmio e sem mudar a vida dos monstros.'),
+          msg.record ? el('p', { class: 'small' }, 'Placar contra ' + msg.opponent.name + ': ' + this.recordText(msg.record) + '.') : null,
+          el('p', { class: 'small muted' }, (won ? 'Sua vitória aparece no chat de todos. ' : '') + 'Duelo: sem XP, sem prêmio e sem mudar a vida dos monstros.'),
           el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [BattleView.statsButton(b, side), el('button', { class: 'btn primary', onclick: () => { m.close(); Screens.world(); } }, 'Voltar ao mundo')]),
         ]), { title: won ? 'Vitória!' : 'Derrota', narrow: true, closable: false });
       },
@@ -316,14 +333,31 @@ Object.assign(Screens, {
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
       el('h1', null, 'Social'),
-      Screens.subTabs([['friends', 'Amigos'], ['party', 'Grupo'], ['mail', 'Correio' + (Game.badges.mail ? ' (' + Game.badges.mail + ')' : '')]], tab, (t) => Screens.social(t)),
+      Screens.subTabs([['friends', 'Amigos'], ['map', 'Neste mapa'], ['party', 'Grupo'], ['mail', 'Correio' + (Game.badges.mail ? ' (' + Game.badges.mail + ')' : '')]], tab, (t) => Screens.social(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
     const fill = (nodes) => { if (Screens.current !== 'social' || Screens.socialTab !== tab) return; body.innerHTML = ''; for (const n of [].concat(nodes)) if (n) body.appendChild(n); };
     if (tab === 'party') fill(Screens.partyView());
+    else if (tab === 'map') fill(Screens.mapPlayersView());
     else if (tab === 'mail') Game.load(async () => fill(await Screens.mailView()));
     else Game.load(async () => fill(await Screens.friendsView()));
+  },
+
+  // quem está no mesmo mapa (também fora da tela): duelo, perfil e sussurro sem precisar achar a pessoa no mapa
+  mapPlayersView() {
+    const list = [...World.ents.values()].filter((e) => e.kind === 'player' && !e.me).sort((a, b) => a.name.localeCompare(b.name));
+    return el('div', { class: 'panel' }, [
+      el('h2', null, (World.map ? World.map.name : 'Neste mapa') + ' (' + list.length + (list.length === 1 ? ' jogador)' : ' jogadores)')),
+      el('p', { class: 'small muted' }, 'Desafie qualquer jogador deste mapa para um duelo, mesmo longe. ' + Social.DUEL_RULES),
+    ].concat(list.length ? list.map((e) => el('div', { class: 'friend-row' }, [
+      e.look ? Avatar.portrait(e.look, 2) : null,
+      el('div', { class: 'fr-info' }, [el('b', null, e.name), e.title ? el('span', { class: 'gold-text small' }, e.title) : null,
+        el('span', { class: 'small muted' }, e.st === 'fight' ? 'Em combate agora' : 'Explorando o mapa')]),
+      el('button', { class: 'btn small', onclick: () => Social.profile(e.name) }, 'Perfil'),
+      el('button', { class: 'btn small', onclick: () => { Screens.world(); WorldView.toggleChat(true, '/w ' + e.name + ' '); } }, 'Sussurrar'),
+      el('button', { class: 'btn small primary', onclick: () => World.send({ t: 'duel.invite', id: e.id }) }, 'Duelo'),
+    ])) : [el('p', { class: 'muted' }, 'Ninguém mais neste mapa agora.')]));
   },
 
   async friendsView() {

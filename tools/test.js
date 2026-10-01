@@ -618,14 +618,31 @@ section('Diferença de nível e Formação contra chefes');
 {
   const lv = (level, side) => ({ level, side });
   const w = arena([mon({ family: 'canine', seed: 701 })], [mon({ family: 'canine', seed: 702 })], { mode: 'wild' });
-  check('contra a natureza: 10 níveis acima = +25% de dano e o inimigo -25%', Math.abs(w.levelGap(lv(30, 0), lv(20, 1)) - 1.25) < 1e-9 && Math.abs(w.levelGap(lv(20, 1), lv(30, 0)) - 0.75) < 1e-9);
-  check('... 10 níveis abaixo atrapalha pouco (-4% e o inimigo +4%)', Math.abs(w.levelGap(lv(20, 0), lv(30, 1)) - 0.96) < 1e-9 && Math.abs(w.levelGap(lv(30, 1), lv(20, 0)) - 1.04) < 1e-9);
-  check('... e nunca passa de ±40%', Math.abs(w.levelGap(lv(90, 0), lv(1, 1)) - 1.4) < 1e-9);
-  const pv = arena([mon({ family: 'canine', seed: 703 })], [mon({ family: 'canine', seed: 704 })], { mode: 'pvp' });
-  check('no Coliseu vale o mesmo para os dois lados (±12% com 10 níveis)', Math.abs(pv.levelGap(lv(30, 0), lv(20, 1)) - 1.12) < 1e-9 && Math.abs(pv.levelGap(lv(30, 1), lv(20, 0)) - 1.12) < 1e-9);
+  const near = (x, y) => Math.abs(x - y) < 1e-9;
+  check('diferença de nível (v0.19): +10% de dano por nível acima do alvo e -5% por nível abaixo',
+    near(w.levelGap(lv(13, 0), lv(10, 1)), 1.3) && near(w.levelGap(lv(10, 1), lv(13, 0)), 0.85) && near(w.levelGap(lv(10, 0), lv(10, 1)), 1));
+  check('... até 10 níveis: no máximo +100% e -50%', near(w.levelGap(lv(30, 0), lv(20, 1)), 2) && near(w.levelGap(lv(20, 1), lv(30, 0)), 0.5)
+    && near(w.levelGap(lv(90, 0), lv(1, 1)), 2) && near(w.levelGap(lv(1, 0), lv(90, 1)), 0.5));
+  const modes = ['wild', 'pack', 'trainer', 'boss', 'pvp', 'duel', 'test'].map((mode) => arena([mon({ family: 'canine', seed: 703 })], [mon({ family: 'canine', seed: 704 })], { mode }));
+  check('a regra é a mesma em todos os modos (natureza, bando, treinador, chefe, Coliseu, duelo) e para os dois lados',
+    modes.every((b) => near(b.levelGap(lv(25, 0), lv(20, 1)), 1.5) && near(b.levelGap(lv(25, 1), lv(20, 0)), 1.5) && near(b.levelGap(lv(20, 0), lv(25, 1)), 0.75)));
   const [fa, fb] = w.fighters;
-  fa.level = 30; fb.level = 20; fa.mods = {}; fa.tfx = {}; fb.mods = {}; fb.tfx = {};
-  check('golpe carregado e onda de chefe ignoram a diferença de nível', Math.abs(w.dmgDealtMult(fa, fb, true) / w.dmgDealtMult(fa, fb) - 1 / 1.25) < 1e-9);
+  fa.level = 30; fb.level = 20; fa.mods = {}; fa.tfx = {}; fb.mods = {}; fb.tfx = {}; quiet(fa); quiet(fb);
+  const h0 = fb.hp;
+  w.dealDamage(fa, fb, 100, { type: 'true', mech: true });
+  check('comportamentos de chefe (golpe carregado, onda) também sentem a diferença de nível', near(h0 - fb.hp, 200), (h0 - fb.hp).toFixed(2));
+  fb.hp = fb.maxHp;
+  const h1 = fb.hp;
+  w.dealDamage(fa, fb, 10, { type: 'true', dot: true });
+  check('danos ao longo do tempo também (dano fixo de quem aplica x diferença de nível)', near(h1 - fb.hp, 20), (h1 - fb.hp).toFixed(2));
+  fb.hp = fb.maxHp;
+  const h2 = fb.hp;
+  w.dealDamage(fa, fb, 10, { type: 'true', raw: true });
+  check('... mas o que nasce de outro golpe (respingo de reação, espinhos) não conta de novo', near(h2 - fb.hp, 10));
+  // teto das lutas: o monstro mais forte do outro lado no máximo 10 níveis acima do mais fraco da equipe
+  check('teto das lutas: até 10 níveis acima do monstro mais fraco da equipe pode', levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 22 }]) === null);
+  const issue = levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 18 }, { level: 23 }]);
+  check('... 11 ou mais acima não pode (o mais fraco manda)', !!issue && issue.min === 12 && issue.max === 23 && issue.cap === 22);
   // Formação Completa (builds de tanque, suporte e dano): contra chefe vale mais (FORMATION.bossMult)
   const mk = (seed, ab, traits) => { const m = mon({ family: 'reptile', seed, parts: { body: 1, head: 2, arms: 1, legs: 0 } }); Object.assign(m.abilities, ab); m.traits = traits; m.element = ['water', 'fire', 'earth'][seed % 3]; return m; };
   const team = [mk(711, { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']),
@@ -1218,7 +1235,7 @@ section('Danos ao longo do tempo (v0.18): Toxina fixa, veneno pela vida atual, D
   // Toxina (peixe): o valor da dose é fixo; Força e Elemento de quem aplica não mudam nada, só o nível
   const A = duel('water'), B = duel('water'), C = duel('water');
   B.fa.base.str *= 3; B.fa.base.elem *= 3;
-  C.fa.level = 60;
+  C.fa.level = 60; C.fb.level = 60;   // (alvo do mesmo nível: sem a diferença de nível, só o valor da dose)
   for (const D of [A, B, C]) D.bt.addToxin(D.fa, D.fb, 3);
   const ta = run(A.bt, A.fb, 2), tb = run(B.bt, B.fb, 2), tc = run(C.bt, C.fb, 2);
   check('Toxina: dano fixo por dose, igual com Força e Elemento 3x maiores', ta > 0 && Math.abs(ta - tb) < 1e-9, ta.toFixed(3) + ' x ' + tb.toFixed(3));
@@ -1466,7 +1483,7 @@ section('Bandos: 3 a 6 selvagens com um líder (mesma dificuldade do Alfa)');
   bt = mk(5, 3);
   const hidden = bt.realFighters(1).filter((f) => bt.hasStatus(f, 'stealth'));
   check('nível 3: Emboscada (2 escondidos nos flancos, perto da retaguarda)', hidden.length === 2 && hidden.every((f) => f.y > ARENA.y1 - 90));
-  check('bando: a diferença de nível vale como contra a natureza', (() => { const b = mk(3, 0); const [a] = b.realFighters(0); const [e] = b.realFighters(1); a.level = 20; e.level = 10; return Math.abs(b.levelGap(a, e) - (1 + 10 * LEVEL_GAP.above)) < 1e-9; })());
+  check('bando: a diferença de nível vale igual (+100% com 10 níveis acima)', (() => { const b = mk(3, 0); const [a] = b.realFighters(0); const [e] = b.realFighters(1); a.level = 20; e.level = 10; return Math.abs(b.levelGap(a, e) - (1 + 10 * LEVEL_GAP.above)) < 1e-9 && Math.abs(b.levelGap(a, e) - 2) < 1e-9; })());
   // revanche da docilização: só o escolhido volta
   bt = mk(4, 0);
   for (const f of bt.realFighters(1)) bt.dealDamage(null, f, 1e7, { type: 'true' });

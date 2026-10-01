@@ -543,6 +543,17 @@ const UI = {
     ]);
   },
 
+  // diferença de nível (LEVEL_GAP): o que um monstro causa e recebe contra um inimigo de outro nível ('' se igual)
+  levelGapText(myLevel, enemyLevel) {
+    const out = levelGapMult(myLevel, enemyLevel), inc = levelGapMult(enemyLevel, myLevel);
+    if (out === 1) return '';
+    const pc = (v) => (v >= 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + '%';
+    return 'causa ' + pc(out) + ' · recebe ' + pc(inc);
+  },
+  // fraco demais para enfrentar um inimigo deste nível? (teto das lutas, LEVEL_CAP)
+  tooWeak(m, enemyLevel) { return (m.level || 1) + LEVEL_CAP < enemyLevel; },
+  LEVEL_RULE: 'Diferença de nível: cada nível acima do alvo dá +10% de dano e cada nível abaixo, −5% (até 10 níveis). Cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele.',
+
   // estrelas do nível de uma parte (1 a 5)
   stars(lv, size = 12) {
     const out = [];

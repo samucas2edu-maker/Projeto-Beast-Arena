@@ -189,6 +189,7 @@ const WorldView = {
     if (c.kind === 'whisper') return el('div', { class: cls }, [el('b', null, (c.out ? 'Para ' : 'De ') + c.name + ': '), c.text]);
     if (c.kind === 'party') return el('div', { class: cls }, [el('b', null, '[Grupo] ' + c.name + ': '), c.text]);
     if (c.kind === 'sys') return el('div', { class: cls }, [el('b', null, '[Aviso] '), c.text]);
+    if (c.kind === 'news') return el('div', { class: cls }, [el('b', null, '[Duelo] '), c.text]);
     return el('div', { class: cls }, [el('b', null, c.name + ': '), c.text]);
   },
   chatHistory() {
@@ -214,7 +215,7 @@ const WorldView = {
     if (!box) return;
     box.innerHTML = '';
     const now = Date.now();
-    const recent = World.chat.filter((c) => !c.old && now - c.at < (c.kind === 'whisper' || c.kind === 'sys' ? 40000 : 20000)).slice(-4);
+    const recent = World.chat.filter((c) => !c.old && now - c.at < (c.kind === 'whisper' || c.kind === 'sys' || c.kind === 'news' ? 40000 : 20000)).slice(-4);
     for (const c of recent) box.appendChild(this.chatLine(c));
   },
   toggleChat(on, prefill) {
@@ -561,6 +562,16 @@ const WorldView = {
     ctx.fillStyle = color;
     rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') ctx.fillRect(x + i, y + j, 1, 1); });
   },
+  // teto das lutas (LEVEL_CAP): o nível mais alto que a equipe (sem nocaute) consegue enfrentar; monstros e chefes
+  // acima dele aparecem com o nível em vermelho (o servidor confere de novo ao abordar e ao começar a luta)
+  faceCap() {
+    const now = performance.now();
+    if (!this._cap || now - this._cap.at > 1000) {
+      const lv = Game.teamMons().filter((m) => !m.ko).map((m) => m.level || 1);
+      this._cap = { at: now, v: lv.length ? Math.max(...lv) + LEVEL_CAP : 0 };
+    }
+    return this._cap.v;
+  },
   drawTags(ctx, e, t) {
     const T = WORLD_TILE;
     const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
@@ -571,7 +582,7 @@ const WorldView = {
       const top = fy - f.ay + f.top - 7;
       const left = e.st === 'lobby' && e.lobby ? Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000)) : 0;
       const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : (e.type === 'global' ? 'GLOBAL NV' : 'CHEFE NV') + e.level;
-      PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : '#ffcc4d', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : e.level > this.faceCap() ? '#ff6a5a' : '#ffcc4d', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       PixelFont.draw(ctx, e.name, fx, top - 8, e.type === 'global' ? '#d9b8ff' : '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       this.icon(ctx, e.st === 'fight' ? 'swords' : 'crown', fx - 2, top - (e.st === 'fight' ? 15 : 12), '#ffcc4d');
       this.labels.push({ x: fx, y: top, w: PixelFont.measure(info, 1, true) + 4 }, { x: fx, y: top - 8, w: PixelFont.measure(e.name, 1, true) + 4 });
@@ -591,8 +602,8 @@ const WorldView = {
         const x0 = fx - Math.round(w / 2);
         this.icon(ctx, 'paw', x0, top, '#ffcc4d');
         PixelFont.draw(ctx, n, x0 + 7, top, '#ffcc4d', { small: true, outline: '#2a0e0e', shadow: null });
-        PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, '#ffd0c4', { small: true, outline: '#2a0e0e', shadow: null });
-      } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+        PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, e.level > this.faceCap() ? '#ff6a5a' : '#ffd0c4', { small: true, outline: '#2a0e0e', shadow: null });
+      } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, e.level > this.faceCap() ? '#ff6a5a' : rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
       else if (rare) this.icon(ctx, 'star', fx - 2, top - 8 - (Math.floor(t / 400) % 2), rar.color);
       return;
