@@ -119,6 +119,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     pvp.init(p);
     jobs.init(p);
     jobs.regenSync(p);   // regeneração fora da luta (joias): conta o tempo desde a última vez
+    season.sync(p);      // o passe é o da temporada de agora (a tela lê dele o premium e o bônus de XP)
     // aprimoramentos antigos (até a v0.14) viram estrelas das partes; chefes docilizados antes da v0.15 viram a
     // criatura única do chefe (modelo, kit e tamanho de docilizado); habilidade que saiu do leque da parte (v0.16:
     // cada raça só com as suas funções-chave) troca pela do leque mais parecida com a função do monstro
@@ -285,11 +286,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const packN = rec.setup.mode === 'pack' ? enemies.length : 1;
     const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0) / packN;
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
-    // bônus da Loja de Cristais (+50% por N vitórias)
-    const xpMult = progress.boostMult(p, 'xp'), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
-    // o selvagem é um Alfa (vale por 3): rende mais
-    const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult : rec.kind === 'wild' ? E.wildAlphaMult : 1;
-    const share = G.xpShare(lvSum * kindMult, parts.length) * xpMult;
+    // bônus de XP (Loja de Cristais, passe premium e assinatura, somados) e os de ouro e DNA da Loja de Cristais
+    const xpB = progress.xpBonus(p), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
+    // o selvagem é um Alfa (vale por 3): rende mais; revanche contra treinador rende metade
+    const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult * (beatenBefore ? E.rematchXpMult : 1) : rec.kind === 'wild' ? E.wildAlphaMult : 1;
+    const share = G.xpShare(lvSum * kindMult, parts.length) * xpB.mult;
+    out.xpBonus = xpB.parts;
     out.xp = parts.map((m) => {
       const f = b.realFighters(0).find((x) => x.uid === m.id);
       const amount = Math.round(share * (f && f.ko ? E.xpKoMult : 1));

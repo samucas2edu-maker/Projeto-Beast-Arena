@@ -566,6 +566,16 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       r = await cmd(tokA, 'npc.choose', { i: 0 });
       check('a revanche traz a mesma equipe (o treinador é sempre o mesmo)', r.status === 200 && r.json.encounter &&
         r.json.encounter.team.map((x) => x.name + x.traits.join('+')).join() === tEnc.team.map((x) => x.name + x.traits.join('+')).join());
+      // revanche: metade da experiência (e do ouro e do DNA). Equipe bem acima do treinador para vencer (e volta depois)
+      const keep = {};
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = Math.max(x.level, 30); x.xp = 0; x.hpFrac = 1; x.ko = false; } });
+      const rr = await cmd(tokA, 'battle.start', { encounterId: r.json.encounter.id, monsterIds: myTeam });
+      const rw = rr.status === 200 && rr.json.result.winner === 0 ? rr.json.result.rewards : null;
+      const teamB = rr.status === 200 ? rr.json.battle.setup.teamB : [];
+      const share = G.xpShare(teamB.reduce((s, x) => s + G.xpForEnemy(x.level), 0) * G.ECONOMY.xpTrainerMult * G.ECONOMY.rematchXpMult, myTeam.length);
+      check('revanche contra treinador: metade da experiência', rw && !rw.firstWin && rw.xp.length === myTeam.length && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult)),
+        JSON.stringify(rw ? { xp: rw.xp.map((x) => x.amount), share } : rr.json));
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; } });
       await cmd(tokA, 'encounter.leave');
     }
     // os antagonistas dos capítulos são líderes: um nível de tática acima e equipe montada com estratégia

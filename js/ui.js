@@ -553,6 +553,20 @@ const UI = {
   // fraco demais para enfrentar um inimigo deste nível? (teto das lutas, LEVEL_CAP)
   tooWeak(m, enemyLevel) { return (m.level || 1) + LEVEL_CAP < enemyLevel; },
   LEVEL_RULE: 'Diferença de nível: cada nível acima do alvo dá +10% de dano e cada nível abaixo, −5% (até 10 níveis). Cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele.',
+  // XP dividida entre quem lutou (xpShare): o texto sai da conta do jogo
+  XP_SPLIT_TEXT: 'sozinho, o monstro leva toda a experiência; com 2, cada um leva ' + Math.round(xpShare(100, 2)) + '%; com 3, ' + Math.round(xpShare(100, 3)) + '%',
+  // bônus de XP de quem paga (PAID_XP): b = o que o servidor aplicou numa vitória ({ pass, sub }) ou, sem b,
+  // o de agora (passe premium da temporada e assinatura em dia). Devolve as partes em texto ([] se nenhum).
+  paidXpText(b) {
+    if (!b) {
+      const s = Game.s || {};
+      b = paidXpParts(s, Date.now(), !!(s.seasonPass && s.seasonPass.premium));
+    }
+    const out = [];
+    if (b.pass > 0) out.push('Passe premium +' + Math.round(b.pass * 100) + '%');
+    if (b.sub > 0) out.push('Assinatura +' + Math.round(b.sub * 100) + '%');
+    return out;
+  },
 
   // estrelas do nível de uma parte (1 a 5)
   stars(lv, size = 12) {

@@ -144,6 +144,19 @@ function createProgress(H) {
     const b = p.boosts && p.boosts[kind];
     return b && b.wins > 0 ? b.mult : 1;
   }
+  // bônus de XP de quem paga (v0.21; PAID_XP em js/data/items.js): Passe de Temporada premium (só o da
+  // temporada de agora, conferido por season.sync) e assinatura em dia. Valem nos monstros e nas profissões.
+  function paidXp(p, now = Date.now()) {
+    const premium = !!(H.season && H.season.sync(p, now) && p.seasonPass && p.seasonPass.premium);
+    return G.paidXpParts(p, now, premium);
+  }
+  // XP das lutas: Bônus de XP da Loja de Cristais (por vitória) + passe premium + assinatura, somados;
+  // devolve o multiplicador e as partes (a tela mostra no resultado)
+  function xpBonus(p, now) {
+    const paid = paidXp(p, now);
+    const parts = { boost: Math.round((boostMult(p, 'xp') - 1) * 100) / 100, pass: paid.pass, sub: paid.sub };
+    return { mult: 1 + parts.boost + parts.pass + parts.sub, parts };
+  }
   // uma vitória consumiu os bônus ativos; devolve quais estavam ativos
   function boostWin(p) {
     const used = [];
@@ -479,7 +492,7 @@ function createProgress(H) {
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
     energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
-    boostMult, boostWin, applyRewards, drops,
+    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,
     READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info', 'daily.missions'],

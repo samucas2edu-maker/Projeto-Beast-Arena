@@ -57,6 +57,8 @@ Object.assign(Game, {
           ])]));
         }
         if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', ') || '—'), rw.first ? ' (primeira vitória contra este chefe!)' : '']));
+        const paid = won && rw ? UI.paidXpText(rw.xpBonus || {}) : [];
+        if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
         if (rw && rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
         if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Vejam o que ele fez e voltem com a estratégia certa.' : 'O chefe venceu desta vez. Curem os monstros, olhem os comportamentos dele no painel e tentem de novo.'));
         const close = () => { md.close(); Screens.world(); };
@@ -419,8 +421,11 @@ Object.assign(Screens, {
         el('p', { style: { margin: '8px 0 4px' } }, ['Nível ', el('b', { class: 'gold-text' }, String(Math.min(P.tier, P.tiers.length))), ' de ' + P.tiers.length + (maxed ? ' (completo!)' : ' · ' + inTier + '/' + P.xpPerTier + ' pontos para o próximo')]),
         el('div', { class: 'qbar' }, el('span', { style: { width: (maxed ? 100 : Math.round(inTier / P.xpPerTier * 100)) + '%' } })),
         el('p', { class: 'small muted' }, 'Pontos: ' + Object.entries(P.xpTable).filter(([, v]) => v > 0).map(([k, v]) => '+' + v + ' por ' + (KIND[k] || k)).join(' · ') + '. Na virada da temporada o passe recomeça.'),
-        P.premium ? el('p', { class: 'small ok-text' }, 'Premium liberado: os prêmios das duas trilhas são seus.')
-          : el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
+        P.premium ? el('p', { class: 'small ok-text' }, 'Premium liberado: os prêmios das duas trilhas são seus e +' + Math.round(PAID_XP.pass * 100) + '% de experiência para os monstros e as profissões até o fim da temporada.')
+          : el('div', null, [
+            el('p', { class: 'small' }, 'O premium libera os prêmios da trilha premium e dá +' + Math.round(PAID_XP.pass * 100) + '% de experiência para os monstros e as profissões até o fim da temporada.'),
+            el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
+          ]),
       ]);
       const claim = (i, track) => Game.act(async () => {
         const res = await Game.cmd('pass.claim', { tier: i, track });

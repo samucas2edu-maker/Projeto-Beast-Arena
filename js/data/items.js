@@ -25,9 +25,12 @@ const ECONOMY = {
   goldWildBase: 15, goldWildPerLevel: 4,
   goldTrainerBase: 40, goldTrainerPerLevel: 10,
   rematchGoldMult: 0.5,
-  // calibrado com tools/sim-economia.js (alvos no começo do arquivo)
+  rematchXpMult: 0.5,     // revanche contra treinador: metade da XP (o farm de verdade é na natureza)
+  // calibrado com tools/sim-economia.js (história) e tools/sim-ritmo.js (do 1 ao 100; alvos no começo dos arquivos)
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
-  xpCurve: { mult: 16, exp: 1.58, add: 90 },  // XP para o próximo nível: mult x nível^exp + add
+  // XP para o próximo nível: mult x nível^exp + add e, depois da história (late.from), mais late.mult x (nível - from)^late.exp
+  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2 } },
+  xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
@@ -165,6 +168,15 @@ function dailyMissionView(p, now) {
   return DAILY_MISSIONS.map((m) => ({ id: m.id, name: m.name, desc: m.desc, count: m.count, n: Math.min(m.count, (d.n && d.n[m.id]) || 0), got: !!(d.got && d.got[m.id]), energy: m.reward.energy || 0 }));
 }
 const subActive = (p, now) => !!(p && p.sub && p.sub.until > now);
+// Ritmo de quem paga (v0.21; alvos em tools/sim-ritmo.js): o Passe de Temporada premium (na temporada em que
+// foi comprado) e a assinatura dão, cada um, +50% de XP para os monstros e para as profissões. Juntos, o
+// dobro: um monstro do 1 ao 100 em ~35 h de jogo em vez de ~70 h e uma profissão do 1 ao 10 em ~50 h em vez
+// de ~100 h. Os bônus se somam (com o Bônus de XP da Loja de Cristais nas lutas e o XP de profissão do
+// equipamento). premium = o passe premium é o da temporada de agora (o servidor confere por season.sync).
+const PAID_XP = { pass: 0.5, sub: 0.5 };
+function paidXpParts(p, now, premium) {
+  return { pass: premium ? PAID_XP.pass : 0, sub: subActive(p, now) ? PAID_XP.sub : 0 };
+}
 // Assinatura mensal (Google Play, conferida pelo servidor): energia (ENERGY.sub), viagem rápida grátis,
 // cristais a mais na recompensa diária e o Nome de Assinante
 const SUBSCRIPTION = { dailyCrystals: 10 };

@@ -119,7 +119,7 @@ Screens.crystalPacks = function crystalPacks(body) {
     if (r.sub) {
       body.appendChild(el('div', { class: 'panel' }, [
         el('h2', null, 'Assinatura ativa'),
-        el('p', { class: 'small' }, 'Até ' + fmtDateShort(r.sub.until) + ' (renova sozinha pela Google Play; cancele quando quiser em Pagamentos e assinaturas). Energia máxima ' + ENERGY.sub.max + ' e recuperando mais rápido, viagem rápida grátis, +' + SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária e o Nome de Assinante.'),
+        el('p', { class: 'small' }, 'Até ' + fmtDateShort(r.sub.until) + ' (renova sozinha pela Google Play; cancele quando quiser em Pagamentos e assinaturas). +' + Math.round(PAID_XP.sub * 100) + '% de experiência para os monstros e as profissões, energia máxima ' + ENERGY.sub.max + ' e recuperando mais rápido, viagem rápida grátis, +' + SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária e o Nome de Assinante.'),
       ]));
     }
     body.appendChild(el('p', { class: 'small muted' }, mode === 'play' ? 'Pagamento pela Google Play. Os cristais chegam assim que a compra é confirmada.'

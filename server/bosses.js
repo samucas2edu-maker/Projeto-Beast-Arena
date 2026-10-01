@@ -175,7 +175,8 @@ function createBosses(H) {
         let rewards = null;
         p.stats.battles++;
         const xp = [];
-        const xpMult = won ? H.progress.boostMult(p, 'xp') : 1;
+        const xpB = won ? H.progress.xpBonus(p) : null;
+        const xpMult = xpB ? xpB.mult : 1;
         for (const mm of x.mons) {
           const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
           const m = mm.m;
@@ -226,7 +227,7 @@ function createBosses(H) {
             capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, got, first, capture, owned, boosts, food: x.food || undefined };
+          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;
         H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens

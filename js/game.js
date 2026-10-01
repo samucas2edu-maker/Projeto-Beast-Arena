@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.20.0';
+const GAME_VERSION = '0.21.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -885,7 +885,7 @@ const Screens = {
     fightBtn.addEventListener('click', () => Game.fight(ctx, team.filter((m) => selected.has(m.id)).map((m) => m.id)));
     box.appendChild(el('div', { class: 'panel' }, [
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)')]),
-      el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre os participantes: levar menos monstros dá mais XP para cada um.'),
+      el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre quem luta: ' + UI.XP_SPLIT_TEXT + '.'),
       el('p', { class: 'small muted' }, UI.LEVEL_RULE + (ctx.enemies.length > 1 ? ' (contra o inimigo de nível mais alto: ' + enemyMax + ')' : '')),
       myGrid,
       mySyn,
@@ -969,6 +969,8 @@ const Screens = {
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
+    const paid = UI.paidXpText(rw.xpBonus || {});
+    if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
     if (rw.drops && Object.keys(rw.drops).length) {
       body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
@@ -1427,7 +1429,8 @@ const Screens = {
         el('ul', null, [
           li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
           li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
-          li('Vitórias dão experiência (dividida entre quem lutou: levar menos monstros dá mais para cada um; nocauteados ganham metade), ouro e DNA.'),
+          li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA. Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li('O Passe de Temporada premium e a assinatura dão +' + Math.round(PAID_XP.pass * 100) + '% e +' + Math.round(PAID_XP.sub * 100) + '% de experiência (monstros e profissões); somam com o Bônus de XP da Loja de Cristais.'),
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
         ]),
         el('h3', null, 'Docilizar'),
@@ -1529,7 +1532,7 @@ const Screens = {
           li('Uma ferramenta de nível N coleta recursos até o nível N, e você só usa ferramenta até o nível da sua profissão (a melhor que dá entra sozinha).'),
           li('Os recursos nascem pelos mapas (cada canal tem os seus): quanto mais longe da vila, maior o nível. Toque num deles e espere de 1 a 60 segundos, conforme a raridade e o nível. Andar interrompe.'),
           li('Raridades: ' + JOB_RARITY_IDS.map((r) => JOB_RARITY[r].name).join(', ') + '. Há lendário de nível 1 e comum de nível 10. Cada recurso aceita alguns jogadores diferentes (' + JOB_RARITY_IDS.map((r) => JOB_RARITY[r].max).join('/') + ', do comum ao lendário), cada um coleta uma vez; quando todos coletaram, outro nasce no lugar ' + JOB_TUNING.respawnSec + ' segundos depois. Recurso que ninguém termina some depois de alguns minutos.'),
-          li('Cada recurso gasta energia: ' + gatherEnergy(1, 'comum') + ' (comum) a ' + gatherEnergy(1, 'lendario') + ' (lendário) no nível 1, +1 a cada ' + JOB_TUNING.energyEvery + ' níveis.'),
+          li('Cada recurso gasta energia conforme a raridade: ' + JOB_RARITY_IDS.map((r) => gatherEnergy(1, r) + ' (' + JOB_RARITY[r].name.toLowerCase() + ')').join(', ') + ', em qualquer nível.'),
           li('Pesca: na margem da água (e na lava do vulcão). Na água funda, só com uma montaria que nada (selas do Domador): os peixes de lá são mais raros.'),
           li('Caçador: não precisa procurar nada. Depois de cada vitória contra selvagens (e chefes), extrai recursos de cada monstro vencido, docilizado ou não, sem gastar energia. O nível do recurso vem do nível do monstro, e o bumerangue precisa alcançá-lo.'),
         ]),
@@ -1538,6 +1541,7 @@ const Screens = {
         el('ul', null, [
           li('XP de fabricação: fabricando na bancada. Primeiro consiga a receita: algumas a Oficina vende; as outras caem de monstros (raras) e chefes (sempre nos Bosses Globais), vêm de missões e eventos, ou do Mercado. Use "Aprender" na bolsa: a receita fica com você para sempre.'),
           li('Receita e ferramenta só até o nível da profissão. Recurso ou receita bem abaixo do seu nível rende menos XP.'),
+          li('Cada receita rende o XP de coletar os ingredientes dela: ingrediente raro, mais XP. Joias, selas e skins com XP de profissão, o Passe de Temporada premium (+' + Math.round(PAID_XP.pass * 100) + '%) e a assinatura (+' + Math.round(PAID_XP.sub * 100) + '%) aceleram todas as profissões.'),
           li('Obras-primas: receitas raras que usam os recursos lendários. Fora delas, o lendário vale muito na venda e no Mercado.'),
           li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias, sela e skin se equipam em Profissões › Equipamento: 1 colar, 2 anéis, 1 sela (monte para valer) e 1 skin.'),
         ]),

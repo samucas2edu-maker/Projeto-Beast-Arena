@@ -53,14 +53,15 @@ const JOB_RARITY = {
   lendario: { name: 'Lendário', color: '#ffb13b', weight: 1,  time: 30,  energy: 5, xp: 9,   max: 1, sell: 120 },
 };
 
-// números das profissões (tools/sim-profissoes.js mostra quanto tempo e energia levam)
+// números das profissões (tools/sim-ritmo.js: do nível 1 ao 10 em ~100 h de jogo de graça e ~50 h pagando;
+// tools/sim-profissoes.js: energia, recursos e fabricações de cada nível)
 const JOB_TUNING = {
-  xpNext: { mult: 150, exp: 1.8 },      // XP do nível N para o N+1: 150 x N^1,8 (arredondado de 10 em 10)
+  xpNext: { mult: 220, exp: 2.4 },      // XP do nível N para o N+1: 220 x N^2,4 (arredondado de 10 em 10)
   gatherXp: { base: 8, perLevel: 0.3 }, // XP de coleta: 8 x (1 + 0,3 x (nível - 1)) x XP da raridade
-  craftXp: { base: 40, perLevel: 0.35 },// XP de fabricação: 40 x (1 + 0,35 x (nível - 1)) x peso da receita
+  craftXp: 1,                           // XP de fabricação = o XP de coletar os ingredientes x 1 (recipeXp)
+  trapperXp: 0.38,                      // Caçador: XP de coleta x 0,38 por recurso extraído (luta não gasta energia)
   gray: { from: 2, step: 0.3, min: 0.1 },// recurso/receita mais de 2 níveis abaixo da profissão: -30% de XP por nível
   timeGrowth: 1,                        // do nível 1 ao 10 o tempo de coleta dobra
-  energyEvery: 4,                       // +1 de energia a cada 4 níveis do recurso
   respawnSec: 30,                       // coletado por completo: outro recurso toma o lugar 30 s depois
   lifeSec: [480, 720],                  // recurso que ninguém terminou some depois de 8 a 12 min (e outro nasce)
   spacing: 3,                           // distância mínima (células) entre dois recursos
@@ -80,9 +81,31 @@ function gatherSeconds(lv, rarity, speedBonus) {
   const t = r.time * (1 + (lv - 1) / (JOB_MAX - 1) * JOB_TUNING.timeGrowth) * (1 - clamp(speedBonus || 0, 0, 0.5));
   return clamp(Math.round(t * 10) / 10, 1, 60);
 }
-const gatherEnergy = (lv, rarity) => JOB_RARITY[rarity].energy + Math.floor((lv - 1) / JOB_TUNING.energyEvery);
+// energia por recurso: só a raridade (o nível não muda; quem sobe de nível ganha mais XP por recurso)
+const gatherEnergy = (lv, rarity) => JOB_RARITY[rarity].energy;
 const gatherXp = (lv, rarity) => Math.round(JOB_TUNING.gatherXp.base * (1 + JOB_TUNING.gatherXp.perLevel * (lv - 1)) * JOB_RARITY[rarity].xp);
-const craftXp = (lv, mult) => Math.round(JOB_TUNING.craftXp.base * (1 + JOB_TUNING.craftXp.perLevel * (lv - 1)) * (mult || 1));
+// XP de coleta em média num recurso do nível (a raridade sorteada como no mapa)
+function avgGatherXp(lv) {
+  let w = 0, xp = 0;
+  for (const r of JOB_RARITY_IDS) { w += JOB_RARITY[r].weight; xp += JOB_RARITY[r].weight * gatherXp(lv, r); }
+  return xp / w;
+}
+// Caçador: XP por recurso extraído de um monstro vencido
+const trapperXp = (lv, rarity) => Math.max(1, Math.round(gatherXp(lv, rarity) * JOB_TUNING.trapperXp));
+// quantas coletas da profissão rendem, em média, uma unidade deste recurso (raridade e categorias dela)
+function resCost(id) {
+  const d = JOB_ITEMS[id];
+  let w = 0;
+  for (const r of JOB_RARITY_IDS) w += JOB_RARITY[r].weight;
+  return JOB_RES_POOL[d.job][d.rarity].length * w / JOB_RARITY[d.rarity].weight;
+}
+// XP de fabricar uma receita uma vez: o XP de coletar os ingredientes (resCost coletas de cada um, no
+// nível dele) x JOB_TUNING.craftXp. Ingrediente raro rende mais; fica guardado em JOB_RECIPES[id].xp.
+function recipeXp(r) {
+  let xp = 0;
+  for (const [id, q] of Object.entries(r.cost)) xp += q * resCost(id) * avgGatherXp(JOB_ITEMS[id].lv);
+  return Math.max(1, Math.round(xp * JOB_TUNING.craftXp));
+}
 // recurso ou receita bem abaixo do nível da profissão rende menos XP
 function jobGrayMult(jobLv, itemLv) {
   const d = jobLv - itemLv - JOB_TUNING.gray.from;
@@ -226,7 +249,7 @@ const JOB_RECIPES = {};
 const R = (cat, lv) => resId(cat, lv);
 function recipe(id, job, lv, out, cost, opts) {
   if (JOB_RECIPES[id]) throw new Error('receita repetida: ' + id);
-  JOB_RECIPES[id] = Object.assign({ id, job, lv, out, cost, xp: 1, shop: false }, opts || {});
+  JOB_RECIPES[id] = Object.assign({ id, job, lv, out, cost, xp: 0, shop: false }, opts || {});
 }
 // ingredientes mais variados conforme o nível
 const plus = (cost, lv, extra) => { for (const [from, cat, n] of extra) if (lv >= from) cost[R(cat, lv)] = (cost[R(cat, lv)] || 0) + n; return cost; };
@@ -264,7 +287,7 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
   const heal = Math.min(1, Math.round((0.35 + 0.07 * (lv - 1)) * 100) / 100);
   const hid = 'f_cura_' + lv;
   JOB_ITEMS[hid] = { name: HEAL_FOODS[lv - 1], kind: 'consumable', job: 'cook', lv, use: { heal: lv === JOB_MAX ? 1 : heal }, sell: 4 * lv, color: '#ffb36b' };
-  recipe('cura_' + lv, 'cook', lv, { item: hid, n: 2 }, { [R('peixe', lv)]: 2, [R('grao', lv)]: 1, [R('vegetal', lv)]: 1 }, { shop: true, xp: 0.8 });
+  recipe('cura_' + lv, 'cook', lv, { item: hid, n: 2 }, { [R('peixe', lv)]: 2, [R('grao', lv)]: 1, [R('vegetal', lv)]: 1 }, { shop: true });
   const [bname, shape] = BUFF_FOODS[lv - 1];
   const mag = Math.round((0.05 + 0.01 * (lv - 1)) * 100) / 100;
   const food = {};
@@ -278,12 +301,12 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
   const id = 'f_revive_' + lv;
   const v = Math.min(1, Math.round((0.3 + 0.078 * (lv - 1)) * 100) / 100);
   JOB_ITEMS[id] = { name: REVIVE_FOODS[lv - 1], kind: 'consumable', job: 'cook', lv, use: { revive: v }, sell: 12 * lv, color: '#ffd43b' };
-  recipe('revive_' + lv, 'cook', lv, { item: id, n: 1 }, { [R('peixeRaro', lv)]: 1, [R('vegetal', lv)]: 2, [R('carne', lv)]: 1 }, { xp: 1.4 });
+  recipe('revive_' + lv, 'cook', lv, { item: id, n: 1 }, { [R('peixeRaro', lv)]: 1, [R('vegetal', lv)]: 2, [R('carne', lv)]: 1 });
 }
 for (const [lv, name, v] of [[5, 'Panelão da Vila', 0.4], [8, 'Caldeirão Festivo', 0.6], [10, 'Banquete dos Heróis', 1]]) {
   const id = 'f_equipe_' + lv;
   JOB_ITEMS[id] = { name, kind: 'consumable', job: 'cook', lv, use: { healTeam: v }, sell: 10 * lv, color: '#ffcf6b' };
-  recipe('equipe_' + lv, 'cook', lv, { item: id, n: 1 }, { [R('peixe', lv)]: 3, [R('carne', lv)]: 2, [R('vegetal', lv)]: 2, [R('grao', lv)]: 2 }, { xp: 1.6 });
+  recipe('equipe_' + lv, 'cook', lv, { item: id, n: 1 }, { [R('peixe', lv)]: 3, [R('carne', lv)]: 2, [R('vegetal', lv)]: 2, [R('grao', lv)]: 2 });
 }
 
 // Fabricante de Poções: as poções de docilização (POTIONS em js/data/items.js; Radiante e Primordial só ele faz)
@@ -302,10 +325,10 @@ const ALCH = [
 for (const [lv, pot, n, c] of ALCH) {
   const cost = {};
   for (const [cat, q] of Object.entries(c)) cost[R(cat, lv)] = q;
-  recipe('pocao_' + pot + '_' + lv, 'alchemist', lv, { potion: pot, n }, cost, { shop: true, xp: 1 + (n - 1) * 0.3 });
+  recipe('pocao_' + pot + '_' + lv, 'alchemist', lv, { potion: pot, n }, cost, { shop: true });
 }
-recipe('pocao_radiant_6', 'alchemist', 6, { potion: 'radiant', n: 1 }, { [R('erva', 6)]: 2, [R('flor', 6)]: 1, [R('gema', 6)]: 1, [R('alga', 6)]: 2 }, { xp: 1.4 });
-recipe('pocao_primordial_9', 'alchemist', 9, { potion: 'primordial', n: 1 }, { [R('erva', 9)]: 2, [R('flor', 9)]: 2, [R('gemaRara', 9)]: 1, [R('perola', 9)]: 1 }, { xp: 1.6 });
+recipe('pocao_radiant_6', 'alchemist', 6, { potion: 'radiant', n: 1 }, { [R('erva', 6)]: 2, [R('flor', 6)]: 1, [R('gema', 6)]: 1, [R('alga', 6)]: 2 });
+recipe('pocao_primordial_9', 'alchemist', 9, { potion: 'primordial', n: 1 }, { [R('erva', 9)]: 2, [R('flor', 9)]: 2, [R('gemaRara', 9)]: 1, [R('perola', 9)]: 1 });
 
 // Joalheiro: um anel e um colar por nível (o treinador usa 1 colar e 2 anéis)
 const JEWEL_ADJ = { docility: 'Sereno', regen: 'Vital', gatherSpeed: 'Ágil', jobXp: 'Sábio', dropRate: 'Próspero' };
@@ -326,8 +349,8 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
   const aid = 'j_anel_' + lv, cid = 'j_colar_' + lv;
   JOB_ITEMS[aid] = { name: 'Anel ' + JEWEL_ADJ[ak] + ' de ' + METALS[lv - 1], kind: 'jewel', slot: 'anel', job: 'jeweler', lv, fx: { [ak]: av }, sell: 20 * lv, color: '#ffd43b' };
   JOB_ITEMS[cid] = { name: 'Colar ' + JEWEL_ADJ[ck] + ' de ' + GEMS[lv - 1], kind: 'jewel', slot: 'colar', job: 'jeweler', lv, fx: { [ck]: cv }, sell: 24 * lv, color: '#9fe8ff' };
-  recipe('anel_' + lv, 'jeweler', lv, { item: aid, n: 1 }, { [R('minerio', lv)]: 2, [R('pepita', lv)]: 1, [R('gema', lv)]: 1 }, { shop: true, xp: 1.3 });
-  recipe('colar_' + lv, 'jeweler', lv, { item: cid, n: 1 }, { [R('pepita', lv)]: 2, [R('perola', lv)]: 1, [R('gemaRara', lv)]: 1 }, { xp: 1.5 });
+  recipe('anel_' + lv, 'jeweler', lv, { item: aid, n: 1 }, { [R('minerio', lv)]: 2, [R('pepita', lv)]: 1, [R('gema', lv)]: 1 }, { shop: true });
+  recipe('colar_' + lv, 'jeweler', lv, { item: cid, n: 1 }, { [R('pepita', lv)]: 2, [R('perola', lv)]: 1, [R('gemaRara', lv)]: 1 });
 }
 
 // Domador: selas (a montaria aparece no mapa; speed = +velocidade no mapa; swim = anda na água funda)
@@ -350,7 +373,7 @@ for (const s of SADDLES) {
   const fx = Object.assign({ moveSpeed: s.speed }, s.fx || {});
   JOB_ITEMS[id] = { name: s.name, kind: 'saddle', job: 'tamer', lv: s.lv, fx, mount: { look: s.look, swim: !!s.swim }, sell: 30 * s.lv, color: '#7dffb0' };
   recipe('sela_' + s.key, 'tamer', s.lv, { item: id, n: 1 },
-    plus({ [R('couro', s.lv)]: 3, [R('la', s.lv)]: 2, [R('tora', s.lv)]: 2, [R('minerio', s.lv)]: 1, [R('pelagem', s.lv)]: 1 }, s.lv, [[9, 'osso', 1]]), { shop: true, xp: 1.5 });
+    plus({ [R('couro', s.lv)]: 3, [R('la', s.lv)]: 2, [R('tora', s.lv)]: 2, [R('minerio', s.lv)]: 1, [R('pelagem', s.lv)]: 1 }, s.lv, [[9, 'osso', 1]]), { shop: true });
 }
 
 // Alfaiate: skins (look: o que muda na aparência; fx: pequenos atributos de algumas)
@@ -370,7 +393,7 @@ for (const s of SKINS) {
   const id = 'sk_' + s.key;
   const look = Object.assign({}, s.look, { outfit: avIdx('outfit', s.look.outfit), hat: avIdx('hat', s.look.hat) });
   JOB_ITEMS[id] = { name: s.name, kind: 'skin', job: 'tailor', lv: s.lv, look, fx: s.fx || {}, sell: 25 * s.lv, color: '#ff9ed2' };
-  recipe('skin_' + s.key, 'tailor', s.lv, { item: id, n: 1 }, { [R('la', s.lv)]: 3, [R('fibra', s.lv)]: 1, [R('couro', s.lv)]: 1, [R('flor', s.lv)]: 1 }, { shop: true, xp: 1.4 });
+  recipe('skin_' + s.key, 'tailor', s.lv, { item: id, n: 1 }, { [R('la', s.lv)]: 3, [R('fibra', s.lv)]: 1, [R('couro', s.lv)]: 1, [R('flor', s.lv)]: 1 }, { shop: true });
 }
 
 // Obras-primas: receitas raras que usam os recursos lendários (a Oficina não vende: caem de monstros e
@@ -400,7 +423,7 @@ for (const m of MASTERPIECES) {
   JOB_ITEMS[id] = it;
   const cost = {};
   for (const [cat, q] of Object.entries(m.cost)) cost[R(cat, m.lv)] = q;
-  recipe(m.key, m.job, m.lv, { item: id, n: 1 }, cost, { xp: 2.5 });
+  recipe(m.key, m.job, m.lv, { item: id, n: 1 }, cost);
 }
 
 // ---------------- recursos e receitas viram itens ----------------
@@ -417,6 +440,7 @@ const JOB_RECIPE_IDS = Object.keys(JOB_RECIPES);
 const outName = (o) => (o.potion ? POTIONS[o.potion].name : JOB_ITEMS[o.item].name);
 for (const id of JOB_RECIPE_IDS) {
   const r = JOB_RECIPES[id];
+  r.xp = recipeXp(r);
   r.name = outName(r.out) + (r.out.n > 1 ? ' (' + r.out.n + ')' : '');
   JOB_ITEMS['rc_' + id] = {
     name: 'Receita: ' + r.name, kind: 'recipe', recipe: id, job: r.job, lv: r.lv, sell: 10 * r.lv, color: JOBS[r.job].color,

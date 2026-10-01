@@ -328,11 +328,13 @@ function docilityChance(mon) {
 }
 
 // ---------- Experiência ----------
-// XP para passar do nível L ao seguinte: mult x L^exp + add (ECONOMY.xpCurve; ver tools/sim-economia.js)
+// XP para passar do nível L ao seguinte: mult x L^exp + add e, depois da história, a parte late
+// (ECONOMY.xpCurve; a história em tools/sim-economia.js, do 1 ao 100 em tools/sim-ritmo.js)
 function xpToNext(level) {
   if (level >= MAX_LEVEL) return Infinity;
   const c = ECONOMY.xpCurve;
-  return Math.round(c.mult * Math.pow(level, c.exp) + c.add);
+  const late = c.late && level > c.late.from ? c.late.mult * Math.pow(level - c.late.from, c.late.exp) : 0;
+  return Math.round(c.mult * Math.pow(level, c.exp) + c.add + late);
 }
 
 function addXp(mon, amount) {
@@ -347,9 +349,11 @@ function addXp(mon, amount) {
   return { levelsGained: mon.level - before };
 }
 
-// Divide XP entre participantes (levar menos monstros = mais XP para cada)
+// Divide XP entre participantes: cada monstro além do primeiro soma ECONOMY.xpSplit (levar menos
+// monstros = um pouco mais de XP para cada; sozinho 100%, 2: 81% cada, 3: 75% cada)
 function xpShare(total, participants) {
-  return total * 1.4 / (participants + 0.4);
+  const n = Math.max(1, participants || 1);
+  return total * (1 + ECONOMY.xpSplit * (n - 1)) / n;
 }
 
 // ---------- Mutação ----------

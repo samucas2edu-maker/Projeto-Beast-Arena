@@ -21,7 +21,7 @@ const { check, section } = sb;
     // ---------------- dados ----------------
     section('Dados das profissões');
     check('11 profissões: 5 de coleta e 6 de fabricação, do nível 1 ao 10', G.JOB_IDS.length === 11 && G.GATHER_JOB_IDS.length === 5 && G.CRAFT_JOB_IDS.length === 6 && G.JOB_MAX === 10);
-    check('XP para subir cresce a cada nível (150 x N^1,8) e o 10 é o último', [1, 2, 3, 4, 5, 6, 7, 8, 9].every((l) => G.jobXpToNext(l + 1) === 0 || G.jobXpToNext(l + 1) > G.jobXpToNext(l)) && G.jobXpToNext(1) === 150 && G.jobXpToNext(10) === 0);
+    check('XP para subir cresce a cada nível (' + G.JOB_TUNING.xpNext.mult + ' x N^' + G.JOB_TUNING.xpNext.exp + ') e o 10 é o último', [1, 2, 3, 4, 5, 6, 7, 8, 9].every((l) => G.jobXpToNext(l + 1) === 0 || G.jobXpToNext(l + 1) > G.jobXpToNext(l)) && G.jobXpToNext(1) === G.JOB_TUNING.xpNext.mult && G.jobXpToNext(10) === 0);
     {
       const p = { jobs: {} };
       const r = G.addJobXp(p, 'miner', 1e9);
@@ -38,7 +38,7 @@ const { check, section } = sb;
     check('coletar leva de 1 a 60 segundos (raridade e nível)', timesOk && G.gatherSeconds(10, 'lendario', 0) === 60 && G.gatherSeconds(1, 'comum', 0) >= 1);
     check('mais nível e mais raro: mais tempo', grows && G.JOB_RARITY_IDS.every((r, i) => i === 0 || G.gatherSeconds(5, r, 0) > G.gatherSeconds(5, G.JOB_RARITY_IDS[i - 1], 0)));
     check('coleta mais rápida (joias) encurta o tempo, com teto de 50%', G.gatherSeconds(10, 'lendario', 0.3) < 60 && G.gatherSeconds(10, 'lendario', 0.9) === G.gatherSeconds(10, 'lendario', 0.5));
-    check('energia por recurso: a da raridade + 1 a cada 4 níveis', G.gatherEnergy(1, 'comum') === 1 && G.gatherEnergy(5, 'comum') === 2 && G.gatherEnergy(9, 'lendario') === 7);
+    check('energia por recurso: só a da raridade (o nível não muda)', G.JOB_RARITY_IDS.every((r) => [1, 5, 10].every((lv) => G.gatherEnergy(lv, r) === G.JOB_RARITY[r].energy)) && G.gatherEnergy(10, 'comum') === 1 && G.gatherEnergy(10, 'lendario') === 5);
     check('5 raridades, da mais comum à mais rara', G.JOB_RARITY_IDS.join() === 'comum,incomum,raro,epico,lendario' && G.JOB_RARITY_IDS.every((r, i) => i === 0 || G.JOB_RARITY[r].weight < G.JOB_RARITY[G.JOB_RARITY_IDS[i - 1]].weight));
     check('há recurso lendário de nível 1 e comum de nível 10', G.JOB_RES_POOL.miner.lendario.length && !!G.ITEMS[G.resId(G.JOB_RES_POOL.miner.lendario[0], 1)] && !!G.ITEMS[G.resId(G.JOB_RES_POOL.fisher.comum[0], 10)]);
     check('toda profissão de coleta tem recurso em toda raridade', G.GATHER_JOB_IDS.every((j) => G.JOB_RARITY_IDS.every((r) => G.JOB_RES_POOL[j][r].length > 0)));
@@ -52,6 +52,19 @@ const { check, section } = sb;
         if (!outOk || !costOk || !G.CRAFT_JOB_IDS.includes(r.job) || !(r.lv >= 1 && r.lv <= 10) || !G.ITEMS['rc_' + id]) { ok = false; why = id; break; }
       }
       check('receitas: profissão de fabricação, nível 1-10, ingredientes de recursos até o nível dela, item de receita', ok, why);
+    }
+    {
+      // XP de fabricação = o XP de coletar os ingredientes (resCost coletas de cada um, no nível dele)
+      let ok = true, why = '';
+      for (const id of G.JOB_RECIPE_IDS) {
+        const r = G.JOB_RECIPES[id];
+        const want = Math.max(1, Math.round(Object.entries(r.cost).reduce((s, [it, q]) => s + q * G.resCost(it) * G.avgGatherXp(G.ITEMS[it].lv), 0) * G.JOB_TUNING.craftXp));
+        if (!(r.xp > 0) || r.xp !== want) { ok = false; why = id + ': ' + r.xp + ' x ' + want; break; }
+      }
+      check('XP de cada receita = o XP de coletar os ingredientes dela', ok, why);
+      check('ingrediente mais raro rende mais XP (a obra-prima vale mais que o anel do mesmo nível)', G.JOB_RECIPES.anel_fortuna.xp > G.JOB_RECIPES.anel_4.xp && G.resCost('r_minLend_4') > G.resCost('r_gemaRara_4') && G.resCost('r_gemaRara_4') > G.resCost('r_minerio_4'));
+      check('recurso comum de uma categoria só: 1 a cada ' + (100 / G.JOB_RARITY.comum.weight).toFixed(2) + ' coletas', Math.abs(G.resCost('r_minerio_1') - 100 / G.JOB_RARITY.comum.weight) < 1e-9 && Math.abs(G.resCost('r_grao_1') - 2 * 100 / G.JOB_RARITY.comum.weight) < 1e-9);
+      check('Caçador: XP por recurso extraído é uma parte do de coleta (a luta não gasta energia)', G.JOB_RARITY_IDS.every((r) => G.trapperXp(5, r) >= 1 && G.trapperXp(5, r) < G.gatherXp(5, r) && G.trapperXp(5, r) === Math.max(1, Math.round(G.gatherXp(5, r) * G.JOB_TUNING.trapperXp))));
     }
     check('toda profissão de fabricação tem receita em todos os níveis', G.CRAFT_JOB_IDS.every((j) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((l) => G.JOB_RECIPE_IDS.some((id) => G.JOB_RECIPES[id].job === j && G.JOB_RECIPES[id].lv === l))));
     {
@@ -172,6 +185,19 @@ const { check, section } = sb;
     check('energia gasta e XP de Fazendeiro', G.energyInfo(st2, Date.now()).v === G.energyInfo(st, Date.now()).v - 1 && st2.jobs.farmer.xp === G.gatherXp(1, 'comum') && st2.stats.gathered === 1);
     m = await gather(A, nf);
     check('o mesmo jogador não coleta o mesmo recurso de novo', m && m.t === 'err' && /já coletou/.test(m.text));
+    // quem paga: o passe premium e a assinatura dão +50% cada (somados) no XP de profissão
+    await T.cmd(A.token, 'pass.info');   // passe da temporada de agora gravado no progresso
+    T.grant('ana_job', (p) => { p.sub = { until: Date.now() + 3600e3 }; p.seasonPass.premium = true; });
+    {
+      const np = putNode('vila', 'farmer');
+      await stand(A, np);
+      const s0 = await T.state(A);
+      m = await gather(A, np);
+      if (m && m.t === 'gather.start') m = await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);
+      const want = Math.round(G.gatherXp(1, 'comum') * (1 + G.PAID_XP.pass + G.PAID_XP.sub));
+      check('passe premium + assinatura: o dobro de XP de profissão', m && m.t === 'gather.done' && m.xp === want && want === 2 * G.gatherXp(1, 'comum') && m.state.jobs.farmer.xp === s0.jobs.farmer.xp + want, JSON.stringify(m && { t: m.t, xp: m.xp, want }));
+    }
+    T.grant('ana_job', (p) => { delete p.sub; p.seasonPass.premium = false; });
     // nível do recurso x ferramenta
     const nf2 = putNode('vila', 'farmer', { lv: 2 });
     await stand(A, nf2);
@@ -303,8 +329,10 @@ const { check, section } = sb;
     T.grant('ana_job', (p) => { for (const [it, q] of Object.entries(cost)) p.items[it] = q * 3; });
     st = await T.state(A);
     r = await T.cmd(A.token, 'jobs.craft', { recipe: 'cura_1', qty: 3 });
-    const xpC = Math.max(1, Math.round(G.craftXp(1, G.JOB_RECIPES.cura_1.xp))) * 3;
-    check('fabricar 3 de uma vez: ingredientes gastos, comida na bolsa, XP de Cozinheiro', r.status === 200 && r.json.made === 6 && r.json.state.items.f_cura_1 === 6 && Object.keys(cost).every((it) => !r.json.state.items[it]) && r.json.state.jobs.cook.xp === xpC && r.json.state.stats.crafted === 3, JSON.stringify(r.json && { made: r.json.made, xp: r.json.state && r.json.state.jobs.cook }));
+    // XP de Cozinheiro: a da receita (o XP dos ingredientes) x 3, subindo de nível se passar
+    const cookWant = { jobs: { cook: Object.assign({}, st.jobs.cook) } };
+    G.addJobXp(cookWant, 'cook', G.JOB_RECIPES.cura_1.xp * 3);
+    check('fabricar 3 de uma vez: ingredientes gastos, comida na bolsa, XP de Cozinheiro', r.status === 200 && r.json.made === 6 && r.json.xp === G.JOB_RECIPES.cura_1.xp * 3 && r.json.state.items.f_cura_1 === 6 && Object.keys(cost).every((it) => !r.json.state.items[it]) && r.json.state.jobs.cook.lv === cookWant.jobs.cook.lv && r.json.state.jobs.cook.xp === cookWant.jobs.cook.xp && r.json.state.stats.crafted === 3, JSON.stringify(r.json && { made: r.json.made, xp: r.json.state && r.json.state.jobs.cook, want: cookWant.jobs.cook }));
     r = await T.cmd(A.token, 'jobs.learn', { item: 'rc_cura_5' });
     T.grant('ana_job', (p) => { for (const [it, q] of Object.entries(G.JOB_RECIPES.cura_5.cost)) p.items[it] = q; });
     r = await T.cmd(A.token, 'jobs.craft', { recipe: 'cura_5' });
@@ -317,7 +345,7 @@ const { check, section } = sb;
     r = await T.cmd(A.token, 'jobs.craft', { recipe: 'cura_1', qty: 999 });
     check('quantidade fora do limite: recusada', r.status === 400);
     // XP de fabricação sobe o nível
-    T.grant('ana_job', (p) => { p.jobs.cook.xp = G.jobXpToNext(1) - 1; for (const [it, q] of Object.entries(cost)) p.items[it] = q; });
+    T.grant('ana_job', (p) => { p.jobs.cook = { lv: 1, xp: G.jobXpToNext(1) - 1 }; for (const [it, q] of Object.entries(cost)) p.items[it] = q; });
     r = await T.cmd(A.token, 'jobs.craft', { recipe: 'cura_1' });
     check('XP de fabricação sobe a profissão de nível (com aviso)', r.status === 200 && r.json.state.jobs.cook.lv === 2 && r.json.up && r.json.notes.some((x) => /Cozinheiro subiu para o nível 2/.test(x)));
 

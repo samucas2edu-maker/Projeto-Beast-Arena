@@ -562,6 +562,35 @@ const { check, section } = sb;
       r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
       check('sem assinatura, o Nome de Assinante não pode ser usado', r.status === 409);
     }
+
+    section('Ritmo: XP dividida, curva e XP de quem paga');
+    {
+      const E = G.ECONOMY, L = E.xpCurve.late.from;
+      check('XP dividida: sozinho 100%, 2 monstros 81% cada, 3 monstros 75% cada', G.xpShare(100, 1) === 100 && G.xpShare(100, 2) === 81.25 && G.xpShare(100, 3) === 75);
+      check('curva de XP: depois da história (nível ' + L + ') cada nível pede bem mais', G.xpToNext(L + 2) - G.xpToNext(L + 1) > G.xpToNext(L) - G.xpToNext(L - 1) && G.xpToNext(99) > 10 * G.xpToNext(10) && G.xpToNext(G.MAX_LEVEL) === Infinity);
+      const now = Date.now();
+      const both = G.paidXpParts({ sub: { until: now + 1e6 } }, now, true), none = G.paidXpParts({ sub: { until: now - 1 } }, now, false);
+      check('passe premium e assinatura: +50% cada; juntos, o dobro', both.pass === G.PAID_XP.pass && both.sub === G.PAID_XP.sub && G.PAID_XP.pass + G.PAID_XP.sub === 1 && none.pass === 0 && none.sub === 0);
+      // vitória na natureza com o passe premium e a assinatura: o dobro de XP (o servidor confere o passe da temporada)
+      await T.cmd(A.token, 'pass.info');
+      T.grant('ana_eco', (p) => { p.sub = { until: Date.now() + 3600e3 }; p.seasonPass.premium = true; for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
+      await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      r = null;
+      for (let i = 0; i < 6 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
+      const rw = r && r.json && r.json.result ? r.json.result.rewards : null;
+      const setup = r && r.json && r.json.battle ? r.json.battle.setup : null;
+      if (rw && rw.won && setup) {
+        const packN = setup.mode === 'pack' ? setup.teamB.length : 1;
+        const lvSum = setup.teamB.reduce((s, m) => s + G.xpForEnemy(m.level), 0) / packN;
+        const share = G.xpShare(lvSum * E.wildAlphaMult, rw.xp.length) * 2;
+        check('vitória com passe premium + assinatura: o dobro de XP para cada monstro', rw.xp.length > 0 && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * E.xpKoMult)), JSON.stringify({ xp: rw.xp.map((x) => x.amount), share }));
+        check('o resultado diz quais bônus de XP valeram', rw.xpBonus && rw.xpBonus.pass === G.PAID_XP.pass && rw.xpBonus.sub === G.PAID_XP.sub && rw.xpBonus.boost === 0, JSON.stringify(rw.xpBonus));
+      } else check('vitória na natureza para conferir o XP de quem paga', false, JSON.stringify(r && r.json && r.json.result && r.json.result.winner));
+      // passe de outra temporada não vale
+      T.grant('ana_eco', (p) => { delete p.sub; p.seasonPass.season = 0; p.seasonPass.premium = true; });
+      const st = await T.state(A);
+      check('passe premium de outra temporada não dá bônus (o passe recomeça)', st.seasonPass && st.seasonPass.season > 0 && !st.seasonPass.premium);
+    }
   } catch (e) {
     check('sem erro inesperado', false, e.stack);
   } finally {

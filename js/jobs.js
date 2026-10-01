@@ -77,6 +77,11 @@ Object.assign(Screens, {
     }
     const st = s.stats || {};
     body.appendChild(el('p', { class: 'small muted' }, 'Coletados: ' + (st.gathered || 0) + ' · Fabricados: ' + (st.crafted || 0) + ' · Extraídos (Caçador): ' + (st.extracted || 0)));
+    // bônus de XP de profissão agora (equipamento + passe premium + assinatura, somados)
+    const gear = trainerFx(s).jobXp || 0;
+    const bonus = (gear ? ['Equipamento +' + Math.round(gear * 100) + '%'] : []).concat(UI.paidXpText());
+    body.appendChild(el('p', { class: 'small ' + (bonus.length ? 'ok-text' : 'muted') }, bonus.length ? 'Bônus de XP de profissão: ' + bonus.join(' · ') + '.'
+      : 'Sem bônus de XP de profissão agora: joias, selas e skins (Equipamento), o Passe de Temporada premium e a assinatura aceleram.'));
   },
 
   // ---------------- fabricar ----------------
@@ -120,7 +125,7 @@ Object.assign(Screens, {
       });
       panel.appendChild(el('div', { class: 'recipe' + (locked ? ' locked' : '') }, [
         el('div', { class: 'row' }, [el('span', { class: r.out.potion ? 'potion-dot' : 'item-dot', style: { background: out.color || '#8aa3b5' } }),
-          el('b', null, r.name + (ITEMS[r.out.item] && ITEMS[r.out.item].masterpiece ? ' ★' : '')), el('span', { class: 'small muted' }, ' · nível ' + r.lv)]),
+          el('b', null, r.name + (ITEMS[r.out.item] && ITEMS[r.out.item].masterpiece ? ' ★' : '')), el('span', { class: 'small muted' }, ' · nível ' + r.lv + ' · ' + r.xp + ' XP')]),
         el('p', { class: 'small' }, out.desc || ''),
         el('div', { class: 'costs' }, Object.entries(r.cost).map(([item, q]) => Screens.costRow(item, q, 1))),
         locked ? el('p', { class: 'small warn-text' }, 'Pede ' + JOBS[job].name + ' nível ' + r.lv + ' (você é nível ' + lv + ').') : el('div', { class: 'btn-row' }, [

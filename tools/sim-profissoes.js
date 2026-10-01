@@ -5,10 +5,10 @@
 // Uso: npm run sim-profissoes
 //
 // Alvos (conferir depois de mexer em JOB_TUNING, JOB_RARITY, receitas
-// ou recursos.json):
-//  - coleta: do nível 1 ao 10 com uns 8 a 20 dias de energia natural
-//    (240 por dia; as missões diárias dão mais 240, então na prática
-//    metade disso para quem faz as diárias);
+// ou recursos.json; as horas de jogo de cada profissão ficam em
+// tools/sim-ritmo.js: ~100 h de graça e ~50 h pagando):
+//  - coleta: do nível 1 ao 10 com uns 10 dias de energia de quem joga de
+//    graça (240 por dia da recuperação + 240 das missões diárias);
 //  - fabricação: do nível 1 ao 10 com algumas centenas de fabricações e
 //    milhares de recursos (é o que movimenta o Mercado);
 //  - todo nível de recurso (1 a 10) de cada profissão de coleta aparece
@@ -23,10 +23,11 @@ const G = loadShared();
 const C = loadContent(G);
 const T = G.JOB_TUNING, R = G.JOB_RARITY, RIDS = G.JOB_RARITY_IDS;
 const pad = (v, n) => String(v).padStart(n);
+const WALK = 85;   // segundos por recurso fora a espera (como em tools/sim-ritmo.js)
 const fmt = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const line = (s) => console.log(s);
 
-line('\n=== XP para subir de nível (150 x N^1,8) ===');
+line('\n=== XP para subir de nível (' + T.xpNext.mult + ' x N^' + String(T.xpNext.exp).replace('.', ',') + ') ===');
 let tot = 0;
 const need = [];
 for (let lv = 1; lv < G.JOB_MAX; lv++) { tot += G.jobXpToNext(lv); need[lv] = G.jobXpToNext(lv); line('  ' + pad(lv, 2) + ' -> ' + pad(lv + 1, 2) + ': ' + pad(G.jobXpToNext(lv), 6) + ' XP   (total ' + pad(tot, 6) + ')'); }
@@ -47,25 +48,27 @@ let energy = 0, secs = 0, gathers = 0;
 for (let lv = 1; lv < G.JOB_MAX; lv++) {
   const xp = avg((r) => G.gatherXp(lv, r)), en = avg((r) => G.gatherEnergy(lv, r)), sec = avg((r) => G.gatherSeconds(lv, r, 0));
   const n = need[lv] / xp;
-  gathers += n; energy += n * en; secs += n * (sec + 8);   // +8 s andando até o próximo recurso
+  gathers += n; energy += n * en; secs += n * (sec + WALK);
   line('  nível ' + pad(lv, 2) + ': ' + pad(fmt(n), 5) + ' coletas · ' + pad(fmt(n * en), 6) + ' de energia · ' + fmt(xp / en, 1) + ' XP por energia');
 }
 const perDay = 24 * 60 / G.ENERGY.regenMinutes;
+const missions = G.DAILY_MISSIONS.reduce((a, m) => a + m.reward.energy, 0);
 line('  TOTAL: ' + fmt(gathers) + ' coletas, ' + fmt(energy) + ' de energia (' + fmt(energy / perDay, 1) + ' dias de energia natural; '
-  + fmt(energy / (perDay * 2), 1) + ' dias com as missões diárias), ~' + fmt(secs / 3600, 1) + ' h coletando');
-line('  (Caçador: XP vem das lutas, sem energia; um bando de 4 rende ~' + fmt(4 * avg((r) => G.gatherXp(5, r))) + ' XP no nível 5)');
+  + fmt(energy / (perDay + missions), 1) + ' dias com as missões diárias), ~' + fmt(secs / 3600, 1) + ' h coletando (' + WALK + ' s por recurso andando e procurando, como em sim-ritmo)');
+line('  (Caçador: XP vem das lutas, sem energia; um bando de 4 rende ~' + fmt(4 * avg((r) => G.trapperXp(5, r))) + ' XP no nível 5)');
 
-line('\n=== Fabricação: do nível 1 ao 10 (a receita mais barata de cada nível) ===');
+line('\n=== Fabricação: do nível 1 ao 10 (com as receitas da Oficina; a de mais XP por ingrediente em cada nível) ===');
+line('  (XP de cada receita = o XP de coletar os ingredientes: resCost coletas por unidade, no nível dela)');
 for (const job of G.CRAFT_JOB_IDS) {
   let crafts = 0, res = 0;
   const parts = [];
   for (let lv = 1; lv < G.JOB_MAX; lv++) {
-    const list = G.JOB_RECIPE_IDS.map((id) => G.JOB_RECIPES[id]).filter((r) => r.job === job && r.lv === lv);
+    const list = G.JOB_RECIPE_IDS.map((id) => G.JOB_RECIPES[id]).filter((r) => r.job === job && r.lv === lv && r.shop);
     if (!list.length) { parts.push('-'); continue; }
-    const best = list.reduce((a, b) => (G.craftXp(b.lv, b.xp) / Object.values(b.cost).reduce((s, q) => s + q, 0) > G.craftXp(a.lv, a.xp) / Object.values(a.cost).reduce((s, q) => s + q, 0) ? b : a));
-    const per = Object.values(best.cost).reduce((s, q) => s + q, 0);
-    const n = Math.ceil(need[lv] / G.craftXp(best.lv, best.xp));
-    crafts += n; res += n * per;
+    const per = (r) => Object.values(r.cost).reduce((a, q) => a + q, 0);
+    const best = list.reduce((a, b) => (b.xp / per(b) > a.xp / per(a) ? b : a));
+    const n = Math.ceil(need[lv] / best.xp);
+    crafts += n; res += n * per(best);
     parts.push(n);
   }
   line('  ' + G.JOBS[job].name.padEnd(22) + ' fabricações por nível: ' + parts.join(' ') + '  · total ' + crafts + ' fabricações, ~' + fmt(res) + ' recursos');

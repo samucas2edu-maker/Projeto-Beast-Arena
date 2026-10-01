@@ -50,10 +50,11 @@ function createJobs(H) {
   }
   const jobName = (j) => G.JOBS[j].name;
   const toolText = (job) => { const t = G.JOBS[job].tool; return (/a$/.test(t) ? 'sua ' : 'seu ') + t.toLowerCase(); };
-  // XP de profissão com o bônus do treinador e o desconto de recurso/receita bem abaixo do nível
+  // XP de profissão com o desconto de recurso/receita bem abaixo do nível e os bônus somados: o do
+  // equipamento do treinador e os de quem paga (passe premium e assinatura)
   function xpFor(p, job, base, itemLv) {
-    const fx = G.trainerFx(p);
-    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0))));
+    const fx = G.trainerFx(p), paid = progress().paidXp(p);
+    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0) + paid.pass + paid.sub)));
   }
   function gainXp(p, job, n, notes) {
     const r = G.addJobXp(p, job, n);
@@ -118,7 +119,7 @@ function createJobs(H) {
       const id = G.resId(cats[Math.floor(rand() * cats.length)], lv);
       progress().addItem(p, id, 1);
       out.items[id] = (out.items[id] || 0) + 1;
-      out.xp += xpFor(p, 'trapper', G.gatherXp(lv, rar), lv);
+      out.xp += xpFor(p, 'trapper', G.trapperXp(lv, rar), lv);
       p.stats.extracted++;
     }
     if (out.skipped) out.notes.push('Seu bumerangue (nível ' + tool.lv + ') não alcança ' + (out.skipped > 1 ? out.skipped + ' destes monstros' : 'este monstro') + ': precisa de um bumerangue do nível do recurso.');
@@ -226,7 +227,7 @@ function createJobs(H) {
       if (r.out.potion) p.potions[r.out.potion] = (p.potions[r.out.potion] || 0) + r.out.n * n;
       else progress().addItem(p, r.out.item, r.out.n * n);
       const notes = [];
-      const xp = xpFor(p, r.job, G.craftXp(r.lv, r.xp), r.lv) * n;
+      const xp = xpFor(p, r.job, r.xp, r.lv) * n;
       const up = gainXp(p, r.job, xp, notes);
       p.stats.crafted += n;
       ctx.dirty = true;
