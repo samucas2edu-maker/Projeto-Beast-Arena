@@ -37,7 +37,7 @@ A vila fica no centro. Cada região abre quando o capítulo anterior termina. O 
 | 7 | `ruinas` | Ruínas Assombradas | 38–43 | sul da vila | portão lacrado (Vigia Imani) | Arqueóloga Farah | Colecionador Silas | **Rei Espectral** (fantasma) |
 | 8 | `santuario` | Santuário Celeste | 44–50 | sul das ruínas | ponte das nuvens apagada | Irmã Seraphine | Barão Aldric | **Guardiã da Alvorada** (deus), a final |
 
-Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **escada do 1 ao 50**: cada uma começa no nível em que a anterior termina, as áreas da entrada ficam no nível de quem chega e as do fundo, de 4 a 6 níveis acima; o Soberano fica no topo da faixa (7, 13, 19, 25, 31, 37, 43 e 50) e a equipe do jogador chega a ele mais ou menos nesse nível. A história leva do 1 ao 50 (~19 h de jogo de graça).
+Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **escada do 1 ao 50**: cada uma começa no nível em que a anterior termina, as áreas da entrada ficam no nível de quem chega e as do fundo, de 4 a 6 níveis acima; o Soberano fica no topo da faixa (7, 13, 19, 25, 31, 37, 43 e 50) e a equipe do jogador chega a ele mais ou menos nesse nível. A história leva do 1 ao 50 (~19 h de jogo de graça). Desde a v0.24 a experiência depende da diferença de nível (inimigo 5 ou mais níveis abaixo do monstro mais fraco da luta não dá experiência; mais de 5 acima, −10% por nível): sem regiões acima do 50, a experiência acaba perto do nível 55, e o Arauto do Eclipse (56, em grupo) rende até o 60. As próximas regiões continuam a escada a partir do 51.
 
 ## Personagens
 

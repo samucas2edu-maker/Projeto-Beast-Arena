@@ -177,6 +177,9 @@ function createBosses(H) {
         const xp = [];
         const xpB = won ? H.progress.xpBonus(p) : null;
         const xpMult = xpB ? xpB.mult : 1;
+        // XP pela diferença de nível (v0.24): o chefe comparado ao monstro mais fraco que este jogador levou
+        const teamMin = Math.min(...x.mons.map((mm) => mm.m.level));
+        const gapMult = G.levelXpMult(teamMin, bossMon.level);
         for (const mm of x.mons) {
           const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
           const m = mm.m;
@@ -185,7 +188,7 @@ function createBosses(H) {
           m.battles = (m.battles || 0) + 1;
           if (!won) continue;
           m.wins = (m.wins || 0) + 1;
-          const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult);
+          const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult * gapMult);
           const before = m.level;
           G.addXp(m, amount);
           H.progress.leveled(p, m);
@@ -227,7 +230,8 @@ function createBosses(H) {
             capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined };
+          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined,
+            xpLevel: gapMult < 1 ? { min: teamMin, mult: gapMult } : undefined };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;
         H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens

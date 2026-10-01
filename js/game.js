@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.23.0';
+const GAME_VERSION = '0.24.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -856,10 +856,18 @@ const Screens = {
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? (ctx.pack ? 'Bando' : 'Selvagem') : 'Equipe do oponente'), enemyGrid, enemyNote]));
     const myGrid = el('div', { class: 'grid cols-3 mgrid' });
     const mySyn = el('div');
+    const xpNote = el('p', { class: 'small' });
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
     const renderMine = () => {
       mySyn.innerHTML = '';
       mySyn.appendChild(UI.synergyBox(team.filter((m) => selected.has(m.id))));
+      // XP pela diferença de nível com o mais fraco de quem vai lutar (o servidor faz a mesma conta)
+      const chosen = team.filter((m) => selected.has(m.id));
+      const tmin = chosen.length ? Math.min(...chosen.map((m) => m.level || 1)) : null;
+      const xm = tmin != null ? UI.xpLevelMult(tmin, ctx.enemies) : 1;
+      xpNote.textContent = tmin != null ? UI.xpLevelText(xm, tmin) : '';
+      xpNote.style.color = xm <= 0 ? '#ff8a7a' : '#ffcf7a';
+      xpNote.style.display = xpNote.textContent ? '' : 'none';
       myGrid.innerHTML = '';
       for (const m of team) {
         const sel = selected.has(m.id);
@@ -889,7 +897,9 @@ const Screens = {
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Quem vai lutar? (1 a 3)')]),
       el('p', { class: 'small muted' }, 'A experiência da vitória é dividida entre quem luta: ' + UI.XP_SPLIT_TEXT + '.'),
       el('p', { class: 'small muted' }, UI.LEVEL_RULE + (ctx.enemies.length > 1 ? ' (contra o inimigo de nível mais alto: ' + enemyMax + ')' : '')),
+      el('p', { class: 'small muted' }, UI.XP_LEVEL_RULE),
       myGrid,
+      xpNote,
       mySyn,
     ]));
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
@@ -973,6 +983,7 @@ const Screens = {
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
     const paid = UI.paidXpText(rw.xpBonus || {});
     if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
+    if (rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
     if (rw.drops && Object.keys(rw.drops).length) {
       body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
@@ -1432,6 +1443,7 @@ const Screens = {
           li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
           li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
           li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA. Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li(UI.XP_LEVEL_RULE + ' No mapa, o nível em cinza avisa que aquele monstro não dá experiência a nenhum monstro da sua equipe e o nível apagado, que dá menos mesmo escolhendo bem quem luta. Ouro, DNA e itens não mudam.'),
           li('O Passe de Temporada premium e a assinatura dão +' + Math.round(PAID_XP.pass * 100) + '% e +' + Math.round(PAID_XP.sub * 100) + '% de experiência (monstros e profissões); somam com o Bônus de XP da Loja de Cristais.'),
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
         ]),

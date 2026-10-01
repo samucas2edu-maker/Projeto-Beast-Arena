@@ -861,13 +861,24 @@ const WorldView = {
   },
   // teto das lutas (LEVEL_CAP): o nível mais alto que a equipe (sem nocaute) consegue enfrentar; monstros e chefes
   // acima dele aparecem com o nível em vermelho (o servidor confere de novo ao abordar e ao começar a luta)
-  faceCap() {
+  faceCap() { return this.teamLevels().v; },
+  teamLevels() {
     const now = performance.now();
     if (!this._cap || now - this._cap.at > 1000) {
       const lv = Game.teamMons().filter((m) => !m.ko).map((m) => m.level || 1);
-      this._cap = { at: now, v: lv.length ? Math.max(...lv) + LEVEL_CAP : 0 };
+      this._cap = { at: now, lv, v: lv.length ? Math.max(...lv) + LEVEL_CAP : 0 };
     }
-    return this._cap.v;
+    return this._cap;
+  },
+  // cor do nível de monstros e chefes no mapa: vermelho = forte demais (teto das lutas); cinza = não dá XP a nenhum
+  // monstro da equipe; apagado = XP menor mesmo escolhendo bem quem luta (levelXpMult, pela melhor escolha possível)
+  levelColor(level, normal) {
+    const { lv, v } = this.teamLevels();
+    if (level > v) return '#ff6a5a';
+    const can = lv.filter((l) => l + LEVEL_CAP >= level);
+    if (!can.length) return normal;
+    const best = Math.max(...can.map((l) => levelXpMult(l, level)));
+    return best <= 0 ? '#8a94a0' : best < 1 ? '#c9bfa8' : normal;
   },
   drawTags(ctx, e, t) {
     const T = WORLD_TILE;
@@ -879,7 +890,7 @@ const WorldView = {
       const top = fy - f.ay + f.top - 7;
       const left = e.st === 'lobby' && e.lobby ? Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000)) : 0;
       const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : (e.type === 'global' ? 'GLOBAL NV' : 'CHEFE NV') + e.level;
-      PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : e.level > this.faceCap() ? '#ff6a5a' : '#ffcc4d', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+      PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : this.levelColor(e.level, '#ffcc4d'), { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       PixelFont.draw(ctx, e.name, fx, top - 8, e.type === 'global' ? '#d9b8ff' : '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       this.icon(ctx, e.st === 'fight' ? 'swords' : 'crown', fx - 2, top - (e.st === 'fight' ? 15 : 12), '#ffcc4d');
       this.labels.push({ x: fx, y: top, w: PixelFont.measure(info, 1, true) + 4 }, { x: fx, y: top - 8, w: PixelFont.measure(e.name, 1, true) + 4 });
@@ -899,8 +910,8 @@ const WorldView = {
         const x0 = fx - Math.round(w / 2);
         this.icon(ctx, 'paw', x0, top, '#ffcc4d');
         PixelFont.draw(ctx, n, x0 + 7, top, '#ffcc4d', { small: true, outline: '#2a0e0e', shadow: null });
-        PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, e.level > this.faceCap() ? '#ff6a5a' : '#ffd0c4', { small: true, outline: '#2a0e0e', shadow: null });
-      } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, e.level > this.faceCap() ? '#ff6a5a' : rare ? rar.color : '#ffd0c4', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
+        PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, this.levelColor(e.level, '#ffd0c4'), { small: true, outline: '#2a0e0e', shadow: null });
+      } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, this.levelColor(e.level, rare ? rar.color : '#ffd0c4'), { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
       else if (rare) this.icon(ctx, 'star', fx - 2, top - 8 - (Math.floor(t / 400) % 2), rar.color);
       return;

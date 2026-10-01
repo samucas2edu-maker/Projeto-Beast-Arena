@@ -578,7 +578,13 @@ const { check, section } = sb;
       check('passe premium e assinatura: +50% cada; juntos, o dobro', both.pass === G.PAID_XP.pass && both.sub === G.PAID_XP.sub && G.PAID_XP.pass + G.PAID_XP.sub === 1 && none.pass === 0 && none.sub === 0);
       // vitória na natureza com o passe premium e a assinatura: o dobro de XP (o servidor confere o passe da temporada)
       await T.cmd(A.token, 'pass.info');
-      T.grant('ana_eco', (p) => { p.sub = { until: Date.now() + 3600e3 }; p.seasonPass.premium = true; for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
+      // equipe: o mais fraco no nível 3 (contra o bosque, 1 a 7, a XP pela diferença de nível nunca zera) e os outros
+      // no 60 (vitória certa)
+      T.grant('ana_eco', (p) => {
+        p.sub = { until: Date.now() + 3600e3 }; p.seasonPass.premium = true;
+        for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
+        p.team.forEach((id, i) => { p.monsters[id].level = i === 0 ? 3 : 60; p.monsters[id].xp = 0; });
+      });
       await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
       r = null;
       for (let i = 0; i < 6 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
@@ -586,9 +592,11 @@ const { check, section } = sb;
       const setup = r && r.json && r.json.battle ? r.json.battle.setup : null;
       if (rw && rw.won && setup) {
         const packN = setup.mode === 'pack' ? setup.teamB.length : 1;
-        const lvSum = setup.teamB.reduce((s, m) => s + G.xpForEnemy(m.level), 0) / packN;
+        // XP pela diferença de nível: cada inimigo comparado ao mais fraco que lutou (aqui o de nível 3)
+        const tmin = Math.min(...setup.teamA.map((m) => m.level));
+        const lvSum = setup.teamB.reduce((s, m) => s + G.xpForEnemy(m.level) * G.levelXpMult(tmin, m.level), 0) / packN;
         const share = G.xpShare(lvSum * E.wildAlphaMult, rw.xp.length) * 2;
-        check('vitória com passe premium + assinatura: o dobro de XP para cada monstro', rw.xp.length > 0 && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * E.xpKoMult)), JSON.stringify({ xp: rw.xp.map((x) => x.amount), share }));
+        check('vitória com passe premium + assinatura: o dobro de XP para cada monstro', tmin === 3 && share > 0 && rw.xp.length > 0 && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * E.xpKoMult)), JSON.stringify({ xp: rw.xp.map((x) => x.amount), share }));
         check('o resultado diz quais bônus de XP valeram', rw.xpBonus && rw.xpBonus.pass === G.PAID_XP.pass && rw.xpBonus.sub === G.PAID_XP.sub && rw.xpBonus.boost === 0, JSON.stringify(rw.xpBonus));
       } else check('vitória na natureza para conferir o XP de quem paga', false, JSON.stringify(r && r.json && r.json.result && r.json.result.winner));
       // passe de outra temporada não vale

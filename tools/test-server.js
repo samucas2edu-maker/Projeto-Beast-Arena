@@ -521,6 +521,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       verify(su, r.json.result, 0);
       const E = C.ECONOMY;
       check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round((E.goldWildBase + E.goldWildPerLevel * P[0].level) * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
+      const prw = r.json.result.rewards;
+      check('bando 5 ou mais níveis abaixo do mais fraco da equipe (nível 100): vitória sem XP', r.json.result.winner === 0 && prw.xp.every((x) => x.amount === 0) && prw.xpLevel && prw.xpLevel.mult === 0 && prw.xpLevel.min === 100,
+        JSON.stringify({ xp: prw.xp, xpLevel: prw.xpLevel }));
       m = await ca.waitFor((x) => x.t === 'm+', 3000);
       check('reaparece um bando (a área pede bandos): o mapa mostra o líder e 2 companheiros', m && m.pack && m.pack.n >= 3 && m.pack.n <= 6 && m.pack.looks.length === 2 && m.pack.name === 'Matilha', m && JSON.stringify(m.pack));
       // docilização: escolhe o terceiro do bando; na revanche só ele volta
@@ -566,21 +569,64 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       r = await cmd(tokA, 'npc.choose', { i: 0 });
       check('a revanche traz a mesma equipe (o treinador é sempre o mesmo)', r.status === 200 && r.json.encounter &&
         r.json.encounter.team.map((x) => x.name + x.traits.join('+')).join() === tEnc.team.map((x) => x.name + x.traits.join('+')).join());
-      // revanche: metade da experiência (e do ouro e do DNA). Equipe bem acima do treinador para vencer (e volta depois)
+      // revanche: metade da experiência (e do ouro e do DNA). Dois monstros bem acima do treinador para vencer e o
+      // mais fraco no nível do monstro mais fraco dele (XP inteira pela diferença de nível); tudo volta depois
       const keep = {};
-      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = Math.max(x.level, 30); x.xp = 0; x.hpFrac = 1; x.ko = false; } });
+      const tMin = Math.min(...r.json.encounter.team.map((x) => x.level));
+      grant('ana_teste', (p) => myTeam.forEach((id, i) => { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = i === 0 ? tMin : Math.max(x.level, 30); x.xp = 0; x.hpFrac = 1; x.ko = false; }));
       const rr = await cmd(tokA, 'battle.start', { encounterId: r.json.encounter.id, monsterIds: myTeam });
       const rw = rr.status === 200 && rr.json.result.winner === 0 ? rr.json.result.rewards : null;
       const teamB = rr.status === 200 ? rr.json.battle.setup.teamB : [];
-      const share = G.xpShare(teamB.reduce((s, x) => s + G.xpForEnemy(x.level), 0) * G.ECONOMY.xpTrainerMult * G.ECONOMY.rematchXpMult, myTeam.length);
-      check('revanche contra treinador: metade da experiência', rw && !rw.firstWin && rw.xp.length === myTeam.length && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult)),
-        JSON.stringify(rw ? { xp: rw.xp.map((x) => x.amount), share } : rr.json));
+      const share = G.xpShare(teamB.reduce((s, x) => s + G.xpForEnemy(x.level) * G.levelXpMult(tMin, x.level), 0) * G.ECONOMY.xpTrainerMult * G.ECONOMY.rematchXpMult, myTeam.length);
+      check('revanche contra treinador: metade da experiência', rw && !rw.firstWin && !rw.xpLevel && share > 0 && rw.xp.length === myTeam.length && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult)),
+        JSON.stringify(rw ? { xp: rw.xp.map((x) => x.amount), share, xpLevel: rw.xpLevel } : rr.json));
       grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; } });
       await cmd(tokA, 'encounter.leave');
     }
     // os antagonistas dos capítulos são líderes: um nível de tática acima e equipe montada com estratégia
     const leaderId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].trainer.leader && content().npcs[id].trainer.team);
     check('há treinadores líderes no conteúdo (antagonistas dos capítulos)', !!leaderId);
+
+    section('XP pela diferença de nível');
+    {
+      // selvagens do rio, um de cada vez; a equipe é montada em volta do nível de cada um: o mais fraco que luta decide
+      // a XP (d = nível do inimigo - nível dele) e os outros dois ficam bem acima, para vencer com certeza
+      const rio = content().maps.rio;
+      await teleport(A, ca, 'rio', rio.spawn[0], rio.spawn[1]);
+      const keep = {};
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = 100; x.hpFrac = 1; x.ko = false; } });
+      const fightAt = async (d) => {
+        const me = world.presence(db.accountByName('ana_teste').id);
+        const wm = [...world._debug.channels.get('rio')[0].monsters.values()].filter((x) => x.state !== 'fight' && x.mon.level >= 7)
+          .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+        if (!wm) return null;
+        delete wm.pack;   // um só (o bando faz a conta por monstro: conferido no bosque)
+        ca.drain();
+        await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
+        ca.send({ t: 'engage', id: wm.id });
+        const e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+        if (!e || e.t !== 'enc') return { raw: e };
+        const L = e.encounter.monster.level, weak = L - d;
+        grant('ana_teste', (p) => myTeam.forEach((id, i) => { const x = p.monsters[id]; x.level = i === 0 ? weak : L + 20; x.xp = 0; x.hpFrac = 1; x.ko = false; }));
+        const rr = await cmd(tokA, 'battle.start', { encounterId: e.encounter.id, monsterIds: myTeam });
+        const rw = rr.status === 200 && rr.json.result.winner === 0 ? rr.json.result.rewards : null;
+        // a XP de cada um: a do Alfa vezes o multiplicador da diferença, dividida entre os 3 (nocauteado: metade)
+        const share = G.xpShare(G.xpForEnemy(L) * G.levelXpMult(weak, L) * G.ECONOMY.wildAlphaMult, myTeam.length);
+        const amounts = rw && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult));
+        return { L, weak, rw, amounts, raw: rw ? { xp: rw.xp.map((x) => x.amount), share, xpLevel: rw.xpLevel } : rr.json };
+      };
+      const info = (f) => JSON.stringify(f && (f.raw || f)).slice(0, 300);
+      let f = await fightAt(-5);
+      check('inimigo 5 níveis abaixo do mais fraco que lutou: vitória sem XP (ouro continua) e a tela recebe o porquê',
+        f && f.rw && f.rw.xp.every((x) => x.amount === 0) && f.rw.gold > 0 && f.rw.xpLevel && f.rw.xpLevel.mult === 0 && f.rw.xpLevel.min === f.weak, info(f));
+      f = await fightAt(-4);
+      check('4 níveis abaixo: 20% da XP', f && f.rw && f.amounts && f.rw.xpLevel && f.rw.xpLevel.mult === 0.2 && f.rw.xp.some((x) => x.amount > 0), info(f));
+      f = await fightAt(3);
+      check('até 5 níveis acima: XP inteira (sem aviso)', f && f.rw && f.amounts && !f.rw.xpLevel, info(f));
+      f = await fightAt(6);
+      check('6 níveis acima do mais fraco: 10% a menos de XP', f && f.rw && f.amounts && f.rw.xpLevel && f.rw.xpLevel.mult === 0.9 && f.rw.xpLevel.min === f.weak, info(f));
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; x.hpFrac = 1; x.ko = false; } });
+    }
 
     section('Canais, portais e reconexão');
     await teleport(A, ca, 'vila', vila.spawn[0], vila.spawn[1]);

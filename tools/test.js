@@ -643,6 +643,13 @@ section('Diferença de nível e Formação contra chefes');
   check('teto das lutas: até 10 níveis acima do monstro mais fraco da equipe pode', levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 22 }]) === null);
   const issue = levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 18 }, { level: 23 }]);
   check('... 11 ou mais acima não pode (o mais fraco manda)', !!issue && issue.min === 12 && issue.max === 23 && issue.cap === 22);
+  // XP pela diferença de nível (v0.24): o inimigo comparado ao monstro mais fraco que lutou
+  const xm = (d) => levelXpMult(20, 20 + d);
+  check('XP pela diferença de nível: -20% por nível abaixo do mais fraco que lutou (5 ou mais abaixo: nada)',
+    [[-1, 0.8], [-2, 0.6], [-3, 0.4], [-4, 0.2], [-5, 0], [-6, 0], [-40, 0]].every(([d, v]) => xm(d) === v), [-1, -2, -3, -4, -5, -6].map(xm).join(' '));
+  check('... até 5 acima vem inteira e depois -10% por nível (mínimo 10 contra um de nível 16: -10%; no teto das lutas, -50%)',
+    [[0, 1], [1, 1], [5, 1], [6, 0.9], [7, 0.8], [9, 0.6]].every(([d, v]) => xm(d) === v) && levelXpMult(10, 16) === 0.9 && levelXpMult(10, 10 + LEVEL_CAP) === 0.5,
+    [0, 5, 6, 7, 9, LEVEL_CAP].map(xm).join(' '));
   // Formação Completa (builds de tanque, suporte e dano): contra chefe vale mais (FORMATION.bossMult)
   const mk = (seed, ab, traits) => { const m = mon({ family: 'reptile', seed, parts: { body: 1, head: 2, arms: 1, legs: 0 } }); Object.assign(m.abilities, ab); m.traits = traits; m.element = ['water', 'fire', 'earth'][seed % 3]; return m; };
   const team = [mk(711, { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']),

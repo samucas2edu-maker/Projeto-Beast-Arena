@@ -284,7 +284,11 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const enemies = rec.setup.teamB;
     // bando: rende como um Alfa do nível médio do bando (mesma dificuldade, mesma recompensa)
     const packN = rec.setup.mode === 'pack' ? enemies.length : 1;
-    const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0) / packN;
+    // XP pela diferença de nível (v0.24): cada inimigo comparado ao monstro mais fraco que lutou (levelXpMult)
+    const teamMin = Math.min(...parts.map((m) => m.level));
+    const rawSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0);
+    const lvSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level) * G.levelXpMult(teamMin, m.level), 0) / packN;
+    const gapMult = rawSum > 0 ? Math.round(lvSum * packN / rawSum * 100) / 100 : 1;
     const beatenBefore = rec.trainerId && p.trainersBeaten[rec.trainerId];
     // bônus de XP (Loja de Cristais, passe premium e assinatura, somados) e os de ouro e DNA da Loja de Cristais
     const xpB = progress.xpBonus(p), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
@@ -292,6 +296,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult * (beatenBefore ? E.rematchXpMult : 1) : rec.kind === 'wild' ? E.wildAlphaMult : 1;
     const share = G.xpShare(lvSum * kindMult, parts.length) * xpB.mult;
     out.xpBonus = xpB.parts;
+    if (gapMult < 1) out.xpLevel = { min: teamMin, mult: gapMult };   // a tela explica a XP menor
     out.xp = parts.map((m) => {
       const f = b.realFighters(0).find((x) => x.uid === m.id);
       const amount = Math.round(share * (f && f.ko ? E.xpKoMult : 1));

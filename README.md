@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.23 · regiões em escada: a história leva do nível 1 ao 50)
+# Beast Arena — versão para testes (v0.24 · experiência pela diferença de nível)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.24 a experiência depende da diferença de nível.** Cada vitória compara o nível de cada inimigo com o do **monstro mais fraco da sua equipe que lutou**: cada nível que o inimigo estiver abaixo dele tira 20% da experiência (**5 ou mais abaixo: nenhuma**); acima, a experiência vem inteira até 5 níveis e **cai 10% por nível** depois disso (uma equipe de nível mínimo 10 contra um monstro de nível 16 ganha 10% a menos; no teto das lutas, 10 acima, a metade). Vale para selvagens (cada monstro do bando conta), treinadores e chefes (no Boss Global, para cada jogador com os monstros que ele levou); ouro, DNA e itens não mudam. A tela avisa antes da luta (escolha da equipe e painel do chefe), explica no resultado e, **no mapa, o nível aparece em cinza** quando aquele monstro não dá experiência a nenhum monstro da sua equipe (e apagado quando dá menos). Com o conteúdo de agora (selvagens até o 50) a experiência acaba perto do **nível 55** (~25 h de jogo de graça); o Arauto do Eclipse (56, em grupo) ainda rende até o 60. O alvo do 1 ao 100 (~70 h de graça e ~35 h pagando) passa a depender das regiões acima do 50: com a escada continuando no ritmo da história, a curva de agora dá ~79 h e ~41 h. Detalhes em [Experiência pela diferença de nível (v0.24)](#experiência-pela-diferença-de-nível-v024).
 
 **Na v0.23 as regiões viraram uma escada do nível 1 ao 50.** Antes as faixas se misturavam (bosque 1–6, rio 3–8, pântano 5–10... santuário 20–30) e a história acabava no 30. Agora cada região começa no nível em que a anterior termina: **Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43 e Santuário 44–50**, com as áreas da entrada no nível de quem chega, as do fundo de 4 a 6 níveis acima e o **Soberano no topo** (7, 13, 19, 25, 31, 37, 43 e 50). Os treinadores acompanham a região, e os **Bosses Globais** ficam um pouco acima de quem acabou de abri-los (Hidra 34, Titã 46, Dragão 52 e o Arauto do Eclipse, o desafio final, 56). A história leva **do 1 ao 50 em ~19 h de jogo** de graça (~11 h pagando): é o mesmo tempo em que o 50 chegava antes, só que agora todo de conteúdo, sem farmar o Santuário. O 1→100 continua em ~70 h de graça e ~36 h pagando (a curva de XP pede mais depois do 50), e ouro e DNA por nível foram ajustados para a história mais longa não inflar a economia. Detalhes em [Progressão até o nível 50 (v0.23)](#progressão-até-o-nível-50-v023).
 
@@ -144,6 +146,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Duelo com qualquer jogador do mapa, placar contra cada jogador e a vitória no chat de todos | Tocando em outro jogador › *Desafiar para duelo*, ou *Social › Neste mapa* (todos os jogadores do mapa, até os fora da tela); placar no perfil |
 | Não perturbe (sem convites de duelo nem sussurros) | *Mais › Configurações › Social* |
 | Diferença de nível e teto das lutas (nível em vermelho no mapa, *FRACO DEMAIS* na escolha da equipe) | Qualquer região com monstros bem mais fortes que a sua equipe (Santuário com a equipe inicial) |
+| Experiência pela diferença de nível (aviso na escolha da equipe e no painel do chefe, explicação no resultado, nível em cinza no mapa) | Volte com uma equipe forte a uma região do começo (Bosque) |
 | Coliseu: defesa, oponentes, lutas, ranking, histórico com replay | Mestra Soraya (vila) ou Mais › Coliseu |
 | Soberanos (Bosses Regionais, solo) | Um em cada região: do Rei do Bosque à Guardiã da Alvorada |
 | Bosses Globais (só em grupo) | Nos covis: Toca da Hidra, Caldeira do Titã, Pico da Tormenta e Véu do Eclipse |
@@ -300,6 +303,30 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Experiência pela diferença de nível (v0.24)
+
+Cada vitória compara o nível de cada inimigo com o do **monstro mais fraco que lutou** (`levelXpMult` e `XP_LEVEL` em `js/data/items.js`, a mesma conta no servidor e na tela):
+
+| Inimigo (comparado ao seu mais fraco na luta) | Experiência |
+|---|---|
+| 5 ou mais níveis abaixo | nenhuma |
+| 4 · 3 · 2 · 1 abaixo | 20% · 40% · 60% · 80% |
+| do mesmo nível até 5 acima | inteira |
+| 6 · 7 · 8 · 9 · 10 acima | 90% · 80% · 70% · 60% · 50% (10 acima é o teto das lutas) |
+
+| O quê | Como funciona |
+|---|---|
+| **Quem decide** | O monstro de nível mais baixo entre os que entram na luta (não a equipe ativa inteira). Levar um monstro fraco junto com dois fortes continua valendo: a experiência é medida pelo fraco e dividida entre os três como sempre (sozinho 100%; com 2, 81% cada; com 3, 75% cada) |
+| **Cada inimigo conta** | No bando e na equipe do treinador, cada monstro é comparado ao seu mais fraco (o total é a soma da XP de cada um vezes a dele). No Soberano e no Boss Global, o chefe é comparado ao mais fraco que **cada jogador** levou: no grupo, cada um ganha pela própria equipe |
+| **O que não muda** | Ouro, DNA, itens, receitas, a extração do Caçador e os pontos do Passe. Bônus de XP (Loja de Cristais, passe premium, assinatura), a revanche pela metade e o nocauteado com metade continuam valendo por cima. Coliseu e duelo não dão experiência |
+| **Na tela** | A escolha da equipe e o painel do chefe mostram a regra e, com a escolha atual, quanto a vitória vai render ("Experiência desta vitória: −30%..."); o resultado explica a experiência menor (o servidor manda `xpLevel: { min, mult }` nas recompensas). No mapa, o nível dos monstros e chefes fica **em cinza** quando não dá experiência a nenhum monstro da equipe (todos 5 ou mais níveis acima dele), **apagado** quando dá menos mesmo escolhendo bem quem luta e **vermelho** quando é forte demais (teto das lutas) |
+| **Ritmo** | A história não mudou: ~19,5 h de jogo de graça e ~11 h pagando até o 50 (`npm run sim-ritmo`; `npm run sim-economia`: 13,1 h de modelo, DNA 31%, cristais 625), com o jogador preferindo as áreas que ainda rendem. Depois do 50, farmando os Alfas mais fortes do Santuário (48–50), a experiência acaba no **nível 55** (~25 h de graça, ~14 h pagando); o Arauto do Eclipse (nível 56, Boss Global em grupo) rende até o 60 |
+| **O 1 ao 100** | Passa a depender das regiões acima do 50. O `sim-ritmo` mede com a escada continuando (regiões de 6 níveis, no ritmo da história): **~79 h de graça e ~41 h pagando** com a curva de XP de agora (alvos ~70 h e ~35 h, dentro da folga). Quando essas regiões existirem, conferir de novo com elas (`xpCurve.post`) |
+
+**Decisões minhas (revisem):** quem decide é o mais fraco *que lutou* (assim dá para subir um monstro novo levando dois fortes, e quem deixa o fraco de fora ganha pela equipe que lutou); só a experiência muda (ouro, DNA e itens ficaram como estavam); no mapa a cor considera a melhor escolha possível de quem luta (cinza só quando nenhum monstro da equipe ganharia nada); a curva de XP depois do 50 ficou como estava, porque com a escada continuando no ritmo da história ela já dá o alvo do 1 ao 100.
+
+Testes novos: a conta da regra (−5 → nada, −4 → 20%, +6 → 90%, mínimo 10 contra 16 → 90%, teto → 50%; `tools/test.js`); no servidor, vitórias contra selvagens montando a equipe em volta do nível deles (5 abaixo: sem XP e com o aviso; 4 abaixo: 20%; até 5 acima: inteira; 6 acima: 90%), o bando bem abaixo da equipe sem XP e a revanche do treinador com o mais fraco no nível dele (`tools/test-server.js`); a XP de quem paga com a regra (`tools/test-economia.js`).
 
 ## Progressão até o nível 50 (v0.23)
 

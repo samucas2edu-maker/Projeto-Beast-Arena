@@ -60,6 +60,7 @@ Object.assign(Game, {
         if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', ') || '—'), rw.first ? ' (primeira vitória contra este chefe!)' : '']));
         const paid = won && rw ? UI.paidXpText(rw.xpBonus || {}) : [];
         if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
+        if (won && rw && rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
         if (rw && rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
         if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. Vejam o que ele fez e voltem com a estratégia certa.' : 'O chefe venceu desta vez. Curem os monstros, olhem os comportamentos dele no painel e tentem de novo.'));
         const close = () => { md.close(); Screens.world(); };
@@ -1157,6 +1158,7 @@ Object.assign(Screens, {
     st.choice = st.choice.filter((id) => team.some((x) => x.id === id && !weak(x)));
     b.appendChild(el('h3', null, 'Quem vai lutar (1 a 3)'));
     b.appendChild(el('p', { class: 'small muted' }, UI.LEVEL_RULE));
+    b.appendChild(el('p', { class: 'small muted' }, UI.XP_LEVEL_RULE));
     if (team.every(weak)) b.appendChild(el('p', { class: 'small danger-text' }, e.name + ' (nível ' + bossLv + ') é forte demais para a sua equipe: volte com monstros a partir do nível ' + (bossLv - LEVEL_CAP) + '.'));
     if (global) b.appendChild(el('p', { class: 'small muted' }, 'São 6 monstros no total: em dupla, 3 de cada; em trio, 2 de cada; com mais gente, 1 ou 2. Entram os primeiros que você escolher.'));
     const send = () => { if (st.choice.length) World.bossJoin(e.bossId, st.choice); };
@@ -1181,6 +1183,12 @@ Object.assign(Screens, {
       tinfo,
     ]));
     if (st.kf && st.kf[0] === 't') tinfo.pick(st.kf[1]);
+    // XP pela diferença de nível com o mais fraco que você leva (o servidor faz a mesma conta, por jogador)
+    if (chosen.length) {
+      const tmin = Math.min(...chosen.map((x) => x.level || 1));
+      const xm = levelXpMult(tmin, bossLv);
+      if (xm < 1) b.appendChild(el('p', { class: 'small', style: { color: xm <= 0 ? '#ff8a7a' : '#ffcf7a', marginTop: '6px' } }, UI.xpLevelText(xm, tmin)));
+    }
     b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, inLobby
       ? [el('button', { class: 'btn danger', onclick: () => { World.bossLeave(); } }, 'Sair da sala')]
       : [el('button', { class: 'btn gold', disabled: st.choice.length ? null : true, onclick: () => { send(); UI.toast('Indo até o chefe...'); } }, global ? 'Entrar na sala' : 'Enfrentar')]));

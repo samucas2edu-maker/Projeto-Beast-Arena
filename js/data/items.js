@@ -76,6 +76,15 @@ const LEGACY_RANK_OF = { arms: 'basic', head: 'special1', legs: 'special2' };
 const dnaCost = (base, perLevel, mon, mult) => Math.round((base + perLevel * mon.level) * (mult || 1));
 // XP de vencer um inimigo deste nível (dividida entre quem lutou: xpShare)
 function xpForEnemy(level) { return ECONOMY.xpBase + ECONOMY.xpPerLevel * level + ECONOMY.xpLevelSq * level * level; }
+// XP pela diferença de nível (v0.24): o nível do inimigo comparado ao do monstro MAIS FRACO da equipe que lutou.
+// Inimigo abaixo dele: -20% por nível (5 ou mais abaixo: nada); acima: tudo até 5 níveis e -10% por nível depois disso
+// (o teto das lutas, LEVEL_CAP, não deixa passar de 10 acima: -50%). Vale para cada inimigo vencido (bando, treinador, chefe)
+const XP_LEVEL = { below: 0.2, freeAbove: 5, above: 0.1 };
+function levelXpMult(teamMin, enemyLevel) {
+  const d = enemyLevel - teamMin;
+  const m = d < 0 ? 1 + XP_LEVEL.below * d : d > XP_LEVEL.freeAbove ? 1 - XP_LEVEL.above * (d - XP_LEVEL.freeAbove) : 1;
+  return Math.max(0, Math.round(m * 100) / 100);
+}
 function mutationCost(mon, slot) {
   return dnaCost(ECONOMY.mutationBaseCost, ECONOMY.mutationPerLevel, mon, slot === 'special' ? ECONOMY.mutationSpecialMult : 1);
 }

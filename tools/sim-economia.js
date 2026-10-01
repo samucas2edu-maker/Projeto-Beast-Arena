@@ -8,7 +8,9 @@
 // Modelo (por capítulo, na região dele):
 //  - vence os treinadores do mapa uma vez e o Soberano (2 tentativas);
 //  - luta contra selvagens até a equipe chegar ao topo da faixa de níveis
-//    da região (o Soberano do capítulo fica mais ou menos nesse nível);
+//    da região (o Soberano do capítulo fica mais ou menos nesse nível), nas
+//    áreas que ainda rendem XP (v0.24: XP pela diferença de nível, levelXpMult;
+//    pickZone fica com as áreas de pelo menos 70% da XP da melhor);
 //  - dociliza 2 monstros (Poções Serenas) e liberta 2 que sobraram;
 //  - faz a missão principal e as secundárias da região;
 //  - joga 1 hora por dia (recompensa diária).
@@ -39,6 +41,16 @@ const SEEDS = +(process.argv[2] || 20);
 const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
 const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };
 const DAY_MIN = 60;   // 1 hora de jogo por dia
+
+// XP pela diferença de nível (v0.24): a XP média de um Alfa da área para uma equipe de nível L, e a escolha da área
+// (as de pelo menos 70% da melhor, pesadas pelo número de monstros; dentro do teto das lutas)
+const zoneXp = (L, l) => { let s = 0; for (let lv = l[0]; lv <= l[1]; lv++) s += G.xpForEnemy(lv) * G.levelXpMult(L, lv); return s / (l[1] - l[0] + 1); };
+function pickZone(rng, zones, L) {
+  const ok = zones.filter(([l]) => l[0] <= L + G.LEVEL_CAP);
+  const best = Math.max(...ok.map(([l]) => zoneXp(L, l)));
+  const good = ok.filter(([l]) => zoneXp(L, l) >= 0.7 * best);
+  return rng.weighted(good.length ? good : ok);
+}
 
 // quanto custa melhorar tudo num monstro (atributos, habilidades), no nível dado
 function maxUpgradeCost(level) {
@@ -82,7 +94,7 @@ function run(seed) {
     for (const n of Object.values(C.npcs)) {
       if (n.map !== mapId || !n.trainer) continue;
       const team = n.trainer.team ? n.trainer.team.map((m) => m.level) : [lo, lo + 1];
-      const total = team.reduce((s, lv) => s + G.xpForEnemy(lv), 0) * E.xpTrainerMult;
+      const total = team.reduce((s, lv) => s + G.xpForEnemy(lv) * G.levelXpMult(st.L, lv), 0) * E.xpTrainerMult;
       gainXp(G.xpShare(total, 3));
       const avg = team.reduce((s, x) => s + x, 0) / team.length;
       st.gold += Math.round((E.goldTrainerBase + E.goldTrainerPerLevel * avg) * team.length);
@@ -90,13 +102,12 @@ function run(seed) {
       st.trainerWins++; st.trainers++; st.wins++;
       st.minutes += MIN.trainer;
     }
-    // selvagens até o topo da faixa
-    const weights = zones.map(([l, n]) => [l, n]);
+    // selvagens até o topo da faixa (nas áreas que rendem XP)
     let guard = 0;   // (segurança contra laço infinito se os números ficarem absurdos)
     while (st.L < target && guard++ < 20000) {
-      const l = rng.weighted(weights);
-      const lv = rng.int(l[0], l[1]);
-      gainXp(G.xpShare(G.xpForEnemy(lv) * E.wildAlphaMult, 3));
+      const l = pickZone(rng, zones, st.L);
+      const lv = rng.int(l[0], Math.min(l[1], st.L + G.LEVEL_CAP));
+      gainXp(G.xpShare(G.xpForEnemy(lv) * G.levelXpMult(st.L, lv) * E.wildAlphaMult, 3));
       st.gold += (E.goldWildBase + E.goldWildPerLevel * lv) * E.wildAlphaMult;
       st.gold += Math.round(0.75 * 9);   // material vendido
       st.dna += G.battleDna(lv, 'wild') * E.wildAlphaMult;
@@ -117,7 +128,7 @@ function run(seed) {
     }
     // Soberano (2 tentativas, a segunda vence)
     if (boss) {
-      gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * 4, 3));
+      gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * 4, 3));
       giveRewards(boss.rewards);
       st.dna += E.bossDna.regional[0] + E.bossDna.regional[1] * boss.mon.level;
       st.crystals += E.bossFirstCrystals.regional;

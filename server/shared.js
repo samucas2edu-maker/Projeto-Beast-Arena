@@ -42,7 +42,7 @@ const EXPORTS = [
   'releaseDna', 'battleDna', 'cleanUpgrades', 'monsterAbilities', 'STAT_DEFS',
   'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'ENERGY', 'energyInfo', 'STATUS_TUNING', 'RACE_VARIANTS', 'RACE_STYLE', 'raceAbility', 'abilityBaseId', 'abTextOf', 'energyBuyInfo', 'DAILY_MISSIONS', 'DAILY_MISSION_IDS', 'dailyMissionView', 'subActive', 'PAID_XP', 'paidXpParts', 'SUBSCRIPTION', 'TRAVEL', 'COSMETICS', 'COSMETIC_IDS', 'COSMETIC_KINDS', 'ownsCosmetic', 'cosmeticOn', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',
   'generateMonster', 'generateWild', 'trainerInfo', 'generateTrainerTeam', 'spawnWeights', 'withAffinityTrait', 'teamPlanScore', 'planTeam', 'TRAINER_PLAN', 'RARITY', 'computeStats', 'familyStatDef', 'round1', 'familyRanges', 'familySizeRange',
-  'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart', 'xpForEnemy',
+  'docilityChance', 'xpToNext', 'addXp', 'xpShare', 'mutatePart', 'xpForEnemy', 'XP_LEVEL', 'levelXpMult',
   'Battle', 'runToEnd', 'simulateBattle', 'battleChecksum', 'SIM_DT', 'MAX_FIGHT_TIME',
   'KNOCK', 'THROW', 'BODY', 'bodyRadius', 'knockDistance', 'pullDistance', 'throwDistance', 'fighterPreview',
   'ARENA', 'ARENA_W', 'ARENA_H', 'PROP_DEFS', 'ZONE_DEFS',

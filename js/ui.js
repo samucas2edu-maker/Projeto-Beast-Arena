@@ -552,6 +552,20 @@ const UI = {
   },
   // fraco demais para enfrentar um inimigo deste nível? (teto das lutas, LEVEL_CAP)
   tooWeak(m, enemyLevel) { return (m.level || 1) + LEVEL_CAP < enemyLevel; },
+  // XP pela diferença de nível (levelXpMult, a mesma conta do servidor): o quanto rende vencer estes inimigos com uma
+  // equipe cujo monstro mais fraco tem nível teamMin (1 = inteira; pesada pela XP de cada inimigo, como no servidor)
+  xpLevelMult(teamMin, enemies) {
+    let raw = 0, got = 0;
+    for (const e of enemies) { const x = xpForEnemy(e.level || 1); raw += x; got += x * levelXpMult(teamMin, e.level || 1); }
+    return raw > 0 ? Math.round(got / raw * 100) / 100 : 1;
+  },
+  // o aviso (antes da luta) e a explicação (no resultado); '' quando a XP vem inteira
+  xpLevelText(mult, teamMin, after) {
+    if (mult >= 1) return '';
+    if (mult <= 0) return (after ? 'Sem experiência: o inimigo estava ' : 'Esta vitória não dá experiência: o inimigo está ') + Math.round(1 / XP_LEVEL.below) + ' ou mais níveis abaixo do seu monstro mais fraco na luta (nível ' + teamMin + ').';
+    return (after ? 'Experiência ' : 'Experiência desta vitória: ') + '−' + Math.round((1 - mult) * 100) + '% pela diferença de nível com o seu monstro mais fraco na luta (nível ' + teamMin + ').';
+  },
+  XP_LEVEL_RULE: 'Experiência pela diferença de nível (comparada ao seu monstro mais fraco na luta): cada nível que o inimigo estiver abaixo tira ' + Math.round(XP_LEVEL.below * 100) + '% (' + Math.round(1 / XP_LEVEL.below) + ' ou mais abaixo: nada); até ' + XP_LEVEL.freeAbove + ' acima vem inteira e, depois disso, cada nível tira ' + Math.round(XP_LEVEL.above * 100) + '%.',
   LEVEL_RULE: 'Diferença de nível: cada nível acima do alvo dá +10% de dano e cada nível abaixo, −5% (até 10 níveis). Cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele.',
   // XP dividida entre quem lutou (xpShare): o texto sai da conta do jogo
   XP_SPLIT_TEXT: 'sozinho, o monstro leva toda a experiência; com 2, cada um leva ' + Math.round(xpShare(100, 2)) + '%; com 3, ' + Math.round(xpShare(100, 3)) + '%',
