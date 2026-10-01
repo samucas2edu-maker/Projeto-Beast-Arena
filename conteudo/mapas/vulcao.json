@@ -162,7 +162,7 @@
       "area": [3, 6, 40, 11],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [16, 19],
+      "levels": [35, 37],
       "families": { "reptile": 30, "elemental": 30, "aberration": 15, "mythic": 5 },
       "arena": "cratera"
     },
@@ -171,7 +171,7 @@
       "area": [3, 12, 20, 20],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [14, 17],
+      "levels": [33, 35],
       "families": { "elemental": 35, "aberration": 25, "reptile": 25 },
       "arena": "campo_de_lava"
     },
@@ -180,7 +180,7 @@
       "area": [24, 20, 40, 23],
       "max": 3,
       "respawn": [30, 60],
-      "levels": [15, 17],
+      "levels": [34, 36],
       "families": { "reptile": 40, "elemental": 30, "humanoid": 10 },
       "arena": "forja"
     },
@@ -189,10 +189,10 @@
       "area": [3, 24, 40, 32],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [12, 14],
+      "levels": [32, 34],
       "families": { "reptile": 35, "elemental": 30, "canine": 15, "aberration": 10 },
       "arena": "campo_de_lava"
     }
   ],
-  "plantaHash": "b37e34271404a039"
+  "plantaHash": "d483d18da2072563"
 }

@@ -518,7 +518,7 @@
       "area": [3, 2, 17, 13],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [13, 15],
+      "levels": [29, 31],
       "families": { "bird": 35, "elemental": 35, "mythic": 3 },
       "arena": "campo_de_raios"
     },
@@ -527,7 +527,7 @@
       "area": [18, 3, 29, 17],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [10, 12],
+      "levels": [27, 29],
       "families": { "feline": 30, "canine": 20, "humanoid": 20, "bird": 15, "elemental": 5 },
       "arena": "campos_abertos"
     },
@@ -536,7 +536,7 @@
       "area": [30, 3, 44, 20],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [9, 11],
+      "levels": [26, 28],
       "families": { "canine": 30, "feline": 25, "bird": 25, "humanoid": 10 },
       "arena": "campos_abertos"
     },
@@ -545,10 +545,10 @@
       "area": [3, 18, 21, 31],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [12, 14],
+      "levels": [28, 30],
       "families": { "elemental": 40, "bird": 20, "canine": 15, "feline": 15 },
       "arena": "campo_de_raios"
     }
   ],
-  "plantaHash": "90a53a04e6be5bb9"
+  "plantaHash": "4a95392dfb549a98"
 }

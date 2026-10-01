@@ -28,16 +28,16 @@ A vila fica no centro. Cada região abre quando o capítulo anterior termina. O 
 | Cap. | Mapa | Região | Níveis | Como chega | O que fecha o caminho antes | Aliado | Agente da Ferrolho | Soberano |
 |---|---|---|---|---|---|---|---|---|
 | — | `vila` | Vila Alvorada | — | começo | — | Guia Elias | — | — |
-| 1 | `bosque` | Bosque Verdejante | 1–6 | leste da vila | aberto desde o começo | Guarda-florestal Tamsin | Capataz Dragan | **Rei do Bosque** (canino, terra) |
-| 2 | `rio` | Rio Cristalino | 3–8 | oeste da vila | a ponte caiu (Carpinteiro Tomasz conserta) | Mateo, o barqueiro | Engenheira Greta | **Dama das Águas** (peixe, água) |
-| 3 | `pantano` | Pântano Sombrio | 5–10 | leste do bosque | névoa venenosa (Tamsin não deixa passar) | Vovó Ingrid, a herbalista | Doutor Mortimer | **Rainha do Lodo** (aberração, terra) |
-| 4 | `montanha` | Montanha Rochosa | 7–13 | norte da vila | deslizamento (Guarda Idris) | Monja Mei | Chefe de Mina Gunnar | **Colosso de Pedra** (elemental, terra) |
-| 5 | `planicie` | Planície Tempestuosa | 9–15 | oeste do rio | trilha alagada (Mateo) | Rancheira Maeve | Tenente Kaito | **Fúria dos Céus** (ave, elétrico) |
-| 6 | `vulcao` | Cratera Vulcânica | 12–19 | norte da montanha | fumaça (Monja Mei) | Ferreiro Olaf | Forjadora Petra | **Senhor das Brasas** (réptil, fogo) |
-| 7 | `ruinas` | Ruínas Assombradas | 15–22 | sul da vila | portão lacrado (Vigia Imani) | Arqueóloga Farah | Colecionador Silas | **Rei Espectral** (fantasma) |
-| 8 | `santuario` | Santuário Celeste | 20–30 | sul das ruínas | ponte das nuvens apagada | Irmã Seraphine | Barão Aldric | **Guardiã da Alvorada** (deus), a final |
+| 1 | `bosque` | Bosque Verdejante | 1–7 | leste da vila | aberto desde o começo | Guarda-florestal Tamsin | Capataz Dragan | **Rei do Bosque** (canino, terra) |
+| 2 | `rio` | Rio Cristalino | 8–13 | oeste da vila | a ponte caiu (Carpinteiro Tomasz conserta) | Mateo, o barqueiro | Engenheira Greta | **Dama das Águas** (peixe, água) |
+| 3 | `pantano` | Pântano Sombrio | 14–19 | leste do bosque | névoa venenosa (Tamsin não deixa passar) | Vovó Ingrid, a herbalista | Doutor Mortimer | **Rainha do Lodo** (aberração, terra) |
+| 4 | `montanha` | Montanha Rochosa | 20–25 | norte da vila | deslizamento (Guarda Idris) | Monja Mei | Chefe de Mina Gunnar | **Colosso de Pedra** (elemental, terra) |
+| 5 | `planicie` | Planície Tempestuosa | 26–31 | oeste do rio | trilha alagada (Mateo) | Rancheira Maeve | Tenente Kaito | **Fúria dos Céus** (ave, elétrico) |
+| 6 | `vulcao` | Cratera Vulcânica | 32–37 | norte da montanha | fumaça (Monja Mei) | Ferreiro Olaf | Forjadora Petra | **Senhor das Brasas** (réptil, fogo) |
+| 7 | `ruinas` | Ruínas Assombradas | 38–43 | sul da vila | portão lacrado (Vigia Imani) | Arqueóloga Farah | Colecionador Silas | **Rei Espectral** (fantasma) |
+| 8 | `santuario` | Santuário Celeste | 44–50 | sul das ruínas | ponte das nuvens apagada | Irmã Seraphine | Barão Aldric | **Guardiã da Alvorada** (deus), a final |
 
-Os níveis são dos monstros selvagens. A equipe do jogador deve chegar ao Soberano de cada capítulo mais ou menos no nível mais alto da faixa.
+Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **escada do 1 ao 50**: cada uma começa no nível em que a anterior termina, as áreas da entrada ficam no nível de quem chega e as do fundo, de 4 a 6 níveis acima; o Soberano fica no topo da faixa (7, 13, 19, 25, 31, 37, 43 e 50) e a equipe do jogador chega a ele mais ou menos nesse nível. A história leva do 1 ao 50 (~19 h de jogo de graça).
 
 ## Personagens
 
@@ -215,6 +215,25 @@ Média dos 12: sem plano 6,9% / 15,2% / 40,2%; planejada 59% / 72,2% / 89,7%; s�
 
 Média dos 12: sem plano 0,3% / 15,3% / 75,8%; planejada 14,2% / 72,2% / 99,4%; só os iniciais 13,4%. As metas de 10 níveis abaixo (planejada ~50%) e de 10 acima sem plano (~15%) ficaram fora de alcance com a regra nova: com 10 níveis de diferença, quem está acima causa o dobro e recebe a metade.
 
+**Medição da v0.23** (regiões em escada até o 50: os chefes subiram de nível com a sua região; nada mais mudou; `npm run sim-chefes`, 30 lutas por caso, a mesma rodada antes e depois):
+
+| Chefe | Nível (antes → agora) | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|
+| Rei do Bosque | 6 → 7 | 3% / 3% / 100% | 13% / 83% / 100% | 23% |
+| Dama das Águas | 8 → 13 | 0% / 20% / 93% | 7% / 83% / 100% | 40% |
+| Rainha do Lodo | 10 → 19 | 0% / 3% / 97% | 0% / 37% / 100% | 0% |
+| Colosso de Pedra | 13 → 25 | 0% / 3% / 63% | 53% / 100% / 100% | 7% |
+| Fúria dos Céus | 15 → 31 | 0% / 3% / 27% | 30% / 73% / 100% | 0% |
+| Senhor das Brasas | 19 → 37 | 0% / 37% / 90% | 30% / 77% / 100% | 7% |
+| Rei Espectral | 22 → 43 | 0% / 0% / 7% | 0% / 43% / 100% | 7% |
+| Guardiã da Alvorada | 30 → 50 | 0% / 10% / 97% | 3% / 87% / 100% | 43% |
+| Hidra do Brejo | 18 → 34 | 0% / 7% / 93% | 0% / 13% / 100% | 0% |
+| Titã de Basalto | 25 → 46 | 0% / 33% / 77% | 0% / 70% / 100% | 0% |
+| Dragão da Tormenta | 32 → 52 | 0% / 13% / 77% | 3% / 87% / 97% | 7% |
+| Arauto do Eclipse | 40 → 56 | 0% / 13% / 93% | 0% / 97% / 100% | 0% |
+
+Média dos 12: sem plano 0,3% / 12,1% / 76,2%; planejada 11,6% / 70,8% / 99,8%; só os iniciais 11,2% (na mesma rodada com os níveis antigos: 0,3% / 15,3% / 75,8%; 14,2% / 72,2% / 99,4%; 13,4%). Subir o nível dos chefes junto com a região não mudou o equilíbrio: as diferenças ficam no ruído de 30 lutas, menos o Titã de Basalto (planejada no mesmo nível 97% → 70%, mais perto da meta de ~75%). Os selvagens também não mudam com o nível absoluto (`npm run sim-estrategia 100 45` dá o mesmo que no nível 20).
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |
@@ -272,10 +291,10 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 
 | Chefe | Covil (entrada) | Nível | Comportamentos | Abre quando |
 |---|---|---|---|---|
-| Hidra do Brejo | Toca da Hidra (sul do pântano) | 18 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) + Bote das Cabeças (caçada) | capítulo 5 concluído |
-| Titã de Basalto | Caldeira do Titã (leste do vulcão) | 25 | Pele de Basalto (carapaça) + Terremoto (golpe carregado) + Colosso Imparável (imparável: o Terremoto não se interrompe) | capítulo 7 concluído |
-| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 32 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
-| Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 40 | Véu (carapaça) + Penumbra (sem cura) + Sombra (onda) → Eclipse Total (golpe carregado) + Corpo de Sombra (forma etérea) → Fúria do Eclipse + Devorar (caçada) | história concluída e Dragão vencido |
+| Hidra do Brejo | Toca da Hidra (sul do pântano) | 34 | Cabeças que Renascem (regeneração) + Bafo do Brejo (onda) + Bote das Cabeças (caçada) | capítulo 5 concluído |
+| Titã de Basalto | Caldeira do Titã (leste do vulcão) | 46 | Pele de Basalto (carapaça) + Terremoto (golpe carregado) + Colosso Imparável (imparável: o Terremoto não se interrompe) | capítulo 7 concluído |
+| Dragão da Tormenta | Pico da Tormenta (norte da planície) | 52 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
+| Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 56 | Véu (carapaça) + Penumbra (sem cura) + Sombra (onda) → Eclipse Total (golpe carregado) + Corpo de Sombra (forma etérea) → Fúria do Eclipse + Devorar (caçada) | história concluída e Dragão vencido |
 
 ## Mapas: o que cada um tem
 

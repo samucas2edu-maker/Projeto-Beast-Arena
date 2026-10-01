@@ -163,8 +163,8 @@ TXTXXXTTXXTTXXXTXXXgppppTTTTTXTXXXTXXTXTTXXX
         55
       ],
       "levels": [
-        15,
-        17
+        38,
+        40
       ],
       "families": {
         "ghost": 40,
@@ -182,8 +182,8 @@ TXTXXXTTXXTTXXXTXXXgppppTTTTTXTXXXTXXTXTTXXX
         55
       ],
       "levels": [
-        17,
-        19
+        39,
+        41
       ],
       "families": {
         "ghost": 30,
@@ -201,8 +201,8 @@ TXTXXXTTXXTTXXXTXXXgppppTTTTTXTXXXTXXTXTTXXX
         55
       ],
       "levels": [
-        17,
-        20
+        40,
+        42
       ],
       "families": {
         "ghost": 30,
@@ -220,8 +220,8 @@ TXTXXXTTXXTTXXXTXXXgppppTTTTTXTXXXTXXTXTTXXX
         60
       ],
       "levels": [
-        19,
-        22
+        41,
+        43
       ],
       "families": {
         "ghost": 45,

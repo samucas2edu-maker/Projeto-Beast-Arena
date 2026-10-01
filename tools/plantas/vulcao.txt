@@ -146,8 +146,8 @@ cccccccccccccccccccgdddgcccccccccccccccccccc
         55
       ],
       "levels": [
-        12,
-        14
+        32,
+        34
       ],
       "families": {
         "reptile": 35,
@@ -165,8 +165,8 @@ cccccccccccccccccccgdddgcccccccccccccccccccc
         55
       ],
       "levels": [
-        14,
-        17
+        33,
+        35
       ],
       "families": {
         "elemental": 35,
@@ -183,8 +183,8 @@ cccccccccccccccccccgdddgcccccccccccccccccccc
         60
       ],
       "levels": [
-        15,
-        17
+        34,
+        36
       ],
       "families": {
         "reptile": 40,
@@ -201,8 +201,8 @@ cccccccccccccccccccgdddgcccccccccccccccccccc
         60
       ],
       "levels": [
-        16,
-        19
+        35,
+        37
       ],
       "families": {
         "reptile": 30,

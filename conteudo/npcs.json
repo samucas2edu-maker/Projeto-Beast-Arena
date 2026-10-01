@@ -232,7 +232,7 @@
       "eyes": 3
     },
     "dialogue": "operario",
-    "trainer": { "team": [{ "family": "canine", "level": 4 }, { "family": "bird", "level": 3 }] },
+    "trainer": { "team": [{ "family": "canine", "level": 5 }, { "family": "bird", "level": 4 }] },
     "arena": "acampamento_dos_lenhadores"
   },
   "capataz_bruno": {
@@ -251,9 +251,9 @@
     "dialogue": "capataz_bruno",
     "trainer": {
       "team": [
-        { "family": "canine", "level": 5, "element": "earth" },
-        { "family": "feline", "level": 5 },
-        { "family": "reptile", "level": 4 }
+        { "family": "canine", "level": 7, "element": "earth" },
+        { "family": "feline", "level": 7 },
+        { "family": "reptile", "level": 6 }
       ],
       "leader": true
     },
@@ -290,8 +290,8 @@
     "dialogue": "nina_rio",
     "trainer": {
       "team": [
-        { "family": "feline", "level": 6, "element": "electric" },
-        { "family": "bird", "level": 6 }
+        { "family": "feline", "level": 10, "element": "electric" },
+        { "family": "bird", "level": 10 }
       ]
     },
     "arena": "margem_do_rio"
@@ -310,7 +310,7 @@
       "eyes": 0
     },
     "dialogue": "operario",
-    "trainer": { "team": [{ "family": "fish", "level": 5 }, { "family": "reptile", "level": 6 }] },
+    "trainer": { "team": [{ "family": "fish", "level": 9 }, { "family": "reptile", "level": 10 }] },
     "arena": "represa"
   },
   "vera": {
@@ -329,9 +329,9 @@
     "dialogue": "vera",
     "trainer": {
       "team": [
-        { "family": "fish", "level": 7, "element": "water" },
-        { "family": "reptile", "level": 7 },
-        { "family": "elemental", "level": 6, "element": "water" }
+        { "family": "fish", "level": 13, "element": "water" },
+        { "family": "reptile", "level": 13 },
+        { "family": "elemental", "level": 12, "element": "water" }
       ],
       "leader": true
     },
@@ -366,7 +366,7 @@
       "eyes": 0
     },
     "dialogue": "operario",
-    "trainer": { "team": [{ "family": "aberration", "level": 7 }, { "family": "reptile", "level": 7 }] },
+    "trainer": { "team": [{ "family": "aberration", "level": 16 }, { "family": "reptile", "level": 16 }] },
     "arena": "laboratorio_do_mofo"
   },
   "dr_mofo": {
@@ -385,9 +385,9 @@
     "dialogue": "dr_mofo",
     "trainer": {
       "team": [
-        { "family": "aberration", "level": 9, "element": "earth" },
-        { "family": "ghost", "level": 8 },
-        { "family": "aberration", "level": 9, "element": "water" }
+        { "family": "aberration", "level": 19, "element": "earth" },
+        { "family": "ghost", "level": 18 },
+        { "family": "aberration", "level": 19, "element": "water" }
       ],
       "leader": true
     },
@@ -478,9 +478,9 @@
     "dialogue": "nina_montanha",
     "trainer": {
       "team": [
-        { "family": "feline", "level": 11, "element": "electric" },
-        { "family": "bird", "level": 11 },
-        { "family": "canine", "level": 12, "element": "fire" }
+        { "family": "feline", "level": 23, "element": "electric" },
+        { "family": "bird", "level": 23 },
+        { "family": "canine", "level": 24, "element": "fire" }
       ],
       "leader": true
     },
@@ -500,7 +500,7 @@
       "eyes": 3
     },
     "dialogue": "operario",
-    "trainer": { "team": [{ "family": "reptile", "level": 10 }, { "family": "elemental", "level": 10 }] },
+    "trainer": { "team": [{ "family": "reptile", "level": 21 }, { "family": "elemental", "level": 21 }] },
     "arena": "mina_de_cristal"
   },
   "gregorio": {
@@ -519,9 +519,9 @@
     "dialogue": "gregorio",
     "trainer": {
       "team": [
-        { "family": "elemental", "level": 12, "element": "earth" },
-        { "family": "reptile", "level": 12, "element": "earth" },
-        { "family": "canine", "level": 11 }
+        { "family": "elemental", "level": 25, "element": "earth" },
+        { "family": "reptile", "level": 25, "element": "earth" },
+        { "family": "canine", "level": 24 }
       ],
       "leader": true
     },
@@ -558,8 +558,8 @@
     "dialogue": "operario",
     "trainer": {
       "team": [
-        { "family": "canine", "level": 12 },
-        { "family": "elemental", "level": 12, "element": "electric" }
+        { "family": "canine", "level": 28 },
+        { "family": "elemental", "level": 28, "element": "electric" }
       ]
     },
     "arena": "campo_de_raios"
@@ -580,9 +580,9 @@
     "dialogue": "faisca",
     "trainer": {
       "team": [
-        { "family": "elemental", "level": 14, "element": "electric" },
-        { "family": "bird", "level": 14, "element": "electric" },
-        { "family": "feline", "level": 13, "element": "electric" }
+        { "family": "elemental", "level": 31, "element": "electric" },
+        { "family": "bird", "level": 31, "element": "electric" },
+        { "family": "feline", "level": 30, "element": "electric" }
       ],
       "leader": true
     },
@@ -634,8 +634,8 @@
     "dialogue": "operario",
     "trainer": {
       "team": [
-        { "family": "reptile", "level": 14, "element": "fire" },
-        { "family": "canine", "level": 14, "element": "fire" }
+        { "family": "reptile", "level": 33, "element": "fire" },
+        { "family": "canine", "level": 33, "element": "fire" }
       ]
     },
     "arena": "forja"
@@ -656,8 +656,8 @@
     "dialogue": "operario",
     "trainer": {
       "team": [
-        { "family": "elemental", "level": 15, "element": "fire" },
-        { "family": "aberration", "level": 15 }
+        { "family": "elemental", "level": 34, "element": "fire" },
+        { "family": "aberration", "level": 34 }
       ]
     },
     "arena": "forja"
@@ -678,9 +678,9 @@
     "dialogue": "brasa",
     "trainer": {
       "team": [
-        { "family": "reptile", "level": 17, "element": "fire" },
-        { "family": "elemental", "level": 17, "element": "fire" },
-        { "family": "canine", "level": 16, "element": "fire" }
+        { "family": "reptile", "level": 37, "element": "fire" },
+        { "family": "elemental", "level": 37, "element": "fire" },
+        { "family": "canine", "level": 36, "element": "fire" }
       ],
       "leader": true
     },
@@ -762,9 +762,9 @@
     "dialogue": "sombra",
     "trainer": {
       "team": [
-        { "family": "ghost", "level": 20 },
-        { "family": "humanoid", "level": 19 },
-        { "family": "feline", "level": 20 }
+        { "family": "ghost", "level": 42 },
+        { "family": "humanoid", "level": 41 },
+        { "family": "feline", "level": 42 }
       ],
       "leader": true
     },
@@ -786,9 +786,9 @@
     "dialogue": "nina_ruinas",
     "trainer": {
       "team": [
-        { "family": "feline", "level": 21, "element": "electric" },
-        { "family": "bird", "level": 21, "element": "water" },
-        { "family": "canine", "level": 21, "element": "fire" }
+        { "family": "feline", "level": 43, "element": "electric" },
+        { "family": "bird", "level": 43, "element": "water" },
+        { "family": "canine", "level": 43, "element": "fire" }
       ],
       "leader": true
     },
@@ -825,9 +825,9 @@
     "dialogue": "operario",
     "trainer": {
       "team": [
-        { "family": "humanoid", "level": 24 },
-        { "family": "elemental", "level": 24 },
-        { "family": "canine", "level": 23 }
+        { "family": "humanoid", "level": 47 },
+        { "family": "elemental", "level": 47 },
+        { "family": "canine", "level": 46 }
       ]
     },
     "arena": "jardim_celeste"
@@ -848,9 +848,9 @@
     "dialogue": "barao_ferraz",
     "trainer": {
       "team": [
-        { "family": "mythic", "level": 27 },
-        { "family": "elemental", "level": 27, "element": "electric" },
-        { "family": "reptile", "level": 26, "element": "fire" }
+        { "family": "mythic", "level": 50 },
+        { "family": "elemental", "level": 50, "element": "electric" },
+        { "family": "reptile", "level": 49, "element": "fire" }
       ],
       "leader": true
     },

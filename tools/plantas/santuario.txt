@@ -160,8 +160,8 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
         55
       ],
       "levels": [
-        20,
-        24
+        44,
+        46
       ],
       "families": {
         "bird": 25,
@@ -179,8 +179,8 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
         55
       ],
       "levels": [
-        24,
-        27
+        46,
+        48
       ],
       "families": {
         "humanoid": 30,
@@ -198,8 +198,8 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
         60
       ],
       "levels": [
-        27,
-        30
+        48,
+        50
       ],
       "families": {
         "mythic": 30,

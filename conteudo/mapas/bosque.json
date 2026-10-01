@@ -551,7 +551,7 @@
       "area": [19, 2, 33, 9],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [4, 6],
+      "levels": [5, 7],
       "families": { "canine": 40, "feline": 20, "bird": 15, "elemental": 5, "mythic": 0.5 },
       "arena": "clareira_do_bosque"
     },
@@ -569,7 +569,7 @@
       "area": [25, 21, 42, 31],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [4, 6],
+      "levels": [5, 7],
       "families": { "canine": 30, "feline": 25, "humanoid": 20, "bird": 10 },
       "arena": "acampamento_dos_lenhadores"
     },

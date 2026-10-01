@@ -491,7 +491,7 @@
       "area": [26, 2, 41, 11],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [8, 10],
+      "levels": [17, 19],
       "families": { "aberration": 30, "ghost": 25, "reptile": 20, "humanoid": 10 },
       "arena": "trono_do_lodo"
     },
@@ -500,7 +500,7 @@
       "area": [3, 18, 16, 31],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [5, 7],
+      "levels": [14, 16],
       "families": { "reptile": 30, "fish": 20, "aberration": 20, "bird": 10 },
       "arena": "lodacal"
     },
@@ -509,7 +509,7 @@
       "area": [17, 18, 30, 31],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [6, 8],
+      "levels": [15, 17],
       "families": { "aberration": 25, "ghost": 20, "reptile": 20, "fish": 15 },
       "arena": "lodacal"
     },
@@ -518,10 +518,10 @@
       "area": [31, 23, 41, 31],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [8, 10],
+      "levels": [17, 19],
       "families": { "aberration": 40, "ghost": 15, "elemental": 10, "reptile": 10 },
       "arena": "laboratorio_do_mofo"
     }
   ],
-  "plantaHash": "7689fc973a0e693d"
+  "plantaHash": "65806beb7b96eb03"
 }

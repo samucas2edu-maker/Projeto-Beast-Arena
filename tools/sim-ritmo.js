@@ -14,9 +14,11 @@
 // Modelo do monstro (o caminho de quem joga com a equipe de 3):
 //  - a história (capítulos 1 a 8) como em tools/sim-economia.js: selvagens até o
 //    topo da região, treinadores uma vez, o Soberano; o tempo do modelo vezes 1,5
-//    (derrotas, idas à Curandeira, exploração) vira horas de jogo;
-//  - depois da história: farmar os selvagens mais fortes do Santuário (Alfas do
-//    nível 27 a 30), 1 minuto de jogo por vitória (andar, a luta em 2x, os menus);
+//    (derrotas, idas à Curandeira, exploração) vira horas de jogo. Desde a v0.23
+//    as regiões são uma escada do 1 ao 50 e a história leva ao 50;
+//  - depois da história: farmar os selvagens mais fortes do Santuário (os Alfas
+//    da área mais alta, 48 a 50), 1 minuto de jogo por vitória (andar, a luta em 2x,
+//    os menus);
 //  - variante "um monstro sozinho": a partir de 10 níveis acima dos selvagens, o
 //    monstro farma sozinho (XP inteira para ele; o resto do caminho igual).
 // Modelo da profissão:
@@ -57,8 +59,11 @@ const farmZone = (() => {
 })();
 function story(seed, mult) {
   const rng = G.makeRng(seed);
-  const st = { L: 5, xp: 0, minutes: 0 };
-  const gain = (each) => { st.xp += each * mult; while (st.L < G.MAX_LEVEL && st.xp >= G.xpToNext(st.L)) { st.xp -= G.xpToNext(st.L); st.L++; } };
+  const st = { L: 5, xp: 0, minutes: 0, marks: {} };
+  const gain = (each) => {
+    st.xp += each * mult;
+    while (st.L < G.MAX_LEVEL && st.xp >= G.xpToNext(st.L)) { st.xp -= G.xpToNext(st.L); st.L++; if (st.L % 10 === 0) st.marks[st.L] = st.minutes * REAL / 60; }
+  };
   for (const mapId of STORY) {
     const map = C.maps[mapId];
     const zones = map.spawns.map((z) => [z.levels, z.max || 1]);
@@ -81,7 +86,7 @@ function story(seed, mult) {
     st.minutes += 2 * (MIN.wild + 2 * MIN.potion);   // docilizar 2
     if (boss) { gain(G.xpShare(G.xpForEnemy(boss.mon.level) * 4, 3)); st.minutes += 2 * MIN.boss; }
   }
-  return { L: st.L, xp: st.xp, hours: st.minutes * REAL / 60 };
+  return { L: st.L, xp: st.xp, hours: st.minutes * REAL / 60, marks: st.marks };
 }
 // depois da história: farmar até o 100 (solo: sozinho a partir de 10 níveis acima dos selvagens)
 function farm(L0, xp0, mult, solo, rng) {
@@ -101,7 +106,7 @@ function monster(mult, solo) {
   for (let s = 1; s <= SEEDS; s++) {
     const st = story(s * 7919, mult);
     const f = farm(st.L, st.xp, mult, solo, G.makeRng(s * 104729));
-    runs.push({ storyH: st.hours, storyL: st.L, total: st.hours + f.hours, marks: Object.fromEntries(Object.entries(f.marks).map(([k, v]) => [k, st.hours + v])) });
+    runs.push({ storyH: st.hours, storyL: st.L, total: st.hours + f.hours, marks: Object.assign({}, st.marks, Object.fromEntries(Object.entries(f.marks).map(([k, v]) => [k, st.hours + v]))) });
   }
   const avg = (fn) => runs.reduce((s, r) => s + fn(r), 0) / runs.length;
   return { storyH: avg((r) => r.storyH), storyL: avg((r) => r.storyL), total: avg((r) => r.total), mark: (L) => avg((r) => (r.marks[L] != null ? r.marks[L] : r.storyH)) };

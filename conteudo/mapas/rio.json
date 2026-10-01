@@ -454,7 +454,7 @@
       "area": [3, 2, 16, 8],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [6, 8],
+      "levels": [11, 13],
       "families": { "fish": 45, "bird": 30, "reptile": 15 },
       "arena": "represa"
     },
@@ -463,7 +463,7 @@
       "area": [28, 3, 44, 31],
       "max": 5,
       "respawn": [25, 50],
-      "levels": [3, 5],
+      "levels": [8, 10],
       "families": { "bird": 30, "reptile": 25, "fish": 20, "canine": 15 },
       "arena": "margem_do_rio"
     },
@@ -472,7 +472,7 @@
       "area": [3, 10, 16, 31],
       "max": 4,
       "respawn": [25, 55],
-      "levels": [5, 7],
+      "levels": [10, 12],
       "families": { "bird": 25, "reptile": 20, "canine": 20, "elemental": 10, "fish": 10 },
       "arena": "margem_do_rio"
     },
@@ -481,7 +481,7 @@
       "area": [17, 10, 27, 31],
       "max": 5,
       "respawn": [25, 50],
-      "levels": [4, 6],
+      "levels": [9, 11],
       "families": { "fish": 70, "reptile": 20, "aberration": 5 },
       "arena": "leito_seco"
     }

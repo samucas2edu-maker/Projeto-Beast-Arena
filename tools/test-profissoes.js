@@ -42,7 +42,8 @@ const { check, section } = sb;
     check('5 raridades, da mais comum à mais rara', G.JOB_RARITY_IDS.join() === 'comum,incomum,raro,epico,lendario' && G.JOB_RARITY_IDS.every((r, i) => i === 0 || G.JOB_RARITY[r].weight < G.JOB_RARITY[G.JOB_RARITY_IDS[i - 1]].weight));
     check('há recurso lendário de nível 1 e comum de nível 10', G.JOB_RES_POOL.miner.lendario.length && !!G.ITEMS[G.resId(G.JOB_RES_POOL.miner.lendario[0], 1)] && !!G.ITEMS[G.resId(G.JOB_RES_POOL.fisher.comum[0], 10)]);
     check('toda profissão de coleta tem recurso em toda raridade', G.GATHER_JOB_IDS.every((j) => G.JOB_RARITY_IDS.every((r) => G.JOB_RES_POOL[j][r].length > 0)));
-    check('nível do que o Caçador extrai: monstro 1-3 -> 1 ... 28+ -> 10', G.resLevelOfMonster(1) === 1 && G.resLevelOfMonster(3) === 1 && G.resLevelOfMonster(4) === 2 && G.resLevelOfMonster(30) === 10 && G.resLevelOfMonster(100) === 10);
+    check('nível do que o Caçador extrai (5 níveis de monstro por nível de recurso, a escada do 1 ao 50): monstro 1-5 -> 1 ... 46+ -> 10',
+      G.resLevelOfMonster(1) === 1 && G.resLevelOfMonster(5) === 1 && G.resLevelOfMonster(6) === 2 && G.resLevelOfMonster(45) === 9 && G.resLevelOfMonster(46) === 10 && G.resLevelOfMonster(100) === 10);
     {
       let ok = true, why = '';
       for (const id of G.JOB_RECIPE_IDS) {

@@ -22,21 +22,23 @@ const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as qu
 const ECONOMY = {
   startGold: 150,
   startPotions: { docile: 5, serene: 1, harmony: 0 },
-  goldWildBase: 15, goldWildPerLevel: 4,
+  goldWildBase: 15, goldWildPerLevel: 2.5,   // v0.23: a história vai ao 50 (mais lutas em nível alto): menos ouro por nível
   goldTrainerBase: 40, goldTrainerPerLevel: 10,
   rematchGoldMult: 0.5,
   rematchXpMult: 0.5,     // revanche contra treinador: metade da XP (o farm de verdade é na natureza)
   // calibrado com tools/sim-economia.js (história) e tools/sim-ritmo.js (do 1 ao 100; alvos no começo dos arquivos)
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
-  // XP para o próximo nível: mult x nível^exp + add e, depois da história (late.from), mais late.mult x (nível - from)^late.exp
-  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2 } },
+  // XP para o próximo nível: mult x nível^exp + add, mais late.mult x (nível - late.from)^late.exp (do meio da história
+  // em diante) e post.mult x (nível - post.from)^post.exp depois do conteúdo (v0.23: a história leva ao 50; do 50 ao 100
+  // é o farm nas áreas mais fortes)
+  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2 }, post: { from: 50, mult: 70, exp: 2 } },
   xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
   // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório
-  dnaWildBase: 3, dnaWildPerLevel: 0.35,
+  dnaWildBase: 3, dnaWildPerLevel: 0.1,   // v0.23: a história vai ao 50: menos DNA por nível (fim da história: ~1/3 das melhorias)
   dnaTrainerMult: 1.5,
   dnaReleaseBase: 8, dnaReleasePerLevel: 2,
   dnaReleaseBossMult: 3,  // chefe docilizado vale mais

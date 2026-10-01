@@ -89,10 +89,12 @@ const ZONE_DEFS = {
   flames: { name: 'Chamas',        element: 'fire',     harmful: true,  temp: true },
 };
 
-// Cores do cenário (pixel art procedural)
+// Cores do cenário (pixel art procedural). levels: a faixa da região (v0.23: uma escada do 1 ao 50, cada região
+// começa onde a anterior termina; treinadores gerados e encontros sem mapa saem daqui; as áreas de cada mapa têm a
+// sua parte da faixa em conteudo/mapas, e o Soberano fica no topo)
 const BIOMES = {
   forest: {
-    name: 'Bosque Verdejante', levels: [1, 5], order: 1,
+    name: 'Bosque Verdejante', levels: [1, 7], order: 1,
     desc: 'Floresta tranquila com clareiras. Ótimo lugar para começar.',
     ground: { base: '#5d8f3b', dark: '#4a7a2e', light: '#77a84a', patch: '#b08f58', patchDark: '#94764a', speck: ['#8fbf5a', '#3f6b27', '#d7c16b'] },
     border: 'trees', borderColors: ['#2f5a24', '#3d6e2c', '#24461c', '#4f8236'],
@@ -105,7 +107,7 @@ const BIOMES = {
     elements: { default: { earth: 45, water: 20, electric: 15, fire: 20 } },
   },
   river: {
-    name: 'Rio Cristalino', levels: [2, 7], order: 2,
+    name: 'Rio Cristalino', levels: [8, 13], order: 2,
     desc: 'Margens de um rio limpo. Peixes de água por toda parte.',
     ground: { base: '#6a9a45', dark: '#57853a', light: '#86b35a', patch: '#d8c38a', patchDark: '#bca772', speck: ['#9ccc68', '#4b7a31', '#f0e2a8'] },
     border: 'trees', borderColors: ['#2f6b3a', '#3b7d45', '#255a2f', '#4d8f52'],
@@ -119,7 +121,7 @@ const BIOMES = {
     },
   },
   swamp: {
-    name: 'Pântano Sombrio', levels: [4, 9], order: 3,
+    name: 'Pântano Sombrio', levels: [14, 19], order: 3,
     desc: 'Lama, juncos e névoa. Aberrações e fantasmas espreitam.',
     ground: { base: '#4f5e36', dark: '#414f2c', light: '#667a45', patch: '#5c4a33', patchDark: '#4a3b28', speck: ['#788a4f', '#34402a', '#8a7a4a'] },
     border: 'deadTrees', borderColors: ['#2c3322', '#3a4229', '#22281b', '#4a4f33'],
@@ -133,7 +135,7 @@ const BIOMES = {
     },
   },
   mountain: {
-    name: 'Montanha Rochosa', levels: [6, 12], order: 4,
+    name: 'Montanha Rochosa', levels: [20, 25], order: 4,
     desc: 'Encostas pedregosas cheias de rochas para arremessar.',
     ground: { base: '#8a8378', dark: '#766f65', light: '#a39c90', patch: '#6f6a60', patchDark: '#5d5850', speck: ['#b8b2a6', '#5a554d', '#e8e6e0'] },
     border: 'cliffs', borderColors: ['#5c574f', '#6d675e', '#4a463f', '#7d776c'],
@@ -145,7 +147,7 @@ const BIOMES = {
     elements: { default: { earth: 50, electric: 20, fire: 20, water: 10 } },
   },
   plains: {
-    name: 'Planície Tempestuosa', levels: [8, 14], order: 5,
+    name: 'Planície Tempestuosa', levels: [26, 31], order: 5,
     desc: 'Campos abertos atingidos por raios. Para-raios eletrizam quem chega perto.',
     ground: { base: '#9a9a4a', dark: '#85853d', light: '#b3b35e', patch: '#7d7a55', patchDark: '#69674a', speck: ['#c9c978', '#6d6d33', '#e8e39a'] },
     border: 'grass', borderColors: ['#6b6b30', '#7b7b38', '#5a5a28', '#8a8a44'],
@@ -156,7 +158,7 @@ const BIOMES = {
     elements: { default: { electric: 50, earth: 20, fire: 15, water: 15 } },
   },
   volcano: {
-    name: 'Cratera Vulcânica', levels: [10, 18], order: 6,
+    name: 'Cratera Vulcânica', levels: [32, 37], order: 6,
     desc: 'Rios de lava e rochas que explodem ao serem atingidas.',
     ground: { base: '#3d3433', dark: '#2f2827', light: '#524645', patch: '#5a3a2e', patchDark: '#4a2e25', speck: ['#6b5a55', '#221c1b', '#ff8a3d'] },
     border: 'cliffs', borderColors: ['#2a2221', '#3a2e2c', '#1e1817', '#4a3b38'],
@@ -170,7 +172,7 @@ const BIOMES = {
     },
   },
   ruins: {
-    name: 'Ruínas Assombradas', levels: [12, 20], order: 7,
+    name: 'Ruínas Assombradas', levels: [38, 43], order: 7,
     desc: 'Um cemitério antigo entre colunas quebradas. Fantasmas vagam por aqui.',
     ground: { base: '#5a566b', dark: '#4a475a', light: '#6d6980', patch: '#7a7568', patchDark: '#66625a', speck: ['#8a86a0', '#3a3848', '#a09a8a'] },
     border: 'ruins', borderColors: ['#3a3848', '#48455a', '#2c2a38', '#5a566b'],
@@ -181,7 +183,7 @@ const BIOMES = {
     elements: { default: { earth: 30, water: 25, electric: 25, fire: 20 } },
   },
   sanctuary: {
-    name: 'Santuário Celeste', levels: [18, 30], order: 8,
+    name: 'Santuário Celeste', levels: [44, 50], order: 8,
     desc: 'Templo acima das nuvens com uma fonte sagrada. Dizem que deuses aparecem aqui.',
     ground: { base: '#d8d2c0', dark: '#c4bda8', light: '#ece7d8', patch: '#e6d9a8', patchDark: '#d2c592', speck: ['#f5f1e6', '#b8b09a', '#f0d890'] },
     border: 'clouds', borderColors: ['#e8eef5', '#d5dfea', '#c2cfdd', '#f5f8fb'],

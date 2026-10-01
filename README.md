@@ -1,7 +1,11 @@
-# Beast Arena — versão para testes (v0.21 · ritmo de progressão: 70 h de graça, 35 h pagando)
+# Beast Arena — versão para testes (v0.23 · regiões em escada: a história leva do nível 1 ao 50)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.23 as regiões viraram uma escada do nível 1 ao 50.** Antes as faixas se misturavam (bosque 1–6, rio 3–8, pântano 5–10... santuário 20–30) e a história acabava no 30. Agora cada região começa no nível em que a anterior termina: **Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43 e Santuário 44–50**, com as áreas da entrada no nível de quem chega, as do fundo de 4 a 6 níveis acima e o **Soberano no topo** (7, 13, 19, 25, 31, 37, 43 e 50). Os treinadores acompanham a região, e os **Bosses Globais** ficam um pouco acima de quem acabou de abri-los (Hidra 34, Titã 46, Dragão 52 e o Arauto do Eclipse, o desafio final, 56). A história leva **do 1 ao 50 em ~19 h de jogo** de graça (~11 h pagando): é o mesmo tempo em que o 50 chegava antes, só que agora todo de conteúdo, sem farmar o Santuário. O 1→100 continua em ~70 h de graça e ~36 h pagando (a curva de XP pede mais depois do 50), e ouro e DNA por nível foram ajustados para a história mais longa não inflar a economia. Detalhes em [Progressão até o nível 50 (v0.23)](#progressão-até-o-nível-50-v023).
+
+**Na v0.22 as montarias ficaram únicas e a coleta ganhou animação.** As 12 selas trazem criaturas próprias (Lobo Cinzento, Lagarto Corredor, Ave Corredora, Lince, Tartaruga do Rio, Lobo Alfa, Tigre de Guerra, Peixe-Voador, Grifo, Dragão Celeste, Unicórnio e Fênix), com o treinador sentado na sela, passo próprio de cada uma, nado e voo; cada profissão tem o seu golpe (picareta, machado, enxada, vara de pesca) com partículas e sons, e o bumerangue do Caçador passa pelos monstros vencidos no fim da luta. Detalhes em [Montarias únicas e animações de coleta (v0.22)](#montarias-únicas-e-animações-de-coleta-v022).
 
 **Na v0.21 o ritmo de progressão foi medido e ajustado.** Levar um monstro do nível 1 ao 100 leva umas **70 horas de jogo** para quem joga de graça (uma semana de ~10 h por dia) e umas **35 horas** para quem tem o **Passe de Temporada premium e a assinatura**, que agora dão **+50% de experiência cada** (juntos, o dobro) para os monstros e para as profissões. Uma profissão do nível 1 ao 10 leva umas **100 horas** de graça e **50 horas** pagando. Para isso: a curva de XP ficou mais longa depois da história (do nível 30 em diante), a experiência dividida castiga menos a equipe (sozinho 100%; com 3 monstros, 75% para cada, antes 41%), a revanche contra treinador dá metade da experiência, o XP das profissões cresce mais a cada nível, cada receita rende o XP de coletar os ingredientes dela e a energia de coleta não sobe mais com o nível. **A história continua com o mesmo ritmo** (~12 h de jogo). Tudo medido pelo novo `npm run sim-ritmo`. Detalhes em [Ritmo de progressão (v0.21)](#ritmo-de-progressão-v021).
 
@@ -296,6 +300,35 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Progressão até o nível 50 (v0.23)
+
+As regiões são uma **escada**: cada uma começa no nível em que a anterior termina (sem se misturar), e a história leva do nível 1 ao 50.
+
+| Cap. | Região | Selvagens (da entrada ao fundo) | Soberano | Treinadores da história |
+|---|---|---|---|---|
+| 1 | Bosque Verdejante | 1–7 (orla 1–3 · lago 2–4 · mata 3–5 · acampamento e clareira 5–7) | Rei do Bosque, 7 | 4 a 7 |
+| 2 | Rio Cristalino | 8–13 (margem leste 8–10 · leito seco 9–11 · margem oeste 10–12 · lago 11–13) | Dama das Águas, 13 | 9 a 13 |
+| 3 | Pântano Sombrio | 14–19 (brejo 14–16 · poças 15–17 · coração do lodaçal e laboratório 17–19) | Rainha do Lodo, 19 | 16 a 19 |
+| 4 | Montanha Rochosa | 20–25 (encosta 20–22 · pedreira 21–23 · mina e pico 23–25) | Colosso de Pedra, 25 | 21 a 25 |
+| 5 | Planície Tempestuosa | 26–31 (campos 26–28 · capinzal 27–29 · campo de raios 28–30 · olho da tempestade 29–31) | Fúria dos Céus, 31 | 28 a 31 |
+| 6 | Cratera Vulcânica | 32–37 (encosta quente 32–34 · campo de lava 33–35 · margem da lava 34–36 · borda da cratera 35–37) | Senhor das Brasas, 37 | 33 a 37 |
+| 7 | Ruínas Assombradas | 38–43 (cemitério 38–40 · colunata 39–41 · muralhas 40–42 · salão do eco 41–43) | Rei Espectral, 43 | 41 a 43 |
+| 8 | Santuário Celeste | 44–50 (jardim 44–46 · templo 46–48 · nuvens 48–50) | Guardiã da Alvorada, 50 | 46 a 50 |
+
+| O quê | Como funciona |
+|---|---|
+| **Dentro de cada região** | As áreas perto da entrada ficam no nível de quem chega (o do Soberano anterior); as do fundo, de 4 a 6 níveis acima (com +10% de dano por nível de diferença, o fundo é desafio de verdade até a equipe crescer); o Soberano fica no topo da faixa. Os treinadores gerados de cada região seguem a faixa do bioma (`BIOMES.levels`, igual à das áreas do mapa) e os da história ficam dentro dela, com o líder no topo |
+| **Bosses Globais** | Um pouco acima de quem acabou de abri-los (até o teto das lutas): Hidra do Brejo **34** (fim do cap. 5), Titã de Basalto **46** (cap. 7), Dragão da Tormenta **52** (fim da história) e Arauto do Eclipse **56** (depois do Dragão: o desafio final, para grupos que passaram do 50) |
+| **Ritmo** | `npm run sim-economia`: ~13 h de modelo do 1 ao 50, de ~0,8 h (bosque) a ~2,2 h (santuário) por capítulo; no jogo, **~19 h de graça e ~11 h pagando** (`npm run sim-ritmo`: nível 40 em ~14 h, 50 no fim da história). Antes a história acabava no 30 (~12,6 h) e o 50 chegava no mesmo tempo, farmando o Santuário: agora esse tempo é todo de conteúdo |
+| **Depois do 50** | O farm nas áreas mais fortes (os Alfas do Santuário, 48–50), o Soberano e os Bosses Globais. A curva de XP ganhou a parte `post` (do 50 em diante, em `ECONOMY.xpCurve`) para o 1→100 continuar em **~70 h de graça e ~36 h pagando** |
+| **Economia** | A história mais longa luta mais em nível alto: o ouro por nível dos selvagens caiu de 4 para 2,5 (fim da história com ~100 mil de ouro: o ouro por hora ficou parecido com o de antes) e o DNA por nível de 0,35 para 0,1 (~30% das melhorias possíveis de uma equipe de 3; alvo 25–35%). Cristais grátis na história: ~625 (alvo 500–700) |
+| **Caçador** | O nível do recurso extraído acompanha a escada: 5 níveis de monstro por nível de recurso (monstro 1–5 → recurso 1 ... 46+ → 10). Os recursos das profissões nos mapas não mudaram |
+| **O equilíbrio das lutas não mudou** | `npm run sim-chefes` antes e depois, na mesma rodada: média dos 12 chefes com a equipe planejada no mesmo nível 72% → 71% (sem plano 15% → 12%; tabela em HISTORIA.md); os selvagens dão o mesmo no nível 45 e no 20 (`npm run sim-estrategia 100 45`). O Titã de Basalto ficou mais perto da meta (97% → 70%; meta ~75%) |
+
+**Decisões minhas (revisem):** faixas de 6 a 7 níveis por região (o bosque 1–7 e o santuário 44–50), sem sobreposição, e o Soberano no topo; a história ficou mais longa (~19 h de jogo em vez de ~12,6 h) porque agora leva ao 50, mas o 50 chega no mesmo tempo de antes; o Arauto do Eclipse em 56 (o desafio de depois do 50); o ouro e o DNA por nível baixaram para o ouro por hora e o DNA no fim da história ficarem como antes; os recursos das profissões por mapa ficaram como estavam.
+
+Testes novos: as regiões em escada sem sobrepor até o 50, cada uma com pelo menos 5 níveis e o bioma com a mesma faixa, o Soberano no topo, os treinadores da história na faixa da região e os Bosses Globais acima da região em que abrem e ao alcance do teto das lutas (`tools/test.js`); o nível do recurso do Caçador (`tools/test-profissoes.js`); o teto das lutas no Santuário novo (`tools/test-sistemas.js`).
 
 ## Montarias únicas e animações de coleta (v0.22)
 

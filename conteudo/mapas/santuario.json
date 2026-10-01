@@ -134,7 +134,7 @@
       "area": [3, 12, 15, 24],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [20, 24],
+      "levels": [44, 46],
       "families": { "bird": 25, "mythic": 20, "elemental": 20, "humanoid": 15 },
       "arena": "jardim_celeste"
     },
@@ -143,7 +143,7 @@
       "area": [28, 12, 40, 24],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [24, 27],
+      "levels": [46, 48],
       "families": { "humanoid": 30, "mythic": 20, "elemental": 20, "god": 3 },
       "arena": "jardim_celeste"
     },
@@ -152,10 +152,10 @@
       "area": [12, 27, 32, 38],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [27, 30],
+      "levels": [48, 50],
       "families": { "mythic": 30, "elemental": 20, "bird": 20, "god": 6 },
       "arena": "topo_do_sino"
     }
   ],
-  "plantaHash": "a73afbb738c8ec04"
+  "plantaHash": "dd5d1dc63092d55e"
 }

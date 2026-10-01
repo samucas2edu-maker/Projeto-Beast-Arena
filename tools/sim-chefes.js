@@ -63,6 +63,9 @@
 // 75,8%; planejada 14,2% · 72,2% · 99,4%; só os iniciais 13,4%. No mesmo nível nada muda; com 10 níveis de diferença o
 // nível decide (quem está acima causa o dobro e recebe a metade): as metas de "10 abaixo" e de "sem plano, 10 acima"
 // ficaram fora de alcance com a regra nova. O teto das lutas (LEVEL_CAP) proíbe mais de 10 níveis abaixo.
+// Medido na v0.23 (regiões em escada até o 50: chefes no nível novo, nada mais mudou; 30 lutas por caso): sem plano 0,3% ·
+// 12,1% · 76,2%; planejada 11,6% · 70,8% · 99,8%; só os iniciais 11,2% (com os níveis antigos, na mesma rodada: 0,3% · 15,3% ·
+// 75,8%; 14,2% · 72,2% · 99,4%; 13,4%). O nível absoluto não muda o equilíbrio (Titã de Basalto: planejada 97% -> 70%).
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //

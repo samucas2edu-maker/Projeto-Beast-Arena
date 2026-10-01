@@ -1651,6 +1651,31 @@ section('Mundo: conteúdo (conteudo/) conferido');
     check('todo bioma tem pelo menos um mapa com monstros', G.BIOME_IDS.every((b) => Object.values(c.maps).some((m) => m.biome === b && m.spawns.length)));
     const trainers = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.biome != null && n.trainer.idx != null);
     check('os 24 treinadores dos 8 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 24);
+    // v0.23: as regiões da história são uma escada do 1 ao 50 (cada uma começa onde a anterior termina, sem se misturar),
+    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem
+    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+    const bandOf = (id) => { const z = c.maps[id].spawns.map((x) => x.levels); return [Math.min(...z.map((l) => l[0])), Math.max(...z.map((l) => l[1]))]; };
+    const bands = STORY.map(bandOf);
+    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 50', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 50,
+      bands.map((b, i) => STORY[i] + ' ' + b.join('-')).join(', '));
+    check('... cada região com pelo menos 5 níveis para subir lá dentro, e a faixa do bioma igual à da região (treinadores gerados)',
+      bands.every(([a, b]) => b - a >= 5) && STORY.every((id, i) => JSON.stringify(G.BIOMES[c.maps[id].biome].levels) === JSON.stringify(bands[i])));
+    const sovs = STORY.map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
+    check('o Soberano de cada região fica no topo da faixa dela', sovs.every((b, i) => b && b.mon.level === bands[i][1]), sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
+    const mapOfNpc = {};
+    for (const m of Object.values(c.maps)) for (const n of m.npcs) mapOfNpc[n.id] = m.id;
+    const outOfBand = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.team && STORY.includes(mapOfNpc[n.id])).filter((n) => {
+      const b = bands[STORY.indexOf(mapOfNpc[n.id])];
+      return !n.trainer.team.every((x) => x.level >= b[0] && x.level <= b[1]);
+    });
+    check('treinadores com equipe escrita ficam na faixa da região do mapa deles', !outOfBand.length, outOfBand.map((n) => n.id).join(', '));
+    // cada Boss Global abre depois de um capítulo: fica acima da faixa daquela região, ao alcance do teto das lutas
+    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario' };
+    const gb = Object.values(c.bosses).filter((b) => b.type === 'global');
+    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 4 && gb.every((b) => {
+      const top = bands[STORY.indexOf(OPENS[b.id])][1];
+      return b.mon.level > top && b.mon.level <= top + G.LEVEL_CAP;
+    }), gb.map((b) => b.id + ' ' + b.mon.level).join(', '));
   }
   // conteúdo quebrado de propósito: o conferidor aponta cada problema
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-ruim-'));

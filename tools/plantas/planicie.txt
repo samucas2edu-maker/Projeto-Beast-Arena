@@ -134,8 +134,8 @@ BBTTTTTTBBBTBTTTBBTTBTBTBBBTBBTTBBTTBBBBBTTTBBBT
         55
       ],
       "levels": [
-        9,
-        11
+        26,
+        28
       ],
       "families": {
         "canine": 30,
@@ -153,8 +153,8 @@ BBTTTTTTBBBTBTTTBBTTBTBTBBBTBBTTBBTTBBBBBTTTBBBT
         55
       ],
       "levels": [
-        10,
-        12
+        27,
+        29
       ],
       "families": {
         "feline": 30,
@@ -173,8 +173,8 @@ BBTTTTTTBBBTBTTTBBTTBTBTBBBTBBTTBBTTBBBBBTTTBBBT
         55
       ],
       "levels": [
-        12,
-        14
+        28,
+        30
       ],
       "families": {
         "elemental": 40,
@@ -192,8 +192,8 @@ BBTTTTTTBBBTBTTTBBTTBTBTBBBTBBTTBBTTBBBBBTTTBBBT
         60
       ],
       "levels": [
-        13,
-        15
+        29,
+        31
       ],
       "families": {
         "bird": 35,

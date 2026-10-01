@@ -328,13 +328,13 @@ function docilityChance(mon) {
 }
 
 // ---------- Experiência ----------
-// XP para passar do nível L ao seguinte: mult x L^exp + add e, depois da história, a parte late
-// (ECONOMY.xpCurve; a história em tools/sim-economia.js, do 1 ao 100 em tools/sim-ritmo.js)
+// XP para passar do nível L ao seguinte: mult x L^exp + add, a parte late (do meio da história) e a parte post (depois
+// do conteúdo, do 50 ao 100) (ECONOMY.xpCurve; a história em tools/sim-economia.js, do 1 ao 100 em tools/sim-ritmo.js)
 function xpToNext(level) {
   if (level >= MAX_LEVEL) return Infinity;
   const c = ECONOMY.xpCurve;
-  const late = c.late && level > c.late.from ? c.late.mult * Math.pow(level - c.late.from, c.late.exp) : 0;
-  return Math.round(c.mult * Math.pow(level, c.exp) + c.add + late);
+  const part = (q) => (q && level > q.from ? q.mult * Math.pow(level - q.from, q.exp) : 0);
+  return Math.round(c.mult * Math.pow(level, c.exp) + c.add + part(c.late) + part(c.post));
 }
 
 function addXp(mon, amount) {

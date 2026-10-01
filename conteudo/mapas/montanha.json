@@ -248,7 +248,7 @@
       "area": [3, 3, 17, 11],
       "max": 3,
       "respawn": [30, 60],
-      "levels": [11, 13],
+      "levels": [23, 25],
       "families": { "elemental": 45, "reptile": 25, "aberration": 10 },
       "arena": "mina_de_cristal"
     },
@@ -257,7 +257,7 @@
       "area": [19, 3, 40, 12],
       "max": 4,
       "respawn": [30, 60],
-      "levels": [11, 13],
+      "levels": [23, 25],
       "families": { "bird": 30, "elemental": 25, "reptile": 20, "mythic": 3 },
       "arena": "encosta_rochosa"
     },
@@ -266,7 +266,7 @@
       "area": [3, 16, 26, 25],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [9, 11],
+      "levels": [21, 23],
       "families": { "elemental": 30, "reptile": 25, "bird": 15, "canine": 15, "humanoid": 10 },
       "arena": "encosta_rochosa"
     },
@@ -275,7 +275,7 @@
       "area": [3, 28, 40, 37],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [7, 9],
+      "levels": [20, 22],
       "families": { "bird": 30, "reptile": 25, "canine": 25, "elemental": 10 },
       "arena": "encosta_rochosa"
     }

@@ -150,7 +150,7 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `area` | retângulo `[x0, y0, x1, y1]` (células) |
 | `max` | população máxima (1 a 30) |
 | `respawn` | `[mínimo, máximo]` em segundos para reaparecer |
-| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma) |
+| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma). Siga a **escada das regiões** (v0.23): cada região da história tem a sua faixa sem se misturar com as outras (Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43, Santuário 44–50; igual a `levels` do bioma em `js/data/biomes.js`), as áreas perto da entrada no começo da faixa e as do fundo no fim; o Soberano fica no topo e os treinadores com equipe escrita dentro da faixa (o teste confere). Mexeu? Rode `npm run sim-economia` e `npm run sim-ritmo` |
 | `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
 | `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |

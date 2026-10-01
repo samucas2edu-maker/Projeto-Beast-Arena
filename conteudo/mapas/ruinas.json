@@ -494,7 +494,7 @@
       "area": [27, 3, 40, 15],
       "max": 4,
       "respawn": [25, 55],
-      "levels": [17, 20],
+      "levels": [40, 42],
       "families": { "ghost": 30, "aberration": 25, "feline": 20, "humanoid": 10 },
       "arena": "cemiterio"
     },
@@ -503,7 +503,7 @@
       "area": [14, 6, 26, 16],
       "max": 4,
       "respawn": [25, 55],
-      "levels": [17, 19],
+      "levels": [39, 41],
       "families": { "ghost": 30, "humanoid": 25, "feline": 15, "aberration": 15 },
       "arena": "cemiterio"
     },
@@ -512,7 +512,7 @@
       "area": [3, 19, 17, 31],
       "max": 5,
       "respawn": [25, 55],
-      "levels": [15, 17],
+      "levels": [38, 40],
       "families": { "ghost": 40, "humanoid": 20, "aberration": 15, "feline": 10 },
       "arena": "cemiterio"
     },
@@ -521,10 +521,10 @@
       "area": [27, 22, 40, 31],
       "max": 3,
       "respawn": [30, 60],
-      "levels": [19, 22],
+      "levels": [41, 43],
       "families": { "ghost": 45, "humanoid": 20, "mythic": 4, "god": 0.8 },
       "arena": "salao_do_eco"
     }
   ],
-  "plantaHash": "fcc3b4d2653abc12"
+  "plantaHash": "ceee17f3f0bcbf92"
 }

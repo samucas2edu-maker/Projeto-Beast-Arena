@@ -166,8 +166,8 @@ cccccccccccccccccccggddgcccccccccccccccccccc
         55
       ],
       "levels": [
-        7,
-        9
+        20,
+        22
       ],
       "families": {
         "bird": 30,
@@ -185,8 +185,8 @@ cccccccccccccccccccggddgcccccccccccccccccccc
         55
       ],
       "levels": [
-        9,
-        11
+        21,
+        23
       ],
       "families": {
         "elemental": 30,
@@ -205,8 +205,8 @@ cccccccccccccccccccggddgcccccccccccccccccccc
         60
       ],
       "levels": [
-        11,
-        13
+        23,
+        25
       ],
       "families": {
         "bird": 30,
@@ -224,8 +224,8 @@ cccccccccccccccccccggddgcccccccccccccccccccc
         60
       ],
       "levels": [
-        11,
-        13
+        23,
+        25
       ],
       "families": {
         "elemental": 45,

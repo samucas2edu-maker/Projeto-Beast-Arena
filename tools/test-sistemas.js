@@ -575,7 +575,7 @@ const CL = clientCode();
 
     // ---------------------------------------------------------
     section('Teto das lutas: até 10 níveis acima do monstro mais fraco');
-    // Caio com a equipe inicial (nível 5): no Santuário os monstros têm nível 20 ou mais
+    // Caio com a equipe inicial (nível 5): no Santuário os monstros têm nível 44 ou mais
     const sant = T.content().maps.santuario;
     await T.teleport(C, 'santuario', sant.spawn[0], sant.spawn[1]);
     await sleep(100);
@@ -592,7 +592,7 @@ const CL = clientCode();
     check('monstro forte demais para todos da equipe: o encontro é recusado', m && m.t === 'err' && /forte demais/.test(m.text), m && (m.text || m.t));
     check('... e nada muda no progresso', !(await T.state(C)).encounter);
     // um monstro fraco junto de dois fortes: os fortes lutam, o fraco não entra
-    grant('caio', (p) => { p.team.forEach((id, i) => { const mm = p.monsters[id]; mm.level = i === 0 ? 5 : 30; mm.hpFrac = 1; mm.ko = false; }); p.encounter = null; });
+    grant('caio', (p) => { p.team.forEach((id, i) => { const mm = p.monsters[id]; mm.level = i === 0 ? 5 : 45; mm.hpFrac = 1; mm.ko = false; }); p.encounter = null; });
     const cTeam = (await T.state(C)).team.slice();
     await sleep(100);
     r = await T.fightNearest(C, cTeam);
