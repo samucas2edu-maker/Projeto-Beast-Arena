@@ -242,7 +242,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   // Global: só em grupo. A sala é do grupo que chegou primeiro (um grupo por vez); começa quando todos do grupo
   // que estão no canal entram, ou quando a espera acaba. Vencido, some e volta depois de um tempo.
   // aparência para o mapa (criatura única de chefe: o modelo dela)
-  const monLook = (x) => Object.assign({ family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, x.model ? { model: x.model } : null);
+  const monLook = (x) => Object.assign({ family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name },
+    x.model ? { model: x.model } : null, x.tint ? { tint: x.tint } : null);
   // Soberano (regional): cada jogador vê o SEU, sorteado e guardado por jogador (o mesmo do painel e da luta);
   // Boss Global: o mesmo para todos. Guardado na sessão até a luta (vencer sorteia o próximo)
   function bossLookFor(s, d) {

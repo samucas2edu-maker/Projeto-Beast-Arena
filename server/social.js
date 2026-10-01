@@ -131,7 +131,7 @@ function createSocial(H) {
       const p = H.upgrade(db.loadPlayer(c.id));
       const r = db.ratingOf(c.id);
       const top = p && p.phase === 'playing'
-        ? Object.values(p.monsters).sort((x, y) => y.level - x.level).slice(0, 3).map((m) => Object.assign({ name: m.name, family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors, level: m.level, traits: m.traits }, m.model ? { model: m.model } : null))
+        ? Object.values(p.monsters).sort((x, y) => y.level - x.level).slice(0, 3).map((m) => Object.assign({ name: m.name, family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors, level: m.level, traits: m.traits }, m.model ? { model: m.model } : null, m.tint ? { tint: m.tint } : null))
         : [];
       return {
         profile: {

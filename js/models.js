@@ -546,7 +546,7 @@ const Models = (() => {
   }
 
   const kit = {
-    M, G, K, W, R, pat, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
+    M, G, K, W, R, pat, eyePattern, mouthPattern, builder, rampList, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
     flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
     quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
   };

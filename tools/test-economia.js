@@ -321,6 +321,12 @@ const { check, section } = sb;
     const hue = G.DYE_HUES.find((h) => h !== Math.round(st.monsters[monId].colors.h));
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue });
     check('tinta muda a cor principal', r.status === 200 && r.json.state.monsters[monId].colors.h === hue);
+    // criatura única (chefe docilizado): as cores são só dela; a tinta não muda nada, então é recusada (sem cobrar)
+    T.grant('ana_eco', (p) => { p.monsters[monId].model = 'rei_do_bosque'; });
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue: G.DYE_HUES.find((h) => h !== hue) });
+    check('tinta em criatura única (chefe): recusada, sem gastar cristais', r.status === 409 && /criatura única/.test(r.json.error) && (await T.state(A)).crystals === st.crystals);
+    T.grant('ana_eco', (p) => { delete p.monsters[monId].model; });
     // cosméticos: comprar com cristais, usar, tirar (só aparência)
     T.grant('ana_eco', (p) => { p.crystals = Math.max(p.crystals, 400); });
     r = await T.cmd(A.token, 'cosmetic.buy', { id: 'naoexiste' });

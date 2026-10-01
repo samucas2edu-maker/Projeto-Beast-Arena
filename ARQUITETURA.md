@@ -179,7 +179,7 @@ passe premium (passe_temporada): produto comum; libera a trilha premium da tempo
 
 ```
 Boss Regional (Soberano), solo:
-(no mapa, a mensagem `boss` é montada por jogador: cada um vê o SEU Soberano, o mesmo da luta — hooks.bossLook)
+(no mapa, a mensagem `boss` é montada por jogador: cada um vê o SEU Soberano, o mesmo da luta, com as cores dele (`tint`) — hooks.bossLook)
 tocar no chefe  -> (HTTP) boss.info {id}     o Soberano DESTE jogador (sorteado na 1a vez e guardado até
                                              ser vencido), comportamentos, dica, espera, poção
                 -> boss.join {id, monsters}  confere os monstros (seus, na equipe, sem nocaute, até 3), a
@@ -351,7 +351,7 @@ Feito até a v0.11:
 - economia (v0.10): DNA e Laboratório, cristais, Loja de Cristais, Mercado de Jogadores, compras pela Google Play, recompensas rebalanceadas por simulação e tutorial;
 - combate estratégico (v0.11): funções, formação, 16 traços com efeito, 102 habilidades, reações novas, ressonância, ataques combinados, esquiva visível, retornos decrescentes, selvagem Alfa, tática da IA por região e iniciais fixos entregues pelo tutorial; calibrado com `npm run sim-estrategia` e `npm run sim-chefes`; estabelecimentos por grupo, chefes andando, raridade;
 - energia e compras (v0.12): energia para chefes e Coliseu, viagem rápida, cosméticos, Passe de Temporada e assinatura mensal conferida na Google Play.
-- habilidades únicas por raça e energia nova (v0.17): cada raça com a sua versão de cada habilidade (`js/data/racial.js`), curas e escudos por categoria (alvo único x área, escudo temporário e maior que a cura), buffs e debuffs mais fortes (`STATUS_TUNING`), nome e efeito de cada habilidade visíveis na luta, energia no formato dos jogos chineses (240 por dia, recarga paga de preço crescente, missões diárias que dão mais 240) e o Soberano igual no mapa e na luta para cada jogador.
+- habilidades únicas por raça e energia nova (v0.17): cada raça com a sua versão de cada habilidade (`js/data/racial.js`), curas e escudos por categoria (alvo único x área, escudo temporário e maior que a cura), buffs e debuffs mais fortes (`STATUS_TUNING`), nome e efeito de cada habilidade visíveis na luta, energia no formato dos jogos chineses (240 por dia, recarga paga de preço crescente, missões diárias que dão mais 240) e o Soberano com as cores dele (uma das 6 variações da criatura, com um toque próprio, sorteadas no servidor), igual no mapa e na luta para cada jogador.
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 ### Próxima fase

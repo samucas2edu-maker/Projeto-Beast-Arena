@@ -121,6 +121,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts }) {
       const m = p.monsters[id];
       G.migratePartLv(m);
       G.fitPools(m);
+      // Soberano docilizado antes da v0.17: ganha as suas cores (fixas, tiradas do id), como os sorteados agora
+      if (m.model && m.origin && m.origin.type === 'regional' && !G.bossTintOk(m.tint)) m.tint = G.rollBossTint(G.makeRng(G.hashString(m.id)));
       const def = m.origin && m.origin.boss && has(C().bosses, m.origin.boss) ? C().bosses[m.origin.boss] : null;
       if (def && def.model && m.model !== def.model) {
         asCreature(G, m, def.model);

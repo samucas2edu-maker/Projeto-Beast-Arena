@@ -34,9 +34,10 @@ const MonsterSprites = (() => {
   const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land', 'ko1', 'ko2', 'ko3'];
 
   function monKey(mon) {
-    const c = mon.colors || {};
+    const c = mon.colors || {}, t = mon.tint;
     return [mon.model || mon.family, mon.parts.body, mon.parts.head, mon.parts.arms, mon.parts.legs, mon.element, mon.size,
-      round2(c.h || 0), round2(c.s || 0), round2(c.l || 0), round2(c.h2 || 0), round2(c.l2 || 0), round2(c.h3 || 0)].join('|');
+      round2(c.h || 0), round2(c.s || 0), round2(c.l || 0), round2(c.h2 || 0), round2(c.l2 || 0), round2(c.h3 || 0),
+      t ? t.v + ',' + t.h + ',' + t.s + ',' + t.l : ''].join('|');
   }
   const keyOf = (mon, view, pose) => monKey(mon) + '|' + view + '|' + pose;
 

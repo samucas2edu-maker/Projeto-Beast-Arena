@@ -64,6 +64,7 @@ function createStore(H) {
         const hue = a.hue;
         if (!Number.isInteger(hue) || !G.DYE_HUES.includes(hue)) fail(400, 'Tom inválido.');
         const c = m.colors;
+        if (m.model) fail(409, m.name + ' é uma criatura única: as cores são só dela e não mudam com tinta.');
         if (!c || typeof c.h !== 'number') fail(409, 'Esse monstro não pode ser pintado.');
         if (Math.round(c.h) % 360 === hue) fail(409, m.name + ' já tem essa cor.');
         // a cor secundária acompanha a principal (mantém o contraste escolhido pela família)

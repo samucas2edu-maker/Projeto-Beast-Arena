@@ -130,6 +130,28 @@ const BOSS_MODELS = {
 };
 const BOSS_MODEL_IDS = Object.keys(BOSS_MODELS);
 
+// Soberano (regional): a criatura é sempre a mesma, mas cada um nasce com as suas cores (mon.tint), iguais no mapa,
+// no painel, na luta e depois de docilizado: v escolhe uma das variações de cores da criatura (a tela usa
+// v % número de variações; a 0 é a original; 60 divide igual entre 2 a 6 variações) e h/s/l dão a cada um o seu
+// toque (giro pequeno do matiz em graus, saturação e brilho) em todas as cores dela (js/models/bosses.js).
+// Sorteado só no servidor (server/bosses.js). Boss Global: sem tom (fixo, igual para todos).
+const BOSS_TINT = { looks: 60, hue: 14, sat: [0.88, 1.15], light: [0.92, 1.08] };
+function rollBossTint(rng) {
+  const T = BOSS_TINT, r2 = (v) => Math.round(v * 100) / 100;
+  return {
+    v: Math.floor(rng() * T.looks),
+    h: Math.round((rng() * 2 - 1) * T.hue),
+    s: r2(T.sat[0] + rng() * (T.sat[1] - T.sat[0])),
+    l: r2(T.light[0] + rng() * (T.light[1] - T.light[0])),
+  };
+}
+// tom guardado válido? (o servidor confere: faltando ou de outro formato, sorteia de novo a partir do id)
+function bossTintOk(t) {
+  const T = BOSS_TINT;
+  return !!t && typeof t === 'object' && Number.isInteger(t.v) && t.v >= 0 && t.v < T.looks && Number.isInteger(t.h) && Math.abs(t.h) <= T.hue &&
+    typeof t.s === 'number' && t.s >= T.sat[0] && t.s <= T.sat[1] && typeof t.l === 'number' && t.l >= T.light[0] && t.l <= T.light[1];
+}
+
 // cria as habilidades dos chefes a partir das bases (mesmo tipo, números e texto próprios) e as registra
 // nas tabelas que toda habilidade precisa ter (função da build, texto da ficha, esquiva)
 (function registerBossAbilities() {

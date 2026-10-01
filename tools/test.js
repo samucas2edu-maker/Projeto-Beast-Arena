@@ -642,6 +642,23 @@ section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
   const inFight = arena([mon({ family: 'canine', seed: 722 })], [Object.assign(JSON.parse(JSON.stringify(cr)), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } })], { mode: 'boss' });
   const outFight = arena([mon({ family: 'canine', seed: 722 })], [JSON.parse(JSON.stringify(cr))], { mode: 'wild' });
   check('chefe grande entra mais para o meio da arena só na luta de chefe', inFight.fighters[1].y > outFight.fighters[1].y);
+  // cores do Soberano: sorteadas no servidor (variação da criatura + toque próprio); a tela pinta a criatura com elas
+  const tints = Array.from({ length: 600 }, (_, i) => rollBossTint(makeRng(9000 + i)));
+  check('cores do Soberano: o sorteio fica nas faixas e cobre todas as variações e os dois lados do toque',
+    tints.every(bossTintOk) && new Set(tints.map((t) => t.v % 6)).size === 6 && tints.some((t) => t.h < 0) && tints.some((t) => t.h > 0));
+  check('cores guardadas de outro formato ou fora das faixas são refeitas pelo servidor', !bossTintOk(null) && !bossTintOk({ h: 90, s: 1, l: 1 }) &&
+    !bossTintOk({ v: BOSS_TINT.looks, h: 0, s: 1, l: 1 }) && !bossTintOk({ v: 1, h: 0, s: 2, l: 1 }) && bossTintOk({ v: 0, h: 0, s: 1, l: 1 }));
+  // o desenho de verdade (modelos da tela, sem navegador): cada variação pinta o Soberano com outras cores
+  for (const f of ['js/forge.js', 'js/models.js'].concat(fs.readdirSync(path.join(ROOT, 'js/models')).sort().map((x) => 'js/models/' + x))) {
+    vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+  }
+  const BJ = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/bosses.json'), 'utf8'));
+  const look = (id, tint) => JSON.stringify(Models.build(Object.assign({}, cr, { model: id, size: 2.8 }, tint ? { tint } : null), {}).mats.map((x) => x && x.ramp));
+  const regional = Object.values(BJ).filter((b) => b.type === 'regional');
+  check('cada Soberano tem 6 variações de cores (a 0 é a original) e o toque muda as cores', regional.length > 0 && regional.every((b) => {
+    const v = [0, 1, 2, 3, 4, 5].map((i) => look(b.model, { v: i, h: 0, s: 1, l: 1 }));
+    return new Set(v).size === 6 && v[0] === look(b.model) && look(b.model, { v: 6, h: 0, s: 1, l: 1 }) === v[0] && look(b.model, { v: 1, h: 10, s: 1.1, l: 1 }) !== v[1];
+  }));
 }
 
 section('Traços com efeito real');

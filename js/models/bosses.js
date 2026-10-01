@@ -2,7 +2,7 @@
 // =============================================================
 // CHEFES — criaturas inteiras, feitas à mão, sem a biologia de partes dos monstros comuns: um dragão é um
 // dragão inteiro, uma serpente marinha é uma serpente inteira. Cada chefe tem modelo, paleta e poses
-// próprias (as cores do monstro não mudam nada):
+// próprias (as cores sorteadas do monstro, mon.colors, não mudam nada; o Soberano tem as dele, mon.tint):
 //  - walk: caminhada / ondulação / bater de asas;
 //  - atk -1 (preparação e golpe carregado): empina, abre as asas, puxa a cabeça para trás;
 //  - atk 1 (golpe): avança a cabeça e abre a boca.
@@ -11,16 +11,53 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, zigSpike, spark, flame, flameFan, ember, bubble, bubbles,
-    waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine } = Models.kit;
+    waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine, rampList } = Models.kit;
   const { rampHex } = Forge;
   const K = packRgba(22, 16, 30, 255);
 
-  // paleta própria do chefe: troca os materiais pelas cores dele (o resto fica como o da família)
-  function paletteWith(over) {
-    return (mon, base) => {
-      const mats = base.slice();
-      for (const k in over) { const o = over[k]; mats[M[k]] = typeof o === 'string' ? rampHex(o) : rampHex(o.c, o); }
-      return mats;
+  // ---------------- cores do chefe ----------------
+  // Cada chefe troca os materiais pelas cores dele (o resto fica como o da família): '#hex', { c: '#hex',
+  // shiny/emissive } ou { list: [6 cores, do contorno ao brilho], emissive } (degradê pronto, como o fogo);
+  // eye: o brilho dos olhos. O Soberano (regional) nasce com as suas cores (mon.tint, sorteado no servidor; ver
+  // BOSS_TINT em js/data/bosses.js): tint.v escolhe uma das variações da criatura (a 0 é a original) e tint.h/s/l
+  // dão a cada um o seu toque (giro pequeno do matiz, saturação e brilho) em todas as cores, inclusive nos olhos.
+  // O Boss Global não tem tom: as cores dele são fixas, iguais para todos.
+  function tintHex(hex, t) {
+    const [h, s, l] = rgbToHsl(...hexToRgb(hex)), k = +t.l || 1;
+    // clarear não estoura em branco e escurecer não vira preto (cores que já estão nos extremos ficam como estão)
+    const nl = k > 1 ? Math.min(l * k, Math.max(l, 0.95)) : Math.max(l * k, Math.min(l, 0.04));
+    return rgbToHex(...hslToRgb(h + (+t.h || 0), Math.min(1, s * (+t.s || 1)), nl));
+  }
+  const tintColor = (o, t) => typeof o === 'string' ? tintHex(o, t)
+    : o.list ? Object.assign({}, o, { list: o.list.map((x) => tintHex(x, t)) }) : Object.assign({}, o, { c: tintHex(o.c, t) });
+  function bossLook(base, variants = []) {
+    const memo = new Map();
+    const colors = (mon) => {
+      const t = mon && mon.tint;
+      if (!t || typeof t !== 'object') return base;
+      const key = t.v + '|' + t.h + '|' + t.s + '|' + t.l;
+      let out = memo.get(key);
+      if (!out) {
+        const n = variants.length + 1, i = ((Math.floor(+t.v || 0) % n) + n) % n;
+        const src = Object.assign({}, base, i ? variants[i - 1] : null);
+        out = {};
+        for (const k in src) out[k] = tintColor(src[k], t);
+        if (memo.size > 200) memo.clear();
+        memo.set(key, out);
+      }
+      return out;
+    };
+    return {
+      eye: (mon) => colors(mon).eye,
+      palette(mon, pal) {
+        const mats = pal.slice(), cols = colors(mon);
+        for (const k in cols) {
+          if (k === 'eye') continue;
+          const o = cols[k];
+          mats[M[k]] = typeof o === 'string' ? rampHex(o) : o.list ? rampList(o.list, o) : rampHex(o.c, o);
+        }
+        return mats;
+      },
     };
   }
   const glowEye = (hex) => { const [r, g, b] = hexToRgb(hex); return packRgba(r, g, b, 255); };
@@ -120,7 +157,7 @@
       B.C(sd * 2.8, hy - 1.8, hz + 0.2, sd * 4.6, hy - 3.8, hz - 2.0, 0.6, 0.12, M.horn, { k: 0.2, g: G.ear });
     }
     if (open > 0.3) B.E(0, hy - 1.5 - open * 0.5, hz + 5.6, 1.3, 0.5 + open * 0.25, 1.6, M.spark, { k: 0, g: G.head });   // raio na boca
-    B.headEyes(0, hy + 0.6, hz + 0.6, 3.6, 3.2, 3.8, 40, 0.4, eyePattern('glow', 1.0, glowEye('#fff27a')));
+    B.headEyes(0, hy + 0.6, hz + 0.6, 3.6, 3.2, 3.8, 40, 0.4, eyePattern('glow', 1.0, glowEye(DRAGON.eye(mon))));
     B.hover = 0;
     return B;
   }
@@ -189,7 +226,7 @@
     }
     B.E(hx, hy + 2.3, hz + 1.3, 1.8, 1.0, 0.8, M.shell, { k: 0.3, g: G.deco, rot: [20, 0, 0] });                 // concha
     B.E(hx, hy + 2.6, hz + 1.9, 1.15, 1.15, 1.15, M.pearl, { k: 0, g: G.deco });                                 // pérola
-    B.headEyes(hx, hy + 0.2, hz + 0.2, 2.9, 2.6, 3.3, 44, 0.3, eyePattern('glow', 1.0, glowEye('#8ffcff')));
+    B.headEyes(hx, hy + 0.2, hz + 0.2, 2.9, 2.6, 3.3, 44, 0.3, eyePattern('glow', 1.0, glowEye(SERPENT.eye(mon))));
     if (open > 0.2) B.E(hx, hy - 1.8, hz + 4.2, 1.0, 0.4 + open * 0.3, 1.1, M.foam, { k: 0, g: G.head });
     B.hover = 0;
     return B;
@@ -252,7 +289,7 @@
       for (const [x, y, z] of [[8.0, 9.8, -5.0], [5.8, 6.4, -1.2], [5.2, 11.6, -5.6], [3.2, 9.6, -3.2]]) B.E(sd * x, hy + y, hz + z, 0.9, 0.65, 0.9, M.leaf, { k: 0.4, g: G.ear });
     }
     B.E(0, hy + 1.6, hz + 2.4, 0.4, 0.4, 0.3, M.glow, { k: 0, g: G.deco });                              // runa na testa
-    B.headEyes(0, hy + 0.3, hz + 0.3, 3.0, 2.7, 3.0, 34, 0.3, eyePattern('glow', 1.0, glowEye('#b4ff6a')));
+    B.headEyes(0, hy + 0.3, hz + 0.3, 3.0, 2.7, 3.0, 34, 0.3, eyePattern('glow', 1.0, glowEye(WOLF.eye(mon))));
     B.hover = 0;
     return B;
   }
@@ -284,7 +321,7 @@
     B.E(0, hy, hz, 2.8, 3.0, 2.8, M.cloth2, { k: 1.2, g: G.head });
     B.C(0, hy + 1.6, hz - 0.6, 0, hy + 5.2, hz - 2.8, 1.9, 0.2, M.cloth2, { k: 0.8, g: G.head });       // ponta do capuz
     B.E(0, hy - 0.3, hz + 1.4, 2.0, 2.2, 1.4, M.dark, { k: 0.8, g: G.head });                          // sombra do rosto
-    for (const sd of [1, -1]) B.eye(sd * 0.9, hy + 0.2, hz + 2.7, sd * 0.2, 0.05, 1, () => Models.kit.pat(['WG', 'GG'], { W: glowEye('#ffffff'), G: glowEye('#5ff0ff') }), 0.2);
+    for (const sd of [1, -1]) B.eye(sd * 0.9, hy + 0.2, hz + 2.7, sd * 0.2, 0.05, 1, () => Models.kit.pat(['WG', 'GG'], { W: glowEye('#ffffff'), G: glowEye(WRAITH.eye(mon)) }), 0.2);
     // coroa de prata flutuando sobre o capuz
     const ky = hy + 4.2 + Math.sin((w + 1) * 1.6) * 0.3;
     B.T(0, ky, hz - 0.4, 2.2, 0.42, M.steel, { k: 0.2, g: G.deco, rot: [0, 0, 10] });
@@ -335,7 +372,7 @@
     for (const [x, y, z, l] of [[-5.6, 9, 4.2, 4], [4.8, 10.6, 4.6, 5], [6.8, 6, 3, 3], [-7, 5, 2, 3], [1.6, 14.8, 5.2, 4]]) B.C(x, y, z, x * 1.02, y - l, z + 0.4, 1.0, 0.55, M.body, { k: 1.2, g: G.body });
     for (const [x, y, z, r] of [[-3.4, 8.8, 5.8, 0.9], [3.2, 5.2, 6.2, 1.1], [-6.4, 3.2, 5.4, 0.8], [5.8, 11.8, 3.6, 0.7]]) B.E(x, y, z, r, r, r, M.belly, { k: 0.3, g: G.deco });
     // olhos acesos espalhados pelo corpo
-    const eyeP = () => Models.kit.pat(['GG', 'GG'], { G: glowEye('#e8ff5a') });
+    const eyeP = () => Models.kit.pat(['GG', 'GG'], { G: glowEye(SLIME.eye(mon)) });
     for (const [x, y, z] of [[-2.2, hy + 1.2, hz + 4.2], [2.2, hy + 1.2, hz + 4.2], [0, hy + 2.8, hz + 3.6], [-4.8, 9.6, 5.8], [5.2, 8.2, 5.6], [-2.6, 5.0, 6.6], [3.6, 12.6, 5.0]]) B.eye(x, y, z, x * 0.08, 0.1, 1, eyeP, 0.2);
     // boca larga com dentes de osso
     const open = lunge * 1.4 + rear * 0.8;
@@ -388,7 +425,7 @@
     const hy = by + 8.4 + rear * 1.4 - lunge * 1.2, hz = 3.6 + lunge * 2.4;
     B.X(0, hy, hz, 2.4, 2.0, 2.2, 0.9, M.stone, { k: 0.8, g: G.head });
     B.X(0, hy + 1.2, hz + 0.6, 2.8, 0.7, 2.0, 0.5, M.rock, { k: 0.4, g: G.head });                          // sobrancelha
-    for (const sd of [1, -1]) B.eye(sd * 1.0, hy - 0.2, hz + 2.3, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye('#7dffc8') }), 0.2);
+    for (const sd of [1, -1]) B.eye(sd * 1.0, hy - 0.2, hz + 2.3, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye(GOLEM.eye(mon)) }), 0.2);
     // braços enormes apoiados nos punhos (golpe: um punho sobe e desce)
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.armL : G.armR;
@@ -453,7 +490,7 @@
     B.C(0, hy - 1.2 - open, hz + 2.2, 0, hy - 2.0 - open, hz + 4.2, 0.8, 0.2, M.beak, { k: 0.2, g: G.head });
     for (const sd of [1, -1]) B.C(sd * 2.0, hy + 1.5, hz + 0.9, sd * 0.5, hy + 0.7, hz + 2.6, 0.45, 0.3, M.dark, { k: 0.2, g: G.head });   // sobrancelha franzida
     for (let i = -1; i <= 1; i++) zigSpike(B, i * 0.9, hy + 1.8, hz - 1.0, i * 2.4, hy + 5.6 - Math.abs(i), hz - 4.4, 0.8, { g: G.ear, mat: i ? M.volt : M.spark, dir: i || 1 });
-    B.headEyes(0, hy + 0.3, hz + 0.2, 2.6, 2.4, 2.8, 42, 0.2, eyePattern('glow', 1.0, glowEye('#fff27a')));
+    B.headEyes(0, hy + 0.3, hz + 0.2, 2.6, 2.4, 2.8, 42, 0.2, eyePattern('glow', 1.0, glowEye(BIRD.eye(mon))));
     B.hover = 0;
     return B;
   }
@@ -502,7 +539,7 @@
       B.C(sd * 3.6, hy - 0.6, hz - 1.0, sd * 6.2, hy - 1.4, hz - 3.2, 0.8, 0.15, M.horn, { k: 0.2, g: G.ear });
       B.C(sd * 1.6, hy - 2.4 - open, hz + 5.4, sd * 1.7, hy - 4.2 - open, hz + 5.6, 0.5, 0.3, M.flameCore, { k: 0.2, g: G.head });   // baba de lava
     }
-    B.headEyes(0, hy + 0.8, hz + 0.6, 4.0, 2.8, 4.2, 42, 0.2, eyePattern('glow', 1.0, glowEye('#ffd84a')));
+    B.headEyes(0, hy + 0.8, hz + 0.6, 4.0, 2.8, 4.2, 42, 0.2, eyePattern('glow', 1.0, glowEye(EMBER.eye(mon))));
     B.hover = 0;
     return B;
   }
@@ -561,7 +598,7 @@
     B.E(0, hy, hz, 2.3, 2.5, 2.3, M.metal, { k: 1.0, g: G.head });
     B.X(0, hy - 0.1, hz + 1.9, 1.6, 0.42, 0.5, 0.2, M.dark, { k: 0.2, g: G.head });
     B.X(0, hy - 1.1, hz + 1.9, 0.38, 1.0, 0.5, 0.15, M.dark, { k: 0.2, g: G.head });
-    for (const sd of [1, -1]) B.eye(sd * 0.85, hy - 0.1, hz + 2.45, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye('#fff6c0') }), 0.2);
+    for (const sd of [1, -1]) B.eye(sd * 0.85, hy - 0.1, hz + 2.45, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye(DAWN.eye(mon)) }), 0.2);
     B.C(0, hy + 2.2, hz - 0.2, 0, hy + 4.8, hz - 2.4, 0.9, 0.2, M.metal, { k: 0.3, g: G.head });
     for (const sd of [1, -1]) B.C(sd * 2.0, hy + 0.6, hz - 0.4, sd * 3.8, hy + 2.6, hz - 1.8, 0.5, 0.1, M.metal, { k: 0.2, g: G.head });   // asas do elmo
     // braço direito: lança de luz; braço esquerdo: escudo com o sol
@@ -616,7 +653,7 @@
         B.C(hx + sd * 0.6 * big, hy - 0.9 * big, hz + 3.2 * big, hx + sd * 0.6 * big, hy - 1.7 * big - open * 0.4, hz + 3.3 * big, 0.26 * big, 0.08, M.horn, { k: 0, g });
         B.C(hx + sd * 0.9 * big, hy + 1.0 * big, hz - 0.8, hx + sd * 1.9 * big, hy + 2.8 * big, hz - 2.8, 0.42 * big, 0.1, M.horn, { k: 0.1, g });
       }
-      B.headEyes(hx, hy + 0.2, hz, 1.9 * big, 1.6 * big, 2.3 * big, 40, 0.2, eyePattern('glow', 1.0, glowEye('#e8ff5a')));
+      B.headEyes(hx, hy + 0.2, hz, 1.9 * big, 1.6 * big, 2.3 * big, 40, 0.2, eyePattern('glow', 1.0, glowEye(HYDRA.eye(mon))));
     });
     B.hover = 0;
     return B;
@@ -651,7 +688,7 @@
     const hy = hip + 12.8 + rear * 1.2 - lunge * 0.8, hz = 1.6 + lunge * 1.6;
     B.X(0, hy, hz, 2.0, 2.2, 2.0, 0.8, M.stone, { k: 0.8, g: G.head });
     B.X(0, hy + 1.2, hz + 0.4, 2.4, 0.6, 1.8, 0.4, M.dark, { k: 0.4, g: G.head });
-    for (const sd of [1, -1]) B.eye(sd * 0.9, hy + 0.1, hz + 2.1, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye('#ffb84a') }), 0.2);
+    for (const sd of [1, -1]) B.eye(sd * 0.9, hy + 0.1, hz + 2.1, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye(TITAN.eye(mon)) }), 0.2);
     B.E(0, hy - 1.2, hz + 1.9, 1.2, 0.35 + lunge * 0.4, 0.4, M.flameCore, { k: 0, g: G.head });
     // braços: o direito ergue o punho na preparação e desce no golpe
     for (const sd of [1, -1]) {
@@ -692,7 +729,7 @@
     const hy = cy + 6.6, hz = lean;
     B.E(0, hy, hz, 2.2, 2.6, 2.2, M.cloth2, { k: 1.0, g: G.head });
     B.E(0, hy - 0.2, hz + 1.4, 1.6, 2.0, 1.0, M.bone, { k: 0.6, g: G.head });
-    for (const sd of [1, -1]) B.eye(sd * 0.7, hy + 0.2, hz + 2.4, sd * 0.1, 0, 1, () => Models.kit.pat(['G', 'G'], { G: glowEye('#d9a8ff') }), 0.2);
+    for (const sd of [1, -1]) B.eye(sd * 0.7, hy + 0.2, hz + 2.4, sd * 0.1, 0, 1, () => Models.kit.pat(['G', 'G'], { G: glowEye(HERALD.eye(mon)) }), 0.2);
     B.C(0, hy - 1.0, hz + 2.3, 0, hy - 2.0, hz + 2.2, 0.25, 0.2, M.dark, { k: 0, g: G.head });             // risco da máscara
     // braços finos com orbes de sombra
     for (const sd of [1, -1]) {
@@ -707,44 +744,108 @@
     return B;
   }
 
-  const DRAGON_PAL = paletteWith({
+  // cores de cada chefe; os Soberanos têm 5 variações além da original (cada um nasce com uma delas, com o seu toque)
+  const FIRE_BLUE = ['#051236', '#0c2c7a', '#1a58cc', '#2e86ff', '#6ab8ff', '#c8e8ff'];
+  const CORE_BLUE = ['#0a2a5a', '#1a5ab8', '#3a9aff', '#7cc8ff', '#c0e8ff', '#f0faff'];
+  // Boss Global (cores fixas)
+  const DRAGON = bossLook({
     body: '#34307a', body2: '#26225c', belly: '#e0cc84', dark: '#15122e', claw: '#efe6cf', horn: '#e6dcc0', mark: '#4a3a8e',
-    spark: { c: '#fff27a', emissive: true }, volt: { c: '#ffd84a', emissive: true },
+    spark: { c: '#fff27a', emissive: true }, volt: { c: '#ffd84a', emissive: true }, eye: '#fff27a',
   });
-  const SERPENT_PAL = paletteWith({
+  const HYDRA = bossLook({ body: '#3f5a36', belly: '#a6b07a', water: '#3d4f2a', horn: '#d8cfb0', leaf: '#6b8a3a', moss: '#4f7a2e', eye: '#e8ff5a' });
+  const TITAN = bossLook({ stone: '#3d3533', dark: { c: '#1d1822', shiny: true }, foam: '#8a8580', eye: '#ffb84a' });
+  const HERALD = bossLook({ cloth2: '#16121f', dark: '#07060b', bone: '#e8e2d6', glow: { c: '#ffcf6a', emissive: true }, eye: '#d9a8ff' });
+  // Soberanos (regionais)
+  const SERPENT = bossLook({
     body: '#1f5d8c', belly: '#dcebf0', dark: '#0c2238', claw: '#eef4f6', mark: { c: '#43d6d0', shiny: true }, acc: '#7ff0e8',
-    shell: '#e6b8c8', pearl: { c: '#f6f1ff', shiny: true },
-  });
-  const WOLF_PAL = paletteWith({
+    shell: '#e6b8c8', pearl: { c: '#f6f1ff', shiny: true }, eye: '#8ffcff',
+  }, [
+    { body: '#9e3652', dark: '#3a0c1c', mark: { c: '#ff9c7c', shiny: true }, acc: '#ffcaa8', belly: '#f7e2da', shell: '#ffd8a8', eye: '#ffd08a' },        // coral
+    { body: '#1f6c4f', dark: '#0a2a1e', mark: { c: '#90f2b2', shiny: true }, acc: '#d2ffe2', belly: '#e2f4e6', eye: '#caff8c' },                         // jade
+    { body: '#2b215a', dark: '#0e0a24', mark: { c: '#ba8cff', shiny: true }, acc: '#e4caff', belly: '#d2c8ec', shell: '#9ad8f0', eye: '#e2aaff' },        // abissal
+    { body: '#8c6c26', dark: '#2e2008', mark: { c: '#ffe28c', shiny: true }, acc: '#fff2ba', belly: '#f7efda', shell: '#f0c8a0', eye: '#fff6a0' },        // dourada
+    { body: '#5e7484', dark: '#1a2632', mark: { c: '#daf6ff', shiny: true }, acc: '#f6fdff', belly: '#f0f6fa', shell: '#f2c8dc', eye: '#c0f6ff' },        // nácar
+  ]);
+  const WOLF = bossLook({
     body: '#4f5b4c', body2: '#3a4438', belly: '#c9c4ad', dark: '#1f221c', claw: '#ece4cf', mark: '#b5b39a', wood: '#6e4f33', leaf: '#6fae3e',
-    glow: { c: '#b4ff6a', emissive: true }, stone: '#8a8c80',
-  });
-  const WRAITH_PAL = paletteWith({
+    glow: { c: '#b4ff6a', emissive: true }, stone: '#8a8c80', eye: '#b4ff6a',
+  }, [
+    { body: '#6e4a34', body2: '#553626', mark: '#dcb689', belly: '#e2cfb0', leaf: '#e07a2c', moss: '#9a6a2a', glow: { c: '#ffc04a', emissive: true }, eye: '#ffc04a' },   // outono
+    { body: '#8f99a4', body2: '#6d7782', mark: '#f0f4f8', belly: '#eef0f2', wood: '#5c4c44', leaf: '#a6d8d2', moss: '#8fb4bc', stone: '#b4bcc4',
+      glow: { c: '#a0f0ff', emissive: true }, eye: '#a0f0ff' },                                                                                                  // inverno
+    { body: '#2f2c3a', body2: '#23202c', mark: '#8e88aa', belly: '#b8b2c8', wood: '#40323e', leaf: '#6c5cb0', moss: '#4a3f70', glow: { c: '#cc8cff', emissive: true }, eye: '#cc8cff' },   // noite
+    { body: '#62703f', body2: '#4a5530', mark: '#ece0b4', wood: '#7a5a38', leaf: '#f29cc9', moss: '#7cae40', glow: { c: '#ffe27a', emissive: true }, eye: '#ffe27a' },   // primavera
+    { body: '#5c302a', body2: '#44221e', mark: '#cfa48c', leaf: '#bf3b2f', moss: '#6e3c2c', glow: { c: '#ff7c5c', emissive: true }, eye: '#ff7c5c' },                    // carvalho rubro
+  ]);
+  const WRAITH = bossLook({
     cloth2: '#262c4a', cloth: '#1c2240', dark: '#05060c', bone: '#d8dccf', steel: { c: '#c7d0dc', shiny: true },
-    glow: { c: '#8ff7ff', emissive: true },
-  });
-
-  const SLIME_PAL = paletteWith({ body: '#4b4a26', belly: '#77733c', dark: '#12100a', bone: '#dcd5b6', leaf: '#4f6b2c', glow: { c: '#c8ff4a', emissive: true } });
-  const GOLEM_PAL = paletteWith({ stone: '#7d7a70', rock: '#5b544a', moss: '#5d8a36', crystal: { c: '#b08ee6', shiny: true }, glow: { c: '#7dffc8', emissive: true } });
-  const BIRD_PAL = paletteWith({ body: '#23458a', belly: '#dfe6f0', mark: '#ffd84a', beak: '#f2b640', dark: '#161a24', spark: { c: '#fff27a', emissive: true }, volt: { c: '#ffd84a', emissive: true } });
-  const EMBER_PAL = paletteWith({ body: '#2c211e', body2: '#3a2a24', belly: '#5a3a2a', dark: '#140c0a', claw: '#e6d8c0', horn: '#d8c8b0' });
-  const DAWN_PAL = paletteWith({ metal: { c: '#e8b94a', shiny: true }, cloth: '#efece6', cloth2: '#eef1f6', dark: '#2a1a10' });
-  const HYDRA_PAL = paletteWith({ body: '#3f5a36', belly: '#a6b07a', water: '#3d4f2a', horn: '#d8cfb0', leaf: '#6b8a3a', moss: '#4f7a2e' });
-  const TITAN_PAL = paletteWith({ stone: '#3d3533', dark: { c: '#1d1822', shiny: true }, foam: '#8a8580' });
-  const HERALD_PAL = paletteWith({ cloth2: '#16121f', dark: '#07060b', bone: '#e8e2d6', glow: { c: '#ffcf6a', emissive: true } });
+    glow: { c: '#8ff7ff', emissive: true }, eye: '#5ff0ff',
+  }, [
+    { cloth2: '#4c1e2a', cloth: '#3a1622', steel: { c: '#dccaca', shiny: true }, glow: { c: '#ff7c7c', emissive: true }, eye: '#ff5c5c' },   // rubro
+    { cloth2: '#1e3c30', cloth: '#162c24', glow: { c: '#8cff9c', emissive: true }, eye: '#5cff7c' },                                          // esmeralda
+    { cloth2: '#3c1e4e', cloth: '#2c163c', glow: { c: '#da8cff', emissive: true }, eye: '#c25cff' },                                          // violeta
+    { cloth2: '#4e4e58', cloth: '#3c3c46', steel: { c: '#eadcc2', shiny: true }, glow: { c: '#f6f6ff', emissive: true }, eye: '#e2eaff' },   // pálido
+    { cloth2: '#2c2619', cloth: '#201c12', steel: { c: '#eaca7a', shiny: true }, glow: { c: '#ffda7c', emissive: true }, eye: '#ffca4c' },   // ouro fúnebre
+  ]);
+  const SLIME = bossLook({
+    body: '#4b4a26', belly: '#77733c', dark: '#12100a', bone: '#dcd5b6', leaf: '#4f6b2c', glow: { c: '#c8ff4a', emissive: true }, eye: '#e8ff5a',
+  }, [
+    { body: '#4c2c5a', belly: '#7c4c8a', leaf: '#5c3c70', glow: { c: '#ff6ce6', emissive: true }, eye: '#ff9cf0' },                    // peçonha
+    { body: '#5e3c20', belly: '#8e5e32', leaf: '#705c2e', glow: { c: '#ffb44c', emissive: true }, eye: '#ffd27c' },                    // ferrugem
+    { body: '#222a30', belly: '#3c4a52', leaf: '#2e4c46', glow: { c: '#6cffda', emissive: true }, eye: '#9cffe8' },                    // piche
+    { body: '#541f1f', belly: '#80322c', leaf: '#5c3c2e', bone: '#e8d0c0', glow: { c: '#ff5c4c', emissive: true }, eye: '#ff8c6c' },   // carmesim
+    { body: '#2f4c5a', belly: '#507684', leaf: '#3c6c5c', glow: { c: '#6cd2ff', emissive: true }, eye: '#9ce6ff' },                    // charco azul
+  ]);
+  const GOLEM = bossLook({
+    stone: '#7d7a70', rock: '#5b544a', moss: '#5d8a36', crystal: { c: '#b08ee6', shiny: true }, glow: { c: '#7dffc8', emissive: true }, eye: '#7dffc8',
+  }, [
+    { stone: '#b28c64', rock: '#8c6642', moss: '#8c8c3c', crystal: { c: '#ff9c5c', shiny: true }, glow: { c: '#ffd47c', emissive: true }, eye: '#ffd47c' },   // arenito
+    { stone: '#4c4e5a', rock: '#36383f', moss: '#3c5c4c', crystal: { c: '#6ccaff', shiny: true }, glow: { c: '#8ce2ff', emissive: true }, eye: '#8ce2ff' },   // basalto
+    { stone: '#d8d4cc', rock: '#aaa49a', moss: '#7c9c5c', crystal: { c: '#ff8cca', shiny: true }, glow: { c: '#ffcaf2', emissive: true }, eye: '#ffbaea' },   // mármore
+    { stone: '#5e7c5c', rock: '#465a40', moss: '#6ca23c', crystal: { c: '#7cffa2', shiny: true }, glow: { c: '#d2ff7c', emissive: true }, eye: '#d2ff7c' },   // jade
+    { stone: '#7c5c4c', rock: '#5c4034', moss: '#6c7c3c', crystal: { c: '#ff6c4c', shiny: true }, glow: { c: '#ffa24c', emissive: true }, eye: '#ffb25c' },   // ferro
+  ]);
+  const BIRD = bossLook({
+    body: '#23458a', belly: '#dfe6f0', mark: '#ffd84a', beak: '#f2b640', dark: '#161a24', spark: { c: '#fff27a', emissive: true }, volt: { c: '#ffd84a', emissive: true },
+    eye: '#fff27a',
+  }, [
+    { body: '#2e2e3e', belly: '#cad2de', mark: '#9ce2ff', spark: { c: '#caf6ff', emissive: true }, volt: { c: '#8cdaff', emissive: true }, eye: '#caf6ff' },   // nuvem negra
+    { body: '#8c2828', belly: '#f4dec9', beak: '#eac272', dark: '#2a1212' },                                                                                    // rubra
+    { body: '#206c50', belly: '#e8f4de', mark: '#eaff6c', spark: { c: '#f2ff8c', emissive: true }, volt: { c: '#caff5c', emissive: true }, eye: '#f2ff8c' },   // esmeralda
+    { body: '#4c2c8c', belly: '#eee2f8', mark: '#ff9cec', spark: { c: '#ffcaf8', emissive: true }, volt: { c: '#ff8ce8', emissive: true }, eye: '#ffcaf8' },   // violeta
+    { body: '#c4cedc', belly: '#f6f8fc', mark: '#4c8cff', beak: '#9aa6b8', dark: '#2a3242', spark: { c: '#c2e6ff', emissive: true }, volt: { c: '#7cbaff', emissive: true },
+      eye: '#c2e6ff' },                                                                                                                                          // nevasca
+  ]);
+  const EMBER = bossLook({ body: '#2c211e', body2: '#3a2a24', belly: '#5a3a2a', dark: '#140c0a', claw: '#e6d8c0', horn: '#d8c8b0', eye: '#ffd84a' }, [
+    { body: '#1c1c26', body2: '#28283a', belly: '#3c2c4c', horn: '#cac2da', eye: '#ffba4c' },                                                                  // obsidiana
+    { body: '#1e2432', body2: '#2a3244', belly: '#2c3c5c', flame: { list: FIRE_BLUE, emissive: true }, flameCore: { list: CORE_BLUE, emissive: true }, eye: '#8cd2ff' },   // chama azul
+    { body: '#4c4846', body2: '#5c5654', belly: '#6c5c52', horn: '#f0e8da' },                                                                                  // cinzas
+    { body: '#3c3618', body2: '#4c4422', belly: '#7c6c2c', flame: { list: ['#1a2a05', '#3a6008', '#6aa010', '#9ad020', '#c8f050', '#eaffa0'], emissive: true },
+      flameCore: { list: ['#2a4a05', '#5a8a10', '#9ad024', '#c8f04a', '#e8ff8a', '#f8ffd0'], emissive: true }, eye: '#e8ff6c' },                             // enxofre
+    { body: '#4c1c16', body2: '#5c261a', belly: '#8c3c20', flame: { list: ['#3a0505', '#7a0a0a', '#c01818', '#f03020', '#ff6a3a', '#ffae7a'], emissive: true },
+      flameCore: { list: ['#5a0a05', '#a01a0a', '#e8401a', '#ff6a2a', '#ffa05a', '#ffd6a8'], emissive: true }, eye: '#ff7c4c' },                             // magma
+  ]);
+  const DAWN = bossLook({ metal: { c: '#e8b94a', shiny: true }, cloth: '#efece6', cloth2: '#eef1f6', dark: '#2a1a10', eye: '#fff6c0' }, [
+    { metal: { c: '#c8d2de', shiny: true }, cloth: '#e6ecf6', cloth2: '#dce6f6', dark: '#1a2030', flameCore: { list: CORE_BLUE, emissive: true }, eye: '#e2f2ff' },   // prata lunar
+    { metal: { c: '#eaa27c', shiny: true }, cloth: '#f7e8ec', cloth2: '#f2dee8', dark: '#2e1418', eye: '#ffe2f2' },                                                 // aurora rosa
+    { metal: { c: '#ba783c', shiny: true }, cloth: '#f0e2ce', cloth2: '#eadeca', eye: '#ffe8aa' },                                                                  // bronze
+    { metal: { c: '#50c2ba', shiny: true }, cloth: '#e8f8f6', cloth2: '#def2f2', dark: '#0e2624', eye: '#d2fffa' },                                                 // turquesa
+    { metal: { c: '#aa8ce8', shiny: true }, cloth: '#eee8f8', cloth2: '#e4def4', dark: '#1c1430',
+      flameCore: { list: ['#3a0a3a', '#7a1a6a', '#c03aa0', '#ff6ad0', '#ffaae6', '#fff0fa'], emissive: true }, eye: '#f2e2ff' },                                   // crepúsculo
+  ]);
 
   // escala visual pelo tamanho: grande na luta de chefe, bem menor docilizado (perto dos monstros da equipe)
   const bossScale = (base) => (mon) => base * clamp(0.45 + 0.125 * mon.size, 0.5, 1);
-  Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON_PAL, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
-  Models.register('boss:dama_das_aguas', { build: serpent, palette: SERPENT_PAL, scale: bossScale(1.05), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, slithers: () => true });
-  Models.register('boss:rei_do_bosque', { build: wolfKing, palette: WOLF_PAL, scale: bossScale(1.45), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
-  Models.register('boss:rei_espectral', { build: wraithKing, palette: WRAITH_PAL, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
-  Models.register('boss:rainha_do_lodo', { build: slimeQueen, palette: SLIME_PAL, scale: bossScale(1.35), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
-  Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM_PAL, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
-  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD_PAL, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
-  Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER_PAL, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false });
-  Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN_PAL, scale: bossScale(1.15), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => true });
-  Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA_PAL, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
-  Models.register('boss:tita_de_basalto', { build: titan, palette: TITAN_PAL, scale: bossScale(1.1), yaw: () => ({ front: 28, side: 90, back: 152 }), hovers: () => false });
-  Models.register('boss:arauto_do_eclipse', { build: herald, palette: HERALD_PAL, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
+  Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON.palette, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
+  Models.register('boss:dama_das_aguas', { build: serpent, palette: SERPENT.palette, scale: bossScale(1.05), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, slithers: () => true });
+  Models.register('boss:rei_do_bosque', { build: wolfKing, palette: WOLF.palette, scale: bossScale(1.45), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
+  Models.register('boss:rei_espectral', { build: wraithKing, palette: WRAITH.palette, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
+  Models.register('boss:rainha_do_lodo', { build: slimeQueen, palette: SLIME.palette, scale: bossScale(1.35), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
+  Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM.palette, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
+  Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD.palette, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
+  Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER.palette, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false });
+  Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN.palette, scale: bossScale(1.15), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => true });
+  Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA.palette, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
+  Models.register('boss:tita_de_basalto', { build: titan, palette: TITAN.palette, scale: bossScale(1.1), yaw: () => ({ front: 28, side: 90, back: 152 }), hovers: () => false });
+  Models.register('boss:arauto_do_eclipse', { build: herald, palette: HERALD.palette, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
 })();

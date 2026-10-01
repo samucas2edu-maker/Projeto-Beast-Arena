@@ -197,7 +197,7 @@ Em média a equipe montada para outro chefe vence só 31,5% (contra 77% da próp
 
 ### Soberanos (Bosses Regionais)
 
-Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** Soberano: sempre a mesma criatura (forma e kit), com os atributos sorteados na faixa da família, só que maior e mais forte. Ele fica guardado até ser vencido (quem perde pode estudar o chefe e voltar preparado); depois da vitória, o próximo é outro, e ele leva 10 minutos para voltar. Docilizado, fica 10% melhor que um monstro comum.
+Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** Soberano: sempre a mesma criatura (forma e kit), com os atributos sorteados na faixa da família, só que maior e mais forte, e com **as cores dele**: cada Soberano nasce numa das 6 variações de cores da criatura (a original e mais 5), com um toque próprio no tom, na saturação e no brilho, então dois quase nunca são iguais. É o mesmo no mapa, no painel, na luta e depois de docilizado. Ele fica guardado até ser vencido (quem perde pode estudar o chefe e voltar preparado); depois da vitória, o próximo é outro, e ele leva 10 minutos para voltar. Docilizado, fica 10% melhor que um monstro comum.
 
 | Soberano | Região | Família | Comportamento | Onde fica |
 |---|---|---|---|---|
@@ -211,6 +211,21 @@ Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** 
 | Guardiã da Alvorada | santuário | deus, fogo | Égide da Alvorada (carapaça) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Sentença | diante do Sino |
 
 Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine).
+
+Variações de cores de cada Soberano (a primeira é a original; as cores ficam em `js/models/bosses.js`):
+
+| Soberano | Variações |
+|---|---|
+| Rei do Bosque | musgo, outono, inverno, noite, primavera, carvalho rubro |
+| Dama das Águas | azul do rio, coral, jade, abissal, dourada, nácar |
+| Rainha do Lodo | lodo, peçonha, ferrugem, piche, carmesim, charco azul |
+| Colosso de Pedra | granito, arenito, basalto, mármore, jade, ferro |
+| Fúria dos Céus | tempestade, nuvem negra, rubra, esmeralda, violeta, nevasca |
+| Senhor das Brasas | brasa, obsidiana, chama azul, cinzas, enxofre, magma |
+| Rei Espectral | noite azul, rubro, esmeralda, violeta, pálido, ouro fúnebre |
+| Guardiã da Alvorada | ouro, prata lunar, aurora rosa, bronze, turquesa, crepúsculo |
+
+Os Bosses Globais têm cores fixas, as mesmas para todos.
 
 ### Bosses Globais (covis)
 

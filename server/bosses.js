@@ -54,8 +54,11 @@ function createBosses(H) {
     if (!m || m.family !== sp.family || m.level !== sp.level || (sp.element && m.element !== sp.element)) {
       m = H.clone(G.generateMonster({ family: sp.family, element: sp.element, level: sp.level, biome: sp.biome, rng: G.makeRng(H.newSeed()) }));
       m.id = H.newId('b');
+      m.tint = G.rollBossTint(G.makeRng(H.newSeed()));
       p.sovereigns[def.id] = m;
     }
+    // as cores de cada Soberano (variação e toque próprios); os sorteados antes da v0.17 ganham as suas, tiradas do id
+    if (!G.bossTintOk(m.tint)) m.tint = G.rollBossTint(G.makeRng(G.hashString(m.id)));
     m.name = def.name;
     m.size = sp.size;
     // criatura única (modelo e kit do chefe): vale também para Soberanos sorteados antes da v0.15

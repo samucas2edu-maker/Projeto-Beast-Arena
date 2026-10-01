@@ -543,7 +543,9 @@ Object.assign(Screens, {
   },
   // Tinta de Monstro: escolher o monstro e o tom (com prévia)
   async dyePicker() {
-    const all = Game.teamMons().concat(Game.reserveMons());
+    // criatura única (chefe docilizado): as cores são só dela, a tinta não muda
+    const all = Game.teamMons().concat(Game.reserveMons()).filter((m) => !m.model);
+    if (!all.length) { UI.toast('Nenhum monstro para pintar: criaturas únicas (chefes) têm as cores só delas.', 'warn'); return; }
     const ids = await Screens.pickMonsters({ title: 'Qual monstro pintar?', list: all, max: 1, min: 1, allowKo: true, okLabel: 'Escolher cor' });
     if (!ids || !ids.length) return;
     const mon = Game.mon(ids[0]);
