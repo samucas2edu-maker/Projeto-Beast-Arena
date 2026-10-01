@@ -272,6 +272,14 @@ p { margin: 0 0 8px; }
 .abx-sc { color: #c8a2ff; }
 .abx-now { font-size: 14px; color: var(--muted); margin-top: 2px; }
 @media (max-width: 640px) { .abx-body { grid-template-columns: minmax(0, 1fr); } }
+.abx-play { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+/* demonstração das habilidades (js/abdemo.js): recorte da arena ampliado por número inteiro */
+.abdemo { display: grid; gap: 6px; margin: 4px 0 10px; justify-items: center; }
+.abdemo .abdemo-cap, .abdemo .abdemo-bar { justify-self: stretch; }
+.abdemo-stage { background: #081014; border: 2px solid var(--border); width: fit-content; max-width: 100%; margin: 0 auto; min-height: 104px; overflow: hidden; }
+.abdemo-canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; }
+.abdemo-cap { margin: 0; }
+.abdemo-bar { margin: 0; }
 
 /* ---------- Batalha ----------
    Grade com áreas nomeadas: no computador a arena fica à esquerda e o painel à direita;

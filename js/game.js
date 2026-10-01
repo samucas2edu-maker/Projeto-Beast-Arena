@@ -1124,7 +1124,11 @@ const Screens = {
       else {
         kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
           : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
-        if (pending.ability) kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon) }));
+        if (pending.ability) {
+          // a habilidade em ação antes de pagar: o próprio monstro (com a parte nova) usando
+          if (typeof AbilityDemo !== 'undefined') kids.push(UI.abilityDemo(ABILITIES[pending.ability], { mon: preview, el: preview.element, star: partLv(mon, slot) }));
+          kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon), mon: preview, demo: false }));
+        }
         else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
         if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
       }
@@ -1245,7 +1249,7 @@ const Screens = {
         ]),
         cost == null ? el('span', { class: 'small gold-text' }, 'Máximo') : Screens.labButton('Subir para ' + (lv + 1) + '★', cost, 'lab.part', { id: mon.id, slot }, () => PART_SLOT_NAMES[slot] + ' de ' + mon.name + ' agora tem ' + (lv + 1) + ' estrelas.', 'abilities'),
       ]));
-      list.appendChild(abSlot ? UI.abilityBlock(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false }) : UI.elementPartBlock(mon, partName(mon, slot)));
+      list.appendChild(abSlot ? UI.abilityBlock(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false, mon }) : UI.elementPartBlock(mon, partName(mon, slot)));
     }
     panel.appendChild(list);
   },

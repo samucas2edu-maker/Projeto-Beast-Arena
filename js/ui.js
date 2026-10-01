@@ -31,6 +31,7 @@ function el(tag, attrs, children) {
 // Ícones em pixel art (SVG nítido em qualquer tamanho).
 // '#' usa a cor do texto (currentColor); outras letras usam a paleta do ícone.
 const PIXEL_ICONS = {
+  play: ['##.......', '####.....', '######...', '########.', '#########', '########.', '######...', '####.....', '##.......'],
   map: ['..#####..', '.#######.', '###...###', '###...###', '###...###', '.#######.', '..#####..', '...###...', '....#....'],
   team: ['..##.##..', '..##.##..', '#.......#', '##.....##', '##.###.##', '..#####..', '.#######.', '.#######.', '..##.##..'],
   shop: ['...###...', '....#....', '...#.#...', '..#...#..', '.#.....#.', '#########', '#########', '#########', '.#######.'],
@@ -574,6 +575,9 @@ const UI = {
         el('span', { class: 'abx-name' }, d.name),
         opts.showStars !== false ? this.stars(d.lv) : null,
         el('span', { class: 'abx-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
+        // ver a habilidade em ação (js/abdemo.js): o próprio monstro usando, antes de escolher ou comprar
+        opts.demo !== false && typeof AbilityDemo !== 'undefined' ? el('button', { class: 'btn small abx-play', title: 'Ver ' + d.name + ' em ação',
+          onclick: () => this.abilityDemoModal(ab, { mon: opts.mon || null, el: element, star: d.lv }) }, [this.icon('play', 10), ' Ver em ação']) : null,
       ]),
       el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', { class: h.wide ? 'abx-wide' : null }, [el('i', null, h.k + ': '), ...(h.vals ? leveled(h.vals, h.pre, h.unit) : [h.v]),
         h.now ? el('span', { class: 'abx-hnow' }, ' (' + h.now + ')') : null]))),
@@ -599,6 +603,30 @@ const UI = {
       ])),
     ]) : null;
     return el('div', { class: 'abx' }, [head, el('div', { class: 'abx-body' }, [text, vals])]);
+  },
+
+  // Demonstração da habilidade (js/abdemo.js): o monstro (o.mon; sem ele, um da raça) usando a habilidade numa
+  // mini-luta contra alvos de treino, com o desenho da luta. Só na tela: nada vai para o servidor. o: { mon, el, star }
+  abilityDemo(ab, o = {}) {
+    const base = ABILITIES[ab.id] || ab;
+    const elem = o.el || (o.mon && o.mon.element) || null;
+    const star = o.star || 1;
+    const host = el('div', { class: 'abdemo-stage' });
+    const demo = AbilityDemo.mount(host, ab.id, { mon: o.mon || null, el: elem, star });
+    let crit = false;
+    const critBtn = el('button', { class: 'btn small', 'aria-pressed': 'false', title: 'Mostrar o golpe crítico',
+      onclick: () => { crit = !crit; critBtn.setAttribute('aria-pressed', String(crit)); critBtn.textContent = crit ? 'Crítico: sim' : 'Crítico: não'; demo.set({ crit }); } }, 'Crítico: não');
+    const who = o.mon ? o.mon.name : 'Um monstro da raça';
+    const lines = [who + ' usando ' + abilityName(base, elem) + ' (' + star + (star > 1 ? ' estrelas' : ' estrela') + (elem && ELEMENTS[elem] ? ', ' + ELEMENTS[elem].name : '') + ') contra alvos de treino.'];
+    if (base.slot === 'passive') lines.push('Passiva: troca de golpes; o efeito aparece no corpo ou no golpe.');
+    return el('div', { class: 'abdemo' }, [host,
+      el('p', { class: 'tiny muted abdemo-cap' }, lines.join(' ')),
+      el('div', { class: 'btn-row abdemo-bar' }, [el('button', { class: 'btn small', onclick: () => demo.replay() }, 'Repetir'), base.slot !== 'passive' ? critBtn : null]),
+    ]);
+  },
+  abilityDemoModal(ab, o = {}) {
+    const elem = o.el || (o.mon && o.mon.element) || null;
+    this.modal(this.abilityDemo(ab, o), { title: abilityName(ABILITIES[ab.id] || ab, elem) + ' em ação', narrow: true });
   },
 
   // Ficha da parte especial: o elemento e o que as estrelas dela dão
@@ -630,10 +658,10 @@ const UI = {
     const ab = monsterAbilities(mon);
     const stats = this.abilityStats(mon);
     return el('div', { class: 'ab-list' }, [
-      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats }),
-      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats }),
-      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats }),
-      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats }),
+      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon }),
+      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon }),
+      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon }),
+      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon }),
       this.elementPartBlock(mon, partName(mon, 'special')),
     ]);
   },

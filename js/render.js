@@ -1114,7 +1114,7 @@ class BattleRenderer {
     const SK = typeof SkillFx !== 'undefined' ? SkillFx : null;
     for (const fx of b.fx) {
       // o visual próprio da habilidade substitui este genérico (js/skillfx.js)
-      if (SK && fx.ab && SK.covers(fx)) { SK.drawCovered(this, ctx, fx); continue; }
+      if (SK && (fx.ab || fx.rid || fx.key) && SK.covers(fx)) { SK.drawCovered(this, ctx, fx); continue; }
       const k = clamp(fx.t / fx.dur, 0, 1);
       const a = 1 - k;
       ctx.globalAlpha = a;

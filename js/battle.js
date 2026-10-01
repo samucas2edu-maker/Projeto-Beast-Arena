@@ -3192,7 +3192,7 @@ class Battle {
           if (src.mods.reactionEnergy) src.energy = Math.min(src.energyMax, src.energy + src.mods.reactionEnergy);
         }
         this.addText(tgt.x, tgt.y - 34, r.name.toUpperCase() + '!', ELEMENTS[o.element].light, true);
-        this.addFx({ type: 'reaction', x: tgt.x, y: tgt.y - 6, color: ELEMENTS[o.element].color, color2: ELEMENTS[ELEMENT_IDS.find((e) => ELEMENTS[e].status === r.on)].color, dur: 0.5 });
+        this.addFx({ type: 'reaction', rid: r.id, src: srcOk ? src : null, tgt, x: tgt.x, y: tgt.y - 6, color: ELEMENTS[o.element].color, color2: ELEMENTS[ELEMENT_IDS.find((e) => ELEMENTS[e].status === r.on)].color, dur: 0.5 });
         this.addLog(`Reação ${r.name}${src ? ' de ' + src.name : ''} em ${tgt.name}!`, 'reaction', src ? src.side : null);
       }
     }
@@ -4187,7 +4187,7 @@ class Battle {
     const pw = (a.power || 20) * dmgMult((this.elemPower(src) + this.elemPower(partner)) / 2) * 0.7;
     const x = a.x, y = a.y;
     this.stats.combos++;
-    this.addFx({ type: 'combo', x, y, r: a.r, colors: C.colors, dur: 0.7 });
+    this.addFx({ type: 'combo', key: a.key, x, y, r: a.r, colors: C.colors, dur: 0.7 });
     this.addText(x, y - 44, C.name.toUpperCase() + '!', C.colors[1], true);
     this.addLog(`Ataque Combinado: ${C.name} (${a.src.name} + ${a.partner.name})!`, 'joint', src.side);
     this.shake = Math.max(this.shake, 4);

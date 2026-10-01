@@ -1507,8 +1507,41 @@ section('Visual das habilidades (v0.18): cada habilidade com o seu desenho, sem 
   check('a versão de cada raça usa o visual da base; a de chefe, o da habilidade de origem', racialOk && bossOk);
   const src = ['js/battle.js', 'js/render.js', 'js/battleview.js', 'js/skillfx.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   check('nada de nome da habilidade em balão sobre quem usa (callout)', !/callout/.test(src));
+  check('toda reação de elemento e todo Ataque Combinado têm o seu desenho', REACTIONS.every((r) => SFX_REACT[r.id]) && Object.keys(COMBOS).every((k) => SFX_COMBO[k]),
+    REACTIONS.filter((r) => !SFX_REACT[r.id]).map((r) => r.id).concat(Object.keys(COMBOS).filter((k) => !SFX_COMBO[k])).join(', '));
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('index.html carrega js/skillfx.js depois de js/render.js', idx.indexOf('js/render.js') > 0 && idx.indexOf('js/skillfx.js') > idx.indexOf('js/render.js'));
+}
+
+section('Demonstração das habilidades (v0.18): ver em ação antes de escolher ou comprar');
+{
+  // js/abdemo.js é só da tela: a mini-luta (setup/step) roda sem desenho, aqui no Node
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/abdemo.js'), 'utf8'), { filename: 'js/abdemo.js' });
+  const ids = Object.values(ABILITIES).filter((a) => !a.boss).map((a) => a.id);
+  const bad = [], silent = [];
+  ids.forEach((id, i) => {
+    try {
+      const d = AbilityDemo.setup(id, { el: ELEMENT_IDS[i % 4], star: 1 + (i % 5) });
+      for (let k = 0; k < 180; k++) AbilityDemo.step(d, 1 / 60);
+      if (ABILITIES[id].slot !== 'passive' && d.fired == null) silent.push(id);
+    } catch (e) { bad.push(id + ': ' + e.message); }
+  });
+  check('toda habilidade (a base e a versão de cada raça) monta a demonstração', !bad.length, bad.slice(0, 3).join(' | '));
+  check('na demonstração, toda habilidade ativa sai em até 3 s', !silent.length, silent.slice(0, 8).join(', '));
+  // com o monstro do jogador: uma cópia dele usa a habilidade, com a estrela pedida, e o original não muda
+  const m = mon({ family: 'reptile', seed: 4401, level: 20 });
+  const before = JSON.stringify(m);
+  const special = FAMILIES.reptile.parts.head[m.parts.head].pool[0];
+  const d = AbilityDemo.setup(special, { mon: m, star: 4 });
+  for (let k = 0; k < 180; k++) AbilityDemo.step(d, 1 / 60);
+  check('com o monstro do jogador: uma cópia dele usa a habilidade (na estrela pedida) e o original não muda',
+    JSON.stringify(m) === before && d.fc.mon !== m && d.fc.specials[0].id === special && d.fc.specials[0].lv === 4 && d.fired != null);
+  const src = fs.readFileSync(path.join(ROOT, 'js/abdemo.js'), 'utf8');
+  check('a demonstração só roda na tela: não fala com o servidor', !/\bNet\.|Game\.cmd|fetch\(|WebSocket|\bWorld\./.test(src));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/abdemo.js depois de js/skillfx.js', idx.indexOf('js/abdemo.js') > idx.indexOf('js/skillfx.js') && idx.indexOf('js/skillfx.js') > 0);
+  const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), game = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('a ficha de cada habilidade tem "Ver em ação" e o Laboratório mostra a habilidade em ação antes de trocar', /Ver em ação/.test(ui) && /UI\.abilityDemo\(/.test(game));
 }
 
 section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');

@@ -330,6 +330,8 @@ function sfxDef(ids, rec) { for (const id of ids.split(/\s+/)) if (id) SKILL_FX[
 Object.assign(SkillFx, {
   // fx do motor que a receita da habilidade substitui (esse genérico não é desenhado)
   covers(fx) {
+    if (fx.type === 'reaction') return !!(fx.rid && SFX_REACT[fx.rid]);
+    if (fx.type === 'combo') return !!(fx.key && SFX_COMBO[fx.key]);
     if (!fx.ab) return false;
     const rec = SKILL_FX[sfxBaseId(fx.ab)];
     return !!(rec && rec.replaces && rec.replaces.includes(fx.type));
@@ -337,6 +339,7 @@ Object.assign(SkillFx, {
   baseOf(ab) { return ab ? sfxBaseId(ab) : null; },
   // fx genérico substituído: a receita pode desenhá-lo do jeito dela (ex.: os saltos da Descarga em Cadeia)
   drawCovered(r, ctx, fx) {
+    if (!fx.ab) return;   // (reação e combo: o desenho é todo de partículas e formas, feitas no step)
     const rec = SKILL_FX[sfxBaseId(fx.ab)];
     if (!rec || !rec.fxDraw) return;
     try { rec.fxDraw(fx, ctx, clamp(fx.t / fx.dur, 0, 1), r); } catch (err) { if (typeof window !== 'undefined' && window.SFX_DEBUG) console.error('skillfx', err); /* só visual */ }
@@ -348,9 +351,15 @@ Object.assign(SkillFx, {
     const S = this.st(r);
     S.dt = dt; S.t += dt;
     for (const fx of b.fx) {
-      if ((fx.type !== 'skill' && fx.type !== 'skillHit') || S.seen.has(fx)) continue;
+      const ty = fx.type;
+      if ((ty !== 'skill' && ty !== 'skillHit' && ty !== 'reaction' && ty !== 'combo') || S.seen.has(fx)) continue;
       S.seen.add(fx);
-      try { if (fx.type === 'skill') this.onSkill(r, b, fx); else this.onHit(r, b, fx); } catch (err) { if (typeof window !== 'undefined' && window.SFX_DEBUG) console.error('skillfx', err); /* visual: nunca derruba a luta */ }
+      try {
+        if (ty === 'skill') this.onSkill(r, b, fx);
+        else if (ty === 'skillHit') this.onHit(r, b, fx);
+        else if (ty === 'reaction') this.onReaction(r, b, fx);
+        else this.onCombo(r, b, fx);
+      } catch (err) { if (typeof window !== 'undefined' && window.SFX_DEBUG) console.error('skillfx', err); /* visual: nunca derruba a luta */ }
     }
     if (dt > 0) {
       for (const e of S.effs) { e.t += dt; if (e.rec && e.rec.tick && e.t < e.life) { try { e.rec.tick(e, r, dt, b); } catch (err) { if (typeof window !== 'undefined' && window.SFX_DEBUG) console.error('skillfx', err); e.t = e.life; } } }
@@ -386,6 +395,18 @@ Object.assign(SkillFx, {
       this.shape(r, 0.35, (ctx, k) => { sfxStar(ctx, h.x + 3, h.y - 6, k, '#ffe066', 6, 4); });
       this.emit(r, 5, { x: h.x, y: h.y - 4, spread: Math.PI, v0: 30, v1: 70, drag: 5, life: 0.3, c: SFX_RAMP.gold, shape: 'spark' });
     }
+  },
+  // reação de elemento: o desenho dela (SFX_REACT) no alvo; Ataque Combinado: o dele (SFX_COMBO) na área
+  onReaction(r, b, fx) {
+    const fn = SFX_REACT[fx.rid];
+    if (!fn) return;
+    const bb = this.body(r, fx.tgt, px(fx.x), px(fx.y) + 4);
+    const sb = fx.src && !fx.src.dead ? this.body(r, fx.src, px(fx.src.x), px(fx.src.y)) : null;
+    fn(this, r, { x: Math.round(bb.x), y: Math.round(bb.y), foot: Math.round(bb.foot), bb, sb });
+  },
+  onCombo(r, b, fx) {
+    const fn = SFX_COMBO[fx.key];
+    if (fn) fn(this, r, px(fx.x), px(fx.y), (fx.r || 50) * RS);
   },
   // camada de baixo (no chão, antes dos lutadores) e de cima (depois de tudo)
   drawGround(r, ctx, b) { this.drawLayer(r, ctx, b, true); },
@@ -569,6 +590,162 @@ const SFX_STATUS = {
   blinded: { rate: 3, emit(S, r, bb) { S.emit(r, 1, { x: bb.x, y: bb.top + 3, jx: bb.rx * 0.5, ang: -Math.PI / 2, spread: 0.6, v0: 3, v1: 8, life: 0.6, c: SFX_RAMP.ink, sz: 1 }); } },
   silenced: { rate: 2, emit(S, r, bb) { S.emit(r, 1, { x: bb.x, y: bb.top - 3, jx: 3, ang: -Math.PI / 2, spread: 0.2, v0: 5, v1: 9, life: 0.7, c: SFX_RAMP.psy, shape: 'mute' }); } },
   tired: { rate: 1.5, emit(S, r, bb) { S.emit(r, 1, { x: bb.x + bb.rx * 0.6, y: bb.top - 2, ang: -Math.PI / 2 + 0.4, spread: 0.2, v0: 6, v1: 9, life: 0.9, c: ['#e8f1f2', '#b8c4cc'], shape: 'zz' }); } },
+};
+
+// =============================================================
+// Reações de elemento (o golpe de um elemento num alvo marcado por outro; REACTIONS em js/data/elements.js) e
+// Ataques Combinados (COMBOS): cada um com o seu desenho, no lugar do anel genérico. h: { x, y, foot, bb, sb }
+// =============================================================
+const SFX_STONE = ['#f0ead8', '#c8c0ae', '#9a9484', '#6a665c'];
+const SFX_MUD = ['#b08a58', '#86643a', '#5e4426', '#3e2a14'];
+const SFX_STEAM = ['#ffffff', '#f2f6f8', '#d8e0e4', '#aab4ba'];
+const SFX_PLASMA = ['#ffffff', '#ffd8ff', '#e08aff', '#9a4ae0'];
+const SFX_REACT = {
+  // Eletrocutar (raio em quem está molhado): o choque corre pelo corpo, a água espirra e a descarga pula
+  electrocute(S, r, h) {
+    S.flashAt(r, h.x, h.y, 0.16, '#ffffff', 7);
+    S.shape(r, 0.45, (ctx, k) => {
+      ctx.fillStyle = '#fff36b';
+      for (let i = 0; i < 5; i++) { const a = i * 1.26 + k * 4; sfxBolt(ctx, h.x, h.y, h.x + Math.cos(a) * (h.bb.rx + 6), h.y + Math.sin(a) * (h.bb.ry + 4), 2, 3, 1); }
+    });
+    S.emit(r, 12, { x: h.x, y: h.y, rx: h.bb.rx, ry: h.bb.ry, spread: Math.PI, v0: 50, v1: 110, drag: 7, life: 0.3, c: SFX_RAMP.electric, shape: 'spark', len: 0.05 });
+    S.emit(r, 10, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.3, v0: 30, v1: 70, g: 170, life: 0.55, c: SFX_RAMP.water, shape: 'drop' });
+  },
+  // Vapor Exaustivo (fogo em quem está molhado): a água vira uma nuvem de vapor que sobe e cega
+  steam(S, r, h) {
+    S.emit(r, 22, { x: h.x, y: h.y + 2, rx: h.bb.rx, ry: h.bb.ry * 0.6, ang: -Math.PI / 2, spread: 0.8, v0: 8, v1: 24, drag: 1.2, g: -14, life: 1.2, c: SFX_STEAM, sz: 3, wob: 4 });
+    S.emit(r, 8, { x: h.x, y: h.y, spread: Math.PI, v0: 25, v1: 50, drag: 4, life: 0.35, c: SFX_RAMP.ember, shape: 'spark' });
+    S.shape(r, 0.9, (ctx, k) => { ctx.fillStyle = '#eef4f6'; ctx.globalAlpha = 0.45 * (1 - k); pxEllipse(ctx, h.x, h.y - k * 8, h.bb.rx + 2 + k * 10, h.bb.ry * 0.7 + k * 6); });
+  },
+  // Magma (fogo em quem tem terra): a terra derrete, respinga lava e o chão racha em brasa
+  magma(S, r, h) {
+    S.emit(r, 16, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.1, v0: 30, v1: 80, g: 210, life: 0.75, c: ['#fff1a0', '#ffb13b', '#ff5a1f', '#a8321a', '#4a2416'], sz: 2 });
+    S.emit(r, 8, { x: h.x, y: h.foot, jx: h.bb.rx, ang: -Math.PI / 2, spread: 0.3, v0: 8, v1: 18, g: -18, life: 0.9, c: SFX_RAMP.smoke, sz: 2, wob: 3 });
+    const cracks = sfxCracks(6, 16);
+    S.shape(r, 1.2, (ctx, k) => sfxDrawCracks(ctx, h.x, h.foot, cracks, Math.min(1, k * 3), 1 - k * 0.8, '#ff7a2a'), true);
+    S.shape(r, 1.2, (ctx, k) => { ctx.globalAlpha = 0.5 * (1 - k); ctx.fillStyle = '#ff5a1f'; pxEllipse(ctx, h.x, h.foot, 5 + Math.min(1, k * 3) * 6, 3 + Math.min(1, k * 3) * 3); }, true);
+  },
+  // Petrificar (água em quem tem terra): a lama endurece; lascas de pedra se juntam e fecham uma casca
+  petrify(S, r, h) {
+    S.emit(r, 16, { x: h.x, y: h.y, rx: h.bb.rx * 2.4, ry: h.bb.ry * 1.8, tx: h.x, ty: h.y, home: 700, spread: Math.PI, v0: 2, v1: 6, life: 0.5, c: SFX_STONE, sz: 2 });
+    S.shape(r, 0.8, (ctx, k) => {
+      const kk = Math.min(1, k * 2.2), rx = h.bb.rx + 3 + (1 - kk) * 8, ry = h.bb.ry + 3 + (1 - kk) * 6;
+      ctx.fillStyle = '#6a665c'; pxRing(ctx, h.x, h.y, rx + 1, ry + 1, false);
+      ctx.fillStyle = '#c8c0ae'; pxRing(ctx, h.x, h.y, rx, ry, false);
+      if (kk >= 1) { ctx.fillStyle = '#f0ead8'; for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3; ctx.fillRect(Math.round(h.x + Math.cos(a) * rx), Math.round(h.y + Math.sin(a) * ry), 1, 1); } }
+    });
+    S.emit(r, 8, { x: h.x, y: h.foot, jx: h.bb.rx, ang: -Math.PI / 2, spread: 1.2, v0: 6, v1: 16, drag: 2, life: 0.7, c: SFX_RAMP.dust, sz: 2 });
+  },
+  // Sobrecarga (fogo em quem está eletrizado): a carga explode em volta do alvo (fere quem está perto e silencia)
+  overload(S, r, h) {
+    const R = ELEMENT_TUNING.overloadRadius * RS;
+    S.flashAt(r, h.x, h.y, 0.2, '#fff6c2', 9);
+    S.shape(r, 0.5, (ctx, k) => {
+      ctx.fillStyle = '#ffd84a'; pxRing(ctx, h.x, h.foot - 1, R * (0.3 + k * 0.7), R * 0.62 * (0.3 + k * 0.7), false);
+      ctx.fillStyle = '#ff5a1f'; pxRing(ctx, h.x, h.foot - 1, R * (0.2 + k * 0.55), R * 0.5 * (0.2 + k * 0.55), true);
+    }, true);
+    S.elBurst(r, h.x, h.y, 'fire', 18, 1.3);
+    S.emit(r, 12, { x: h.x, y: h.y, spread: Math.PI, v0: 60, v1: 130, drag: 6, life: 0.3, c: SFX_RAMP.electric, shape: 'spark', len: 0.05 });
+    S.emit(r, 6, { x: h.x, y: h.y, rx: R * 0.6, ry: R * 0.4, ang: -Math.PI / 2, spread: 0.5, v0: 6, v1: 14, g: -10, life: 1, c: SFX_RAMP.smoke, sz: 3, wob: 3 });
+  },
+  // Fratura (raio em quem tem terra): a carapaça racha (defesas pela metade) e solta lascas
+  fracture(S, r, h) {
+    const cracks = sfxCracks(5, h.bb.rx + 4);
+    S.shape(r, 0.9, (ctx, k) => { sfxDrawCracks(ctx, h.x + 1, h.y + 1, cracks, Math.min(1, k * 4), 1 - k, '#3e2a14'); sfxDrawCracks(ctx, h.x, h.y, cracks, Math.min(1, k * 4), 1 - k, '#fff36b'); });
+    S.emit(r, 12, { x: h.x, y: h.y, rx: h.bb.rx, ry: h.bb.ry, ang: -Math.PI / 2, spread: 1.4, v0: 25, v1: 60, g: 190, life: 0.6, c: SFX_RAMP.earth, sz: 2 });
+    S.emit(r, 6, { x: h.x, y: h.y, spread: Math.PI, v0: 30, v1: 70, drag: 6, life: 0.25, c: SFX_RAMP.electric, shape: 'spark' });
+  },
+  // Curto-Circuito (água em quem está eletrizado): a água conduz a carga; faíscas em volta do corpo e atordoa
+  shortCircuit(S, r, h) {
+    S.shape(r, 0.7, (ctx, k) => {
+      ctx.fillStyle = '#e6fbff';
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + k * 10, x0 = h.x + Math.cos(a) * (h.bb.rx + 1), y0 = h.y + Math.sin(a) * (h.bb.ry + 1);
+        sfxBolt(ctx, x0, y0, x0 + Math.cos(a + 1.7) * 6, y0 + Math.sin(a + 1.7) * 4, 1, 2, 1, '#fff36b');
+      }
+    });
+    S.emit(r, 12, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.5, v0: 20, v1: 55, g: 150, life: 0.5, c: SFX_RAMP.water, shape: 'drop' });
+    S.emit(r, 10, { x: h.x, y: h.y, rx: h.bb.rx, ry: h.bb.ry, spread: Math.PI, v0: 15, v1: 40, drag: 5, life: 0.3, c: ['#ffffff', '#c8f2ff', '#fff36b'], shape: 'spark' });
+  },
+  // Atoleiro (terra em quem está molhado): vira lama; espirra e prende os pés numa poça
+  quagmire(S, r, h) {
+    S.emit(r, 16, { x: h.x, y: h.foot - 2, jx: h.bb.rx, ang: -Math.PI / 2, spread: 0.9, v0: 25, v1: 60, g: 200, life: 0.65, c: SFX_MUD, sz: 2 });
+    S.shape(r, 1.4, (ctx, k) => {
+      const g = Math.min(1, k * 3), a = k < 0.7 ? 0.75 : 0.75 * (1 - k) / 0.3;
+      ctx.globalAlpha = a; ctx.fillStyle = '#5e4426'; pxEllipse(ctx, h.x, h.foot, (h.bb.rx + 4) * g, (h.bb.rx + 4) * 0.45 * g);
+      ctx.fillStyle = '#86643a'; pxRing(ctx, h.x, h.foot, (h.bb.rx + 4) * g, (h.bb.rx + 4) * 0.45 * g, false);
+      ctx.fillStyle = '#b08a58'; for (let i = 0; i < 4; i++) { const an = i * 1.57 + k * 2; ctx.fillRect(Math.round(h.x + Math.cos(an) * (h.bb.rx * 0.6) * g), Math.round(h.foot + Math.sin(an) * 2 * g), 1, 1); }
+    }, true);
+  },
+  // Aterramento (terra em quem está eletrizado): a carga escoa pelo chão e volta como energia para quem atacou
+  grounding(S, r, h) {
+    S.shape(r, 0.4, (ctx) => { ctx.fillStyle = '#fff36b'; sfxBolt(ctx, h.x, h.y - 2, h.x + 1, h.foot + 2, 2, 3, 1); });
+    S.emit(r, 10, { x: h.x, y: h.foot, jx: h.bb.rx, ang: -Math.PI / 2, spread: 1, v0: 6, v1: 16, drag: 2, life: 0.6, c: SFX_RAMP.dust, sz: 2 });
+    if (h.sb) S.emit(r, 14, { x: h.x, y: h.y, rx: h.bb.rx, ry: h.bb.ry, tx: Math.round(h.sb.x), ty: Math.round(h.sb.y), home: 520, spread: Math.PI, v0: 10, v1: 25, life: 1, c: SFX_RAMP.energy, shape: 'spark' });
+  },
+};
+const SFX_COMBO = {
+  // Tempestade Elétrica (raio + água): nuvem baixa, chuva e raios caindo na área
+  'electric+water'(S, r, x, y, R) {
+    S.shape(r, 1, (ctx, k) => { ctx.globalAlpha = 0.6 * (1 - k); ctx.fillStyle = '#3a4660'; pxEllipse(ctx, x, y - 30, R * 0.9, 6); ctx.fillStyle = '#56648a'; pxEllipse(ctx, x - 4, y - 32, R * 0.6, 4); });
+    S.emit(r, 34, { x, y: y - 30, rx: R * 0.9, ry: 3, ang: Math.PI / 2 + 0.15, spread: 0.05, v0: 140, v1: 180, life: 0.22, c: SFX_RAMP.water, shape: 'spark', len: 0.03 });
+    for (let i = 0; i < 4; i++) {
+      const ox = (Math.random() - 0.5) * R * 1.4, oy = (Math.random() - 0.5) * R * 0.6, d = i * 0.09;
+      S.shape(r, 0.3 + d, (ctx, k) => { if (k < d / (0.3 + d)) return; ctx.globalAlpha = 1; ctx.fillStyle = '#fffbd0'; sfxBolt(ctx, x + ox * 0.6, y - 30, x + ox, y + oy, 4, 6, 1); });
+    }
+    S.emit(r, 16, { x, y, rx: R, ry: R * 0.6, spread: Math.PI, v0: 30, v1: 80, drag: 6, life: 0.3, c: SFX_RAMP.electric, shape: 'spark' });
+  },
+  // Névoa Escaldante (fogo + água): uma nuvem grande de vapor quente que fica na área
+  'fire+water'(S, r, x, y, R) {
+    S.emit(r, 36, { x, y: y - 4, rx: R, ry: R * 0.55, ang: -Math.PI / 2, spread: 1, v0: 6, v1: 20, drag: 1, g: -10, life: 1.6, c: SFX_STEAM, sz: 3, wob: 3 });
+    S.emit(r, 10, { x, y, rx: R * 0.6, ry: R * 0.4, spread: Math.PI, v0: 20, v1: 45, drag: 4, life: 0.4, c: SFX_RAMP.ember, shape: 'spark' });
+    S.shape(r, 1.1, (ctx, k) => { ctx.globalAlpha = 0.4 * (1 - k); ctx.fillStyle = '#f2f6f8'; pxEllipse(ctx, x, y - 6 - k * 6, R * (0.6 + k * 0.5), R * 0.4 * (0.6 + k * 0.5)); });
+  },
+  // Areia Movediça (terra + água): o chão vira um redemoinho de lama que puxa para o meio
+  'earth+water'(S, r, x, y, R) {
+    S.shape(r, 1.2, (ctx, k) => {
+      const g = Math.min(1, k * 3), a = k < 0.75 ? 0.8 : 0.8 * (1 - k) / 0.25;
+      ctx.globalAlpha = a; ctx.fillStyle = '#5e4426'; pxEllipse(ctx, x, y, R * g, R * 0.6 * g);
+      ctx.fillStyle = '#86643a';
+      for (let i = 0; i < 3; i++) sfxArc(ctx, x, y, R * g * (0.35 + i * 0.25), R * 0.6 * g * (0.35 + i * 0.25), k * 9 + i * 2, k * 9 + i * 2 + 2.4);
+    }, true);
+    S.emit(r, 18, { x, y, rx: R, ry: R * 0.6, tx: x, ty: y, home: 220, ang: -Math.PI / 2, spread: 1.2, v0: 6, v1: 16, life: 0.9, c: SFX_MUD, sz: 2 });
+    S.emit(r, 10, { x, y, rx: R * 0.4, ry: R * 0.2, ang: -Math.PI / 2, spread: 0.7, v0: 25, v1: 50, g: 180, life: 0.5, c: SFX_RAMP.water, shape: 'drop' });
+  },
+  // Plasma (raio + fogo): uma bola de plasma explode no alvo, com arcos (muito dano e silêncio)
+  'electric+fire'(S, r, x, y, R) {
+    const cy = y - 8;
+    S.flashAt(r, x, cy, 0.22, '#ffffff', 11);
+    S.shape(r, 0.6, (ctx, k) => {
+      const rr = 3 + k * R * 0.55;
+      ctx.globalAlpha = 1 - k; ctx.fillStyle = '#9a4ae0'; pxEllipse(ctx, x, cy, rr, rr * 0.8);
+      ctx.fillStyle = '#e08aff'; pxEllipse(ctx, x, cy, rr * 0.65, rr * 0.5);
+      ctx.fillStyle = '#ffffff'; pxEllipse(ctx, x, cy, rr * 0.3, rr * 0.25);
+      ctx.fillStyle = '#fff36b'; for (let i = 0; i < 4; i++) { const a = i * 1.57 + k * 5; sfxBolt(ctx, x, cy, x + Math.cos(a) * rr * 1.5, cy + Math.sin(a) * rr * 1.1, 2, 3, 1, '#e08aff'); }
+    });
+    S.emit(r, 20, { x, y: cy, spread: Math.PI, v0: 50, v1: 120, drag: 5, life: 0.4, c: SFX_PLASMA, shape: 'spark', len: 0.05 });
+    S.emit(r, 10, { x, y: cy, spread: Math.PI, v0: 20, v1: 50, drag: 3, g: -10, life: 0.6, c: SFX_RAMP.fire, sz: 2, shrink: true });
+  },
+  // Magnetismo (terra + raio): anéis que se fecham e lascas de metal puxadas para o alvo (defesas reduzidas)
+  'earth+electric'(S, r, x, y, R) {
+    const R2 = R * 1.9;
+    S.shape(r, 0.8, (ctx, k) => {
+      for (let i = 0; i < 3; i++) { const kk = 1 - ((k * 1.3 + i * 0.25) % 1); ctx.fillStyle = i % 2 ? '#b5835a' : '#ffd43b'; pxRing(ctx, x, y, R2 * kk, R2 * 0.6 * kk, true); }
+    }, true);
+    S.emit(r, 22, { x, y: y - 4, rx: R2, ry: R2 * 0.6, tx: x, ty: y - 4, home: 650, spread: Math.PI, v0: 2, v1: 8, life: 0.7, c: ['#ffffff', '#c8ccd4', '#8a909a', '#5a5e66'], sz: 1 });
+    S.emit(r, 10, { x, y: y - 4, spread: Math.PI, v0: 25, v1: 60, drag: 6, life: 0.3, c: SFX_RAMP.electric, shape: 'spark' });
+  },
+  // Erupção (terra + fogo): o chão se abre em gêiseres de lava e pedras (deixa os inimigos queimando)
+  'earth+fire'(S, r, x, y, R) {
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + 0.4, gx = Math.round(x + Math.cos(a) * R * 0.55), gy = Math.round(y + Math.sin(a) * R * 0.35);
+      S.emit(r, 9, { x: gx, y: gy, jx: 2, ang: -Math.PI / 2, spread: 0.25, v0: 60, v1: 110, g: 230, life: 0.7, c: ['#fff1a0', '#ffb13b', '#ff5a1f', '#a8321a'], sz: 2 });
+    }
+    S.emit(r, 10, { x, y, rx: R * 0.7, ry: R * 0.4, ang: -Math.PI / 2, spread: 1, v0: 30, v1: 70, g: 200, life: 0.7, c: SFX_RAMP.earth, sz: 2 });
+    const cracks = sfxCracks(7, R);
+    S.shape(r, 1.2, (ctx, k) => sfxDrawCracks(ctx, x, y, cracks, Math.min(1, k * 3), 1 - k * 0.7, '#ff7a2a'), true);
+    S.emit(r, 8, { x, y, rx: R * 0.6, ry: R * 0.35, ang: -Math.PI / 2, spread: 0.4, v0: 8, v1: 20, g: -12, life: 1.1, c: SFX_RAMP.smoke, sz: 3, wob: 3 });
+  },
 };
 
 // =============================================================
