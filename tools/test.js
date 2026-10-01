@@ -1710,6 +1710,27 @@ section('Mundo: conteúdo (conteudo/) conferido');
     check('praça da vila: calçada portuguesa, chafariz no meio do mosaico do sol, 4 canteiros e bancos',
       hasFloor(vilaMap.id, 'o') && !!fountain && sunCells.length >= 24 && fountain[1] + 2 === sunMid[0] && fountain[2] === sunMid[1] && vilaMap.objects.filter((o) => o[0] === 'planter').length === 4 && vilaMap.objects.filter((o) => o[0] === 'bench').length >= 2,
       JSON.stringify({ fountain, sunMid }));
+    // v0.26.1: a praça se desfaz em degradê no chão em volta (sem borda reta nem moldura escura): o chão da vila desenhado
+    // de verdade (js/worldart.js, sem navegador: o canvas só guarda os pixels)
+    global.document = { createElement: () => { const cv = { width: 0, height: 0 }; cv.getContext = () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (img) => { cv.data = img.data; } }); return cv; } };
+    for (const f of ['js/scenery.js', 'js/worldart.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+    const gcv = WorldArt.ground(vilaMap);
+    delete global.document;
+    const gpx = (x, y) => { const i = (y * gcv.width + x) * 4; return [gcv.data[i], gcv.data[i + 1], gcv.data[i + 2]]; };
+    const isStone = ([r, g, bl]) => (r + g + bl) / 3 > 175 && Math.max(r, g, bl) - Math.min(r, g, bl) < 64;
+    const isDark = ([r, g, bl]) => (r + g + bl) / 3 < 70;
+    const inPlaza = (x, y) => x >= 0 && y >= 0 && x < gcv.width && y < gcv.height && 'or'.includes(vilaMap.ground[y >> 4][x >> 4]);
+    const bandIn = [], bandOut = [];
+    for (let y = 0; y < gcv.height; y++) for (let x = 0; x < gcv.width; x++) {
+      const pin = inPlaza(x, y);
+      let d = 0;
+      for (let k = 1; k <= 6 && !d; k++) if (inPlaza(x + k, y) !== pin || inPlaza(x - k, y) !== pin || inPlaza(x, y + k) !== pin || inPlaza(x, y - k) !== pin) d = k;
+      if (d) (pin ? bandIn : bandOut).push(gpx(x, y));
+    }
+    const share = (list, fn) => list.filter(fn).length / list.length;
+    check('praça em degradê: perto da borda faltam pedrinhas (aparece o chão) e algumas se soltam por cima da terra e da grama em volta, sem moldura escura',
+      share(bandIn, isStone) > 0.2 && share(bandIn, isStone) < 0.85 && share(bandOut, isStone) > 0.05 && share(bandOut, isStone) < 0.6 && share(bandIn, isDark) < 0.1,
+      'pedra dentro ' + (share(bandIn, isStone) * 100).toFixed(0) + '%, fora ' + (share(bandOut, isStone) * 100).toFixed(0) + '%, escuro dentro ' + (share(bandIn, isDark) * 100).toFixed(0) + '%');
     // as direções que o Guia dá no diálogo: Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles
     const midOf = (o) => [o[1] + G.WORLD_OBJECTS[o[0]].foot[0] / 2, o[2] + 1 - G.WORLD_OBJECTS[o[0]].foot[1] / 2];
     const [clx, cly] = midOf(vilaMap.objects.find((o) => o[0] === 'clinic')), [shx, shy] = midOf(vilaMap.objects.find((o) => o[0] === 'shop')), [lbx, lby] = midOf(vilaMap.objects.find((o) => o[0] === 'lab'));

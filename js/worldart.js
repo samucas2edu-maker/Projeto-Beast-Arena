@@ -56,6 +56,11 @@ const WorldArt = (() => {
     const r = c & 255, g = (c >>> 8) & 255, bl = (c >>> 16) & 255;
     return packRgba(Math.min(255, Math.round(r * k)), Math.min(255, Math.round(g * k)), Math.min(255, Math.round(bl * k)), 255);
   }
+  // mistura duas cores (t = 0: a primeira; 1: a segunda)
+  function mixCol(a, b, t) {
+    const ar = a & 255, ag = (a >>> 8) & 255, ab = (a >>> 16) & 255;
+    return packRgba(Math.round(ar + ((b & 255) - ar) * t), Math.round(ag + (((b >>> 8) & 255) - ag) * t), Math.round(ab + (((b >>> 16) & 255) - ab) * t), 255);
+  }
   // escurece pixels já pintados dentro de uma elipse (sombra no chão)
   function shadowEllipse(b, cx, cy, rx, ry, k) {
     for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
@@ -131,10 +136,59 @@ const WorldArt = (() => {
         for (const [x, y] of cells) bridgeH[y * W + x] = horiz;
       }
     }
-    // praça (calçada portuguesa 'o' e mosaico do sol 'r'): pedrinhas de ~4 px com rejunte de areia; na borda da
-    // praça, faixa de basalto e uma onda preta (como em Copacabana); cada região de 'r' é uma elipse com o sol
-    // (raios de ouro e terracota) centrada no retângulo dela, e o resto do retângulo é calçada
+    // praça (calçada portuguesa 'o' e mosaico do sol 'r'): pedrinhas de ~4 px com rejunte de areia e, uma célula
+    // para dentro da borda, uma onda preta (como em Copacabana); cada região de 'r' é uma elipse com o sol (raios de
+    // ouro e terracota) centrada no retângulo dela, e o resto do retângulo é calçada. A borda não é reta: a praça
+    // se desfaz em degradê na terra em volta (as pedrinhas rareiam e se sujam de terra, faltam algumas e outras se
+    // soltam por cima da terra e da grama), para não parecer um bloco colado no chão
     const plazaT = (t) => t === 'o' || t === 'r';
+    const dirtCol = (px, py) => {
+      const v = 0.55 + (S.vnoise(px, py, 2.6, sd + 7) - 0.5) * 0.55 + (hash2(px, py, sd + 8) - 0.5) * 0.2;
+      return hash2(px, py, sd + 9) < 0.018 ? PS[1] : PA[clamp(Math.floor(v * 6), 0, 5)];
+    };
+    const grassVal = (px, py) => (S.fbm(px, py, 15, sd + 3) - 0.5) * 1.0 + (S.vnoise(px, py, 3.1, sd + 4) - 0.5) * 0.8 + (hash2(px, py, sd + 5) - 0.5) * 0.22;
+    const grassCol = (px, py) => GR[clamp(Math.round(4.2 + grassVal(px, py) * 7), 0, 8)];
+    const nearPlaza = new Uint8Array(W * H);   // células da praça e até 2 em volta (só nelas a transição é calculada)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!plazaT(at(x, y))) continue;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const nx = x + i, ny = y + j;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H) nearPlaza[ny * W + nx] = 1;
+      }
+    }
+    // pixel do outro lado da borda da praça mais perto (procura até 2 células): [distância (negativa dentro), x, y]
+    const plazaNear = (x, y) => {
+      const cx = x >> 4, cy = y >> 4, inside = plazaT(at(cx, cy));
+      let best = 40, bx = x, by = y;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        if (plazaT(at(cx + i, cy + j)) === inside) continue;
+        const x0 = (cx + i) * T, y0 = (cy + j) * T;
+        const nx = clamp(x, x0, x0 + T - 1), ny = clamp(y, y0, y0 + T - 1);
+        const d = Math.sqrt((nx - x) * (nx - x) + (ny - y) * (ny - y));
+        if (d < best) { best = d; bx = nx; by = ny; }
+      }
+      return [inside ? -best : best, bx, by];
+    };
+    // o que aparece onde falta pedra: a terra batida (a mesma de fora, sem degrau de cor na beira) e, onde o chão de
+    // fora mais perto é grama, a grama entrando entre as pedras (até uns 12 px para dentro)
+    const holeCol = (px, py) => {
+      const [d, bx, by] = plazaNear(px, py);
+      const ua = TERRAIN[tAt(bx, by)].art;
+      return (ua === 'grass' || ua === 'tall') && -d < 3 + S.vnoise(px, py, 4, sd + 63) * 12 ? grassCol(px, py) : dirtCol(px, py);
+    };
+    // pedrinha (col, row) com centro (qx, qy): 0 = não tem; 1 a 2 = tem, mais suja de terra quanto mais perto de fora.
+    // A borda tremida (ruído) e o sorteio por pedra fazem o degradê: cheia a 11 px para dentro da borda tremida,
+    // nenhuma a 11 px para fora dela.
+    const FRINGE = 11;
+    const DIRT_TINT = PA[3], GROUT_DIRT = mixCol(LIME[1], PA[2], 0.55);
+    const stoneState = (col, row, qx, qy) => {
+      const s = plazaNear(qx, qy)[0] + (S.vnoise(qx, qy, 9, sd + 60) - 0.5) * 26 + (S.vnoise(qx, qy, 3, sd + 61) - 0.5) * 8;
+      if (s <= -FRINGE) return 1;
+      if (s >= FRINGE) return 0;
+      const f = (FRINGE - s) / (2 * FRINGE);
+      return hash2(col, row, sd + 62) < f * f * (3 - 2 * f) ? 1 + (1 - f) : 0;
+    };
+    const stoneMask = new Uint8Array(PW * PH);   // pedras soltas fora da praça (os acabamentos da terra não passam por cima)
     const sunBox = new Map();
     {
       const seen = new Uint8Array(W * H);
@@ -155,15 +209,20 @@ const WorldArt = (() => {
         for (const [x, y] of cells) sunBox.set(y * W + x, [x1, y1, x2, y2]);
       }
     }
-    // cada pedrinha tem uma cor só: o desenho (onda, anéis, raios) é decidido no centro dela
+    // cada pedrinha tem uma cor só: o desenho (onda, anéis, raios) é decidido no centro dela. Volta null onde não há
+    // pedra (perto da borda): quem chama pinta a terra embaixo (dentro da praça) ou o chão de fora (pedra solta)
     const cube = (px, py, palAt) => {
       const row = py >> 2, off = (hash2(row, 0, sd + 50) * 4) | 0;
       const lx = (px + off) & 3, ly = py & 3, col = (px + off) >> 2;
-      if (lx === 0 || ly === 0) return LIME[1];
       let qx = col * 4 - off + 2, qy = row * 4 + 2;
+      const st = nearPlaza[(py >> 4) * W + (px >> 4)] ? stoneState(col, row, qx, qy) : 1;
+      if (!st) return null;
+      const dirt = st - 1;
+      if (lx === 0 || ly === 0) return dirt > 0.5 ? null : dirt > 0.2 ? GROUT_DIRT : LIME[1];   // rejunte: areia; na borda, terra
       if (!plazaT(at(qx >> 4, qy >> 4))) { qx = px; qy = py; }
-      const pal = palAt(qx, qy), h = hash2(col, row, sd + 51);
-      return lx === 1 && ly === 1 ? pal[pal.length - 1] : pal[h < 0.18 ? 0 : h < 0.75 ? 1 : Math.min(2, pal.length - 1)];
+      const pal = plazaT(at(px >> 4, py >> 4)) ? palAt(qx, qy) : LIME_LIGHT, h = hash2(col, row, sd + 51);
+      const c = lx === 1 && ly === 1 ? pal[pal.length - 1] : pal[h < 0.18 ? 0 : h < 0.75 ? 1 : Math.min(2, pal.length - 1)];
+      return dirt > 0.04 ? mixCol(c, DIRT_TINT, dirt * 0.5) : c;
     };
     const edgeDist = (px, py) => {   // distância até a borda da praça e a coordenada ao longo dela
       const cx = px >> 4, cy = py >> 4, lx = px & 15, ly = py & 15;
@@ -173,11 +232,10 @@ const WorldArt = (() => {
       const d = Math.min(dl, dr, du, dd);
       return [d, d === dl || d === dr ? py : px];
     };
-    // calçada: faixa de basalto na borda e, logo para dentro, uma onda preta (como em Copacabana)
+    // calçada: uma onda preta (como em Copacabana) correndo a uma célula da borda, por dentro do degradê
     const calcadaPal = (x, y) => {
       const [d, a] = edgeDist(x, y);
-      if (d < 4) return BASALT;
-      if (d < 16 && Math.abs(d - (10 + 3 * Math.sin(a * Math.PI / 14))) < 2.2) return BASALT;
+      if (d < 24 && Math.abs(d - (16 + 3 * Math.sin(a * Math.PI / 14))) < 2.2) return BASALT;
       return LIME_LIGHT;
     };
     // mosaico do sol: anel de basalto, anel claro, anel dourado e 16 raios pontudos de ouro e terracota
@@ -205,7 +263,7 @@ const WorldArt = (() => {
         let c;
         switch (art) {
           case 'grass': case 'tall': {
-            const g = (S.fbm(px, py, 15, sd + 3) - 0.5) * 1.0 + (S.vnoise(px, py, 3.1, sd + 4) - 0.5) * 0.8 + (hash2(px, py, sd + 5) - 0.5) * 0.22;
+            const g = grassVal(px, py);
             if (art === 'tall') {
               // capim alto: lâminas verticais de 4 px, claras na ponta, com sombra entre elas
               const off = (hash2(px, 0, sd + 7) * 4) | 0;
@@ -217,11 +275,7 @@ const WorldArt = (() => {
             } else c = GR[clamp(Math.round(4.2 + g * 7), 0, 8)];
             break;
           }
-          case 'dirt': {
-            const v = 0.55 + (S.vnoise(px, py, 2.6, sd + 7) - 0.5) * 0.55 + (hash2(px, py, sd + 8) - 0.5) * 0.2;
-            c = hash2(px, py, sd + 9) < 0.018 ? PS[1] : PA[clamp(Math.floor(v * 6), 0, 5)];
-            break;
-          }
+          case 'dirt': c = dirtCol(px, py); break;
           case 'sand': {
             const v = 0.55 + (S.vnoise(px, py, 3, sd + 10) - 0.5) * 0.5 + (hash2(px, py, sd + 11) - 0.5) * 0.25;
             c = FIXED.sand[clamp(Math.floor(v * 5), 0, 4)];
@@ -296,8 +350,11 @@ const WorldArt = (() => {
             if (hash2(px >> 3, py >> 3, sd + 46) < 0.08 && lx > 2 && ly > 2 && lx + ly < 8) c = TILE[odd ? 3 : 5];
             break;
           }
-          case 'calcada': c = cube(px, py, calcadaPal); break;
-          case 'sun': c = cube(px, py, sunPal); break;
+          case 'calcada': case 'sun': {
+            c = cube(px, py, art === 'sun' ? sunPal : calcadaPal);
+            if (c === null) c = holeCol(px, py);   // pedra que faltou: terra batida (ou a grama entrando)
+            break;
+          }
           case 'checker': {
             // ladrilho xadrez de aço com rebites nos cantos
             const lx = px & 7, ly = py & 7, odd = ((px >> 3) + (py >> 3)) & 1;
@@ -341,6 +398,11 @@ const WorldArt = (() => {
           }
           default: c = GR[4];
         }
+        // pedras que se soltaram da praça, por cima da terra e da grama em volta
+        if (nearPlaza[(py >> 4) * W + (px >> 4)] && (art === 'grass' || art === 'tall' || art === 'dirt' || art === 'sand')) {
+          const sc = cube(px, py, null);
+          if (sc !== null) { c = sc; stoneMask[k] = 1; }
+        }
         b.px[k] = c;
       }
     }
@@ -357,7 +419,7 @@ const WorldArt = (() => {
           if (land === 1) b.px[k] = FIXED.water[7];
           else if (land) b.px[k] = FIXED.water[land === 2 ? 0 : 1];
           else if (TERRAIN[tAt(px - 1, py)].walk || TERRAIN[tAt(px + 1, py)].walk || TERRAIN[tAt(px, py + 1)].walk) b.px[k] = FIXED.water[hash2(px, py, sd + 27) < 0.5 ? 6 : 5];
-        } else if (art === 'dirt' || art === 'sand' || art === 'mud') {
+        } else if ((art === 'dirt' || art === 'sand' || art === 'mud') && !stoneMask[k]) {
           // contorno mais escuro onde encosta na grama
           const n = tAt(px - 1, py), s2 = tAt(px + 1, py), u = tAt(px, py - 1), d = tAt(px, py + 1);
           if ([n, s2, u, d].some((q) => TERRAIN[q].art === 'grass' || TERRAIN[q].art === 'tall')) b.px[k] = art === 'dirt' ? PS[2] : art === 'sand' ? FIXED.sand[1] : FIXED.mud[0];

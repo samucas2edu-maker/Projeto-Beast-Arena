@@ -26,7 +26,7 @@ const TERRAIN = {
   d: { name: 'Terra', walk: true, art: 'dirt' },
   s: { name: 'Areia', walk: true, art: 'sand' },
   p: { name: 'Calçamento', walk: true, art: 'paving' },
-  o: { name: 'Calçada portuguesa', walk: true, art: 'calcada' },      // praça da vila (borda de basalto e ondas)
+  o: { name: 'Calçada portuguesa', walk: true, art: 'calcada' },      // praça da vila (onda preta; a beira se desfaz no chão em volta)
   r: { name: 'Mosaico do Sol', walk: true, art: 'sun' },              // o sol no meio da praça (elipse na região)
   m: { name: 'Lama', walk: true, art: 'mud' },
   b: { name: 'Ponte', walk: true, art: 'bridge' },
