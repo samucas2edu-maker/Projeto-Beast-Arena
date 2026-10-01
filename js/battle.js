@@ -1831,7 +1831,9 @@ class Battle {
     if ((f.y < ARENA.y0 + 24 && dy < 0) || (f.y > ARENA.y1 - 18 && dy > 0)) dy = -dy;
     return { dx, dy };
   }
-  useReactive(f, ab, th) {
+  useReactive(f, ab, th, viaCast) {
+    // (vindo de uma conjuração, executeAbility já mandou o visual)
+    if (!this.headless && !viaCast) this.addFx({ type: 'skill', ab, f, tgt: f, x: f.x, y: f.y, tx: f.x, ty: f.y, el: f.element, dur: 0.3 });
     f.energy -= ab.cost;
     f.stats.uses[ab.id] = (f.stats.uses[ab.id] || 0) + 1;
     this.stats.abilityUses[ab.id] = (this.stats.abilityUses[ab.id] || 0) + 1;
@@ -1840,13 +1842,13 @@ class Battle {
     this.addLog(`${f.name} usou ${ab.name}!`, 'ability', f.side);
     if (ab.kind === 'phase') {
       const { dx, dy } = this.dodgeDir(f, th);
-      this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+      this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
       this.ghost(f);
       const d = ab.dashDist || 70;
       f.x = clamp(f.x + dx * d, ARENA.x0 + f.radius, ARENA.x1 - f.radius);
       f.y = clamp(f.y + dy * d * 0.8, ARENA.y0 + f.radius, ARENA.y1 - f.radius * 0.3);
       this.addStatus(f, 'phased', ab.duration || 0.45);
-      this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+      this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
       this.addText(f.x, f.y - 26, 'PASSO FANTASMA!', '#b8b8e8');
       for (const e of this.fighters) if (e.target === f && e.side !== f.side && this.rng() < 0.5) e.target = null;
     } else this.executeAbility(f, ab, f, null);
@@ -2379,6 +2381,8 @@ class Battle {
   }
 
   executeAbility(f, ab, tgt, c) {
+    // visual da habilidade (js/skillfx.js): a tela desenha o que ela é, pela habilidade e pelo elemento
+    if (!this.headless) this.addFx({ type: 'skill', ab, f, tgt, x: f.x, y: f.y, tx: tgt.x, ty: tgt.y, el: f.element, dur: 0.3 });
     const joint = c && c.joint;
     const mult = joint ? 1 + (joint === 'same' ? BOND_TUNING.jointSameElementBonus : BOND_TUNING.jointDamageBonus) : 1;
     const o = { mult, joint: !!joint };
@@ -2403,7 +2407,7 @@ class Battle {
       case 'cone': {
         const base = datan2(dy, dx);
         const half = (ab.angle || 50) * Math.PI / 360;
-        this.addFx({ type: 'cone', x: f.x, y: f.y - 6, ang: base, half, r: ab.range + f.radius, color: this.abColor(f, ab), dur: 0.35, vfx: ab.vfx });
+        this.addFx({ type: 'cone', ab: ab.id, x: f.x, y: f.y - 6, ang: base, half, r: ab.range + f.radius, color: this.abColor(f, ab), dur: 0.35, vfx: ab.vfx });
         for (const e of this.enemiesOf(f, true)) {
           const ex = e.x - f.x, ey = e.y - f.y;
           const d = dhypot(ex, ey) - e.radius;
@@ -2441,7 +2445,7 @@ class Battle {
         break;
       }
       case 'aoeSelf': {
-        this.addFx({ type: ab.vfx === 'flash' ? 'flash' : 'ring', x: f.x, y: f.y, r: ab.radius + f.radius, color: this.abColor(f, ab), dur: 0.4, vfx: ab.vfx });
+        this.addFx({ type: ab.vfx === 'flash' ? 'flash' : 'ring', ab: ab.id, x: f.x, y: f.y, r: ab.radius + f.radius, color: this.abColor(f, ab), dur: 0.4, vfx: ab.vfx });
         if (ab.vfx === 'quake') this.shake = Math.max(this.shake, 3);
         for (const e of this.enemiesOf(f, true)) {
           if (this.edgeDist(f, e) <= ab.radius) this.applyAbilityHit(f, e, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
@@ -2460,7 +2464,7 @@ class Battle {
         break;
       }
       case 'beam': case 'gaze': {
-        this.addFx({ type: 'beam', x1: f.x, y1: f.y - 8, x2: tgt.x, y2: tgt.y - 6, color: this.abColor(f, ab), dur: 0.3, vfx: ab.vfx });
+        this.addFx({ type: 'beam', ab: ab.id, x1: f.x, y1: f.y - 8, x2: tgt.x, y2: tgt.y - 6, color: this.abColor(f, ab), dur: 0.3, vfx: ab.vfx });
         this.applyAbilityHit(f, tgt, ab, Object.assign({ fromX: f.x, fromY: f.y }, o));
         break;
       }
@@ -2469,7 +2473,7 @@ class Battle {
         let cur = tgt, from = f, m = mult;
         const hit = new Set();
         for (let k = 0; k < (ab.jumps || 3) && cur; k++) {
-          this.addFx({ type: 'zap', x1: from.x, y1: from.y - 6, x2: cur.x, y2: cur.y - 6, color: this.abColor(f, ab), dur: 0.3 });
+          this.addFx({ type: 'zap', ab: ab.id, el: f.element, x1: from.x, y1: from.y - 6, x2: cur.x, y2: cur.y - 6, color: this.abColor(f, ab), dur: 0.3 });
           this.applyAbilityHit(f, cur, ab, Object.assign({}, o, { mult: m, fromX: from.x, fromY: from.y, noCrit: k > 0 }));
           hit.add(cur);
           from = cur;
@@ -2551,7 +2555,7 @@ class Battle {
       }
       case 'shieldAoe': {
         // escudo em área: menor que o de alvo único, em quem estiver perto (inclusive este monstro), e dura menos
-        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius || 100, color: '#9fd8ff', dur: 0.5 });
+        this.addFx({ type: 'ring', ab: ab.id, x: f.x, y: f.y, r: ab.radius || 100, color: '#9fd8ff', dur: 0.5 });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > (ab.radius || 100)) continue;
           this.addShield(a, this.shieldOf(f, a, ab, 0.12), ab.duration || 3.5, f);
@@ -2589,19 +2593,19 @@ class Battle {
           if (this.addStatus(e, 'taunted', ab.duration || 3, { src: f }, f)) { e.target = f; n++; }
         }
         this.addStatus(f, 'taunting', ab.duration || 3);
-        this.addFx({ type: 'ring', x: f.x, y: f.y, r: R, color: '#ff7a3d', dur: 0.45, vfx: 'roar' });
+        this.addFx({ type: 'ring', ab: ab.id, x: f.x, y: f.y, r: R, color: '#ff7a3d', dur: 0.45, vfx: 'roar' });
         this.addText(f.x, f.y - 30, n ? 'PROVOCOU!' : 'PROVOCAÇÃO', '#ff7a3d', !!n);
         break;
       }
       case 'counter': {
         this.addStatus(f, 'countering', ab.duration || 2.5, { ab });
-        this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.4 });
+        this.addFx({ type: 'shield', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
         break;
       }
       case 'smoke': {
         const z = this.makeZone({ type: 'ability', style: 'smoke', x: f.x, y: f.y, r: ab.radius || 55, duration: ab.duration || 5, owner: f, ab, element: null });
         this.zones.push(z);
-        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.6 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.6 });
         break;
       }
       case 'wall': this.raiseWall(f, tgt, ab); break;
@@ -2627,7 +2631,7 @@ class Battle {
         break;
       case 'buffAllies': {
         const crit = this.rng() < this.critChance(f, null);
-        this.addFx({ type: 'ring', x: f.x, y: f.y, r: ab.radius * 0.6, color: '#7dffb0', dur: 0.5, vfx: 'roar' });
+        this.addFx({ type: 'ring', ab: ab.id, x: f.x, y: f.y, r: ab.radius * 0.6, color: '#7dffb0', dur: 0.5, vfx: 'roar' });
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.addStatus(a, ab.apply.status, ab.apply.dur);
@@ -2643,9 +2647,9 @@ class Battle {
         if (ab.apply.status2) this.addStatus(f, ab.apply.status2, ab.apply.dur2 || ab.apply.dur);
         if (ab.apply.healPct) this.heal(f, f, f.pctHp * ab.apply.healPct, { ability: true });
         if (ab.apply.shield) this.addShield(f, this.healBase(f, ab.apply.shield) * this.healPower(f), ab.apply.shieldDur || 5, f);
-        if (st === 'enraged') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 30, color: '#ff3b3b', dur: 0.4, vfx: 'roar' }); this.addText(f.x, f.y - 30, 'FRENESI!', '#ff3b3b'); }
-        else if (st === 'evasive') { this.addFx({ type: 'ring', x: f.x, y: f.y, r: 24, color: '#9fe0ff', dur: 0.4 }); this.ghost(f); }
-        else this.addFx({ type: 'shield', x: f.x, y: f.y, dur: 0.6 });
+        if (st === 'enraged') { this.addFx({ type: 'ring', ab: ab.id, x: f.x, y: f.y, r: 30, color: '#ff3b3b', dur: 0.4, vfx: 'roar' }); this.addText(f.x, f.y - 30, 'FRENESI!', '#ff3b3b'); }
+        else if (st === 'evasive') { this.addFx({ type: 'ring', ab: ab.id, x: f.x, y: f.y, r: 24, color: '#9fe0ff', dur: 0.4 }); this.ghost(f); }
+        else this.addFx({ type: 'shield', ab: ab.id, x: f.x, y: f.y, dur: 0.6 });
         break;
       }
       case 'retreat': {
@@ -2661,7 +2665,7 @@ class Battle {
       case 'stealth': {
         this.addStatus(f, 'stealth', ab.duration || 2);
         f.nextCrit = true;
-        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.5 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.5 });
         for (const e of this.fighters) if (e.target === f) e.target = null;
         break;
       }
@@ -2691,7 +2695,7 @@ class Battle {
       }
       case 'dive': {
         f.action = { type: 'dive', tgt, t: 0, dur: ab.duration || 0.8, ab, o };
-        this.addFx({ type: 'splash', x: f.x, y: f.y, dur: 0.4 });
+        this.addFx({ type: 'splash', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
         break;
       }
       case 'swoop': {
@@ -2705,15 +2709,15 @@ class Battle {
       case 'grab': this.grabThrow(f, tgt, ab, o); break;
       case 'blink': {
         const ddx = tgt.x - f.x, ddy = tgt.y - f.y, ll = dhypot(ddx, ddy) || 1;
-        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
         f.x = clamp(tgt.x + ddx / ll * (tgt.radius + f.radius + 2), ARENA.x0 + f.radius, ARENA.x1 - f.radius);
         f.y = clamp(tgt.y + ddy / ll * (tgt.radius + f.radius + 2), ARENA.y0 + f.radius, ARENA.y1 - f.radius);
         this.faceTo(f, tgt.x);
-        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
         this.meleeHit(f, tgt, Object.assign({}, ab, { range: 24 }), o);
         break;
       }
-      case 'phase': this.useReactive(f, ab, { type: 'area', x: tgt.x, y: tgt.y }); break;
+      case 'phase': this.useReactive(f, ab, { type: 'area', x: tgt.x, y: tgt.y }, true); break;
       // ---------- (v0.14) ----------
       case 'channel':
         // sopro contínuo: prende o monstro no lugar enquanto dura (controle interrompe)
@@ -2736,7 +2740,7 @@ class Battle {
       case 'spores': case 'caltrops': {
         const z = this.makeZone({ type: 'ability', style: ab.kind, x: clamp(tgt.x, ARENA.x0 + 10, ARENA.x1 - 10), y: clamp(tgt.y, ARENA.y0 + 10, ARENA.y1 - 10), r: ab.radius || 44, duration: ab.duration || 5, owner: f, ab, element: null });
         this.zones.push(z);
-        this.addFx({ type: ab.kind === 'spores' ? 'smoke' : 'ring', x: z.x, y: z.y, r: z.r, color: ab.kind === 'spores' ? '#b6d86a' : '#c9c2b0', dur: 0.5 });
+        this.addFx({ type: ab.kind === 'spores' ? 'smoke' : 'ring', ab: ab.id, x: z.x, y: z.y, r: z.r, color: ab.kind === 'spores' ? '#b6d86a' : '#c9c2b0', dur: 0.5 });
         break;
       }
       case 'bomb': {
@@ -2818,8 +2822,8 @@ class Battle {
       }
       case 'swap': {
         const a = tgt, x0 = f.x, y0 = f.y;
-        this.addFx({ type: 'smoke', x: f.x, y: f.y, dur: 0.4 });
-        this.addFx({ type: 'smoke', x: a.x, y: a.y, dur: 0.4 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
+        this.addFx({ type: 'smoke', ab: ab.id, x: a.x, y: a.y, dur: 0.4 });
         f.x = a.x; f.y = a.y; a.x = x0; a.y = y0;
         a.dodge = null;
         this.addStatus(a, 'phased', 0.6);
@@ -2839,7 +2843,7 @@ class Battle {
         tgt.dodge = null;
         this.addStatus(tgt, 'cocooned', ab.duration || 2, ab.power ? { healAmt: this.healBase(f, ab.power), src: f } : { healPct: (ab.healPct || 0.15), src: f });
         for (const e of this.fighters) if (e.target === tgt) e.target = null;
-        this.addFx({ type: 'shield', x: tgt.x, y: tgt.y, dur: 0.6 });
+        this.addFx({ type: 'shield', ab: ab.id, x: tgt.x, y: tgt.y, dur: 0.6 });
         this.addText(tgt.x, tgt.y - 30, 'CASULO!', '#efe2bf', true);
         break;
       }
@@ -2936,6 +2940,7 @@ class Battle {
       this.removeStatus(src, 'stealth');
     }
     if (isCrit) { src.stats.crits++; this.stats.crits++; }
+    if (!this.headless) this.addFx({ type: 'skillHit', ab, src, tgt, x: tgt.x, y: tgt.y, el: src ? src.element : null, crit: !!isCrit, basic: !!o.isBasic, dur: 0.3 });
     let done = 0;
     if (ab.dmg && ab.power > 0) {
       const element = ab.dmg === 'elemental' ? src.element : null;
@@ -3593,7 +3598,7 @@ class Battle {
           a.tick += a.ab.tick || 0.2;
           a.n++;
           const ab = a.ab, half = (ab.angle || 50) * Math.PI / 360, R = ab.range + f.radius;
-          this.addFx({ type: 'cone', x: f.x, y: f.y - 6, ang: a.ang, half, r: R, color: this.abColor(f, ab), dur: 0.22, vfx: ab.vfx });
+          this.addFx({ type: 'cone', ab: ab.id, x: f.x, y: f.y - 6, ang: a.ang, half, r: R, color: this.abColor(f, ab), dur: 0.22, vfx: ab.vfx });
           for (const e of this.enemiesOf(f, true)) {
             const ex = e.x - f.x, ey = e.y - f.y;
             const d = dhypot(ex, ey) - e.radius;
@@ -3715,7 +3720,7 @@ class Battle {
 
   // Duplicata: 2 ilusões que confundem os inimigos
   makeClones(f, ab) {
-    this.addFx({ type: 'flash', x: f.x, y: f.y, dur: 0.4 });
+    this.addFx({ type: 'flash', ab: ab.id, x: f.x, y: f.y, dur: 0.4 });
     const offs = [[-28, -6], [28, 6]];
     const clones = [];
     for (const [ox, oy] of offs) {
@@ -4496,7 +4501,7 @@ class Battle {
     if (this.headless) return;
     const vfx = ab.vfx || 'slash';
     const color = this.abColor(f, ab);
-    this.addFx({ type: vfx === 'bite' ? 'bite' : vfx === 'impact' ? 'impactStar' : vfx === 'whip' ? 'whip' : vfx === 'burst' ? 'burst' : 'slash',
+    this.addFx({ type: vfx === 'bite' ? 'bite' : vfx === 'impact' ? 'impactStar' : vfx === 'whip' ? 'whip' : vfx === 'burst' ? 'burst' : 'slash', ab: ab.id,
       x: t.x, y: t.y - 8, x0: f.x, y0: f.y - 8, color, dur: 0.25, flip: f.facing });
   }
 

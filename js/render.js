@@ -335,6 +335,9 @@ class BattleRenderer {
     const vt = this.vtime(b), fdt = this.lastVt != null ? clamp(vt - this.lastVt, 0, 0.1) : 0;
     this.lastVt = vt;
     this.stepVfx(fdt);
+    // visual das habilidades (js/skillfx.js; as páginas de ferramentas podem não carregá-lo)
+    const SK = typeof SkillFx !== 'undefined' ? SkillFx : null;
+    if (SK) SK.step(this, b, fdt);
     this.updateCamera(b);
     if (this.bands) { ctx.fillStyle = '#0b141c'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
     ctx.save();
@@ -347,6 +350,7 @@ class BattleRenderer {
     ctx.drawImage(this.bg, 0, 0);
     this.drawZones(ctx, b);
     this.drawAoes(ctx, b);
+    if (SK) SK.drawGround(this, ctx, b);
     this.drawTrainers(ctx, b);
 
     const items = [];
@@ -363,6 +367,7 @@ class BattleRenderer {
     this.drawFx(ctx, b);
     this.drawParticles(ctx, b);
     this.drawVfx(ctx);
+    if (SK) SK.draw(this, ctx, b);
     for (const f of b.fighters) this.drawOverhead(ctx, f, b);
     this.drawTexts(ctx, b);
     if (b.mode === 'boss') this.drawBossMood(ctx, b);
@@ -602,7 +607,9 @@ class BattleRenderer {
   }
 
   drawAoes(ctx, b) {
+    const SK = typeof SkillFx !== 'undefined' ? SkillFx : null;
     for (const a of b.aoes) {
+      if (SK && a.ab && SK.aoe(this, ctx, a, b)) continue;
       if (a.kind === 'combo') {
         // ataque combinado a caminho: anéis nas duas cores dos elementos
         const C = COMBOS[a.key];
@@ -1044,6 +1051,8 @@ class BattleRenderer {
         ctx.drawImage(art.canvas, x - art.ax, y - art.ay - 3);
         continue;
       }
+      // cada habilidade com o seu projétil (js/skillfx.js)
+      if (typeof SkillFx !== 'undefined' && SkillFx.projectile(this, ctx, p, b)) continue;
       for (let i = 0; i < p.trail.length; i++) {
         const t = p.trail[i];
         ctx.globalAlpha = (i + 1) / p.trail.length * 0.45;
@@ -1102,7 +1111,10 @@ class BattleRenderer {
   }
 
   drawFx(ctx, b) {
+    const SK = typeof SkillFx !== 'undefined' ? SkillFx : null;
     for (const fx of b.fx) {
+      // o visual próprio da habilidade substitui este genérico (js/skillfx.js)
+      if (SK && fx.ab && SK.covers(fx)) { SK.drawCovered(this, ctx, fx); continue; }
       const k = clamp(fx.t / fx.dur, 0, 1);
       const a = 1 - k;
       ctx.globalAlpha = a;

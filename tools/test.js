@@ -1401,6 +1401,24 @@ section('Bandos: 3 a 6 selvagens com um líder (mesma dificuldade do Alfa)');
   check('16 lutas de bando em arenas com os objetos novos: idênticas no servidor e no aparelho', same === total, same + '/' + total);
 }
 
+section('Visual das habilidades (v0.18): cada habilidade com o seu desenho, sem nome em balão');
+{
+  // js/skillfx.js é só da tela (pode sortear à vontade): carregado aqui só para conferir as receitas
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/skillfx.js'), 'utf8'), { filename: 'js/skillfx.js' });
+  const active = Object.values(ABILITIES).filter((a) => a.slot !== 'passive');
+  const miss = active.filter((a) => !SKILL_FX[sfxBaseId(a)]).map((a) => a.id);
+  check('toda habilidade ativa (das raças e dos chefes) tem receita de visual', !miss.length, miss.join(', '));
+  const orphan = Object.keys(SKILL_FX).filter((id) => !ABILITIES[id] && id !== PSY_ORB_AB.id);
+  check('toda receita é de uma habilidade que existe', !orphan.length, orphan.join(', '));
+  const racialOk = active.filter((a) => a.base && !a.boss).every((a) => sfxBaseId(a) === a.base);
+  const bossOk = active.filter((a) => a.boss).every((a) => a.vfxBase && ABILITIES[a.vfxBase] && sfxBaseId(a) === abilityBaseId(a.vfxBase));
+  check('a versão de cada raça usa o visual da base; a de chefe, o da habilidade de origem', racialOk && bossOk);
+  const src = ['js/battle.js', 'js/render.js', 'js/battleview.js', 'js/skillfx.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  check('nada de nome da habilidade em balão sobre quem usa (callout)', !/callout/.test(src));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/skillfx.js depois de js/render.js', idx.indexOf('js/render.js') > 0 && idx.indexOf('js/skillfx.js') > idx.indexOf('js/render.js'));
+}
+
 section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');
 {
   const src = fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8');

@@ -157,7 +157,8 @@ function bossTintOk(t) {
 (function registerBossAbilities() {
   for (const [id, baseId, over, text] of BOSS_ABILITY_DEFS) {
     const base = ABILITIES[baseId];
-    const ab = Object.assign({}, base, over, { id, boss: true });
+    // (vfxBase: o visual na luta é o da habilidade de origem, js/skillfx.js)
+    const ab = Object.assign({}, base, over, { id, boss: true, vfxBase: baseId });
     if (over.names === null || !over.names) delete ab.names;
     if (over.desc === '') delete ab.desc;
     delete ab.keys;
