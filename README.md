@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.28.2 · visual novo das raças e dos chefes)
+# Beast Arena — versão para testes (v0.29 · água, Barco de Madeira e o tutorial das profissões)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.29 a água virou lugar de verdade.** Montaria que **nada ou voa** anda na água funda (Tartaruga, Peixe-Voador e Dragão nadam; Grifo e Fênix voam por cima, e paradas sobre a água continuam no ar). Os **Peixes só aparecem na água**: nascem e passeiam na água funda das áreas, aparecem nadando (meio corpo embaixo d'água, com anéis em volta) e, perto da margem, dá para enfrentá-los da margem; longe dela, só pela água. A **Dama das Águas mora no meio do Lago Cristalino**, longe de qualquer margem. Para chegar até ela vem o **Barco de Madeira**, a montaria da nova missão-tutorial das profissões: a Artesã Iolanda ensina a coletar (machado e picareta), aprender uma receita e fabricar o casco na bancada, e entrega o barco no fim. O capítulo 2 pede o barco antes da Dama. Os mapas de água cresceram sem ser refeitos: o **Rio Cristalino** ganhou o Lago Cristalino ao norte (48x34 virou 48x50, com uma ilha e uma ilhota de pedra) e o **Pântano Sombrio** a Lagoa Escura a leste (44x34 virou 62x34, com passarela, tablado de lama e ilhotas). Detalhes em [Água, Barco de Madeira e o tutorial das profissões (v0.29)](#água-barco-de-madeira-e-o-tutorial-das-profissões-v029).
 
 **Na v0.28.2 duas partes de baixo trocaram por outras que combinam mais com a raça.** As Pernas de Pedra dos elementais viraram **Raízes Elementais**: raízes do próprio elemento penduradas embaixo do corpo (lava com veios de fogo e a gota em brasa, fios d'água pingando espuma, raios que se ramificam e raízes de pedra com cristais na ponta), que balançam juntas no andar. O Pedestal dos deuses virou a **Lótus Sagrada**: o deus flutua sobre uma flor de lótus de três anéis de pétalas rosadas, com o miolo de ouro, duas folhas redondas e o brilho divino embaixo. As habilidades das duas partes continuam as mesmas. Detalhes em [Ajustes da v0.28.2](#ajustes-da-v0282).
 
@@ -316,6 +318,20 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Água, Barco de Madeira e o tutorial das profissões (v0.29)
+
+| O quê | Como ficou |
+|---|---|
+| Andar na água funda | Só montado numa sela que atravessa a água: o **Barco de Madeira** navega, a **Tartaruga do Rio**, o **Peixe-Voador** e o **Dragão Celeste** nadam e o **Grifo** e a **Fênix** voam por cima. Sem ela, quem toca na água ou num alvo do outro lado recebe "Só dá para chegar ... pela água: só de barco ou com uma montaria que nada ou voa". Troncos mortos e pedras na água bloqueiam o barco; vitórias-régias e juncos não. Na água não dá para descer nem trocar por uma sela que não entra nela (volte à margem antes) |
+| Barco de Madeira | Barquinho a remo de tábuas (borda clara, faixa azul, banco, dois remos e uma lanterna baixa na proa). Só aparece na água: lá o treinador senta e rema (os remos entram na água na frente, varrem para trás e voltam por cima; parado, os remos descansam e o casco balança); em terra o treinador anda a pé, sem ganhar velocidade. Preso à conta: não se vende, não se troca e não vai ao Mercado |
+| Montarias que voam | Paradas em cima da água continuam no ar batendo as asas (antes elas pousavam ao parar) |
+| Peixes | A raça vive na água: nasce e passeia só na água funda das áreas (as outras raças, só em terra) e aparece nadando, com a parte de baixo apagada embaixo d'água e anéis em volta. Peixe a até 2 células da margem se enfrenta da margem; mais longe, só pela água. Toda área com peixes precisa ter água (o servidor confere ao ligar) |
+| Dama das Águas | Mora e passeia no meio do Lago Cristalino, a mais de 4 células de qualquer terra firme: a pé ninguém chega nem entra na sala dela. Aparece com o corpo enrolado embaixo d'água, só o pescoço e a cabeça de fora |
+| Missão "Ofícios: O Barco de Madeira" | Com a Artesã Iolanda, na Oficina da vila: ela dá um machado, uma picareta e a Receita: Casco de Barco. Etapas: cortar 2 Galhos de Pinho (clareira das toras, sudeste da vila), tirar 1 Minério de Cobre (pedreira, nordeste), aprender a receita na Bolsa, fabricar o Casco de Barco na bancada (Domador nível 1) e entregar o casco a ela. Prêmio: 100 de ouro e o Barco de Madeira. A vila agora só tem recursos comuns, para o tutorial sempre achar o que pede, e cada profissão sempre tem a sua parte dos recursos de cada mapa |
+| Capítulo 2 | Depois da represa, o Mateo conta que a Dama vive no meio do lago e manda o jogador à Iolanda: a etapa "faça um Barco de Madeira" passa sozinha para quem já fez a missão. Os peixes do começo do capítulo ficam no canal do rio, ao alcance da margem |
+| Mapas | Rio Cristalino 48x50: 16 linhas novas em cima com o Lago Cristalino (ilha com árvores, ilhota de pedra, praias e juncos), sem mexer no resto. Pântano Sombrio 62x34: 18 colunas novas a leste com a Lagoa Escura (passarela de madeira a partir da estrada do leste, tablado de lama, ilhotas e margens que só se alcançam pela água). Áreas de monstros e recursos novos nas duas |
+| Ilhas | Recursos também nascem em terra que só se alcança pela água (ilhas): lenha, minério e roça para quem tem barco |
 
 ## Visual novo das raças e dos chefes (v0.28)
 

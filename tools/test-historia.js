@@ -105,6 +105,32 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
       }
       return null;
     }
+    // coleta de verdade (o tutorial das profissões): o recurso do item pedido no mapa onde está o NPC da missão
+    // (a vila só tem recursos comuns: Galhos de Pinho, Minério de Cobre...). Sem nenhum livre agora, faz um nascer
+    // num lugar da profissão (preparação de teste, como o engageWild faz com os monstros)
+    async function gatherItem(item, count, mapId) {
+      const job = T.G.ITEMS[item].job;
+      for (let tries = 0; tries < 12 && ((await T.state(P)).items[item] || 0) < count; tries++) {
+        const pos = T.world.presence(P.id);
+        if (!pos || pos.map !== mapId) await T.teleport(P, mapId, C.maps[mapId].spawn[0], C.maps[mapId].spawn[1]);
+        const inst = T.world._debug.channels.get(mapId).find((i) => i.players.has(P.id));
+        let n = [...inst.nodes.values()].find((x) => x.item === item && !x.by.has(P.id) && x.by.size + x.busy.size < x.max);
+        if (!n) {
+          const rc = C.resources[mapId], used = new Set([...inst.nodes.values()].map((x) => x.x + ',' + x.y));
+          const cell = rc.cells[job].find((c) => !used.has(c[0] + ',' + c[1]));
+          n = { id: 'nhist' + tries, job, lv: T.G.ITEMS[item].lv, rar: T.G.ITEMS[item].rarity, item, x: cell[0], y: cell[1], deep: false, max: 5, by: new Set(), busy: new Set(), until: Date.now() + 600e3 };
+          inst.nodes.set(n.id, n);
+        }
+        const map = C.maps[mapId];
+        const spot = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => [n.x + dx, n.y + dy]).find(([x, y]) => map.grid[y * map.width + x] === 1);
+        await T.teleport(P, mapId, spot[0], spot[1]);
+        await sleep(100);
+        P.c.drain();
+        P.c.send({ t: 'gather', id: n.id });
+        const m = await P.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop' || x.t === 'err', 12000);
+        if (!m || m.t !== 'gather.done') problems.push('coletar ' + item + ': ' + (m ? m.text || m.t : 'sem resposta'));
+      }
+    }
     // onde aparecem monstros de uma família / de um elemento (mapas das áreas de monstros)
     const mapsWith = (fam) => Object.values(C.maps).filter((m) => (m.spawns || []).some((z) => !fam || (z.families && z.families[fam] > 0))).map((m) => m.id);
     async function doStep(qid, q, goal) {
@@ -131,6 +157,12 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
           return;
         }
         case 'collect': {
+          // recurso das profissões: coleta no mapa do NPC da missão (o tutorial das profissões, na vila)
+          if (T.G.ITEMS[goal.item] && T.G.ITEMS[goal.item].kind === 'resource') {
+            const giver = Object.values(C.npcs).find((n) => n.dialogue && JSON.stringify(C.dialogues[n.dialogue]).includes('"quest":"' + qid + '"'));
+            await gatherItem(goal.item, goal.count, giver ? giver.map : 'vila');
+            return;
+          }
           // item de história: quem dá é um NPC (diálogo); material: vem dos monstros da família
           const givers = Object.values(C.npcs).filter((n) => n.dialogue && JSON.stringify(C.dialogues[n.dialogue]).includes('"item":"' + goal.item + '"'));
           if (givers.length) {
@@ -148,6 +180,33 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
           else problems.push('não achei monstros para juntar ' + goal.item);
           return;
         }
+        case 'learn': {
+          const r = await cmd(P.token, 'jobs.learn', { item: 'rc_' + goal.recipe });
+          if (r.status !== 200) problems.push('aprender ' + goal.recipe + ': ' + (r.json && r.json.error));
+          return;
+        }
+        case 'craft': {
+          // na bancada da Oficina (perto do NPC de papel "jobs")
+          const bench = Object.values(C.npcs).find((n) => n.role === 'jobs');
+          await T.goToNpc(P, bench.id);
+          const r = await cmd(P.token, 'jobs.craft', { recipe: goal.recipe, qty: 1 });
+          if (r.status !== 200) problems.push('fabricar ' + goal.recipe + ': ' + (r.json && r.json.error));
+          return;
+        }
+        case 'quest': {
+          // outra missão (o tutorial do Barco de Madeira): quem dá é o NPC da etapa; depois, etapa por etapa
+          const sub = C.quests[goal.quest];
+          if (!(await questOf(goal.quest)) && goal.npc) await talk(goal.npc);
+          for (let k = 0; k < 40; k++) {
+            const ql = await questOf(goal.quest);
+            if (!ql) { problems.push(goal.quest + ': não começou'); return; }
+            if (ql.done) return;
+            if (process.env.DEBUG_HISTORIA) console.log('      [' + goal.quest + ' etapa ' + ql.step + '] ' + JSON.stringify(sub.steps[ql.step].goal));
+            await doStep(goal.quest, sub, sub.steps[ql.step].goal);
+          }
+          problems.push(goal.quest + ': não terminou');
+          return;
+        }
         default: problems.push('etapa de tipo desconhecido: ' + goal.type);
       }
     }
@@ -156,6 +215,21 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     async function boss(id) {
       const def = C.bosses[id];
       const tries = [];   // por que cada tentativa não venceu (aparece no problema, se não vencer)
+      // chefe da água (a Dama das Águas, no meio do lago): só de barco. Sem montar, nem chega até ela
+      if (def.water) {
+        await T.teleport(P, def.map, C.maps[def.map].spawn[0], C.maps[def.map].spawn[1]);
+        await sleep(100);
+        P.c.drain();
+        P.c.send({ t: 'boss.join', id, monsters: team });
+        const f0 = await P.c.waitFor((x) => x.t === 'boss.fight' || x.t === 'err', 8000);
+        check('a pé, ninguém chega até ' + def.name + ' (no meio do lago): só pela água', f0 && f0.t === 'err' && /pela água/.test(f0.text), f0 && (f0.text || f0.t));
+        const st = await T.state(P);
+        check('o Barco de Madeira veio da missão da Oficina', (st.items.sl_barco || 0) > 0 || (st.gear && st.gear.sela === 'sl_barco'));
+        if (!(st.gear && st.gear.sela === 'sl_barco')) await cmd(P.token, 'jobs.equip', { item: 'sl_barco' });
+        const r = await cmd(P.token, 'jobs.mount', { on: true });
+        if (r.status !== 200) problems.push('montar no barco: ' + (r.json && r.json.error));
+        await sleep(3100);   // o intervalo entre duas tentativas de chefe
+      }
       for (let k = 0; k < 6; k++) {
         await heal();
         await T.teleport(P, def.map, C.maps[def.map].spawn[0], C.maps[def.map].spawn[1]);

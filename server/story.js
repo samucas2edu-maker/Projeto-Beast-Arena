@@ -54,12 +54,32 @@ function createStory({ G, content, fail, progress }) {
   }
 
   // ---------------- missões ----------------
-  function startQuest(p, id, notes) {
+  function startQuest(p, id, notes, here) {
     const q = C().quests[id];
     if (!q || p.quests[id]) return false;
     p.quests[id] = { step: 0, n: 0, started: Date.now() };
     notes.push('Nova missão: ' + q.name);
+    // a primeira etapa já cumprida (já tem os itens, já conhece a receita...) passa na hora
+    if (doneAlready(p, q.steps[0].goal, here)) { settle(p, q.steps[0].goal); advance(p, id, notes, here); }
+    flushDone(p, notes, here);
     return true;
+  }
+  // etapa que já vem cumprida ao começar: "vá até o mapa X" estando lá, "junte N itens" já tendo, "aprenda a
+  // receita" já sabendo, "termine a missão X" com ela feita (v0.29)
+  function doneAlready(p, g, here) {
+    if (g.type === 'visit') return !!(here && here.map === g.map);
+    if (g.type === 'collect') return progress.count(p, g.item) >= g.count;
+    if (g.type === 'learn') return !!(p.recipes && Object.prototype.hasOwnProperty.call(p.recipes, g.recipe));
+    if (g.type === 'quest') return questState(p, g.quest) === 'done';
+    return false;
+  }
+  // o que a etapa cumprida leva ao passar ("consume": os itens juntados)
+  function settle(p, g) { if (g.type === 'collect' && g.consume) progress.takeItem(p, g.item, g.count); }
+  // missões que acabaram agora destravam etapas "termine a missão X" das outras (v0.29); a fila é de cada jogador
+  const justDone = new WeakMap();
+  function flushDone(p, notes, here) {
+    const list = justDone.get(p);
+    while (list && list.length) event(p, { type: 'quest', quest: list.shift() }, notes, here);
   }
   function finishQuest(p, id, notes) {
     const q = C().quests[id];
@@ -72,10 +92,13 @@ function createStory({ G, content, fail, progress }) {
     p.stats.questsDone++;
     if (progress && progress.passXp) progress.passXp(p, 'quest');
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
+    if (!justDone.has(p)) justDone.set(p, []);
+    justDone.get(p).push(id);
   }
   const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)
     && (g.element == null || g.element === ev.element) && (g.kind == null || g.kind === ev.kind) && (g.boss == null || g.boss === ev.boss);
-  // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer', npc, map, family, element, kind, count }
+  // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer'|'items'|'gather'|'learn'|'craft'|'quest', npc, map,
+  //       family, element, kind, count, job, recipe, quest }
   function event(p, ev, notes, here) {
     let changed = false;
     for (const id of Object.keys(p.quests)) {
@@ -89,6 +112,16 @@ function createStory({ G, content, fail, progress }) {
       if (g.type !== ev.type && !(g.type === 'collect' && ev.type === 'items')) continue;
       if (g.type === 'talk' || g.type === 'trainer') hit = g.npc === ev.npc;
       else if (g.type === 'visit') hit = g.map === ev.map;
+      else if (g.type === 'learn') hit = g.recipe === ev.recipe;
+      else if (g.type === 'quest') hit = g.quest === ev.quest;
+      else if (g.type === 'gather' || g.type === 'craft') {
+        // coletar com a profissão / fabricar a receita: conta cada vez (v0.29, tutorial das profissões)
+        if (g.type === 'gather' ? g.job !== ev.job : g.recipe !== ev.recipe) continue;
+        st.n = Math.min(g.count, st.n + (ev.count || 1));
+        changed = true;
+        hit = st.n >= g.count;
+        if (!hit) notes.push(q.name + ': ' + step.desc + ' (' + st.n + '/' + g.count + ')');
+      }
       else if (g.type === 'collect') {
         // juntar itens na bolsa: conta o que o jogador tem agora ("consume" tira os itens ao cumprir)
         const have = progress.count(p, g.item);
@@ -106,6 +139,7 @@ function createStory({ G, content, fail, progress }) {
       changed = true;
       advance(p, id, notes, here);
     }
+    if (justDone.has(p) && justDone.get(p).length) { flushDone(p, notes, here); changed = true; }
     return changed;
   }
   function advance(p, id, notes, here) {
@@ -115,13 +149,9 @@ function createStory({ G, content, fail, progress }) {
     st.n = 0;
     if (st.step >= q.steps.length) { finishQuest(p, id, notes); return; }
     notes.push(q.name + ': ' + q.steps[st.step].desc);
-    // etapa já cumprida ao começar: "vá até o mapa X" estando lá, ou "junte N itens" já tendo
+    // etapa já cumprida ao começar (doneAlready)
     const g = q.steps[st.step].goal;
-    if (g.type === 'visit' && here && here.map === g.map) advance(p, id, notes, here);
-    else if (g.type === 'collect' && progress.count(p, g.item) >= g.count) {
-      if (g.consume) progress.takeItem(p, g.item, g.count);
-      advance(p, id, notes, here);
-    }
+    if (doneAlready(p, g, here)) { settle(p, g); advance(p, id, notes, here); }
   }
   function log(p) {
     const out = [];
@@ -135,7 +165,7 @@ function createStory({ G, content, fail, progress }) {
         step: st.done ? q.steps.length : st.step, steps: q.steps.length,
         stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
         // para a interface marcar o NPC/mapa da etapa atual
-        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null } : null,
+        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null, recipe: step.goal.recipe || null, job: step.goal.job || null } : null,
         started: st.started || 0, finished: st.finished || 0,
         rewards: { gold: q.rewards.gold, crystals: q.rewards.crystals, dna: q.rewards.dna, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
       });
@@ -173,7 +203,7 @@ function createStory({ G, content, fail, progress }) {
       const v = fx[k];
       switch (k) {
         case 'flag': if (fx.value === false) delete p.flags[v]; else p.flags[v] = true; break;
-        case 'quest': startQuest(p, v, out.notes); break;
+        case 'quest': startQuest(p, v, out.notes, ctx.here); break;
         case 'gold':
         case 'potion':
         case 'item': {

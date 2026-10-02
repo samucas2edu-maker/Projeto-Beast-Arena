@@ -100,6 +100,9 @@ function createJobs(H) {
       const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv);
       const r = gainXp(p, node.job, xp, notes);
       p.stats.gathered++;
+      // missões: juntar itens (o recurso foi para a bolsa) e coletar com uma profissão (tutorial)
+      H.story.event(p, { type: 'items' }, notes, null);
+      H.story.event(p, { type: 'gather', job: node.job }, notes, null);
       notes.push(...progress().check(p));
       db.savePlayer(account.id, p, Date.now());
       return { item: node.item, n: 1, xp, job: node.job, lv: r.after, up: r.after > r.before, energy: need.energy, notes, state: p };
@@ -133,7 +136,7 @@ function createJobs(H) {
     const chance = G.JOB_TUNING.recipeDrop[kind] || 0;
     if (!(rand() < chance)) return null;
     const lv = G.clamp(G.resLevelOfMonster(monsterLevel) + (kind === 'wild' ? 0 : 1), 1, G.JOB_MAX);
-    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1);
+    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1 && !G.JOB_RECIPES[id].quest);
     const special = near.filter((id) => !G.JOB_RECIPES[id].shop);
     const pool = special.length && rand() < 0.75 ? special : near;
     if (!pool.length) return null;
@@ -159,13 +162,13 @@ function createJobs(H) {
     const g = G.gearOf(p);
     const fx = G.trainerFx(p);
     const mount = G.mountOf(p);
-    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, swim: !!fx.swim, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
+    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, water: !!fx.water, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
   }
   function pushGear(accountId, p) {
     const ch = db.characterByAccount(accountId);
     H.world.setGear(accountId, gearView(p, ch ? ch.look : null));
   }
-  // o jogador está na água agora (só dá para ficar lá com montaria que nada)?
+  // o jogador está na água agora (só dá para ficar lá com montaria que nada, voa ou navega)?
   function inWater(accountId) {
     const pos = H.world.presence(accountId);
     const map = pos && C().maps[pos.map];
@@ -208,8 +211,10 @@ function createJobs(H) {
       if (has(p.recipes, d.recipe)) fail(409, 'Você já conhece essa receita (dá para vender ou trocar o pergaminho).');
       progress().takeItem(p, id, 1);
       p.recipes[d.recipe] = Date.now();
+      const notes = [];
+      H.story.event(p, { type: 'learn', recipe: d.recipe }, notes, null);
       ctx.dirty = true;
-      return { learned: d.recipe };
+      return { learned: d.recipe, notes };
     };
     // fabricar na bancada: receita conhecida, nível da profissão e ingredientes conferidos aqui
     Cmd['jobs.craft'] = (ctx, a) => {
@@ -218,9 +223,12 @@ function createJobs(H) {
       if (typeof a.recipe !== 'string' || !has(G.JOB_RECIPES, a.recipe)) fail(400, 'Receita desconhecida.');
       const r = G.JOB_RECIPES[a.recipe];
       if (!has(p.recipes, r.id)) fail(409, 'Você não conhece essa receita.');
+      // receita de missão (o casco do barco): uma vez, enquanto a missão pede
+      if (r.quest && H.story.questState(p, r.quest) !== 'active') fail(409, 'Essa receita é da missão ' + (H.C().quests[r.quest] ? H.C().quests[r.quest].name : r.quest) + '.');
+      if (r.quest && progress().count(p, r.out.item) > 0) fail(409, 'Você já fez o ' + r.name + ': leve para a Artesã Iolanda.');
       const lv = G.jobLevel(p, r.job);
       if (r.lv > lv) fail(409, 'Essa receita pede ' + jobName(r.job) + ' nível ' + r.lv + ' (você é nível ' + lv + ').');
-      const n = H.int(a.qty == null ? 1 : a.qty, 'Quantidade', 1, G.JOB_TUNING.craftMax);
+      const n = H.int(a.qty == null ? 1 : a.qty, 'Quantidade', 1, r.quest ? 1 : G.JOB_TUNING.craftMax);
       const missing = Object.entries(r.cost).filter(([item, q]) => progress().count(p, item) < q * n).map(([item, q]) => (q * n - progress().count(p, item)) + 'x ' + G.ITEMS[item].name);
       if (missing.length) fail(409, 'Faltam ingredientes: ' + missing.join(', ') + '.');
       for (const [item, q] of Object.entries(r.cost)) progress().takeItem(p, item, q * n);
@@ -230,6 +238,9 @@ function createJobs(H) {
       const xp = xpFor(p, r.job, r.xp, r.lv) * n;
       const up = gainXp(p, r.job, xp, notes);
       p.stats.crafted += n;
+      // missões: fabricar (tutorial) e juntar itens
+      H.story.event(p, { type: 'craft', recipe: r.id, count: n }, notes, null);
+      H.story.event(p, { type: 'items' }, notes, null);
       ctx.dirty = true;
       return { made: r.out.n * n, name: r.name.replace(/ \(\d+\)$/, ''), xp, job: r.job, lv: up.after, up: up.after > up.before, notes };
     };
@@ -249,8 +260,8 @@ function createJobs(H) {
         else { const g = G.gearOf(p); slot = !g.anel1 ? 'anel1' : !g.anel2 ? 'anel2' : 'anel1'; }
       }
       const g = G.gearOf(p);
-      // montaria que nada não sai debaixo de quem está na água
-      if (slot === 'sela' && g.mounted && G.ITEMS[g.sela].mount.swim && !d.mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de trocar de montaria.');
+      // montaria que anda na água (nada, voa ou navega) não sai debaixo de quem está na água
+      if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && !G.mountWater(d.mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de trocar de montaria.');
       regenSync(p);
       progress().takeItem(p, id, 1);
       if (g[slot]) progress().addItem(p, g[slot], 1);
@@ -264,7 +275,7 @@ function createJobs(H) {
       const slot = H.oneOf(a.slot, G.GEAR_SLOTS, 'Lugar');
       const g = G.gearOf(p);
       if (!g[slot]) fail(409, 'Não há nada aí.');
-      if (slot === 'sela' && g.mounted && G.ITEMS[g.sela].mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de guardar a montaria.');
+      if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de guardar a montaria.');
       regenSync(p);
       progress().addItem(p, g[slot], 1);
       p.gear = Object.assign({}, g, { [slot]: null }, slot === 'sela' ? { mounted: false } : null);
@@ -278,7 +289,7 @@ function createJobs(H) {
       if (typeof a.on !== 'boolean') fail(400, 'Opção inválida.');
       const g = G.gearOf(p);
       if (a.on && !g.sela) fail(409, 'Equipe uma sela primeiro (o Domador faz).');
-      if (!a.on && g.mounted && G.ITEMS[g.sela].mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
+      if (!a.on && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
       regenSync(p);
       p.gear = Object.assign({}, g, { mounted: a.on && !!g.sela });
       ctx.dirty = true;

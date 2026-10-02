@@ -285,7 +285,7 @@ function createSocial(H) {
         if (k === 'potions') { if (!has(H.G.POTIONS, id) || !(p.potions[id] >= n)) fail(409, 'Você não tem essas poções.'); }
         else {
           const def = H.progress.itemDef(id);
-          if (!def || def.kind === 'quest') fail(400, 'Esse item não pode ser trocado.');
+          if (!def || def.kind === 'quest' || def.bound) fail(400, 'Esse item não pode ser trocado.');
           if (H.progress.count(p, id) < n) fail(409, 'Você não tem esses itens.');
         }
         off[k][id] = n;

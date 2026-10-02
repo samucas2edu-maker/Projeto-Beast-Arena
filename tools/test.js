@@ -2022,10 +2022,11 @@ section('Montarias únicas e animações de coleta (v0.22)');
   const saddles = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'saddle');
   check('toda sela traz uma montaria própria (modelo de js/models/mounts.js, nada do gerador de monstros)', saddles.length >= 12 && saddles.every((id) => {
     const m = ITEMS[id].mount;
-    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => k === 'model' || k === 'swim');
+    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => ['model', 'swim', 'fly', 'boat'].includes(k));
   }), saddles.filter((id) => !ITEMS[id].mount || !Mounts.def(ITEMS[id].mount.model)).join());
   check('... cada sela com a sua criatura (nenhuma repetida) e nada a mais registrado', new Set(saddles.map((id) => ITEMS[id].mount.model)).size === saddles.length && Mounts.ids().length === saddles.length);
   check('a sela que nada (água funda) é a da montaria que nada, e só ela', saddles.every((id) => !!ITEMS[id].mount.swim === !!Mounts.def(ITEMS[id].mount.model).swim));
+  check('... a que voa é a da montaria que voa, e o barco é o do modelo de barco (v0.29)', saddles.every((id) => !!ITEMS[id].mount.fly === !!Mounts.def(ITEMS[id].mount.model).fly && !!ITEMS[id].mount.boat === !!Mounts.def(ITEMS[id].mount.model).boat));
   const poses = (id) => ['idle', 'breath', 'blink'].concat(Array.from({ length: Mounts.RUN }, (_, i) => 'run' + i)).concat(Mounts.def(id).swim ? Array.from({ length: Mounts.SWIM }, (_, i) => 'swim' + i).concat(['swimI']) : []);
   const bad = [];
   for (const id of Mounts.ids()) for (const p of poses(id)) {
@@ -2035,7 +2036,8 @@ section('Montarias únicas e animações de coleta (v0.22)');
   }
   check('toda montaria monta todas as poses (parada, respirando, piscando, ' + Mounts.RUN + ' de corrida e as de nado), com assento', !bad.length, bad.slice(0, 6).join(', '));
   const sig = (b) => JSON.stringify(b.prims);
-  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
+  // (o barco não corre em terra: lá o treinador anda a pé; ele rema na água, conferido na seção do barco)
+  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().filter((id) => !Mounts.def(id).boat).every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
   // o desenho de verdade de cada uma (de três quartos), e o treinador sentado nela, juntados pela profundidade
   const drawn = Mounts.ids().map((id) => {
     const mf = Mounts.frame(id, 'se', 'idle'), rf = Avatar.raw(DEFAULT_LOOK, 'se', 'ride');
@@ -2043,8 +2045,10 @@ section('Montarias únicas e animações de coleta (v0.22)');
     const n = (f) => { let k = 0; for (const v of f.buf) if (v >>> 24) k++; return k; };
     return { id, mount: n(mf), rider: n(rf), both: n(c), inside: mf.ax + mf.seat[0] >= 0 && mf.ax + mf.seat[0] < mf.w && mf.ay + mf.seat[1] >= 0 && mf.ay + mf.seat[1] < mf.h };
   });
-  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4),
-    drawn.filter((d) => !(d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
+  // (o barco é menor que as criaturas: o treinador senta dentro dele)
+  const bigEnough = (d) => d.mount > (Mounts.def(d.id).boat ? 200 : 300);
+  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => bigEnough(d) && d.inside && d.both > d.mount + d.rider * 0.4),
+    drawn.filter((d) => !(bigEnough(d) && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
   // coleta: ferramenta na mão (as 3 fases), dos dois lados, a pé e montado; a mão alcança o cabo (braço de 2 ossos)
   const tools = ['pick', 'axe', 'hoe', 'rod'];
   let reach = true, built = true, mirror = true;
@@ -2071,6 +2075,74 @@ section('Montarias únicas e animações de coleta (v0.22)');
   }
   const missing = [...asked].filter((n) => !new RegExp("case '" + n + "'").test(audio));
   check('todo som pedido pela tela existe em js/audio.js (golpes de coleta, pesca, bumerangue)', ['mine', 'chop', 'dig', 'cast', 'splash', 'whirl'].every((n) => asked.has(n)) && !missing.length, missing.join(', '));
+}
+
+section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das Águas na água');
+{
+  const { loadShared } = require('../server/shared');
+  const { loadContent, waterFar } = require('../server/content');
+  const G = loadShared();
+  // o Barco de Madeira: montaria da missão, presa à conta, só na água
+  const boat = G.ITEMS.sl_barco, def = Mounts.def('barco');
+  check('Barco de Madeira: sela que navega (modelo próprio que só aparece na água)', !!boat && boat.kind === 'saddle' && boat.mount.boat === true && boat.mount.swim === true && !!def && def.boat === true && def.swim === true);
+  check('... preso à conta: não se vende (sem preço), não é de profissão (fora do Mercado) e não está na Oficina', boat.bound === true && !(boat.sell > 0) && !boat.job && !G.JOB_SHOP_IDS.includes('sl_barco'));
+  const sig = (b) => JSON.stringify(b.prims);
+  const rows = [0, 1, 2, 3].map((i) => Mounts.build('barco', 'swim' + i));
+  check('... os remos remam: os 4 quadros de nado são diferentes e todos cortam na linha da água', new Set(rows.map(sig)).size === 4 && rows.every((b) => b.clipY === 0));
+  // a receita do casco é da missão: não cai, não está na Oficina e não se troca
+  const rc = G.JOB_RECIPES.casco_barco, scroll = G.ITEMS.rc_casco_barco;
+  check('receita do Casco de Barco: do Domador nível 1, da missão oficina_barco, com ingredientes comuns de nível 1', !!rc && rc.job === 'tamer' && rc.lv === 1 && rc.quest === 'oficina_barco' && rc.out.item === 'casco_barco'
+    && Object.keys(rc.cost).every((id) => G.ITEMS[id].kind === 'resource' && G.ITEMS[id].lv === 1 && G.ITEMS[id].rarity === 'comum'));
+  check('... o pergaminho e o casco são presos à conta (não se vendem nem se trocam)', scroll.bound === true && !(scroll.sell > 0) && G.ITEMS.casco_barco.bound === true && G.ITEMS.casco_barco.kind === 'quest' && !G.JOB_SHOP_IDS.includes('rc_casco_barco'));
+  // como cada sela atravessa a água funda
+  const how = (id) => G.mountWater(G.ITEMS[id].mount);
+  check('água funda: o barco navega, Tartaruga, Peixe-Voador e Dragão nadam, Grifo e Fênix voam; as outras não entram',
+    how('sl_barco') === 'boat' && how('sl_tartaruga') === 'swim' && how('sl_peixeVoador') === 'swim' && how('sl_dragao') === 'swim' && how('sl_grifo') === 'fly' && how('sl_fenix') === 'fly'
+    && ['sl_lobo', 'sl_lagarto', 'sl_ave', 'sl_lince', 'sl_loboAlfa', 'sl_tigre', 'sl_unicornio'].every((id) => how(id) === null));
+  const fxWith = (sela, mounted) => G.trainerFx({ gear: { sela, mounted } });
+  check('... e o treinador só anda na água montado nela (trainerFx.water)', fxWith('sl_barco', true).water && fxWith('sl_grifo', true).water && fxWith('sl_tartaruga', true).water
+    && !fxWith('sl_barco', false).water && !fxWith('sl_lobo', true).water && fxWith('sl_grifo', true).fly && !fxWith('sl_grifo', true).swim && fxWith('sl_barco', true).boat);
+  check('... e a ficha da sela diz isso', /voa por cima da água funda/.test(G.ITEMS.sl_grifo.desc) && /voa por cima da água funda/.test(G.ITEMS.sl_fenix.desc) && /nadando/.test(G.ITEMS.sl_tartaruga.desc));
+  check('só os Peixes vivem na água (raça aquática)', G.FAMILY_IDS.filter((f) => G.familyAquatic(f)).join() === 'fish');
+  // água navegável: água funda sem objeto que bloqueie (vitória-régia e junco não bloqueiam; tronco morto sim)
+  const wmap = { width: 3, height: 1, ground: ['www'], objects: [['lilypad', 0, 0], ['deadTree', 2, 0]] };
+  const wg = G.buildWaterGrid(wmap);
+  check('grade da água: vitória-régia deixa passar, tronco morto na água bloqueia', wg[0] === 1 && wg[1] === 1 && wg[2] === 0);
+  let c = null;
+  try { c = loadContent(G); } catch (e) { /* o teste do conteúdo já acusa */ }
+  if (c) {
+    const rio = c.maps.rio, pantano = c.maps.pantano;
+    check('Rio Cristalino maior, com o Lago Cristalino ao norte (48x50) e o Pântano com a Lagoa Escura a leste (62x34)', rio.width === 48 && rio.height === 50 && pantano.width === 62 && pantano.height === 34);
+    let lake = 0;
+    for (let i = 0; i < rio.water.length; i++) lake += rio.water[i];
+    check('... o rio tem bem mais água que antes (lago grande para navegar)', lake > 600, String(lake));
+    // toda área com peixes tem água; os peixes nascem na água e os outros em terra
+    const bad = [];
+    for (const m of Object.values(c.maps)) for (const sp of m.spawns) {
+      const fams = Object.entries(sp.families || G.BIOMES[m.biome].spawns).filter(([, v]) => v > 0).map(([f]) => f);
+      if (fams.includes('fish') && !sp.water.length) bad.push(m.id + ':' + sp.id);
+      if (sp.water.some(([x, y]) => !m.water[y * m.width + x]) || sp.cells.some(([x, y]) => m.grid[y * m.width + x] !== 1)) bad.push(m.id + ':' + sp.id + ' (célula errada)');
+    }
+    check('toda área com peixes tem água funda, e as células de água e de terra de cada área são as certas', !bad.length, bad.join(', '));
+    // a Dama das Águas mora no meio do lago, longe da margem: a pé ninguém chega (nem fica a BOSS_RANGE dela)
+    const dama = c.bosses.dama_das_aguas;
+    const far = waterFar(rio, G.BOSS_RANGE + 1);
+    check('a Dama das Águas é chefe da água: mora na água funda do lago, a mais de ' + G.BOSS_RANGE + ' células da terra firme', dama.water === true && rio.water[dama.y * rio.width + dama.x] === 1 && far[dama.y * rio.width + dama.x] === 1 && !!dama.farWater);
+    let roam = 0;
+    for (let y = dama.y - G.BOSS_ROAM; y <= dama.y + G.BOSS_ROAM; y++) for (let x = dama.x - G.BOSS_ROAM; x <= dama.x + G.BOSS_ROAM; x++) if (x >= 0 && y >= 0 && x < rio.width && y < rio.height && dama.farWater[y * rio.width + x]) roam++;
+    check('... e tem água longe da margem para passear em volta da casa', roam >= 20, String(roam));
+    const others = Object.values(c.bosses).filter((b) => b.id !== 'dama_das_aguas');
+    check('... os outros chefes continuam em terra', others.every((b) => !b.water && c.maps[b.map].grid[b.y * c.maps[b.map].width + b.x] === 1));
+    // a vila (lugar do tutorial das profissões) só tem recursos comuns; a missão e o capítulo 2
+    check('recursos da vila: só comuns (o tutorial sempre acha Galhos de Pinho e Minério de Cobre)', c.resources.vila.rarities && c.resources.vila.rarities.comum > 0 && G.JOB_RARITY_IDS.filter((r) => r !== 'comum').every((r) => !c.resources.vila.rarities[r]));
+    const q = c.quests.oficina_barco, cap2 = c.quests.cap2_rio;
+    const types = q ? q.steps.map((st) => st.goal.type).join() : '';
+    check('missão-tutorial O Barco de Madeira: coletar com machado e picareta, aprender a receita, fabricar na bancada e entregar o casco', types === 'collect,collect,learn,craft,talk' && q.rewards.items.sl_barco === 1
+      && q.steps[0].goal.item === 'r_galhos_1' && q.steps[1].goal.item === 'r_minerio_1' && q.steps[3].goal.recipe === 'casco_barco');
+    const iq = cap2.steps.findIndex((st) => st.goal.type === 'quest'), ib = cap2.steps.findIndex((st) => st.goal.boss === 'dama_das_aguas');
+    check('... e o capítulo 2 pede o barco antes da Dama das Águas', iq >= 0 && cap2.steps[iq].goal.quest === 'oficina_barco' && ib === iq + 1);
+    check('dica do barco no tutorial', !!G.TIPS.barco);
+  }
 }
 
 section('Personagem: aparência');

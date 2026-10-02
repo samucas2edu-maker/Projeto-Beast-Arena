@@ -218,7 +218,10 @@ function fxText(fx) {
     const d = TRAINER_FX[k];
     out.push(d.fmt === 'perMin' ? '+' + String(Math.round(v * 1000) / 10).replace('.', ',') + '% da vida por minuto (' + d.name + ')' : '+' + Math.round(v * 100) + '% de ' + d.name);
   }
-  if (fx && fx.swim) out.push('atravessa a água funda nadando');
+  // água funda (v0.29): o barco navega, as que nadam atravessam nadando e as aladas voam por cima
+  if (fx && fx.boat) out.push('navega na água funda (em terra, você anda a pé)');
+  else if (fx && fx.swim) out.push('atravessa a água funda nadando');
+  if (fx && fx.fly) out.push('voa por cima da água funda');
   return out.join(', ');
 }
 
@@ -355,7 +358,8 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
 }
 
 // Domador: selas. Cada sela traz a sua montaria, uma criatura própria (modelo em js/models/mounts.js, nada do
-// gerador de monstros): speed = +velocidade no mapa; swim = atravessa a água funda nadando
+// gerador de monstros): speed = +velocidade no mapa; swim = atravessa a água funda nadando; fly = voa por
+// cima dela (v0.29: montaria que nada ou voa anda na água)
 const SADDLES = [
   { key: 'lobo', lv: 1, name: 'Sela de Lobo Cinzento', speed: 0.15 },
   { key: 'lagarto', lv: 2, name: 'Sela de Lagarto Corredor', speed: 0.2 },
@@ -365,16 +369,29 @@ const SADDLES = [
   { key: 'loboAlfa', lv: 6, name: 'Sela de Lobo Alfa', speed: 0.35, fx: { docility: 0.03 } },
   { key: 'tigre', lv: 7, name: 'Sela de Tigre de Guerra', speed: 0.4, fx: { dropRate: 0.05 } },
   { key: 'peixeVoador', lv: 8, name: 'Sela de Peixe-Voador', speed: 0.35, swim: true, fx: { gatherSpeed: 0.05 } },
-  { key: 'grifo', lv: 9, name: 'Sela de Grifo', speed: 0.5, fx: { jobXp: 0.05 } },
+  { key: 'grifo', lv: 9, name: 'Sela de Grifo', speed: 0.5, fly: true, fx: { jobXp: 0.05 } },
   { key: 'dragao', lv: 10, name: 'Sela de Dragão Celeste', speed: 0.6, swim: true, fx: { docility: 0.03, jobXp: 0.05 } },
 ];
 for (const s of SADDLES) {
   const id = 'sl_' + s.key;
   const fx = Object.assign({ moveSpeed: s.speed }, s.fx || {});
-  JOB_ITEMS[id] = { name: s.name, kind: 'saddle', job: 'tamer', lv: s.lv, fx, mount: { model: s.key, swim: !!s.swim }, sell: 30 * s.lv, color: '#7dffb0' };
+  JOB_ITEMS[id] = { name: s.name, kind: 'saddle', job: 'tamer', lv: s.lv, fx, mount: { model: s.key, swim: !!s.swim, fly: !!s.fly }, sell: 30 * s.lv, color: '#7dffb0' };
   recipe('sela_' + s.key, 'tamer', s.lv, { item: id, n: 1 },
     plus({ [R('couro', s.lv)]: 3, [R('la', s.lv)]: 2, [R('tora', s.lv)]: 2, [R('minerio', s.lv)]: 1, [R('pelagem', s.lv)]: 1 }, s.lv, [[9, 'osso', 1]]), { shop: true });
 }
+// Barco de Madeira (v0.29): a montaria da missão-tutorial das profissões ("O Barco de Madeira", da Artesã
+// Iolanda). A missão ensina a coletar, aprender a receita e fabricar o casco na bancada; o barco vem no fim
+// dela (não se fabrica direto, não se compra e não cai). Navega na água funda; em terra, o treinador anda a
+// pé (a tela só desenha o barco na água). bound: preso à conta (não se vende, não se troca, nem no Mercado).
+JOB_ITEMS.sl_barco = {
+  name: 'Barco de Madeira', kind: 'saddle', lv: 1, fx: {}, mount: { model: 'barco', swim: true, fly: false, boat: true }, sell: 0, bound: true, color: '#d8a25e',
+  desc: 'Montaria da missão O Barco de Madeira (Artesã Iolanda). Navega na água funda: lagos e rios fundos, peixes longe da margem, pesca em água funda e a Dama das Águas no meio do lago. Em terra você anda a pé. Equipe como sela e toque em Montar. Preso à conta: não se vende nem se troca.',
+};
+JOB_ITEMS.casco_barco = {
+  name: 'Casco de Barco', kind: 'quest', lv: 1, sell: 0, bound: true, color: '#c08a52',
+  desc: 'O casco que você fez na bancada da Oficina. Leve à Artesã Iolanda para ela terminar o seu Barco de Madeira.',
+};
+recipe('casco_barco', 'tamer', 1, { item: 'casco_barco', n: 1 }, { [R('galhos', 1)]: 2, [R('minerio', 1)]: 1 }, { quest: 'oficina_barco' });
 
 // Alfaiate: skins (look: o que muda na aparência; fx: pequenos atributos de algumas)
 const SKINS = [
@@ -405,7 +422,7 @@ const MASTERPIECES = [
     item: { id: 'f_lendario', name: 'Banquete Lendário', kind: 'consumable', use: { food: { str: 0.08, elem: 0.08, def: 0.08, hp: 0.08 }, battles: 8 }, sell: 300, color: '#ffb13b' } },
   { key: 'sela_unicornio', job: 'tamer', lv: 7, cost: { cacLend: 1, madLend: 1, couro: 3, pelagem: 1 },
     item: { id: 'sl_unicornio', name: 'Sela de Unicórnio', kind: 'saddle', fx: { moveSpeed: 0.5, docility: 0.04, gatherSpeed: 0.05 }, sell: 900, color: '#ffb13b',
-      mount: { model: 'unicornio', swim: false } } },
+      mount: { model: 'unicornio', swim: false, fly: false } } },
   { key: 'traje_artesao', job: 'tailor', lv: 7, cost: { fazLend: 1, cacLend: 1, la: 3, fibra: 1 },
     item: { id: 'sk_artesao', name: 'Traje do Mestre Artesão', kind: 'skin', fx: { gatherSpeed: 0.06, jobXp: 0.06 }, sell: 700, color: '#ffb13b',
       look: { outfit: 'gibao', hat: 'capacete', color: 4, color2: 1, hatColor: 4 } } },
@@ -413,7 +430,7 @@ const MASTERPIECES = [
     item: { id: 'j_colar_vinculo', name: 'Colar do Vínculo', kind: 'jewel', slot: 'colar', fx: { docility: 0.08, regen: 0.012 }, sell: 1500, color: '#ffb13b' } },
   { key: 'sela_fenix', job: 'tamer', lv: 10, cost: { madLend: 1, cacLend: 1, pelagem: 2, couro: 3 },
     item: { id: 'sl_fenix', name: 'Sela de Fênix', kind: 'saddle', fx: { moveSpeed: 0.7, jobXp: 0.08, dropRate: 0.08 }, sell: 1800, color: '#ffb13b',
-      mount: { model: 'fenix', swim: false } } },
+      mount: { model: 'fenix', swim: false, fly: true } } },
 ];
 for (const m of MASTERPIECES) {
   const it = Object.assign({ job: m.job, lv: m.lv, masterpiece: true }, m.item);
@@ -447,6 +464,8 @@ for (const id of JOB_RECIPE_IDS) {
     price: r.shop ? JOB_TUNING.recipePrice * r.lv * r.lv : 0,
     desc: 'Ensina ' + JOBS[r.job].name + ' (nível ' + r.lv + ') a fazer ' + r.name + ' na bancada da Oficina das Profissões. Use na bolsa para aprender.',
   };
+  // receita de missão (quest = id da missão): vem da missão, não se vende, não se troca e não cai de monstros
+  if (r.quest) Object.assign(JOB_ITEMS['rc_' + id], { sell: 0, bound: true, desc: JOB_ITEMS['rc_' + id].desc + ' Receita de missão: não se vende nem se troca.' });
 }
 // descrição dos itens fabricados (com os números)
 for (const [id, d] of Object.entries(JOB_ITEMS)) {
@@ -454,7 +473,7 @@ for (const [id, d] of Object.entries(JOB_ITEMS)) {
   const lvTxt = JOBS[d.job].name + ' nível ' + d.lv + '. ';
   if (d.kind === 'consumable') d.desc = lvTxt + foodText(d.use).replace(/^./, (c) => c.toUpperCase()) + '.';
   else if (d.kind === 'jewel') d.desc = lvTxt + (d.slot === 'anel' ? 'Anel' : 'Colar') + ': ' + fxText(d.fx) + '.';
-  else if (d.kind === 'saddle') d.desc = lvTxt + 'Montaria: ' + fxText(Object.assign({}, d.fx, { swim: d.mount.swim })) + '.';
+  else if (d.kind === 'saddle') d.desc = lvTxt + 'Montaria: ' + fxText(Object.assign({}, d.fx, { swim: d.mount.swim, fly: d.mount.fly, boat: d.mount.boat })) + '.';
   else if (d.kind === 'skin') d.desc = lvTxt + 'Skin do personagem' + (fxText(d.fx) ? ': ' + fxText(d.fx) : ' (só aparência)') + '.';
   void id;
 }
@@ -483,14 +502,21 @@ function gearOf(p) {
   if (!out.sela) out.mounted = false;
   return out;
 }
-// efeitos somados (com teto); swim: a montaria nada
+// como a montaria atravessa a água funda (v0.29): 'boat' (navega), 'swim' (nada), 'fly' (voa por cima) ou
+// null (não entra na água)
+const mountWater = (m) => (!m ? null : m.boat ? 'boat' : m.swim ? 'swim' : m.fly ? 'fly' : null);
+// efeitos somados (com teto); swim: a montaria nada (ou navega: o barco); fly: voa; water: anda na água funda
 function trainerFx(p) {
   const g = gearOf(p), out = {};
   const add = (fx) => { for (const k of TRAINER_FX_IDS) if (fx && fx[k]) out[k] = (out[k] || 0) + fx[k]; };
   for (const s of ['colar', 'anel1', 'anel2', 'skin']) if (g[s]) add(ITEMS[g[s]].fx);
   if (g.sela && g.mounted) add(ITEMS[g.sela].fx);
   for (const k of Object.keys(out)) out[k] = Math.round(Math.min(out[k], TRAINER_FX[k].max) * 10000) / 10000;
-  out.swim = !!(g.sela && g.mounted && ITEMS[g.sela].mount.swim);
+  const mt = g.sela && g.mounted ? ITEMS[g.sela].mount : null;
+  out.swim = !!(mt && mt.swim);
+  out.fly = !!(mt && mt.fly);
+  out.boat = !!(mt && mt.boat);
+  out.water = !!mountWater(mt);
   return out;
 }
 // montaria em uso (aparência para o mapa) ou null

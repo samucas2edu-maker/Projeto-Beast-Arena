@@ -275,7 +275,7 @@ Object.assign(Screens, {
       const r = await Game.cmd('bag.list');
       if (Screens.current !== 'shop') return;
       body.innerHTML = '';
-      const sellable = r.items.filter((x) => x.sell > 0 && x.kind !== 'quest');
+      const sellable = r.items.filter((x) => x.sell > 0 && x.kind !== 'quest' && !x.bound);
       if (!sellable.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nada para vender. Materiais caem dos monstros selvagens que você vence.')); return; }
       body.appendChild(el('div', { class: 'panel' }, sellable.map((it) => {
         const sell = (n) => Game.act(async () => {
@@ -734,7 +734,7 @@ Object.assign(Screens, {
   // o que eu tenho para vender (itens das profissões na bolsa e poções)
   goodsMine() {
     const s = Game.s, out = [];
-    for (const id of Object.keys(s.items || {})) if (s.items[id] > 0 && ITEMS[id] && ITEMS[id].job) out.push(id);
+    for (const id of Object.keys(s.items || {})) if (s.items[id] > 0 && ITEMS[id] && ITEMS[id].job && !ITEMS[id].bound) out.push(id);
     for (const p of POTION_IDS) if ((s.potions[p] || 0) > 0) out.push('p:' + p);
     return out.sort((a, b) => (Screens.goodsName(a) < Screens.goodsName(b) ? -1 : 1));
   },

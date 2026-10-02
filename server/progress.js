@@ -353,7 +353,7 @@ function createProgress(H) {
       H.needRole(ctx, 'shop', 'um vendedor');
       const id = str(a.item, 'Item', 30);
       const def = itemDef(id);
-      if (!def || !(def.sell > 0) || def.kind === 'quest') fail(400, 'Esse item não pode ser vendido.');
+      if (!def || !(def.sell > 0) || def.kind === 'quest' || def.bound) fail(400, 'Esse item não pode ser vendido.');
       const n = int(a.qty, 'Quantidade', 1, 999);
       takeItem(p, id, n);
       gainGold(p, def.sell * n);
@@ -369,7 +369,7 @@ function createProgress(H) {
         // profissões: profissão, nível, raridade, receita (já conhecida?), lugar da joia
         return { id, qty: n, name: d.name, kind: d.kind, desc: d.desc || '', sell: d.sell || 0, color: d.color || null, use: d.use || null,
           job: d.job || undefined, lv: d.lv || undefined, rarity: d.rarity || undefined, recipe: d.recipe || undefined,
-          known: d.recipe ? has(p.recipes, d.recipe) : undefined, slot: d.slot || undefined };
+          known: d.recipe ? has(p.recipes, d.recipe) : undefined, slot: d.slot || undefined, bound: d.bound || undefined };
       });
       return { items: list };
     };

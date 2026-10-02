@@ -635,9 +635,13 @@ const WorldView = {
       ctx.fillStyle = e.st === 'lobby' ? '#5fd4ff' : '#ff4d3a';
       pxEllipse(ctx, fx, fy + 1, rx + 3 + k * 2, 3.5 + k);
       ctx.globalAlpha = e.st === 'fight' ? 0.55 : 1;
-      ctx.fillStyle = 'rgba(12,24,12,0.4)';
-      pxEllipse(ctx, fx, fy + 1, rx, 2.6);
-      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      // chefe da água (a Dama das Águas): o corpo enrolado embaixo d'água, só o pescoço e a cabeça de fora
+      if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, 0, Models.slithers(e.mon) ? 0.16 : 0.3, e.st === 'fight' ? 0.55 : 1);
+      else {
+        ctx.fillStyle = 'rgba(12,24,12,0.4)';
+        pxEllipse(ctx, fx, fy + 1, rx, 2.6);
+        ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      }
       ctx.globalAlpha = 1;
       return;
     }
@@ -651,9 +655,13 @@ const WorldView = {
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
       ctx.globalAlpha = (e.st === 'fight' ? 0.55 : 1) * born;
-      ctx.fillStyle = 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
-      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      // peixe (raça aquática) na água funda: nadando, com o corpo meio embaixo d'água
+      if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, e.walkPh, 0.3, ctx.globalAlpha);
+      else {
+        ctx.fillStyle = 'rgba(12,24,12,0.35)';
+        pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
+        ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      }
       ctx.globalAlpha = 1;
       return;
     }
@@ -663,7 +671,8 @@ const WorldView = {
     // coletando: o golpe da profissão (ferramenta na mão, virado para o recurso)
     const ws = e.st === 'gather' && !moving ? this.workState(e, t) : null;
     if (ws) { e.dir = this.gatherDir(e); this.workTick(e, ws, t); }
-    if (e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt)) { this.drawMount(ctx, e, t, fx, fy, ws); return; }
+    // montado: a montaria e o treinador juntos (o barco só aparece na água: em terra, o treinador anda a pé)
+    if (e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt) && !(Mounts.def(e.mt).boat && !this.onWater(e))) { this.drawMount(ctx, e, t, fx, fy, ws); return; }
     const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : ws ? this.workPose(e, ws) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
@@ -792,15 +801,24 @@ const WorldView = {
   // parte e juntados pela profundidade. Correndo, o quadro anda com a distância (gait.stride células por
   // ciclo); parada, respira e pisca; na água funda nada com só o lombo de fora (e rema devagar parada); as
   // aladas voam baixo enquanto andam
+  // a célula de agora é água funda?
+  onWater(e) {
+    const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
+    return !!(m && m.ground[cy] && m.ground[cy][cx] === 'w');
+  },
   drawMount(ctx, e, t, fx, fy, ws) {
-    const d = Mounts.def(e.mt), moving = !!e.path, m = World.map;
-    const cx = Math.round(e.x), cy = Math.round(e.y);
-    const wet = !!(d.swim && m && m.ground[cy] && m.ground[cy][cx] === 'w');
+    const d = Mounts.def(e.mt), moving = !!e.path;
+    const water = this.onWater(e);
+    const wet = !!(d.swim && water);
+    // as aladas (que voam ou flutuam) paradas em cima da água continuam no ar, batendo as asas (v0.29)
+    const hoverWater = water && !wet && !!(d.fly || d.hover);
     const cells = e.walkPh / 2;
     let mpose, rpose;
     const idle = Avatar.idlePose(t, e.idlePh);
-    if (wet) mpose = 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
+    // o barco parado rema devagar (swimI = os remos descansando, na metade do tempo)
+    if (wet) mpose = !moving && d.boat && (t / 2600 + e.idlePh) % 2 < 1 ? 'swimI' : 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
     else if (moving) mpose = 'run' + ((Math.floor(cells / d.gait.stride * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
+    else if (hoverWater) mpose = 'run' + ((Math.floor((t / 1000 + e.idlePh) * 1.4 * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
     else {
       const s2 = t / 1000 + e.idlePh * 1.7;
       mpose = s2 % 4.9 < 0.14 ? 'blink' : idle === 'breath' ? 'breath' : 'idle';
@@ -808,9 +826,13 @@ const WorldView = {
     if (ws) rpose = this.workPose(e, ws, true);
     else rpose = moving ? 'ride' : idle === 'idle' ? 'ride' : 'ride.' + idle;
     // os passos da direção de agora ficam prontos antes de precisar (montado e parado)
-    if (!moving && e._warm !== e.mt + e.dir) { e._warm = e.mt + e.dir; for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i); }
+    if (!moving && e._warm !== e.mt + e.dir + wet) {
+      e._warm = e.mt + e.dir + wet;
+      if (wet) for (let i = 0; i < Mounts.SWIM; i++) Mounts.get(e.mt, e.dir, 'swim' + i);
+      else for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i);
+    }
     const f = Mounts.ride(e.look, e.mt, e.dir, mpose, rpose);
-    const flying = moving && (d.fly || d.hover) && !wet;
+    const flying = (moving || hoverWater) && (d.fly || d.hover) && !wet;
     if (wet) {
       // linha da água: anéis em volta (mais largos andando: a esteira)
       ctx.globalAlpha = 0.75;
@@ -844,10 +866,48 @@ const WorldView = {
     const base = MonsterSprites.frame(look, view, 'idle');
     const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
     ctx.globalAlpha = (e.st === 'fight' ? 0.45 : 0.9) * born;
-    ctx.fillStyle = 'rgba(12,24,12,0.3)';
-    pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
-    ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    if (this.onWater(q)) this.drawInWater(ctx, f, base, fx, fy, t, ph, 0.3, ctx.globalAlpha);
+    else {
+      ctx.fillStyle = 'rgba(12,24,12,0.3)';
+      pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    }
     ctx.globalAlpha = 1;
+  },
+  // na água funda (v0.29: peixes, bandos de peixes e a Dama das Águas): quem flutua desce até a barriga encostar
+  // na água; a parte de baixo (sink: fração da altura) fica embaixo da linha da água, apagada e azulada, com anéis
+  // em volta da linha. f: o quadro de agora; base: o quadro parado (tamanho estável); alpha: transparência do corpo
+  drawInWater(ctx, f, base, fx, fy, t, ph, sink, alpha) {
+    const H = base.bottom - base.top + 1;
+    const gap = Math.max(0, f.ay - f.bottom - 1);
+    const bob = Math.round(Math.sin(t / 420 + (ph || 0) * 1.7));
+    const dy = gap + Math.round(H * sink) + bob;
+    const y0 = fy - f.ay + dy;                                   // topo do quadro, já afundado
+    const cut = clamp(fy + 1 - y0, 0, f.h);                     // linhas do quadro acima da linha da água
+    const half = Math.max(5, Math.round((base.right - base.left) * 0.42));
+    // por baixo d'água: o corpo apagado e a sombra azul-escura
+    ctx.save();
+    ctx.globalAlpha = 0.28 * alpha;
+    ctx.fillStyle = '#0b2a48';
+    pxEllipse(ctx, fx, fy + 2, half, 2.4);
+    ctx.globalAlpha = 0.22 * alpha;
+    if (cut < f.h) ctx.drawImage(f.canvas, 0, cut, f.w, f.h - cut, fx - f.ax, y0 + cut, f.w, f.h - cut);
+    // por cima: o que fica fora d'água
+    ctx.globalAlpha = alpha;
+    if (cut > 0) ctx.drawImage(f.canvas, 0, 0, f.w, cut, fx - f.ax, y0, f.w, cut);
+    // anéis na linha da água
+    ctx.globalAlpha = 0.7 * alpha;
+    ctx.fillStyle = '#e2f6ff';
+    const n = 10 + Math.round(half / 2);
+    for (let a = 0; a < n; a++) {
+      const an = a / n * Math.PI * 2 + t / 900 + (ph || 0);
+      if (Math.sin(an) < -0.2 && (a & 1)) continue;             // atrás do corpo, mais falhado
+      ctx.fillRect(Math.round(fx + Math.cos(an) * half), Math.round(fy + 1 + Math.sin(an) * 2), 1, 1);
+    }
+    const r2 = half + 2 + ((t / 600 + (ph || 0)) % 1) * 4;     // anel que se abre devagar
+    ctx.globalAlpha = 0.35 * alpha * (1 - ((t / 600 + (ph || 0)) % 1));
+    for (let a = 0; a < 14; a++) { const an = a / 14 * Math.PI * 2; ctx.fillRect(Math.round(fx + Math.cos(an) * r2), Math.round(fy + 1 + Math.sin(an) * 2.6), 1, 1); }
+    ctx.restore();
   },
   icon(ctx, name, x, y, color) {
     const rows = this.ICONS[name];

@@ -35,16 +35,30 @@
     ],
     "rewards": { "gold": 300, "crystals": 20, "dna": 40, "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
   },
+  "oficina_barco": {
+    "name": "Ofícios: O Barco de Madeira",
+    "desc": "O tutorial das profissões: a Artesã Iolanda ensina a coletar, aprender uma receita e fabricar na bancada construindo com você um Barco de Madeira, a montaria que navega na água funda.",
+    "main": true,
+    "steps": [
+      { "desc": "Corte 2 Galhos de Pinho com o machado na clareira das toras, a sudeste da vila", "goal": { "type": "collect", "item": "r_galhos_1", "count": 2 } },
+      { "desc": "Tire 1 Minério de Cobre com a picareta na pedreira, a nordeste da vila", "goal": { "type": "collect", "item": "r_minerio_1", "count": 1 } },
+      { "desc": "Aprenda a receita: na Bolsa, use a Receita: Casco de Barco", "goal": { "type": "learn", "recipe": "casco_barco" } },
+      { "desc": "Fabrique o Casco de Barco na bancada da Oficina (fale com a Artesã Iolanda)", "goal": { "type": "craft", "recipe": "casco_barco", "count": 1, "npc": "oficina" } },
+      { "desc": "Entregue o casco à Artesã Iolanda", "goal": { "type": "talk", "npc": "oficina" } }
+    ],
+    "rewards": { "gold": 100, "items": { "sl_barco": 1 } }
+  },
   "cap2_rio": {
     "name": "Cap. 2: Águas Paradas",
     "desc": "O Rio Cristalino está secando. O Mateo, o barqueiro, precisa de ajuda.",
     "main": true,
     "steps": [
       { "desc": "Fale com o Mateo na margem leste do rio", "goal": { "type": "talk", "npc": "jonas" } },
-      { "desc": "Resgate um peixe encalhado: docilize 1 peixe no rio", "goal": { "type": "docilize", "count": 1, "map": "rio", "family": "fish" } },
+      { "desc": "Resgate um peixe preso no que sobrou do rio: docilize 1 peixe no rio", "goal": { "type": "docilize", "count": 1, "map": "rio", "family": "fish" } },
       { "desc": "Uma treinadora espera na ponte: vença a Kira", "goal": { "type": "trainer", "npc": "nina_rio" } },
       { "desc": "Vença a Engenheira Greta na represa, ao norte", "goal": { "type": "trainer", "npc": "vera" } },
-      { "desc": "Acalme a Dama das Águas no lago acima da represa (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "dama_das_aguas" } },
+      { "desc": "A Dama das Águas vive no meio do Lago Cristalino: faça um Barco de Madeira com a Artesã Iolanda, na vila", "goal": { "type": "quest", "quest": "oficina_barco", "npc": "oficina" } },
+      { "desc": "Monte no barco, navegue até o meio do lago e acalme a Dama das Águas (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "dama_das_aguas" } },
       { "desc": "Volte ao Mateo", "goal": { "type": "talk", "npc": "jonas" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],

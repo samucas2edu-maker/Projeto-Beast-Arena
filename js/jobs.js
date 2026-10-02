@@ -90,13 +90,19 @@ Object.assign(Screens, {
     return el('span', { class: 'cost' + (have >= need ? ' ok' : ' miss') }, need + 'x ' + ITEMS[item].name + ' (' + have + ')');
   },
   maxCraft(r) {
-    let n = JOB_TUNING.craftMax;
+    // receita de missão (o casco do barco): um só, e só enquanto ele não está na bolsa
+    let n = r.quest ? (Screens.have(r.out.item) > 0 ? 0 : 1) : JOB_TUNING.craftMax;
     for (const [item, q] of Object.entries(r.cost)) n = Math.min(n, Math.floor(Screens.have(item) / q));
     return n;
   },
+  // a missão pede para fabricar agora? (a bancada já abre na profissão dela)
+  questCraftJob() {
+    const q = (Game.quests || []).find((x) => !x.done && x.target && x.target.type === 'craft' && x.target.recipe && JOB_RECIPES[x.target.recipe]);
+    return q ? JOB_RECIPES[q.target.recipe].job : null;
+  },
   jobsCraft(body) {
     const s = Game.s;
-    const job = Screens._craftJob && JOBS[Screens._craftJob] && JOBS[Screens._craftJob].kind === 'craft' ? Screens._craftJob : CRAFT_JOB_IDS[0];
+    const job = Screens._craftJob && JOBS[Screens._craftJob] && JOBS[Screens._craftJob].kind === 'craft' ? Screens._craftJob : Screens.questCraftJob() || CRAFT_JOB_IDS[0];
     const sel = el('select', { onchange: () => { Screens._craftJob = sel.value; Screens.jobs('craft'); } }, CRAFT_JOB_IDS.map((j) => el('option', { value: j, selected: j === job ? true : null }, JOBS[j].name + ' (nível ' + jobLevel(s, j) + ')')));
     body.appendChild(el('div', { class: 'panel' }, [el('label', { class: 'form-field' }, [el('span', null, 'Profissão'), sel]), Screens.benchNote()]));
     const lv = jobLevel(s, job);
@@ -130,8 +136,8 @@ Object.assign(Screens, {
         el('div', { class: 'costs' }, Object.entries(r.cost).map(([item, q]) => Screens.costRow(item, q, 1))),
         locked ? el('p', { class: 'small warn-text' }, 'Pede ' + JOBS[job].name + ' nível ' + r.lv + ' (você é nível ' + lv + ').') : el('div', { class: 'btn-row' }, [
           el('button', { class: 'btn small primary', disabled: max < 1 || null, onclick: () => craft(1) }, 'Fabricar 1'),
-          max >= 5 ? el('button', { class: 'btn small', onclick: () => craft(5) }, 'Fabricar 5') : null,
-          max > 1 ? el('button', { class: 'btn small', onclick: () => craft(max) }, 'Máximo (' + max + ')') : null,
+          max >= 5 && !r.quest ? el('button', { class: 'btn small', onclick: () => craft(5) }, 'Fabricar 5') : null,
+          max > 1 && !r.quest ? el('button', { class: 'btn small', onclick: () => craft(max) }, 'Máximo (' + max + ')') : null,
         ]),
       ]));
     }
@@ -140,7 +146,8 @@ Object.assign(Screens, {
     if (others.length) {
       body.appendChild(el('details', { class: 'panel' }, [el('summary', null, 'Outras receitas de ' + JOBS[job].name + ' (' + others.length + ')')].concat(others.map((id) => {
         const r = JOB_RECIPES[id];
-        return el('div', { class: 'item-row' }, [el('div', { class: 'it-info' }, [el('b', null, r.name), el('span', { class: 'small muted' }, 'Nível ' + r.lv + ' · ' + (r.shop ? 'à venda na Oficina' : 'rara: cai de monstros e chefes, ou vem de missões, eventos e do Mercado'))])]);
+        const from = r.shop ? 'à venda na Oficina' : r.quest ? 'de missão: o tutorial das profissões, com a Artesã Iolanda' : 'rara: cai de monstros e chefes, ou vem de missões, eventos e do Mercado';
+        return el('div', { class: 'item-row' }, [el('div', { class: 'it-info' }, [el('b', null, r.name), el('span', { class: 'small muted' }, 'Nível ' + r.lv + ' · ' + from)])]);
       }))));
     }
   },
@@ -149,6 +156,7 @@ Object.assign(Screens, {
       const r = await Game.cmd('jobs.learn', { item });
       UI.toast('Receita aprendida: ' + JOB_RECIPES[r.learned].name + '!', 'ok');
       Sound.play('level');
+      Game.notes(r.notes);
       if (after) after();
     });
   },

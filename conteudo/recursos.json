@@ -1,9 +1,9 @@
 {
-  "vila": { "levels": [1, 1], "count": 8, "jobs": { "farmer": 2, "lumberjack": 2, "fisher": 2, "miner": 2 },
+  "vila": { "levels": [1, 1], "count": 8, "jobs": { "farmer": 2, "lumberjack": 2, "fisher": 2, "miner": 2 }, "rarities": { "comum": 1 },
     "areas": { "fisher": [[29, 2, 42, 10]], "miner": [[47, 5, 53, 8]], "lumberjack": [[47, 34, 52, 39]], "farmer": [[9, 31, 17, 37]] } },
   "bosque": { "levels": [1, 2], "count": 12, "jobs": { "lumberjack": 4, "farmer": 3, "miner": 2, "fisher": 2 } },
-  "rio": { "levels": [1, 3], "count": 12, "jobs": { "fisher": 5, "farmer": 2, "lumberjack": 2, "miner": 2 } },
-  "pantano": { "levels": [2, 4], "count": 12, "jobs": { "farmer": 3, "fisher": 4, "lumberjack": 3 } },
+  "rio": { "levels": [1, 3], "count": 16, "jobs": { "fisher": 6, "farmer": 2, "lumberjack": 2, "miner": 2 } },
+  "pantano": { "levels": [2, 4], "count": 16, "jobs": { "farmer": 3, "fisher": 5, "lumberjack": 3 } },
   "montanha": { "levels": [3, 4], "count": 12, "jobs": { "miner": 5, "lumberjack": 2, "farmer": 2 } },
   "planicie": { "levels": [3, 5], "count": 12, "jobs": { "farmer": 5, "miner": 2, "lumberjack": 2 } },
   "vulcao": { "levels": [4, 6], "count": 12, "jobs": { "miner": 6, "farmer": 2, "fisher": 2 } },

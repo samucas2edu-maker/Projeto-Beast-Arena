@@ -736,7 +736,7 @@
       "h": 3,
       "to": "rio",
       "tx": 45,
-      "ty": 17,
+      "ty": 33,
       "label": "Rio Cristalino",
       "requires": { "quest": "cap1_bosque", "state": "done" },
       "lockedText": "A ponte do riacho caiu. O Carpinteiro Tomasz está consertando (termine o capítulo do Bosque)."
@@ -785,5 +785,5 @@
     { "id": "vigia_gloria", "x": 29, "y": 40, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "70ea0db50114f9c2"
+  "plantaHash": "e03ab09edd947f0d"
 }

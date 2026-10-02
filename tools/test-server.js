@@ -60,7 +60,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       oi: { text: 'Tome um presente, {player}!', do: [{ gold: 10 }], choices: [
         { text: 'Obrigado', next: 'fim' },
         { text: 'Só com a missão', if: { quest: 'cap1_bosque', state: 'active' }, next: 'fim' },
-        { text: 'Me leva para o rio', do: [{ teleport: { map: 'rio', x: 36, y: 15 } }] },
+        { text: 'Me leva para o rio', do: [{ teleport: { map: 'rio', x: 36, y: 31 } }] },
       ] },
       fim: { text: 'Até mais!' },
     },
@@ -355,7 +355,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     ca.drain();
     r = await cmd(tokA, 'npc.choose', { i: 2 });
     m = await ca.waitFor((x) => x.t === 'map');
-    check('efeito de diálogo: teleporte para outro mapa', r.status === 200 && m && m.map.id === 'rio' && m.me.x === 36 && m.me.y === 15);
+    check('efeito de diálogo: teleporte para outro mapa', r.status === 200 && m && m.map.id === 'rio' && m.me.x === 36 && m.me.y === 31);
     m = await ca.waitFor((x) => x.t === 'note', 1500);
     // curandeira
     spot = npcSpot('curandeira');
@@ -485,7 +485,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     await cmd(tokA, 'npc.choose', { i: 0 });
     grant('ana_teste', (p) => { p.quests.teste_visita = { step: 0, n: 0, started: Date.now() }; });
     ca.drain();
-    await teleport(A, ca, 'rio', 36, 15);
+    await teleport(A, ca, 'rio', 36, 31);
     m = await ca.waitFor((x) => x.t === 'note', 2000);
     check('missão de visitar: entrar no mapa conta a etapa', m && m.notes.some((n) => /Teste de Visita/.test(n)));
     // soltar o encontro devolve o monstro ao mapa
@@ -626,6 +626,51 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       f = await fightAt(6);
       check('6 níveis acima do mais fraco: 10% a menos de XP', f && f.rw && f.amounts && f.rw.xpLevel && f.rw.xpLevel.mult === 0.9 && f.rw.xpLevel.min === f.weak, info(f));
       grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; x.hpFrac = 1; x.ko = false; } });
+    }
+
+    section('Peixes na água e a Dama das Águas no meio do lago (v0.29)');
+    {
+      const G = require('../server/shared').loadShared();
+      const rio = content().maps.rio;
+      await teleport(A, ca, 'rio', rio.spawn[0], rio.spawn[1]);
+      const inst = world._debug.channels.get('rio')[0];
+      // repõe as áreas na hora (preparação de teste) para ter bastante monstro nascido
+      for (const st of inst.spawns.values()) st.due = st.due.map(() => 0);
+      world._debug.tick();
+      const all = [...inst.monsters.values()];
+      const wet = (x, y) => rio.water[y * rio.width + x] === 1, dry = (x, y) => rio.grid[y * rio.width + x] === 1;
+      const fish = all.filter((m) => m.mon.family === 'fish'), land = all.filter((m) => m.mon.family !== 'fish');
+      check('no rio, todo peixe nasce na água funda e todo o resto em terra', fish.length > 0 && land.length > 0 && fish.every((m) => wet(m.x, m.y)) && land.every((m) => dry(m.x, m.y)),
+        fish.length + ' peixes, ' + land.length + ' em terra');
+      // peixe longe da margem (mais de ENGAGE_RANGE de qualquer terra firme): a pé não dá
+      const farFromLand = (m) => { for (let dy = -G.ENGAGE_RANGE; dy <= G.ENGAGE_RANGE; dy++) for (let dx = -G.ENGAGE_RANGE; dx <= G.ENGAGE_RANGE; dx++) if (dry(m.x + dx, m.y + dy)) return false; return true; };
+      const deep = fish.find(farFromLand) || null;
+      if (deep) {
+        ca.drain();
+        await sleep(100);
+        ca.send({ t: 'engage', id: deep.id });
+        const e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 8000);
+        check('peixe no meio do lago: a pé não chega (a mensagem diz que é pela água)', e && e.t === 'err' && /pela água/.test(e.text), e && (e.text || e.t));
+      }
+      // peixe perto da margem: enfrenta da margem (até ENGAGE_RANGE células)
+      const shore = fish.find((m) => !farFromLand(m)) || null;
+      if (shore) {
+        let spot = null;
+        for (let dy = -G.ENGAGE_RANGE; dy <= G.ENGAGE_RANGE && !spot; dy++) for (let dx = -G.ENGAGE_RANGE; dx <= G.ENGAGE_RANGE && !spot; dx++) if (dry(shore.x + dx, shore.y + dy)) spot = [shore.x + dx, shore.y + dy];
+        await teleport(A, ca, 'rio', spot[0], spot[1]);
+        shore.nextWander = Date.now() + 60e3;
+        ca.drain();
+        await sleep(100);
+        ca.send({ t: 'engage', id: shore.id });
+        const e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 8000);
+        check('peixe perto da margem: dá para enfrentar da margem', e && e.t === 'enc', e && (e.text || e.t));
+        if (e && e.t === 'enc') await cmd(tokA, 'encounter.leave');
+      }
+      check('há peixes longe e perto da margem no rio (o lago e o canal do rio)', !!deep && !!shore);
+      // a Dama das Águas: a pé não chega nem da margem
+      const dama = content().bosses.dama_das_aguas;
+      const bs = inst.bosses.get('dama_das_aguas');
+      check('a Dama das Águas está na água, longe da margem', bs && wet(bs.ent.x, bs.ent.y) && dama.farWater[bs.ent.y * rio.width + bs.ent.x] === 1);
     }
 
     section('Canais, portais e reconexão');

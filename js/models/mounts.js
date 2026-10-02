@@ -904,9 +904,100 @@ const Mounts = (() => {
     return B;
   }
 
+  // ============================================================
+  // BARCO DE MADEIRA (v0.29, missão-tutorial das profissões): não é criatura, é um barquinho a remo de tábuas.
+  // Casco aberto (fundo escuro por dentro e a borda de madeira clara em volta), banco no meio onde o treinador
+  // senta, dois remos nas forquetas e uma lanterna na proa. Só aparece na água funda (em terra o treinador anda
+  // a pé: js/worldview.js): nos quadros de nado os remos remam (a pá entra na água e varre para trás, sai e volta
+  // por cima) e o casco joga de leve; parado (swimI), os remos descansam ao longo do casco e ele balança.
+  // ============================================================
+  function woodenBoat(pose) {
+    const B = builder(1.0);
+    const swim = pose.swim != null, rowing = swim && pose.swim >= 0;
+    const ph = rowing ? pose.swim : 0;
+    const bob = swim ? Math.sin((rowing ? ph : 0.15) * TAU) * 0.35 : (pose.breath ? -0.2 : 0);
+    const pitch = rowing ? Math.sin(ph * TAU + 0.6) * 2.2 : 0;
+    const roll = swim ? Math.sin((rowing ? ph * 2 : 0.3) * TAU) * 1.2 : 0;
+    // tábuas: costuras na horizontal (mais escuras)
+    const planks = (x, y, z) => Math.abs(Math.sin(y * 2.1 + 0.9)) < 0.2;
+    // contorno da borda: meia-largura e altura ao longo do barco (proa em +z, mais alta e fina; popa reta)
+    const HALF = 6.2, BOW = 13.2, STERN = -10.4;
+    const edge = (z) => {
+      const t = z >= 0 ? z / BOW : z / STERN;                 // 0 no meio, 1 nas pontas
+      const w = z >= 0 ? HALF * Math.sqrt(Math.max(0, 1 - t * t * t)) : HALF * (1 - 0.45 * t * t);
+      const y = 3.3 + (z > 0 ? Math.pow(t, 2.2) * 2.8 : Math.pow(t, 2) * 0.9);
+      return [w, y];
+    };
+    B.push([0, bob, 0], 0, pitch, roll);
+    // ---------- casco: fundo largo, proa afinando e subindo, popa reta ----------
+    B.X(0, 0.6, -1.0, HALF - 0.9, 2.2, 8.4, 2.0, M.body, { k: 0.5, g: 0, pat: planks, mat2: M.body2 });
+    B.C(0, 0.9, 6.0, 0, 3.4, BOW + 0.6, HALF - 1.0, 0.7, M.body, { k: 0.9, g: 0, pat: planks, mat2: M.body2 });
+    B.X(0, 1.5, STERN + 0.9, HALF - 1.5, 2.0, 0.9, 0.8, M.body, { k: 0.6, g: 0, pat: planks, mat2: M.body2 });   // popa (espelho)
+    B.E(0, -0.4, -0.8, HALF - 1.6, 0.9, 10.2, M.body2, { k: 0.4, g: 0 });                                       // quilha
+    // fundo por dentro (escuro) e as cavernas (costelas) que aparecem de cima
+    B.X(0, 2.7, -0.6, HALF - 1.7, 0.3, 8.2, 0.4, M.dark, { k: 0.2, g: 1 });
+    B.X(0, 2.8, 8.2, HALF - 3.4, 0.3, 2.6, 0.4, M.dark, { k: 0.2, g: 1 });
+    for (const z of [-6.0, -3.6, 3.0, 5.6]) B.X(0, 2.95, z, HALF - 1.9, 0.18, 0.28, 0.1, M.body2, { k: 0, g: 1 });
+    // borda (amurada) de madeira clara e a faixa pintada logo abaixo, dos dois lados e na popa
+    for (const sd of [1, -1]) {
+      const pts = [], stripe = [];
+      for (let i = 0; i <= 12; i++) {
+        const z = STERN + (BOW - STERN) * i / 12;
+        const [w, y] = edge(z);
+        pts.push([sd * w, y, z]);
+        stripe.push([sd * (w + 0.25), y - 1.0, Math.min(z, BOW - 1.2)]);
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        B.C(pts[i][0], pts[i][1], pts[i][2], pts[i + 1][0], pts[i + 1][1], pts[i + 1][2], 0.7, 0.7, M.trim, { k: 0.2, g: 2 });
+        if (i < pts.length - 2) B.C(stripe[i][0], stripe[i][1], stripe[i][2], stripe[i + 1][0], stripe[i + 1][1], stripe[i + 1][2], 0.5, 0.5, M.accent, { k: 0.2, g: 2 });
+      }
+    }
+    { const [w, y] = edge(STERN); B.C(-w, y, STERN, w, y, STERN, 0.7, 0.7, M.trim, { k: 0.2, g: 2 }); }
+    // ---------- bancos ----------
+    B.X(0, 3.2, -1.4, HALF - 0.9, 0.42, 1.1, 0.25, M.seat, { k: 0.1, g: 3 });     // do remador
+    B.setSeat(0, 3.6, -1.6);
+    B.X(0, 3.1, -7.6, HALF - 1.6, 0.38, 0.9, 0.25, M.seat, { k: 0.1, g: 3 });     // da popa
+    // ---------- lanterna baixinha na proa (não tapa o treinador de frente) ----------
+    const [, by] = edge(BOW - 1.4);
+    B.C(0, by - 0.4, BOW - 1.4, 0, by + 1.6, BOW - 0.6, 0.3, 0.26, M.leather, { k: 0, g: 4 });
+    B.X(0, by + 0.9, BOW + 0.4, 0.55, 0.65, 0.55, 0.2, M.glow, { k: 0, g: 5 });
+    B.E(0, by + 1.65, BOW + 0.4, 0.7, 0.2, 0.7, M.metal, { k: 0, g: 5 });
+    // ---------- remos ----------
+    // forqueta (pivô) em cada borda; a pá varre de frente para trás na água (remada) e volta por cima (pá deitada)
+    for (const sd of [1, -1]) {
+      const g = sd > 0 ? 10 : 11;
+      const [lw, ly] = edge(-0.4);
+      const lock = [sd * lw, ly + 0.2, -0.4];
+      B.T(lock[0], lock[1] + 0.35, lock[2], 0.55, 0.22, M.metal, { k: 0, g, rot: [0, 0, 90] });
+      let sweep, depth, flat;
+      if (rowing) {
+        // 4 quadros: no ar lá na frente, entra na água na frente, varre para trás na água, sai atrás
+        const c = ph * TAU + Math.PI / 4;
+        sweep = Math.sin(c) * 34;                       // ângulo (graus): para a frente (+) ou para trás (-)
+        const pull = Math.cos(c) < 0;                   // remada (da frente para trás): a pá na água
+        depth = pull ? -1.0 : 1.4 + Math.cos(c) * 0.6;  // na volta, por cima da água
+        flat = !pull;
+      } else if (swim) { sweep = -24; depth = -0.6; flat = true; }      // parado na água: remos descansando
+      else { sweep = -14; depth = 1.4; flat = true; }                   // fora da água (retrato): remos recolhidos
+      const r = sweep * Math.PI / 180;
+      const out = [Math.cos(r) * sd, 0, Math.sin(r)];                  // direção do remo, da forqueta para fora
+      const reach = 8.6, inner = 3.0;
+      const blade = [lock[0] + out[0] * reach, depth, lock[2] + out[2] * reach];
+      // o punho fica nas mãos do treinador sentado (pose ride: as mãos na frente do peito) e anda ao contrário da pá
+      const handle = [sd * 2.6, 7.0, 0.6 - out[2] * inner * 0.5];
+      B.C(handle[0], handle[1], handle[2], blade[0], blade[1], blade[2], 0.34, 0.3, M.leather, { k: 0, g });  // cabo do remo
+      B.E(handle[0], handle[1], handle[2], 0.45, 0.45, 0.45, M.seat, { k: 0, g });                           // punho
+      const d = norm(sub(blade, lock)), ax = norm([d[2], 0, -d[0]]), ay = [d[1] * ax[2] - d[2] * ax[1], d[2] * ax[0] - d[0] * ax[2], d[0] * ax[1] - d[1] * ax[0]];
+      B.E(blade[0] + d[0] * 0.8, blade[1] + d[1] * 0.8, blade[2] + d[2] * 0.8, flat ? 1.0 : 0.28, flat ? 0.28 : 1.0, 2.0, M.trim, { k: 0.2, g, axes: [ax, ay, d] });   // pá
+    }
+    B.pop();
+    if (swim) B.clipY = 0;
+    return B;
+  }
+
   // ---------------- registro ----------------
   // def: { name, build(pose) -> B, colors, gait: { stride (células por ciclo de corrida), kind }, swim, fly,
-  //        water (fração da altura que afunda nadando), shadow (meia-largura da sombra) }
+  //        boat (só aparece na água: o barco), water (fração da altura que afunda nadando), shadow (meia-largura da sombra) }
   const DEFS = {};
   function register(id, def) { DEFS[id] = Object.assign({ mats: palette(def.colors) }, def); }
   register('lobo', { name: 'Lobo Cinzento', build: wolf, colors: {}, gait: { stride: 1.6, kind: 'galope' }, shadow: 9 });
@@ -936,6 +1027,10 @@ const Mounts = (() => {
     colors: { body: '#d8321e', belly: '#ffc23a', accent: '#ff7a1a', beak: '#ffd04a', blanket: '#3a1a12', trim: '#ffd04a', leather: '#5a2a14', seat: '#3a1a0e' } });
   register('lince', { name: 'Lince', build: lynx, gait: { stride: 1.6, kind: 'salto' }, shadow: 9,
     colors: { body: '#cba26c', body2: '#7c5636', belly: '#f2e8d6', dark: '#2a1e18', nose: '#c8706a', blanket: '#2e8a5a', trim: '#f0d890' } });
+  // o barco (v0.29): só na água funda (boat: em terra o treinador anda a pé, a tela não desenha o barco)
+  register('barco', { name: 'Barco de Madeira', build: woodenBoat, gait: { stride: 1.6, kind: 'remo' }, swim: true, boat: true, shadow: 10,
+    colors: { body: '#b07a48', body2: '#7a5030', dark: '#4e3220', trim: '#e2bb84', accent: '#3d7fb8', seat: '#8a5630', leather: '#6a4426', metal: { c: '#c8ccd2', shiny: true },
+      glow: { c: '#ffd77a', emissive: true } } });
 
   // ---------------- modelo e quadros ----------------
   function build(id, poseName) {
@@ -1057,8 +1152,8 @@ const Mounts = (() => {
   function blurb(id) {
     const d = DEFS[id];
     if (!d) return '';
-    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos' }[d.gait.kind] || 'corre';
-    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + '.';
+    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'navega a remo na água funda (em terra, você anda a pé)' }[d.gait.kind] || 'corre';
+    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + (d.fly ? '; voa por cima da água funda' : '') + '.';
   }
   return { DEFS, DIRS, YAW, RUN, SWIM, PITCH, RIDER_SEAT, ids: () => Object.keys(DEFS), def: (id) => DEFS[id] || null, build, frame, get, pump, canvasOf, poseOf, ik, compose, ride, portrait, blurb, M };
 })();

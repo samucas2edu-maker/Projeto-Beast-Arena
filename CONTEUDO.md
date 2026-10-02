@@ -163,6 +163,8 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `arena` | arena desenhada das lutas desta área (opcional) |
 | `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |
 
+**Peixes vivem na água** (v0.29): a família aquática (`aquatic` em `js/data/families.js`, hoje só os Peixes) nasce e passeia só na **água funda** (`w`, sem objeto que bloqueie) de dentro do retângulo da área, e as outras famílias só em terra. Área com peixes precisa ter água dentro do retângulo (senão o servidor recusa o conteúdo); área só de água pode ter só peixes. Da margem, o jogador enfrenta peixes a até 2 células (`ENGAGE_RANGE`); mais longe, só de barco ou com montaria que nada ou voa. Ponha água perto da margem para quem ainda não tem barco (o capítulo 2 pede um peixe antes do barco: eles ficam no canal do rio).
+
 Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
 
 ### Progressão pela história: portais fechados e NPCs que aparecem depois
@@ -339,7 +341,15 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `docilize` | `count` e, se quiser, `map`, `family`, `element` |
 | `visit` | `map`: entrar no mapa (se o jogador já estiver lá quando a etapa começar, ela conta na hora) |
 | `trainer` | `npc`: vencer aquele NPC treinador |
-| `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir |
+| `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir. Vale para recursos das profissões também (a coleta avisa a história) |
+| `learn` | `recipe` (id em `JOB_RECIPES`): aprender a receita (usar o pergaminho na bolsa). Se já souber, conta na hora |
+| `craft` | `recipe` e `count`: fabricar a receita na bancada (cada fabricação conta) |
+| `gather` | `job` (`miner`, `lumberjack`, `farmer`, `fisher`) e `count`: coletar recursos com a profissão (qualquer um) |
+| `quest` | `quest`: terminar outra missão (se já estiver terminada, conta na hora). Serve para a história pedir um tutorial, como o capítulo 2 pede `oficina_barco` |
+
+Em `learn`, `craft`, `gather` e `quest`, `npc` (opcional) diz quem ganha o "!" no mapa enquanto a etapa está valendo (a bancada da Oficina, por exemplo). Qualquer etapa que já vem cumprida passa na hora, inclusive a primeira, ao começar a missão.
+
+**O tutorial das profissões** (v0.29) é a missão `oficina_barco` ("Ofícios: O Barco de Madeira"), da Artesã Iolanda: o diálogo dá um machado, uma picareta e a Receita: Casco de Barco e começa a missão; as etapas são coletar 2 Galhos de Pinho e 1 Minério de Cobre na vila, aprender a receita, fabricar o casco e entregá-lo a ela (o diálogo de entrega tira o casco), e o prêmio é o Barco de Madeira. Uma receita de missão é marcada com `quest` em `js/data/jobs.js` (não cai de monstros, não está na Oficina e só se fabrica com a missão ativa).
 
 A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, cristais, DNA, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
 
@@ -359,6 +369,8 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca partes nem habilidades dele (as estrelas das partes valem). Chefe novo com modelo novo: acrescente o modelo e o kit em `js/data/bosses.js` (cada habilidade do kit nasce de uma habilidade base, com nome, números e, se quiser, texto próprios; a função da build e o texto da ficha vêm da base quando não há texto próprio) e o desenho em `js/models/bosses.js`. Sem `model`, o chefe usa o formato antigo (monstro de partes; abaixo).
 
 **Um chefe por mapa** (cada chefe é o único da sua área).
+
+**Chefe da água** (`"water": true`, v0.29; a Dama das Águas): a casa (`x`, `y`) é uma célula de água funda a mais de 4 células (`BOSS_RANGE`) de qualquer terra firme, e ele passeia só nessa água longe da margem. A pé ninguém chega até ele nem entra na sala: só de barco ou com montaria que nada ou voa. O servidor confere ao ligar (casa fora da água ou perto demais da margem é erro).
 
 ```json
 {
@@ -537,8 +549,9 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `count` | quantos recursos ao mesmo tempo em cada canal (1 a 40) |
 | `jobs` | peso de cada profissão de coleta no sorteio: `miner`, `lumberjack`, `farmer`, `fisher` (o Caçador não tem recurso no mapa) |
 | `areas` | opcional (v0.26): onde cada profissão pode ter recurso, em retângulos `[x0, y0, x1, y1]` (células, com as bordas) dentro do mapa. Só os lugares de dentro valem para aquela profissão; as que não aparecem usam o mapa todo. Serve para pôr cada coleta no lugar que combina com ela (na vila: pesca no lago do píer, minério em volta da pedreira, lenha na clareira das toras e a horta nos caminhos entre os canteiros) e longe da praça |
+| `rarities` | opcional (v0.29): pesos das raridades neste mapa no lugar dos normais, ex. `{ "comum": 1 }` (a vila, onde o tutorial das profissões pede Galhos de Pinho e Minério de Cobre, só tem recursos comuns) |
 
-Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, pedreiras, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável nadando) recebe uma parte dos recursos de pesca, só para quem tem montaria que nada, com raridades melhores. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. Com `areas`, só os lugares de dentro dos retângulos daquela profissão. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
+Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, pedreiras, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável pela água) recebe uma parte dos recursos de pesca, só para quem vai de barco ou com montaria que nada ou voa, com raridades melhores. **Ilhas** (terra que só se alcança pela água) também recebem recursos de terra (v0.29). Cada profissão sempre fica com a sua parte dos recursos do mapa, pelos pesos de `jobs`. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. Com `areas`, só os lugares de dentro dos retângulos daquela profissão. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
 
 A raridade (Comum 60%, Incomum 25%, Raro 10%, Épico 4%, Lendário 1%), o tempo de coleta, a energia, quantos jogadores coletam cada recurso e o tempo até outro nascer ficam em `js/data/jobs.js` (`JOB_RARITY`, `JOB_TUNING`). Depois de mexer, rode `npm run sim-profissoes`: ele mostra quantos recursos de cada nível existem ao mesmo tempo em todos os mapas e avisa se algum nível ficou sem recurso. As horas de jogo para levar cada profissão do 1 ao 10 (alvo: ~100 h de graça e ~50 h pagando) ficam em `npm run sim-ritmo`. O XP de cada receita sai sozinho do custo de coletar os ingredientes dela (`recipeXp`): receita nova não precisa de número de XP.
 

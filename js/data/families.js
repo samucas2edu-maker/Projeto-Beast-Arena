@@ -161,6 +161,8 @@ const FAMILIES = {
     // arquétipo: conjuração e movimento altos, energia rápida; Força e Elemento baixos
     stats: { hp: 0.9, enRegen: 1.2, castSpd: 1.45, atkSpd: 1.1, moveSpd: 1.25, elem: 0.8, str: 0.8, def: 0.8, edef: 1.1 },
     sizeBias: 0.95, baseWeight: 30, floats: true,
+    // vive na água (v0.29): no mapa, nasce e passeia só na água funda das áreas (server/world.js)
+    aquatic: true,
     traitWeights: { agitated: 3, defensive: 3, cowardly: 2, aggressive: 2, trickster: 2, strategist: 1, caretaker: 1, protector: 1, patient: 1, loner: 1 },
     palette: { hues: [190, 200, 170, 25, 330, 45, 210], sat: [0.5, 0.75], light: [0.45, 0.6], tint: 0.35 },
     suffix: ['guelra', 'barbo', 'peixe', 'nado', 'bagre', 'lingo', 'scama', 'dume'],
@@ -444,6 +446,8 @@ const FAMILIES = {
   },
 };
 const FAMILY_IDS = Object.keys(FAMILIES);
+// raça que vive na água (v0.29: os Peixes): no mapa, nasce e passeia só na água funda
+const familyAquatic = (f) => !!(typeof f === 'string' && Object.prototype.hasOwnProperty.call(FAMILIES, f) && FAMILIES[f].aquatic);
 // forças de cada raça nas provas dos chefes: as respostas (funções-chave) que os leques dela oferecem; as outras são
 // as fraquezas (familyWeaknesses). Saem dos leques, não de uma lista à parte (v0.18).
 for (const F of Object.values(FAMILIES)) {

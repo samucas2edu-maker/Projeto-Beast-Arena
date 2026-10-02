@@ -16,7 +16,9 @@ const WORLD_SPEED = 4.2;        // células por segundo (jogadores)
 const MONSTER_SPEED = 2.2;      // células por segundo (monstros passeando)
 const BOSS_SPEED = 1.1;         // chefes passeiam na metade da velocidade (são enormes)
 const TALK_RANGE = 1;           // distância (em células, Chebyshev) para falar com NPC
-const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa
+const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa (peixe na água: da margem, até aqui)
+const BOSS_RANGE = 4;           // distância para entrar na sala do chefe (e continuar nela)
+const BOSS_ROAM = 5;            // o chefe passeia até 5 células de onde ele mora
 const MAX_PATH = 90;            // passos por pedido de movimento
 
 // Terrenos (letra na grade). walk: dá para andar. art: estilo de pintura (js/worldart.js)
@@ -148,6 +150,23 @@ const EMOTES = {
 const EMOTE_IDS = Object.keys(EMOTES);
 
 // Grade de passagem de um mapa: 1 = livre, 0 = bloqueado (terreno ou objeto)
+// água por onde se navega (v0.29: barco ou montaria que nada ou voa): água funda ("w") sem objeto que bloqueie
+// (tronco morto, rocha, barco ancorado); vitórias-régias e juncos não bloqueiam
+function buildWaterGrid(map) {
+  const W = map.width, H = map.height;
+  const grid = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (map.ground[y][x] === 'w') grid[y * W + x] = 1;
+  for (const o of map.objects) {
+    const def = WORLD_OBJECTS[o[0]];
+    if (!def || def.block === false) continue;
+    const [fw, fh] = def.foot;
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) {
+      const x = o[1] + i, y = o[2] - j;
+      if (x >= 0 && y >= 0 && x < W && y < H) grid[y * W + x] = 0;
+    }
+  }
+  return grid;
+}
 function buildWalkGrid(map) {
   const W = map.width, H = map.height;
   const grid = new Uint8Array(W * H);

@@ -210,7 +210,7 @@ const ingredientMinutes = (r) => Object.entries(r.cost).reduce((s, [it, q]) => s
 function crafting(job, mult) {
   let h = 0, crafts = 0, res = 0, lv = 1, xp = 0;
   while (lv < G.JOB_MAX) {
-    const list = G.JOB_RECIPE_IDS.map((id) => G.JOB_RECIPES[id]).filter((r) => r.job === job && r.lv <= lv && G.jobGrayMult(lv, r.lv) === 1);
+    const list = G.JOB_RECIPE_IDS.map((id) => G.JOB_RECIPES[id]).filter((r) => r.job === job && r.lv <= lv && !r.quest && G.jobGrayMult(lv, r.lv) === 1);
     if (!list.length) return null;
     const best = list.reduce((a, b) => (b.xp / ingredientMinutes(b) > a.xp / ingredientMinutes(a) ? b : a));
     xp += Math.round(best.xp * mult);

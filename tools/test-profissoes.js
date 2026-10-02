@@ -274,7 +274,7 @@ const { check, section } = sb;
       T.grant('ana_job', (p) => { p.items.t_fisher_1 = 1; p.items.sl_tartaruga = 1; });
       await stand(A, putNode('vila', 'fisher'));
       m = await gather(A, nd);
-      check('água funda sem montaria que nada: não chega', m && m.t === 'err' && /água funda/.test(m.text));
+      check('água funda sem montaria que nada, voa ou navega: não chega (e a mensagem diz que é pela água)', m && m.t === 'err' && /pela água/.test(m.text) && /barco/.test(m.text), m && m.text);
       r = await T.cmd(A.token, 'jobs.mount', { on: true });
       check('montar sem sela: recusado', r.status === 409);
       A.c.drain();
@@ -294,6 +294,45 @@ const { check, section } = sb;
       await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
       r = await T.cmd(A.token, 'jobs.mount', { on: false });
       check('em terra: desce da montaria', r.status === 200 && r.json.state.gear.mounted === false);
+      // v0.29: montaria que voa também atravessa a água funda (o Grifo voa por cima)
+      T.grant('ana_job', (p) => { p.items.sl_grifo = 1; p.items.sl_barco = 1; p.items.sl_lobo = 1; p.energy = { v: 200, t: Date.now() }; });
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_grifo' });
+      A.c.drain();
+      await T.cmd(A.token, 'jobs.mount', { on: true });
+      const flyer = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'grifo', 2000);
+      check('Grifo montado: todos veem que ele anda na água (sw)', !!flyer && flyer.sw === true);
+      const nd2 = putNode('vila', 'fisher', { deep: true });
+      await stand(A, putNode('vila', 'fisher'));
+      m = await gather(A, nd2, 6000);
+      check('com o Grifo: voa por cima da água funda até o recurso e pesca', m && m.t === 'gather.start', JSON.stringify(m));
+      await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_lobo' });
+      check('em cima da água, trocar por uma sela que não entra na água: recusado', r.status === 409 && /água/.test(r.json.error));
+      // o Barco de Madeira: navega na água funda e não dá velocidade em terra (lá o treinador anda a pé)
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_barco' });
+      check('na água dá para trocar o Grifo pelo barco (os dois andam na água)', r.status === 200 && r.json.state.gear.sela === 'sl_barco' && r.json.state.gear.mounted === true);
+      const boatPlus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'barco', 2000);
+      check('de barco: todos veem o barco, que anda na água e não corre mais que a pé', !!boatPlus && boatPlus.sw === true && !boatPlus.spd);
+      const nd3 = putNode('vila', 'fisher', { deep: true });
+      m = await gather(A, nd3, 6000);
+      check('de barco: navega até a água funda e pesca', m && m.t === 'gather.start', JSON.stringify(m));
+      await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      check('descer do barco no meio da água: recusado', r.status === 409 && /água/.test(r.json.error));
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      check('na margem: desce do barco', r.status === 200 && r.json.state.gear.mounted === false);
+      // preso à conta: o barco e a receita da missão não vão ao Mercado (nem se vendem)
+      T.grant('ana_job', (p) => { p.quests.primeiros_passos = { step: 4, n: 0, done: true }; p.items.rc_casco_barco = 1; });
+      await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      r = await T.cmd(A.token, 'market.create', { kind: 'item', side: 'sell', item: 'sl_barco', qty: 1, price: 10 });
+      const r2 = await T.cmd(A.token, 'market.create', { kind: 'item', side: 'sell', item: 'rc_casco_barco', qty: 1, price: 10 });
+      check('Barco de Madeira e Receita: Casco de Barco não vão ao Mercado (presos à conta)', r.status === 400 && r2.status === 400, r.status + ' ' + r2.status);
+      T.grant('ana_job', (p) => { p.items.r_galhos_1 = 5; p.items.r_minerio_1 = 5; });
+      r = await T.cmd(A.token, 'jobs.learn', { item: 'rc_casco_barco' });
+      await T.goToNpc(A, 'oficina');
+      const crafted = await T.cmd(A.token, 'jobs.craft', { recipe: 'casco_barco' });
+      check('receita de missão: dá para aprender, mas sem a missão ninguém fabrica o casco', r.status === 200 && crafted.status === 409 && /missão/.test(crafted.json.error), crafted.json && crafted.json.error);
     } else check('a vila tem água funda (pesca com montaria)', false);
 
     // ---------------- Caçador ----------------

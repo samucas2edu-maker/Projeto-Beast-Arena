@@ -25,8 +25,10 @@ const DIR = path.join(__dirname, '..', 'conteudo');
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 const DIRS8 = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp', 'jobs'];
-const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs'];
-const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
+const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs', 'craft'];
+// learn: aprender a receita; craft: fabricar a receita (count vezes); gather: coletar count recursos com a profissão;
+// quest: terminar outra missão (v0.29, tutorial das profissões). "npc" (opcional) nessas: quem fica com o "!"
+const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'learn', 'craft', 'gather', 'quest'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
@@ -389,6 +391,16 @@ function loadContent(G, dir = DIR) {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.consume != null && typeof g.consume !== 'boolean') ES('"consume": true | false');
       }
+      if (g.type === 'learn' || g.type === 'craft') {
+        if (!own(G.JOB_RECIPES, g.recipe)) ES('receita desconhecida: ' + g.recipe + ' (js/data/jobs.js)');
+        if (g.type === 'craft' && !isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+      }
+      if (g.type === 'gather') {
+        if (!G.NODE_JOB_IDS.includes(g.job)) ES('"job": ' + G.NODE_JOB_IDS.join(' | '));
+        if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+      }
+      if (g.type === 'quest' && (!own(questsRaw, g.quest) || g.quest === id)) ES('missão desconhecida: ' + g.quest);
+      if (['learn', 'craft', 'gather', 'quest'].includes(g.type) && g.npc != null && !own(npcs, g.npc)) ES('NPC desconhecido: ' + g.npc);
       if (g.type === 'defeat' || g.type === 'docilize') {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.map != null && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
@@ -439,6 +451,8 @@ function loadContent(G, dir = DIR) {
     };
     const walk0 = G.buildWalkGrid(map);
     const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < H && walk0[y * W + x] === 1;
+    // água navegável (barco ou montaria que nada ou voa, v0.29): fora do JSON, só o servidor usa
+    Object.defineProperty(map, 'water', { value: G.buildWaterGrid(map) });
     if (!Array.isArray(m.spawn) || !walkable(m.spawn[0], m.spawn[1])) E('"spawn": [x, y] numa célula livre (chegada ao mapa)');
     else map.spawn = [m.spawn[0], m.spawn[1]];
     // NPCs colocados neste mapa ("if": só aparece para quem cumpre a condição)
@@ -473,9 +487,16 @@ function loadContent(G, dir = DIR) {
       if (map.safe) ES('mapa seguro ("safe") não tem monstros');
       const a = s.area;
       if (!Array.isArray(a) || a.length !== 4 || !isInt(a[0], 0, W - 1) || !isInt(a[1], 0, H - 1) || !isInt(a[2], a[0], W - 1) || !isInt(a[3], a[1], H - 1)) { ES('"area": [x0, y0, x1, y1] dentro do mapa'); continue; }
-      const cells = [];
-      for (let y = a[1]; y <= a[3]; y++) for (let x = a[0]; x <= a[2]; x++) if (walkable(x, y)) cells.push([x, y]);
-      if (!cells.length) ES('nenhuma célula livre na área');
+      // em terra (cells) e na água funda (water: onde nascem os peixes, a raça aquática, v0.29)
+      const cells = [], water = [];
+      for (let y = a[1]; y <= a[3]; y++) for (let x = a[0]; x <= a[2]; x++) {
+        if (walkable(x, y)) cells.push([x, y]);
+        else if (map.water[y * W + x]) water.push([x, y]);
+      }
+      const fams = Object.entries(s.families || (G.BIOMES[m.biome] ? G.BIOMES[m.biome].spawns : {})).filter(([, v]) => v > 0).map(([f]) => f);
+      if (fams.some((f) => G.familyAquatic(f)) && !water.length) ES('tem peixes (vivem na água) mas nenhuma água funda ("w") na área: ponha água ou tire os peixes');
+      if (fams.some((f) => !G.familyAquatic(f)) && !cells.length) ES('nenhuma célula livre (em terra) na área');
+      if (!cells.length && !water.length) ES('nenhuma célula livre na área');
       if (!isInt(s.max, 1, 30)) ES('"max" (população máxima) de 1 a 30');
       const rs = s.respawn || [30, 60];
       if (!Array.isArray(rs) || !isInt(rs[0], 3, 86400) || !isInt(rs[1], rs[0], 86400)) ES('"respawn": [mínimo, máximo] em segundos');
@@ -485,7 +506,7 @@ function loadContent(G, dir = DIR) {
       if (s.arena != null && !own(arenas, s.arena)) ES('arena desconhecida: ' + s.arena);
       // chance de nascer um bando no lugar de um monstro sozinho (sem informar: PACK_CHANCE do mundo)
       if (s.packs != null && !isNum(s.packs, 0, 1)) ES('"packs": chance de bando de 0 a 1');
-      map.spawns.push({ id: s.id, area: a.slice(), cells, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null });
+      map.spawns.push({ id: s.id, area: a.slice(), cells, water, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null });
     }
     if (m.arena != null && !own(arenas, m.arena)) E('arena desconhecida: ' + m.arena);
     map.arena = m.arena || null;
@@ -510,8 +531,15 @@ function loadContent(G, dir = DIR) {
     const map = okMaps[b.map];
     if (!map) { E('mapa desconhecido: ' + b.map); continue; }
     if (map.safe) E('mapa seguro ("safe") não tem chefes');
-    const inMap = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height && map.grid[b.y * map.width + b.x] === 1;
-    if (!inMap) { E('célula ' + b.x + ',' + b.y + ' bloqueada ou fora de ' + b.map); continue; }
+    // "water": chefe da água (v0.29, a Dama das Águas): mora e passeia na água funda, a mais de BOSS_RANGE células
+    // da terra firme. Ninguém o enfrenta da margem: só de barco ou com montaria que nada ou voa
+    if (b.water != null && b.water !== true) E('"water": true (chefe da água) ou nada');
+    const water = b.water === true;
+    const inBounds = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height;
+    const inMap = inBounds && (water ? map.water[b.y * map.width + b.x] === 1 : map.grid[b.y * map.width + b.x] === 1);
+    if (!inMap) { E('célula ' + b.x + ',' + b.y + (water ? ' não é água funda ou fica fora de ' : ' bloqueada ou fora de ') + b.map); continue; }
+    const farWater = water ? waterFar(map, G.BOSS_RANGE + 1) : null;
+    if (water && !farWater[b.y * map.width + b.x]) E('chefe da água: a casa (' + b.x + ',' + b.y + ') precisa ficar a mais de ' + G.BOSS_RANGE + ' células da terra firme (senão dá para enfrentá-lo da margem)');
     // criatura única (modelo inteiro, sem biologia de partes, com o kit de habilidades dela): js/data/bosses.js
     const model = b.model != null ? b.model : null;
     if (model != null && !own(G.BOSS_MODELS, model)) { E('"model": ' + G.BOSS_MODEL_IDS.join(' | ')); continue; }
@@ -562,7 +590,7 @@ function loadContent(G, dir = DIR) {
       return model ? asCreature(G, bm, model) : bm;
     };
     bosses[id] = {
-      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y, model,
+      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y, model, water,
       mon: b.type === 'global' ? fixedMonster(G, id, b.name, mon, false, model) : look(),
       captured: b.type === 'global' ? fixedMonster(G, id, b.name, mon, true, model) : null,
       spec: { family: mon.family, element: mon.element || null, level: mon.level, size: mon.size, biome: map.biome },
@@ -570,6 +598,8 @@ function loadContent(G, dir = DIR) {
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
       rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
     };
+    // onde o chefe da água pode passear (fora do JSON: só o mundo usa)
+    if (farWater) Object.defineProperty(bosses[id], 'farWater', { value: farWater });
     // (x, y) é a casa do chefe: ele passeia por perto (server/world.js), então a célula não fica bloqueada
   }
 
@@ -598,6 +628,20 @@ function loadContent(G, dir = DIR) {
         }
       }
       const reach = (x, y) => walkIn(map, x, y) && seen[y * W + x];
+      // de barco (ou montaria que nada ou voa): terra alcançável e toda a água ligada a ela
+      const wet = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < W && y < map.height && map.water[y * W + x] === 1;
+      const sail = new Uint8Array(W * map.height);
+      {
+        const q2 = [];
+        for (let i = 0; i < seen.length; i++) if (seen[i]) { sail[i] = 1; q2.push(i); }
+        while (q2.length) {
+          const c = q2.pop(), cx = c % W, cy = (c - cx) / W;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const nx = cx + dx, ny = cy + dy, ok = (x, y) => walkIn(map, x, y) || wet(x, y);
+            if ((dx || dy) && ok(nx, ny) && !sail[ny * W + nx] && (!(dx && dy) || (ok(cx + dx, cy) && ok(cx, cy + dy)))) { sail[ny * W + nx] = 1; q2.push(ny * W + nx); }
+          }
+        }
+      }
       map.portals.forEach((p, i) => {
         let ok = false;
         for (let y = p.y; y < p.y + p.h && !ok; y++) for (let x = p.x; x < p.x + p.w && !ok; x++) ok = reach(x, y);
@@ -608,12 +652,12 @@ function loadContent(G, dir = DIR) {
         for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) ok = (dx || dy) && reach(n.x + dx, n.y + dy);
         if (!ok) warnings.push(map.file + ': NPC ' + n.id + ' não é alcançável a partir do "spawn"');
       }
-      for (const s of map.spawns) if (!s.cells.some(([x, y]) => reach(x, y))) warnings.push(map.file + ': área de monstros ' + s.id + ' não é alcançável a partir do "spawn"');
+      for (const s of map.spawns) if (!s.cells.some(([x, y]) => reach(x, y)) && !s.water.some(([x, y]) => sail[y * W + x])) warnings.push(map.file + ': área de monstros ' + s.id + ' não é alcançável a partir do "spawn"');
       for (const b of Object.values(bosses)) {
         if (b.map !== map.id) continue;
-        let ok = false;
+        let ok = b.water && sail[b.y * W + b.x] === 1;
         for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) ok = (dx || dy) && reach(b.x + dx, b.y + dy);
-        if (!ok) warnings.push('conteudo/bosses.json › ' + b.id + ': chefe não é alcançável a partir do "spawn" de ' + map.id);
+        if (!ok) warnings.push('conteudo/bosses.json › ' + b.id + ': chefe não é alcançável a partir do "spawn" de ' + map.id + (b.water ? ' (nem de barco)' : ''));
       }
     }
   }
@@ -622,8 +666,9 @@ function loadContent(G, dir = DIR) {
   //   "areas": { "fisher": [[x0, y0, x1, y1], ...], ... } } }
   // Os lugares saem do próprio mapa: Mineiro perto de pedras, rochedos, cristais e penhascos; Lenhador perto de
   // árvores; Fazendeiro na grama e na terra; Pescador na água da margem (e na lava); água funda (a 2+ células da
-  // margem) só com montaria que nada. Tudo alcançável a partir da chegada, longe de portais, NPCs e da chegada.
-  // "areas" (opcional) escolhe onde cada profissão nasce: só os lugares dela dentro dos retângulos valem.
+  // margem) e ilhas só de barco ou com montaria que nada ou voa. Tudo alcançável a partir da chegada (a pé ou pela
+  // água), longe de portais, NPCs e da chegada. "areas" (opcional) escolhe onde cada profissão nasce: só os lugares
+  // dela dentro dos retângulos valem; "rarities" (opcional) troca os pesos das raridades (a vila: só comuns).
   const resources = {};
   const resFile = path.join(dir, 'recursos.json');
   const resRaw = fs.existsSync(resFile) ? readJson(resFile) || {} : {};
@@ -656,7 +701,10 @@ function loadContent(G, dir = DIR) {
       else warnings.push('conteudo/recursos.json › ' + id + ': nenhum lugar para ' + G.JOBS[job].name + ' neste mapa (ficou de fora)');
     }
     if (!jobs.length) { E('nenhuma profissão tem lugar neste mapa'); continue; }
-    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells, areas: r.areas ? JSON.parse(JSON.stringify(r.areas)) : null };
+    // "rarities" (opcional, v0.29): pesos das raridades neste mapa no lugar dos de JOB_RARITY (e da água funda).
+    // A vila (o lugar do tutorial das profissões) só tem recursos comuns
+    if (r.rarities != null && (!isObj(r.rarities) || !Object.entries(r.rarities).every(([k, v]) => G.JOB_RARITY_IDS.includes(k) && isNum(v, 0, 1000)) || !Object.values(r.rarities).some((v) => v > 0))) { E('"rarities": { "comum": peso, ... } com raridades de ' + G.JOB_RARITY_IDS.join(', ')); continue; }
+    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells, areas: r.areas ? JSON.parse(JSON.stringify(r.areas)) : null, rarities: r.rarities ? Object.assign({}, r.rarities) : null };
     Object.defineProperty(rc, 'cellSet', { value: Object.fromEntries(G.NODE_JOB_IDS.map((j) => [j, new Set(cells[j].map((c) => c[0] + ',' + c[1]))])) });
     Object.defineProperty(rc, 'deepSet', { value: new Set(cells.deep.map((c) => c[0] + ',' + c[1])) });
     resources[id] = rc;
@@ -717,6 +765,26 @@ function loadContent(G, dir = DIR) {
 const MINE_NEAR = new Set(['rock', 'bigRock', 'crystal', 'volcanic', 'pillar', 'quarry']);
 const WOOD_NEAR = new Set(['tree', 'pine', 'deadTree', 'palm', 'stump', 'logs']);
 const FARM_GROUND = new Set(['g', 'G', 'd', 'm']);
+// água funda longe da terra firme (v0.29): 1 nas células de água ("w") a pelo menos `margin` células (Chebyshev)
+// de qualquer célula onde se anda a pé. Lá mora e passeia o chefe da água: da margem ninguém chega nele
+function waterFar(map, margin) {
+  const W = map.width, H = map.height, dist = new Int32Array(W * H).fill(-1), q = [];
+  for (let i = 0; i < W * H; i++) if (map.grid[i] === 1) { dist[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], cx = c % W, cy = (c - cx) / W;
+    if (dist[c] >= margin) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = cx + dx, ny = cy + dy;
+      if ((dx || dy) && nx >= 0 && ny >= 0 && nx < W && ny < H && dist[ny * W + nx] < 0) { dist[ny * W + nx] = dist[c] + 1; q.push(ny * W + nx); }
+    }
+  }
+  const far = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (map.water[i] && (dist[i] < 0 || dist[i] >= margin)) far[i] = 1;
+  }
+  return far;
+}
 function resourceCells(G, map) {
   const W = map.width, H = map.height;
   const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && map.grid[y * W + x] === 1;
@@ -743,9 +811,10 @@ function resourceCells(G, map) {
     return seen;
   };
   const onFoot = flood(walk);
-  const swimOk = (x, y) => walk(x, y) || ground(x, y) === 'w';
+  const swimOk = (x, y) => walk(x, y) || (x >= 0 && y >= 0 && x < W && y < H && map.water[y * W + x] === 1);
   const swimming = flood(swimOk);
-  const reach = (x, y) => walk(x, y) && onFoot[y * W + x] === 1;
+  // em terra: a pé, ou numa ilha (v0.29: só de barco ou com montaria que nada ou voa)
+  const reach = (x, y) => walk(x, y) && (onFoot[y * W + x] === 1 || swimming[y * W + x] === 1);
   // longe de portais, NPCs e da chegada (não atrapalha quem passa)
   const avoid = new Set();
   const mark = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) avoid.add((x + dx) + ',' + (y + dy)); };
@@ -970,4 +1039,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };

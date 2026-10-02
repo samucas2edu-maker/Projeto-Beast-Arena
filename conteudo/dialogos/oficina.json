@@ -1,6 +1,13 @@
 {
   "id": "oficina",
-  "start": "oi",
+  "start": [
+    { "if": { "quest": "oficina_barco", "state": "done", "item": "casco_barco" }, "node": "barco_pronto" },
+    { "if": { "quest": "oficina_barco", "step": 0 }, "node": "barco_lenha" },
+    { "if": { "quest": "oficina_barco", "step": 1 }, "node": "barco_minerio" },
+    { "if": { "quest": "oficina_barco", "step": 2 }, "node": "barco_receita" },
+    { "if": { "quest": "oficina_barco", "step": 3 }, "node": "barco_bancada" },
+    { "node": "oi" }
+  ],
   "nodes": {
     "oi": {
       "text": [
@@ -8,27 +15,86 @@
         "Quer começar? Compre uma ferramenta de nível 1 e vá coletar. Quer fabricar? Aprenda uma receita e faça aqui na bancada."
       ],
       "choices": [
+        { "text": "Me ensina? (missão: O Barco de Madeira)", "if": { "quest": "oficina_barco", "state": "none" }, "next": "barco_oferta" },
         { "text": "Abrir a Oficina", "do": [{ "open": "jobs" }] },
         { "text": "Como funciona a coleta?", "next": "coleta" },
         { "text": "E a fabricação?", "next": "fabricacao" },
+        { "text": "Como uso o barco?", "if": { "quest": "oficina_barco", "state": "done" }, "next": "barco_uso" },
         { "text": "Até mais!" }
       ]
     },
     "coleta": {
       "text": [
         "Mineiro (picareta), Lenhador (machado), Fazendeiro (enxada) e Pescador (vara de pesca) coletam o que nasce nos mapas. Toque no recurso e espere: de 1 a 60 segundos, conforme a raridade e o nível.",
-        "Cada recurso gasta um pouco de energia. Quanto mais longe da vila, maior o nível. E fique de olho: até no começo pode aparecer um Lendário!",
+        "Cada recurso gasta um pouco de energia. Quanto mais longe da vila, maior o nível. E fique de olho: lá fora, até no começo pode aparecer um Lendário! Aqui na vila, só comuns.",
         "O Caçador (bumerangue) não precisa procurar nada: depois de cada vitória contra selvagens ele tira couro, lã, carne e mais de cada monstro, docilizado ou não.",
-        "Uma ferramenta de nível 2 coleta recursos de nível 1 e 2, e assim por diante. Mas só se usa ferramenta até o nível da sua profissão."
+        "Uma ferramenta de nível 2 coleta recursos de nível 1 e 2, e assim por diante. Mas só se usa ferramenta até o nível da sua profissão.",
+        "Na água funda e nas ilhas, só de barco ou com uma montaria que nada ou voa. Lá tem pesca melhor!"
       ],
       "next": "oi"
     },
     "fabricacao": {
       "text": [
         "Cozinheiro faz comidas que curam, revivem ou dão bônus nas lutas que não são PvP. Fabricante de Poções faz as poções de docilização.",
-        "Joalheiro faz anéis e colares (mais docilidade, regeneração fora da luta...). Domador faz selas: montaria corre mais e algumas nadam.",
+        "Joalheiro faz anéis e colares (mais docilidade, regeneração fora da luta...). Domador faz selas: a montaria corre mais, e algumas nadam ou voam por cima da água.",
         "Alfaiate costura skins para o seu personagem. E o Ferreiro forja as ferramentas de todo mundo.",
         "Receitas: algumas eu vendo; as outras caem de monstros e chefes, vêm de missões e eventos, ou do Mercado. Use a receita na bolsa para aprender, e ela fica com você para sempre."
+      ],
+      "next": "oi"
+    },
+    "barco_oferta": {
+      "text": [
+        "Ensino, e do jeito certo: construindo uma coisa de verdade. Vamos fazer um Barco de Madeira! Com ele você navega na água funda, onde ninguém chega a pé.",
+        "Tome: um machado, uma picareta e a receita do casco. A ferramenta fica na bolsa e já serve para coletar.",
+        "Primeiro, a madeira: corte 2 Galhos de Pinho na clareira das toras, a sudeste da vila. Toque no recurso e espere a barra encher. Andar interrompe!"
+      ],
+      "do": [
+        { "item": "t_lumberjack_1" },
+        { "item": "t_miner_1" },
+        { "item": "rc_casco_barco" },
+        { "quest": "oficina_barco" }
+      ]
+    },
+    "barco_lenha": {
+      "text": "Os Galhos de Pinho ficam na clareira das toras, a sudeste da vila, perto das toras empilhadas. Com o machado na bolsa, toque no recurso e espere a barra encher.",
+      "choices": [
+        { "text": "Abrir a Oficina", "do": [{ "open": "jobs" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "barco_minerio": {
+      "text": "Madeira boa! Agora os pregos: tire 1 Minério de Cobre na pedreira, a nordeste da vila. É com a picareta.",
+      "choices": [
+        { "text": "Abrir a Oficina", "do": [{ "open": "jobs" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "barco_receita": {
+      "text": [
+        "Material pronto! Antes de fabricar, aprenda a receita: abra a Bolsa e use a Receita: Casco de Barco.",
+        "Receita aprendida é para sempre. As outras você compra aqui, ou ganha de monstros, chefes e missões."
+      ]
+    },
+    "barco_bancada": {
+      "text": "Agora é na bancada aqui do lado. Abra a Oficina, escolha o Domador e fabrique o Casco de Barco. Depois traga para mim!",
+      "choices": [
+        { "text": "Abrir a bancada", "do": [{ "open": "craft" }] },
+        { "text": "Daqui a pouco." }
+      ]
+    },
+    "barco_pronto": {
+      "text": [
+        "Que casco bonito, {player}! Deixa eu terminar... um banco, dois remos, uma demão de piche... pronto: o seu Barco de Madeira!",
+        "Equipe o barco como sela (na Bolsa ou em Equipe › Profissões › Equipamento) e toque em Montar. Na água funda você navega; em terra, anda a pé.",
+        "Com ele você chega aos peixes longe da margem, pesca em água funda e alcança as ilhas. E o Mateo vai adorar: a Dama das Águas vive no meio do Lago Cristalino!",
+        "As outras profissões funcionam igual: ferramenta para coletar, receita para fabricar. Volte sempre!"
+      ],
+      "do": [{ "take": "casco_barco" }]
+    },
+    "barco_uso": {
+      "text": [
+        "Equipe o barco como sela (na Bolsa ou em Equipe › Profissões › Equipamento) e toque em Montar. Na água funda você navega; em terra, anda a pé.",
+        "Na água não dá para descer nem trocar de montaria: volte à margem antes. Selas que nadam ou voam também atravessam a água."
       ],
       "next": "oi"
     }

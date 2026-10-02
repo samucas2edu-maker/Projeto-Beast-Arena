@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.28.2';
+const GAME_VERSION = '0.29.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -271,6 +271,7 @@ const Game = {
       else if (r.open === 'team') Screens.team();
       else if (r.open === 'pvp') Screens.pvp();
       else if (r.open === 'jobs') Screens.jobs('oficina');
+      else if (r.open === 'craft') Screens.jobs('craft');   // a bancada (fabricar)
     });
   },
   recall() {
@@ -432,6 +433,8 @@ const Screens = {
       if (Object.keys(s.monsters).length > 1) Tips.maybe('equipe');
       if (s.dna > 0) Tips.maybe('dna');
       if (s.crystals > 0) Tips.maybe('cristais');
+      // o Barco de Madeira (fim do tutorial das profissões): como equipar, montar e navegar
+      if ((s.items && s.items.sl_barco > 0) || (s.gear && s.gear.sela === 'sl_barco')) Tips.maybe('barco');
     }
     const tab = Screens.tabOf(cur);
     for (const [id, label, icon] of Screens.NAV_TABS) {

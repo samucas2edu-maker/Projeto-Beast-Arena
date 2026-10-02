@@ -24,6 +24,7 @@ const TIPS = {
   chefe:       { title: 'Chefes', text: 'Chefes têm comportamentos especiais (golpe carregado, ondas, cura...). Leia o painel e monte a equipe certa: vence quem tem estratégia, não só força.' },
   mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA, monstros e itens das profissões por cristais, ou compre de quem está vendendo.' },
   profissoes:  { title: 'Profissões', text: 'Todo treinador pode aprender as 11 profissões (do nível 1 ao 10). Coleta: compre uma ferramenta de nível 1 na Oficina das Profissões, na vila, e toque nos recursos do mapa. Fabricação: aprenda receitas e faça na bancada da Oficina.' },
+  barco:       { title: 'Barco de Madeira', text: 'Equipe o barco como sela (Bolsa › Equipar) e toque em Montar (Equipe › Profissões › Equipamento). Na água funda você navega: peixes longe da margem, pesca em água funda, ilhas e a Dama das Águas no meio do Lago Cristalino. Em terra você anda a pé; para descer, volte à margem. Selas que nadam ou voam também atravessam a água.' },
   coleta:      { title: 'Coletando', after: 'profissoes', text: 'Espere a barra encher (de 1 a 60 segundos, conforme a raridade e o nível). Andar interrompe. Cada recurso gasta um pouco de energia e cada jogador coleta um recurso uma vez; quando todos coletaram, outro nasce no lugar 30 segundos depois.' },
 };
 const TIP_IDS = Object.keys(TIPS);

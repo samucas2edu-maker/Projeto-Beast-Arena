@@ -201,6 +201,7 @@ const World = {
     this.objs = WorldArt.objectsOf(m.map);
     // grade de passagem (dica visual; o servidor confere de novo)
     this.walk = buildWalkGrid(m.map);
+    this.water = buildWaterGrid(m.map);   // água navegável (barco ou montaria que nada ou voa)
     for (const n of m.map.npcs) this.walk[n.y * m.map.width + n.x] = 0;
     this.ents.clear();
     for (const n of m.map.npcs) this.addNpc(n);
@@ -331,7 +332,7 @@ const World = {
     if (!m || x < 0 || y < 0 || x >= m.width || y >= m.height) return false;
     if (this.walk[y * m.width + x] === 1) return true;
     const me = this.me();
-    return !!(me && me.sw && m.ground[y][x] === 'w');   // montaria que nada
+    return !!(me && me.sw && this.water[y * m.width + x] === 1);   // barco ou montaria que nada ou voa
   },
   nodeAt(x, y) { for (const n of this.nodes.values()) if (n.x === x && n.y === y) return n; return null; },
 };
