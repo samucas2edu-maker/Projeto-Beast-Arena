@@ -7,3 +7,9 @@ node_modules/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# banco de dados do servidor (progresso dos jogadores)
+/data/
+*.db
+*.db-shm
+*.db-wal

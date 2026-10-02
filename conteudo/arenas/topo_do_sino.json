@@ -1,0 +1,19 @@
+{
+  "id": "topo_do_sino",
+  "name": "Topo do Sino",
+  "biome": "sanctuary",
+  "bgSeed": 1802,
+  "zones": [
+    { "type": "spring", "x": 80, "y": 200, "r": 30 },
+    { "type": "spring", "x": 400, "y": 200, "r": 30 }
+  ],
+  "props": [
+    ["pillar", 150, 132],
+    ["pillar", 330, 132],
+    ["pillar", 150, 270],
+    ["pillar", 330, 270],
+    ["crystal", 240, 200],
+    ["geyser", 275, 142],
+    ["sacredUrn", 194, 172]
+  ]
+}

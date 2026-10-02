@@ -1,0 +1,41 @@
+{
+  "id": "curandeira",
+  "start": [
+    { "if": { "notFlag": "inicial_suporte" }, "node": "suporte" },
+    { "if": { "quest": "carta_curandeira", "state": "done", "notFlag": "carta_entregue" }, "node": "carta" },
+    { "node": "oi" }
+  ],
+  "nodes": {
+    "oi": {
+      "text": "Olá, {player}! Seus monstros parecem cansados. Quer que eu cuide deles? É de graça.",
+      "choices": [
+        { "text": "Sim, por favor!", "do": [{ "heal": true }], "next": "curados" },
+        { "text": "Agora não, obrigado." },
+        { "text": "Você já viu uma Coleira Ferrolho?", "if": { "flag": "iara_coleira" }, "next": "coleira" }
+      ]
+    },
+    "curados": { "text": "Prontinho! Todos estão novinhos em folha. Volte sempre que precisar." },
+    "carta": {
+      "text": [
+        "Uma carta do Elias? Deixa eu ver...",
+        "Ele pede para eu cuidar muito bem de você, porque você vai longe. Hihi, ele nunca escreve assim!"
+      ],
+      "do": [{ "take": "carta_do_guia", "qty": 1 }, { "flag": "carta_entregue" }],
+      "next": "oi"
+    },
+    "coleira": {
+      "text": "Já cuidei de monstros com marcas de coleira no pescoço. Eles chegam tremendo. Quem prende um monstro pelo medo não entende nada de monstros.",
+      "next": "oi"
+    },
+    "suporte": {
+      "text": [
+        "Então você é o novo treinador de quem o Elias falou! Seja bem-vindo, {player}.",
+        "Uma equipe sem ninguém para cuidar dela não vai longe. Esta é a Nascente: ela cura quem está mais ferido e deixa todo mundo por perto se recuperando.",
+        "Com um Tanque, alguém de dano e um Suporte, sua equipe luta em Formação Completa: todos batem mais forte e aguentam mais.",
+        "E repare nos elementos: a água da Nascente petrifica quem está sujo de terra do Pedregulho e dá um choque em quem o Faísca eletrizou. Juntos, os três se completam. Cuide bem dela!"
+      ],
+      "do": [{ "monster": "suporte" }, { "heal": true }],
+      "next": "oi"
+    }
+  }
+}

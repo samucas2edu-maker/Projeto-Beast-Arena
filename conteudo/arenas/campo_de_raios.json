@@ -1,0 +1,21 @@
+{
+  "id": "campo_de_raios",
+  "name": "Campo de Raios",
+  "biome": "plains",
+  "bgSeed": 1502,
+  "zones": [
+    { "type": "storm", "x": 240, "y": 200, "r": 34 }
+  ],
+  "props": [
+    ["rod", 120, 140],
+    ["rod", 360, 140],
+    ["rod", 120, 260],
+    ["rod", 360, 260],
+    ["crystal", 60, 200],
+    ["crystal", 420, 200],
+    ["bush", 240, 132],
+    ["thornBush", 184, 209],
+    ["termiteMound", 165, 274],
+    ["lowWall", 150, 178]
+  ]
+}

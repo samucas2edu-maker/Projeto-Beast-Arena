@@ -8,26 +8,292 @@
 const POTIONS = {
   docile:  { name: 'Poção Dócil',    efficacy: 0.65, price: 40,  color: '#7dd3fc', desc: 'Poção básica de docilização (eficácia 65%).' },
   serene:  { name: 'Poção Serena',   efficacy: 0.85, price: 100, color: '#a78bfa', desc: 'Poção refinada (eficácia 85%).' },
-  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção (eficácia 100%).' },
+  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção da loja (eficácia 100%).' },
+  // só o Fabricante de Poções faz (craft: não estão à venda nas lojas; js/data/jobs.js)
+  radiant: { name: 'Poção Radiante', efficacy: 1.15, price: 0, craft: true, color: '#ffe08a', desc: 'Só o Fabricante de Poções faz (nível 6): eficácia 115%, melhor que a Harmonia.' },
+  primordial: { name: 'Poção Primordial', efficacy: 1.30, price: 0, craft: true, color: '#ff8af0', desc: 'Só o Fabricante de Poções faz (nível 9): eficácia 130%, a melhor para monstros selvagens.' },
+  // especiais: as únicas que docilizam um chefe, logo depois de vencê-lo (uma tentativa por vitória)
+  sovereign: { name: 'Poção Soberana', efficacy: 1.00, price: 600, color: '#ff9d5c', boss: 'regional', desc: 'Única poção capaz de docilizar um Soberano (Boss Regional) logo depois de vencê-lo. Uma tentativa por vitória.' },
+  celestial: { name: 'Poção Celeste', efficacy: 1.00, price: 2500, color: '#9ff0ff', boss: 'global', desc: 'Única poção capaz de docilizar um Boss Global logo depois de vencê-lo. Uma tentativa por vitória.' },
 };
-const POTION_IDS = ['docile', 'serene', 'harmony'];
+const POTION_IDS = ['docile', 'serene', 'harmony', 'radiant', 'primordial', 'sovereign', 'celestial'];
+const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as que servem para monstros selvagens
 
 const ECONOMY = {
   startGold: 150,
   startPotions: { docile: 5, serene: 1, harmony: 0 },
-  goldWildBase: 15, goldWildPerLevel: 5,
-  goldTrainerBase: 40, goldTrainerPerLevel: 12,
+  goldWildBase: 15, goldWildPerLevel: 2.5,   // v0.23: a história vai ao 50 (mais lutas em nível alto): menos ouro por nível
+  goldTrainerBase: 40, goldTrainerPerLevel: 10,
   rematchGoldMult: 0.5,
-  xpBase: 12, xpPerLevel: 7,
+  rematchXpMult: 0.5,     // revanche contra treinador: metade da XP (o farm de verdade é na natureza)
+  // calibrado com tools/sim-economia.js (história) e tools/sim-ritmo.js (do 1 ao 100; alvos no começo dos arquivos)
+  xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
+  // XP para o próximo nível: mult x nível^exp + add, mais late.mult x (nível - late.from)^late.exp (do meio da história
+  // em diante) e post.mult x (nível - post.from)^post.exp depois do conteúdo (v0.23: a história leva ao 50; do 50 ao 100
+  // é o farm nas áreas mais fortes)
+  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2 }, post: { from: 50, mult: 70, exp: 2 } },
+  xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
+  wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
-  mutationBaseCost: 80,
-  mutationPerLevel: 8,
+  // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório
+  dnaWildBase: 3, dnaWildPerLevel: 0.1,   // v0.23: a história vai ao 50: menos DNA por nível (fim da história: ~1/3 das melhorias)
+  dnaTrainerMult: 1.5,
+  dnaReleaseBase: 8, dnaReleasePerLevel: 2,
+  dnaReleaseBossMult: 3,  // chefe docilizado vale mais
+  dnaReleaseRefund: 0.5,  // libertar devolve metade do DNA investido em melhorias
+  bossDna: { regional: [25, 1], global: [60, 2] },   // DNA de vencer um chefe: base + por nível dele
+  bossFirstCrystals: { regional: 20, global: 60 },    // cristais na primeira vitória contra cada chefe
+  mutationBaseCost: 50,   // mutação (trocar parte do corpo e escolher a habilidade do novo leque), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
+  skillBase: 30, skillPerLevel: 0,   // trocar a habilidade dentro do leque da parte atual (montar a build)
+  mutationPerLevel: 0,
   mutationSpecialMult: 2, // trocar a parte especial muda o elemento: custa o dobro
+  geneBase: 40, genePerLevel: 0,        // reforço de atributo: 40 x nível do reforço (tudo num atributo: 600)
+  traitBase: 150, traitPerLevel: 0,     // reprogramar um traço
+  partLvBase: 32, partLvPerLevel: 0,    // nível da parte do corpo: 32 x estrela atual (1★ -> 2★: 32 ... 4★ -> 5★: 128; tudo numa parte: 320)
 };
 
-function mutationCost(mon, slot) {
-  const c = ECONOMY.mutationBaseCost + ECONOMY.mutationPerLevel * mon.level;
-  return Math.round(slot === 'special' ? c * ECONOMY.mutationSpecialMult : c);
+// ---------- Melhorias com DNA (valem no servidor, no aparelho e no motor de batalha) ----------
+// Reforço de atributo: cada nível dá +4% no atributo (até 5 níveis), sem passar do teto da família.
+const GENE_STEP = 0.04;
+const GENE_MAX = 5;
+// Nível das partes do corpo: 1 a 5 estrelas, com DNA. Vale para o TIPO de parte (cabeça, braços, pernas/cauda,
+// corpo e parte especial) e não para uma parte específica: trocar a cabeça mantém o nível da cabeça.
+// A cada estrela acima da 1ª:
+//  - braços, cabeça e pernas (ataque básico e especiais): +6% de poder, +5% na duração dos efeitos e nos escudos
+//    e curas em % da vida, -4% de energia. Debuffs, buffs e esquivas (que não escalam com Força nem com Elemento)
+//    também melhoram: é por aí que as raças de pouca Força e pouco Elemento (os Peixes, por exemplo) crescem;
+//  - corpo (passiva): +6% nos números da passiva;
+//  - parte especial (elemento): as marcas elementais que o monstro aplica duram +8% e os efeitos das reações
+//    que ele causa (durações, energia) ficam 6% mais fortes.
+const PART_LV_MAX = 5;
+const PART_LV = { power: 0.06, effect: 0.05, cost: 0.04, passive: 0.06, mark: 0.08, reaction: 0.06 };
+const PART_LV_SLOTS = ['head', 'arms', 'legs', 'body', 'special'];
+// aprimoramentos da v0.14 e antes (mon.abRanks: 0 a 3 por habilidade) contam como estrelas (aprimoramento + 1)
+const LEGACY_RANK_OF = { arms: 'basic', head: 'special1', legs: 'special2' };
+
+const dnaCost = (base, perLevel, mon, mult) => Math.round((base + perLevel * mon.level) * (mult || 1));
+// XP de vencer um inimigo deste nível (dividida entre quem lutou: xpShare)
+function xpForEnemy(level) { return ECONOMY.xpBase + ECONOMY.xpPerLevel * level + ECONOMY.xpLevelSq * level * level; }
+// XP pela diferença de nível (v0.24): o nível do inimigo comparado ao do monstro MAIS FRACO da equipe que lutou.
+// Inimigo abaixo dele: -20% por nível (5 ou mais abaixo: nada); acima: tudo até 5 níveis e -10% por nível depois disso
+// (o teto das lutas, LEVEL_CAP, não deixa passar de 10 acima: -50%). Vale para cada inimigo vencido (bando, treinador, chefe)
+const XP_LEVEL = { below: 0.2, freeAbove: 5, above: 0.1 };
+function levelXpMult(teamMin, enemyLevel) {
+  const d = enemyLevel - teamMin;
+  const m = d < 0 ? 1 + XP_LEVEL.below * d : d > XP_LEVEL.freeAbove ? 1 - XP_LEVEL.above * (d - XP_LEVEL.freeAbove) : 1;
+  return Math.max(0, Math.round(m * 100) / 100);
 }
+function mutationCost(mon, slot) {
+  return dnaCost(ECONOMY.mutationBaseCost, ECONOMY.mutationPerLevel, mon, slot === 'special' ? ECONOMY.mutationSpecialMult : 1);
+}
+const geneLevel = (mon, key) => (mon.genes && Number.isInteger(mon.genes[key]) ? mon.genes[key] : 0);
+function partLv(mon, slot) {
+  let v = mon && mon.partLv ? mon.partLv[slot] : null;
+  if (v == null && mon && mon.abRanks && LEGACY_RANK_OF[slot] && Number.isInteger(mon.abRanks[LEGACY_RANK_OF[slot]])) v = mon.abRanks[LEGACY_RANK_OF[slot]] + 1;
+  return Number.isInteger(v) ? Math.max(1, Math.min(v, PART_LV_MAX)) : 1;
+}
+// troca os aprimoramentos antigos pelas estrelas (servidor, ao carregar o progresso)
+function migratePartLv(mon) {
+  if (!mon || !mon.abRanks) return mon;
+  const lv = {};
+  for (const slot of PART_LV_SLOTS) { const v = partLv(mon, slot); if (v > 1) lv[slot] = v; }
+  delete mon.abRanks;
+  if (Object.keys(lv).length) mon.partLv = lv;
+  return mon;
+}
+// custo do PRÓXIMO nível (null = já no máximo)
+function geneCost(mon, key) {
+  const r = geneLevel(mon, key);
+  return r >= GENE_MAX ? null : dnaCost(ECONOMY.geneBase, ECONOMY.genePerLevel, mon, r + 1);
+}
+function partLvCost(mon, slot) {
+  const l = partLv(mon, slot);
+  return l >= PART_LV_MAX ? null : dnaCost(ECONOMY.partLvBase, ECONOMY.partLvPerLevel, mon, l);
+}
+function traitCost(mon) { return dnaCost(ECONOMY.traitBase, ECONOMY.traitPerLevel, mon); }
+function skillCost(mon) { return dnaCost(ECONOMY.skillBase, ECONOMY.skillPerLevel, mon); }
+// DNA de libertar um monstro (+ metade do que foi investido nele)
+function releaseDna(mon) {
+  const base = dnaCost(ECONOMY.dnaReleaseBase, ECONOMY.dnaReleasePerLevel, mon, mon.origin ? ECONOMY.dnaReleaseBossMult : 1);
+  return base + Math.floor((mon.dnaSpent || 0) * ECONOMY.dnaReleaseRefund);
+}
+// DNA de vencer um inimigo
+function battleDna(level, kind) {
+  return Math.max(1, Math.round((ECONOMY.dnaWildBase + ECONOMY.dnaWildPerLevel * level) * (kind === 'trainer' ? ECONOMY.dnaTrainerMult : 1)));
+}
+// deixa só melhorias válidas (monstros vindos de fora: Arena de Testes)
+function cleanUpgrades(mon) {
+  const g = {}, r = {};
+  for (const k of STAT_KEYS) { const v = geneLevel(mon, k); if (v > 0) g[k] = Math.min(v, GENE_MAX); }
+  for (const k of PART_LV_SLOTS) { const v = partLv(mon, k); if (v > 1) r[k] = v; }
+  if (Object.keys(g).length) mon.genes = g; else delete mon.genes;
+  delete mon.abRanks;
+  if (Object.keys(r).length) mon.partLv = r; else delete mon.partLv;
+  return mon;
+}
+
+// =============================================================
+// Energia (a fórmula dos jogos chineses de celular): limita as atividades
+// especiais — chefes (Soberanos e Bosses Globais) e Coliseu (e, no futuro,
+// eventos). Explorar, lutar na natureza e contra treinadores, e a história
+// inteira não gastam energia.
+//  - recupera sozinha: +1 a cada regenMinutes (6 min = 240 por dia), até o
+//    teto natural max (240: um dia inteiro de recuperação);
+//  - acima do teto, só por compra, missões diárias e prêmios, até cap;
+//  - compra diária com preço crescente em cristais (buy: +120 por compra,
+//    o preço sobe ao longo do dia e zera à meia-noite UTC);
+//  - missões diárias (DAILY_MISSIONS) dão, somadas, mais um dia de energia
+//    (o dobro da base por dia).
+// Assinantes: teto maior e recuperação mais rápida.
+// =============================================================
+const ENERGY = {
+  max: 240, regenMinutes: 6, cap: 999,
+  cost: { regional: 15, global: 25, pvp: 5 },
+  sub: { max: 360, regenMult: 1.5 },
+  buy: { amount: 120, prices: [30, 30, 60, 60, 90, 90, 120, 120] },
+};
+// energia comprada hoje (dia UTC): quantas compras, quantas faltam e o preço da próxima (null: acabou por hoje)
+function energyBuyInfo(p, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const n = p && p.energyBuy && p.energyBuy.day === day ? p.energyBuy.n : 0;
+  const prices = ENERGY.buy.prices;
+  return { n, left: Math.max(0, prices.length - n), price: n < prices.length ? prices[n] : null, amount: ENERGY.buy.amount };
+}
+// Missões diárias (zeram à meia-noite UTC): cada uma dá energia; somadas, dão mais um dia de energia (240,
+// o mesmo que a recuperação natural do dia). goal = o que conta (o servidor chama progress.dailyTask).
+const DAILY_MISSIONS = [
+  { id: 'natureza', name: 'Caçada do dia', desc: 'Vença 3 lutas na natureza.', goal: 'wildWin', count: 3, reward: { energy: 40 } },
+  { id: 'treinador', name: 'Duelo de treinadores', desc: 'Vença 1 treinador.', goal: 'trainerWin', count: 1, reward: { energy: 40 } },
+  { id: 'chefe', name: 'Desafio do chefe', desc: 'Enfrente 1 chefe (Soberano ou Boss Global).', goal: 'bossFight', count: 1, reward: { energy: 40 } },
+  { id: 'docilizar', name: 'Mão amiga', desc: 'Tente docilizar 1 monstro.', goal: 'tame', count: 1, reward: { energy: 40 } },
+  { id: 'laboratorio', name: 'Pesquisa', desc: 'Use o Laboratório 1 vez (habilidade, mutação, estrelas, traço ou reforço).', goal: 'lab', count: 1, reward: { energy: 40 } },
+  { id: 'coliseu', name: 'Arena', desc: 'Lute 1 vez no Coliseu.', goal: 'pvp', count: 1, reward: { energy: 40 } },
+];
+const DAILY_MISSION_IDS = DAILY_MISSIONS.map((m) => m.id);
+// como estão as missões de hoje (servidor e tela fazem a mesma conta; o dia é UTC, e o de ontem não conta)
+function dailyMissionView(p, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const d = p && p.dailyMissions && p.dailyMissions.day === day ? p.dailyMissions : { n: {}, got: {} };
+  return DAILY_MISSIONS.map((m) => ({ id: m.id, name: m.name, desc: m.desc, count: m.count, n: Math.min(m.count, (d.n && d.n[m.id]) || 0), got: !!(d.got && d.got[m.id]), energy: m.reward.energy || 0 }));
+}
+const subActive = (p, now) => !!(p && p.sub && p.sub.until > now);
+// Ritmo de quem paga (v0.21; alvos em tools/sim-ritmo.js): o Passe de Temporada premium (na temporada em que
+// foi comprado) e a assinatura dão, cada um, +50% de XP para os monstros e para as profissões. Juntos, o
+// dobro: um monstro do 1 ao 100 em ~35 h de jogo em vez de ~70 h e uma profissão do 1 ao 10 em ~50 h em vez
+// de ~100 h. Os bônus se somam (com o Bônus de XP da Loja de Cristais nas lutas e o XP de profissão do
+// equipamento). premium = o passe premium é o da temporada de agora (o servidor confere por season.sync).
+const PAID_XP = { pass: 0.5, sub: 0.5 };
+function paidXpParts(p, now, premium) {
+  return { pass: premium ? PAID_XP.pass : 0, sub: subActive(p, now) ? PAID_XP.sub : 0 };
+}
+// Assinatura mensal (Google Play, conferida pelo servidor): energia (ENERGY.sub), viagem rápida grátis,
+// cristais a mais na recompensa diária e o Nome de Assinante
+const SUBSCRIPTION = { dailyCrystals: 10 };
+// Viagem rápida: para um lugar já visitado (cristais; grátis para assinantes). A vila é de graça (Voltar à vila).
+const TRAVEL = { price: 5 };
+// energia agora (o servidor grava { v, t }: valor e desde quando recupera); a tela usa a mesma conta
+function energyInfo(p, now) {
+  const sub = subActive(p, now);
+  const max = sub ? ENERGY.sub.max : ENERGY.max;
+  const per = ENERGY.regenMinutes * 60000 / (sub ? ENERGY.sub.regenMult : 1);
+  const e = p && p.energy;
+  if (!e) return { v: max, max, per, next: 0 };
+  if (e.v >= max) return { v: e.v, max, per, next: 0 };
+  const n = Math.max(0, Math.floor((now - e.t) / per));
+  const v = Math.min(max, e.v + n);
+  return { v, max, per, next: v >= max ? 0 : Math.max(0, Math.ceil(e.t + (n + 1) * per - now)) };
+}
+
+// =============================================================
+// Loja de Cristais ("premium que acelera"): atalhos de progresso,
+// conveniências, poções especiais e visual. Os cristais vêm de compras
+// na Google Play (pacotes em server/store.js) ou, aos poucos, do jogo
+// (conquistas, capítulos, chefes, diária e Coliseu). Ouro e DNA por
+// cristais só no Mercado de Jogadores (preço de oferta e procura).
+// =============================================================
+const CRYSTAL_SHOP = {
+  boostXp:    { group: 'boost', name: 'Bônus de XP', price: 40, boost: 'xp', mult: 1.5, wins: 20, desc: '+50% de experiência nas próximas 20 vitórias.' },
+  boostGold:  { group: 'boost', name: 'Bônus de Ouro', price: 30, boost: 'gold', mult: 1.5, wins: 20, desc: '+50% de ouro nas próximas 20 vitórias.' },
+  boostDna:   { group: 'boost', name: 'Bônus de DNA', price: 40, boost: 'dna', mult: 1.5, wins: 20, desc: '+50% de DNA nas próximas 20 vitórias.' },
+  heal:       { group: 'boost', name: 'Cura Imediata', price: 5, desc: 'Cura e revive todos os seus monstros, onde você estiver.' },
+  bossReset:  { group: 'boost', name: 'Soberanos Prontos', price: 10, desc: 'Zera a espera para enfrentar os Soberanos (Bosses Regionais) de novo.' },
+  // preço crescente ao longo do dia (ENERGY.buy; a tela mostra o de agora por energyBuyInfo)
+  energy:     { group: 'boost', name: 'Recarga de Energia', price: 30, energy: 120, desc: '+120 de energia (pode passar do teto). O preço sobe a cada compra no dia: 30, 30, 60, 60, 90, 90, 120 e 120 cristais (até 8 por dia).' },
+  harmony3:   { group: 'goods', name: '3 Poções Harmonia', price: 24, goods: { potions: { harmony: 3 } }, desc: 'A melhor poção para monstros selvagens (eficácia 100%).' },
+  sovereign:  { group: 'goods', name: 'Poção Soberana', price: 20, goods: { potions: { sovereign: 1 } }, desc: 'Docilize um Soberano (Boss Regional) logo depois de vencê-lo.' },
+  celestial:  { group: 'goods', name: 'Poção Celeste', price: 80, goods: { potions: { celestial: 1 } }, desc: 'Docilize um Boss Global logo depois de vencê-lo.' },
+  rescueKit:  { group: 'goods', name: 'Kit de Resgate', price: 20, goods: { items: { elixir: 5, revive: 2 } }, desc: '5 Elixires e 2 Sementes da Vida.' },
+  dye:        { group: 'look', name: 'Tinta de Monstro', price: 30, desc: 'Muda a cor principal de um monstro (escolha entre 12 tons).' },
+};
+const CRYSTAL_SHOP_IDS = Object.keys(CRYSTAL_SHOP);
+// Cosméticos: só aparência, nunca força. nameColor = cor do seu nome no mundo; aura = brilho no chão
+// embaixo dos seus monstros na luta (os outros jogadores também veem). Os "exclusive" não se compram:
+// vêm da assinatura ('sub', enquanto ela durar) ou do Passe de Temporada ('pass').
+const COSMETICS = {
+  nomeDourado:   { kind: 'nameColor', name: 'Nome Dourado', color: '#ffd43b', price: 60 },
+  nomeCeleste:   { kind: 'nameColor', name: 'Nome Celeste', color: '#7fe8ff', price: 60 },
+  nomeRosa:      { kind: 'nameColor', name: 'Nome Rosa', color: '#ff9ed2', price: 60 },
+  nomeEsmeralda: { kind: 'nameColor', name: 'Nome Esmeralda', color: '#6dff8b', price: 60 },
+  auraChamas:    { kind: 'aura', name: 'Aura de Chamas', colors: ['#ff6b35', '#ffd43b', '#fff3a6'], price: 120 },
+  auraMare:      { kind: 'aura', name: 'Aura da Maré', colors: ['#4aa8ff', '#9fd0ee', '#e2f6ff'], price: 120 },
+  auraRaios:     { kind: 'aura', name: 'Aura de Raios', colors: ['#ffd43b', '#fff3a6', '#ffffff'], price: 120 },
+  auraEstrelas:  { kind: 'aura', name: 'Aura de Estrelas', colors: ['#c08bff', '#ffcc4d', '#ffffff'], price: 150 },
+  nomeAssinante: { kind: 'nameColor', name: 'Nome de Assinante', color: '#ff9f43', exclusive: 'sub' },
+  auraTemporada: { kind: 'aura', name: 'Aura da Temporada', colors: ['#5fd4c4', '#e8fbff', '#ffd43b'], exclusive: 'pass' },
+};
+const COSMETIC_IDS = Object.keys(COSMETICS);
+const COSMETIC_KINDS = ['nameColor', 'aura'];
+// tem o cosmético? (comprado/ganho, ou o de assinante com a assinatura em dia)
+function ownsCosmetic(p, id, now) {
+  const c = COSMETICS[id];
+  if (!c || !p) return false;
+  if (c.exclusive === 'sub') return subActive(p, now);
+  return !!(p.cosmetics && p.cosmetics.owned && p.cosmetics.owned[id]);
+}
+// o que está em uso (null se nada, ou se deixou de ter)
+function cosmeticOn(p, kind, now) {
+  const id = p && p.cosmetics && p.cosmetics[kind];
+  return id && COSMETICS[id] && COSMETICS[id].kind === kind && ownsCosmetic(p, id, now) ? id : null;
+}
+const BOOST_KINDS = ['xp', 'gold', 'dna'];
+const BOOST_MAX_WINS = 200;
+// tons da Tinta de Monstro (matiz da cor principal)
+const DYE_HUES = [0, 25, 45, 80, 125, 160, 190, 215, 245, 275, 305, 335];
+// taxa do Mercado de Jogadores e das trocas com cristais (paga por quem recebe os cristais)
+const MARKET_FEE = 0.05;
+const marketFee = (crystals) => (crystals > 0 ? Math.max(1, Math.ceil(crystals * MARKET_FEE)) : 0);
+
+// =============================================================
+// Bolsa: itens além das poções de docilização
+//  consumable: usado fora da luta num monstro (heal = fração da vida; revive = volta do nocaute)
+//  material:   cai dos monstros; vende no Vendedor e pode ser pedido em missões
+//  token:      insígnias (bosses, eventos); vendem caro
+// Itens de história (chaves, cartas...) ficam em conteudo/itens.json.
+// =============================================================
+const ITEMS = {
+  tonic:       { name: 'Tônico', kind: 'consumable', price: 30, sell: 10, use: { heal: 0.5 }, color: '#7ee07e', desc: 'Recupera metade da vida de um monstro (não revive).' },
+  elixir:      { name: 'Elixir', kind: 'consumable', price: 90, sell: 30, use: { heal: 1 }, color: '#5fd4c4', desc: 'Recupera toda a vida de um monstro (não revive).' },
+  revive:      { name: 'Semente da Vida', kind: 'consumable', price: 150, sell: 50, use: { revive: 0.5 }, color: '#ffcc4d', desc: 'Revive um monstro nocauteado com metade da vida.' },
+  scale:       { name: 'Escama', kind: 'material', sell: 8, color: '#6fb8d8', desc: 'Cai de peixes e répteis.' },
+  feather:     { name: 'Pena', kind: 'material', sell: 8, color: '#e8e0c8', desc: 'Cai de aves.' },
+  fur:         { name: 'Tufo de Pelo', kind: 'material', sell: 8, color: '#b08850', desc: 'Cai de caninos.' },
+  claw:        { name: 'Garra', kind: 'material', sell: 9, color: '#d8d0c0', desc: 'Cai de felinos.' },
+  ectoplasm:   { name: 'Ectoplasma', kind: 'material', sell: 12, color: '#a0f0e0', desc: 'Cai de fantasmas.' },
+  halo:        { name: 'Fragmento de Auréola', kind: 'material', sell: 30, color: '#fff0a0', desc: 'Cai de deuses. Raro.' },
+  oddEye:      { name: 'Olho Esquisito', kind: 'material', sell: 12, color: '#c080e0', desc: 'Cai de aberrações.' },
+  core:        { name: 'Núcleo Elemental', kind: 'material', sell: 12, color: '#ff9a5a', desc: 'Cai de elementais.' },
+  cloth:       { name: 'Retalho de Tecido', kind: 'material', sell: 8, color: '#8090c0', desc: 'Cai de humanoides.' },
+  horn:        { name: 'Chifre Mítico', kind: 'material', sell: 22, color: '#f0d8b0', desc: 'Cai de criaturas míticas.' },
+  essWater:    { name: 'Essência de Água', kind: 'material', sell: 25, color: '#4aa8ff', desc: 'Rara. Cai de monstros de Água.' },
+  essElectric: { name: 'Essência Elétrica', kind: 'material', sell: 25, color: '#ffd43b', desc: 'Rara. Cai de monstros de Eletricidade.' },
+  essFire:     { name: 'Essência de Fogo', kind: 'material', sell: 25, color: '#ff6b35', desc: 'Rara. Cai de monstros de Fogo.' },
+  essEarth:    { name: 'Essência de Terra', kind: 'material', sell: 25, color: '#b5835a', desc: 'Rara. Cai de monstros de Terra.' },
+  bossToken:   { name: 'Insígnia de Chefe', kind: 'token', sell: 80, color: '#ff8a5a', desc: 'Prova de vitória contra um Boss Regional.' },
+};
+const ITEM_IDS = Object.keys(ITEMS);
+// o que cada monstro selvagem vencido pode deixar cair
+const FAMILY_DROP = { fish: 'scale', bird: 'feather', reptile: 'scale', canine: 'fur', feline: 'claw', ghost: 'ectoplasm', god: 'halo', aberration: 'oddEye', elemental: 'core', humanoid: 'cloth', mythic: 'horn' };
+const ELEMENT_DROP = { water: 'essWater', electric: 'essElectric', fire: 'essFire', earth: 'essEarth' };
+const DROP_RATES = { material: 0.75, essence: 0.12, consumable: 0.06, consumables: { tonic: 70, elixir: 25, revive: 5 } };

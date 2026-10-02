@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beast Arena — Personagens (ferramenta)</title>
+<style>
+  body { background: #0e1621; color: #d8e6ee; font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; color: #9fd3c7; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .cell { background: #1a2636; border: 1px solid #2a3a4e; border-radius: 6px; padding: 6px; text-align: center; font-size: 11px; }
+  canvas { image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+  select, button { background: #1a2636; color: #d8e6ee; border: 1px solid #3a4e66; border-radius: 4px; padding: 3px 6px; }
+  .muted { color: #8aa3b5; }
+</style>
+</head>
+<body>
+<h1>Personagens — prévia de todas as opções</h1>
+<p class="muted">Ferramenta de desenvolvimento. Mostra o personagem em 8 direções e as poses de caminhada, e cada opção de aparência (js/data/avatar.js). Para criar opções novas: acrescente em js/data/avatar.js e desenhe em js/avatar.js.</p>
+<div id="form" class="row"></div>
+<h2>8 direções</h2><div id="dirs" class="row"></div>
+<h2>Poses: caminhada, respiração e piscada (cada direção)</h2><div id="walk" class="row"></div>
+<h2>Todas as opções</h2><div id="opts"></div>
+<script src="../js/util.js"></script>
+<script src="../js/data/avatar.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/avatar.js"></script>
+<script>
+  const look = Object.assign({}, DEFAULT_LOOK);
+  const SCALE = 4;
+  function big(f, s) {
+    const c = document.createElement('canvas');
+    c.width = f.w * s; c.height = f.h * s;
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.drawImage(f.canvas, 0, 0, f.w * s, f.h * s);
+    return c;
+  }
+  function cell(canvas, label) {
+    const d = document.createElement('div'); d.className = 'cell';
+    d.appendChild(canvas); d.appendChild(document.createTextNode(label));
+    return d;
+  }
+  function render() {
+    const t0 = performance.now();
+    const dirs = document.getElementById('dirs'); dirs.innerHTML = '';
+    for (const dir of Avatar.DIRS) dirs.appendChild(cell(big(Avatar.frame(look, dir, 'idle'), SCALE), dir));
+    const walk = document.getElementById('walk'); walk.innerHTML = '';
+    for (const dir of ['s', 'e', 'n', 'w']) for (const pose of Avatar.POSES) walk.appendChild(cell(big(Avatar.frame(look, dir, pose), 3), dir + ' ' + pose));
+    const opts = document.getElementById('opts'); opts.innerHTML = '';
+    for (const k of AVATAR_KEYS) {
+      const h = document.createElement('h2'); h.textContent = AVATAR_LABELS[k]; opts.appendChild(h);
+      const row = document.createElement('div'); row.className = 'row';
+      AVATAR_OPTIONS[k].forEach((_, i) => {
+        const l = Object.assign({}, look, { [k]: i });
+        const name = AVATAR_NAMES[k] ? AVATAR_NAMES[k][i] : String(i);
+        const c = cell(big(Avatar.frame(l, 'se', 'idle'), 3), name);
+        c.style.cursor = 'pointer';
+        c.onclick = () => { look[k] = i; form(); render(); };
+        row.appendChild(c);
+      });
+      opts.appendChild(row);
+    }
+    document.title = 'Personagens (' + Math.round(performance.now() - t0) + ' ms)';
+  }
+  function form() {
+    const f = document.getElementById('form'); f.innerHTML = '';
+    for (const k of AVATAR_KEYS) {
+      const s = document.createElement('select');
+      AVATAR_OPTIONS[k].forEach((_, i) => { const o = document.createElement('option'); o.value = i; o.textContent = AVATAR_LABELS[k] + ': ' + (AVATAR_NAMES[k] ? AVATAR_NAMES[k][i] : i); if (look[k] === i) o.selected = true; s.appendChild(o); });
+      s.onchange = () => { look[k] = +s.value; render(); };
+      f.appendChild(s);
+    }
+    const b = document.createElement('button'); b.textContent = 'Sortear';
+    b.onclick = () => { Object.assign(look, lookFromSeed(Math.floor(Math.random() * 1e9))); form(); render(); };
+    f.appendChild(b);
+  }
+  form(); render();
+</script>
+</body>
+</html>

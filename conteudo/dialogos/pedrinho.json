@@ -1,0 +1,29 @@
+{
+  "id": "pedrinho",
+  "start": [
+    { "if": { "quest": "sonho_do_pedrinho", "state": "done", "notFlag": "pedrinho_sonho" }, "node": "uau" },
+    { "if": { "quest": "sonho_do_pedrinho", "state": "active" }, "node": "andamento" },
+    { "if": { "quest": "sonho_do_pedrinho", "state": "done" }, "node": "depois" },
+    { "if": { "quest": "primeiros_passos", "state": "done" }, "node": "oferta" },
+    { "node": "oi" }
+  ],
+  "nodes": {
+    "oi": { "text": "Um dia eu vou ter um monstro Mítico! Mas minha mãe diz que primeiro tenho que arrumar o quarto." },
+    "oferta": {
+      "text": [
+        "Você é treinador de verdade? Me mostra uma ave e um peixe docilizados? Eu nunca vi de perto!",
+        "As aves aparecem no bosque, e os peixes perto da água, tipo o lago do bosque ou o rio."
+      ],
+      "choices": [
+        { "text": "Mostro sim!", "do": [{ "quest": "sonho_do_pedrinho" }] },
+        { "text": "Outro dia, Ravi." }
+      ]
+    },
+    "andamento": { "text": "Uma ave e um peixe! Docilizados! Eu espero aqui, prometo que não saio do lugar." },
+    "uau": {
+      "text": "UAU! Eles são incríveis! Quando eu crescer, vou ser igual a você, {player}. Toma, é minha poção da sorte!",
+      "do": [{ "flag": "pedrinho_sonho" }]
+    },
+    "depois": { "text": "Contei para a escola inteira que conheço você, {player}! Ninguém acreditou, mas tudo bem." }
+  }
+}

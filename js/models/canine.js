@@ -6,7 +6,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, quadLegs,
-    flameFan, flameRing, bubble, zigSpike, spark, rockCluster, moss } = Models.kit;
+    flameFan, flameRing, bubble, zigSpike, spark, rockCluster, moss, ik2, handTarget, shoulderAt, casting, clawsAlong } = Models.kit;
 
   // ---------------- patas ----------------
   // braços: 0 patas comuns · 1 garras grandes em pata escura · 2 patas largas ("luvas") ·
@@ -23,9 +23,9 @@
       default: B.E(x, y, z, 1.6 * k, 0.95 * k, 1.8 * k, M.belly, { k: 0.7, g }); break;
     }
   }
-  function frontLeg(B, P, sd, g, hip, fz, fy, k) {
+  function frontLeg(B, P, sd, g, hip, fz, fy, k, splay) {
     const r = armR(P) * k, [x, y, z] = hip;
-    const fx = x * 1.03, ankY = 1.3 * k + fy, ankZ = fz + 0.4;
+    const fx = x * (splay || 1.03), ankY = 1.3 * k + fy, ankZ = fz + 0.4;
     B.C(x, y, z, fx, ankY, ankZ, r, r * 0.92, M.body, { k: 1.1, g });
     if (P.arms === 1) B.C(lerp(x, fx, 0.45), lerp(y, ankY, 0.45), lerp(z, ankZ, 0.45), fx, ankY, ankZ, r * 1.08, r * 1.02, M.dark, { k: 0.3, g });   // "luva" escura
     if (P.arms === 3) {
@@ -45,7 +45,7 @@
     B.C(el[0], el[1], el[2], hd[0], hd[1], hd[2], r, r * 0.92, P.arms === 3 ? M.mark : M.body, { k: 0.8, g });
     const handMat = P.arms === 1 ? M.dark : P.arms === 3 ? M.mark : M.belly, hs = P.arms === 2 ? 1.65 : 1.2;
     B.E(hd[0], hd[1], hd[2], r * hs, r * (hs + 0.05), r * hs, handMat, { k: 0.6, g });
-    if (P.arms === 1) for (const d of [-0.6, 0, 0.6]) B.C(hd[0] + d * k, hd[1] - 0.6 * k, hd[2] + 0.8 * k, hd[0] + d * 1.3 * k, hd[1] - 2.6 * k, hd[2] + 2.1 * k, 0.5 * k, 0.12, M.claw, { k: 0, g });
+    if (P.arms === 1) clawsAlong(B, el, hd, 3, 2.4 * k, 0.5 * k, M.claw, g, 1.3 * k, 0.35);
     if (P.arms === 3) spike(B, el[0], el[1] - 0.5, el[2] - 0.4, el[0] + sd * 1.8 * k, el[1] - 1.4 * k, el[2] - 2.0 * k, 0.8 * k, M.belly, { g });
     if (P.arms === 4) {
       spike(B, el[0], el[1], el[2] - 0.6 * k, el[0] + sd * 1.0 * k, el[1] + 1.4 * k, el[2] - 3.6 * k, 0.9 * k, M.horn, { g });
@@ -55,12 +55,12 @@
   // pernas: 0 corrida (finas, cauda em foice) · 1 cauda felpuda enrolada · 2 traseiras fortes (botas escuras) ·
   //         3 cauda de raposa longa · 4 cauda curta (pompom)
   const hindTh = (P) => (P.legs === 2 ? 1.45 : P.legs === 0 ? 0.86 : 1);
-  function hindLeg(B, P, g, hip, fz, fy, k) {
-    const th = hindTh(P) * k, [x, y, z] = hip;
+  function hindLeg(B, P, g, hip, fz, fy, k, splay) {
+    const th = hindTh(P) * k, [x, y, z] = hip, fx = x * (splay || 1);
     B.E(x, y, z, 2.1 * th, 2.8 * th, 2.6 * th, M.body, { k: 1.5, g: G.body });
-    B.C(x, y - 2.0 * k, z + 0.3, x, 1.3 * k + fy, fz + 0.8 * k, 1.35 * th, 1.2 * k, M.body, { k: 1.0, g });
+    B.C(x, y - 2.0 * k, z + 0.3, fx, 1.3 * k + fy, fz + 0.8 * k, 1.35 * th, 1.2 * k, M.body, { k: 1.0, g });
     const big = P.legs === 2;
-    B.E(x, 0.9 * k + fy, fz + 1.3 * k, (big ? 1.85 : 1.45) * k, (big ? 1.1 : 0.9) * k, (big ? 2.1 : 1.75) * k, big ? M.dark : M.belly, { k: 0.6, g });
+    B.E(fx, 0.9 * k + fy, fz + 1.3 * k, (big ? 1.85 : 1.45) * k, (big ? 1.1 : 0.9) * k, (big ? 2.1 : 1.75) * k, big ? M.dark : M.belly, { k: 0.6, g });
   }
   function bipedLeg(B, P, sd, g, hip, sw) {
     const th = hindTh(P), [x, y, z] = hip;
@@ -112,32 +112,43 @@
   // ---------------- bases ----------------
   function quadrupede(B, P, pose, d) {
     quadLegs({ fx: d.fx, fz: d.fz, hx: d.hx, hz: d.hz, stride: 2 * d.k }, pose, (x, z0, fz, fy, g, sd, front) => {
-      if (front) frontLeg(B, P, sd, g, [x, d.by - 0.6, z0], fz, fy, d.k);
-      else hindLeg(B, P, g, [x, d.by - 0.4, z0], fz, fy, d.k);
+      if (front) frontLeg(B, P, sd, g, [x, d.by - 0.6, z0], fz, fy, d.k, d.splay);
+      else hindLeg(B, P, g, [x, d.by - 0.4, z0], fz, fy, d.k, d.splay);
     });
   }
 
-  // proporções "chibi" (estilo criaturas de jogo): cabeça grande, corpo curto e redondo, pernas curtas e grossas
+  // Lobo (v0.28): de pé nas quatro patas, com pernas de verdade, peito fundo e lombo comprido, o pescoço com uma juba
+  // de pelo (a gola clara na frente) e a cabeça à frente do peito, não por cima do corpo
   function baseLobo(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 1.8, by = 5.4 + (-Math.abs(pose.walk || 0) * 0.3);
-    B.E(0, by, -0.8, 4.5, 4.2, 4.6, M.body, { g: G.body });
-    B.E(0, by + 0.6, 2.2 + lean * 0.4, 4.4, 4.4, 3.8, M.body, { k: 2.4, g: G.body });
-    B.E(0, by - 1.3, 1.4, 3.0, 2.4, 3.0, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 6.4, hz = 4.4 + lean;
-    B.C(0, by + 1.4, 2.8, 0, hy - 3.4, hz - 1.8, 3.3, 3.0, M.body, { k: 1.8, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 2.7, fz: 2.6, hx: 2.9, hz: -3.4, k: 1.18 });
-    return { head: { c: [0, hy, hz], k: 1.3 }, tail: { o: [0, by + 0.6, -5.2], k: 1.1 }, back: { o: [0, by + 3.6, -0.8], k: 1 }, chest: [0, by + 0.8, 5.6 + lean * 0.4] };
+    const lean = (pose.atk || 0) * 1.6, by = 6.7 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, by + 0.3, 1.6 + lean * 0.3, 3.7, 4.0, 3.5, M.body, { g: G.body });                       // peito fundo
+    B.E(0, by + 0.7, -1.9, 3.0, 3.2, 3.4, M.body, { k: 2.0, g: G.body });                            // lombo
+    B.E(0, by + 0.5, -4.4, 3.2, 3.3, 2.7, M.body, { k: 2.0, g: G.body });                            // quadril
+    B.E(0, by - 1.6, 1.0, 2.5, 2.0, 3.0, M.belly, { k: 1.2, g: G.body });                            // barriga
+    const hy = by + 5.6, hz = 6.2 + lean;
+    B.C(0, by + 1.8, 2.8, 0, hy - 2.6, hz - 2.0, 2.8, 2.5, M.body, { k: 1.4, g: G.body });            // pescoço
+    // juba: tufos de pelo em volta do pescoço, a gola clara no peito
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8 - 0.5) * 3.6, x = Math.sin(a) * 3.0, y = by + 3.4 + Math.cos(a) * 1.6;
+      spike(B, x, y, 3.2 + lean * 0.4, x * 1.45, y - 0.6, 1.2 + lean * 0.3, 1.25, Math.abs(a) < 0.9 ? M.belly : M.body, { k: 0.7, g: G.body });
+    }
+    B.E(0, by + 1.4, 4.2 + lean * 0.4, 2.3, 2.6, 1.4, M.belly, { k: 1.2, g: G.body });
+    quadrupede(B, P, pose, { by, fx: 2.3, fz: 2.4, hx: 2.5, hz: -4.5, k: 1.02 });
+    return { head: { c: [0, hy, hz], k: 0.92 }, tail: { o: [0, by + 0.9, -6.6], pitch: 12, k: 1.05 }, back: { o: [0, by + 3.4, -1.6], k: 0.9 }, chest: [0, by + 0.6, 5.0 + lean * 0.4] };
   }
 
+  // Buldogue (v0.28): baixo, largo e musculoso: peito enorme e ombros salientes na frente, cintura fina, patas curtas e
+  // abertas (tortas para fora) e a cabeça larga, baixa, quase saindo do peito
   function baseBuldogue(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 1.6, by = 4.6 + (-Math.abs(pose.walk || 0) * 0.3);
-    B.E(0, by, -0.6, 5.6, 4.4, 4.4, M.body, { g: G.body });
-    B.E(0, by + 0.8, 2.2 + lean * 0.4, 5.9, 4.8, 4.0, M.body, { k: 2.6, g: G.body });
-    B.E(0, by - 1.0, 1.8, 4.0, 2.6, 2.8, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 5.8, hz = 4.6 + lean;
-    B.C(0, by + 1.6, 2.8, 0, hy - 3.4, hz - 1.8, 4.0, 3.6, M.body, { k: 1.8, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 3.8, fz: 2.4, hx: 3.9, hz: -3.0, k: 1.35 });
-    return { head: { c: [0, hy, hz], k: 1.42 }, tail: { o: [0, by + 0.6, -4.8], k: 0.9 }, back: { o: [0, by + 3.8, -0.8], k: 1.1 }, chest: [0, by + 1.0, 6.0 + lean * 0.4] };
+    const lean = (pose.atk || 0) * 1.4, by = 6.2 + (-Math.abs(pose.walk || 0) * 0.3);
+    B.E(0, by + 0.7, 1.4 + lean * 0.3, 4.6, 3.9, 3.6, M.body, { g: G.body });                       // peito largo
+    for (const sd of [1, -1]) B.E(sd * 3.4, by + 1.6, 1.8 + lean * 0.3, 2.2, 2.5, 2.4, M.body, { k: 1.6, g: G.body });   // ombros
+    B.E(0, by + 0.4, -2.4, 3.2, 3.1, 3.0, M.body, { k: 2.2, g: G.body });                            // cintura e quadril
+    B.E(0, by - 0.9, 1.7, 3.3, 2.0, 2.8, M.belly, { k: 1.2, g: G.body });                            // peito claro
+    const hy = by + 3.7, hz = 5.9 + lean;
+    B.C(0, by + 1.6, 2.4, 0, hy - 1.6, hz - 2.2, 3.4, 3.1, M.body, { k: 1.4, g: G.body });            // pescoço curto e grosso
+    quadrupede(B, P, pose, { by, fx: 3.7, fz: 2.6, hx: 2.9, hz: -3.6, k: 1.25, splay: 1.16 });
+    return { head: { c: [0, hy, hz], k: 0.94 }, tail: { o: [0, by + 0.8, -5.0], k: 0.85 }, back: { o: [0, by + 3.6, -1.0], k: 1.0 }, chest: [0, by + 0.6, 5.0 + lean * 0.4] };
   }
 
   function baseGalgo(B, mon, pose, P) {
@@ -165,8 +176,9 @@
     return { head: { c: [0, by + 4.2, 4.2 + lean], k: 1.25 }, tail: { o: [0, by + 2.8, -6.0], k: 1.0 }, back: { o: [0, by + 5.6, -1.4], k: 0.9 }, chest: [0, by + 0.4, 6.2] };
   }
 
+  // Lobisomem: o canino de pé; golpeia com a mão (garras) e conjura com as duas mãos à frente (Models.kit.handTarget)
   function baseLobisomem(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 1.6, sw = pose.walk || 0, bob = pose.walk ? 0.3 : 0;
+    const lean = (pose.atk || 0) * 0.6, sw = pose.walk || 0, bob = pose.walk ? 0.3 : 0;
     const hipY = 6.2 + bob;
     B.E(0, hipY + 2.4, 0, 3.8, 3.4, 3.0, M.body, { g: G.body });                         // abdômen
     B.E(0, hipY + 6.0, 0.8 + lean * 0.3, 5.0, 4.6, 3.8, M.body, { k: 2.0, g: G.body, rot: [0, 14, 0] });   // peitoral largo
@@ -174,12 +186,15 @@
     for (let i = -2; i <= 2; i++) spike(B, i * 1.4, hipY + 8.6, -1.6, i * 1.8, hipY + 10.0, -3.6, 1.3, M.mark, { k: 0.8, g: G.body });   // juba nas costas
     for (const sd of [1, -1]) bipedLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 2.6, hipY, -0.4], sw);
     for (const sd of [1, -1]) {
-      const sidesw = -sd * sw * 1.4 + (pose.atk > 0 && sd > 0 ? 2.6 : 0);
-      armLimb(B, P, sd, sd > 0 ? G.armL : G.armR, [sd * 4.8, hipY + 7.6, 0.8], [sd * 6.0, hipY + 4.4, 1.6 + sidesw * 0.5], [sd * 5.8, hipY + 1.8, 3.0 + sidesw], 1.1);
+      const sidesw = -sd * sw * 1.4;
+      const sh = shoulderAt(pose, sd, [sd * 4.8, hipY + 7.6, 0.8 + lean * 0.3], 2.0), rest = [sd * 5.8, hipY + 1.8, 3.0 + sidesw];
+      const { el, hand } = ik2(sh, handTarget(pose, sd, sh, rest, 7.0, { strikeY: -0.58, castY: -0.45 }), 3.8, 3.4, [sd * 0.8, -0.3, -0.6]);
+      armLimb(B, P, sd, sd > 0 ? G.armL : G.armR, sh, el, hand, 1.1);
     }
+    if (casting(pose)) B.E(0, hipY + 4.6, 8.4, 1.2, 1.2, 1.2, M.glow, { k: 0, g: G.deco });
     const hy = hipY + 11.4, hz = 3.0 + lean;
     B.C(0, hipY + 8.2, 1.4, 0, hy - 3.2, hz - 1.4, 3.0, 2.8, M.body, { k: 1.6, g: G.body });
-    return { head: { c: [0, hy, hz], k: 1.25 }, tail: { o: [0, hipY + 0.8, -2.6], pitch: 10, k: 1.05 }, back: { o: [0, hipY + 7.0, -2.8], pitch: -35, k: 1 }, chest: [0, hipY + 5.6, 4.6 + lean * 0.3] };
+    return { head: { c: [0, hy + 0.4, hz], k: 1.15 }, tail: { o: [0, hipY + 0.8, -2.6], pitch: 10, k: 1.05 }, back: { o: [0, hipY + 7.0, -2.8], pitch: -35, k: 1 }, chest: [0, hipY + 5.6, 4.6 + lean * 0.3] };
   }
 
   const BASES = [baseLobo, baseBuldogue, baseGalgo, baseFelpudo, baseLobisomem];

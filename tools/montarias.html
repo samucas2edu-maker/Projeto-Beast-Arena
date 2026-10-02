@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beast Arena — Montarias e coleta (ferramenta)</title>
+<style>
+  body { background: #0e1621; color: #d8e6ee; font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; color: #9fd3c7; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .cell { background: #1a2636; border: 1px solid #2a3a4e; border-radius: 6px; padding: 6px; text-align: center; font-size: 11px; min-width: 60px; }
+  canvas { image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+  select, button, label { background: #1a2636; color: #d8e6ee; border: 1px solid #3a4e66; border-radius: 4px; padding: 3px 6px; }
+  .muted { color: #8aa3b5; }
+</style>
+</head>
+<body>
+<h1>Montarias e coleta — prévia animada</h1>
+<p class="muted">Ferramenta de desenvolvimento. Cada sela traz a sua criatura (js/models/mounts.js): parada, correndo (o passo anda com a distância), nadando e com o treinador montado, nas 8 direções; e os golpes de coleta de cada profissão (js/avatar.js), a pé e montado. Os quadros são feitos aos poucos na primeira vez.</p>
+<div id="form" class="row"></div>
+<h2>Montaria com o treinador (8 direções, animada)</h2><div id="ride" class="row"></div>
+<h2>Todas as montarias (correndo para a direita)</h2><div id="all" class="row"></div>
+<h2>Coleta (3 tempos: preparar, golpe, voltar), a pé e montado</h2><div id="work" class="row"></div>
+<script src="../js/util.js"></script>
+<script src="../js/data/avatar.js"></script>
+<script src="../js/forge.js"></script>
+<script src="../js/models.js"></script>
+<script src="../js/models/mounts.js"></script>
+<script src="../js/avatar.js"></script>
+<script>
+  const look = Object.assign({}, DEFAULT_LOOK);
+  const S = 3;
+  const st = { id: 'lobo', mode: 'run', rider: true, tier: 3 };
+  const cells = [];   // { canvas, draw(t) }
+  function cell(parent, label, draw, w, h) {
+    const d = document.createElement('div'); d.className = 'cell';
+    const c = document.createElement('canvas'); c.width = w * S; c.height = h * S;
+    d.appendChild(c); d.appendChild(document.createTextNode(label));
+    parent.appendChild(d);
+    cells.push({ c, draw, w, h });
+  }
+  // desenha um quadro (buf/canvas) com a âncora no pé, no meio de baixo da célula
+  function put(c, f, w, h, lift) {
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.clearRect(0, 0, c.width, c.height);
+    x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(w / 2 * S, (h - 6) * S, 9 * S, 2.2 * S, 0, 0, Math.PI * 2); x.fill();
+    const cv = f.canvas || Mounts.canvasOf(f);
+    x.drawImage(cv, Math.round(w / 2 - f.ax) * S, Math.round(h - 6 - f.ay - (lift || 0)) * S, f.w * S, f.h * S);
+  }
+  function mountPose(id, t) {
+    const d = Mounts.def(id);
+    if (st.mode === 'idle') return (t / 1000) % 4.9 < 0.14 ? 'blink' : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+    if (st.mode === 'swim' && d.swim) return 'swim' + (Math.floor(t / 2600 * 4 * 1.6) % 4);
+    // correndo a 3,6 células/s: o quadro anda com a distância (gait.stride células por ciclo de 6)
+    const cellsRun = t / 1000 * 3.6;
+    return 'run' + (Math.floor(cellsRun / d.gait.stride * Mounts.RUN) % Mounts.RUN);
+  }
+  function frameFor(id, dir, t, rpose) {
+    const mp = mountPose(id, t);
+    return st.rider ? Mounts.ride(look, id, dir, mp, rpose || 'ride') : Mounts.get(id, dir, mp);
+  }
+  function build() {
+    cells.length = 0;
+    const ride = document.getElementById('ride'); ride.innerHTML = '';
+    for (const dir of Mounts.DIRS) cell(ride, dir, (c, t) => put(c, frameFor(st.id, dir, t), 80, 76), 80, 76);
+    const all = document.getElementById('all'); all.innerHTML = '';
+    for (const id of Mounts.ids()) cell(all, Mounts.def(id).name, (c, t) => put(c, frameFor(id, 'e', t), 80, 76), 80, 76);
+    const work = document.getElementById('work'); work.innerHTML = '';
+    const W = { pick: 780, axe: 840, hoe: 960, rod: 2400 };
+    for (const tool of ['pick', 'axe', 'hoe', 'rod']) for (const dir of ['se', 'e', 'sw', 'w']) for (const mounted of [false, true]) {
+      const left = /w/.test(dir) ? '.l' : '';
+      const phase = (t) => { const f = (t % W[tool]) / W[tool]; return tool === 'rod' ? (f < 0.15 ? 0 : f < 0.8 ? 1 : 2) : f < 0.44 ? 0 : f < 0.68 ? 1 : 2; };
+      cell(work, tool + ' ' + dir + (mounted ? ' montado' : ''), (c, t) => {
+        const p = 'work.' + tool + '.' + phase(t) + '.' + st.tier + left;
+        if (mounted) put(c, Mounts.ride(look, st.id, dir, 'idle', 'ride.' + p), 80, 76);
+        else put(c, Avatar.get(look, dir, p), 80, 76);
+      }, 80, 76);
+    }
+  }
+  function form() {
+    const f = document.getElementById('form'); f.innerHTML = '';
+    const sel = document.createElement('select');
+    for (const id of Mounts.ids()) { const o = document.createElement('option'); o.value = id; o.textContent = Mounts.def(id).name + (Mounts.def(id).swim ? ' (nada)' : ''); if (id === st.id) o.selected = true; sel.appendChild(o); }
+    sel.onchange = () => { st.id = sel.value; build(); };
+    f.appendChild(sel);
+    const mode = document.createElement('select');
+    for (const [v, t] of [['run', 'Correndo'], ['idle', 'Parada'], ['swim', 'Nadando (só as que nadam)']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; if (v === st.mode) o.selected = true; mode.appendChild(o); }
+    mode.onchange = () => { st.mode = mode.value; };
+    f.appendChild(mode);
+    const tier = document.createElement('select');
+    for (let i = 1; i <= 10; i++) { const o = document.createElement('option'); o.value = i; o.textContent = 'Ferramenta nível ' + i; if (i === st.tier) o.selected = true; tier.appendChild(o); }
+    tier.onchange = () => { st.tier = +tier.value; };
+    f.appendChild(tier);
+    const lb = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = st.rider;
+    cb.onchange = () => { st.rider = cb.checked; };
+    lb.appendChild(cb); lb.appendChild(document.createTextNode(' com o treinador'));
+    f.appendChild(lb);
+    const b = document.createElement('button'); b.textContent = 'Sortear treinador';
+    b.onclick = () => { Object.assign(look, lookFromSeed(Math.floor(Math.random() * 1e9))); };
+    f.appendChild(b);
+  }
+  function loop(t) {
+    Mounts.pump(8); Avatar.pump(4);
+    for (const x of cells) x.draw(x.c, t);
+    requestAnimationFrame(loop);
+  }
+  form(); build(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

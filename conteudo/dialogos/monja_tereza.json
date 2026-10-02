@@ -1,0 +1,73 @@
+{
+  "id": "monja_tereza",
+  "start": [
+    { "if": { "quest": "cap4_montanha", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap4_montanha", "step": 1 }, "node": "pedido" },
+    { "if": { "quest": "cap4_montanha", "step": 2 }, "node": "nina" },
+    { "if": { "quest": "cap4_montanha", "step": 3 }, "node": "gregorio" },
+    { "if": { "quest": "cap4_montanha", "step": 4 }, "node": "colosso" },
+    { "if": { "quest": "peregrinacao", "state": "done", "notFlag": "tereza_peregrina" }, "node": "peregrina_feita" },
+    { "if": { "quest": "peregrinacao", "state": "active" }, "node": "peregrina_andamento" },
+    { "if": { "quest": "cap5_planicie", "state": "done" }, "node": "vulcao" },
+    { "if": { "quest": "cap4_montanha", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Seja bem-vindo ao mosteiro, {player}. Sou a {npc}. A montanha anda barulhenta demais para meditar." },
+    "pedido": {
+      "text": [
+        "O Elias escreveu que você viria. Sente-se. Respire.",
+        "Eu sinto um pedaço do Sino no fundo da mina que a Ferrolho abriu. As máquinas assustaram os monstros da encosta.",
+        "Antes de descer, acalme a montanha: vença 4 monstros selvagens por aqui. Com paciência."
+      ]
+    },
+    "nina": {
+      "text": [
+        "A montanha respira melhor. Obrigada.",
+        "Mas há uma jovem na saída da mina, no patamar de cima. Um dos monstros dela usa coleira. Ele não está bem, {player}."
+      ]
+    },
+    "gregorio": { "text": "A jovem entendeu, então. Que bom. Agora fale com o chefe da mina. As máquinas dele precisam parar." },
+    "colosso": {
+      "text": [
+        "O Colosso de Pedra é o coração da montanha. Ele dormia há séculos no fundo da mina.",
+        "O barulho e o fragmento o acordaram furioso. A couraça dele segura quase todo golpe.",
+        "Só com a defesa reduzida ele fica exposto, as lascas ferem quem bate de perto e a ira dele cresce com o tempo. Acalme-o, {player}."
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "O silêncio voltou à montanha. Ouça... é bonito, não é?",
+        "O Colosso deixou isto no fundo da mina: um fragmento pesado, que parece feito de pedra e sino ao mesmo tempo.",
+        "Leve ao Elias. E se quiser voltar para meditar, a porta do mosteiro está sempre aberta."
+      ],
+      "do": [{ "item": "fragmento_rocha", "qty": 1 }]
+    },
+    "depois": {
+      "text": "A montanha agradece, {player}. Mas o caminho para o vulcão, ao norte, ainda está coberto de fumaça. Não suba ainda.",
+      "choices": [
+        { "text": "Posso fazer algo pelo mosteiro?", "if": { "quest": "peregrinacao", "state": "none" }, "next": "oferta" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "vulcao": {
+      "text": "A fumaça do norte baixou. O caminho para a Cratera Vulcânica está aberto, mas leve água... e coragem.",
+      "choices": [
+        { "text": "Posso fazer algo pelo mosteiro?", "if": { "quest": "peregrinacao", "state": "none" }, "next": "oferta" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "oferta": {
+      "text": "Três irmãos meditam pela montanha: um no patamar de baixo, uma no do meio e um lá no alto. Visite os três e volte aqui.",
+      "choices": [
+        { "text": "Vou visitar!", "do": [{ "quest": "peregrinacao" }] },
+        { "text": "Outro dia." }
+      ]
+    },
+    "peregrina_andamento": { "text": "Tenzin embaixo, Chiara no meio e Bao no alto. Cada um tem algo a ensinar, {player}." },
+    "peregrina_feita": {
+      "text": "Você subiu a montanha inteira e ouviu os três. Agora sabe que a força vem do caminho, e não só da chegada. Tome esta bênção.",
+      "do": [{ "flag": "tereza_peregrina" }]
+    }
+  }
+}

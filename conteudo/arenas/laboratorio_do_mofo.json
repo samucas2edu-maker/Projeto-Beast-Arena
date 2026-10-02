@@ -1,0 +1,23 @@
+{
+  "id": "laboratorio_do_mofo",
+  "name": "Laboratório do Mortimer",
+  "biome": "swamp",
+  "bgSeed": 1302,
+  "zones": [
+    { "type": "mud", "x": 240, "y": 262, "r": 22 },
+    { "type": "mud", "x": 240, "y": 140, "r": 22 }
+  ],
+  "props": [
+    ["crate", 90, 132],
+    ["crate", 104, 154],
+    ["crate", 380, 132],
+    ["crate", 392, 262],
+    ["crate", 90, 272],
+    ["crystal", 240, 200],
+    ["mushroom", 170, 200],
+    ["mushroom", 310, 200],
+    ["sporeShroom", 169, 131],
+    ["thornBush", 383, 177],
+    ["hive", 97, 230]
+  ]
+}

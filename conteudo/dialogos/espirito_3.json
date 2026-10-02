@@ -1,0 +1,18 @@
+{
+  "id": "espirito_3",
+  "start": [
+    { "if": { "flag": "espirito_3_pagina" }, "node": "depois" },
+    { "node": "pagina" }
+  ],
+  "nodes": {
+    "pagina": {
+      "text": [
+        "Uuuh... Um vivo que não foge de mim? Que raro. Eu sou Hamid, guardião da Ordem da Alvorada.",
+        "Eu tocava o Sino todo amanhecer, antes da Ordem subir ao Santuário.",
+        "Você procura a Canção? O Sino calou, eu senti. A terceira página fala do Sino. Com as três, a ponte das nuvens se acende."
+      ],
+      "do": [{ "item": "pagina_cancao", "qty": 1 }, { "flag": "espirito_3_pagina" }]
+    },
+    "depois": { "text": "Continue, jovem treinador. Quando o Sino cantar de novo, nós, guardiões, poderemos descansar." }
+  }
+}

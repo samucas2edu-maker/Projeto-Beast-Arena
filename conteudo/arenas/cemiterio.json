@@ -1,0 +1,22 @@
+{
+  "id": "cemiterio",
+  "name": "Cemitério",
+  "biome": "ruins",
+  "bgSeed": 1701,
+  "zones": [],
+  "props": [
+    ["tombstone", 100, 132],
+    ["tombstone", 140, 132],
+    ["tombstone", 340, 132],
+    ["tombstone", 380, 132],
+    ["tombstone", 100, 270],
+    ["tombstone", 380, 270],
+    ["pillar", 240, 200],
+    ["bush", 180, 232],
+    ["bush", 300, 170],
+    ["crystal", 60, 200],
+    ["crackedPillar", 320, 250],
+    ["sacredUrn", 247, 137],
+    ["sporeShroom", 321, 210]
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "lodacal",
+  "name": "Lodaçal",
+  "biome": "swamp",
+  "bgSeed": 1301,
+  "zones": [
+    { "type": "mud", "x": 130, "y": 170, "r": 40 },
+    { "type": "mud", "x": 350, "y": 232, "r": 40 },
+    { "type": "water", "x": 240, "y": 200, "r": 24 }
+  ],
+  "props": [
+    ["reeds", 80, 262],
+    ["reeds", 400, 140],
+    ["mushroom", 200, 262],
+    ["mushroom", 282, 140],
+    ["rock", 420, 300],
+    ["bush", 60, 120],
+    ["oilBarrel", 361, 172],
+    ["hive", 318, 138],
+    ["waterBarrel", 138, 227]
+  ]
+}

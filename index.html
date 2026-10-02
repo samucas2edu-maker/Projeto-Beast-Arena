@@ -2,19 +2,29 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Beast Arena</title>
-  <meta name="description" content="Beast Arena — auto battler de monstros gerados por partes do corpo. Protótipo jogável.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <meta name="description" content="Beast Arena — MMO de monstros gerados por partes do corpo, com batalhas automáticas. Protótipo jogável.">
+  <meta name="theme-color" content="#0e1621">
+  <meta name="color-scheme" content="dark">
+  <!-- app instalável (PWA): ver manifest.webmanifest, sw.js e js/pwa.js. O jogo é online:
+       roda servido pelo servidor do Beast Arena (npm start), nunca sem internet -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Beast Arena">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230e1621'/%3E%3Crect x='3' y='4' width='10' height='9' fill='%235fd4c4'/%3E%3Crect x='5' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='9' y='6' width='2' height='2' fill='%230e1621'/%3E%3Crect x='4' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3Crect x='10' y='2' width='2' height='3' fill='%23ffcc4d'/%3E%3C/svg%3E">
+  <!-- fontes embutidas no projeto (fonts/fonts.css, gerado por tools/fontes.js) -->
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div id="app">
     <header id="topbar" class="hidden"></header>
     <main id="screen"></main>
+    <nav id="tabbar" class="hidden" aria-label="Navegação principal"></nav>
   </div>
   <div id="modal-root"></div>
   <div id="toast-root"></div>
@@ -25,8 +35,15 @@
   <script src="js/data/traits.js"></script>
   <script src="js/data/abilities.js"></script>
   <script src="js/data/families.js"></script>
+  <script src="js/data/racial.js"></script>
   <script src="js/data/biomes.js"></script>
   <script src="js/data/items.js"></script>
+  <script src="js/data/abtext.js"></script>
+  <script src="js/data/bosses.js"></script>
+  <script src="js/data/tips.js"></script>
+  <script src="js/data/world.js"></script>
+  <script src="js/data/avatar.js"></script>
+  <script src="js/data/jobs.js"></script>
   <script src="js/monster.js"></script>
   <script src="js/battle.js"></script>
   <script src="js/font.js"></script>
@@ -43,12 +60,28 @@
   <script src="js/models/elemental.js"></script>
   <script src="js/models/humanoid.js"></script>
   <script src="js/models/mythic.js"></script>
+  <script src="js/models/bosses.js"></script>
+  <script src="js/models/mounts.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/scenery.js"></script>
+  <script src="js/avatar.js"></script>
+  <script src="js/worldart.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/skillfx.js"></script>
+  <script src="js/abdemo.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/worldview.js"></script>
   <script src="js/battleview.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/social.js"></script>
+  <script src="js/systems.js"></script>
+  <script src="js/jobs.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/tips.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

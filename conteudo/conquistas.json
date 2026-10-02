@@ -1,0 +1,282 @@
+{
+  "primeira_vitoria": {
+    "name": "Primeira vitória",
+    "desc": "Vença uma batalha.",
+    "goal": { "type": "stat", "stat": "wins", "count": 1 },
+    "rewards": { "gold": 30, "crystals": 5 }
+  },
+  "cacador": {
+    "name": "Caçador",
+    "desc": "Vença 25 batalhas.",
+    "goal": { "type": "stat", "stat": "wins", "count": 25 },
+    "rewards": { "gold": 150, "crystals": 10 },
+    "title": "Caçador"
+  },
+  "veterano": {
+    "name": "Veterano",
+    "desc": "Vença 100 batalhas.",
+    "goal": { "type": "stat", "stat": "wins", "count": 100 },
+    "rewards": { "gold": 500, "crystals": 25, "items": { "elixir": 3 } },
+    "title": "Veterano"
+  },
+  "primeiro_amigo": {
+    "name": "Primeiro amigo",
+    "desc": "Docilize um monstro selvagem.",
+    "goal": { "type": "stat", "stat": "docilized", "count": 1 },
+    "rewards": { "crystals": 5, "potions": { "docile": 2 } }
+  },
+  "encantador": {
+    "name": "Encantador",
+    "desc": "Docilize 10 monstros.",
+    "goal": { "type": "stat", "stat": "docilized", "count": 10 },
+    "rewards": { "crystals": 15, "potions": { "serene": 2 } },
+    "title": "Encantador"
+  },
+  "mestre_domador": {
+    "name": "Mestre domador",
+    "desc": "Docilize 50 monstros.",
+    "goal": { "type": "stat", "stat": "docilized", "count": 50 },
+    "rewards": { "crystals": 40, "potions": { "harmony": 2 } },
+    "title": "Mestre Domador"
+  },
+  "pesquisador": {
+    "name": "Pesquisador",
+    "desc": "Docilize 10 combinações diferentes de família e elemento (bestiário).",
+    "goal": { "type": "dexTamed", "count": 10 },
+    "rewards": { "gold": 300, "crystals": 15 },
+    "title": "Pesquisador"
+  },
+  "enciclopedia": {
+    "name": "Enciclopédia viva",
+    "desc": "Docilize pelo menos um monstro de cada uma das 11 famílias.",
+    "goal": { "type": "dexFamilies", "count": 11 },
+    "rewards": { "gold": 1500, "crystals": 50, "potions": { "harmony": 3 } },
+    "title": "Enciclopédia Viva"
+  },
+  "completo": {
+    "name": "Bestiário completo",
+    "desc": "Docilize as 44 combinações de família e elemento.",
+    "goal": { "type": "dexTamed", "count": 44 },
+    "rewards": { "gold": 5000, "crystals": 150 },
+    "title": "Lenda do Bestiário",
+    "hidden": true
+  },
+  "fam_fish": {
+    "name": "Mestre dos Peixes",
+    "desc": "Docilize peixes dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "fish" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre dos Peixes"
+  },
+  "fam_bird": {
+    "name": "Mestre das Aves",
+    "desc": "Docilize aves dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "bird" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre das Aves"
+  },
+  "fam_reptile": {
+    "name": "Mestre dos Répteis",
+    "desc": "Docilize répteis dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "reptile" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre dos Répteis"
+  },
+  "fam_canine": {
+    "name": "Mestre dos Caninos",
+    "desc": "Docilize caninos dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "canine" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre dos Caninos"
+  },
+  "fam_feline": {
+    "name": "Mestre dos Felinos",
+    "desc": "Docilize felinos dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "feline" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre dos Felinos"
+  },
+  "fam_ghost": {
+    "name": "Mestre dos Fantasmas",
+    "desc": "Docilize fantasmas dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "ghost" },
+    "rewards": { "gold": 300, "crystals": 15 },
+    "title": "Mestre dos Fantasmas"
+  },
+  "fam_god": {
+    "name": "Mestre dos Deuses",
+    "desc": "Docilize deuses dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "god" },
+    "rewards": { "gold": 1000, "crystals": 30 },
+    "title": "Mestre dos Deuses"
+  },
+  "fam_aberration": {
+    "name": "Mestre das Aberrações",
+    "desc": "Docilize aberrações dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "aberration" },
+    "rewards": { "gold": 300, "crystals": 15 },
+    "title": "Mestre das Aberrações"
+  },
+  "fam_elemental": {
+    "name": "Mestre dos Elementais",
+    "desc": "Docilize elementais dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "elemental" },
+    "rewards": { "gold": 300, "crystals": 15 },
+    "title": "Mestre dos Elementais"
+  },
+  "fam_humanoid": {
+    "name": "Mestre dos Humanoides",
+    "desc": "Docilize humanoides dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "humanoid" },
+    "rewards": { "gold": 250, "crystals": 15 },
+    "title": "Mestre dos Humanoides"
+  },
+  "fam_mythic": {
+    "name": "Mestre dos Míticos",
+    "desc": "Docilize criaturas míticas dos 4 elementos.",
+    "goal": { "type": "familyComplete", "family": "mythic" },
+    "rewards": { "gold": 600, "crystals": 30 },
+    "title": "Mestre dos Míticos"
+  },
+  "nivel_20": {
+    "name": "Crescendo",
+    "desc": "Treine um monstro até o nível 20.",
+    "goal": { "type": "level", "count": 20 },
+    "rewards": { "gold": 200, "crystals": 10 }
+  },
+  "nivel_50": {
+    "name": "Poderoso",
+    "desc": "Treine um monstro até o nível 50.",
+    "goal": { "type": "level", "count": 50 },
+    "rewards": { "gold": 800, "crystals": 40 },
+    "title": "Poderoso"
+  },
+  "nivel_100": {
+    "name": "Lendário",
+    "desc": "Treine um monstro até o nível 100.",
+    "goal": { "type": "level", "count": 100 },
+    "rewards": { "gold": 3000, "crystals": 100 },
+    "title": "Lendário"
+  },
+  "colecionador": {
+    "name": "Colecionador",
+    "desc": "Tenha 20 monstros na coleção.",
+    "goal": { "type": "monsters", "count": 20 },
+    "rewards": { "gold": 400, "crystals": 15 },
+    "title": "Colecionador"
+  },
+  "desafiante": {
+    "name": "Desafiante",
+    "desc": "Vença 5 lutas contra treinadores.",
+    "goal": { "type": "stat", "stat": "trainerWins", "count": 5 },
+    "rewards": { "gold": 150, "crystals": 5 }
+  },
+  "campeao_regional": {
+    "name": "Campeão regional",
+    "desc": "Vença 24 treinadores diferentes do vale.",
+    "goal": { "type": "trainers", "count": 24 },
+    "rewards": { "gold": 2000, "crystals": 40, "potions": { "harmony": 2 } },
+    "title": "Campeão Regional"
+  },
+  "aventureiro": {
+    "name": "Aventureiro",
+    "desc": "Conclua 3 missões.",
+    "goal": { "type": "quests", "count": 3 },
+    "rewards": { "gold": 200, "crystals": 5 },
+    "title": "Aventureiro"
+  },
+  "cacador_de_chefes": {
+    "name": "Caçador de chefes",
+    "desc": "Vença um Boss Regional.",
+    "goal": { "type": "stat", "stat": "bossWins", "count": 1 },
+    "rewards": { "gold": 300, "crystals": 10 },
+    "title": "Caçador de Chefes"
+  },
+  "gladiador": {
+    "name": "Gladiador",
+    "desc": "Vença 25 lutas no Coliseu (PvP).",
+    "goal": { "type": "stat", "stat": "pvpWins", "count": 25 },
+    "rewards": { "gold": 800, "crystals": 30 },
+    "title": "Gladiador"
+  },
+  "primeiro_duelo": {
+    "name": "Primeiro duelo",
+    "desc": "Vença uma luta no Coliseu (PvP).",
+    "goal": { "type": "stat", "stat": "pvpWins", "count": 1 },
+    "rewards": { "gold": 100, "crystals": 5 }
+  },
+  "magnata": {
+    "name": "Magnata",
+    "desc": "Ganhe 10.000 de ouro no total.",
+    "goal": { "type": "stat", "stat": "goldEarned", "count": 10000 },
+    "rewards": { "crystals": 15, "items": { "revive": 3 } },
+    "title": "Magnata"
+  },
+  "negociante": {
+    "name": "Negociante",
+    "desc": "Faça 5 trocas com outros jogadores.",
+    "goal": { "type": "stat", "stat": "trades", "count": 5 },
+    "rewards": { "gold": 200, "crystals": 10 },
+    "title": "Negociante"
+  },
+  "soberanos": {
+    "name": "Oito Soberanos",
+    "desc": "Vença 8 batalhas contra Soberanos (Bosses Regionais).",
+    "goal": { "type": "stat", "stat": "bossWins", "count": 8 },
+    "rewards": { "gold": 800, "crystals": 40, "items": { "bossToken": 1 } },
+    "title": "Pesadelo dos Soberanos"
+  },
+  "soberanos_30": {
+    "name": "Caçada Sem Fim",
+    "desc": "Vença 30 batalhas contra Soberanos.",
+    "goal": { "type": "stat", "stat": "bossWins", "count": 30 },
+    "rewards": { "gold": 3000, "crystals": 100, "items": { "bossToken": 3 } },
+    "title": "Lenda Viva"
+  },
+  "treinadores_40": {
+    "name": "Fera das Arenas",
+    "desc": "Vença 40 treinadores diferentes do vale.",
+    "goal": { "type": "trainers", "count": 40 },
+    "rewards": { "gold": 1500, "crystals": 50, "potions": { "harmony": 2 } },
+    "title": "Fera das Arenas"
+  },
+  "missoes_20": {
+    "name": "Mão Amiga",
+    "desc": "Conclua 20 missões.",
+    "goal": { "type": "quests", "count": 20 },
+    "rewards": { "gold": 1200, "crystals": 40, "items": { "revive": 2 } },
+    "title": "Mão Amiga"
+  },
+  "mutante": {
+    "name": "Mutação!",
+    "desc": "Faça a primeira mutação no Laboratório.",
+    "goal": { "type": "stat", "stat": "mutations", "count": 1 },
+    "rewards": { "dna": 30 }
+  },
+  "geneticista": {
+    "name": "Geneticista",
+    "desc": "Faça 25 melhorias com DNA (atributos, traços ou habilidades).",
+    "goal": { "type": "stat", "stat": "upgrades", "count": 25 },
+    "rewards": { "crystals": 20, "dna": 100 },
+    "title": "Geneticista"
+  },
+  "libertador": {
+    "name": "De volta à natureza",
+    "desc": "Liberte 10 monstros.",
+    "goal": { "type": "stat", "stat": "released", "count": 10 },
+    "rewards": { "crystals": 10 }
+  },
+  "comerciante": {
+    "name": "Comerciante",
+    "desc": "Faça 10 vendas no Mercado de Jogadores.",
+    "goal": { "type": "stat", "stat": "marketSales", "count": 10 },
+    "rewards": { "crystals": 15 },
+    "title": "Comerciante"
+  },
+  "fregues": {
+    "name": "Freguês do Mercado",
+    "desc": "Compre 10 vezes no Mercado de Jogadores.",
+    "goal": { "type": "stat", "stat": "marketBuys", "count": 10 },
+    "rewards": { "crystals": 10 }
+  }
+}

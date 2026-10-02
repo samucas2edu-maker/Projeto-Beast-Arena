@@ -1,0 +1,157 @@
+{
+  "id": "lucia",
+  "start": [
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "step": 5,
+        "flag": "lucia_cancao"
+      },
+      "node": "ponte"
+    },
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "step": 5
+      },
+      "node": "fragmento"
+    },
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "step": 1
+      },
+      "node": "pedido"
+    },
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "step": 2
+      },
+      "node": "sombra"
+    },
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "step": 3
+      },
+      "node": "rei"
+    },
+    {
+      "if": {
+        "quest": "descanse_em_paz",
+        "state": "done",
+        "notFlag": "lucia_paz"
+      },
+      "node": "paz_feito"
+    },
+    {
+      "if": {
+        "quest": "descanse_em_paz",
+        "state": "active"
+      },
+      "node": "paz_andamento"
+    },
+    {
+      "if": {
+        "quest": "cap7_ruinas",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Oi! Sou a {npc}. Estudo as ruínas da Ordem da Alvorada. Cada pedra daqui conta uma história!"
+    },
+    "pedido": {
+      "text": [
+        "O Guia Elias é da Ordem? Eu sabia! Ninguém conhece tanto do Sino sem ter estudado com eles.",
+        "Descobri que a Canção da Alvorada foi escrita em 3 páginas. Cada uma ficou com um guardião do templo.",
+        "Os guardiões viraram espíritos, mas continuam aqui: um no cemitério, um nas muralhas e um perto do altar. Peça as páginas com educação!"
+      ]
+    },
+    "sombra": {
+      "text": [
+        "As três páginas! A Canção inteira... que coisa linda.",
+        "Mas temos um problema: um sujeito de capa preta anda roubando relíquias. Está atrás do Eco, no salão do sudeste. Impeça-o!"
+      ]
+    },
+    "rei": {
+      "text": [
+        "O Rei Espectral acordou? Ele era o líder dos guardiões. O fragmento do Eco o deixou confuso e furioso.",
+        "Acalme-o no salão, {player}. Os espíritos só descansam quando o Rei descansa.",
+        "O Lamento dele fere a equipe toda, sem parar. Leve quem cura e quem protege."
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "O Rei descansou, e o salão ficou em silêncio pela primeira vez em séculos.",
+        "Me empresta as páginas? Vou ler a Canção em voz alta... Ouça! A ponte das nuvens, ao sul, se acendeu!",
+        "E o Eco é seu: um fragmento que repete baixinho o que a gente fala. Leve ao Elias, e depois suba ao Santuário."
+      ],
+      "do": [
+        {
+          "take": "pagina_cancao",
+          "qty": 3
+        },
+        {
+          "item": "fragmento_eco",
+          "qty": 1
+        },
+        {
+          "flag": "lucia_cancao"
+        }
+      ]
+    },
+    "depois": {
+      "text": "Vou escrever um livro sobre tudo isso! E você vai ser o capítulo principal, {player}.",
+      "choices": [
+        {
+          "text": "Posso ajudar nas ruínas?",
+          "if": {
+            "quest": "descanse_em_paz",
+            "state": "none"
+          },
+          "next": "oferta"
+        },
+        {
+          "text": "Até mais, Farah!"
+        }
+      ]
+    },
+    "oferta": {
+      "text": "Os fantasmas daqui ainda estão agitados. Vença 5 deles para eles descansarem em paz?",
+      "choices": [
+        {
+          "text": "Vou ajudar.",
+          "do": [
+            {
+              "quest": "descanse_em_paz"
+            }
+          ]
+        },
+        {
+          "text": "Outro dia."
+        }
+      ]
+    },
+    "paz_andamento": {
+      "text": "5 fantasmas aqui nas ruínas, {player}. Com respeito, tá?"
+    },
+    "paz_feito": {
+      "text": "As ruínas estão tão calmas que dá para ouvir o vento nas colunas. Tome, você mereceu.",
+      "do": [
+        {
+          "flag": "lucia_paz"
+        }
+      ]
+    },
+    "ponte": {
+      "text": "A ponte das nuvens está acesa, lá no sul das ruínas! Mas primeiro leve o Eco ao Guia Elias, {player}."
+    }
+  }
+}

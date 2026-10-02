@@ -1,0 +1,188 @@
+'use strict';
+// =============================================================
+// Mundo: definições usadas pelos DOIS lados (servidor e aparelho).
+// Os mapas em si ficam em conteudo/mapas/*.json (o servidor os
+// carrega, confere e envia ao aparelho quando o jogador entra).
+//
+// Um mapa é uma grade de células de WORLD_TILE px:
+//  - ground: uma linha de texto por fileira, 1 letra por célula (TERRAIN)
+//  - objects: [tipo, x, y] (WORLD_OBJECTS); x,y = célula do "pé" do objeto
+// Andar: 8 direções, sem cortar quina de obstáculo. Quem decide o
+// caminho é o servidor (o aparelho só pede "quero ir para x,y").
+// =============================================================
+
+const WORLD_TILE = 16;          // px de arte por célula
+const WORLD_SPEED = 4.2;        // células por segundo (jogadores)
+const MONSTER_SPEED = 2.2;      // células por segundo (monstros passeando)
+const BOSS_SPEED = 1.1;         // chefes passeiam na metade da velocidade (são enormes)
+const TALK_RANGE = 1;           // distância (em células, Chebyshev) para falar com NPC
+const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa
+const MAX_PATH = 90;            // passos por pedido de movimento
+
+// Terrenos (letra na grade). walk: dá para andar. art: estilo de pintura (js/worldart.js)
+const TERRAIN = {
+  g: { name: 'Grama', walk: true, art: 'grass' },
+  G: { name: 'Grama alta', walk: true, art: 'tall' },
+  d: { name: 'Terra', walk: true, art: 'dirt' },
+  s: { name: 'Areia', walk: true, art: 'sand' },
+  p: { name: 'Calçamento', walk: true, art: 'paving' },
+  o: { name: 'Calçada portuguesa', walk: true, art: 'calcada' },      // praça da vila (onda preta; a beira se desfaz no chão em volta)
+  r: { name: 'Mosaico do Sol', walk: true, art: 'sun' },              // o sol no meio da praça (elipse na região)
+  m: { name: 'Lama', walk: true, art: 'mud' },
+  b: { name: 'Ponte', walk: true, art: 'bridge' },
+  w: { name: 'Água', walk: false, art: 'water' },
+  l: { name: 'Lava', walk: false, art: 'lava' },
+  c: { name: 'Penhasco', walk: false, art: 'cliff' },
+  v: { name: 'Vazio (nuvens)', walk: false, art: 'void' },
+  // interiores (estabelecimentos da vila). A face da parede combina com o piso da sala (js/worldart.js)
+  f: { name: 'Piso de madeira', walk: true, art: 'floor' },
+  t: { name: 'Piso de azulejo', walk: true, art: 'tile' },             // Casa de Cura
+  k: { name: 'Piso de ladrilho xadrez', walk: true, art: 'checker' },  // Laboratório
+  x: { name: 'Parede', walk: false, art: 'wall' },
+};
+const TERRAIN_IDS = Object.keys(TERRAIN);
+
+// Objetos do mapa. foot: [largura, altura] em células bloqueadas a partir do pé
+// (x..x+w-1, y-h+1..y). block:false = enfeite que não bloqueia.
+const WORLD_OBJECTS = {
+  tree:      { name: 'Árvore', foot: [1, 1] },
+  pine:      { name: 'Pinheiro', foot: [1, 1] },
+  deadTree:  { name: 'Árvore seca', foot: [1, 1] },
+  palm:      { name: 'Palmeira', foot: [1, 1] },
+  bush:      { name: 'Arbusto', foot: [1, 1] },
+  rock:      { name: 'Pedra', foot: [1, 1] },
+  bigRock:   { name: 'Rochedo', foot: [2, 2] },
+  crystal:   { name: 'Cristal', foot: [1, 1] },
+  pillar:    { name: 'Pilar', foot: [1, 1] },
+  tombstone: { name: 'Lápide', foot: [1, 1] },
+  crate:     { name: 'Caixote', foot: [1, 1] },
+  barrel:    { name: 'Barril', foot: [1, 1] },
+  fence:     { name: 'Cerca', foot: [1, 1] },
+  lamp:      { name: 'Poste', foot: [1, 1] },
+  sign:      { name: 'Placa', foot: [1, 1] },
+  well:      { name: 'Poço', foot: [2, 1] },
+  house:     { name: 'Casa', foot: [4, 2] },
+  bigHouse:  { name: 'Casarão', foot: [6, 3] },
+  tent:      { name: 'Tenda', foot: [3, 2] },
+  statue:    { name: 'Estátua', foot: [2, 1] },
+  // praça da vila
+  fountain:  { name: 'Chafariz', foot: [4, 2] },
+  planter:   { name: 'Canteiro', foot: [3, 2] },
+  bench:     { name: 'Banco', foot: [2, 1] },
+  // pedreira: rocha cortada em degraus com veios de cobre (minério de nível 1 na vila)
+  quarry:    { name: 'Pedreira', foot: [3, 2] },
+  rod:       { name: 'Para-raios', foot: [1, 1] },
+  volcanic:  { name: 'Rocha vulcânica', foot: [1, 1] },
+  reeds:     { name: 'Juncos', foot: [1, 1], block: false },
+  flowers:   { name: 'Flores', foot: [1, 1], block: false },
+  mushroom:  { name: 'Cogumelos', foot: [1, 1], block: false },
+  stump:     { name: 'Toco', foot: [1, 1] },
+  // construções e marcos
+  // estabelecimentos da vila: cada um com o seu desenho (o pé é o da casa ou do casarão)
+  clinic:    { name: 'Casa de Cura', foot: [6, 3] },
+  lab:       { name: 'Laboratório', foot: [4, 2] },
+  shop:      { name: 'Empório', foot: [4, 2] },
+  coliseum:  { name: 'Coliseu', foot: [8, 4] },
+  bell:      { name: 'Sino da Alvorada', foot: [3, 2] },
+  windmill:  { name: 'Moinho', foot: [2, 2] },
+  stall:     { name: 'Barraca de feira', foot: [2, 1] },
+  altar:     { name: 'Altar', foot: [2, 1] },
+  machine:   { name: 'Máquina da Ferrolho', foot: [2, 2] },
+  // acampamentos, vila e trabalho
+  campfire:  { name: 'Fogueira', foot: [1, 1] },
+  logs:      { name: 'Toras', foot: [2, 1] },
+  cart:      { name: 'Carroça', foot: [2, 1] },
+  boat:      { name: 'Barco', foot: [2, 1] },
+  torch:     { name: 'Tocha', foot: [1, 1] },
+  crops:     { name: 'Plantação', foot: [1, 1] },
+  scarecrow: { name: 'Espantalho', foot: [1, 1] },
+  mailbox:   { name: 'Caixa do correio', foot: [1, 1] },
+  banner:    { name: 'Bandeira', foot: [1, 1] },
+  ferrolhoBanner: { name: 'Bandeira da Ferrolho', foot: [1, 1] },
+  cage:      { name: 'Jaula', foot: [1, 1] },
+  // enfeites que não bloqueiam
+  lilypad:   { name: 'Vitória-régia', foot: [1, 1], block: false },
+  bones:     { name: 'Ossos', foot: [1, 1], block: false },
+  // móveis dos estabelecimentos (interiores)
+  counter:   { name: 'Balcão', foot: [3, 1] },
+  shelf:     { name: 'Estante', foot: [2, 1] },
+  bed:       { name: 'Leito', foot: [1, 2] },
+  labTable:  { name: 'Bancada', foot: [2, 1] },
+  plant:     { name: 'Vaso de planta', foot: [1, 1] },
+  rug:       { name: 'Tapete', foot: [3, 2], block: false },
+  weapons:   { name: 'Suporte de armas', foot: [2, 1] },
+  cabinet:   { name: 'Armário de remédios', foot: [2, 1] },   // Casa de Cura
+  tank:      { name: 'Tanque de cultivo', foot: [1, 1] },     // Laboratório
+  goods:     { name: 'Prateleira de mercadorias', foot: [2, 1] },   // Empório
+  // Oficina das Profissões (na vila)
+  workbench: { name: 'Bancada das Profissões', foot: [3, 1] },
+};
+const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
+
+// Variante do desenho de cada objeto do mapa (a mesma no aparelho e nas ferramentas). As construções que se repetem
+// (casas, casarões, tendas, barracas) ganham estilos diferentes pela ordem em que aparecem no mapa: duas só se
+// repetem depois de usar todos os estilos (OBJECT_STYLES; casa e casarão dividem a sequência; o teste confere a
+// vila). As casas começam pelo estilo do bioma (HOME_STYLE_OF: 0 enxaimel, 1 pedra, 2 toras, 3 taipa com sapê);
+// o resto sai da posição.
+const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4, planter: 2 };
+const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0 };
+function objectVariants(map) {
+  const n = {}, base = hashString(String(map.id || ''));
+  return map.objects.map(([type, x, y]) => {
+    const styles = OBJECT_STYLES[type];
+    if (styles) {
+      const home = type === 'house' || type === 'bigHouse', key = home ? 'home' : type;
+      const k = n[key] || 0;
+      n[key] = k + 1;
+      return ((home && HOME_STYLE_OF[map.biome] != null ? HOME_STYLE_OF[map.biome] : base) + k) % styles;
+    }
+    if (type === 'crops') return ((y >> 1) + (x >> 3)) % 4;   // canteiros inteiros com a mesma planta
+    return hash2(x, y, 5) * 4 | 0;
+  });
+}
+
+// Emotes (balão sobre o personagem)
+const EMOTES = {
+  wave: 'Oi!', happy: ':)', sad: ':(', love: '<3', wow: '!', think: '...', gg: 'GG', lol: 'haha',
+};
+const EMOTE_IDS = Object.keys(EMOTES);
+
+// Grade de passagem de um mapa: 1 = livre, 0 = bloqueado (terreno ou objeto)
+function buildWalkGrid(map) {
+  const W = map.width, H = map.height;
+  const grid = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const row = map.ground[y];
+    for (let x = 0; x < W; x++) {
+      const t = TERRAIN[row[x]];
+      grid[y * W + x] = t && t.walk ? 1 : 0;
+    }
+  }
+  for (const o of map.objects) {
+    const def = WORLD_OBJECTS[o[0]];
+    if (!def || def.block === false) continue;
+    const [fw, fh] = def.foot;
+    for (let j = 0; j < fh; j++) {
+      for (let i = 0; i < fw; i++) {
+        const x = o[1] + i, y = o[2] - j;
+        if (x >= 0 && y >= 0 && x < W && y < H) grid[y * W + x] = 0;
+      }
+    }
+  }
+  return grid;
+}
+
+// distância em células (8 direções)
+const cellDist = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
+
+// duração de cada passo de um caminho (diagonal = raiz de 2)
+function pathTimes(path, speed) {
+  const out = [0];
+  let t = 0;
+  for (let i = 1; i < path.length; i++) {
+    const diag = path[i][0] !== path[i - 1][0] && path[i][1] !== path[i - 1][1];
+    t += (diag ? Math.SQRT2 : 1) / speed;
+    out.push(t);
+  }
+  return out;
+}

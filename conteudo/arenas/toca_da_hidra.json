@@ -1,0 +1,21 @@
+{
+  "id": "toca_da_hidra",
+  "name": "Toca da Hidra",
+  "biome": "swamp",
+  "bgSeed": 2001,
+  "zones": [
+    { "type": "water", "x": 96, "y": 150, "r": 34 },
+    { "type": "water", "x": 384, "y": 250, "r": 34 },
+    { "type": "mud", "x": 240, "y": 200, "r": 26 }
+  ],
+  "props": [
+    ["reeds", 60, 262],
+    ["reeds", 420, 130],
+    ["mushroom", 150, 262],
+    ["mushroom", 330, 140],
+    ["rock", 70, 110],
+    ["rock", 410, 290],
+    ["waterBarrel", 280, 146],
+    ["sporeShroom", 370, 146]
+  ]
+}

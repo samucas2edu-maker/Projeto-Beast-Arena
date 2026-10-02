@@ -1,0 +1,23 @@
+{
+  "id": "guarda_tito",
+  "start": [
+    { "if": { "quest": "treinadores_do_bosque", "state": "done" }, "node": "feito" },
+    { "if": { "quest": "treinadores_do_bosque", "state": "active" }, "node": "andamento" },
+    { "node": "oferta" }
+  ],
+  "nodes": {
+    "oferta": {
+      "text": [
+        "Oi! Eu sou o {npc}, parceiro da Tamsin. Enquanto ela cuida dos monstros, eu cuido dos treinadores.",
+        "Três treinadores treinam neste bosque. Quer testar sua equipe contra os três?"
+      ],
+      "choices": [
+        { "text": "Quero!", "do": [{ "quest": "treinadores_do_bosque" }], "next": "dica" },
+        { "text": "Agora não." }
+      ]
+    },
+    "dica": { "text": "Um fica perto da trilha, outro na mata fechada ao sul e o líder a nordeste. Toque neles para conversar e desafiar." },
+    "andamento": { "text": "Perto da trilha, na mata fechada e o líder a nordeste. Vença os três e volte aqui!" },
+    "feito": { "text": "Venceu os três! Você é dos bons, {player}. Com uma equipe assim, a Ferrolho que se cuide." }
+  }
+}

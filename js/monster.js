@@ -25,7 +25,36 @@ function makeName(rng, familyId, element) {
 }
 
 function speciesName(mon) {
-  return FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
+  // criatura única de chefe: o nome dela na frente ("Dragão da Tormenta · Criatura Mítica de Eletricidade")
+  const bm = typeof bossModelOf === 'function' ? bossModelOf(mon) : null;
+  return (bm ? bm.name + ' · ' : '') + FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
+}
+
+// Sorteios de nascença: tamanho (normal em volta do da raça, cortado em 3 desvios e em 0,7 a 1,5),
+// crescimento por nível (×0,9 a ×1,1 do da raça) e docilidade (a da raça ±0,08)
+const SIZE_SPREAD = 0.12;
+const GROWTH_RANGE = [0.9, 1.1];
+const DOCILITY_SPREAD = 0.08;
+function familySizeRange(familyId) {
+  const b = FAMILIES[familyId].sizeBias;
+  return { lo: Math.max(0.7, b - 3 * SIZE_SPREAD), hi: Math.min(1.5, b + 3 * SIZE_SPREAD) };
+}
+// Faixa de cada atributo que a raça pode ter num nível, sem reforço de DNA: o sorteio de base (lo a hi) mais o
+// crescimento por nível (×0,9 a ×1,1), sempre até o teto; e as faixas de tamanho, peso, crescimento e docilidade.
+function familyRanges(familyId, level) {
+  const fam = FAMILIES[familyId];
+  const L = clamp(Math.round(level || 1), 1, MAX_LEVEL);
+  const out = {};
+  for (const k of STAT_KEYS) {
+    const d = familyStatDef(familyId, k);
+    out[k] = { lo: Math.min(d.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap), hi: Math.min(d.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap), cap: d.cap };
+  }
+  const sz = familySizeRange(familyId);
+  out.size = sz;
+  out.weight = { lo: fam.baseWeight * sz.lo * sz.lo * 0.85, hi: fam.baseWeight * sz.hi * sz.hi * 1.15 };
+  out.growth = { lo: GROWTH_RANGE[0], hi: GROWTH_RANGE[1] };
+  out.docility = { lo: clamp(fam.docility - DOCILITY_SPREAD, 0.03, 0.9), hi: clamp(fam.docility + DOCILITY_SPREAD, 0.03, 0.9) };
+  return out;
 }
 
 function generateMonster(opts = {}) {
@@ -55,8 +84,9 @@ function generateMonster(opts = {}) {
     const d = familyStatDef(familyId, k);
     baseStats[k] = rng.range(d.lo, d.hi);
   }
-  const growthMult = rng.range(0.9, 1.1);
-  const size = clamp(rng.normal(fam.sizeBias, 0.12), 0.7, 1.5);
+  const growthMult = rng.range(GROWTH_RANGE[0], GROWTH_RANGE[1]);
+  const sizeR = familySizeRange(familyId);
+  const size = clamp(rng.normal(fam.sizeBias, SIZE_SPREAD), sizeR.lo, sizeR.hi);
   // "O tamanho influencia diretamente no peso"
   const weight = fam.baseWeight * size * size * rng.range(0.85, 1.15);
 
@@ -83,7 +113,7 @@ function generateMonster(opts = {}) {
     size: round2(size),
     weight: round1(weight),
     traits,
-    docility: clamp(fam.docility + rng.range(-0.08, 0.08), 0.03, 0.9),
+    docility: clamp(fam.docility + rng.range(-DOCILITY_SPREAD, DOCILITY_SPREAD), 0.03, 0.9),
     colors: rollColors(rng, fam),
     level,
     xp: 0,
@@ -94,13 +124,16 @@ function generateMonster(opts = {}) {
   };
 }
 
-// Atributos no nível atual — sempre respeitando o teto da família
+// Atributos no nível atual — sempre respeitando o teto da família.
+// Reforço com DNA (mon.genes[k] = 1..5) multiplica o atributo, mas o teto continua valendo.
 function computeStats(mon, level) {
   const L = level || mon.level;
+  const g = mon.genes || null;
   const out = {};
   for (const k of STAT_KEYS) {
     const d = familyStatDef(mon.family, k);
-    const v = mon.baseStats[k] + d.growth * (mon.growthMult || 1) * (L - 1);
+    let v = mon.baseStats[k] + d.growth * (mon.growthMult || 1) * (L - 1);
+    if (g && g[k] > 0) v *= 1 + GENE_STEP * Math.min(g[k], GENE_MAX);
     out[k] = Math.min(v, d.cap);
   }
   out.size = mon.size;
@@ -108,16 +141,183 @@ function computeStats(mon, level) {
   return out;
 }
 
+// Habilidades do monstro com o nível das partes (mon.partLv, 1 a 5 estrelas; ver PART_LV em js/data/items.js).
+// Na 1ª estrela é o mesmo objeto de ABILITIES (lutas iguais); acima, uma cópia com mais poder, efeitos que
+// duram mais, escudos e curas em % da vida maiores e menos custo de energia.
+function leveledAbility(ab, lv) {
+  if (!ab || !(lv > 1)) return ab;
+  const s = Math.min(lv, PART_LV_MAX) - 1;
+  const kp = 1 + PART_LV.power * s, ke = 1 + PART_LV.effect * s, kc = 1 - PART_LV.cost * s;
+  const o = Object.assign({}, ab, { lv: s + 1 });
+  if (ab.power) o.power = ab.power * kp;
+  if (ab.shield) o.shield = ab.shield * kp;
+  if (ab.tickHeal) o.tickHeal = ab.tickHeal * kp;
+  if (ab.cost) o.cost = ab.cost * kc;
+  for (const k of ['duration', 'shieldPct', 'healPct', 'lifesteal']) if (ab[k]) o[k] = ab[k] * ke;
+  const scaleIn = (obj, keys, k) => { const c = Object.assign({}, obj); for (const x of keys) if (typeof c[x] === 'number') c[x] *= k; return c; };
+  if (ab.apply) o.apply = scaleIn(ab.apply, ['dur', 'dur2', 'stun', 'healPct'], ke);
+  if (ab.hit) o.hit = scaleIn(ab.hit, ['dur', 'dur2', 'stun', 'shieldPct', 'healAlly'], ke);
+  if (ab.plague) o.plague = Object.assign({}, ab.plague, { dur: ab.plague.dur * ke, pct: ab.plague.pct * kp });
+  if (ab.ground) o.ground = Object.assign({}, ab.ground, { dur: ab.ground.dur * ke });
+  if (ab.webZone) o.webZone = Object.assign({}, ab.webZone, { dur: ab.webZone.dur * ke });
+  return o;
+}
+// passiva: +6% por estrela nos números dela (os modificadores "sim/não" não mudam)
+//  add = soma (0,12 de Defesa -> 0,1488 na 5ª) · mult = o bônus do multiplicador (1,15 -> 1,186)
+//  down = o corte do multiplicador (recarga 0,7 -> 0,628) · period = intervalo (8 s -> 6,45 s)
+const PASSIVE_LV_SCALE = {
+  defAdd: 'add', edefAdd: 'add', markResist: 'add', regenPct: 'add', evadeProj: 'add', lowHpAtkSpd: 'add', lowHpDmg: 'add',
+  hpMult: 'mult', weightMult: 'mult', thorns: 'add', elemMult: 'mult', statusDurMult: 'mult', regenMult: 'mult', reactionEnergy: 'add',
+  lowHpCrit: 'add', chaseMove: 'add', ignorePhys: 'add', allyKoDmg: 'add', allyKoDef: 'add', moveMult: 'mult', evadeAdd: 'add',
+  dodgeAdd: 'add', dodgeCd: 'down', reactionResist: 'add', auraEnergy: 'add', auraHeal: 'add', unstable: 'add', critAdd: 'add',
+  rangeMult: 'mult', atkSpdMult: 'mult', ccReduce: 'add', propBonus: 'add', propUse: 'add', guard: 'add', guardDef: 'add',
+  tauntAura: 'add', tauntPulse: 'period', healAura: 'add', healPower: 'add', koHeal: 'add', koEnergy: 'add', execute: 'add',
+  farDmg: 'add', ccMult: 'mult', drainHit: 'add', lifesteal: 'add', rescueHeal: 'add', rescueCd: 'period', steps: 'add', packDmg: 'add', terrain: 'add',
+};
+function leveledPassive(ab, lv) {
+  if (!ab || !ab.mods || !(lv > 1)) return ab;
+  const k = 1 + PART_LV.passive * (Math.min(lv, PART_LV_MAX) - 1);
+  const mods = Object.assign({}, ab.mods);
+  for (const key in mods) {
+    const v = mods[key], how = PASSIVE_LV_SCALE[key];
+    if (typeof v !== 'number' || !how) continue;
+    mods[key] = how === 'add' ? v * k : how === 'mult' ? 1 + (v - 1) * k : how === 'down' ? 1 - (1 - v) * k : v / k;
+  }
+  return Object.assign({}, ab, { mods, lv: Math.min(lv, PART_LV_MAX) });
+}
+// Chefe na luta de chefe (mon.boss): as habilidades do kit dele valem na versão de chefe (bossVersion, em
+// js/data/bosses.js); docilizado, na versão equilibrada.
 function monsterAbilities(mon) {
+  const pick = (id) => { const ab = ABILITIES[id]; return mon.boss && ab && ab.bossVer ? bossVersion(ab) : ab; };
   return {
-    basic: ABILITIES[mon.abilities.basic],
-    passive: ABILITIES[mon.abilities.passive],
-    special1: ABILITIES[mon.abilities.special1],
-    special2: ABILITIES[mon.abilities.special2],
+    basic: leveledAbility(pick(mon.abilities.basic), partLv(mon, 'arms')),
+    passive: leveledPassive(pick(mon.abilities.passive), partLv(mon, 'body')),
+    special1: leveledAbility(pick(mon.abilities.special1), partLv(mon, 'head')),
+    special2: leveledAbility(pick(mon.abilities.special2), partLv(mon, 'legs')),
   };
 }
 
+// Função na equipe: sai da BUILD (as 4 habilidades, os traços e os reforços de DNA), não do corpo.
+// Cada peça puxa para uma ou mais funções (BUILD_ROLE, TRAITS[].roles, GENE_ROLE); vale a maior soma.
+// Pesos: habilidades 1 (ataque básico 0,8), traço principal 0,8 e segundo 0,4 (divididos entre as funções dele).
+const BUILD_SLOT_WEIGHT = { basic: 0.8, passive: 1, special1: 1, special2: 1 };
+function roleScores(mon) {
+  const sc = { tank: 0, support: 0, striker: 0, ranged: 0, controller: 0 };
+  if (!mon || !mon.abilities) return sc;
+  for (const slot in BUILD_SLOT_WEIGHT) {
+    const r = BUILD_ROLE[mon.abilities[slot]];
+    if (r) for (const k in r) sc[k] += r[k] * BUILD_SLOT_WEIGHT[slot];
+  }
+  (mon.traits || []).forEach((tid, i) => {
+    const t = TRAITS[tid];
+    if (!t || !t.roles.length) return;
+    const w = (i === 0 ? 0.8 : 0.4) / t.roles.length;
+    for (const r of t.roles) sc[r] += w;
+  });
+  if (mon.genes) for (const k in mon.genes) {
+    const g = GENE_ROLE[k];
+    if (g && mon.genes[k] > 0) for (const r in g) sc[r] += g[r] * Math.min(mon.genes[k], GENE_MAX);
+  }
+  return sc;
+}
+function monsterRole(mon) {
+  if (!mon || !mon.abilities) return null;
+  const sc = roleScores(mon);
+  let best = null, bestV = 0;
+  for (const r of ROLE_ORDER) if (sc[r] > bestV + 1e-9) { best = r; bestV = sc[r]; }
+  return best;
+}
+
+// De onde vem a esquiva do monstro (vazio = não esquiva): passivas ágeis e especiais evasivas
+// (DODGE_ABILITIES) e traços que esquivam (ai.dodge ou fx.evade). A velocidade ainda pesa na luta.
+function dodgeSources(mon) {
+  const out = [];
+  if (!mon || !mon.abilities) return out;
+  for (const slot of ['passive', 'special1', 'special2']) {
+    const id = mon.abilities[slot];
+    if (DODGE_ABILITIES.includes(id) && ABILITIES[id]) out.push(ABILITIES[id].name);
+  }
+  for (const tid of mon.traits || []) {
+    const t = TRAITS[tid];
+    if (t && ((t.ai && t.ai.dodge > 0) || (t.fx && t.fx.evade > 0))) out.push(t.name);
+  }
+  return out;
+}
+
+// Sinergia de uma equipe (a mesma conta do motor de batalha, para as telas):
+// formação (funções diferentes), ressonância (elementos iguais) e ataques combinados possíveis.
+function teamSynergy(mons) {
+  const list = (mons || []).filter(Boolean);
+  const roles = [...new Set(list.map(monsterRole).filter(Boolean))];
+  const formation = list.length >= 2 ? formationOf(roles) : null;
+  const counts = {};
+  for (const m of list) counts[m.element] = (counts[m.element] || 0) + 1;
+  const resonance = Object.keys(counts).filter((el) => counts[el] >= 2).map((el) => ({ element: el, trio: counts[el] >= 3 }));
+  const els = Object.keys(counts);
+  const combos = [];
+  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) combos.push(comboKey(els[i], els[j]));
+  const reactions = REACTIONS.filter((r) => els.includes(r.trigger) && els.some((e) => ELEMENTS[e].status === r.on && (e !== r.trigger))).map((r) => r.id);
+  return { roles, formation, resonance, combos, reactions };
+}
+
+// Pesos de aparecimento com a raridade da família (RARITY[..].spawn): Criaturas Míticas e Deuses
+// aparecem bem menos que o peso do mapa ou do local sozinho diria
+function spawnWeights(weights) {
+  const out = {};
+  for (const f of Object.keys(weights || {})) {
+    const fam = FAMILIES[f];
+    if (!fam) continue;
+    out[f] = weights[f] * ((RARITY[fam.rarity] && RARITY[fam.rarity].spawn) || 1);
+  }
+  return out;
+}
+
+// Troca o traço principal por um que combina com a função (como no Laboratório), se a família tiver
+function withAffinityTrait(mon) {
+  const role = monsterRole(mon);
+  const fam = FAMILIES[mon.family];
+  if (!role || !fam || hasAffinity(mon.traits, role)) return mon;
+  const opts = Object.keys(fam.traitWeights).filter((t) => TRAITS[t] && TRAITS[t].roles.includes(role))
+    .sort((a, b) => fam.traitWeights[b] - fam.traitWeights[a]);
+  if (opts.length) mon.traits = [opts[0]].concat(mon.traits.filter((t) => t !== opts[0]).slice(0, 1));
+  return mon;
+}
+
+// Nota de uma equipe para quem monta com estratégia: funções que se completam (Formação),
+// traços que combinam com a função, reações, ataques combinados e ressonância
+function teamPlanScore(team) {
+  const syn = teamSynergy(team);
+  let s = syn.formation === 'full' ? 4 : syn.formation === 'partial' ? 1.5 : 0;
+  s += syn.roles.length * 0.5 + syn.reactions.length * 0.6 + syn.combos.length * 0.3 + syn.resonance.length * 0.4;
+  for (const m of team) if (hasAffinity(m.traits, monsterRole(m))) s += 0.6;
+  return s;
+}
+
+// Equipe montada com estratégia (treinadores das regiões avançadas): cada uma das n vagas sorteia
+// `choices` candidatos com gen(i) e fica a combinação com a melhor nota. Com 1 candidato por vaga,
+// é a equipe sorteada de sempre. Os sorteios seguem uma ordem fixa: mesmo rng, mesma equipe.
+function planTeam(n, choices, gen) {
+  const k = Math.max(1, choices | 0);
+  const cands = [];
+  for (let i = 0; i < n; i++) { const c = []; for (let j = 0; j < k; j++) c.push(gen(i)); cands.push(c); }
+  if (k === 1) return cands.map((c) => c[0]);
+  let best = null, bs = -Infinity;
+  const total = Math.pow(k, n);
+  for (let t = 0; t < total; t++) {
+    let x = t;
+    const team = cands.map((c) => { const m = c[x % k]; x = Math.floor(x / k); return m; });
+    const sc = teamPlanScore(team);
+    if (sc > bs) { bs = sc; best = team; }
+  }
+  return best;
+}
+// quantos candidatos por vaga o treinador compara, pelo nível de dificuldade da região (0 a 3)
+const TRAINER_PLAN = [1, 3, 5, 8];
+
 function partName(mon, slot) {
+  // criatura única (chefe): partes com nome próprio, que não se trocam
+  const bm = typeof bossModelOf === 'function' ? bossModelOf(mon) : null;
+  if (bm) return bm.parts[slot] || '?';
   const fam = FAMILIES[mon.family];
   const p = fam.parts[slot][mon.parts[slot]];
   return p ? p.name : '?';
@@ -128,9 +328,13 @@ function docilityChance(mon) {
 }
 
 // ---------- Experiência ----------
+// XP para passar do nível L ao seguinte: mult x L^exp + add, a parte late (do meio da história) e a parte post (depois
+// do conteúdo, do 50 ao 100) (ECONOMY.xpCurve; a história em tools/sim-economia.js, do 1 ao 100 em tools/sim-ritmo.js)
 function xpToNext(level) {
   if (level >= MAX_LEVEL) return Infinity;
-  return Math.round(10 * Math.pow(level, 1.6) + 20);
+  const c = ECONOMY.xpCurve;
+  const part = (q) => (q && level > q.from ? q.mult * Math.pow(level - q.from, q.exp) : 0);
+  return Math.round(c.mult * Math.pow(level, c.exp) + c.add + part(c.late) + part(c.post));
 }
 
 function addXp(mon, amount) {
@@ -145,14 +349,16 @@ function addXp(mon, amount) {
   return { levelsGained: mon.level - before };
 }
 
-// Divide XP entre participantes (levar menos monstros = mais XP para cada)
+// Divide XP entre participantes: cada monstro além do primeiro soma ECONOMY.xpSplit (levar menos
+// monstros = um pouco mais de XP para cada; sozinho 100%, 2: 81% cada, 3: 75% cada)
 function xpShare(total, participants) {
-  return total * 1.4 / (participants + 0.4);
+  const n = Math.max(1, participants || 1);
+  return total * (1 + ECONOMY.xpSplit * (n - 1)) / n;
 }
 
 // ---------- Mutação ----------
-function mutatePart(mon, slot, idx, rng) {
-  rng = rng || makeRng(randomSeed());
+// Troca a parte; a habilidade dela é a escolhida (ability, do leque da nova parte) ou, sem escolha, sorteada.
+function mutatePart(mon, slot, idx, rng, ability) {
   const fam = FAMILIES[mon.family];
   if (!fam.parts[slot] || !fam.parts[slot][idx]) return false;
   mon.parts[slot] = idx;
@@ -160,18 +366,70 @@ function mutatePart(mon, slot, idx, rng) {
     mon.element = fam.parts.special[idx].element;
   } else {
     const abSlot = SLOT_ABILITY[slot];
-    mon.abilities[abSlot] = rng.pick(fam.parts[slot][idx].pool);
+    const pool = fam.parts[slot][idx].pool;
+    mon.abilities[abSlot] = ability && pool.includes(ability) ? ability : (rng || makeRng(randomSeed())).pick(pool);
   }
   return true;
+}
+// funções-chave que o monstro cobre com as habilidades que usa agora (para a ficha, o painel do chefe e a luta de chefe)
+function monsterKeys(mon) {
+  const out = [];
+  if (!mon || !mon.abilities) return out;
+  for (const id of Object.values(mon.abilities)) for (const k of abilityKeys(id)) if (!out.includes(k)) out.push(k);
+  return KEY_IDS.filter((k) => out.includes(k));
+}
+// habilidade fora do leque da parte (monstro salvo antes dos leques da v0.16): troca pela do leque que mais puxa para
+// a função atual do monstro (criatura única de chefe não muda). Devolve quantas trocou.
+function fitPools(mon) {
+  if (!mon || !mon.abilities || !mon.parts || mon.model) return 0;
+  const role = monsterRole(mon);
+  let n = 0;
+  for (const slot of ['body', 'head', 'arms', 'legs']) {
+    const key = SLOT_ABILITY[slot], pool = partPool(mon, slot);
+    if (!pool.length || pool.includes(mon.abilities[key])) continue;
+    // habilidade que virou versão de raça (v0.17): fica a versão da mesma habilidade
+    const own = typeof raceAbility === 'function' ? raceAbility(abilityBaseId(mon.abilities[key]), mon.family) : null;
+    if (own && pool.includes(own)) { mon.abilities[key] = own; n++; continue; }
+    let best = pool[0], bv = -1;
+    for (const a of pool) { const v = (BUILD_ROLE[a] || {})[role] || 0; if (v > bv) { bv = v; best = a; } }
+    mon.abilities[key] = best;
+    n++;
+  }
+  return n;
+}
+// Leque da parte atual de um espaço do corpo (body, head, arms, legs): as habilidades que o monstro pode escolher ali
+function partPool(mon, slot) {
+  // criatura única (chefe): o leque de cada parte é só a habilidade do kit dela
+  if (typeof bossModelOf === 'function' && bossModelOf(mon)) { const ab = SLOT_ABILITY[slot] && mon.abilities ? mon.abilities[SLOT_ABILITY[slot]] : null; return ab ? [ab] : []; }
+  const fam = mon && FAMILIES[mon.family];
+  const p = fam && fam.parts[slot] && mon.parts ? fam.parts[slot][mon.parts[slot]] : null;
+  return p ? p.pool.slice() : [];
 }
 
 // ---------- Encontros ----------
 function generateWild(biomeId, rng) {
   rng = rng || makeRng(randomSeed());
   const b = BIOMES[biomeId];
-  const family = rng.weighted(b.spawns);
+  const family = rng.weighted(spawnWeights(b.spawns));
   const level = rng.int(b.levels[0], b.levels[1]);
   return generateMonster({ family, level, biome: biomeId, rng });
+}
+
+// Bandos selvagens: de 3 a 6 monstros da mesma família, com um líder (o primeiro).
+// Nome coletivo por família (Criaturas Míticas e Deuses não andam em bando).
+const PACK_NAMES = { fish: 'Cardume', bird: 'Revoada', reptile: 'Ninhada', canine: 'Matilha', feline: 'Clã', ghost: 'Legião', aberration: 'Enxame', elemental: 'Aglomerado', humanoid: 'Tribo' };
+const PACK_SIZES = { 3: 40, 4: 30, 5: 20, 6: 10 };
+function packSize(rng) { return +rng.weighted(PACK_SIZES); }
+// o líder no nível sorteado; os outros no mesmo nível ou um abaixo
+function generatePack(opts) {
+  const rng = opts.rng || makeRng(randomSeed());
+  const n = clamp(Math.round(opts.n || packSize(rng)), 3, 6);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const level = i === 0 ? opts.level : Math.max(1, opts.level - rng.int(0, 1));
+    out.push(generateMonster({ family: opts.family, level, biome: opts.biome, rng }));
+  }
+  return out;
 }
 
 function trainerInfo(biomeId, idx) {
@@ -192,13 +450,14 @@ function generateTrainerTeam(biomeId, idx) {
   const info = trainerInfo(biomeId, idx);
   const rng = makeRng(info.seed ^ 0x5bd1e995);
   const b = BIOMES[biomeId];
-  const team = [];
-  for (let i = 0; i < info.size; i++) {
-    const family = rng.weighted(b.spawns);
+  // nas regiões avançadas (e com o líder) o treinador escolhe a equipe com estratégia
+  const tier = Math.min(3, regionTier(biomeId) + (info.leader ? 1 : 0));
+  return planTeam(info.size, TRAINER_PLAN[tier], () => {
+    const family = rng.weighted(spawnWeights(b.spawns));
     const level = rng.int(info.levels[0], info.levels[1]);
-    team.push(generateMonster({ family, level, biome: biomeId, rng }));
-  }
-  return team;
+    const m = generateMonster({ family, level, biome: biomeId, rng });
+    return tier >= 2 ? withAffinityTrait(m) : m;
+  });
 }
 
 // Poder aproximado (só para exibição)

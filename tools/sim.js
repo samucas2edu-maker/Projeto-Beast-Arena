@@ -17,6 +17,7 @@ const FILES = [
   'js/data/traits.js',
   'js/data/abilities.js',
   'js/data/families.js',
+  'js/data/racial.js',
   'js/data/biomes.js',
   'js/data/items.js',
   'js/monster.js',

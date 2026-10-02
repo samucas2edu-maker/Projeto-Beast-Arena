@@ -1,0 +1,23 @@
+{
+  "id": "mina_de_cristal",
+  "name": "Mina de Cristal",
+  "biome": "mountain",
+  "bgSeed": 1402,
+  "zones": [],
+  "props": [
+    ["crystal", 120, 150],
+    ["crystal", 360, 150],
+    ["crystal", 120, 250],
+    ["crystal", 360, 250],
+    ["crystal", 240, 200],
+    ["crate", 70, 100],
+    ["crate", 410, 300],
+    ["bigRock", 80, 200],
+    ["bigRock", 400, 200],
+    ["rock", 240, 140],
+    ["rock", 240, 262],
+    ["unstableCrystal", 306, 222],
+    ["powderKeg", 283, 158],
+    ["sandbags", 401, 120]
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "faisca",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencido" },
+    { "if": { "quest": "cap5_planicie", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Área de alta tensão! Afaste-se, civil. Ordem da Divisão Elétrica da Ferrolho." },
+    "desafio": {
+      "text": [
+        "Tenente Kaito, da Divisão Elétrica da Companhia Ferrolho!",
+        "Meus para-raios prendem a energia da tempestade para carregar as coleiras. Energia de graça, vinda do céu!",
+        "Que os monstros da planície fiquem malucos com os raios não é problema meu. Vai encarar?"
+      ],
+      "choices": [
+        { "text": "Vou!", "do": [{ "battle": true }] },
+        { "text": "Mais tarde." }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Curto-circuito total! Tá bom, desligo os para-raios.",
+        "Só que a tempestade presa vai se soltar de uma vez... e a Fúria dos Céus não gosta nada de barulho."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Até mais, tenente." }
+      ]
+    }
+  }
+}

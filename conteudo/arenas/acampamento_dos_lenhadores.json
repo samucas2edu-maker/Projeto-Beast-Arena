@@ -1,0 +1,21 @@
+{
+  "id": "acampamento_dos_lenhadores",
+  "name": "Acampamento dos Lenhadores",
+  "biome": "forest",
+  "bgSeed": 1103,
+  "zones": [],
+  "props": [
+    ["crate", 98, 140],
+    ["crate", 116, 162],
+    ["crate", 372, 150],
+    ["crate", 392, 252],
+    ["rock", 240, 200],
+    ["fruit", 80, 262],
+    ["bush", 182, 250],
+    ["bush", 300, 152],
+    ["fruit", 404, 96],
+    ["barricade", 302, 272],
+    ["waterBarrel", 131, 239],
+    ["thornBush", 170, 129]
+  ]
+}

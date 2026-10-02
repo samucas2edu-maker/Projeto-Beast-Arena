@@ -1,0 +1,381 @@
+'use strict';
+// =============================================================
+// Servidor do Beast Arena: entrega o jogo (arquivos do cliente) e a API.
+//
+//   node server/index.js            (produção: sem ferramentas de teste)
+//   node server/index.js --dev      (Arena de Testes e tools/ liberados)
+//
+// Opções (linha de comando ou variáveis de ambiente):
+//   --port=8080  PORT      porta HTTP
+//   --host=...   HOST      interface (padrão 0.0.0.0: acessível na rede local)
+//   --db=...     DB_PATH   arquivo SQLite (padrão data/beast-arena.db)
+//   --trust-proxy TRUST_PROXY=1  atrás de proxy HTTPS (usa X-Forwarded-For)
+//   --content=... CONTENT_DIR   pasta do conteúdo do mundo (padrão conteudo/)
+//   --admins=ana,bia ADMIN_USERS  contas (nome de usuário) que viram administradoras
+//   --backups=...  BACKUP_DIR  pasta das cópias de segurança do banco (padrão data/backups)
+// Em produção, rode atrás de um proxy com HTTPS (nginx, Caddy, Render, Fly...).
+//
+// Rotas: /api/... (HTTP, pedidos e respostas), /ws (WebSocket do mundo em
+// tempo real), /api/health (monitoramento) e os arquivos do jogo.
+// =============================================================
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { openDb } = require('./db');
+const { createAuth, HttpError, banMessage } = require('./auth');
+const { createGame } = require('./game');
+const { loadShared } = require('./shared');
+const { loadContent, stringifyContent, CONTENT_DIR, ID_RE } = require('./content');
+const { createWorld } = require('./world');
+const { createBackups } = require('./backup');
+
+const ROOT = path.join(__dirname, '..');
+const VERSION = require('../package.json').version;
+const MAX_BODY = 64 * 1024;
+
+// ---------------- arquivos do cliente (lista de permissão) ----------------
+const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/privacidade.html', '/excluir-conta.html']);
+const PUBLIC_DIRS = ['/css/', '/js/', '/fonts/', '/icons/'];
+const DEV_DIRS = ['/tools/'];
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+};
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+  + "connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+// páginas de ferramentas (só no modo dev) têm scripts embutidos
+const CSP_TOOLS = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+
+function parseArgs(argv, env) {
+  const arg = (name) => { const a = argv.find((x) => x === '--' + name || x.startsWith('--' + name + '=')); return a == null ? null : a.includes('=') ? a.split('=').slice(1).join('=') : true; };
+  return {
+    port: parseInt(arg('port') || env.PORT || '8080', 10),
+    host: arg('host') || env.HOST || '0.0.0.0',
+    dbPath: arg('db') || env.DB_PATH || path.join(ROOT, 'data', 'beast-arena.db'),
+    dev: !!arg('dev') || env.BEAST_DEV === '1',
+    trustProxy: !!arg('trust-proxy') || env.TRUST_PROXY === '1',
+    contentDir: arg('content') || env.CONTENT_DIR || CONTENT_DIR,
+    admins: String(arg('admins') || env.ADMIN_USERS || '').split(',').map((x) => x.trim()).filter(Boolean),
+    backupDir: arg('backups') || env.BACKUP_DIR || null,
+    // app Android (TWA) na Google Play: pacote e impressões digitais do certificado (Digital Asset Links)
+    androidPackage: env.ANDROID_PACKAGE || env.PLAY_PACKAGE || null,
+    androidCerts: String(env.ANDROID_CERT_SHA256 || '').split(',').map((x) => x.trim()).filter(Boolean),
+  };
+}
+
+// limite simples por chave (IP ou conta) em janela de tempo
+function limiter(windowMs, max) {
+  const hits = new Map();
+  const t = setInterval(() => { const now = Date.now(); for (const [k, e] of hits) if (now - e.start > windowMs) hits.delete(k); }, windowMs);
+  t.unref();
+  return (key) => {
+    const now = Date.now();
+    let e = hits.get(key);
+    if (!e || now - e.start > windowMs) { e = { start: now, n: 0 }; hits.set(key, e); }
+    return ++e.n <= max;
+  };
+}
+
+function createServer(opts = {}) {
+  const cfg = Object.assign(parseArgs([], {}), opts);
+  const G = loadShared();
+  // conteúdo do mundo conferido antes de tudo: com erro, o servidor nem liga
+  let content = loadContent(G, cfg.contentDir);
+  for (const w of content.warnings) console.warn('[conteúdo] aviso: ' + w);
+  const db = openDb(cfg.dbPath);
+  const auth = createAuth(db);
+  const limits = {
+    auth: limiter(10 * 60e3, cfg.authLimit || 30),     // cadastro/login por IP
+    cmd: limiter(10e3, cfg.cmdLimit || 60),              // comandos por conta
+    pub: limiter(60e3, cfg.pubLimit || 120),             // rotas públicas por IP
+    ws: limiter(60e3, cfg.wsLimit || 30),                // conexões do mundo por IP
+  };
+  const clientIp = (req) => {
+    if (cfg.trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+    return req.socket.remoteAddress || '?';
+  };
+  const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws });
+  world.setContent(content);
+  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs });
+  // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
+  const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
+  for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }
+  world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, bossLook: game.bossLook, visibility: game.visibility, gatherCheck: game.gatherCheck, gather: game.gather });
+  const started = Date.now();
+  // cópias de segurança do banco (uma por dia; em memória, nenhuma)
+  const backups = cfg.dbPath === ':memory:' ? null
+    : createBackups(db, { dir: cfg.backupDir || path.join(path.dirname(cfg.dbPath), 'backups'), keep: parseInt(process.env.BACKUP_KEEP || '7', 10) || 7 });
+  // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
+  // já resolvidas (90 dias), o fim de temporada do Coliseu e a cópia de segurança do dia
+  const hourly = () => {
+    try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); db.deleteOldModeration(Date.now() - 180 * 86400e3); }
+    catch (e) { console.error('[limpeza]', e); }
+    game.hourly();
+    if (backups) {
+      try { const f = backups.maybe(); if (f) console.log('[cópia] banco copiado para ' + f); }
+      catch (e) { console.error('[cópia] falhou', e); }
+    }
+  };
+  const cleanup = setInterval(hourly, 3600e3);
+  cleanup.unref();
+  setTimeout(hourly, 5000).unref();
+
+  const security = (res, tools) => {
+    res.setHeader('Content-Security-Policy', tools ? CSP_TOOLS : CSP);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  };
+  const sendJson = (res, status, obj) => {
+    const body = JSON.stringify(obj);
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  };
+  // editor de conteúdo: só pedidos feitos neste computador, direto (sem proxy) e para "localhost"
+  // (o Host confere contra "DNS rebinding": um site malicioso apontando o próprio nome para 127.0.0.1)
+  const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+    && !req.headers['x-forwarded-for'] && !cfg.trustProxy
+    && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req.headers.host || ''));
+  // lê o corpo JSON (até `max`) (até MAX_BODY). Corpo grande demais é descartado até o fim e só
+  // então respondido com 413 (responder no meio do envio derrubaria a conexão do aparelho)
+  const readJson = (req, max = MAX_BODY) => new Promise((resolve, reject) => {
+    const isJson = /^application\/json\b/i.test(req.headers['content-type'] || '');
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (isJson && size <= max) chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!isJson) return reject(new HttpError(415, 'Envie JSON.'));
+      if (size > max) return reject(new HttpError(413, 'Pedido grande demais.'));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch (e) { reject(new HttpError(400, 'JSON inválido.')); }
+    });
+    req.on('error', reject);
+  });
+  const bearer = (req) => {
+    const h = req.headers.authorization || '';
+    return h.startsWith('Bearer ') ? h.slice(7).trim() : null;
+  };
+
+  // ---------- ferramentas de conteúdo (só modo dev e só neste computador) ----------
+  // O editor de mapas/arenas (tools/) lê e grava os arquivos de conteudo/ por aqui;
+  // depois de gravar, o servidor confere tudo de novo e o mundo recarrega na hora.
+  const KINDS = { maps: 'mapas', arenas: 'arenas' };
+  async function devContent(req, res, url) {
+    if (!cfg.dev || !isLoopback(req)) throw new HttpError(404, 'Rota desconhecida.');
+    // NPCs (um arquivo só): leitura para os editores
+    if (url.pathname === '/api/dev/content/npcs' && req.method === 'GET') {
+      const f = path.join(cfg.contentDir, 'npcs.json');
+      // looks: aparência final de cada NPC (inclusive a sorteada dos treinadores)
+      const looks = {};
+      for (const [id, n] of Object.entries(content.npcs)) looks[id] = n.look;
+      return sendJson(res, 200, { data: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, looks });
+    }
+    // chefes: aparência de cada um para o gerador de monstros (tools/gerador.html: família, elemento, nível e tamanho)
+    if (url.pathname === '/api/dev/content/bosses' && req.method === 'GET') {
+      const data = {};
+      for (const [id, b] of Object.entries(content.bosses)) {
+        const sp = b.spec || {};
+        data[id] = { name: b.name, type: b.type, model: b.model || null, family: sp.family, element: sp.element || null, level: sp.level, size: sp.size, biome: sp.biome || null };
+      }
+      return sendJson(res, 200, { data });
+    }
+    if (url.pathname === '/api/dev/content/check' && req.method === 'GET') {
+      try { const c = loadContent(G, cfg.contentDir); return sendJson(res, 200, { ok: true, warnings: c.warnings }); }
+      catch (e) { return sendJson(res, 200, { ok: false, problems: e.errors || [e.message], warnings: e.warnings || [] }); }
+    }
+    const m = url.pathname.match(/^\/api\/dev\/content\/(maps|arenas)(?:\/([a-z0-9_]{1,40}))?$/);
+    if (!m) throw new HttpError(404, 'Rota desconhecida.');
+    const dir = path.join(cfg.contentDir, KINDS[m[1]]);
+    if (req.method === 'GET' && !m[2]) {
+      const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort() : [];
+      return sendJson(res, 200, { list });
+    }
+    if (!m[2] || !ID_RE.test(m[2])) throw new HttpError(400, 'Nome inválido.');
+    const file = path.join(dir, m[2] + '.json');
+    if (req.method === 'GET') {
+      if (!fs.existsSync(file)) throw new HttpError(404, 'Não encontrado.');
+      return sendJson(res, 200, { data: JSON.parse(fs.readFileSync(file, 'utf8')) });
+    }
+    if (req.method === 'POST') {
+      const body = await readJson(req, 2 * 1024 * 1024);
+      if (!body || typeof body.data !== 'object' || body.data.id !== m[2]) throw new HttpError(400, 'Dados inválidos (o "id" precisa ser igual ao nome).');
+      const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, stringifyContent(body.data));
+      try { content = loadContent(G, cfg.contentDir); }
+      catch (e) {
+        // conteúdo ficou inválido: desfaz a gravação e devolve os problemas
+        if (old != null) fs.writeFileSync(file, old); else fs.unlinkSync(file);
+        return sendJson(res, 422, { ok: false, error: 'O conteúdo ficou com problemas; nada foi gravado.', problems: e.errors || [e.message] });
+      }
+      world.setContent(content);
+      return sendJson(res, 200, { ok: true, warnings: content.warnings });
+    }
+    throw new HttpError(405, 'Método não permitido.');
+  }
+
+  async function api(req, res, url) {
+    const route = req.method + ' ' + url.pathname;
+    if (route === 'GET /api/config') return sendJson(res, 200, { version: VERSION, dev: cfg.dev });
+    if (route === 'GET /api/health') return sendJson(res, 200, Object.assign({ ok: true, version: VERSION, uptime: Math.round((Date.now() - started) / 1000) }, world.stats()));
+    if (url.pathname.startsWith('/api/dev/')) return devContent(req, res, url);
+    if (route === 'GET /api/showcase') {
+      if (!limits.pub(clientIp(req))) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      return sendJson(res, 200, { monsters: game.showcase() });
+    }
+    if (route === 'POST /api/auth/register' || route === 'POST /api/auth/login') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      const r = route.endsWith('register') ? await auth.register(body.username, body.password) : await auth.login(body.username, body.password);
+      if (route.endsWith('register') && isAdminName(r.account.username)) db.setRole(r.account.id, 'admin');
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username } });
+    }
+    // esqueceu a senha: nome de usuário + código de recuperação
+    if (route === 'POST /api/auth/recover') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      const r = await auth.recover(body.username, body.code, body.password);
+      world.kick(r.account.id, 'auth', 'A senha da conta foi trocada.');
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username } });
+    }
+    if (route === 'POST /api/auth/logout') { auth.logout(bearer(req)); return sendJson(res, 200, { ok: true }); }
+    // excluir a conta pela página da web (exigência da Google Play: sem precisar do app)
+    if (route === 'POST /api/auth/delete') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      const id = await auth.deleteByLogin(body.username, body.password);
+      world.kick(id, 'deleted', 'Conta apagada.');
+      return sendJson(res, 200, { ok: true });
+    }
+    // daqui em diante: só com sessão válida (e conta não suspensa)
+    const account = auth.accountForToken(bearer(req));
+    if (!account) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
+    const ban = banMessage(account);
+    if (ban) throw new HttpError(403, ban);
+    // o progresso vai pelo mesmo caminho dos comandos (campos novos preenchidos, como as dicas já vistas)
+    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role }, character: db.characterByAccount(account.id), state: game.run(account, 'state').state });
+    // segurança da conta (senha e código de recuperação precisam da senha atual)
+    if (route === 'POST /api/account/password' || route === 'POST /api/account/recovery' || route === 'POST /api/account/delete') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      const body = await readJson(req);
+      if (route.endsWith('password')) {
+        await auth.changePassword(account, body.old, body.password, bearer(req));
+        return sendJson(res, 200, { ok: true });
+      }
+      if (route.endsWith('recovery')) return sendJson(res, 200, { ok: true, code: await auth.newRecovery(account, body.password) });
+      await auth.deleteAccount(account, body.password);
+      world.kick(account.id, 'deleted', 'Conta apagada.');
+      return sendJson(res, 200, { ok: true });
+    }
+    // compra na Google Play: o aparelho manda o token, o servidor confere e entrega
+    if (route === 'POST /api/store/play') {
+      if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      return sendJson(res, 200, Object.assign({ ok: true }, await game.verifyPlay(account, body)));
+    }
+    if (route === 'POST /api/cmd') {
+      if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      if (typeof body.cmd !== 'string' || body.cmd.length > 40) throw new HttpError(400, 'Comando inválido.');
+      return sendJson(res, 200, Object.assign({ ok: true }, game.run(account, body.cmd, body.args)));
+    }
+    throw new HttpError(404, 'Rota desconhecida.');
+  }
+
+  function serveStatic(req, res, url) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
+    let p;
+    try { p = decodeURIComponent(url.pathname); } catch (e) { p = null; }
+    if (p === '/') p = '/index.html';
+    const tools = cfg.dev && p && DEV_DIRS.some((d) => p.startsWith(d));
+    const allowed = p && !p.includes('\0') && !p.includes('..') && !p.includes('\\')
+      && (PUBLIC_FILES.has(p) || PUBLIC_DIRS.some((d) => p.startsWith(d)) || tools);
+    const file = allowed ? path.join(ROOT, p) : null;
+    let st = null;
+    if (file && file.startsWith(ROOT + path.sep)) { try { st = fs.statSync(file); } catch (e) { st = null; } }
+    if (!st || !st.isFile() || !MIME[path.extname(file)]) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Não encontrado');
+      return;
+    }
+    security(res, tools);
+    const etag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+    // sempre revalida: a versão do jogo no aparelho acompanha a do servidor
+    const headers = { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': 'no-cache', ETag: etag };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+    headers['Content-Length'] = st.size;
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); res.end(); return; }
+    // Digital Asset Links: prova para o Android que o app (TWA) e este site são do mesmo dono
+    if (url.pathname === '/.well-known/assetlinks.json') {
+      if (!cfg.androidPackage || !cfg.androidCerts.length) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Não configurado'); return; }
+      return sendJson(res, 200, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: cfg.androidPackage, sha256_cert_fingerprints: cfg.androidCerts } }]);
+    }
+    if (!url.pathname.startsWith('/api/')) { serveStatic(req, res, url); return; }
+    security(res, false);
+    try {
+      await api(req, res, url);
+    } catch (e) {
+      if (e instanceof HttpError) sendJson(res, e.status, { ok: false, error: e.message });
+      else {
+        const ref = crypto.randomBytes(4).toString('hex');
+        console.error('[erro ' + ref + ']', req.method, url.pathname, e);
+        sendJson(res, 500, { ok: false, error: 'Erro no servidor (ref. ' + ref + ').' });
+      }
+    }
+  });
+  server.headersTimeout = 20e3;
+  server.requestTimeout = 30e3;
+  world.attach(server);
+  let closed = false;
+  server.on('close', () => { if (closed) return; closed = true; clearInterval(cleanup); world.shutdown(); db.close(); });
+  // desligamento gracioso: para de aceitar conexões, grava a posição de todos e fecha o banco
+  const shutdown = (done) => {
+    world.shutdown();
+    server.close(() => done && done());
+    setTimeout(() => { server.closeAllConnections && server.closeAllConnections(); }, 3000).unref();
+  };
+  return { server, cfg, db, game, G, world, shutdown, backups, content: () => content };
+}
+
+if (require.main === module) {
+  const cfg = parseArgs(process.argv.slice(2), process.env);
+  let srv;
+  try { srv = createServer(cfg); }
+  catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+  const { server, shutdown, content } = srv;
+  server.listen(cfg.port, cfg.host, () => {
+    const c = content();
+    console.log('Beast Arena v' + VERSION + ' no ar: http://localhost:' + cfg.port + (cfg.dev ? '  (modo dev: Arena de Testes, editores e tools/ liberados)' : ''));
+    console.log('Banco: ' + cfg.dbPath + ' · Mundo: ' + Object.keys(c.maps).length + ' mapas, ' + Object.keys(c.npcs).length + ' NPCs, ' + Object.keys(c.quests).length + ' missões, ' + Object.keys(c.arenas).length + ' arenas');
+  });
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    console.log('Desligando: gravando a posição dos jogadores...');
+    shutdown(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+module.exports = { createServer, parseArgs };

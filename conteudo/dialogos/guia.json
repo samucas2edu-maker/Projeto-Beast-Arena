@@ -1,0 +1,214 @@
+{
+  "id": "guia",
+  "start": [
+    { "if": { "flag": "epilogo_visto", "quest": "cacada_aos_soberanos", "state": "done" }, "node": "lenda" },
+    { "if": { "flag": "epilogo_visto" }, "node": "pos_historia" },
+    { "if": { "quest": "cap8_santuario", "state": "done" }, "node": "epilogo" },
+    { "if": { "quest": "cap8_santuario", "state": "active" }, "node": "cap8_andamento" },
+    { "if": { "quest": "cap7_ruinas", "state": "done" }, "node": "cap8_oferta" },
+    { "if": { "quest": "cap7_ruinas", "state": "active" }, "node": "cap7_andamento" },
+    { "if": { "quest": "cap6_vulcao", "state": "done" }, "node": "cap7_oferta" },
+    { "if": { "quest": "cap6_vulcao", "state": "active" }, "node": "cap6_andamento" },
+    { "if": { "quest": "cap5_planicie", "state": "done" }, "node": "cap6_oferta" },
+    { "if": { "quest": "cap5_planicie", "state": "active" }, "node": "cap5_andamento" },
+    { "if": { "quest": "cap4_montanha", "state": "done" }, "node": "cap5_oferta" },
+    { "if": { "quest": "cap4_montanha", "state": "active" }, "node": "cap4_andamento" },
+    { "if": { "quest": "cap3_pantano", "state": "done" }, "node": "cap4_oferta" },
+    { "if": { "quest": "cap3_pantano", "state": "active" }, "node": "cap3_andamento" },
+    { "if": { "quest": "cap2_rio", "state": "done" }, "node": "cap3_oferta" },
+    { "if": { "quest": "cap2_rio", "state": "active" }, "node": "cap2_andamento" },
+    { "if": { "quest": "cap1_bosque", "state": "done" }, "node": "cap2_oferta" },
+    { "if": { "quest": "cap1_bosque", "state": "active" }, "node": "cap1_andamento" },
+    { "if": { "quest": "primeiros_passos", "state": "done" }, "node": "cap1_oferta" },
+    { "if": { "quest": "primeiros_passos", "state": "active" }, "node": "passos_andamento" },
+    { "node": "boas_vindas" }
+  ],
+  "nodes": {
+    "boas_vindas": {
+      "text": [
+        "Olá, {player}! Eu sou o {npc}. Bem-vindo à Vila Alvorada!",
+        "Você chegou numa hora estranha. Há semanas o Sino da Alvorada não toca, e os monstros andam inquietos.",
+        "Mas uma coisa de cada vez. Os monstros selvagens daqui são fortes: cada um luta como três. Ninguém sai da vila com um monstro só.",
+        "Uma boa equipe tem três partes: um Tanque, que segura os golpes e protege os outros, alguém que causa dano e um Suporte, que cura.",
+        "O seu Tanque você já tem. Tome, este é o Faísca, um Atacante elétrico. Ele vai adorar lutar ao lado do seu Tanque.",
+        "O Suporte quem vai lhe dar é a Curandeira Amara, na Casa de Cura (a casa branca com o coração na fachada), a noroeste da praça. Depois vá ao Bosque Verdejante, a leste: vença 2 monstros de lá, docilize 1 e volte aqui."
+      ],
+      "do": [{ "monster": "dano" }],
+      "choices": [
+        { "text": "Pode deixar!", "do": [{ "quest": "primeiros_passos" }] },
+        { "text": "O que é o Sino da Alvorada?", "next": "sino" },
+        { "text": "Onde eu curo meus monstros?", "next": "cura" }
+      ]
+    },
+    "sino": {
+      "text": [
+        "Fica no Santuário Celeste, uma ilha que flutua acima das nuvens, bem ao sul.",
+        "Todo amanhecer ele tocava. A canção acalmava os monstros do vale e dava força às poções de docilização.",
+        "Agora está calado. Ninguém sabe por quê... ainda."
+      ],
+      "next": "boas_vindas"
+    },
+    "cura": {
+      "text": "A Curandeira Amara, na Casa de Cura (a casa branca com o coração na fachada, a noroeste da praça), cura sua equipe de graça. O Empório do Kenji (o do toldo listrado) e as barracas ficam a leste, e o Laboratório da Nadia (o da cúpula de vidro) logo acima deles.",
+      "next": "boas_vindas"
+    },
+    "passos_andamento": {
+      "text": "Passe na Curandeira Amara para pegar o seu Suporte, se ainda não pegou. O Bosque Verdejante fica a leste, é só seguir a trilha: vença 2 monstros de lá e docilize 1. Boa sorte, {player}!",
+      "do": [{ "monster": "dano" }]
+    },
+    "cap1_oferta": {
+      "text": [
+        "Muito bem, {player}! Você já é um treinador de verdade.",
+        "Agora preciso de ajuda. A Guarda-florestal Tamsin mandou recado: os monstros do bosque estão agitados demais.",
+        "Ela montou acampamento no leste do bosque, perto da saída para o pântano. Pode ir falar com ela?"
+      ],
+      "choices": [
+        { "text": "Claro, vou agora!", "do": [{ "quest": "cap1_bosque" }], "next": "cap1_ida" },
+        { "text": "Posso ajudar aqui na vila também?", "if": { "quest": "carta_curandeira", "state": "none" }, "do": [{ "item": "carta_do_guia", "qty": 1 }, { "quest": "carta_curandeira" }], "next": "carta" },
+        { "text": "Daqui a pouco." }
+      ]
+    },
+    "carta": {
+      "text": "Então leve esta carta para a Curandeira Amara, por favor. Ela vai saber o que fazer com ela.",
+      "next": "cap1_oferta"
+    },
+    "cap1_ida": { "text": "Siga a trilha do bosque até o fim, a leste. E cuidado: monstro assustado morde!" },
+    "cap1_andamento": {
+      "text": "A Tamsin está no acampamento a leste do bosque. Siga o que ela pedir, {player}. O diário mostra sua próxima etapa.",
+      "choices": [
+        { "text": "Posso ajudar aqui na vila também?", "if": { "quest": "carta_curandeira", "state": "none" }, "do": [{ "item": "carta_do_guia", "qty": 1 }, { "quest": "carta_curandeira" }], "next": "carta2" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "carta2": { "text": "Então leve esta carta para a Curandeira Amara, por favor. Ela vai saber o que fazer com ela." },
+    "cap2_oferta": {
+      "text": [
+        "Esse pedaço de metal... {player}, isso é um fragmento do badalo do Sino da Alvorada!",
+        "Então o Sino não calou sozinho. Alguém quebrou o badalo, e os pedaços caíram pelo vale.",
+        "O Tomasz terminou a ponte do riacho a oeste. No Rio Cristalino, o Mateo diz que o rio está secando. Pode ver?"
+      ],
+      "choices": [
+        { "text": "Vou para o rio!", "do": [{ "quest": "cap2_rio" }], "next": "cap2_ida" },
+        { "text": "Quem quebraria o Sino?", "next": "quem" },
+        { "text": "Depois." }
+      ]
+    },
+    "quem": {
+      "text": [
+        "Não sei... mas coleiras de metal com cadeado laranja, como a que a Tamsin achou, são da Companhia Ferrolho.",
+        "O dono é o Barão Aldric. Vende coleiras dizendo que é o jeito moderno de domar monstros. Eu não gosto nada disso."
+      ],
+      "next": "cap2_oferta"
+    },
+    "cap2_ida": { "text": "Saia pela ponte a oeste da vila. A casa do Mateo fica na margem leste do rio." },
+    "cap2_andamento": { "text": "O Rio Cristalino fica a oeste, depois da ponte do riacho. O Mateo mora na margem leste." },
+    "cap3_oferta": {
+      "text": [
+        "Mais um fragmento! E uma represa da Ferrolho no rio... eles estão por toda parte.",
+        "Chegou notícia ruim: uma névoa verde está saindo do Pântano Sombrio, a leste do bosque.",
+        "A Tamsin abriu a passagem para você. Procure a Vovó Ingrid, a herbalista. Ela mora numa ilha no meio do pântano."
+      ],
+      "choices": [
+        { "text": "Vou ao pântano!", "do": [{ "quest": "cap3_pantano" }], "next": "cap3_ida" },
+        { "text": "Depois." }
+      ]
+    },
+    "cap3_ida": { "text": "Atravesse o bosque até o fim, a leste. Leve poções: dizem que lá tem fantasma." },
+    "cap3_andamento": { "text": "O pântano fica depois do bosque, a leste. A Vovó Ingrid sabe tudo sobre plantas... e sobre névoas." },
+    "cap4_oferta": {
+      "text": [
+        "Três fragmentos! O Doutor Mortimer fazendo experiências com coleiras... a Ferrolho não tem limites.",
+        "Boa notícia: o Guarda Idris liberou a trilha do norte. O deslizamento foi limpo.",
+        "Lá em cima, a Monja Mei sente um fragmento no fundo da mina que a Ferrolho abriu na montanha."
+      ],
+      "choices": [
+        { "text": "Subo a montanha!", "do": [{ "quest": "cap4_montanha" }], "next": "cap4_ida" },
+        { "text": "Depois." }
+      ]
+    },
+    "cap4_ida": { "text": "Saia pelo norte da vila. O mosteiro da Monja Mei fica no patamar do meio da montanha." },
+    "cap4_andamento": { "text": "A Montanha Rochosa fica ao norte. Suba pela trilha em zigue-zague até o mosteiro." },
+    "cap5_oferta": {
+      "text": [
+        "Quatro fragmentos! E a Kira mudou de lado? Fico feliz. Todo mundo merece uma segunda chance.",
+        "O Mateo avisou que a trilha alagada a oeste do rio secou. Ela leva à Planície Tempestuosa.",
+        "Lá os raios não param de cair, e a Rancheira Maeve está perdendo a criação. Pode ajudar?"
+      ],
+      "choices": [
+        { "text": "Vou à planície!", "do": [{ "quest": "cap5_planicie" }], "next": "cap5_ida" },
+        { "text": "Depois." }
+      ]
+    },
+    "cap5_ida": { "text": "Vá ao rio e siga a trilha a oeste da ponte. O rancho da Maeve fica no sudeste da planície." },
+    "cap5_andamento": { "text": "A planície fica a oeste do rio. O rancho da Maeve tem um moinho, não tem erro." },
+    "cap6_oferta": {
+      "text": [
+        "Cinco fragmentos, {player}! Estamos chegando perto.",
+        "A Kira mandou recado: todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha.",
+        "A Monja Mei liberou o caminho. A Kira foi na frente e espera você na entrada da cratera."
+      ],
+      "choices": [
+        { "text": "Vou ao vulcão!", "do": [{ "quest": "cap6_vulcao" }], "next": "cap6_ida" },
+        { "text": "Depois." }
+      ]
+    },
+    "cap6_ida": { "text": "Suba a montanha e passe pelo norte dela. Leve Elixires: a cratera é quente de verdade." },
+    "cap6_andamento": { "text": "A cratera fica depois da montanha, ao norte. A Kira espera você na entrada." },
+    "cap7_oferta": {
+      "text": [
+        "Seis fragmentos! E a forja das coleiras apagada. Você está mudando o vale, {player}.",
+        "Agora preciso contar uma coisa. Eu fui aprendiz da Ordem da Alvorada, que cuidava do Sino.",
+        "O templo da Ordem são as Ruínas Assombradas, ao sul. Lá está escrita a Canção que acende a ponte para o Santuário.",
+        "A Vigia Imani vai abrir o portão. Procure a Arqueóloga Farah no acampamento das ruínas."
+      ],
+      "choices": [
+        { "text": "Vou às ruínas!", "do": [{ "quest": "cap7_ruinas" }], "next": "cap7_ida" },
+        { "text": "Por que não me contou antes?", "next": "segredo" },
+        { "text": "Depois." }
+      ]
+    },
+    "segredo": {
+      "text": "Porque a Ordem acabou há muito tempo, e eu achei que o Sino tocaria para sempre. Me enganei. Desculpe, {player}.",
+      "next": "cap7_oferta"
+    },
+    "cap7_ida": { "text": "Saia pelo sul da vila. E não tenha medo dos espíritos: eles eram guardiões." },
+    "cap7_andamento": { "text": "As ruínas ficam ao sul. A Farah está no acampamento perto da entrada." },
+    "cap8_oferta": {
+      "text": [
+        "Sete fragmentos e a Canção da Alvorada... {player}, está na hora.",
+        "O Barão Aldric está no Santuário Celeste com o último e maior pedaço do badalo.",
+        "Suba pela ponte das nuvens, no sul das ruínas. A Irmã Seraphine, a última sacerdotisa do Sino, vai ajudar você."
+      ],
+      "choices": [
+        { "text": "Vamos fazer o Sino tocar!", "do": [{ "quest": "cap8_santuario" }], "next": "cap8_ida" },
+        { "text": "Ainda preciso me preparar." }
+      ]
+    },
+    "cap8_ida": { "text": "Cure sua equipe com a Amara antes de ir. E {player}... obrigado." },
+    "cap8_andamento": { "text": "O Santuário fica depois das ruínas, pela ponte das nuvens. A Irmã Seraphine espera você." },
+    "epilogo": {
+      "text": [
+        "Você ouviu, {player}? O Sino tocou! O vale inteiro ouviu!",
+        "Os monstros se acalmaram, as coleiras se abriram sozinhas e até o Barão prometeu replantar o bosque.",
+        "Os Soberanos continuam sendo os monstros mais fortes de cada região, e voltam de tempos em tempos, cada vez de um jeito.",
+        "E dizem que em covis escondidos vivem quatro criaturas únicas.",
+        "Fortes demais para um treinador só: só um grupo bem preparado as enfrenta.",
+        "Obrigado, {player}. A Vila Alvorada nunca vai esquecer o que você fez."
+      ],
+      "do": [{ "flag": "epilogo_visto" }]
+    },
+    "pos_historia": {
+      "text": "Que bom ver você, {player}! O Sino toca todo amanhecer de novo. O que vai fazer agora?",
+      "choices": [
+        { "text": "Quero um desafio de verdade!", "if": { "quest": "cacada_aos_soberanos", "state": "none" }, "do": [{ "quest": "cacada_aos_soberanos" }], "next": "cacada" },
+        { "text": "Como vai a caçada?", "if": { "quest": "cacada_aos_soberanos", "state": "active" }, "next": "cacada_andamento" },
+        { "text": "Contar o que aconteceu de novo", "next": "epilogo_resumo" },
+        { "text": "Até mais!" }
+      ]
+    },
+    "cacada": { "text": "Então vença de novo os oito Soberanos, do Rei do Bosque até a Guardiã. Cada um luta de um jeito: toque nele e monte a equipe certa." },
+    "cacada_andamento": { "text": "Siga o diário: um Soberano de cada vez. Cada região tem o seu, parado num lugar marcado do mapa." },
+    "epilogo_resumo": { "text": "Oito fragmentos, um badalo novo e um Sino que voltou a cantar. Você é a Luz da Alvorada, {player}!" },
+    "lenda": { "text": "Os oito Soberanos, de novo! Agora você é uma lenda do vale, {player}. O Coliseu da Mestra Soraya espera por você." }
+  }
+}

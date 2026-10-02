@@ -1,0 +1,18 @@
+{
+  "id": "espirito_1",
+  "start": [
+    { "if": { "flag": "espirito_1_pagina" }, "node": "depois" },
+    { "node": "pagina" }
+  ],
+  "nodes": {
+    "pagina": {
+      "text": [
+        "Uuuh... Um vivo que não foge de mim? Que raro. Eu sou Cassius, guardião da Ordem da Alvorada.",
+        "Há mil anos eu cuidava deste cemitério e das lembranças do vale.",
+        "Você procura a Canção? O Sino calou, eu senti. A primeira página da Canção fala do amanhecer. Guarde-a bem."
+      ],
+      "do": [{ "item": "pagina_cancao", "qty": 1 }, { "flag": "espirito_1_pagina" }]
+    },
+    "depois": { "text": "Continue, jovem treinador. Quando o Sino cantar de novo, nós, guardiões, poderemos descansar." }
+  }
+}

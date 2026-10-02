@@ -1,0 +1,29 @@
+{
+  "id": "cientista",
+  "start": [
+    { "if": { "quest": "coleira_misteriosa", "state": "done", "notFlag": "ivo_coleira" }, "node": "coleira" },
+    { "node": "oi" }
+  ],
+  "nodes": {
+    "oi": {
+      "text": [
+        "Bem-vindo ao meu laboratório!",
+        "Aqui eu troco partes do corpo dos seus monstros. Cada parte muda uma habilidade, e a parte especial muda o elemento."
+      ],
+      "choices": [
+        { "text": "Quero fazer uma mutação", "do": [{ "open": "lab" }] },
+        { "text": "Talvez depois." }
+      ]
+    },
+    "coleira": {
+      "text": [
+        "Uma Coleira Ferrolho! Deixa eu ver de perto...",
+        "Hum. Ela dá um choquinho toda vez que o monstro desobedece. E o cadeado só abre com a chave da Ferrolho.",
+        "Tecnologia impressionante... e horrível. Mutação muda o corpo, mas o monstro continua ele mesmo. Isto aqui muda a vontade.",
+        "Vou estudar como abrir essas coisas. Obrigada, {player}. Tome, por ajudar a ciência!"
+      ],
+      "do": [{ "take": "coleira_ferrolho", "qty": 1 }, { "flag": "ivo_coleira" }],
+      "next": "oi"
+    }
+  }
+}

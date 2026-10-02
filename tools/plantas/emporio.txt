@@ -1,0 +1,54 @@
+id: emporio
+name: Empório do Kenji
+biome: forest
+safe: true
+private: true
+fill: f
+
+# Estabelecimento do Vendedor Kenji. Só você e o seu grupo se veem aqui dentro.
+# "+" aqui é a prateleira de mercadorias.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x++f++fff++f++x
+xfffff---fffffx
+xQfffffffffffCx
+xQfffffffffffCx
+xfffffffffffffx
+x6fffff___fff6x
+xffffff___ffffx
+xfffffffffffffx
+xxxxxxfffxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+...............
+.......3.......
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "objetos": {
+    "+": "goods"
+  },
+  "marcas": {
+    "3": {
+      "npc": "vendedor",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "emporio",
+      "label": "Vila Alvorada"
+    }
+  }
+}

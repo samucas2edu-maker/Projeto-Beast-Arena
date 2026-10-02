@@ -1,0 +1,16 @@
+{
+  "id": "juca",
+  "start": [
+    { "if": { "quest": "cap1_bosque", "state": "done" }, "node": "pronta" },
+    { "node": "consertando" }
+  ],
+  "nodes": {
+    "consertando": {
+      "text": [
+        "Oi! A ponte do riacho caiu na última enchente. Estou consertando, mas vai demorar um pouquinho.",
+        "O Guia disse que você vai ajudar no bosque. Quando terminar lá, a ponte para o Rio Cristalino estará pronta!"
+      ]
+    },
+    "pronta": { "text": "Ponte novinha, feita com toras que a Tamsin me mandou do bosque! Pode passar para o Rio Cristalino, {player}." }
+  }
+}

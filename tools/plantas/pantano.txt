@@ -1,0 +1,206 @@
+id: pantano
+name: Pântano Sombrio
+biome: swamp
+arena: lodacal
+
+== terreno ==
+XXXXTTXXXXXTXXXTXTTTTTXXTTXXTXTXXXXTXXXXXTXT
+XTTTXXTXTTXTXXTXTXXTTTTXTXTXTXXXXXXTXTXXTXXX
+TTggmmmmggggmmggggTTXgmmmmggggggmmmmgggTXXXT
+XXTgmmmmJggXmmggggggggmmmmgggggm,mmTmmmgggTX
+XTXgggm~wwwggggggg&mmmmXg&mmgmmmmmmmmmmmmmTX
+XTXgXgmwwwwwggggggmmmmmmggmmmmmmmmmmmJmmmmTX
+TXgggg~wwww~wmggggTggwwwwwwgmmXmmmmmmmmmmmXT
+TXgTggww~~w~mJg&ggggwwww~ww~Xmmmmmmm,mmmmmTT
+TTggggggTggwggggggmmgwwwww~bmmmmmm,mmm,mggTT
+XTggBgggggggwwwwwwJmwwww~wwbdddmmmmm,mggggTX
+TXmmmmXgmTwwHHHHwwwgmJwwwwwddddmmmggggmmggXX
+XTmmmmggmmwgHHHHggwwmmggdddddgmTmmggggmmggTX
+XXXgggggT~w&ggggg&wgmmmJddddgSggggggggggmmTT
+gggggSggggwg^gggQgwwmmmmdddmgggdNNNdddNNNdTT
+dddddddgmXwwwg&gwwwTggmmdddddgmdNNNdddNNNdXX
+dddddddddddwwwb~wggdddddddddddd2dddd2ddddCTX
+dddddddddddddddddddddddddddddddddddddddQddTT
+gggXm&mmggddddddddddddddddddmXgQddddddddQdXT
+TXmmmmmmggmmgdddddddXmdddgmmgggdddd88dddddXX
+XTm&mmmXggmmgggg&dwmmwgddgmmgggdd3d88ddddQTT
+TXggggggggggmmggmdwwwwwdddgXmmmdddddddddddXX
+TTgXggggTgggmmggdww~w~wbbdggmmJdQd3ddd3dCdXX
+XXmmmmggggTggJgTbwwwwwwbbdggXmgdddddddddddTT
+XXmmXmgg&ggggggdwwwwwwwwbddgmmggmTggggXgggXT
+TXggmmmmggggggmdmwwwwwwgTddmm~wmgggggggggXTT
+XXggmXwww~wgTgdmmmgwwwggdddmw~wwwggggggggTTT
+TXggggwwwwwwgdggmmgJgg&gdddww~~wwwmmggggmmXX
+TXggggwwwwwmgdggmXggggggdddwwwwwwmXmggggmmTT
+TTggmmgwXwmXdgmmmmggggggddddgg~gmmggTgmTgXXT
+TXggXmggggmmggmmmmggggggddddgXgTmmggggmmgXXX
+XTTgmmmmggggmmmXggggmmgggdddmmggmmXm&gXmmmTT
+XTXTmmmmXTXXmmmmggggmmgggdddmmXXmmmmggmmmmXX
+TXTXTTTXXTXXXTTTXXXTTXTTgdddgTXXTXTXTTTTXXTX
+TTXXXXXXTTTXXXXXTXXXXXTXgdddgXXXTTXXTTTTTXXX
+
+== marcas ==
+............................................
+............................................
+..........................c.................
+............................................
+............................................
+....................6.......................
+..................................K.........
+............................................
+............................................
+............................................
+............................................
+.........................................c..
+............................................
+............................................
+W.............1.............................
+W.o@........................................
+W...................................3.......
+..............................2.............
+...a.............b..........................
+............................................
+.........4..................................
+............................................
+............................................
+...............................d............
+............................................
+............................................
+............................................
+........................5...................
+............................................
+............................................
+............................................
+................a.........h...b..........d..
+............................................
+.........................HHH................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "vo_benta",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "assistente_mofo",
+      "dir": "w"
+    },
+    "3": {
+      "npc": "dr_mofo",
+      "dir": "s"
+    },
+    "4": {
+      "npc": "treinador_pantano_0",
+      "dir": "e"
+    },
+    "5": {
+      "npc": "treinador_pantano_1",
+      "dir": "n"
+    },
+    "6": {
+      "npc": "treinador_pantano_2",
+      "dir": "s"
+    },
+    "K": {
+      "chefe": "rainha_do_lodo"
+    },
+    "W": {
+      "portal": "bosque",
+      "entrada": "leste",
+      "label": "Bosque Verdejante"
+    },
+    "o": {
+      "entrada": "oeste"
+    },
+    "H": {
+      "portal": "covil_da_hidra",
+      "entrada": "sul",
+      "label": "Toca da Hidra",
+      "requires": {
+        "quest": "cap5_planicie",
+        "state": "done"
+      },
+      "lockedText": "Uma névoa pesada fecha a toca. Ela só se abre depois que a tempestade da planície se acalmar."
+    },
+    "h": {
+      "entrada": "covil"
+    },
+    "a": {
+      "area": "brejo",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        14,
+        16
+      ],
+      "families": {
+        "reptile": 30,
+        "fish": 20,
+        "aberration": 20,
+        "bird": 10
+      },
+      "arena": "lodacal"
+    },
+    "b": {
+      "area": "pocas",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        15,
+        17
+      ],
+      "families": {
+        "aberration": 25,
+        "ghost": 20,
+        "reptile": 20,
+        "fish": 15
+      },
+      "arena": "lodacal"
+    },
+    "c": {
+      "area": "coracao_do_lodacal",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        17,
+        19
+      ],
+      "families": {
+        "aberration": 30,
+        "ghost": 25,
+        "reptile": 20,
+        "humanoid": 10
+      },
+      "arena": "trono_do_lodo"
+    },
+    "d": {
+      "area": "laboratorio",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        17,
+        19
+      ],
+      "families": {
+        "aberration": 40,
+        "ghost": 15,
+        "elemental": 10,
+        "reptile": 10
+      },
+      "arena": "laboratorio_do_mofo"
+    }
+  }
+}

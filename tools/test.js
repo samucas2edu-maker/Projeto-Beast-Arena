@@ -8,8 +8,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/monster.js', 'js/battle.js']) {
+for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js',
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/data/jobs.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -112,6 +112,45 @@ section('Spawn por local (regras do documento)');
   check('peixe de água é o mais comum no rio', waterFishRiver / fishRiver > 0.6, (waterFishRiver / fishRiver * 100).toFixed(1) + '% dos peixes');
 }
 
+section('Raridade: Criaturas Míticas e Deuses bem mais raros');
+{
+  const w = spawnWeights({ canine: 10, humanoid: 10, mythic: 10, god: 10 });
+  check('peso de aparecimento multiplicado pela raridade (comum 1, incomum 0,75, rara 0,2, lendária 0,05)',
+    w.canine === 10 && w.humanoid === 7.5 && Math.abs(w.mythic - 2) < 1e-9 && Math.abs(w.god - 0.5) < 1e-9, JSON.stringify(w));
+  const rng = makeRng(77);
+  const raw = BIOMES.sanctuary.spawns, tot = Object.values(raw).reduce((a, b) => a + b, 0);
+  const count = { mythic: 0, god: 0 };
+  const N = 20000;
+  for (let i = 0; i < N; i++) { const m = generateWild('sanctuary', rng); if (count[m.family] != null) count[m.family]++; }
+  check('no Santuário, Criaturas Míticas saem bem menos que o peso do local (' + Math.round(raw.mythic / tot * 100) + '% sem raridade)', count.mythic / N < raw.mythic / tot * 0.5, (count.mythic / N * 100).toFixed(1) + '%');
+  check('... e Deuses são os mais raros de todos (menos de 2%)', count.god / N < 0.02 && count.god < count.mythic, (count.god / N * 100).toFixed(2) + '%');
+}
+
+section('Treinadores das regiões avançadas montam a equipe com estratégia');
+{
+  const gen = (rng) => (i) => generateMonster({ family: ['reptile', 'canine', 'humanoid'][i], level: 20, rng });
+  // um candidato por vaga: a mesma equipe sorteada de sempre
+  const a = planTeam(3, 1, gen(makeRng(5))), r = makeRng(5), b = [0, 1, 2].map((i) => gen(r)(i));
+  check('com 1 candidato por vaga, a equipe é a sorteada de sempre', a.every((m, i) => m.name === b[i].name && JSON.stringify(m.parts) === JSON.stringify(b[i].parts)));
+  let fullPlan = 0, fullRand = 0, sPlan = 0, sRand = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const p = planTeam(3, TRAINER_PLAN[3], gen(makeRng(seed))), q = planTeam(3, 1, gen(makeRng(seed)));
+    if (teamSynergy(p).formation === 'full') fullPlan++;
+    if (teamSynergy(q).formation === 'full') fullRand++;
+    sPlan += teamPlanScore(p); sRand += teamPlanScore(q);
+  }
+  check('equipes planejadas têm Formação Completa bem mais vezes', fullPlan >= 25 && fullPlan > fullRand * 2, fullPlan + ' x ' + fullRand + ' em 30');
+  check('e nota de estratégia maior', sPlan > sRand * 1.3, sPlan.toFixed(1) + ' x ' + sRand.toFixed(1));
+  const same = planTeam(3, 5, gen(makeRng(9))), again = planTeam(3, 5, gen(makeRng(9)));
+  check('mesma semente, mesma equipe (o treinador é sempre o mesmo)', same.every((m, i) => m.name === again[i].name && JSON.stringify(m.traits) === JSON.stringify(again[i].traits)));
+  const m = generateMonster({ family: 'reptile', parts: { body: 1, head: 0, arms: 0, legs: 0 }, traits: ['aggressive'], level: 10, rng: makeRng(3) });
+  Object.assign(m.abilities, { basic: 'punch', passive: 'guardian', special1: 'breath', special2: 'guardAlly' });   // build de tanque
+  withAffinityTrait(m);
+  check('o traço principal passa a combinar com a função da build (Tanque)', monsterRole(m) === 'tank' && hasAffinity(m.traits, 'tank'), m.traits.join());
+  const t0 = generateTrainerTeam('forest', 1), t3 = generateTrainerTeam('sanctuary', 2);
+  check('treinador gerado: equipe válida no começo e no fim do jogo', t0.length === 2 && t3.length === 3 && t3.every((x) => hasAffinity(x.traits, monsterRole(x)) || !Object.keys(FAMILIES[x.family].traitWeights).some((t) => TRAITS[t].roles.includes(monsterRole(x)))));
+}
+
 section('Energia, conjuração e ataque básico');
 {
   const A = mon({ family: 'canine', seed: 3 }), B = mon({ family: 'reptile', seed: 4 });
@@ -125,6 +164,8 @@ section('Energia, conjuração e ataque básico');
   const ab = { cast: 2 };
   fa.base.castSpd = 0.5;
   check('Vel. de conjuração 50%: 2s viram 1s', Math.abs(bt.castTime(fa, ab) - 1) < 1e-9);
+  // (sem pensar nem atacar neste passo: só a recarga)
+  fb.aiT = 99; fb.intent = null; fb.basicCd = 99;
   const e0 = fb.energy;
   bt.stepFighter(fb, 1);
   check('energia sobe com o tempo (energia por segundo)', fb.energy > e0);
@@ -222,6 +263,825 @@ section('Peso e Força nos empurrões');
   fb.base.weight = 50; fb.kx = 0; fa.base.str = 10; bt.knockback(fa, fb, 100, fb.x - 10, fb.y); const weak = Math.abs(fb.kx);
   fb.kx = 0; fa.base.str = 60; bt.knockback(fa, fb, 100, fb.x - 10, fb.y); const strong = Math.abs(fb.kx);
   check('mais Força empurra mais', strong > weak, weak.toFixed(0) + ' vs ' + strong.toFixed(0));
+  // as fichas usam a mesma conta do motor: empurrão (sem bater em nada), puxão e arremesso em px
+  const fresh = () => { fb.tfx = {}; fb.mods = {}; fb.statuses = []; fb.action = null; fb.x = 240; fb.y = 200; fb.kx = 0; fb.ky = 0; fb.vx = 0; fb.vy = 0; fa.x = 180; fa.y = 200; };
+  fresh(); fb.base.weight = 50; fa.base.str = 24;
+  bt.knockback(fa, fb, 110, fa.x, fa.y);
+  let x0 = fb.x;
+  for (let i = 0; i < 400; i++) bt.physics(fb, SIM_DT, false);
+  check('ficha = motor: empurrão (força 110, Força 24, alvo de 50 kg) anda knockDistance px', Math.abs((fb.x - x0) - knockDistance(110, 24, 50)) < 0.01, (fb.x - x0).toFixed(2) + ' vs ' + knockDistance(110, 24, 50).toFixed(2));
+  fresh(); fb.base.weight = 120;
+  fb.kx = 0; bt.applyHitFx(fa, fb, { hit: { pull: 26 } }, {}, 0);
+  x0 = fb.x;
+  for (let i = 0; i < 400; i++) bt.physics(fb, SIM_DT, false);
+  check('ficha = motor: puxão 26 anda pullDistance px (sem depender do peso)', Math.abs((x0 - fb.x) - pullDistance(26)) < 0.01, (x0 - fb.x).toFixed(2) + ' vs ' + pullDistance(26).toFixed(2));
+  fresh(); fb.base.weight = 50; fa.x = fb.x - fa.radius - fb.radius - 2;
+  bt.grabThrow(fa, fb, ABILITIES.grabThrow, {});
+  const th = fb.action;
+  check('ficha = motor: arremesso (Força 24, alvo de 50 kg) vai throwDistance px', th && th.type === 'thrown' && Math.abs(dhypot(th.tx - th.fx, th.ty - th.fy) - throwDistance(24, 50)) < 0.01,
+    th ? dhypot(th.tx - th.fx, th.ty - th.fy).toFixed(2) + ' vs ' + throwDistance(24, 50).toFixed(2) : 'sem arremesso');
+  check('corpo: raio de 8,5 + 5 × tamanho', fa.radius === bodyRadius(fa.size) && Math.abs(bodyRadius(1) - 13.5) < 1e-9);
+}
+
+section('Controle repetido vale menos (retornos decrescentes)');
+{
+  const A = mon({ family: 'canine', seed: 91 }), B = mon({ family: 'canine', seed: 92 });
+  const bt = arena([A], [B]);
+  const [fa, fb] = bt.fighters;
+  fb.mods = {}; fb.tfx = {}; fa.mods = {};
+  const s1 = bt.addStatus(fb, 'stunned', 1, null, fa);
+  check('primeiro atordoamento pega', !!s1 && Math.abs(s1.dur - 1) < 1e-9);
+  check('atordoado não é atordoado de novo (não se renova)', !bt.addStatus(fb, 'stunned', 2, null, fa) && Math.abs(bt.hasStatus(fb, 'stunned').dur - 1) < 1e-9);
+  for (let t = 0; t < 3; t += SIM_DT) { bt.time += SIM_DT; bt.updateStatuses(fb, SIM_DT); }
+  check('logo depois de acabar, imune a controle forte (petrificar também)', !bt.isCC(fb) && !bt.addStatus(fb, 'petrified', 1, null, fa));
+  bt.time += 1.1;
+  check('passados 3 s, o controle pega de novo', !!bt.addStatus(fb, 'stunned', 0.5, null, fa));
+  const durs = [];
+  for (let i = 0; i < 4; i++) { const s = bt.addStatus(fb, 'slowed', 2, null, null); durs.push(s ? Math.round(s.dur * 100) / 100 : 0); bt.removeStatus(fb, 'slowed'); }
+  check('lentidão repetida: inteira, metade, um quarto, nada', durs.join() === '2,1,0.5,0', durs.join());
+  // chefe: fora do golpe carregado resiste a controle (controle não é resposta para tudo); na carga, o controle
+  // quebra o golpe e atordoa um instante; depois fica imune mais tempo (janela de 6 s), mas a carga ainda quebra
+  const Bm = mon({ family: 'reptile', seed: 94 });
+  Bm.boss = { hp: 5, dmg: 1, cc: 0, mechanics: [{ type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }] };
+  const bb = arena([mon({ family: 'canine', seed: 93 })], [Bm], { mode: 'boss' });
+  const [pa, boss] = bb.fighters;
+  pa.mods = {};
+  boss.mods = Object.assign({}, boss.mods, { noArmorBreak: true });   // Couraça: no chefe, a Defesa Reduzida pega mesmo assim
+  check('fora da carga o chefe resiste a atordoar, silenciar, petrificar e enraizar', !bb.addStatus(boss, 'stunned', 1, null, pa) && !bb.addStatus(boss, 'silenced', 1, null, pa)
+    && !bb.addStatus(boss, 'petrified', 1, null, pa) && !bb.addStatus(boss, 'rooted', 1, null, pa) && !bb.isCC(boss));
+  check('... mas efeitos negativos pegam (lentidão, Defesa Reduzida)', !!bb.addStatus(boss, 'slowed', 1, null, pa) && !!bb.addStatus(boss, 'armorBreak', 1, null, pa));
+  bb.removeStatus(boss, 'armorBreak');
+  bb.startCast(boss, boss.boss.mechs[0].ab, boss, 'special', { noEnergy: true });
+  check('chefe carregando o golpe', !!(boss.cast && boss.cast.ab.bossMove));
+  // o "interromper" do Rugido não quebra a carga: só controle de verdade, de qualquer monstro
+  const roar = Object.assign({}, ABILITIES.roar, { apply: null, crit: null });
+  bb.applyAbilityHit(pa, boss, roar, { noCrit: true });
+  check('na carga, Rugido (interromper) não quebra o golpe do chefe', !!(boss.cast && boss.cast.ab.bossMove));
+  pa.keys = [];
+  bb.addStatus(boss, 'stunned', 1, null, pa);
+  check('na carga, o controle de qualquer monstro quebra o golpe e atordoa um instante', !boss.cast && bb.isCC(boss));
+  for (let t = 0; t < 1.05; t += SIM_DT) { bb.time += SIM_DT; bb.updateStatuses(boss, SIM_DT); }
+  bb.time += 4;
+  bb.startCast(boss, boss.boss.mechs[0].ab, boss, 'special', { noEnergy: true });
+  bb.addStatus(boss, 'stunned', 1, null, pa);
+  check('5 s depois (janela de 6 s), o controle ainda quebra a carga, sem atordoar', !boss.cast && !bb.isCC(boss));
+}
+
+section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparável e Caçada');
+{
+  const mkBoss = (mechanics) => { const m = mon({ family: 'reptile', seed: 131 }); m.boss = { hp: 5, dmg: 1, cc: 0, mechanics }; return m; };
+  const duel = (mechanics, team) => {
+    const bb = arena(team || [mon({ family: 'canine', seed: 132 }), mon({ family: 'canine', seed: 133 })], [mkBoss(mechanics)], { mode: 'boss' });
+    const boss = bb.fighters.find((f) => f.boss);
+    boss.mods = Object.assign({}, boss.mods, { ignorePhys: 0, thorns: 0 });
+    return { bb, boss, mine: bb.fighters.filter((f) => f.side === 0) };
+  };
+  const run = (D, secs) => { for (let t = 0; t < secs; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.stepBoss(D.boss, SIM_DT); } };
+  // Espinhos: só o golpe corpo a corpo volta
+  {
+    const D = duel([{ type: 'thorns', power: 0.5 }]), pa = D.mine[0];
+    pa.shield = 0;
+    const h0 = pa.hp; D.bb.dealDamage(pa, D.boss, 20, { type: 'physical', melee: true });
+    const back = h0 - pa.hp, h1 = pa.hp;
+    D.bb.dealDamage(pa, D.boss, 20, { type: 'physical' });
+    check('Espinhos: o golpe corpo a corpo volta para quem bate; o de longe, não', back > 0 && pa.hp === h1, back.toFixed(2));
+  }
+  // Forma Etérea: físico cai, elemental entra inteiro (mesmo chefe com e sem a prova)
+  {
+    const hit = (mechs, type) => { const D = duel(mechs), h = D.boss.hp; D.bb.dealDamage(D.mine[0], D.boss, 20, { type }); return h - D.boss.hp; };
+    const rp = hit([{ type: 'ethereal', power: 0.6 }], 'physical') / hit([], 'physical'), re = hit([{ type: 'ethereal', power: 0.6 }], 'elemental') / hit([], 'elemental');
+    check('Forma Etérea: dano físico cai 60%, o elemental entra inteiro', Math.abs(rp - 0.4) < 1e-6 && Math.abs(re - 1) < 1e-6, rp.toFixed(3) + ' / ' + re.toFixed(3));
+  }
+  // Miasma: Ferida Profunda mais forte na equipe toda (a comum continua em 50%)
+  {
+    const D = duel([{ type: 'noheal', every: 10, dur: 6, power: 0.75, first: 0.5 }]);
+    const m0 = D.bb.healTakenMult(D.mine[0]);
+    run(D, 0.6);
+    check('Miasma: a equipe toda fica com Ferida Profunda e recebe 75% menos cura', D.mine.every((f) => D.bb.hasStatus(f, 'grievous')) && Math.abs(D.bb.healTakenMult(D.mine[0]) / m0 - 0.25) < 1e-6,
+      (D.bb.healTakenMult(D.mine[0]) / m0).toFixed(3));
+    const E = duel([]), n0 = E.bb.healTakenMult(E.mine[0]);
+    E.bb.addStatus(E.mine[0], 'grievous', 3, null, E.boss);
+    check('... a Ferida Profunda comum continua na força normal (' + Math.round((1 - STATUS_TUNING.grievous.heal) * 100) + '% menos cura)', Math.abs(E.bb.healTakenMult(E.mine[0]) / n0 - STATUS_TUNING.grievous.heal) < 1e-6);
+  }
+  // Silêncio: a equipe toda sem especiais
+  {
+    const D = duel([{ type: 'silence', every: 10, dur: 2, first: 0.5 }]);
+    run(D, 0.6);
+    check('Silêncio: a equipe toda fica silenciada', D.mine.every((f) => D.bb.hasStatus(f, 'silenced')));
+  }
+  // Imparável: controles não pegam nem quebram o golpe carregado; efeitos negativos pegam
+  {
+    const D = duel([{ type: 'unstoppable' }, { type: 'charge', every: 10, cast: 3, power: 0.5, first: 50 }]), pa = D.mine[0];
+    pa.keys = ['paralisia', 'quebra'];
+    check('Imparável: atordoar, petrificar, enraizar e silenciar não pegam', !D.bb.addStatus(D.boss, 'stunned', 1, null, pa) && !D.bb.addStatus(D.boss, 'petrified', 1, null, pa)
+      && !D.bb.addStatus(D.boss, 'rooted', 1, null, pa) && !D.bb.addStatus(D.boss, 'silenced', 1, null, pa));
+    D.bb.startCast(D.boss, D.boss.boss.mechs.find((m) => m.type === 'charge').ab, D.boss, 'special', { noEnergy: true });
+    D.bb.addStatus(D.boss, 'stunned', 1, null, pa); D.bb.addStatus(D.boss, 'stunned', 1, null, pa);
+    check('... nem quebram o golpe carregado', !!(D.boss.cast && D.boss.cast.ab.bossMove));
+    check('... mas Defesa Reduzida pega (abre a carapaça)', !!D.bb.addStatus(D.boss, 'armorBreak', 2, null, pa));
+  }
+  // Regeneração: só Ferimentos cortam (sangrar ou envenenar); queimar não
+  {
+    const D = duel([{ type: 'regen', power: 0.02 }]), pa = D.mine[0];
+    D.boss.hp = D.boss.maxHp * 0.5;
+    D.bb.addStatus(D.boss, 'burning', 3, { dps: 0, src: pa }, pa);
+    let h0 = D.boss.hp;
+    run(D, 0.5);
+    check('Regeneração: queimando, o chefe continua se curando', D.boss.hp > h0);
+    D.bb.removeStatus(D.boss, 'burning');
+    pa.keys = [];
+    check('... sangramento pega no chefe vindo de qualquer monstro', !!D.bb.addStatus(D.boss, 'bleeding', 3, { src: pa, quiet: true }, pa));
+    h0 = D.boss.hp;
+    run(D, 0.5);
+    check('... e sangrando ele não se cura', D.boss.hp <= h0 + 1e-9);
+  }
+  // todo monstro aplica efeito de prova no chefe (fora da carga, controle continua não pegando)
+  {
+    const D = duel([]), pa = D.mine[0];
+    const soft = ['bleeding', 'poisoned', 'grievous', 'armorBreak', 'weakened', 'tired'];
+    const bad = [];
+    pa.keys = [];
+    for (const id of soft) {
+      if (!D.bb.addStatus(D.boss, id, 2, { quiet: true, src: pa }, pa)) bad.push(id);
+      D.bb.removeStatus(D.boss, id);
+    }
+    check('efeito de prova pega no chefe vindo de qualquer monstro (' + soft.join(', ') + ')', !bad.length, bad.join('; '));
+    check('... e fora da carga o controle continua não pegando', !D.bb.addStatus(D.boss, 'stunned', 1, { quiet: true }, pa));
+  }
+  // Caçada: salta no mais ferido (Provocar não segura) e golpeia
+  {
+    const D = duel([{ type: 'hunt', every: 10, cast: 0.5, power: 0.4, first: 1 }], [mon({ family: 'canine', seed: 141 }), mon({ family: 'canine', seed: 142 }), mon({ family: 'canine', seed: 143 })]);
+    const prey = D.mine[2];
+    // o tanque (provocando) está mais ferido em proporção; a presa é quem tem menos vida em pontos
+    D.mine[0].hp = D.mine[0].maxHp * 0.3;
+    prey.hp = Math.min(D.mine[0].hp, D.mine[1].hp) * 0.8;
+    D.bb.addStatus(D.boss, 'taunted', 5, { src: D.mine[0] }, D.mine[0]);
+    run(D, 1.1);
+    check('Caçada: mira o monstro com menos vida, mesmo provocado', !!D.boss.cast && D.boss.cast.tgt === prey && D.boss.cast.ab.kind === 'bossHunt');
+    const h = prey.hp;
+    for (let t = 0; t < 0.8 && D.boss.cast; t += SIM_DT) D.bb.update(SIM_DT);
+    check('... salta até a presa e a golpeia', prey.hp < h && dhypot(D.boss.x - prey.x, D.boss.y - prey.y) < 90, (h - prey.hp).toFixed(1) + ' de dano');
+  }
+}
+
+section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
+{
+  // um com Agilidade (fonte de esquiva) e outro de corpo pesado com Protetor (nenhuma fonte)
+  const agil = mon({ family: 'canine', seed: 301 });
+  Object.assign(agil.abilities, { passive: 'agility', special1: 'fierceBite', special2: 'charge' }); agil.traits = ['aggressive'];
+  const heavy = mon({ family: 'canine', seed: 302 });
+  Object.assign(heavy.abilities, { passive: 'heavyBody', special1: 'fierceBite', special2: 'charge' }); heavy.traits = ['protector'];
+  check('fontes de esquiva: Agilidade sim; corpo pesado com Protetor, nenhuma', dodgeSources(agil).includes('Agilidade') && dodgeSources(heavy).length === 0, dodgeSources(agil).join() + ' | ' + dodgeSources(heavy).join());
+  check('traços que esquivam: Defensivo e Covarde; os outros, não', dodgeSources({ abilities: {}, traits: ['defensive'] }).length === 1 && dodgeSources({ abilities: {}, traits: ['cowardly'] }).length === 1
+    && ['caretaker', 'strategist', 'protector', 'trickster', 'patient', 'agitated', 'hunter'].every((t) => dodgeSources({ abilities: {}, traits: [t] }).length === 0));
+  const bt = arena([agil], [heavy]);
+  const [fa, fb] = bt.fighters;
+  fa.size = 0.8; const vSmall = bt.moveSpeed(fa), eSmall = bt.baseEvasion(fa);
+  fa.size = 1.4; const vBig = bt.moveSpeed(fa), eBig = bt.baseEvasion(fa);
+  check('monstro grande anda bem mais devagar', vBig < vSmall * 0.8, vSmall.toFixed(1) + ' x ' + vBig.toFixed(1));
+  check('com fonte: menor e mais rápido esquiva mais', eSmall > eBig && eSmall > 0, eSmall.toFixed(3) + ' x ' + eBig.toFixed(3));
+  fb.size = 0.7;
+  check('sem fonte: nenhuma esquiva contra ataques básicos, mesmo pequeno e rápido', bt.baseEvasion(fb) === 0);
+  // passo de esquiva contra ataque anunciado (200 tentativas cada)
+  const tryDodge = (f) => { f.dodge = null; f.dodgeCd = 0; f.cast = null; f.action = null; f.threat = { at: 0, type: 'area', x: f.x + 5, y: f.y, r: 30 }; bt.checkThreats(f); return !!f.dodge; };
+  fa.size = 0.9; fb.size = 0.9;
+  let dA = 0, dB = 0;
+  for (let i = 0; i < 200; i++) { if (tryDodge(fa)) dA++; if (tryDodge(fb)) dB++; }
+  check('ataque anunciado: sem fonte, nunca dá o passo de esquiva', dB === 0, dB + ' de 200');
+  check('... com Agilidade, esquiva muitas vezes', dA > 40, dA + ' de 200');
+  fa.base.move = 25;
+  let dSlow = 0;
+  for (let i = 0; i < 200; i++) if (tryDodge(fa)) dSlow++;
+  check('lento demais: nem com Agilidade consegue esquivar', dSlow === 0 && bt.baseEvasion(fa) < 0.02, dSlow + ' de 200');
+  fb.dodge = { dx: 1, dy: 0, t: 0.2, iframes: 0.2 };
+  check('no meio da esquiva, o golpe anunciado passa direto', bt.applyAbilityHit(fa, fb, ABILITIES.jet, { projectile: true }) === false);
+  check('Tiro Certeiro não pode ser esquivado', bt.applyAbilityHit(fa, fb, ABILITIES.snipe, { projectile: true }) === true);
+}
+
+section('Raças: função primária e secundária; as forças e as fraquezas saem dos leques');
+{
+  const SLOTS4 = ['body', 'head', 'arms', 'legs'];
+  check('toda raça tem função primária e secundária (o Humanoide é versátil)', FAMILY_IDS.every((f) => {
+    const fu = FAMILIES[f].funcs || [];
+    return fu.every((x) => RACE_FUNCS[x]) && (f === 'humanoid' ? fu.join() === 'versatile' : fu.length === 2 && fu[0] !== fu[1] && !fu.includes('versatile'));
+  }), FAMILY_IDS.map((f) => f + ':' + (FAMILIES[f].funcs || []).join('+')).join(' '));
+  const abs = (f) => { const c = new Set(); for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) for (const a of p.pool) c.add(abilityBaseId(a)); return c; };
+  // as habilidades que marcam cada função da raça (a primária e a secundária) estão nos leques dela
+  const SIGN = {
+    fish: [['currentHymn', 'inkSpray', 'soothingSong'], ['jellySting', 'urchinVolley', 'toxinGlands']],
+    bird: [['featherDart', 'featherStorm', 'snipe'], ['tailwind', 'dawnSong', 'airCurrents']],
+    reptile: [['scaleArmor', 'reactiveScales', 'shieldBash'], ['venomFang', 'poisonSpit', 'venomCloud']],
+    canine: [['vampBite', 'vampTouch', 'bloodthirst'], ['silencingHowl', 'silenceSeal', 'headbutt']],
+    feline: [['precisePounce', 'lethalInstinct', 'mercyStrike'], ['quickClaws', 'huntRhythm', 'flurry']],
+    ghost: [['wither', 'plague', 'soulHarvest', 'direPresence'], ['terror', 'chillTouch']],
+    god: [['healingLight', 'lifeGift', 'healRain', 'soothingSong', 'healingAura'], ['taunt', 'guardian', 'guardAlly', 'shell']],
+    aberration: [['chitinPlates', 'taunt', 'thorns'], ['corrosiveBite', 'piercingStinger']],
+    elemental: [['meteor', 'elementalStorm', 'chainBolt', 'elementalBolt'], ['erosion', 'curse', 'blindingFlash']],
+    mythic: [['featherDart', 'snipe', 'featherStorm', 'keenEyes'], ['meteor', 'breath', 'chainBolt', 'elementalBolt']],
+    humanoid: [['taunt', 'healingLight', 'blessing', 'snipe', 'mercyStrike', 'silenceSeal', 'barrier', 'guardAlly']],
+  };
+  const lack = [];
+  for (const f of FAMILY_IDS) for (const set of SIGN[f]) for (const a of set) if (!abs(f).has(a)) lack.push(f + ':' + a);
+  check('cada raça tem nos leques as habilidades das suas duas funções (o Humanoide, uma para quase cada função)', !lack.length, lack.join(', '));
+  // Toxina (dano fixo) é do peixe; venenos pela vida atual, do réptil; Definhar e Colheita, do fantasma
+  const owners = (a) => FAMILY_IDS.filter((f) => abs(f).has(a));
+  check('Toxina só no peixe, veneno pela vida atual no réptil (e na Aberração), Definhar e Colheita só no fantasma',
+    ['jellySting', 'urchinVolley', 'toxinGlands'].every((a) => owners(a).join() === 'fish') && ['venomFang', 'venomCloud'].every((a) => owners(a).join() === 'reptile')
+    && ['wither', 'soulHarvest'].every((a) => owners(a).join() === 'ghost'), ['jellySting', 'venomFang', 'wither'].map((a) => a + ':' + owners(a).join('+')).join(' '));
+  // forças nas provas dos chefes: as funções-chave que os leques oferecem; as fraquezas são as que faltam
+  const cover = (f) => { const c = new Set(); for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) for (const a of p.pool) abilityKeys(a).forEach((k) => c.add(k)); return c; };
+  check('as forças da raça nas provas são as que os leques oferecem; as fraquezas, as que faltam', FAMILY_IDS.every((f) => KEY_IDS.every((k) => cover(f).has(k) === FAMILIES[f].keys.includes(k) && familyWeaknesses(f).includes(k) === !cover(f).has(k))));
+  check('toda raça tem fraquezas de verdade (pelo menos 3 provas sem resposta nela)', FAMILY_IDS.every((f) => familyWeaknesses(f).length >= 3), FAMILY_IDS.map((f) => f + ':' + familyWeaknesses(f).length).join(' '));
+  const most = Math.max(...FAMILY_IDS.filter((f) => f !== 'humanoid').map((f) => FAMILIES[f].keys.length));
+  check('o Humanoide (versátil) responde a mais provas que qualquer outra raça, mas não a todas', FAMILIES.humanoid.keys.length > most && FAMILIES.humanoid.keys.length < KEY_IDS.length, FAMILIES.humanoid.keys.length + ' x ' + most);
+  check('toda prova de chefe tem resposta em pelo menos 2 raças', KEY_IDS.every((k) => familiesWithKey(k).length >= 2), KEY_IDS.map((k) => k + ':' + familiesWithKey(k).length).join(' '));
+  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt'];
+  check('todo comportamento de chefe tem a sua função-chave de resposta', MECHS.every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
+  check('as habilidades com função-chave existem e toda parte tem pelo menos 2 no leque', Object.keys(ABILITY_KEYS).every((a) => ABILITIES[a])
+    && FAMILY_IDS.every((f) => SLOTS4.every((slot) => FAMILIES[f].parts[slot].every((p) => p.pool.length >= 2))));
+  // peixe (exemplo do dono): suporte de buffs e debuffs que cura pouco; não protege, não atira, não faz magia
+  check('peixe sem Proteção, Tiro nem Magia', ['protecao', 'tiro', 'magia'].every((k) => familyWeaknesses('fish').includes(k)));
+  check('peixe cura pouco: Elemento baixo (a cura escala com ele) e conjuração e energia altas', FAMILIES.fish.stats.elem < 1 && FAMILIES.fish.stats.castSpd > 1.3 && FAMILIES.fish.stats.enRegen > 1);
+  // monstro salvo antes dos leques novos: a habilidade fora do leque troca pela do leque da parte
+  const old = generateMonster({ family: 'canine', parts: { body: 0, head: 0, arms: 3, legs: 0 }, level: 10, rng: makeRng(7) });
+  old.abilities.basic = 'elementalTouch';
+  check('monstro salvo com habilidade fora do leque troca por uma do leque', fitPools(old) === 1 && partPool(old, 'arms').includes(old.abilities.basic) && fitPools(old) === 0);
+}
+
+section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
+{
+  // (cada raça tem a sua versão da habilidade: raceAbility troca a base pela versão da raça)
+  const build = (m, ab, traits) => { for (const k in ab) ab[k] = raceAbility(ab[k], m.family); Object.assign(m.abilities, ab); m.traits = traits; return m; };
+  // o mesmo corpo de Anão (Humanoide, a raça versátil): vira tanque, suporte ou atacante conforme o que se escolhe
+  const dwarf = (head, arms, legs) => generateMonster({ family: 'humanoid', parts: { body: 1, head, arms, legs }, element: 'fire', level: 10, rng: makeRng(101) });
+  const T = build(dwarf(1, 0, 4), { basic: 'shieldBash', passive: 'shell', special1: 'taunt', special2: 'guardAlly' }, ['protector']);
+  const S = build(dwarf(0, 2, 3), { basic: 'lifePulse', passive: 'ironWill', special1: 'healingLight', special2: 'rejuvenate' }, ['caretaker']);
+  const D0 = build(dwarf(4, 1, 1), { basic: 'bladeArm', passive: 'ironWill', special1: 'mercyStrike', special2: 'whirl' }, ['aggressive']);
+  check('mesmo corpo (Anão), builds diferentes: Tanque, Suporte e Atacante', monsterRole(T) === 'tank' && monsterRole(S) === 'support' && monsterRole(D0) === 'striker', [T, S, D0].map(monsterRole).join());
+  check('todas as escolhas estão nos leques das partes', [T, S, D0].every((m) => ['body', 'head', 'arms', 'legs'].every((sl) => partPool(m, sl).includes(m.abilities[SLOT_ABILITY[sl]]))));
+  const bt0 = arena([T, S, D0], [mon({ family: 'canine', seed: 105 })]);
+  check('a função não dá atributos: mesmo monstro, builds diferentes, mesma vida', bt0.fighters[0].maxHp === bt0.fighters[1].maxHp && bt0.fighters[1].maxHp === bt0.fighters[2].maxHp);
+  const D = build(generateMonster({ family: 'feline', parts: { body: 0, head: 0, arms: 0, legs: 1 }, element: 'water', level: 10, rng: makeRng(103) }),
+    { basic: 'claw', passive: 'hunter', special1: 'fierceBite', special2: 'whirl' }, ['aggressive']);
+  const syn = teamSynergy([T, S, D]);
+  check('tanque + suporte + dano (pelas builds): Formação Completa', syn.formation === 'full');
+  check('só dano: sem formação', teamSynergy([D, JSON.parse(JSON.stringify(D))]).formation === null);
+  check('2 de Fogo: Ressonância; Fogo e Água: reação e Ataque Combinado', syn.resonance.some((r) => r.element === 'fire') && syn.reactions.includes('steam') && syn.combos.includes('fire+water'));
+  const E = mon({ family: 'canine', seed: 104 });
+  const bt = arena([T, S, D], [E]);
+  const [ft, fs, fd, fe] = bt.fighters;
+  check('na luta: formação (+' + Math.round(FORMATION.full.dmg * 100) + '%) e Chama Viva (+12%) somam no dano da equipe', Math.abs(bt.teams[0].dmg - (FORMATION.full.dmg + 0.12)) < 1e-9 && Math.abs(bt.teams[0].dmgTaken - FORMATION.full.dmgTaken) < 1e-9);
+  // guarda (Guardião): o aliado ao lado recebe 30% menos; quem protege aguenta a parte dele
+  for (const f of [ft, fs, fd]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  ft.mods = { guard: ABILITIES.guardian.mods.guard };
+  fs.x = 400; fs.y = 300; fd.x = 200; fd.y = 200; fe.x = 240; fe.y = 200;
+  ft.x = 100; ft.y = 320;
+  const far = bt.dealDamage(fe, fd, 100, { type: 'true' });
+  fd.hp = fd.maxHp;
+  ft.x = 200; ft.y = 235;
+  const hpT = ft.hp;
+  const near = bt.dealDamage(fe, fd, 100, { type: 'true' });
+  check('aliado ao lado de quem tem Guardião recebe 30% menos', Math.abs(near / far - 0.7) < 1e-9, (near / far).toFixed(3));
+  check('quem protege recebe a parte dele (80% dela)', Math.abs((hpT - ft.hp) - far * 0.3 * 0.8) < 1e-6);
+  bt.addStatus(fe, 'taunted', 3, { src: ft }, ft);
+  check('provocado: só mira quem provocou', bt.chooseTarget(fe, bt.enemiesOf(fe, true)) === ft);
+  check('traço principal com afinidade vale 50% a mais; o segundo, metade',
+    Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && Math.abs(traitFx(['aggressive', 'protector'], 'striker').guard - 0.075) < 1e-9);
+}
+
+section('Descrições: toda habilidade tem ficha detalhada, com os números tirados dos próprios dados');
+{
+  const ids = Object.keys(ABILITIES);
+  check('toda habilidade tem texto detalhado (AB_TEXT; a versão de uma raça usa o da base mais a diferença)', ids.every((id) => abTextOf(id)), ids.filter((id) => !abTextOf(id)).join());
+  check('nenhum texto sobrando sem habilidade', Object.keys(AB_TEXT).every((id) => ABILITIES[id]), Object.keys(AB_TEXT).filter((id) => !ABILITIES[id]).join());
+  const bad = [];
+  for (const id of ids) for (const element of [null].concat(ELEMENT_IDS)) {
+    const d = abilityDetail(ABILITIES[id], { element, lv: 3, stats: { str: 18, elem: 18 } });
+    const txt = d.text.map((s) => s.t).join('');
+    // marcas todas trocadas, nenhum número faltando (abFmt devolve "?") e nada de undefined/NaN
+    if (!txt.trim() || /[\[\]{}?]/.test(txt) || /undefined|NaN|"\?"/.test(JSON.stringify(d))) bad.push(id + '/' + element);
+  }
+  check('toda ficha sai completa, em todos os elementos (sem marca quebrada nem número faltando)', !bad.length, bad.slice(0, 6).join(', '));
+  // o escalonamento é o do motor: dano = poder x (0,5 + atributo / 30), +6% de poder por estrela da parte
+  const cl = abilityDetail(ABILITIES.claw, {}).rows.find((r) => /DANO FÍSICO/.test(r.k));
+  check('Garra (1★ a 5★): dano de base 4 / 4,2 / 4,5 / 4,7 / 5 e +27 / 28 / 30 / 31 / 33% da Força', cl && cl.vals.join('|') === '4|4,2|4,5|4,7|5' && cl.scale.vals.join('|') === '27|28|30|31|33' && cl.scale.stat === 'Força', cl && JSON.stringify(cl));
+  const bl = abilityDetail(ABILITIES.claw, {}).rows.find((r) => /SANGRANDO/.test(r.k));
+  check('efeitos duram mais com as estrelas (Sangrando: 2,5 s na 1ª, +5% por estrela)', bl && bl.vals && bl.vals[0] === '2,5' && bl.vals[4] === '3' && bl.unit === ' s', bl && JSON.stringify(bl));
+  const ep = elementPartDetail({ element: 'fire', partLv: { special: 3 } });
+  check('parte especial: marcas +8% e reações +6% por estrela', ep.lv === 3 && ep.rows[0].vals[2] === '16' && ep.rows[1].vals[4] === '24' && ep.rows[0].pre === '+' && ep.rows[0].unit === '%', JSON.stringify(ep));
+  const hl = abilityDetail(ABILITIES.healingLight, {}).rows.find((r) => r.k === 'CURA (ALVO ÚNICO)');
+  check('Luz Curativa: cura escala com o Elemento', hl && hl.scale.stat === 'Elemento' && hl.vals[0] === String(ABILITIES.healingLight.power / 2), hl && JSON.stringify(hl));
+  // alcance, área e conjuração em toda especial (ritmo no básico); empurrão, puxão e arremesso em px
+  const noGeo = Object.values(ABILITIES).filter((a) => a.slot !== 'passive').filter((a) => {
+    const ks = abilityDetail(a, {}).head.map((h) => h.k);
+    return !ks.includes('ALCANCE') || !ks.includes('ÁREA') || !ks.includes(a.slot === 'basic' ? 'RITMO' : 'CONJURAÇÃO');
+  }).map((a) => a.id);
+  check('toda habilidade diz alcance, área e conjuração (o básico, o ritmo)', !noGeo.length, noGeo.join());
+  const kn = Object.values(ABILITIES).filter((a) => a.knock).filter((a) => { const r = abilityDetail(a, {}).rows.find((x) => x.k === 'EMPURRÃO'); return !r || !/^\d+ px num alvo de 50 kg/.test(r.v); }).map((a) => a.id);
+  check('todo empurrão aparece em px (alvo de 50 kg, Força 15)', !kn.length, kn.join());
+  const hb = abilityDetail(ABILITIES.headbutt, { stats: { str: 20, elem: 15, castSpd: 0.2, atkSpd: 1, size: 1.2, rangeMult: 1 } });
+  const hbCast = hb.head.find((h) => h.k === 'CONJURAÇÃO'), hbRange = hb.head.find((h) => h.k === 'ALCANCE'), hbKnock = hb.rows.find((r) => r.k === 'EMPURRÃO');
+  check('Cabeçada: conjuração 0,4 s (0,32 s com 20% de velocidade de conjuração), alcance da borda do corpo (12 + 14,5 px do centro no tamanho 1,2) e empurrão de 37 px',
+    hbCast.v === '0,4 s' && /^0,32 s/.test(hbCast.now) && /^27 px do centro/.test(hbRange.now) && hbKnock.v.startsWith('37 px') && /42 px com a Força deste monstro \(20\)/.test(hbKnock.nowText),
+    JSON.stringify([hbCast, hbRange, hbKnock.v, hbKnock.nowText]));
+  const en = abilityDetail(ABILITIES.fierceBite, {}).head.find((h) => h.k === 'ENERGIA');
+  check('energia por estrela da parte (-4% por estrela)', en && en.vals.join('|') === '24|23|22,1|21,1|20,2', en && en.vals.join('|'));
+}
+
+section('Build: toda habilidade puxa para uma função e cada raça monta as builds das suas funções');
+{
+  check('toda habilidade está em BUILD_ROLE', Object.keys(ABILITIES).every((id) => BUILD_ROLE[id]), Object.keys(ABILITIES).filter((id) => !BUILD_ROLE[id]).join());
+  // com as partes e os leques da própria família (e um traço dela que combine), a função da build sai
+  const reach = (fid, roles) => {
+    const fam = FAMILIES[fid];
+    const m = generateMonster({ family: fid, level: 10, rng: makeRng(5) });
+    for (const slot of ['body', 'head', 'arms', 'legs']) {
+      let best = null, bv = -1;
+      fam.parts[slot].forEach((p, idx) => p.pool.forEach((a) => { const v = Math.max(...roles.map((r) => BUILD_ROLE[a][r] || 0)); if (v > bv) { bv = v; best = [idx, a]; } }));
+      m.parts[slot] = best[0]; m.abilities[SLOT_ABILITY[slot]] = best[1];
+    }
+    const t = Object.keys(fam.traitWeights).find((x) => TRAITS[x].roles.some((r) => roles.includes(r)));
+    m.traits = t ? [t] : m.traits;
+    return roles.includes(monsterRole(m));
+  };
+  const miss = [];
+  for (const fid of FAMILY_IDS) for (const fu of FAMILIES[fid].funcs) {
+    if (fu === 'versatile') { for (const [nm, roles] of [['tanque', ['tank']], ['suporte', ['support']], ['dano', DAMAGE_ROLES]]) if (!reach(fid, roles)) miss.push(fid + ':' + nm); }
+    else if (!reach(fid, RACE_FUNCS[fu].roles)) miss.push(fid + ':' + fu);
+  }
+  check('cada raça monta as builds das suas duas funções (o Humanoide, tanque, suporte e dano)', !miss.length, miss.join(', '));
+  // a Formação Completa pede raças que se completam: os especialistas não fazem tudo sozinhos
+  check('Felino só faz dano e Deus não faz dano (a Formação pede raças diferentes)', !reach('feline', ['tank']) && !reach('feline', ['support']) && !reach('god', DAMAGE_ROLES));
+}
+
+section('Diferença de nível e Formação contra chefes');
+{
+  const lv = (level, side) => ({ level, side });
+  const w = arena([mon({ family: 'canine', seed: 701 })], [mon({ family: 'canine', seed: 702 })], { mode: 'wild' });
+  const near = (x, y) => Math.abs(x - y) < 1e-9;
+  check('diferença de nível (v0.19): +10% de dano por nível acima do alvo e -5% por nível abaixo',
+    near(w.levelGap(lv(13, 0), lv(10, 1)), 1.3) && near(w.levelGap(lv(10, 1), lv(13, 0)), 0.85) && near(w.levelGap(lv(10, 0), lv(10, 1)), 1));
+  check('... até 10 níveis: no máximo +100% e -50%', near(w.levelGap(lv(30, 0), lv(20, 1)), 2) && near(w.levelGap(lv(20, 1), lv(30, 0)), 0.5)
+    && near(w.levelGap(lv(90, 0), lv(1, 1)), 2) && near(w.levelGap(lv(1, 0), lv(90, 1)), 0.5));
+  const modes = ['wild', 'pack', 'trainer', 'boss', 'pvp', 'duel', 'test'].map((mode) => arena([mon({ family: 'canine', seed: 703 })], [mon({ family: 'canine', seed: 704 })], { mode }));
+  check('a regra é a mesma em todos os modos (natureza, bando, treinador, chefe, Coliseu, duelo) e para os dois lados',
+    modes.every((b) => near(b.levelGap(lv(25, 0), lv(20, 1)), 1.5) && near(b.levelGap(lv(25, 1), lv(20, 0)), 1.5) && near(b.levelGap(lv(20, 0), lv(25, 1)), 0.75)));
+  const [fa, fb] = w.fighters;
+  fa.level = 30; fb.level = 20; fa.mods = {}; fa.tfx = {}; fb.mods = {}; fb.tfx = {}; quiet(fa); quiet(fb);
+  const h0 = fb.hp;
+  w.dealDamage(fa, fb, 100, { type: 'true', mech: true });
+  check('comportamentos de chefe (golpe carregado, onda) também sentem a diferença de nível', near(h0 - fb.hp, 200), (h0 - fb.hp).toFixed(2));
+  fb.hp = fb.maxHp;
+  const h1 = fb.hp;
+  w.dealDamage(fa, fb, 10, { type: 'true', dot: true });
+  check('danos ao longo do tempo também (dano fixo de quem aplica x diferença de nível)', near(h1 - fb.hp, 20), (h1 - fb.hp).toFixed(2));
+  fb.hp = fb.maxHp;
+  const h2 = fb.hp;
+  w.dealDamage(fa, fb, 10, { type: 'true', raw: true });
+  check('... mas o que nasce de outro golpe (respingo de reação, espinhos) não conta de novo', near(h2 - fb.hp, 10));
+  // teto das lutas: o monstro mais forte do outro lado no máximo 10 níveis acima do mais fraco da equipe
+  check('teto das lutas: até 10 níveis acima do monstro mais fraco da equipe pode', levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 22 }]) === null);
+  const issue = levelCapIssue([{ level: 12 }, { level: 30 }], [{ level: 18 }, { level: 23 }]);
+  check('... 11 ou mais acima não pode (o mais fraco manda)', !!issue && issue.min === 12 && issue.max === 23 && issue.cap === 22);
+  // XP pela diferença de nível (v0.24): o inimigo comparado ao monstro mais fraco que lutou
+  const xm = (d) => levelXpMult(20, 20 + d);
+  check('XP pela diferença de nível: -20% por nível abaixo do mais fraco que lutou (5 ou mais abaixo: nada)',
+    [[-1, 0.8], [-2, 0.6], [-3, 0.4], [-4, 0.2], [-5, 0], [-6, 0], [-40, 0]].every(([d, v]) => xm(d) === v), [-1, -2, -3, -4, -5, -6].map(xm).join(' '));
+  check('... até 5 acima vem inteira e depois -10% por nível (mínimo 10 contra um de nível 16: -10%; no teto das lutas, -50%)',
+    [[0, 1], [1, 1], [5, 1], [6, 0.9], [7, 0.8], [9, 0.6]].every(([d, v]) => xm(d) === v) && levelXpMult(10, 16) === 0.9 && levelXpMult(10, 10 + LEVEL_CAP) === 0.5,
+    [0, 5, 6, 7, 9, LEVEL_CAP].map(xm).join(' '));
+  // Formação Completa (builds de tanque, suporte e dano): contra chefe vale mais (FORMATION.bossMult)
+  const mk = (seed, ab, traits) => { const m = mon({ family: 'reptile', seed, parts: { body: 1, head: 2, arms: 1, legs: 0 } }); Object.assign(m.abilities, ab); m.traits = traits; m.element = ['water', 'fire', 'earth'][seed % 3]; return m; };
+  const team = [mk(711, { basic: 'claw', passive: 'guardian', special1: 'roar', special2: 'guardAlly' }, ['protector']),
+    mk(712, { basic: 'lifePulse', passive: 'healingAura', special1: 'barrier', special2: 'rejuvenate' }, ['caretaker']),
+    mk(713, { basic: 'claw', passive: 'shell', special1: 'breath', special2: 'tailSwipe' }, ['aggressive'])];
+  const boss = Object.assign(mon({ family: 'canine', seed: 714 }), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } });
+  const normal = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [mon({ family: 'canine', seed: 715 })], { mode: 'wild' });
+  const vsBoss = arena(team.map((m) => JSON.parse(JSON.stringify(m))), [boss], { mode: 'boss' });
+  const FB = FORMATION.full.dmg * FORMATION.bossMult;
+  check('Formação Completa: +' + Math.round(FORMATION.full.dmg * 100) + '% contra selvagens e +' + Math.round(FB * 100) + '% contra chefes (mais que contra selvagens)', FORMATION.bossMult > 1 && normal.teams[0].formation === 'full' && Math.abs(normal.teams[0].dmg - FORMATION.full.dmg) < 1e-9 && Math.abs(vsBoss.teams[0].dmg - FB) < 1e-9 && Math.abs(vsBoss.teams[0].dmgTaken + FB) < 1e-9,
+    normal.teams[0].dmg + ' / ' + vsBoss.teams[0].dmg);
+}
+
+section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
+{
+  const SLOTS = ['basic', 'passive', 'special', 'special'];
+  check('12 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 12 && BOSS_MODEL_IDS.every((id) => {
+    const b = BOSS_MODELS[id];
+    return BOSS_PORTES[b.porte] && b.kit.length === 4 && b.kit.every((k, i) => ABILITIES[k] && ABILITIES[k].boss && ABILITIES[k].slot === SLOTS[i] && BUILD_ROLE[k] && AB_TEXT[k]) &&
+      ['head', 'arms', 'legs', 'body', 'special'].every((sl) => typeof b.parts[sl] === 'string');
+  }));
+  check('todo chefe da história luta no porte enorme (2,8); docilizado fica bem menor, perto da equipe (1,5)', BOSS_MODEL_IDS.every((id) => BOSS_MODELS[id].porte === 'enorme') &&
+    BOSS_PORTES.enorme.size === 2.8 && BOSS_PORTES.enorme.tamed === 1.5 && Object.values(BOSS_PORTES).every((pt) => pt.tamed < pt.size && pt.tamed >= 1.2 && pt.tamed <= 1.5));
+  // o mesmo monstro na luta de chefe e docilizado
+  const kit = BOSS_MODELS.dragao_da_tormenta.kit;
+  const cr = Object.assign(mon({ family: 'mythic', seed: 721, level: 30 }), { model: 'dragao_da_tormenta', abilities: { basic: kit[0], passive: kit[1], special1: kit[2], special2: kit[3] } });
+  const tame = monsterAbilities(cr), asBoss = monsterAbilities(Object.assign({}, cr, { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } }));
+  check('na luta de chefe o kit vale na versão de chefe; docilizado, na equilibrada', asBoss.special1.range === ABILITIES[kit[2]].bossVer.range && tame.special1.range === ABILITIES[kit[2]].range && tame.special1.range < asBoss.special1.range);
+  let balanced = true;
+  for (const id of BOSS_MODEL_IDS) for (const k of BOSS_MODELS[id].kit) {
+    const ab = ABILITIES[k];
+    for (const key in ab.bossVer || {}) if (typeof ab.bossVer[key] === 'number' && typeof ab[key] === 'number' && ab.bossVer[key] < ab[key]) balanced = false;
+  }
+  check('a versão equilibrada nunca passa a de chefe', balanced);
+  check('criatura única: cada parte tem nome próprio e o leque é só a habilidade do kit (nada de trocar)', partName(cr, 'head') === BOSS_MODELS.dragao_da_tormenta.parts.head &&
+    JSON.stringify(partPool(cr, 'head')) === JSON.stringify([kit[2]]) && JSON.stringify(partPool(cr, 'arms')) === JSON.stringify([kit[0]]));
+  const inFight = arena([mon({ family: 'canine', seed: 722 })], [Object.assign(JSON.parse(JSON.stringify(cr)), { boss: { hp: 5, dmg: 1, cc: 0.3, mechanics: [] } })], { mode: 'boss' });
+  const outFight = arena([mon({ family: 'canine', seed: 722 })], [JSON.parse(JSON.stringify(cr))], { mode: 'wild' });
+  check('chefe grande entra mais para o meio da arena só na luta de chefe', inFight.fighters[1].y > outFight.fighters[1].y);
+  // cores do Soberano: sorteadas no servidor (variação da criatura + toque próprio); a tela pinta a criatura com elas
+  const tints = Array.from({ length: 600 }, (_, i) => rollBossTint(makeRng(9000 + i)));
+  check('cores do Soberano: o sorteio fica nas faixas e cobre todas as variações e os dois lados do toque',
+    tints.every(bossTintOk) && new Set(tints.map((t) => t.v % 6)).size === 6 && tints.some((t) => t.h < 0) && tints.some((t) => t.h > 0));
+  check('cores guardadas de outro formato ou fora das faixas são refeitas pelo servidor', !bossTintOk(null) && !bossTintOk({ h: 90, s: 1, l: 1 }) &&
+    !bossTintOk({ v: BOSS_TINT.looks, h: 0, s: 1, l: 1 }) && !bossTintOk({ v: 1, h: 0, s: 2, l: 1 }) && bossTintOk({ v: 0, h: 0, s: 1, l: 1 }));
+  // o desenho de verdade (modelos da tela, sem navegador): cada variação pinta o Soberano com outras cores
+  for (const f of ['js/forge.js', 'js/models.js'].concat(fs.readdirSync(path.join(ROOT, 'js/models')).sort().map((x) => 'js/models/' + x))) {
+    vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+  }
+  const BJ = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/bosses.json'), 'utf8'));
+  const look = (id, tint) => JSON.stringify(Models.build(Object.assign({}, cr, { model: id, size: 2.8 }, tint ? { tint } : null), {}).mats.map((x) => x && x.ramp));
+  const regional = Object.values(BJ).filter((b) => b.type === 'regional');
+  check('cada Soberano tem 6 variações de cores (a 0 é a original) e o toque muda as cores', regional.length > 0 && regional.every((b) => {
+    const v = [0, 1, 2, 3, 4, 5].map((i) => look(b.model, { v: i, h: 0, s: 1, l: 1 }));
+    return new Set(v).size === 6 && v[0] === look(b.model) && look(b.model, { v: 6, h: 0, s: 1, l: 1 }) === v[0] && look(b.model, { v: 1, h: 10, s: 1.1, l: 1 }) !== v[1];
+  }));
+}
+
+section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ritmo');
+{
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/sprites.js'), 'utf8'), { filename: 'js/sprites.js' });
+  const fp = Models.flightPose, K = Models.kit, N = Models.FLY_FRAMES;
+  const frames = Array.from({ length: N }, (_, i) => fp(i / N));
+  const same = (a, b) => ['up', 'fold', 'sweep', 'lag', 'aoa', 'bob', 'pitch'].every((k) => Math.abs(a[k] - b[k]) < 1e-9);
+  check('o ciclo tem 6 quadros e fecha em si mesmo (a fase 1 é a 0)', N === 6 && same(fp(0), fp(1)) && same(fp(0.25), fp(1.25)));
+  check('no alto as asas ficam erguidas e abertas; embaixo, abaixo do corpo',
+    frames[0].up > 60 && frames[0].fold < 0.15 && fp(0.5).up < -20 && Math.max(...frames.map((f) => f.up)) === frames[0].up);
+  check('descida (golpe de força): asa esticada e pronada (bordo da frente mais baixo), varrendo para a frente',
+    [1, 2].every((i) => frames[i].fold < 0.05 && frames[i].aoa < 0) && frames[3].sweep > frames[0].sweep);
+  check('subida (recuperação): a asa dobra e vai supinada (bordo de trás mais baixo)', [4, 5].every((i) => frames[i].fold > 0.5 && frames[i].aoa > 0));
+  check('o corpo sobe na descida e afunda na subida (mais alto perto do fim da descida, mais baixo no alto da batida)',
+    fp(0.55).bob > 0.95 && fp(0.05).bob < -0.95 && frames.some((f) => f.pitch < -1) && frames.some((f) => f.pitch > 1));
+  // a asa articulada: ossos de tamanho fixo, presos no ombro
+  const L = [2.1, 2.7, 1.9], sh = [3.8, 11, -0.8], d = (a, b) => K.v3.len(K.v3.sub(a, b));
+  const states = frames.concat([K.wingGlide, fp(0.07), fp(0.37), fp(0.63), fp(0.91), Object.assign({}, fp(0), { fold: 1 })]);
+  let bones = true, root = true;
+  for (const sd of [1, -1]) for (const a of states) for (const amp of [1, 0.82]) {
+    const s0 = [sd * sh[0], sh[1], sh[2]], k = K.wingArm(sd, s0, L, a, { amp, base: [8, 0] });
+    if (Math.abs(d(k.sh, k.el) - L[0]) > 1e-9 || Math.abs(d(k.el, k.wr) - L[1]) > 1e-9 || Math.abs(d(k.wr, k.tip) - L[2]) > 1e-9) bones = false;
+    if (d(k.sh, s0) > 1e-12 || Math.sign(k.wr[0] - s0[0]) !== sd) root = false;
+  }
+  check('asa articulada: úmero, antebraço e mão do mesmo tamanho em todo quadro (nada estica), dos dois lados', bones);
+  check('... a asa gira presa no ombro e fica do lado dela', root);
+  const fold = K.wingArm(1, [0, 0, 0], L, Object.assign({}, fp(0), { fold: 1, sweep: 0, lag: 0 }));
+  const back = (a, b) => K.v3.dot(K.v3.sub(b, a), fold.Cd);
+  check('dobrada em Z, como as aves: o úmero vai para trás, o antebraço volta para a frente (o punho na frente) e a mão vai para trás',
+    back(fold.sh, fold.el) > 0 && back(fold.el, fold.wr) < 0 && back(fold.wr, fold.tip) > 0);
+  const top = K.wingArm(1, [0, 0, 0], L, frames[0]), bottom = K.wingArm(1, [0, 0, 0], L, fp(0.5));
+  check('no alto a asa erguida inclina para trás; embaixo vai para a frente (o caminho da ponta das aves em voo)',
+    top.tip[1] > 3 && top.tip[2] < 0 && bottom.tip[1] < -1 && bottom.tip[2] > 0);
+  // todos os voadores (aves, míticos alados, deus alado e os chefes alados) montam todas as poses, sem conta quebrada
+  const fly = [
+    mon({ family: 'bird', seed: 801, parts: { body: 0, head: 0, arms: 1, legs: 2 } }), mon({ family: 'bird', seed: 802, parts: { body: 3, head: 3, arms: 4, legs: 0 } }),
+    mon({ family: 'bird', seed: 803, parts: { body: 4, head: 2, arms: 2, legs: 4 } }), mon({ family: 'mythic', seed: 804, parts: { body: 0, head: 0, arms: 0, legs: 0 } }),
+    mon({ family: 'mythic', seed: 805, parts: { body: 1, head: 1, arms: 1, legs: 1 } }), mon({ family: 'mythic', seed: 806, parts: { body: 4, head: 2, arms: 4, legs: 3 } }),
+    mon({ family: 'god', seed: 807, parts: { body: 2, head: 0, arms: 2, legs: 0 } }),
+    Object.assign(mon({ family: 'mythic', seed: 808 }), { model: 'dragao_da_tormenta', size: 2.8 }), Object.assign(mon({ family: 'bird', seed: 809 }), { model: 'furia_dos_ceus', size: 2.8 }),
+  ];
+  const finite = (B) => B.prims.length > 0 && B.prims.every((p) => p.bc.every(Number.isFinite) && Number.isFinite(p.br) && (!p.m || p.m.every(Number.isFinite)));
+  const POSE_LIST = MonsterSprites.FLY.concat(['idle', 'breath', 'atk', 'windup', 'hurt', 'ko1', 'ko2', 'ko3']);
+  check('todo voador monta todos os quadros (6 de voo, parado, golpe, preparação, dano e desmaio) sem conta quebrada',
+    fly.every((m) => Models.flies(m) && POSE_LIST.every((ps) => finite(Models.build(m, MonsterSprites.POSES[ps].p)))));
+  check('... e o corpo inteiro sobe e desce com a batida (mais alto no fim da descida que no alto da batida)',
+    fly.every((m) => Models.build(m, { flyPh: 0.5 }).prims[0].bc[1] - Models.build(m, { flyPh: 0 }).prims[0].bc[1] > 0.5));
+  const walker = mon({ family: 'canine', seed: 810 }), snake = Object.assign(mon({ family: 'reptile', seed: 811 }), { model: 'dama_das_aguas', size: 2.8 });
+  const steps = ['walkA', 'walkB', 'pass'];
+  check('quem voa usa os 6 quadros da batida e nenhum quadro de passo; quem anda não ganha quadros de voo',
+    fly.every((m) => MonsterSprites.FLY.every((p) => MonsterSprites.posesOf(m).includes(p)) && !steps.some((p) => MonsterSprites.posesOf(m).includes(p))) &&
+    !MonsterSprites.posesOf(walker).some((p) => /^fly/.test(p)) && steps.every((p) => MonsterSprites.posesOf(walker).includes(p)) &&
+    MonsterSprites.posesOf(snake).includes('walkC'));
+  check('a fase da batida escolhe o quadro: uma batida passa pelos 6, em ordem, e a seguinte repete',
+    JSON.stringify(Array.from({ length: 12 }, (_, i) => MonsterSprites.flapPose(i / 6 + 0.01))) === JSON.stringify(MonsterSprites.FLY.concat(MonsterSprites.FLY)));
+  // a tela troca os passos pela batida: quem escolhe o quadro do voador sempre passa pela fase da batida
+  const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  check('os chefes alados e as montarias aladas usam a asa articulada do kit (nada de cotovelo e punho que só sobem e descem)',
+    /membraneWing\(B, sd/.test(src('js/models/bosses.js')) && /featherWing\(B, sd, T\(/.test(src('js/models/bosses.js')) && /Models\.kit\.featherWing\(/.test(src('js/models/mounts.js')) &&
+    !/flap \* 1\.6|flap \* 1\.5/.test(src('js/models/bosses.js')) && /js\/models\.js/.test(src('tools/montarias.html')));
+  check('a luta, o mapa e a vitrine do título desenham o voador pelos quadros da batida (MonsterSprites.flapPose)',
+    /out\.pose = MonsterSprites\.flapPose\(st\.flapPh\)/.test(src('js/render.js')) && /flapPose\(t, hz, ph\) \{ return MonsterSprites\.flapPose/.test(src('js/worldview.js')) &&
+    /Models\.flies\(m\.mon\) \? MonsterSprites\.flapPose/.test(src('js/game.js')));
+}
+
+section('Golpe com as mãos e visual das raças (v0.28)');
+{
+  const K = Models.kit, d = (a, b) => K.v3.len(K.v3.sub(a, b)), src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // braço de dois ossos: alcança o alvo sem esticar os ossos; longe demais, estica na direção dele
+  const sh = [3, 10, 0], near = K.ik2(sh, [4, 6, 3], 3, 2.8, [1, -0.5, -0.5]), far = K.ik2(sh, [3, 10, 20], 3, 2.8, [1, -0.5, -0.5]);
+  check('braço de dois ossos (ik2): ombro-cotovelo e cotovelo-mão do tamanho certo, a mão no alvo quando alcança',
+    Math.abs(d(sh, near.el) - 3) < 1e-6 && Math.abs(d(near.el, near.hand) - 2.8) < 1e-6 && d(near.hand, [4, 6, 3]) < 1e-6 && Math.abs(d(sh, far.hand) - 5.8 * 0.995) < 1e-6 && far.hand[2] > 5);
+  // golpe: a mão da frente (-x, a que fica perto da câmera de lado) vai para a frente, na altura do peito; a outra recua;
+  // conjuração: as duas para a frente; desmaio: as mãos voltam ao lugar
+  const rest = [4, 6, 1], ht = (pose, sd) => K.handTarget(pose, sd, [sd * 3, 10, 0], [sd * rest[0], rest[1], rest[2]], 6);
+  check('golpe com a mão (handTarget): a da frente vai ao alvo abaixo do ombro, a outra recua; na conjuração as duas vão para a frente',
+    ht({ atk: 1 }, -1)[2] > 5 && ht({ atk: 1 }, -1)[1] < 10 && ht({ atk: 1 }, 1)[2] < 0 && ht({ atk: -1 }, -1)[2] > 4 && ht({ atk: -1 }, 1)[2] > 4 &&
+    ht({ atk: 1, ko: 1 }, -1)[2] === rest[2] && ht({}, -1)[0] === -rest[0]);
+  check('quem tem mãos golpeia e conjura com elas (os modelos com braços usam o kit das mãos)',
+    ['js/models/humanoid.js', 'js/models/god.js', 'js/models/ghost.js', 'js/models/aberration.js', 'js/models/canine.js', 'js/models/feline.js', 'js/models/reptile.js']
+      .every((f) => /handTarget\(/.test(src(f)) && /ik2\(/.test(src(f))) && /ik2\(/.test(src('js/models/bosses.js')) && /ik2\(/.test(src('js/models/elemental.js')));
+  // a mão da frente do humanoide de fato avança no golpe (a peça mais à frente do braço de -x)
+  const hum = mon({ family: 'humanoid', seed: 821, parts: { body: 0, head: 4, arms: 0, legs: 0 }, element: 'earth' });
+  const front = (pose) => Math.max(...Models.build(hum, pose).prims.filter((p) => p.g === Models.G.armR).map((p) => p.bc[2]));
+  check('... e a mão da frente do humanoide avança no golpe e na conjuração', front({ atk: 1 }) > front({}) + 2 && front({ atk: -1 }) > front({}) + 1);
+  // a Guardiã da Alvorada voa (asas de penas batendo) e monta todos os quadros
+  const dawn = Object.assign(mon({ family: 'god', seed: 822 }), { model: 'guardia_da_alvorada', size: 2.8 });
+  check('a Guardiã da Alvorada voa e monta os 6 quadros de voo, o golpe e o desmaio',
+    Models.flies(dawn) && MonsterSprites.FLY.concat(['atk', 'windup', 'ko3']).every((ps) => Models.build(dawn, MonsterSprites.POSES[ps].p).prims.every((p) => p.bc.every(Number.isFinite))));
+  // elementais: o corpo é do elemento (o Núcleo de fogo tem fogo, o de água tem água, a nuvem de trovões é nuvem)
+  const el = (body, element) => new Set(Models.build(mon({ family: 'elemental', seed: 823, parts: { body, head: 2, arms: 0, legs: 0 }, element }), {}).prims.map((p) => p.mat));
+  const M = Models.M;
+  check('elementais feitos do elemento: bola de fogo, aglomerado de água, nuvem de trovões e asteroide',
+    el(0, 'fire').has(M.flame) && el(0, 'water').has(M.water) && el(2, 'electric').has(M.cloud) && el(0, 'earth').has(M.rock) && !el(0, 'water').has(M.flame));
+}
+
+section('Serpente que rasteja, Noiva Fantasma, ente e elementais flutuando (v0.28.1)');
+{
+  const G = Models.G, M = Models.M, avg = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  // ponto mais baixo exato de cada peça (elipsoide, cone, caixa arredondada e toro, girados ou não)
+  const low = (p) => {
+    const m = p.m, ey = (i) => (m ? Math.abs(m[i * 3 + 1]) : i === 1 ? 1 : 0);
+    switch (p.t) {
+      case 0: return p.cy - Math.hypot(ey(0) * p.rx, ey(1) * p.ry, ey(2) * p.rz);
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - (ey(0) * p.hx + ey(1) * p.hy + ey(2) * p.hz) - p.r;
+      default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
+    }
+  };
+  // Corpo de Serpente: rasteja como a Dama das Águas (4 quadros de onda diferentes); no desmaio fica deitada (a cauda não sobe)
+  const serp = mon({ family: 'reptile', seed: 831, parts: { body: 2, head: 4, arms: 0, legs: 0 }, element: 'earth' });
+  const wave = (w) => Models.build(serp, { walk: w }).prims.filter((p) => p.g === G.body).reduce((t, p) => t + p.bc[0], 0).toFixed(3);
+  const tallest = (pose) => Math.max(...Models.build(serp, pose).prims.filter((p) => p.g === G.body).map((p) => p.bc[1]));
+  check('o Corpo de Serpente rasteja como a Dama das Águas: 4 quadros de onda diferentes e, no desmaio, deitado no chão',
+    Models.slithers(serp) && !Models.slithers(mon({ family: 'reptile', seed: 832, parts: { body: 0, head: 0, arms: 0, legs: 0 }, element: 'earth' })) &&
+    new Set([0, 1, 2, -1].map(wave)).size === 4 && tallest({ ko: 1 }) < tallest({}) * 0.35);
+  // Noiva Fantasma (no lugar do Espectro Serpente): encaixa com todas as cabeças, braços e partes de baixo
+  let fits = 0;
+  for (let h = 0; h < 5; h++) for (let a = 0; a < 5; a++) for (let l = 0; l < 5; l++) {
+    const ps = Models.build(mon({ family: 'ghost', seed: 840 + h * 25 + a * 5 + l, parts: { body: 4, head: h, arms: a, legs: l }, element: 'water' }), {}).prims;
+    const ys = (g) => ps.filter((p) => p.g === g).map((p) => p.bc[1]);
+    if (Math.max(...ys(G.head)) > Math.max(...ys(G.armL), ...ys(G.armR)) && Math.min(...ys(G.tail)) < Math.min(...ys(G.body))) fits++;
+  }
+  check('a Noiva Fantasma encaixa com as 5 cabeças, os 5 braços e as 5 partes de baixo (rosto em cima, braços nos ombros, a parte de baixo embaixo)',
+    fits === 125 && FAMILIES.ghost.parts.body[4].name === 'Noiva Fantasma' && !FAMILIES.ghost.parts.body.some((p) => /Serpente/.test(p.name)), fits + '/125');
+  // Árvore Sagrada: um ente (braços de galho com dedos de graveto, rosto na cabeça e raízes)
+  const tree = Models.build(mon({ family: 'god', seed: 850, parts: { body: 3, head: 0, arms: 0, legs: 0 }, element: 'earth' }), {});
+  check('a Árvore Sagrada é um ente: braços de madeira, rosto (olhos e boca) e raízes no pé do tronco',
+    tree.prims.filter((p) => (p.g === G.armL || p.g === G.armR) && p.mat === M.wood).length >= 8 && tree.decals.length >= 3 &&
+    tree.prims.filter((p) => p.g === G.tail && p.mat === M.wood).length >= 8);
+  // elementais: todos flutuam (nenhuma peça chega ao chão, parado ou andando) e andam sem passadas (braços e pernas juntos)
+  let floats = 0, together = 0, lowest = Infinity, n = 0;
+  for (let b = 0; b < 5; b++) for (let l = 0; l < 5; l++) for (const element of ['fire', 'water', 'electric', 'earth']) {
+    const m = mon({ family: 'elemental', seed: 860 + b * 5 + l, parts: { body: b, head: 0, arms: 0, legs: l }, element });
+    n++;
+    if (Models.hovers(m)) floats++;
+    for (const w of [0, 1, -1]) lowest = Math.min(lowest, ...Models.build(m, { walk: w }).prims.map(low));
+    const A = Models.build(m, { walk: 1 }).prims, Bk = Models.build(m, { walk: -1 }).prims;
+    const d = (g, k) => avg(A.filter((p) => p.g === g).map((p) => p.bc[k])) - avg(Bk.filter((p) => p.g === g).map((p) => p.bc[k]));
+    const arms = Math.sign(d(G.armL, 1)) === Math.sign(d(G.armR, 1));
+    const legs = l !== 1 || d(G.tail, 2) < 0;   // as raízes vão juntas para trás no andar
+    if (arms && legs) together++;
+  }
+  check('todo elemental flutua (também com Raízes Elementais e Base Sólida): nada chega ao chão, parado ou andando',
+    floats === n && lowest > 0.3, 'flutuam ' + floats + '/' + n + ', ponto mais baixo ' + lowest.toFixed(2));
+  check('... e anda numa onda no ar, sem passadas: os braços balançam juntos e as raízes vão juntas para trás', together === n, together + '/' + n);
+}
+
+section('Raízes Elementais e Lótus Sagrada (v0.28.2)');
+{
+  const G = Models.G, M = Models.M;
+  const low = (p) => {
+    const m = p.m, ey = (i) => (m ? Math.abs(m[i * 3 + 1]) : i === 1 ? 1 : 0);
+    switch (p.t) {
+      case 0: return p.cy - Math.hypot(ey(0) * p.rx, ey(1) * p.ry, ey(2) * p.rz);
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - (ey(0) * p.hx + ey(1) * p.hy + ey(2) * p.hz) - p.r;
+      default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
+    }
+  };
+  // as partes trocaram de nome e de desenho, mas as habilidades são as mesmas (nada muda nas lutas)
+  const legsOf = (f) => FAMILIES[f].parts.legs;
+  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada, com as mesmas habilidades',
+    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'quake,stoneWall,rootSnare' &&
+    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall,dome' &&
+    !Object.values(FAMILIES).some((F) => F.parts.legs.some((p) => p.name === 'Pernas de Pedra' || p.name === 'Pedestal')));
+  // as raízes são do próprio elemento (lava, água, raio, pedra)
+  const roots = (element) => new Set(Models.build(mon({ family: 'elemental', seed: 880, parts: { body: 1, head: 0, arms: 0, legs: 1 }, element }), {}).prims.filter((p) => p.g === G.tail).map((p) => p.mat));
+  check('as Raízes Elementais são do elemento: lava, água, raio e pedra',
+    roots('fire').has(M.magma) && roots('water').has(M.water) && roots('electric').has(M.volt) && roots('earth').has(M.rock) && !roots('water').has(M.magma));
+  // a lótus: o deus flutua sobre a flor (pétalas rosadas), nada chega ao chão
+  let ok = 0, lowest = Infinity;
+  for (let b = 0; b < 5; b++) {
+    const m = mon({ family: 'god', seed: 890 + b, parts: { body: b, head: 0, arms: 0, legs: 1 }, element: 'water' });
+    const ps = Models.build(m, {}).prims;
+    lowest = Math.min(lowest, ...ps.map(low));
+    if (Models.hovers(m) && !Models.flies(m) && ps.filter((p) => p.mat === M.pink).length >= 20) ok++;
+  }
+  check('o deus flutua sobre a Lótus Sagrada (a flor com as pétalas, sem tocar o chão), com qualquer corpo', ok === 5 && lowest > 0.3, ok + '/5, ponto mais baixo ' + lowest.toFixed(2));
+}
+
+section('Traços com efeito real');
+{
+  const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);
+  const [fa, fb] = bt.fighters;
+  fa.mods = {}; fa.tfx = traitFx(['hunter'], null); fb.mods = {};
+  const full = bt.dmgDealtMult(fa, fb);
+  fb.hp = fb.maxHp * 0.3;
+  check('Caçador: +30% de dano em alvo com menos de 40% da vida', Math.abs(bt.dmgDealtMult(fa, fb) / full - 1.3) < 1e-9);
+  fb.tfx = traitFx(['resilient'], null);
+  bt.dealDamage(fa, fb, 1e6, { type: 'true' });
+  check('Resiliente: o primeiro golpe fatal deixa com 1 de vida', !fb.ko && Math.abs(fb.hp - 1) < 1e-9);
+  bt.removeStatus(fb, 'phased');
+  bt.dealDamage(fa, fb, 1e6, { type: 'true' });
+  check('... só uma vez por luta', fb.ko);
+}
+
+section('Traços ditam a IA (v0.18): o traço principal é o cérebro, o segundo vale metade');
+{
+  check('todo traço tem o seu comportamento (brain) e o motor usa cada um', TRAIT_IDS.every((id) => TRAITS[id].brain && TRAITS[id].brain.length > 20)
+    && TRAIT_IDS.every((id) => new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))),
+    TRAIT_IDS.filter((id) => !new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))).join());
+  check('o principal vale 1 e o segundo 0,5; chefe não tem cérebro', JSON.stringify(brainOf(['strategist', 'caretaker'])) === '{"strategist":1,"caretaker":0.5}'
+    && Object.keys(arena([mon({ family: 'canine', seed: 1201 })], [Object.assign(mon({ family: 'canine', seed: 1202 }), { boss: { hp: 2 } })]).fighters[1].brain).length === 0);
+  const A = ABILITIES, setup = (brain, n) => {
+    const bt = arena([mon({ family: 'canine', seed: 1203 }), mon({ family: 'fish', seed: 1204 })], Array.from({ length: n || 2 }, (_, i) => mon({ family: 'reptile', seed: 1210 + i })));
+    bt.fighters.forEach((f) => { quiet(f); f.brain = {}; });
+    const f = bt.fighters[0];
+    f.brain = brain;
+    return { bt, f, al: bt.fighters[1], e1: bt.fighters[2], e2: bt.fighters[3] };
+  };
+  // Estrategista: sempre interrompe com controle (até conjurações curtas); os outros, às vezes e só nas demoradas
+  const tryCut = (brain, total) => {
+    let n = 0;
+    for (let i = 0; i < 200; i++) {
+      const { bt, f, e1, e2 } = setup(brain);
+      f.specials = [A.silencingHowl, A.venomFang]; f.intent = A.venomFang; f.intentT = 9;
+      f.x = 200; f.y = 200; e1.x = 240; e1.y = 200; e2.x = 400; e2.y = 300;
+      bt.rng = makeRng(500 + i);
+      e1.cast = { kind: 'special', ab: A.meteor, t: 0, total };
+      bt.think(f);
+      if (f.intent === A.silencingHowl && f.target === e1) n++;
+    }
+    return n;
+  };
+  const sLong = tryCut({ strategist: 1 }, 0.8), sShort = tryCut({ strategist: 1 }, 0.3), aLong = tryCut({ aggressive: 1 }, 0.8), aShort = tryCut({ aggressive: 1 }, 0.3);
+  check('Estrategista: sempre larga tudo para interromper quem conjura, até conjurações curtas', sLong === 200 && sShort === 200, sLong + ' e ' + sShort + ' de 200');
+  check('... os outros só às vezes (e nunca nas curtas)', aLong > 40 && aLong < 130 && aShort === 0, aLong + ' e ' + aShort + ' de 200');
+  {
+    const { bt, f } = setup({ strategist: 1 });
+    f.specials = [A.silencingHowl, A.venomFang];
+    check('Estrategista: guarda energia para o controle (gasta só o que passa do custo dele)', bt.reserveFor(f, A.venomFang) === A.silencingHowl.cost && bt.reserveFor(f, A.silencingHowl) === 0);
+  }
+  // alvo: o Agressivo vai no mais perto; o Caçador, no de menos vida
+  const pick = (brain) => {
+    const { bt, f, e1, e2 } = setup(brain);
+    f.x = 150; f.y = 200; e1.x = 200; e1.y = 200; e2.x = 360; e2.y = 200; e2.hp = e2.maxHp * 0.3; f.target = null;
+    return bt.chooseTarget(f, [e1, e2]) === e1 ? 'perto' : 'ferido';
+  };
+  check('Agressivo vai no inimigo mais perto; Caçador, no de menos vida', pick({ aggressive: 1 }) === 'perto' && pick({ hunter: 1 }) === 'ferido', pick({ aggressive: 1 }) + ' / ' + pick({ hunter: 1 }));
+  {
+    const { bt, f, e1, e2 } = setup({ stubborn: 1 });
+    f.x = 150; f.y = 200; e1.x = 200; e1.y = 200; e2.x = 300; e2.y = 200;
+    f.target = e1;
+    bt.addStatus(f, 'taunted', 3, { src: e2 }, e2);
+    const stub = bt.chooseTarget(f, [e1, e2]);
+    f.brain = {};
+    check('Teimoso não troca de alvo nem com Provocação (os outros obedecem)', stub === e1 && bt.chooseTarget(f, [e1, e2]) === e2);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ protector: 1 });
+    f.x = 150; f.y = 200; al.x = 300; al.y = 260; al.maxHp = al.hp = 1000; f.maxHp = f.hp = 5000;
+    e1.x = 180; e1.y = 200; e1.target = f; e2.x = 330; e2.y = 260; e2.target = al;
+    check('Protetor: vai em quem ameaça o aliado mais frágil, mesmo com outro inimigo em cima dele', bt.chooseTarget(f, [e1, e2]) === e2);
+    f.target = e2;
+    const g = bt.movementGoal(f);
+    check('... e fica entre o aliado frágil e a ameaça', g && Math.abs(g.x - (al.x * 0.55 + e2.x * 0.45)) < 1e-6 && g.stop === 6);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({});
+    f.x = 200; f.y = 200; e1.x = 260; e1.y = 170; e2.x = 260; e2.y = 230; f.target = null;
+    bt.calls[0] = { by: al, t: e2 };
+    const withCall = bt.chooseTarget(f, [e1, e2]);
+    bt.calls[0] = { by: al, t: e1 };
+    check('Líder: os aliados vão no alvo que ele escolheu', withCall === e2 && bt.chooseTarget(f, [e1, e2]) === e1);
+    al.brain = { leader: 1 }; al.target = null;
+    bt.think(al);
+    check('... e quem escolhe é o Líder', bt.calls[0] && bt.calls[0].by === al && bt.calls[0].t === al.target);
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ vengeful: 1 });
+    f.x = 150; f.y = 200; e1.x = 190; e1.y = 200; e2.x = 380; e2.y = 300;
+    bt.knockOut(al, e2);
+    check('Vingativo: vai atrás de quem derrubou um aliado, mesmo longe', bt.grudge[0] === e2 && bt.chooseTarget(f, [e1, e2]) === e2);
+  }
+  {
+    const { bt, f, al } = setup({ caretaker: 1 });
+    f.specials = [A.healingLight, A.venomFang]; f.intent = A.venomFang; f.intentT = 9;
+    al.x = f.x + 40; al.y = f.y; al.hp = al.maxHp * 0.2;
+    bt.think(f);
+    check('Cuidador: aliado quase caindo -> larga o resto e vai curar', f.intent === A.healingLight);
+    al.hp = al.maxHp * 0.6;
+    check('... e com aliado ferido guarda energia para a cura', bt.reserveFor(f, A.venomFang) === A.healingLight.cost);
+  }
+  {
+    const { bt, f } = setup({ defensive: 1 });
+    f.specials = [A.fortify]; f.energy = 100;
+    f.threat = { at: 0, type: 'area', x: f.x + 5, y: f.y, r: 30 };
+    bt.checkThreats(f);
+    check('Defensivo: golpe anunciado vindo -> ergue a defesa antes dele', f.cast && f.cast.ab === A.fortify);
+  }
+  {
+    const { bt, f } = setup({ patient: 1 });
+    f.intent = A.quake; f.energy = 10;
+    const pat = [0, 1, 2, 3, 4].every(() => !bt.wantsBasic(f));
+    f.brain = { aggressive: 1 };
+    check('Paciente segura a energia para a especial; Agressivo gasta assim que pode', pat && [0, 1, 2, 3, 4].every(() => bt.wantsBasic(f)));
+  }
+  {
+    const flees = (brain, hp) => { const { bt, f, e1 } = setup(brain); f.x = 200; f.y = 200; e1.x = 240; e1.y = 200; f.target = e1; f.hp = f.maxHp * hp; f.intent = null; const g = bt.movementGoal(f); return !!(g && g.x < f.x - 20); };
+    check('Covarde foge ferido (45% da vida); Resiliente e Impetuoso nunca fogem', flees({ cowardly: 1 }, 0.4) && !flees({ resilient: 1 }, 0.1) && !flees({ reckless: 1 }, 0.1));
+  }
+  {
+    const { bt, f, al, e1, e2 } = setup({ loner: 1 }, 3), e3 = bt.fighters[4];
+    f.x = 150; f.y = 200; al.x = 170; al.y = 210; al.target = e1;
+    e1.x = 230; e1.y = 200; e3.x = 240; e3.y = 230; e2.x = 330; e2.y = 120; f.target = null;
+    const lone = bt.chooseTarget(f, [e1, e2, e3]);
+    f.brain = {};
+    check('Solitário: vai no inimigo isolado que ninguém da equipe ataca (os outros, no mais perto)', lone === e2 && bt.chooseTarget(f, [e1, e2, e3]) !== e2);
+  }
+}
+
+section('Reações novas, Eletrocutar em cadeia e Petrificar estilhaçando');
+{
+  const sc = reactionCase('water', 'charged');
+  check('Água em Eletrizado (Curto-Circuito): atordoa', !!sc.bt.hasStatus(sc.fb, 'stunned'));
+  const qm = reactionCase('earth', 'wet');
+  check('Terra em Molhado (Atoleiro): preso e lento', !!qm.bt.hasStatus(qm.fb, 'rooted') && !!qm.bt.hasStatus(qm.fb, 'slowed'));
+  const A = mon({ family: 'elemental', element: 'earth', seed: 11 }), B = mon({ family: 'reptile', element: 'earth', seed: 12 });
+  const bt = arena([A], [B]);
+  const [fa, fb] = bt.fighters;
+  fb.mods = {}; fa.energy = 10; fb.energy = 50;
+  bt.addStatus(fb, 'charged', 5);
+  bt.dealDamage(fa, fb, 100, { type: 'elemental', element: 'earth' });
+  check('Terra em Eletrizado (Aterramento): a energia passa para quem atacou', fb.energy < 50 && fa.energy > 10, fa.energy + ' / ' + fb.energy);
+  const X = mon({ family: 'elemental', element: 'electric', seed: 21 });
+  const Y1 = mon({ family: 'reptile', element: 'earth', seed: 22 }), Y2 = mon({ family: 'reptile', element: 'earth', seed: 23 });
+  const b2 = arena([X], [Y1, Y2]);
+  const [fx, fy1, fy2] = b2.fighters;
+  for (const f of [fy1, fy2]) { f.mods = {}; f.tfx = {}; f.hp = f.maxHp = 1e5; }
+  fy1.x = 200; fy1.y = 200; fy2.x = 240; fy2.y = 200;
+  b2.addStatus(fy1, 'wet', 5); b2.addStatus(fy2, 'wet', 5);
+  const done = b2.dealDamage(fx, fy1, 100, { type: 'elemental', element: 'electric' });
+  check('Eletrocutar salta para outro inimigo Molhado por perto (60%)', Math.abs((1e5 - fy2.hp) - done * ELEMENT_TUNING.electrocuteChain * (1 + (fx.tfx.reaction || 0))) < 1e-6 && !b2.hasStatus(fy2, 'wet'));
+  const pet = reactionCase('water', 'earthed');
+  pet.bt.updateStatuses(pet.fb, 0.1);
+  pet.bt.removeStatus(pet.fb, 'exposed');   // (se quem atacou for Controlador)
+  const base = reactionCase('water', null);
+  const hp0 = pet.fb.hp;
+  pet.bt.dealDamage(pet.bt.fighters[0], pet.fb, 100, { type: 'true' });
+  const hpB = base.fb.hp;
+  base.bt.dealDamage(base.bt.fighters[0], base.fb, 100, { type: 'true' });
+  check('golpe no Petrificado estilhaça: +50% e acaba a pedra', Math.abs((hp0 - pet.fb.hp) / (hpB - base.fb.hp) - 1.5) < 1e-9 && !pet.bt.hasStatus(pet.fb, 'petrified'));
+}
+
+section('Ataque Combinado (dois elementos atacando juntos)');
+{
+  const A1 = mon({ family: 'elemental', element: 'water', seed: 501 }), A2 = mon({ family: 'elemental', element: 'electric', seed: 502 });
+  const bt = arena([A1, A2], [mon({ family: 'reptile', element: 'fire', seed: 503 })]);
+  const [f1, f2, fe] = bt.fighters;
+  fe.hp = fe.maxHp = 1e5; fe.mods = {};
+  f1.x = 200; f1.y = 250; f2.x = 230; f2.y = 250; fe.x = 215; fe.y = 200;
+  f2.energy = 100; f2.cast = null; f2.specials = [ABILITIES.jet];
+  const saved = BOND_TUNING.jointBaseChance;
+  BOND_TUNING.jointBaseChance = 100;
+  const dmgAb = f1.specials.find((s) => s.tags.includes('damage')) || ABILITIES.jet;
+  bt.startCast(f1, Object.assign({}, dmgAb, { cast: 0.5 }), fe, 'special');
+  BOND_TUNING.jointBaseChance = saved;
+  const combo = bt.aoes.find((a) => a.kind === 'combo');
+  check('ataque conjunto de Água + Eletricidade prepara a Tempestade Elétrica', bt.stats.joint === 1 && combo && combo.key === 'electric+water');
+  const hp0 = fe.hp;
+  for (let t = 0; combo && t < combo.delay + 0.1; t += SIM_DT) bt.updateAoes(SIM_DT);
+  check('Tempestade Elétrica: dano e atordoamento no alvo', fe.hp < hp0 && !!bt.hasStatus(fe, 'stunned') && bt.stats.combos === 1);
+}
+
+section('Selvagem Alfa (vale por 3)');
+{
+  const W = mon({ family: 'canine', seed: 401 });
+  const normal = arena([mon({ seed: 402 })], [JSON.parse(JSON.stringify(W))], { mode: 'trainer' }).fighters[1];
+  const alpha = arena([mon({ seed: 402 })], [JSON.parse(JSON.stringify(W))], { mode: 'wild', alpha: 2 }).fighters[1];
+  check('Alfa só no modo selvagem, com o nível da região', !normal.alpha && alpha.alpha && alpha.alpha.tier === 2);
+  check('Alfa tem ' + ALPHA.hp + 'x a vida', Math.abs(alpha.maxHp / normal.maxHp - ALPHA.hp) < 1e-9);
+  check('efeitos em % da vida usam a vida de um monstro normal', Math.abs(alpha.pctHp - normal.pctHp) < 1e-9);
+  const bt = arena([mon({ seed: 403 })], [mon({ seed: 404 })], { mode: 'wild', alpha: 3 });
+  check('a tática padrão é 3 e o Alfa resiste mais a controle', bt.tactics[1] === 3 && bt.fighters[1].alpha.tier === 3);
 }
 
 section('Docilização: revanche com 15% da vida');
@@ -238,7 +1098,7 @@ section('Docilização: revanche com 15% da vida');
 section('Níveis de 1 a 100 e experiência');
 {
   const m = mon({ family: 'fish', level: 1, seed: 71 });
-  const r = addXp(m, 50);
+  const r = addXp(m, xpToNext(1) + 1);
   check('ganhar XP sobe de nível', r.levelsGained >= 1 && m.level >= 2);
   addXp(m, 1e9);
   check('nível máximo 100', m.level === 100);
@@ -270,6 +1130,969 @@ section('Estabilidade (batalhas aleatórias em vários níveis)');
   check('sem exceções', errs === 0, errs + '');
   check('sem valores inválidos', bad === 0, bad + '');
   check('todas terminam', unfinished === 0, unfinished + '');
+}
+
+section('Terreno: habilidades deixam o chão com o efeito do elemento, e os chãos reagem entre si');
+// lutador "quieto": sem passivas, traços nem esquiva, com muita vida (os testes medem um efeito por vez)
+function quiet(f, hp) { f.mods = {}; f.tfx = {}; f.evasion = 0; f.ai.dodge = 0; f.ai.evade = 0; f.ai.prop = 0; f.maxHp = f.hp = hp || 5000; return f; }
+function duel(elA, elB, extra) {
+  const A = mon({ family: 'elemental', element: elA || 'fire', seed: 501 }), B = mon({ family: 'reptile', element: elB || 'earth', seed: 502 });
+  const bt = arena([A], [B], extra);
+  const [fa, fb] = bt.fighters;
+  quiet(fa); quiet(fb);
+  fa.x = 150; fa.y = 200; fb.x = 300; fb.y = 200;
+  return { bt, fa, fb };
+}
+const tick = (bt, s) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) bt.updateZones(SIM_DT); };
+{
+  let { bt, fa, fb } = duel('fire');
+  const z = bt.leaveGround(fa, fb.x, fb.y, 20, 4, 2);
+  const hp0 = fb.hp;
+  tick(bt, 0.6);
+  check('chão em chamas: fere quem pisa e faz pegar fogo', z && z.ground === 'fire' && fb.hp < hp0 && !!bt.hasStatus(fb, 'burning'));
+  ({ bt, fa, fb } = duel('water'));
+  bt.leaveGround(fa, fb.x, fb.y, 20, 4, 2);
+  const hp1 = fb.hp;
+  tick(bt, 0.6);
+  check('chão encharcado: molha e atrasa, sem dano', !!bt.hasStatus(fb, 'wet') && !!bt.hasStatus(fb, 'slowed') && fb.hp === hp1);
+  // fogo na água vira vapor; água no fogo apaga (vapor); terra na água vira areia movediça; eletricidade eletrifica a poça
+  ({ bt, fa, fb } = duel('water', 'fire'));
+  const w = bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  const f2 = bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('fogo na poça: vira vapor e a poça some', !f2 && w.done && bt.zones.some((q) => q.style === 'steam'));
+  ({ bt, fa, fb } = duel('fire', 'water'));
+  const fz = bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('água no fogo: apaga (vapor)', fz.done && bt.zones.some((q) => q.style === 'steam'));
+  ({ bt, fa, fb } = duel('water', 'earth'));
+  bt.leaveGround(fa, 240, 200, 24, 5, 2);
+  bt.leaveGround(fb, 240, 200, 16, 5, 2);
+  check('terra na poça: areia movediça', bt.zones.some((q) => q.style === 'quicksand' && !q.done));
+  ({ bt, fa, fb } = duel('water', 'electric'));
+  bt.leaveGround(fa, 240, 200, 30, 5, 2);
+  const ez = bt.leaveGround(fb, 250, 205, 12, 5, 2);
+  check('eletricidade na poça: a poça inteira fica eletrificada', ez && ez.ground === 'electric' && ez.r >= 30 && ez.x === 240);
+  // o fogo incendeia o arbusto e se espalha; a chuva curativa apaga o fogo
+  ({ bt, fa, fb } = duel('fire'));
+  bt.addProp('bush', 250, 200); bt.addProp('bush', 272, 200);
+  bt.leaveGround(fa, 244, 200, 18, 4, 2);
+  check('fogo no chão incendeia arbustos (e o fogo se espalha para o do lado)', !bt.props.some((p) => p.type === 'bush') && bt.zones.filter((q) => q.ground === 'fire').length >= 3);
+  fb.side = 0;
+  bt.executeAbility(fb, ABILITIES.healRain, fb, null);
+  bt.updateZones(SIM_DT);
+  check('Chuva Curativa apaga o fogo do chão', !bt.zones.some((q) => q.ground === 'fire' && !q.done));
+}
+
+section('Habilidades novas: área, cenário, cura, efeitos negativos e roubo de vida');
+{
+  // Sopro Contínuo: prende o monstro canalizando, fere várias vezes e deixa o chão
+  let { bt, fa, fb } = duel('fire');
+  fb.x = fa.x + 50;
+  const hits = [];
+  const orig = bt.applyAbilityHit.bind(bt);
+  bt.applyAbilityHit = (s, t, ab, o) => { if (ab.id === 'channelBreath') hits.push(t.id); return orig(s, t, ab, o); };
+  bt.executeAbility(fa, ABILITIES.channelBreath, fb, null);
+  const channeling = fa.action && fa.action.type === 'channel';
+  for (let i = 0; i < 1.8 / SIM_DT && fa.action; i++) bt.updateAction(fa, SIM_DT);
+  check('Sopro Contínuo: canaliza, acerta várias vezes e deixa o chão em chamas', channeling && hits.length >= 6 && bt.zones.filter((q) => q.ground === 'fire').length >= 2, hits.length + ' acertos');
+  ({ bt, fa, fb } = duel('electric'));
+  bt.executeAbility(fa, ABILITIES.elementRain, fb, null);
+  check('Chuva Elemental: 5 impactos seguidos na área', bt.aoes.filter((a) => a.kind === 'rain').length === 5 && bt.aoes[0].x === fb.x);
+  // Marca Explosiva: gruda no alvo e explode depois em quem estiver em volta
+  ({ bt, fa, fb } = duel('fire'));
+  const C2 = mon({ family: 'reptile', seed: 503 });
+  const bt2 = arena([mon({ family: 'elemental', element: 'fire', seed: 501 })], [mon({ family: 'reptile', seed: 502 }), C2]);
+  const [a2, b2, c2] = bt2.fighters.map((f) => quiet(f));
+  a2.x = 150; a2.y = 200; b2.x = 300; b2.y = 200; c2.x = 320; c2.y = 214;
+  bt2.executeAbility(a2, ABILITIES.stickyBomb, b2, null);
+  const h0 = [b2.hp, c2.hp];
+  b2.x = 310;   // o alvo anda: a carga vai junto
+  for (let i = 0; i < 2.1 / SIM_DT; i++) bt2.updateAoes(SIM_DT);
+  check('Marca Explosiva: segue o alvo e explode nele e em quem está perto', b2.hp < h0[0] && c2.hp < h0[1] && !bt2.aoes.some((a) => a.kind === 'bomb'));
+  // Terremoto: arremessa as pedras e caixotes por perto nos inimigos
+  ({ bt, fa, fb } = duel('earth'));
+  bt.addProp('rock', fa.x + 40, fa.y); bt.addProp('crate', fa.x - 30, fa.y + 20);
+  bt.executeAbility(fa, ABILITIES.quake, fa, null);
+  check('Terremoto: as pedras e caixotes ao redor voam nos inimigos', bt.props.length === 0 && bt.projectiles.filter((p) => p.prop).length === 2);
+  // Desmoronamento: pedras ficam no chão por um tempo
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.rockfall, fb, null);
+  for (let i = 0; i < 1.1 / SIM_DT; i++) bt.updateAoes(SIM_DT);
+  const rocks = bt.props.filter((p) => p.type === 'rock');
+  check('Desmoronamento: fere, atordoa e deixa pedras no chão', !!bt.hasStatus(fb, 'stunned') && rocks.length >= 2 && rocks.every((p) => p.expire > bt.time));
+  bt.time += 20; bt.updateProps(SIM_DT);
+  check('as pedras do Desmoronamento somem depois', !bt.props.some((p) => p.type === 'rock'));
+  // Onda: deixa o chão por onde passa
+  ({ bt, fa, fb } = duel('water'));
+  fb.x = 420;
+  bt.executeAbility(fa, ABILITIES.wave, fb, null);
+  for (let i = 0; i < 1.2 / SIM_DT; i++) bt.updateProjectiles(SIM_DT);
+  check('Onda: deixa poças pelo caminho', bt.zones.filter((q) => q.ground === 'water').length >= 3);
+  // Teia: prende e deixa a teia no chão
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.web, fb, null);
+  for (let i = 0; i < 0.5 / SIM_DT; i++) bt.updateAoes(SIM_DT);
+  check('Teia: prende o alvo e fica no chão', !!bt.hasStatus(fb, 'rooted') && bt.zones.some((q) => q.style === 'web'));
+  // Jardim Vital: abóboras só para a própria equipe
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.4;
+  bt.executeAbility(fa, ABILITIES.garden, fa, null);
+  const fruits = bt.props.filter((p) => p.planted);
+  fb.hp = fb.maxHp * 0.3; fb.ai.prop = 1;
+  let stole = false;
+  for (let i = 0; i < 40; i++) { fb.prop.cd = 0; fb.prop.goal = null; bt.thinkProps(fb); if (fb.prop.goal && fb.prop.goal.planted) stole = true; }
+  fa.prop.cd = 0; bt.thinkProps(fa);
+  check('Jardim Vital: planta abóboras que só a própria equipe come', fruits.length >= 1 && fruits.every((p) => p.side === fa.side) && !stole && fa.prop.goal && fa.prop.goal.planted);
+  // Totem Elemental: dispara sozinho no inimigo mais perto
+  ({ bt, fa, fb } = duel('electric'));
+  fb.x = fa.x + 120;
+  bt.executeAbility(fa, ABILITIES.totem, fb, null);
+  const tot = bt.props.find((p) => p.type === 'totem');
+  const h2 = fb.hp;
+  for (let i = 0; i < 2 / SIM_DT; i++) bt.updateProps(SIM_DT);
+  check('Totem Elemental: dispara sozinho no inimigo perto dele', tot && tot.owner === fa && fb.hp < h2);
+  // Troca de Lugar, Casulo, Doação de Vida
+  const bt3 = arena([mon({ family: 'reptile', seed: 510 }), mon({ family: 'canine', seed: 511 })], [mon({ family: 'feline', seed: 512 })]);
+  const [t1, t2, e1] = bt3.fighters.map((f) => quiet(f));
+  t1.x = 100; t1.y = 250; t2.x = 300; t2.y = 200; e1.x = 320; e1.y = 200;
+  bt3.executeAbility(t1, ABILITIES.swap, t2, null);
+  check('Troca de Lugar: troca as posições, protege o aliado e provoca o inimigo', t1.x === 300 && t2.x === 100 && !!bt3.hasStatus(t2, 'phased') && t2.shield > 0 && bt3.hasStatus(e1, 'taunted') && e1.target === t1);
+  bt3.executeAbility(t1, ABILITIES.cocoon, t2, null);
+  const h3 = t2.hp;
+  bt3.dealDamage(e1, t2, 500, { type: 'physical' });
+  check('Casulo: não pode ser alvo nem recebe dano', !bt3.targetable(t2) && t2.hp === h3);
+  t2.hp = t2.maxHp * 0.5;
+  for (let i = 0; i < 2.1 / SIM_DT; i++) bt3.updateStatuses(t2, SIM_DT);
+  check('Casulo: ao sair, recupera vida', !bt3.hasStatus(t2, 'cocooned') && t2.hp > t2.maxHp * 0.5);
+  t2.hp = t2.maxHp * 0.3;
+  const hs = [t1.hp, t2.hp];
+  bt3.executeAbility(t1, ABILITIES.lifeGift, t2, null);
+  check('Doação de Vida: dá vida própria ao aliado (que recupera mais)', t1.hp < hs[0] && t2.hp - hs[1] > hs[0] - t1.hp);
+  // roubo de vida: habilidade, Sede de Sangue (dobro em quem sangra) e Pacto de Sangue
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.5; fb.x = fa.x + fa.radius + fb.radius + 2;
+  let h4 = fa.hp, d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, Object.assign({}, ABILITIES.vampBite, { apply: null }), { melee: true, noCrit: true });
+  check('Mordida Vampírica: recupera 70% do dano', Math.abs((fa.hp - h4) - (d4 - fb.hp) * 0.7) < 1e-6 && fa.hp > h4);
+  fa.mods = { lifesteal: 0.12, bleedSteal: true };
+  h4 = fa.hp; d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, ABILITIES.claw, { melee: true, noCrit: true, isBasic: true });
+  const plain = (fa.hp - h4) / (d4 - fb.hp);
+  bt.addStatus(fb, 'bleeding', 5, { src: fa });
+  h4 = fa.hp; d4 = fb.hp;
+  bt.applyAbilityHit(fa, fb, Object.assign({}, ABILITIES.claw, { hit: null }), { melee: true, noCrit: true, isBasic: true });
+  const vsBleed = (fa.hp - h4) / (d4 - fb.hp);
+  check('Sede de Sangue: 12% do dano (24% em quem sangra)', Math.abs(plain - 0.12) < 1e-6 && Math.abs(vsBleed - 0.24) < 1e-6, plain.toFixed(3) + ' / ' + vsBleed.toFixed(3));
+  const bt4 = arena([mon({ family: 'canine', seed: 520 }), mon({ family: 'canine', seed: 521 })], [mon({ family: 'feline', seed: 522 })]);
+  const [p1, p2] = bt4.fighters.map((f) => quiet(f));
+  p1.x = 100; p1.y = 200; p2.x = 160; p2.y = 200;
+  bt4.executeAbility(p1, ABILITIES.bloodPact, p1, null);
+  check('Pacto de Sangue: aliados por perto recuperam vida ao causar dano', !!bt4.hasStatus(p1, 'vampiric') && !!bt4.hasStatus(p2, 'vampiric'));
+  // Ferida Profunda corta a cura (STATUS_TUNING.grievous)
+  ({ bt, fa, fb } = duel('earth'));
+  fb.hp = 100;
+  const c1 = bt.heal(null, fb, 50);
+  fb.hp = 100;
+  bt.addStatus(fb, 'grievous', 3);
+  const c2b = bt.heal(null, fb, 50);
+  check('Ferida Profunda: ' + Math.round((1 - STATUS_TUNING.grievous.heal) * 100) + '% menos cura', Math.abs(c2b - c1 * STATUS_TUNING.grievous.heal) < 1e-6);
+  // Praga: ao acabar pula para o aliado do alvo mais perto; ao cair o alvo, também
+  const bt5 = arena([mon({ family: 'ghost', seed: 530 })], [mon({ family: 'canine', seed: 531 }), mon({ family: 'canine', seed: 532 }), mon({ family: 'canine', seed: 533 })]);
+  const [pg, q1, q2, q3] = bt5.fighters.map((f) => quiet(f));
+  pg.x = 100; q1.x = 300; q1.y = 200; q2.x = 340; q2.y = 200; q3.x = 420; q3.y = 300;
+  bt5.applyAbilityHit(pg, q1, ABILITIES.plague, {});
+  const hq = q1.hp;
+  for (let i = 0; i < 6.1 / SIM_DT; i++) bt5.updateStatuses(q1, SIM_DT);
+  check('Praga: fere com o tempo e, ao acabar, pula para o aliado mais perto', q1.hp < hq && !bt5.hasStatus(q1, 'plague') && !!bt5.hasStatus(q2, 'plague') && !bt5.hasStatus(q3, 'plague'));
+  q3.x = 360; q3.y = 200;
+  bt5.dealDamage(null, q2, 1e6, { type: 'true' });
+  check('Praga: se o alvo cai, ela pula na hora', q2.ko && !!bt5.hasStatus(q3, 'plague'));
+  // Confundir: golpeia o aliado mais perto
+  const bt6 = arena([mon({ family: 'ghost', seed: 540 })], [mon({ family: 'canine', seed: 541 }), mon({ family: 'canine', seed: 542 })]);
+  const [cf, k1, k2] = bt6.fighters.map((f) => quiet(f));
+  cf.x = 60; cf.y = 100; k1.x = 300; k1.y = 250; k2.x = 300 + k1.radius + k2.radius + 4; k2.y = 250;
+  bt6.addStatus(k1, 'confused', 2);
+  const hk = k2.hp;
+  for (let i = 0; i < 1.5 / SIM_DT; i++) bt6.stepFighter(k1, SIM_DT);
+  check('Confuso: não age normalmente e golpeia o próprio aliado ao lado', bt6.isCC(k1) && k2.hp < hk);
+  // Nuvem de Esporos e Estrepes
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.sporeCloud, fb, null);
+  tick(bt, 0.6);
+  check('Nuvem de Esporos: envenena e dá Ferida Profunda', !!bt.hasStatus(fb, 'poisoned') && !!bt.hasStatus(fb, 'grievous'));
+  ({ bt, fa, fb } = duel('earth'));
+  bt.executeAbility(fa, ABILITIES.caltrops, fb, null);
+  tick(bt, 0.6);
+  check('Estrepes: Lento e Sangrando', !!bt.hasStatus(fb, 'slowed') && !!bt.hasStatus(fb, 'bleeding'));
+  // Ceifar: área, roubo de vida e Ferida Profunda
+  ({ bt, fa, fb } = duel('earth'));
+  fa.hp = fa.maxHp * 0.5; fb.x = fa.x + fa.radius + fb.radius + 4;
+  const h5 = fa.hp;
+  bt.executeAbility(fa, ABILITIES.reap, fa, null);
+  check('Ceifar: fere ao redor, recupera vida e dá Ferida Profunda', fa.hp > h5 && !!bt.hasStatus(fb, 'grievous'));
+  // Corpo Tóxico, Coração Generoso, Instinto de Bando, Afinidade com o Terreno, Pegadas Elementais
+  ({ bt, fa, fb } = duel('earth'));
+  fb.mods = { toxic: 1 };
+  bt.dealDamage(fa, fb, 20, { type: 'physical', melee: true });
+  check('Corpo Tóxico: quem golpeia corpo a corpo é envenenado', !!bt.hasStatus(fa, 'poisoned'));
+  const bt7 = arena([mon({ family: 'reptile', seed: 550 }), mon({ family: 'canine', seed: 551 })], [mon({ family: 'feline', seed: 552 })]);
+  const [g1, g2, g3] = bt7.fighters.map((f) => quiet(f, 1000));
+  g1.mods = { rescueHeal: 0.15, rescueCd: 10 };
+  g2.hp = g2.maxHp * 0.4;
+  bt7.dealDamage(null, g2, g2.maxHp * 0.1, { type: 'true', raw: true });
+  const after1 = g2.hp / g2.maxHp;
+  g2.hp = g2.maxHp * 0.4;
+  bt7.dealDamage(null, g2, g2.maxHp * 0.1, { type: 'true', raw: true });
+  check('Coração Generoso: cura o aliado que cai abaixo de 35% (com recarga)', after1 > 0.3 && Math.abs(g2.hp / g2.maxHp - 0.3) < 1e-6);
+  g1.mods = { packDmg: 0.06 };
+  g1.x = 100; g1.y = 100; g2.x = 300; g2.y = 300;
+  const m0 = bt7.dmgDealtMult(g1, g3);
+  g2.x = 130; g2.y = 110;
+  check('Instinto de Bando: +6% de dano por aliado por perto', Math.abs(bt7.dmgDealtMult(g1, g3) / m0 - 1.06) < 1e-9);
+  ({ bt, fa, fb } = duel('fire'));
+  fa.mods = { terrain: 0.2 };
+  const lava = bt.makeZone({ type: 'lava', x: fa.x, y: fa.y, r: 30, duration: Infinity });
+  bt.zones.push(lava);
+  bt.stepFighter(fa, SIM_DT);
+  const hm = fa.hp;
+  tick(bt, 0.6);
+  check('Afinidade com o Terreno: +20% de dano no chão do elemento e imune a ele', fa.homeGround && Math.abs(bt.dmgDealtMult(fa, fb) / bt.dmgDealtMult(Object.assign({}, fa, { homeGround: false }), fb) - 1.2) < 1e-9 && fa.hp >= hm);
+  ({ bt, fa, fb } = duel('electric'));
+  fa.mods = { steps: 1.6 };
+  fa.vx = 40; fa.vy = 0; fa.aiT = 99; fa.basicCd = 99; fa.intent = null;
+  for (let i = 0; i < 2 / SIM_DT; i++) { fa.vx = 40; bt.stepFighter(fa, SIM_DT); }
+  check('Pegadas Elementais: deixa o chão do elemento por onde anda', bt.zones.filter((q) => q.ground === 'electric').length >= 2);
+  // Rajada Dispersa respinga; Cuspe Ácido a cada 3 acertos
+  const bt8 = arena([mon({ family: 'elemental', seed: 560 })], [mon({ family: 'canine', seed: 561 }), mon({ family: 'canine', seed: 562 })]);
+  const [s1, s2, s3] = bt8.fighters.map((f) => quiet(f));
+  s1.x = 100; s2.x = 300; s2.y = 200; s3.x = 318; s3.y = 205;
+  const h6 = s3.hp;
+  bt8.applyAbilityHit(s1, s2, ABILITIES.scatterShot, { projectile: true, isBasic: true, noCrit: true });
+  check('Rajada Dispersa: respinga no inimigo ao lado do alvo', s3.hp < h6);
+  s1.hitN = 0;
+  for (let i = 0; i < 3; i++) bt8.applyAbilityHit(s1, s2, ABILITIES.acidSpit, { projectile: true, isBasic: true, noCrit: true });
+  check('Cuspe Ácido: a cada 3 acertos, Ferida Profunda e Defesa Reduzida', !!bt8.hasStatus(s2, 'grievous') && !!bt8.hasStatus(s2, 'armorBreak'));
+  check('toda habilidade nova está em algum leque de partes', ['vampTouch', 'acidSpit', 'scatterShot', 'bloodthirst', 'generousHeart', 'elementalSteps', 'toxicBody', 'packInstinct', 'terrainAffinity', 'channelBreath', 'elementRain', 'sporeCloud', 'confusion', 'vampBite', 'plague', 'lifeGift', 'healRain', 'bloodPact', 'stickyBomb', 'quake', 'rockfall', 'wave', 'caltrops', 'web', 'garden', 'totem', 'swap', 'reap', 'cocoon']
+    .every((a) => FAMILY_IDS.some((fid) => ['body', 'head', 'arms', 'legs'].some((sl) => FAMILIES[fid].parts[sl].some((p) => p.pool.includes(raceAbility(a, fid)))))));
+}
+
+section('Curas e escudos: alvo único x área (v0.17)');
+{
+  const A = ABILITIES, HL = A.healingLight.power;
+  const pulses = (ab) => ab.tickHeal * ab.duration / 0.5;
+  check('cura em vários alvos: em cada um, menos que a de alvo único, mas não a metade',
+    [A.soothingSong.power, A.rejuvenate.power, pulses(A.healRain), pulses(A.sanctuary)].every((v) => v < HL && v > HL / 2),
+    [A.soothingSong.power, A.rejuvenate.power, pulses(A.healRain), pulses(A.sanctuary)].map((v) => (v / HL).toFixed(2)).join(' '));
+  check('escudo de alvo único: bem maior que a cura de alvo único (1,6x ou mais), por pouco tempo', A.barrier.shield >= HL * 1.6 && A.barrier.duration <= 5);
+  check('escudo em área: em cada um, menos que o de alvo único (mais da metade) e dura menos', A.dome.shield < A.barrier.shield && A.dome.shield > A.barrier.shield / 2 && A.dome.duration < A.barrier.duration);
+  const bt = arena([mon({ family: 'reptile', seed: 911 }), mon({ family: 'reptile', seed: 912 }), mon({ family: 'reptile', seed: 913 })], [mon({ family: 'canine', seed: 914 })]);
+  const [s1, s2, s3] = bt.fighters.map((f) => quiet(f));
+  s1.x = 100; s1.y = 200; s2.x = 150; s2.y = 200; s3.x = 400; s3.y = 200;
+  bt.executeAbility(s1, A.barrier, s2, null);
+  const single = s2.shield;
+  s2.shield = 0; s2.shieldT = 0;
+  bt.executeAbility(s1, A.dome, s1, null);
+  check('Redoma: escudo em quem está perto (inclusive em si), menor que o da Barreira; longe não pega', s1.shield > 0 && s2.shield > 0 && s3.shield === 0 && s2.shield < single, single.toFixed(1) + ' x ' + s2.shield.toFixed(1));
+  // (sem especiais e com o inimigo longe: nada de um escudo novo no meio do caminho, nem o do Golpe de Escudo)
+  s2.specials = []; bt.fighters[3].x = ARENA_W - 20; bt.fighters[3].y = 200;
+  for (let i = 0; i < (A.dome.duration + 0.1) / SIM_DT; i++) bt.stepFighter(s2, SIM_DT);
+  check('o escudo some depois do tempo', s2.shield === 0);
+  const heal = bt.healBase(s1, HL), shield = bt.healBase(s1, A.barrier.shield);
+  check('na mesma escala do dano: cura e escudo crescem com o Elemento de quem usa', shield / heal > 1.6 && bt.healBase(Object.assign({}, s1, { base: Object.assign({}, s1.base, { elem: s1.base.elem + 30 }) }), HL) > heal);
+}
+
+section('Buffs e debuffs mais fortes (v0.17)');
+{
+  const T = STATUS_TUNING;
+  const dm = (def) => (1 - def * T.armorBreak.def) * T.armorBreak.taken / (1 - def);
+  check('Defesa Reduzida pesa: +20% de dano ou mais num alvo de defesa média (0,15)', dm(0.15) >= 1.2, dm(0.15).toFixed(3));
+  check('Enfraquecido: -30% de dano; Marcado: +35% de dano recebido', T.weakened.dmg <= 0.7 && T.marked.taken >= 1.35);
+  check('Acelerado e Enfurecido mais fortes', T.hasted.atk >= 1.35 && T.enraged.dmg >= 1.4);
+  const { bt, fb } = duel('fire');
+  const t0 = bt.dmgTakenMult(fb), d0 = bt.defense(fb);
+  bt.addStatus(fb, 'armorBreak', 5);
+  check('o motor usa a tabela: Defesa Reduzida corta a defesa e aumenta o dano recebido', d0 > 0 && Math.abs(bt.defense(fb) - d0 * T.armorBreak.def) < 1e-9 && Math.abs(bt.dmgTakenMult(fb) / t0 - T.armorBreak.taken) < 1e-9);
+  check('as fichas leem a tabela (Maldição mostra os números atuais)', abilityTextSegments(ABILITIES.curse, 'fire').map((x) => x.t).join('').includes(Math.round((1 - T.armorBreak.def) * 100) + '%'));
+}
+
+section('Danos ao longo do tempo (v0.18): Toxina fixa, veneno pela vida atual, Definhar, Colheita e redução de dano fixa');
+{
+  const T = STATUS_TUNING;
+  const run = (bt, f, secs) => { const h = f.hp; for (let i = 0; i < Math.round(secs / SIM_DT); i++) bt.updateStatuses(f, SIM_DT); return h - f.hp; };
+  // Toxina (peixe): o valor da dose é fixo; Força e Elemento de quem aplica não mudam nada, só o nível
+  const A = duel('water'), B = duel('water'), C = duel('water');
+  B.fa.base.str *= 3; B.fa.base.elem *= 3;
+  C.fa.level = 60; C.fb.level = 60;   // (alvo do mesmo nível: sem a diferença de nível, só o valor da dose)
+  for (const D of [A, B, C]) D.bt.addToxin(D.fa, D.fb, 3);
+  const ta = run(A.bt, A.fb, 2), tb = run(B.bt, B.fb, 2), tc = run(C.bt, C.fb, 2);
+  check('Toxina: dano fixo por dose, igual com Força e Elemento 3x maiores', ta > 0 && Math.abs(ta - tb) < 1e-9, ta.toFixed(3) + ' x ' + tb.toFixed(3));
+  const per = (lv) => 3 * T.toxin.dps * levelHpScale(lv);
+  check('Toxina: 3 doses = 3x o valor da dose, que cresce só com o nível de quem aplica',
+    Math.abs(A.bt.dotRate(A.fb, A.bt.hasStatus(A.fb, 'toxin')) - per(A.fa.level)) < 1e-9 && Math.abs(tc / ta - per(60) / per(A.fa.level)) < 1e-6, (tc / ta).toFixed(3));
+  for (let i = 0; i < 12; i++) A.bt.addToxin(A.fa, A.fb, 1);
+  check('Toxina: até ' + T.toxin.max + ' doses', A.bt.hasStatus(A.fb, 'toxin').stacks === T.toxin.max);
+  const R = duel('water');
+  R.bt.addToxin(R.fa, R.fb, 1);
+  run(R.bt, R.fb, T.toxin.dur - 0.5);
+  R.bt.addToxin(R.fa, R.fb, 1);
+  run(R.bt, R.fb, 2);
+  const rs = R.bt.hasStatus(R.fb, 'toxin');
+  check('Toxina: a dose nova renova as antigas (sem deixar cair, elas se somam)', !!rs && rs.stacks === 2);
+  // Veneno (réptil): fração da vida ATUAL por dose, até o teto (menor em chefe)
+  const P = duel('earth'), Q = duel('earth');
+  Q.fb.hp = Q.fb.maxHp / 2;
+  P.bt.addPoison(P.fa, P.fb, 4); Q.bt.addPoison(Q.fa, Q.fb, 4);
+  const ps = P.bt.hasStatus(P.fb, 'poisoned');
+  check('Veneno: ' + fmtNum(T.poisoned.pct * 100, 1) + '% da vida ATUAL por dose por segundo', Math.abs(P.bt.dotRate(P.fb, ps) - P.fb.hp * 4 * T.poisoned.pct) < 1e-9);
+  const pa = run(P.bt, P.fb, 2), pb = run(Q.bt, Q.fb, 2);
+  check('... com metade da vida, metade do dano', Math.abs(pa / pb - 2) < 1e-9, (pa / pb).toFixed(4));
+  P.bt.addPoison(P.fa, P.fb, 20);
+  const pmax = P.bt.hasStatus(P.fb, 'poisoned');
+  check('Veneno: no máximo ' + Math.round(T.poisoned.cap * 100) + '% por segundo (' + fmtNum(T.poisoned.bossCap * 100, 1) + '% em chefe)', pmax.stacks === T.poisoned.max
+    && Math.abs(P.bt.dotRate(P.fb, pmax) - P.fb.hp * T.poisoned.cap) < 1e-9 && Math.abs(P.bt.dotRate(Object.assign({}, P.fb, { boss: {} }), pmax) - P.fb.hp * T.poisoned.bossCap) < 1e-9);
+  // Definhar (fantasma): acelera do começo ao fim
+  const W = duel('fire');
+  W.bt.addStatus(W.fb, 'withering', 4, { src: W.fa }, W.fa);
+  const w1 = run(W.bt, W.fb, 1);
+  run(W.bt, W.fb, 2);
+  const w4 = run(W.bt, W.fb, 1);
+  check('Definhar: o último segundo tira bem mais que o primeiro (' + Math.round(T.withering.start * 100) + '% a ' + Math.round(T.withering.end * 100) + '% da vida por segundo)', w1 > 0 && w4 > w1 * 2, w1.toFixed(1) + ' -> ' + w4.toFixed(1));
+  // Colheita: faz cair de uma vez o que faltava dos danos ao longo do tempo
+  const H = duel('water');
+  H.bt.addToxin(H.fa, H.fb, 3); H.bt.addPoison(H.fa, H.fb, 4);
+  run(H.bt, H.fb, 1);
+  const left = H.fb.statuses.filter((x) => DOT_STATUS.includes(x.id)).reduce((t, x) => t + H.bt.dotLeft(H.fb, x), 0);
+  const h0 = H.fb.hp;
+  H.bt.harvestDots(H.fa, H.fb, ABILITIES.soulHarvest.consumeDots);
+  check('Colheita de Almas: o que faltava cai de uma vez (x' + fmtNum(ABILITIES.soulHarvest.consumeDots, 1) + ') e os efeitos acabam',
+    left > 0 && Math.abs(h0 - H.fb.hp - left * ABILITIES.soulHarvest.consumeDots) < 1e-6 && !H.bt.hasStatus(H.fb, 'toxin') && !H.bt.hasStatus(H.fb, 'poisoned'));
+  // redução de dano fixa: tira um tanto de cada golpe (crescendo com o nível), mas sobra no mínimo 25%
+  const F = duel('fire');
+  const hit = (amount, mods) => { F.fb.mods = mods; F.fb.hp = F.fb.maxHp; return F.bt.dealDamage(F.fa, F.fb, amount, { type: 'physical' }); };
+  const red = ABILITIES.chitinPlates.mods.flatReduce * levelHpScale(F.fb.level);
+  const big0 = hit(60, {}), big1 = hit(60, { flatReduce: ABILITIES.chitinPlates.mods.flatReduce });
+  const small0 = hit(2, {}), small1 = hit(2, { flatReduce: ABILITIES.chitinPlates.mods.flatReduce });
+  check('Redução de dano fixa: tira o mesmo valor de cada golpe (castiga muitos golpes fracos), sobrando no mínimo 25%',
+    big0 > red * 4 && Math.abs(big0 - big1 - red) < 1e-9 && Math.abs(small1 - small0 * 0.25) < 1e-9, big0.toFixed(2) + '->' + big1.toFixed(2) + ' · ' + small0.toFixed(2) + '->' + small1.toFixed(2));
+}
+
+section('Estatísticas da luta (v0.18): cada monstro conta o que fez, fora do checksum');
+{
+  const { bt, fa, fb } = duel('water');
+  bt.dealDamage(fa, fb, 30, { type: 'physical' });
+  check('dano causado e recebido', fa.stats.dmgDealt > 0 && Math.abs(fa.stats.dmgDealt - fb.stats.dmgTaken) < 1e-9);
+  bt.addToxin(fa, fb, 2);
+  for (let i = 0; i < Math.round(2 / SIM_DT); i++) bt.updateStatuses(fb, SIM_DT);
+  check('dano ao longo do tempo (também entra no dano causado)', fa.stats.dotDealt > 0 && fa.stats.dmgDealt > fa.stats.dotDealt);
+  bt.addStatus(fb, 'stunned', 1.5, null, fa);
+  check('tempo de controle aplicado', Math.abs(fa.stats.ccTime - 1.5) < 1e-9, String(fa.stats.ccTime));
+  fb.cast = { kind: 'special', ab: ABILITIES.healingLight, t: 0 };
+  bt.interruptCast(fb, null, fa);
+  check('interrupções', fa.stats.interrupts === 1 && !fb.cast);
+  fa.hp = fa.maxHp - 100;
+  bt.heal(fa, fa, 40);
+  bt.addShield(fa, 25, 3, fa);
+  check('cura e escudo dados', Math.abs(fa.stats.healed - 40) < 1e-9 && Math.abs(fa.stats.shieldGiven - 25) < 1e-9, fa.stats.healed + ' · ' + fa.stats.shieldGiven);
+  bt.dealDamage(fa, fb, fb.hp + 10, { type: 'true', raw: true });
+  check('abates', fa.stats.kos === 1);
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8');
+  const block = bv.slice(bv.indexOf('const BATTLE_STATS'), bv.indexOf('];', bv.indexOf('const BATTLE_STATS')));
+  const keys = [...block.matchAll(/\['(\w+)'/g)].map((m) => m[1]);
+  check('a aba Estatísticas só mostra o que o motor conta', keys.length >= 8 && keys.every((k) => typeof fa.stats[k] === 'number'), keys.join(', '));
+  // contar não muda a luta: o checksum (servidor x aparelho) não lê as estatísticas de cada monstro
+  const rng = makeRng(4242);
+  const b2 = runToEnd(new Battle({ teamA: [generateMonster({ level: 20, rng }), generateMonster({ level: 20, rng })], teamB: [generateMonster({ level: 20, rng })], biome: 'forest', seed: 99, headless: true }));
+  const c0 = battleChecksum(b2);
+  for (const f of b2.fighters) for (const k of keys) f.stats[k] += 1000;
+  check('as estatísticas ficam fora do checksum', battleChecksum(b2) === c0);
+}
+
+section('Habilidades únicas por raça (v0.17): nenhuma igual entre biologias');
+{
+  const where = {};
+  for (const fid of FAMILY_IDS) for (const sl of ['body', 'head', 'arms', 'legs']) for (const p of FAMILIES[fid].parts[sl]) for (const a of p.pool) (where[a] = where[a] || new Set()).add(fid);
+  const shared = Object.keys(where).filter((a) => where[a].size > 1);
+  check('nenhuma habilidade aparece nos leques de duas raças', !shared.length, shared.join());
+  const names = {};
+  for (const a of Object.keys(where)) (names[ABILITIES[a].name] = names[ABILITIES[a].name] || []).push(a);
+  const dup = Object.keys(names).filter((n) => names[n].length > 1);
+  check('nenhum nome repetido entre as habilidades dos leques', !dup.length, dup.join());
+  const vs = Object.keys(where).filter((a) => ABILITIES[a].base);
+  check('toda versão de raça diz no que difere da base (nota com números)', vs.length > 250 && vs.every((a) => ABILITIES[a].raceNote && /\d|Elemento/.test(ABILITIES[a].raceNote)), vs.filter((a) => !ABILITIES[a].raceNote).join());
+  check('a versão tem as mesmas funções-chave e a mesma função da build da base', vs.every((a) => JSON.stringify(ABILITY_KEYS[a]) === JSON.stringify(ABILITY_KEYS[ABILITIES[a].base]) && JSON.stringify(BUILD_ROLE[a]) === JSON.stringify(BUILD_ROLE[ABILITIES[a].base])));
+  const varies = (base) => { const v = Object.values(RACE_VARIANTS[base]).map((id) => JSON.stringify(Object.assign({}, ABILITIES[id], { id: 0, name: 0, names: 0, race: 0, raceNote: 0, desc: 0 }))); return new Set(v).size === v.length; };
+  check('as versões da mesma habilidade são diferentes entre si (números, escala ou detalhe)', Object.keys(RACE_VARIANTS).every(varies), Object.keys(RACE_VARIANTS).filter((b) => !varies(b)).join());
+  check('Elemental: golpe físico vira dano elemental; Fantasma: físico escala com o Elemento', ABILITIES.whip_elemental.dmg === 'elemental' && ABILITIES.whip.dmg === 'physical' && ABILITIES.grabThrow_ghost.scale === 'elem');
+  const old = generateMonster({ family: 'canine', level: 10, rng: makeRng(77) });
+  old.abilities.special2 = 'charge'; old.parts.legs = FAMILIES.canine.parts.legs.findIndex((p) => p.pool.includes('charge_canine'));
+  check('monstro salvo com a habilidade antiga fica com a versão da raça dela', fitPools(old) >= 1 && old.abilities.special2 === 'charge_canine');
+  const nm = abilityName(ABILITIES.breath_reptile, 'fire');
+  check('nome por elemento também ganha o nome da raça', nm !== abilityName(ABILITIES.breath, 'fire') && nm.startsWith(abilityName(ABILITIES.breath, 'fire')), nm);
+}
+
+section('Objetos do cenário: bloqueiam tiros, quebram em áreas, explodem, desabam');
+{
+  // projétil contra objeto: Barricada aguenta 3 e quebra; Mureta bloqueia o tiro mas não a passagem
+  function shoot(bt, from, x, y) {
+    const p = bt.spawnProjectile(from, ABILITIES.pebbleToss, x, y, { isBasic: true });
+    for (let i = 0; i < 2 / SIM_DT && !p.dead; i++) bt.updateProjectiles(SIM_DT);
+    return p;
+  }
+  let { bt, fa, fb } = duel('earth');
+  fb.x = 400;
+  const bar = bt.addProp('barricade', 260, 194);
+  shoot(bt, fa, 400, 200); shoot(bt, fa, 400, 200);
+  const alive2 = !bar.gone;
+  const hb = fb.hp;
+  shoot(bt, fa, 400, 200);
+  check('Barricada: bloqueia 3 projéteis e quebra', alive2 && bar.gone && fb.hp === hb);
+  ({ bt, fa, fb } = duel('earth'));
+  fb.x = 400;
+  bt.addProp('lowWall', 260, 194);
+  const hw = fb.hp;
+  shoot(bt, fa, 400, 200);
+  fa.x = 260; fa.y = 194; bt.collide(fa);
+  check('Mureta: bloqueia o tiro, mas dá para passar por cima', fb.hp === hw && fa.x === 260 && fa.y === 194);
+  // Sacos de Areia (5 golpes -> areia); barris viram poça e óleo; óleo pega fogo
+  ({ bt, fa, fb } = duel('earth'));
+  const sb = bt.addProp('sandbags', 250, 200);
+  for (let i = 0; i < 5; i++) bt.damageProp(sb, 1, fa);
+  check('Sacos de Areia: aguentam 5 golpes e viram areia (atola)', sb.gone && bt.zones.some((z) => z.type === 'sand'));
+  const wb = bt.addProp('waterBarrel', 150, 150);
+  bt.damageProp(wb, 99, fa);
+  check("Barril d'Água: quebra numa poça que molha", bt.zones.some((z) => z.type === 'puddle'));
+  const ob = bt.addProp('oilBarrel', 350, 280);
+  bt.damageProp(ob, 99, fa);
+  const oil = bt.zones.find((z) => z.type === 'oil');
+  fa.element = 'fire';
+  bt.leaveGround(fa, 350, 280, 14, 3, 2);
+  check('Barril de Óleo: vira óleo, e o fogo incendeia o óleo', !!oil && oil.done && bt.zones.some((z) => z.type === 'flames'));
+  // Barril de Pólvora explode em cadeia; Cristal Instável atordoa
+  ({ bt, fa, fb } = duel('earth'));
+  fb.x = 262; fb.y = 200;
+  const k1 = bt.addProp('powderKeg', 250, 200), k2 = bt.addProp('powderKeg', 285, 200), cr = bt.addProp('unstableCrystal', 300, 214);
+  const hx = fb.hp;
+  bt.damageProp(k1, 1, fa);
+  check('Barril de Pólvora: explode, fere e deixa chamas', fb.hp < hx && bt.zones.some((z) => z.type === 'flames'));
+  check('explosão em cadeia: o barril e o cristal ao lado também explodem', k2.gone && cr.gone && !!bt.hasStatus(fb, 'stunned'));
+  // Cupinzeiro vira buraco (cai uma vez a cada 3 s); Colmeia solta enxame; Ânfora solta névoa que cura
+  ({ bt, fa, fb } = duel('earth'));
+  const tm = bt.addProp('termiteMound', fb.x, fb.y);
+  bt.damageProp(tm, 99, fa);
+  tick(bt, 0.6);
+  const fell1 = !!bt.hasStatus(fb, 'stunned');
+  bt.removeStatus(fb, 'stunned'); fb.dr = { hardUntil: -1, soft: {} };
+  tick(bt, 1);
+  check('Cupinzeiro: vira buraco; quem cai fica atordoado (de novo só depois de 3 s)', fell1 && !bt.hasStatus(fb, 'stunned') && bt.zones.some((z) => z.type === 'pit'));
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = fb.x - 20;
+  bt.damageProp(bt.addProp('hive', fb.x - 10, fb.y), 99, fa);
+  tick(bt, 0.6);
+  check('Colmeia: o enxame envenena todos por perto (dos dois lados)', !!bt.hasStatus(fa, 'poisoned') && !!bt.hasStatus(fb, 'poisoned'));
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = fb.x - 20; fa.hp = 100; fb.hp = 100;
+  bt.damageProp(bt.addProp('sacredUrn', fb.x - 10, fb.y), 99, fa);
+  tick(bt, 0.6);
+  check('Ânfora Sagrada: a névoa cura todos por perto', fa.hp > 100 && fb.hp > 100);
+  // Gêiser, Cogumelo de Esporos, Pilar Rachado, Arbusto Espinhoso
+  ({ bt, fa, fb } = duel('earth'));
+  const gy = bt.addProp('geyser', fb.x, fb.y);
+  gy.ventT = 0.05;
+  const hg = fb.hp;
+  bt.updateProps(0.1);
+  check('Gêiser: jorra em quem está em cima (fere, molha e atordoa)', fb.hp < hg && !!bt.hasStatus(fb, 'wet') && !!bt.hasStatus(fb, 'stunned'));
+  ({ bt, fa, fb } = duel('earth'));
+  const sh = bt.addProp('sporeShroom', fb.x + 4, fb.y);
+  bt.updateProps(SIM_DT);
+  const n1 = bt.zones.filter((z) => z.type === 'toxic').length;
+  bt.updateProps(SIM_DT);
+  check('Cogumelo de Esporos: solta esporos em quem encosta (e recarrega)', n1 === 1 && bt.zones.filter((z) => z.type === 'toxic').length === 1 && sh.puffCd > 0);
+  ({ bt, fa, fb } = duel('earth'));
+  fa.x = 150; fb.x = 250; fb.y = 200;
+  const pil = bt.addProp('crackedPillar', 200, 200);
+  const hp7 = fb.hp;
+  bt.damageProp(pil, 99, fa);
+  check('Pilar Rachado: desaba para o lado oposto ao golpe, ferindo e atordoando quem está embaixo', fb.hp < hp7 && !!bt.hasStatus(fb, 'stunned') && bt.props.some((p) => p.type === 'rock'));
+  ({ bt, fa, fb } = duel('earth'));
+  bt.addProp('thornBush', fb.x, fb.y);
+  bt.updateProps(0.6);
+  check('Arbusto Espinhoso: quem passa por dentro sangra', !!bt.hasStatus(fb, 'bleeding'));
+  // IA: atira no barril quando ele está perto dos inimigos (e longe dos aliados)
+  const bt9 = arena([mon({ family: 'elemental', seed: 570 })], [mon({ family: 'canine', seed: 571 }), mon({ family: 'canine', seed: 572 })]);
+  const [sh1, en1, en2] = bt9.fighters.map((f) => quiet(f));
+  sh1.basic = ABILITIES.elementalBolt; sh1.tactics = 3;
+  sh1.x = 150; sh1.y = 200; en1.x = 250; en1.y = 180; en2.x = 262; en2.y = 222;
+  const keg = bt9.addProp('powderKeg', 255, 200);
+  let aimed = false;
+  for (let i = 0; i < 40 && !aimed; i++) {
+    sh1.target = en1; sh1.basicCd = 0; sh1.energy = 100; sh1.intent = null; bt9.projectiles = [];
+    bt9.tryAct(sh1);
+    aimed = bt9.projectiles.some((p) => Math.abs(p.dy * (keg.x - p.x) - p.dx * (keg.y - 4 - p.y)) < 1);
+  }
+  check('IA: atira no Barril de Pólvora perto dos inimigos', aimed);
+  check('arenas desenhadas não usam zonas temporárias', Object.values(ZONE_DEFS).some((z) => z.temp));
+}
+
+section('Bandos: 3 a 6 selvagens com um líder (mesma dificuldade do Alfa)');
+{
+  const P = generatePack({ family: 'canine', level: 12, biome: 'forest', rng: makeRng(9) });
+  check('bando gerado: 3 a 6 da mesma família, líder no nível sorteado', P.length >= 3 && P.length <= 6 && P.every((m) => m.family === 'canine') && P[0].level === 12 && P.every((m) => m.level >= 11 && m.level <= 12));
+  const sizes = new Set();
+  for (let i = 0; i < 200; i++) sizes.add(packSize(makeRng(100 + i)));
+  check('tamanhos de 3 a 6', [3, 4, 5, 6].every((n) => sizes.has(n)) && sizes.size === 4);
+  check('Criaturas Míticas e Deuses não andam em bando', !PACK_NAMES.mythic && !PACK_NAMES.god && !!PACK_NAMES.canine);
+  const mk = (n, tier) => {
+    const B = Array.from({ length: n }, (_, i) => mon({ family: 'canine', seed: 600 + i }));
+    const bt = arena([mon({ family: 'reptile', seed: 650 }), mon({ family: 'bird', seed: 651 })], B, { mode: 'pack', pack: tier });
+    return bt;
+  };
+  let bt = mk(4, 0);
+  const side1 = bt.realFighters(1);
+  const ref = new Battle({ teamA: [mon({ family: 'reptile', seed: 650 })], teamB: [mon({ family: 'canine', seed: 601 })], biome: 'forest', seed: 1, headless: true, mode: 'trainer' });
+  const normalHp = ref.fighters[1].maxHp;
+  check('bando de 4: cada um com a vida do bando, o líder com mais', Math.abs(side1[1].maxHp / normalHp - PACK.hp[4]) < 0.02 && Math.abs(side1[0].maxHp / side1[1].maxHp - PACK.leaderHp * side1[0].pctHp / side1[1].pctHp) < 0.5 && side1[0].pack.lead && !side1[1].pack.lead);
+  const fa = bt.fighters[0];
+  const withLead = bt.packDmg(side1[1], fa);
+  bt.dealDamage(null, side1[0], 1e7, { type: 'true' });
+  check('o líder caído abala o bando (Enfraquecido) e acaba a Liderança', side1.slice(1).every((f) => bt.hasStatus(f, 'weakened')) && bt.packDmg(side1[1], fa) < withLead);
+  bt = mk(3, 1);
+  const lead = bt.realFighters(1)[0], mate = bt.realFighters(1)[1];
+  mate.hp = mate.maxHp * 0.5;
+  lead.pack.howlT = 0.01;
+  bt.stepPack(lead, 0.05);
+  check('nível 1+: o líder uiva, cura e acelera o bando', mate.hp > mate.maxHp * 0.5 && !!bt.hasStatus(mate, 'hasted'));
+  bt = mk(5, 2);
+  const [x0, x1, x2] = bt.realFighters(1), tgt = bt.fighters[0];
+  x0.target = tgt; x1.target = tgt; x2.target = null;
+  const g1 = bt.packDmg(x1, tgt);
+  x2.target = tgt;
+  check('nível 2+: Cerco (mais membros no mesmo alvo, mais dano)', Math.abs(bt.packDmg(x1, tgt) / g1 - (1 + PACK.gang * 2) / (1 + PACK.gang)) < 1e-9);
+  bt = mk(5, 3);
+  const hidden = bt.realFighters(1).filter((f) => bt.hasStatus(f, 'stealth'));
+  check('nível 3: Emboscada (2 escondidos nos flancos, perto da retaguarda)', hidden.length === 2 && hidden.every((f) => f.y > ARENA.y1 - 90));
+  check('bando: a diferença de nível vale igual (+100% com 10 níveis acima)', (() => { const b = mk(3, 0); const [a] = b.realFighters(0); const [e] = b.realFighters(1); a.level = 20; e.level = 10; return Math.abs(b.levelGap(a, e) - (1 + 10 * LEVEL_GAP.above)) < 1e-9 && Math.abs(b.levelGap(a, e) - 2) < 1e-9; })());
+  // revanche da docilização: só o escolhido volta
+  bt = mk(4, 0);
+  for (const f of bt.realFighters(1)) bt.dealDamage(null, f, 1e7, { type: 'true' });
+  bt.checkVictory();
+  bt.refight(0.15, 2);
+  const back = bt.realFighters(1).filter((f) => !f.ko);
+  check('bando: na revanche da docilização só o escolhido volta', back.length === 1 && back[0] === bt.realFighters(1)[2] && Math.abs(back[0].hp / back[0].maxHp - 0.15) < 1e-9);
+  // determinismo: lutas de bando em arenas com os objetos novos, servidor x aparelho
+  const viaJson = (x) => JSON.parse(JSON.stringify(x));
+  const NEWP = ['lowWall', 'barricade', 'sandbags', 'waterBarrel', 'oilBarrel', 'powderKeg', 'unstableCrystal', 'termiteMound', 'hive', 'sacredUrn', 'geyser', 'sporeShroom', 'crackedPillar', 'thornBush'];
+  let same = 0, total = 0;
+  for (let i = 0; i < 16; i++) {
+    const rng = makeRng(4242 + i);
+    const props = Array.from({ length: 8 }, () => [rng.pick(NEWP), rng.range(60, 420), rng.range(110, 280)]);
+    const setup = { teamA: Array.from({ length: 3 }, () => generateMonster({ level: 20, rng })), teamB: generatePack({ family: rng.pick(Object.keys(PACK_NAMES)), level: 20, rng }),
+      biome: 'forest', mode: 'pack', pack: i % 4, seed: rng.int(1, 2e9), tactics: [3, i % 4], arena: { id: 't', name: 't', biome: 'forest', props, zones: [] } };
+    const server = runToEnd(new Battle(Object.assign(viaJson(setup), { headless: true })));
+    const client = new Battle(viaJson(setup));
+    runToEnd(client);
+    for (let k = 0; k < 97; k++) client.update(SIM_DT);
+    total++;
+    if (battleChecksum(server) === battleChecksum(client) && server.winner === client.winner) same++;
+  }
+  check('16 lutas de bando em arenas com os objetos novos: idênticas no servidor e no aparelho', same === total, same + '/' + total);
+}
+
+section('Visual das habilidades (v0.18): cada habilidade com o seu desenho, sem nome em balão');
+{
+  // js/skillfx.js é só da tela (pode sortear à vontade): carregado aqui só para conferir as receitas
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/skillfx.js'), 'utf8'), { filename: 'js/skillfx.js' });
+  const active = Object.values(ABILITIES).filter((a) => a.slot !== 'passive');
+  const miss = active.filter((a) => !SKILL_FX[sfxBaseId(a)]).map((a) => a.id);
+  check('toda habilidade ativa (das raças e dos chefes) tem receita de visual', !miss.length, miss.join(', '));
+  const orphan = Object.keys(SKILL_FX).filter((id) => !ABILITIES[id] && id !== PSY_ORB_AB.id);
+  check('toda receita é de uma habilidade que existe', !orphan.length, orphan.join(', '));
+  const racialOk = active.filter((a) => a.base && !a.boss).every((a) => sfxBaseId(a) === a.base);
+  const bossOk = active.filter((a) => a.boss).every((a) => a.vfxBase && ABILITIES[a.vfxBase] && sfxBaseId(a) === abilityBaseId(a.vfxBase));
+  check('a versão de cada raça usa o visual da base; a de chefe, o da habilidade de origem', racialOk && bossOk);
+  const src = ['js/battle.js', 'js/render.js', 'js/battleview.js', 'js/skillfx.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  check('nada de nome da habilidade em balão sobre quem usa (callout)', !/callout/.test(src));
+  check('toda reação de elemento e todo Ataque Combinado têm o seu desenho', REACTIONS.every((r) => SFX_REACT[r.id]) && Object.keys(COMBOS).every((k) => SFX_COMBO[k]),
+    REACTIONS.filter((r) => !SFX_REACT[r.id]).map((r) => r.id).concat(Object.keys(COMBOS).filter((k) => !SFX_COMBO[k])).join(', '));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/skillfx.js depois de js/render.js', idx.indexOf('js/render.js') > 0 && idx.indexOf('js/skillfx.js') > idx.indexOf('js/render.js'));
+}
+
+section('Demonstração das habilidades (v0.18): ver em ação antes de escolher ou comprar');
+{
+  // js/abdemo.js é só da tela: a mini-luta (setup/step) roda sem desenho, aqui no Node
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/abdemo.js'), 'utf8'), { filename: 'js/abdemo.js' });
+  const ids = Object.values(ABILITIES).filter((a) => !a.boss).map((a) => a.id);
+  const bad = [], silent = [];
+  ids.forEach((id, i) => {
+    try {
+      const d = AbilityDemo.setup(id, { el: ELEMENT_IDS[i % 4], star: 1 + (i % 5) });
+      for (let k = 0; k < 180; k++) AbilityDemo.step(d, 1 / 60);
+      if (ABILITIES[id].slot !== 'passive' && d.fired == null) silent.push(id);
+    } catch (e) { bad.push(id + ': ' + e.message); }
+  });
+  check('toda habilidade (a base e a versão de cada raça) monta a demonstração', !bad.length, bad.slice(0, 3).join(' | '));
+  check('na demonstração, toda habilidade ativa sai em até 3 s', !silent.length, silent.slice(0, 8).join(', '));
+  // com o monstro do jogador: uma cópia dele usa a habilidade, com a estrela pedida, e o original não muda
+  const m = mon({ family: 'reptile', seed: 4401, level: 20 });
+  const before = JSON.stringify(m);
+  const special = FAMILIES.reptile.parts.head[m.parts.head].pool[0];
+  const d = AbilityDemo.setup(special, { mon: m, star: 4 });
+  for (let k = 0; k < 180; k++) AbilityDemo.step(d, 1 / 60);
+  check('com o monstro do jogador: uma cópia dele usa a habilidade (na estrela pedida) e o original não muda',
+    JSON.stringify(m) === before && d.fc.mon !== m && d.fc.specials[0].id === special && d.fc.specials[0].lv === 4 && d.fired != null);
+  const src = fs.readFileSync(path.join(ROOT, 'js/abdemo.js'), 'utf8');
+  check('a demonstração só roda na tela: não fala com o servidor', !/\bNet\.|Game\.cmd|fetch\(|WebSocket|\bWorld\./.test(src));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/abdemo.js depois de js/skillfx.js', idx.indexOf('js/abdemo.js') > idx.indexOf('js/skillfx.js') && idx.indexOf('js/skillfx.js') > 0);
+  const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), game = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('a ficha de cada habilidade tem "Ver em ação" e o Laboratório mostra a habilidade em ação antes de trocar', /Ver em ação/.test(ui) && /UI\.abilityDemo\(/.test(game));
+}
+
+section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8');
+  const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
+  check('battle.js só usa matemática determinística (sem Math.sin/cos/atan2/exp/hypot/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
+  // "servidor": sem visual; "aparelho": com visual, monstros vindos por JSON e passos extras
+  // depois do fim (animação de vitória e da poção) antes da revanche
+  const viaJson = (x) => JSON.parse(JSON.stringify(x));
+  let same = 0, total = 0, refSame = 0, refTotal = 0, firstDiff = '';
+  for (let i = 0; i < 40; i++) {
+    const rng = makeRng(31337 + i);
+    const L = rng.pick([1, 5, 12, 30, 60]);
+    const wild = i % 3 === 0;
+    const A = Array.from({ length: rng.int(1, 3) }, () => generateMonster({ level: L, rng }));
+    const B = Array.from({ length: wild ? 1 : rng.int(1, 3) }, () => generateMonster({ level: L, rng }));
+    const bonds = {};
+    if (A.length >= 2 && rng.chance(0.5)) bonds[A[0].id < A[1].id ? A[0].id + '|' + A[1].id : A[1].id + '|' + A[0].id] = rng.pick(['companions', 'lovers']);
+    const setup = { teamA: A, teamB: B, biome: rng.pick(BIOME_IDS), mode: wild ? 'wild' : 'trainer', seed: rng.int(1, 2e9), bonds, tactics: [3, rng.int(0, 3)], alpha: wild ? rng.int(0, 3) : undefined };
+    const server = runToEnd(new Battle(Object.assign(viaJson(setup), { headless: true })));
+    const client = new Battle(viaJson(setup));
+    runToEnd(client);
+    for (let k = 0; k < 97; k++) client.update(SIM_DT);   // animação do fim
+    total++;
+    if (battleChecksum(server) === battleChecksum(client) && server.winner === client.winner) same++;
+    else if (!firstDiff) firstDiff = 'luta ' + i;
+    // revanche da docilização (selvagem vencido volta com 15% da vida)
+    if (wild && server.winner === 0) {
+      server.refight(0.15); runToEnd(server);
+      for (let k = 0; k < 211; k++) client.update(SIM_DT); // animação da poção
+      client.refight(0.15); runToEnd(client);
+      refTotal++;
+      if (battleChecksum(server) === battleChecksum(client)) refSame++;
+      else if (!firstDiff) firstDiff = 'revanche ' + i;
+    }
+  }
+  check('40 lutas: servidor (sem visual) e aparelho (com visual) terminam idênticos', same === total, same + '/' + total + ' ' + firstDiff);
+  check('revanches da docilização também idênticas', refTotal > 0 && refSame === refTotal, refSame + '/' + refTotal + ' ' + firstDiff);
+}
+
+section('Jogo online (nada roda sem o servidor) e app instalável');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const exists = (f) => fs.existsSync(path.join(ROOT, f));
+  const html = read('index.html');
+  const sw = read('sw.js');
+  check('service worker não guarda o jogo no aparelho (sem cache offline)', !/cache\.addAll|caches\.open|cache\.put/.test(sw));
+  check('service worker apaga os caches antigos da v0.5', /caches\.delete/.test(sw));
+  const pageFiles = [...html.matchAll(/<script src="([^"]+)"/g), ...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+  const missing = pageFiles.filter((f) => !exists(f));
+  check('todo arquivo que o index.html carrega existe', missing.length === 0, missing.join(', '));
+  check('o cliente não salva progresso no aparelho', !/localStorage\.setItem\(\s*SAVE_KEY|beastArena\.save\.v1'\s*,/.test(read('js/game.js')) && !/setItem\('beastArena\.save/.test(read('js/net.js')));
+  const gameSrc = read('js/game.js');
+  const gen = gameSrc.match(/\b(generateMonster|generateWild|generateTrainerTeam|mutatePart|addXp)\s*\(/g);
+  check('o cliente não gera monstros nem aplica recompensas (só o servidor)', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  // tamanho de um PNG lido do cabeçalho (IHDR)
+  const pngSize = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return b.toString('ascii', 1, 4) === 'PNG' ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) : null; };
+  let manifest = null;
+  try { manifest = JSON.parse(read('manifest.webmanifest')); } catch (e) { /* inválido */ }
+  check('manifesto é JSON válido com nome e ícones', !!(manifest && manifest.name && manifest.start_url && manifest.icons && manifest.icons.length));
+  if (manifest) {
+    const badIcons = manifest.icons.filter((i) => !exists(i.src) || pngSize(i.src) !== i.sizes);
+    check('ícones do manifesto existem e têm o tamanho declarado', badIcons.length === 0, badIcons.map((i) => i.src).join(', '));
+    check('há ícone "maskable" (Android) e ícone de 512 px', manifest.icons.some((i) => i.purpose === 'maskable') && manifest.icons.some((i) => i.sizes === '512x512'));
+  }
+  const apple = (html.match(/rel="apple-touch-icon" href="([^"]+)"/) || [])[1];
+  check('ícone do iPhone (180 px) existe', !!apple && exists(apple) && pngSize(apple) === '180x180');
+  // fonts/fonts.css precisa estar em dia com os .woff2 (gerado por tools/fontes.js)
+  const fcss = exists('fonts/fonts.css') ? read('fonts/fonts.css') : '';
+  const stale = ['press-start-2p-latin.woff2', 'vt323-latin.woff2'].filter((f) => !fcss.includes(fs.readFileSync(path.join(ROOT, 'fonts', f)).toString('base64')));
+  check('fonts/fonts.css embute as fontes atuais (node tools/fontes.js)', stale.length === 0, stale.join(', '));
+  check('licenças das fontes presentes', exists('fonts/OFL-PressStart2P.txt') && exists('fonts/OFL-VT323.txt'));
+}
+
+section('Mundo: conteúdo (conteudo/) conferido');
+{
+  const os = require('os');
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const G = loadShared();
+  let c = null, err = null;
+  try { c = loadContent(G); } catch (e) { err = e; }
+  check('todo o conteúdo do mundo é válido', !!c, err && err.message);
+  if (c) {
+    check('sem avisos (tudo alcançável, todo NPC colocado)', c.warnings.length === 0, c.warnings.join(' | '));
+    check('o mapa inicial é seguro', c.maps[c.world.startMap].safe === true);
+    const npcRoles = new Set(Object.values(c.npcs).map((n) => n.role));
+    check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
+    check('todo bioma tem pelo menos um mapa com monstros', G.BIOME_IDS.every((b) => Object.values(c.maps).some((m) => m.biome === b && m.spawns.length)));
+    const trainers = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.biome != null && n.trainer.idx != null);
+    check('os 24 treinadores dos 8 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 24);
+    // v0.23: as regiões da história são uma escada do 1 ao 50 (cada uma começa onde a anterior termina, sem se misturar),
+    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem
+    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+    const bandOf = (id) => { const z = c.maps[id].spawns.map((x) => x.levels); return [Math.min(...z.map((l) => l[0])), Math.max(...z.map((l) => l[1]))]; };
+    const bands = STORY.map(bandOf);
+    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 50', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 50,
+      bands.map((b, i) => STORY[i] + ' ' + b.join('-')).join(', '));
+    check('... cada região com pelo menos 5 níveis para subir lá dentro, e a faixa do bioma igual à da região (treinadores gerados)',
+      bands.every(([a, b]) => b - a >= 5) && STORY.every((id, i) => JSON.stringify(G.BIOMES[c.maps[id].biome].levels) === JSON.stringify(bands[i])));
+    const sovs = STORY.map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
+    check('o Soberano de cada região fica no topo da faixa dela', sovs.every((b, i) => b && b.mon.level === bands[i][1]), sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
+    const mapOfNpc = {};
+    for (const m of Object.values(c.maps)) for (const n of m.npcs) mapOfNpc[n.id] = m.id;
+    const outOfBand = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.team && STORY.includes(mapOfNpc[n.id])).filter((n) => {
+      const b = bands[STORY.indexOf(mapOfNpc[n.id])];
+      return !n.trainer.team.every((x) => x.level >= b[0] && x.level <= b[1]);
+    });
+    check('treinadores com equipe escrita ficam na faixa da região do mapa deles', !outOfBand.length, outOfBand.map((n) => n.id).join(', '));
+    // cada Boss Global abre depois de um capítulo: fica acima da faixa daquela região, ao alcance do teto das lutas
+    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario' };
+    const gb = Object.values(c.bosses).filter((b) => b.type === 'global');
+    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 4 && gb.every((b) => {
+      const top = bands[STORY.indexOf(OPENS[b.id])][1];
+      return b.mon.level > top && b.mon.level <= top + G.LEVEL_CAP;
+    }), gb.map((b) => b.id + ' ' + b.mon.level).join(', '));
+    // v0.25: nenhuma construção da vila repete o desenho de outra (casas e barracas em estilos diferentes:
+    // objectVariants) e cada estabelecimento é uma construção própria, com a porta levando ao seu interior
+    const vilaMap = c.maps[c.world.startMap];
+    const vv = G.objectVariants(vilaMap);
+    const BUILD = new Set(['house', 'bigHouse', 'clinic', 'lab', 'shop', 'tent', 'stall', 'coliseum', 'bell', 'machine', 'altar', 'windmill', 'statue', 'well']);
+    const looks = vilaMap.objects.map((o, i) => [o[0], vv[i]]).filter(([t]) => BUILD.has(t)).map(([t, v]) => t + (G.OBJECT_STYLES[t] ? ':' + v : ''));
+    check('vila: nenhuma construção repete o desenho de outra', looks.length >= 8 && new Set(looks).size === looks.length, looks.join(', '));
+    const ESTAB = { clinic: 'casa_de_cura', lab: 'laboratorio', shop: 'emporio', coliseum: 'saguao_do_coliseu' };
+    const doors = Object.entries(ESTAB).filter(([type, inside]) => {
+      const o = vilaMap.objects.find((x) => x[0] === type);
+      const fw = G.WORLD_OBJECTS[type].foot[0];
+      return o && vilaMap.portals.some((p) => p.to === inside && p.y === o[2] + 1 && p.x >= o[1] && p.x + (p.w || 1) <= o[1] + fw);
+    });
+    check('vila: Casa de Cura, Laboratório, Empório e Coliseu são construções próprias, com a porta de cada uma levando ao interior dela', doors.length === 4, doors.map(([t]) => t).join(', '));
+    const hasObj = (id, t) => c.maps[id].objects.some((o) => o[0] === t);
+    const hasFloor = (id, t) => c.maps[id].ground.some((r) => r.includes(t));
+    check('interiores com a cara de cada um: azulejo, armários de remédio e leitos na Casa de Cura; ladrilho, tanques e bancadas no Laboratório; prateleiras de mercadorias no Empório',
+      hasFloor('casa_de_cura', 't') && hasObj('casa_de_cura', 'cabinet') && hasObj('casa_de_cura', 'bed') && hasFloor('laboratorio', 'k') && hasObj('laboratorio', 'tank') && hasObj('laboratorio', 'labTable') && hasObj('emporio', 'goods'));
+    // v0.26: a praça da vila tem calçada, o mosaico do sol com o chafariz no meio, canteiros e bancos
+    const fountain = vilaMap.objects.find((o) => o[0] === 'fountain');
+    const sunCells = [];
+    vilaMap.ground.forEach((row, y) => [...row].forEach((t, x) => { if (t === 'r') sunCells.push([x, y]); }));
+    const sx = sunCells.map((c) => c[0]), sy = sunCells.map((c) => c[1]);
+    const sunMid = [(Math.min(...sx) + Math.max(...sx) + 1) / 2, (Math.min(...sy) + Math.max(...sy) + 1) / 2];
+    check('praça da vila: calçada portuguesa, chafariz no meio do mosaico do sol, 4 canteiros e bancos',
+      hasFloor(vilaMap.id, 'o') && !!fountain && sunCells.length >= 24 && fountain[1] + 2 === sunMid[0] && fountain[2] === sunMid[1] && vilaMap.objects.filter((o) => o[0] === 'planter').length === 4 && vilaMap.objects.filter((o) => o[0] === 'bench').length >= 2,
+      JSON.stringify({ fountain, sunMid }));
+    // v0.26.1: a praça se desfaz em degradê no chão em volta (sem borda reta nem moldura escura): o chão da vila desenhado
+    // de verdade (js/worldart.js, sem navegador: o canvas só guarda os pixels)
+    global.document = { createElement: () => { const cv = { width: 0, height: 0 }; cv.getContext = () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (img) => { cv.data = img.data; } }); return cv; } };
+    for (const f of ['js/scenery.js', 'js/worldart.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+    const gcv = WorldArt.ground(vilaMap);
+    delete global.document;
+    const gpx = (x, y) => { const i = (y * gcv.width + x) * 4; return [gcv.data[i], gcv.data[i + 1], gcv.data[i + 2]]; };
+    const isStone = ([r, g, bl]) => (r + g + bl) / 3 > 175 && Math.max(r, g, bl) - Math.min(r, g, bl) < 64;
+    const isDark = ([r, g, bl]) => (r + g + bl) / 3 < 70;
+    const inPlaza = (x, y) => x >= 0 && y >= 0 && x < gcv.width && y < gcv.height && 'or'.includes(vilaMap.ground[y >> 4][x >> 4]);
+    const bandIn = [], bandOut = [];
+    for (let y = 0; y < gcv.height; y++) for (let x = 0; x < gcv.width; x++) {
+      const pin = inPlaza(x, y);
+      let d = 0;
+      for (let k = 1; k <= 6 && !d; k++) if (inPlaza(x + k, y) !== pin || inPlaza(x - k, y) !== pin || inPlaza(x, y + k) !== pin || inPlaza(x, y - k) !== pin) d = k;
+      if (d) (pin ? bandIn : bandOut).push(gpx(x, y));
+    }
+    const share = (list, fn) => list.filter(fn).length / list.length;
+    check('praça em degradê: perto da borda faltam pedrinhas (aparece o chão) e algumas se soltam por cima da terra e da grama em volta, sem moldura escura',
+      share(bandIn, isStone) > 0.2 && share(bandIn, isStone) < 0.85 && share(bandOut, isStone) > 0.05 && share(bandOut, isStone) < 0.6 && share(bandIn, isDark) < 0.1,
+      'pedra dentro ' + (share(bandIn, isStone) * 100).toFixed(0) + '%, fora ' + (share(bandOut, isStone) * 100).toFixed(0) + '%, escuro dentro ' + (share(bandIn, isDark) * 100).toFixed(0) + '%');
+    // as direções que o Guia dá no diálogo: Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles
+    const midOf = (o) => [o[1] + G.WORLD_OBJECTS[o[0]].foot[0] / 2, o[2] + 1 - G.WORLD_OBJECTS[o[0]].foot[1] / 2];
+    const [clx, cly] = midOf(vilaMap.objects.find((o) => o[0] === 'clinic')), [shx, shy] = midOf(vilaMap.objects.find((o) => o[0] === 'shop')), [lbx, lby] = midOf(vilaMap.objects.find((o) => o[0] === 'lab'));
+    check('vila: as direções que o Guia dá batem com o mapa (Casa de Cura a noroeste da praça, Empório e barracas a leste, Laboratório logo acima deles)',
+      clx < sunMid[0] && cly < sunMid[1] && shx > sunMid[0] + 5 && vilaMap.objects.filter((o) => o[0] === 'stall').every((o) => o[1] > sunMid[0] + 5) && lby < shy && Math.abs(lbx - shx) <= 8,
+      JSON.stringify({ clinic: [clx, cly], shop: [shx, shy], lab: [lbx, lby], praca: sunMid }));
+    // coleta de nível 1 na vila: as 4 profissões de coleta, cada uma só no lugar dela (lago, pedreira, clareira, horta)
+    const rv = c.resources[vilaMap.id];
+    const inAreas = (job) => rv.cells[job].every(([x, y]) => rv.areas[job].some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+    check('coleta na vila: nível 1 e as 4 profissões, cada uma com lugares só na área dela',
+      rv && rv.levels[0] === 1 && rv.levels[1] === 1 && G.NODE_JOB_IDS.every((j) => rv.jobs.some(([k]) => k === j) && rv.areas[j] && rv.cells[j].length >= 4 && inAreas(j)),
+      rv && G.NODE_JOB_IDS.map((j) => j + ' ' + rv.cells[j].length).join(', '));
+    const near = (x, y, types) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => vilaMap.objects.some((o) => types.includes(o[0]) && x + dx >= o[1] && x + dx < o[1] + G.WORLD_OBJECTS[o[0]].foot[0] && y + dy <= o[2] && y + dy > o[2] - G.WORLD_OBJECTS[o[0]].foot[1])));
+    check('... pesca na água do lago (com o píer), minério em volta da pedreira, lenha na clareira (toras e toco) e a horta entre os canteiros',
+      rv.cells.fisher.every(([x, y]) => vilaMap.ground[y][x] === 'w') && vilaMap.ground.some((r) => r.includes('b')) && hasObj(vilaMap.id, 'quarry') && rv.cells.miner.every(([x, y]) => near(x, y, ['quarry']))
+      && hasObj(vilaMap.id, 'logs') && hasObj(vilaMap.id, 'stump') && rv.cells.lumberjack.every(([x, y]) => near(x, y, ['tree', 'pine', 'stump', 'logs']))
+      && rv.cells.farmer.every(([x, y]) => vilaMap.ground[y][x] === 'd' && near(x, y, ['crops'])));
+  }
+  // conteúdo quebrado de propósito: o conferidor aponta cada problema
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-ruim-'));
+  fs.cpSync(path.join(ROOT, 'conteudo'), dir, { recursive: true });
+  const J = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const W = (f, d) => fs.writeFileSync(path.join(dir, f), JSON.stringify(d));
+  const vila = J('mapas/vila.json');
+  vila.ground[5] = vila.ground[5].slice(0, 3) + 'Q' + vila.ground[5].slice(4);
+  W('mapas/vila.json', vila);
+  const bosque = J('mapas/bosque.json');
+  bosque.portals.push({ x: bosque.spawn[0], y: bosque.spawn[1] + 1, to: 'lugar_nenhum', tx: 1, ty: 1 });
+  const blocked = bosque.objects.find((o) => o[0] === 'tree');
+  bosque.npcs.push({ id: 'morador_1', x: blocked[1], y: blocked[2] });
+  bosque.npcs.push({ id: 'treinador_rio_0', x: bosque.spawn[0] + 1, y: bosque.spawn[1] });
+  W('mapas/bosque.json', bosque);
+  const dlg = J('dialogos/guia.json');
+  dlg.nodes.boas_vindas.choices[0].next = 'no_que_nao_existe';
+  dlg.nodes.cura.do = [{ gold: 10 }, { voar: true }];
+  W('dialogos/guia.json', dlg);
+  const quests = J('missoes.json');
+  quests.primeiros_passos.steps[3].goal.npc = 'npc_fantasma';
+  W('missoes.json', quests);
+  const res = J('recursos.json');
+  res.bosque.areas = { fisher: [[0, 0, 999, 1]], ladrao: [[0, 0, 1, 1]] };
+  W('recursos.json', res);
+  const ar = J('arenas/clareira_do_bosque.json');
+  ar.props.push(['rock', 240, 320]);
+  ar.props.push(['dragao', 200, 200]);
+  W('arenas/clareira_do_bosque.json', ar);
+  let bad = null;
+  try { loadContent(G, dir); } catch (e) { bad = e; }
+  const has = (re) => !!bad && bad.errors.some((m) => re.test(m));
+  check('conteúdo com problemas não carrega', !!bad);
+  check('aponta terreno desconhecido (com a posição)', has(/mapas\/vila\.json: ground 3,5: terreno desconhecido "Q"/));
+  check('aponta portal para mapa inexistente', has(/lugar_nenhum/));
+  check('aponta NPC em célula bloqueada', has(/npc morador_1: célula \d+,\d+ bloqueada/));
+  check('aponta NPC colocado em dois mapas', has(/npc treinador_rio_0: já colocado em bosque/));
+  check('aponta opção de diálogo para nó inexistente', has(/dialogos\/guia\.json: nó "boas_vindas": opção 0: next: nó desconhecido no_que_nao_existe/));
+  check('aponta efeito de diálogo desconhecido', has(/efeito desconhecido: "voar"/));
+  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
+  check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
+  check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+section('Mundo: caminhos (A*) e grade de passagem');
+{
+  const { findPath, nearestWalkable } = require('../server/path');
+  // 10x8 com uma parede em x=4 (passagem só em y=6)
+  const W = 10, H = 8;
+  const wall = (x, y) => x === 4 && y !== 6;
+  const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !wall(x, y);
+  const p = findPath(W, H, walk, 1, 1, 8, 1);
+  const okSteps = p && p.every(([x, y], i) => walk(x, y) && (i === 0 || Math.max(Math.abs(x - p[i - 1][0]), Math.abs(y - p[i - 1][1])) === 1));
+  check('caminho contorna a parede passo a passo', !!p && okSteps && p.some(([x, y]) => x === 4 && y === 6));
+  const cut = p && p.some(([x, y], i) => i > 0 && x !== p[i - 1][0] && y !== p[i - 1][1] && (!walk(x, p[i - 1][1]) || !walk(p[i - 1][0], y)));
+  check('não corta quina de obstáculo na diagonal', !cut);
+  check('destino bloqueado com "near": para ao lado', (() => { const q = findPath(W, H, walk, 1, 1, 4, 2, { near: 1 }); const e = q && q[q.length - 1]; return !!e && walk(e[0], e[1]) && Math.max(Math.abs(e[0] - 4), Math.abs(e[1] - 2)) <= 1; })());
+  const closed = (x, y) => walk(x, y) && x !== 4;
+  check('sem passagem: sem caminho', findPath(W, H, closed, 1, 1, 8, 1) === null);
+  check('caminho maior que o limite é recusado', findPath(W, H, walk, 1, 1, 8, 1, { maxLen: 5 }) === null);
+  check('célula livre mais próxima', JSON.stringify(nearestWalkable(W, H, walk, 4, 2)) !== 'null' && walk(...nearestWalkable(W, H, walk, 4, 2)));
+  const m = { width: 4, height: 3, ground: ['gggg', 'gwgg', 'gggg'], objects: [['tree', 3, 0], ['flowers', 3, 2], ['tent', 0, 2]] };
+  const g = buildWalkGrid(m);
+  check('água e objetos bloqueiam; flores não; tenda (3x2) bloqueia a área dela', g[1 * 4 + 1] === 0 && g[0 * 4 + 3] === 0 && g[2 * 4 + 3] === 1 && g[2 * 4 + 0] === 0 && g[1 * 4 + 2] === 0 && g[1 * 4 + 3] === 1 && g[0 * 4 + 0] === 1);
+  const t = pathTimes([[0, 0], [1, 0], [2, 1]], 2);
+  check('tempo do caminho: passo reto 1/v, diagonal raiz(2)/v', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - (0.5 + Math.SQRT2 / 2)) < 1e-9);
+}
+
+section('Arenas desenhadas: mesma luta no servidor e no aparelho');
+{
+  const layout = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo', 'arenas', 'margem_do_rio.json'), 'utf8'));
+  let same = 0, total = 0, placed = true;
+  for (let i = 0; i < 12; i++) {
+    const rng = makeRng(900 + i);
+    const setup = { teamA: [generateMonster({ level: 12, rng })], teamB: [generateMonster({ level: 12, rng })], biome: layout.biome, seed: 5000 + i, arena: layout, arenaSeed: layout.bgSeed };
+    const server = runToEnd(new Battle(Object.assign(JSON.parse(JSON.stringify(setup)), { headless: true })));
+    const client = new Battle(JSON.parse(JSON.stringify(setup)));
+    runToEnd(client);
+    if (i === 0) placed = client.props.length >= 1 && client.zones.filter((z) => z.duration === Infinity).length === layout.zones.length && client.arenaId === layout.id;
+    total++;
+    if (battleChecksum(server) === battleChecksum(client)) same++;
+  }
+  check('objetos e zonas nos lugares do arquivo', placed);
+  check('12 lutas numa arena desenhada: idênticas nos dois lados', same === total, same + '/' + total);
+}
+
+section('Montarias únicas e animações de coleta (v0.22)');
+{
+  // os modelos da tela (sem navegador): montarias (js/models/mounts.js, já carregado com os outros modelos) e o treinador
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/avatar.js'), 'utf8'), { filename: 'js/avatar.js' });
+  const saddles = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'saddle');
+  check('toda sela traz uma montaria própria (modelo de js/models/mounts.js, nada do gerador de monstros)', saddles.length >= 12 && saddles.every((id) => {
+    const m = ITEMS[id].mount;
+    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => k === 'model' || k === 'swim');
+  }), saddles.filter((id) => !ITEMS[id].mount || !Mounts.def(ITEMS[id].mount.model)).join());
+  check('... cada sela com a sua criatura (nenhuma repetida) e nada a mais registrado', new Set(saddles.map((id) => ITEMS[id].mount.model)).size === saddles.length && Mounts.ids().length === saddles.length);
+  check('a sela que nada (água funda) é a da montaria que nada, e só ela', saddles.every((id) => !!ITEMS[id].mount.swim === !!Mounts.def(ITEMS[id].mount.model).swim));
+  const poses = (id) => ['idle', 'breath', 'blink'].concat(Array.from({ length: Mounts.RUN }, (_, i) => 'run' + i)).concat(Mounts.def(id).swim ? Array.from({ length: Mounts.SWIM }, (_, i) => 'swim' + i).concat(['swimI']) : []);
+  const bad = [];
+  for (const id of Mounts.ids()) for (const p of poses(id)) {
+    const b = Mounts.build(id, p);
+    if (!b.prims.length || !b.seat || b.seat.length !== 3 || !b.seat.every(Number.isFinite)) bad.push(id + ':' + p);
+    if (p.startsWith('swim') !== (b.clipY != null)) bad.push(id + ':' + p + ' (linha da água)');
+  }
+  check('toda montaria monta todas as poses (parada, respirando, piscando, ' + Mounts.RUN + ' de corrida e as de nado), com assento', !bad.length, bad.slice(0, 6).join(', '));
+  const sig = (b) => JSON.stringify(b.prims);
+  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
+  // o desenho de verdade de cada uma (de três quartos), e o treinador sentado nela, juntados pela profundidade
+  const drawn = Mounts.ids().map((id) => {
+    const mf = Mounts.frame(id, 'se', 'idle'), rf = Avatar.raw(DEFAULT_LOOK, 'se', 'ride');
+    const c = Mounts.compose(mf, rf, 'se');
+    const n = (f) => { let k = 0; for (const v of f.buf) if (v >>> 24) k++; return k; };
+    return { id, mount: n(mf), rider: n(rf), both: n(c), inside: mf.ax + mf.seat[0] >= 0 && mf.ax + mf.seat[0] < mf.w && mf.ay + mf.seat[1] >= 0 && mf.ay + mf.seat[1] < mf.h };
+  });
+  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4),
+    drawn.filter((d) => !(d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
+  // coleta: ferramenta na mão (as 3 fases), dos dois lados, a pé e montado; a mão alcança o cabo (braço de 2 ossos)
+  const tools = ['pick', 'axe', 'hoe', 'rod'];
+  let reach = true, built = true, mirror = true;
+  const idleN = Avatar.build(DEFAULT_LOOK, 'idle').prims.length;
+  for (const t of tools) for (const ph of [0, 1, 2]) for (const left of [false, true]) for (const ride of [false, true]) {
+    const P = Avatar.toolPose(t, ph, left, ride), sd = left ? 1 : -1;
+    const h = [P.h[0], P.h[1] + (P.dip || 0), P.h[2] - (P.lean || 0)];
+    if (Math.hypot(h[0] - sd * 3.9, h[1] - 12.5, h[2]) > 4.6) reach = false;
+    const pose = (ride ? 'ride.' : '') + 'work.' + t + '.' + ph + '.3' + (left ? '.l' : '');
+    if (Avatar.build(DEFAULT_LOOK, pose).prims.length <= idleN) built = false;
+    const a = Avatar.toolTip(t, ph, false, ride), b = Avatar.toolTip(t, ph, true, ride);
+    if (Math.abs(a[0] + b[0]) > 1e-9 || a[1] !== b[1] || a[2] !== b[2]) mirror = false;
+  }
+  check('coleta: picareta, machado, enxada e vara nas 3 fases, a pé e montado, nas duas mãos', built);
+  check('... a mão sempre alcança o cabo (o braço tem 4,6 de comprimento)', reach);
+  check('... na mão esquerda é o espelho da direita (olhando para o oeste a ferramenta fica do lado da câmera)', mirror);
+  check('... a ponta da vara (onde sai a linha) aparece na tela em toda direção', Avatar.DIRS.every((d) => [0, 1, 2].every((ph) => Array.isArray(Avatar.tipOf(d, 'work.rod.' + ph + '.1')))));
+  // sons: todo som que a tela pede existe (coleta, pesca, bumerangue...)
+  const audio = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  const asked = new Set();
+  for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter((x) => x.endsWith('.js'))) {
+    for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/Sound\.play\('([a-z]+)'\)/g)) asked.add(m[1]);
+    for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/\{ miner: '([a-z]+)', lumberjack: '([a-z]+)', farmer: '([a-z]+)', fisher: '([a-z]+)' \}/g)) m.slice(1).forEach((x) => asked.add(x));
+  }
+  const missing = [...asked].filter((n) => !new RegExp("case '" + n + "'").test(audio));
+  check('todo som pedido pela tela existe em js/audio.js (golpes de coleta, pesca, bumerangue)', ['mine', 'chop', 'dig', 'cast', 'splash', 'whirl'].every((n) => asked.has(n)) && !missing.length, missing.join(', '));
+}
+
+section('Personagem: aparência');
+{
+  check('aparência padrão é válida', validLook(DEFAULT_LOOK));
+  check('aparência sorteada é válida', [1, 2, 3, 99999].every((sd) => validLook(lookFromSeed(sd))));
+  check('valor fora da lista é inválido', !validLook(Object.assign({}, DEFAULT_LOOK, { hair: AVATAR_OPTIONS.hair.length })));
+  check('campo faltando ou a mais é inválido', !validLook({ skin: 0 }) && !validLook(Object.assign({ x: 1 }, DEFAULT_LOOK)));
+  check('valor não inteiro é inválido', !validLook(Object.assign({}, DEFAULT_LOOK, { skin: 1.5 })));
+}
+
+section('Cliente do mundo só pede (não decide)');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/systems.js') + read('js/jobs.js');
+  const gen = src.match(/\b(generateMonster|generateWild|findPath|addXp|docilityChance)\s*\(/g);
+  check('o cliente do mundo não gera monstros nem calcula caminhos', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
+  const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
+  check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
+  const html = read('index.html');
+  check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

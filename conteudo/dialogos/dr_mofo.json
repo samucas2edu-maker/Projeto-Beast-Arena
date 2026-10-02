@@ -1,0 +1,32 @@
+{
+  "id": "dr_mofo",
+  "start": [
+    { "if": { "selfBeaten": true }, "node": "vencido" },
+    { "if": { "quest": "cap3_pantano", "step": 3 }, "node": "desafio" },
+    { "node": "fechado" }
+  ],
+  "nodes": {
+    "fechado": { "text": "Laboratório particular da Companhia Ferrolho. Sem jaleco, sem entrada. E sem perguntas!" },
+    "desafio": {
+      "text": [
+        "Ah, uma cobaia voluntária! Quer dizer... uma visita.",
+        "Minha fórmula especial, passada nas coleiras, deixa qualquer monstro obediente. O único efeito colateral é essa neblinazinha verde.",
+        "Quer ver a fórmula em ação? Meus monstros adorariam testá-la em você!"
+      ],
+      "choices": [
+        { "text": "Essa névoa está envenenando o pântano! Lute!", "do": [{ "battle": true }] },
+        { "text": "Não, obrigado." }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Meus experimentos! Anos de pesquisa! Tudo bem, tudo bem, eu desligo os tonéis...",
+        "Só um detalhe: a Rainha do Lodo bebeu um pouco da fórmula. Ela está, digamos... irritadíssima."
+      ],
+      "choices": [
+        { "text": "Revanche?", "do": [{ "battle": true }] },
+        { "text": "Vou resolver isso." }
+      ]
+    }
+  }
+}

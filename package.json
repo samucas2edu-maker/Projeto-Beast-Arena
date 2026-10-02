@@ -1,0 +1,25 @@
+{
+  "name": "beast-arena",
+  "version": "0.28.2",
+  "private": true,
+  "description": "Beast Arena — auto battler de monstros gerados por partes do corpo (servidor autoritativo + cliente web/celular)",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js --dev",
+    "test": "node tools/test.js && node tools/test-server.js && node tools/test-sistemas.js && node tools/test-mmo.js && node tools/test-historia.js && node tools/test-economia.js && node tools/test-profissoes.js",
+    "sim": "node tools/sim.js",
+    "admin": "node tools/admin.js",
+    "sim-chefes": "node tools/sim-chefes.js",
+    "sim-economia": "node tools/sim-economia.js",
+    "sim-estrategia": "node tools/sim-estrategia.js",
+    "sim-profissoes": "node tools/sim-profissoes.js",
+    "sim-ritmo": "node tools/sim-ritmo.js"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "treinador",
+  "start": [
+    {
+      "if": { "selfBeaten": true },
+      "node": "revanche"
+    },
+    { "node": "desafio" }
+  ],
+  "nodes": {
+    "desafio": {
+      "text": "Eu sou {npc}! Quer testar a sua equipe contra a minha?",
+      "choices": [
+        {
+          "text": "Vamos lutar!",
+          "do": [
+            { "battle": true }
+          ]
+        },
+        { "text": "Agora não." }
+      ]
+    },
+    "revanche": {
+      "text": "Você me venceu da última vez, {player}... Quer uma revanche? (revanches dão menos ouro)",
+      "choices": [
+        {
+          "text": "Revanche!",
+          "do": [
+            { "battle": true }
+          ]
+        },
+        { "text": "Fica para outro dia." }
+      ]
+    }
+  }
+}

@@ -1,0 +1,213 @@
+id: santuario
+name: Santuário Celeste
+biome: sanctuary
+arena: jardim_celeste
+
+== terreno ==
+vvvvvvvvvvvvvvvvvvvgggggggvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvgggppppggggvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvgggggppppgggggvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvggIgggppppgggIggvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvggggggppppggggggvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvggggggppppgggggvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvgIgggppppgggIgvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvggggppppggggvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvggbbggvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvbbvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvbbvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvbbvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvggvggvvvvvvvvvbbvvvvvvvvvvgggvvvvvvvv
+vvvvvvgggggggvvvvvvvggggvvvvvvgvgggggvgvvvvv
+vvvvvTgg*g*g*gvvvvgppppppvvvvvIpIpppIpIgvvvv
+vvvvggggggggggggvvgppEEppgvvggpppppppppgvvvv
+vvvvggggggggggggvvgppppppgvvggpppppppppgvvvv
+vvvgg*wwwwwgggbbbbgppppppgbbbbpppAAppppgbbbb
+vvvgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb
+vvvgggwwwwwggTggvggppppppgvvggpppppppppggvvv
+vvvvggggggTgggggvvgppppppgvvggpppEEppppggvvv
+vvvvgg*gggggTggvvvgLppppLgvvvgpppppppppgvvvv
+vvvvvgggg*ggggvvvvvvggggvvvvvgIpIpppIpIgvvvv
+vvvvvvggggggvvvvvvvvvbbvvvvvvvvgggggggvvvvvv
+vvvvvvvvggvgvvvvvvvvvbbvvvvvvvvvvgggvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvbbvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvbbvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvggvgggKgggvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvg*gggggggggggggvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvIpppppppppppppppIgvvvvvvvvvvvv
+vvvvvvvvvvvvvgpppppp$$$pppp88ppgvvvvvvvvvvvv
+vvvvvvvvvvvvggpppppp$$$pppp88ppggvvvvvvvvvvv
+vvvvvvvvvvvvggpppppppppppppppppgggvvvvvvvvvv
+vvvvvvvvvvvgggppAApppppppp2ppp2gggvvvvvvvvvv
+vvvvvvvvvvvgg*pppppppppppppppppggvvvvvvvvvvv
+vvvvvvvvvvvvggppppppppppppppCCpKgvvvvvvvvvvv
+vvvvvvvvvvvvvvpppppppppppppppppvvvvvvvvvvvvv
+vvvvvvvvvvvvvvIpppppppppppppppIvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvgg*g*ggggvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+
+== marcas ==
+....................NNNN....................
+............................................
+.....................n......................
+.....................@......................
+............................................
+.......................1....................
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+...x........................y...............
+............................................
+............................................
+...................................b........
+........................c...................
+...........................................E
+.......................................e...E
+............................................
+............................................
+............................................
+........a...................................
+............................................
+...............x........................y...
+............................................
+............................................
+............z.........2.....................
+............................................
+............................................
+............................................
+............................................
+............................................
+.....................K...3..................
+............................................
+...................4........................
+............................................
+............................................
+................................z...........
+............................................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "aurora",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "sentinela_ferrolho",
+      "dir": "n"
+    },
+    "3": {
+      "npc": "barao_ferraz",
+      "dir": "w"
+    },
+    "4": {
+      "npc": "nina_santuario",
+      "dir": "e",
+      "if": {
+        "quest": "cap8_santuario"
+      }
+    },
+    "a": {
+      "npc": "treinador_santuario_0",
+      "dir": "n"
+    },
+    "b": {
+      "npc": "treinador_santuario_1",
+      "dir": "s"
+    },
+    "c": {
+      "npc": "treinador_santuario_2",
+      "dir": "w"
+    },
+    "K": {
+      "chefe": "guardia_da_alvorada"
+    },
+    "N": {
+      "portal": "ruinas",
+      "entrada": "sul",
+      "label": "Ruínas Assombradas"
+    },
+    "n": {
+      "entrada": "norte"
+    },
+    "E": {
+      "portal": "veu_do_eclipse",
+      "entrada": "oeste",
+      "label": "Véu do Eclipse",
+      "requires": {
+        "all": [
+          {
+            "quest": "cap8_santuario",
+            "state": "done"
+          },
+          {
+            "boss": "dragao_da_tormenta"
+          }
+        ]
+      },
+      "lockedText": "Um véu escuro fecha a ponte. Só quem venceu o Dragão da Tormenta pode atravessar."
+    },
+    "e": {
+      "entrada": "veu"
+    },
+    "x": {
+      "area": "jardim",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        44,
+        46
+      ],
+      "families": {
+        "bird": 25,
+        "mythic": 20,
+        "elemental": 20,
+        "humanoid": 15
+      },
+      "arena": "jardim_celeste"
+    },
+    "y": {
+      "area": "templo",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        46,
+        48
+      ],
+      "families": {
+        "humanoid": 30,
+        "mythic": 20,
+        "elemental": 20,
+        "god": 3
+      },
+      "arena": "jardim_celeste"
+    },
+    "z": {
+      "area": "nuvens",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        48,
+        50
+      ],
+      "families": {
+        "mythic": 30,
+        "elemental": 20,
+        "bird": 20,
+        "god": 6
+      },
+      "arena": "topo_do_sino"
+    }
+  }
+}

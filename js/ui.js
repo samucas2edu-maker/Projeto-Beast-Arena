@@ -14,8 +14,7 @@ function el(tag, attrs, children) {
       if (k === 'class') node.className = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
       else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
-      else if (k === 'html') node.innerHTML = v;
-      else if (k === 'text') node.textContent = v;
+      else if (k === 'text') node.textContent = v;   // (sem opção de HTML: textos de jogadores nunca viram HTML)
       else node.setAttribute(k, v === true ? '' : v);
     }
   }
@@ -29,52 +28,209 @@ function el(tag, attrs, children) {
   return node;
 }
 
+// Ícones em pixel art (SVG nítido em qualquer tamanho).
+// '#' usa a cor do texto (currentColor); outras letras usam a paleta do ícone.
+const PIXEL_ICONS = {
+  play: ['##.......', '####.....', '######...', '########.', '#########', '########.', '######...', '####.....', '##.......'],
+  map: ['..#####..', '.#######.', '###...###', '###...###', '###...###', '.#######.', '..#####..', '...###...', '....#....'],
+  team: ['..##.##..', '..##.##..', '#.......#', '##.....##', '##.###.##', '..#####..', '.#######.', '.#######.', '..##.##..'],
+  shop: ['...###...', '....#....', '...#.#...', '..#...#..', '.#.....#.', '#########', '#########', '#########', '.#######.'],
+  lab: ['##.....##', '.##...##.', '..#####..', '...#.#...', '....#....', '...#.#...', '..#####..', '.##...##.', '##.....##'],
+  more: ['.........', '#########', '#########', '.........', '#########', '#########', '.........', '#########', '#########'],
+  quest: ['.#######.', '#.......#', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.##..#.', '#.......#', '.#######.'],
+  social: ['.##...##.', '####.####', '####.####', '.##...##.', '.........', '###...###', '####.####', '####.####', '####.####'],
+  coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
+    rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
+  potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },
+    rows: ['...oo...', '...oo...', '..o..o..', '.o....o.', 'oaaaaaao', 'oaabaaao', 'oaaaaaao', '.oooooo.'] },
+  crystal: { pal: { o: '#1d5f8a', a: '#5fd4ff', b: '#e8fbff' },
+    rows: ['..oooo..', '.obbaao.', 'obbaaaao', 'oooooooo', '.oaaaao.', '..oaao..', '...oo...', '........'] },
+  dna: { pal: { a: '#7ee07e', b: '#5fd4c4', c: '#cfe7ee', x: '#ffffff' },
+    rows: ['a.....b', '.acccb.', '..a.b..', '...x...', '..b.a..', '.bccca.', 'b.....a'] },
+  bolt: { pal: { o: '#8a5a00', a: '#ffd43b', b: '#fff3a6' },
+    rows: ['....ooo.', '...obao.', '..obao..', '.obbbbo.', '.oooabo.', '...oao..', '..oao...', '..oo....'] },
+  // estrela do nível das partes (cheia e vazia)
+  star: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
+    rows: ['...o...', '..obo..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
+  starOff: { pal: { o: '#4d6479', a: '#1c2b3a' },
+    rows: ['...o...', '..oao..', 'oooaooo', 'oaaaaao', '.oaaao.', '.oaoao.', 'oo...oo'] },
+  // atributos (painel de atributos da ficha e da docilização)
+  st_hp: { pal: { o: '#7a1f2e', a: '#ff5a6e', b: '#ffd0d6' },
+    rows: ['.oo...oo.', 'oaao.oaao', 'oabaoaaao', 'oaaaaaaao', 'oaaaaaaao', '.oaaaaao.', '..oaaao..', '...oao...', '....o....'] },
+  st_regen: { pal: { o: '#0e5a53', a: '#3fc8b8', b: '#eafffb' },
+    rows: ['....o....', '...oao...', '..oaaao..', '.oaabaao.', 'oaabbbaao', 'oaaabaaao', 'oaaaaaaao', '.oaaaaao.', '..ooooo..'] },
+  st_size: { pal: { a: '#c9b3ff' },
+    rows: ['....aaaaa', '.......aa', '......a.a', '.....a..a', 'a...a...a', 'a..a.....', 'a.a......', 'aa.......', 'aaaaa....'] },
+  st_weight: { pal: { o: '#39434e', a: '#8d99a6', b: '#dfe6ee' },
+    rows: ['...ooo...', '...o.o...', '..ooooo..', '..oaaao..', '.oabaaao.', '.oaaaaao.', 'oaaaaaaao', 'oaaaaaaao', 'ooooooooo'] },
+  st_range: { pal: { o: '#d9e2ec', a: '#ff9b3d', b: '#ff4d4d' },
+    rows: ['..ooooo..', '.o.....o.', 'o..aaa..o', 'o.a...a.o', 'o.a.b.a.o', 'o.a...a.o', 'o..aaa..o', '.o.....o.', '..ooooo..'] },
+  st_evasion: { pal: { a: '#9fe0ff', b: '#e8f8ff' },
+    rows: ['.........', '...aaaabb', '.........', 'aaaaabb..', '.........', '..aaaaabb', '.........', 'aaaabb...', '.........'] },
+  st_growth: { pal: { o: '#2f6b2f', a: '#7ee07e' },
+    rows: ['....o....', '...oao...', '..oaaao..', '.oaaaaao.', 'oooaaaooo', '...oao...', '...oao...', '...oao...', '...ooo...'] },
+  st_str: { pal: { a: '#ffb45a', b: '#fff0d8', c: '#b0773a', h: '#7a4a24' },
+    rows: ['.......ab', '......aba', '.....aba.', '....aba..', '.c.aba...', '..cba....', '..hcc....', '.h.......', 'h........'] },
+  st_elem: { pal: { o: '#26324a', a: '#9fb4ff', b: '#ffffff' },
+    rows: ['..ooooo..', '.oaaaaao.', 'oabbaaaao', 'oabaaaaao', 'oaaaaaaao', 'oaaaaaaao', 'oaaaaaaao', '.oaaaaao.', '..ooooo..'] },
+  st_def: { pal: { o: '#7a5a10', a: '#f2c14e', b: '#fff1b8' },
+    rows: ['ooooooooo', 'oaaaaaaao', 'oabbaaaao', 'oabaaaaao', 'oaaaaaaao', '.oaaaaao.', '.oaaaaao.', '..oaaao..', '...ooo...'] },
+  st_edef: { pal: { o: '#1d4a7a', a: '#4f9cff', b: '#d8ecff' },
+    rows: ['ooooooooo', 'oaaaaaaao', 'oaabbbaao', 'oabaaabao', 'oabaaabao', '.oabbbao.', '.oaaaaao.', '..oaaao..', '...ooo...'] },
+  st_atkSpd: { pal: { a: '#ffd43b' },
+    rows: ['.........', 'a...a....', 'aa..aa...', '.aa..aa..', '..aa..aa.', '.aa..aa..', 'aa..aa...', 'a...a....', '.........'] },
+  st_castSpd: { pal: { o: '#d9e2ec', a: '#c08bff' },
+    rows: ['ooooooooo', '.oaaaaao.', '..oaaao..', '...oao...', '....o....', '...o.o...', '..o.a.o..', '.o.aaa.o.', 'ooooooooo'] },
+  st_crit: { pal: { a: '#ff4d4d' },
+    rows: ['......a.a', '.....a.a.', '....a.a.a', '...a.a.a.', '..a.a.a..', '.a.a.a...', 'a.a.a....', '.a.a.....', 'a.a......'] },
+  st_move: { pal: { o: '#5a3a1a', a: '#d08a4a', b: '#f3c89a' },
+    rows: ['...ooo...', '...oao...', '...oao...', '...oao...', '...obaoo.', '..oaaaaao', '.oaaaaaao', '.ooooooo.', '.........'] },
+};
+
+// Consultas do layout de celular (as mesmas do CSS)
+const MOBILE_QUERY = '(max-width: 820px), (max-height: 520px)';
+const MOBILE_LANDSCAPE_QUERY = '(max-height: 520px) and (orientation: landscape)';
+
 const UI = {
   screenEl: null,
   topbarEl: null,
+  tabbarEl: null,
+  _modals: [],
 
   init() {
     this.screenEl = document.getElementById('screen');
     this.topbarEl = document.getElementById('topbar');
+    this.tabbarEl = document.getElementById('tabbar');
+    this._mq = window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
+    this._mqLand = window.matchMedia ? window.matchMedia(MOBILE_LANDSCAPE_QUERY) : null;
+    this._coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+    this.initBack();
   },
+
+  // layout de celular (tela estreita ou celular deitado)?
+  isMobile() { return !!(this._mq && this._mq.matches); },
+  // celular deitado (arena ao lado dos controles)?
+  isMobileLandscape() { return !!(this._mqLand && this._mqLand.matches); },
+  // tela de toque como entrada principal?
+  isTouch() { return !!(this._coarse && this._coarse.matches); },
 
   setScreen(node, opts = {}) {
     if (typeof BattleView !== 'undefined' && !opts.keepBattle) BattleView.stop();
+    const y = window.scrollY || 0;   // trocar o conteúdo encolhe a página e perderia a posição
     this.closeAllModals();
     this.screenEl.innerHTML = '';
     this.screenEl.classList.toggle('full', !!opts.full);
     this.screenEl.appendChild(node);
-    window.scrollTo(0, 0);
+    document.body.classList.toggle('in-battle', !!opts.battle);
+    document.body.classList.toggle('in-world', !!opts.world);
+    if (!opts.world && typeof WorldView !== 'undefined') WorldView.unmount();
+    document.body.classList.toggle('has-tabbar', !opts.battle && !!this.tabbarEl && !this.tabbarEl.classList.contains('hidden'));
+    window.scrollTo(0, opts.keepScroll ? y : 0);
+    this.armBack();
   },
 
-  // ---------- Modais ----------
+  // esconde cabeçalho e barra de abas (tela inicial, escolha do monstro inicial)
+  hideChrome() {
+    this.topbarEl.classList.add('hidden');
+    this.tabbarEl.classList.add('hidden');
+    document.body.classList.remove('has-tabbar');
+  },
+
+  icon(name, size, palOver) {
+    const def = PIXEL_ICONS[name];
+    if (!def) return null;
+    const rows = Array.isArray(def) ? def : def.rows;
+    const pal = Object.assign({}, Array.isArray(def) ? {} : def.pal, palOver || null);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    const w = rows[0].length, h = rows.length;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    if (size) { svg.setAttribute('width', String(size)); svg.setAttribute('height', String(Math.round(size * h / w))); }
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('class', 'px-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    rows.forEach((row, y) => {
+      // pixels vizinhos da mesma cor viram um retângulo só
+      for (let x = 0; x < w;) {
+        const ch = row[x];
+        let n = 1;
+        while (x + n < w && row[x + n] === ch) n++;
+        if (ch !== '.') {
+          const r = document.createElementNS(NS, 'rect');
+          r.setAttribute('x', String(x)); r.setAttribute('y', String(y));
+          r.setAttribute('width', String(n)); r.setAttribute('height', '1');
+          r.setAttribute('fill', ch === '#' ? 'currentColor' : pal[ch] || 'currentColor');
+          svg.appendChild(r);
+        }
+        x += n;
+      }
+    });
+    return svg;
+  },
+
+  // ---------- Botão "voltar" (Android / navegador) ----------
+  // Uma entrada extra no histórico faz o "voltar" chegar aqui em vez de sair do jogo:
+  // fecha a folha aberta, volta ao mapa ou (na tela principal) pede um segundo toque para sair.
+  initBack() {
+    this._guarded = false;
+    if (!window.history || !history.pushState) return;
+    window.addEventListener('popstate', () => this.onBack());
+  },
+  armBack() {
+    if (this._guarded || !window.history || !history.pushState) return;
+    try { history.pushState({ beastArena: 1 }, ''); this._guarded = true; } catch (e) { /* ignora */ }
+  },
+  onBack() {
+    this._guarded = false;
+    const top = this._modals[this._modals.length - 1];
+    if (top) {
+      if (top.closable) top.close();
+      this.armBack();
+      return;
+    }
+    if (typeof Screens !== 'undefined' && Screens.back && Screens.back()) { this.armBack(); return; }
+    this.toast('Toque em voltar de novo para sair do jogo.');
+  },
+
+  // ---------- Modais (no celular viram folhas que sobem da borda) ----------
   modal(content, opts = {}) {
     const root = document.getElementById('modal-root');
-    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : '') });
-    const overlay = el('div', { class: 'overlay' }, box);
+    const closable = opts.closable !== false;
+    const box = el('div', { class: 'modal' + (opts.narrow ? ' narrow' : '') + (opts.cls ? ' ' + opts.cls : ''), role: 'dialog', 'aria-modal': 'true' });
+    const overlay = el('div', { class: 'overlay' + (opts.cls ? ' ' + opts.cls + '-overlay' : '') }, box);
     if (opts.title) {
       box.appendChild(el('div', { class: 'modal-head' }, [
         el('h2', null, opts.title),
-        opts.closable === false ? null : el('button', { class: 'btn small', onclick: () => close() }, 'Fechar'),
+        closable ? el('button', { class: 'btn small', onclick: () => close() }, 'Fechar') : null,
       ]));
     }
     box.appendChild(content);
+    const entry = { closable, close: () => close() };
     const close = () => {
       if (!overlay.parentNode) return;
       overlay.remove();
+      this._modals = this._modals.filter((m) => m !== entry);
+      document.body.classList.toggle('has-modal', this._modals.length > 0);
       document.removeEventListener('keydown', onKey);
       if (opts.onClose) opts.onClose();
     };
-    const onKey = (e) => { if (e.key === 'Escape' && opts.closable !== false) close(); };
-    if (opts.closable !== false) {
-      overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+    const onKey = (e) => { if (e.key === 'Escape' && closable) close(); };
+    if (closable) {
+      overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close(); });
       document.addEventListener('keydown', onKey);
     }
     root.appendChild(overlay);
+    this._modals.push(entry);
+    document.body.classList.add('has-modal');
+    this.armBack();
     return { close, box };
   },
 
   closeAllModals() {
+    // fechar pela função de cada um solta os atalhos de teclado e resolve confirmações pendentes
+    for (const m of this._modals.slice()) m.close();
+    this._modals = [];
+    document.body.classList.remove('has-modal');
     const root = document.getElementById('modal-root');
     if (root) root.innerHTML = '';
   },
@@ -113,11 +269,12 @@ const UI = {
     });
   },
 
-  toast(text, kind) {
+  toast(text, kind, ms = 2600) {
     const root = document.getElementById('toast-root');
-    const t = el('div', { class: 'toast' + (kind ? ' ' + kind : '') }, text);
+    const t = el('div', { class: 'toast' + (kind ? ' ' + kind : ''), role: 'status' }, text);
     root.appendChild(t);
-    setTimeout(() => t.remove(), 2600);
+    while (root.childNodes.length > 3) root.removeChild(root.firstChild);
+    setTimeout(() => t.remove(), ms);
   },
 
   // ---------- Componentes ----------
@@ -125,12 +282,114 @@ const UI = {
     return el('span', { class: 'el el-' + element }, ELEMENTS[element].name);
   },
 
+  // de onde vem a função: as peças da build que mais puxam para ela (até 3)
+  roleWhy(mon, role) {
+    const out = [];
+    const ab = mon.abilities || {};
+    for (const slot of ['passive', 'special1', 'special2', 'basic']) {
+      const r = BUILD_ROLE[ab[slot]];
+      if (r && r[role] > 0) out.push([r[role] * (BUILD_SLOT_WEIGHT[slot] || 1), abilityName(ABILITIES[ab[slot]], mon.element)]);
+    }
+    (mon.traits || []).forEach((t, i) => { if (TRAITS[t] && TRAITS[t].roles.includes(role)) out.push([(i === 0 ? 0.8 : 0.4) / TRAITS[t].roles.length, TRAITS[t].name]); });
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
+  },
+  // esquiva: de onde vem (ou que não esquiva)
+  dodgeLine(mon) {
+    const src = dodgeSources(mon);
+    return src.length
+      ? el('div', { class: 'small', style: { marginBottom: '8px' } }, [el('b', { style: { color: '#9fe0ff' } }, 'Esquiva: '), src.join(', ') + '. Quanto mais rápido, mais esquiva (monstro lento quase não esquiva).'])
+      : el('div', { class: 'small muted', style: { marginBottom: '8px' } }, 'Não esquiva: não tem biologia, traço nem habilidade de esquiva (ex.: Agilidade, Sexto Sentido, Covarde, Defensivo, Recuo Ágil, Passo Fantasma).');
+  },
+
+  // selo da função (sai da build)
+  roleBadge(mon) {
+    const r = monsterRole(mon);
+    if (!r) return null;
+    return el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color }, title: ROLES[r].desc }, ROLES[r].name);
+  },
+
+  // Funções-chave (o que responde a cada prova dos chefes): selos que se tocam; o quadro explica a função e diz
+  // quais raças a têm (cada raça tem poucas, então toda raça tem fraquezas)
+  // onShow(k): avisa qual função foi tocada (tela que se redesenha sozinha guarda e mostra de novo com info.pick)
+  keyInfoBox(onShow) {
+    const info = el('div', { class: 'stp-info hidden', role: 'status' });
+    info.chips = [];
+    info.pick = (k) => { const c = info.chips.find((x) => x.dataset.k === k); if (c) info.show(k, c); };
+    info.show = (k, chip) => {
+      const K = KEY_FUNCTIONS[k];
+      if (onShow) onShow(k);
+      for (const c of info.chips) c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
+      info.textContent = '';
+      info.classList.remove('hidden');
+      info.appendChild(el('b', null, K.name));
+      info.appendChild(document.createTextNode(': ' + K.desc + '. Raças que têm: ' + familiesWithKey(k).map((f) => FAMILIES[f].plural).join(', ') + '.'));
+    };
+    return info;
+  },
+  keyChips(keys, info, off) {
+    return el('span', { class: 'kf-row' }, keys.map((k) => {
+      const K = KEY_FUNCTIONS[k];
+      const b = el('button', { type: 'button', class: 'kf' + (off ? ' off' : ''), 'aria-pressed': 'false', 'data-k': k, style: off ? null : { color: K.color, borderColor: K.color },
+        onclick: (ev) => { ev.stopPropagation(); if (info) info.show(k, b); } }, K.name);
+      if (info) info.chips.push(b);
+      return b;
+    }));
+  },
+  // funções da raça (primária e secundária; o Humanoide é versátil); brief: só os nomes (o que fazem fica no title)
+  raceFuncs(familyId, brief) {
+    const fu = (FAMILIES[familyId] && FAMILIES[familyId].funcs) || [];
+    const out = [];
+    fu.forEach((x, i) => {
+      const R = RACE_FUNCS[x];
+      if (i) out.push(' · ');
+      out.push(el('span', { class: 'rf' + (i ? ' sec' : ''), title: R.desc }, [el('b', null, R.name),
+        brief ? null : el('span', { class: 'muted' }, ' (' + (fu.length > 1 ? (i ? 'secundária' : 'primária') + ': ' : '') + R.desc + ')')]));
+    });
+    return el('span', { class: 'race-funcs' }, out);
+  },
+  // ficha: funções, forças e fraquezas da raça e o que a build de agora leva
+  keyBox(mon) {
+    const fam = FAMILIES[mon.family];
+    const info = this.keyInfoBox();
+    const box = el('div', { class: 'small kf-box' });
+    const mine = monsterKeys(mon);
+    if (!mon.model) {
+      box.appendChild(el('div', null, [el('b', null, 'Funções da raça (' + fam.plural + '): '), this.raceFuncs(mon.family)]));
+      box.appendChild(el('div', null, [el('b', null, 'Forças contra os chefes: '), this.keyChips(fam.keys, info)]));
+      box.appendChild(el('div', null, [el('b', null, 'Fraquezas: '), this.keyChips(familyWeaknesses(mon.family), info, true)]));
+    }
+    box.appendChild(el('div', null, [el('b', null, (mon.model ? 'Esta criatura leva' : 'Esta build leva') + ': '), mine.length ? this.keyChips(mine, info) : el('span', { class: 'muted' }, 'nenhuma')]));
+    box.appendChild(info);
+    return box;
+  },
+
+  // Sinergia de uma equipe: formação, ressonância, reações e ataques combinados possíveis
+  synergyBox(mons) {
+    const list = mons.filter(Boolean);
+    const syn = teamSynergy(list);
+    const box = el('div', { class: 'synergy small' });
+    const line = (label, text, color) => box.appendChild(el('div', null, [el('b', { style: { color: color || null } }, label + ': '), text]));
+    line('Funções', syn.roles.map((r) => ROLES[r].name).join(', ') || '—');
+    const has = { tank: syn.roles.includes('tank'), support: syn.roles.includes('support'), dmg: syn.roles.some((r) => DAMAGE_ROLES.includes(r)) };
+    const missing = [!has.tank && 'um Tanque', !has.support && 'um Suporte', !has.dmg && 'alguém de dano'].filter(Boolean);
+    if (list.length < 2) line('Formação', 'lutando sozinho, sem formação.', '#8aa3b5');
+    else if (syn.formation === 'full') line(FORMATION.full.name, FORMATION.full.desc.split(': ')[1], '#6dff8b');
+    else if (syn.formation === 'partial') line(FORMATION.partial.name, '+' + Math.round(FORMATION.partial.dmg * 100) + '% de dano e -' + Math.round(FORMATION.partial.dmg * 100) + '% de dano recebido. Falta ' + missing.join(' e ') + ' para a Formação Completa (+' + Math.round(FORMATION.full.dmg * 100) + '%).', '#ffcc4d');
+    else line('Formação', 'nenhuma. Tanque + Suporte + dano dão +18% de dano e -18% de dano recebido.', '#ff9f7a');
+    for (const r of syn.resonance) line('Ressonância ' + RESONANCE[r.element].name, RESONANCE[r.element].desc + (r.trio ? ' (tripla: x1,75)' : ''), ELEMENTS[r.element].color);
+    if (syn.reactions.length) line('Reações', syn.reactions.map((id) => REACTIONS.find((x) => x.id === id).name).join(', '), '#c08bff');
+    if (syn.combos.length) line('Ataques Combinados', syn.combos.map((k) => COMBOS[k].name).join(', '), '#5fd4c4');
+    return box;
+  },
+
   traitBadges(mon, bonds) {
     const box = el('div', { class: 'traits' });
+    const role = monsterRole(mon);
     mon.traits.forEach((t, i) => {
       const tr = TRAITS[t];
       if (!tr) return;
-      box.appendChild(el('span', { class: 'trait', style: { color: tr.color }, title: tr.desc }, tr.name + (i > 0 ? ' (2º)' : '')));
+      const aff = i === 0 && hasAffinity(mon.traits, role);
+      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: traitText(t) + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : '')));
     });
     if (bonds) {
       for (const b of bonds) {
@@ -184,7 +443,7 @@ const UI = {
     card.appendChild(this.spriteBox(mon, scale));
     const info = el('div', { class: 'info' }, [
       el('div', { class: 'name' }, [mon.name + ' ', el('span', { class: 'lv' }, 'Nv ' + mon.level)]),
-      el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name]),
+      el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name, ' ', this.roleBadge(mon)]),
       opts.hideHp ? null : this.hpBar(mon.hpFrac, mon.ko),
       this.traitBadges(mon, opts.bonds),
       opts.extra || null,
@@ -193,45 +452,256 @@ const UI = {
     return card;
   },
 
-  statTable(mon) {
+  // Painel de atributos (como o painel de atributos dos MOBAs): ícone e número em duas colunas, os secundários
+  // em cima e os principais embaixo. opts.ranges: embaixo de cada número, a faixa que a raça pode ter no nível do
+  // monstro (sem DNA) e onde ele está nela. Tocar num atributo explica o que ele faz e mostra o valor em luta
+  // (fighterPreview: a mesma conta do motor, com passiva, traços e tamanho).
+  statPanel(mon, opts = {}) {
+    const fam = FAMILIES[mon.family];
     const st = computeStats(mon);
-    const t = el('table', { class: 'stat-table' });
-    for (const k of STAT_KEYS) {
-      const d = familyStatDef(mon.family, k);
-      const v = st[k];
-      const frac = clamp(v / d.cap, 0, 1);
-      t.appendChild(el('tr', null, [
-        el('td', { title: STAT_DEFS[k].name }, STAT_DEFS[k].name),
-        el('td', { class: 'v' }, fmtStat(k, v)),
-        el('td', null, el('div', { class: 'bar en' }, el('i', { style: { width: (frac * 100).toFixed(1) + '%', background: '#5fd4c4' } }))),
-        el('td', { class: 'cap', title: 'Teto da família (' + FAMILIES[mon.family].plural + ') e ganho por nível' }, 'teto ' + fmtStat(k, d.cap)),
-      ]));
-    }
-    t.appendChild(el('tr', null, [el('td', null, 'Tamanho'), el('td', { class: 'v' }, mon.size.toFixed(2) + 'x'), el('td', { colspan: '2', class: 'cap' }, 'maior = recebe e causa mais críticos')]));
-    t.appendChild(el('tr', null, [el('td', null, 'Peso'), el('td', { class: 'v' }, mon.weight.toFixed(1) + ' kg'), el('td', { colspan: '2', class: 'cap' }, 'mais peso = difícil de empurrar/arremessar')]));
-    return t;
+    const pv = fighterPreview(mon);
+    const rg = familyRanges(mon.family, mon.level);
+    const n = (v, d) => (d ? v.toFixed(d) : String(Math.round(v))).replace('.', ',');
+    const p1 = (v) => n(v * 100, 1), p0 = (v) => n(v * 100);
+    const px = (v) => Math.round(v) + ' px';
+    const spd = sizeSpeed(mon.size);
+    const src = dodgeSources(mon);
+    const E = ELEMENTS[mon.element];
+    const lvTxt = ' em luta';
+    // f: número (sem unidade); u: unidade; pre: antes do número; rg: faixa da raça; gene: reforço de DNA
+    const S = {
+      hp: { icon: 'st_hp', name: 'Vida', v: st.hp, f: n, rg: rg.hp, gene: 'hp',
+        info: () => 'Vida máxima.' + (Math.round(pv.hp) !== Math.round(st.hp) ? ' ' + n(pv.hp) + lvTxt + ' (com a passiva e os traços).' : '') },
+      enRegen: { icon: 'st_regen', name: 'Energia por segundo', v: st.enRegen, f: (v) => n(v, 1), u: '/s', rg: rg.enRegen, gene: 'enRegen',
+        info: () => 'Energia que recupera por segundo: a barra vai de 0 a 100 e as especiais gastam energia. ' + n(pv.regen, 1) + '/s' + lvTxt + '.' },
+      size: { icon: 'st_size', name: 'Tamanho', v: mon.size, f: (v) => n(v, 2), rg: rg.size,
+        info: () => 'Escala do corpo (1,00 = normal): o corpo tem ' + px(pv.radius) + ' de raio. Maior causa e recebe mais críticos (+10% de crítico a cada 1,0 acima de 1), anda mais devagar (movimento ×' + n(spd, 2) + ') e alcança mais longe, porque golpes corpo a corpo e áreas em volta de si contam da borda do corpo. O peso vem daqui: peso da raça × tamanho² (±15%).' },
+      weight: { icon: 'st_weight', name: 'Peso', v: mon.weight, f: (v) => n(v, 1), u: ' kg', rg: rg.weight,
+        info: () => 'Quanto mais pesado, menos é empurrado e arremessado (× √(50 ÷ peso)): um empurrão que leva um alvo de 50 kg a ' + px(knockDistance(110, 15, 50)) + ' leva este monstro a ' + px(knockDistance(110, 15, pv.weight)) + '.' + (Math.abs(pv.weight - mon.weight) > 0.05 ? ' ' + n(pv.weight, 1) + ' kg' + lvTxt + ' (passiva).' : '') },
+      range: { icon: 'st_range', name: 'Alcance do ataque básico', v: pv.basicRange, f: n, u: ' px', rg: null,
+        info: () => (pv.basicShot ? 'Ataque básico à distância: mira a até ' + px(pv.basicRange) + ' (o tiro vai 30 px além).' : 'Ataque básico corpo a corpo: ' + px(pv.basicRange) + ' da borda do corpo (' + px(pv.basicRange + pv.radius) + ' do centro).') + ' Vem dos braços (a habilidade do ataque básico).' },
+      evasion: { icon: 'st_evasion', name: 'Esquiva', v: pv.evasion, f: p0, u: '%', rg: null,
+        info: () => src.length ? 'Chance de esquivar de ataques básicos: ' + p1(pv.evasion) + '%. Vem de ' + src.join(', ') + ', vezes a agilidade (a velocidade: ×' + n(pv.agility, 2) + ').'
+          : 'Não esquiva: só esquiva quem tem fonte (passiva ágil, traço evasivo ou habilidade evasiva). Com fonte, a velocidade multiplica (agilidade ×' + n(pv.agility, 2) + ').' },
+      growth: { icon: 'st_growth', name: 'Crescimento', v: mon.growthMult || 1, f: (v) => n(v, 2), pre: '×', rg: rg.growth,
+        info: () => 'Quanto os atributos crescem a cada nível, comparado ao crescimento da raça. Sorteado ao nascer; não muda.' },
+      docility: { icon: 'potion', name: 'Docilidade', v: mon.docility || 0, f: p0, u: '%', rg: rg.docility,
+        info: () => 'Sorteada ao nascer. A chance de aceitar a docilização é a docilidade menos 0,2% por nível acima do 1 (agora ' + p1(docilityChance(mon)) + '%), vezes a eficácia da poção.' },
+      str: { icon: 'st_str', name: 'Força', v: st.str, f: n, rg: rg.str, gene: 'str',
+        info: () => 'Dano físico: poder × (0,5 + Força ÷ 30); com ' + n(st.str) + ', ×' + n(dmgMult(st.str), 2) + '. Também empurra e arremessa mais longe (× √(Força ÷ 15)).' },
+      elem: { icon: 'st_elem', name: 'Elemento', v: st.elem, f: n, rg: rg.elem, gene: 'elem', pal: { o: E.dark, a: E.color, b: E.light },
+        info: () => 'Dano elemental (' + E.name + '), curas e zonas: poder × (0,5 + Elemento ÷ 30); com ' + n(pv.elem) + ', ×' + n(dmgMult(pv.elem), 2) + '.' + (Math.abs(pv.elem - st.elem) > 0.05 ? ' ' + n(pv.elem) + lvTxt + ' (passiva).' : '') },
+      def: { icon: 'st_def', name: 'Defesa', v: st.def, f: p1, u: '%', rg: rg.def, gene: 'def',
+        info: () => 'Reduz o dano físico recebido: ' + p1(pv.def) + '%' + lvTxt + ' (no máximo 80%).' },
+      edef: { icon: 'st_edef', name: 'Defesa elemental', v: st.edef, f: p1, u: '%', rg: rg.edef, gene: 'edef',
+        info: () => 'Reduz o dano elemental recebido: ' + p1(pv.edef) + '%' + lvTxt + ' (no máximo 80%).' },
+      atkSpd: { icon: 'st_atkSpd', name: 'Velocidade de ataque', v: st.atkSpd, f: (v) => n(v, 2), u: '/s', rg: rg.atkSpd, gene: 'atkSpd',
+        info: () => 'Ataques básicos por segundo: ' + n(pv.atkSpd, 2) + lvTxt + ' (um a cada ' + n(1 / pv.atkSpd, 2) + ' s), com o ataque básico e a passiva.' },
+      castSpd: { icon: 'st_castSpd', name: 'Velocidade de conjuração', v: st.castSpd, f: p1, u: '%', rg: rg.castSpd, gene: 'castSpd',
+        info: () => 'Encurta a conjuração das especiais: tempo × (1 − ' + p1(pv.castSpd) + '%); uma de 0,6 s leva ' + n(0.6 * (1 - pv.castSpd), 2) + ' s. No máximo 60%.' },
+      crit: { icon: 'st_crit', name: 'Criticidade', v: st.crit, f: p1, u: '%', rg: rg.crit, gene: 'crit',
+        info: () => 'Chance de crítico (+25% de dano e o efeito de crítico da habilidade): ' + p1(pv.crit) + '%' + lvTxt + ' (o tamanho soma +10% a cada 1,0 acima de 1).' },
+      moveSpd: { icon: 'st_move', name: 'Velocidade de movimento', v: st.moveSpd, f: n, rg: rg.moveSpd, gene: 'moveSpd',
+        info: () => 'Em px por segundo: ' + n(pv.move) + ' px/s' + lvTxt + ' (tamanho ×' + n(spd, 2) + '). Mais rápido também esquiva melhor, se tiver fonte de esquiva.' },
+    };
+    const TOP = ['hp', 'enRegen', 'size', 'weight', 'range', 'evasion', 'growth', 'docility'];
+    const BOTTOM = ['str', 'elem', 'def', 'edef', 'atkSpd', 'castSpd', 'crit', 'moveSpd'];
+    const txt = (d, v) => (d.pre || '') + d.f(v) + (d.u || '');
+    const info = el('div', { class: 'stp-info hidden', role: 'status' });
+    const cells = {};
+    const show = (k) => {
+      const d = S[k];
+      for (const c of Object.values(cells)) c.setAttribute('aria-pressed', 'false');
+      cells[k].setAttribute('aria-pressed', 'true');
+      info.textContent = '';
+      info.classList.remove('hidden');
+      const gl = d.gene ? geneLevel(mon, d.gene) : 0;
+      const range = d.rg ? 'Faixa da raça (' + fam.plural + (STAT_DEFS[k] ? ', nível ' + mon.level : '') + '): ' + (d.pre || '') + d.f(d.rg.lo) + '–' + d.f(d.rg.hi) + (d.u || '') + (d.rg.cap != null ? ' · teto no nível ' + MAX_LEVEL + ': ' + d.f(d.rg.cap) + (d.u || '') : '') + '. ' : '';
+      info.appendChild(el('b', null, d.name + ': ' + txt(d, d.v)));
+      info.appendChild(document.createTextNode(' · ' + range + d.info() + (gl ? ' Reforço de DNA: +' + Math.round(GENE_STEP * gl * 100) + '% (' + gl + ' de ' + GENE_MAX + ').' : '')));
+    };
+    const cell = (k) => {
+      const d = S[k];
+      const gl = d.gene ? geneLevel(mon, d.gene) : 0;
+      const kids = [this.icon(d.icon, 18, d.pal), el('span', { class: 'stp-v' }, [txt(d, d.v), gl ? el('span', { class: 'stp-dna' }, '+'.repeat(gl)) : null])];
+      if (opts.ranges && d.rg) {
+        const span = d.rg.hi - d.rg.lo;
+        const frac = span > 1e-9 ? (d.v - d.rg.lo) / span : 1;
+        kids.push(el('span', { class: 'stp-r' }, (d.pre || '') + d.f(d.rg.lo) + '–' + d.f(d.rg.hi) + (d.u || '')));
+        kids.push(el('span', { class: 'stp-bar' + (frac > 1.001 ? ' over' : '') }, el('i', { style: { width: (clamp(frac, 0, 1) * 100).toFixed(0) + '%' } })));
+      } else if (opts.ranges) kids.push(el('span', { class: 'stp-r' }, '—'));
+      const c = el('button', { class: 'stp-c', type: 'button', 'aria-pressed': 'false', title: d.name, 'aria-label': d.name + ': ' + txt(d, d.v), onclick: () => show(k) }, kids);
+      cells[k] = c;
+      return c;
+    };
+    return el('div', { class: 'stp' }, [
+      el('div', { class: 'stp-grid' }, TOP.map(cell)),
+      el('div', { class: 'stp-sep' }),
+      el('div', { class: 'stp-grid' }, BOTTOM.map(cell)),
+      info,
+      el('div', { class: 'stp-legend' }, (opts.ranges ? 'Embaixo de cada número: a faixa da raça (' + fam.plural + ') no nível ' + mon.level + ' e onde este monstro está nela. ' : '') + 'Toque num atributo para ver o que ele faz.'),
+    ]);
   },
 
-  abilityBlock(ab, slotLabel, element, partLabel) {
-    const box = el('div', { class: 'ab' });
-    box.appendChild(el('div', { class: 'ab-head' }, [
-      el('span', { class: 'ab-name' }, abilityName(ab, element)),
-      el('span', { class: 'ab-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
-    ]));
-    if (ab.slot !== 'passive') box.appendChild(el('div', { class: 'ab-meta' }, abilitySummary(ab)));
-    box.appendChild(el('div', { class: 'ab-desc' }, ab.desc));
-    const ct = critText(ab);
-    if (ct) box.appendChild(el('div', { class: 'ab-crit' }, 'Crítico: ' + (ab.dmg && ab.power > 0 ? '+25% de dano e ' : '') + ct + '.'));
-    return box;
+  // diferença de nível (LEVEL_GAP): o que um monstro causa e recebe contra um inimigo de outro nível ('' se igual)
+  levelGapText(myLevel, enemyLevel) {
+    const out = levelGapMult(myLevel, enemyLevel), inc = levelGapMult(enemyLevel, myLevel);
+    if (out === 1) return '';
+    const pc = (v) => (v >= 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + '%';
+    return 'causa ' + pc(out) + ' · recebe ' + pc(inc);
+  },
+  // fraco demais para enfrentar um inimigo deste nível? (teto das lutas, LEVEL_CAP)
+  tooWeak(m, enemyLevel) { return (m.level || 1) + LEVEL_CAP < enemyLevel; },
+  // XP pela diferença de nível (levelXpMult, a mesma conta do servidor): o quanto rende vencer estes inimigos com uma
+  // equipe cujo monstro mais fraco tem nível teamMin (1 = inteira; pesada pela XP de cada inimigo, como no servidor)
+  xpLevelMult(teamMin, enemies) {
+    let raw = 0, got = 0;
+    for (const e of enemies) { const x = xpForEnemy(e.level || 1); raw += x; got += x * levelXpMult(teamMin, e.level || 1); }
+    return raw > 0 ? Math.round(got / raw * 100) / 100 : 1;
+  },
+  // o aviso (antes da luta) e a explicação (no resultado); '' quando a XP vem inteira
+  xpLevelText(mult, teamMin, after) {
+    if (mult >= 1) return '';
+    if (mult <= 0) return (after ? 'Sem experiência: o inimigo estava ' : 'Esta vitória não dá experiência: o inimigo está ') + Math.round(1 / XP_LEVEL.below) + ' ou mais níveis abaixo do seu monstro mais fraco na luta (nível ' + teamMin + ').';
+    return (after ? 'Experiência ' : 'Experiência desta vitória: ') + '−' + Math.round((1 - mult) * 100) + '% pela diferença de nível com o seu monstro mais fraco na luta (nível ' + teamMin + ').';
+  },
+  XP_LEVEL_RULE: 'Experiência pela diferença de nível (comparada ao seu monstro mais fraco na luta): cada nível que o inimigo estiver abaixo tira ' + Math.round(XP_LEVEL.below * 100) + '% (' + Math.round(1 / XP_LEVEL.below) + ' ou mais abaixo: nada); até ' + XP_LEVEL.freeAbove + ' acima vem inteira e, depois disso, cada nível tira ' + Math.round(XP_LEVEL.above * 100) + '%.',
+  LEVEL_RULE: 'Diferença de nível: cada nível acima do alvo dá +10% de dano e cada nível abaixo, −5% (até 10 níveis). Cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele.',
+  // XP dividida entre quem lutou (xpShare): o texto sai da conta do jogo
+  XP_SPLIT_TEXT: 'sozinho, o monstro leva toda a experiência; com 2, cada um leva ' + Math.round(xpShare(100, 2)) + '%; com 3, ' + Math.round(xpShare(100, 3)) + '%',
+  // bônus de XP de quem paga (PAID_XP): b = o que o servidor aplicou numa vitória ({ pass, sub }) ou, sem b,
+  // o de agora (passe premium da temporada e assinatura em dia). Devolve as partes em texto ([] se nenhum).
+  paidXpText(b) {
+    if (!b) {
+      const s = Game.s || {};
+      b = paidXpParts(s, Date.now(), !!(s.seasonPass && s.seasonPass.premium));
+    }
+    const out = [];
+    if (b.pass > 0) out.push('Passe premium +' + Math.round(b.pass * 100) + '%');
+    if (b.sub > 0) out.push('Assinatura +' + Math.round(b.sub * 100) + '%');
+    return out;
+  },
+
+  // estrelas do nível de uma parte (1 a 5)
+  stars(lv, size = 12) {
+    const out = [];
+    for (let i = 0; i < PART_LV_MAX; i++) out.push(this.icon(i < lv ? 'star' : 'starOff', size));
+    return el('span', { class: 'stars', title: lv + ' de ' + PART_LV_MAX + ' estrelas', 'aria-label': lv + ' de ' + PART_LV_MAX + ' estrelas' }, out);
+  },
+
+  // "+4 / 4,3 / 4,6 / 4,8 / 5%": um número por estrela (o da estrela atual em destaque); o prefixo e a unidade
+  // aparecem uma vez só, antes do primeiro e depois do último
+  starVals(vals, cur, pre, unit) {
+    const out = pre ? [pre] : [];
+    if (vals.length === 1) return out.concat(el('b', null, vals[0] + (unit || '')));
+    vals.forEach((v, i) => {
+      if (i) out.push(el('span', { class: 'abx-sep' }, ' / '));
+      out.push(el(i === cur ? 'b' : 'span', { class: i === cur ? 'abx-cur' : 'abx-oth' }, v));
+    });
+    if (unit) out.push(unit);
+    return out;
+  },
+
+  // Ficha da habilidade (estilo das fichas de MOBA): cabeçalho com custo, conjuração e alcance; texto com as
+  // palavras-chave destacadas; coluna de valores por estrela da parte (1★ a 5★, a atual em destaque) com o
+  // escalonamento pela Força ou pelo Elemento. opts: { lv (estrela da parte), stats (atributos atuais) }
+  abilityBlock(ab, slotLabel, element, partLabel, opts = {}) {
+    const d = abilityDetail(ab, { element, lv: opts.lv != null ? opts.lv : ab.lv || 1, stats: opts.stats || null });
+    const cur = d.lv - 1;
+    const leveled = (vals, pre, unit) => this.starVals(vals, cur, pre, unit);
+    const head = el('div', { class: 'abx-head' }, [
+      el('div', { class: 'abx-title' }, [
+        el('span', { class: 'abx-name' }, d.name),
+        opts.showStars !== false ? this.stars(d.lv) : null,
+        el('span', { class: 'abx-slot' }, slotLabel + (partLabel ? ' · ' + partLabel : '')),
+        // ver a habilidade em ação (js/abdemo.js): o próprio monstro usando, antes de escolher ou comprar
+        opts.demo !== false && typeof AbilityDemo !== 'undefined' ? el('button', { class: 'btn small abx-play', title: 'Ver ' + d.name + ' em ação',
+          onclick: () => this.abilityDemoModal(ab, { mon: opts.mon || null, el: element, star: d.lv }) }, [this.icon('play', 10), ' Ver em ação']) : null,
+      ]),
+      el('div', { class: 'abx-meta' }, d.head.map((h) => el('span', { class: h.wide ? 'abx-wide' : null }, [el('i', null, h.k + ': '), ...(h.vals ? leveled(h.vals, h.pre, h.unit) : [h.v]),
+        h.now ? el('span', { class: 'abx-hnow' }, ' (' + h.now + ')') : null]))),
+    ]);
+    const text = el('div', { class: 'abx-text' }, [
+      el('p', null, d.text.map((s) => (s.kw ? el('b', { class: 'abx-kw', style: { color: s.c } }, s.t) : s.t))),
+      d.crit ? el('p', { class: 'abx-crit' }, 'No crítico: ' + d.crit) : null,
+      d.elemNote ? el('p', { class: 'abx-note' }, 'Dano elemental: usa o elemento do monstro, deixa a marca dele no alvo (Água: Molhado · Eletricidade: Eletrizado · Terra: Enlameado) e pode causar reações.') : null,
+      d.scaling === 'nenhum' ? el('p', { class: 'abx-note' }, 'Não escala com Força nem com Elemento: cresce com as estrelas da parte (duração dos efeitos e energia). Boa escolha para raças de pouca Força e pouco Elemento.') : null,
+    ]);
+    const hasLv = d.rows.some((r) => r.vals && r.vals.length > 1) || d.head.some((h) => h.vals);
+    const vals = d.rows.length ? el('div', { class: 'abx-vals' }, [
+      hasLv ? el('div', { class: 'abx-legend' }, 'Valores por estrela da parte: 1★ / 2★ / 3★ / 4★ / 5★ (atual: ' + d.lv + '★)') : null,
+      ...d.rows.map((r) => el('div', { class: 'abx-row' }, [
+        el('div', { class: 'abx-k', style: r.c ? { color: r.c } : null }, r.k + ':'),
+        el('div', { class: 'abx-v' }, r.vals ? [
+          ...leveled(r.vals, r.pre, r.unit),
+          r.scale ? el('span', { class: 'abx-sc' }, [' (+', ...leveled(r.scale.vals, null, '%'), ' da ' + r.scale.stat + ')']) : null,
+        ] : [r.v]),
+        r.now ? el('div', { class: 'abx-now' }, '≈ ' + r.now + ' com ' + r.scale.stat + ' ' + r.nowStat + ' (antes da defesa do alvo)') : null,
+        r.nowText ? el('div', { class: 'abx-now' }, r.nowText) : null,
+        r.note ? el('div', { class: 'abx-now' }, r.note) : null,
+      ])),
+    ]) : null;
+    return el('div', { class: 'abx' }, [head, el('div', { class: 'abx-body' }, [text, vals])]);
+  },
+
+  // Demonstração da habilidade (js/abdemo.js): o monstro (o.mon; sem ele, um da raça) usando a habilidade numa
+  // mini-luta contra alvos de treino, com o desenho da luta. Só na tela: nada vai para o servidor. o: { mon, el, star }
+  abilityDemo(ab, o = {}) {
+    const base = ABILITIES[ab.id] || ab;
+    const elem = o.el || (o.mon && o.mon.element) || null;
+    const star = o.star || 1;
+    const host = el('div', { class: 'abdemo-stage' });
+    const demo = AbilityDemo.mount(host, ab.id, { mon: o.mon || null, el: elem, star });
+    let crit = false;
+    const critBtn = el('button', { class: 'btn small', 'aria-pressed': 'false', title: 'Mostrar o golpe crítico',
+      onclick: () => { crit = !crit; critBtn.setAttribute('aria-pressed', String(crit)); critBtn.textContent = crit ? 'Crítico: sim' : 'Crítico: não'; demo.set({ crit }); } }, 'Crítico: não');
+    const who = o.mon ? o.mon.name : 'Um monstro da raça';
+    const lines = [who + ' usando ' + abilityName(base, elem) + ' (' + star + (star > 1 ? ' estrelas' : ' estrela') + (elem && ELEMENTS[elem] ? ', ' + ELEMENTS[elem].name : '') + ') contra alvos de treino.'];
+    if (base.slot === 'passive') lines.push('Passiva: troca de golpes; o efeito aparece no corpo ou no golpe.');
+    return el('div', { class: 'abdemo' }, [host,
+      el('p', { class: 'tiny muted abdemo-cap' }, lines.join(' ')),
+      el('div', { class: 'btn-row abdemo-bar' }, [el('button', { class: 'btn small', onclick: () => demo.replay() }, 'Repetir'), base.slot !== 'passive' ? critBtn : null]),
+    ]);
+  },
+  abilityDemoModal(ab, o = {}) {
+    const elem = o.el || (o.mon && o.mon.element) || null;
+    this.modal(this.abilityDemo(ab, o), { title: abilityName(ABILITIES[ab.id] || ab, elem) + ' em ação', narrow: true });
+  },
+
+  // Ficha da parte especial: o elemento e o que as estrelas dela dão
+  elementPartBlock(mon, partLabel) {
+    const d = elementPartDetail(mon);
+    const E = ELEMENTS[mon.element];
+    const cur = d.lv - 1;
+    return el('div', { class: 'abx' }, [
+      el('div', { class: 'abx-head' }, el('div', { class: 'abx-title' }, [
+        el('span', { class: 'abx-name', style: { color: E.color } }, E.name), this.stars(d.lv), el('span', { class: 'abx-slot' }, 'PARTE ESPECIAL' + (partLabel ? ' · ' + partLabel : '')),
+      ])),
+      el('div', { class: 'abx-body' }, [
+        el('div', { class: 'abx-text' }, el('p', null, ['Define o elemento do monstro: as habilidades elementais usam ', el('b', { class: 'abx-kw', style: { color: E.color } }, E.name),
+          '. Cada estrela deixa as marcas elementais que ele aplica mais longas e os efeitos das reações que ele causa mais fortes (durações e energia; o dano dobrado das reações não muda).'])),
+        el('div', { class: 'abx-vals' }, [el('div', { class: 'abx-legend' }, 'Valores por estrela da parte: 1★ / 2★ / 3★ / 4★ / 5★ (atual: ' + d.lv + '★)'),
+          ...d.rows.map((r) => el('div', { class: 'abx-row' }, [el('div', { class: 'abx-k', style: { color: r.c } }, r.k + ':'),
+            el('div', { class: 'abx-v' }, this.starVals(r.vals, cur, r.pre, r.unit))]))]),
+      ]),
+    ]);
+  },
+
+  // atributos do monstro para os valores "neste monstro" das fichas de habilidade (a mesma conta do motor)
+  abilityStats(mon) {
+    const pv = fighterPreview(mon);
+    return { str: pv.str, elem: pv.elem, castSpd: pv.castSpd, atkSpd: pv.atkSpdNoBasic, size: mon.size, rangeMult: pv.rangeMult };
   },
 
   abilityList(mon) {
     const ab = monsterAbilities(mon);
+    const stats = this.abilityStats(mon);
     return el('div', { class: 'ab-list' }, [
-      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms')),
-      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body')),
-      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head')),
-      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs')),
+      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon }),
+      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon }),
+      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon }),
+      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon }),
+      this.elementPartBlock(mon, partName(mon, 'special')),
     ]);
   },
 
@@ -245,6 +715,7 @@ const UI = {
     left.appendChild(big);
     left.appendChild(el('div', { class: 'tiny' }, speciesName(mon)));
     left.appendChild(el('div', { class: 'tiny', style: { color: rar.color } }, rar.name));
+    if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, (mon.model ? 'Criatura única · ' : mon.origin.type === 'global' ? 'Único · ' : '') + (mon.origin.type === 'global' ? 'Boss Global docilizado' : 'Soberano docilizado')));
     left.appendChild(this.elementBadge(mon.element));
     if (opts.showDocility) left.appendChild(el('div', { class: 'small' }, 'Docilidade: ' + fmtPct(docilityChance(mon))));
     const xpNeed = xpToNext(mon.level);
@@ -257,11 +728,23 @@ const UI = {
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
     }
     const right = el('div', null);
+    const role = monsterRole(mon);
+    if (role) {
+      right.appendChild(el('h3', null, 'Função (pela build)'));
+      right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + (mon.model ? '. Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : '. Troque habilidades, traços e reforços no Laboratório para mudar a função.')]));
+    }
+    right.appendChild(this.dodgeLine(mon));
+    right.appendChild(el('h3', null, 'Funções-chave'));
+    right.appendChild(this.keyBox(mon));
     right.appendChild(el('h3', null, 'Traços'));
     const traits = el('div', { style: { marginBottom: '8px' } });
-    mon.traits.forEach((t) => {
+    mon.traits.forEach((t, i) => {
       const tr = TRAITS[t];
-      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name), ' ' + tr.desc]));
+      const aff = i === 0 && hasAffinity(mon.traits, role);
+      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name + (i > 0 ? ' (2º)' : '')), ' ' + tr.desc,
+        aff ? el('span', { style: { color: '#6dff8b' } }, ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.') : null,
+        el('div', { class: 'trait-brain' }, [el('b', null, i > 0 ? 'Ajusta o jeito de lutar (metade): ' : 'Jeito de lutar: '), tr.brain]),
+        i > 0 ? el('span', { class: 'muted' }, ' Como segundo traço, vale metade.') : null]));
     });
     (opts.bonds || []).forEach((b) => {
       const bt = BOND_TRAITS[b.type];
@@ -272,7 +755,7 @@ const UI = {
     });
     right.appendChild(traits);
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
-    right.appendChild(this.statTable(mon));
+    right.appendChild(this.statPanel(mon, { ranges: true }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));
     right.appendChild(this.abilityList(mon));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Biologia'));

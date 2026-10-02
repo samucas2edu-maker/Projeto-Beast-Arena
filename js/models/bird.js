@@ -5,7 +5,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, builder, spike, flame, drop, bolt, rockPlate,
-    flameFan, ember, bubble, zigSpike, spark, rockCluster, moss } = Models.kit;
+    flameFan, ember, bubble, zigSpike, spark, rockCluster, moss, featherWing, headSteady, v3 } = Models.kit;
 
   // ---------------- bases ----------------
   function basePassaro(B, mon, pose, P) {
@@ -17,7 +17,7 @@
     B.E(0, by - 0.8, 2.2, bw * 0.7, bh * 0.72, bd * 0.6, M.belly, { k: 1.2, g: G.body });
     return {
       head: { c: [0, by + bh + 2.8, 1.4 + lean], k: 1.15 },
-      wings: { at: (sd) => [sd * bw, by, 0], k: 1 },
+      wings: { at: (sd) => [sd * bw, by, 0], fly: (sd) => [sd * 3.8, by + 2.2, -0.8], k: 1.35 },
       legs: { hip: (sd) => [sd * 1.8, by - bh * 0.7, 0.4], k: 1 },
       tail: { o: [0, by, -4.6], k: 1 },
       chest: [0, by - 0.4, bd * 0.92],
@@ -70,7 +70,7 @@
     }
     return {
       head: { c: [0, by + 7.0, 4.8 + lean], k: 1.2, eyes: 'angry' },
-      wings: { at: (sd) => [sd * 4.4, by + 2.6, -1.2], roll: (sd) => sd * 30, k: 1.3 },
+      wings: { at: (sd) => [sd * 4.4, by + 2.6, -1.2], roll: (sd) => sd * 30, fly: (sd) => [sd * 3.4, by + 3.4, -0.4], k: 1.6 },
       legs: { hip: (sd) => [sd * 2.2, by - 4.0, 0.6], k: 1.25, thigh: true },
       tail: { o: [0, by - 1.8, -6.0], pitch: 22, k: 1.5 },
       chest: [0, by + 1.2, 5.6],
@@ -79,14 +79,14 @@
   }
 
   function baseBeijaFlor(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 1.6, wig = pose.walk || 0;
+    const lean = (pose.atk || 0) * 1.6, wig = pose.fly ? pose.flap || 0 : pose.walk || 0;
     const hov = 7 + Math.abs(wig) * 0.8;
     const by = hov + 5;
     B.E(0, by, 0, 3.2, 4.6, 3.0, M.body, { g: G.body, rot: [0, -28, 0] });            // corpo fino inclinado
     B.E(0, by - 0.4, 1.2, 2.3, 3.4, 1.6, M.belly, { k: 1.0, g: G.body, rot: [0, -28, 0] });
     return {
       head: { c: [0, by + 5.6, 1.8 + lean], k: 1.1, beak: 1.5 },
-      wings: { at: (sd) => [sd * 2.4, by + 2.8, -1.6], roll: (sd) => sd * (62 + wig * sd * 22), k: 1.7 },
+      wings: { at: (sd) => [sd * 2.4, by + 2.8, -1.6], roll: (sd) => sd * (62 + wig * sd * 22), fly: (sd) => [sd * 1.7, by + 2.6, -0.6], k: 1.7 },
       legs: { hip: (sd) => [sd * 1.1, by - 4.0, 0.6], k: 0.7, tucked: true },
       tail: { o: [0, by - 4.4, -2.2], pitch: 48, k: 0.85 },
       chest: [0, by - 0.2, 2.6],
@@ -128,7 +128,37 @@
   }
 
   // asas: 0 pequenas · 1 largas · 2 asas-lâmina (fio de metal) · 3 plumadas (penas soltas) · 4 de rapina (grandes, erguidas)
+  // Em voo (pose.wing, de quem voa: Pássaro, Águia e Beija-flor) cada uma vira uma asa articulada (Models.kit.featherWing):
+  // gira no ombro, desce esticada com as primárias em leque e sobe dobrada no cotovelo e no punho. O beija-flor bate na
+  // horizontal (a asa varre para a frente e para trás, quase sem subir), como os de verdade parados no ar.
+  const FLY_WING = [
+    { L: [1.5, 2.0, 1.4], p1: 2.6, p2: 4.2, n1: 4, n2: 3, w: 1.2, r: 1.0, fan: 70 },                          // pequenas
+    { L: [1.9, 2.5, 1.7], p1: 3.2, p2: 6.0, n1: 5, n2: 5, w: 1.5, r: 1.2, fan: 78, nTip: 5, hand: true },     // largas
+    { L: [2.2, 3.0, 2.6], p1: 5.0, p2: 3.2, n1: 4, n2: 4, w: 1.1, r: 1.0, fan: 40, th: 0.7 },                 // lâmina
+    { L: [1.9, 2.5, 1.7], p1: 3.4, p2: 5.4, n1: 7, n2: 6, w: 1.1, r: 1.1, fan: 92, alt: true },               // plumadas
+    { L: [2.3, 3.1, 2.1], p1: 4.4, p2: 6.6, n1: 6, n2: 6, w: 1.6, r: 1.3, fan: 72, nTip: 6 },                 // rapina
+  ];
+  function flyWings(B, P, Wk, pose, el) {
+    const a0 = pose.wing, W = FLY_WING[P.arms] || FLY_WING[1];
+    const a = P.body === 4 ? Object.assign({}, a0, { up: 26 + a0.flap * 6, sweep: 8 - a0.flap * 46, fold: 0.12, lag: a0.lag * 0.4 }) : a0;
+    for (const sd of [1, -1]) {
+      const g = sd > 0 ? G.wingL : G.wingR;
+      B.push(Wk.fly(sd), 0, 0, 0, Wk.k || 1);
+      const k = featherWing(B, sd, [0, 0, 0], a, Object.assign({}, W, {
+        g, mat: P.arms === 2 ? M.body : M.body2, feather: M.body2, feather2: W.alt ? M.mark : null, tipMat: M.mark, under: M.belly,
+        handMat: W.hand ? M.mark : null,
+      }));
+      if (P.arms === 2) {                                                   // fio de metal na borda da frente
+        const e = v3.add(k.tip, v3.mul(k.d3, 2.6));
+        B.C(k.el[0], k.el[1], k.el[2], k.wr[0], k.wr[1], k.wr[2], 0.55, 0.7, M.steel, { k: 0, g });
+        B.C(k.wr[0], k.wr[1], k.wr[2], e[0], e[1], e[2], 0.7, 0.12, M.steel, { k: 0, g });
+      }
+      wingSpecial(B, el, v3.add(k.tip, v3.mul(k.d3, W.p1 * 0.6)), sd, g);
+      B.pop();
+    }
+  }
   function wings(B, P, Wk, pose, el) {
+    if (pose.wing && Wk.fly) { flyWings(B, P, Wk, pose, el); return; }
     const flap = pose.walk ? pose.walk * 10 : 0;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.wingL : G.wingR;
@@ -186,7 +216,7 @@
   }
 
   function tail(B, P, T, el) {
-    B.push(T.o, 0, T.pitch || 0, 0, T.k || 1);
+    B.push(T.o, 0, (T.pitch || 0) + (T.flick || 0), 0, T.k || 1);
     let tip;
     if (P.legs === 2) {
       for (let i = -2; i <= 2; i++) B.E(i * 2.4, 4 + (2 - Math.abs(i)) * 1.4, 0, 1.3, 4.4, 0.6, i % 2 ? M.body2 : M.mark, { k: 0.6, g: G.tail, rot: [0, 0, -i * 16] });
@@ -252,6 +282,12 @@
   function bird(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const K = (BASES[P.body] || basePassaro)(B, mon, pose, P);
+    if (pose.fly) K.legs.tucked = true;                                  // no ar: pernas recolhidas
+    if (pose.wing) {
+      // em voo: a cabeça compensa o corpo que sobe e desce (fica mais parada) e a cauda abre e fecha no ritmo
+      K.head.c = [K.head.c[0], K.head.c[1] + headSteady(pose), K.head.c[2]];
+      K.tail.flick = pose.wing.bob * 7;
+    }
     tail(B, P, K.tail, mon.element);
     wings(B, P, K.wings, pose, mon.element);
     legs(B, P, K.legs, pose);
@@ -267,5 +303,7 @@
     scale: (mon) => SCALE[mon.parts.body] || 1.02,
     yaw: () => ({ front: 26, side: 90, back: 154 }),
     hovers: (mon) => mon.parts.body === 4,
+    // voam: Pássaro, Águia e Beija-flor (Pinguim e Avestruz andam)
+    flies: (mon) => mon.parts.body === 0 || mon.parts.body === 3 || mon.parts.body === 4,
   });
 })();

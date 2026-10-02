@@ -17,7 +17,10 @@ const Models = (() => {
   // índices de material
   const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24, mark: 25,
     // materiais fixos das partes de elemento (não dependem do elemento do monstro)
-    water: 26, foam: 27, volt: 28, spark: 29, rock: 30, moss: 31, crystal: 32, pearl: 33, magma: 34 };
+    water: 26, foam: 27, volt: 28, spark: 29, rock: 30, moss: 31, crystal: 32, pearl: 33, magma: 34,
+    // (v0.28) abóbora (lanterna dos fantasmas), carne, vidro, gosma, atadura e ferrugem (aberrações), luz divina (deuses),
+    // nuvem de tempestade (elementais) e o roxo do vazio (anjos caídos, sombras)
+    pumpkin: 35, pumpkinDk: 36, flesh: 37, glass: 38, goo: 39, bandage: 40, rust: 41, holy: 42, cloud: 43, void: 44 };
   // grupos (linhas internas aparecem entre grupos diferentes)
   const G = { body: 0, head: 1, fl: 2, fr: 3, hl: 4, hr: 5, tail: 6, ear: 7, wingL: 8, wingR: 9, deco: 10, armL: 11, armR: 12, neck2: 13, neck3: 14, seg: 20 };
 
@@ -116,6 +119,16 @@ const Models = (() => {
     mats[M.crystal] = rampList(['#2a1648', '#5a3a96', '#8a64c8', '#b08ee6', '#d8c2ff', '#f6efff'], { shiny: true });
     mats[M.pearl] = rampList(['#4a4038', '#a0948a', '#d2c8bc', '#f0e9e0', '#fffaf2', '#ffffff'], { shiny: true });
     mats[M.magma] = rampList(['#140806', '#2e1510', '#44221a', '#5a3024', '#7a4230', '#9a5a40']);
+    mats[M.pumpkin] = rampHex('#e8862a');
+    mats[M.pumpkinDk] = rampHex('#a8541a');
+    mats[M.flesh] = rampHex('#d98a86');
+    mats[M.glass] = rampList(['#123038', '#2f6f7c', '#5fa8b4', '#94d4dc', '#c8f0f4', '#ffffff'], { shiny: true });
+    mats[M.goo] = rampList(['#0d2a05', '#2f6b0c', '#5fb81c', '#8ff03a', '#c2ff7a', '#eaffc0'], { emissive: true });
+    mats[M.bandage] = rampHex('#e6dcc4');
+    mats[M.rust] = rampHex('#9a5a32');
+    mats[M.holy] = rampList(['#5a3c08', '#a8780e', '#e0a820', '#f6c840', '#ffe27a', '#fff4c4'], { emissive: true });
+    mats[M.cloud] = rampList(['#161c28', '#323c50', '#566278', '#8692a8', '#b6c0d2', '#e6ecf4']);
+    mats[M.void] = rampList(['#0a0612', '#1c1030', '#2e1a4a', '#442666', '#5e3a86', '#8a64b0']);
     return mats;
   }
 
@@ -128,7 +141,7 @@ const Models = (() => {
   }
   // íris colorida (uma por monstro) e piscar: definidos a cada montagem em build()
   const IRIS = ['#f0a82e', '#e0483c', '#3aae5a', '#3f8fe6', '#9a5ae0', '#e8c43a', '#2fb5a8', '#c0602a'].map((hx) => { const [r, g, b] = hexToRgb(hx); return packRgba(r, g, b, 255); });
-  const CUR = { iris: IRIS[0], blink: false };
+  const CUR = { iris: IRIS[0], blink: false, root: null };
   function irisOf(mon) { const c = mon.colors || {}; return IRIS[Math.abs(Math.floor((c.h3 || 0) * 3.7 + (c.s2 || 0) * 11 + (c.l2 || 0) * 7)) % IRIS.length]; }
   const mirror = (rows) => rows.map((r) => r.split('').reverse().join(''));
   // olhos no estilo das criaturas de jogo: grandes, com contorno, brilho e íris colorida.
@@ -201,7 +214,8 @@ const Models = (() => {
   // fica relativo a ele (posição, rotação e tamanho). Os padrões (pat) usam coordenadas do modelo.
   function builder(s) {
     const prims = [], decals = [];
-    let F = { o: [0, 0, 0], R: null, k: 1 };
+    // encaixe-raiz (desmaio: o modelo inteiro tomba e afunda; ver build)
+    let F = CUR.root ? { o: CUR.root.o.slice(), R: CUR.root.R, k: 1 } : { o: [0, 0, 0], R: null, k: 1 };
     const stack = [];
     const P = (x, y, z) => {
       if (!F.R) return [(F.o[0] + x * F.k) * s, (F.o[1] + y * F.k) * s, (F.o[2] + z * F.k) * s];
@@ -233,9 +247,15 @@ const Models = (() => {
       at(o, yaw, pitch, roll, k, fn) { B.push(o, yaw, pitch, roll, k); fn(); B.pop(); },
       // ponto local do encaixe atual -> modelo (sem o tamanho s)
       world(x, y, z) { const p = P(x, y, z); return [p[0] / s, p[1] / s, p[2] / s]; },
+      // o.axes = [eixo x, eixo y, eixo z] do elipsoide no encaixe atual (vetores unitários; ex.: o plano de uma asa)
       E(x, y, z, rx, ry, rz, mat, o) {
         const c = P(x, y, z), kk = s * F.k;
-        prims.push(ell(c[0], c[1], c[2], rx * kk, ry * kk, rz * kk, mat, Object.assign(opt(o), { m: rotOf(o) })));
+        let m = rotOf(o);
+        if (o && o.axes) {
+          const A = o.axes.map((v) => (F.R ? mulv(F.R, v) : v));
+          m = [A[0][0], A[0][1], A[0][2], A[1][0], A[1][1], A[1][2], A[2][0], A[2][1], A[2][2]];
+        }
+        prims.push(ell(c[0], c[1], c[2], rx * kk, ry * kk, rz * kk, mat, Object.assign(opt(o), { m })));
       },
       C(ax, ay, az, bx, by, bz, r1, r2, mat, o) {
         const a = P(ax, ay, az), b = P(bx, by, bz), kk = s * F.k;
@@ -435,7 +455,9 @@ const Models = (() => {
       [o.hx, o.hz, G.hl, -sw, 1, false], [-o.hx, o.hz, G.hr, sw, -1, false],
     ];
     const st = o.stride != null ? o.stride : 2.0;
-    for (const [x, z, g, ph, side, front] of L) cb(x, z, z + ph * st, Math.max(0, ph) * 1.0, g, side, front);
+    // em voo (pose.fly): patas dobradas junto do corpo, as da frente para a frente e as de trás esticadas para trás
+    const tuck = pose.fly ? (o.tuck != null ? o.tuck : 2.8) : 0;
+    for (const [x, z, g, ph, side, front] of L) cb(x, z, z + ph * st + (tuck ? (front ? 1.0 : -2.0) : 0), Math.max(0, ph) * 1.0 + (front ? tuck : tuck * 0.7), g, side, front);
   }
   // cadeia serpenteante: pontos ao longo de z com onda lateral; devolve [{x,y,z,r}]
   function spine(n, o) {
@@ -462,41 +484,355 @@ const Models = (() => {
   const yawOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI;
   const pitchOf = (a, b) => -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)) * 180 / Math.PI;
 
+  // ---------------- voo: a batida de asa ----------------
+  // ph = fase (0..1) do ciclo, em FLY_FRAMES quadros (poses fly0..fly5 em js/sprites.js), tirada de FLY_KEYS (um
+  // quadro-chave por quadro, interpolados em curva fechada). 0 = asas no alto (quase em pé, como as aves de verdade no
+  // começo da batida), abertas: começa a DESCIDA (o golpe de força, até FLY_DOWN), com a asa esticada, pronada (o
+  // bordo da frente mais baixo: aoa negativo) e varrendo para a frente, a ponta entortando para cima pela resistência
+  // do ar (lag > 0). Na SUBIDA (recuperação) a asa dobra em Z (fold: o úmero vai para trás, o antebraço para a frente e
+  // a mão para trás, ver wingArm), o punho sobe na frente e a mão vem arrastada para baixo e para trás (lag < 0),
+  // supinada (aoa > 0); só abre de novo no alto. O corpo sobe com atraso na descida e afunda na subida (bob, -1..1),
+  // empinando de leve (pitch, graus; negativo = focinho para cima); a cabeça compensa (headSteady).
+  const DEG = Math.PI / 180;
+  const FLY_FRAMES = 6, FLY_DOWN = 0.5, FLY_BOB = 1.1;
+  //               fase    elevação dobra varrida atraso ataque
+  const FLY_KEYS = [[0 / 6, 70, 0.06, -22, 8, -2],       // no alto: asas erguidas e inclinadas para trás, abertas
+    [1 / 6, 36, 0, -8, 20, -10],                           // descendo: esticada, ponta entortada para cima
+    [2 / 6, -4, 0, 8, 14, -12],                            // meio da descida: aberta na horizontal
+    [3 / 6, -34, 0.18, 18, -6, -2],                        // embaixo e na frente
+    [4 / 6, -6, 0.9, 0, -20, 22],                          // subindo: dobrada, o punho na frente, a mão arrastada
+    [5 / 6, 46, 0.55, -16, -16, 14]];                      // quase no alto: o punho sobe, a mão ainda atrás
+  const FLY_FIELDS = ['up', 'fold', 'sweep', 'lag', 'aoa'];
+  function flightPose(ph) {
+    ph = ((ph % 1) + 1) % 1;
+    const n = FLY_KEYS.length, x = ph * n, i = Math.floor(x) % n, t = x - Math.floor(x);
+    const K = (j) => FLY_KEYS[((j % n) + n) % n];
+    // Catmull-Rom fechada: passa pelos quadros-chave e muda de velocidade sem tranco
+    const cr = (f) => {
+      const p0 = K(i - 1)[f], p1 = K(i)[f], p2 = K(i + 1)[f], p3 = K(i + 2)[f];
+      return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 + p3 - 3 * p2) * t * t * t);
+    };
+    const o = { ph };
+    FLY_FIELDS.forEach((f, j) => { o[f] = cr(j + 1); });
+    o.fold = clamp(o.fold, 0, 1);
+    o.bob = -Math.cos((ph - 0.06) * Math.PI * 2);
+    o.pitch = -Math.sin(ph * Math.PI * 2) * 3;
+    o.flap = clamp((o.up - 18) / 52, -1, 1);
+    return o;
+  }
+  // sem bater (parado no ar, golpe, dano): planando de asas abertas; na preparação do golpe as asas sobem e no golpe
+  // descem com força; no nocaute ficam dobradas junto do corpo
+  const WING_GLIDE = { ph: -1, up: 14, fold: 0.1, sweep: 4, lag: 8, aoa: -4, bob: 0, pitch: 0, flap: -0.15 };
+  const WING_RAISED = { ph: -1, up: 72, fold: 0.3, sweep: -10, lag: 6, aoa: 4, bob: -0.6, pitch: -4, flap: 0.86 };
+  const WING_STRIKE = { ph: -1, up: -26, fold: 0, sweep: 16, lag: 14, aoa: -8, bob: 0.7, pitch: 3, flap: -0.86 };
+  const WING_FOLDED = { ph: -1, up: -10, fold: 1, sweep: -8, lag: -6, aoa: 24, bob: 0, pitch: 0, flap: -0.58 };
+  function mixWing(a, b, t) {
+    const o = {};
+    for (const k of Object.keys(a)) o[k] = lerp(a[k], b[k], t);
+    o.ph = -1;
+    return o;
+  }
+  function wingState(pose) {
+    if (pose.ko > 0) return WING_FOLDED;
+    if (pose.flyPh != null) return flightPose(pose.flyPh);
+    if (pose.atk) return mixWing(WING_GLIDE, pose.atk < 0 ? WING_RAISED : WING_STRIKE, Math.min(1, Math.abs(pose.atk)));
+    if (pose.walk) return flightPose(pose.walk > 0 ? 0 : FLY_DOWN);       // poses antigas de passo (walkA/walkB)
+    return WING_GLIDE;
+  }
+  // quanto a cabeça desce para compensar o corpo que sobe (ela fica mais parada que o corpo)
+  const headSteady = (pose) => -(pose && pose.wing ? pose.wing.bob : 0) * FLY_BOB * 0.6;
+  // a cauda vem atrasada: desce enquanto o corpo sobe e sobe enquanto ele desce (graus de inclinação, até amp; no
+  // encaixe da cauda, positivo levanta a ponta)
+  const tailLag = (pose, amp) => (pose && pose.wing && pose.wing.ph >= 0 ? -Math.sin((pose.wing.ph - 0.06) * Math.PI * 2) * amp : 0);
+
+  // vetores 3D
+  const v3 = {
+    add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+    dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+    mix: (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)],
+  };
+  // asa articulada: ossos de comprimento fixo L = [úmero, antebraço, mão] presos no ombro sh e girando nele. A base do
+  // plano da asa sai da elevação (up, em volta do eixo do corpo) e do ângulo de ataque (aoa: o bordo de trás mais baixo
+  // que o da frente; negativo = pronada, o bordo da frente mais baixo): S = envergadura (para fora), Cd = corda (para
+  // trás) e N = normal (o lado de cima da asa). A varrida (sweep, positiva = para a frente) e a dobra (fold) giram os
+  // ossos dentro do plano, entre S e Cd. A dobra é a das aves de verdade, em Z: o úmero vai para trás, o antebraço
+  // volta para a frente (o punho é a ponta da frente da asa dobrada) e a mão vai para trás; o atraso (lag) entorta o
+  // antebraço e a mão para fora do plano.
+  // o.f = dobra máxima [úmero, antebraço, mão] em graus (positivo = para trás); o.base = [elevação, varrida] somadas
+  // sempre (jeito da asa); o.amp = amplitude da batida (1 = a de sempre; os chefes enormes batem mais curto e pesado).
+  const WING_MID = 18;
+  function wingArm(sd, sh, L, a, o = {}) {
+    const bs = o.base || [0, 0], amp = o.amp != null ? o.amp : 1;
+    const up = (WING_MID + (a.up - WING_MID) * amp + bs[0]) * DEG, sw = a.sweep * amp + bs[1];
+    const ce = Math.cos(up), se = Math.sin(up);
+    const S = [sd * ce, se, 0], C0 = [0, 0, -1], N0 = [-sd * se, ce, 0];
+    const at = ((a.aoa || 0) + (o.aoa || 0)) * DEG, ca = Math.cos(at), sa = Math.sin(at);
+    const Cd = [C0[0] * ca - N0[0] * sa, C0[1] * ca - N0[1] * sa, C0[2] * ca - N0[2] * sa];
+    const N = [N0[0] * ca + C0[0] * sa, N0[1] * ca + C0[1] * sa, N0[2] * ca + C0[2] * sa];
+    const dir = (ang, lift) => {
+      const r = ang * DEG, l = (lift || 0) * DEG, cr = Math.cos(r), sr = Math.sin(r), cl = Math.cos(l), sl = Math.sin(l);
+      return [(S[0] * cr + Cd[0] * sr) * cl + N[0] * sl, (S[1] * cr + Cd[1] * sr) * cl + N[1] * sl, (S[2] * cr + Cd[2] * sr) * cl + N[2] * sl];
+    };
+    // a varrida gira a asa inteira dentro do plano dela (como o ombro de verdade): a asa erguida inclina para trás
+    // (varrida negativa) e a abaixada vai para a frente (positiva), o caminho da ponta das aves em voo
+    const f = clamp(a.fold, 0, 1), F = o.f || [34, -14, 112];
+    const a1 = f * F[0] - sw, a2 = f * F[1] - sw, a3 = f * F[2] - sw;
+    const d1 = dir(a1, 0), d2 = dir(a2, a.lag * 0.35), d3 = dir(a3, a.lag);
+    const el = v3.add(sh, v3.mul(d1, L[0])), wr = v3.add(el, v3.mul(d2, L[1])), tip = v3.add(wr, v3.mul(d3, L[2] || 0));
+    return { sh, el, wr, tip, S, Cd, N, d1, d2, d3, a1, a2, a3, sw, dir };
+  }
+  // asa de penas sobre a asa articulada: o braço coberto de penas, as secundárias saindo do braço e do antebraço para
+  // trás (perpendiculares ao osso) e as primárias da mão em leque. Quando a asa dobra, o leque fecha e as penas
+  // deitam para trás. o = { L, r (grossura do braço), mat (braço), feather (penas), feather2 (penas alternadas),
+  // tipMat (pontas: as nTip primárias de fora), handMat (a mão inteira, outra cor), under (o lado de baixo), n1/p1
+  // (primárias: quantas e comprimento), n2/p2 (secundárias: quantas e a corda da asa), w (largura das penas), fan
+  // (abertura do leque, graus), th (espessura), g (grupo) }
+  function featherWing(B, sd, sh, a, o) {
+    const g = o.g, k = wingArm(sd, sh, o.L, a, o), r = o.r || 1.2;
+    const fm = (i) => (o.feather2 != null && i % 2 ? o.feather2 : o.feather);
+    B.limb([k.sh, k.el, k.wr], r, r * 0.75, o.mat, { k: 0.6, g });
+    B.C(k.wr[0], k.wr[1], k.wr[2], k.tip[0], k.tip[1], k.tip[2], r * 0.72, r * 0.42, o.mat, { k: 0.5, g });
+    const w = o.w || 1.1, n2 = o.n2 != null ? o.n2 : 4, n1 = o.n1 != null ? o.n1 : 5, th = o.th || 1.0;
+    // a superfície da asa: placas achatadas no plano dela, uma do ombro ao punho (o bordo de trás é o das
+    // secundárias) e outra na mão; as penas por cima fazem a borda recortada e o leque das primárias
+    // (o.under: o lado de baixo com outra cor, mais clara, como as coberteiras de baixo das aves de verdade; é o lado que
+    // aparece de lado com a asa no alto)
+    const panel = (p0, p1, chord, mat) => {
+      const u = v3.norm(v3.sub(p1, p0)), back = v3.norm(v3.sub(k.Cd, v3.mul(u, v3.dot(k.Cd, u))));
+      let nn = v3.norm(v3.cross(u, back));
+      if (v3.dot(nn, k.N) < 0) nn = v3.mul(nn, -1);
+      const half = v3.len(v3.sub(p1, p0)) / 2;
+      const c = v3.add(v3.mix(p0, p1, 0.5), v3.mul(back, chord * 0.42));
+      const E = (cc, m, t) => B.E(cc[0], cc[1], cc[2], half + chord * 0.12, t, chord * 0.52, m, { k: 0.5, g, axes: [u, nn, back] });
+      if (o.under == null) { E(c, mat, th); return; }
+      E(v3.add(c, v3.mul(nn, th * 0.45)), mat, th * 0.7);
+      E(v3.add(c, v3.mul(nn, -th * 0.45)), o.under, th * 0.7);
+    };
+    // dobrada, as penas se sobrepõem e deitam para trás (a mão vira um feixe de primárias)
+    const fd = clamp(a.fold, 0, 1);
+    panel(k.sh, k.wr, (o.p2 || 4.2) * 0.86 * (1 - fd * 0.45), o.feather);
+    panel(k.wr, k.tip, (o.p2 || 4.2) * 0.6 * (1 - fd * 0.9), o.handMat != null ? o.handMat : o.feather);
+    // pena = lâmina achatada no plano da asa (a ponta arredondada), um pouco para o lado de cima: de baixo aparece o
+    // lado claro da placa (o.under)
+    const vane = (base, d, len, wid, mat) => {
+      const side = v3.norm(v3.cross(k.N, d)), nrm = v3.norm(v3.cross(d, side));
+      const c = v3.add(v3.add(base, v3.mul(d, len * 0.5)), v3.mul(nrm, o.under != null ? th * 0.3 : 0));
+      B.E(c[0], c[1], c[2], len * 0.5, th * 0.62, wid, mat, { k: 0.35, g, axes: [d, nrm, side] });
+    };
+    for (let i = 0; i < n2; i++) {
+      const t = (i + 0.5) / n2, inner = t < 0.3;
+      const base = inner ? v3.mix(k.sh, k.el, t / 0.3) : v3.mix(k.el, k.wr, (t - 0.3) / 0.7);
+      // perpendiculares ao osso com a asa aberta; dobrada, deitam para trás ao longo do corpo
+      const d = k.dir(lerp((inner ? k.a1 : k.a2) + 92 - 10 * t, 94 + 4 * t - k.sw, fd), a.lag * 0.25);
+      vane(base, d, (o.p2 || 4.2) * (0.84 + 0.2 * t), w * 0.8, fm(i));
+    }
+    const fan = (o.fan != null ? o.fan : 72) * (1 - fd * 0.7);
+    for (let i = 0; i < n1; i++) {
+      const t = n1 === 1 ? 0 : i / (n1 - 1);
+      const base = v3.mix(k.tip, k.wr, t * 0.85);
+      const d = k.dir(k.a3 + 4 + t * fan, a.lag * (1.15 - t * 0.5));
+      vane(base, d, (o.p1 || 5.6) * (1 - t * 0.3), w * 0.55, i < (o.nTip != null ? o.nTip : 2) && o.tipMat != null ? o.tipMat : fm(i));
+    }
+    return k;
+  }
+  // membrana: leque de cones finos de um ponto (punho) até a borda, em arcos entre as pontas (borda recortada; sg = quanto
+  // a borda afunda entre duas pontas)
+  function membraneFan(B, wrist, tips, mat, g, r, sg = 0.16) {
+    for (let i = 0; i < tips.length - 1; i++) {
+      const a = tips[i], b = tips[i + 1];
+      for (let k = 1; k <= 4; k++) {
+        const t = k / 5, sag = Math.sin(t * Math.PI) * sg;
+        const p = v3.mix(v3.mix(a, b, t), wrist, sag);
+        B.C(wrist[0], wrist[1], wrist[2], p[0], p[1], p[2], r * 0.5, r, mat, { k: 0.9, g });
+      }
+    }
+  }
+  // asa de membrana (morcego, dragão): úmero e antebraço, dedos longos saindo do punho em leque e a membrana esticada
+  // entre eles e do último dedo até o flanco (o.flank, no corpo); na subida os dedos fecham e a membrana encolhe.
+  // o = { L, r, mat (ossos), skin (membrana), fingers: [comprimentos, da frente para trás], spread (graus), flank,
+  //       thumb (material da garra do polegar), mr (grossura da membrana), sag (fundo do recorte da borda), g }
+  function membraneWing(B, sd, sh, a, o) {
+    const g = o.g, k = wingArm(sd, sh, o.L, a, o), r = o.r || 1.4;
+    B.limb([k.sh, k.el, k.wr], r, r * 0.66, o.mat, { k: 0.8, g });
+    if (o.thumb != null) {
+      const d = k.dir(k.a2 - 60, 25), e = v3.add(k.wr, v3.mul(d, r * 2.2));
+      B.C(k.wr[0], k.wr[1], k.wr[2], e[0], e[1], e[2], r * 0.55, 0.15, o.thumb, { k: 0.2, g });
+    }
+    const nf = o.fingers.length, spread = (o.spread != null ? o.spread : 96) * (1 - clamp(a.fold, 0, 1) * 0.72), tips = [];
+    const mr = o.mr || 1.2, up = v3.mul(k.N, mr * 0.55);                  // os dedos saltam do lado de cima da membrana
+    for (let i = 0; i < nf; i++) {
+      const t = nf === 1 ? 0 : i / (nf - 1);
+      const d = k.dir(k.a3 - 6 + t * spread, a.lag * (1 - t * 0.6));
+      const e = v3.add(k.wr, v3.mul(d, o.fingers[i]));
+      tips.push(e);
+      const b0 = v3.add(k.wr, up), b1 = v3.add(e, v3.mul(up, 0.4));
+      B.C(b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], r * 0.62, r * 0.26, o.mat, { k: 0.3, g });
+    }
+    membraneFan(B, k.wr, tips, o.skin, g, mr, o.sag != null ? o.sag : 0.32);
+    if (o.flank) {
+      membraneFan(B, k.wr, [tips[nf - 1], o.flank], o.skin, g, mr);
+      membraneFan(B, k.sh, [k.wr, o.flank], o.skin, g, mr * 0.9, 0);            // a parte de dentro, presa no corpo
+    }
+    return Object.assign(k, { tips });
+  }
+
+  // ---------------- mãos: golpe e conjuração (v0.28) ----------------
+  // braço de dois ossos (ombro -> cotovelo -> mão) que alcança o alvo; o cotovelo dobra para o lado de hint
+  function ik2(sh, tgt, L1, L2, hint) {
+    let d = v3.sub(tgt, sh), dl = v3.len(d) || 1e-6;
+    const max = (L1 + L2) * 0.995, min = Math.abs(L1 - L2) + 0.05;
+    if (dl > max) { d = v3.mul(d, max / dl); dl = max; }
+    if (dl < min) { d = v3.mul(d, min / dl); dl = min; }
+    const u = v3.mul(d, 1 / dl);
+    const a = (L1 * L1 - L2 * L2 + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    let n = v3.sub(hint, v3.mul(u, v3.dot(hint, u)));
+    const nl = v3.len(n);
+    n = nl > 1e-6 ? v3.mul(n, 1 / nl) : [0, -1, 0];
+    return { el: v3.add(sh, v3.add(v3.mul(u, a), v3.mul(n, h))), hand: v3.add(sh, d) };
+  }
+  // Quem tem mãos golpeia e conjura com elas: pose.atk > 0 é o golpe (a mão da frente, lead, vai até o alvo, esticada na
+  // altura do peito, e a outra recua), pose.atk < 0 é a conjuração (as duas mãos juntas à frente do peito, abertas para o
+  // alvo; no dano, atk -0,6, ficam a meio caminho, como quem se defende). Na altura do peito a mão passa por baixo da
+  // cabeça grande e aparece de lado e de frente. No desmaio as mãos voltam ao lugar. rest = a mão parada, reach = o
+  // alcance do braço; o.strikeY/o.castY = altura do golpe e da conjuração (em alcances, a partir do ombro). lead = -1: o
+  // braço de -x, o que fica perto da câmera com o monstro virado para a direita.
+  function handTarget(pose, sd, sh, rest, reach, o = {}) {
+    const a = pose && !(pose.ko > 0) ? pose.atk || 0 : 0, lead = o.lead || -1;
+    if (a > 0) {
+      const t = Math.min(1, a);
+      const tgt = sd === lead ? [sh[0] * 0.4, sh[1] + reach * (o.strikeY != null ? o.strikeY : -0.22), sh[2] + reach]
+        : [sh[0] * 1.1, sh[1] - reach * 0.45, sh[2] - reach * 0.32];
+      return v3.mix(rest, tgt, t);
+    }
+    if (a < 0) {
+      const t = Math.min(1, -a);
+      return v3.mix(rest, [sh[0] * 0.28, sh[1] + reach * (o.castY != null ? o.castY : -0.12), sh[2] + reach * 0.88], t);
+    }
+    return rest;
+  }
+  // o ombro acompanha: no golpe o da mão que bate vai à frente (o tronco gira) e o outro recua; na conjuração os dois
+  // avançam um pouco. Devolve o ombro deslocado (amt = quanto o ombro anda no golpe, em unidades do modelo)
+  function shoulderAt(pose, sd, sh, amt, o = {}) {
+    const a = pose && !(pose.ko > 0) ? pose.atk || 0 : 0, lead = o.lead || -1;
+    if (a > 0) return [sh[0], sh[1], sh[2] + (sd === lead ? amt : -amt * 0.5) * Math.min(1, a)];
+    if (a < 0) return [sh[0], sh[1], sh[2] + amt * 0.35 * Math.min(1, -a)];
+    return sh;
+  }
+  // conjurando de verdade (não é o dano nem o desmaio): a magia acende entre as mãos
+  const casting = (pose) => !!pose && (pose.atk || 0) < -0.8 && !pose.blink && !(pose.ko > 0);
+  // garras (ou dedos) saindo da mão na direção do antebraço (de el para hd): no golpe apontam para o alvo.
+  // n garras abertas em leque de largura spread, de comprimento L e grossura r; curve = quanto a ponta desce.
+  function clawsAlong(B, el, hd, n, L, r, mat, g, spread = 1, curve = 0.3) {
+    const u = v3.norm(v3.sub(hd, el));
+    let side = v3.cross(u, [0, 1, 0]);
+    side = v3.len(side) > 1e-3 ? v3.norm(side) : [1, 0, 0];
+    const down = v3.norm(v3.cross(side, u));
+    for (let i = 0; i < n; i++) {
+      const d = n === 1 ? 0 : (i / (n - 1) - 0.5) * spread;
+      const b0 = v3.add(hd, v3.add(v3.mul(side, d), v3.mul(u, r * 1.4)));
+      const t1 = v3.add(v3.add(b0, v3.mul(u, L)), v3.add(v3.mul(side, d * 0.5), v3.mul(down, -L * curve)));
+      B.C(b0[0], b0[1], b0[2], t1[0], t1[1], t1[2], r, 0.1, mat, { k: 0, g });
+    }
+  }
+
   // ---------------- registro das famílias ----------------
-  // def: { build(mon, pose, pal) -> B (com B.hover), yaw(mon) -> {front, side, back}, scale(mon) -> nº, hovers(mon) -> bool }
+  // def: { build(mon, pose, pal) -> B (com B.hover), yaw(mon) -> {front, side, back}, scale(mon) -> nº, hovers(mon) -> bool,
+  //        flies(mon) -> bool (voa com asas; opcional flyAlt(mon)), slithers(mon) -> bool (rasteja: 4 quadros de onda) }
   const DEFS = {};
   function register(id, def) { DEFS[id] = def; }
 
   const DEFAULT_YAW = { front: 32, side: 90, back: 148 };
   const SPRITE_SCALE = 1.18;
 
+  // criatura única (chefe, mon.model): modelo inteiro próprio em vez da biologia de partes da família
+  const defOf = (mon) => (mon.model && DEFS['boss:' + mon.model]) || DEFS[mon.family] || DEFS.canine;
   function famScale(mon) {
-    const d = DEFS[mon.family];
+    const d = defOf(mon);
     return d && d.scale ? d.scale(mon) : 1;
   }
+  // ponto mais baixo de cada peça (aproximado; unidades já com o tamanho)
+  function primBottom(p) {
+    switch (p.t) {
+      case 0: return p.cy - p.ry;
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - p.hy - p.r;
+      default: return p.cy - (p.m ? p.R + p.r : p.r);
+    }
+  }
+  // voadores (asas de verdade: aves que voam, míticos alados, deuses com asas, chefes alados): ficam no ar, com as
+  // pernas recolhidas e as asas batendo (pose.fly; pose.wing = estado da batida, ver flightPose; pose.flap = -1..1,
+  // a elevação da asa, para quem ainda lê só ela). O modelo inteiro sobe FLY_ALT e sobe e desce com a batida (bob);
+  // a âncora continua no chão, então a sombra fica embaixo (render.js). Quem já flutua não sobe mais.
+  const FLY_ALT = 9;
+  function flies(mon) {
+    const d = defOf(mon);
+    return !!(d && d.flies && d.flies(mon));
+  }
   function build(mon, pose) {
-    const d = DEFS[mon.family] || DEFS.canine;
-    const pal = palette(mon);
+    const d = defOf(mon);
+    const pal = d.palette ? d.palette(mon, palette(mon)) : palette(mon);
     CUR.iris = irisOf(mon);
     CUR.blink = !!(pose && pose.blink);
     const m2 = Object.assign({}, mon, { size: mon.size * famScale(mon) * SPRITE_SCALE });
-    const B = d.build(m2, pose || {}, pal);
-    return { prims: B.prims, decals: B.decals, mats: pal, hover: (B.hover || 0) * m2.size };
+    const fly = flies(mon), down = !!(pose && pose.ko > 0);
+    let wing = null;
+    if (fly) {
+      wing = wingState(pose || {});
+      pose = Object.assign({}, pose, { fly: 1, wing, flap: wing.flap, walk: 0 });
+    }
+    const lift = fly && !down && !(d.hovers && d.hovers(mon)) ? (d.flyAlt ? d.flyAlt(mon) : FLY_ALT) : 0;
+    const bob = fly && !down ? wing.bob * FLY_BOB : 0, pitch = fly && !down ? wing.pitch : 0;
+    CUR.root = lift || bob || pitch ? { o: [0, lift + bob, 0], R: pitch ? rot3(0, pitch, 0) : null } : null;
+    let B = d.build(m2, pose || {}, pal);
+    CUR.root = null;
+    let clipY = null;
+    if (down) {
+      // desmaio (nocaute): as pernas cedem e o corpo desaba de barriga no chão, tombando para a frente (a cabeça
+      // cai) e um pouco de lado. O modelo inteiro afunda até a barriga encostar no chão; o que passa do chão
+      // não é desenhado (as pernas ficam como dobradas por baixo). Quem flutua cai no chão do mesmo jeito.
+      let belly = Infinity, top = 0;
+      for (const p of B.prims) {
+        if (p.g === G.body) belly = Math.min(belly, primBottom(p));
+        top = Math.max(top, p.bc[1] + p.br * 0.5);
+      }
+      if (belly === Infinity) belly = 0;
+      const k = Math.min(1, pose.ko), drop = (Math.max(0, belly) + top * 0.12) / B.s * k;
+      // quem rasteja já está deitado: só rola de lado (o próprio modelo baixa o pescoço com pose.ko)
+      const R = rot3(0, (d.slithers && d.slithers(mon) ? 0 : 30) * k, 13 * k);
+      CUR.root = { o: [0, -drop, 0], R };
+      B = d.build(m2, pose, pal);
+      CUR.root = null;
+      clipY = 0;
+    }
+    return { prims: B.prims, decals: B.decals, mats: pal, hover: ((B.hover || 0) + lift) * m2.size, clipY };
   }
   function viewYaw(mon, view) {
-    const d = DEFS[mon.family];
+    const d = defOf(mon);
     const v = (d && d.yaw && d.yaw(mon)) || DEFAULT_YAW;
     return v[view];
   }
+  // rasteja (serpente inteira no chão): o passo é uma onda que corre pelo corpo, em 4 quadros (walk 0, 1, 2, -1)
+  function slithers(mon) {
+    const d = defOf(mon);
+    return !!(d && d.slithers && d.slithers(mon));
+  }
+  // fora do chão (flutua ou voa): sombra menor, balanço no ar e sem passadas pesadas
   function hovers(mon) {
-    const d = DEFS[mon.family];
-    return !!(d && d.hovers && d.hovers(mon));
+    const d = defOf(mon);
+    return !!(d && ((d.hovers && d.hovers(mon)) || (d.flies && d.flies(mon))));
   }
 
   const kit = {
-    M, G, K, W, R, pat, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
+    M, G, K, W, R, pat, eyePattern, mouthPattern, builder, rampList, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
     flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
     quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
+    v3, wingArm, featherWing, membraneWing, membraneFan, headSteady, tailLag, flightPose, FLY_BOB, wingGlide: WING_GLIDE,
+    ik2, handTarget, shoulderAt, casting, clawsAlong,
   };
-  return { build, viewYaw, hovers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS };
+  return { build, viewYaw, hovers, flies, slithers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES };
 })();

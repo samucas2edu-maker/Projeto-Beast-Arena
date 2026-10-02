@@ -1,0 +1,11 @@
+{
+  "id": "nina_santuario",
+  "start": [
+    { "if": { "quest": "cap8_santuario", "state": "done" }, "node": "fim" },
+    { "node": "junto" }
+  ],
+  "nodes": {
+    "junto": { "text": "Achou que ia subir sozinho? Eu vim também! O Barão não escapa. Estou com você, {player}." },
+    "fim": { "text": "Conseguimos! Ouviu o Sino? Eu chorei um pouquinho, não conta pra ninguém. Te vejo no Coliseu: lá eu não perco!" }
+  }
+}

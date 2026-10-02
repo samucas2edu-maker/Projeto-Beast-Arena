@@ -1,0 +1,43 @@
+{
+  "id": "saguao_do_coliseu",
+  "name": "Saguão do Coliseu",
+  "biome": "forest",
+  "width": 15,
+  "height": 11,
+  "spawn": [7, 9],
+  "safe": true,
+  "private": true,
+  "planta": "tools/plantas/saguao_do_coliseu.txt",
+  "ground": [
+    "xxxxxxxxxxxxxxx",
+    "xxxxxxxxxxxxxxx",
+    "xpppppppppppxxx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xpppppppppppppx",
+    "xxxxxxpppxxxxxx"
+  ],
+  "objects": [
+    ["weapons", 1, 2],
+    ["banner", 4, 2],
+    ["banner", 10, 2],
+    ["weapons", 12, 2],
+    ["torch", 1, 4],
+    ["rug", 6, 5],
+    ["torch", 13, 4],
+    ["statue", 1, 7],
+    ["statue", 12, 7]
+  ],
+  "portals": [
+    { "x": 6, "y": 10, "w": 3, "h": 1, "to": "vila", "tx": 41, "ty": 36, "label": "Vila Alvorada" }
+  ],
+  "npcs": [
+    { "id": "coliseu", "x": 7, "y": 3, "dir": "s" }
+  ],
+  "spawns": [],
+  "plantaHash": "2be35eff2d6f2837"
+}

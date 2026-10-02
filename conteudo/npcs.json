@@ -1,0 +1,898 @@
+{
+  "guia": {
+    "name": "Guia Elias",
+    "look": {
+      "skin": 2,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 1,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "guia"
+  },
+  "curandeira": {
+    "name": "Curandeira Amara",
+    "role": "healer",
+    "look": {
+      "skin": 1,
+      "hair": 2,
+      "hairColor": 7,
+      "hat": 5,
+      "hatColor": 0,
+      "outfit": 5,
+      "color": 9,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "curandeira"
+  },
+  "vendedor": {
+    "name": "Vendedor Kenji",
+    "role": "shop",
+    "look": {
+      "skin": 3,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 1,
+      "hatColor": 2,
+      "outfit": 5,
+      "color": 3,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "vendedor"
+  },
+  "cientista": {
+    "name": "Cientista Nadia",
+    "role": "lab",
+    "look": {
+      "skin": 0,
+      "hair": 3,
+      "hairColor": 5,
+      "hat": 6,
+      "hatColor": 2,
+      "outfit": 4,
+      "color": 5,
+      "color2": 0,
+      "eyes": 1
+    },
+    "dialogue": "cientista"
+  },
+  "oficina": {
+    "name": "Artesã Iolanda",
+    "role": "jobs",
+    "look": {
+      "skin": 2,
+      "hair": 1,
+      "hairColor": 3,
+      "hat": 3,
+      "hatColor": 7,
+      "outfit": 5,
+      "color": 6,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "oficina"
+  },
+  "coliseu": {
+    "name": "Mestra Soraya",
+    "role": "pvp",
+    "look": {
+      "skin": 2,
+      "hair": 4,
+      "hairColor": 3,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 6,
+      "color": 0,
+      "color2": 5,
+      "eyes": 2
+    },
+    "dialogue": "coliseu"
+  },
+  "morador_1": {
+    "name": "Jardineira Hana",
+    "look": {
+      "skin": 1,
+      "hair": 4,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 2,
+      "color": 4,
+      "color2": 2,
+      "eyes": 0
+    },
+    "dialogue": "dona_cida"
+  },
+  "morador_2": {
+    "name": "Ravi",
+    "look": {
+      "skin": 2,
+      "hair": 1,
+      "hairColor": 2,
+      "hat": 1,
+      "hatColor": 1,
+      "outfit": 0,
+      "color": 1,
+      "color2": 3,
+      "eyes": 3
+    },
+    "dialogue": "pedrinho"
+  },
+  "carteira_rita": {
+    "name": "Carteira Dalia",
+    "look": {
+      "skin": 4,
+      "hair": 3,
+      "hairColor": 0,
+      "hat": 1,
+      "hatColor": 2,
+      "outfit": 1,
+      "color": 1,
+      "color2": 0,
+      "eyes": 3
+    },
+    "lines": [
+      "Carta pra você? Veja no Correio (aba Social)! Tudo que chega pelo vale passa por mim.",
+      "Dizem que o Barão Aldric manda cartas para o vale inteiro... todas com propaganda de coleira!",
+      "Quando o Sino tocava de manhã, eu acordava sem despertador. Que saudade!"
+    ]
+  },
+  "juca": {
+    "name": "Carpinteiro Tomasz",
+    "look": {
+      "skin": 3,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 3,
+      "hatColor": 1,
+      "outfit": 5,
+      "color": 6,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "juca"
+  },
+  "guarda_beto": {
+    "name": "Guarda Idris",
+    "look": {
+      "skin": 2,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 7,
+      "hatColor": 0,
+      "outfit": 6,
+      "color": 1,
+      "color2": 0,
+      "eyes": 0
+    },
+    "dialogue": "guarda_beto"
+  },
+  "vigia_gloria": {
+    "name": "Vigia Imani",
+    "look": {
+      "skin": 5,
+      "hair": 4,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 6,
+      "color": 4,
+      "color2": 5,
+      "eyes": 2
+    },
+    "dialogue": "vigia_gloria"
+  },
+  "iara": {
+    "name": "Guarda-florestal Tamsin",
+    "look": {
+      "skin": 3,
+      "hair": 3,
+      "hairColor": 4,
+      "hat": 4,
+      "hatColor": 3,
+      "outfit": 1,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "iara"
+  },
+  "guarda_tito": {
+    "name": "Guarda-florestal Kwame",
+    "look": {
+      "skin": 1,
+      "hair": 1,
+      "hairColor": 2,
+      "hat": 4,
+      "hatColor": 3,
+      "outfit": 3,
+      "color": 2,
+      "color2": 4,
+      "eyes": 0
+    },
+    "dialogue": "guarda_tito"
+  },
+  "operario_bosque": {
+    "name": "Lenhador da Ferrolho",
+    "look": {
+      "skin": 1,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 1,
+      "hatColor": 4,
+      "outfit": 5,
+      "color": 8,
+      "color2": 5,
+      "eyes": 3
+    },
+    "dialogue": "operario",
+    "trainer": { "team": [{ "family": "canine", "level": 5 }, { "family": "bird", "level": 4 }] },
+    "arena": "acampamento_dos_lenhadores"
+  },
+  "capataz_bruno": {
+    "name": "Capataz Dragan",
+    "look": {
+      "skin": 2,
+      "hair": 5,
+      "hairColor": 0,
+      "hat": 1,
+      "hatColor": 4,
+      "outfit": 0,
+      "color": 8,
+      "color2": 0,
+      "eyes": 0
+    },
+    "dialogue": "capataz_bruno",
+    "trainer": {
+      "team": [
+        { "family": "canine", "level": 7, "element": "earth" },
+        { "family": "feline", "level": 7 },
+        { "family": "reptile", "level": 6 }
+      ],
+      "leader": true
+    },
+    "arena": "acampamento_dos_lenhadores"
+  },
+  "jonas": {
+    "name": "Barqueiro Mateo",
+    "look": {
+      "skin": 4,
+      "hair": 0,
+      "hairColor": 5,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 3,
+      "color": 5,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "jonas"
+  },
+  "nina_rio": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_rio",
+    "trainer": {
+      "team": [
+        { "family": "feline", "level": 10, "element": "electric" },
+        { "family": "bird", "level": 10 }
+      ]
+    },
+    "arena": "margem_do_rio"
+  },
+  "operario_rio": {
+    "name": "Operário da Represa",
+    "look": {
+      "skin": 3,
+      "hair": 1,
+      "hairColor": 0,
+      "hat": 1,
+      "hatColor": 4,
+      "outfit": 5,
+      "color": 8,
+      "color2": 0,
+      "eyes": 0
+    },
+    "dialogue": "operario",
+    "trainer": { "team": [{ "family": "fish", "level": 9 }, { "family": "reptile", "level": 10 }] },
+    "arena": "represa"
+  },
+  "vera": {
+    "name": "Engenheira Greta",
+    "look": {
+      "skin": 0,
+      "hair": 4,
+      "hairColor": 3,
+      "hat": 6,
+      "hatColor": 5,
+      "outfit": 4,
+      "color": 8,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "vera",
+    "trainer": {
+      "team": [
+        { "family": "fish", "level": 13, "element": "water" },
+        { "family": "reptile", "level": 13 },
+        { "family": "elemental", "level": 12, "element": "water" }
+      ],
+      "leader": true
+    },
+    "arena": "represa"
+  },
+  "vo_benta": {
+    "name": "Vovó Ingrid",
+    "look": {
+      "skin": 3,
+      "hair": 7,
+      "hairColor": 5,
+      "hat": 3,
+      "hatColor": 6,
+      "outfit": 7,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "vo_benta"
+  },
+  "assistente_mofo": {
+    "name": "Assistente do Mortimer",
+    "look": {
+      "skin": 0,
+      "hair": 6,
+      "hairColor": 2,
+      "hat": 6,
+      "hatColor": 3,
+      "outfit": 4,
+      "color": 5,
+      "color2": 5,
+      "eyes": 0
+    },
+    "dialogue": "operario",
+    "trainer": { "team": [{ "family": "aberration", "level": 16 }, { "family": "reptile", "level": 16 }] },
+    "arena": "laboratorio_do_mofo"
+  },
+  "dr_mofo": {
+    "name": "Doutor Mortimer",
+    "look": {
+      "skin": 1,
+      "hair": 1,
+      "hairColor": 5,
+      "hat": 6,
+      "hatColor": 3,
+      "outfit": 4,
+      "color": 2,
+      "color2": 4,
+      "eyes": 2
+    },
+    "dialogue": "dr_mofo",
+    "trainer": {
+      "team": [
+        { "family": "aberration", "level": 19, "element": "earth" },
+        { "family": "ghost", "level": 18 },
+        { "family": "aberration", "level": 19, "element": "water" }
+      ],
+      "leader": true
+    },
+    "arena": "laboratorio_do_mofo"
+  },
+  "monja_tereza": {
+    "name": "Monja Mei",
+    "look": {
+      "skin": 2,
+      "hair": 5,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 3,
+      "color2": 1,
+      "eyes": 3
+    },
+    "dialogue": "monja_tereza"
+  },
+  "monge_1": {
+    "name": "Monge Tenzin",
+    "look": {
+      "skin": 1,
+      "hair": 5,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 6,
+      "color2": 1,
+      "eyes": 0
+    },
+    "lines": [
+      "A pressa é inimiga da subida. Um passo de cada vez, e a montanha inteira fica para trás.",
+      "Quem luta com raiva perde duas vezes: a luta e a calma."
+    ]
+  },
+  "monge_2": {
+    "name": "Monja Chiara",
+    "look": {
+      "skin": 3,
+      "hair": 5,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 3,
+      "color2": 1,
+      "eyes": 2
+    },
+    "lines": [
+      "O monstro que confia em você luta melhor que mil monstros com medo.",
+      "Às vezes, recuar um passo é o jeito mais rápido de chegar."
+    ]
+  },
+  "monge_3": {
+    "name": "Monge Bao",
+    "look": {
+      "skin": 4,
+      "hair": 5,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 0,
+      "color2": 1,
+      "eyes": 3
+    },
+    "lines": [
+      "Daqui de cima dá para ver o vale inteiro. Todo lugar é pequeno visto do alto, até os problemas.",
+      "O vento não briga com a montanha. Ele passa por ela."
+    ]
+  },
+  "nina_montanha": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_montanha",
+    "trainer": {
+      "team": [
+        { "family": "feline", "level": 23, "element": "electric" },
+        { "family": "bird", "level": 23 },
+        { "family": "canine", "level": 24, "element": "fire" }
+      ],
+      "leader": true
+    },
+    "arena": "mina_de_cristal"
+  },
+  "operario_montanha": {
+    "name": "Mineiro da Ferrolho",
+    "look": {
+      "skin": 2,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 7,
+      "hatColor": 4,
+      "outfit": 0,
+      "color": 8,
+      "color2": 1,
+      "eyes": 3
+    },
+    "dialogue": "operario",
+    "trainer": { "team": [{ "family": "reptile", "level": 21 }, { "family": "elemental", "level": 21 }] },
+    "arena": "mina_de_cristal"
+  },
+  "gregorio": {
+    "name": "Chefe de Mina Gunnar",
+    "look": {
+      "skin": 4,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 7,
+      "hatColor": 4,
+      "outfit": 5,
+      "color": 8,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "gregorio",
+    "trainer": {
+      "team": [
+        { "family": "elemental", "level": 25, "element": "earth" },
+        { "family": "reptile", "level": 25, "element": "earth" },
+        { "family": "canine", "level": 24 }
+      ],
+      "leader": true
+    },
+    "arena": "mina_de_cristal"
+  },
+  "marta": {
+    "name": "Rancheira Maeve",
+    "look": {
+      "skin": 3,
+      "hair": 3,
+      "hairColor": 1,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 1,
+      "color": 0,
+      "color2": 3,
+      "eyes": 3
+    },
+    "dialogue": "marta"
+  },
+  "operario_planicie": {
+    "name": "Técnico da Ferrolho",
+    "look": {
+      "skin": 5,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 1,
+      "hatColor": 4,
+      "outfit": 0,
+      "color": 8,
+      "color2": 0,
+      "eyes": 0
+    },
+    "dialogue": "operario",
+    "trainer": {
+      "team": [
+        { "family": "canine", "level": 28 },
+        { "family": "elemental", "level": 28, "element": "electric" }
+      ]
+    },
+    "arena": "campo_de_raios"
+  },
+  "faisca": {
+    "name": "Tenente Kaito",
+    "look": {
+      "skin": 0,
+      "hair": 1,
+      "hairColor": 3,
+      "hat": 6,
+      "hatColor": 4,
+      "outfit": 6,
+      "color": 3,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "faisca",
+    "trainer": {
+      "team": [
+        { "family": "elemental", "level": 31, "element": "electric" },
+        { "family": "bird", "level": 31, "element": "electric" },
+        { "family": "feline", "level": 30, "element": "electric" }
+      ],
+      "leader": true
+    },
+    "arena": "campo_de_raios"
+  },
+  "nina_vulcao": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_vulcao"
+  },
+  "tiao": {
+    "name": "Ferreiro Olaf",
+    "look": {
+      "skin": 4,
+      "hair": 5,
+      "hairColor": 5,
+      "hat": 3,
+      "hatColor": 1,
+      "outfit": 5,
+      "color": 6,
+      "color2": 1,
+      "eyes": 0
+    },
+    "dialogue": "tiao"
+  },
+  "operario_vulcao_1": {
+    "name": "Fundidor da Ferrolho",
+    "look": {
+      "skin": 1,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 7,
+      "hatColor": 1,
+      "outfit": 5,
+      "color": 8,
+      "color2": 5,
+      "eyes": 0
+    },
+    "dialogue": "operario",
+    "trainer": {
+      "team": [
+        { "family": "reptile", "level": 33, "element": "fire" },
+        { "family": "canine", "level": 33, "element": "fire" }
+      ]
+    },
+    "arena": "forja"
+  },
+  "operario_vulcao_2": {
+    "name": "Guarda da Forja",
+    "look": {
+      "skin": 3,
+      "hair": 1,
+      "hairColor": 4,
+      "hat": 7,
+      "hatColor": 5,
+      "outfit": 6,
+      "color": 8,
+      "color2": 5,
+      "eyes": 3
+    },
+    "dialogue": "operario",
+    "trainer": {
+      "team": [
+        { "family": "elemental", "level": 34, "element": "fire" },
+        { "family": "aberration", "level": 34 }
+      ]
+    },
+    "arena": "forja"
+  },
+  "brasa": {
+    "name": "Forjadora Petra",
+    "look": {
+      "skin": 2,
+      "hair": 1,
+      "hairColor": 4,
+      "hat": 6,
+      "hatColor": 1,
+      "outfit": 6,
+      "color": 0,
+      "color2": 5,
+      "eyes": 3
+    },
+    "dialogue": "brasa",
+    "trainer": {
+      "team": [
+        { "family": "reptile", "level": 37, "element": "fire" },
+        { "family": "elemental", "level": 37, "element": "fire" },
+        { "family": "canine", "level": 36, "element": "fire" }
+      ],
+      "leader": true
+    },
+    "arena": "forja"
+  },
+  "lucia": {
+    "name": "Arqueóloga Farah",
+    "look": {
+      "skin": 2,
+      "hair": 3,
+      "hairColor": 2,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 1,
+      "color": 6,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "lucia"
+  },
+  "espirito_1": {
+    "name": "Espírito de Cassius",
+    "look": {
+      "skin": 0,
+      "hair": 2,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "espirito_1"
+  },
+  "espirito_2": {
+    "name": "Espírito de Isolde",
+    "look": {
+      "skin": 0,
+      "hair": 4,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "espirito_2"
+  },
+  "espirito_3": {
+    "name": "Espírito de Hamid",
+    "look": {
+      "skin": 0,
+      "hair": 6,
+      "hairColor": 5,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "espirito_3"
+  },
+  "sombra": {
+    "name": "Colecionador Silas",
+    "look": {
+      "skin": 1,
+      "hair": 6,
+      "hairColor": 0,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 7,
+      "color": 8,
+      "color2": 5,
+      "eyes": 0
+    },
+    "dialogue": "sombra",
+    "trainer": {
+      "team": [
+        { "family": "ghost", "level": 42 },
+        { "family": "humanoid", "level": 41 },
+        { "family": "feline", "level": 42 }
+      ],
+      "leader": true
+    },
+    "arena": "salao_do_eco"
+  },
+  "nina_ruinas": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_ruinas",
+    "trainer": {
+      "team": [
+        { "family": "feline", "level": 43, "element": "electric" },
+        { "family": "bird", "level": 43, "element": "water" },
+        { "family": "canine", "level": 43, "element": "fire" }
+      ],
+      "leader": true
+    },
+    "arena": "cemiterio"
+  },
+  "aurora": {
+    "name": "Irmã Seraphine",
+    "look": {
+      "skin": 1,
+      "hair": 2,
+      "hairColor": 5,
+      "hat": 8,
+      "hatColor": 4,
+      "outfit": 7,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "aurora"
+  },
+  "sentinela_ferrolho": {
+    "name": "Sentinela da Ferrolho",
+    "look": {
+      "skin": 3,
+      "hair": 0,
+      "hairColor": 0,
+      "hat": 7,
+      "hatColor": 5,
+      "outfit": 6,
+      "color": 8,
+      "color2": 5,
+      "eyes": 0
+    },
+    "dialogue": "operario",
+    "trainer": {
+      "team": [
+        { "family": "humanoid", "level": 47 },
+        { "family": "elemental", "level": 47 },
+        { "family": "canine", "level": 46 }
+      ]
+    },
+    "arena": "jardim_celeste"
+  },
+  "barao_ferraz": {
+    "name": "Barão Aldric",
+    "look": {
+      "skin": 0,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 4,
+      "hatColor": 5,
+      "outfit": 1,
+      "color": 8,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "barao_ferraz",
+    "trainer": {
+      "team": [
+        { "family": "mythic", "level": 50 },
+        { "family": "elemental", "level": 50, "element": "electric" },
+        { "family": "reptile", "level": 49, "element": "fire" }
+      ],
+      "leader": true
+    },
+    "arena": "topo_do_sino"
+  },
+  "nina_santuario": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_santuario"
+  },
+  "treinador_bosque_0": { "trainer": { "biome": "forest", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_bosque_1": { "trainer": { "biome": "forest", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_bosque_2": { "trainer": { "biome": "forest", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_pantano_0": { "trainer": { "biome": "swamp", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_pantano_1": { "trainer": { "biome": "swamp", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_pantano_2": { "trainer": { "biome": "swamp", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_rio_0": { "trainer": { "biome": "river", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_rio_1": { "trainer": { "biome": "river", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_rio_2": { "trainer": { "biome": "river", "idx": 2 }, "dialogue": "treinador", "arena": "margem_do_rio" },
+  "treinador_planicie_0": { "trainer": { "biome": "plains", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_planicie_1": { "trainer": { "biome": "plains", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_planicie_2": { "trainer": { "biome": "plains", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_montanha_0": { "trainer": { "biome": "mountain", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_montanha_1": { "trainer": { "biome": "mountain", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_montanha_2": { "trainer": { "biome": "mountain", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_vulcao_0": { "trainer": { "biome": "volcano", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_vulcao_1": { "trainer": { "biome": "volcano", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_vulcao_2": { "trainer": { "biome": "volcano", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_ruinas_0": { "trainer": { "biome": "ruins", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_ruinas_1": { "trainer": { "biome": "ruins", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_ruinas_2": { "trainer": { "biome": "ruins", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_santuario_0": { "trainer": { "biome": "sanctuary", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_santuario_1": { "trainer": { "biome": "sanctuary", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_santuario_2": { "trainer": { "biome": "sanctuary", "idx": 2 }, "dialogue": "treinador" }
+}

@@ -18,20 +18,34 @@ const MonsterSprites = (() => {
     blink:  { p: { blink: true } },                           // piscada
     walkA:  { p: { walk: 1 } },
     walkB:  { p: { walk: -1 } },
+    walkC:  { p: { walk: 2 } },                               // só quem rasteja (4º quadro da onda; ver SLITHER)
     pass:   { p: {}, sq: [0.97, 1.04] },                      // passagem do passo (corpo sobe)
     windup: { p: { atk: -1 }, sq: [1.08, 0.91] },             // preparação do golpe
     atk:    { p: { atk: 1 }, sq: [0.94, 1.07] },              // golpe (estica para frente)
     hurt:   { p: { atk: -0.6, blink: true }, sq: [1.05, 0.93] },
     jump:   { p: { walk: 0.5 }, sq: [0.92, 1.1] },
     land:   { p: {}, sq: [1.12, 0.87] },
+    // desmaio: o próprio modelo desaba (pernas cedem, barriga no chão, cabeça tomba), olhos fechados
+    ko1:    { p: { ko: 0.4, atk: -0.5, blink: true } },
+    ko2:    { p: { ko: 0.75, atk: -0.3, blink: true }, sq: [1.04, 0.97] },
+    ko3:    { p: { ko: 1, blink: true }, sq: [1.06, 0.9] },
   };
+  // voo (quem bate asas, Models.flies): os quadros do ciclo da batida (Models.flightPose), sem estica-e-achata do
+  // sprite inteiro: quem sobe e desce é o corpo, dentro do modelo. Quem voa não usa os quadros de passo.
+  const FLY = [];
+  for (let i = 0; i < Models.FLY_FRAMES; i++) { FLY.push('fly' + i); POSES['fly' + i] = { p: { flyPh: i / Models.FLY_FRAMES } }; }
+  const STEP = ['walkA', 'walkB', 'pass'];
+  // quadro do ciclo de voo para a fase ph (em batidas: cada 1 é uma batida inteira)
+  const flapPose = (ph) => FLY[Math.floor((((ph % 1) + 1) % 1) * FLY.length) % FLY.length];
   // ordem da fila de segundo plano (o que aparece primeiro na luta vem antes)
-  const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land'];
+  const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land', 'ko1', 'ko2', 'ko3'];
+  const ALL_ORDER = ['breath'].concat(FLY, WARM_ORDER.slice(1), 'walkC');
 
   function monKey(mon) {
-    const c = mon.colors || {};
-    return [mon.family, mon.parts.body, mon.parts.head, mon.parts.arms, mon.parts.legs, mon.element, mon.size,
-      round2(c.h || 0), round2(c.s || 0), round2(c.l || 0), round2(c.h2 || 0), round2(c.l2 || 0), round2(c.h3 || 0)].join('|');
+    const c = mon.colors || {}, t = mon.tint;
+    return [mon.model || mon.family, mon.parts.body, mon.parts.head, mon.parts.arms, mon.parts.legs, mon.element, mon.size,
+      round2(c.h || 0), round2(c.s || 0), round2(c.l || 0), round2(c.h2 || 0), round2(c.l2 || 0), round2(c.h3 || 0),
+      t ? t.v + ',' + t.h + ',' + t.s + ',' + t.l : ''].join('|');
   }
   const keyOf = (mon, view, pose) => monKey(mon) + '|' + view + '|' + pose;
 
@@ -89,17 +103,28 @@ const MonsterSprites = (() => {
     }
     return queue.length;
   }
-  // quadros parados na hora (todas as vistas); o resto vai para a fila
+  // quadros parados na hora (todas as vistas); o resto vai para a fila. Quem voa troca os passos pelo ciclo de voo.
+  const posesOf = (mon) => (Models.flies(mon) ? ['breath'].concat(FLY, WARM_ORDER.filter((p) => p !== 'breath' && !STEP.includes(p)))
+    : Models.slithers(mon) ? WARM_ORDER.concat('walkC') : WARM_ORDER);
   function warm(mon) {
     for (const v in VIEWS) frame(mon, v, 'idle');
-    for (const p of WARM_ORDER) for (const v in VIEWS) enqueue(mon, v, p, false);
+    for (const p of posesOf(mon)) for (const v in VIEWS) enqueue(mon, v, p, false);
+  }
+  // início de batalha: na hora só a vista em que cada um começa; depois as outras vistas
+  // paradas de todos e então as poses, pose por pose (todos ficam prontos juntos).
+  // Num celular cada quadro leva ~20-50 ms: isso tira ~1 s de espera antes da luta.
+  function warmBattle(list) {
+    for (const { mon, view } of list) frame(mon, view, 'idle');
+    for (const { mon } of list) for (const v in VIEWS) enqueue(mon, v, 'idle', false);
+    const own = list.map(({ mon }) => new Set(posesOf(mon)));
+    for (const p of ALL_ORDER) list.forEach(({ mon }, i) => { if (own[i].has(p)) for (const v in VIEWS) enqueue(mon, v, p, false); });
   }
   // tudo de uma vez (ferramentas / testes)
   function prewarm(mon) {
-    for (const v in VIEWS) for (const p in POSES) frame(mon, v, p);
+    for (const v in VIEWS) for (const p of ['idle'].concat(posesOf(mon))) frame(mon, v, p);
   }
 
-  // variantes: branco (acerto), cinza (nocaute), pedra (petrificado)
+  // variantes: branco (acerto), cinza, apagado (nocaute), pedra (petrificado)
   function variant(f, kind) {
     if (f[kind]) return f[kind];
     const c = document.createElement('canvas');
@@ -113,6 +138,8 @@ const MonsterSprites = (() => {
       const g = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
       if (kind === 'flash') { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; }
       else if (kind === 'gray') { const v = g * 0.72; d[i] = v; d[i + 1] = v; d[i + 2] = v * 1.06; }
+      // apagado (nocaute): perde parte da cor sem escurecer
+      else if (kind === 'faded') { d[i] = d[i] * 0.35 + g * 0.65 + 10; d[i + 1] = d[i + 1] * 0.35 + g * 0.65 + 10; d[i + 2] = d[i + 2] * 0.35 + g * 0.65 + 16; }
       else if (kind === 'stone') { const v = g * 0.5 + 72; d[i] = v; d[i + 1] = v * 0.97; d[i + 2] = v * 0.9; }
     }
     ctx.putImageData(img, 0, 0);
@@ -120,7 +147,7 @@ const MonsterSprites = (() => {
     return c;
   }
 
-  return { frame, get, pump, warm, prewarm, variant, VIEWS, POSES, pending: () => queue.length };
+  return { frame, get, pump, warm, warmBattle, prewarm, variant, flapPose, posesOf, VIEWS, POSES, FLY, pending: () => queue.length };
 })();
 
 // Canvas ampliado para a interface (cards, fichas, tela inicial)

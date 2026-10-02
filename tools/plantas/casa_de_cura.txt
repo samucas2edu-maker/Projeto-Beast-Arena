@@ -1,0 +1,54 @@
+id: casa_de_cura
+name: Casa de Cura
+biome: forest
+safe: true
+private: true
+fill: t
+
+# Estabelecimento da Curandeira Amara (a casa branca de telhado verde-água, com o coração na fachada). Só você e o seu grupo se veem aqui dentro.
+# Piso de azulejo (t), paredes brancas com faixa verde-água; "+" aqui é o armário de remédios.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x++t6ttttt6t++x
+xttttt---tttttx
+xtttttttttttttx
+x5t5ttttttt5t5x
+x5t5ttttttt5t5x
+xtttttt___ttttx
+xtttttt___ttttx
+xtttttttttttttx
+xxxxxxtttxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+...............
+.......2.......
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "objetos": {
+    "+": "cabinet"
+  },
+  "marcas": {
+    "2": {
+      "npc": "curandeira",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "casa_de_cura",
+      "label": "Vila Alvorada"
+    }
+  }
+}

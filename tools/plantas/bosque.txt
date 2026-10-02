@@ -1,0 +1,235 @@
+id: bosque
+name: Bosque Verdejante
+biome: forest
+arena: clareira_do_bosque
+
+== terreno ==
+PPPPTTPPPPPTPPPTPTTTTTPPTTPPTPTPPPPTTTPPPTPTPTTP
+PTTTTPTPTTPTPPTPTPPTTTTPTPTPTPPPPTTTPTPTTPPPTTTP
+TTPPPTgggggggggggggggggggggggTTTTPPPTPPTTTggggTT
+PPTgggggggggggggggTgGRgggggggggRGGgggggggggggPTT
+PTPgBgggggwwggJgggGGgg*ggggg*gggggGGggggTggggPPP
+PTPgggJwwwwwwwggggTGgggggggggggg*gGGgggggggggPTP
+TPPggwwwwwww~wwgPgggRgggggggg*ggggggggggggg*gPTP
+TPPggPwww~wwwwwgggggGGggggggggggRgTggggggTgggTPT
+TTTgggwwwwwwwwwggggggggBdgggggTggggggggggggTgPTT
+PTPggJwwwwwwwwgJggggg*ggdddgPggggTgggggggggggPPT
+TPTgggggggggggggggggggGG*ddgggggggGGggggggPggPTT
+PTTggggggggggggTggggggGSdddgggTg*gGGgggggggggTTT
+PPggggggggggggdddgdddggdddggggggggPggggggggggPPP
+PPgPgggggggdddddddddddddddggggPggggggdQdNNNddTTT
+ggggSggggggdddddddddddddddddgggggggggdddNNNdCPTP
+ddddgdddggdddddPggggggddddddgTggggggg==ddddddgTP
+dddddddddddddgggggggPggggdddddgggTgggdddd^dddgTT
+dddddddddddTgggTggggggg*gggdddddddddTddddddddgTP
+ggggggTggggggggggggTgggggggggdddddddgddddddddgPP
+PTggggggggPgggggggggggTggggggTddddddddddgBggBggg
+TPgggggTGGggGGgBGGggggGGggggggdddggddddddddddddd
+TTTgggggGPggTGggGGTg*gGGg!!ggg!ddggg!g!ddddddddd
+PPPgggggggggGGggGGGGggggg!gggg!ddggg!g!!g!gTdddd
+PTPgggggTgggPGggGGTGgPggggddddddddddddddddgSgggg
+TPPggTggggBGggPGGGggggGGggdddd==d2dddd==ddgggTTP
+PPPggggTggGGggGGGGgg&gTGggdddCddddddddddddg!gPTT
+TPTgggGGggGGggGGgPggggGGGgCdddddddd88dd2ddgggTTP
+TTggggGGggPGggGGggggggTGGgdNNNddddd88CddddggggTT
+TTggggBGggggGBGGGGggggggGBdNNNddddddddddddg!ggTP
+TPggggGGg&ggGGGGGGggggggGgdd00dd==ddddddCdg!ggTT
+PTTgggggGGggggGGPgGGGGggggddddddddddddddddggggTP
+TTPggggggTTPgggggggggTPTT!Tgggg!!!g!ggg!!gggggPT
+TTTPTTTTPTTPPTTTPPTTTPTTPTTTPTPPTPTPTTTTPPTPTPTT
+TTPPPPPPTTTPTPPPTTPPTPTPTTTPTTPPTTPPTTTTTPPTTTTP
+
+== marcas ==
+................................................
+................................................
+...b...............d............................
+................................................
+..........................K.....................
+................................................
+................................................
+................................................
+................................................
+.................................d..7...........
+................................................
+.................b..............................
+................................................
+................................................
+................................................
+W.............5.................................
+W.o@............................................
+W......................................1........
+....a.....................................2.....
+................................................
+...............................................E
+...................6.....e...................l.E
+...............a...............................E
+.....c..........................3...............
+................................................
+................................................
+................................................
+................................................
+................................................
+..................................4.............
+........................c.......................
+..........................................e.....
+................................................
+................................................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "iara",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "guarda_tito",
+      "dir": "w"
+    },
+    "3": {
+      "npc": "operario_bosque",
+      "dir": "s"
+    },
+    "4": {
+      "npc": "capataz_bruno",
+      "dir": "n"
+    },
+    "5": {
+      "npc": "treinador_bosque_0",
+      "dir": "s"
+    },
+    "6": {
+      "npc": "treinador_bosque_1",
+      "dir": "e"
+    },
+    "7": {
+      "npc": "treinador_bosque_2",
+      "dir": "s"
+    },
+    "K": {
+      "chefe": "rei_do_bosque"
+    },
+    "W": {
+      "portal": "vila",
+      "entrada": "leste",
+      "label": "Vila Alvorada"
+    },
+    "E": {
+      "portal": "pantano",
+      "entrada": "oeste",
+      "chegada": [
+        2,
+        15
+      ],
+      "label": "Pântano Sombrio",
+      "requires": {
+        "quest": "cap2_rio",
+        "state": "done"
+      },
+      "lockedText": "Uma névoa verde e venenosa sobe do pântano. A Tamsin não deixa ninguém passar ainda (termine o capítulo do Rio)."
+    },
+    "o": {
+      "entrada": "oeste"
+    },
+    "l": {
+      "entrada": "leste"
+    },
+    "a": {
+      "area": "orla",
+      "max": 5,
+      "respawn": [
+        20,
+        45
+      ],
+      "levels": [
+        1,
+        3
+      ],
+      "families": {
+        "canine": 30,
+        "bird": 25,
+        "feline": 20,
+        "reptile": 15
+      },
+      "arena": "clareira_do_bosque"
+    },
+    "b": {
+      "area": "lago",
+      "max": 4,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        2,
+        4
+      ],
+      "families": {
+        "bird": 30,
+        "fish": 25,
+        "reptile": 25,
+        "canine": 10
+      },
+      "arena": "beira_do_lago"
+    },
+    "c": {
+      "area": "mata",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        3,
+        5
+      ],
+      "families": {
+        "feline": 25,
+        "canine": 20,
+        "humanoid": 15,
+        "reptile": 15,
+        "aberration": 5
+      },
+      "arena": "mata_fechada"
+    },
+    "d": {
+      "area": "clareira_do_rei",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        5,
+        7
+      ],
+      "families": {
+        "canine": 40,
+        "feline": 20,
+        "bird": 15,
+        "elemental": 5,
+        "mythic": 0.5
+      },
+      "arena": "clareira_do_bosque"
+    },
+    "e": {
+      "area": "acampamento",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        5,
+        7
+      ],
+      "families": {
+        "canine": 30,
+        "feline": 25,
+        "humanoid": 20,
+        "bird": 10
+      },
+      "arena": "acampamento_dos_lenhadores"
+    }
+  }
+}

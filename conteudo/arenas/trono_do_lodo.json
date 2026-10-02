@@ -1,0 +1,21 @@
+{
+  "id": "trono_do_lodo",
+  "name": "Trono do Lodo",
+  "biome": "swamp",
+  "bgSeed": 1303,
+  "zones": [
+    { "type": "mud", "x": 240, "y": 200, "r": 60 },
+    { "type": "water", "x": 70, "y": 140, "r": 30 },
+    { "type": "water", "x": 410, "y": 262, "r": 30 }
+  ],
+  "props": [
+    ["mushroom", 120, 262],
+    ["mushroom", 360, 140],
+    ["reeds", 130, 120],
+    ["reeds", 352, 276],
+    ["rock", 60, 290],
+    ["rock", 420, 110],
+    ["waterBarrel", 417, 163],
+    ["oilBarrel", 156, 190]
+  ]
+}

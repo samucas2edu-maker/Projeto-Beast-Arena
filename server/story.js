@@ -1,0 +1,256 @@
+'use strict';
+// =============================================================
+// História: diálogos de NPC, marcadores (flags) e missões.
+// Tudo roda no servidor: o aparelho recebe só o nó atual do diálogo
+// (texto + opções que o jogador pode escolher agora) e pede "escolhi
+// a opção i". As condições são conferidas de novo na escolha e os
+// efeitos (dar ouro, um monstro inicial, começar missão, abrir a loja, desafiar) são
+// aplicados aqui. O conteúdo fica em conteudo/ (ver CONTEUDO.md).
+// =============================================================
+
+function createStory({ G, content, fail, progress }) {
+  const C = () => content();
+  const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+
+  // ---------------- estado ----------------
+  function questState(p, id) {
+    const q = p.quests[id];
+    return !q ? 'none' : q.done ? 'done' : 'active';
+  }
+  const maxLevel = (p) => Object.values(p.monsters).reduce((m, x) => Math.max(m, x.level), 0);
+
+  // ---------------- condições ----------------
+  // npc: quem está falando (para "selfBeaten")
+  function test(p, c, npc) {
+    if (!c) return true;
+    for (const k of Object.keys(c)) {
+      const v = c[k];
+      switch (k) {
+        case 'flag': if (!p.flags[v]) return false; break;
+        case 'notFlag': if (p.flags[v]) return false; break;
+        case 'quest': {
+          const st = questState(p, v);
+          if (c.state != null ? st !== c.state : st === 'none') return false;
+          if (c.step != null && (st !== 'active' || p.quests[v].step !== c.step)) return false;
+          break;
+        }
+        case 'state': case 'step': break;   // acompanham "quest"
+        case 'gold': if (p.gold < v) return false; break;
+        case 'monsters': if (Object.keys(p.monsters).length < v) return false; break;
+        case 'level': if (maxLevel(p) < v) return false; break;
+        case 'beaten': { const n = C().npcs[v]; if (!n || !n.trainer || !p.trainersBeaten[n.trainer.key]) return false; break; }
+        case 'item': if (progress.count(p, v) < (c.qty || 1)) return false; break;
+        case 'qty': break;   // acompanha "item"
+        case 'title': if (!p.titles.includes(v)) return false; break;
+        case 'boss': if (!(p.bosses && p.bosses[v] > 0)) return false; break;
+        case 'selfBeaten': if (!npc || !npc.trainer || !!p.trainersBeaten[npc.trainer.key] !== v) return false; break;
+        case 'all': if (!v.every((x) => test(p, x, npc))) return false; break;
+        case 'any': if (!v.some((x) => test(p, x, npc))) return false; break;
+        case 'not': if (test(p, v, npc)) return false; break;
+        default: return false;
+      }
+    }
+    return true;
+  }
+
+  // ---------------- missões ----------------
+  function startQuest(p, id, notes) {
+    const q = C().quests[id];
+    if (!q || p.quests[id]) return false;
+    p.quests[id] = { step: 0, n: 0, started: Date.now() };
+    notes.push('Nova missão: ' + q.name);
+    return true;
+  }
+  function finishQuest(p, id, notes) {
+    const q = C().quests[id];
+    const st = p.quests[id];
+    st.done = true;
+    st.finished = Date.now();
+    const r = q.rewards;
+    const got = progress.applyRewards(p, r, null, 'missão: ' + q.name);
+    for (const f of r.flags) p.flags[f] = true;
+    p.stats.questsDone++;
+    if (progress && progress.passXp) progress.passXp(p, 'quest');
+    notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
+  }
+  const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)
+    && (g.element == null || g.element === ev.element) && (g.kind == null || g.kind === ev.kind) && (g.boss == null || g.boss === ev.boss);
+  // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer', npc, map, family, element, kind, count }
+  function event(p, ev, notes, here) {
+    let changed = false;
+    for (const id of Object.keys(p.quests)) {
+      const st = p.quests[id];
+      const q = C().quests[id];
+      if (!q || st.done) continue;
+      let step = q.steps[st.step];
+      if (!step) continue;
+      const g = step.goal;
+      let hit = false;
+      if (g.type !== ev.type && !(g.type === 'collect' && ev.type === 'items')) continue;
+      if (g.type === 'talk' || g.type === 'trainer') hit = g.npc === ev.npc;
+      else if (g.type === 'visit') hit = g.map === ev.map;
+      else if (g.type === 'collect') {
+        // juntar itens na bolsa: conta o que o jogador tem agora ("consume" tira os itens ao cumprir)
+        const have = progress.count(p, g.item);
+        if (have !== st.n) { st.n = Math.min(g.count, have); changed = true; }
+        hit = have >= g.count;
+        if (hit && g.consume) progress.takeItem(p, g.item, g.count);
+      }
+      else if (matches(g, ev)) {
+        st.n = Math.min(g.count, st.n + (ev.count || 1));
+        changed = true;
+        hit = st.n >= g.count;
+        if (!hit) notes.push(q.name + ': ' + step.desc + ' (' + st.n + '/' + g.count + ')');
+      }
+      if (!hit) continue;
+      changed = true;
+      advance(p, id, notes, here);
+    }
+    return changed;
+  }
+  function advance(p, id, notes, here) {
+    const q = C().quests[id];
+    const st = p.quests[id];
+    st.step++;
+    st.n = 0;
+    if (st.step >= q.steps.length) { finishQuest(p, id, notes); return; }
+    notes.push(q.name + ': ' + q.steps[st.step].desc);
+    // etapa já cumprida ao começar: "vá até o mapa X" estando lá, ou "junte N itens" já tendo
+    const g = q.steps[st.step].goal;
+    if (g.type === 'visit' && here && here.map === g.map) advance(p, id, notes, here);
+    else if (g.type === 'collect' && progress.count(p, g.item) >= g.count) {
+      if (g.consume) progress.takeItem(p, g.item, g.count);
+      advance(p, id, notes, here);
+    }
+  }
+  function log(p) {
+    const out = [];
+    for (const id of Object.keys(p.quests)) {
+      const q = C().quests[id];
+      if (!q) continue;
+      const st = p.quests[id];
+      const step = !st.done ? q.steps[st.step] : null;
+      out.push({
+        id, name: q.name, desc: q.desc, main: q.main, placeholder: q.placeholder, done: !!st.done,
+        step: st.done ? q.steps.length : st.step, steps: q.steps.length,
+        stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
+        // para a interface marcar o NPC/mapa da etapa atual
+        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null } : null,
+        started: st.started || 0, finished: st.finished || 0,
+        rewards: { gold: q.rewards.gold, crystals: q.rewards.crystals, dna: q.rewards.dna, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
+      });
+    }
+    out.sort((a, b) => (a.done - b.done) || (b.main - a.main) || (b.started - a.started));
+    return out;
+  }
+
+  // ---------------- diálogos ----------------
+  const fill = (text, ctx) => text.replace(/\{player\}/g, ctx.charName || 'Treinador').replace(/\{npc\}/g, ctx.npc.name);
+  function view(p, ctx, npc, nodeId) {
+    const c = C();
+    if (!npc.dialogue) {
+      // NPC simples: uma fala (sorteada) e tchau
+      const line = npc.lines[Math.floor(ctx.rand() * npc.lines.length)];
+      return { npc: { id: npc.id, name: npc.name, role: npc.role }, text: [fill(line, Object.assign({}, ctx, { npc }))], choices: [], end: true };
+    }
+    const node = c.dialogues[npc.dialogue].nodes[nodeId];
+    const pages = (Array.isArray(node.text) ? node.text : [node.text]).map((t) => fill(t, Object.assign({}, ctx, { npc })));
+    let choices;
+    if (node.choices) choices = node.choices.map((ch, i) => ({ i, text: fill(ch.text, Object.assign({}, ctx, { npc })), ok: test(p, ch.if, npc) })).filter((x) => x.ok).map(({ i, text }) => ({ i, text }));
+    else if (node.next) choices = [{ i: 0, text: 'Continuar' }];
+    else choices = [];
+    return { npc: { id: npc.id, name: npc.name, role: npc.role }, node: nodeId, text: pages, choices, end: !choices.length };
+  }
+  function startNode(p, npc) {
+    const d = C().dialogues[npc.dialogue];
+    for (const s of d.start) if (test(p, s.if, npc)) return s.node;
+    return null;
+  }
+  // efeitos (fx: lista). Presentes (ouro/poção) de diálogo só uma vez por jogador.
+  function apply(p, ctx, list, onceKey, out) {
+    for (const fx of list || []) {
+      const k = Object.keys(fx)[0];
+      const v = fx[k];
+      switch (k) {
+        case 'flag': if (fx.value === false) delete p.flags[v]; else p.flags[v] = true; break;
+        case 'quest': startQuest(p, v, out.notes); break;
+        case 'gold':
+        case 'potion':
+        case 'item': {
+          const key = onceKey + ':' + k + ':' + (k === 'gold' ? '' : v);
+          if (p.given[key]) break;
+          p.given[key] = true;
+          const n = fx.qty || 1;
+          const r = k === 'gold' ? { gold: v } : k === 'potion' ? { potions: { [v]: n } } : { items: { [v]: n } };
+          out.notes.push(...progress.applyRewards(p, r));
+          break;
+        }
+        case 'take': {
+          // entregar itens ao NPC (a opção deve ter a condição "item" para aparecer só com eles)
+          const n = fx.qty || 1;
+          progress.takeItem(p, v, n);
+          out.notes.push('-' + n + ' ' + progress.itemName(v));
+          break;
+        }
+        case 'title': if (progress.grantTitle(p, v)) out.notes.push('Novo título: "' + v + '"'); break;
+        case 'heal':
+          for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; }
+          out.healed = true;
+          out.notes.push('Seus monstros foram totalmente curados!');
+          break;
+        case 'monster': if (ctx.giveStarter) ctx.giveStarter(p, v, out.notes); break;
+        case 'open': out.open = v; break;
+        case 'battle': out.battle = true; break;
+        case 'teleport': out.teleport = { map: v.map, x: v.x, y: v.y }; break;
+        default: break;
+      }
+    }
+  }
+
+  // começa a conversa (o jogador já está perto: conferido por quem chama)
+  function talk(p, ctx, npcId) {
+    const c = C();
+    const npc = c.npcs[npcId];
+    const out = { notes: [] };
+    event(p, { type: 'talk', npc: npcId }, out.notes, ctx.here);
+    if (!npc.dialogue) { p.talk = { npc: npcId, node: null }; out.dialog = view(p, ctx, npc, null); return out; }
+    const nodeId = startNode(p, npc);
+    if (!nodeId) { p.talk = null; out.dialog = { npc: { id: npc.id, name: npc.name, role: npc.role }, text: ['...'], choices: [], end: true }; return out; }
+    p.talk = { npc: npcId, node: nodeId };
+    apply(p, ctx, c.dialogues[npc.dialogue].nodes[nodeId].do, npc.dialogue + ':' + nodeId, out);
+    out.dialog = view(p, ctx, npc, nodeId);
+    return out;
+  }
+  // escolhe a opção i do nó atual
+  function choose(p, ctx, i) {
+    const c = C();
+    if (!p.talk || !p.talk.node) fail(409, 'Nenhuma conversa em andamento.');
+    const npc = c.npcs[p.talk.npc];
+    const d = npc && npc.dialogue && c.dialogues[npc.dialogue];
+    const node = d && d.nodes[p.talk.node];
+    if (!node) { p.talk = null; fail(409, 'Essa conversa acabou.'); }
+    const out = { notes: [] };
+    let next = null;
+    if (node.choices) {
+      const ch = Number.isInteger(i) && i >= 0 && i < node.choices.length ? node.choices[i] : null;
+      if (!ch || !test(p, ch.if, npc)) fail(409, 'Essa opção não está disponível.');
+      apply(p, ctx, ch.do, npc.dialogue + ':' + p.talk.node + ':' + i, out);
+      next = ch.next || null;
+    } else if (node.next && i === 0) next = node.next;
+    else fail(409, 'Essa opção não está disponível.');
+    if (next) {
+      p.talk = { npc: npc.id, node: next };
+      apply(p, ctx, d.nodes[next].do, npc.dialogue + ':' + next, out);
+      out.dialog = view(p, ctx, npc, next);
+    } else {
+      p.talk = null;
+      out.dialog = null;
+    }
+    out.npc = npc;
+    return out;
+  }
+
+  return { test, talk, choose, event, log, startQuest, questState };
+}
+
+module.exports = { createStory };

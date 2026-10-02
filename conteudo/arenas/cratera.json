@@ -1,0 +1,19 @@
+{
+  "id": "cratera",
+  "name": "Cratera",
+  "biome": "volcano",
+  "bgSeed": 1603,
+  "zones": [
+    { "type": "lava", "x": 80, "y": 132, "r": 40 },
+    { "type": "lava", "x": 400, "y": 270, "r": 40 },
+    { "type": "lava", "x": 240, "y": 200, "r": 20 }
+  ],
+  "props": [
+    ["volcanic", 150, 252],
+    ["volcanic", 330, 150],
+    ["volcanic", 100, 262],
+    ["volcanic", 380, 140],
+    ["geyser", 318, 252],
+    ["oilBarrel", 184, 221]
+  ]
+}

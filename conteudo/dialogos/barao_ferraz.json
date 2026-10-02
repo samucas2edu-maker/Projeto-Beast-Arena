@@ -1,0 +1,116 @@
+{
+  "id": "barao_ferraz",
+  "start": [
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 4
+      },
+      "node": "fragmento"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "state": "done"
+      },
+      "node": "redimido"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 5
+      },
+      "node": "aurora"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 6
+      },
+      "node": "tocou"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
+        "step": 2
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Então você é o treinador que anda desligando minhas máquinas. Suba mais um pouco e conversamos... se passar da minha Sentinela."
+    },
+    "desafio": {
+      "text": [
+        "Chegou até aqui. Admiro a persistência, {player}. Eu sou o Barão Aldric, dono da Companhia Ferrolho.",
+        "Com o último pedaço do badalo, a minha coleira-mestra vai fazer qualquer monstro do vale obedecer. Imagine: nada de poção, nada de sorte, nada de medo de mordida!",
+        "Progresso, {player}! E você quer impedir o progresso?"
+      ],
+      "choices": [
+        {
+          "text": "Isso não é progresso. Vamos lutar!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Preciso me preparar."
+        }
+      ]
+    },
+    "vencido": {
+      "text": "Impossível... meus melhores monstros. Espere, {player}, precisamos conversar. Fale comigo.",
+      "choices": [
+        {
+          "text": "Estou ouvindo.",
+          "next": "conversa"
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "conversa": {
+      "text": "Fale comigo de novo, com calma. Eu preciso tirar um peso das costas."
+    },
+    "fragmento": {
+      "text": [
+        "Durante anos eu achei que controlar era o mesmo que cuidar. Seus monstros lutaram por você sem coleira nenhuma...",
+        "Tome. É o Fragmento do Céu, o maior pedaço do badalo. Eu ia usar na coleira-mestra.",
+        "Mas cuidado! Com o Sino rachado e o badalo em pedaços, a Guardiã da Alvorada despertou. E ela está furiosa comigo... e com todo mundo."
+      ],
+      "do": [
+        {
+          "item": "fragmento_ceu",
+          "qty": 1
+        }
+      ]
+    },
+    "redimido": {
+      "text": "Vou replantar o Bosque Verdejante, árvore por árvore. E a Ferrolho agora só vai fazer uma coisa: pontes. Pontes de verdade."
+    },
+    "aurora": {
+      "text": "Leve os fragmentos à Irmã Seraphine. Só ela sabe juntar o badalo e fazer o Sino cantar de novo."
+    },
+    "tocou": {
+      "text": "Ouviu isso? O Sino... está cantando. Faz anos que eu não ouço. Vá contar ao seu Guia, {player}. Você mereceu."
+    }
+  }
+}

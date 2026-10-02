@@ -1,0 +1,54 @@
+id: laboratorio
+name: Laboratório de DNA
+biome: forest
+safe: true
+private: true
+fill: k
+
+# Estabelecimento da Cientista Nadia. Só você e o seu grupo se veem aqui dentro.
+# Piso de ladrilho xadrez (k), paredes de aço com cano de cobre; "6" aqui é o tanque de cultivo.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x++kDDkkkDDk++x
+xkkkkkkkkkkkkkx
+xDDkkkkkkkkkDDx
+xkkkkkkkkkkkkkx
+x6kkkkkkkkkkk6x
+xkkkkkkkkkkkkkx
+xDDkkkkkkkkkDDx
+xkkkkkkkkkkkkkx
+xxxxxxkkkxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+.......4.......
+...............
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "objetos": {
+    "6": "tank"
+  },
+  "marcas": {
+    "4": {
+      "npc": "cientista",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "laboratorio",
+      "label": "Vila Alvorada"
+    }
+  }
+}

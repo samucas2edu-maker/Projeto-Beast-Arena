@@ -1,0 +1,811 @@
+// =============================================================
+// Testes do servidor autoritativo (Node, sem navegador).
+// Sobe o servidor com banco em memória e uma CÓPIA do conteúdo do
+// mundo, joga pela API e pelo WebSocket como aparelhos fariam (vários
+// jogadores ao mesmo tempo) e tenta trapacear de vários jeitos.
+// Uso:  node tools/test-server.js
+// =============================================================
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const vm = require('vm');
+const { createServer } = require('../server/index.js');
+
+let pass = 0, fail = 0;
+function check(name, cond, info) {
+  if (cond) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FALHA ' + name + (info ? '  -> ' + info : '')); }
+}
+function section(t) { console.log('\n' + t); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// "aparelho": carrega o código compartilhado à parte, como o navegador faria
+const client = vm.createContext({ console });
+for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), client, { filename: f });
+}
+const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole })', client);
+// reproduz como o aparelho: com visual e alguns quadros extras depois do fim
+// (bando: na revanche só volta o escolhido para docilizar — pick)
+function replay(setup, refights, pick) {
+  const b = new C.Battle(JSON.parse(JSON.stringify(setup)));
+  C.runToEnd(b);
+  for (let k = 0; k < 80; k++) b.update(C.SIM_DT);
+  for (let i = 0; i < (refights || 0); i++) {
+    b.refight(C.ECONOMY.refightHpFrac, setup.mode === 'pack' ? pick || 0 : undefined);
+    C.runToEnd(b);
+    for (let k = 0; k < 150; k++) b.update(C.SIM_DT);
+  }
+  return b;
+}
+
+// cópia do conteúdo do mundo (os testes gravam mapas pelo editor sem mexer no projeto)
+const CONTENT = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-'));
+fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
+// NPC de teste que dá um presente (para conferir que presente de diálogo sai uma vez só)
+{
+  const vila = JSON.parse(fs.readFileSync(path.join(CONTENT, 'mapas', 'vila.json'), 'utf8'));
+  vila.npcs.push({ id: 'teste_presente', x: vila.spawn[0] - 2, y: vila.spawn[1], dir: 's' });
+  fs.writeFileSync(path.join(CONTENT, 'mapas', 'vila.json'), JSON.stringify(vila));
+  const npcs = JSON.parse(fs.readFileSync(path.join(CONTENT, 'npcs.json'), 'utf8'));
+  npcs.teste_presente = { name: 'Testador', dialogue: 'teste_presente' };
+  fs.writeFileSync(path.join(CONTENT, 'npcs.json'), JSON.stringify(npcs));
+  const quests = JSON.parse(fs.readFileSync(path.join(CONTENT, 'missoes.json'), 'utf8'));
+  quests.teste_visita = { name: 'Teste de Visita', steps: [{ desc: 'Visite o rio', goal: { type: 'visit', map: 'rio' } }], rewards: { gold: 1 } };
+  fs.writeFileSync(path.join(CONTENT, 'missoes.json'), JSON.stringify(quests));
+  fs.writeFileSync(path.join(CONTENT, 'dialogos', 'teste_presente.json'), JSON.stringify({
+    id: 'teste_presente', start: 'oi',
+    nodes: {
+      oi: { text: 'Tome um presente, {player}!', do: [{ gold: 10 }], choices: [
+        { text: 'Obrigado', next: 'fim' },
+        { text: 'Só com a missão', if: { quest: 'cap1_bosque', state: 'active' }, next: 'fim' },
+        { text: 'Me leva para o rio', do: [{ teleport: { map: 'rio', x: 36, y: 15 } }] },
+      ] },
+      fim: { text: 'Até mais!' },
+    },
+  }));
+}
+
+(async () => {
+  const srv = createServer({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 30, cmdLimit: 100000, contentDir: CONTENT, wsLimit: 1000 });
+  const { server, db, world, G } = srv;
+  const content = () => srv.content();
+  const VERSION = require('../package.json').version;
+  // preparação de teste direto no banco (o aparelho não tem como fazer isso)
+  const grant = (username, fn) => {
+    const acc = db.accountByName(username);
+    const p = db.loadPlayer(acc.id);
+    fn(p);
+    db.savePlayer(acc.id, p, Date.now());
+  };
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const req = async (method, p, body, token, headers) => {
+    const h = Object.assign({}, headers || {});
+    if (body !== undefined && !h['Content-Type']) h['Content-Type'] = 'application/json';
+    if (token) h.Authorization = 'Bearer ' + token;
+    const r = await fetch(base + p, { method, headers: h, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+    let json = null;
+    try { json = await r.json(); } catch (e) { /* não é JSON */ }
+    return { status: r.status, json, headers: r.headers };
+  };
+  const cmd = (token, name, args) => req('POST', '/api/cmd', { cmd: name, args: args || {} }, token);
+  const LOOK = { skin: 1, hair: 0, hairColor: 0, hat: 1, hatColor: 0, outfit: 0, color: 0, color2: 0, eyes: 0 };
+  // conta pronta para jogar: cadastro, personagem e primeiro monstro
+  async function newPlayer(username, charName) {
+    const r = await req('POST', '/api/auth/register', { username, password: 'segredo1' });
+    const token = r.json.token;
+    await cmd(token, 'char.create', { name: charName, look: LOOK });
+    await cmd(token, 'starter.options');
+    const s = await cmd(token, 'starter.choose', { index: 0 });
+    return { token, username, state: s.json.state, mon: s.json.state.team[0] };
+  }
+  // "aparelho" conectado ao mundo
+  function connect(token, v) {
+    return new Promise((resolve) => {
+      const ws = new WebSocket(base.replace('http', 'ws') + '/ws');
+      const c = { ws, msgs: [], closed: null, me: null, map: null };
+      c.send = (o) => ws.send(typeof o === 'string' ? o : JSON.stringify(o));
+      c.waitFor = async (pred, ms = 4000) => {
+        const t0 = Date.now();
+        let from = c.seen || 0;
+        while (Date.now() - t0 < ms) {
+          for (let i = from; i < c.msgs.length; i++) if (pred(c.msgs[i])) { c.seen = i + 1; return c.msgs[i]; }
+          from = c.msgs.length;
+          if (c.closed) return null;
+          await sleep(25);
+        }
+        return null;
+      };
+      c.drain = () => { c.seen = c.msgs.length; };
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        c.msgs.push(m);
+        if (m.t === 'map') { c.map = m; c.me = m.you; }
+        if (m.t === 'welcome') c.me = m.you;
+      };
+      ws.onclose = (e) => { c.closed = { code: e.code, reason: e.reason }; };
+      ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', token, v: v || VERSION })); resolve(c); };
+      ws.onerror = () => { /* onclose */ };
+    });
+  }
+  // anda até x,y e espera chegar (tempo do caminho no servidor)
+  async function walk(c, x, y) {
+    c.drain();
+    c.send({ t: 'go', x, y });
+    const mv = await c.waitFor((m) => m.t === 'mv' && m.id === c.me);
+    if (!mv) return null;
+    const T = C.pathTimes(mv.p, C.WORLD_SPEED);
+    await sleep(T[T.length - 1] * 1000 + 180);
+    return mv.p;
+  }
+  async function teleport(p, c, map, x, y) {
+    c.drain();
+    const r = await cmd(p.token, 'dev.teleport', { map, x, y });
+    const m = await c.waitFor((m) => m.t === 'map' && m.map.id === map);
+    return r.status === 200 && !!m;
+  }
+  // célula livre ao lado de um NPC
+  const npcSpot = (id) => {
+    const n = content().npcs[id];
+    const map = content().maps[n.map];
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) {
+      const x = n.x + dx, y = n.y + dy;
+      if (map.grid[y * map.width + x] === 1) return { map: n.map, x, y };
+    }
+    return null;
+  };
+  let replays = 0, replaysOk = 0;
+  const verify = (setup, result, refights, pick) => {
+    const b = replay(setup, refights, pick);
+    replays++;
+    if (C.battleChecksum(b) === result.checksum && b.winner === result.winner) replaysOk++;
+    return b;
+  };
+
+  try {
+    section('Conteúdo do mundo');
+    const ct = content();
+    check('mapas, NPCs, diálogos, missões e arenas carregados', Object.keys(ct.maps).length >= 9 && Object.keys(ct.npcs).length > 5 && Object.keys(ct.quests).length >= 1 && Object.keys(ct.arenas).length >= 1);
+    let r = await req('GET', '/api/health');
+    check('rota de saúde responde', r.status === 200 && r.json.ok === true && r.json.version === VERSION);
+
+    section('Contas e sessões');
+    r = await req('POST', '/api/auth/register', { username: 'ana_teste', password: 'segredo1' });
+    check('cadastro devolve token', r.status === 200 && r.json.token && r.json.token.length >= 40, JSON.stringify(r.json));
+    const tokA = r.json.token;
+    r = await req('POST', '/api/auth/register', { username: 'ANA_TESTE', password: 'outra123' });
+    check('nome repetido (maiúsc./minúsc.) é recusado', r.status === 409);
+    r = await req('POST', '/api/auth/register', { username: 'a', password: '123' });
+    check('nome/senha fora do padrão recusados', r.status === 400);
+    r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'errada99' });
+    check('senha errada recusada', r.status === 401);
+    r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'segredo1' });
+    check('login certo devolve outro token', r.status === 200 && r.json.token && r.json.token !== tokA);
+    r = await req('GET', '/api/me');
+    check('sem token: 401', r.status === 401);
+    r = await req('GET', '/api/me', undefined, 'token-inventado-1234567890');
+    check('token inventado: 401', r.status === 401);
+    r = await req('GET', '/api/me', undefined, tokA);
+    check('conta nova começa sem personagem e sem jogo', r.status === 200 && r.json.state === null && r.json.character === null && r.json.account.username === 'ana_teste');
+
+    section('Personagem (nome único e aparência validados no servidor)');
+    r = await cmd(tokA, 'starter.options');
+    check('sem personagem não escolhe monstro', r.status === 409);
+    r = await cmd(tokA, 'char.create', { name: 'Al', look: LOOK });
+    check('nome curto recusado', r.status === 400);
+    r = await cmd(tokA, 'char.create', { name: '<b>Ana</b>', look: LOOK });
+    check('nome com símbolos recusado', r.status === 400);
+    r = await cmd(tokA, 'char.create', { name: 'Admin Master', look: LOOK });
+    check('nome reservado recusado', r.status === 400);
+    r = await cmd(tokA, 'char.create', { name: 'Ana Clara', look: Object.assign({}, LOOK, { hat: 99 }) });
+    check('aparência fora das opções recusada', r.status === 400);
+    r = await cmd(tokA, 'char.create', { name: 'Ana Clara', look: Object.assign({}, LOOK, { extra: 1 }) });
+    check('aparência com campo a mais recusada', r.status === 400);
+    r = await cmd(tokA, 'char.create', { name: '  Ana   Clara ', look: LOOK });
+    check('personagem criado (espaços limpos)', r.status === 200 && r.json.character.name === 'Ana Clara');
+    r = await cmd(tokA, 'char.create', { name: 'Outra', look: LOOK });
+    check('só um personagem por conta', r.status === 409);
+    r = await req('POST', '/api/auth/register', { username: 'bruno', password: 'segredo2' });
+    const tokB = r.json.token;
+    r = await cmd(tokB, 'char.create', { name: 'ANA-CLARA', look: LOOK });
+    check('nome igual sem acento/maiúsculas/hífen: em uso', r.status === 409);
+    r = await cmd(tokB, 'char.create', { name: 'Bruno', look: LOOK });
+    check('segundo personagem', r.status === 200);
+    r = await cmd(tokA, 'char.look', { look: Object.assign({}, LOOK, { hair: 2 }) });
+    check('troca de visual', r.status === 200 && r.json.character.look.hair === 2);
+
+    section('Monstros iniciais (os mesmos para todos, entregues pelo servidor)');
+    r = await cmd(tokA, 'battle.start', { encounterId: 'x', monsterIds: ['x'] });
+    check('sem jogo não dá para lutar', r.status === 409);
+    r = await cmd(tokA, 'starter.options');
+    const roles = r.json.options.map((m) => C.monsterRole(m));
+    check('3 iniciais nível 5: tanque, dano e suporte', r.status === 200 && r.json.options.length === 3 && r.json.options.every((m) => m.level === 5)
+      && roles.includes('tank') && roles.includes('support') && roles.some((x) => ['striker', 'ranged', 'controller'].includes(x)), roles.join());
+    const opt1 = JSON.stringify(r.json.options);
+    r = await cmd(tokA, 'starter.choose', { name: '<img src=x>' });
+    check('nome com caracteres proibidos recusado', r.status === 400);
+    r = await cmd(tokA, 'starter.choose', { name: 'Rochedo' });
+    check('começar cria o jogo com o primeiro inicial e dá a primeira missão', r.status === 200 && r.json.state.phase === 'playing' && r.json.monster.name === 'Rochedo'
+      && Object.keys(r.json.state.monsters).length === 1 && r.json.state.quests[content().world.startQuest]);
+    let st = r.json.state;
+    const starterId = st.team[0];
+    check('o inicial tem id próprio (não o do conteúdo)', !/^st_/.test(starterId));
+    check('ouro e poções iniciais', st.gold === C.ECONOMY.startGold && st.potions.docile === C.ECONOMY.startPotions.docile);
+    r = await cmd(tokA, 'starter.choose', {});
+    check('não dá para começar de novo', r.status === 409);
+    await cmd(tokB, 'starter.options');
+    r = await cmd(tokB, 'starter.options');
+    check('os iniciais são os mesmos para outra conta', JSON.stringify(r.json.options) === opt1);
+    r = await cmd(tokB, 'starter.choose', {});
+    const bId = r.json.state.team[0];
+    check('os atributos do inicial são iguais para todos', JSON.stringify(r.json.state.monsters[bId].baseStats) === JSON.stringify(st.monsters[starterId].baseStats));
+    const A = { token: tokA, username: 'ana_teste', mon: starterId };
+    const B = { token: tokB, username: 'bruno', mon: bId };
+
+    section('Mundo em tempo real: entrar e se ver');
+    let c = await connect('token-falso-123');
+    let m = await c.waitFor((x) => x.t === 'bye');
+    check('token inválido: servidor recusa (bye auth)', m && m.reason === 'auth');
+    c = await connect(tokA, '0.0.1');
+    m = await c.waitFor((x) => x.t === 'bye');
+    check('versão antiga do jogo: pede para atualizar (bye version)', m && m.reason === 'version');
+    r = await req('POST', '/api/auth/register', { username: 'sem_char', password: 'segredo3' });
+    c = await connect(r.json.token);
+    m = await c.waitFor((x) => x.t === 'bye');
+    check('conta sem personagem não entra no mundo (bye setup)', m && m.reason === 'setup');
+    const ca = await connect(tokA);
+    m = await ca.waitFor((x) => x.t === 'map');
+    check('entra no mapa inicial', m && m.map.id === content().world.startMap && m.me.name === 'Ana Clara' && m.map.npcs.length > 0);
+    check('o aparelho recebe o mapa sem dados internos (grade, áreas de spawn, arquivo)', m && !m.map.grid && !m.map.spawns && !m.map.file && m.map.portals.every((p) => p.to === undefined));
+    const cb = await connect(tokB);
+    await cb.waitFor((x) => x.t === 'map');
+    check('B vê A no mapa', cb.map.players.some((p) => p.name === 'Ana Clara'));
+    m = await ca.waitFor((x) => x.t === '+' && x.name === 'Bruno');
+    check('A vê B chegar', !!m);
+    const bEnt = cb.me;
+
+    section('Movimento decidido pelo servidor');
+    const vila = content().maps.vila;
+    const start = [ca.map.me.x, ca.map.me.y];
+    ca.drain(); cb.drain();
+    ca.send({ t: 'go', x: 999, y: 999 });
+    m = await ca.waitFor((x) => x.t === 'mv', 500);
+    check('destino fora do mapa é ignorado', !m);
+    // árvore/objeto: vai até o lado
+    const obj = vila.objects.find((o) => G.WORLD_OBJECTS[o[0]].block !== false && Math.abs(o[1] - start[0]) + Math.abs(o[2] - start[1]) < 14 && !['house', 'clinic', 'lab', 'shop'].includes(o[0]));
+    ca.send({ t: 'go', x: obj[1], y: obj[2] });
+    m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me);
+    const endCell = m && m.p[m.p.length - 1];
+    check('tocar num objeto bloqueado leva até o lado dele', m && vila.grid[endCell[1] * vila.width + endCell[0]] === 1 && Math.max(Math.abs(endCell[0] - obj[1]), Math.abs(endCell[1] - obj[2])) <= 1);
+    check('caminho só passa por células livres, de uma em uma', m && m.p.every(([x, y], i) => vila.grid[y * vila.width + x] === 1 && (i === 0 || Math.max(Math.abs(x - m.p[i - 1][0]), Math.abs(y - m.p[i - 1][1])) === 1)));
+    m = await cb.waitFor((x) => x.t === 'mv' && x.id === ca.me);
+    check('o outro jogador recebe o caminho', !!m);
+    await sleep(C.pathTimes(m.p, C.WORLD_SPEED).pop() * 1000 + 200);
+    const pos = world.presence(db.accountByName('ana_teste').id);
+    check('posição no servidor = fim do caminho', pos && pos.x === endCell[0] && pos.y === endCell[1]);
+
+    section('Chat e emotes');
+    ca.drain(); cb.drain();
+    ca.send({ t: 'say', text: '  Olá\u0000 mundo​!  ' + 'x'.repeat(300) });
+    m = await cb.waitFor((x) => x.t === 'say');
+    check('mensagem chega limpa (sem caracteres de controle, até 140)', m && m.text.startsWith('Olá mundo!') && m.text.length <= 140 && m.name === 'Ana Clara');
+    ca.send({ t: 'say', text: 'repetida' }); ca.send({ t: 'say', text: 'repetida' });
+    await sleep(200);
+    check('mensagem repetida em seguida é ignorada', cb.msgs.filter((x) => x.t === 'say' && x.text === 'repetida').length === 1);
+    for (let i = 0; i < 6; i++) ca.send({ t: 'say', text: 'spam ' + i });
+    m = await ca.waitFor((x) => x.t === 'err' && /Calma/.test(x.text));
+    check('muitas mensagens seguidas: "Calma!"', !!m);
+    ca.send({ t: 'emote', e: 'wave' });
+    m = await cb.waitFor((x) => x.t === 'emo' && x.e === 'wave');
+    check('emote chega ao outro jogador', !!m);
+    ca.send({ t: 'emote', e: '<script>' });
+    await sleep(150);
+    check('emote inexistente é ignorado', !cb.msgs.some((x) => x.t === 'emo' && x.e === '<script>'));
+
+    section('NPCs e conversas (validadas no servidor)');
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    check('conversar de longe: recusado', r.status === 409 && /perto/.test(r.json.error));
+    r = await cmd(tokA, 'npc.talk', { npc: 'nao_existe' });
+    check('NPC inexistente: 404', r.status === 404);
+    r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: 1 });
+    check('comprar longe do vendedor: recusado', r.status === 409);
+    let spot = npcSpot('guia');
+    check('teleporte (dev) até o Guia', await teleport(A, ca, spot.map, spot.x, spot.y));
+    r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
+    check('fala com o Guia: missão "falar com o Guia" concluída na hora', r.status === 200 && r.json.dialog && r.json.notes.some((n) => /concluída/.test(n)), JSON.stringify(r.json).slice(0, 300));
+    check('recompensa da missão aplicada (+1 Poção Dócil)', r.json.state.potions.docile === C.ECONOMY.startPotions.docile + 1);
+    check('o Guia entrega o segundo inicial (Atacante)', Object.keys(r.json.state.monsters).length === 2 && r.json.notes.some((n) => /recebeu/.test(n)), JSON.stringify(r.json.notes));
+    const dlg = r.json.dialog;
+    check('diálogo com páginas e opções', dlg.text.length >= 2 && dlg.choices.length >= 1 && dlg.text[0].includes('Ana Clara'));
+    r = await cmd(tokA, 'npc.choose', { i: 7 });
+    check('opção inexistente: recusada', r.status === 409);
+    r = await cmd(tokA, 'npc.choose', { i: 0 });
+    check('aceitar a missão do Guia', r.status === 200 && r.json.state.quests.primeiros_passos && r.json.dialog === null);
+    r = await cmd(tokA, 'npc.choose', { i: 0 });
+    check('conversa encerrada não aceita mais escolhas', r.status === 409);
+    r = await cmd(tokA, 'quests.log');
+    let pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    check('diário: a primeira etapa é falar com a Curandeira', pp && !pp.done && pp.target.type === 'talk' && pp.target.npc === 'curandeira');
+    spot = npcSpot('curandeira');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    check('a Curandeira entrega o terceiro inicial (Suporte): equipe completa', r.status === 200 && Object.keys(r.json.state.monsters).length === 3 && r.json.state.team.length === 3, JSON.stringify(r.json.notes));
+    const roles3 = r.json.state.team.map((id) => C.monsterRole(r.json.state.monsters[id]));
+    check('equipe inicial: tanque, dano e suporte', roles3.includes('tank') && roles3.includes('support') && roles3.length === 3, roles3.join());
+    await cmd(tokA, 'npc.leave');
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    check('o inicial vem uma vez só', Object.keys(r.json.state.monsters).length === 3);
+    await cmd(tokA, 'npc.leave');
+    r = await cmd(tokA, 'quests.log');
+    pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    check('diário: etapa atual, contagem e NPC/mapa alvo', pp && !pp.done && pp.count === 2 && pp.target.map === 'bosque');
+    // presente de diálogo só uma vez
+    spot = npcSpot('teste_presente');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    const g0 = (await cmd(tokA, 'state')).json.state.gold;
+    r = await cmd(tokA, 'npc.talk', { npc: 'teste_presente' });
+    check('presente de diálogo (+10 ouro)', r.status === 200 && r.json.state.gold === g0 + 10);
+    check('opção com condição não cumprida fica escondida', r.json.dialog.choices.length === 2 && !r.json.dialog.choices.some((x) => x.text === 'Só com a missão'));
+    r = await cmd(tokA, 'npc.choose', { i: 1 });
+    check('escolher opção escondida (condição falsa): recusado', r.status === 409);
+    r = await cmd(tokA, 'npc.talk', { npc: 'teste_presente' });
+    check('falar de novo não dá o presente de novo', r.status === 200 && r.json.state.gold === g0 + 10);
+    ca.drain();
+    r = await cmd(tokA, 'npc.choose', { i: 2 });
+    m = await ca.waitFor((x) => x.t === 'map');
+    check('efeito de diálogo: teleporte para outro mapa', r.status === 200 && m && m.map.id === 'rio' && m.me.x === 36 && m.me.y === 15);
+    m = await ca.waitFor((x) => x.t === 'note', 1500);
+    // curandeira
+    spot = npcSpot('curandeira');
+    grant('ana_teste', (p) => { p.monsters[starterId].hpFrac = 0; p.monsters[starterId].ko = true; });
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: 'curandeira' });
+    r = await cmd(tokA, 'npc.choose', { i: 0 });
+    check('Curandeira cura a equipe', r.status === 200 && r.json.healed && r.json.state.monsters[starterId].hpFrac === 1 && !r.json.state.monsters[starterId].ko);
+    // loja e laboratório
+    spot = npcSpot('vendedor');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: 'vendedor' });
+    r = await cmd(tokA, 'npc.choose', { i: 0 });
+    check('Vendedor abre a loja', r.status === 200 && r.json.open === 'shop');
+    st = (await cmd(tokA, 'state')).json.state;
+    r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: -5 });
+    check('quantidade negativa recusada', r.status === 400);
+    r = await cmd(tokA, 'shop.buy', { potion: 'harmony', qty: 10 });
+    check('sem ouro suficiente: recusado', r.status === 409);
+    r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: 1 });
+    check('compra perto do vendedor desconta o ouro', r.status === 200 && r.json.state.gold === st.gold - 40 && r.json.state.potions.docile === st.potions.docile + 1);
+    r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: 0 });
+    check('mutação longe do laboratório: recusada', r.status === 409);
+    spot = npcSpot('cientista');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    st = (await cmd(tokA, 'state')).json.state;
+    const newHead = (st.monsters[starterId].parts.head + 1) % 5;
+    r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: newHead });
+    check('mutação sem DNA suficiente: recusada', r.status === 409 && /DNA/.test(r.json.error || ''));
+    grant('ana_teste', (p) => { p.gold = 5000; p.dna = 5000; });
+    r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'special', idx: 99 });
+    check('parte inexistente recusada', r.status === 400);
+    r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: newHead });
+    check('mutação perto do Cientista troca a parte e cobra DNA (não ouro)', r.status === 200 && r.json.state.monsters[starterId].parts.head === newHead && r.json.state.stats.dnaSpent > 0 && r.json.state.gold === 5000);
+
+    section('Monstros no mapa (estilo Wakfu)');
+    // A fica fortíssima para vencer com certeza
+    grant('ana_teste', (p) => { for (const id of p.team) { const mon = p.monsters[id]; mon.level = 100; mon.hpFrac = 1; mon.ko = false; } p.potions.harmony = 60; });
+    // a equipe inteira (o selvagem é um Alfa: vale por 3)
+    const myTeam = (await cmd(tokA, 'state')).json.state.team;
+    const bosque = content().maps.bosque;
+    await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    check('áreas de monstros povoadas até o máximo', ca.map.monsters.length === bosque.spawns.reduce((s, a) => s + a.max, 0), ca.map.monsters.length + ' monstros');
+    check('o aparelho recebe só a aparência do monstro (não os atributos)', ca.map.monsters.every((x) => x.mon.family && !x.mon.baseStats && !x.mon.abilities && (!x.pack || x.pack.looks.every((l) => l.family && !l.baseStats && !l.abilities))));
+    await teleport(B, cb, 'bosque', bosque.spawn[0], bosque.spawn[1] + 1);
+    // monstros passeiam (servidor manda os caminhos)
+    m = await ca.waitFor((x) => x.t === 'mmv', 12000);
+    check('monstros passeiam dentro da área', m && m.p.every(([x, y]) => bosque.spawns.some((a) => x >= a.area[0] && x <= a.area[2] && y >= a.area[1] && y <= a.area[3])));
+    // encontra o monstro mais perto e toca nele
+    const meA = world.presence(db.accountByName('ana_teste').id);
+    const mons = [...world._debug.channels.get('bosque')[0].monsters.values()].sort((a, b) => Math.hypot(a.x - meA.x, a.y - meA.y) - Math.hypot(b.x - meA.x, b.y - meA.y));
+    const target = mons[0];
+    // reaparecimento rápido só no teste (o normal é de dezenas de segundos)
+    for (const a of bosque.spawns) a.respawn = [0, 0];
+    ca.drain(); cb.drain();
+    ca.send({ t: 'engage', id: target.id });
+    const enc = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+    check('tocar no monstro: anda até ele e o servidor cria o encontro', enc && enc.t === 'enc' && enc.encounter.worldMon === target.id && enc.encounter.monster.id === target.mon.id, enc && JSON.stringify(enc).slice(0, 200));
+    m = await cb.waitFor((x) => x.t === 'mst' && x.id === target.id && x.st === 'fight');
+    check('os outros veem o monstro "em combate"', !!m);
+    cb.send({ t: 'engage', id: target.id });
+    m = await cb.waitFor((x) => x.t === 'err');
+    check('outro jogador não pega monstro em combate', m && /combate/.test(m.text));
+    r = await cmd(tokB, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [bId] });
+    check('o encontro é de quem tocou (outra conta: recusado)', r.status === 409);
+    r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [starterId, starterId] });
+    check('monstro repetido na equipe: recusado', r.status === 400);
+    r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: [bId] });
+    check('lutar com monstro de outra conta: recusado', r.status === 404);
+    r = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: myTeam });
+    check('luta decidida no servidor (vitória com nível 100)', r.status === 200 && r.json.result.winner === 0, JSON.stringify(r.json).slice(0, 200));
+    verify(r.json.battle.setup, r.json.result, 0);
+    const spawnArea = bosque.spawns.find((a) => a.id === enc.encounter.spawn);
+    if (spawnArea && spawnArea.arena) check('área com arena desenhada: a luta usa a arena escrita', r.json.battle.setup.arena && r.json.battle.setup.arena.id === spawnArea.arena);
+    check('missão conta a vitória (1/2)', r.json.notes.some((n) => /\(1\/2\)/.test(n)), JSON.stringify(r.json.notes));
+    m = await cb.waitFor((x) => x.t === 'm-' && x.id === target.id);
+    check('monstro vencido some do mapa para todos', !!m);
+    const again = await cmd(tokA, 'battle.start', { encounterId: enc.encounter.id, monsterIds: myTeam });
+    check('o mesmo encontro não pode ser lutado duas vezes', again.status === 409);
+    // docilização
+    let battle = r.json.battle, res = r.json.result, refights = 0, docilized = false;
+    while (res.canDocilize && !docilized) {
+      r = await cmd(tokA, 'battle.docilize', { battleId: battle.id, potion: 'harmony' });
+      if (r.status !== 200) { check('docilização', false, JSON.stringify(r.json)); break; }
+      if (r.json.success) { docilized = true; break; }
+      refights++;
+      verify(battle.setup, r.json.refight, refights);
+      res = r.json.refight;
+    }
+    check('docilizou (ou o monstro fugiu na revanche)', docilized || !res.canDocilize);
+    m = await ca.waitFor((x) => x.t === 'm+', 3000);
+    check('um monstro novo reaparece na área depois de um tempo', !!m);
+    // mais lutas até a missão pedir "falar com o Guia" (as etapas contam uma de cada vez, em ordem)
+    const questStep = async () => (await cmd(tokA, 'quests.log')).json.quests.find((q) => q.id === 'primeiros_passos');
+    for (let i = 0; i < 14 && (await questStep()).target.type !== 'talk'; i++) {
+      const me2 = world.presence(db.accountByName('ana_teste').id);
+      const list = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me2.x, a.y - me2.y) - Math.hypot(b.x - me2.x, b.y - me2.y));
+      ca.drain();
+      await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
+      ca.send({ t: 'engage', id: list[0].id });
+      const e2 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+      if (!e2 || e2.t !== 'enc') continue;
+      r = await cmd(tokA, 'battle.start', { encounterId: e2.encounter.id, monsterIds: myTeam });
+      if (r.status !== 200) continue;
+      verify(r.json.battle.setup, r.json.result, 0);
+      battle = r.json.battle; res = r.json.result; refights = 0;
+      let ok = false;
+      while (res.canDocilize && !ok) {
+        r = await cmd(tokA, 'battle.docilize', { battleId: battle.id, potion: 'harmony' });
+        if (r.status !== 200) break;
+        if (r.json.success) { ok = true; break; }
+        refights++;
+        verify(battle.setup, r.json.refight, refights);
+        res = r.json.refight;
+      }
+      if (res.canDocilize && !ok) await cmd(tokA, 'battle.release', { battleId: battle.id });
+    }
+    r = await cmd(tokA, 'quests.log');
+    const pp2 = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    check('missão avançou até "falar com o Guia"', pp2 && pp2.target && pp2.target.type === 'talk' && pp2.target.npc === 'guia', JSON.stringify(pp2));
+    spot = npcSpot('guia');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    const gold0 = (await cmd(tokA, 'state')).json.state.gold;
+    r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
+    check('missão concluída ao falar com o Guia, com recompensa', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + 150);
+    check('o Guia oferece a próxima missão (capítulo 1)', r.json.dialog && r.json.dialog.node === 'cap1_oferta');
+    await cmd(tokA, 'npc.choose', { i: 0 });
+    grant('ana_teste', (p) => { p.quests.teste_visita = { step: 0, n: 0, started: Date.now() }; });
+    ca.drain();
+    await teleport(A, ca, 'rio', 36, 15);
+    m = await ca.waitFor((x) => x.t === 'note', 2000);
+    check('missão de visitar: entrar no mapa conta a etapa', m && m.notes.some((n) => /Teste de Visita/.test(n)));
+    // soltar o encontro devolve o monstro ao mapa
+    await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    const me3 = world.presence(db.accountByName('ana_teste').id);
+    const list3 = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me3.x, a.y - me3.y) - Math.hypot(b.x - me3.x, b.y - me3.y));
+    ca.drain(); cb.drain();
+    ca.send({ t: 'engage', id: list3[0].id });
+    const e3 = await ca.waitFor((x) => x.t === 'enc', 20000);
+    r = await cmd(tokA, 'encounter.leave');
+    m = await cb.waitFor((x) => x.t === 'mst' && x.id === list3[0].id && x.st === '');
+    check('fugir do encontro: o monstro volta a ficar livre', e3 && r.status === 200 && !!m);
+    r = await cmd(tokA, 'battle.start', { encounterId: e3 && e3.encounter.id, monsterIds: myTeam });
+    check('encontro abandonado não vale mais', r.status === 409);
+    // bando: um monstro do mapa vira um bando de 4 (como se tivesse nascido assim)
+    {
+      const G = require('../server/shared').loadShared();
+      await teleport(A, ca, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      const me4 = world.presence(db.accountByName('ana_teste').id);
+      const pm = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me4.x, a.y - me4.y) - Math.hypot(b.x - me4.x, b.y - me4.y))[0];
+      const P = JSON.parse(JSON.stringify(G.generatePack({ family: 'canine', level: pm.mon.level, biome: 'forest', n: 4, rng: G.makeRng(77) })));
+      pm.mon = P[0]; pm.pack = P.slice(1);
+      // daqui em diante a área só dá bandos de caninos (para conferir o reaparecimento)
+      const orig = bosque.spawns.map((a) => [a.packs, a.families]);
+      for (const a of bosque.spawns) { a.packs = 1; a.families = { canine: 1 }; }
+      ca.drain(); await sleep(100);
+      ca.send({ t: 'engage', id: pm.id });
+      const e4 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+      check('bando: o encontro traz o bando inteiro (o líder primeiro)', e4 && e4.t === 'enc' && e4.encounter.pack && e4.encounter.pack.length === 4 && e4.encounter.pack[0].id === P[0].id && e4.encounter.monster.id === P[0].id);
+      r = await cmd(tokA, 'battle.start', { encounterId: e4 && e4.encounter.id, monsterIds: myTeam });
+      const su = r.json.battle && r.json.battle.setup;
+      check('bando: luta no modo bando, todos contra a equipe (sem Alfa)', r.status === 200 && su.mode === 'pack' && su.teamB.length === 4 && su.alpha === undefined && su.pack != null);
+      verify(su, r.json.result, 0);
+      const E = C.ECONOMY;
+      check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round((E.goldWildBase + E.goldWildPerLevel * P[0].level) * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
+      const prw = r.json.result.rewards;
+      check('bando 5 ou mais níveis abaixo do mais fraco da equipe (nível 100): vitória sem XP', r.json.result.winner === 0 && prw.xp.every((x) => x.amount === 0) && prw.xpLevel && prw.xpLevel.mult === 0 && prw.xpLevel.min === 100,
+        JSON.stringify({ xp: prw.xp, xpLevel: prw.xpLevel }));
+      m = await ca.waitFor((x) => x.t === 'm+', 3000);
+      check('reaparece um bando (a área pede bandos): o mapa mostra o líder e 2 companheiros', m && m.pack && m.pack.n >= 3 && m.pack.n <= 6 && m.pack.looks.length === 2 && m.pack.name === 'Matilha', m && JSON.stringify(m.pack));
+      // docilização: escolhe o terceiro do bando; na revanche só ele volta
+      let bat = r.json.battle, rs = r.json.result, rf = 0, got = null, onlyPicked = true;
+      while (rs.canDocilize && !got) {
+        r = await cmd(tokA, 'battle.docilize', { battleId: bat.id, potion: 'harmony', pick: 2 });
+        if (r.status !== 200) break;
+        if (r.json.success) { got = r.json.monster; break; }
+        rf++;
+        verify(bat.setup, r.json.refight, rf, 2);
+        if (r.json.refight.fighters.some((f) => f.side === 1 && !f.ko && f.uid !== P[2].id)) onlyPicked = false;
+        rs = r.json.refight;
+      }
+      check('bando: docilizou o escolhido (ou ele fugiu na revanche)', (got && got.name === P[2].name) || !rs.canDocilize);
+      check('bando: na revanche só o escolhido volta', onlyPicked);
+      bosque.spawns.forEach((a, i) => { a.packs = orig[i][0]; a.families = orig[i][1]; });
+    }
+    r = await cmd(tokA, 'world.recall');
+    m = await ca.waitFor((x) => x.t === 'map' && x.map.id === content().world.recallMap);
+    check('voltar à vila', r.status === 200 && !!m);
+
+    section('Treinadores (NPCs)');
+    const trainerId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].map === 'rio' && content().npcs[id].dialogue === 'treinador');
+    spot = npcSpot(trainerId);
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: trainerId });
+    check('treinador desafia', r.status === 200 && r.json.dialog.node === 'desafio');
+    r = await cmd(tokA, 'npc.choose', { i: 0 });
+    check('aceitar o desafio cria o encontro com a equipe do treinador', r.status === 200 && r.json.encounter && r.json.encounter.kind === 'trainer' && r.json.encounter.team.length >= 1);
+    const tEnc = r.json.encounter;
+    r = await cmd(tokA, 'battle.start', { encounterId: tEnc.id, monsterIds: myTeam });
+    check('luta contra treinador', r.status === 200 && [0, 1].includes(r.json.result.winner));
+    verify(r.json.battle.setup, r.json.result, 0);
+    if (content().npcs[trainerId].arena) check('treinador com arena desenhada: a luta usa a arena escrita', r.json.battle.setup.arena && r.json.battle.setup.arena.id === content().npcs[trainerId].arena);
+    const tSetup = r.json.battle.setup;
+    const tTier = G.regionTier(tEnc.biome);
+    check('tática: jogador 3, treinador pelo nível da região (+1 se for líder)', tSetup.tactics[0] === 3 && tSetup.tactics[1] === Math.min(3, tTier + (tEnc.leader ? 1 : 0)) && tSetup.alpha == null,
+      JSON.stringify(tSetup.tactics));
+    const tw = r.json.result.winner === 0;
+    r = await cmd(tokA, 'npc.talk', { npc: trainerId });
+    check('depois de vencer, o treinador oferece revanche', !tw || r.json.dialog.node === 'revanche');
+    if (tw) {
+      r = await cmd(tokA, 'npc.choose', { i: 0 });
+      check('a revanche traz a mesma equipe (o treinador é sempre o mesmo)', r.status === 200 && r.json.encounter &&
+        r.json.encounter.team.map((x) => x.name + x.traits.join('+')).join() === tEnc.team.map((x) => x.name + x.traits.join('+')).join());
+      // revanche: metade da experiência (e do ouro e do DNA). Dois monstros bem acima do treinador para vencer e o
+      // mais fraco no nível do monstro mais fraco dele (XP inteira pela diferença de nível); tudo volta depois
+      const keep = {};
+      const tMin = Math.min(...r.json.encounter.team.map((x) => x.level));
+      grant('ana_teste', (p) => myTeam.forEach((id, i) => { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = i === 0 ? tMin : Math.max(x.level, 30); x.xp = 0; x.hpFrac = 1; x.ko = false; }));
+      const rr = await cmd(tokA, 'battle.start', { encounterId: r.json.encounter.id, monsterIds: myTeam });
+      const rw = rr.status === 200 && rr.json.result.winner === 0 ? rr.json.result.rewards : null;
+      const teamB = rr.status === 200 ? rr.json.battle.setup.teamB : [];
+      const share = G.xpShare(teamB.reduce((s, x) => s + G.xpForEnemy(x.level) * G.levelXpMult(tMin, x.level), 0) * G.ECONOMY.xpTrainerMult * G.ECONOMY.rematchXpMult, myTeam.length);
+      check('revanche contra treinador: metade da experiência', rw && !rw.firstWin && !rw.xpLevel && share > 0 && rw.xp.length === myTeam.length && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult)),
+        JSON.stringify(rw ? { xp: rw.xp.map((x) => x.amount), share, xpLevel: rw.xpLevel } : rr.json));
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; } });
+      await cmd(tokA, 'encounter.leave');
+    }
+    // os antagonistas dos capítulos são líderes: um nível de tática acima e equipe montada com estratégia
+    const leaderId = Object.keys(content().npcs).find((id) => content().npcs[id].trainer && content().npcs[id].trainer.leader && content().npcs[id].trainer.team);
+    check('há treinadores líderes no conteúdo (antagonistas dos capítulos)', !!leaderId);
+
+    section('XP pela diferença de nível');
+    {
+      // selvagens do rio, um de cada vez; a equipe é montada em volta do nível de cada um: o mais fraco que luta decide
+      // a XP (d = nível do inimigo - nível dele) e os outros dois ficam bem acima, para vencer com certeza
+      const rio = content().maps.rio;
+      await teleport(A, ca, 'rio', rio.spawn[0], rio.spawn[1]);
+      const keep = {};
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = 100; x.hpFrac = 1; x.ko = false; } });
+      const fightAt = async (d) => {
+        const me = world.presence(db.accountByName('ana_teste').id);
+        const wm = [...world._debug.channels.get('rio')[0].monsters.values()].filter((x) => x.state !== 'fight' && x.mon.level >= 7)
+          .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+        if (!wm) return null;
+        delete wm.pack;   // um só (o bando faz a conta por monstro: conferido no bosque)
+        ca.drain();
+        await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
+        ca.send({ t: 'engage', id: wm.id });
+        const e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+        if (!e || e.t !== 'enc') return { raw: e };
+        const L = e.encounter.monster.level, weak = L - d;
+        grant('ana_teste', (p) => myTeam.forEach((id, i) => { const x = p.monsters[id]; x.level = i === 0 ? weak : L + 20; x.xp = 0; x.hpFrac = 1; x.ko = false; }));
+        const rr = await cmd(tokA, 'battle.start', { encounterId: e.encounter.id, monsterIds: myTeam });
+        const rw = rr.status === 200 && rr.json.result.winner === 0 ? rr.json.result.rewards : null;
+        // a XP de cada um: a do Alfa vezes o multiplicador da diferença, dividida entre os 3 (nocauteado: metade)
+        const share = G.xpShare(G.xpForEnemy(L) * G.levelXpMult(weak, L) * G.ECONOMY.wildAlphaMult, myTeam.length);
+        const amounts = rw && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * G.ECONOMY.xpKoMult));
+        return { L, weak, rw, amounts, raw: rw ? { xp: rw.xp.map((x) => x.amount), share, xpLevel: rw.xpLevel } : rr.json };
+      };
+      const info = (f) => JSON.stringify(f && (f.raw || f)).slice(0, 300);
+      let f = await fightAt(-5);
+      check('inimigo 5 níveis abaixo do mais fraco que lutou: vitória sem XP (ouro continua) e a tela recebe o porquê',
+        f && f.rw && f.rw.xp.every((x) => x.amount === 0) && f.rw.gold > 0 && f.rw.xpLevel && f.rw.xpLevel.mult === 0 && f.rw.xpLevel.min === f.weak, info(f));
+      f = await fightAt(-4);
+      check('4 níveis abaixo: 20% da XP', f && f.rw && f.amounts && f.rw.xpLevel && f.rw.xpLevel.mult === 0.2 && f.rw.xp.some((x) => x.amount > 0), info(f));
+      f = await fightAt(3);
+      check('até 5 níveis acima: XP inteira (sem aviso)', f && f.rw && f.amounts && !f.rw.xpLevel, info(f));
+      f = await fightAt(6);
+      check('6 níveis acima do mais fraco: 10% a menos de XP', f && f.rw && f.amounts && f.rw.xpLevel && f.rw.xpLevel.mult === 0.9 && f.rw.xpLevel.min === f.weak, info(f));
+      grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; x.level = keep[id][0]; x.xp = keep[id][1]; x.hpFrac = 1; x.ko = false; } });
+    }
+
+    section('Canais, portais e reconexão');
+    await teleport(A, ca, 'vila', vila.spawn[0], vila.spawn[1]);
+    await teleport(B, cb, 'vila', vila.spawn[0] + 1, vila.spawn[1]);
+    cb.drain();
+    ca.send({ t: 'channel', n: 2 });
+    m = await ca.waitFor((x) => x.t === 'map' && x.channel === 2);
+    const left = await cb.waitFor((x) => x.t === '-');
+    check('trocar de canal: outra cópia do mapa (quem ficou no canal 1 deixa de ver)', m && m.channels === 2 && !!left);
+    ca.send({ t: 'channel', n: 1 });
+    await ca.waitFor((x) => x.t === 'map' && x.channel === 1);
+    const east = vila.portals.find((p) => p.to === 'bosque');
+    await teleport(A, ca, 'vila', east.x - 2, east.y + 1);
+    ca.drain();
+    ca.send({ t: 'go', x: east.x, y: east.y + 1 });
+    m = await ca.waitFor((x) => x.t === 'map' && x.map.id === 'bosque', 5000);
+    check('andar até a saída leva ao outro mapa', !!m && m.me.x === east.tx && m.me.y === east.ty);
+    const aId = db.accountByName('ana_teste').id;
+    const before = world.presence(aId);
+    ca.ws.close();
+    await sleep(300);
+    check('ao sair, a posição fica gravada no progresso', db.loadPlayer(aId).world && db.loadPlayer(aId).world.map === before.map && db.loadPlayer(aId).world.x === before.x);
+    const ca2 = await connect(tokA);
+    m = await ca2.waitFor((x) => x.t === 'map');
+    check('reconectar volta ao mesmo lugar', m && m.map.id === before.map && m.me.x === before.x && m.me.y === before.y);
+    const ca3 = await connect(tokA);
+    m = await ca2.waitFor((x) => x.t === 'bye');
+    check('entrar em outro aparelho derruba a conexão antiga (bye other)', m && m.reason === 'other');
+    await ca3.waitFor((x) => x.t === 'map');
+
+    section('Proteções do WebSocket');
+    const cx = await connect(tokB);
+    await cx.waitFor((x) => x.t === 'map');
+    cx.ws.send(new Uint8Array([1, 2, 3]));
+    await sleep(300);
+    check('mensagem binária: conexão fechada', cx.closed && cx.closed.code === 4003);
+    const cy = await connect(tokB);
+    await cy.waitFor((x) => x.t === 'map');
+    cy.send('x'.repeat(6000));
+    await sleep(300);
+    check('mensagem grande demais: conexão fechada', !!cy.closed);
+    const cz = await connect(tokB);
+    await cz.waitFor((x) => x.t === 'map');
+    for (let i = 0; i < 120; i++) cz.send({ t: 'ping', c: i });
+    await sleep(400);
+    check('enxurrada de mensagens: conexão fechada (limite)', cz.closed && cz.closed.code === 4008);
+
+    section('Proteções contra trapaça (comandos)');
+    r = await cmd(tokA, 'monster.rename', { id: '__proto__', name: 'Hacker' });
+    check('id "__proto__" não alcança Object.prototype', r.status === 404 && ({}).name === undefined);
+    r = await cmd(tokA, 'comando.que.nao.existe');
+    check('comando desconhecido: 404', r.status === 404);
+    r = await cmd(tokA, 'constructor');
+    check('"constructor" não é comando', r.status === 404);
+    r = await cmd(tokA, 'wild.explore', { biome: 'forest' });
+    check('encontro aleatório por menu não existe mais (monstros vêm do mapa)', r.status === 404);
+    r = await req('POST', '/api/cmd', '{"cmd": "state", "args": ', tokA);
+    check('JSON quebrado: 400', r.status === 400);
+    r = await req('POST', '/api/cmd', { cmd: 'state', args: { x: 'a'.repeat(70000) } }, tokA);
+    check('pedido grande demais: 413', r.status === 413);
+    r = await req('POST', '/api/cmd', 'cmd=state', tokA, { 'Content-Type': 'application/x-www-form-urlencoded' });
+    check('só aceita JSON: 415', r.status === 415);
+    r = await cmd(tokA, 'battle.start', { encounterId: 'e-falso', monsterIds: [starterId] });
+    check('encontro inventado: recusado', r.status === 409);
+    r = await cmd(tokA, 'monster.release', { id: bId });
+    check('libertar monstro de outra conta: recusado', r.status === 404);
+    r = await cmd(tokB, 'battle.docilize', { battleId: 'b' + 'x'.repeat(12), potion: 'docile' });
+    check('batalha de outra conta/inexistente: 404', r.status === 404);
+
+    section('Equipe, reserva e nomes');
+    st = (await cmd(tokA, 'state')).json.state;
+    check('coleção tem o inicial e os docilizados', Object.keys(st.monsters).length >= 2);
+    if (st.team.length >= 2) {
+      r = await cmd(tokA, 'team.move', { id: st.team[1], to: 'reserve' });
+      check('mover para a reserva', r.status === 200 && r.json.state.reserve.includes(st.team[1]));
+      r = await cmd(tokA, 'team.move', { id: st.team[1], to: 'team' });
+      check('voltar para a equipe', r.status === 200 && r.json.state.team.includes(st.team[1]));
+    }
+    r = await cmd(tokA, 'monster.rename', { id: starterId, name: '  Brasa   Viva ' });
+    check('renomear (limpa espaços)', r.status === 200 && r.json.state.monsters[starterId].name === 'Brasa Viva');
+    r = await cmd(tokA, 'monster.rename', { id: starterId, name: 'x'.repeat(15) });
+    check('nome longo demais recusado', r.status === 400);
+    r = await cmd(tokB, 'monster.release', { id: bId });
+    check('não dá para ficar sem monstros', r.status === 409);
+
+    section('Batalhas reproduzidas no aparelho');
+    check('o aparelho reproduziu exatamente todas as lutas (' + replaysOk + '/' + replays + ')', replays > 0 && replaysOk === replays);
+
+    section('Arena de Testes (só no modo dev)');
+    r = await cmd(tokA, 'dev.sandbox.teams', { A: { source: 'random', size: 2, level: 10, family: 'fish', element: 'any', trait: 'any' }, B: { source: 'mine', size: 1 } });
+    check('equipes geradas no servidor', r.status === 200 && r.json.A.length === 2 && r.json.A.every((x) => x.family === 'fish') && r.json.B.length === 1);
+    const teams = r.json;
+    r = await cmd(tokA, 'dev.sandbox.watch', { A: teams.A, B: teams.B, biome: 'forest', bond: 'none', arena: 'margem_do_rio' });
+    check('assistir numa arena desenhada', r.status === 200 && r.json.setup.arena && r.json.setup.arena.zones.length > 0);
+    const bw = replay(r.json.setup);
+    check('a arena desenhada tem os objetos e zonas do arquivo', bw.zones.filter((z) => z.duration === Infinity).length === content().arenas.margem_do_rio.zones.length);
+    r = await cmd(tokA, 'dev.sandbox.simulate', { n: 10, fresh: true, biome: 'river', bond: 'none', A: { source: 'random', size: 1, level: 5, family: 'any', element: 'any', trait: 'any' }, B: { source: 'random', size: 1, level: 5, family: 'any', element: 'any', trait: 'any' } });
+    check('simulação em massa no servidor', r.status === 200 && r.json.sim.n === 10);
+    r = await cmd(tokA, 'dev.sandbox.watch', { A: [{ family: '__proto__' }], B: [], biome: 'forest', bond: 'none' });
+    check('monstro inválido na Arena de Testes recusado', r.status === 400);
+
+    section('Editor de conteúdo (só modo dev, só neste computador)');
+    r = await req('GET', '/api/dev/content/maps');
+    check('lista os mapas', r.status === 200 && r.json.list.includes('vila'));
+    r = await req('GET', '/api/dev/content/maps/vila');
+    const vilaData = r.json.data;
+    const bad = JSON.parse(JSON.stringify(vilaData));
+    bad.portals[0].to = 'mapa_que_nao_existe';
+    const fileBefore = fs.readFileSync(path.join(CONTENT, 'mapas', 'vila.json'), 'utf8');
+    r = await req('POST', '/api/dev/content/maps/vila', { data: bad });
+    check('mapa com problema: recusado com a lista de problemas e nada gravado', r.status === 422 && r.json.problems.some((p) => /mapa_que_nao_existe/.test(p)) && fs.readFileSync(path.join(CONTENT, 'mapas', 'vila.json'), 'utf8') === fileBefore);
+    const good = JSON.parse(JSON.stringify(vilaData));
+    good.name = 'Vila Renomeada';
+    ca3.drain();
+    r = await req('POST', '/api/dev/content/maps/vila', { data: good });
+    check('mapa válido: gravado', r.status === 200 && JSON.parse(fs.readFileSync(path.join(CONTENT, 'mapas', 'vila.json'), 'utf8')).name === 'Vila Renomeada');
+    await teleport(A, ca3, 'vila', vila.spawn[0], vila.spawn[1]);
+    check('o mundo recarrega o mapa na hora', ca3.map && ca3.map.map.name === 'Vila Renomeada');
+    r = await req('POST', '/api/dev/content/maps/..%2Fnpcs', { data: good });
+    check('nome de arquivo com caminho: recusado', r.status === 404 || r.status === 400);
+    r = await req('GET', '/api/dev/content/bosses');
+    const dragon = r.json && r.json.data && r.json.data.dragao_da_tormenta;
+    check('chefes para o gerador de monstros: os 12, com modelo, família, elemento, nível e tamanho', r.status === 200 && Object.keys(r.json.data).length === 12 &&
+      !!dragon && dragon.model === 'dragao_da_tormenta' && dragon.type === 'global' && dragon.family === 'mythic' && dragon.element === 'electric' && dragon.size === 2.8 &&
+      Object.values(r.json.data).every((b) => b.model && b.family && b.level > 0));
+
+    section('Arquivos servidos (lista de permissão)');
+    for (const p of ['/', '/index.html', '/js/battle.js', '/js/worldart.js', '/css/style.css', '/icons/icon-192.png', '/tools/editor-mapas.html']) {
+      r = await fetch(base + p);
+      check('entrega ' + p, r.status === 200);
+    }
+    for (const p of ['/server/game.js', '/package.json', '/README.md', '/conteudo/mapas/vila.json', '/conteudo/npcs.json', '/data/beast-arena.db', '/js/../server/auth.js', '/%2e%2e/server/auth.js', '/.git/config', '/node_modules/ws/package.json', '/js/%2e%2e/%2e%2e/etc/passwd']) {
+      r = await fetch(base + p);
+      check('não entrega ' + p, r.status === 404);
+    }
+    r = await fetch(base + '/index.html');
+    check('cabeçalhos de segurança (CSP, nosniff)', /script-src 'self'/.test(r.headers.get('content-security-policy') || '') && r.headers.get('x-content-type-options') === 'nosniff');
+
+    section('Servidor de produção (sem modo dev)');
+    const prod = createServer({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: false, contentDir: CONTENT });
+    await new Promise((res) => prod.server.listen(0, '127.0.0.1', res));
+    const pbase = 'http://127.0.0.1:' + prod.server.address().port;
+    r = await fetch(pbase + '/api/dev/content/maps');
+    check('editor de conteúdo desligado', r.status === 404);
+    r = await fetch(pbase + '/api/dev/content/bosses');
+    check('dados dos chefes para o gerador: desligados', r.status === 404);
+    r = await fetch(pbase + '/tools/editor-mapas.html');
+    check('ferramentas (tools/) não são entregues', r.status === 404);
+    prod.server.close();
+
+    section('Limite de tentativas de login');
+    let limited = false;
+    for (let i = 0; i < 40 && !limited; i++) {
+      r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'chute' + i });
+      if (r.status === 429) limited = true;
+    }
+    check('muitas tentativas: 429', limited);
+
+    section('Apagar progresso e desligar');
+    const cr = await connect(tokB);
+    await cr.waitFor((x) => x.t === 'map');
+    r = await cmd(tokB, 'account.reset');
+    m = await cr.waitFor((x) => x.t === 'bye');
+    check('apagar progresso tira a conta do mundo', r.status === 200 && m && m.reason === 'reset');
+    const posBefore = world.presence(aId);
+    world.shutdown();
+    const saved = db.loadPlayer(aId).world;
+    m = await ca3.waitFor((x) => x.t === 'bye');
+    check('desligamento avisa os aparelhos (bye restart)', m && m.reason === 'restart');
+    check('e grava a posição de todos', saved.map === posBefore.map && saved.x === posBefore.x && saved.y === posBefore.y);
+    srv.shutdown();
+  } catch (e) {
+    fail++;
+    console.log('ERRO', e);
+  } finally {
+    try { server.close(); } catch (e) { /* já fechado */ }
+    fs.rmSync(CONTENT, { recursive: true, force: true });
+  }
+  console.log(`\n${pass} passaram, ${fail} falharam`);
+  process.exitCode = fail ? 1 : 0;
+  setTimeout(() => process.exit(process.exitCode), 300).unref();
+})();

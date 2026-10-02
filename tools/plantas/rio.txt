@@ -1,0 +1,213 @@
+id: rio
+name: Rio Cristalino
+biome: river
+arena: margem_do_rio
+
+== terreno ==
+PPTPTTTTTPwwwwwwwwwwwwwwwwwwwwwwwwwTPwwPTPPTTTTP
+PTTTTPPwPPwwwwwwwwwwwwww~wwwwwwwwwwwwPwTPTTTTTTT
+TTPPPTTwwwwww~w~wwwwwwwwwwwwwwwwwwwwwwwgggTTTgTT
+TPggggJgwwwwwwwwww~w~wwwwwwwwwwwwwwwwwwwJgggggTT
+PTgggggJwg~ww~ww~wwwwwwwww~wwwwwwwwwwwwwggggggPP
+TTgggggggggJwwww~wwww~wwwwwwwwwwwwwwwwggJgggggTT
+TPPggggggggJJgwww~wwwwwwwwwwwwgwwgwwggggggggggTT
+TPPggggBgggggJggJgJwgwwwwwwwwwwwgJ88JgggggggggPT
+TTTgggggggggggggggggbCbbCbbbbCbCbg88ggggggggggTT
+PTTgTggBgPggggTgTgg2gJssswwssssgg2gggggggggggTPT
+TTTgggggggggggggggggggssswwwssdddddggggggPgggPTT
+TTTggggggggggggBggTgJssswwwsssddSddggggggggggTTT
+TPTgggggggggggggggggJssswwwsssdddgggBgggPggggPPP
+PPTggRgTgggggggggggJgssswwwsssdddBgggggggggSgTTT
+TTPggggggggggggggggJssswwssssgJddggBgggggPgggggg
+TTTggggggTggPgRggggssswwssssgJgddgddddddddddddgg
+PTTgggTggggggggggdddbbbbbdddgddddddddddddddddddd
+gggggSgggggggBgdddddbbbbbdddBddddddddddddddddddd
+ggddddddddddddddddddbbbbbdddgddddddgggggBggggggg
+dddddddddddddddddddswwwsssggggdgg*gggggggggBggTT
+dddddddddddddddggssswwwsssJgTgdggggg==ggggggggPP
+gggggggggPgggggJssswwssssJJgggdHHHHgggggPggPgTPP
+PPPgggTggggBgBggssswwssssgggggdHHHHggggggggggTPT
+PTPgggggg*ggggggssswwssssgggggdddddQCggggggggPTT
+TPTg*gTggggggggJssswwwsssJggggTddddggggTgggggTTP
+PPPggggggggRggggssswww))sJggggggggTggggggggggPTT
+TTTgggggRgggggggssswwwsssgggggggPggggggBggTggTTP
+TTTggggggggggggggssswwwsssJggggggggTggggggggggTT
+TTPgggggggggggggJssswwssssJggg*gg*gggggggTggggTP
+TTTgggggggggggggggssswwwsssgBgggggggggggggggggTT
+PTTgggTggggggTggggssswwssssgggBgggTggggggggggTTT
+TTPggggggTTPggggggTssswwssssJgggggggPTPgggPTTPTT
+TTTTTTTTTTTPPTTTPPTssswwssssPTTTTPTPTTTTPPTPTPTT
+TTPPTPPPTTTPTTTPTTPPssswwssssTTPTTPTTTTTTTTTTTTP
+
+== marcas ==
+................................................
+................................................
+...d............................................
+............................a...................
+................................................
+.....K..........................................
+................................................
+................................................
+................d...............................
+................................................
+...c.............b.4............................
+.................................3..............
+............7...................................
+................................................
+................................................
+...............................................E
+.............................................@.E
+................2............................l.E
+W...............................................
+W.o.............................................
+W...............................................
+................................................
+................................................
+................................................
+................................................
+........6........................1..............
+................................................
+......................................5.........
+................................................
+................................................
+................................................
+................c..........b................a...
+................................................
+................................................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "jonas",
+      "dir": "w"
+    },
+    "2": {
+      "npc": "nina_rio",
+      "dir": "e"
+    },
+    "3": {
+      "npc": "vera",
+      "dir": "s"
+    },
+    "4": {
+      "npc": "operario_rio",
+      "dir": "s"
+    },
+    "5": {
+      "npc": "treinador_rio_0",
+      "dir": "w"
+    },
+    "6": {
+      "npc": "treinador_rio_1",
+      "dir": "n"
+    },
+    "7": {
+      "npc": "treinador_rio_2",
+      "dir": "s"
+    },
+    "K": {
+      "chefe": "dama_das_aguas"
+    },
+    "E": {
+      "portal": "vila",
+      "entrada": "oeste",
+      "label": "Vila Alvorada"
+    },
+    "W": {
+      "portal": "planicie",
+      "entrada": "leste",
+      "chegada": [
+        37,
+        15
+      ],
+      "label": "Planície Tempestuosa",
+      "requires": {
+        "quest": "cap4_montanha",
+        "state": "done"
+      },
+      "lockedText": "A trilha para o oeste está alagada. O barqueiro Mateo avisa quando secar (termine o capítulo da Montanha)."
+    },
+    "l": {
+      "entrada": "leste"
+    },
+    "o": {
+      "entrada": "oeste"
+    },
+    "a": {
+      "area": "margem_leste",
+      "max": 5,
+      "respawn": [
+        25,
+        50
+      ],
+      "levels": [
+        8,
+        10
+      ],
+      "families": {
+        "bird": 30,
+        "reptile": 25,
+        "fish": 20,
+        "canine": 15
+      },
+      "arena": "margem_do_rio"
+    },
+    "b": {
+      "area": "leito_seco",
+      "max": 5,
+      "respawn": [
+        25,
+        50
+      ],
+      "levels": [
+        9,
+        11
+      ],
+      "families": {
+        "fish": 70,
+        "reptile": 20,
+        "aberration": 5
+      },
+      "arena": "leito_seco"
+    },
+    "c": {
+      "area": "margem_oeste",
+      "max": 4,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        10,
+        12
+      ],
+      "families": {
+        "bird": 25,
+        "reptile": 20,
+        "canine": 20,
+        "elemental": 10,
+        "fish": 10
+      },
+      "arena": "margem_do_rio"
+    },
+    "d": {
+      "area": "lago",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        11,
+        13
+      ],
+      "families": {
+        "fish": 45,
+        "bird": 30,
+        "reptile": 15
+      },
+      "arena": "represa"
+    }
+  }
+}

@@ -1,0 +1,216 @@
+id: vulcao
+name: Cratera Vulcânica
+biome: volcano
+arena: campo_de_lava
+
+== terreno ==
+ccccccccccccccccccllllllllllcccccccccccccccc
+cccccccccccccllllllllllllllllllllccccccccccc
+ccgggggggggllclllllllllllllllllglgggggggggcc
+ccgggggggggVlllllllllllllllllllllggggggVggcc
+ccgggggggggllllllllllllllllllllllgggggggggcc
+ccggggggggggllllllllllllllllllllggggggggggcc
+ccgggVggggg,ggllllllllllllllllllggggVgggggcc
+ccgggggVgggggRglgglllllllllgg,gggg,ggOOggggg
+cccggggggggggggRgggglggggggggggggggggOOgggdd
+cccgggggggggggggggggdgggVgggg,ggg,ggdddddddd
+cccggggggggVgggggdddddddggVggggggllldddddddc
+cccggggKggggggggdddddddggggggggggllbddddgccc
+ccggggllllggggggdddddggggggdNNNddd|ddddd|ccc
+ccgggglllllRggggddddgggggggdNNN88ddd88dddccc
+ccgggggllllggggggddddddgKggdddd88ddd88dddccc
+ccggggggggggggggggRdddddddg|dddddddddddddccc
+cccggggVgggVgggggggddddddddddd2ddQdCdd23dgcc
+cccggOOggggggggggggVggdddSddd3dddddddddddgcc
+cccggOOggggggRggggggggddgggdddd3dd3dd3dddgcc
+cccgggggggggggggggllldddggg|dddddddddddd|gcc
+cccggggggVgggglllllllbbbgggggggRgggggggllccc
+cccgggggggggllllllRgVbbblllgggggggggKllllccc
+cccllgggllllllggggggggddllllllgggllllllggccc
+ccclllllllllggVgVgggggddKggllllllllllggggccc
+ccggglllggggggggggggggddgggggglllggggggRgccc
+ccgggggggggggVggVgggddddggggggOOgRgggggggccc
+ccgggVggggggggggggggdddggVggKgOOgggRgggggccc
+ccggggggVllgggggggggdddgggggggggVglllggggccc
+cccggVgglllgggggggggdddgggggggggglllllgggccc
+cccggggglHHHHgAAggggdddggggggRgggllllggggccc
+cccggggggHHHHgggCgggdddgggggggggggggggggRccc
+cccVggggQddddd^gggggdddgVggggRgggggggggggccc
+ccgggggggdddddgggggggddggggggggVggggggggggcc
+ccggccccccccggggcccgdddgSgggggggggggggggggcc
+cccccccccccccccccccgdddgcccccccccccccccccccc
+cccccccccccccccccccgdddgcccccccccccccccccccc
+
+== marcas ==
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+...w........................................
+...........................................T
+......................K..................t.T
+...........................................T
+............................................
+........................................w...
+...y........................................
+............................................
+..........................4.................
+..................................3.........
+............b...............................
+............................................
+............................................
+............................................
+....................y...z...................
+............................................
+............................................
+........................................z...
+...x........................................
+........................5...........c.......
+......a.....................................
+............................................
+............................................
+............................................
+...................1........................
+...........2................................
+.....................@..................x...
+.....................s......................
+............................................
+....................SSS.....................
+
+== legenda ==
+{
+  "marcas": {
+    "1": {
+      "npc": "nina_vulcao",
+      "dir": "e"
+    },
+    "2": {
+      "npc": "tiao",
+      "dir": "s"
+    },
+    "3": {
+      "npc": "brasa",
+      "dir": "s"
+    },
+    "4": {
+      "npc": "operario_vulcao_1",
+      "dir": "w"
+    },
+    "5": {
+      "npc": "operario_vulcao_2",
+      "dir": "w"
+    },
+    "a": {
+      "npc": "treinador_vulcao_0",
+      "dir": "e"
+    },
+    "b": {
+      "npc": "treinador_vulcao_1",
+      "dir": "s"
+    },
+    "c": {
+      "npc": "treinador_vulcao_2",
+      "dir": "w"
+    },
+    "K": {
+      "chefe": "senhor_das_brasas"
+    },
+    "S": {
+      "portal": "montanha",
+      "entrada": "norte",
+      "label": "Montanha Rochosa"
+    },
+    "s": {
+      "entrada": "sul"
+    },
+    "T": {
+      "portal": "caldeira_do_tita",
+      "entrada": "oeste",
+      "label": "Caldeira do Titã",
+      "requires": {
+        "quest": "cap7_ruinas",
+        "state": "done"
+      },
+      "lockedText": "O calor da caldeira é forte demais. Só quem acalmou o Rei Espectral aguenta chegar lá."
+    },
+    "t": {
+      "entrada": "caldeira"
+    },
+    "x": {
+      "area": "encosta_quente",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        32,
+        34
+      ],
+      "families": {
+        "reptile": 35,
+        "elemental": 30,
+        "canine": 15,
+        "aberration": 10
+      },
+      "arena": "campo_de_lava"
+    },
+    "y": {
+      "area": "campo_de_lava",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        33,
+        35
+      ],
+      "families": {
+        "elemental": 35,
+        "aberration": 25,
+        "reptile": 25
+      },
+      "arena": "campo_de_lava"
+    },
+    "z": {
+      "area": "margem_da_lava",
+      "max": 3,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        34,
+        36
+      ],
+      "families": {
+        "reptile": 40,
+        "elemental": 30,
+        "humanoid": 10
+      },
+      "arena": "forja"
+    },
+    "w": {
+      "area": "borda_da_cratera",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        35,
+        37
+      ],
+      "families": {
+        "reptile": 30,
+        "elemental": 30,
+        "aberration": 15,
+        "mythic": 5
+      },
+      "arena": "cratera"
+    }
+  }
+}

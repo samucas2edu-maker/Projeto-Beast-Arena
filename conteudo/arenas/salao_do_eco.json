@@ -1,0 +1,20 @@
+{
+  "id": "salao_do_eco",
+  "name": "Salão do Eco",
+  "biome": "ruins",
+  "bgSeed": 1702,
+  "zones": [],
+  "props": [
+    ["pillar", 120, 132],
+    ["pillar", 360, 132],
+    ["pillar", 120, 270],
+    ["pillar", 360, 270],
+    ["pillar", 170, 200],
+    ["pillar", 310, 200],
+    ["crystal", 240, 200],
+    ["tombstone", 60, 200],
+    ["tombstone", 420, 200],
+    ["sporeShroom", 380, 226],
+    ["sacredUrn", 88, 244]
+  ]
+}

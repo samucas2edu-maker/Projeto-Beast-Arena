@@ -1,0 +1,21 @@
+{
+  "id": "beira_do_lago",
+  "name": "Beira do Lago",
+  "biome": "forest",
+  "bgSeed": 1101,
+  "zones": [
+    { "type": "water", "x": 72, "y": 195, "r": 46 }
+  ],
+  "props": [
+    ["reeds", 132, 150],
+    ["reeds", 126, 248],
+    ["bush", 366, 150],
+    ["bush", 396, 246],
+    ["rock", 292, 210],
+    ["fruit", 220, 182],
+    ["crate", 420, 300],
+    ["hive", 321, 118],
+    ["thornBush", 200, 272],
+    ["barricade", 295, 162]
+  ]
+}

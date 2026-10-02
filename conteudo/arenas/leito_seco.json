@@ -1,0 +1,21 @@
+{
+  "id": "leito_seco",
+  "name": "Leito Seco",
+  "biome": "river",
+  "bgSeed": 1201,
+  "zones": [
+    { "type": "water", "x": 240, "y": 200, "r": 28 },
+    { "type": "water", "x": 90, "y": 150, "r": 20 }
+  ],
+  "props": [
+    ["rock", 150, 232],
+    ["rock", 330, 170],
+    ["reeds", 70, 252],
+    ["reeds", 410, 160],
+    ["crate", 400, 282],
+    ["fruit", 300, 262],
+    ["waterBarrel", 376, 240],
+    ["sandbags", 172, 118],
+    ["lowWall", 238, 252]
+  ]
+}

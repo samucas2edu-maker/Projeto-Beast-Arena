@@ -1,12 +1,12 @@
 'use strict';
 // =============================================================
-// HUMANOIDES — 5 bases: Aventureiro, Anão, Ogro, Goblin, Centauro.
-// Cabeça = capuz/elmo/máscara/sábio/faixa; braços = mãos e armas;
-// pernas = pernas e botas (no centauro, as quatro patas).
+// HUMANOIDES — 5 bases: Aventureiro, Anão, Ogro, Goblin, Centauro (v0.28: retrabalhados, com cinto, alça e cachecol,
+// barba trançada, presas, narigão e aljava). Cabeça = capuz/elmo/máscara/sábio/faixa; braços = mãos e armas, que
+// golpeiam e conjuram com as mãos; pernas = pernas e botas (no centauro, as quatro patas).
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, spike, quadLegs, flame, drop, bolt, rockPlate,
-    flameFan, ember, bubble, spark, rockCluster, moss } = Models.kit;
+  const { M, G, eyePattern, mouthPattern, builder, spike, quadLegs, rockPlate, flameFan, bubble, spark, moss,
+    v3, ik2, handTarget, shoulderAt, casting } = Models.kit;
 
   // ---------------- pernas ----------------
   // 0 corredor (meias listradas, tênis branco) · 1 lutador (calça larga, faixas no tornozelo, pés descalços) ·
@@ -66,91 +66,140 @@
   }
 
   // ---------------- bases ----------------
-  // proporções "chibi": cabeça grande, tronco curto, perninhas curtas e grossas
+  // proporções "chibi" (v0.28: a cabeça um pouco menor e o tronco mais alto, para os braços e o golpe aparecerem); cada
+  // corpo tem o seu jeito: o aventureiro com cinto, alça, bolsinha e cachecol; o anão com a barba ruiva trançada, o
+  // cinturão e as ombreiras de metal; o ogro com a barriga, o cinto de corda, a ombreira de espinhos e as presas; o goblin
+  // corcunda com o colete rasgado, as orelhas enormes e o narigão; o centauro com a couraça de couro e a aljava nas costas
   function baseAventureiro(B, P, pose, lean) {
-    const len = 3.6, ty = len + 3.8;
+    const len = 4.0, ty = len + 4.0, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.05, th: 1.2, stride: 0.9, foot: 1.1 });
-    B.E(0, ty, lean * 0.3, 3.9, 3.9, 3.0, M.cloth, { g: G.body });
-    B.E(0, ty + 2.6, lean * 0.3 + 0.6, 2.5, 1.2, 1.8, M.skin, { k: 0.8, g: G.body });
-    return { ty, sh: (sd) => [sd * 3.3, ty + 1.7, lean * 0.3], hand: (sd) => [sd * 4.8, ty - 2.6, 0.9], armK: 1.05, head: { c: [0, ty + 7.2, lean * 0.4], k: 1.35 }, chest: [0, ty + 1.2, lean * 0.3 + 3] };
+    B.E(0, ty, z, 3.5, 3.9, 2.7, M.cloth, { g: G.body });                                                // túnica
+    B.T(0, ty - 2.2, z, 3.15, 0.55, M.wood, { k: 0.2, g: G.deco });                                      // cinto
+    B.X(0, ty - 2.2, z + 2.95, 0.7, 0.6, 0.3, 0.15, M.metal, { k: 0, g: G.deco });                        // fivela
+    B.E(2.3, ty - 2.8, z + 1.7, 0.95, 0.95, 0.75, M.wood, { k: 0.3, g: G.deco });                         // bolsinha
+    B.C(2.5, ty + 2.6, z + 1.4, -2.3, ty - 1.4, z + 2.1, 0.4, 0.4, M.wood, { k: 0.1, g: G.deco });       // alça
+    B.T(0, ty + 3.3, z - 0.1, 2.2, 0.85, M.mark, { k: 0.3, g: G.deco });                                  // cachecol
+    B.limb([[-0.8, ty + 3.0, z - 2.0], [-1.6 + (pose.walk || 0) * 0.6, ty + 1.4, z - 3.6], [-2.0 + (pose.walk || 0), ty - 0.6, z - 4.4]], 0.8, 0.45, M.mark, { k: 0.4, g: G.deco });
+    return { ty, sh: (sd) => [sd * 3.2, ty + 2.2, z], hand: (sd) => [sd * 4.4, ty - 2.2, 1.2], L: [2.6, 2.5], armK: 1.0,
+      head: { c: [0, ty + 7.2, lean * 0.4], k: 1.02 }, chest: [0, ty + 1.2, z + 2.7] };
   }
   function baseAnao(B, P, pose, lean) {
-    const len = 2.4, ty = len + 4.0;
+    const len = 2.6, ty = len + 4.2, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.15, th: 1.35, stride: 0.7, foot: 1.2 });
-    B.E(0, ty, lean * 0.3, 4.9, 4.2, 3.7, M.cloth, { g: G.body });
-    B.T(0, ty - 1.8, lean * 0.3, 4.6, 0.75, M.dark, { k: 0.4, g: G.body });
-    B.X(0, ty - 1.8, lean * 0.3 + 4.2, 0.9, 0.7, 0.4, 0.2, M.metal, { k: 0, g: G.deco });
-    B.E(0, ty + 2.9, lean * 0.3 + 0.6, 3.0, 1.3, 2.2, M.skin, { k: 0.8, g: G.body });
-    return { ty, sh: (sd) => [sd * 4.3, ty + 1.7, lean * 0.3], hand: (sd) => [sd * 5.8, ty - 2.4, 1.0], armK: 1.1, head: { c: [0, ty + 7.0, lean * 0.4], k: 1.35 }, chest: [0, ty + 1.2, lean * 0.3 + 3.6] };
+    B.E(0, ty, z, 4.6, 4.0, 3.6, M.cloth, { g: G.body });
+    B.T(0, ty - 1.8, z, 4.4, 0.75, M.wood, { k: 0.4, g: G.body });                                       // cinturão
+    B.X(0, ty - 1.8, z + 4.0, 1.1, 0.85, 0.4, 0.2, M.metal, { k: 0, g: G.deco });                         // fivela grande
+    for (const sd of [1, -1]) B.E(sd * 3.9, ty + 2.6, z, 1.9, 1.3, 2.0, M.steel, { k: 0.5, g: G.deco });   // ombreiras
+    if (P.head !== 3) {                                                                                     // barba ruiva trançada
+      B.E(0, ty + 2.6, z + 2.6, 2.7, 2.4, 1.5, M.rust, { k: 0.8, g: G.ear });
+      B.C(0, ty + 1.2, z + 3.4, (pose.walk || 0) * 0.3, ty - 1.6, z + 3.8, 1.2, 0.5, M.rust, { k: 0.6, g: G.ear });
+      B.T((pose.walk || 0) * 0.2, ty - 0.6, z + 3.6, 0.85, 0.3, M.metal, { k: 0, g: G.deco, rot: [0, 90, 0] });
+    }
+    return { ty, sh: (sd) => [sd * 4.2, ty + 1.8, z], hand: (sd) => [sd * 5.4, ty - 2.2, 1.2], L: [2.5, 2.4], armK: 1.1,
+      head: { c: [0, ty + 6.9, lean * 0.4], k: 1.04 }, chest: [0, ty + 0.6, z + 3.5] };
   }
   function baseOgro(B, P, pose, lean) {
-    const len = 3.4, ty = len + 5.2;
+    const len = 3.4, ty = len + 5.4, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.45, th: 1.55, stride: 0.8, bow: 1.0, foot: 1.25 });
     B.E(0, len + 1.0, 0.4, 4.4, 1.9, 3.8, M.cloth2, { k: 1.0, g: G.body });                              // tanga
-    B.E(0, ty - 1.0, 1.0 + lean * 0.3, 5.6, 5.0, 4.8, M.skin, { g: G.body });                            // barriga
-    B.E(0, ty + 2.8, -0.6 + lean * 0.3, 6.0, 3.6, 3.8, M.skin, { k: 2.4, g: G.body });                   // ombros curvados
-    return { ty, sh: (sd) => [sd * 5.6, ty + 3.2, -0.4 + lean * 0.3], hand: (sd) => [sd * 7.0, 3.4, 2.2], armK: 1.4, head: { c: [0, ty + 7.0, 2.4 + lean], k: 1.15 }, chest: [0, ty + 2.2, lean * 0.3 + 4.4] };
+    B.E(0, ty - 1.0, 1.0 + z, 5.6, 5.0, 4.8, M.skin, { g: G.body });                                     // barriga
+    B.E(0, ty - 1.4, 5.7 + z, 0.5, 0.6, 0.3, M.body2, { k: 0, g: G.deco });                              // umbigo
+    B.T(0, ty - 3.8, 0.9 + z, 5.0, 0.6, M.wood, { k: 0.3, g: G.deco });                                   // cinto de corda
+    B.E(0, ty + 2.8, -0.6 + z, 6.0, 3.6, 3.8, M.skin, { k: 2.4, g: G.body });                            // ombros curvados
+    B.E(5.6, ty + 4.0, -0.4 + z, 2.6, 1.5, 2.6, M.steel, { k: 0.5, g: G.deco });                          // ombreira de espinhos
+    for (let i = 0; i < 3; i++) B.C(4.6 + i * 1.0, ty + 5.0, -0.8 + z + i * 0.4, 5.0 + i * 1.3, ty + 7.6 - i * 0.4, -1.2 + z + i * 0.4, 0.6, 0.12, M.steel, { k: 0.2, g: G.deco });
+    return { ty, sh: (sd) => [sd * 5.6, ty + 3.2, -0.4 + z], hand: (sd) => [sd * 6.8, ty - 4.4, 2.4], L: [3.4, 3.2], armK: 1.4,
+      head: { c: [0, ty + 6.3, 2.6 + lean], k: 0.92, tusks: true }, chest: [0, ty + 2.2, z + 4.4] };
   }
   function baseGoblin(B, P, pose, lean) {
-    const len = 3.0, ty = len + 3.2;
+    const len = 3.0, ty = len + 3.4, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 0.95, th: 0.9, stride: 1.0 });
-    B.E(0, ty, 0.4 + lean * 0.3, 2.9, 3.1, 2.4, M.cloth, { g: G.body, rot: [0, 16, 0] });
-    const hy = ty + 6.2, hz = 1.2 + lean * 0.5;
-    for (const sd of [1, -1]) B.C(sd * 5.2, hy + 0.6, hz - 0.2, sd * 10.2, hy + 2.4, hz - 1.6, 2.0, 0.35, M.skin, { k: 0.6, g: G.ear });   // orelhas pontudas
-    return { ty, sh: (sd) => [sd * 2.6, ty + 1.6, 0.6 + lean * 0.3], hand: (sd) => [sd * 3.9, ty - 2.2, 1.6], armK: 0.85, head: { c: [0, hy, hz], k: 1.4 }, chest: [0, ty + 0.6, lean * 0.3 + 2.6] };
+    B.E(0, ty, 0.4 + z, 2.9, 3.2, 2.4, M.cloth, { g: G.body, rot: [0, 16, 0] });                         // colete
+    for (const [x, d] of [[-1.6, 1.4], [0.2, 2.0], [1.8, 1.2]]) B.C(x, ty - 2.0, 1.6 + z, x * 1.1, ty - 2.0 - d, 1.8 + z, 0.8, 0.1, M.cloth, { k: 0.4, g: G.body });   // barra rasgada
+    B.T(0, ty - 1.6, 0.4 + z, 2.7, 0.42, M.wood, { k: 0.2, g: G.deco });
+    B.E(-2.0, ty - 2.2, 1.6 + z, 0.8, 0.8, 0.6, M.wood, { k: 0.3, g: G.deco });                           // bolsinha
+    const hy = ty + 5.7, hz = 1.2 + lean * 0.5;
+    for (const sd of [1, -1]) {                                                                             // orelhas enormes
+      B.C(sd * 4.2, hy + 0.6, hz - 0.2, sd * 8.6, hy + 2.0, hz - 1.4, 1.7, 0.35, M.skin, { k: 0.6, g: G.ear });
+      B.C(sd * 4.8, hy + 0.7, hz + 0.3, sd * 7.7, hy + 1.7, hz - 0.5, 0.75, 0.2, M.pink, { k: 0, g: G.ear });
+    }
+    return { ty, sh: (sd) => [sd * 2.6, ty + 1.8, 0.6 + z], hand: (sd) => [sd * 3.8, ty - 2.0, 1.8], L: [2.2, 2.0], armK: 0.85,
+      head: { c: [0, hy, hz], k: 1.06, nose: true }, chest: [0, ty + 0.6, z + 2.6] };
   }
   function baseCentauro(B, P, pose, lean) {
     const by = 7.0 + (-Math.abs(pose.walk || 0) * 0.3), sw = pose.walk || 0;
-    B.E(0, by, -2.8, 3.8, 3.8, 5.2, M.cloth2, { g: G.body });                                             // corpo de pônei
+    B.E(0, by, -2.8, 3.8, 3.8, 5.2, M.cloth2, { g: G.body });                                             // corpo de cavalo
+    B.E(0, by + 1.6, 0.8, 3.0, 3.2, 2.8, M.cloth2, { k: 1.6, g: G.body });                                // o peito, subindo para o tronco
     horseLegs(B, P, pose, by);
     B.limb([[0, by + 1.8, -7.6], [sw * 0.8, by - 1.2, -9.2], [sw * 1.4, by - 4.0, -9.4]], 1.4, 0.8, M.dark, { k: 0.8, g: G.tail });   // cauda
-    const ty = 11.6;
-    B.E(0, ty, 2.0 + lean * 0.3, 3.4, 3.8, 2.6, M.cloth, { k: 1.8, g: G.body });
-    B.E(0, ty + 2.6, 2.6 + lean * 0.3, 2.3, 1.1, 1.7, M.skin, { k: 0.8, g: G.body });
-    return { ty, sh: (sd) => [sd * 3.2, ty + 1.7, 2.0 + lean * 0.3], hand: (sd) => [sd * 4.5, ty - 2.8, 3.2], armK: 0.95, head: { c: [0, ty + 7.0, 2.4 + lean * 0.4], k: 1.3 }, chest: [0, ty + 1.0, lean * 0.3 + 4.6] };
+    const ty = 11.8, z = 2.0 + lean * 0.3;
+    B.E(0, ty, z, 3.2, 3.8, 2.5, M.cloth, { k: 1.8, g: G.body });
+    B.E(0, ty + 0.4, z + 0.6, 2.9, 2.8, 2.2, M.wood, { k: 0.6, g: G.deco });                               // couraça de couro
+    B.E(3.0, ty + 2.6, z, 1.6, 1.1, 1.7, M.wood, { k: 0.4, g: G.deco });                                  // ombreira
+    B.C(-2.0, ty - 1.6, z - 2.6, 1.8, ty + 4.4, z - 3.0, 0.95, 1.15, M.wood, { k: 0.2, g: G.deco });       // aljava nas costas
+    for (const [dx, dz] of [[0, 0], [0.6, 0.5], [-0.5, 0.4]]) {
+      B.C(1.8 + dx, ty + 4.4, z - 3.0 + dz, 2.4 + dx, ty + 6.4, z - 3.2 + dz, 0.2, 0.2, M.wood, { k: 0, g: G.deco });
+      B.C(2.4 + dx, ty + 6.4, z - 3.2 + dz, 2.6 + dx, ty + 7.2, z - 3.3 + dz, 0.5, 0.1, M.white, { k: 0, g: G.deco });   // penas das flechas
+    }
+    return { ty, sh: (sd) => [sd * 3.1, ty + 1.8, z], hand: (sd) => [sd * 4.3, ty - 2.4, 3.4], L: [2.5, 2.4], armK: 0.95,
+      head: { c: [0, ty + 6.9, 2.4 + lean * 0.4], k: 1.0 }, chest: [0, ty + 1.0, lean * 0.3 + 4.5] };
   }
   const BASES = [baseAventureiro, baseAnao, baseOgro, baseGoblin, baseCentauro];
 
   // ---------------- braços e cabeça ----------------
-  // 0 punhos enfaixados · 1 braços com lâminas · 2 mãos místicas (luz e orbes) · 3 braços fortes (bíceps e punhos grandes) ·
-  // 4 mãos ágeis (luvas escuras e adaga)
+  // 0 punhos enfaixados · 1 braços com lâminas (a lâmina sai do antebraço, para a frente) · 2 mãos místicas (luz e
+  // orbes) · 3 braços fortes (bíceps e punhos grandes) · 4 mãos ágeis (luvas escuras e a adaga na mão da frente).
+  // Braço de dois ossos (ombro, cotovelo, mão): no golpe a mão da frente vai até o alvo na altura do peito e a outra
+  // recua; na conjuração as duas vêm para a frente, abertas, com a luz do elemento entre elas.
   function arms(B, P, K, pose, el) {
-    const sw = pose.walk || 0;
-    const armR = (P.arms === 3 ? 1.6 : P.arms === 4 ? 0.9 : 1.1) * K.armK, ak = K.armK;
+    const sw = pose.walk || 0, ak = K.armK, [L1, L2] = K.L.map((v) => v * ak);
+    const armR = (P.arms === 3 ? 1.5 : P.arms === 4 ? 0.9 : 1.05) * ak;
+    let castAt = null;
     for (const sd of [1, -1]) {
       const g = sd > 0 ? G.armL : G.armR;
-      const swing = -sd * sw * 1.6 + (pose.atk > 0 && sd > 0 ? 2.4 : 0);
-      const [sx, sy, sz] = K.sh(sd), h = K.hand(sd);
-      const hx = h[0], hy = h[1], hz = h[2] + swing;
-      const at = (t) => [lerp(sx, hx, t), lerp(sy, hy, t), lerp(sz, hz, t)];
-      B.C(sx, sy, sz, hx, hy, hz, armR, armR * 0.9, M.skin, { k: 0.7, g });
+      const sh = shoulderAt(pose, sd, K.sh(sd), 1.2 * ak), r0 = K.hand(sd);
+      const rest = [r0[0], r0[1], r0[2] - sd * sw * 1.6];
+      const tgt = handTarget(pose, sd, sh, rest, (L1 + L2) * 0.97, { strikeY: -0.32, castY: -0.25 });
+      const { el: elb, hand } = ik2(sh, tgt, L1, L2, [sd * 0.6, -0.5, -0.6]);
+      if (sd < 0) castAt = [hand[0] * 0.2, hand[1] + 0.4, hand[2] + 1.8];
+      // ponto ao longo do braço (0 = ombro, 0,5 = cotovelo, 1 = mão)
+      const at = (t) => (t < 0.5 ? v3.mix(sh, elb, t * 2) : v3.mix(elb, hand, t * 2 - 1));
+      B.C(sh[0], sh[1], sh[2], elb[0], elb[1], elb[2], armR, armR * 0.92, M.skin, { k: 0.7, g });
+      B.C(elb[0], elb[1], elb[2], hand[0], hand[1], hand[2], armR * 0.92, armR * 0.86, M.skin, { k: 0.6, g });
+      const u = v3.norm(v3.sub(hand, elb));
       let handMat = M.skin, hs = 1.3;
       switch (P.arms) {
         case 0:
-          for (const t of [0.6, 0.78]) { const q = at(t); B.T(q[0], q[1], q[2], armR * 1.08, 0.42 * ak, M.white, { k: 0.1, g }); }
+          for (const t of [0.66, 0.84]) { const q = at(t); B.C(q[0] - u[0] * 0.3, q[1] - u[1] * 0.3, q[2] - u[2] * 0.3, q[0] + u[0] * 0.3, q[1] + u[1] * 0.3, q[2] + u[2] * 0.3, armR * 1.08, armR * 1.08, M.white, { k: 0.1, g }); }
           handMat = M.white; hs = 1.45;
           break;
-        case 1:
-          B.C(hx + sd * 0.5 * ak, hy + 2.6 * ak, hz - 0.6, hx + sd * 1.0 * ak, hy - 4.6 * ak, hz + 3.0 * ak, 0.85 * ak, 0.12, M.steel, { k: 0, g });
+        case 1: {                                                                                             // lâmina do antebraço
+          const b0 = at(0.62), tip = v3.add(hand, v3.mul(u, 4.0 * ak));
+          B.C(b0[0], b0[1] + 0.5 * ak, b0[2], tip[0], tip[1] + 0.2 * ak, tip[2], 0.85 * ak, 0.12, M.steel, { k: 0, g });
           break;
+        }
         case 2:
-          handMat = M.glow; hs = 1.55;
-          for (const d of [0, 1]) B.E(hx + sd * (1.6 + d * 0.6) * ak, hy + (1.4 + d * 1.8) * ak, hz + (1.2 - d * 1.6) * ak, 0.75 * ak, 0.75 * ak, 0.75 * ak, M.glow, { k: 0, g: G.deco });
+          handMat = M.glow; hs = 1.5;
+          for (const d of [0, 1]) B.E(hand[0] + sd * (1.4 + d * 0.6) * ak, hand[1] + (1.4 + d * 1.8) * ak, hand[2] + (0.6 - d * 1.4) * ak, 0.72 * ak, 0.72 * ak, 0.72 * ak, M.glow, { k: 0, g: G.deco });
           break;
-        case 3: {
-          const q = at(0.28);
-          B.E(q[0] + sd * 0.4, q[1], q[2], armR * 1.45, armR * 1.35, armR * 1.4, M.skin, { k: 0.8, g });
-          hs = 1.7;
+        case 3: {                                                                                             // bíceps
+          const q = at(0.26);
+          B.E(q[0] + sd * 0.3, q[1] + 0.2, q[2], armR * 1.35, armR * 1.25, armR * 1.3, M.skin, { k: 0.8, g });
+          hs = 1.6;
           break;
         }
         default:
           handMat = M.dark; hs = 1.25;
-          if (sd > 0) { B.C(hx, hy - 0.6, hz + 0.6, hx + 0.4, hy + 2.8 * ak, hz + 3.2 * ak, 0.45 * ak, 0.1, M.steel, { k: 0, g }); B.E(hx, hy - 0.6, hz + 0.4, 0.5, 0.5, 0.9, M.cloth2, { k: 0, g }); }
+          if (sd < 0) {                                                                                     // adaga na mão da frente
+            const tip = v3.add(hand, v3.mul(v3.norm(v3.add(u, [0, 0.5, 0.3])), 3.6 * ak));
+            B.C(hand[0], hand[1], hand[2], tip[0], tip[1], tip[2], 0.48 * ak, 0.1, M.steel, { k: 0, g });
+          }
           break;
       }
-      B.E(hx, hy - 0.6, hz, armR * hs, armR * hs, armR * hs, handMat, { k: 0.4, g });
-      armSpecial(B, el, at, [hx, hy - 0.6, hz], armR, sd, g, ak);
+      B.E(hand[0], hand[1], hand[2], armR * hs, armR * hs, armR * hs, handMat, { k: 0.4, g });
+      armSpecial(B, el, at, hand, armR, sd, g, ak);
     }
+    if (casting(pose) && castAt) B.E(castAt[0], castAt[1], castAt[2], 1.3, 1.3, 1.3, M.glow, { k: 0, g: G.deco });
   }
   // ---------------- parte especial (define o elemento) ----------------
   // Água "Amuleto das Águas": amuleto grande com gema d'água no peito, capa d'água nas costas e gotas flutuando.
@@ -198,13 +247,15 @@
     const s = B.s;
     B.push(h.c, 0, 0, 0, h.k);
     if (el === 'fire') flameFan(B, 0, 4.4, -0.8, 1.35, 3, { h: 3.6, back: 1.0 });
-    if (P.head === 0) { B.E(0, 0.7, -1.4, 5.4, 5.7, 5.0, M.cloth, { k: 0.6, g: G.ear }); B.C(0, 4.2, -3.6, 0, 5.4, -6.2, 2.2, 0.4, M.cloth, { k: 0.6, g: G.ear }); }
+    if (P.head === 0) { B.E(0, 0.6, -1.2, 5.1, 5.3, 4.8, M.cloth, { k: 0.6, g: G.ear }); B.C(0, 3.8, -3.4, 0, 5.0, -6.0, 2.0, 0.4, M.cloth, { k: 0.6, g: G.ear }); }
     if (P.head === 4) for (let i = -2; i <= 2; i++) spike(B, i * 1.6, 2.8, -0.8, i * 2.6, 7, -1.6, 1.3, M.dark, { g: G.ear });
     B.E(0, 0, 0, 4.6, 4.5, 4.3, M.skin, { k: 1, g: G.head });
+    if (h.tusks && P.head !== 2) for (const sd of [1, -1]) B.C(sd * 1.7, -2.6, 3.4, sd * 2.1, -0.4, 4.6, 0.62, 0.12, M.claw, { k: 0, g: G.deco });   // presas do ogro
+    if (h.nose && P.head !== 2) B.C(0, -0.4, 3.8, 0, -1.4, 6.6, 0.95, 0.2, M.skin, { k: 0.4, g: G.head });                                         // narigão do goblin
     switch (P.head) {
       case 0: B.E(0, 3.0, 0.9, 4.6, 1.8, 3.8, M.cloth, { k: 0.5, g: G.ear }); B.headEyes(0, 0, 0, 4.6, 4.5, 4.3, 26, -0.4, eyePattern('glow', s, pal[M.glow].ramp[4], 0)); break;
-      case 1: B.E(0, 1.8, 0, 4.9, 3.4, 4.6, M.stone, { k: 0.5, g: G.ear }); for (const sd of [1, -1]) B.limb([[sd * 3.8, 2.6, 0], [sd * 6.2, 4.4, -0.6], [sd * 6.4, 7.2, -1]], 1.2, 0.3, M.horn, { k: 0.4, g: G.deco }); B.headEyes(0, 0, 0, 4.6, 4.5, 4.3, 26, -0.8, eyePattern('normal', s, 0, 0)); B.mouth(0, -2.8, 4.0, mouthPattern('smile', s), 0.5); break;
-      case 2: B.E(0, -0.2, 2, 3.8, 4.2, 2.8, M.cloth2, { k: 0.4, g: G.head }); B.headEyes(0, 0.4, 2, 3.8, 4.2, 2.8, 26, 0.4, eyePattern('dot', s, 0, 0)); B.mouth(0, -2, 4.6, mouthPattern('teeth', s), 0.4); break;
+      case 1: B.E(0, 1.8, 0, 4.9, 3.4, 4.6, M.steel, { k: 0.5, g: G.ear }); B.X(0, 0.2, 4.2, 0.45, 1.6, 0.4, 0.15, M.steel, { k: 0, g: G.ear }); for (const sd of [1, -1]) B.limb([[sd * 3.8, 2.6, 0], [sd * 6.2, 4.4, -0.6], [sd * 6.4, 7.2, -1]], 1.2, 0.3, M.horn, { k: 0.4, g: G.deco }); B.headEyes(0, 0, 0, 4.6, 4.5, 4.3, 26, -0.8, eyePattern('normal', s, 0, 0)); B.mouth(0, -2.8, 4.0, mouthPattern('smile', s), 0.5); break;
+      case 2: B.E(0, -0.2, 2, 3.8, 4.2, 2.8, M.wood, { k: 0.4, g: G.head, mat2: M.mark, pat: (x, y) => Math.abs(Math.sin(y * 1.6 / s)) > 0.93 }); for (const [x, c] of [[-1.6, M.mark], [0, M.acc], [1.6, M.mark]]) B.E(x, 4.6 + (x ? 0 : 0.8), -0.6, 0.55, 2.0, 0.3, c, { k: 0.2, g: G.deco, rot: [0, 0, x * -12] }); B.headEyes(0, 0.4, 2, 3.8, 4.2, 2.8, 26, 0.4, eyePattern('dot', s, 0, 0)); B.mouth(0, -2, 4.6, mouthPattern('teeth', s), 0.4); break;
       case 3: B.headEyes(0, 0, 0, 4.6, 4.5, 4.3, 26, 0, eyePattern('closed', s, 0, 0)); B.C(0, -2, 3, 0, -7, 2.6, 2.6, 0.6, M.white, { k: 0.6, g: G.deco }); for (const sd of [1, -1]) B.E(sd * 1.6, 1.6, 3.6, 1.1, 0.4, 0.4, M.white, { k: 0, g: G.head }); break;
       default: B.T(0, 1.8, 0, 4.4, 0.55, M.acc, { k: 0.2, g: G.deco }); B.headEyes(0, 0, 0, 4.6, 4.5, 4.3, 26, -0.4, eyePattern('angry', s, 0, 0)); B.mouth(0, -2.6, 4.0, mouthPattern('open', s), 0.5); break;
     }

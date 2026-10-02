@@ -11,13 +11,17 @@
 // =============================================================
 
 const Forge = (() => {
-  const PITCH = 27 * Math.PI / 180;       // câmera 3/4 levemente de cima (como os sprites da referência)
-  const SP = Math.sin(PITCH), CP = Math.cos(PITCH);
-  const DW = [0, -SP, -CP];                // direção do raio (mundo)
   const FAR = 400;
   const LIGHT = (() => { const v = [-0.5, 0.82, 0.55]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
-  const VIEW = [0, SP, CP];                 // direção para a câmera
-  const HALF = (() => { const v = [LIGHT[0] + VIEW[0], LIGHT[1] + VIEW[1], LIGHT[2] + VIEW[2]]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
+  // câmera: inclinação em graus (27 = 3/4 levemente de cima, como os sprites da referência; os personagens
+  // usam uma câmera mais de frente para o rosto aparecer). DW = direção do raio, VIEW = direção para a câmera.
+  function camera(pitchDeg) {
+    const a = pitchDeg * Math.PI / 180, SP = Math.sin(a), CP = Math.cos(a);
+    const VIEW = [0, SP, CP];
+    const hv = [LIGHT[0] + VIEW[0], LIGHT[1] + VIEW[1], LIGHT[2] + VIEW[2]], hl = Math.hypot(...hv);
+    return { SP, CP, DW: [0, -SP, -CP], VIEW, HALF: hv.map((x) => x / hl) };
+  }
+  const CAM = camera(27);
 
   // ---------------- materiais ----------------
   // rampa: [contorno, profundo, sombra, base, luz, brilho]
@@ -140,8 +144,11 @@ const Forge = (() => {
   // yaw em graus: 0 = de frente, 180 = de costas, 90 = de lado (olhando para a direita)
   // opt.sx / opt.sy: "squash & stretch" (escala no espaço do modelo, a partir do chão).
   // O raio é levado de volta ao modelo original, então luz, contorno e olhos continuam corretos.
+  // opt.pitch: inclinação da câmera em graus (padrão 27).
   function render(model, yawDeg, opt) {
     const prims = model.prims;
+    const cam = opt && opt.pitch != null ? camera(opt.pitch) : CAM;
+    const { SP, CP, DW, VIEW, HALF } = cam;
     const SX = (opt && opt.sx) || 1, SY = (opt && opt.sy) || 1, SZ = (opt && opt.sz) || SX;
     const scaled = SX !== 1 || SY !== 1 || SZ !== 1;
     const smin = Math.min(SX, SY, SZ), smax = Math.max(SX, SY, SZ);
@@ -169,6 +176,9 @@ const Forge = (() => {
     const matb = new Int16Array(N).fill(-1), grp = new Int16Array(N).fill(-1), band = new Int8Array(N).fill(-1);
     const local = new Array(prims.length);
     const mats = model.mats;
+    // corte no chão (modelo caído: as pernas somem por baixo do corpo, como dobradas)
+    const clipY = model.clipY != null ? model.clipY : null;
+    const dist = clipY === null ? sceneDist : (list, n, x, y, z) => Math.max(sceneDist(list, n, x, y, z), clipY - y);
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const X = minX + i + 0.5, Y = minY + j + 0.5;
@@ -189,7 +199,7 @@ const Forge = (() => {
         let t = t0, hit = false, px = 0, py = 0, pz = 0;
         for (let s = 0; s < 90 && t < t1; s++) {
           px = om[0] + dmu[0] * t; py = om[1] + dmu[1] * t; pz = om[2] + dmu[2] * t;
-          const d = sceneDist(local, n, px, py, pz);
+          const d = dist(local, n, px, py, pz);
           if (d < 0.03) { hit = true; break; }
           t += Math.max(d * 0.9 * smin, 0.02);
         }
@@ -202,8 +212,8 @@ const Forge = (() => {
         if (bp.pat && bp.mat2 >= 0 && bp.pat(px, py, pz)) mi = bp.mat2;
         // normal (tetraedro)
         const e = 0.3;
-        const f1 = sceneDist(local, n, px + e, py - e, pz - e), f2 = sceneDist(local, n, px - e, py - e, pz + e);
-        const f3 = sceneDist(local, n, px - e, py + e, pz - e), f4 = sceneDist(local, n, px + e, py + e, pz + e);
+        const f1 = dist(local, n, px + e, py - e, pz - e), f2 = dist(local, n, px - e, py - e, pz + e);
+        const f3 = dist(local, n, px - e, py + e, pz - e), f4 = dist(local, n, px + e, py + e, pz + e);
         let nx = f1 - f2 - f3 + f4, ny = -f1 - f2 + f3 + f4, nz = -f1 + f2 - f3 + f4;
         if (scaled) { nx /= SX; ny /= SY; nz /= SZ; }   // normal no espaço escalado
         const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
@@ -278,9 +288,11 @@ const Forge = (() => {
     }
     for (let k = 0; k < N; k++) if (line[k]) col[k] = mats[matb[k]].ramp[0];
     // olhos e detalhes desenhados em pixel
-    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ]);
-    // contorno externo (preto levemente tingido)
+    if (model.decals) drawDecals(model, col, dep, matb, W, H, minX, minY, toW, [SX, SY, SZ], cam);
+    // contorno externo (preto levemente tingido); opt.depth: devolve também a profundidade de cada pixel
+    // (o contorno fica com a do pixel vizinho), para juntar dois desenhos pela profundidade (montaria + treinador)
     const out = new Uint32Array(col);
+    const keep = !!(opt && opt.depth);
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const k = j * W + i;
@@ -290,17 +302,27 @@ const Forge = (() => {
         else if (i < W - 1 && matb[k + 1] >= 0) q = k + 1;
         else if (j > 0 && matb[k - W] >= 0) q = k - W;
         else if (j < H - 1 && matb[k + W] >= 0) q = k + W;
-        if (q >= 0) out[k] = mats[matb[q]].ramp[0];
+        if (q >= 0) { out[k] = mats[matb[q]].ramp[0]; if (keep) dep[k] = dep[q]; }
       }
     }
     // área opaca (para sombra/posicionamento)
     let top = H, bottom = 0, left = W, right = 0;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (out[j * W + i] >>> 24) { top = Math.min(top, j); bottom = Math.max(bottom, j); left = Math.min(left, i); right = Math.max(right, i); }
-    return { buf: out, w: W, h: H, ax: -minX, ay: -minY, top, bottom, left, right };
+    const res = { buf: out, w: W, h: H, ax: -minX, ay: -minY, top, bottom, left, right };
+    if (keep) res.dep = dep;
+    return res;
+  }
+  // profundidade (no desenho) de um ponto do modelo: a mesma conta do raio (para juntar desenhos)
+  function depthOf(x, y, z, yawDeg, pitchDeg) {
+    const cam = pitchDeg != null ? camera(pitchDeg) : CAM;
+    const a = yawDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const w = [x * ca + z * sa, y, -x * sa + z * ca];
+    return { sx: w[0], sy: -(w[1] * cam.CP - w[2] * cam.SP), t: FAR + w[0] * cam.DW[0] + w[1] * cam.DW[1] + w[2] * cam.DW[2] };
   }
 
   // Olhos, boca etc. (padrões de pixels) projetados a partir de âncoras 3D
-  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW, S) {
+  function drawDecals(model, col, dep, matb, W, H, minX, minY, toW, S, cam) {
+    const { SP, CP, DW, VIEW } = cam;
     for (const d of model.decals) {
       const w = toW(d.x * S[0], d.y * S[1], d.z * S[2]);
       const nw = toW(d.nx / S[0], d.ny / S[1], d.nz / S[2]);
@@ -343,5 +365,5 @@ const Forge = (() => {
     return c;
   }
 
-  return { ramp, rampHex, ell, cone, box, torus, render, toCanvas, rotMat };
+  return { ramp, rampHex, ell, cone, box, torus, render, toCanvas, rotMat, depthOf, FAR };
 })();

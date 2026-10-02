@@ -1,0 +1,69 @@
+{
+  "id": "jonas",
+  "start": [
+    { "if": { "quest": "cap2_rio", "step": 6 }, "node": "fragmento" },
+    { "if": { "quest": "cap2_rio", "step": 1 }, "node": "pedido" },
+    { "if": { "quest": "cap2_rio", "step": 2 }, "node": "nina" },
+    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "represa" },
+    { "if": { "quest": "cap2_rio", "step": 4 }, "node": "dama" },
+    { "if": { "quest": "escamas_do_jonas", "state": "done", "notFlag": "jonas_redes" }, "node": "redes" },
+    { "if": { "quest": "escamas_do_jonas", "state": "active" }, "node": "escamas_andamento" },
+    { "if": { "quest": "cap2_rio", "state": "done" }, "node": "depois" },
+    { "node": "antes" }
+  ],
+  "nodes": {
+    "antes": { "text": "Bom dia! Eu sou o {npc}, barqueiro deste rio há quarenta anos. Quer dizer... era. Olha o estado do rio. Nem barco anda mais." },
+    "pedido": {
+      "text": [
+        "O Guia mandou você? Graças! Olhe o rio, {player}: virou um fiozinho d'água. Meu barco encalhou na areia!",
+        "Lá no norte, a Ferrolho construiu uma represa. A água ficou presa no lago, e os peixes daqui estão encalhados.",
+        "Primeiro, salve um peixe: docilize um deles aqui no rio. Com você ele vai ficar bem."
+      ]
+    },
+    "nina": {
+      "text": [
+        "Você salvou um! Que alegria. Esse aí vai ser seu companheiro para sempre.",
+        "Ah, uma menina de cabelo azul passou aqui procurando alguém forte. Está na ponte. Parecia querer briga!"
+      ]
+    },
+    "represa": { "text": "A represa fica no norte, onde o rio encontra o lago. A engenheira da Ferrolho vive por lá. Faça ela abrir as comportas!" },
+    "dama": {
+      "text": [
+        "Ouvi um barulho enorme de água! A represa abriu?",
+        "Então a Dama das Águas acordou. Ela é a peixa mais velha do lago, e não gosta de confusão. Acalme-a, {player}!",
+        "Cuidado: a água do lago cura a Dama sem parar. Só enquanto ela sangra ou está envenenada a cura para."
+      ]
+    },
+    "fragmento": {
+      "text": [
+        "O rio voltou! Olha só, meu barco já está boiando de novo!",
+        "E a correnteza trouxe isto até a minha porta: um pedaço de metal gelado, brilhando feito peixe.",
+        "Deve ser importante. Leve para o Guia Elias, e diga que o Mateo mandou um abraço."
+      ],
+      "do": [{ "item": "fragmento_onda", "qty": 1 }]
+    },
+    "depois": {
+      "text": "O rio está lindo de novo, {player}. Os peixes voltaram e meu barco também. Obrigado por tudo!",
+      "choices": [
+        { "text": "Precisa de mais alguma ajuda?", "if": { "quest": "escamas_do_jonas", "state": "none" }, "next": "oferta" },
+        { "text": "E a trilha para o oeste?", "if": { "not": { "quest": "cap4_montanha", "state": "done" } }, "next": "trilha_alagada" },
+        { "text": "E a trilha para o oeste?", "if": { "quest": "cap4_montanha", "state": "done" }, "next": "trilha_seca" },
+        { "text": "Até mais, Mateo!" }
+      ]
+    },
+    "oferta": {
+      "text": "Minhas redes rasgaram na seca. Se você trouxer 5 Escamas, eu teço redes novas. Peixes e répteis deixam cair escamas.",
+      "choices": [
+        { "text": "Trago sim!", "do": [{ "quest": "escamas_do_jonas" }] },
+        { "text": "Agora não posso." }
+      ]
+    },
+    "escamas_andamento": { "text": "5 Escamas, {player}! Peixes e répteis deixam cair quando você vence. Aqui no rio tem de monte." },
+    "redes": {
+      "text": "Escamas lindas! Vou tecer as redes mais bonitas do vale. Tome, pelo trabalho.",
+      "do": [{ "flag": "jonas_redes" }]
+    },
+    "trilha_alagada": { "text": "Está alagada com as chuvas que descem da planície. Dizem que lá os raios não param. Quando secar, eu aviso o Guia." },
+    "trilha_seca": { "text": "Secou! A trilha a oeste da ponte leva à Planície Tempestuosa. Cuidado com os raios, {player}." }
+  }
+}

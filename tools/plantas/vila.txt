@@ -1,0 +1,249 @@
+id: vila
+name: Vila Alvorada
+biome: forest
+safe: true
+
+== terreno ==
+TTPPTTPTPTTTPPTPTPPTPTPPPgdddgTPTTPTPTPTPPPPPPTTPTPTPPPP
+TTTPPPPTPTPPTPPTTPPPPTPTPgdddgTPTTPTPPTPTPPPPPPPPPPTTTPP
+PTgwwgTgPgPTTPTPTgPPPggTggdddgTgggggggggPggPgPPPTggPPgPP
+PPgwwgggPggPgPPTggTggTggggdddgggwwwwwwwggPggggggTgPPggPT
+TPTwwggggggggggggggggggBggdddJgwwwwww~wwJgggggggggggggPP
+PPgwwgggggggPggggggggTggggdddggwwwwwwwwwgggggggggqqqgPPP
+TTgwwgggggggggggBHHHHgggg*dddgwwww~wwww~wggggggggqqqgPTT
+TPTwwgggggBggTgggHHHHgggggdddggwwwwwwbwwggggggggggggggTT
+PPPwwgggggggggggggddgg*gggdddgggwwwwwbwggJgggggggggggTPP
+PPTwwggTggggggggBgggggggggdddgggJggggbggggggTgggggggggPP
+PPgTwwggghhhhhhgggggggggggdddgggggggggggggggggggggPgPgTT
+PPPTwwggghhhhhhg*ggggggTggdddgg*ggggggggggBgggggggggTPPP
+PTPTwwgg*hhhhhh*g*HHHHBgggddddggggBggggggggggggaaaaCggTT
+PPPgwwgggggddgggg*HHHHggggddddggggggggg*gggggggaaaaQTPTP
+TPggwwggggddddgggggddgggggddddggg*ggTggggggPggggddggggPP
+PPggwwgggggddgggTggddgggddddddddggggggggggTgggggddggTTPP
+PTPTwwggPggddgggggggggddddddddddddggggggggggggggddggggTP
+PTPgwwgggggddggggggggLnnnoooooonnnLggggQeeeeggggddggPgTP
+PPPgwwgggggddgggggTgdonnnoooooonnnodg[[geeeeg[[gddggggPP
+ggggwwgSgggddggggggddoiirrrEErrr;iidddddddddddddddggSggg
+ddddbbdddddddddddddddooorrrrrrrroooddddddddddddddddddddd
+ddddbbdddddddddddddddooorruuuurroooddddddddddddddddddddd
+ddddbbdddddddddddddddooorruuuurroooddddddddddddddddddddd
+ggggwwgggddddddddddddooorrrrrrrrooodddddddddddddgggggggg
+PPTTwwgggggggggggggddoiirrrrrrrroiiddggdddddCggggggggPPT
+PTPgwwggHHHHgggggTggdonnnoooooonnnodgggddddddQggggggPgPP
+PTgPwwggHHHHgg*ggggggLnnnoooooonnnLggggd444ddg00gTggggPT
+TPgwwggggddgddgggggBggddddddddddddgggggQdddddggggggTgPPP
+TPTwwggTgddggdggggg*ggggddddddddgggggggggggggggBggggTTPP
+TPPwwggggggggdg*ggggggTgggddddgggggg*gggggggggggg*ggTTPP
+TTTwwgggFFFFFdFFFFFgggggggddddggHHHHgggggggggggggggPggPT
+TPTwwgggF::::d::::FgWWggggddddggHHHHgg########ggggBgggPP
+PPPwwgggF:?::d::::Fgggggggddddgggddggg########ggggggggPT
+PPgwwgggF::::d::::FggggBggdddddddddggg########gggggggPTP
+TTggwwBgFdddddddddFg*gggggdddgggggggg1########1PgggPggPT
+PTggwwggF::::d::::FgggggggdddgggggTgggppppppppgggggggTPP
+PTPgwwggF::::d::::FggTggggdddggBggggg1pppppppp1ggggg!gTT
+PPggwwggF::::d::::FPggg*ggddddddddddddddddddddggg==gggPT
+TTPPwwggFFFFFFFFFFFgggggggdddgggggggggggggggggggggggggTP
+TPPgwwggggggggggggggggggPgdddgggg*gggggggggggggg!gggggPT
+PTggwwgggggTPggggggggggPggdddgggTggBTgTggggTggggggggggPP
+PPgPwwggTPPTgPPgggPgPgPgTgdddgTTPPTPPTPPPTgPggTTggggPgPP
+PPTPTPPTPPTPPPTPTTPPPTPPPgdddgPPTTPTTPPTPPPPTTTPPPTTTTPP
+PPTPPPPPPTPPPPTPPPPTTTTPPgdddgPPTTPPTPPPPTTTPPPTPPTTTTPT
+
+== marcas ==
+..........................NNN...........................
+........................................................
+...........................n............................
+.............................b..........................
+........................................................
+........................................................
+........................................................
+........................................................
+........................................................
+........................................................
+...............................7........................
+........................................................
+........................................................
+...........HH...........................................
+...........h....................................LL......
+................................................l.......
+........................................................
+........................................................
+........................................................
+...............................8.........VV.............
+O........................................v.............E
+O.o..................................................e.E
+O......................................................E
+......9.................................................
+..........................1.............................
+............................@...........................
+...........................................j............
+........................................................
+..............6.........................................
+........................................................
+........................................................
+........................................................
+........................................................
+........................................................
+........................................................
+.........................................XX.............
+.........................................x..............
+........................................................
+........................................................
+........................................................
+.............................g..........................
+...........................s............................
+........................................................
+..........................SSS...........................
+
+== legenda ==
+{
+  "chao": {
+    ";": "o",
+    "i": "o",
+    "n": "o",
+    "L": "o",
+    "E": "r",
+    "u": "r"
+  },
+  "marcas": {
+    "1": {
+      "npc": "guia",
+      "dir": "s"
+    },
+    "6": {
+      "npc": "morador_1",
+      "dir": "s"
+    },
+    "7": {
+      "npc": "morador_2",
+      "dir": "n"
+    },
+    "8": {
+      "npc": "carteira_rita",
+      "dir": "s"
+    },
+    "j": {
+      "npc": "oficina",
+      "dir": "w"
+    },
+    "9": {
+      "npc": "juca",
+      "dir": "e"
+    },
+    "b": {
+      "npc": "guarda_beto",
+      "dir": "w"
+    },
+    "g": {
+      "npc": "vigia_gloria",
+      "dir": "w"
+    },
+    "E": {
+      "portal": "bosque",
+      "entrada": "oeste",
+      "chegada": [
+        2,
+        15
+      ],
+      "label": "Bosque Verdejante"
+    },
+    "O": {
+      "portal": "rio",
+      "entrada": "leste",
+      "chegada": [
+        37,
+        15
+      ],
+      "label": "Rio Cristalino",
+      "requires": {
+        "quest": "cap1_bosque",
+        "state": "done"
+      },
+      "lockedText": "A ponte do riacho caiu. O Carpinteiro Tomasz está consertando (termine o capítulo do Bosque)."
+    },
+    "N": {
+      "portal": "montanha",
+      "entrada": "sul",
+      "chegada": [
+        20,
+        27
+      ],
+      "label": "Montanha Rochosa",
+      "requires": {
+        "quest": "cap3_pantano",
+        "state": "done"
+      },
+      "lockedText": "Um deslizamento fechou a trilha. O Guarda Idris não deixa passar (termine o capítulo do Pântano)."
+    },
+    "S": {
+      "portal": "ruinas",
+      "entrada": "norte",
+      "chegada": [
+        20,
+        2
+      ],
+      "label": "Ruínas Assombradas",
+      "requires": {
+        "quest": "cap6_vulcao",
+        "state": "done"
+      },
+      "lockedText": "O portão das ruínas está lacrado. A Vigia Imani só abre com ordem do Guia (termine o capítulo do Vulcão)."
+    },
+    "e": {
+      "entrada": "leste"
+    },
+    "o": {
+      "entrada": "oeste"
+    },
+    "n": {
+      "entrada": "norte"
+    },
+    "s": {
+      "entrada": "sul"
+    },
+    "H": {
+      "portal": "casa_de_cura",
+      "chegada": [
+        7,
+        9
+      ],
+      "label": "Casa de Cura"
+    },
+    "L": {
+      "portal": "laboratorio",
+      "chegada": [
+        7,
+        9
+      ],
+      "label": "Laboratório"
+    },
+    "V": {
+      "portal": "emporio",
+      "chegada": [
+        7,
+        9
+      ],
+      "label": "Empório"
+    },
+    "X": {
+      "portal": "saguao_do_coliseu",
+      "chegada": [
+        7,
+        9
+      ],
+      "label": "Coliseu"
+    },
+    "h": {
+      "entrada": "casa_de_cura"
+    },
+    "l": {
+      "entrada": "laboratorio"
+    },
+    "v": {
+      "entrada": "emporio"
+    },
+    "x": {
+      "entrada": "coliseu"
+    }
+  }
+}

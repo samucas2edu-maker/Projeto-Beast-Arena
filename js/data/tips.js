@@ -1,0 +1,29 @@
+'use strict';
+// =============================================================
+// Tutorial: dicas que aparecem uma vez, na hora certa (primeira vez no
+// mundo, na primeira luta, ao ganhar DNA...). A tela mostra (js/tips.js);
+// o servidor guarda quais o jogador já viu (p.tips, comando tips.seen),
+// então elas não voltam em outro aparelho. "Rever as dicas" nas
+// Configurações zera a lista.
+// target: o que fica em destaque na tela (seletor CSS; sem ele, só o balão)
+// after: só aparece depois dessa outra dica
+// =============================================================
+const TIPS = {
+  mundo:       { title: 'Bem-vindo!', text: 'Toque no chão para andar e nas pessoas para conversar. Quem tem "!" em cima tem algo para você: comece pelo Guia Elias.' },
+  missao:      { title: 'Missões', target: '.wh-quest', after: 'mundo', text: 'A missão que você está fazendo aparece aqui. Toque nela para ver o Diário com todas as missões.' },
+  selvagem:    { title: 'Monstros selvagens', text: 'Fora da vila, monstros andam pelo mapa. Toque em um para lutar contra ele.' },
+  prebatalha:  { title: 'Quem vai lutar?', text: 'Selvagens lutam como um Alfa (um só que vale por 3) ou em bando: leve a equipe inteira (toque nos cards). Tanque + Suporte + alguém de dano formam a Formação Completa — o quadro embaixo mostra a sinergia. Depois toque em Lutar!' },
+  bando:       { title: 'Bandos', after: 'prebatalha', text: 'Às vezes os selvagens andam em bando (3 a 6, com um líder): cada um vale menos, mas são muitos. Golpes em área e controle em grupo rendem mais, e derrubar o líder abala o bando. Depois da vitória você escolhe qual docilizar.' },
+  luta:        { title: 'Luta automática', target: '.battle-controls', text: 'Seus monstros lutam sozinhos, cada um pela sua função, traços e habilidades: o Tanque segura, o Suporte cura, os outros atacam. Use 2x e 4x para acelerar e Detalhes para ver o que cada um vai fazer.' },
+  docilizar:   { title: 'Docilizar', text: 'Venceu! Agora use uma poção para tentar trazer o monstro para a sua equipe. A chance é a docilidade dele vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida.' },
+  equipe:      { title: 'Sua equipe', target: '#tabbar button:nth-child(2)', text: 'Até 3 monstros lutam; os outros ficam na reserva. Planejar vale mais que nível: funções diferentes, traços que combinam com a função e elementos que reagem entre si. Em Equipe você escolhe quem luta e vê a ficha de cada um.' },
+  cura:        { title: 'Nocauteados', text: 'Monstros nocauteados não lutam. A Curandeira Amara, na vila, cura todos de graça (Mais › Voltar à vila).' },
+  dna:         { title: 'DNA', target: '.res-dna', text: 'Vitórias e monstros libertados dão DNA. No Laboratório da Cientista Nadia, o DNA faz mutações e melhora atributos, traços e habilidades.' },
+  cristais:    { title: 'Cristais', target: '.res-crystal', text: 'Cristais são a moeda especial: compram atalhos na Loja de Cristais e valem no Mercado de Jogadores. Toque aqui para abrir a loja.' },
+  laboratorio: { title: 'Laboratório', target: '.subtabs', text: 'Mutação troca partes do corpo; Atributos, Traços e Habilidades melhoram o monstro. Tudo com DNA.' },
+  chefe:       { title: 'Chefes', text: 'Chefes têm comportamentos especiais (golpe carregado, ondas, cura...). Leia o painel e monte a equipe certa: vence quem tem estratégia, não só força.' },
+  mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA, monstros e itens das profissões por cristais, ou compre de quem está vendendo.' },
+  profissoes:  { title: 'Profissões', text: 'Todo treinador pode aprender as 11 profissões (do nível 1 ao 10). Coleta: compre uma ferramenta de nível 1 na Oficina das Profissões, na vila, e toque nos recursos do mapa. Fabricação: aprenda receitas e faça na bancada da Oficina.' },
+  coleta:      { title: 'Coletando', after: 'profissoes', text: 'Espere a barra encher (de 1 a 60 segundos, conforme a raridade e o nível). Andar interrompe. Cada recurso gasta um pouco de energia e cada jogador coleta um recurso uma vez; quando todos coletaram, outro nasce no lugar 30 segundos depois.' },
+};
+const TIP_IDS = Object.keys(TIPS);

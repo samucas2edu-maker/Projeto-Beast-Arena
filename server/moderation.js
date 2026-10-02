@@ -1,0 +1,310 @@
+'use strict';
+// =============================================================
+// Moderação (tudo no servidor):
+//  - cargos: jogador, moderador ("mod") e administrador ("admin")
+//    (tools/admin.js ou a variável ADMIN_USERS dão o primeiro admin)
+//  - filtro de palavras (conteudo/filtro.json): esconde no chat e
+//    proíbe em nomes de personagem e de monstro
+//  - silenciar, expulsar, banir (por horas ou para sempre), avisar,
+//    renomear personagem com nome ofensivo, anúncio para todos
+//  - denúncias dos jogadores chegam aos moderadores online e ficam
+//    numa fila para analisar; tudo fica registrado (mod_log)
+// Comandos: HTTP "mod.*" (painel de moderação) e chat "/..." (no mundo).
+// Quem não é moderador recebe "Comando desconhecido" (nem sabe que existem).
+// =============================================================
+
+const { banMessage, fmtDate, FOREVER } = require('./auth');
+const { nameKey } = require('./names');
+
+const ROLES = ['player', 'mod', 'admin'];
+const MOD_MAX_BAN_H = 24 * 7;      // moderador bane até 7 dias; admin, para sempre
+const LEET = { 4: 'a', '@': 'a', 3: 'e', 1: 'i', '!': 'i', 0: 'o', 5: 's', $: 's', 7: 't' };
+
+// ---------------- filtro de palavras ----------------
+const baseForm = (w) => String(w).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[4@3!105$7]/g, (c) => LEET[c] || c);
+const collapse = (w) => w.replace(/(.)\1+/g, '$1');
+function makeFilter(words) {
+  const exact = new Set(), loose = new Set();
+  for (const w of words) { const b = baseForm(w).replace(/[^a-z]/g, ''); if (b) { exact.add(b); loose.add(collapse(b)); } }
+  const bad = (token) => {
+    const b = baseForm(token).replace(/[^a-z]/g, '');
+    if (!b) return false;
+    const c = collapse(b);
+    const forms = [b, c];
+    if (b.length > 3 && b.endsWith('s')) forms.push(b.slice(0, -1), collapse(b.slice(0, -1)));
+    return forms.some((f) => exact.has(f) || loose.has(f));
+  };
+  return {
+    // texto com as palavras proibidas trocadas por ***
+    clean: (text) => text.replace(/[\p{L}\p{N}@$!]+/gu, (w) => (bad(w) ? '*'.repeat(w.length) : w)),
+    // nome aceitável? (palavra proibida sozinha ou o nome todo junto)
+    nameOk: (name) => !String(name).split(/[\s_'-]+/).some(bad) && !bad(nameKey(name)),
+    size: exact.size,
+  };
+}
+
+function createModeration(H) {
+  const { db, fail, world } = H;
+  const C = () => H.C();
+  const now = () => Date.now();
+  let filterSrc = null, filter = makeFilter([]);
+  const F = () => {
+    const words = C().filter || [];
+    if (words !== filterSrc) { filterSrc = words; filter = makeFilter(words); }
+    return filter;
+  };
+
+  // ---------------- apoio ----------------
+  const roleOf = (accountId) => { const a = db.accountFull(accountId); return a ? a.role : 'player'; };
+  const isStaff = (role) => role === 'mod' || role === 'admin';
+  const isMod = (s) => !!s && isStaff(s.role);
+  function staffCtx(ctx, adminOnly) {
+    const role = roleOf(ctx.account.id);
+    if (!isStaff(role) || (adminOnly && role !== 'admin')) fail(404, 'Comando desconhecido.');
+    return role;
+  }
+  function target(name) {
+    if (typeof name !== 'string' || name.length > 40) fail(400, 'Nome inválido.');
+    const c = db.characterByKey(nameKey(name));
+    if (!c) fail(404, 'Não existe jogador com esse nome.');
+    return c;
+  }
+  const log = (actor, action, targetId, detail) => db.insertModLog(actor, action, targetId, detail || null, now());
+  const reasonOf = (v) => (v == null || v === '' ? '' : H.str(v, 'Motivo', 200));
+  // moderador não mexe em outro moderador/admin (só admin mexe)
+  function canAct(actorRole, targetId) {
+    const tr = roleOf(targetId);
+    if (isStaff(tr) && actorRole !== 'admin') fail(403, 'Só um administrador pode fazer isso com alguém da equipe.');
+  }
+  // avisa a equipe online (cargo lido do banco: vale também para quem foi promovido pelo tools/admin.js)
+  function notifyMods(text) {
+    for (const a of db.staff()) { const s = world.sessionOf(a.id); if (s) world.sendTo(s, { t: 'sys', text: '[Moderação] ' + text }); }
+  }
+
+  // ---------------- ações ----------------
+  function mute(actor, actorRole, c, minutes, reason) {
+    canAct(actorRole, c.id);
+    const until = now() + minutes * 60e3;
+    db.setMute(c.id, until);
+    log(actor, 'silenciar', c.id, minutes + ' min' + (reason ? ' · ' + reason : ''));
+    const s = world.sessionOf(c.id);
+    if (s) { s.mutedUntil = until; world.sendTo(s, { t: 'sys', text: 'Você foi silenciado por ' + minutes + ' minuto(s).' + (reason ? ' Motivo: ' + reason : '') }); }
+    return until;
+  }
+  function unmute(actor, c) {
+    db.setMute(c.id, null);
+    log(actor, 'dessilenciar', c.id);
+    const s = world.sessionOf(c.id);
+    if (s) { s.mutedUntil = 0; world.sendTo(s, { t: 'sys', text: 'Você pode falar de novo.' }); }
+  }
+  function kick(actor, actorRole, c, reason) {
+    canAct(actorRole, c.id);
+    log(actor, 'expulsar', c.id, reason);
+    world.kick(c.id, 'kick', 'Você foi desconectado por um moderador.' + (reason ? ' Motivo: ' + reason : ''));
+  }
+  function ban(actor, actorRole, c, hours, reason) {
+    canAct(actorRole, c.id);
+    if (actorRole !== 'admin' && (hours === 0 || hours > MOD_MAX_BAN_H)) fail(403, 'Moderadores podem suspender por até ' + MOD_MAX_BAN_H + ' horas.');
+    const until = hours === 0 ? FOREVER : now() + hours * 3600e3;
+    db.setBan(c.id, until, reason || null);
+    db.deleteOtherSessions(c.id, null);
+    log(actor, 'banir', c.id, (hours === 0 ? 'para sempre' : hours + ' h') + (reason ? ' · ' + reason : ''));
+    world.kick(c.id, 'ban', banMessage({ banned_until: until, ban_reason: reason }));
+    return until;
+  }
+  function unban(actor, c) {
+    db.setBan(c.id, null, null);
+    log(actor, 'desbanir', c.id);
+  }
+  function warn(actor, c, text) {
+    log(actor, 'avisar', c.id, text);
+    const s = world.sessionOf(c.id);
+    if (s) world.sendTo(s, { t: 'sys', text: 'Aviso da moderação: ' + text });
+    H.progress.sendMail(c.id, { sender: 'Moderação', subject: 'Aviso da moderação', body: text });
+  }
+  // nome ofensivo: troca por outro (validado como na criação)
+  function rename(actor, actorRole, c, to) {
+    canAct(actorRole, c.id);
+    const { name, key } = H.cleanCharName(to);
+    const other = db.characterByKey(key);
+    if (other && other.id !== c.id) fail(409, 'Esse nome já está em uso.');
+    db.renameCharacter(c.id, name, key);
+    log(actor, 'renomear', c.id, c.name + ' → ' + name);
+    const s = world.sessionOf(c.id);
+    if (s) world.kick(c.id, 'rename', 'Seu personagem foi renomeado pela moderação para "' + name + '". Entre de novo.');
+    return name;
+  }
+  function playerInfo(c) {
+    const a = db.accountFull(c.id);
+    const s = world.sessionOf(c.id);
+    const m = s && world.mapInfo(s);
+    const t = now();
+    return {
+      name: c.name, title: c.title, role: a.role, created: a.created, lastLogin: a.last_login, online: !!s, map: m ? m.name + ' (canal ' + m.channel + ')' : null,
+      mutedUntil: a.muted_until && a.muted_until > t ? a.muted_until : null,
+      bannedUntil: a.banned_until && a.banned_until > t ? a.banned_until : null, banReason: a.ban_reason || null,
+      reports: db.reportsAgainst(c.id, 20).map((r) => ({ id: r.id, reason: r.reason, status: r.status, created: r.created, by: r.reporter_name })),
+      log: db.modLogFor(c.id, 20),
+    };
+  }
+
+  // ---------------- comandos HTTP (painel de moderação) ----------------
+  function register(Cmd) {
+    Cmd['mod.reports'] = (ctx, a) => {
+      staffCtx(ctx);
+      const status = a.status == null ? 'open' : H.oneOf(a.status, ['open', 'resolved', 'dismissed'], 'Situação');
+      return { reports: db.listReports(status).map((r) => ({ id: r.id, reason: r.reason, created: r.created, status: r.status, note: r.note, reporter: r.reporter_name, target: r.target_name, context: r.context ? JSON.parse(r.context) : null })) };
+    };
+    Cmd['mod.resolve'] = (ctx, a) => {
+      staffCtx(ctx);
+      const id = H.int(a.id, 'Denúncia', 1, 1e12);
+      const status = H.oneOf(a.status, ['resolved', 'dismissed'], 'Situação');
+      const note = a.note == null ? '' : H.str(a.note, 'Nota', 300);
+      if (!db.reportById(id)) fail(404, 'Denúncia não encontrada.');
+      db.updateReport(id, status, ctx.account.id, now(), note);
+      log(ctx.account.id, status === 'resolved' ? 'denúncia resolvida' : 'denúncia arquivada', db.reportById(id).target, '#' + id + (note ? ' · ' + note : ''));
+      return {};
+    };
+    Cmd['mod.player'] = (ctx, a) => { staffCtx(ctx); return { player: playerInfo(target(a.name)) }; };
+    Cmd['mod.mute'] = (ctx, a) => {
+      const role = staffCtx(ctx);
+      const until = mute(ctx.account.id, role, target(a.name), H.int(a.minutes, 'Minutos', 1, 60 * 24 * 30), reasonOf(a.reason));
+      return { until };
+    };
+    Cmd['mod.unmute'] = (ctx, a) => { staffCtx(ctx); unmute(ctx.account.id, target(a.name)); return {}; };
+    Cmd['mod.kick'] = (ctx, a) => { const role = staffCtx(ctx); kick(ctx.account.id, role, target(a.name), reasonOf(a.reason)); return {}; };
+    Cmd['mod.ban'] = (ctx, a) => {
+      const role = staffCtx(ctx);
+      const until = ban(ctx.account.id, role, target(a.name), H.int(a.hours, 'Horas', 0, 24 * 365), reasonOf(a.reason));
+      return { until };
+    };
+    Cmd['mod.unban'] = (ctx, a) => { staffCtx(ctx); unban(ctx.account.id, target(a.name)); return {}; };
+    Cmd['mod.warn'] = (ctx, a) => { staffCtx(ctx); warn(ctx.account.id, target(a.name), H.str(a.text, 'Aviso', 300)); return {}; };
+    Cmd['mod.rename'] = (ctx, a) => { const role = staffCtx(ctx); return { name: rename(ctx.account.id, role, target(a.name), a.to) }; };
+    Cmd['mod.log'] = (ctx) => { staffCtx(ctx); return { log: db.listModLog(100) }; };
+    // só administrador
+    Cmd['mod.role'] = (ctx, a) => {
+      staffCtx(ctx, true);
+      const c = target(a.name);
+      const role = H.oneOf(a.role, ROLES, 'Cargo');
+      if (c.id === ctx.account.id) fail(409, 'Você não pode mudar o próprio cargo.');
+      db.setRole(c.id, role);
+      log(ctx.account.id, 'cargo', c.id, role);
+      const s = world.sessionOf(c.id);
+      if (s) { s.role = role; world.sendTo(s, { t: 'sys', text: role === 'player' ? 'Você não faz mais parte da equipe.' : 'Você agora é ' + (role === 'admin' ? 'administrador' : 'moderador') + '. Use /mod no chat.' }); }
+      return {};
+    };
+    Cmd['mod.announce'] = (ctx, a) => {
+      staffCtx(ctx, true);
+      const text = H.str(a.text, 'Anúncio', 200);
+      log(ctx.account.id, 'anúncio', null, text);
+      world.announce(text);
+      return {};
+    };
+    // presente/compensação pelo correio para um jogador (anexos no formato das recompensas)
+    Cmd['mod.mail'] = (ctx, a) => {
+      staffCtx(ctx, true);
+      const c = target(a.name);
+      const subject = H.str(a.subject, 'Assunto', 80);
+      const body = a.body == null ? '' : H.str(a.body, 'Texto', 2000);
+      const attach = {};
+      if (a.gold != null) attach.gold = H.int(a.gold, 'Ouro', 1, 1e6);
+      if (a.items != null) {
+        if (typeof a.items !== 'object' || Array.isArray(a.items) || Object.keys(a.items).length > 10) fail(400, 'Itens inválidos.');
+        attach.items = {};
+        for (const [id, n] of Object.entries(a.items)) { if (!H.progress.itemDef(id)) fail(400, 'Item desconhecido: ' + id); attach.items[id] = H.int(n, 'Quantidade', 1, 999); }
+      }
+      H.progress.sendMail(c.id, { sender: 'Equipe Beast Arena', subject, body, attach });
+      log(ctx.account.id, 'correio', c.id, subject);
+      return {};
+    };
+  }
+
+  // ---------------- mundo: fala, silêncio e comandos de chat ----------------
+  function attach() {
+    world.onSay((s, text) => {
+      if (s.mutedUntil && s.mutedUntil > now()) {
+        world.sendTo(s, { t: 'err', text: 'Você está silenciado até ' + fmtDate(s.mutedUntil) + '.' });
+        return false;
+      }
+      return F().clean(text);
+    });
+    const help = '/silenciar nome minutos [motivo] · /dessilenciar nome · /expulsar nome [motivo] · /banir nome horas [motivo] (0 = para sempre, só admin) · /desbanir nome · /aviso nome texto · /quem nome · /anuncio texto (admin)';
+    // nomes podem ter espaço: tenta "Ana Clara", depois "Ana"
+    function splitName(rest) {
+      const words = rest.trim().split(/\s+/);
+      for (let n = Math.min(3, words.length); n >= 1; n--) {
+        const c = db.characterByKey(nameKey(words.slice(0, n).join(' ')));
+        if (c) return { c, rest: words.slice(n) };
+      }
+      return null;
+    }
+    world.onCommand((s, text) => {
+      const m = text.match(/^\/(\S+)\s*(.*)$/);
+      if (!m) return false;
+      const cmd = m[1].toLowerCase(), rest = m[2];
+      const known = ['mod', 'silenciar', 'dessilenciar', 'expulsar', 'banir', 'desbanir', 'aviso', 'quem', 'anuncio', 'anúncio'];
+      if (!known.includes(cmd)) return false;
+      const role = roleOf(s.accountId);
+      s.role = role;
+      if (!isStaff(role)) return false;           // "Comando desconhecido" para quem não é da equipe
+      const say = (t) => world.sendTo(s, { t: 'info', text: t });
+      if (cmd === 'mod') { say(help); return true; }
+      if (cmd === 'anuncio' || cmd === 'anúncio') {
+        if (role !== 'admin') { say('Só administradores fazem anúncios.'); return true; }
+        const t = world.cleanText(rest);
+        if (t) { log(s.accountId, 'anúncio', null, t); world.announce(t); }
+        return true;
+      }
+      const tg = splitName(rest);
+      if (!tg) { say('Jogador não encontrado. ' + help); return true; }
+      const reason = (list) => world.cleanText(list.join(' ')).slice(0, 200);
+      try {
+        switch (cmd) {
+          case 'silenciar': {
+            const min = parseInt(tg.rest[0], 10);
+            if (!(min >= 1 && min <= 43200)) { say('Use /silenciar nome minutos [motivo]'); break; }
+            mute(s.accountId, role, tg.c, min, reason(tg.rest.slice(1)));
+            say(tg.c.name + ' silenciado por ' + min + ' min.');
+            break;
+          }
+          case 'dessilenciar': unmute(s.accountId, tg.c); say(tg.c.name + ' pode falar de novo.'); break;
+          case 'expulsar': kick(s.accountId, role, tg.c, reason(tg.rest)); say(tg.c.name + ' foi desconectado.'); break;
+          case 'banir': {
+            const h = parseInt(tg.rest[0], 10);
+            if (!(h >= 0 && h <= 8760)) { say('Use /banir nome horas [motivo] (0 = para sempre)'); break; }
+            ban(s.accountId, role, tg.c, h, reason(tg.rest.slice(1)));
+            say(tg.c.name + (h === 0 ? ' banido.' : ' suspenso por ' + h + ' h.'));
+            break;
+          }
+          case 'desbanir': unban(s.accountId, tg.c); say(tg.c.name + ' pode entrar de novo.'); break;
+          case 'aviso': {
+            const t = reason(tg.rest);
+            if (!t) { say('Use /aviso nome texto'); break; }
+            warn(s.accountId, tg.c, t);
+            say('Aviso enviado para ' + tg.c.name + '.');
+            break;
+          }
+          case 'quem': {
+            const i = playerInfo(tg.c);
+            say(i.name + ' · ' + (i.online ? 'online em ' + i.map : 'offline') + ' · cargo ' + i.role + ' · denúncias ' + i.reports.length
+              + (i.mutedUntil ? ' · silenciado até ' + fmtDate(i.mutedUntil) : '') + (i.bannedUntil ? ' · suspenso' : ''));
+            break;
+          }
+        }
+      } catch (e) { say(e.status ? e.message : 'Erro ao executar o comando.'); if (!e.status) console.error('[moderação]', e); }
+      return true;
+    });
+    world.onHello((s, account) => { s.role = account.role || 'player'; s.mutedUntil = account.muted_until || 0; });
+  }
+
+  return {
+    register, attach, notifyMods, isMod,
+    isStaffId: (accountId) => isStaff(roleOf(accountId)),
+    nameOk: (n) => F().nameOk(n),
+    clean: (t) => F().clean(t),
+    READ_ONLY: ['mod.reports', 'mod.player', 'mod.log'],
+  };
+}
+
+module.exports = { createModeration, makeFilter, ROLES };

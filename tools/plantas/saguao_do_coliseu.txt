@@ -1,0 +1,50 @@
+id: saguao_do_coliseu
+name: Saguão do Coliseu
+biome: forest
+safe: true
+private: true
+fill: p
+
+# Estabelecimento da Mestra Soraya (Coliseu). Só você e o seu grupo se veem aqui dentro.
+
+== terreno ==
+xxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx
+x77p1ppppp1p77x
+xpppppppppppppx
+x|pppp___pppp|x
+xppppp___pppppx
+xpppppppppppppx
+xEEpppppppppEEx
+xpppppppppppppx
+xpppppppppppppx
+xxxxxxpppxxxxxx
+
+== marcas ==
+...............
+...............
+...............
+.......5.......
+...............
+...............
+...............
+...............
+...............
+.......@.......
+......VVV......
+
+== legenda ==
+{
+  "marcas": {
+    "5": {
+      "npc": "coliseu",
+      "dir": "s"
+    },
+    "@": "chegada",
+    "V": {
+      "portal": "vila",
+      "entrada": "coliseu",
+      "label": "Vila Alvorada"
+    }
+  }
+}

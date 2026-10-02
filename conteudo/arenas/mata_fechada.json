@@ -1,0 +1,22 @@
+{
+  "id": "mata_fechada",
+  "name": "Mata Fechada",
+  "biome": "forest",
+  "bgSeed": 1102,
+  "zones": [],
+  "props": [
+    ["bush", 100, 132],
+    ["bush", 172, 202],
+    ["bush", 308, 198],
+    ["bush", 380, 134],
+    ["bush", 92, 278],
+    ["bush", 390, 278],
+    ["mushroom", 240, 160],
+    ["mushroom", 240, 242],
+    ["rock", 58, 202],
+    ["rock", 422, 200],
+    ["hive", 162, 117],
+    ["sporeShroom", 168, 251],
+    ["thornBush", 370, 184]
+  ]
+}
