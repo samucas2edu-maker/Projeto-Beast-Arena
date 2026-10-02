@@ -13,7 +13,8 @@
 // Cabeça = cabeça cristal, chama viva, olhos brilhantes, cabeça bruta e coroa rúnica, feitas do elemento; nos corpos
 // redondos o rosto fica no corpo e a cabeça vira enfeite (crista, chama, sobrancelha de pedra, coroa);
 // braços = punhos flutuantes, braços de energia, lâminas cristalinas, braços de pedra e tentáculos, do elemento;
-// pernas = base rodopiante, pernas de pedra, fragmentos flutuantes, cauda de energia e base sólida.
+// pernas = base rodopiante, pernas de pedra soltas, fragmentos flutuantes, cauda de energia e base sólida (ilha flutuante):
+// todo elemental flutua, e o andar é uma onda no ar (o corpo sobe e desce, as partes balançam juntas), sem passadas.
 // Carinha malvada (olhos bravos e presas); golpe e conjuração com os braços: o punho voa até o alvo, a lâmina corta,
 // o braço de pedra soca e o tentáculo chicoteia.
 // =============================================================
@@ -107,7 +108,7 @@
         .forEach(([x, y, z, rx, ry, rz], i) => B.E(C[0] + x + (i % 2 ? tw : -tw) * 0.3, C[1] + y, C[2] + z, rx, ry, rz, M.cloud, { k: 1.2, g: i < 3 || i === 5 ? G.body : G.seg + i }));
       bolt(B, -2.6, cy - 4.4, 1.0, 5.0, -1); bolt(B, 2.0, cy - 5.4, 0.6, 5.6, 1); bolt(B, -0.2, cy - 3.2, -1.6, 3.8, 1);
       for (const [y, R] of [[cy - 3.0, 2.6], [cy - 4.8, 1.6]]) B.T(tw * 0.4, y, 0, R, 0.5, M.cloud, { k: 0.4, g: G.tail, rot: [tw * 20, 10, 0] });
-      return { core: { c: [C[0], C[1] - 0.4, C[2] + 0.6], r: 3.6 }, top: [0, C[1] + 4.6, C[2] - 0.6], face: 'core', arms: { c: [0, cy + 2.6, 0], x: 8.4, k: 0.9 }, legsY: cy - 3.0 };
+      return { core: { c: [C[0], C[1] - 0.4, C[2] + 0.6], r: 3.6 }, top: [0, C[1] + 4.6, C[2] - 0.6], face: 'core', arms: { c: [0, cy + 2.6, 0], x: 8.4, k: 0.9 }, legsY: cy - 1.8 };
     }
     // tornado de fogo, tromba d'água, redemoinho de areia: um funil de anéis listrados (o elemento e o claro dele) que
     // afina e entorta para baixo, cada anel com a língua do elemento para o lado
@@ -119,12 +120,12 @@
     }
     B.E(0, cy + 3.4, lean, 3.0, 2.6, 3.0, el === 'fire' ? M.flameCore : el === 'water' ? M.water : M.rock, { k: 0.4, g: G.body });
     if (el === 'earth') for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + tw; rockPlate(B, Math.cos(a) * 6.6, cy + 1 + i * 1.2, Math.sin(a) * 4.6, 0.6, 0.5, 0.55, [a * 50, 20, 10], M.stone); }
-    return { core: { c: [0, cy + 3.4, lean], r: 3.0 }, top: [0, cy + 8.6, lean], face: 'core', arms: { c: [0, cy + 2.4, 0], x: 7.8, k: 0.9 }, legsY: cy - 2.6 };
+    return { core: { c: [0, cy + 3.4, lean], r: 3.0 }, top: [0, cy + 8.6, lean], face: 'core', arms: { c: [0, cy + 2.4, 0], x: 7.8, k: 0.9 }, legsY: cy - 1.4 };
   }
   // monólito: o rosto esculpido na frente; obelisco de obsidiana (fogo), pilar de gelo (água), torre de tesla
   // (eletricidade) e menir (terra)
   function baseMonolito(B, P, pose, cy, lean, el) {
-    const s = B.s, bob = pose.walk ? Math.abs(pose.walk) * 0.6 : 0, z = lean * 0.3, y0 = cy + bob;
+    const s = B.s, z = lean * 0.3, y0 = cy;
     const mat = { fire: M.magma, water: M.glass, electric: M.steel, earth: M.stone }[el], rune = { fire: M.flameCore, water: M.foam, electric: M.spark, earth: M.moss }[el];
     B.X(0, y0 + 1.2, z, 3.4, 7.0, 2.2, 0.7, mat, { k: 0, g: G.body, mat2: rune, pat: (x, y, zz) => zz > 1.6 * s && y < (y0 - 0.6) * s && Math.abs(Math.sin(y * 1.1 / s)) < 0.2 && Math.abs(x / s) < 2.2 });
     B.X(0, y0 + 9.0, z, 2.2, 1.4, 1.7, 0.4, mat, { k: 0, g: G.deco, rot: [45, 0, 0] });                   // ponta
@@ -142,7 +143,7 @@
       default: moss(B, 0, y0 + 8.2, z + 0.4, 2.0); moss(B, -2.6, y0 - 3.6, z + 1.8, 1.4); break;
     }
     for (const [x, y, zz] of [[-5.2, 5.6, -0.6], [5.0, -1.8, 0.4], [4.4, 7.8, -1.4]]) B.X(x, y0 + y, zz, 0.9, 0.9, 0.9, 0.2, mat, { k: 0, g: G.deco, rot: [30, 20, 10] });
-    return { core: { c: [0, y0 + 4.6, z + 2.25], r: 2.8 }, top: [0, y0 + 11.2, z], face: 'flat', arms: { c: [0, cy + 2.4, 0], x: 6.8, k: 0.95 }, legsY: cy - 1.8 };
+    return { core: { c: [0, y0 + 4.6, z + 2.25], r: 2.8 }, top: [0, y0 + 11.2, z], face: 'flat', arms: { c: [0, cy + 2.4, 0], x: 6.8, k: 0.95 }, legsY: cy - 1.0 };
   }
   // aglomerado de cristais: cristais de fogo, de gelo, de energia ou um geodo de ametistas saindo do miolo
   function baseCristais(B, P, pose, cy, lean, el) {
@@ -224,7 +225,7 @@
       const st = atk > 0 ? Math.min(1, atk) * (lead ? 1 : 0.3) : 0, cs = atk < 0 ? Math.min(1, -atk) : 0;
       B.push(A.c, 0, 0, 0, A.k);
       const x = sd * A.x / A.k, sh = [sd * 3.8, 1.6, 0];
-      const hand = v3.mix(v3.mix([x, wob * sd * 0.8, 1 + lean], [sd * 1.6, 0.4, 8.4 / A.k + lean], st), [sd * 2.6, 3.4, 4.6], cs);
+      const hand = v3.mix(v3.mix([x, -wob * 0.5, 1 + lean - Math.abs(wob) * 0.3], [sd * 1.6, 0.4, 8.4 / A.k + lean], st), [sd * 2.6, 3.4, 4.6], cs);
       switch (P.arms) {
         case 0: fist(B, el, hand, 1.9, g, st); break;                                                         // punhos flutuantes
         case 1: {                                                                                             // braços de energia
@@ -261,14 +262,33 @@
   }
 
   // ---------------- pernas ----------------
+  // Todo elemental flutua (nada toca o chão): a parte de baixo fica solta embaixo do corpo e, no andar, ondula junto com
+  // ele (pose.walk: walkA em cima, walkB embaixo), balançando como um pêndulo, sem passadas.
   function legs(B, P, cy, pose, el) {
     const wob = pose.walk || 0, X = KIT[el];
     switch (P.legs) {
       case 0: for (let i = 0; i < 3; i++) B.T(0, cy - 6 - i * 1.6, 0, 3.4 - i * 1, 0.55, M.acc, { k: 0, g: G.tail, rot: [wob * 12 * (i + 1), 0, 0] }); break;
-      case 1: for (const sd of [1, -1]) { B.C(sd * 2.2, cy - 4, 0, sd * 2.6, 1.2, wob * sd * 1.6, 1.8, 1.6, X.solid, { k: 0.6, g: sd > 0 ? G.fl : G.fr }); B.X(sd * 2.6, 0.9, wob * sd * 1.6 + 0.4, 1.8, 0.9, 2.2, 0.4, X.solid, { k: 0.3, g: sd > 0 ? G.fl : G.fr }); } break;
-      case 2: for (const [x, z] of [[-2.4, 1], [2.4, 1], [0, -2]]) B.C(x, cy - 5.6, z, x * 1.1, cy - 9.2 + Math.abs(wob), z, 1.2, 0.2, X.crys, { k: 0, g: G.tail }); break;
+      case 1: // pernas de pedra soltas: coxa, canela e pé em blocos separados, presos pela luz do elemento (balançam juntas)
+        for (const sd of [1, -1]) {
+          const g = sd > 0 ? G.fl : G.fr, sw = wob * 0.5;
+          B.X(sd * 2.3, cy - 4.3, sw * 0.3, 1.5, 1.1, 1.5, 0.45, X.solid, { k: 0, g, rot: [sw * 8, 0, sd * 6] });
+          B.X(sd * 2.5, cy - 6.7, sw * 0.8, 1.3, 0.95, 1.3, 0.4, X.solid, { k: 0, g, rot: [sw * 12, 12, sd * 4] });
+          B.X(sd * 2.6, cy - 8.6, sw * 1.2 + 0.5, 1.4, 0.55, 1.8, 0.3, X.solid, { k: 0, g, rot: [sw * 16, 0, 0] });
+          for (const [y, z] of [[-5.5, sw * 0.55], [-7.75, sw * 1.0 + 0.2]]) B.E(sd * 2.4, cy + y, z, 0.5, 0.42, 0.5, X.lite, { k: 0, g: G.deco });
+        }
+        break;
+      case 2: for (const [x, z] of [[-2.4, 1], [2.4, 1], [0, -2]]) B.C(x, cy - 5.6, z, x * 1.1, cy - 9.2, z - wob * 0.7, 1.2, 0.2, X.crys, { k: 0, g: G.tail }); break;
       case 3: B.limb([[0, cy - 4, 0], [wob, cy - 7, -1.6], [wob * 2 + 1.2, cy - 9, -1], [wob * 2 + 0.6, cy - 10, 0.6]], 3, 0.5, X.body, { k: 1.2, g: G.tail }); break;
-      default: B.X(0, 1.4, 0, 5, 1.4, 4.4, 0.8, X.solid, { k: 0, g: G.tail }); if (cy > 9) B.C(0, 2.4, 0, 0, cy - 4, 0, 2.6, 2.2, X.solid, { k: 0.8, g: G.tail }); break;
+      default: { // base sólida: um pedaço de chão do elemento (rocha de magma, gelo, metal ou pedra) flutuando embaixo do
+        //          corpo, de ponta para baixo, com pedrinhas soltas caindo dela; no andar balança como um barco
+        const by = cy - 4.6, tilt = wob * 6;
+        B.E(0, by, 0, 4.4, 0.9, 3.8, X.solid, { k: 0.6, g: G.tail, rot: [tilt, 0, 0] });
+        B.C(0, by - 0.2, 0, wob * 0.4, by - 4.6, 0, 3.9, 0.5, X.solid, { k: 0.8, g: G.tail });
+        for (const [x, z, r] of [[-2.6, 1.2, 0.9], [2.2, -1.4, 0.8], [0.6, 2.4, 0.7]]) rockPlate(B, x * 0.9, by - 2.0, z * 0.8, r, r * 0.8, r, [30, 20, 10], X.solid);
+        B.E(0, by + 0.75, 0, 3.6, 0.3, 3.0, X.lite, { k: 0, g: G.deco, rot: [tilt, 0, 0] });                          // a superfície (musgo, espuma, faísca, brasa)
+        for (const [x, y, z, r] of [[-1.4, -5.0, 0.6, 0.6], [1.2, -5.8, -0.4, 0.45]]) B.E(x + wob * 0.3, by + y, z, r, r, r, X.solid, { k: 0, g: G.deco });
+        break;
+      }
     }
   }
 
@@ -289,13 +309,15 @@
   function elemental(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size), el = mon.element in KIT ? mon.element : 'fire';
     const lean = (pose.atk || 0) * 1.4, wob = pose.walk || 0;
-    const cy = 10.4 + (pose.walk ? Math.abs(wob) * 0.6 : 0);
+    // flutua acima do chão (o vórtice e o monólito, que descem mais, um pouco mais alto); no andar o corpo sobe e desce
+    // numa onda (walkA no alto, walkB embaixo), sem passadas
+    const cy = 12.0 + (P.body === 2 ? 1.6 : P.body === 3 ? 1.0 : 0) + wob * 0.5;
     const K = (BASES[P.body] || baseNucleo)(B, P, pose, cy, lean, el);
     legs(B, P, K.legsY, pose, el);
     head(B, P, K, el, pal);
     arms(B, P, K.arms, pose, lean, el);
     special(B, el, K, pose);
-    B.hover = P.legs === 1 || P.legs === 4 ? 0 : 3.2;
+    B.hover = 3.2;
     return B;
   }
 
@@ -304,6 +326,6 @@
     build: elemental,
     scale: (mon) => SCALE[mon.parts.body] || 1.12,
     yaw: () => ({ front: 18, side: 90, back: 162 }),
-    hovers: (mon) => mon.parts.legs !== 1 && mon.parts.legs !== 4,
+    hovers: () => true,   // todo elemental flutua (também com Pernas de Pedra e Base Sólida)
   });
 })();

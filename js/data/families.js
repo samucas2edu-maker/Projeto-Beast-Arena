@@ -297,7 +297,7 @@ const FAMILIES = {
     parts: {
       body:    [P('Corpo de Lençol', ['ethereal', 'direPresence']), P('Corpo de Névoa', ['ethereal', 'elementalAura', 'sixthSense']),
                 P('Armadura Vazia', ['direPresence', 'ironWill']), P('Corpo de Esqueleto', ['direPresence', 'lightFrame']),
-                P('Espectro Serpente', ['elementalAura', 'direPresence', 'elementalSteps'])],
+                P('Noiva Fantasma', ['elementalAura', 'direPresence', 'elementalSteps'])],
       head:    [P('Máscara Sorridente', ['terror', 'confusion', 'wither']), P('Crânio', ['soulHarvest', 'wither', 'plague']),
                 P('Cabeça Lanterna', ['terror', 'blindingFlash', 'wither']), P('Capuz Vazio', ['drain', 'curse', 'soulHarvest']),
                 P('Olho Único', ['hypnoGaze', 'terror', 'plague'])],

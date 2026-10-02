@@ -803,6 +803,58 @@ section('Golpe com as mãos e visual das raças (v0.28)');
     el(0, 'fire').has(M.flame) && el(0, 'water').has(M.water) && el(2, 'electric').has(M.cloud) && el(0, 'earth').has(M.rock) && !el(0, 'water').has(M.flame));
 }
 
+section('Serpente que rasteja, Noiva Fantasma, ente e elementais flutuando (v0.28.1)');
+{
+  const G = Models.G, M = Models.M, avg = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  // ponto mais baixo exato de cada peça (elipsoide, cone, caixa arredondada e toro, girados ou não)
+  const low = (p) => {
+    const m = p.m, ey = (i) => (m ? Math.abs(m[i * 3 + 1]) : i === 1 ? 1 : 0);
+    switch (p.t) {
+      case 0: return p.cy - Math.hypot(ey(0) * p.rx, ey(1) * p.ry, ey(2) * p.rz);
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - (ey(0) * p.hx + ey(1) * p.hy + ey(2) * p.hz) - p.r;
+      default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
+    }
+  };
+  // Corpo de Serpente: rasteja como a Dama das Águas (4 quadros de onda diferentes); no desmaio fica deitada (a cauda não sobe)
+  const serp = mon({ family: 'reptile', seed: 831, parts: { body: 2, head: 4, arms: 0, legs: 0 }, element: 'earth' });
+  const wave = (w) => Models.build(serp, { walk: w }).prims.filter((p) => p.g === G.body).reduce((t, p) => t + p.bc[0], 0).toFixed(3);
+  const tallest = (pose) => Math.max(...Models.build(serp, pose).prims.filter((p) => p.g === G.body).map((p) => p.bc[1]));
+  check('o Corpo de Serpente rasteja como a Dama das Águas: 4 quadros de onda diferentes e, no desmaio, deitado no chão',
+    Models.slithers(serp) && !Models.slithers(mon({ family: 'reptile', seed: 832, parts: { body: 0, head: 0, arms: 0, legs: 0 }, element: 'earth' })) &&
+    new Set([0, 1, 2, -1].map(wave)).size === 4 && tallest({ ko: 1 }) < tallest({}) * 0.35);
+  // Noiva Fantasma (no lugar do Espectro Serpente): encaixa com todas as cabeças, braços e partes de baixo
+  let fits = 0;
+  for (let h = 0; h < 5; h++) for (let a = 0; a < 5; a++) for (let l = 0; l < 5; l++) {
+    const ps = Models.build(mon({ family: 'ghost', seed: 840 + h * 25 + a * 5 + l, parts: { body: 4, head: h, arms: a, legs: l }, element: 'water' }), {}).prims;
+    const ys = (g) => ps.filter((p) => p.g === g).map((p) => p.bc[1]);
+    if (Math.max(...ys(G.head)) > Math.max(...ys(G.armL), ...ys(G.armR)) && Math.min(...ys(G.tail)) < Math.min(...ys(G.body))) fits++;
+  }
+  check('a Noiva Fantasma encaixa com as 5 cabeças, os 5 braços e as 5 partes de baixo (rosto em cima, braços nos ombros, a parte de baixo embaixo)',
+    fits === 125 && FAMILIES.ghost.parts.body[4].name === 'Noiva Fantasma' && !FAMILIES.ghost.parts.body.some((p) => /Serpente/.test(p.name)), fits + '/125');
+  // Árvore Sagrada: um ente (braços de galho com dedos de graveto, rosto na cabeça e raízes)
+  const tree = Models.build(mon({ family: 'god', seed: 850, parts: { body: 3, head: 0, arms: 0, legs: 0 }, element: 'earth' }), {});
+  check('a Árvore Sagrada é um ente: braços de madeira, rosto (olhos e boca) e raízes no pé do tronco',
+    tree.prims.filter((p) => (p.g === G.armL || p.g === G.armR) && p.mat === M.wood).length >= 8 && tree.decals.length >= 3 &&
+    tree.prims.filter((p) => p.g === G.tail && p.mat === M.wood).length >= 8);
+  // elementais: todos flutuam (nenhuma peça chega ao chão, parado ou andando) e andam sem passadas (braços e pernas juntos)
+  let floats = 0, together = 0, lowest = Infinity, n = 0;
+  for (let b = 0; b < 5; b++) for (let l = 0; l < 5; l++) for (const element of ['fire', 'water', 'electric', 'earth']) {
+    const m = mon({ family: 'elemental', seed: 860 + b * 5 + l, parts: { body: b, head: 0, arms: 0, legs: l }, element });
+    n++;
+    if (Models.hovers(m)) floats++;
+    for (const w of [0, 1, -1]) lowest = Math.min(lowest, ...Models.build(m, { walk: w }).prims.map(low));
+    const A = Models.build(m, { walk: 1 }).prims, Bk = Models.build(m, { walk: -1 }).prims;
+    const d = (g, k) => avg(A.filter((p) => p.g === g).map((p) => p.bc[k])) - avg(Bk.filter((p) => p.g === g).map((p) => p.bc[k]));
+    const arms = Math.sign(d(G.armL, 1)) === Math.sign(d(G.armR, 1));
+    const legs = l !== 1 || (Math.sign(d(G.fl, 2)) === Math.sign(d(G.fr, 2)) && d(G.fl, 2) !== 0);
+    if (arms && legs) together++;
+  }
+  check('todo elemental flutua (também com Pernas de Pedra e Base Sólida): nada chega ao chão, parado ou andando',
+    floats === n && lowest > 0.3, 'flutuam ' + floats + '/' + n + ', ponto mais baixo ' + lowest.toFixed(2));
+  check('... e anda numa onda no ar, sem passadas: os braços e as pernas de pedra balançam juntos', together === n, together + '/' + n);
+}
+
 section('Traços com efeito real');
 {
   const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);

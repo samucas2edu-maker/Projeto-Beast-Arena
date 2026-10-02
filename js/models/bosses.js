@@ -181,10 +181,12 @@
     const te = body[N - 1], tp = body[N - 2];
     for (const sd of [1, -1]) B.E(te.x + sd * 1.1, te.y + 0.4, te.z - 0.8, 0.35, 1.6, 2.4, M.mark, { k: 0.5, g: G.tail, rot: [0, Math.atan2(te.x - tp.x, te.z - tp.z) * 180 / Math.PI, sd * 40] });
     // ---------- pescoço erguido (naja): sai da frente do corpo e sobe; preparação recua, golpe avança ----------
-    const b0 = body[0];
-    const hy = 14.2 + rear * 2.2 - lunge * 4.6, hz = 8.4 + lunge * 6.0 - rear * 2.6, hx = b0.x * 0.25;
+    // desmaio (pose.ko): o pescoço tomba para a frente até a cabeça deitar no chão
+    const b0 = body[0], fall = pose.ko || 0;
+    const hy = lerp(14.2 + rear * 2.2 - lunge * 4.6, 3.6, fall), hz = 8.4 + lunge * 6.0 - rear * 2.6 + fall * 6.0, hx = b0.x * 0.25;
     const sway = w ? Math.sin(ph) * 0.6 : 0;
-    const neck = [[b0.x, b0.y, b0.z], [b0.x * 0.7 + sway, 3.6, 4.6], [b0.x * 0.4 + sway, 7.6 + rear * 0.6, 6.4 - rear * 0.6], [hx - sway * 0.4, 11.0 + rear * 1.4 - lunge * 2.4, 7.0 + lunge * 2.6 - rear * 1.6], [hx, hy - 1.6, hz - 1.4]];
+    const neck = [[b0.x, b0.y, b0.z], [b0.x * 0.7 + sway, lerp(3.6, 2.8, fall), 4.6 + fall * 1.6], [b0.x * 0.4 + sway, lerp(7.6 + rear * 0.6, 3.0, fall), 6.4 - rear * 0.6 + fall * 3.4],
+      [hx - sway * 0.4, lerp(11.0 + rear * 1.4 - lunge * 2.4, 3.2, fall), 7.0 + lunge * 2.6 - rear * 1.6 + fall * 5.6], [hx, hy - lerp(1.6, 0.2, fall), hz - 1.4]];
     B.limb(neck, 2.7, 1.9, M.body, { k: 1.3, g: G.body });
     for (let i = 1; i < neck.length - 1; i++) {                                                          // ventre perolado
       const p = neck[i], q = neck[i + 1];

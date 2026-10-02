@@ -6,7 +6,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, quadLegs, flame, bolt,
-    flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss, v3, ik2, handTarget, casting } = Models.kit;
+    flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss, drawSpine, v3, ik2, handTarget, casting } = Models.kit;
   let EL = 'water';   // elemento do monstro em montagem (para a ponta da cauda)
 
   // ---------------- peças compartilhadas ----------------
@@ -134,52 +134,84 @@
     };
   }
 
-  // Serpente (v0.28): uma naja de verdade. O corpo fica enrolado no chão numa espiral (as voltas de fora embaixo, as de
-  // dentro subindo por cima delas, cada volta com o seu contorno), com manchas escuras no lombo; de dentro da espiral o
-  // pescoço sobe em S, de ventre claro, e a cabeça olha para a frente. A ponta da cauda sai da volta de fora. Andar: a
-  // espiral gira um pouco e o pescoço balança; golpe: o bote (o pescoço estica para a frente e para baixo); preparação: o
-  // pescoço recua e empina.
+  // Serpente: rasteja como a Dama das Águas. O corpo longo fica todo no chão em S, com manchas escuras no lombo, e uma
+  // onda corre dele até a cauda (pose.walk = fase da onda: 0, 1, 2 e -1 são os quatro quadros do rastejar, ver SLITHER
+  // em render.js); a frente se ergue como uma naja, de ventre claro, com a cabeça olhando para a frente. A cauda muda
+  // com as pernas: anéis, clava, espinhos no lombo, perninhas ao longo do corpo ou a ponta enrolada no chão. Golpe: o
+  // bote (o pescoço estica para a frente e para baixo); preparação: o pescoço recua e empina; desmaio: a frente tomba.
   function baseSerpente(B, mon, pose, P) {
     const s = B.s, a = pose.atk || 0, lunge = Math.max(0, a), rear = Math.max(0, -a), w = pose.walk || 0;
-    const thick = P.legs === 0 ? 1.16 : 1, turns = P.legs === 4 ? 1.8 : 1.3, cz = -1.2;
-    const N = P.legs === 4 ? 20 : 16, coil = [];
+    const thick = P.legs === 0 ? 1.16 : 1, curl = P.legs === 4;
+    // ---------- corpo deitado em S, da frente (onde o pescoço sobe) até a cauda ----------
+    const N = 14, ph = w * Math.PI / 2, z0 = 3.0, z1 = curl ? -11.5 : -15.5, rEnd = curl ? 0.95 : 0.45;
+    const body = [];
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1);
-      const ang = (t - 1) * turns * Math.PI * 2 + w * 0.3 * (1 - t);
-      const R = lerp(P.legs === 4 ? 7.6 : 7.0, 2.5, Math.pow(t, 0.85));
-      const r = lerp(0.45, 1.95, Math.pow(t, 0.55)) * thick;
-      coil.push({ x: Math.sin(ang) * R, y: r * 0.92 + Math.max(0, t - 0.4) * (P.legs === 4 ? 5.2 : 3.6), z: cz + Math.cos(ang) * R, r });
+      const r = lerp(1.95, rEnd, Math.pow(t, 1.15)) * thick;
+      const amp = (1.5 + 2.3 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * (1 - t * 0.25);
+      body.push({ x: Math.sin(t * 1.3 * Math.PI * 2 - ph) * amp * Math.min(1, t * 4 + 0.15), y: r * 0.92, z: lerp(z0, z1, t), r });
     }
     // manchas escuras no lombo (só por cima: de lado continua a cor do corpo)
-    const blot = (x, y, z) => y > 1.5 * s && Math.sin(x * 1.7 / s + 0.4) * Math.sin(z * 1.6 / s + 1.1) > 0.36;
-    for (let i = 0; i < N - 1; i++) {
-      const p = coil[i], q = coil[i + 1];
-      B.C(p.x, p.y, p.z, q.x, q.y, q.z, p.r, q.r, M.body, { k: 0.55, g: G.seg + (Math.floor(i / 5) % 4), mat2: M.body2, pat: blot });
+    const rAt = (z) => lerp(1.95, rEnd, Math.pow(clamp((z0 - z) / (z0 - z1), 0, 1), 1.15)) * thick;
+    const blot = (x, y, z) => y > rAt(z / s) * 1.25 * s && Math.sin(x * 1.7 / s + 0.4) * Math.sin(z * 1.6 / s + 1.1) > 0.3;
+    drawSpine(B, body, M.body, { k: 1.0, g: G.body, mat2: M.body2, pat: blot });
+    // Corpo Enrolado: a ponta da cauda se enrola no chão numa espiral que continua o S (as voltas de dentro por cima)
+    let tip = body;
+    if (curl) {
+      const e = body[N - 1], p = body[N - 2], dl = Math.hypot(e.x - p.x, e.z - p.z) || 1;
+      const d = [(e.x - p.x) / dl, (e.z - p.z) / dl], n = [d[1], -d[0]], R0 = 2.7, M2 = 11, coil = [e];
+      const c = [e.x + n[0] * R0, e.z + n[1] * R0];
+      for (let i = 1; i <= M2; i++) {
+        const t = i / M2, th = t * Math.PI * 2.3, R = R0 * (1 - 0.55 * t), r = lerp(rEnd, 0.42, t) * thick;
+        coil.push({ x: c[0] + R * (-n[0] * Math.cos(th) + d[0] * Math.sin(th)), y: r * 0.92 + t * 0.9, z: c[1] + R * (-n[1] * Math.cos(th) + d[1] * Math.sin(th)), r });
+      }
+      for (let i = 0; i < coil.length - 1; i++) {
+        const q0 = coil[i], q1 = coil[i + 1];
+        B.C(q0.x, q0.y, q0.z, q1.x, q1.y, q1.z, q0.r, q1.r, M.body, { k: 0.55, g: G.seg + (Math.floor(i / 4) % 3), mat2: M.body2, pat: blot });
+      }
+      tip = coil;
     }
-    // pescoço em S saindo da espiral, de ventre claro na frente
-    const c0 = coil[N - 1], sway = w * 0.7;
-    const neck = [[c0.x, c0.y, c0.z], [sway * 0.5, c0.y + 3.4 + rear * 0.4, c0.z + 0.9 + lunge * 1.4 - rear * 0.5],
-      [sway, c0.y + 6.6 + rear * 0.9 - lunge * 1.4, c0.z + 0.1 + lunge * 3.0 - rear * 1.4], [sway * 0.4, c0.y + 9.0 + rear * 1.3 - lunge * 2.8, c0.z + 1.3 + lunge * 4.6 - rear * 1.8]];
+    // ---------- pescoço erguido (naja): sai da frente do corpo e sobe; preparação recua, golpe avança, desmaio tomba ----------
+    const b0 = body[0], sway = w ? Math.sin(ph) * 0.6 : 0, hx = b0.x * 0.25, fall = pose.ko || 0;
+    const neck = [[b0.x, b0.y, b0.z],
+      [b0.x * 0.7 + sway, lerp(4.4 + rear * 0.3, 2.4, fall), 4.6 + lunge * 0.6 - rear * 0.4 + fall * 1.2],
+      [b0.x * 0.4 + sway, lerp(7.6 + rear * 0.9 - lunge * 1.4, 2.6, fall), 5.4 + lunge * 2.4 - rear * 1.2 + fall * 3.0],
+      [hx - sway * 0.4, lerp(10.6 + rear * 1.3 - lunge * 2.8, 2.8, fall), 6.0 + lunge * 4.4 - rear * 1.8 + fall * 5.0]];
     B.limb(neck, 1.95 * thick, 1.45 * thick, M.body, { k: 0.9, g: G.body });
-    for (let i = 0; i < neck.length - 1; i++) {
+    for (let i = 0; i < neck.length - 1; i++) {                                                             // ventre claro
       const p = neck[i], q = neck[i + 1], r0 = lerp(1.95, 1.45, i / 3) * thick;
       B.C(p[0], p[1], p[2] + r0 * 0.5, q[0], q[1], q[2] + r0 * 0.45, r0 * 0.66, r0 * 0.6, M.belly, { k: 0.5, g: G.body });
     }
-    // ponta da cauda: as variações da parte de pernas/cauda (anéis, clava, espinhos, perninhas, volta a mais)
-    const t0 = coil[0], t1 = coil[1];
-    if (P.legs === 0) for (const i of [2, 4, 6]) { const p = coil[i]; B.E(p.x, p.y, p.z, p.r * 1.12, p.r * 1.12, p.r * 0.5, M.mark, { k: 0.2, g: G.tail, rot: [Math.atan2(coil[i + 1].x - p.x, coil[i + 1].z - p.z) * 180 / Math.PI, 0, 0] }); }
+    // ---------- a cauda: as variações da parte de pernas/cauda ----------
+    const yawAt = (i) => Math.atan2(body[i + 1].x - body[i].x, body[i + 1].z - body[i].z) * 180 / Math.PI;
+    if (P.legs === 0) for (const i of [7, 9, 11]) { const p = body[i]; B.E(p.x, p.y, p.z, p.r * 1.12, p.r * 1.12, p.r * 0.5, M.mark, { k: 0.2, g: G.tail, rot: [yawAt(i), 0, 0] }); }
+    const te = tip[tip.length - 1], tp = tip[tip.length - 2];
     if (P.legs === 1) {
-      B.E(t0.x, t0.y + 0.6, t0.z, 1.7, 1.5, 1.7, M.horn, { k: 0.4, g: G.tail });
-      for (const [dx, dy, dz] of [[1, 0.2, 0], [-1, 0.2, 0], [0, 1, 0], [0, 0.2, 1]]) spike(B, t0.x + dx * 1.3, t0.y + 0.6 + dy * 1.3, t0.z + dz * 1.3, t0.x + dx * 2.6, t0.y + 0.6 + dy * 2.6, t0.z + dz * 2.6, 0.55, M.horn, { g: G.tail });
+      B.E(te.x, te.y + 0.6, te.z, 1.7, 1.5, 1.7, M.horn, { k: 0.4, g: G.tail });
+      for (const [dx, dy, dz] of [[1, 0.2, 0], [-1, 0.2, 0], [0, 1, 0], [0, 0.2, -1]]) spike(B, te.x + dx * 1.3, te.y + 0.6 + dy * 1.3, te.z + dz * 1.3, te.x + dx * 2.6, te.y + 0.6 + dy * 2.6, te.z + dz * 2.6, 0.55, M.horn, { g: G.tail });
     }
-    if (P.legs === 2) for (let i = 3; i < N - 3; i += 2) { const p = coil[i]; spike(B, p.x, p.y + p.r * 0.7, p.z, p.x * 1.05, p.y + p.r + 1.8, p.z, 0.55 + p.r * 0.18, M.horn, { g: G.tail }); }
-    if (P.legs === 3) for (const sd of [1, -1]) hindLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 3.6, 2.6, cz + 1.6], cz + 2.2 + sd * w * 1.2, 0, 0.72, 1.18);
-    tailTip(B, [t0.x + (t0.x - t1.x) * 0.3, t0.y + 0.2, t0.z + (t0.z - t1.z) * 0.3], 0.75);
+    if (P.legs === 2) for (let i = 1; i < N - 2; i += 2) { const p = body[i]; spike(B, p.x, p.y + p.r * 0.7, p.z, p.x, p.y + p.r + 1.5 - i * 0.05, p.z - 1.0, 0.45 + p.r * 0.2, M.horn, { g: G.tail }); }
+    if (P.legs === 3) {
+      // dois pares de perninhas ao longo do corpo, remando no ritmo da onda
+      for (const [i, g0] of [[3, 0], [7, 1]]) {
+        const p = body[i], yw = yawAt(i);
+        B.push([p.x, 0, p.z], yw, 0, 0, 1);
+        for (const sd of [1, -1]) {
+          const st = w ? Math.sin(ph + sd * Math.PI / 2 + g0 * Math.PI) : 0, g = sd > 0 ? (g0 ? G.hl : G.fl) : (g0 ? G.hr : G.fr);
+          const hip = [sd * p.r * 0.75, p.y - 0.1, 0], fx = sd * (p.r + 1.7), fz = st * 1.1, lift = Math.max(0, st) * 0.5;
+          B.C(hip[0], hip[1], hip[2], fx, 0.9 + lift, fz + 0.3, 1.0, 0.75, M.body, { k: 0.8, g });
+          B.E(fx, 0.55 + lift, fz + 0.8, 0.95, 0.55, 1.2, M.body, { k: 0.5, g });
+          for (const d of [-0.5, 0, 0.5]) B.C(fx + d, 0.45 + lift, fz + 1.6, fx + d * 1.2, 0.15 + lift, fz + 2.4, 0.3, 0.1, M.claw, { k: 0, g });
+        }
+        B.pop();
+      }
+    }
+    tailTip(B, [te.x + (te.x - tp.x) * 0.3, te.y + 0.2, te.z + (te.z - tp.z) * 0.3], 0.75);
     const top = neck[3];
     return {
-      head: { c: [top[0], top[1] + 1.4, top[2] + 1.5], k: 0.92 },
+      head: { c: [top[0], top[1] + lerp(1.4, 0.4, fall), top[2] + 1.5], k: 0.92 },
       arms: { at: (sd) => [neck[1][0] + sd * 1.7, neck[1][1] + 0.9, neck[1][2] + 1.5], k: 0.9 },
-      back: { o: [neck[2][0], neck[2][1] - 0.2, neck[2][2] - 1.2], pitch: -78, k: 0.62 },
+      back: { o: [neck[2][0], neck[2][1] - 0.2, neck[2][2] - 1.2], pitch: lerp(-74, 0, fall), k: 0.62 },
     };
   }
 
@@ -324,5 +356,6 @@
     scale: (mon) => SCALE[mon.parts.body] || 0.98,
     yaw: (mon) => (mon.parts.body === 2 || mon.parts.body === 4 ? { front: 26, side: 90, back: 154 } : null),
     hovers: () => false,
+    slithers: (mon) => mon.parts.body === 2,   // Corpo de Serpente: rasteja como a Dama das Águas (onda em 4 quadros)
   });
 })();

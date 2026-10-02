@@ -646,7 +646,7 @@ const WorldView = {
       const hx = e.hx || 1;
       const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
       const fly = Models.flies(e.mon);
-      const pose = fly ? this.flapPose(t, 2.4, e.walkPh) : moving ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
+      const pose = fly ? this.flapPose(t, 2.4, e.walkPh) : moving ? (Models.slithers(e.mon) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
       const f = MonsterSprites.get(e.mon, view, pose);
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
@@ -839,7 +839,7 @@ const WorldView = {
     const hx = e.hx || 1;
     const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
     const ph = e.walkPh + 0.7 + fl.i * 1.3;
-    const pose = Models.flies(look) ? this.flapPose(t, 2.4, ph) : e.path ? ['walkA', 'pass', 'walkB', 'pass'][Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const pose = Models.flies(look) ? this.flapPose(t, 2.4, ph) : e.path ? (Models.slithers(look) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
     const f = MonsterSprites.get(look, view, pose);
     const base = MonsterSprites.frame(look, view, 'idle');
     const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;

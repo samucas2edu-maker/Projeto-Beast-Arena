@@ -802,7 +802,8 @@ const Models = (() => {
       }
       if (belly === Infinity) belly = 0;
       const k = Math.min(1, pose.ko), drop = (Math.max(0, belly) + top * 0.12) / B.s * k;
-      const R = rot3(0, 30 * k, 13 * k);
+      // quem rasteja já está deitado: só rola de lado (o próprio modelo baixa o pescoço com pose.ko)
+      const R = rot3(0, (d.slithers && d.slithers(mon) ? 0 : 30) * k, 13 * k);
       CUR.root = { o: [0, -drop, 0], R };
       B = d.build(m2, pose, pal);
       CUR.root = null;

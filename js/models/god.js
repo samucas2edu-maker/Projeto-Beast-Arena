@@ -6,7 +6,8 @@
 //    membrana abertas;
 //  Corpo Seráfico = ofanim, o anjo bíblico: um olho gigante de pálpebras de ouro dentro de anéis que giram, cheios de
 //    olhinhos, com seis asas em volta;
-//  Árvore Sagrada = árvore com rosto no tronco, copa em tufos, flores e frutos de luz;
+//  Árvore Sagrada = ente (Treant): tronco-torso de casca, rosto com barba de musgo, galhada com a copa, braços de galho
+//    e raízes;
 //  Corpo Estelar = anjo caído das estrelas: corpete de céu noturno, asas rasgadas do vazio e planetinhas em volta.
 // Cabeça = coroa solar, máscara divina (elmo de ouro com viseira em T e asas), três faces, auréola, olhar onisciente;
 // braços = braços múltiplos, mãos de luz, asas seráficas (voa), braços dourados (com a espada de luz), mãos sábias
@@ -15,7 +16,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, bolt, flameRing, bubble, spark, rockCluster, featherWing, membraneWing,
-    headSteady, wingGlide, v3, ik2, handTarget, shoulderAt, casting, rot3, mulv, pat } = Models.kit;
+    headSteady, wingGlide, v3, ik2, handTarget, shoulderAt, casting, clawsAlong, rot3, mulv, pat } = Models.kit;
   const DEG = Math.PI / 180;
 
   const barkPat = (s) => (x, y, z) => Math.sin(x * 2.6 / s + Math.sin(y * 0.9 / s) * 1.4) > 0.55;
@@ -121,24 +122,49 @@
     return { head: { c: oc, k: 1, kind: 'orb', r: 3.6 }, sh: (sd) => [sd * 3.8, ty + 2.2, 0.8], rest: (sd) => [sd * 5.8, ty + 0.4, 2.4],
       L: [2.2, 2.2], armK: 0.9, wing: (sd) => [sd * 2.6, ty + 4.8, -2.6], lower: { y: ty + 0.4, r: 2.0, mat: M.metal } };
   }
+  // Árvore Sagrada: um ente (Treant), a árvore que anda. Tronco de casca grossa como torso (fino na cintura, largo no
+  // peito), curvado para a frente, com nós de madeira, musgo e um galhinho brotando em cada ombro; a cabeça é o alto do
+  // tronco, com a testa de casca pesada, o nariz de nó, os olhos acesos e a barba de musgo; no alto e atrás da cabeça, um
+  // cabelo de folhas, e dela sobe a galhada (dois galhos com tufos de folhas, flores e frutos de luz nas pontas); os
+  // braços são galhos nodosos com dedos de graveto e, do pé do tronco, saem raízes (penduradas quando flutua). As folhas
+  // balançam no passo.
   function baseArvore(B, P, ty, lean, pose) {
-    const s = B.s, sw = (pose.walk || 0) * 0.5 + lean * 0.4;
-    B.C(0, ty - 4.0, 0, 0, ty + 4.6, -0.4, 3.3, 2.3, M.wood, { k: 1, g: G.body, mat2: M.dark, pat: barkPat(s) });   // tronco
-    for (const sd of [1, -1]) {                                                                                // galhos até a copa
-      B.limb([[sd * 1.6, ty + 3.4, -0.4], [sd * 3.6, ty + 6.4, -0.8], [sd * 5.2, ty + 8.0, -0.8]], 1.0, 0.5, M.wood, { k: 0.6, g: G.body });
-      B.limb([[sd * 0.8, ty + 4.2, -0.6], [sd * 1.8, ty + 8.0, -1.2], [sd * 3.2, ty + 10.0, -1.2]], 0.9, 0.45, M.wood, { k: 0.6, g: G.body });
+    const s = B.s, w = pose.walk || 0, sw = w * 0.5 + lean * 0.4, z = lean * 0.5;
+    const bark = { mat2: M.dark, pat: barkPat(s) }, sx = (y) => sw * (y - 5) * 0.14;
+    B.C(0, ty - 3.6, -0.3, 0, ty + 3.0, 0.2 + z, 2.3, 3.2, M.wood, Object.assign({ k: 1.2, g: G.body }, bark));          // tronco-torso
+    for (const sd of [1, -1]) {
+      B.E(sd * 3.2, ty + 3.0, z * 0.8, 1.9, 1.7, 1.9, M.wood, Object.assign({ k: 1.0, g: G.body }, bark));                 // ombros (nós)
+      B.E(sd * 3.4, ty + 4.4, z * 0.8 - 0.2, 1.5, 0.55, 1.5, M.moss, { k: 0.4, g: G.deco });                              // musgo
+      B.limb([[sd * 3.8, ty + 3.8, -0.4], [sd * 5.0, ty + 5.4, -0.8]], 0.4, 0.2, M.wood, { k: 0.3, g: G.deco });          // galhinho brotando
+      B.E(sd * 5.2 + sx(5.8), ty + 5.8, -0.8, 0.9, 0.6, 0.9, M.leaf, { k: 0.3, g: G.deco });
     }
-    // copa em tufos (cada tufo um grupo: linhas entre eles), balança no passo
-    const LOBES = [[0, 12.4, -1.4, 3.6, 3.0, 3.2], [-4.0, 11.0, -1.0, 3.1, 2.7, 2.9], [4.0, 11.2, -1.2, 3.1, 2.7, 2.9],
-      [-5.8, 8.2, -0.4, 2.5, 2.2, 2.4], [5.8, 8.4, -0.6, 2.5, 2.2, 2.4], [0, 9.4, -3.6, 3.6, 2.8, 2.6], [0.4, 9.6, 1.4, 3.0, 2.4, 2.2]];
-    LOBES.forEach(([x, y, z, rx, ry, rz], i) => B.E(x + sw * (y - 6) * 0.15, ty + y, z, rx, ry, rz, M.leaf, { k: 0.8, g: G.seg + (i % 3) }));
-    for (const [x, y, z] of [[-4.6, 12.6, 0.8], [3.4, 13.6, 0.6], [6.6, 9.4, 1.0], [-6.6, 8.8, 1.0], [0.6, 15.0, 0.2], [1.6, 10.6, 1.8]])
-      B.E(x + sw * (y - 6) * 0.15, ty + y, z, 0.75, 0.75, 0.75, M.pink, { k: 0, g: G.deco });                // flores
-    for (const [x, y, z] of [[-2.4, 10.4, 1.6], [2.8, 12.4, 1.4], [5.2, 10.8, 1.0], [-5.6, 10.6, 0.8]])
-      B.E(x + sw * (y - 6) * 0.15, ty + y, z, 0.7, 0.85, 0.7, M.holy, { k: 0, g: G.deco });                  // frutos de luz
-    return { head: { c: [0, ty + 2.4, 2.1 + lean * 0.3], k: 0.9, kind: 'tree', r: 2.6, top: [sw * 1.4, ty + 13.0, -1.4] },
-      sh: (sd) => [sd * 2.6, ty + 1.6, 0.4], rest: (sd) => [sd * 5.2, ty - 0.8, 1.6], L: [2.8, 2.6], armK: 1, wood: true,
-      wing: (sd) => [sd * 1.6, ty + 3.2, -2.4], lower: { y: ty - 3.6, r: 3.2, mat: M.wood } };
+    const hz = 1.0 + z;                                                                                                   // cabeça um pouco à frente (curvado)
+    B.E(0, ty + 6.0, hz, 2.6, 2.9, 2.4, M.wood, Object.assign({ k: 1.4, g: G.body }, bark));                              // cabeça
+    B.E(0, ty + 7.1, hz + 1.7, 2.7, 0.75, 1.0, M.wood, { k: 0.3, g: G.head });                                           // testa de casca
+    B.C(0, ty + 6.6, hz + 2.2, 0, ty + 5.3, hz + 3.3, 0.6, 0.42, M.wood, { k: 0.2, g: G.head });                         // nariz de nó
+    for (const [x, len] of [[-1.5, 1.8], [-0.75, 2.6], [0, 3.1], [0.75, 2.6], [1.5, 1.8]])                                // barba de musgo
+      B.C(x, ty + 4.6, hz + 1.7, x * 1.1 + sw * 0.3, ty + 4.5 - len, hz + 2.1 - z * 0.2, 0.7, 0.2, M.moss, { k: 0.5, g: G.deco });
+    // cabelo de folhas no alto e atrás da cabeça (cada tufo um grupo: linhas entre eles) e a galhada com tufos nas pontas
+    B.E(sx(9.4), ty + 9.4, hz - 1.4, 3.0, 1.7, 2.6, M.leaf, { k: 0.8, g: G.seg });
+    B.E(sx(8.2), ty + 8.2, hz - 3.0, 2.8, 2.2, 1.8, M.leaf, { k: 0.8, g: G.seg + 1 });
+    for (const sd of [1, -1]) {
+      B.limb([[sd * 1.4, ty + 8.0, hz - 1.0], [sd * 2.8 + sx(10.4), ty + 10.4, hz - 1.6], [sd * 4.0 + sx(12.4), ty + 12.4, hz - 2.0]], 0.7, 0.3, M.wood, { k: 0.5, g: G.body });
+      B.limb([[sd * 2.6 + sx(10.0), ty + 10.0, hz - 1.6], [sd * 1.8 + sx(12.2), ty + 12.2, hz - 2.2]], 0.4, 0.2, M.wood, { k: 0.3, g: G.body });
+      B.E(sd * 4.2 + sx(12.6), ty + 12.6, hz - 2.0, 2.3, 1.8, 2.0, M.leaf, { k: 0.8, g: G.seg + 2 });
+      B.E(sd * 1.8 + sx(12.6), ty + 12.6, hz - 2.4, 1.7, 1.5, 1.7, M.leaf, { k: 0.8, g: G.seg + (sd > 0 ? 0 : 1) });
+    }
+    for (const [x, y, zz] of [[-4.6, 13.4, -1.0], [3.4, 13.2, -1.0], [1.4, 9.8, 0.6], [-5.2, 6.0, -1.8]])
+      B.E(x + sx(y), ty + y, hz + zz, 0.65, 0.65, 0.65, M.pink, { k: 0, g: G.deco });                                       // flores
+    for (const [x, y, zz] of [[4.4, 11.6, -0.6], [-3.6, 11.8, -0.8], [-1.4, 9.6, 0.4]])
+      B.E(x + sx(y), ty + y, hz + zz, 0.6, 0.75, 0.6, M.holy, { k: 0, g: G.deco });                                         // frutos de luz
+    // raízes no pé do tronco (penduradas quando flutua; a túnica e as pernas titânicas cobrem)
+    if (P.legs !== 2 && P.legs !== 3) for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4, cx = Math.sin(a), cz = Math.cos(a), ww = w * (i % 2 ? 0.4 : -0.4);
+      B.limb([[cx * 1.6, ty - 3.2, cz * 1.5 - 0.3], [cx * 2.8 + ww, ty - 4.6, cz * 2.6 - 0.3], [cx * 3.2 + ww * 1.6, ty - 6.4, cz * 3.0 - 0.3]], 0.75, 0.2, M.wood, { k: 0.5, g: G.tail });
+    }
+    return { head: { c: [0, ty + 6.0, hz + 0.85], k: 0.9, kind: 'tree', r: 2.4, top: [sx(10.6), ty + 10.6, hz - 1.4] },
+      sh: (sd) => [sd * 3.6, ty + 3.0, z * 0.8], rest: (sd) => [sd * 5.4, ty - 1.4, 1.6], L: [3.0, 2.8], armK: 1.05, wood: true,
+      wing: (sd) => [sd * 1.6, ty + 3.2, -2.4], lower: { y: ty - 3.6, r: 2.6, mat: M.wood } };
   }
   function baseEstelar(B, P, ty, lean) {
     const s = B.s, z = lean * 0.3;
@@ -164,7 +190,7 @@
   // ---------------- cabeça ----------------
   // 0 coroa solar · 1 máscara divina (elmo de ouro: máscara com viseira em T e asas no elmo) · 2 três faces ·
   // 3 auréola · 4 olhar onisciente (o terceiro olho na testa, os outros fechados)
-  function faceFeatures(B, P, s, pal, x, y, z, rr) {
+  function faceFeatures(B, P, s, pal, x, y, z, rr, tree) {
     const glowC = pal[M.glow].ramp[4];
     switch (P.head) {
       case 1:
@@ -179,8 +205,8 @@
         B.mouth(x, y - rr * 0.6, z, mouthPattern('smile', s), 0.5);
         break;
       default:
-        B.headEyes(x, y, z - rr * 0.95, rr, rr, rr, 26, -rr * 0.08, eyePattern('normal', s, 0, 0));
-        B.mouth(x, y - rr * 0.6, z, mouthPattern('cat', s), 0.5);
+        B.headEyes(x, y, z - rr * 0.95, rr, rr, rr, 26, -rr * 0.08, tree ? eyePattern('glow', s, pal[M.holy].ramp[4], 0) : eyePattern('normal', s, 0, 0));
+        B.mouth(x, y - rr * 0.6, z, mouthPattern(tree ? 'smile' : 'cat', s), 0.5);
     }
   }
   function head(B, P, h, el, pal) {
@@ -226,7 +252,7 @@
   function headOther(B, P, h, el, pal) {
     const s = B.s, [x, y, z] = h.c, r = h.r, orb = h.kind === 'orb';
     const top = h.top || [x, y + r + 0.4, z];
-    if (!orb) faceFeatures(B, P, s, pal, x, y, z + r * 0.6, r);
+    if (!orb) faceFeatures(B, P, s, pal, x, y, z + r * 0.6, r, true);
     switch (P.head) {
       case 0: // coroa solar: raios em volta do olho; na árvore, uma coroa no alto da copa
         if (orb) for (let i = 0; i < 8; i++) { const a = Math.PI * (0.08 + 0.84 * i / 7); spike(B, x + Math.cos(a) * 3.4, y + Math.sin(a) * 3.4, z - 0.4, x + Math.cos(a) * 5.2, y + Math.sin(a) * 5.2, z - 0.8, 0.6, M.metal); }
@@ -286,10 +312,12 @@
         B.C(sh[0], sh[1], sh[2], el[0], el[1], el[2], ar, ar * 0.9, armMat, { k: 0.6, g });
         B.C(el[0], el[1], el[2], hand[0], hand[1], hand[2], ar * 0.9, ar * 0.85, armMat, { k: 0.5, g });
         const bc = v3.mix(el, hand, 0.7);
-        if (P.arms !== 3) B.T(bc[0], bc[1], bc[2], ar * 0.95, 0.3 * k, M.metal, { k: 0, g, rot: [0, 90, 0] });   // bracelete
+        if (P.arms !== 3 && !K.wood) B.T(bc[0], bc[1], bc[2], ar * 0.95, 0.3 * k, M.metal, { k: 0, g, rot: [0, 90, 0] });   // bracelete
+        if (K.wood) { B.E(el[0], el[1], el[2], ar * 1.25, ar * 1.2, ar * 1.25, M.wood, { k: 0.3, g }); B.E(el[0], el[1] + ar, el[2], 0.9 * k, 0.4 * k, 0.9 * k, M.moss, { k: 0, g: G.deco }); }   // nó do cotovelo
       }
       const hr = (P.arms === 3 ? 1.35 : 1.05) * k;
-      B.E(hand[0], hand[1], hand[2], hr, hr, hr, P.arms === 3 ? M.metal : M.skin, { k: 0.3, g });
+      B.E(hand[0], hand[1], hand[2], hr, hr, hr, P.arms === 3 ? M.metal : K.wood ? M.wood : M.skin, { k: 0.3, g });
+      if (K.wood && P.arms !== 3) clawsAlong(B, el, hand, 3, 1.9 * k, 0.34 * k, M.wood, g, 1.2 * k, 0.3);           // dedos de graveto
       if (P.arms === 3 && sd < 0 && !pr) sword(B, hand, pose, k);
       if (P.arms === 4 && sd > 0) {                           // cajado na mão esquerda
         B.C(hand[0], hand[1] - 5.0, hand[2] + 0.4, hand[0], hand[1] + 4.6, hand[2] - 0.2, 0.35, 0.35, M.metal, { k: 0, g: G.deco });

@@ -1,15 +1,15 @@
 'use strict';
 // =============================================================
-// FANTASMAS (flutuam) — 5 bases (v0.28): Lençol, Névoa, Armadura Vazia, Esqueleto, Espectro Serpente.
+// FANTASMAS (flutuam) — 5 bases (v0.28): Lençol, Névoa, Armadura Vazia, Esqueleto, Noiva Fantasma.
 // Cada corpo desenha o tronco e diz onde fica o rosto (face: centro, raios e tipo: lençol, névoa, elmo, crânio,
-// serpente), os ombros e a cintura, de onde sai a parte de baixo. As partes se encaixam em qualquer corpo:
+// noiva), os ombros e a cintura, de onde sai a parte de baixo. As partes se encaixam em qualquer corpo:
 //  cabeça = o rosto (Máscara Sorridente, Crânio, Cabeça Lanterna = lanterna de abóbora, Capuz Vazio, Olho Único);
 //  braços = mãos que golpeiam e conjuram (etéreas, correntes, garras sombrias, braços de névoa, mãos de osso);
 //  pernas = a parte de baixo (cauda em espiral, rastro de névoa, nuvem, correntes arrastadas, véu rasgado).
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, flame, drop, bolt, rockPlate, flameFan, ember, bubble, zigSpike, spark,
-    rockCluster, moss, pat, K, W, R, v3, ik2, handTarget, shoulderAt, casting, clawsAlong, spine, drawSpine, yawOf } = Models.kit;
+    rockCluster, moss, pat, K, W, R, v3, ik2, handTarget, shoulderAt, casting, clawsAlong } = Models.kit;
 
   // ---------------- bases ----------------
   // Lençol: a cúpula é a cabeça e o pano desce abrindo em sino até a barra (a parte de baixo faz a barra)
@@ -105,39 +105,54 @@
       aura: { c: [0, cy + 1, 0], k: 1 }, hover: 2.8,
     };
   }
-  // Espectro Serpente: uma serpente fantasma que nada no ar: o corpo longo em S, a cabeça na frente, no alto, uma crista
-  // de barbatanas pelo pescoço e duas mãozinhas na frente (como os dragões do oriente); a cauda some em névoa
-  function baseSerpente(B, mon, pose) {
-    const lean = (pose.atk || 0) * 1.0, ph = (pose.walk || 0) * 0.6;
-    const pts = [];
-    for (let i = 0; i < 11; i++) {
-      const t = i / 10;
-      pts.push({
-        x: Math.sin(t * Math.PI * 1.6 + ph) * 3.4 * Math.sin(t * Math.PI),
-        y: lerp(13.2, 3.4, t) + Math.sin(t * Math.PI * 2.2 + ph * 0.5) * 1.6,
-        z: lerp(2.0 + lean, -8.6, t) + Math.cos(t * Math.PI * 1.3) * 1.2,
-        r: lerp(2.5, 0.7, Math.pow(t, 0.9)),
-      });
+  // Noiva Fantasma: um vestido de noiva que flutua: corpete de cintura fina com botões de pérola, gola alta de renda,
+  // mangas bufantes, faixa na cintura com laço atrás, saia em sino com babados de renda e o véu longo saindo do alto da
+  // cabeça, esvoaçando para trás (balança no andar). A cabeça é um rosto pálido com grinalda de pérolas
+  function baseNoiva(B, mon, pose) {
+    const lean = (pose.atk || 0) * 0.5, sw = pose.walk || 0, s = B.s;
+    const cy = 10.2 - Math.abs(sw) * 0.4, z = lean * 0.5;
+    // corpete e cintura (botões de pérola na frente)
+    B.E(0, cy + 1.6, z, 2.8, 2.9, 2.1, M.body, { k: 0.8, g: G.body });
+    B.E(0, cy - 0.8, z * 0.8, 2.0, 1.7, 1.6, M.body, { k: 1.0, g: G.body });
+    for (let i = 0; i < 3; i++) B.E(0, cy + 2.4 - i * 1.3, z + 2.0 - i * 0.12, 0.38, 0.38, 0.3, M.white, { k: 0, g: G.deco });
+    // gola alta de renda (com o pescoço por dentro) e decote de renda
+    B.C(0, cy + 3.6, z, 0, cy + 5.2, z - 0.2, 1.3, 1.9, M.white, { k: 0.3, g: G.deco, mat2: M.body, pat: (x, y) => Math.abs(Math.sin(y * 3.2 / s)) < 0.25 });
+    B.C(0, cy + 4.0, z + 0.2, 0, cy + 6.0, z * 1.2 + 0.3, 0.75, 0.7, M.body, { k: 0.3, g: G.body });
+    B.T(0, cy + 3.4, z + 0.1, 2.3, 0.35, M.white, { k: 0, g: G.deco });
+    // mangas bufantes, com punho de renda (o braço sai delas)
+    for (const sd of [1, -1]) {
+      B.E(sd * 3.4, cy + 2.9, z * 0.8, 1.9, 1.7, 1.8, M.body, { k: 0.8, g: G.body });
+      B.T(sd * 3.9, cy + 1.6, z * 0.8, 1.1, 0.3, M.white, { k: 0, g: G.deco, rot: [0, 0, sd * 30] });
     }
-    drawSpine(B, pts, M.body, { k: 1.0, g: G.body });
-    for (let i = 1; i < 8; i++) {                                                                              // crista de barbatanas
-      const p = pts[i], q = pts[i + 1];
-      B.E((p.x + q.x) / 2, (p.y + q.y) / 2 + (p.r + q.r) * 0.55 + 0.6, (p.z + q.z) / 2, 0.3, (p.r + q.r) * 0.38 + 0.6, 1.4, M.mark, { k: 0.4, g: G.deco, rot: [yawOf(p, q), 0, 0] });
+    // faixa na cintura e o laço atrás
+    B.T(0, cy - 1.7, z * 0.8, 2.15, 0.45, M.cloth, { k: 0, g: G.deco });
+    for (const sd of [1, -1]) B.E(sd * 1.0, cy - 1.4, z * 0.8 - 2.2, 1.1, 0.75, 0.45, M.cloth, { k: 0.2, g: G.deco, rot: [0, 0, sd * -20] });
+    for (const sd of [1, -1]) B.C(sd * 0.5, cy - 1.9, z * 0.8 - 2.2, sd * 1.0 + sw * 0.4, cy - 4.6, z * 0.8 - 3.0, 0.4, 0.2, M.cloth, { k: 0, g: G.deco });
+    // saia em sino com dois babados de renda (balança no andar)
+    B.C(0, cy - 1.8, z * 0.8, sw * 0.4, cy - 6.4, -0.3, 2.3, 4.8, M.body, { k: 2.0, g: G.body });
+    for (const [y, R] of [[-4.0, 3.55], [-6.3, 4.75]]) B.T(sw * 0.4 * (-y / 6.4), cy + y, -0.3 + z * 0.4, R, 0.42, M.white, { k: 0.2, g: G.deco });
+    // véu: do alto da cabeça para trás e para baixo, em folhas finas que se abrem (esvoaça com o andar)
+    const hc = [0, cy + 7.6, 0.4 + lean * 0.6];
+    const vp = [[hc[0], hc[1] + 1.8, hc[2] - 2.1], [sw * 0.4, hc[1] - 0.8, hc[2] - 3.8], [sw * 0.9, cy + 1.2, -4.6 - Math.abs(sw) * 0.4], [sw * 1.6, cy - 3.8, -5.6 - Math.abs(sw) * 0.6]];
+    const vw = [1.5, 2.3, 2.9, 3.3];
+    for (let i = 0; i < vp.length - 1; i++) {
+      const a = vp[i], b = vp[i + 1], u = v3.norm(v3.sub(b, a)), n = v3.norm(v3.cross([1, 0, 0], u)), xa = v3.cross(u, n);
+      const m = v3.mix(a, b, 0.5), half = v3.len(v3.sub(b, a)) * 0.62;
+      B.E(m[0], m[1], m[2], (vw[i] + vw[i + 1]) * 0.5, half, 0.35, M.white, { k: 0.6, g: G.deco, axes: [xa, u, n] });
     }
-    const h = pts[0], n = pts.length;
     return {
-      face: { c: [h.x, h.y + 1.4, h.z + 2.4], r: [2.9, 2.7, 3.2], kind: 'snake' },
-      arm: { sh: (sd) => [pts[2].x + sd * 2.0, pts[2].y - 0.6, pts[2].z + 1.0], rest: (sd) => [pts[2].x + sd * 2.6, pts[2].y - 3.0, pts[2].z + 2.4], L: [1.8, 1.8], k: 0.8 },
-      lower: { o: [pts[n - 1].x, pts[n - 1].y, pts[n - 1].z], r: 1.4, k: 0.7, tail: pts },
-      aura: { c: [0, 9.0, -2], k: 1 }, hover: 3.0,
+      face: { c: hc, r: [2.7, 3.0, 2.6], kind: 'bride' },
+      arm: { sh: (sd) => [sd * 3.6, cy + 2.6, z * 0.8], rest: (sd) => [sd * 5.2, cy - 2.2, 1.8], L: [2.7, 2.5], sleeve: M.body, k: 0.95 },
+      lower: { o: [sw * 0.4, cy - 6.6, -0.3], r: 4.7, k: 1, sheet: true },
+      aura: { c: [0, cy, 0], k: 1 }, hover: 3.0,
     };
   }
 
-  const BASES = [baseLencol, baseNevoa, baseArmadura, baseEsqueleto, baseSerpente];
+  const BASES = [baseLencol, baseNevoa, baseArmadura, baseEsqueleto, baseNoiva];
 
   // ---------------- rosto (cabeça) ----------------
   // a base da cabeça depende do corpo (no lençol e na névoa o corpo já é a cabeça; a armadura tem elmo, o esqueleto
-  // tem crânio e a serpente, focinho) e a parte de cabeça põe o rosto: máscara, crânio, lanterna de abóbora, capuz ou olho
+  // tem crânio e a noiva, o rosto pálido com grinalda) e a parte de cabeça põe o rosto: máscara, crânio, lanterna de abóbora, capuz ou olho
   function face(B, P, F, pal) {
     const s = B.s, [cx, cy, cz] = F.c, [rx, ry, rz] = F.r, fz = cz + rz * 0.86;
     const glowC = pal[M.glow].ramp[4], fireC = pal[M.flameCore].ramp[4];
@@ -150,10 +165,12 @@
     } else if (kind === 'skull') {
       B.E(cx, cy + 0.3, cz, rx, ry, rz, M.bone, { k: 1.0, g: G.head });
       B.E(cx, cy - ry * 0.75, cz + rz * 0.35, rx * 0.66, ry * 0.32, rz * 0.6, M.bone, { k: 0.6, g: G.head });  // mandíbula
-    } else if (kind === 'snake') {
-      B.E(cx, cy, cz, rx, ry, rz, M.body, { k: 1.2, g: G.head });
-      B.E(cx, cy - ry * 0.35, cz + rz * 0.8, rx * 0.7, ry * 0.5, rz * 0.7, M.body, { k: 0.9, g: G.head });    // focinho
-      for (const sd of [1, -1]) B.C(cx + sd * rx * 0.6, cy + ry * 0.4, cz - rz * 0.3, cx + sd * rx * 1.2, cy + ry * 1.4, cz - rz * 1.4, 0.6, 0.15, M.horn, { k: 0.3, g: G.ear });   // chifrinhos
+    } else if (kind === 'bride') {
+      B.E(cx, cy, cz, rx, ry, rz, M.body, { k: 1.0, g: G.head });                                            // rosto pálido
+      if (P.head !== 3) for (let i = 0; i < 7; i++) {                                                         // grinalda de pérolas
+        const a = (i / 6 - 0.5) * 2.6;
+        B.E(cx + Math.sin(a) * rx * 0.86, cy + ry * 0.66 + Math.cos(a) * 0.35, cz + Math.cos(a) * rz * 0.42 - 0.5, 0.55, 0.55, 0.55, M.white, { k: 0, g: G.deco });
+      }
     } else if (kind === 'pumpkin') {
       // lanterna de abóbora: gomos, talo e o rosto entalhado com a luz de dentro
       const pr = Math.max(rx, ry) * 0.92;
@@ -267,18 +284,6 @@
   // 0 cauda em espiral · 1 rastro de névoa · 2 nuvem (base flutuante) · 3 correntes arrastadas · 4 véu rasgado
   function lower(B, P, L, pose) {
     const sway = (pose.walk || 0) * 1.2, k = L.k || 1, r = L.r;
-    if (L.tail) {   // serpente: a parte de baixo enfeita a cauda
-      const t = L.tail, e = t[t.length - 1];
-      switch (P.legs) {
-        case 0: B.limb([[e.x, e.y, e.z], [e.x + 1.8, e.y - 1.2, e.z - 1.6], [e.x + 2.8, e.y + 0.6, e.z - 2.4], [e.x + 1.6, e.y + 1.8, e.z - 1.4]], 0.8, 0.25, M.body, { k: 0.6, g: G.tail }); break;
-        case 1: for (const d of [-1, 0, 1]) B.limb([[e.x, e.y, e.z], [e.x + d * 1.2, e.y + 0.4, e.z - 2.4], [e.x + d * 2.4 + sway, e.y + 1.4, e.z - 4.6]], 0.6, 0.15, M.body, { k: 0.4, g: G.tail }); break;
-        case 2: for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; B.E(Math.cos(a) * 3.6, 1.6, -2.6 + Math.sin(a) * 2.8, 2.0, 1.4, 1.8, M.white, { k: 1.4, g: G.tail }); } break;
-        case 3: for (let i = 3; i < 9; i += 2) { const p = t[i]; B.T(p.x, p.y, p.z, p.r + 0.2, 0.3, M.steel, { k: 0, g: G.deco, rot: [yawOf(p, t[i + 1]), 90, 0] }); }
-          B.E(e.x, 1.6, e.z - 0.6, 1.6, 1.6, 1.6, M.dark, { k: 0, g: G.deco }); B.C(e.x, e.y, e.z, e.x, 3.0, e.z - 0.6, 0.25, 0.25, M.steel, { k: 0, g: G.deco }); break;
-        default: for (let i = 2; i < 10; i += 2) { const p = t[i]; spike(B, p.x, p.y - p.r * 0.5, p.z, p.x + 0.5, p.y - p.r - 2.2, p.z - 0.6, p.r * 0.5, M.body, { k: 0.5, g: G.tail }); } break;
-      }
-      return;
-    }
     B.push(L.o, 0, 0, 0, k);
     switch (P.legs) {
       case 0: {   // cauda em espiral: a barra afunila e enrola
