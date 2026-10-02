@@ -346,7 +346,13 @@ const { check, section } = sb;
     r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeDourado' });
     const up = await A.c.waitFor((x) => x.t === '+' && x.nc === G.COSMETICS.nomeDourado.color, 3000);
     check('usar: o nome muda de cor no mundo na hora', r.status === 200 && !!up);
+    A.c.drain();
     r = await T.cmd(A.token, 'cosmetic.buy', { id: 'auraChamas' });
+    const auraUp = await A.c.waitFor((x) => x.t === '+' && x.au === 'auraChamas', 3000);
+    check('comprou a aura: já fica em uso (v0.30) e todos no mapa a veem embaixo do treinador', r.status === 200 && r.json.state.cosmetics.aura === 'auraChamas' && !!auraUp);
+    r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'aura', id: null });
+    const auraOff = await A.c.waitFor((x) => x.t === '+' && !x.au, 3000);
+    check('tirar a aura: some do mapa', r.status === 200 && !r.json.state.cosmetics.aura && !!auraOff);
     r = await T.cmd(A.token, 'cosmetic.equip', { kind: 'aura', id: 'auraChamas' });
     check('aura comprada e em uso', r.status === 200 && r.json.state.cosmetics.aura === 'auraChamas');
     {
@@ -537,6 +543,20 @@ const { check, section } = sb;
       check('último nível premium: cosmético exclusivo e título', r.status === 200 && r.json.state.cosmetics.owned.auraTemporada && r.json.state.titles.includes('Campeão da Temporada'));
       r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'aura', id: 'auraTemporada' });
       check('o exclusivo do passe pode ser usado', r.status === 200);
+      // v0.30: pegar tudo de uma vez (os dois lados, só os alcançados e não pegos; cada um no extrato com o nível)
+      r = await T.cmd(B.token, 'pass.info');
+      const left = r.json.pass.claimable;
+      const before = r.json.state.gold, crB = r.json.state.crystals;
+      check('o passe diz quantos prêmios esperam (pegar tudo)', left === 30 * 2 - 3, String(left));
+      r = await T.cmd(B.token, 'pass.claimAll');
+      const tiers = T.content().pass.tiers;
+      const goldAll = tiers.reduce((a, t, i) => a + ((i !== 1 && t.free && t.free.gold) || 0) + ((i !== 1 && i !== 29 && t.premium && t.premium.gold) || 0), 0);
+      check('pegar tudo: todos os prêmios alcançados de uma vez, com o total para a tela', r.status === 200 && r.json.n === left && r.json.pass.claimable === 0
+        && r.json.state.gold === before + goldAll && r.json.total.gold === goldAll && r.json.state.crystals > crB, JSON.stringify(r.json.total || r.json).slice(0, 200));
+      r = await T.cmd(B.token, 'pass.claimAll');
+      check('... e de novo: nada para pegar (recusado)', r.status === 409);
+      r = await T.cmd(B.token, 'crystals.log');
+      check('... cada prêmio entra no extrato com o seu nível', r.json.log.some((e) => /passe de temporada: nível 30/.test(e.reason)) && r.json.log.some((e) => /passe de temporada: nível 5/.test(e.reason)));
       T.grant('bia_eco', (p) => { p.seasonPass.season = 0; });
       r = await T.cmd(B.token, 'pass.info');
       check('na virada da temporada o passe recomeça', r.status === 200 && r.json.pass.xp === 0 && !r.json.pass.premium && !r.json.pass.claimed.free.length);

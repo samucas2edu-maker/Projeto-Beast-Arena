@@ -457,6 +457,87 @@ const { check, section } = sb;
     const pvpCode = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'pvp.js'), 'utf8') + require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'social.js'), 'utf8');
     check('PvP (Coliseu e duelo) não usa comida', !/foodFor/.test(pvpCode));
 
+    // ---------------- receitas novas (v0.30) ----------------
+    section('Mais 10 receitas por profissão de fabricação (v0.30), todas com efeito');
+    {
+      const before = { cook: 34, alchemist: 12, jeweler: 22, tamer: 13, tailor: 11, smith: 50 };
+      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j).length;
+      check('cada profissão de fabricação tem 10 receitas a mais que na v0.29', G.CRAFT_JOB_IDS.every((j) => count(j) === before[j] + 10), G.CRAFT_JOB_IDS.map((j) => j + ' ' + count(j)).join(', '));
+      const noFx = [];
+      for (const id of G.JOB_RECIPE_IDS) {
+        const r = G.JOB_RECIPES[id];
+        if (r.out.potion) continue;
+        const d = G.ITEMS[r.out.item], u = d.use || {};
+        const fx = d.fx && Object.values(d.fx).some((v) => v > 0);
+        const ok = d.kind === 'consumable' ? !!(u.heal || u.revive || u.healTeam || u.food || u.energy || u.boost || u.treat || u.dye != null || u.reviveTeam)
+          : d.kind === 'tool' ? !d.rank || fx : d.kind === 'jewel' ? fx : d.kind === 'skin' ? !!d.look : d.kind === 'saddle' ? !!d.mount : d.kind === 'quest';
+        if (!ok) noFx.push(id);
+      }
+      check('tudo o que se fabrica tem efeito (comida, energia, elixir, petisco, tinta, joia, traje, ferramenta, sela)', !noFx.length, noFx.join(', '));
+      const fresh = (pre) => G.ITEM_IDS.filter((id) => pre.test(id));
+      check('... frascos de energia guardam menos energia do que os ingredientes custam para coletar (guardar, não ganhar)', fresh(/^e_/).filter((id) => G.ITEMS[id].use.energy).every((id) => {
+        const rc = G.JOB_RECIPE_IDS.find((r) => G.JOB_RECIPES[r].out.item === id);
+        const W = G.JOB_RARITY_IDS.reduce((a, r) => a + G.JOB_RARITY[r].weight, 0);
+        const avgEnergy = G.JOB_RARITY_IDS.reduce((a, r) => a + G.JOB_RARITY[r].weight * G.JOB_RARITY[r].energy, 0) / W;
+        const spent = Object.entries(G.JOB_RECIPES[rc].cost).reduce((a, [res, q]) => a + q * G.resCost(res) * avgEnergy, 0);
+        return spent > G.ITEMS[id].use.energy;
+      }));
+      check('... ferramentas reforçadas (nível 4) e de mestre (nível 8) para as 5 profissões de coleta, coletando mais rápido e com mais XP', G.GATHER_JOB_IDS.every((j) => G.ITEMS['t_' + j + '_4r'].rank === 1 && G.ITEMS['t_' + j + '_8m'].rank === 2
+        && (j === 'trapper' ? G.ITEMS['t_' + j + '_8m'].fx.jobXp > G.ITEMS['t_' + j + '_4r'].fx.jobXp : G.ITEMS['t_' + j + '_8m'].fx.gatherSpeed > G.ITEMS['t_' + j + '_4r'].fx.gatherSpeed && G.ITEMS['t_' + j + '_8m'].fx.jobXp > 0)));
+      const p0 = { jobs: { farmer: { lv: 8 } }, items: { t_farmer_8: 1, t_farmer_8m: 1, t_farmer_4r: 1, t_farmer_5: 1 } };
+      check('... a melhor ferramenta que alcança o recurso entra sozinha (mestre > reforçada > comum)', G.toolFor(p0, 'farmer', 8).id === 't_farmer_8m' && G.toolFor(p0, 'farmer', 3).id === 't_farmer_8m'
+        && G.toolFor({ jobs: { farmer: { lv: 7 } }, items: p0.items }, 'farmer', 3).id === 't_farmer_4r' && G.toolFor({ jobs: { farmer: { lv: 7 } }, items: p0.items }, 'farmer', 5).id === 't_farmer_5'
+        && G.bestTool({ jobs: { farmer: { lv: 8 } }, items: p0.items }, 'farmer').id === 't_farmer_8m');
+      check('... os trajes novos usam roupas e acessórios que já existem e não repetem o visual de outro traje', (() => {
+        const looks = G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'skin').map((id) => JSON.stringify(G.ITEMS[id].look));
+        return new Set(looks).size === looks.length && fresh(/^sk_/).every((id) => G.validLook(Object.assign({}, G.DEFAULT_LOOK, G.ITEMS[id].look), true));
+      })());
+      // no servidor
+      T.grant('ana_job', (p) => {
+        Object.assign(p.items, { e_gota_energia: 1, e_tonico_saber: 2, e_essencia_saber: 1, pt_1: 1, f_caldo_restaurador: 1, tn_2: 1 });
+        p.energy = { v: 100, t: Date.now() }; p.boosts = {}; delete p.treat;
+      });
+      r = await T.cmd(A.token, 'item.use', { item: 'e_gota_energia' });
+      check('Gota de Energia: +15 de energia', r.status === 200 && G.energyInfo(r.json.state, Date.now()).v === 115, JSON.stringify(r.json.error || r.json.state.energy));
+      r = await T.cmd(A.token, 'item.use', { item: 'e_tonico_saber' });
+      check('Tônico do Saber: +20% de XP por 10 vitórias', r.status === 200 && r.json.state.boosts.xp.mult === 1.2 && r.json.state.boosts.xp.wins === 10);
+      r = await T.cmd(A.token, 'item.use', { item: 'e_essencia_saber' });
+      check('... a Essência do Saber (mais forte) assume e soma as vitórias', r.status === 200 && r.json.state.boosts.xp.mult === 1.3 && r.json.state.boosts.xp.wins === 25);
+      r = await T.cmd(A.token, 'item.use', { item: 'e_tonico_saber' });
+      check('... e um elixir mais fraco não entra com um mais forte valendo', r.status === 409);
+      r = await T.cmd(A.token, 'item.use', { item: 'pt_1' });
+      check('Petisco Crocante: +5% de docilidade nas próximas 3 tentativas', r.status === 200 && r.json.state.treat && r.json.state.treat.bonus === 0.05 && r.json.state.treat.tries === 3);
+      T.grant('ana_job', (p) => { for (const id of p.team) { p.monsters[id].ko = true; p.monsters[id].hpFrac = 0; } });
+      r = await T.cmd(A.token, 'item.use', { item: 'f_caldo_restaurador' });
+      st = r.json.state;
+      check('Caldo Restaurador: revive a equipe toda com 25% da vida', r.status === 200 && st.team.every((id) => !st.monsters[id].ko && st.monsters[id].hpFrac === 0.25));
+      const dyeMon = st.team.find((id) => !st.monsters[id].model && Math.round(st.monsters[id].colors.h) !== 0);
+      r = await T.cmd(A.token, 'item.use', { item: 'tn_2', monster: dyeMon });
+      check('Tinta Vermelha: pinta a cor principal do monstro (e gasta a tinta)', r.status === 200 && r.json.state.monsters[dyeMon].colors.h === 0 && !r.json.state.items.tn_2);
+      // o petisco vale na docilização e gasta uma tentativa
+      T.grant('ana_job', (p) => { for (const id of p.team) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } p.potions.docile = 5; });
+      await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      let tried = null;
+      for (let k = 0; k < 4 && !tried; k++) {
+        const f = await T.fightNearest(A);
+        if (f && f.json && f.json.result && f.json.result.canDocilize) tried = await T.cmd(A.token, 'battle.docilize', { battleId: f.json.battle.id, potion: 'docile' });
+        if (!tried) await sleep(300);
+      }
+      st = await T.state(A);
+      check('... o petisco entra na tentativa de docilizar e gasta uma das 3', !!tried && tried.status === 200 && st.treat && st.treat.tries === 2, JSON.stringify(st.treat));
+      // ferramenta reforçada: mais rápida que a comum do mesmo nível (a melhor entra sozinha)
+      T.grant('ana_job', (p) => { p.jobs.farmer = { lv: 4, xp: 0 }; p.items.t_farmer_4 = 1; p.items.t_farmer_4r = 1; p.energy = { v: 100, t: Date.now() }; });
+      const n4 = putNode('vila', 'farmer', { lv: 4 });
+      await stand(A, n4);
+      st = await T.state(A);
+      m = await gather(A, n4);
+      const base = G.trainerFx(st).gatherSpeed || 0;
+      check('Enxada Reforçada: coleta mais rápido que a enxada comum do mesmo nível', m && m.t === 'gather.start' && m.ms === Math.round(G.gatherSeconds(4, 'comum', base + G.ITEMS.t_farmer_4r.fx.gatherSpeed) * 1000)
+        && m.ms < Math.round(G.gatherSeconds(4, 'comum', base) * 1000), JSON.stringify(m));
+      await sleep(100);
+      A.c.send({ t: 'gather.stop' });
+    }
+
     // ---------------- Mercado ----------------
     section('Itens das profissões no Mercado de Jogadores');
     const done = { step: 9, n: 0, done: true, started: 1, finished: 1 };

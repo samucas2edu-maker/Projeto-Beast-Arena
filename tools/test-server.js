@@ -53,6 +53,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
   fs.writeFileSync(path.join(CONTENT, 'npcs.json'), JSON.stringify(npcs));
   const quests = JSON.parse(fs.readFileSync(path.join(CONTENT, 'missoes.json'), 'utf8'));
   quests.teste_visita = { name: 'Teste de Visita', steps: [{ desc: 'Visite o rio', goal: { type: 'visit', map: 'rio' } }], rewards: { gold: 1 } };
+  quests.teste_planicie = { name: 'Teste da Seta', steps: [{ desc: 'Vá à planície', goal: { type: 'visit', map: 'planicie' } }], rewards: { gold: 1 } };
   fs.writeFileSync(path.join(CONTENT, 'missoes.json'), JSON.stringify(quests));
   fs.writeFileSync(path.join(CONTENT, 'dialogos', 'teste_presente.json'), JSON.stringify({
     id: 'teste_presente', start: 'oi',
@@ -522,6 +523,8 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       const E = C.ECONOMY;
       check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round((E.goldWildBase + E.goldWildPerLevel * P[0].level) * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
       const prw = r.json.result.rewards;
+      check('vitória: pontos do Passe de Temporada e onde o jogador está no passe (a tela mostra quanto falta, v0.30)', prw.passXp > 0 && !!prw.pass && prw.pass.per > 0 && prw.pass.tiers === 30 && prw.pass.xp >= prw.passXp && prw.pass.tier === Math.floor(prw.pass.xp / prw.pass.per),
+        JSON.stringify({ passXp: prw.passXp, pass: prw.pass }));
       check('bando 5 ou mais níveis abaixo do mais fraco da equipe (nível 100): vitória sem XP', r.json.result.winner === 0 && prw.xp.every((x) => x.amount === 0) && prw.xpLevel && prw.xpLevel.mult === 0 && prw.xpLevel.min === 100,
         JSON.stringify({ xp: prw.xp, xpLevel: prw.xpLevel }));
       m = await ca.waitFor((x) => x.t === 'm+', 3000);
@@ -597,14 +600,19 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       grant('ana_teste', (p) => { for (const id of myTeam) { const x = p.monsters[id]; keep[id] = [x.level, x.xp]; x.level = 100; x.hpFrac = 1; x.ko = false; } });
       const fightAt = async (d) => {
         const me = world.presence(db.accountByName('ana_teste').id);
-        const wm = [...world._debug.channels.get('rio')[0].monsters.values()].filter((x) => x.state !== 'fight' && x.mon.level >= 7)
-          .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
-        if (!wm) return null;
-        delete wm.pack;   // um só (o bando faz a conta por monstro: conferido no bosque)
-        ca.drain();
-        await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
-        ca.send({ t: 'engage', id: wm.id });
-        const e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+        // os mais perto primeiro; peixe na água funda e monstro de ilha só se alcançam de barco (v0.29): o servidor
+        // recusa e o teste tenta o próximo
+        const list = [...world._debug.channels.get('rio')[0].monsters.values()].filter((x) => x.state !== 'fight' && x.mon.level >= 7)
+          .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
+        let e = null;
+        for (const wm of list.slice(0, 8)) {
+          delete wm.pack;   // um só (o bando faz a conta por monstro: conferido no bosque)
+          ca.drain();
+          await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
+          ca.send({ t: 'engage', id: wm.id });
+          e = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+          if (!e || e.t === 'enc' || !/água/.test(e.text || '')) break;
+        }
         if (!e || e.t !== 'enc') return { raw: e };
         const L = e.encounter.monster.level, weak = L - d;
         grant('ana_teste', (p) => myTeam.forEach((id, i) => { const x = p.monsters[id]; x.level = i === 0 ? weak : L + 20; x.xp = 0; x.hpFrac = 1; x.ko = false; }));
@@ -644,8 +652,30 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
         fish.length + ' peixes, ' + land.length + ' em terra');
       // peixe longe da margem (mais de ENGAGE_RANGE de qualquer terra firme): a pé não dá
       const farFromLand = (m) => { for (let dy = -G.ENGAGE_RANGE; dy <= G.ENGAGE_RANGE; dy++) for (let dx = -G.ENGAGE_RANGE; dx <= G.ENGAGE_RANGE; dx++) if (dry(m.x + dx, m.y + dy)) return false; return true; };
-      const deep = fish.find(farFromLand) || null;
+      // terra firme que se alcança a pé desde a chegada (as ilhas do lago só de barco)
+      const reach = new Set([rio.spawn[0] + ',' + rio.spawn[1]]);
+      for (const q = [rio.spawn.slice()]; q.length;) {
+        const [x, y] = q.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+          if (nx < 0 || ny < 0 || nx >= rio.width || ny >= rio.height || reach.has(k) || !dry(nx, ny)) continue;
+          reach.add(k);
+          q.push([nx, ny]);
+        }
+      }
+      const shoreSpot = (x, y) => { for (let dy = -G.ENGAGE_RANGE; dy <= G.ENGAGE_RANGE; dy++) for (let dx = -G.ENGAGE_RANGE; dx <= G.ENGAGE_RANGE; dx++) if (reach.has((x + dx) + ',' + (y + dy))) return [x + dx, y + dy]; return null; };
+      // o sorteio dos peixes muda a cada rodada: se não houver um longe e um perto da margem alcançável, leva dois
+      // peixes para lá (preparação de teste; os dois param onde estão)
+      const stop = (m) => { m.path = null; m.nextWander = Date.now() + 60e3; };
+      let deep = fish.find(farFromLand) || null;
+      let shore = fish.find((m) => m !== deep && shoreSpot(m.x, m.y)) || null;
+      const cells = [];
+      for (let y = 0; y < rio.height; y++) for (let x = 0; x < rio.width; x++) if (wet(x, y)) cells.push([x, y]);
+      if (!deep && fish.length) { const c = cells.find(([x, y]) => farFromLand({ x, y })); deep = fish.find((m) => m !== shore); if (deep && c) { deep.x = c[0]; deep.y = c[1]; } }
+      if (!shore && fish.length > 1) { const c = cells.find(([x, y]) => shoreSpot(x, y)); shore = fish.find((m) => m !== deep); if (shore && c) { shore.x = c[0]; shore.y = c[1]; } }
+      check('há peixes longe e perto da margem no rio (o lago e o canal do rio)', !!deep && !!shore && farFromLand(deep) && !!shoreSpot(shore.x, shore.y) && cells.some(([x, y]) => farFromLand({ x, y })));
       if (deep) {
+        stop(deep);
         ca.drain();
         await sleep(100);
         ca.send({ t: 'engage', id: deep.id });
@@ -653,12 +683,11 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
         check('peixe no meio do lago: a pé não chega (a mensagem diz que é pela água)', e && e.t === 'err' && /pela água/.test(e.text), e && (e.text || e.t));
       }
       // peixe perto da margem: enfrenta da margem (até ENGAGE_RANGE células)
-      const shore = fish.find((m) => !farFromLand(m)) || null;
       if (shore) {
-        let spot = null;
-        for (let dy = -G.ENGAGE_RANGE; dy <= G.ENGAGE_RANGE && !spot; dy++) for (let dx = -G.ENGAGE_RANGE; dx <= G.ENGAGE_RANGE && !spot; dx++) if (dry(shore.x + dx, shore.y + dy)) spot = [shore.x + dx, shore.y + dy];
+        stop(shore);
+        const spot = shoreSpot(shore.x, shore.y);
         await teleport(A, ca, 'rio', spot[0], spot[1]);
-        shore.nextWander = Date.now() + 60e3;
+        stop(shore);
         ca.drain();
         await sleep(100);
         ca.send({ t: 'engage', id: shore.id });
@@ -666,11 +695,45 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
         check('peixe perto da margem: dá para enfrentar da margem', e && e.t === 'enc', e && (e.text || e.t));
         if (e && e.t === 'enc') await cmd(tokA, 'encounter.leave');
       }
-      check('há peixes longe e perto da margem no rio (o lago e o canal do rio)', !!deep && !!shore);
       // a Dama das Águas: a pé não chega nem da margem
       const dama = content().bosses.dama_das_aguas;
       const bs = inst.bosses.get('dama_das_aguas');
       check('a Dama das Águas está na água, longe da margem', bs && wet(bs.ent.x, bs.ent.y) && dama.farWater[bs.ent.y * rio.width + bs.ent.x] === 1);
+    }
+
+    section('Seta das missões (v0.30): o próximo ponto a partir de onde o jogador está');
+    {
+      const Cn = content();
+      const vila = Cn.maps.vila, cura = Cn.npcs.curandeira, guia = Cn.npcs.guia;
+      const inside = (pt, g) => g && g.x >= pt.x && g.x < pt.x + (pt.w || 1) && g.y >= pt.y && g.y < pt.y + (pt.h || 1);
+      const guideOf = async (id) => { const r = await cmd(tokA, 'quests.log'); const q = r.json.quests.find((x) => x.id === id); return q ? q.guide : undefined; };
+      const keepQ = {};
+      grant('ana_teste', (p) => { for (const id of ['boas_vindas', 'primeiros_passos']) keepQ[id] = p.quests[id]; p.quests.boas_vindas = { step: 0, n: 0, started: Date.now() }; p.quests.primeiros_passos = { step: 0, n: 0, started: Date.now() }; });
+      await teleport(A, ca, 'vila', vila.spawn[0], vila.spawn[1]);
+      let g = await guideOf('boas_vindas');
+      check('alvo no mesmo mapa: a seta aponta para o NPC (Guia Elias, na vila)', !!g && g.x === guia.x && g.y === guia.y && !g.portal && guia.map === 'vila', JSON.stringify(g));
+      g = await guideOf('primeiros_passos');
+      const door = vila.portals.find((pt) => pt.to === cura.map);
+      check('alvo dentro de um estabelecimento: a seta aponta para a porta (a Curandeira, na Casa de Cura)', !!door && !!g && g.portal === true && inside(door, g), JSON.stringify(g));
+      const bq = Cn.maps.bosque;
+      await teleport(A, ca, 'bosque', bq.spawn[0], bq.spawn[1]);
+      g = await guideOf('boas_vindas');
+      check('em outro mapa: a seta aponta para o portal do caminho de volta (bosque → vila)', !!g && g.portal === true && bq.portals.some((pt) => pt.to === 'vila' && inside(pt, g)), JSON.stringify(g));
+      const rioMap = Cn.maps.rio;
+      await teleport(A, ca, 'rio', rioMap.spawn[0], rioMap.spawn[1]);
+      grant('ana_teste', (p) => { p.quests.teste_visita = { step: 0, n: 0, started: Date.now() }; });   // (entrar no rio cumpriria a visita)
+      g = await guideOf('teste_visita');
+      check('já no mapa da etapa (visitar o rio): sem seta, só o aviso "aqui"', !!g && g.here === true && g.x == null, JSON.stringify(g));
+      // portal fechado pela história fica fora do caminho (rio → planície só depois do capítulo da Montanha)
+      const west = rioMap.portals.find((pt) => pt.to === 'planicie');
+      grant('ana_teste', (p) => { keepQ.cap4_montanha = p.quests.cap4_montanha; delete p.quests.cap4_montanha; p.quests.teste_planicie = { step: 0, n: 0, started: Date.now() }; });
+      g = await guideOf('teste_planicie');
+      check('portal fechado pela história não entra no caminho da seta', !!west && west.requires && !(g && inside(west, g)), JSON.stringify(g));
+      grant('ana_teste', (p) => { p.quests.cap4_montanha = { step: 9, n: 0, done: true, started: 1, finished: 1 }; });
+      g = await guideOf('teste_planicie');
+      check('... e aberto ele entra (o caminho mais curto até a planície)', !!g && inside(west, g), JSON.stringify(g));
+      grant('ana_teste', (p) => { delete p.quests.teste_planicie; });
+      grant('ana_teste', (p) => { for (const id of Object.keys(keepQ)) { if (keepQ[id]) p.quests[id] = keepQ[id]; else delete p.quests[id]; } delete p.quests.teste_visita; });
     }
 
     section('Canais, portais e reconexão');

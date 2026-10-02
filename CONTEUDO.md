@@ -349,6 +349,8 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 
 Em `learn`, `craft`, `gather` e `quest`, `npc` (opcional) diz quem ganha o "!" no mapa enquanto a etapa está valendo (a bancada da Oficina, por exemplo). Qualquer etapa que já vem cumprida passa na hora, inclusive a primeira, ao começar a missão.
 
+**A seta da missão** (v0.30) sai sozinha do objetivo, sem nada a escrever: `talk`/`trainer` apontam para o NPC, `defeat` com `boss` para o chefe, `craft` para a bancada da Oficina, `collect` de recurso e `gather` para a área da profissão (`areas` em `recursos.json`) ou para o mapa mais perto onde o recurso nasce, `visit`/`defeat`/`docilize` com `map` para o mapa e `quest` para o alvo da outra missão. Se o alvo é em outro mapa, a seta aponta para o portal do caminho, só pelos portais que a história já abriu para o jogador (um portal com `requires` ainda fechado fica de fora). `learn` (é na bolsa) não tem seta.
+
 **O tutorial das profissões** (v0.29) é a missão `oficina_barco` ("Ofícios: O Barco de Madeira"), da Artesã Iolanda: o diálogo dá um machado, uma picareta e a Receita: Casco de Barco e começa a missão; as etapas são coletar 2 Galhos de Pinho e 1 Minério de Cobre na vila, aprender a receita, fabricar o casco e entregá-lo a ela (o diálogo de entrega tira o casco), e o prêmio é o Barco de Madeira. Uma receita de missão é marcada com `quest` em `js/data/jobs.js` (não cai de monstros, não está na Oficina e só se fabrica com a missão ativa).
 
 A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, cristais, DNA, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
@@ -461,6 +463,8 @@ Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O c
 ```
 
 `kind`: `quest` (item de história: não vende, não troca), `material` ou `token` (esses dois podem ter `sell`, preço de venda). O id não pode repetir um item do jogo. Use com os efeitos `item`/`take`, a condição `item` e o objetivo `collect`.
+
+O ícone (v0.30, `js/itemicons.js`) vem do id: com `carta` vira um envelope, `coleira` uma coleira com cadeado, `fragmento` um caco brilhando na cor de `color`, `pagina`/`partitura` uma página de partitura e `casco`/`barco` um casco de barco; o resto ganha uma caixa de presente. Item de um tipo novo? Ensine o desenho em `questSpec` (o teste confere que os itens de história não caem na caixa).
 
 ## Conquistas (`conquistas.json`)
 

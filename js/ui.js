@@ -168,6 +168,39 @@ const UI = {
     return svg;
   },
 
+  // ícone de um item (js/itemicons.js): ref = id do item, 'p:<poção>', 'cs:<oferta>', 'cos:<cosmético>',
+  // 'job:<profissão>' ou moeda ('gold', 'crystals', 'dna', 'energy', 'xp', 'title'); size 16, 32 ou 48
+  itemIcon(ref, size, opts) { return typeof ItemIcons !== 'undefined' ? ItemIcons.icon(ref, size, opts) : null; },
+  // o que tem num prêmio ({ gold, crystals, dna, energy, potions, items, titles, cosmetics }), na ordem de sempre
+  rewardParts(r) {
+    if (!r) return [];
+    const out = [];
+    if (r.gold) out.push({ ref: 'gold', n: r.gold, name: 'ouro' });
+    if (r.crystals) out.push({ ref: 'crystals', n: r.crystals, name: r.crystals > 1 ? 'cristais' : 'cristal' });
+    if (r.dna) out.push({ ref: 'dna', n: r.dna, name: 'DNA' });
+    if (r.energy) out.push({ ref: 'energy', n: r.energy, name: 'de energia' });
+    for (const [id, n] of Object.entries(r.potions || {})) out.push({ ref: 'p:' + id, n, name: POTIONS[id] ? POTIONS[id].name : id, x: true });
+    for (const [id, n] of Object.entries(r.items || {})) out.push({ ref: id, n, name: ITEMS[id] ? ITEMS[id].name : id, x: true });
+    for (const t of r.titles || []) out.push({ ref: 'title', name: 'título "' + t + '"' });
+    for (const c of r.cosmetics || []) out.push({ ref: 'cos:' + c, name: COSMETICS[c] ? COSMETICS[c].name : c });
+    return out;
+  },
+  // prêmio em fichinhas com ícone ("[ícone] 3x Elixir"); size 16 (no texto) ou 32
+  rewardChips(r, size) {
+    const parts = this.rewardParts(r);
+    if (!parts.length) return null;
+    return el('span', { class: 'rw-chips' + (size >= 32 ? ' big' : '') }, parts.map((p) => el('span', { class: 'rw-chip' }, [
+      this.itemIcon(p.ref, size || 16),
+      el('span', null, p.n != null ? (p.x ? p.n + 'x ' : '+' + fmtInt(p.n) + ' ') + p.name : p.name),
+    ])));
+  },
+
+  // pontos do Passe de Temporada que uma vitória rendeu e onde o jogador está (toque: abre o passe)
+  passGain(n, pass) {
+    const where = pass ? (pass.tier >= pass.tiers ? ' · passe completo' : ' · nível ' + pass.tier + ' (' + pass.xp % pass.per + '/' + pass.per + ' para o ' + (pass.tier + 1) + ')') : '';
+    return el('div', { class: 'rw-line small pass-gain' }, [this.itemIcon('pass', 16), 'Passe de Temporada: ', el('b', { class: 'gold-text' }, '+' + n + ' pontos'), where]);
+  },
+
   // ---------- Botão "voltar" (Android / navegador) ----------
   // Uma entrada extra no histórico faz o "voltar" chegar aqui em vez de sair do jogo:
   // fecha a folha aberta, volta ao mapa ou (na tela principal) pede um segundo toque para sair.

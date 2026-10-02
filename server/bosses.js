@@ -215,7 +215,7 @@ function createBosses(H) {
           const firstCr = first ? E.bossFirstCrystals[def.type] || 0 : 0;
           if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
           const boosts = H.progress.boostWin(p);
-          H.progress.passXp(p, 'boss');
+          const passGot = H.progress.passXp(p, 'boss');
           H.progress.seen(p, bossMon);
           // profissões: receita que cai do chefe e o que o Caçador extrai dele
           const rc = H.jobs.recipeDrop(p, def.type, bossMon.level, H.rand);
@@ -231,6 +231,7 @@ function createBosses(H) {
           }
           if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
           rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined,
+            passXp: passGot || undefined, pass: passGot && H.season ? H.season.progressOf(p) : undefined,
             xpLevel: gapMult < 1 ? { min: teamMin, mult: gapMult } : undefined };
           H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
         } else p.stats.losses++;

@@ -2145,6 +2145,56 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
   }
 }
 
+section('Ícones dos itens (v0.30): todo item, poção, oferta, cosmético e moeda tem o seu');
+{
+  // js/itemicons.js é só da tela: o desenho (pixels) é conferido aqui, sem canvas
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/itemicons.js'), 'utf8'), { filename: 'js/itemicons.js' });
+  const letters = new Set('abcdefghi'.split('').concat(Object.keys(ItemIcons.FIXED)));
+  const badTpl = [];
+  for (const [name, def] of Object.entries(ItemIcons.TPL)) {
+    const L = ItemIcons.layerPixels(name);
+    const chars = L.rows.join('').replace(/\./g, '');
+    if (!L.rows.length || L.w > 16 || L.h > 16 || L.x < 0 || L.y < 0 || L.x + L.w > 16 || L.y + L.h > 16 || [...chars].some((ch) => !letters.has(ch)) || !chars.length) badTpl.push(name);
+    void def;
+  }
+  check('todo modelo de ícone cabe em 16x16 e só usa cores conhecidas', !badTpl.length, badTpl.join(', '));
+  const refs = ITEM_IDS.slice().concat(POTION_IDS.map((id) => 'p:' + id), CRYSTAL_SHOP_IDS.map((id) => 'cs:' + id), COSMETIC_IDS.map((id) => 'cos:' + id),
+    JOB_IDS.map((id) => 'job:' + id), ['gold', 'crystals', 'dna', 'energy', 'xp', 'title', 'pass']);
+  const missing = [], generic = [], faint = [];
+  for (const ref of refs) {
+    const sp = ItemIcons.spec(ref);
+    if (!sp || !sp.t.length || sp.t.some((t) => !ItemIcons.TPL[t])) { missing.push(ref); continue; }
+    // a caixinha de presente é só para item de história sem desenho próprio
+    if (sp.t[0] === 'box' && !(ITEMS[ref] && ITEMS[ref].kind === 'quest')) generic.push(ref);
+    if (ItemIcons.pixels(sp).filter(Boolean).length < 30) faint.push(ref);
+  }
+  check('todo item (' + ITEM_IDS.length + '), poção, oferta da Loja de Cristais, cosmético, profissão e moeda tem ícone', !missing.length, missing.join(', '));
+  check('... com desenho próprio (nada cai no ícone genérico)', !generic.length, generic.slice(0, 12).join(', '));
+  check('... e visível (bastante pixel pintado)', !faint.length, faint.slice(0, 12).join(', '));
+  // cada categoria de recurso tem o seu desenho; dentro dela, o nível muda a cor (metal, madeira, gema, peixe...)
+  const catTpl = {};
+  for (const cat of RES_CAT_IDS) catTpl[cat] = ItemIcons.spec(resId(cat, 1)).t[0];
+  const sameCat = RES_CAT_IDS.filter((c) => !['minLend', 'madLend', 'fazLend', 'cacLend', 'pesLend'].includes(c))
+    .filter((c, i, all) => all.some((o) => o !== c && catTpl[o] === catTpl[c] && RES_CATS[o].job === RES_CATS[c].job));
+  check('recursos: cada categoria da mesma profissão tem um desenho diferente', !sameCat.length, sameCat.join(', '));
+  const flat = ['minerio', 'gema', 'galhos', 'peixe', 'flor'].filter((cat) => new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => ItemIcons.spec(resId(cat, lv)).a)).size < 8);
+  check('... e o nível muda a cor (metal, gema, madeira, peixe, flor)', !flat.length, flat.join(', '));
+  check('raridade no ícone: recurso pela raridade dele, obra-prima lendária, receita rara marcada', ItemIcons.rarityOf('r_gema_3') === 'raro' && ItemIcons.rarityOf('r_pesLend_1') === 'lendario'
+    && ItemIcons.rarityOf('j_colar_vinculo') === 'lendario' && ItemIcons.rarityOf('rc_colar_1') === 'raro' && ItemIcons.rarityOf('rc_anel_1') === null);
+  check('receita = o que ela faz + o pergaminho', ItemIcons.spec('rc_anel_3').t.join() === ItemIcons.spec('j_anel_3').t.concat(['scrollSm']).join()
+    && ItemIcons.spec('rc_pocao_serene_3').t.includes('scrollSm') && ItemIcons.spec('rc_pocao_serene_3').a === POTIONS.serene.color);
+  // itens da história (conteudo/itens.json): carta, coleira, fragmentos, página
+  const story = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/itens.json'), 'utf8'));
+  const storyItems = story.items || story;
+  const storyBox = Object.entries(storyItems).filter(([id, d]) => ItemIcons.spec(Object.assign({ id }, d)).t[0] === 'box').map(([id]) => id);
+  check('itens de história com desenho próprio (carta, coleira, fragmentos, página)', !storyBox.length, storyBox.join(', '));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/itemicons.js depois dos dados e antes de js/ui.js', idx.indexOf('js/data/jobs.js') > 0 && idx.indexOf('js/itemicons.js') > idx.indexOf('js/data/jobs.js') && idx.indexOf('js/ui.js') > idx.indexOf('js/itemicons.js'));
+  // as telas de itens usam os ícones (nada das bolinhas de cor de antes)
+  const scr = ['js/systems.js', 'js/jobs.js', 'js/game.js', 'js/social.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  check('as telas usam os ícones (bolsa, lojas, Oficina, Mercado, troca, prêmios), nada de bolinha de cor', !/potion-dot|item-dot/.test(scr));
+}
+
 section('Personagem: aparência');
 {
   check('aparência padrão é válida', validLook(DEFAULT_LOOK));

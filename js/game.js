@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.29.0';
+const GAME_VERSION = '0.30.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -163,6 +163,9 @@ const Game = {
     World.on('map', (m) => {
       WorldView.warm();
       WorldView.refreshHud();
+      // a seta da missão depende do mapa em que se está: o servidor refaz o caminho
+      clearTimeout(this._questMapT);
+      this._questMapT = setTimeout(() => this.refreshQuests(), 250);
       if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
       if (World.map && Screens.current === 'world') {
         Tips.maybe('mundo');
@@ -802,14 +805,13 @@ const Screens = {
       if (!Game.quests.length) list.appendChild(el('p', { class: 'panel' }, 'Nenhuma missão ainda. Converse com os moradores da vila!'));
       for (const q of active) {
         const pct = q.count ? Math.round(q.n / q.count * 100) : null;
-        const rwText = rewardText(q.rewards);
-        const rw = rwText ? [rwText] : [];
+        const rw = UI.rewardChips(q.rewards);
         list.appendChild(el('div', { class: 'panel quest' + (q.main ? ' main' : '') }, [
           el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
           q.desc ? el('p', { class: 'small muted' }, q.desc) : null,
           el('p', null, ['Etapa ' + (q.step + 1) + '/' + q.steps + ': ', el('b', { class: 'gold-text' }, q.stepDesc), q.count ? ' (' + q.n + '/' + q.count + ')' : '']),
           pct != null ? el('div', { class: 'qbar' }, el('span', { style: { width: pct + '%' } })) : null,
-          rw.length ? el('p', { class: 'small muted' }, 'Recompensa: ' + rw.join(', ')) : null,
+          rw ? el('div', { class: 'small muted rw-line' }, ['Recompensa: ', rw]) : null,
         ]));
       }
       if (done.length) {
@@ -936,14 +938,17 @@ const Screens = {
     ])]));
     // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
     body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
-    // joias e montarias do treinador somam docilidade (o servidor faz a mesma conta, até 99%)
+    // joias e montarias do treinador e o petisco do Domador somam docilidade (o servidor faz a mesma conta, até 99%)
     const jewel = trainerFx(Game.s).docility || 0;
-    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção' + (jewel ? ' × ' + fmtPct(1 + jewel) + ' (suas joias)' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    const treat = Game.s.treat && Game.s.treat.tries > 0 ? Game.s.treat : null;
+    const extra = jewel + (treat ? treat.bonus : 0);
+    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção' + (extra ? ' × ' + fmtPct(1 + extra) + ' (' + [jewel ? 'suas joias' : '', treat ? 'o petisco' : ''].filter(Boolean).join(' e ') + ')' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    if (treat) body.appendChild(el('div', { class: 'rw-line small ok-text' }, [UI.itemIcon(treat.id, 16), (ITEMS[treat.id] ? ITEMS[treat.id].name : 'Petisco') + ': +' + Math.round(treat.bonus * 100) + '% (vale nesta e em mais ' + (treat.tries - 1) + ' tentativa' + (treat.tries - 1 === 1 ? '' : 's') + ').']));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
-      const chance = Math.min(0.99, base * POTIONS[p].efficacy * (1 + jewel));
+      const chance = Math.min(0.99, base * POTIONS[p].efficacy * (1 + extra));
       body.appendChild(el('div', { class: 'potion-opt' }, [
-        el('span', { class: 'potion-dot', style: { background: POTIONS[p].color } }),
+        UI.itemIcon('p:' + p, 32),
         el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
         el('button', { class: 'btn primary small', disabled: n <= 0 || null, onclick: () => { m.close(); Game.tryDocilize(ctx, p); } }, 'Usar'),
       ]));
@@ -983,22 +988,22 @@ const Screens = {
       body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' venceu a revanche e fugiu.'));
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
+    if (rw.passXp) body.appendChild(UI.passGain(rw.passXp, rw.pass));
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
     const paid = UI.paidXpText(rw.xpBonus || {});
     if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
     if (rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
     if (rw.drops && Object.keys(rw.drops).length) {
-      body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
+      body.appendChild(el('div', { class: 'rw-line' }, ['Itens: ', UI.rewardChips({ items: rw.drops })]));
     }
     // profissões: o que o Caçador extraiu, receita que caiu e a comida com bônus
     if (rw.extract) {
       const ex = rw.extract;
-      const got = Object.entries(ex.items || {}).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', ');
-      if (got) body.appendChild(el('p', null, ['Caçador: ', el('span', { class: 'gold-text' }, got), ex.xp ? ' (+' + ex.xp + ' XP de Caçador' + (ex.up ? ', nível ' + ex.lv + '!' : '') + ')' : '']));
+      if (Object.keys(ex.items || {}).length) body.appendChild(el('div', { class: 'rw-line' }, ['Caçador: ', UI.rewardChips({ items: ex.items }), ex.xp ? ' (+' + ex.xp + ' XP de Caçador' + (ex.up ? ', nível ' + ex.lv + '!' : '') + ')' : '']));
       for (const n of ex.notes || []) body.appendChild(el('p', { class: 'small muted' }, n));
     }
-    if (rw.recipe) body.appendChild(el('p', { class: 'ok-text' }, 'Receita encontrada: ' + (ITEMS[rw.recipe] ? ITEMS[rw.recipe].name : rw.recipe) + ' (na bolsa: toque em Aprender).'));
+    if (rw.recipe) body.appendChild(el('div', { class: 'rw-line ok-text' }, [UI.itemIcon(rw.recipe, 32), ' Receita encontrada: ' + (ITEMS[rw.recipe] ? ITEMS[rw.recipe].name : rw.recipe) + ' (na bolsa: toque em Aprender).']));
     if (rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
     if (rw.xp) {
       for (const x of rw.xp) {

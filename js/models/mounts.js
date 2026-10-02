@@ -1152,8 +1152,9 @@ const Mounts = (() => {
   function blurb(id) {
     const d = DEFS[id];
     if (!d) return '';
-    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'navega a remo na água funda (em terra, você anda a pé)' }[d.gait.kind] || 'corre';
-    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + (d.fly ? '; voa por cima da água funda' : '') + '.';
+    // só o jeito de andar: o que a sela faz na água já está na ficha dela (fxText)
+    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'vai a remo' }[d.gait.kind] || 'corre';
+    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + '.';
   }
   return { DEFS, DIRS, YAW, RUN, SWIM, PITCH, RIDER_SEAT, ids: () => Object.keys(DEFS), def: (id) => DEFS[id] || null, build, frame, get, pump, canvasOf, poseOf, ik, compose, ride, portrait, blurb, M };
 })();

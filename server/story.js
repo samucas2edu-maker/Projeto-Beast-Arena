@@ -90,8 +90,8 @@ function createStory({ G, content, fail, progress }) {
     const got = progress.applyRewards(p, r, null, 'missão: ' + q.name);
     for (const f of r.flags) p.flags[f] = true;
     p.stats.questsDone++;
-    if (progress && progress.passXp) progress.passXp(p, 'quest');
-    notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : ''));
+    const pass = progress && progress.passXp ? progress.passXp(p, 'quest') : 0;
+    notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : '') + (pass ? ' · +' + pass + ' pontos do Passe de Temporada' : ''));
     if (!justDone.has(p)) justDone.set(p, []);
     justDone.get(p).push(id);
   }
@@ -153,7 +153,94 @@ function createStory({ G, content, fail, progress }) {
     const g = q.steps[st.step].goal;
     if (doneAlready(p, g, here)) { settle(p, g); advance(p, id, notes, here); }
   }
-  function log(p) {
+  // ---------------- guia da missão (v0.30): para onde ir agora ----------------
+  // onde fica o alvo de uma etapa: { map, x, y, label } (um ponto) ou { map, label } (o mapa inteiro) ou null
+  function goalPlace(p, g, depth) {
+    const c = C();
+    const npcAt = (id, label) => { const n = id && c.npcs[id]; return n ? { map: n.map, x: n.x, y: n.y, label: label || n.name } : null; };
+    // recurso: a área da profissão no mapa (a da vila, no tutorial) ou o mapa onde ele nasce
+    const resourcePlace = (job, lv) => {
+      const maps = Object.keys(c.resources || {}).filter((m) => {
+        const r = c.resources[m];
+        return r && r.jobs && r.jobs[job] > 0 && (!lv || (r.levels[0] <= lv && lv <= r.levels[1]));
+      });
+      return maps.length ? { maps, job, label: G.JOBS[job] ? G.JOBS[job].name : job } : null;
+    };
+    switch (g.type) {
+      case 'talk': case 'trainer': return npcAt(g.npc);
+      case 'craft': return npcAt(Object.keys(c.npcs).find((id) => c.npcs[id].role === 'jobs'), 'Bancada da Oficina');
+      case 'defeat': {
+        const b = g.boss && c.bosses[g.boss];
+        if (b) return { map: b.map, x: b.x, y: b.y, label: b.name, water: !!b.water };
+        return g.map ? { map: g.map, label: c.maps[g.map] ? c.maps[g.map].name : g.map } : null;
+      }
+      case 'docilize': case 'visit': return g.map ? { map: g.map, label: c.maps[g.map] ? c.maps[g.map].name : g.map } : null;
+      case 'gather': return resourcePlace(g.job, 0);
+      case 'collect': {
+        const d = g.item && G.ITEMS[g.item];
+        if (d && d.kind === 'resource') return resourcePlace(d.job, d.lv);
+        return g.npc ? npcAt(g.npc) : null;
+      }
+      case 'quest': {
+        // terminar outra missão: o alvo da etapa dela
+        const st = p.quests[g.quest], q = c.quests[g.quest];
+        if (!st || st.done || !q || depth > 3) return null;
+        return goalPlace(p, q.steps[st.step].goal, depth + 1);
+      }
+      default: return null;   // aprender receita (na bolsa) e o resto: sem lugar no mapa
+    }
+  }
+  // caminho de mapas pelos portais abertos para o jogador (portais com requisito conferidos agora); devolve o
+  // primeiro portal a tomar no mapa de agora, ou null se não houver caminho
+  function firstPortal(p, from, targets) {
+    const c = C();
+    const goal = new Set(targets);
+    const seen = new Map([[from, null]]);
+    const queue = [from];
+    while (queue.length) {
+      const m = queue.shift();
+      if (goal.has(m) && m !== from) {
+        let cur = m, step = seen.get(cur);
+        while (step && step.map !== from) { cur = step.map; step = seen.get(cur); }
+        return step ? step.portal : null;
+      }
+      const map = c.maps[m];
+      if (!map) continue;
+      for (const pt of map.portals) {
+        if (seen.has(pt.to) || !c.maps[pt.to]) continue;
+        if (pt.requires && !test(p, pt.requires)) continue;
+        seen.set(pt.to, { map: m, portal: pt });
+        queue.push(pt.to);
+      }
+    }
+    return null;
+  }
+  // o próximo ponto para quem está em here = { map, x, y }: o alvo (mesmo mapa) ou o portal do caminho
+  function guideFor(p, goal, here) {
+    if (!here || !goal) return null;
+    const c = C();
+    const place = goalPlace(p, goal, 0);
+    if (!place) return null;
+    // recurso: a área da profissão neste mapa (o centro do retângulo mais perto) ou o mapa mais perto que tem
+    if (place.maps) {
+      if (place.maps.includes(here.map)) {
+        const areas = c.resources[here.map].areas && c.resources[here.map].areas[place.job];
+        if (!areas || !areas.length) return { here: true, label: place.label };
+        let best = null;
+        for (const [x0, y0, x1, y1] of areas) {
+          const x = Math.round((x0 + x1) / 2), y = Math.round((y0 + y1) / 2), d = Math.hypot(x - here.x, y - here.y);
+          if (!best || d < best.d) best = { x, y, d };
+        }
+        return { x: best.x, y: best.y, label: 'Área de ' + place.label };
+      }
+      const pt = firstPortal(p, here.map, place.maps);
+      return pt ? { x: pt.x + Math.floor((pt.w || 1) / 2), y: pt.y + Math.floor((pt.h || 1) / 2), label: 'Para ' + (pt.label || c.maps[pt.to].name), portal: true } : null;
+    }
+    if (place.map === here.map) return place.x != null ? { x: place.x, y: place.y, label: place.label, water: place.water || undefined } : { here: true, label: place.label };
+    const pt = firstPortal(p, here.map, [place.map]);
+    return pt ? { x: pt.x + Math.floor((pt.w || 1) / 2), y: pt.y + Math.floor((pt.h || 1) / 2), label: 'Para ' + (pt.label || c.maps[pt.to].name), portal: true, to: place.label } : null;
+  }
+  function log(p, here) {
     const out = [];
     for (const id of Object.keys(p.quests)) {
       const q = C().quests[id];
@@ -166,6 +253,8 @@ function createStory({ G, content, fail, progress }) {
         stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
         // para a interface marcar o NPC/mapa da etapa atual
         target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null, recipe: step.goal.recipe || null, job: step.goal.job || null } : null,
+        // v0.30: para onde ir agora a partir do mapa em que o jogador está (a tela desenha a seta)
+        guide: step ? guideFor(p, step.goal, here) : null,
         started: st.started || 0, finished: st.finished || 0,
         rewards: { gold: q.rewards.gold, crystals: q.rewards.crystals, dna: q.rewards.dna, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
       });
@@ -280,7 +369,7 @@ function createStory({ G, content, fail, progress }) {
     return out;
   }
 
-  return { test, talk, choose, event, log, startQuest, questState };
+  return { test, talk, choose, event, log, startQuest, questState, guideFor };
 }
 
 module.exports = { createStory };

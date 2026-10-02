@@ -64,7 +64,7 @@ Object.assign(Screens, {
           info = 'Receitas: ' + all.filter((r) => s.recipes && s.recipes[r]).length + ' de ' + all.length;
         }
         panel.appendChild(el('div', { class: 'job-row' }, [
-          el('span', { class: 'item-dot', style: { background: j.color } }),
+          UI.itemIcon('job:' + id, 32),
           el('div', { class: 'it-info' }, [
             el('b', null, j.name + ' · nível ' + st.lv + (st.lv >= JOB_MAX ? ' (máximo)' : '')),
             el('div', { class: 'bar xp' }, el('i', { style: { width: (need ? clamp(st.xp / need, 0, 1) * 100 : 100) + '%' } })),
@@ -87,7 +87,7 @@ Object.assign(Screens, {
   // ---------------- fabricar ----------------
   costRow(item, q, n) {
     const have = Screens.have(item), need = q * n;
-    return el('span', { class: 'cost' + (have >= need ? ' ok' : ' miss') }, need + 'x ' + ITEMS[item].name + ' (' + have + ')');
+    return el('span', { class: 'cost' + (have >= need ? ' ok' : ' miss') }, [UI.itemIcon(item, 16), need + 'x ' + ITEMS[item].name + ' (' + have + ')']);
   },
   maxCraft(r) {
     // receita de missão (o casco do barco): um só, e só enquanto ele não está na bolsa
@@ -112,6 +112,7 @@ Object.assign(Screens, {
     const scrolls = all.filter((id) => !(s.recipes && s.recipes[id]) && Screens.have('rc_' + id) > 0);
     if (scrolls.length) {
       body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Receitas na bolsa')].concat(scrolls.map((id) => el('div', { class: 'item-row' }, [
+        UI.itemIcon('rc_' + id, 32),
         el('div', { class: 'it-info' }, [el('b', null, ITEMS['rc_' + id].name), el('span', { class: 'small muted' }, 'Nível ' + JOB_RECIPES[id].lv)]),
         el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe('rc_' + id, () => Screens.jobs('craft')) }, 'Aprender'),
       ])))));
@@ -130,7 +131,7 @@ Object.assign(Screens, {
         Screens.jobs('craft');
       });
       panel.appendChild(el('div', { class: 'recipe' + (locked ? ' locked' : '') }, [
-        el('div', { class: 'row' }, [el('span', { class: r.out.potion ? 'potion-dot' : 'item-dot', style: { background: out.color || '#8aa3b5' } }),
+        el('div', { class: 'row' }, [UI.itemIcon(r.out.potion ? 'p:' + r.out.potion : r.out.item, 32),
           el('b', null, r.name + (ITEMS[r.out.item] && ITEMS[r.out.item].masterpiece ? ' ★' : '')), el('span', { class: 'small muted' }, ' · nível ' + r.lv + ' · ' + r.xp + ' XP')]),
         el('p', { class: 'small' }, out.desc || ''),
         el('div', { class: 'costs' }, Object.entries(r.cost).map(([item, q]) => Screens.costRow(item, q, 1))),
@@ -147,7 +148,7 @@ Object.assign(Screens, {
       body.appendChild(el('details', { class: 'panel' }, [el('summary', null, 'Outras receitas de ' + JOBS[job].name + ' (' + others.length + ')')].concat(others.map((id) => {
         const r = JOB_RECIPES[id];
         const from = r.shop ? 'à venda na Oficina' : r.quest ? 'de missão: o tutorial das profissões, com a Artesã Iolanda' : 'rara: cai de monstros e chefes, ou vem de missões, eventos e do Mercado';
-        return el('div', { class: 'item-row' }, [el('div', { class: 'it-info' }, [el('b', null, r.name), el('span', { class: 'small muted' }, 'Nível ' + r.lv + ' · ' + from)])]);
+        return el('div', { class: 'item-row' }, [UI.itemIcon('rc_' + id, 32), el('div', { class: 'it-info' }, [el('b', null, r.name), el('span', { class: 'small muted' }, 'Nível ' + r.lv + ' · ' + from)])]);
       }))));
     }
   },
@@ -184,8 +185,8 @@ Object.assign(Screens, {
         Screens.jobs('oficina');
       });
       const row = (it) => el('div', { class: 'item-row' }, [
-        el('span', { class: 'item-dot', style: { background: it.color || '#8aa3b5' } }),
-        el('div', { class: 'it-info' }, [el('b', null, it.name), el('span', { class: 'small muted' }, it.desc)]),
+        UI.itemIcon(it.id, 32),
+        el('div', { class: 'it-info' }, [el('b', null, it.name), el('span', { class: 'small muted' }, it.desc), Screens.outPreview(it.id)]),
         it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', disabled: s.gold < it.price || null, onclick: () => buy(it) }, it.price + ' ouro'),
       ]);
       const tools = r.catalog.filter((it) => it.kind === 'tool');
@@ -199,10 +200,23 @@ Object.assign(Screens, {
   },
 
   // ---------------- equipamento do treinador ----------------
-  // ícone de um item na lista: a sela mostra a própria montaria (js/models/mounts.js); o resto, o losango da cor
-  itemIcon(d, color) {
+  // ícone de um item na lista (js/itemicons.js); a sela mostra a própria montaria (js/models/mounts.js)
+  // ref: id do item (ou o item da história vindo do servidor); nada = vaga vazia
+  itemIcon(ref, size) {
+    const id = typeof ref === 'string' ? ref : ref && ref.id;
+    const d = id && Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : null;
     if (d && d.kind === 'saddle' && d.mount && typeof Mounts !== 'undefined' && Mounts.def(d.mount.model)) return el('span', { class: 'mount-icon' }, Mounts.portrait(d.mount.model));
-    return el('span', { class: 'item-dot', style: { background: color || (d ? d.color : '#2a3440') } });
+    if (!id) return el('span', { class: 'item-ic empty' }, el('span', { class: 'px-gap' }));
+    return UI.itemIcon(ref, size || 32);
+  },
+  // prévia do que uma receita (ou o próprio item) faz: a montaria da sela e você vestido com a skin
+  outPreview(id) {
+    const d = Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : null;
+    const r = d && d.kind === 'recipe' ? JOB_RECIPES[d.recipe] : null;
+    const out = r ? r.out.item : d ? id : null;
+    if (!out || !ITEMS[out] || !['saddle', 'skin'].includes(ITEMS[out].kind)) return null;
+    const pv = ItemIcons.preview(out, Game.character && Game.character.look);
+    return pv ? el('div', { class: 'out-preview' }, [pv, el('span', { class: 'tiny muted' }, ITEMS[out].kind === 'saddle' ? 'a montaria' : 'você com a skin')]) : null;
   },
   // a descrição da sela ganha o jeito de andar da montaria
   itemDesc(d) {
@@ -214,7 +228,8 @@ Object.assign(Screens, {
     const s = Game.s, g = gearOf(s);
     const fx = fxText(trainerFx(s));
     body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Efeitos do equipamento'), el('p', null, fx || 'Nenhum efeito ainda. Joias (Joalheiro), selas (Domador) e skins (Alfaiate) dão efeitos ao treinador.'),
-      s.food ? el('p', { class: 'small' }, 'Comida em uso: ' + (ITEMS[s.food.id] ? ITEMS[s.food.id].name : 'comida') + ' · ' + foodText({ food: s.food.stats, battles: s.food.battles })) : null]));
+      s.food ? el('p', { class: 'small' }, 'Comida em uso: ' + (ITEMS[s.food.id] ? ITEMS[s.food.id].name : 'comida') + ' · ' + foodText({ food: s.food.stats, battles: s.food.battles })) : null,
+      s.treat && s.treat.tries > 0 ? el('p', { class: 'small' }, 'Petisco em uso: ' + (ITEMS[s.treat.id] ? ITEMS[s.treat.id].name : 'petisco') + ' · ' + foodText({ treat: { bonus: s.treat.bonus, tries: s.treat.tries } })) : null]));
     const panel = el('div', { class: 'panel' }, [el('h2', null, 'Equipado')]);
     for (const slot of GEAR_SLOTS) {
       const id = g[slot], d = id ? ITEMS[id] : null;
@@ -222,7 +237,7 @@ Object.assign(Screens, {
       if (d) actions.push(el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.unequip', { slot }) }, 'Tirar'));
       if (slot === 'sela' && d) actions.push(el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.mount', { on: !g.mounted }) }, g.mounted ? 'Descer' : 'Montar'));
       panel.appendChild(el('div', { class: 'item-row' }, [
-        Screens.itemIcon(d),
+        Screens.itemIcon(id),
         el('div', { class: 'it-info' }, [el('b', null, Screens.GEAR_LABELS[slot] + ': ' + (d ? d.name : '—')), d ? el('span', { class: 'small muted' }, Screens.itemDesc(d) + (slot === 'sela' ? (g.mounted ? ' (montado)' : ' (guardada: monte para valer)') : '')) : null]),
       ].concat(actions)));
     }
@@ -236,7 +251,7 @@ Object.assign(Screens, {
       const btns = d.kind === 'jewel' && d.slot === 'anel'
         ? [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel1' }) }, 'Mão direita'), el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel2' }) }, 'Mão esquerda')]
         : [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id }) }, 'Equipar')];
-      box.appendChild(el('div', { class: 'item-row' }, [Screens.itemIcon(d), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, Screens.itemDesc(d))])].concat(btns)));
+      box.appendChild(el('div', { class: 'item-row' }, [Screens.itemIcon(id), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, Screens.itemDesc(d)), Screens.outPreview(id)])].concat(btns)));
     }
     body.appendChild(box);
   },

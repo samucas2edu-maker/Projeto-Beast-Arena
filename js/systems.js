@@ -58,6 +58,7 @@ Object.assign(Game, {
           ])]));
         }
         if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', ') || '—'), rw.first ? ' (primeira vitória contra este chefe!)' : '']));
+        if (won && rw && rw.passXp) body.appendChild(UI.passGain(rw.passXp, rw.pass));
         const paid = won && rw ? UI.paidXpText(rw.xpBonus || {}) : [];
         if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
         if (won && rw && rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
@@ -180,10 +181,10 @@ Object.assign(Screens, {
       list.innerHTML = '';
       const s = Game.s;
       list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.map((id) => el('div', { class: 'item-row' }, [
-        el('span', { class: 'potion-dot', style: { background: POTIONS[id].color } }),
+        UI.itemIcon('p:' + id, 32),
         el('div', { class: 'it-info' }, [el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), el('span', { class: 'small muted' }, POTIONS[id].desc)]),
       ])))));
-      const groups = [['consumable', 'Consumíveis', 'Use fora da luta: toque em Usar (as comidas para a equipe e as de bônus não pedem monstro).'],
+      const groups = [['consumable', 'Consumíveis', 'Use fora da luta: toque em Usar. Comidas para a equipe, de bônus, frascos de energia, elixires e petiscos não pedem monstro; remédios e tintas pedem.'],
         ['resource', 'Recursos das profissões', 'Coletados no mapa e extraídos pelo Caçador: ingredientes das receitas. Vendem no Vendedor e no Mercado de Jogadores.'],
         ['tool', 'Ferramentas', 'A melhor que você pode usar (até o nível da profissão) entra sozinha na coleta.'],
         ['recipe', 'Receitas', 'Aprenda para fabricar na bancada da Oficina das Profissões (a receita fica com você para sempre).'],
@@ -196,8 +197,8 @@ Object.assign(Screens, {
         // profissões: por profissão, nível e raridade
         if (items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
         list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), el('p', { class: 'small muted' }, note)].concat(items.map((it) => el('div', { class: 'item-row' }, [
-          Screens.itemIcon(ITEMS[it.id] || it, it.rarity ? JOB_RARITY[it.rarity].color : it.color || '#8aa3b5'),
-          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : ''))]),
+          Screens.itemIcon(ITEMS[it.id] ? it.id : it),
+          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')), ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null]),
           kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
             : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
               : ['jewel', 'saddle', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar') : null,
@@ -207,6 +208,33 @@ Object.assign(Screens, {
     });
   },
   async useItem(it) {
+    const use = it.use || {};
+    // sem alvo (v0.30): energia no frasco, elixir por vitórias, petisco de docilização e reviver a equipe
+    if (use.energy || use.boost || use.treat || use.reviveTeam) {
+      if (use.treat && Game.s.treat && Game.s.treat.tries > 0 && !(await UI.confirm('Você já tem um petisco valendo (' + Game.s.treat.tries + ' tentativas). O novo substitui o atual. Usar?', 'Usar'))) return;
+      Game.act(async () => {
+        const r = await Game.cmd('item.use', { item: it.id });
+        UI.toast(use.reviveTeam ? 'A equipe está de pé!' : (r.notes && r.notes[0]) || it.name + ' usado.', 'ok', 3200);
+        Sound.play(use.energy || use.boost ? 'coin' : 'ui');
+        Screens.topbar();
+        Screens.bag();
+      });
+      return;
+    }
+    // tinta do Domador: escolhe o monstro (as criaturas únicas não mudam de cor)
+    if (use.dye != null) {
+      const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !m.model);
+      if (!list.length) { UI.toast('Nenhum monstro pode ser pintado.', 'warn'); return; }
+      const ids = await Screens.pickMonsters({ title: 'Usar ' + it.name, list, max: 1, min: 1, allowKo: true, note: it.desc, okLabel: 'Pintar' });
+      if (!ids || !ids.length) return;
+      Game.act(async () => {
+        const r = await Game.cmd('item.use', { item: it.id, monster: ids[0] });
+        UI.toast(r.notes[0], 'ok');
+        Sound.play('level');
+        Screens.bag();
+      });
+      return;
+    }
     // comidas do Cozinheiro sem alvo: cura a equipe inteira ou dá bônus nas próximas lutas que não são PvP
     if (it.use && (it.use.healTeam || it.use.food)) {
       if (it.use.food && Game.s.food && !(await UI.confirm('Você já tem uma comida com bônus valendo (' + Game.s.food.battles + ' lutas). A nova substitui a atual. Usar?', 'Usar'))) return;
@@ -260,7 +288,7 @@ Object.assign(Screens, {
             Screens.shop('buy');
           });
           grid.appendChild(el('div', { class: 'panel' }, [
-            el('div', { class: 'row' }, [el('span', { class: it.type === 'potion' ? 'potion-dot' : 'item-dot', style: { background: it.color } }), el('h2', { style: { margin: 0 } }, it.name)]),
+            el('div', { class: 'row shop-head' }, [UI.itemIcon(it.type === 'potion' ? 'p:' + it.id : it.id, 48), el('h2', { style: { margin: 0 } }, it.name)]),
             el('p', { class: 'small', style: { marginTop: '8px' } }, it.desc),
             el('p', { class: 'small' }, ['Preço: ', el('span', { class: 'gold-text' }, it.price + ' ouro'), ' · Você tem: ' + have]),
             el('div', { class: 'btn-row' }, [
@@ -286,7 +314,7 @@ Object.assign(Screens, {
           Screens.shop('sell');
         });
         return el('div', { class: 'item-row' }, [
-          el('span', { class: 'item-dot', style: { background: it.color || '#8aa3b5' } }),
+          Screens.itemIcon(ITEMS[it.id] ? it.id : it),
           el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, it.sell + ' ouro cada')]),
           el('button', { class: 'btn small', onclick: () => sell(1) }, 'Vender 1'),
           it.qty > 1 ? el('button', { class: 'btn small gold', onclick: () => sell(it.qty) }, 'Todos (' + it.sell * it.qty + ')') : null,
@@ -398,12 +426,22 @@ Object.assign(Screens, {
         el('p', { class: 'small' }, a.desc),
         a.done ? null : el('div', { class: 'qbar' }, el('span', { style: { width: Math.round(a.value / a.target * 100) + '%' } })),
         a.done ? null : el('p', { class: 'small muted' }, a.value + '/' + a.target),
-        (a.rewards || a.title) ? el('p', { class: 'small gold-text' }, 'Prêmio: ' + [rewardText(a.rewards), a.title ? 'título "' + a.title + '"' : ''].filter(Boolean).join(', ')) : null,
+        (a.rewards || a.title) ? el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(Object.assign({}, a.rewards || {}, a.title ? { titles: [a.title] } : {}))]) : null,
       ]))));
     });
   },
 
   // ---------------- Passe de Temporada ----------------
+  // v0.30: cabeçalho com o nível e a barra, o próximo prêmio, como ganhar pontos (com a conta de quantas vezes por
+  // nível), o que o premium dá, "pegar tudo" e a trilha com os ícones dos prêmios (abre no nível de agora)
+  PASS_SOURCES: [
+    ['quest', 'Missão concluída', 'história e moradores'],
+    ['boss', 'Chefe vencido', 'Soberanos e Bosses Globais'],
+    ['daily', 'Recompensa diária', 'uma vez por dia'],
+    ['pvp', 'Vitória no Coliseu', 'perto da Mestra Soraya'],
+    ['trainer', 'Treinador vencido', 'inclui revanches'],
+    ['wild', 'Vitória na natureza', 'Alfas e bandos'],
+  ],
   seasonPass() {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'pass';
@@ -414,50 +452,121 @@ Object.assign(Screens, {
     Game.load(async () => {
       const r = await Game.cmd('pass.info');
       if (Screens.current !== 'pass') return;
-      const P = r.pass;
-      const days = Math.max(0, Math.ceil((P.end - Date.now()) / 86400e3));
-      const inTier = P.xp % P.xpPerTier, maxed = P.tier >= P.tiers.length;
-      const KIND = { wild: 'vitória na natureza', trainer: 'vitória contra treinador', boss: 'chefe vencido', pvp: 'vitória no Coliseu', quest: 'missão concluída', daily: 'recompensa diária' };
-      const body = el('div', null, [
-        el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Temporada ' + P.season), el('span', { class: 'chip' }, 'termina em ' + days + ' dia(s)')]),
-        el('p', { style: { margin: '8px 0 4px' } }, ['Nível ', el('b', { class: 'gold-text' }, String(Math.min(P.tier, P.tiers.length))), ' de ' + P.tiers.length + (maxed ? ' (completo!)' : ' · ' + inTier + '/' + P.xpPerTier + ' pontos para o próximo')]),
-        el('div', { class: 'qbar' }, el('span', { style: { width: (maxed ? 100 : Math.round(inTier / P.xpPerTier * 100)) + '%' } })),
-        el('p', { class: 'small muted' }, 'Pontos: ' + Object.entries(P.xpTable).filter(([, v]) => v > 0).map(([k, v]) => '+' + v + ' por ' + (KIND[k] || k)).join(' · ') + '. Na virada da temporada o passe recomeça.'),
-        P.premium ? el('p', { class: 'small ok-text' }, 'Premium liberado: os prêmios das duas trilhas são seus e +' + Math.round(PAID_XP.pass * 100) + '% de experiência para os monstros e as profissões até o fim da temporada.')
-          : el('div', null, [
-            el('p', { class: 'small' }, 'O premium libera os prêmios da trilha premium e dá +' + Math.round(PAID_XP.pass * 100) + '% de experiência para os monstros e as profissões até o fim da temporada.'),
-            el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
-          ]),
-      ]);
-      const claim = (i, track) => Game.act(async () => {
-        const res = await Game.cmd('pass.claim', { tier: i, track });
-        Sound.play('coin');
-        UI.toast(res.notes[0], 'ok', 3500);
-        Screens.seasonPass();
-      });
-      const list = el('div', { class: 'pass-list' });
-      P.tiers.forEach((t, i) => {
-        const reached = P.tier > i;
-        const cell = (track) => {
-          const rw = t[track];
-          if (!rw) return el('div', { class: 'pass-cell empty' }, '—');
-          const got = P.claimed[track].includes(i);
-          const locked = track === 'premium' && !P.premium;
-          return el('div', { class: 'pass-cell ' + track + (got ? ' got' : '') }, [
-            el('span', { class: 'small' }, rewardText(rw)),
-            got ? el('span', { class: 'tiny ok-text' }, 'PEGO')
-              : el('button', { class: 'btn small' + (reached && !locked ? ' primary' : ''), disabled: !reached || locked || null, onclick: () => claim(i, track) }, locked ? 'Premium' : reached ? 'Pegar' : 'Nível ' + (i + 1)),
-          ]);
-        };
-        list.appendChild(el('div', { class: 'pass-row' + (reached ? ' reached' : '') }, [el('b', { class: 'pass-n' }, String(i + 1)), cell('free'), cell('premium')]));
-      });
-      box.innerHTML = '';
-      box.appendChild(el('h1', null, 'Passe de Temporada'));
-      box.appendChild(body);
-      box.appendChild(el('div', { class: 'pass-head' }, [el('span', null, ''), el('span', { class: 'small muted' }, 'Grátis'), el('span', { class: 'small gold-text' }, 'Premium')]));
-      box.appendChild(list);
-      box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+      Screens.passRender(box, r.pass);
     });
+  },
+  passRender(box, P) {
+    Screens.topbar();   // os prêmios mudam ouro, cristais, DNA e energia
+    const N = P.tiers.length, max = N * P.xpPerTier;
+    const maxed = P.tier >= N;
+    const inTier = maxed ? P.xpPerTier : P.xp % P.xpPerTier;
+    const ms = Math.max(0, P.end - Date.now());
+    const left = Math.floor(ms / 86400e3) + ' d ' + Math.floor(ms % 86400e3 / 3600e3) + ' h';
+    const claim = (i, track) => Game.act(async () => {
+      const res = await Game.cmd('pass.claim', { tier: i, track });
+      Sound.play('coin');
+      UI.toast(res.notes[0], 'ok', 3500);
+      Screens.passRender(box, res.pass);
+    });
+    const claimAll = () => Game.act(async () => {
+      const res = await Game.cmd('pass.claimAll');
+      Sound.play('level');
+      const chips = UI.rewardChips(res.total, 32);
+      UI.modal(el('div', null, [el('p', null, res.notes[0]), chips, el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '12px' } }, [el('button', { class: 'btn primary', onclick: () => UI.closeAllModals() }, 'Oba!')])]),
+        { title: 'Prêmios do passe', narrow: true });
+      Screens.passRender(box, res.pass);
+    });
+    // ---- cabeçalho: nível, barra e o que falta ----
+    const hero = el('div', { class: 'panel pass-hero' + (P.premium ? ' premium' : '') }, [
+      el('div', { class: 'pass-hero-top' }, [
+        UI.itemIcon('pass', 48),
+        el('div', { class: 'pass-hero-txt' }, [
+          el('span', { class: 'tiny muted' }, P.name.toUpperCase() + ' · TEMPORADA ' + P.season),
+          el('b', { class: 'pass-level' }, maxed ? 'Nível ' + N + ' · completo!' : 'Nível ' + P.tier + ' de ' + N),
+          el('span', { class: 'chip' }, 'termina em ' + left),
+        ]),
+        P.premium ? el('span', { class: 'pass-badge' }, 'PREMIUM') : null,
+      ]),
+      el('div', { class: 'pass-bar' }, [el('i', { style: { width: Math.round(inTier / P.xpPerTier * 100) + '%' } }),
+        el('span', null, maxed ? 'Todos os níveis alcançados' : inTier + ' / ' + P.xpPerTier + ' pontos para o nível ' + (P.tier + 1))]),
+      el('p', { class: 'small muted' }, 'Total: ' + fmtInt(P.xp) + ' de ' + fmtInt(max) + ' pontos. Na virada da temporada o passe recomeça do nível 0 (pegue os prêmios antes!).'),
+      P.claimable ? el('button', { class: 'btn gold big pass-claim-all', onclick: claimAll }, 'Pegar ' + P.claimable + (P.claimable > 1 ? ' prêmios' : ' prêmio')) : null,
+    ]);
+    // ---- o próximo prêmio ----
+    const nextI = Math.min(P.tier, N - 1);
+    const nt = P.tiers[nextI];
+    const next = maxed ? null : el('div', { class: 'panel pass-next' }, [
+      el('h3', null, 'Próximo prêmio · nível ' + (nextI + 1)),
+      el('div', { class: 'pass-next-row' }, [el('span', { class: 'tiny muted' }, 'GRÁTIS'), nt.free ? UI.rewardChips(nt.free, 32) : el('span', { class: 'muted' }, '—')]),
+      el('div', { class: 'pass-next-row' }, [el('span', { class: 'tiny gold-text' }, 'PREMIUM'), nt.premium ? UI.rewardChips(nt.premium, 32) : el('span', { class: 'muted' }, '—'),
+        !P.premium && nt.premium ? el('span', { class: 'tiny muted' }, '(precisa do premium)') : null]),
+    ]);
+    // ---- como ganhar pontos (e quantas vezes para subir um nível) ----
+    const how = el('div', { class: 'panel pass-how' }, [
+      el('h3', null, 'Como subir de nível'),
+      el('p', { class: 'small' }, 'Cada nível pede ' + P.xpPerTier + ' pontos. Você ganha pontos jogando normalmente, e o resultado de cada luta mostra quanto ganhou:'),
+      el('div', { class: 'pass-src-list' }, Screens.PASS_SOURCES.filter(([k]) => P.xpTable[k] > 0).map(([k, name, note]) => el('div', { class: 'pass-src' }, [
+        UI.itemIcon('src:' + k, 32),
+        el('div', { class: 'pass-src-txt' }, [el('b', null, name), el('span', { class: 'tiny muted' }, note)]),
+        el('div', { class: 'pass-src-pts' }, [el('b', { class: 'gold-text' }, '+' + P.xpTable[k]), el('span', { class: 'tiny muted' }, Math.ceil(P.xpPerTier / P.xpTable[k]) + 'x = 1 nível')]),
+      ]))),
+      el('p', { class: 'small muted' }, 'O caminho mais rápido: a recompensa diária, as missões e os chefes. As missões diárias (Diário › Diárias) dão energia para os chefes e o Coliseu.'),
+    ]);
+    // ---- o premium: tudo o que ele dá, somado ----
+    const sum = {};
+    for (const t of P.tiers) {
+      const r = t.premium;
+      if (!r) continue;
+      for (const k of ['gold', 'crystals', 'dna', 'energy']) if (r[k]) sum[k] = (sum[k] || 0) + r[k];
+      for (const k of ['potions', 'items']) for (const [id, n] of Object.entries(r[k] || {})) { sum[k] = sum[k] || {}; sum[k][id] = (sum[k][id] || 0) + n; }
+      for (const k of ['titles', 'cosmetics']) for (const x of r[k] || []) { sum[k] = sum[k] || []; if (!sum[k].includes(x)) sum[k].push(x); }
+    }
+    const xpPct = Math.round(PAID_XP.pass * 100);
+    const prem = el('div', { class: 'panel pass-prem' + (P.premium ? ' on' : '') }, [
+      el('h3', null, P.premium ? 'Premium ativo' : 'O que o premium dá'),
+      el('p', { class: 'small' }, (P.premium ? 'Até o fim da temporada: ' : '') + '+' + xpPct + '% de experiência para os monstros e as profissões (soma com a assinatura e os bônus) e os prêmios da trilha premium, que somam:'),
+      UI.rewardChips(sum, 16),
+      sum.cosmetics && sum.cosmetics.includes('auraTemporada') ? el('div', { class: 'pass-aura' }, [Screens.auraPreview('auraTemporada'), el('span', { class: 'small muted' }, 'A Aura da Temporada (nível ' + N + ' premium): brilha embaixo de você no mapa e dos seus monstros nas lutas.')]) : null,
+      P.premium ? null : el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
+      P.premium ? null : el('p', { class: 'tiny muted' }, 'Comprou no meio da temporada? Os prêmios premium dos níveis que você já passou ficam esperando: é só pegar.'),
+    ]);
+    // ---- a trilha ----
+    const list = el('div', { class: 'pass-list' });
+    let curRow = null;
+    P.tiers.forEach((t, i) => {
+      const reached = P.tier > i, current = P.tier === i && !maxed;
+      const cell = (track) => {
+        const rw = t[track];
+        if (!rw) return el('div', { class: 'pass-cell empty' }, '—');
+        const got = P.claimed[track].includes(i);
+        const locked = track === 'premium' && !P.premium;
+        return el('div', { class: 'pass-cell ' + track + (got ? ' got' : '') + (reached && !got && !locked ? ' ready' : '') + (locked ? ' locked' : '') }, [
+          UI.rewardChips(rw, 32),
+          got ? el('span', { class: 'tiny ok-text pass-got' }, 'PEGO')
+            : reached && !locked ? el('button', { class: 'btn small primary', onclick: () => claim(i, track) }, 'Pegar')
+              : el('span', { class: 'tiny muted' }, locked ? 'premium' : 'nível ' + (i + 1)),
+        ]);
+      };
+      const milestone = (i + 1) % 5 === 0 || i === N - 1;
+      const row = el('div', { class: 'pass-row' + (reached ? ' reached' : '') + (current ? ' current' : '') + (milestone ? ' milestone' : '') }, [
+        el('div', { class: 'pass-n' }, [el('b', null, String(i + 1)),
+          current ? el('div', { class: 'pass-n-bar' }, el('i', { style: { width: Math.round(inTier / P.xpPerTier * 100) + '%' } })) : null]),
+        cell('free'), cell('premium'),
+      ]);
+      if (current) curRow = row;
+      list.appendChild(row);
+    });
+    box.innerHTML = '';
+    box.appendChild(el('h1', null, 'Passe de Temporada'));
+    box.appendChild(hero);
+    if (next) box.appendChild(next);
+    box.appendChild(el('div', { class: 'pass-head' }, [el('span'), el('span', { class: 'tiny muted' }, 'GRÁTIS'), el('span', { class: 'tiny gold-text' }, 'PREMIUM')]));
+    box.appendChild(list);
+    box.appendChild(how);
+    box.appendChild(prem);
+    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
+    // a trilha abre no nível de agora (rola só dentro dela: o cabeçalho continua à vista)
+    requestAnimationFrame(() => { if (curRow && list.isConnected) list.scrollTop = Math.max(0, curRow.offsetTop - list.offsetTop - 6); });
   },
 
   // ---------------- Energia (chefes e Coliseu) ----------------
@@ -519,7 +628,7 @@ Object.assign(Screens, {
       const active = o.boost && s.boosts && s.boosts[o.boost] && s.boosts[o.boost].wins > 0 ? s.boosts[o.boost].wins : 0;
       const price = Screens.offerPrice(id);
       grid.appendChild(el('div', { class: 'panel crystal-offer' }, [
-        el('h2', null, o.name),
+        el('div', { class: 'row shop-head' }, [UI.itemIcon('cs:' + id, 48), el('h2', { style: { margin: 0 } }, o.name)]),
         el('p', { class: 'small' }, o.desc),
         active ? el('p', { class: 'small ok-text' }, 'Ativo: ' + active + ' vitórias restantes.') : null,
         price == null ? el('button', { class: 'btn', disabled: true }, 'Esgotado hoje')
@@ -535,7 +644,7 @@ Object.assign(Screens, {
     const s = Game.s, now = Date.now();
     const inUse = (kind) => cosmeticOn(s, kind, now);
     body.appendChild(el('h3', { style: { marginTop: '14px' } }, 'Cor do nome e aura'));
-    body.appendChild(el('p', { class: 'small muted' }, 'A cor do nome aparece para todos no mundo; a aura brilha embaixo dos seus monstros nas lutas (também no Coliseu e contra chefes).'));
+    body.appendChild(el('p', { class: 'small muted' }, 'A cor do nome aparece para todos no mundo. A aura brilha embaixo de você no mapa e embaixo dos seus monstros em todas as lutas (natureza, treinadores, Coliseu e chefes). Comprou, já fica em uso.'));
     const grid = el('div', { class: 'grid cols-3' });
     for (const id of COSMETIC_IDS) {
       const c = COSMETICS[id];
@@ -547,12 +656,12 @@ Object.assign(Screens, {
       const using = inUse(c.kind) === id;
       const swatch = c.kind === 'nameColor'
         ? el('b', { class: 'cosm-name', style: { color: c.color } }, (Game.character && Game.character.name) || 'Seu nome')
-        : el('div', { class: 'cosm-aura' }, c.colors.map((col) => el('span', { style: { background: col } })));
+        : Screens.auraPreview(id);
       const btn = !owned
         ? el('button', { class: 'btn primary', disabled: (s.crystals || 0) < c.price || null, onclick: async () => {
           if (!(await UI.confirm('Gastar ' + c.price + ' cristais em ' + c.name + '?', 'Comprar'))) return;
           Game.act(async () => { const r = await Game.cmd('cosmetic.buy', { id }); Sound.play('coin'); Game.notes(r.notes || []); Screens.crystalShop('look'); });
-        } }, ['Comprar · ' + c.price + ' ', UI.icon('crystal', 14)])
+        } }, ['Comprar e usar · ' + c.price + ' ', UI.icon('crystal', 14)])
         : el('button', { class: 'btn' + (using ? '' : ' primary'), onclick: () => Game.act(async () => {
           await Game.cmd('cosmetic.equip', { kind: c.kind, id: using ? null : id });
           UI.toast(using ? c.name + ' guardado.' : c.name + ' em uso!', 'ok');
@@ -561,6 +670,30 @@ Object.assign(Screens, {
       grid.appendChild(el('div', { class: 'panel crystal-offer' + (using ? ' in-use' : '') }, [el('h2', null, c.name), swatch, using ? el('p', { class: 'small ok-text' }, 'Em uso') : null, btn]));
     }
     body.appendChild(grid);
+  },
+  // prévia animada da aura: o primeiro monstro da equipe com a aura girando embaixo (para no fim, quando a tela sai);
+  // ampliada 2× por número inteiro
+  auraPreview(id) {
+    const mon = Game.teamMons()[0] || null;
+    const f = mon ? MonsterSprites.frame(mon, 'fr', 'idle') : null;
+    const sw = f ? f.right - f.left + 1 : 20, sh = f ? f.bottom - f.top + 1 : 20;
+    const W = Math.max(72, sw + 30), H = Math.max(50, sh + 24);
+    const c = el('canvas', { class: 'aura-preview', width: W, height: H, style: { width: W * 2 + 'px', height: H * 2 + 'px' } });
+    const draw = (now) => {
+      if (!c.isConnected) { if (c._started) return; requestAnimationFrame(draw); return; }
+      c._started = true;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, W, H);
+      const cx = Math.round(W / 2), cy = H - 9, t = now / 1000;
+      const rx = Math.max(14, Math.round(sw * 0.5) + 5);
+      drawAuraRing(ctx, id, cx, cy, rx, 4.2, t, 3, 'back');
+      if (f) ctx.drawImage(f.canvas, f.left, f.top, sw, sh, cx - (f.ax - f.left), cy - (f.ay - f.top), sw, sh);
+      drawAuraRing(ctx, id, cx, cy, rx, 4.2, t, 3, 'front');
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+    return c;
   },
   // preço de agora (a Recarga de Energia sobe a cada compra no dia; null = esgotada hoje)
   offerPrice(id) { return id === 'energy' ? energyBuyInfo(Game.s, Date.now()).price : CRYSTAL_SHOP[id].price; },
@@ -747,7 +880,8 @@ Object.assign(Screens, {
     if (item) {
       const have = Screens.goodsHave(item);
       body.appendChild(el('div', { class: 'panel market-head' }, [
-        el('h2', null, r.name),
+        el('div', { class: 'row shop-head' }, [UI.itemIcon(item, 48), el('h2', { style: { margin: 0 } }, r.name)]),
+        Screens.outPreview(item),
         el('p', { class: 'small' }, (r.day.avg != null ? 'Preço médio nas últimas 24 h: ' + fmtNum(r.day.avg, 2) + ' cristais cada (' + r.day.trades + ' negócios).' : 'Nenhum negócio nas últimas 24 h.') + ' Você tem ' + have + '.'),
         el('div', { class: 'btn-row' }, [
           el('button', { class: 'btn', onclick: () => { Screens._marketItem = null; Screens.market('items'); } }, 'Voltar à lista'),
@@ -778,6 +912,7 @@ Object.assign(Screens, {
       el('button', { class: 'btn small primary', onclick: () => { if (!pick.value) { UI.toast('Escolha o que vender.', 'warn'); return; } Screens._marketItem = pick.value; Screens.market('items'); } }, 'Vender / ver preços')]));
     if (!r.items.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nenhum item à venda ou pedido agora' + (Screens._marketJob ? ' com esse filtro.' : '. Seja o primeiro: escolha um item seu e ponha à venda.'))); return; }
     body.appendChild(el('div', { class: 'panel' }, r.items.map((x) => el('div', { class: 'market-row', onclick: () => { Screens._marketItem = x.item; Screens.market('items'); } }, [
+      UI.itemIcon(x.item, 32),
       el('div', { class: 'market-info' }, [el('b', null, x.name), el('span', { class: 'small muted' }, (x.job === 'potion' ? 'Poção' : JOBS[x.job].name + (x.lv ? ' · nível ' + x.lv : ''))
         + (x.sell ? ' · ' + x.sell.qty + ' à venda a partir de ' + fmtNum(x.sell.best, 2) : '') + (x.buy ? ' · pedidos até ' + fmtNum(x.buy.best, 2) : ''))]),
       el('button', { class: 'btn small' }, 'Ver'),
@@ -874,7 +1009,8 @@ Object.assign(Screens, {
     Game.load(async () => {
       const r = await Net.cmd('daily.info');
       if (auto && !r.ready) return;
-      const cells = r.list.map((txt, i) => el('div', { class: 'daily-cell' + (i + 1 === r.next ? ' next' : '') + (i + 1 < r.next ? ' past' : '') }, [el('b', null, 'Dia ' + (i + 1)), el('span', null, txt)]));
+      const cells = r.list.map((txt, i) => el('div', { class: 'daily-cell' + (i + 1 === r.next ? ' next' : '') + (i + 1 < r.next ? ' past' : '') }, [el('b', null, 'Dia ' + (i + 1)),
+        (r.rewards && r.rewards[i] && UI.rewardChips(r.rewards[i])) || el('span', null, txt)]));
       const btn = el('button', { class: 'btn big gold', disabled: !r.ready || null, onclick: () => Game.act(async () => {
         const res = await Game.cmd('daily.claim');
         md.close();
@@ -1110,7 +1246,7 @@ Object.assign(Screens, {
     b.appendChild(kinfo);
     if (st.kf && st.kf[0] === 'm') kinfo.pick(st.kf[1]);
     if (info.hint) b.appendChild(el('p', { class: 'small', style: { marginTop: '6px' } }, info.hint));
-    if (info.rewards) b.appendChild(el('div', { class: 'small gold-text' }, 'Prêmio: ' + rewardText(info.rewards)));
+    if (info.rewards) b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(info.rewards)]));
     const pot = info.potion && POTIONS[info.potion];
     if (info.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + e.name + ' (é único).'));
     else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[info.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(info.capture * pot.efficacy, 1)));

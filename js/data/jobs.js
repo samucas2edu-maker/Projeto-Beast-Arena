@@ -184,18 +184,30 @@ for (const j of GATHER_JOB_IDS) {
 
 // ---------------- ferramentas ----------------
 const toolId = (job, lv) => 't_' + job + '_' + lv;
-// a melhor ferramenta da profissão que o treinador pode usar (nível <= nível da profissão): { id, lv } ou null
+// as ferramentas de cada profissão (as de cada nível e, desde a v0.30, as reforçadas e as de mestre do Ferreiro),
+// da de nível mais alto para a mais baixa; montado no fim do arquivo, quando todos os itens existem
+const TOOLS_OF = {};
+const ownsItem = (p, id) => !!(p && p.items && Object.prototype.hasOwnProperty.call(p.items, id) && p.items[id] > 0);
+// a melhor ferramenta da profissão que o treinador pode usar (nível <= nível da profissão): { id, lv, fx } ou null
+// (a de nível mais alto; no mesmo nível, a reforçada ou a de mestre)
 function bestTool(p, job) {
   const max = jobLevel(p, job);
-  for (let lv = max; lv >= 1; lv--) {
-    const id = toolId(job, lv);
-    if (p && p.items && Object.prototype.hasOwnProperty.call(p.items, id) && p.items[id] > 0) return { id, lv };
-  }
+  for (const t of TOOLS_OF[job] || []) if (t.lv <= max && ownsItem(p, t.id)) return { id: t.id, lv: t.lv, fx: ITEMS[t.id].fx || null };
   return null;
+}
+// a ferramenta que coleta um recurso deste nível: entre as que alcançam, a de melhor efeito (mestre > reforçada > comum)
+function toolFor(p, job, nodeLv) {
+  const max = jobLevel(p, job);
+  let best = null;
+  for (const t of TOOLS_OF[job] || []) {
+    if (t.lv > max || t.lv < nodeLv || !ownsItem(p, t.id)) continue;
+    if (!best || t.rank > best.rank || (t.rank === best.rank && t.lv < best.lv)) best = t;
+  }
+  return best ? { id: best.id, lv: best.lv, fx: ITEMS[best.id].fx || null } : null;
 }
 // a ferramenta mais forte que ele tem, mesmo acima do nível da profissão (para explicar a recusa)
 function topToolOwned(p, job) {
-  for (let lv = JOB_MAX; lv >= 1; lv--) { const id = toolId(job, lv); if (p && p.items && Object.prototype.hasOwnProperty.call(p.items, id) && p.items[id] > 0) return { id, lv }; }
+  for (const t of TOOLS_OF[job] || []) if (ownsItem(p, t.id)) return { id: t.id, lv: t.lv };
   return null;
 }
 
@@ -230,9 +242,17 @@ function fxText(fx) {
 // use.food: bônus de atributos nas próximas use.battles lutas que não são PvP (só um bônus por vez)
 const FOOD_STATS = { str: 'Força', elem: 'Elemento', def: 'Defesa', hp: 'Vida', spd: 'Velocidade de ataque' };
 const FOOD_STAT_IDS = Object.keys(FOOD_STATS);
+const BOOST_NAMES = { xp: 'experiência', gold: 'ouro', dna: 'DNA' };
+// a cor de cada Tinta do Domador (matiz de DYE_HUES)
+const DYE_NAMES = { 0: 'vermelho', 25: 'laranja', 45: 'dourado', 80: 'verde-limão', 125: 'verde', 160: 'verde-água', 190: 'ciano', 215: 'azul', 245: 'anil', 275: 'roxo', 305: 'magenta', 335: 'rosa' };
 function foodText(use) {
   if (!use) return '';
   if (use.food) return Object.keys(use.food).map((k) => '+' + Math.round(use.food[k] * 100) + '% de ' + FOOD_STATS[k]).join(', ') + ' nas próximas ' + use.battles + ' lutas que não são PvP';
+  if (use.energy) return '+' + use.energy + ' de energia (passa do teto, até ' + ENERGY.cap + ')';
+  if (use.boost) return '+' + Math.round((use.boost.mult - 1) * 100) + '% de ' + BOOST_NAMES[use.boost.kind] + ' nas próximas ' + use.boost.wins + ' vitórias (não soma com um bônus mais forte)';
+  if (use.treat) return '+' + Math.round(use.treat.bonus * 100) + '% de docilidade nas próximas ' + use.treat.tries + ' tentativas de docilizar um selvagem (soma com as joias)';
+  if (use.dye != null) return 'pinta a cor principal de um monstro de ' + (DYE_NAMES[use.dye] || 'outra cor') + ' (a secundária acompanha; criaturas únicas não mudam)';
+  if (use.reviveTeam) return 'revive ' + (use.reviveTeam >= 1 ? 'com a vida cheia' : 'com ' + Math.round(use.reviveTeam * 100) + '% da vida') + ' os nocauteados da equipe e cura os outros até isso';
   if (use.healTeam) return 'cura ' + Math.round(use.healTeam * 100) + '% da vida de toda a equipe (não revive)';
   if (use.revive) return 'revive um monstro nocauteado com ' + Math.round(use.revive * 100) + '% da vida';
   if (use.heal) return 'cura ' + Math.round(use.heal * 100) + '% da vida de um monstro (não revive)';
@@ -443,6 +463,125 @@ for (const m of MASTERPIECES) {
   recipe(m.key, m.job, m.lv, { item: id, n: 1 }, cost);
 }
 
+// ---------------- v0.30: mais 10 receitas para cada profissão de fabricação ----------------
+// Todas com efeito de verdade, decidido no servidor: comidas, energia, elixires, petiscos e tintas em
+// server/progress.js (item.use) e na docilização (server/game.js); joias e skins pelo trainerFx; as
+// ferramentas reforçadas e de mestre na coleta (toolFor em server/jobs.js). Ingredientes do nível da receita.
+const costOf = (lv, c) => { const out = {}; for (const [cat, q] of Object.entries(c)) out[R(cat, lv)] = q; return out; };
+const buffMag = (lv) => Math.round((0.05 + 0.01 * (lv - 1)) * 100) / 100;
+// Cozinheiro: pratos de dois atributos, curas da equipe e caldos que revivem a equipe toda
+const COOK_PLUS = [
+  { key: 'pao_ervas', lv: 1, name: 'Pão de Ervas', use: { healTeam: 0.2 }, cost: { grao: 2, erva: 1 }, shop: true },
+  { key: 'espetinho_apimentado', lv: 2, name: 'Espetinho Apimentado', duo: { str: 0.7, spd: 0.5 }, cost: { carne: 2, vegetal: 1 }, shop: true },
+  { key: 'sopa_raizes', lv: 3, name: 'Sopa de Raízes', use: { healTeam: 0.3 }, cost: { vegetal: 2, grao: 1, peixe: 1 }, shop: true },
+  { key: 'guisado_coragem', lv: 4, name: 'Guisado da Coragem', duo: { hp: 0.7, def: 0.7 }, cost: { carne: 2, vegetal: 1, erva: 1 }, shop: true },
+  { key: 'caldo_restaurador', lv: 5, name: 'Caldo Restaurador', use: { reviveTeam: 0.25 }, cost: { peixe: 2, erva: 2, carne: 1 } },
+  { key: 'peixe_arcano', lv: 6, name: 'Peixe ao Molho Arcano', duo: { elem: 0.7, spd: 0.5 }, cost: { peixe: 2, erva: 1, alga: 1 }, shop: true },
+  { key: 'torta_viajante', lv: 7, name: 'Torta do Viajante', duo: { str: 0.7, hp: 0.7 }, cost: { carne: 2, grao: 2, vegetal: 1 } },
+  { key: 'sopa_herois', lv: 8, name: 'Sopa dos Heróis', use: { reviveTeam: 0.5 }, cost: { peixeRaro: 1, carne: 2, erva: 2 } },
+  { key: 'banquete_elemental', lv: 9, name: 'Banquete Elemental', duo: { elem: 0.7, def: 0.7 }, cost: { peixe: 2, carne: 2, erva: 1, alga: 1 } },
+  { key: 'ceia_aurora', lv: 10, name: 'Ceia da Aurora', use: { reviveTeam: 1 }, cost: { peixeRaro: 2, carne: 2, vegetal: 2, erva: 1 } },
+];
+for (const c of COOK_PLUS) {
+  let use = c.use;
+  if (c.duo) {
+    const food = {};
+    for (const [k, w] of Object.entries(c.duo)) food[k] = Math.round(buffMag(c.lv) * w * 100) / 100;
+    use = { food, battles: 5 + Math.floor((c.lv - 1) / 3) };
+  }
+  JOB_ITEMS['f_' + c.key] = { name: c.name, kind: 'consumable', job: 'cook', lv: c.lv, use, sell: (use.food ? 9 : use.reviveTeam ? 15 : 6) * c.lv, color: '#ffb36b' };
+  recipe(c.key, 'cook', c.lv, { item: 'f_' + c.key, n: c.use && c.use.healTeam ? 2 : 1 }, costOf(c.lv, c.cost), { shop: !!c.shop });
+}
+// Fabricante de Poções: energia guardada num frasco (os ingredientes custam mais energia para coletar do que ele
+// devolve: é um jeito de guardar, não de ganhar) e elixires de experiência, ouro e DNA por vitórias
+const ALCH_PLUS = [
+  { key: 'gota_energia', lv: 1, name: 'Gota de Energia', use: { energy: 15 }, cost: { alga: 2, erva: 1 }, color: '#ffe066', shop: true },
+  { key: 'tonico_saber', lv: 2, name: 'Tônico do Saber', use: { boost: { kind: 'xp', mult: 1.2, wins: 10 } }, cost: { erva: 2, alga: 1, palha: 2 }, color: '#c08bff', shop: true },
+  { key: 'tonico_fortuna', lv: 3, name: 'Tônico da Fortuna', use: { boost: { kind: 'gold', mult: 1.25, wins: 10 } }, cost: { alga: 2, resina: 1, grao: 1 }, color: '#ffcc4d', shop: true },
+  { key: 'frasco_energia', lv: 4, name: 'Frasco de Energia', use: { energy: 30 }, cost: { alga: 2, erva: 2, resina: 1 }, color: '#ffe066', shop: true },
+  { key: 'tonico_genetico', lv: 5, name: 'Tônico Genético', use: { boost: { kind: 'dna', mult: 1.25, wins: 10 } }, cost: { alga: 2, erva: 1, gema: 1 }, color: '#7ee07e' },
+  { key: 'essencia_saber', lv: 6, name: 'Essência do Saber', use: { boost: { kind: 'xp', mult: 1.3, wins: 15 } }, cost: { erva: 3, resina: 1, flor: 1 }, color: '#c08bff' },
+  { key: 'elixir_energia', lv: 7, name: 'Elixir de Energia', use: { energy: 50 }, cost: { alga: 3, erva: 2, resina: 1, flor: 1 }, color: '#ffe066', shop: true },
+  { key: 'essencia_fortuna', lv: 8, name: 'Essência da Fortuna', use: { boost: { kind: 'gold', mult: 1.4, wins: 15 } }, cost: { alga: 2, resina: 2, pepita: 1, perola: 1 }, color: '#ffcc4d' },
+  { key: 'essencia_genetica', lv: 9, name: 'Essência Genética', use: { boost: { kind: 'dna', mult: 1.4, wins: 15 } }, cost: { alga: 2, erva: 2, gemaRara: 1 }, color: '#7ee07e' },
+  { key: 'elixir_sabios', lv: 10, name: 'Elixir dos Sábios', use: { boost: { kind: 'xp', mult: 1.5, wins: 20 } }, cost: { erva: 3, flor: 2, gemaRara: 1, cerne: 1 }, color: '#c08bff' },
+];
+for (const a of ALCH_PLUS) {
+  JOB_ITEMS['e_' + a.key] = { name: a.name, kind: 'consumable', job: 'alchemist', lv: a.lv, use: a.use, sell: 10 * a.lv, color: a.color };
+  recipe(a.key, 'alchemist', a.lv, { item: 'e_' + a.key, n: 1 }, costOf(a.lv, a.cost), { shop: !!a.shop });
+}
+// Joalheiro: joias de dois efeitos (e a primeira joia de velocidade no mapa)
+const JEWEL_PLUS = [
+  { key: 'viajante', lv: 1, slot: 'anel', name: 'Anel do Viajante de Cobre', fx: { moveSpeed: 0.03 }, shop: true },
+  { key: 'coletor', lv: 2, slot: 'colar', name: 'Colar do Coletor de Ágata', fx: { gatherSpeed: 0.03, jobXp: 0.02 }, shop: true },
+  { key: 'domador', lv: 3, slot: 'anel', name: 'Anel do Domador de Ferro', fx: { docility: 0.02, regen: 0.003 }, shop: true },
+  { key: 'sorte', lv: 4, slot: 'colar', name: 'Colar da Sorte de Ametista', fx: { dropRate: 0.08, moveSpeed: 0.02 } },
+  { key: 'mestre', lv: 5, slot: 'anel', name: 'Anel do Mestre de Ouro', fx: { jobXp: 0.05, gatherSpeed: 0.03 }, shop: true },
+  { key: 'pastor', lv: 6, slot: 'colar', name: 'Colar do Pastor de Granada', fx: { regen: 0.007, docility: 0.02 } },
+  { key: 'cacador', lv: 7, slot: 'anel', name: 'Anel do Caçador de Cobalto', fx: { dropRate: 0.1, docility: 0.02 } },
+  { key: 'vento', lv: 8, slot: 'colar', name: 'Colar do Vento de Esmeralda', fx: { moveSpeed: 0.06, gatherSpeed: 0.04 } },
+  { key: 'guardiao', lv: 9, slot: 'anel', name: 'Anel do Guardião de Adamantita', fx: { regen: 0.009, jobXp: 0.05 } },
+  { key: 'sabio', lv: 10, slot: 'colar', name: 'Colar do Sábio de Diamante', fx: { jobXp: 0.1, dropRate: 0.1 } },
+];
+for (const j of JEWEL_PLUS) {
+  const id = 'j_' + j.slot + '_' + j.key;
+  JOB_ITEMS[id] = { name: j.name, kind: 'jewel', slot: j.slot, job: 'jeweler', lv: j.lv, fx: j.fx, sell: (j.slot === 'anel' ? 26 : 30) * j.lv, color: j.slot === 'anel' ? '#ffd43b' : '#9fe8ff' };
+  recipe('joia_' + j.key, 'jeweler', j.lv, { item: id, n: 1 },
+    costOf(j.lv, j.slot === 'anel' ? { minerio: 2, pepita: 2, gema: 1 } : { pepita: 2, perola: 1, gema: 1, gemaRara: 1 }), { shop: !!j.shop });
+}
+// Domador: petiscos de docilização (próximas tentativas contra selvagens) e tintas para os monstros
+const TREATS = [[1, 'Petisco Crocante', 0.05, 3], [3, 'Petisco de Carne Seca', 0.08, 3], [5, 'Petisco Recheado', 0.12, 4], [7, 'Petisco Gourmet', 0.16, 4], [9, 'Petisco do Domador', 0.2, 5]];
+for (const [lv, name, bonus, tries] of TREATS) {
+  JOB_ITEMS['pt_' + lv] = { name, kind: 'consumable', job: 'tamer', lv, use: { treat: { bonus, tries } }, sell: 8 * lv, color: '#d08a4a' };
+  recipe('petisco_' + lv, 'tamer', lv, { item: 'pt_' + lv, n: 2 }, costOf(lv, lv >= 5 ? { carne: 2, grao: 1, erva: 1, peixe: 1 } : { carne: 2, grao: 1, erva: 1 }), { shop: lv <= 5 });
+}
+const DYES = [[2, 'Tinta Vermelha', 0], [4, 'Tinta Verde', 125], [6, 'Tinta Azul', 215], [8, 'Tinta Roxa', 275], [10, 'Tinta Dourada', 45]];
+for (const [lv, name, hue] of DYES) {
+  JOB_ITEMS['tn_' + lv] = { name, kind: 'consumable', job: 'tamer', lv, use: { dye: hue }, sell: 12 * lv, color: rgbToHex(...hslToRgb(hue, 0.6, 0.5)) };
+  recipe('tinta_' + lv, 'tamer', lv, { item: 'tn_' + lv, n: 1 }, costOf(lv, { vegetal: 2, resina: 1, alga: 1 }), { shop: lv <= 6 });
+}
+// Alfaiate: dez trajes novos (com as roupas e acessórios que já existem, em cores e efeitos próprios)
+const SKINS_PLUS = [
+  { key: 'alquimista', lv: 1, name: 'Jaleco do Alquimista', fx: { jobXp: 0.02 }, look: { outfit: 'jaleco', hat: 'oculos', color: 7, color2: 3, hatColor: 5 }, shop: true },
+  { key: 'cozinheiro', lv: 2, name: 'Avental do Cozinheiro', fx: { regen: 0.002 }, look: { outfit: 'avental', hat: 'touca', color: 7, color2: 0, hatColor: 0 }, shop: true },
+  { key: 'treino', lv: 3, name: 'Armadura de Treino', fx: { docility: 0.01 }, look: { outfit: 'armadura', hat: 'elmo', color: 1, color2: 0, hatColor: 2 }, shop: true },
+  { key: 'festa', lv: 4, name: 'Vestido de Festa', fx: { moveSpeed: 0.03 }, look: { outfit: 'vestido', hat: 'laco', color: 9, color2: 2, hatColor: 1 }, shop: true },
+  { key: 'domador', lv: 5, name: 'Túnica do Domador', fx: { docility: 0.02 }, look: { outfit: 'tunica', hat: 'chapeu', color: 2, color2: 1, hatColor: 7 } },
+  { key: 'explorador', lv: 6, name: 'Jaqueta de Explorador', fx: { gatherSpeed: 0.04, moveSpeed: 0.02 }, look: { outfit: 'jaqueta', hat: 'bone', color: 6, color2: 4, hatColor: 3 }, shop: true },
+  { key: 'erudito', lv: 7, name: 'Manto do Erudito', fx: { jobXp: 0.05 }, look: { outfit: 'manto', hat: 'capuz', color: 4, color2: 3, hatColor: 6 } },
+  { key: 'guardiao', lv: 8, name: 'Armadura do Guardião', fx: { regen: 0.005, docility: 0.02 }, look: { outfit: 'armadura', hat: 'elmo', color: 3, color2: 5, hatColor: 4 } },
+  { key: 'mestre_cacador', lv: 9, name: 'Gibão do Mestre Caçador', fx: { dropRate: 0.08, gatherSpeed: 0.03 }, look: { outfit: 'gibao', hat: 'chapeu', color: 8, color2: 1, hatColor: 7 } },
+  { key: 'celestial', lv: 10, name: 'Traje Celestial', fx: { jobXp: 0.06, regen: 0.006, moveSpeed: 0.04 }, look: { outfit: 'nobre', hat: 'coroa', color: 7, color2: 3, hatColor: 4 } },
+];
+for (const sk of SKINS_PLUS) {
+  const look = Object.assign({}, sk.look, { outfit: avIdx('outfit', sk.look.outfit), hat: avIdx('hat', sk.look.hat) });
+  JOB_ITEMS['sk_' + sk.key] = { name: sk.name, kind: 'skin', job: 'tailor', lv: sk.lv, look, fx: sk.fx, sell: 28 * sk.lv, color: '#ff9ed2' };
+  const armor = sk.look.outfit === 'armadura';
+  recipe('skin_' + sk.key, 'tailor', sk.lv, { item: 'sk_' + sk.key, n: 1 },
+    costOf(sk.lv, armor ? { minerio: 2, couro: 2, la: 1, fibra: 1 } : { la: 3, fibra: 1, couro: 1, flor: 1 }), { shop: !!sk.shop });
+}
+// Ferreiro: ferramentas reforçadas (nível 4) e de mestre (nível 8) de cada profissão de coleta: coletam mais
+// rápido e dão mais XP de profissão quando são a ferramenta usada (o Caçador ganha só a XP)
+const TOOL_PLUS = [
+  { lv: 4, suf: 'r', rank: 1, adj: ['Reforçado', 'Reforçada'], fx: { gatherSpeed: 0.08 }, trap: { jobXp: 0.06 }, extra: { gema: 1 } },
+  { lv: 8, suf: 'm', rank: 2, adj: ['de Mestre', 'de Mestre'], fx: { gatherSpeed: 0.12, jobXp: 0.06 }, trap: { jobXp: 0.1 }, extra: { gemaRara: 1, pepita: 2 } },
+];
+for (const job of GATHER_JOB_IDS) {
+  for (const t of TOOL_PLUS) {
+    const id = toolId(job, t.lv) + t.suf, tool = JOBS[job].tool;
+    const fem = /a$/.test(tool);
+    const fx = job === 'trapper' ? t.trap : t.fx;
+    JOB_ITEMS[id] = {
+      name: tool + ' ' + t.adj[fem ? 1 : 0] + ' de ' + METALS[t.lv - 1], kind: 'tool', job, lv: t.lv, rank: t.rank, fx, sell: 8 * t.lv * t.lv, color: '#e0e8f0', price: 0,
+      desc: 'Ferramenta de ' + JOBS[job].name + ' nível ' + t.lv + (job === 'trapper' ? ': extrai recursos de selvagens' : ': coleta recursos') + ' até o nível ' + t.lv + ' com ' + fxText(fx)
+        + ' quando é a usada (a melhor que alcança o recurso entra sozinha). Só funciona com ' + JOBS[job].name + ' nível ' + t.lv + ' ou mais.',
+    };
+    const cost = SMITH_COST[job](t.lv);
+    for (const [cat, q] of Object.entries(t.extra)) cost[R(cat, t.lv)] = (cost[R(cat, t.lv)] || 0) + q;
+    recipe('tool_' + job + '_' + t.lv + t.suf, 'smith', t.lv, { item: id, n: 1 }, cost, { shop: t.rank === 1 });
+  }
+}
+
 // ---------------- recursos e receitas viram itens ----------------
 for (const cat of RES_CAT_IDS) {
   const c = RES_CATS[cat], rar = JOB_RARITY[c.rarity];
@@ -485,6 +624,11 @@ for (const [id, d] of Object.entries(JOB_ITEMS)) {
   if (ITEMS[id]) throw new Error('item repetido: ' + id);
   ITEMS[id] = d;
   ITEM_IDS.push(id);
+}
+// as ferramentas de cada profissão (bestTool/toolFor): do nível mais alto para o mais baixo, a melhor primeiro
+for (const job of GATHER_JOB_IDS) {
+  TOOLS_OF[job] = Object.entries(JOB_ITEMS).filter(([, d]) => d.kind === 'tool' && d.job === job)
+    .map(([id, d]) => ({ id, lv: d.lv, rank: d.rank || 0 })).sort((a, b) => b.lv - a.lv || b.rank - a.rank);
 }
 
 // ---------------- equipamento do treinador ----------------

@@ -218,6 +218,9 @@ const WorldView = {
     h.innerHTML = '';
     h.appendChild(el('b', null, q.name));
     h.appendChild(el('span', null, q.stepDesc + (q.count ? ' (' + q.n + '/' + q.count + ')' : '')));
+    // para onde ir (a seta dourada no mapa aponta para lá)
+    const g = q.guide;
+    if (g && (g.x != null || g.here)) h.appendChild(el('span', { class: 'quest-guide' }, g.here ? 'Aqui: ' + g.label : g.portal ? 'Siga a seta: ' + g.label.replace(/^Para /, 'para ') + (g.to ? ' (' + g.to + ')' : '') : 'Siga a seta: ' + g.label));
     Tips.maybe('missao');
   },
   refreshChat() {
@@ -426,6 +429,75 @@ const WorldView = {
     this.drawNodeTags(ctx, t);
     this.drawGatherBar(ctx, t);
     this.placeBubbles(t);
+    this.drawQuestGuide(ctx, t);
+  },
+  // ---------------- seta da missão (v0.30) ----------------
+  // o servidor diz o próximo ponto da missão acompanhada (quests.log › guide): o alvo, se está neste mapa, ou o
+  // portal do caminho até ele. À vista: uma seta pulando em cima do ponto; fora de vista: na borda, apontando.
+  drawQuestGuide(ctx, t) {
+    const q = typeof Game !== 'undefined' ? Game.trackedQuest() : null;
+    const g = q && q.guide, me = World.me();
+    if (!g || g.x == null || !me || !World.map || World.gather) return;
+    const T = WORLD_TILE;
+    const dist = Math.hypot(g.x - me.x, g.y - me.y);
+    if (dist < 1.6) return;   // chegou
+    const tx = g.x * T + 8 - this.camX, ty = g.y * T + 8 - this.camY;
+    const M = 12, top = 30;   // margens (em cima fica o quadro da missão)
+    const bob = Math.round(Math.sin(t / 170) * 2);
+    if (tx > M && tx < this.VW - M && ty > top && ty < this.VH - M) {
+      // à vista: anel no chão e a seta pulando em cima
+      const k = (t / 700) % 1;
+      ctx.globalAlpha = 0.85 * (1 - k);
+      ctx.fillStyle = '#ffd43b';
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ctx.fillRect(Math.round(tx + Math.cos(a) * (4 + k * 7)), Math.round(ty + 3 + Math.sin(a) * (2 + k * 3)), 1, 1); }
+      ctx.globalAlpha = 1;
+      // acima do nome do NPC (ou logo acima do portal)
+      const sp = this.guideSprite(4);
+      ctx.drawImage(sp, Math.round(tx) - 8, Math.round(ty) - (g.portal ? 28 : 56) + bob);
+      return;
+    }
+    // fora de vista: na borda, na direção do ponto
+    const cxs = this.VW / 2, cys = (this.VH + top) / 2;
+    const ang = Math.atan2(ty - cys, tx - cxs);
+    const hx = this.VW / 2 - M, hy = (this.VH - top) / 2 - M;
+    const kx = Math.abs(Math.cos(ang)) > 1e-6 ? hx / Math.abs(Math.cos(ang)) : 1e9, ky = Math.abs(Math.sin(ang)) > 1e-6 ? hy / Math.abs(Math.sin(ang)) : 1e9;
+    const r = Math.min(kx, ky);
+    const ax = Math.round(cxs + Math.cos(ang) * (r - Math.abs(bob))), ay = Math.round(cys + Math.sin(ang) * (r - Math.abs(bob)));
+    const dir = ((Math.round(ang / (Math.PI * 2) * 16) % 16) + 16) % 16;
+    ctx.drawImage(this.guideSprite(dir), ax - 8, ay - 8);
+    // o nome do ponto (portal ou alvo) e a distância em células, numa plaquinha por dentro da seta
+    const label = (g.portal ? g.label.replace(/^Para /, '') : g.label) + ' (' + Math.round(dist) + ')';
+    const w = PixelFont.measure(label, 1, true) + 6;
+    const lx = Math.round(clamp(ax - Math.cos(ang) * 18, w / 2 + 2, this.VW - w / 2 - 2)), ly = Math.round(clamp(ay - Math.sin(ang) * 16, top + 6, this.VH - 10));
+    ctx.fillStyle = 'rgba(10, 16, 24, 0.78)';
+    ctx.fillRect(Math.round(lx - w / 2), ly - 2, Math.round(w), 9);
+    PixelFont.draw(ctx, label, lx, ly, '#ffe066', { align: 'center', small: true, outline: null, shadow: null });
+  },
+  // seta em pixel art numa de 16 direções (feita uma vez): dourada, clara em cima, contorno escuro
+  guideSprite(dir) {
+    if (!this._guideSp) this._guideSp = {};
+    if (this._guideSp[dir]) return this._guideSp[dir];
+    const S = 17, H = 8;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const a = dir / 16 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const inside = (x, y) => {
+      const u = x * ca + y * sa, v = -x * sa + y * ca;
+      if (u >= 0 && u <= 6.6) return Math.abs(v) <= (6.6 - u) * 0.85 + 0.3;
+      return u >= -6.2 && u < 0 && Math.abs(v) <= 1.6;
+    };
+    const f = new Uint8Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (inside(x - H, y - H)) f[y * S + x] = 1;
+    const at = (x, y) => x >= 0 && y >= 0 && x < S && y < S && f[y * S + x] === 1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (at(x, y)) g.fillStyle = !at(x, y - 1) ? '#fff3a6' : !at(x, y + 1) ? '#c8901a' : '#ffd43b';
+      else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) g.fillStyle = '#1a1408';
+      else continue;
+      g.fillRect(x, y, 1, 1);
+    }
+    this._guideSp[dir] = c;
+    return c;
   },
   // ---------------- recursos das profissões ----------------
   // brilho no chão na cor da raridade (pulsa mais nos raros); já coletado por mim: apagado
@@ -671,13 +743,18 @@ const WorldView = {
     // coletando: o golpe da profissão (ferramenta na mão, virado para o recurso)
     const ws = e.st === 'gather' && !moving ? this.workState(e, t) : null;
     if (ws) { e.dir = this.gatherDir(e); this.workTick(e, ws, t); }
+    // aura (cosmético em uso, v0.30): anel brilhando embaixo do treinador, que todos veem
+    const ride = e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt) && !(Mounts.def(e.mt).boat && !this.onWater(e));
+    const auraR = ride ? Math.max(9, Mounts.def(e.mt).shadow + 2) : 8;
+    if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'back');
     // montado: a montaria e o treinador juntos (o barco só aparece na água: em terra, o treinador anda a pé)
-    if (e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt) && !(Mounts.def(e.mt).boat && !this.onWater(e))) { this.drawMount(ctx, e, t, fx, fy, ws); return; }
+    if (ride) { this.drawMount(ctx, e, t, fx, fy, ws); if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front'); return; }
     const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : ws ? this.workPose(e, ws) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front');
     if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, pose);
   },
   // ---------------- trabalho das profissões (só na tela) ----------------

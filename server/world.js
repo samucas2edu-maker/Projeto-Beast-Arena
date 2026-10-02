@@ -642,7 +642,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   // job/gn: profissão e recurso [x, y, nível da ferramenta] de quem está coletando agora
   function playerPublic(s, t) {
     return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined,
-      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.water || undefined, job: s.gather ? s.gather.job : undefined,
+      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.water || undefined, au: s.aura || undefined, job: s.gather ? s.gather.job : undefined,
       gn: s.gather ? [s.gather.x, s.gather.y, s.gather.tl] : undefined }, motionOut(s.ent, t));
   }
   // aparência e velocidade do equipamento do treinador (server/jobs.js: gearView)
@@ -1230,6 +1230,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       const s = sessions.get(accountId);
       if (!s) return;
       s.nc = color || null;
+      if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
+    },
+    // cosméticos em uso (v0.30): cor do nome e aura embaixo do treinador, que todos no mapa veem
+    setCosmetics(accountId, color, aura) {
+      const s = sessions.get(accountId);
+      if (!s) return;
+      s.nc = color || null;
+      s.aura = aura || null;
       if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
     },
     refreshCharacter(accountId, ch) {

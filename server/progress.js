@@ -195,12 +195,29 @@ function createProgress(H) {
     for (const c of r.cosmetics || []) {
       if (!G.COSMETICS[c]) continue;
       if (!p.cosmetics) p.cosmetics = { owned: {} };
-      if (!p.cosmetics.owned[c]) { p.cosmetics.owned[c] = Date.now(); got.push(G.COSMETICS[c].name); }
+      if (!p.cosmetics.owned[c]) {
+        p.cosmetics.owned[c] = Date.now();
+        got.push(G.COSMETICS[c].name);
+        // ganhou e não usava nada desse tipo: já entra em uso (o mundo atualiza quando o jogador entrar de novo)
+        if (!G.cosmeticOn(p, G.COSMETICS[c].kind, Date.now())) p.cosmetics[G.COSMETICS[c].kind] = c;
+      }
     }
     return got;
   }
   // pontos do Passe de Temporada por jogar (server/season.js)
   function passXp(p, kind, n) { return H.season ? H.season.addXp(p, kind, n) : 0; }
+  // pinta a cor principal de um monstro (Tinta de Monstro da Loja de Cristais e Tintas do Domador); a secundária acompanha
+  function dyeMonster(m, hue) {
+    if (!Number.isInteger(hue) || !G.DYE_HUES.includes(hue)) fail(400, 'Tom inválido.');
+    const c = m.colors;
+    if (m.model) fail(409, m.name + ' é uma criatura única: as cores são só dela e não mudam com tinta.');
+    if (!c || typeof c.h !== 'number') fail(409, 'Esse monstro não pode ser pintado.');
+    if (Math.round(c.h) % 360 === hue) fail(409, m.name + ' já tem essa cor.');
+    const shift = hue - c.h;
+    c.h = hue;
+    if (typeof c.h2 === 'number') c.h2 = ((c.h2 + shift) % 360 + 360) % 360;
+    return m;
+  }
   // texto de uma recompensa (sem aplicar): "50 ouro, 2x Tônico"
   function describe(r) {
     if (!r) return '';
@@ -318,6 +335,49 @@ function createProgress(H) {
       const def = has(G.ITEMS, id) ? G.ITEMS[id] : null;
       if (!def || def.kind !== 'consumable') fail(400, 'Esse item não pode ser usado assim.');
       if (count(p, id) < 1) fail(409, 'Você não tem ' + def.name + '.');
+      const use = def.use;
+      // v0.30 (receitas novas): energia guardada no frasco, elixires por vitórias, petiscos de docilização,
+      // reviver a equipe e tinta num monstro; tudo conferido aqui
+      if (use.energy) {
+        const before = energyOf(p).v;
+        if (before >= G.ENERGY.cap) fail(409, 'Sua energia já está no limite (' + G.ENERGY.cap + ').');
+        gainEnergy(p, use.energy);
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { energy: energyOf(p).v, notes: ['Energia: ' + before + ' → ' + energyOf(p).v + '.'] };
+      }
+      if (use.boost) {
+        const { kind, mult, wins } = use.boost;
+        if (!p.boosts) p.boosts = {};
+        const b = p.boosts[kind];
+        if (b && b.wins > 0 && b.mult > mult) fail(409, 'Você já tem um bônus de ' + G.BOOST_NAMES[kind] + ' mais forte valendo (' + b.wins + ' vitórias). Use quando ele acabar.');
+        if (b && b.wins >= G.BOOST_MAX_WINS) fail(409, 'Esse bônus já está no máximo (' + G.BOOST_MAX_WINS + ' vitórias).');
+        p.boosts[kind] = { mult, wins: Math.min(G.BOOST_MAX_WINS, (b && b.wins > 0 ? b.wins : 0) + wins) };
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { boost: p.boosts[kind], notes: [def.name + ': +' + Math.round((mult - 1) * 100) + '% de ' + G.BOOST_NAMES[kind] + ' por ' + p.boosts[kind].wins + ' vitórias.'] };
+      }
+      if (use.treat) {
+        p.treat = { id, bonus: use.treat.bonus, tries: use.treat.tries };
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { treat: p.treat, notes: [def.name + ': +' + Math.round(use.treat.bonus * 100) + '% de docilidade nas próximas ' + use.treat.tries + ' tentativas.'] };
+      }
+      if (use.reviveTeam) {
+        const team = H.teamMons(p).filter((x) => x.ko || x.hpFrac < use.reviveTeam);
+        if (!team.length) fail(409, 'A equipe já está de pé e com bastante vida.');
+        for (const x of team) { x.ko = false; x.hpFrac = Math.max(x.hpFrac || 0, use.reviveTeam); }
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { team: team.map((x) => x.id) };
+      }
+      if (use.dye != null) {
+        const m = H.own(p, a.monster);
+        dyeMonster(m, use.dye);
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { monster: m, notes: [m.name + ' ganhou uma cor nova!'] };
+      }
       // comidas do Cozinheiro sem alvo: cura a equipe inteira ou dá bônus nas próximas lutas que não são PvP
       if (def.use.healTeam) {
         const team = H.teamMons(p).filter((x) => !x.ko && x.hpFrac < 1);
@@ -407,7 +467,7 @@ function createProgress(H) {
       const ready = p.daily.last !== today;
       const streak = p.daily.last === today || p.daily.last === dayOf(Date.now() - DAY) ? p.daily.streak : 0;
       const next = list.length ? ((ready ? streak : streak - 1) % list.length) + 1 : 0;
-      return { list: list.map(describe), streak, ready: ready && list.length > 0, next };
+      return { list: list.map(describe), rewards: list, streak, ready: ready && list.length > 0, next };
     };
     // recompensa diária (dia UTC do servidor)
     Cmd['daily.claim'] = (ctx) => {
@@ -422,9 +482,10 @@ function createProgress(H) {
       const r = list[(p.daily.streak - 1) % list.length];
       const got = applyRewards(p, r, null, 'recompensa diária');
       if (G.subActive(p, Date.now())) { gainCrystals(p, G.SUBSCRIPTION.dailyCrystals, 'assinatura: cristais do dia', 'bought'); got.push('+' + G.SUBSCRIPTION.dailyCrystals + ' cristais (assinatura)'); }
-      passXp(p, 'daily');
+      const pass = passXp(p, 'daily');
       ctx.dirty = true;
-      return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
+      return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got,
+        notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')].concat(pass ? ['+' + pass + ' pontos do Passe de Temporada.'] : []) };
     };
 
     // missões diárias: o que falta hoje e o que já dá para pegar (a energia delas soma mais um dia de energia)
@@ -492,7 +553,7 @@ function createProgress(H) {
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
     energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
-    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops,
+    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops, dyeMonster,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,
     READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info', 'daily.missions'],

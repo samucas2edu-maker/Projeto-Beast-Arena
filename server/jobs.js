@@ -52,9 +52,11 @@ function createJobs(H) {
   const toolText = (job) => { const t = G.JOBS[job].tool; return (/a$/.test(t) ? 'sua ' : 'seu ') + t.toLowerCase(); };
   // XP de profissão com o desconto de recurso/receita bem abaixo do nível e os bônus somados: o do
   // equipamento do treinador e os de quem paga (passe premium e assinatura)
-  function xpFor(p, job, base, itemLv) {
+  // tool: a ferramenta usada (as reforçadas e as de mestre do Ferreiro somam XP de profissão, v0.30)
+  function xpFor(p, job, base, itemLv, tool) {
     const fx = G.trainerFx(p), paid = progress().paidXp(p);
-    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0) + paid.pass + paid.sub)));
+    const toolXp = tool && tool.fx && tool.fx.jobXp || 0;
+    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0) + toolXp + paid.pass + paid.sub)));
   }
   function gainXp(p, job, n, notes) {
     const r = G.addJobXp(p, job, n);
@@ -83,8 +85,11 @@ function createJobs(H) {
     if (node.lv > tool.lv) fail(409, 'Recurso nível ' + node.lv + ': ' + toolText(job) + ' (nível ' + tool.lv + ') só coleta até o nível ' + tool.lv + '.');
     const energy = G.gatherEnergy(node.lv, node.rar);
     progress().needEnergy(p, energy, 'coletar este recurso');
+    // a ferramenta que alcança o recurso com o melhor efeito (reforçada e de mestre coletam mais rápido)
+    const use = G.toolFor(p, job, node.lv) || tool;
     const fx = G.trainerFx(p);
-    return { ms: Math.round(G.gatherSeconds(node.lv, node.rar, fx.gatherSpeed) * 1000), energy, tool };
+    const speed = (fx.gatherSpeed || 0) + (use.fx && use.fx.gatherSpeed || 0);
+    return { ms: Math.round(G.gatherSeconds(node.lv, node.rar, speed) * 1000), energy, tool: use };
   }
   function gatherCheck(account, node) {
     const p = H.upgrade(db.loadPlayer(account.id));
@@ -97,7 +102,7 @@ function createJobs(H) {
       progress().spendEnergy(p, need.energy, 'coletar este recurso');
       progress().addItem(p, node.item, 1);
       const notes = [];
-      const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv);
+      const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv, need.tool);
       const r = gainXp(p, node.job, xp, notes);
       p.stats.gathered++;
       // missões: juntar itens (o recurso foi para a bolsa) e coletar com uma profissão (tutorial)
@@ -122,7 +127,7 @@ function createJobs(H) {
       const id = G.resId(cats[Math.floor(rand() * cats.length)], lv);
       progress().addItem(p, id, 1);
       out.items[id] = (out.items[id] || 0) + 1;
-      out.xp += xpFor(p, 'trapper', G.trapperXp(lv, rar), lv);
+      out.xp += xpFor(p, 'trapper', G.trapperXp(lv, rar), lv, G.toolFor(p, 'trapper', lv));
       p.stats.extracted++;
     }
     if (out.skipped) out.notes.push('Seu bumerangue (nível ' + tool.lv + ') não alcança ' + (out.skipped > 1 ? out.skipped + ' destes monstros' : 'este monstro') + ': precisa de um bumerangue do nível do recurso.');

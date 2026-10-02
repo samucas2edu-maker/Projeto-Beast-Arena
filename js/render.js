@@ -124,6 +124,48 @@ function pxRing(ctx, cx, cy, rx, ry, dashed) {
   }
 }
 
+// Aura (cosmético, v0.30): anel do chão com brilho, pontos girando nas cores da aura e faíscas que sobem.
+// layer 'back' = a parte de trás do anel e o brilho (embaixo de quem tem a aura); 'front' = a parte da frente e
+// as faíscas (por cima). Na luta e no mapa, o mesmo desenho. seed desencontra uma aura da outra.
+function drawAuraRing(ctx, auraId, cx, cy, rx, ry, t, seed, layer) {
+  const aura = typeof COSMETICS !== 'undefined' && COSMETICS[auraId] && COSMETICS[auraId].kind === 'aura' ? COSMETICS[auraId] : null;
+  if (!aura) return;
+  const cols = aura.colors, s = ((seed || 0) * 0.618) % 1;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3.2 + s * 6.28);
+  ctx.save();
+  if (layer !== 'front') {
+    // brilho no chão
+    ctx.globalAlpha = 0.24 + 0.14 * pulse;
+    ctx.fillStyle = cols[0];
+    pxEllipse(ctx, cx, cy, rx + 1, ry + 0.8);
+    ctx.globalAlpha = 0.3 + 0.12 * pulse;
+    ctx.fillStyle = cols[1 % cols.length];
+    pxEllipse(ctx, cx, cy, Math.max(2, rx * 0.55), Math.max(1, ry * 0.55));
+  }
+  // anel: traços de 2 pixels girando (os de trás com a camada de trás, os da frente com a da frente)
+  const n = Math.max(22, Math.round(rx * 2.2));
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + t * 1.3 + s * 6.28;
+    const front = Math.sin(a) > 0;
+    if ((layer === 'front') !== front) continue;
+    ctx.globalAlpha = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t * 6 + i * 1.9));
+    ctx.fillStyle = cols[i % cols.length];
+    ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), i % 3 ? 2 : 1, i % 4 ? 1 : 2);
+  }
+  // faíscas subindo do anel (na frente)
+  if (layer !== 'back') {
+    for (let k = 0; k < 9; k++) {
+      const ph = (t * 0.8 + k / 9 + s) % 1;
+      const a = (k * 2.39 + s * 6.28) % (Math.PI * 2);
+      const x = cx + Math.cos(a) * rx * 0.85, y = cy + Math.sin(a) * ry - ph * (10 + rx * 0.6);
+      ctx.globalAlpha = (1 - ph) * 0.9;
+      ctx.fillStyle = cols[(k + 1) % cols.length];
+      ctx.fillRect(Math.round(x), Math.round(y), 1, k % 2 ? 2 : 1);
+    }
+  }
+  ctx.restore();
+}
+
 class BattleRenderer {
   constructor(canvas, battle, opts = {}) {
     this.canvas = canvas;
@@ -360,7 +402,12 @@ class BattleRenderer {
     for (const f of b.fighters) if (!f.dead) this.drawShadow(ctx, f, b);
     for (const it of items) {
       if (it.kind === 'prop') this.drawProp(ctx, it.o);
-      else this.drawFighter(ctx, it.o, b);
+      else {
+        this.drawFighter(ctx, it.o, b);
+        // a frente do anel da aura e as faíscas, por cima do monstro
+        const st = this.state(it.o);
+        if (st.aura && !it.o.ko && !it.o.dead) drawAuraRing(ctx, st.aura.id, px(it.o.x), px(it.o.y) + 1, st.aura.rx, 4.2, b.time || 0, it.o.id, 'front');
+      }
     }
     for (const f of b.fighters) if (f.prop.carrying && !f.isClone && !f.dead) this.drawCarried(ctx, f, b);
     this.drawProjectiles(ctx, b);
@@ -698,12 +745,13 @@ class BattleRenderer {
 
   // ---------------- sombras e objetos ----------------
   drawShadow(ctx, f, b) {
+    const st = this.state(f);
     if (f.action && f.action.type === 'dive') {
+      st.aura = null;
       ctx.fillStyle = 'rgba(20,50,60,0.45)';
       pxEllipse(ctx, px(f.x), px(f.y), 5, 2);
       return;
     }
-    const st = this.state(f);
     const fr = MonsterSprites.frame(f.mon, f.ko ? (st.koView || st.view) : st.view, 'idle');
     const floats = Models.hovers(f.mon) && !f.ko;
     let w = Math.max(5, (fr.right - fr.left) * 0.36);
@@ -711,19 +759,10 @@ class BattleRenderer {
     if (f.z > 1) w *= clamp(1 - f.z / 60, 0.5, 1);
     ctx.fillStyle = floats ? 'rgba(18,40,20,0.26)' : 'rgba(18,40,20,0.36)';
     pxEllipse(ctx, px(f.x), px(f.y) + 1, w, 2.2);
-    // aura (cosmético do dono do monstro): anel de pontos girando no chão; só visual
+    // aura (cosmético do dono do monstro): anel brilhando no chão e faíscas subindo; só visual
     const aid = !f.ko && !f.dead && !f.isClone && b.opts && b.opts.auras ? b.opts.auras[f.uid] : null;
-    const aura = aid && typeof COSMETICS !== 'undefined' && COSMETICS[aid] && COSMETICS[aid].kind === 'aura' ? COSMETICS[aid] : null;
-    if (aura) {
-      const t = b.time || 0, cx = px(f.x), cy = px(f.y) + 1, rx = w + 3, ry = 3.6, n = 20;
-      for (let i = 0; i < n; i++) {
-        const a = i / n * Math.PI * 2 + t * 1.4;
-        ctx.globalAlpha = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * 5 + i * 1.7));
-        ctx.fillStyle = aura.colors[i % aura.colors.length];
-        ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1);
-      }
-      ctx.globalAlpha = 1;
-    }
+    st.aura = aid ? { id: aid, rx: w + 4 } : null;
+    if (aid) drawAuraRing(ctx, aid, px(f.x), px(f.y) + 1, w + 4, 4.2, b.time || 0, f.id, 'back');
     if (!f.ko && !f.isClone && !f.dead) {
       ctx.fillStyle = f.side === 0 ? 'rgba(120,220,255,0.7)' : 'rgba(255,120,110,0.7)';
       const cx = px(f.x), cy = px(f.y) + 1;

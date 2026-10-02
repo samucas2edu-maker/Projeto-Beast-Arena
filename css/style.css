@@ -393,7 +393,6 @@ p { margin: 0 0 8px; }
 
 /* ---------- Diversos ---------- */
 .potion-opt { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; }
-.potion-dot { width: 14px; height: 18px; border: 2px solid #0b121b; border-radius: 2px 2px 7px 7px; flex-shrink: 0; }
 .result-row { display: flex; gap: 10px; align-items: center; padding: 6px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; }
 .part-opt { padding: 6px 8px; background: var(--bg2); border: 2px solid var(--border); cursor: pointer; font-size: 17px; user-select: none; -webkit-user-select: none; }
 .part-opt.current { border-color: var(--gold); }
@@ -720,7 +719,6 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 .form-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 18px; }
 .form-field input, .form-field select { width: 100%; }
 .narrow-screen { max-width: 640px; margin: 0 auto; }
-.item-dot { width: 14px; height: 14px; border: 2px solid #0b121b; flex-shrink: 0; transform: rotate(45deg); margin: 0 3px; }
 /* sela: a própria montaria (retrato em pixel art, 1 pixel da arte = 1 px) */
 .mount-icon { width: 52px; height: 42px; flex-shrink: 0; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse 22px 5px at 50% 92%, rgba(0, 0, 0, 0.35), transparent); }
 .mount-icon canvas { image-rendering: pixelated; display: block; }
@@ -740,7 +738,7 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 /* troca */
 .trade .panel + .panel { margin-top: 0; }
 .trade-offer { margin-top: 8px; }
-.step-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px auto; align-items: center; gap: 6px; margin-bottom: 4px; }
+.step-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 36px auto; align-items: center; gap: 6px; margin-bottom: 4px; }
 .step-lab { font-size: 18px; }
 .step-val { text-align: center; font-family: var(--pixel); font-size: 10px; }
 /* bestiário */
@@ -851,27 +849,63 @@ body.doc-page { padding: calc(16px + var(--safe-t)) 16px 32px; }
 
 /* cosméticos (Loja de Cristais › Visual) */
 .cosm-name { display: block; font-size: 15px; margin: 6px 0; text-shadow: 0 1px 0 #000; }
-.cosm-aura { display: flex; gap: 4px; margin: 8px 0; }
-.cosm-aura span { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
 .crystal-offer.in-use { outline: 2px solid var(--ok, #6dff8b); }
 .crystal-offer.muted-offer { opacity: 0.6; }
 
 /* Passe de Temporada */
-.pass-head, .pass-row { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 6px; align-items: stretch; }
-.pass-head { margin-top: 10px; padding: 0 2px; }
-.pass-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-.pass-row { opacity: 0.75; }
-.pass-row.reached { opacity: 1; }
-.pass-n { display: flex; align-items: center; justify-content: center; background: #16263a; border-radius: 6px; }
-.pass-cell { display: flex; flex-direction: column; gap: 4px; justify-content: space-between; padding: 6px; border-radius: 6px; background: #1a2230; min-height: 44px; }
+/* Passe de Temporada (v0.30): cabeçalho, próximo prêmio, como subir, premium e a trilha */
+.pass-hero { background: linear-gradient(160deg, #1d3348 0%, #182638 60%, #14202e 100%); border-color: #3a5a78; }
+.pass-hero.premium { background: linear-gradient(160deg, #3a3018 0%, #262214 55%, #182030 100%); border-color: #a07a2a; }
+.pass-hero-top { display: flex; align-items: center; gap: 10px; }
+.pass-hero-txt { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.pass-hero-txt .chip { align-self: flex-start; }
+.pass-level { font-family: var(--pixel); font-weight: normal; font-size: 14px; color: var(--gold); line-height: 1.4; }
+.pass-badge { font-family: var(--pixel); font-size: 8px; color: #1a1408; background: linear-gradient(180deg, #ffe08a, #e0a030); padding: 4px 6px; border-radius: 3px; align-self: flex-start; }
+.pass-bar { position: relative; height: 22px; margin: 10px 0 6px; background: #0b121b; border: 2px solid #2c3d50; border-radius: 4px; overflow: hidden; }
+.pass-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #7ff0e0, #2fae9e); }
+.pass-bar span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 18px; color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+.pass-claim-all { width: 100%; margin-top: 4px; }
+.pass-next h3, .pass-how h3, .pass-prem h3 { margin-top: 0; }
+.pass-next-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 6px 0; }
+.pass-next-row > .tiny { width: 64px; flex: none; }
+.pass-src-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; margin: 8px 0; }
+.pass-src { display: flex; align-items: center; gap: 8px; padding: 6px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; }
+.pass-src-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pass-src-txt b { font-weight: normal; }
+.pass-src-pts { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.pass-src-pts b { font-family: var(--pixel); font-weight: normal; font-size: 11px; }
+.pass-prem { border-color: #6a5320; }
+.pass-prem.on { border-color: #a07a2a; background: #241f14; }
+.pass-prem .rw-chips { margin: 4px 0 8px; }
+.pass-aura { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.pass-aura .aura-preview { margin: 0; flex: none; }
+.pass-head, .pass-row { display: grid; grid-template-columns: 40px 1fr 1fr; gap: 6px; align-items: stretch; }
+.pass-head { margin-top: 12px; padding: 0 2px; }
+.pass-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; max-height: 62vh; overflow-y: auto; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: #0e1722; }
+.pass-row { opacity: 0.7; }
+.pass-row.reached, .pass-row.current { opacity: 1; }
+.pass-n { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: #16263a; border-radius: 6px; }
+.pass-n b { font-family: var(--pixel); font-weight: normal; font-size: 11px; color: #8aa3b5; }
+.pass-row.reached .pass-n { background: #2b4a3a; }
+.pass-row.reached .pass-n b { color: #b8ffd8; }
+.pass-row.current .pass-n { background: #3a3218; outline: 2px solid var(--gold); }
+.pass-row.current .pass-n b { color: var(--gold); }
+.pass-row.milestone .pass-n b { font-size: 13px; }
+.pass-n-bar { width: 28px; height: 4px; background: #0b121b; border-radius: 2px; overflow: hidden; }
+.pass-n-bar i { display: block; height: 100%; background: #7ff0e0; }
+.pass-cell { display: flex; flex-direction: column; gap: 6px; justify-content: space-between; padding: 6px; border-radius: 6px; background: #1a2230; min-height: 44px; border: 1px solid transparent; }
 .pass-cell.premium { background: #2a2414; }
-.pass-cell.got { outline: 1px solid var(--ok, #6dff8b); }
+.pass-cell.locked .rw-chips { opacity: 0.55; filter: saturate(0.6); }
+.pass-cell.ready { border-color: var(--gold); box-shadow: 0 0 8px rgba(255, 204, 77, 0.25); }
+.pass-cell.got { border-color: #2f6b4a; }
+.pass-cell.got .rw-chips { opacity: 0.6; }
 .pass-cell.empty { align-items: center; justify-content: center; color: #6b7a8c; }
-.pass-cell .btn { min-height: 34px; }
+.pass-cell .btn { min-height: 36px; }
+.pass-cell .rw-chips.big { flex-direction: column; align-items: flex-start; }
+.pass-cell .rw-chip { font-size: 12px; }
 
 /* ---------------- Profissões (v0.20) ---------------- */
 .job-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; }
-.job-row .item-dot { margin-top: 4px; }
 .job-row .bar { margin: 3px 0; }
 .recipe { padding: 8px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 8px; }
 .recipe.locked { opacity: 0.6; }
@@ -879,9 +913,38 @@ body.doc-page { padding: calc(16px + var(--safe-t)) 16px 32px; }
 .recipe .row b { font-weight: normal; font-family: var(--pixel); font-size: 9px; line-height: 1.5; }
 .recipe p { margin: 6px 0; }
 .costs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-.cost { font-size: 12px; padding: 3px 6px; border: 1px solid var(--border); background: #0b121b; }
+.cost { font-size: 12px; padding: 2px 6px 2px 2px; border: 1px solid var(--border); background: #0b121b; display: inline-flex; align-items: center; gap: 4px; }
 .cost.ok { color: #7dffb0; border-color: #2f6b4a; }
 .cost.miss { color: #ff9a8a; border-color: #6b2f2f; }
 .warn-text { color: #ffb0a0; }
 details.panel > summary { cursor: pointer; font-family: var(--pixel); font-size: 10px; padding: 4px 0; min-height: 32px; display: flex; align-items: center; }
 details.panel[open] > summary { margin-bottom: 8px; }
+
+/* prévia animada da aura (Loja de Cristais › Visual) */
+.aura-preview { display: block; margin: 6px auto; image-rendering: pixelated; background: radial-gradient(ellipse at 50% 80%, #24402a 0%, #15241a 70%); border: 2px solid #0b121b; }
+
+/* ícones dos itens (v0.30, js/itemicons.js): pixel art 16x16 ampliada por número inteiro, num quadradinho
+   com a cor da raridade */
+.px-img { image-rendering: pixelated; display: block; }
+.item-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 2px; background: #1b2735; border: 2px solid #2c3d50; border-radius: 4px; vertical-align: middle; }
+.item-ic.sm { padding: 0; border-width: 1px; border-radius: 3px; }
+.item-ic.lg { padding: 4px; }
+.item-ic.rar-comum { border-color: #6b7886; }
+.item-ic.rar-incomum { border-color: #3fbf62; }
+.item-ic.rar-raro { border-color: #4aa8ff; }
+.item-ic.rar-epico { border-color: #b07bff; background: #241f38; }
+.item-ic.rar-lendario { border-color: #ffb13b; background: #33281a; box-shadow: 0 0 6px rgba(255, 177, 59, 0.45); }
+.item-ic.empty { width: 32px; height: 32px; opacity: 0.35; }
+.job-row .item-ic { margin-top: 2px; }
+.shop-head { display: flex; align-items: center; gap: 10px; }
+/* prêmios em fichinhas com ícone (UI.rewardChips) */
+.rw-chips { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; vertical-align: middle; max-width: 100%; }
+.rw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 1px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); border-radius: 4px; max-width: 100%; }
+.rw-chips.big .rw-chip { padding: 2px 8px 2px 2px; gap: 6px; }
+.rw-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0; }
+.daily-cell .rw-chips { font-size: 12px; }
+/* prévia da sela (a montaria) e da skin (o treinador vestido) */
+.out-preview { display: flex; align-items: flex-end; gap: 6px; margin-top: 4px; }
+.item-preview { display: inline-flex; align-items: flex-end; justify-content: center; min-width: 52px; padding: 2px 4px; background: radial-gradient(ellipse 24px 6px at 50% 90%, rgba(0, 0, 0, 0.35), transparent), #142030; border: 1px solid var(--border); }
+.item-preview canvas { image-rendering: pixelated; display: block; }
+.quest-guide { color: #ffe066; font-size: 14px; }

@@ -232,6 +232,8 @@ const World = {
     e.speed = WORLD_SPEED * e.spd;
     e.mt = typeof p.mt === 'string' && typeof Mounts !== 'undefined' && Mounts.def(p.mt) ? p.mt : null;   // modelo da montaria
     e.sw = !!p.sw;
+    // aura em uso (cosmético, v0.30): brilha embaixo do treinador para todos
+    e.au = typeof p.au === 'string' && typeof COSMETICS !== 'undefined' && COSMETICS[p.au] && COSMETICS[p.au].kind === 'aura' ? p.au : null;
     e.job = p.job || null;
     if (!e.gat || !Array.isArray(p.gn)) this.setGather(e, p.st === 'gather' && Array.isArray(p.gn) ? p.gn : null);
     e.title = p.title || null;

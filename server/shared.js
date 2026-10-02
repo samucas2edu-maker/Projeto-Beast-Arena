@@ -50,7 +50,7 @@ const EXPORTS = [
   'TALK_RANGE', 'ENGAGE_RANGE', 'BOSS_RANGE', 'BOSS_ROAM', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'buildWaterGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK', 'AVATAR_SKIN_OPTS', 'avatarChoices',
   'JOB_MAX', 'JOBS', 'JOB_IDS', 'GATHER_JOB_IDS', 'CRAFT_JOB_IDS', 'NODE_JOB_IDS', 'JOB_RARITY', 'JOB_RARITY_IDS', 'JOB_TUNING', 'RES_CATS', 'RES_CAT_IDS', 'JOB_RES_POOL',
-  'resId', 'toolId', 'bestTool', 'topToolOwned', 'jobXpToNext', 'gatherSeconds', 'gatherEnergy', 'gatherXp', 'avgGatherXp', 'trapperXp', 'resCost', 'recipeXp', 'jobGrayMult', 'resLevelOfMonster', 'jobLevel', 'addJobXp',
+  'resId', 'toolId', 'bestTool', 'toolFor', 'topToolOwned', 'DYE_NAMES', 'BOOST_NAMES', 'jobXpToNext', 'gatherSeconds', 'gatherEnergy', 'gatherXp', 'avgGatherXp', 'trapperXp', 'resCost', 'recipeXp', 'jobGrayMult', 'resLevelOfMonster', 'jobLevel', 'addJobXp',
   'JOB_RECIPES', 'JOB_RECIPE_IDS', 'JOB_SHOP_IDS', 'JOB_ITEMS', 'TRAINER_FX', 'TRAINER_FX_IDS', 'fxText', 'FOOD_STATS', 'FOOD_STAT_IDS', 'foodText', 'effectiveLook',
   'GEAR_SLOTS', 'GEAR_KIND', 'gearOf', 'trainerFx', 'mountOf', 'mountWater', 'familyAquatic',
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',

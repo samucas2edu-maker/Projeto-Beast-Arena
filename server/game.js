@@ -319,6 +319,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     out.boosts = progress.boostWin(p);
     if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
     out.passXp = progress.passXp(p, rec.kind === 'trainer' ? 'trainer' : 'wild');
+    if (out.passXp) out.pass = season.progressOf(p);   // a tela mostra quanto falta para o próximo nível do passe
     return out;
   }
   function ownBattle(ctx, id) {
@@ -689,7 +690,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (p.talk) { p.talk = null; ctx.dirty = true; }
     return {};
   };
-  Cmd['quests.log'] = (ctx) => ({ quests: story.log(need(ctx)) });
+  Cmd['quests.log'] = (ctx) => ({ quests: story.log(need(ctx), world.presence(ctx.account.id)) });
 
   // volta para a cidade (ponto de retorno) — fora de combate
   Cmd['world.recall'] = (ctx) => {
@@ -862,8 +863,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
     ctx.dirty = true;
     const wild = rec.setup.teamB[pick];
-    // joias (e algumas montarias) do treinador aumentam a docilidade dos monstros enfrentados
-    const chance = Math.min(0.99, G.docilityChance(wild) * G.POTIONS[potion].efficacy * (1 + (G.trainerFx(p).docility || 0)));
+    // joias (e algumas montarias) do treinador e o petisco do Domador (v0.30) aumentam a docilidade dos monstros enfrentados
+    const treat = p.treat && p.treat.tries > 0 ? p.treat.bonus : 0;
+    if (p.treat) { p.treat.tries--; if (!(p.treat.tries > 0)) p.treat = null; }
+    const chance = Math.min(0.99, G.docilityChance(wild) * G.POTIONS[potion].efficacy * (1 + (G.trainerFx(p).docility || 0) + treat));
     if (rand() < chance) {
       const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
