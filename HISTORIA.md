@@ -114,7 +114,7 @@ Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia d
 | Fúria dos Céus | pássaro-trovão de asas abertas e crista de raios | Enorme | Bicada Trovejante · Plumas Estáticas · Rajada de Raios · Mergulho Tempestuoso |
 | Senhor das Brasas | salamandra colossal de couro negro rachado de magma | Enorme | Mordida Incandescente · Sangue de Magma · Sopro de Lava · Chuva de Brasas |
 | Rei Espectral | rei fantasma de manto em farrapos, coroa flutuante e lanterna de almas | Enorme | Toque Gélido · Forma Espectral · Lamento · Passo Espectral |
-| Guardiã da Alvorada | guardiã alada de armadura dourada, com disco de sol, lança e escudo | Enorme | Lança Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
+| Guardiã da Alvorada | anjo guerreiro de armadura dourada que voa, com asas de penas e de fogo, disco de sol e espada de fogo | Enorme | Espada Solar · Presença da Alvorada · Julgamento · Égide da Aurora |
 | Hidra do Brejo | hidra de cinco pescoços, atarracada e coberta de musgo | Enorme | Mordidas da Hidra · Cabeças que Renascem · Bafo do Brejo · Bote da Hidra |
 | Titã de Basalto | gigante de rocha vulcânica com coração de magma | Enorme | Punho de Basalto · Pele de Basalto · Pisão Vulcânico · Erupção |
 | Dragão da Tormenta | dragão completo de asas abertas, chifres de raio e cristais de tempestade | Enorme | Garra da Tormenta · Escamas de Tempestade · Sopro Relâmpago · Queda da Tormenta |

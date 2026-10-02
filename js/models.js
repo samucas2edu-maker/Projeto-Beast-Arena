@@ -17,7 +17,10 @@ const Models = (() => {
   // índices de material
   const M = { body: 0, belly: 1, dark: 2, claw: 3, acc: 4, core: 5, pink: 6, white: 7, body2: 8, horn: 9, metal: 10, stone: 11, cloth: 12, glow: 13, skin: 14, beak: 15, cloth2: 16, flame: 17, flameCore: 18, shell: 19, shellLine: 20, bone: 21, wood: 22, leaf: 23, steel: 24, mark: 25,
     // materiais fixos das partes de elemento (não dependem do elemento do monstro)
-    water: 26, foam: 27, volt: 28, spark: 29, rock: 30, moss: 31, crystal: 32, pearl: 33, magma: 34 };
+    water: 26, foam: 27, volt: 28, spark: 29, rock: 30, moss: 31, crystal: 32, pearl: 33, magma: 34,
+    // (v0.28) abóbora (lanterna dos fantasmas), carne, vidro, gosma, atadura e ferrugem (aberrações), luz divina (deuses),
+    // nuvem de tempestade (elementais) e o roxo do vazio (anjos caídos, sombras)
+    pumpkin: 35, pumpkinDk: 36, flesh: 37, glass: 38, goo: 39, bandage: 40, rust: 41, holy: 42, cloud: 43, void: 44 };
   // grupos (linhas internas aparecem entre grupos diferentes)
   const G = { body: 0, head: 1, fl: 2, fr: 3, hl: 4, hr: 5, tail: 6, ear: 7, wingL: 8, wingR: 9, deco: 10, armL: 11, armR: 12, neck2: 13, neck3: 14, seg: 20 };
 
@@ -116,6 +119,16 @@ const Models = (() => {
     mats[M.crystal] = rampList(['#2a1648', '#5a3a96', '#8a64c8', '#b08ee6', '#d8c2ff', '#f6efff'], { shiny: true });
     mats[M.pearl] = rampList(['#4a4038', '#a0948a', '#d2c8bc', '#f0e9e0', '#fffaf2', '#ffffff'], { shiny: true });
     mats[M.magma] = rampList(['#140806', '#2e1510', '#44221a', '#5a3024', '#7a4230', '#9a5a40']);
+    mats[M.pumpkin] = rampHex('#e8862a');
+    mats[M.pumpkinDk] = rampHex('#a8541a');
+    mats[M.flesh] = rampHex('#d98a86');
+    mats[M.glass] = rampList(['#123038', '#2f6f7c', '#5fa8b4', '#94d4dc', '#c8f0f4', '#ffffff'], { shiny: true });
+    mats[M.goo] = rampList(['#0d2a05', '#2f6b0c', '#5fb81c', '#8ff03a', '#c2ff7a', '#eaffc0'], { emissive: true });
+    mats[M.bandage] = rampHex('#e6dcc4');
+    mats[M.rust] = rampHex('#9a5a32');
+    mats[M.holy] = rampList(['#5a3c08', '#a8780e', '#e0a820', '#f6c840', '#ffe27a', '#fff4c4'], { emissive: true });
+    mats[M.cloud] = rampList(['#161c28', '#323c50', '#566278', '#8692a8', '#b6c0d2', '#e6ecf4']);
+    mats[M.void] = rampList(['#0a0612', '#1c1030', '#2e1a4a', '#442666', '#5e3a86', '#8a64b0']);
     return mats;
   }
 
@@ -668,6 +681,65 @@ const Models = (() => {
     return Object.assign(k, { tips });
   }
 
+  // ---------------- mãos: golpe e conjuração (v0.28) ----------------
+  // braço de dois ossos (ombro -> cotovelo -> mão) que alcança o alvo; o cotovelo dobra para o lado de hint
+  function ik2(sh, tgt, L1, L2, hint) {
+    let d = v3.sub(tgt, sh), dl = v3.len(d) || 1e-6;
+    const max = (L1 + L2) * 0.995, min = Math.abs(L1 - L2) + 0.05;
+    if (dl > max) { d = v3.mul(d, max / dl); dl = max; }
+    if (dl < min) { d = v3.mul(d, min / dl); dl = min; }
+    const u = v3.mul(d, 1 / dl);
+    const a = (L1 * L1 - L2 * L2 + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    let n = v3.sub(hint, v3.mul(u, v3.dot(hint, u)));
+    const nl = v3.len(n);
+    n = nl > 1e-6 ? v3.mul(n, 1 / nl) : [0, -1, 0];
+    return { el: v3.add(sh, v3.add(v3.mul(u, a), v3.mul(n, h))), hand: v3.add(sh, d) };
+  }
+  // Quem tem mãos golpeia e conjura com elas: pose.atk > 0 é o golpe (a mão da frente, lead, vai até o alvo, esticada na
+  // altura do peito, e a outra recua), pose.atk < 0 é a conjuração (as duas mãos juntas à frente do peito, abertas para o
+  // alvo; no dano, atk -0,6, ficam a meio caminho, como quem se defende). Na altura do peito a mão passa por baixo da
+  // cabeça grande e aparece de lado e de frente. No desmaio as mãos voltam ao lugar. rest = a mão parada, reach = o
+  // alcance do braço; o.strikeY/o.castY = altura do golpe e da conjuração (em alcances, a partir do ombro). lead = -1: o
+  // braço de -x, o que fica perto da câmera com o monstro virado para a direita.
+  function handTarget(pose, sd, sh, rest, reach, o = {}) {
+    const a = pose && !(pose.ko > 0) ? pose.atk || 0 : 0, lead = o.lead || -1;
+    if (a > 0) {
+      const t = Math.min(1, a);
+      const tgt = sd === lead ? [sh[0] * 0.4, sh[1] + reach * (o.strikeY != null ? o.strikeY : -0.22), sh[2] + reach]
+        : [sh[0] * 1.1, sh[1] - reach * 0.45, sh[2] - reach * 0.32];
+      return v3.mix(rest, tgt, t);
+    }
+    if (a < 0) {
+      const t = Math.min(1, -a);
+      return v3.mix(rest, [sh[0] * 0.28, sh[1] + reach * (o.castY != null ? o.castY : -0.12), sh[2] + reach * 0.88], t);
+    }
+    return rest;
+  }
+  // o ombro acompanha: no golpe o da mão que bate vai à frente (o tronco gira) e o outro recua; na conjuração os dois
+  // avançam um pouco. Devolve o ombro deslocado (amt = quanto o ombro anda no golpe, em unidades do modelo)
+  function shoulderAt(pose, sd, sh, amt, o = {}) {
+    const a = pose && !(pose.ko > 0) ? pose.atk || 0 : 0, lead = o.lead || -1;
+    if (a > 0) return [sh[0], sh[1], sh[2] + (sd === lead ? amt : -amt * 0.5) * Math.min(1, a)];
+    if (a < 0) return [sh[0], sh[1], sh[2] + amt * 0.35 * Math.min(1, -a)];
+    return sh;
+  }
+  // conjurando de verdade (não é o dano nem o desmaio): a magia acende entre as mãos
+  const casting = (pose) => !!pose && (pose.atk || 0) < -0.8 && !pose.blink && !(pose.ko > 0);
+  // garras (ou dedos) saindo da mão na direção do antebraço (de el para hd): no golpe apontam para o alvo.
+  // n garras abertas em leque de largura spread, de comprimento L e grossura r; curve = quanto a ponta desce.
+  function clawsAlong(B, el, hd, n, L, r, mat, g, spread = 1, curve = 0.3) {
+    const u = v3.norm(v3.sub(hd, el));
+    let side = v3.cross(u, [0, 1, 0]);
+    side = v3.len(side) > 1e-3 ? v3.norm(side) : [1, 0, 0];
+    const down = v3.norm(v3.cross(side, u));
+    for (let i = 0; i < n; i++) {
+      const d = n === 1 ? 0 : (i / (n - 1) - 0.5) * spread;
+      const b0 = v3.add(hd, v3.add(v3.mul(side, d), v3.mul(u, r * 1.4)));
+      const t1 = v3.add(v3.add(b0, v3.mul(u, L)), v3.add(v3.mul(side, d * 0.5), v3.mul(down, -L * curve)));
+      B.C(b0[0], b0[1], b0[2], t1[0], t1[1], t1[2], r, 0.1, mat, { k: 0, g });
+    }
+  }
+
   // ---------------- registro das famílias ----------------
   // def: { build(mon, pose, pal) -> B (com B.hover), yaw(mon) -> {front, side, back}, scale(mon) -> nº, hovers(mon) -> bool,
   //        flies(mon) -> bool (voa com asas; opcional flyAlt(mon)), slithers(mon) -> bool (rasteja: 4 quadros de onda) }
@@ -759,6 +831,7 @@ const Models = (() => {
     flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
     quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
     v3, wingArm, featherWing, membraneWing, membraneFan, headSteady, tailLag, flightPose, FLY_BOB, wingGlide: WING_GLIDE,
+    ik2, handTarget, shoulderAt, casting, clawsAlong,
   };
   return { build, viewYaw, hovers, flies, slithers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES };
 })();

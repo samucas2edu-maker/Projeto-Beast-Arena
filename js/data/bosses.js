@@ -67,7 +67,7 @@ const BOSS_ABILITY_DEFS = [
   ['wraithLament', 'terror', { name: 'Lamento', bossVer: { range: 190 } }],
   ['wraithStep', 'shadowStep', { name: 'Passo Espectral', bossVer: { range: 230 } }],
   // Guardiã da Alvorada: guardiã alada de armadura dourada, com um halo de sol
-  ['dawnSpear', 'whip', { name: 'Lança Solar', keys: ['magia'], dmg: 'elemental', power: 8, range: 30, hit: { every: 3, status: 'blinded', dur: 1.5 }, crit: { stun: 0.4 }, bossVer: { range: 44 } },
+  ['dawnSpear', 'whip', { name: 'Espada Solar', keys: ['magia'], dmg: 'elemental', power: 8, range: 30, hit: { every: 3, status: 'blinded', dur: 1.5 }, crit: { stun: 0.4 }, bossVer: { range: 44 } },
     'Estocada da lança solar a até {range} px, causando [D]. A cada {hit.every} acertos, o brilho deixa o alvo [S:blinded] por {hit.dur} s.'],
   ['dawnPresence', 'divinePresence', { name: 'Presença da Alvorada', mods: { auraEnergy: 2.5, auraHeal: 0.1, defAdd: 0.06 }, desc: '' },
     'Aliados a até 95 px ganham +{mods.auraEnergy} de [K:energia:energia] por segundo e recebem {mods.auraHeal:%} mais [K:cura:cura]; ela tem +{mods.defAdd:%} de [K:defesa:Defesa].'],
@@ -118,7 +118,7 @@ const BOSS_MODELS = {
   rei_espectral: { name: 'Rei Espectral', porte: 'enorme', kit: ['wraithTouch', 'wraithEthereal', 'wraithLament', 'wraithStep'],
     parts: { head: 'Coroa Espectral', arms: 'Mãos Gélidas', legs: 'Manto em Farrapos', body: 'Forma Espectral', special: 'Lanterna das Almas' } },
   guardia_da_alvorada: { name: 'Guardiã da Alvorada', porte: 'enorme', kit: ['dawnSpear', 'dawnPresence', 'dawnJudgement', 'dawnAegis'],
-    parts: { head: 'Elmo Solar', arms: 'Lança Solar', legs: 'Asas de Aurora', body: 'Armadura Dourada', special: 'Halo da Alvorada' } },
+    parts: { head: 'Elmo Solar', arms: 'Espada Solar', legs: 'Asas de Aurora', body: 'Armadura Dourada', special: 'Halo da Alvorada' } },
   hidra_do_brejo: { name: 'Hidra do Brejo', porte: 'enorme', kit: ['hydraBites', 'hydraRegrowth', 'hydraBogBreath', 'hydraLunge'],
     parts: { head: 'Cinco Cabeças', arms: 'Presas da Hidra', legs: 'Cauda do Brejo', body: 'Corpo de Lodo', special: 'Coração do Brejo' } },
   tita_de_basalto: { name: 'Titã de Basalto', porte: 'enorme', kit: ['titanFist', 'titanBasaltSkin', 'titanStomp', 'titanEruption'],

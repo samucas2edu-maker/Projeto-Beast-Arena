@@ -6,7 +6,7 @@
 // =============================================================
 (() => {
   const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, quadLegs, flame, bolt,
-    flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss } = Models.kit;
+    flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss, v3, ik2, handTarget, casting } = Models.kit;
   let EL = 'water';   // elemento do monstro em montagem (para a ponta da cauda)
 
   // ---------------- peças compartilhadas ----------------
@@ -24,18 +24,25 @@
     if (P.arms !== 4) for (const d of [-0.75, 0, 0.75]) B.C(xo + d * k, 0.7 * k + lift, fz + 2.1 * k, xo + d * 1.4 * k, 0.2 + lift, fz + 2.1 * k + cl, (P.arms === 3 ? 0.7 : 0.4) * k, 0.12, M.claw, { k: 0, g });
     if (P.arms === 2) for (let i = 0; i < 3; i++) spike(B, lerp(x * 0.9, xo, 0.1 + i * 0.25), lerp(y, footY, 0.1 + i * 0.25) + 0.4, z - 0.4, lerp(x * 0.9, xo, 0.1 + i * 0.25) + sd * 3.8 * k, lerp(y, footY, 0.1 + i * 0.25) + 2.6 * k, z - 2.4 * k, 1.0 * k, M.horn, { g });
   }
-  // braço que não toca o chão (dinossauro, serpente)
-  function arm(B, P, sd, g, sh, k) {
+  // braço que não toca o chão (dinossauro, serpente): golpeia e conjura com a mão (Models.kit.handTarget), o cotovelo dobra
+  // para fora e para trás (ik2) e as garras apontam para onde o antebraço vai
+  function arm(B, P, sd, g, sh, k, pose) {
     const legR = (P.arms === 4 ? 1.6 : P.arms === 1 ? 1.3 : 1.05) * k;
-    const [x, y, z] = sh;
-    const el = [x + sd * 0.9 * k, y - 1.8 * k, z + 1.2 * k], hd = [x + sd * 0.7 * k, y - 3.0 * k, z + 2.6 * k];
-    B.C(x, y, z, el[0], el[1], el[2], legR, legR * 0.85, M.body, { k: 0.6, g });
+    const rest = [sh[0] + sd * 0.7 * k, sh[1] - 3.0 * k, sh[2] + 2.6 * k], L1 = 2.3 * k, L2 = 1.9 * k;
+    const tgt = handTarget(pose || {}, sd, sh, rest, (L1 + L2) * 0.95);
+    const { el, hand: hd } = ik2(sh, tgt, L1, L2, [sd * 0.7, -0.6, -0.5]);
+    B.C(sh[0], sh[1], sh[2], el[0], el[1], el[2], legR, legR * 0.85, M.body, { k: 0.6, g });
     B.C(el[0], el[1], el[2], hd[0], hd[1], hd[2], legR * 0.85, legR * 0.8, M.body, { k: 0.5, g });
     if (P.arms === 1) rockPlate(B, el[0] + sd * 0.6 * k, el[1], el[2], 1.0 * k, 0.8 * k, 1.1 * k, [0, 0, sd * 40], M.body2);
     if (P.arms === 4) B.E(hd[0], hd[1], hd[2], legR * 1.1, legR, legR * 1.1, M.dark, { k: 0.4, g });
-    const cl = (P.arms === 3 ? 2.2 : 0.9) * k;
-    if (P.arms !== 4) for (const d of [-0.5, 0.5]) B.C(hd[0] + d * k, hd[1], hd[2], hd[0] + d * 1.3 * k, hd[1] - cl * 0.6, hd[2] + cl, (P.arms === 3 ? 0.5 : 0.35) * k, 0.1, M.claw, { k: 0, g });
+    const u = v3.norm(v3.sub(hd, el)), side = v3.norm(v3.cross(u, [0, 1, 0]));
+    const cl = (P.arms === 3 ? 2.2 : 1.1) * k;
+    if (P.arms !== 4) for (const d of [-0.5, 0.5]) {
+      const b0 = v3.add(hd, v3.mul(side, d * k)), t1 = v3.add(v3.add(b0, v3.mul(u, cl)), v3.mul(side, d * 0.4 * k));
+      B.C(b0[0], b0[1], b0[2], t1[0], t1[1] - cl * 0.25, t1[2], (P.arms === 3 ? 0.5 : 0.35) * k, 0.1, M.claw, { k: 0, g });
+    }
     if (P.arms === 2) for (const t of [0, 1]) spike(B, el[0], el[1] + 0.4 - t * 1.2, el[2] - 0.6, el[0] + sd * 2.4 * k, el[1] + 1.0 - t * 1.2, el[2] - 2.0 * k, 0.6 * k, M.horn, { g });
+    if (casting(pose) && sd < 0) B.E(tgt[0] * 0.2, tgt[1], tgt[2] + 0.8 * k, 1.0 * k, 1.0 * k, 1.0 * k, M.glow, { k: 0, g: G.deco });
   }
   const hindTh = (P) => (P.legs === 3 ? 1.4 : 1);
   function hindLeg(B, P, sd, g, hip, foot, lift, k, splay) {
@@ -127,25 +134,52 @@
     };
   }
 
+  // Serpente (v0.28): uma naja de verdade. O corpo fica enrolado no chão numa espiral (as voltas de fora embaixo, as de
+  // dentro subindo por cima delas, cada volta com o seu contorno), com manchas escuras no lombo; de dentro da espiral o
+  // pescoço sobe em S, de ventre claro, e a cabeça olha para a frente. A ponta da cauda sai da volta de fora. Andar: a
+  // espiral gira um pouco e o pescoço balança; golpe: o bote (o pescoço estica para a frente e para baixo); preparação: o
+  // pescoço recua e empina.
   function baseSerpente(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 2.2, sw = pose.walk || 0;
-    const cr = P.legs === 0 ? 2.5 : 2.1;
-    const bellyPat = (x, y, z) => z > 0.6 * s && y > 2.8 * s;
-    B.T(0, cr, -1.4, 4.6, cr, M.body, { k: 1, g: G.body });                       // espiral no chão
-    B.T(sw * 0.3, cr * 2 + 0.6, -1.6, 3.3, cr * 0.9, M.body, { k: 1.2, g: G.body });
-    if (P.legs === 4) B.T(0, cr * 3 + 1.0, -1.8, 2.3, cr * 0.8, M.body, { k: 1.2, g: G.body });   // volta extra
-    // corpo erguido em S
-    const up = [[0, cr * 2 + 1, 0.6], [sw * 0.5, 8.6, 2.2 + lean * 0.3], [0, 12.0, 2.2 + lean * 0.8]];
-    B.limb(up, 2.4, 1.9, M.body, { k: 1.2, g: G.body, mat2: M.belly, pat: bellyPat });
-    // ponta da cauda saindo da espiral
-    const tip = [[3.6, 1.4, -4.4], [5.8, 1.1, -6.2 + sw], [7.4, 1.8, -7.2 + sw]];
-    tail(B, P, tip, 1.5, 0.4, 0.7);
-    if (P.legs === 2) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; spike(B, Math.cos(a) * 4.6, cr * 2, -1.4 + Math.sin(a) * 4.6, Math.cos(a) * 5.2, cr * 2 + 2.2, -1.4 + Math.sin(a) * 5.2, 0.8, M.horn, { g: G.tail }); }
-    if (P.legs === 3) for (const sd of [1, -1]) hindLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 4.2, 2.4, -2.2], -2.2 + sd * sw * 1.4, 0, 0.8, 1.12);   // perninhas sob a espiral
+    const s = B.s, a = pose.atk || 0, lunge = Math.max(0, a), rear = Math.max(0, -a), w = pose.walk || 0;
+    const thick = P.legs === 0 ? 1.16 : 1, turns = P.legs === 4 ? 1.8 : 1.3, cz = -1.2;
+    const N = P.legs === 4 ? 20 : 16, coil = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const ang = (t - 1) * turns * Math.PI * 2 + w * 0.3 * (1 - t);
+      const R = lerp(P.legs === 4 ? 7.6 : 7.0, 2.5, Math.pow(t, 0.85));
+      const r = lerp(0.45, 1.95, Math.pow(t, 0.55)) * thick;
+      coil.push({ x: Math.sin(ang) * R, y: r * 0.92 + Math.max(0, t - 0.4) * (P.legs === 4 ? 5.2 : 3.6), z: cz + Math.cos(ang) * R, r });
+    }
+    // manchas escuras no lombo (só por cima: de lado continua a cor do corpo)
+    const blot = (x, y, z) => y > 1.5 * s && Math.sin(x * 1.7 / s + 0.4) * Math.sin(z * 1.6 / s + 1.1) > 0.36;
+    for (let i = 0; i < N - 1; i++) {
+      const p = coil[i], q = coil[i + 1];
+      B.C(p.x, p.y, p.z, q.x, q.y, q.z, p.r, q.r, M.body, { k: 0.55, g: G.seg + (Math.floor(i / 5) % 4), mat2: M.body2, pat: blot });
+    }
+    // pescoço em S saindo da espiral, de ventre claro na frente
+    const c0 = coil[N - 1], sway = w * 0.7;
+    const neck = [[c0.x, c0.y, c0.z], [sway * 0.5, c0.y + 3.4 + rear * 0.4, c0.z + 0.9 + lunge * 1.4 - rear * 0.5],
+      [sway, c0.y + 6.6 + rear * 0.9 - lunge * 1.4, c0.z + 0.1 + lunge * 3.0 - rear * 1.4], [sway * 0.4, c0.y + 9.0 + rear * 1.3 - lunge * 2.8, c0.z + 1.3 + lunge * 4.6 - rear * 1.8]];
+    B.limb(neck, 1.95 * thick, 1.45 * thick, M.body, { k: 0.9, g: G.body });
+    for (let i = 0; i < neck.length - 1; i++) {
+      const p = neck[i], q = neck[i + 1], r0 = lerp(1.95, 1.45, i / 3) * thick;
+      B.C(p[0], p[1], p[2] + r0 * 0.5, q[0], q[1], q[2] + r0 * 0.45, r0 * 0.66, r0 * 0.6, M.belly, { k: 0.5, g: G.body });
+    }
+    // ponta da cauda: as variações da parte de pernas/cauda (anéis, clava, espinhos, perninhas, volta a mais)
+    const t0 = coil[0], t1 = coil[1];
+    if (P.legs === 0) for (const i of [2, 4, 6]) { const p = coil[i]; B.E(p.x, p.y, p.z, p.r * 1.12, p.r * 1.12, p.r * 0.5, M.mark, { k: 0.2, g: G.tail, rot: [Math.atan2(coil[i + 1].x - p.x, coil[i + 1].z - p.z) * 180 / Math.PI, 0, 0] }); }
+    if (P.legs === 1) {
+      B.E(t0.x, t0.y + 0.6, t0.z, 1.7, 1.5, 1.7, M.horn, { k: 0.4, g: G.tail });
+      for (const [dx, dy, dz] of [[1, 0.2, 0], [-1, 0.2, 0], [0, 1, 0], [0, 0.2, 1]]) spike(B, t0.x + dx * 1.3, t0.y + 0.6 + dy * 1.3, t0.z + dz * 1.3, t0.x + dx * 2.6, t0.y + 0.6 + dy * 2.6, t0.z + dz * 2.6, 0.55, M.horn, { g: G.tail });
+    }
+    if (P.legs === 2) for (let i = 3; i < N - 3; i += 2) { const p = coil[i]; spike(B, p.x, p.y + p.r * 0.7, p.z, p.x * 1.05, p.y + p.r + 1.8, p.z, 0.55 + p.r * 0.18, M.horn, { g: G.tail }); }
+    if (P.legs === 3) for (const sd of [1, -1]) hindLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 3.6, 2.6, cz + 1.6], cz + 2.2 + sd * w * 1.2, 0, 0.72, 1.18);
+    tailTip(B, [t0.x + (t0.x - t1.x) * 0.3, t0.y + 0.2, t0.z + (t0.z - t1.z) * 0.3], 0.75);
+    const top = neck[3];
     return {
-      head: { c: [0, 13.4, 3.8 + lean], k: 1.3 },
-      arms: { at: (sd) => [sd * 1.9, 10.0, 2.8 + lean * 0.5], k: 0.72 },
-      back: { o: [0, 9.2, 0.4], pitch: -70, k: 0.72 },
+      head: { c: [top[0], top[1] + 1.4, top[2] + 1.5], k: 0.92 },
+      arms: { at: (sd) => [neck[1][0] + sd * 1.7, neck[1][1] + 0.9, neck[1][2] + 1.5], k: 0.9 },
+      back: { o: [neck[2][0], neck[2][1] - 0.2, neck[2][2] - 1.2], pitch: -78, k: 0.62 },
     };
   }
 
@@ -278,7 +312,7 @@
     const P = mon.parts, B = builder(mon.size);
     EL = mon.element;
     const K = (BASES[P.body] || baseLagarto)(B, mon, pose, P);
-    if (K.arms) for (const sd of [1, -1]) arm(B, P, sd, sd > 0 ? G.armL : G.armR, K.arms.at(sd), K.arms.k);
+    if (K.arms) for (const sd of [1, -1]) arm(B, P, sd, sd > 0 ? G.armL : G.armR, K.arms.at(sd), K.arms.k, pose);
     head(B, P, K.head, mon.element, pal);
     back(B, mon.element, K.back);
     return B;

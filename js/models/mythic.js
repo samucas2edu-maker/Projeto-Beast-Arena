@@ -1,7 +1,8 @@
 'use strict';
 // =============================================================
 // CRIATURAS MÍTICAS — 5 bases: Dragão, Grifo, Unicórnio, Quimera,
-// Fênix (bípede). Cabeça = dragão/águia/unicórnio/três cabeças/leão;
+// Fênix (bípede). Cabeça = dragão/águia/unicórnio/três cabeças/leão (v0.28: focinho de dragão com a mandíbula, bico
+// curvo de águia, focinho de cavalo com orelhas, focinho de leão; cabeças um pouco menores);
 // braços = asas ou patas dianteiras; pernas = patas traseiras e cauda.
 // =============================================================
 (() => {
@@ -94,8 +95,10 @@
     for (let i = 0; i < 4; i++) B.E(0, by - 3.6, 2.6 - i * 2.0, 2.8, 0.55, 0.85, M.belly, { k: 0.4, g: G.body });
     for (let i = 0; i < 5; i++) spike(B, 0, by + 4.6 - Math.abs(i - 1) * 0.3, 1.4 - i * 2.0, 0, by + 6.8 - Math.abs(i - 1) * 0.5, 0.6 - i * 2.0, 1.2, M.mark, { k: 0.6, g: G.body });
     B.limb([[0, by + 2.4, 3.6], [0, by + 4.8, 5.2 + lean * 0.5], [0, by + 6.4, 5.6 + lean]], 3.2, 2.8, M.body, { k: 1.6, g: G.body });
+    for (let i = 0; i < 3; i++) B.E(0, by + 2.6 + i * 1.6, 6.4 + i * 0.5 + lean * (0.3 + i * 0.25), 2.0, 0.6, 0.8, M.belly, { k: 0.4, g: G.body });   // placas do pescoço
+    for (let i = 0; i < 2; i++) spike(B, 0, by + 7.0 + i * 1.4, 3.4 + i * 0.9 + lean * 0.6, 0, by + 8.8 + i * 1.4, 2.4 + i * 0.9 + lean * 0.6, 0.9, M.mark, { k: 0.5, g: G.body });
     quadrupede(B, P, pose, { by, fx: 3.3, fz: 3.0, hx: 3.6, hz: -4.4, k: 1.22 });
-    return { head: { c: [0, by + 8.4, 6.6 + lean], k: 1.3, neck: [0, by + 4.4, 5.0] }, wings: { at: (sd) => [sd * 4.0, by + 3.4, -1.4], k: 1.0 }, tail: { o: [0, by, -6.6], y: by, k: 1.0 }, back: { o: [0, by + 4.6, -1.6], k: 1 }, chest: [0, by + 1.6, 6.2 + lean * 0.4] };
+    return { head: { c: [0, by + 8.6, 6.8 + lean], k: 1.18, neck: [0, by + 4.4, 5.0] }, wings: { at: (sd) => [sd * 4.0, by + 3.4, -1.4], k: 1.0 }, tail: { o: [0, by, -6.6], y: by, k: 1.0 }, back: { o: [0, by + 4.6, -1.6], k: 1 }, chest: [0, by + 1.6, 6.2 + lean * 0.4] };
   }
   function baseGrifo(B, P, pose, lean) {
     const by = 6.4 + (-Math.abs(pose.walk || 0) * 0.4);
@@ -105,16 +108,16 @@
     for (const sd of [1, -1]) B.E(sd * 4.6, by + 2.4, -2.0, 0.6, 2.8, 4.6, M.mark, { k: 0.6, g: sd > 0 ? G.wingL : G.wingR, rot: [0, -14, sd * -10] });   // asas dobradas
     B.C(0, by + 3.2, 3.2, 0, by + 5.2, 4.4 + lean * 0.5, 3.2, 2.9, M.white, { k: 1.6, g: G.body });
     quadrupede(B, P, pose, { by, fx: 2.9, fz: 2.8, hx: 3.1, hz: -4.2, k: 1.15 });
-    return { head: { c: [0, by + 7.4, 5.4 + lean], k: 1.3, neck: [0, by + 3.4, 3.4] }, wings: { at: (sd) => [sd * 4.0, by + 3.8, -1.4], k: 1.05 }, tail: { o: [0, by + 0.6, -7.6], y: by, k: 1 }, back: { o: [0, by + 4.2, -2.4], k: 0.9 }, chest: [0, by + 2.0, 6.0 + lean * 0.4] };
+    return { head: { c: [0, by + 7.4, 5.6 + lean], k: 1.18, neck: [0, by + 3.4, 3.4] }, wings: { at: (sd) => [sd * 4.0, by + 3.8, -1.4], k: 1.05 }, tail: { o: [0, by + 0.6, -7.6], y: by, k: 1 }, back: { o: [0, by + 4.2, -2.4], k: 0.9 }, chest: [0, by + 2.0, 6.0 + lean * 0.4] };
   }
   function baseUnicornio(B, P, pose, lean) {
     const by = 7.6 + (-Math.abs(pose.walk || 0) * 0.4);
     B.E(0, by, -1.4, 4.0, 4.2, 5.4, M.body, { g: G.body });
     B.E(0, by + 0.6, 2.8 + lean * 0.3, 3.8, 4.2, 3.4, M.body, { k: 2.0, g: G.body });
     B.limb([[0, by + 2.6, 3.6], [0, by + 5.4, 4.8 + lean * 0.5], [0, by + 7.2, 5.0 + lean]], 2.8, 2.4, M.body, { k: 1.4, g: G.body });
-    for (let i = 0; i < 5; i++) B.E(0, by + 3.2 + i * 1.3, 2.4 + i * 0.3 + lean * 0.6, 1.1, 1.8, 1.6, M.acc, { k: 0.6, g: G.deco });   // crina
+    for (let i = 0; i < 6; i++) B.E((i % 2 ? 0.5 : -0.5) + (pose.walk || 0) * 0.3 * (i / 5), by + 3.0 + i * 1.15, 2.2 + i * 0.32 + lean * 0.6 - (i % 2) * 0.4, 1.15, 1.9, 1.7, M.acc, { k: 0.6, g: G.deco });   // crina esvoaçante
     quadrupede(B, P, pose, { by, fx: 2.5, fz: 3.0, hx: 2.7, hz: -4.6, k: 0.98 });
-    return { head: { c: [0, by + 8.8, 6.0 + lean], k: 1.2, neck: [0, by + 3.2, 3.6] }, wings: { at: (sd) => [sd * 3.4, by + 3.2, -1.4], k: 0.95 }, tail: { o: [0, by + 1.2, -7.6], y: by, k: 0.9 }, back: { o: [0, by + 3.8, -2.0], k: 0.85 }, chest: [0, by + 1.0, 6.4 + lean * 0.3] };
+    return { head: { c: [0, by + 8.9, 6.2 + lean], k: 1.1, neck: [0, by + 3.2, 3.6] }, wings: { at: (sd) => [sd * 3.4, by + 3.2, -1.4], k: 0.95 }, tail: { o: [0, by + 1.2, -7.6], y: by, k: 0.9 }, back: { o: [0, by + 3.8, -2.0], k: 0.85 }, chest: [0, by + 1.0, 6.4 + lean * 0.3] };
   }
   function baseQuimera(B, P, pose, lean) {
     const by = 6.4 + (-Math.abs(pose.walk || 0) * 0.4);
@@ -128,7 +131,7 @@
     B.headEyes(0, by + 8.6, -2.8, 2.4, 2.2, 2.9, 40, 0.4, eyePattern('normal', B.s, 0, 0));
     B.C(0, by + 2.0, 3.6, 0, by + 4.2, 4.8 + lean * 0.5, 3.6, 3.2, M.body, { k: 1.8, g: G.body });
     quadrupede(B, P, pose, { by, fx: 3.1, fz: 3.0, hx: 3.3, hz: -4.2, k: 1.2 });
-    return { head: { c: [0, by + 6.8, 5.6 + lean], k: 1.3, neck: [0, by + 2.4, 3.4] }, wings: { at: (sd) => [sd * 4.2, by + 3.4, -1.0], k: 1 }, tail: { o: [0, by + 0.4, -7.8], y: by, k: 1 }, back: { o: [0, by + 4.2, 0.2], k: 0.85 }, chest: [0, by + 1.4, 6.4 + lean * 0.4] };
+    return { head: { c: [0, by + 6.9, 5.8 + lean], k: 1.18, neck: [0, by + 2.4, 3.4] }, wings: { at: (sd) => [sd * 4.2, by + 3.4, -1.0], k: 1 }, tail: { o: [0, by + 0.4, -7.8], y: by, k: 1 }, back: { o: [0, by + 4.2, 0.2], k: 0.85 }, chest: [0, by + 1.4, 6.4 + lean * 0.4] };
   }
   function baseFenix(B, P, pose, lean) {
     const sw = pose.walk || 0, bob = pose.walk ? 0.4 : 0;
@@ -138,7 +141,7 @@
     for (let i = -2; i <= 2; i++) B.C(i * 1.4, hipY + 6.8, -1.4, i * 2.0, hipY + 9.2, -3.6, 1.0, 0.3, M.acc, { k: 0.6, g: G.body });   // plumas nas costas
     for (const sd of [1, -1]) birdLeg(B, P, sd, sd > 0 ? G.hl : G.hr, [sd * 1.9, hipY, 0.2], sw);
     B.C(0, hipY + 7.0, 1.4, 0, hipY + 10.0, 3.0 + lean * 0.5, 2.3, 1.8, M.body, { k: 1.2, g: G.body });
-    return { head: { c: [0, hipY + 11.0, 3.6 + lean], k: 1.2, neck: [0, hipY + 7.0, 1.6] }, wings: { at: (sd) => [sd * 3.8, hipY + 5.8, -0.8], k: 1.05 }, tail: { o: [0, hipY + 1.4, -3.4], pitch: 12, y: hipY, k: 0.95 }, back: { o: [0, hipY + 7.6, -2.6], k: 0.85 }, chest: [0, hipY + 4.2, 4.2 + lean * 0.3], biped: true };
+    return { head: { c: [0, hipY + 11.0, 3.8 + lean], k: 1.1, neck: [0, hipY + 7.0, 1.6] }, wings: { at: (sd) => [sd * 3.8, hipY + 5.8, -0.8], k: 1.05 }, tail: { o: [0, hipY + 1.4, -3.4], pitch: 12, y: hipY, k: 0.95 }, back: { o: [0, hipY + 7.6, -2.6], k: 0.85 }, chest: [0, hipY + 4.2, 4.2 + lean * 0.3], biped: true };
   }
   const BASES = [baseDragao, baseGrifo, baseUnicornio, baseQuimera, baseFenix];
 
@@ -146,34 +149,47 @@
   // 0 dragão (chifres varridos e barbatanas) · 1 águia (penacho branco para trás) · 2 unicórnio (chifre dourado e crina) ·
   // 3 três cabeças · 4 leão alado (juba em raios)
   function headAt(B, P, x, y, z, sc, g, s, pal, main, el) {
-    B.E(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, P.head === 1 ? M.white : M.body, { k: 1.3, g });
+    B.E(x, y, z, 4.4 * sc, 4.1 * sc, 4.2 * sc, P.head === 1 ? M.white : M.body, { k: 1.3, g });
+    const nostrils = (ny, nz, w) => { for (const sd of [1, -1]) B.E(x + sd * w * sc, y + ny * sc, z + nz * sc, 0.38 * sc, 0.3 * sc, 0.25 * sc, M.dark, { k: 0, g: G.deco }); };
     switch (P.head) {
-      case 0:
-        B.E(x, y - 1.3 * sc, z + 3.4 * sc, 2.8 * sc, 1.9 * sc, 2.8 * sc, M.body, { k: 1.1, g });
+      case 0: // dragão: focinho comprido com a mandíbula, ventas, sobrancelhas bravas, chifres varridos e barbatanas
+        B.E(x, y - 0.9 * sc, z + 4.0 * sc, 2.6 * sc, 1.6 * sc, 3.2 * sc, M.body, { k: 1.0, g });
+        B.E(x, y - 2.5 * sc, z + 3.4 * sc, 2.2 * sc, 0.9 * sc, 2.8 * sc, M.belly, { k: 0.6, g: G.neck2 });
+        nostrils(-0.4, 7.0, 0.9);
         for (const sd of [1, -1]) {
+          B.E(x + sd * 1.9 * sc, y + 1.9 * sc, z + 3.1 * sc, 1.5 * sc, 0.5 * sc, 1.0 * sc, M.body2, { k: 0.3, g: G.deco, rot: [0, 0, sd * -18] });
           if (el !== 'electric') B.limb([[x + sd * 2 * sc, y + 3 * sc, z - 1.4 * sc], [x + sd * 3.2 * sc, y + 5.6 * sc, z - 4.0 * sc], [x + sd * 3.4 * sc, y + 5.4 * sc, z - 6.8 * sc]], 1.0 * sc, 0.2 * sc, M.horn, { k: 0.3, g });
-          B.E(x + sd * 4.6 * sc, y + 0.6 * sc, z - 1.0 * sc, 0.4 * sc, 2.2 * sc, 1.8 * sc, M.mark, { k: 0.4, g: G.ear, rot: [0, sd * 25, sd * -30] });
+          B.E(x + sd * 4.4 * sc, y + 0.4 * sc, z - 1.0 * sc, 0.4 * sc, 2.2 * sc, 1.8 * sc, M.mark, { k: 0.4, g: G.ear, rot: [0, sd * 25, sd * -30] });
+          spike(B, x + sd * 2.0 * sc, y - 2.6 * sc, z + 1.6 * sc, x + sd * 2.8 * sc, y - 4.0 * sc, z + 0.6 * sc, 0.5 * sc, M.horn, { g: G.deco });
         }
         break;
-      case 1:
-        B.C(x, y - 0.2 * sc, z + 3.4 * sc, x, y - 2.4 * sc, z + 6.2 * sc, 1.5 * sc, 0.3 * sc, M.beak, { k: 0.3, g });
+      case 1: // águia: bico curvo amarelo (com o gancho), sobrancelha brava e o penacho para trás
+        B.C(x, y - 0.2 * sc, z + 3.2 * sc, x, y - 1.0 * sc, z + 6.0 * sc, 1.6 * sc, 0.7 * sc, M.beak, { k: 0.3, g });
+        B.C(x, y - 1.0 * sc, z + 6.0 * sc, x, y - 2.6 * sc, z + 6.4 * sc, 0.7 * sc, 0.15 * sc, M.beak, { k: 0.2, g });
+        B.C(x, y - 1.8 * sc, z + 3.4 * sc, x, y - 2.0 * sc, z + 5.0 * sc, 0.9 * sc, 0.3 * sc, M.beak, { k: 0.2, g: G.neck2 });
+        for (const sd of [1, -1]) B.E(x + sd * 1.8 * sc, y + 1.6 * sc, z + 3.0 * sc, 1.5 * sc, 0.45 * sc, 0.9 * sc, M.white, { k: 0.3, g: G.deco, rot: [0, 0, sd * -15] });
         for (let i = -1; i <= 1; i++) spike(B, x + i * 1.2 * sc, y + 2.4 * sc, z - 2.0 * sc, x + i * 2.0 * sc, y + 4.0 * sc, z - 6.4 * sc, 1.0 * sc, M.white, { g: G.ear });
         break;
-      case 2:
-        B.E(x, y - 1.2 * sc, z + 3.6 * sc, 2.4 * sc, 2.2 * sc, 3 * sc, M.body, { k: 1.1, g });
+      case 2: // unicórnio: focinho de cavalo com ventas, orelhas em ponta, chifre dourado em espiral e a crina
+        B.E(x, y - 1.5 * sc, z + 3.8 * sc, 2.3 * sc, 2.1 * sc, 3.4 * sc, M.body, { k: 1.1, g });
+        B.E(x, y - 2.0 * sc, z + 6.0 * sc, 1.9 * sc, 1.5 * sc, 1.2 * sc, M.belly, { k: 0.6, g });
+        nostrils(-1.6, 7.0, 0.8);
+        for (const sd of [1, -1]) B.C(x + sd * 2.0 * sc, y + 3.0 * sc, z - 0.6 * sc, x + sd * 2.6 * sc, y + 5.6 * sc, z - 1.2 * sc, 0.9 * sc, 0.15 * sc, M.body, { k: 0.4, g: G.ear });
         if (el !== 'electric') {
           B.C(x, y + 3.6 * sc, z + 1.4 * sc, x, y + 10 * sc, z + 3.4 * sc, 1.0 * sc, 0.12 * sc, M.metal, { k: 0.3, g });
           for (const t of [0.25, 0.5, 0.75]) B.T(x, y + (3.6 + 6.4 * t) * sc, z + (1.4 + 2.0 * t) * sc, (1.0 - t * 0.8) * sc, 0.25 * sc, M.horn, { k: 0, g, rot: [0, 0, -18] });
         }
-        for (let i = 0; i < 4; i++) B.E(x, y + 2 - i * 1.4, z - 3.4 * sc, 1.3, 1.8, 1.8, M.mark, { k: 0.6, g });
+        for (let i = 0; i < 4; i++) B.E(x, y + (2 - i * 1.4) * sc, z - 3.4 * sc, 1.3 * sc, 1.8 * sc, 1.8 * sc, M.mark, { k: 0.6, g });
         break;
-      case 4:
+      case 4: // leão alado: a juba em raios, o focinho com o nariz e as orelhas redondas
         for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, ux = Math.sin(a), uy = Math.cos(a); B.C(x + ux * 3.4 * sc, y + uy * 3.2 * sc, z - 1.4 * sc, x + ux * 6.6 * sc, y + uy * 6.2 * sc, z - 2.4 * sc, 2.0 * sc, 0.6 * sc, M.mark, { k: 0.6, g: G.ear }); }
-        B.E(x, y - 1.2 * sc, z + 3.4 * sc, 2.3 * sc, 1.6 * sc, 1.8 * sc, M.belly, { k: 1, g });
+        B.E(x, y - 1.3 * sc, z + 3.4 * sc, 2.4 * sc, 1.7 * sc, 1.9 * sc, M.belly, { k: 1, g });
+        B.E(x, y - 0.5 * sc, z + 5.1 * sc, 0.9 * sc, 0.6 * sc, 0.5 * sc, M.dark, { k: 0.2, g: G.deco });
+        for (const sd of [1, -1]) B.E(x + sd * 3.0 * sc, y + 3.2 * sc, z - 0.2 * sc, 1.2 * sc, 1.2 * sc, 0.7 * sc, M.body, { k: 0.5, g: G.deco });
         break;
-      default: B.E(x, y - 1.2 * sc, z + 3.2 * sc, 2.2 * sc, 1.6 * sc, 2.4 * sc, M.belly, { k: 1, g }); break;
+      default: B.E(x, y - 1.2 * sc, z + 3.2 * sc, 2.2 * sc, 1.6 * sc, 2.4 * sc, M.belly, { k: 1, g }); nostrils(-0.8, 5.4, 0.7); break;
     }
-    B.headEyes(x, y, z, 4.6 * sc, 4.3 * sc, 4.4 * sc, 32, 0.1 * sc, eyePattern(P.head === 1 || P.head === 0 ? 'angry' : 'normal', s * sc, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
+    B.headEyes(x, y, z, 4.4 * sc, 4.1 * sc, 4.2 * sc, 32, 0.2 * sc, eyePattern(P.head === 1 || P.head === 0 ? 'angry' : 'normal', s * sc, pal[M.glow].ramp[4], pal[M.core].ramp[4]));
     if (main) headSpecial(B, el, x, y, z, sc, g);
   }
   function heads(B, P, h, s, pal, el) {
@@ -200,10 +216,12 @@
         for (const sd of [1, -1]) zigSpike(B, x + sd * 2.0 * sc, y + 2.8 * sc, z - 1.0 * sc, x + sd * 4.4 * sc, y + 10.0 * sc, z - 3.4 * sc, 1.3 * sc, { dir: sd });
         break;
       case 'fire': flameFan(B, x, y + 2.6 * sc, z - 2.8 * sc, 1.3 * sc, 4, { ax: 0, az: 1, h: 3.4, back: 1.2, span: 2.4 }); break;
-      default:
-        rockPlate(B, x, y + 3.8 * sc, z - 0.4 * sc, 2.6 * sc, 1.2 * sc, 2.4 * sc, [15, 0, 0], M.rock);
-        for (const sd of [1, -1]) B.C(x + sd * 2.2 * sc, y + 3.4 * sc, z - 1.2 * sc, x + sd * 3.6 * sc, y + 8.2 * sc, z - 2.6 * sc, 1.4 * sc, 0.3, M.stone, { k: 0.4, g: G.deco });
-        B.C(x, y + 4.4 * sc, z - 0.4 * sc, x, y + 7.0 * sc, z - 1.0 * sc, 0.9 * sc, 0.2, M.white, { k: 0.2, g: G.deco });
+      default: // crista de picos de pedra da testa para a nuca, o do meio com neve
+        for (let i = 0; i < 3; i++) {
+          const zz = z + (0.8 - i * 2.4) * sc, h = (i === 1 ? 4.6 : 3.4) * sc;
+          B.C(x, y + 3.2 * sc - i * 0.4 * sc, zz, x, y + 3.2 * sc + h - i * 0.6 * sc, zz - 1.0 * sc, 1.5 * sc, 0.3, i === 1 ? M.stone : M.rock, { k: 0.4, g: G.deco });
+        }
+        B.C(x, y + 6.4 * sc, z - 1.8 * sc, x, y + 7.4 * sc, z - 2.6 * sc, 0.8 * sc, 0.2, M.white, { k: 0.2, g: G.deco });
         break;
     }
   }

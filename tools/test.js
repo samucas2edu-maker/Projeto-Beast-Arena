@@ -772,6 +772,37 @@ section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ri
     /Models\.flies\(m\.mon\) \? MonsterSprites\.flapPose/.test(src('js/game.js')));
 }
 
+section('Golpe com as mãos e visual das raças (v0.28)');
+{
+  const K = Models.kit, d = (a, b) => K.v3.len(K.v3.sub(a, b)), src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // braço de dois ossos: alcança o alvo sem esticar os ossos; longe demais, estica na direção dele
+  const sh = [3, 10, 0], near = K.ik2(sh, [4, 6, 3], 3, 2.8, [1, -0.5, -0.5]), far = K.ik2(sh, [3, 10, 20], 3, 2.8, [1, -0.5, -0.5]);
+  check('braço de dois ossos (ik2): ombro-cotovelo e cotovelo-mão do tamanho certo, a mão no alvo quando alcança',
+    Math.abs(d(sh, near.el) - 3) < 1e-6 && Math.abs(d(near.el, near.hand) - 2.8) < 1e-6 && d(near.hand, [4, 6, 3]) < 1e-6 && Math.abs(d(sh, far.hand) - 5.8 * 0.995) < 1e-6 && far.hand[2] > 5);
+  // golpe: a mão da frente (-x, a que fica perto da câmera de lado) vai para a frente, na altura do peito; a outra recua;
+  // conjuração: as duas para a frente; desmaio: as mãos voltam ao lugar
+  const rest = [4, 6, 1], ht = (pose, sd) => K.handTarget(pose, sd, [sd * 3, 10, 0], [sd * rest[0], rest[1], rest[2]], 6);
+  check('golpe com a mão (handTarget): a da frente vai ao alvo abaixo do ombro, a outra recua; na conjuração as duas vão para a frente',
+    ht({ atk: 1 }, -1)[2] > 5 && ht({ atk: 1 }, -1)[1] < 10 && ht({ atk: 1 }, 1)[2] < 0 && ht({ atk: -1 }, -1)[2] > 4 && ht({ atk: -1 }, 1)[2] > 4 &&
+    ht({ atk: 1, ko: 1 }, -1)[2] === rest[2] && ht({}, -1)[0] === -rest[0]);
+  check('quem tem mãos golpeia e conjura com elas (os modelos com braços usam o kit das mãos)',
+    ['js/models/humanoid.js', 'js/models/god.js', 'js/models/ghost.js', 'js/models/aberration.js', 'js/models/canine.js', 'js/models/feline.js', 'js/models/reptile.js']
+      .every((f) => /handTarget\(/.test(src(f)) && /ik2\(/.test(src(f))) && /ik2\(/.test(src('js/models/bosses.js')) && /ik2\(/.test(src('js/models/elemental.js')));
+  // a mão da frente do humanoide de fato avança no golpe (a peça mais à frente do braço de -x)
+  const hum = mon({ family: 'humanoid', seed: 821, parts: { body: 0, head: 4, arms: 0, legs: 0 }, element: 'earth' });
+  const front = (pose) => Math.max(...Models.build(hum, pose).prims.filter((p) => p.g === Models.G.armR).map((p) => p.bc[2]));
+  check('... e a mão da frente do humanoide avança no golpe e na conjuração', front({ atk: 1 }) > front({}) + 2 && front({ atk: -1 }) > front({}) + 1);
+  // a Guardiã da Alvorada voa (asas de penas batendo) e monta todos os quadros
+  const dawn = Object.assign(mon({ family: 'god', seed: 822 }), { model: 'guardia_da_alvorada', size: 2.8 });
+  check('a Guardiã da Alvorada voa e monta os 6 quadros de voo, o golpe e o desmaio',
+    Models.flies(dawn) && MonsterSprites.FLY.concat(['atk', 'windup', 'ko3']).every((ps) => Models.build(dawn, MonsterSprites.POSES[ps].p).prims.every((p) => p.bc.every(Number.isFinite))));
+  // elementais: o corpo é do elemento (o Núcleo de fogo tem fogo, o de água tem água, a nuvem de trovões é nuvem)
+  const el = (body, element) => new Set(Models.build(mon({ family: 'elemental', seed: 823, parts: { body, head: 2, arms: 0, legs: 0 }, element }), {}).prims.map((p) => p.mat));
+  const M = Models.M;
+  check('elementais feitos do elemento: bola de fogo, aglomerado de água, nuvem de trovões e asteroide',
+    el(0, 'fire').has(M.flame) && el(0, 'water').has(M.water) && el(2, 'electric').has(M.cloud) && el(0, 'earth').has(M.rock) && !el(0, 'water').has(M.flame));
+}
+
 section('Traços com efeito real');
 {
   const bt = arena([mon({ family: 'canine', seed: 601 })], [mon({ family: 'canine', seed: 602 })]);
