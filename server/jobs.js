@@ -251,7 +251,8 @@ function createJobs(H) {
       ctx.dirty = true;
       return { made: r.out.n * n, name: r.name.replace(/ \(\d+\)$/, ''), xp, job: r.job, lv: up.after, up: up.after > up.before, notes };
     };
-    // equipar joia, sela ou skin (sai da bolsa; o que estava no lugar volta)
+    // equipar joia, sela ou skin (sai da bolsa; o que estava no lugar volta). Desde a v0.32.1 equipar uma sela já monta:
+    // a montaria só vale montada, então "Montar" na Bolsa (ou no botão do mapa) é um toque só
     Cmd['jobs.equip'] = (ctx, a) => {
       const p = H.need(ctx);
       const id = typeof a.item === 'string' && has(G.ITEMS, a.item) ? a.item : null;
@@ -272,7 +273,7 @@ function createJobs(H) {
       regenSync(p);
       progress().takeItem(p, id, 1);
       if (g[slot]) progress().addItem(p, g[slot], 1);
-      p.gear = Object.assign({}, g, { [slot]: id });
+      p.gear = Object.assign({}, g, { [slot]: id }, slot === 'sela' ? { mounted: true } : null);
       ctx.dirty = true;
       ctx.after = () => pushGear(ctx.account.id, p);
       return { gear: G.gearOf(p) };
@@ -290,12 +291,12 @@ function createJobs(H) {
       ctx.after = () => pushGear(ctx.account.id, p);
       return { gear: G.gearOf(p) };
     };
-    // montar / descer da montaria (a sela equipada)
+    // montar / descer da montaria (a sela equipada; descer deixa a sela equipada para montar de novo com um toque)
     Cmd['jobs.mount'] = (ctx, a) => {
       const p = H.need(ctx);
       if (typeof a.on !== 'boolean') fail(400, 'Opção inválida.');
       const g = G.gearOf(p);
-      if (a.on && !g.sela) fail(409, 'Equipe uma sela primeiro (o Domador faz).');
+      if (a.on && !g.sela) fail(409, 'Você não tem sela equipada: toque em Montar numa sela da Bolsa (o Domador faz selas).');
       if (!a.on && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
       regenSync(p);
       p.gear = Object.assign({}, g, { mounted: a.on && !!g.sela });

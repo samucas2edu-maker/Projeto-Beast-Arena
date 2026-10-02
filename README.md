@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.32 · A Canção Verdadeira: cinco terras novas até o nível 100 e A Verdade)
+# Beast Arena — versão para testes (v0.32.1 · A Canção Verdadeira até o nível 100, A Verdade e montar com um toque)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.32.1 montar ficou simples.** Antes era preciso equipar a sela na Bolsa e depois montar em outra tela (Profissões › Equipamento). Agora **"Montar"** numa sela da Bolsa já equipa e monta, e um **botão da montaria** no canto do mapa, ao lado do menu, monta e desce com um toque (sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar). Descer deixa a sela equipada para o próximo toque. O tutorial ganhou a dica "Sua montaria", que aponta o botão, e a do barco, as falas da Artesã Iolanda e do Mateo e a ficha do Barco de Madeira ensinam o caminho novo; dicas cujo destaque fica embaixo de uma janela aberta (como a Recompensa diária) agora esperam a janela fechar.
 
 **Na v0.32 a história dobrou e o mundo vai até o nível 100.** Depois que o Sino volta a tocar, a canção dele volta do oeste ao contrário, e a segunda parte da história, **A Canção Verdadeira** (capítulos 9 a 13), leva o jogador atrás do Doutor Mortimer por **cinco terras novas**: a **Colina Nevada** (51–58), o **Laboratório Destruído** (59–66), o **Núcleo da Terra** (67–74), **O Paraíso** (75–82) e **O Vazio** (83–100), com NPCs, diálogos, missões, treinadores, arenas e recursos de profissão próprios. São **cinco chefes novos**, cada um com uma prova pedida pelo dono do jogo e mais épico que o anterior: o **Tigre da Nevasca** e a **Couraça de Gelo**, que só quebra com muitos golpes rápidos (senão a nevasca leva 99% da vida de todos); a **Quimera Ômega**, que foge o tempo todo numa câmara cujo ar envenena sem parar; a **Tartaruga-Mundo**, cujo golpe quase mata um alvo e, se derrubar, repete na hora no próximo (Provocar salva); a **Baleia Celeste**, Boss Global com muita vida que chama os **ecos dos outros chefes** para lutar com ela; e, no fim, **A Verdade** (nível 90, em grupo): um olho gigante que flutua no meio de **anéis que giram cada um para um lado, longe do olho**, e que não mudam de rumo quando ela vira (só o olho vira); cada golpe dela tem um dano sorteado e, quanto menos vida ela tem, maior a chance de um dano imenso: só escudos seguram. A história agora leva ~37 h de jogo de graça (o dobro), e levar uma equipe do 1 ao 100 continua levando ~70 h (~37 h pagando). Detalhes em [A Canção Verdadeira: do 51 ao 100 (v0.32)](#a-canção-verdadeira-do-51-ao-100-v032).
 
@@ -101,6 +103,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Tocar num jogador:** perfil, sussurro, convite para o grupo, troca, duelo, amizade, acenar, bloquear e denunciar.
 - **Tocar num chefe (coroa):** painel do chefe, com os comportamentos dele e como responder. Soberano: escolha até 3 monstros e enfrente na hora. Boss Global: só em grupo; entre na sala do grupo.
 - **Menu do canto (v0.31):** o botão no canto de baixo à direita abre **Eventos** (a lista dos eventos de agora; tocar num abre o menu dele), **Chat**, **Emotes** e **Log**. Um quadradinho vermelho avisa quando um evento tem prêmio para pegar ou minhoca para pescar. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
+- **Botão da montaria (v0.32.1):** ao lado do menu do canto, aparece quando você tem uma sela. Um toque monta, outro desce; sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar. Na Bolsa, "Montar" numa sela já equipa e monta (troca a de antes).
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
 - **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
 - **No computador:** setas/WASD andam e Enter abre o chat.
@@ -151,6 +154,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Passe de Temporada (grátis e premium) | Menu › Passe de Temporada |
 | Assinatura mensal e Passe premium (simulados no `npm run dev`) | Loja de Cristais › Comprar |
 | Cosméticos: cor do nome e aura dos monstros | Loja de Cristais › Visual |
+| Montaria: montar e descer com um toque | Bolsa › Selas › Montar; depois o botão da montaria no canto do mapa (ao lado do menu) |
 | Viagem rápida | Menu › Viagem rápida |
 | Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |

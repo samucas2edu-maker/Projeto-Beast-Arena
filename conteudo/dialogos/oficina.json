@@ -85,7 +85,7 @@
     "barco_pronto": {
       "text": [
         "Que casco bonito, {player}! Deixa eu terminar... um banco, dois remos, uma demão de piche... pronto: o seu Barco de Madeira!",
-        "Equipe o barco como sela (na Bolsa ou em Equipe › Profissões › Equipamento) e toque em Montar. Na água funda você navega; em terra, anda a pé.",
+        "Para montar, toque em Montar no barco, na Bolsa. Depois é só usar o botão da montaria, no canto do mapa: um toque monta, outro desce. Na água funda você navega; em terra, anda a pé.",
         "Com ele você chega aos peixes longe da margem, pesca em água funda e alcança as ilhas. E o Mateo vai adorar: a Dama das Águas vive no meio do Lago Cristalino!",
         "As outras profissões funcionam igual: ferramenta para coletar, receita para fabricar. Volte sempre!"
       ],
@@ -93,7 +93,7 @@
     },
     "barco_uso": {
       "text": [
-        "Equipe o barco como sela (na Bolsa ou em Equipe › Profissões › Equipamento) e toque em Montar. Na água funda você navega; em terra, anda a pé.",
+        "Para montar, toque em Montar no barco, na Bolsa. Depois é só usar o botão da montaria, no canto do mapa: um toque monta, outro desce. Na água funda você navega; em terra, anda a pé.",
         "Na água não dá para descer nem trocar de montaria: volte à margem antes. Selas que nadam ou voam também atravessam a água."
       ],
       "next": "oi"

@@ -28,7 +28,27 @@ const Tips = {
     if (!t) return;
     // já vista, ou a pessoa mudou de tela antes de a dica abrir: fica para a próxima vez
     if (this.seen(t.id) || t.screen !== Screens.current) { this.next(); return; }
+    // o destaque está embaixo de uma janela aberta (ex.: a Recompensa diária por cima do mapa): espera ela fechar
+    if (this.covered(t)) { this.queue.unshift(t); clearTimeout(this.waitT); this.waitT = setTimeout(() => this.next(), 800); return; }
     this.show(t);
+  },
+  // uma janela abriu por cima do destaque da dica aberta (UI.modal avisa): a dica sai sem contar como vista e volta
+  // para a fila, esperando a janela fechar
+  onModal() {
+    const t = this.open;
+    if (!t || !this.layer || !this.covered(t)) return;
+    this.layer.remove();
+    this.layer = null;
+    this.open = null;
+    if (!t.wasPaused && typeof BattleView !== 'undefined' && BattleView.battle && BattleView.paused) BattleView.togglePause();
+    this.queue.unshift(t);
+    clearTimeout(this.waitT);
+    this.waitT = setTimeout(() => this.next(), 800);
+  },
+  covered(t) {
+    if (typeof t.target !== 'string' || !document.querySelector('#modal-root .overlay')) return false;
+    const node = document.querySelector(t.target);
+    return !node || !node.closest('#modal-root');
   },
   show(t) {
     const def = TIPS[t.id];
@@ -45,7 +65,7 @@ const Tips = {
     }
     const close = (all) => {
       layer.remove();
-      this.open = null;
+      this.open = null; this.layer = null;
       if (!wasPaused && BattleView.battle && BattleView.paused) BattleView.togglePause();
       if (!Game.s.tips) Game.s.tips = {};
       if (all) for (const id of TIP_IDS) Game.s.tips[id] = 1; else Game.s.tips[t.id] = 1;
@@ -63,6 +83,8 @@ const Tips = {
     ]);
     layer.appendChild(bubble);
     document.body.appendChild(layer);
+    this.layer = layer;
+    t.wasPaused = wasPaused;
     // balão abaixo do destaque (ou acima, se não couber); sem destaque, perto da parte de baixo
     const bh = bubble.offsetHeight, vh = window.innerHeight;
     let top;

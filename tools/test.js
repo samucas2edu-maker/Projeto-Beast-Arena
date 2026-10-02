@@ -2259,6 +2259,17 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
     const iq = cap2.steps.findIndex((st) => st.goal.type === 'quest'), ib = cap2.steps.findIndex((st) => st.goal.boss === 'dama_das_aguas');
     check('... e o capítulo 2 pede o barco antes da Dama das Águas', iq >= 0 && cap2.steps[iq].goal.quest === 'oficina_barco' && ib === iq + 1);
     check('dica do barco no tutorial', !!G.TIPS.barco);
+    // montar é um toque só (v0.32.1): o botão da montaria no mapa e Montar numa sela da Bolsa (equipar já monta)
+    const ids = Object.keys(G.TIPS), tipMount = G.TIPS.montaria;
+    check('dica da montaria: aponta o botão do mapa e vem antes da do barco (que espera por ela)', !!tipMount && tipMount.target === '.wh-mount-btn:not(.hidden)'
+      && ids.indexOf('montaria') < ids.indexOf('barco') && G.TIPS.barco.after === 'montaria');
+    const old = /Profissões › Equipamento|monte para valer|Bolsa › Equipar|Equipe como sela|Equipe o barco/;
+    const oficina = JSON.stringify(c.dialogues.oficina || {});
+    check('tutorial, falas e a ficha do barco sem o caminho antigo (equipar numa tela e montar em outra)', !old.test(tipMount.text + G.TIPS.barco.text + G.ITEMS.sl_barco.desc) && !old.test(oficina)
+      && /botão da montaria/.test(oficina) && /botão da montaria/.test(G.ITEMS.sl_barco.desc));
+    const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), bag = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
+    check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.menuBtn, h\.mountBtn/.test(wv));
+    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle' \? el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
   }
 }
 
@@ -2414,7 +2425,7 @@ section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador esco
   check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
   check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
     && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
-  check('nunca sai do mapa nem cobre o botão do menu e o alto da tela', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net\]/.test(wv));
+  check('nunca sai do mapa nem cobre os botões do canto (menu e montaria) e o alto da tela', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net\]/.test(wv));
   check('Configurações: ligar o joystick já abre o editor, e "Mudar posição" também', /if \(on\) Screens\.joyPlace\(\)/.test(sy) && /'Mudar posição'/.test(sy) && /WorldView\.pendingJoyEdit = true/.test(sy));
   check('o chat do canto não fica embaixo do joystick (mais estreito ou mais alto) e o menu fica por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
   const T = require('../server/shared').loadShared().TIPS.mundo;

@@ -405,7 +405,7 @@ for (const s of SADDLES) {
 // pé (a tela só desenha o barco na água). bound: preso à conta (não se vende, não se troca, nem no Mercado).
 JOB_ITEMS.sl_barco = {
   name: 'Barco de Madeira', kind: 'saddle', lv: 1, fx: {}, mount: { model: 'barco', swim: true, fly: false, boat: true }, sell: 0, bound: true, color: '#d8a25e',
-  desc: 'Montaria da missão O Barco de Madeira (Artesã Iolanda). Navega na água funda: lagos e rios fundos, peixes longe da margem, pesca em água funda e a Dama das Águas no meio do lago. Em terra você anda a pé. Equipe como sela e toque em Montar. Preso à conta: não se vende nem se troca.',
+  desc: 'Montaria da missão O Barco de Madeira (Artesã Iolanda). Navega na água funda: lagos e rios fundos, peixes longe da margem, pesca em água funda e a Dama das Águas no meio do lago. Em terra você anda a pé. Toque em Montar nele, na Bolsa; depois o botão da montaria, no canto do mapa, monta e desce. Preso à conta: não se vende nem se troca.',
 };
 JOB_ITEMS.casco_barco = {
   name: 'Casco de Barco', kind: 'quest', lv: 1, sell: 0, bound: true, color: '#c08a52',

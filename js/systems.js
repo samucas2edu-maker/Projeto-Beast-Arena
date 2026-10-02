@@ -188,21 +188,29 @@ Object.assign(Screens, {
         ['resource', 'Recursos das profissões', 'Coletados no mapa e extraídos pelo Caçador: ingredientes das receitas. Vendem no Vendedor e no Mercado de Jogadores.'],
         ['tool', 'Ferramentas', 'A melhor que você pode usar (até o nível da profissão) entra sozinha na coleta.'],
         ['recipe', 'Receitas', 'Aprenda para fabricar na bancada da Oficina das Profissões (a receita fica com você para sempre).'],
-        ['jewel', 'Joias', 'Equipe aqui ou em Profissões › Equipamento (1 colar e 2 anéis).'], ['saddle', 'Selas', 'Equipe e monte: a montaria corre mais no mapa (algumas nadam).'], ['skin', 'Skins', 'Roupas para o seu personagem (algumas dão pequenos efeitos).'],
+        ['jewel', 'Joias', 'Equipe aqui ou em Profissões › Equipamento (1 colar e 2 anéis).'], ['saddle', 'Selas', 'Toque em Montar: a sela é equipada e você já sai montado (corre mais no mapa; algumas nadam, voam ou navegam). Para descer e montar de novo, use o botão da montaria, no canto do mapa.'], ['skin', 'Skins', 'Roupas para o seu personagem (algumas dão pequenos efeitos).'],
         ['event', 'Itens de evento', 'Do evento de agora: use no menu do evento (menu do canto do mapa › Eventos). Não se vendem nem se trocam.'],
         ['material', 'Materiais', 'Caem dos monstros selvagens. Venda no Vendedor ou guarde para missões.'], ['token', 'Insígnias', 'Provas de vitórias especiais.'], ['quest', 'Itens de história', 'Importantes para as missões; não podem ser vendidos nem trocados.']];
       const RAR = (x) => (x.rarity ? JOB_RARITY_IDS.indexOf(x.rarity) : 0);
+      const g = gearOf(s);
       for (const [kind, title, note] of groups) {
         const items = r.items.filter((x) => x.kind === kind);
-        if (!items.length) continue;
+        // a sela em uso (equipada) fica no topo das Selas, com Descer/Montar (v0.32.1)
+        const inUse = kind === 'saddle' && g.sela ? el('div', { class: 'item-row' }, [
+          Screens.itemIcon(g.sela),
+          el('div', { class: 'it-info' }, [el('b', null, ITEMS[g.sela].name + (g.mounted ? ' · montado' : ' · em uso, a pé')), el('span', { class: 'small muted' }, Screens.itemDesc(ITEMS[g.sela]))]),
+          el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.mount', { on: !g.mounted }); Sound.play('ui'); Screens.bag(); }) }, g.mounted ? 'Descer' : 'Montar'),
+        ]) : null;
+        if (!items.length && !inUse) continue;
         // profissões: por profissão, nível e raridade
-        if (items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
-        list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), el('p', { class: 'small muted' }, note)].concat(items.map((it) => el('div', { class: 'item-row' }, [
+        if (items.length && items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
+        list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), el('p', { class: 'small muted' }, note), inUse].concat(items.map((it) => el('div', { class: 'item-row' }, [
           Screens.itemIcon(ITEMS[it.id] ? it.id : it),
           el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')), ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null]),
           kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
             : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
-              : ['jewel', 'saddle', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar')
+              : kind === 'saddle' ? el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(it.id, () => Screens.bag()) }, 'Montar')
+              : ['jewel', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar')
                 : kind === 'event' ? el('button', { class: 'btn small primary', onclick: () => Screens.events() }, 'Eventos') : null,
         ])))));
       }

@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.32.0';
+const GAME_VERSION = '0.32.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -466,7 +466,7 @@ const Screens = {
       if (Object.keys(s.monsters).length > 1) Tips.maybe('equipe');
       if (s.dna > 0) Tips.maybe('dna');
       if (s.crystals > 0) Tips.maybe('cristais');
-      // o Barco de Madeira (fim do tutorial das profissões): como equipar, montar e navegar
+      // o Barco de Madeira (fim do tutorial das profissões): como montar (o botão da montaria) e navegar
       if ((s.items && s.items.sl_barco > 0) || (s.gear && s.gear.sela === 'sl_barco')) Tips.maybe('barco');
     }
     const tab = Screens.tabOf(cur);
@@ -1461,6 +1461,7 @@ const Screens = {
           li('Ande com o joystick (no pé do mapa; em Configurações você muda o lugar dele ou volta a andar tocando no chão) e toque nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
           li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
           li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
+          li('Montaria: toque em Montar numa sela da Bolsa e você já sai montado. Depois, o botão da montaria, no canto do mapa (ao lado do menu), monta e desce com um toque.'),
         ]),
         el('h3', null, 'Na vila'),
         el('ul', null, [
@@ -1602,7 +1603,7 @@ const Screens = {
           li('Receita e ferramenta só até o nível da profissão. Recurso ou receita bem abaixo do seu nível rende menos XP.'),
           li('Cada receita rende o XP de coletar os ingredientes dela: ingrediente raro, mais XP. Joias, selas e skins com XP de profissão, o Passe de Temporada premium (+' + Math.round(PAID_XP.pass * 100) + '%) e a assinatura (+' + Math.round(PAID_XP.sub * 100) + '%) aceleram todas as profissões.'),
           li('Obras-primas: receitas raras que usam os recursos lendários. Fora delas, o lendário vale muito na venda e no Mercado.'),
-          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias, sela e skin se equipam em Profissões › Equipamento: 1 colar, 2 anéis, 1 sela (monte para valer) e 1 skin.'),
+          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias e skin se equipam na Bolsa ou em Profissões › Equipamento (1 colar, 2 anéis e 1 skin). A sela vale montada: toque em Montar nela, na Bolsa, e depois use o botão da montaria, no canto do mapa, para descer e montar com um toque.'),
         ]),
         el('h3', null, 'Comércio'),
         el('p', null, 'Tudo das profissões (recursos, ferramentas, receitas, comidas, poções, joias, selas e skins) pode ser vendido no Vendedor (ouro), trocado entre jogadores ou negociado no Mercado de Jogadores (cristais).'),

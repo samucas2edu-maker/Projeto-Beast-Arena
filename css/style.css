@@ -639,9 +639,20 @@ body.in-world #screen { padding: 0; }
 .wh-line { font-size: 17px; line-height: 1.05; color: #eef6f8; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 0 0 #000; overflow-wrap: anywhere; }
 .wh-line b { color: #9ff5e8; font-weight: normal; }
 .wh-line.me b { color: var(--gold); }
+/* canto de baixo à direita: o botão da montaria (v0.32.1: um toque monta, outro desce) ao lado do botão do menu */
+.wh-corner { display: flex; align-items: flex-end; gap: 6px; flex: none; }
+.wh-mount-btn { min-width: 52px; min-height: 52px; padding: 2px 3px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; position: relative; }
+.wh-mount-btn.on { border-color: var(--gold); }
+.wh-mount-pic { width: 46px; height: 32px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.wh-mount-pic canvas { image-rendering: pixelated; display: block; flex: none; }
+.wh-mount-lbl { font-family: var(--pixel); font-size: 7px; line-height: 1; color: var(--text); }
+.wh-mount-btn.on .wh-mount-lbl { color: var(--gold); }
+/* com o menu aberto, a lista passa por cima: o botão da montaria espera */
+.wh-corner.menu-open .wh-mount-btn { visibility: hidden; }
 /* menu do canto (v0.31): um botão que abre Eventos, Chat, Emotes e Log */
 .wh-menu { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
-.wh-menu-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+/* a lista abre por cima do botão sem ocupar lugar no canto (o botão da montaria fica colado no do menu) */
+.wh-menu-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; position: absolute; right: 0; bottom: calc(100% + 6px); }
 .wh-mbtn { display: flex; align-items: center; gap: 8px; font-family: var(--pixel); font-size: 9px; color: var(--text); background: rgba(22, 34, 48, 0.94);
   border: 2px solid var(--border2); min-height: 44px; min-width: 116px; padding: 6px 12px 6px 8px; box-shadow: 0 3px 0 #0a111a; cursor: pointer; position: relative;
   opacity: 0; transform: translateY(14px) scale(0.92); transition: opacity 0.14s ease-out, transform 0.18s ease-out; transition-delay: calc(var(--i) * 35ms); }
@@ -655,7 +666,7 @@ body.in-world #screen { padding: 0; }
 @keyframes badge-pop { 50% { transform: scale(1.25); } }
 @media (max-height: 520px) and (orientation: landscape) {
   .wh-menu { flex-direction: row; align-items: flex-end; }
-  .wh-menu-list { flex-direction: row; align-items: flex-end; }
+  .wh-menu-list { flex-direction: row; align-items: flex-end; right: calc(100% + 6px); bottom: 0; }
   .wh-mbtn { min-width: 0; transform: translateX(14px) scale(0.92); }
 }
 /* joystick (v0.31; ligado por padrão desde a v0.31.1): no centro do pé do mapa (acima da aba Diário) ou onde o

@@ -38,7 +38,7 @@
     },
     "dama_barco": {
       "text": [
-        "Que barco bonito, {player}! Monte nele, entre no lago e navegue até o meio. A Dama vive lá.",
+        "Que barco bonito, {player}! Monte nele (o botão da montaria, no canto do mapa), entre no lago e navegue até o meio. A Dama vive lá.",
         "Lembre: a água do lago cura a Dama sem parar. Só enquanto ela sangra ou está envenenada a cura para."
       ]
     },

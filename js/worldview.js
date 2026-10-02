@@ -73,7 +73,11 @@ const WorldView = {
       else if (e.key === 'Escape') this.toggleChat(false);
     });
     this.hud.input = chatInput;
-    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.menuEl()]));
+    // botão da montaria (v0.32.1): um toque monta, outro desce; fica ao lado do botão do menu
+    this.hud.mountBtn = el('button', { class: 'wh-btn wh-mount-btn hidden', onclick: () => this.mountTap() });
+    this.mountKey = null;
+    this.hud.corner = el('div', { class: 'wh-corner' }, [this.hud.mountBtn, this.menuEl()]);
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.hud.corner]));
     // joystick (ligado por padrão): no centro do pé do mapa ou onde o jogador escolheu (placeJoy)
     this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
     this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
@@ -190,6 +194,7 @@ const WorldView = {
     this.refreshQuest();
     this.refreshParty();
     this.refreshChat();
+    this.refreshMount();
   },
   // quadro do grupo: quem está junto e em qual mapa
   refreshParty() {
@@ -382,7 +387,7 @@ const WorldView = {
     const free = (o, cx, cy) => cx + R <= o.l || cx - R >= o.r || cy + R <= o.t || cy - R >= o.b;
     x = inX(x); y = inY(y);
     const h = this.hud;
-    const boxes = [h.menuBtn, h.mapName, h.quest, h.party, h.channel, h.net].map((n) => {
+    const boxes = [h.menuBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net].map((n) => {
       if (!n || n.classList.contains('hidden')) return null;
       const r = n.getBoundingClientRect();
       return r.width > 0 && r.height > 0 ? { l: r.left - area.left - g, t: r.top - area.top - g, r: r.right - area.left + g, b: r.bottom - area.top + g } : null;
@@ -432,8 +437,8 @@ const WorldView = {
       const a = this.joyArea();
       if (!a || !this.joyEditing) return;
       if (side === 'center') { this.joyEditing.pos = null; this.placeJoy(); return; }
-      // Esquerda e Direita no pé do mapa, como o Centro (a Direita ao lado do botão do menu)
-      const R = this.JOY_SIZE / 2, g = this.JOY_GAP, mb = this.hud.menuBtn ? this.hud.menuBtn.getBoundingClientRect() : null;
+      // Esquerda e Direita no pé do mapa, como o Centro (a Direita ao lado dos botões do canto: montaria e menu)
+      const R = this.JOY_SIZE / 2, g = this.JOY_GAP, mb = this.hud.corner ? this.hud.corner.getBoundingClientRect() : null;
       const xr = mb && mb.width > 0 ? mb.left - a.left - g - R : a.width - R - g;
       const c = this.joyFit(a, side === 'left' ? R + g : xr, a.height - g - R);
       this.joyEditing.pos = { x: Math.round(c.x / a.width * 1e4) / 1e4, y: Math.round(c.y / a.height * 1e4) / 1e4 };
@@ -614,6 +619,67 @@ const WorldView = {
     if (wait > 0) setTimeout(send, wait); else send();
   },
 
+  // ---------------- botão da montaria (v0.32.1) ----------------
+  // Montar era confuso (equipar a sela na Bolsa e depois montar em Profissões › Equipamento). Agora este botão, no
+  // canto do mapa, monta e desce com um toque: a sela equipada; sem sela equipada, a única da bolsa (com mais de uma,
+  // escolhe-se qual). Aparece para quem tem alguma sela. O servidor decide (jobs.mount / jobs.equip, que já monta) e
+  // recusa descer ou trocar por uma sela que não entra na água estando na água.
+  mountState() {
+    const s = Game.s;
+    if (!s) return null;
+    const g = gearOf(s);
+    const bag = Object.keys(s.items || {}).filter((id) => s.items[id] > 0 && Object.prototype.hasOwnProperty.call(ITEMS, id) && ITEMS[id].kind === 'saddle');
+    if (!g.sela && !bag.length) return null;
+    return { sela: g.sela, mounted: g.mounted, bag };
+  },
+  refreshMount() {
+    const b = this.hud && this.hud.mountBtn;
+    if (!b) return;
+    const st = this.mountState();
+    const key = st ? (st.sela || '') + '|' + st.mounted + '|' + st.bag.join(',') : '';
+    if (key === this.mountKey) return;
+    this.mountKey = key;
+    b.classList.toggle('hidden', !st);
+    b.innerHTML = '';
+    if (st) {
+      const id = st.sela || st.bag[0], d = ITEMS[id];
+      b.classList.toggle('on', !!st.mounted);
+      const pic = d.mount && typeof Mounts !== 'undefined' && Mounts.def(d.mount.model) ? Mounts.portrait(d.mount.model) : UI.itemIcon(id, 32);
+      b.appendChild(el('span', { class: 'wh-mount-pic' }, pic));
+      b.appendChild(el('span', { class: 'wh-mount-lbl' }, st.mounted ? 'Descer' : 'Montar'));
+      const what = st.sela ? d.name : st.bag.length > 1 ? 'escolher a sela' : d.name;
+      b.setAttribute('aria-label', (st.mounted ? 'Descer da montaria (' : 'Montar (') + what + ')');
+      b.title = st.mounted ? 'Descer da montaria' : 'Montar: ' + what;
+    }
+    this.placeJoy();
+  },
+  // o tutorial mostra o botão na primeira vez que ele aparece (e, com o barco, como navegar)
+  mountTips() {
+    if (Screens.current !== 'world' || !this.hud.mountBtn || this.hud.mountBtn.classList.contains('hidden')) return;
+    if (document.querySelector('#modal-root .overlay')) return;   // com uma janela aberta o botão fica escondido: depois
+    Tips.maybe('montaria');
+    const st = this.mountState();
+    if (st && (st.sela === 'sl_barco' || st.bag.includes('sl_barco'))) Tips.maybe('barco');
+  },
+  mountTap() {
+    const st = this.mountState();
+    if (!st) return;
+    if (this.menuOpen) this.toggleMenu(false);
+    if (st.sela) return this.mountDo('jobs.mount', { on: !st.mounted });
+    if (st.bag.length === 1) return this.mountDo('jobs.equip', { item: st.bag[0] });
+    Screens.saddlePicker();
+  },
+  mountDo(cmd, args) {
+    return Game.act(async () => {
+      await Game.cmd(cmd, args);
+      Sound.play('ui');
+      this.mountKey = null;
+      this.refreshMount();
+      const g = gearOf(Game.s);
+      UI.toast(g.mounted ? 'Montado: ' + ITEMS[g.sela].name + '.' : 'Você desceu da montaria.', 'ok', 1600);
+    });
+  },
+
   // ---------------- menu do canto (v0.31): Eventos, Chat, Emotes e Log num botão só ----------------
   menuOpen: false,
   MENU_ICONS: {
@@ -664,6 +730,7 @@ const WorldView = {
     this.hud.menu.classList.toggle('open', this.menuOpen);
     this.hud.menuBtn.setAttribute('aria-expanded', this.menuOpen ? 'true' : 'false');
     this.hud.menuBtn.replaceChild(this.menuIcon(this.menuOpen ? 'close' : 'menu', '#fff6d8'), this.hud.menuBtn.firstChild);
+    if (this.hud.corner) this.hud.corner.classList.toggle('menu-open', this.menuOpen);
   },
   // aviso no botão: algum evento com prêmio para pegar ou com o que fazer (o servidor manda em events.list)
   refreshEventsBadge() {
@@ -691,6 +758,7 @@ const WorldView = {
     World.update(dt);
     this.keyMove(t);
     this.joyTick(t);
+    if (!(t - (this.mountCheckT || 0) < 300)) { this.mountCheckT = t; this.refreshMount(); this.mountTips(); }
     Avatar.pump(4);
     MonsterSprites.pump(4);
     Mounts.pump(4);

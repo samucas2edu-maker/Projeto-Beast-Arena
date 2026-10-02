@@ -256,6 +256,8 @@ const UI = {
     this._modals.push(entry);
     document.body.classList.add('has-modal');
     this.armBack();
+    // a dica aberta apontava para algo que esta janela cobre: ela espera a janela fechar (js/tips.js)
+    if (typeof Tips !== 'undefined' && Tips.onModal) Tips.onModal();
     return { close, box };
   },
 

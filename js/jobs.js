@@ -5,7 +5,7 @@
 //  - Fabricar: receitas conhecidas, ingredientes e quantidade (na bancada
 //    da Oficina das Profissões, na vila)
 //  - Oficina: ferramentas de nível 1 e receitas à venda (perto da Artesã)
-//  - Equipamento: colar, dois anéis, sela (montar/descer) e skin, os efeitos
+//  - Equipamento: colar, dois anéis, sela (montar/descer; Montar numa sela da bolsa já equipa e monta) e skin, os efeitos
 //    somados e a comida com bônus em uso
 // O servidor decide tudo (server/jobs.js); aqui só se mostra e se pede.
 // =============================================================
@@ -234,11 +234,11 @@ Object.assign(Screens, {
     for (const slot of GEAR_SLOTS) {
       const id = g[slot], d = id ? ITEMS[id] : null;
       const actions = [];
-      if (d) actions.push(el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.unequip', { slot }) }, 'Tirar'));
       if (slot === 'sela' && d) actions.push(el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.mount', { on: !g.mounted }) }, g.mounted ? 'Descer' : 'Montar'));
+      if (d) actions.push(el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.unequip', { slot }) }, 'Tirar'));
       panel.appendChild(el('div', { class: 'item-row' }, [
         Screens.itemIcon(id),
-        el('div', { class: 'it-info' }, [el('b', null, Screens.GEAR_LABELS[slot] + ': ' + (d ? d.name : '—')), d ? el('span', { class: 'small muted' }, Screens.itemDesc(d) + (slot === 'sela' ? (g.mounted ? ' (montado)' : ' (guardada: monte para valer)') : '')) : null]),
+        el('div', { class: 'it-info' }, [el('b', null, Screens.GEAR_LABELS[slot] + ': ' + (d ? d.name : '—')), d ? el('span', { class: 'small muted' }, Screens.itemDesc(d) + (slot === 'sela' ? (g.mounted ? ' (montado)' : ' (a pé: toque em Montar, aqui ou no botão da montaria no mapa)') : '')) : null]),
       ].concat(actions)));
     }
     body.appendChild(panel);
@@ -250,7 +250,8 @@ Object.assign(Screens, {
       const d = ITEMS[id];
       const btns = d.kind === 'jewel' && d.slot === 'anel'
         ? [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel1' }) }, 'Mão direita'), el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel2' }) }, 'Mão esquerda')]
-        : [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id }) }, 'Equipar')];
+        : d.kind === 'saddle' ? [el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(id, () => Screens.jobs('gear')) }, 'Montar')]
+          : [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id }) }, 'Equipar')];
       box.appendChild(el('div', { class: 'item-row' }, [Screens.itemIcon(id), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, Screens.itemDesc(d)), Screens.outPreview(id)])].concat(btns)));
     }
     body.appendChild(box);
@@ -261,5 +262,25 @@ Object.assign(Screens, {
       Sound.play('ui');
       Screens.jobs('gear');
     });
+  },
+  // "Montar" numa sela da bolsa (v0.32.1): equipa e já monta, um toque só (o servidor confere a água)
+  rideSaddle(id, after) {
+    return Game.act(async () => {
+      await Game.cmd('jobs.equip', { item: id });
+      Sound.play('ui');
+      UI.toast('Montado: ' + ITEMS[id].name + '. Para descer, toque no botão da montaria, no canto do mapa.', 'ok', 2600);
+      if (after) after();
+    });
+  },
+  // o botão da montaria no mapa sem sela equipada e com mais de uma na bolsa: escolhe em qual montar
+  saddlePicker() {
+    const s = Game.s;
+    const ids = s ? Object.keys(s.items || {}).filter((id) => s.items[id] > 0 && Object.prototype.hasOwnProperty.call(ITEMS, id) && ITEMS[id].kind === 'saddle') : [];
+    if (!ids.length) return;
+    const md = UI.modal(el('div', null, [el('p', { class: 'small muted' }, 'Escolha em qual montar. Depois, o botão da montaria no canto do mapa monta e desce com um toque.')].concat(ids.map((id) => el('div', { class: 'item-row' }, [
+      Screens.itemIcon(id),
+      el('div', { class: 'it-info' }, [el('b', null, ITEMS[id].name), el('span', { class: 'small muted' }, Screens.itemDesc(ITEMS[id]))]),
+      el('button', { class: 'btn small primary', onclick: () => { md.close(); Screens.rideSaddle(id); } }, 'Montar'),
+    ])))), { title: 'Montar', narrow: true });
   },
 });
