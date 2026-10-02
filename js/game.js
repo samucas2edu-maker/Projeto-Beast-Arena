@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.31.1';
+const GAME_VERSION = '0.32.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1555,7 +1555,7 @@ const Screens = {
       ],
       chefes: [
         el('p', null, 'Chefes não têm fraqueza de elemento: têm provas, e cada prova tem uma resposta, a função-chave. Cada raça tem só algumas funções-chave (veja na ficha do monstro), então cada chefe pede uma mistura diferente de raças. Leia o painel do chefe (toque nele no mapa): ele mostra a resposta de cada prova e o que falta na sua equipe.'),
-        el('p', null, 'Num chefe, o efeito que responde a uma prova só pega vindo de quem tem a função-chave: um crítico que sangra, uma reação de elemento que atordoa ou um traço que enfraquece não contam.'),
+        el('p', null, 'Num chefe, o efeito que responde a uma prova pega vindo de qualquer monstro da equipe; fora do golpe carregado, porém, ele resiste a controles.'),
         el('ul', null, [
           li('Golpe carregado → Paralisia: atordoar, petrificar, apavorar, confundir ou silenciar durante a carga interrompe o golpe. Fora da carga, chefes resistem a controles.'),
           li('Ondas → Cura: ferem a equipe toda de tempos em tempos; curas nas especiais seguram.'),
@@ -1568,11 +1568,17 @@ const Screens = {
           li('Silêncio → Cura contínua: a equipe fica sem especiais por alguns segundos; cura no ataque básico ou na passiva continua.'),
           li('Imparável → Proteção: nem na carga os controles pegam; escudos, Proteger e Casulo seguram o golpe carregado.'),
           li('Caçada → Proteção: o chefe salta no monstro com menos vida; proteger, trocar de lugar, casulo ou escudo salvam (quem esquiva escapa).'),
+          li('Couraça de golpes → Golpes rápidos: a couraça segura todo o dano e só quebra com muitos acertos em poucos segundos (conta golpes, não força); se não quebrar, a nevasca leva quase toda a vida da equipe.'),
+          li('Ar tóxico → Purificação: a arena envenena sem parar e as doses se acumulam até matar; purificar zera.'),
+          li('Fuga → Velocidade: o chefe foge o tempo todo; investidas, saltos, Acelerar e deixá-lo Lento alcançam, e dano alto acaba antes do veneno.'),
+          li('Golpe em cadeia → Provocação: golpe enorme num monstro só, que repete no próximo se derrubar; Provocar leva o golpe para um tanque de muita vida.'),
+          li('Canto dos Ecos → as provas de quem vier: o chefe chama a versão fraca de outro chefe, um de cada vez; leve uma equipe que responde a provas diferentes.'),
+          li('Caos → Proteção: o dano muda a cada conjuração e, com pouca vida, vem o golpe imenso; contra ele cada escudo segura o triplo.'),
         ]),
         el('h3', null, 'Soberanos (Bosses Regionais)'),
         el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),
         el('h3', null, 'Bosses Globais'),
-        el('p', null, 'Quatro criaturas únicas em covis que abrem com a história. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
+        el('p', null, 'Seis criaturas únicas: quatro em covis que abrem com a história e, na segunda parte, a Baleia Celeste (no Paraíso) e A Verdade (no Vazio), os chefes dos capítulos 12 e 13. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
         el('h3', null, 'Docilizar um chefe'),
         el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],

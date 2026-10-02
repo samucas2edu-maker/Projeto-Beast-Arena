@@ -1,0 +1,17 @@
+{
+  "id": "margem_do_vazio",
+  "name": "Margem do Vazio",
+  "biome": "void",
+  "bgSeed": 2503,
+  "zones": [
+    { "type": "storm", "x": 330, "y": 250, "r": 24 }
+  ],
+  "props": [
+    ["crystal", 120, 140],
+    ["crackedPillar", 370, 130],
+    ["unstableCrystal", 200, 270],
+    ["bigRock", 90, 280],
+    ["pillar", 290, 170],
+    ["crystal", 410, 300]
+  ]
+}

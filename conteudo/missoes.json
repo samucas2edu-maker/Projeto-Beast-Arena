@@ -153,6 +153,81 @@
     ],
     "rewards": { "gold": 3000, "crystals": 20, "dna": 300, "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
   },
+  "cap9_colina": {
+    "name": "Cap. 9: A Canção Invertida",
+    "desc": "O Sino voltou a tocar, mas a canção volta do oeste ao contrário, como um eco invertido. A ponte de nuvens do oeste do Santuário desceu até a Colina Nevada.",
+    "main": true,
+    "steps": [
+      { "desc": "Desça a ponte de nuvens do oeste do Santuário e fale com a Astrid, a guia das neves", "goal": { "type": "talk", "npc": "astrid" } },
+      { "desc": "Vença 4 monstros selvagens na Colina Nevada", "goal": { "type": "defeat", "count": 4, "map": "colina", "kind": "wild" } },
+      { "desc": "A Kira espera você no lago congelado, ao norte: ela quer um treino antes de seguir", "goal": { "type": "trainer", "npc": "nina_colina" } },
+      { "desc": "Suba ao observatório da Ordem, a noroeste, e fale com o Mestre Halvard", "goal": { "type": "talk", "npc": "halvard" } },
+      { "desc": "Acalme o Tigre da Nevasca no covil a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tigre_da_nevasca" } },
+      { "desc": "Volte ao Mestre Halvard no observatório", "goal": { "type": "talk", "npc": "halvard" } }
+    ],
+    "rewards": { "gold": 3400, "crystals": 20, "dna": 340, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Estrela da Colina"] }
+  },
+  "cap10_laboratorio": {
+    "name": "Cap. 10: O Laboratório Destruído",
+    "desc": "Os rastros do Doutor Mortimer levam ao norte da Colina, ao grande laboratório da Ferrolho, destruído quando a criação mais perigosa dele escapou.",
+    "main": true,
+    "steps": [
+      { "desc": "Mostre ao Guarda Bram, no portão do laboratório, que sua equipe aguenta o ar de lá dentro", "goal": { "type": "trainer", "npc": "bram" } },
+      { "desc": "Encontre a Doutora Yara no prédio do meio", "goal": { "type": "talk", "npc": "yara" } },
+      { "desc": "Junte 3 Olhos Estranhos das aberrações do laboratório para o antídoto da Yara", "goal": { "type": "collect", "item": "oddEye", "count": 3, "consume": true } },
+      { "desc": "Leve os Olhos Estranhos à Doutora Yara", "goal": { "type": "talk", "npc": "yara" } },
+      { "desc": "Vença a Vigia Oksana, que guarda o elevador ao norte", "goal": { "type": "trainer", "npc": "vigia_omega" } },
+      { "desc": "Acalme a Quimera Ômega na câmara a leste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "quimera_omega" } },
+      { "desc": "Volte à Doutora Yara", "goal": { "type": "talk", "npc": "yara" } }
+    ],
+    "rewards": { "gold": 3800, "crystals": 20, "dna": 380, "potions": { "harmony": 3, "sovereign": 1 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Antídoto Ômega"] }
+  },
+  "cap11_nucleo": {
+    "name": "Cap. 11: O Coração do Mundo",
+    "desc": "O elevador da Ferrolho desce até o Núcleo da Terra. Lá embaixo, a perfuratriz do Doutor Mortimer acordou uma criatura do tamanho de uma montanha.",
+    "main": true,
+    "steps": [
+      { "desc": "Desça pelo elevador do laboratório e fale com a Mineira Zola", "goal": { "type": "talk", "npc": "zola" } },
+      { "desc": "Acalme 3 elementais nos túneis do Núcleo da Terra", "goal": { "type": "defeat", "count": 3, "map": "nucleo", "family": "elemental", "kind": "wild" } },
+      { "desc": "Pare a perfuratriz: vença o Capataz Krell, no meio das galerias", "goal": { "type": "trainer", "npc": "krell" } },
+      { "desc": "Fale com o Capataz Krell", "goal": { "type": "talk", "npc": "krell" } },
+      { "desc": "Acalme a Tartaruga-Mundo no coração do mundo, a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tartaruga_mundo" } },
+      { "desc": "Encontre a Kira na Coluna de Luz, ao sul", "goal": { "type": "talk", "npc": "nina_nucleo" } }
+    ],
+    "rewards": { "gold": 4200, "crystals": 20, "dna": 420, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Coração do Mundo"] }
+  },
+  "cap12_paraiso": {
+    "name": "Cap. 12: O Canto da Baleia",
+    "desc": "A Coluna de Luz sobe até o Paraíso, o jardim acima do céu. O Doutor Mortimer chegou antes e desafinou o canto da Baleia Celeste.",
+    "main": true,
+    "steps": [
+      { "desc": "Suba pela Coluna de Luz e encontre o Guia Elias no Paraíso", "goal": { "type": "talk", "npc": "elias_paraiso" } },
+      { "desc": "Fale com a Oráculo Nayeli, no jardim do meio", "goal": { "type": "talk", "npc": "nayeli" } },
+      { "desc": "Docilize 1 monstro do Paraíso: a Nayeli quer ver se eles confiam em você", "goal": { "type": "docilize", "count": 1, "map": "paraiso" } },
+      { "desc": "Vença o Guardião Ilan, que não deixa ninguém chegar perto da Baleia", "goal": { "type": "trainer", "npc": "ilan" } },
+      { "desc": "Acalme a Baleia Celeste no lago celeste, ao norte (chefe global: em grupo, de 2 a 6 treinadores)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "baleia_celeste" } },
+      { "desc": "Volte à Oráculo Nayeli", "goal": { "type": "talk", "npc": "nayeli" } },
+      { "desc": "Conte tudo ao Guia Elias, perto da Coluna de Luz", "goal": { "type": "talk", "npc": "elias_paraiso" } }
+    ],
+    "rewards": { "gold": 4800, "crystals": 30, "dna": 480, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Voz do Paraíso"] }
+  },
+  "cap13_vazio": {
+    "name": "Cap. 13: A Verdade",
+    "desc": "Além da borda do Paraíso fica o Vazio, onde a Ordem lacrou A Verdade. O Doutor Mortimer quer acordá-la para ler a vontade de cada monstro e reescrevê-la.",
+    "main": true,
+    "steps": [
+      { "desc": "Atravesse a borda do Paraíso e encontre o Guia Elias no Vazio", "goal": { "type": "talk", "npc": "elias_vazio" } },
+      { "desc": "Fale com a Kira na margem do Vazio", "goal": { "type": "talk", "npc": "nina_vazio" } },
+      { "desc": "Vença 5 monstros do Vazio para abrir caminho até o olho", "goal": { "type": "defeat", "count": 5, "map": "vazio", "kind": "wild" } },
+      { "desc": "Enfrente o Doutor Mortimer diante do olho, ao norte", "goal": { "type": "trainer", "npc": "mortimer_vazio" } },
+      { "desc": "Fale com o Doutor Mortimer", "goal": { "type": "talk", "npc": "mortimer_vazio" } },
+      { "desc": "Acalme A Verdade no fundo do Vazio (chefe global: em grupo, de 2 a 6 treinadores)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "a_verdade" } },
+      { "desc": "Volte ao Doutor Mortimer", "goal": { "type": "talk", "npc": "mortimer_vazio" } },
+      { "desc": "Fale com o Guia Elias, na entrada do Vazio", "goal": { "type": "talk", "npc": "elias_vazio" } },
+      { "desc": "Volte à Vila Alvorada: o Guia Elias espera você na praça", "goal": { "type": "talk", "npc": "guia" } }
+    ],
+    "rewards": { "gold": 6000, "crystals": 50, "dna": 600, "potions": { "harmony": 5, "celestial": 1 }, "items": { "elixir": 5, "revive": 3 }, "titles": ["Testemunha da Verdade"] }
+  },
   "carta_curandeira": {
     "name": "Carta para a Curandeira",
     "desc": "O Guia Elias pediu para entregar uma carta à Curandeira Amara.",

@@ -12,5 +12,10 @@
   "covil_da_hidra": { "levels": [5, 8], "count": 8, "jobs": { "fisher": 4, "farmer": 2, "lumberjack": 2 } },
   "caldeira_do_tita": { "levels": [8, 9], "count": 8, "jobs": { "miner": 4, "farmer": 2, "fisher": 2 } },
   "pico_da_tormenta": { "levels": [9, 10], "count": 8, "jobs": { "miner": 4, "farmer": 3 } },
-  "veu_do_eclipse": { "levels": [10, 10], "count": 8, "jobs": { "miner": 3, "farmer": 3 } }
+  "veu_do_eclipse": { "levels": [10, 10], "count": 8, "jobs": { "miner": 3, "farmer": 3 } },
+  "colina": { "levels": [8, 9], "count": 12, "jobs": { "lumberjack": 4, "miner": 3, "fisher": 3, "farmer": 1 } },
+  "laboratorio_destruido": { "levels": [9, 10], "count": 12, "jobs": { "miner": 5, "farmer": 2, "lumberjack": 1 } },
+  "nucleo": { "levels": [9, 10], "count": 12, "jobs": { "miner": 7, "fisher": 2 } },
+  "paraiso": { "levels": [10, 10], "count": 12, "jobs": { "farmer": 4, "lumberjack": 3, "fisher": 3, "miner": 1 } },
+  "vazio": { "levels": [10, 10], "count": 10, "jobs": { "miner": 4, "farmer": 2 } }
 }

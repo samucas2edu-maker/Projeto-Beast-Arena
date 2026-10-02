@@ -1,0 +1,16 @@
+{
+  "id": "encosta_nevada",
+  "name": "Encosta Nevada",
+  "biome": "snow",
+  "bgSeed": 2101,
+  "zones": [],
+  "props": [
+    ["rock", 120, 130],
+    ["bigRock", 360, 140],
+    ["crystal", 240, 210],
+    ["unstableCrystal", 170, 265],
+    ["lowWall", 310, 260],
+    ["rock", 400, 290],
+    ["crate", 90, 300]
+  ]
+}

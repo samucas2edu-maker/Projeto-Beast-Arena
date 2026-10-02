@@ -98,6 +98,38 @@ const BOSS_ABILITY_DEFS = [
     'Envolto na sombra do eclipse: {mods.ignorePhys:%} de chance de golpes físicos atravessarem sem causar dano e +{mods.edefAdd:%} de [K:defesa:Defesa Elemental].'],
   ['eclipseDarkness', 'blindingFlash', { name: 'Escuridão Total', bossVer: { radius: 120 } }],
   ['eclipseDevour', 'plague', { name: 'Sombra Devoradora', bossVer: { range: 200 } }],
+  // (v0.32) Tigre da Nevasca: tigre-dentes-de-sabre colossal, com cristais de gelo nas costas e hálito de geada
+  ['tigerFrostFangs', 'claw', { name: 'Presas de Gelo', keys: ['magia'], dmg: 'elemental', power: 8, hit: { every: 3, status: 'slowed', dur: 1.5 }, bossVer: { range: 22 } },
+    'Morde com as presas de gelo, causando [D]. A cada {hit.every} acertos, o frio deixa o alvo [S:slowed] por {hit.dur} s.'],
+  ['tigerArcticPelt', 'thickHide', { name: 'Pelagem Ártica', mods: { edefAdd: 0.1, defAdd: 0.06, markResist: 0.5 }, desc: '' },
+    'Pelagem densa de neve e gelo: +{mods.defAdd:%} de [K:defesa:Defesa], +{mods.edefAdd:%} de [K:defesa:Defesa Elemental] e as [K:marca:marcas] elementais duram metade nele.'],
+  ['tigerGlacialRoar', 'roar', { name: 'Rugido Glacial', bossVer: { radius: 110, knock: 70, apply: { status: 'slowed', dur: 3 } } }],
+  ['tigerBlizzardPounce', 'precisePounce', { name: 'Bote da Nevasca', bossVer: { range: 230 } }],
+  // Quimera Ômega: experimento de laboratório (leão, bode e serpente) remendado com tubos, tanques e uma coleira
+  ['chimeraAcid', 'acidSpit', { name: 'Cuspe Corrosivo', names: null, bossVer: { range: 160 } }],
+  ['chimeraMutagen', 'toxicBody', { name: 'Sangue Mutagênico', mods: { toxic: 1, moveMult: 1.1, defAdd: 0.04 }, desc: '' },
+    'Sangue de laboratório: quem a golpeia corpo a corpo leva uma dose de [S:poisoned], ela anda {mods.moveMult:+%} mais rápido e tem +{mods.defAdd:%} de [K:defesa:Defesa].'],
+  ['chimeraToxicCloud', 'venomCloud', { name: 'Nuvem Tóxica', bossVer: { radius: 70, range: 200 } }],
+  ['chimeraEscape', 'agileRetreat', { name: 'Salto de Fuga', bossVer: { dashDist: 120 } }],
+  // Tartaruga-Mundo: tartaruga colossal com uma montanha em brasa no casco, cristais e rios de lava
+  ['turtleJaw', 'claw', { name: 'Mordida Tectônica', power: 11, atkSpdMult: 0.8, knock: 40, hit: undefined, bossVer: { range: 24, knock: 60 } },
+    'Mordida lenta e pesadíssima, causando [D] e empurrando o alvo.'],
+  ['turtleMountainShell', 'shell', { name: 'Casco-Montanha', mods: { defAdd: 0.16, hpMult: 1.1, flatReduce: 1.5 }, desc: '' },
+    'Um casco com uma montanha em cima: +{mods.defAdd:%} de [K:defesa:Defesa], +{mods.hpMult:+%} de vida máxima e tira um valor fixo de cada golpe recebido.'],
+  ['turtleTremor', 'quake', { name: 'Tremor do Núcleo', bossVer: { radius: 95, knock: 50 } }],
+  ['turtleEruption', 'meteor', { name: 'Erupção do Casco', names: null, bossVer: { radius: 56 } }],
+  // Baleia Celeste: baleia do céu com constelações na pele, barbatanas douradas e um halo
+  ['whaleNote', 'spectralOrb', { name: 'Nota Celeste', names: null, bossVer: { range: 180, speed: 170 } }],
+  ['whaleStarSkin', 'divinePresence', { name: 'Pele Estrelada', mods: { auraEnergy: 2.5, auraHeal: 0.15, edefAdd: 0.08 }, desc: '' },
+    'Pele coberta de constelações: aliados a até 95 px ganham +{mods.auraEnergy} de [K:energia:energia] por segundo e recebem {mods.auraHeal:%} mais [K:cura:cura]; ela tem +{mods.edefAdd:%} de [K:defesa:Defesa Elemental].'],
+  ['whaleTide', 'wave', { name: 'Maré Celeste', names: null, bossVer: { width: 26, range: 260, knock: 110 } }],
+  ['whaleBlessing', 'healingLight', { name: 'Bênção das Estrelas', bossVer: { range: 260 } }],
+  // A Verdade: um olho gigante cercado de anéis que giram em direções diferentes, longe dele
+  ['truthGlimpse', 'elementalBolt', { name: 'Lampejo da Verdade', names: null, bossVer: { range: 170 } }],
+  ['truthRings', 'elementalAura', { name: 'Anéis da Verdade', mods: { elemMult: 1.15, statusDurMult: 1.3, edefAdd: 0.06 }, desc: '' },
+    'Anéis que giram em volta do olho: +{mods.elemMult:+%} de [K:elemento:Elemento], as [K:marca:marcas] que aplica duram {mods.statusDurMult:+%} a mais e +{mods.edefAdd:%} de [K:defesa:Defesa Elemental].'],
+  ['truthRevelation', 'blindingFlash', { name: 'Revelação', bossVer: { radius: 130 } }],
+  ['truthShards', 'chainBolt', { name: 'Fragmentos da Verdade', names: null, bossVer: { jumps: 5, jumpRange: 140 } }],
 ];
 
 // modelo -> dados da criatura (nome, porte, nomes das partes e kit: arms = ataque básico, body = passiva,
@@ -127,6 +159,17 @@ const BOSS_MODELS = {
     parts: { head: 'Cabeça de Dragão', arms: 'Garras da Tormenta', legs: 'Asas de Tempestade', body: 'Escamas de Tempestade', special: 'Chifres de Raio' } },
   arauto_do_eclipse: { name: 'Arauto do Eclipse', porte: 'enorme', kit: ['eclipseOrb', 'eclipseVeil', 'eclipseDarkness', 'eclipseDevour'],
     parts: { head: 'Máscara do Eclipse', arms: 'Mãos de Sombra', legs: 'Manto do Vazio', body: 'Véu do Eclipse', special: 'Anel do Eclipse' } },
+  // (v0.32)
+  tigre_da_nevasca: { name: 'Tigre da Nevasca', porte: 'enorme', kit: ['tigerFrostFangs', 'tigerArcticPelt', 'tigerGlacialRoar', 'tigerBlizzardPounce'],
+    parts: { head: 'Cabeça de Sabre', arms: 'Presas de Gelo', legs: 'Patas da Nevasca', body: 'Pelagem Ártica', special: 'Cristais das Costas' } },
+  quimera_omega: { name: 'Quimera Ômega', porte: 'enorme', kit: ['chimeraAcid', 'chimeraMutagen', 'chimeraToxicCloud', 'chimeraEscape'],
+    parts: { head: 'Três Cabeças', arms: 'Garras Remendadas', legs: 'Cauda-Serpente', body: 'Sangue Mutagênico', special: 'Tanques e Tubos' } },
+  tartaruga_mundo: { name: 'Tartaruga-Mundo', porte: 'enorme', kit: ['turtleJaw', 'turtleMountainShell', 'turtleTremor', 'turtleEruption'],
+    parts: { head: 'Cabeça Ancestral', arms: 'Mandíbula Tectônica', legs: 'Patas-Pilar', body: 'Casco-Montanha', special: 'Vulcão do Casco' } },
+  baleia_celeste: { name: 'Baleia Celeste', porte: 'enorme', kit: ['whaleNote', 'whaleStarSkin', 'whaleTide', 'whaleBlessing'],
+    parts: { head: 'Cabeça Estrelada', arms: 'Barbatanas Douradas', legs: 'Cauda de Cometa', body: 'Pele Estrelada', special: 'Halo Celeste' } },
+  a_verdade: { name: 'A Verdade', porte: 'enorme', kit: ['truthGlimpse', 'truthRings', 'truthRevelation', 'truthShards'],
+    parts: { head: 'O Olho', arms: 'Lampejo', legs: 'Anéis de Fora', body: 'Anéis da Verdade', special: 'Íris do Vazio' } },
 };
 const BOSS_MODEL_IDS = Object.keys(BOSS_MODELS);
 

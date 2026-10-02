@@ -41,6 +41,10 @@ const TERRAIN = {
   t: { name: 'Piso de azulejo', walk: true, art: 'tile' },             // Casa de Cura
   k: { name: 'Piso de ladrilho xadrez', walk: true, art: 'checker' },  // Laboratório
   x: { name: 'Parede', walk: false, art: 'wall' },
+  // (v0.32) gelo (lago congelado: anda por cima), lodo tóxico (poças do laboratório) e o abismo do Vazio
+  z: { name: 'Gelo', walk: true, art: 'ice' },
+  y: { name: 'Lodo tóxico', walk: false, art: 'toxic' },
+  j: { name: 'Abismo', walk: false, art: 'abyss' },
 };
 const TERRAIN_IDS = Object.keys(TERRAIN);
 
@@ -127,7 +131,7 @@ const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 // vila). As casas começam pelo estilo do bioma (HOME_STYLE_OF: 0 enxaimel, 1 pedra, 2 toras, 3 taipa com sapê);
 // o resto sai da posição.
 const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4, planter: 2 };
-const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0 };
+const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0, snow: 2, lab: 1, core: 1, paradise: 0, void: 1 };
 function objectVariants(map) {
   const n = {}, base = hashString(String(map.id || ''));
   return map.objects.map(([type, x, y]) => {

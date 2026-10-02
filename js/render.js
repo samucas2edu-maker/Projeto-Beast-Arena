@@ -880,7 +880,12 @@ class BattleRenderer {
       const R = this.bossDeath.ring, k = clamp((t - R.t0) / 0.55, 0, 1);
       if (k < 1) { ctx.globalAlpha = (1 - k) * 0.8; ctx.fillStyle = '#fff2d0'; pxRing(ctx, R.x, R.y, R.w + k * R.w * 2.2, (R.w + k * R.w * 2.2) * 0.4, false); ctx.globalAlpha = 1; }
     }
+    // (v0.32) os anéis de A Verdade param, encolhem e se apagam enquanto o olho cai
+    const ov = Models.overlay(f.mon), og = ov && Models.overlayGeo(f.mon);
+    const ovo = og ? { cx: gx + ox, cy: gy + oy + og.dy, r: og.r, t: b.time || 0, fall: clamp(e / (T.stag + T.fall + 0.5), 0, 1) } : null;
+    if (ovo) ov(ctx, Object.assign({ layer: 'back' }, ovo));
     ctx.drawImage(fr.canvas, dx, dy);
+    if (ovo) ov(ctx, Object.assign({ layer: 'front' }, ovo));
     // a cor apaga um pouco (o chefe, acalmado, um pouco mais devagar)
     const fade = clamp((e - T.stag - T.fall * 0.4) / (boss ? 1.4 : 0.6), 0, 1);
     if (fade > 0) { ctx.globalAlpha = fade * 0.55; ctx.drawImage(MonsterSprites.variant(fr, 'faded'), dx, dy); ctx.globalAlpha = 1; }
@@ -960,6 +965,11 @@ class BattleRenderer {
       const tint = this.tinted(fr, auraCol);
       for (const [ax2, ay2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(tint, dx + ax2, dy + ay2);
     }
+    // (v0.32) camada própria em volta do sprite (os anéis de A Verdade): metade de trás antes, metade da frente depois;
+    // gira pelo tempo da luta, nunca pela vista do olho
+    const ov = Models.overlay(f.mon), og = ov && Models.overlayGeo(f.mon, (MonsterSprites.POSES[an.pose] || {}).sq);
+    const ovo = og ? { cx: gx + ox, cy: gy + oy + bob - z + og.dy, r: og.r, t: b.time || 0, alpha: alpha * (petrified ? 0.6 : 1) } : null;
+    if (ovo) ov(ctx, Object.assign({ layer: 'back' }, ovo));
     ctx.globalAlpha = alpha;
     ctx.drawImage(petrified ? MonsterSprites.variant(fr, 'stone') : fr.canvas, dx, dy);
     const flash = f.boss ? this.bossEffectFlash(f, b, st) : f.anim.hit > 0 ? Math.min(1, f.anim.hit / 0.15) : 0;
@@ -967,6 +977,7 @@ class BattleRenderer {
       ctx.globalAlpha = flash * alpha;
       ctx.drawImage(MonsterSprites.variant(fr, 'flash'), dx, dy);
     }
+    if (ovo) ov(ctx, Object.assign({ layer: 'front' }, ovo));
     ctx.restore();
     if (b.hasStatus(f, 'cocooned')) {
       // casulo de seda envolvendo o monstro

@@ -446,7 +446,7 @@ const UI = {
 
   // Retrato: o monstro sobre um pedaço de chão no estilo das arenas (size = lado em px de tela)
   portrait(mon, scale, size) {
-    const f = MonsterSprites.frame(mon, 'fr', 'idle');
+    const f = MonsterSprites.still(mon, 'fr');
     const N = Math.floor(size / scale);
     const base = document.createElement('canvas');
     base.width = N; base.height = N;

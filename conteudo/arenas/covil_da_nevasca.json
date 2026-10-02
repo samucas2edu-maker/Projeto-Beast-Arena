@@ -1,0 +1,14 @@
+{
+  "id": "covil_da_nevasca",
+  "name": "Covil da Nevasca",
+  "biome": "snow",
+  "bgSeed": 2117,
+  "zones": [],
+  "props": [
+    ["crystal", 110, 140],
+    ["crystal", 370, 140],
+    ["bigRock", 80, 240],
+    ["bigRock", 400, 240],
+    ["unstableCrystal", 240, 250]
+  ]
+}

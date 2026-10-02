@@ -1,0 +1,15 @@
+{
+  "id": "camara_omega",
+  "name": "Câmara Ômega",
+  "biome": "lab",
+  "bgSeed": 2219,
+  "zones": [
+    { "type": "oil", "x": 240, "y": 300, "r": 24 }
+  ],
+  "props": [
+    ["oilBarrel", 90, 130],
+    ["waterBarrel", 390, 130],
+    ["crate", 70, 300],
+    ["unstableCrystal", 410, 300]
+  ]
+}

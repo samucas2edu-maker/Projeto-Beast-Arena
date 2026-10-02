@@ -91,7 +91,7 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 
 | campo | o que é |
 |---|---|
-| `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`) |
+| `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`; desde a v0.32 também `snow`, `lab`, `core`, `paradise` e `void`, as terras do 51 ao 100) |
 | `spawn` | célula de chegada (teleporte, novo jogador, **Voltar à vila**) |
 | `safe` | mapa seguro: sem áreas de monstros |
 | `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true`. Na planta: `private: true` no cabeçalho |
@@ -120,6 +120,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `l` | lava | não |
 | `c` | penhasco | não |
 | `v` | vazio/nuvens (borda de ilha flutuante) | não |
+| `z` | gelo (lago congelado da Colina Nevada, v0.32) | sim |
+| `y` | lodo tóxico (poças do Laboratório Destruído, v0.32) | não |
+| `j` | abismo (o nada em volta das ilhas do Vazio, v0.32) | não |
 | `f` | piso de madeira (interiores) | sim |
 | `t` | piso de azulejo (interiores: Casa de Cura) | sim |
 | `k` | piso de ladrilho xadrez (interiores: Laboratório) | sim |
@@ -159,7 +162,7 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `area` | retângulo `[x0, y0, x1, y1]` (células) |
 | `max` | população máxima (1 a 30) |
 | `respawn` | `[mínimo, máximo]` em segundos para reaparecer |
-| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma). Siga a **escada das regiões** (v0.23): cada região da história tem a sua faixa sem se misturar com as outras (Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43, Santuário 44–50; igual a `levels` do bioma em `js/data/biomes.js`), as áreas perto da entrada no começo da faixa e as do fundo no fim; o Soberano fica no topo e os treinadores com equipe escrita dentro da faixa (o teste confere). Lembre que, desde a v0.24, monstro 5 ou mais níveis abaixo do mais fraco da equipe não dá experiência: cada região nova continua a escada (a próxima começa no 51) para o jogador sempre ter onde subir. Mexeu? Rode `npm run sim-economia` e `npm run sim-ritmo` |
+| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma). Siga a **escada das regiões** (v0.23): cada região da história tem a sua faixa sem se misturar com as outras (Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43, Santuário 44–50 e, desde a v0.32, Colina Nevada 51–58, Laboratório Destruído 59–66, Núcleo da Terra 67–74, O Paraíso 75–82 e O Vazio 83–100; igual a `levels` do bioma em `js/data/biomes.js`), as áreas perto da entrada no começo da faixa e as do fundo no fim; o Soberano fica no topo e os treinadores com equipe escrita dentro da faixa (o teste confere). Lembre que, desde a v0.24, monstro 5 ou mais níveis abaixo do mais fraco da equipe não dá experiência: a escada vai do 1 ao 100 sem buracos para o jogador sempre ter onde subir (no Vazio, a margem, 83–90, é da história e o abismo, 91–100, é o de depois dela). Mexeu? Rode `npm run sim-economia` e `npm run sim-ritmo` |
 | `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
 | `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |
@@ -227,7 +230,7 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 | `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `jobs` (Oficina das Profissões: ferramentas, receitas e a bancada para fabricar), `trainer` |
 | `shop` | catálogo deste vendedor (lista de poções e itens com preço, ex.: `["docile", "tonic"]`); sem ele, vende todas as poções e consumíveis |
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
-| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 nas duas últimas; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
+| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 das Ruínas em diante; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
 | `arena` | arena da luta contra este treinador (opcional) |
 
 Índices de `look` (listas de `js/data/avatar.js`; a prévia de todos está em `tools/personagens.html`):
@@ -367,7 +370,7 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 
 - o **porte** (`BOSS_PORTES`): todo chefe da história luta no porte **enorme** (tamanho 2,8) e, docilizado, fica com 1,5 (perto dos monstros da equipe, só que grande). Nada de chefe pequeno; `pequeno` (1,5 / 1,25) e `medio` (2,1 / 1,35) ficam no quadro só para conteúdo futuro (um teste confere que os chefes da história são todos enormes);
 - o **kit**: 4 habilidades próprias (básica, passiva, especial 1 e 2; `BOSS_ABILITY_DEFS`). Na luta de chefe valem na **versão de chefe** (`bossVer`: mais fortes, de área maior); docilizado, o monstro usa a versão **equilibrada**;
-- o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada).
+- o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada). Uma parte do desenho que não deve virar com o chefe (os anéis da Verdade, v0.32) vai em `overlay` no registro do modelo: a tela a desenha por cima do quadro, a cada vez, pelo tempo (`Models.overlay`, com a metade de trás antes do corpo e a da frente depois), na luta (também no nocaute), no mapa e no gerador; as telas paradas (cartas, fichas, retratos) usam `MonsterSprites.still`, com a camada num instante fixo. `overlayGeo` diz onde ela fica (altura do centro e raio no modelo).
 
 Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca partes nem habilidades dele (as estrelas das partes valem). Chefe novo com modelo novo: acrescente o modelo e o kit em `js/data/bosses.js` (cada habilidade do kit nasce de uma habilidade base, com nome, números e, se quiser, texto próprios; a função da build e o texto da ficha vêm da base quando não há texto próprio) e o desenho em `js/models/bosses.js`. Sem `model`, o chefe usa o formato antigo (monstro de partes; abaixo).
 
@@ -432,24 +435,34 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
 | `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | **Proteção**: escudos, Proteger e Casulo seguram o golpe carregado |
 | `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro com menos vida (Provocar não segura; quase nunca é o tanque), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | **Proteção**: Proteger, Troca de Lugar, Casulo, escudos (quem esquiva escapa) |
+| `hitshield` (v0.32) | `every`, `hits`, `dur`, `power`, `stun`, `first` | a cada `every` s ergue uma couraça que segura todo o dano e só quebra com `hits` acertos de inimigos em `dur` s (conta golpes, não dano; danos ao longo do tempo, reflexos e respingos não contam). Se não quebrar, a nevasca tira `power` da vida máxima de cada um (0,1 a 0,99; atravessa escudos); quebrada, o chefe fica atordoado `stun` s | **Golpes rápidos**: ataques muito rápidos ou que acertam várias vezes, Acelerar |
+| `toxic` (v0.32) | `every`, `power`, `max`, `first` | a arena envenena: a cada `every` s cada inimigo ganha uma dose de Intoxicado (`power` da vida máxima por segundo por dose; até `max` doses); as doses nunca acabam sozinhas | **Purificação**: zera as doses |
+| `flee` (v0.32) | `speed` | o chefe foge o tempo todo, `speed` vezes mais rápido, para o ponto da arena mais longe de todos (sem passar no meio deles), e ataca quem chega perto | **Velocidade**: investidas, saltos, Acelerar e deixar Lento |
+| `crush` (v0.32) | `every`, `cast`, `power`, `first` | a cada `every` s conjura por `cast` s um golpe num alvo só (`power` × a vida de um monstro do nível do chefe); se derrubar, golpeia de novo na hora o próximo (até 6). Provocado, vai no provocador; senão em quem chama a atenção perto dele (Guardião, Presença Imponente); senão no de menos vida | **Provocação** e um tanque de muita vida |
+| `summon` (v0.32) | `every`, `hp`, `dmg`, `first` | a cada `every` s chama o eco de um dos chefes de `summons` (no nível de quem chama, 80% do tamanho, com `hp` e `dmg` × os do chefe original e os comportamentos dele mais fracos, sem `summon`); um eco de cada vez, e ele some quando quem chamou cai | as provas de quem vier |
+| `chaos` (v0.32) | `every`, `min`, `max`, `spike`, `huge`, `power`, `cast`, `shield`, `first` | cada conjuração do chefe sorteia o multiplicador do dano dele até a próxima, de `min` a `max`; com menos vida, mais chance (até `spike` com ele quase caindo) de um dano imenso (`huge`). A cada `every` s conjura a ruptura na equipe toda (`power` × a vida de um monstro do nível dele, com o multiplicador sorteado). Contra o dano dele cada ponto de escudo segura `shield` pontos (1 a 6; padrão 3), e a IA ergue escudos quando o multiplicador sorteado passa de 1,8 | **Proteção**: escudos |
 
 Cada chefe da história junta **provas diferentes** (duas ou três, e troca nas fases), para que cada um peça uma equipe diferente: a equipe montada para um chefe perde muito para outro (`npm run sim-chefes` e o diagnóstico da matriz cruzada). `dur` fica menor que `every` e o `cast` da Caçada também.
+
+**Canto dos Ecos** (`summon`, v0.32): o chefe que chama ecos tem a lista `"summons": ["rei_do_bosque", ...]` (1 a 24 ids de outros chefes; nenhum pode ser ele mesmo nem chamar ecos; `summons` só existe com o `summon`). O servidor monta a versão de cada um uma vez, sempre igual (semente fixa por par de chefes: `bossSummonSpecs` em `server/content.js`), e manda na montagem da luta, para o servidor e o aparelho chamarem o mesmo eco. Os comportamentos do eco são os do chefe original (os da primeira fase que tiver), com a força (`power`) vezes o `dmg` do Canto.
+
+As provas da v0.32 foram pedidas pelo dono do jogo, uma para cada chefe do 51 ao 100 (Tigre da Nevasca, Quimera Ômega, Tartaruga-Mundo, Baleia Celeste e A Verdade): não as troque sem falar com ele. Os kits podem mudar à vontade; a prova principal de cada um, não.
 
 Cada prova tem **uma resposta, a função-chave** (em negrito na tabela; `KEY_FUNCTIONS` em `js/data/abilities.js`). Desde a v0.18 cada raça tem uma função primária e uma secundária (`funcs` em cada família de `js/data/families.js`, `RACE_FUNCS`), e as funções-chave dela saem dos leques das partes: são as funções-chave das habilidades que ela pode ter (`ABILITY_KEYS`; `keys` da família); as que faltam são as fraquezas dela. Assim nenhuma raça responde a tudo (só o Humanoide, versátil, chega perto) e cada chefe pede uma mistura diferente de raças; toda prova tem resposta em pelo menos 2 raças (o teste confere). Num chefe, o efeito que responde a uma prova (controle, sangrar ou envenenar, Defesa Reduzida, enfraquecer ou cansar) pega vindo de **qualquer** monstro; fora do golpe carregado o chefe continua resistindo a controle.
 
 | raça | funções (primária · secundária) | funções-chave |
 |---|---|---|
-| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento |
-| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro |
-| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro |
-| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento |
-| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos |
-| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia |
-| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade |
+| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro, Golpes rápidos, Velocidade |
+| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro, Velocidade, Provocação |
+| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento, Velocidade |
+| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos, Golpes rápidos, Velocidade |
+| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia, Velocidade |
+| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade, Provocação |
 | Elementais | Mago · Suporte de debuffs | Ferimentos, Quebra de defesa, Enfraquecimento, Tiro, Magia |
-| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia |
-| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
-| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
+| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia, Golpes rápidos, Velocidade, Provocação |
+| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia, Golpes rápidos, Velocidade |
+| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia, Velocidade, Provocação |
 
 Habilidade nova que responde a uma prova entra em `ABILITY_KEYS` (e passa a ser força das raças em cujos leques ela estiver); habilidade de chefe (`BOSS_ABILITY_DEFS`) herda as da base, a menos que mude o que ela faz (`keys` na definição).
 

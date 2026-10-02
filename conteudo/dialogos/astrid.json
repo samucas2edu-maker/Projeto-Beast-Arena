@@ -1,0 +1,80 @@
+{
+  "id": "astrid",
+  "start": [
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 1
+      },
+      "node": "chegada"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 2
+      },
+      "node": "kira"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 3
+      },
+      "node": "observatorio"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 4
+      },
+      "node": "tigre"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 5
+      },
+      "node": "calmo"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Cuidado onde pisa: a neve aqui esconde buracos. Sou a {npc}, guia das neves. O Guia Elias sabe que você veio? Fale com ele antes de subir."
+    },
+    "chegada": {
+      "text": [
+        "Então você é o treinador do Sino! Sou a {npc}, guia das neves. Moro nesta colina desde pequena.",
+        "Faz uns dias, um homem de jaleco passou correndo para o observatório, com uma máquina que zumbia a canção do Sino ao contrário.",
+        "Desde então os monstros da colina estão ariscos. Mostre que você é amigo: vença uns quatro e eles deixam você subir."
+      ]
+    },
+    "kira": {
+      "text": "Sua amiga de cabelo azul, a Kira, passou por aqui. Disse que ia esperar você no lago congelado, ao norte. Parecia animada... ou com frio."
+    },
+    "observatorio": {
+      "text": "O observatório da Ordem fica a noroeste, depois do pinheiral. O Mestre Halvard é rabugento, mas tem bom coração."
+    },
+    "tigre": {
+      "text": [
+        "O Tigre da Nevasca guarda o observatório desde que eu nasci. Agora ele ergue uma couraça de gelo que só racha com muitos golpes seguidos.",
+        "Leve monstros rápidos, que batem várias vezes. Força não adianta: a couraça conta os golpes, não o tamanho deles."
+      ]
+    },
+    "calmo": {
+      "text": "Você acalmou o Tigre! A neve até parou de cair tão forte. Volte ao Mestre Halvard: ele vai querer ouvir."
+    },
+    "depois": {
+      "text": "A colina está mais calma do que nunca. Se precisar de agasalho, já sabe onde me achar!"
+    }
+  }
+}

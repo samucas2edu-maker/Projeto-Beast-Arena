@@ -1,9 +1,10 @@
 // =============================================================
-// Teste da história completa: um jogador faz o prólogo e os 8
+// Teste da história completa: um jogador faz o prólogo e os 13
 // capítulos pelo servidor, do jeito que o aparelho faz (conversas,
-// lutas no mapa, docilização, treinadores, itens de missão e os
-// Soberanos). Confere também que cada região abre na hora certa e
-// que a história termina com o Sino tocando.
+// lutas no mapa, docilização, treinadores, itens de missão, os
+// Soberanos e, nos capítulos 12 e 13, os Bosses Globais em grupo com
+// um ajudante). Confere também que cada região abre na hora certa,
+// que o Sino volta a tocar e que a história termina com A Verdade em paz.
 // A equipe é forte (nível 100): o teste é da história, não do
 // equilíbrio das lutas (esse fica com o simulador de chefes).
 // Uso:  node tools/test-historia.js
@@ -14,7 +15,8 @@ const { startServer, clientCode, scoreboard, sleep } = require('./test-lib');
 const S = scoreboard();
 const { check, section } = S;
 const CL = clientCode();
-const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'cap3_pantano', 'cap4_montanha', 'cap5_planicie', 'cap6_vulcao', 'cap7_ruinas', 'cap8_santuario'];
+const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'cap3_pantano', 'cap4_montanha', 'cap5_planicie', 'cap6_vulcao', 'cap7_ruinas', 'cap8_santuario',
+  'cap9_colina', 'cap10_laboratorio', 'cap11_nucleo', 'cap12_paraiso', 'cap13_vazio'];
 
 (async () => {
   const T = await startServer({});
@@ -212,8 +214,11 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     }
     // Soberano: solo, na hora; se perder, cura e tenta de novo
     const bossWins = {};
+    const fullEnergy = (p) => { p.energy = { v: 300, t: Date.now() }; };
     async function boss(id) {
       const def = C.bosses[id];
+      if (def.type === 'global') return globalBoss(id);
+      grant('heroi', fullEnergy);   // (os chefes gastam energia; a história tem 11 Soberanos)
       const tries = [];   // por que cada tentativa não venceu (aparece no problema, se não vencer)
       // chefe da água (a Dama das Águas, no meio do lago): só de barco. Sem montar, nem chega até ela
       if (def.water) {
@@ -248,6 +253,58 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
       }
       problems.push('não venceu ' + id + ': ' + tries.join(', '));
     }
+    // Boss Global (v0.32: a Baleia Celeste e A Verdade, a final): só em grupo. Um ajudante forte entra no grupo do
+    // herói e os dois vão juntos; se perderem, o chefe volta na hora (preparação de teste) e tentam de novo
+    let H = null, teamH = null;
+    async function globalBoss(id) {
+      const def = C.bosses[id];
+      if (!H) {
+        H = await T.newPlayer('ajudante', 'Ajudante');
+        await T.online(H);
+        grant('ajudante', strong);
+        teamH = (await T.state(H)).team.slice();
+        P.c.send({ t: 'party.invite', name: 'Ajudante' });
+        await H.c.waitFor((x) => x.t === 'party.invite');
+        H.c.send({ t: 'party.accept' });
+        const pt = await P.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 2);
+        check('o herói chama um ajudante para o grupo (Boss Global: só em grupo)', !!pt);
+      }
+      const tries = [];
+      for (let k = 0; k < 6; k++) {
+        grant('heroi', fullEnergy); grant('ajudante', fullEnergy);
+        await heal(); await cmd(H.token, 'dev.heal');
+        const cs = T.freeCells(def.map, 2);
+        await T.teleport(P, def.map, cs[0][0], cs[0][1]);
+        await T.teleport(H, def.map, cs[1][0], cs[1][1]);
+        await sleep(100);
+        P.c.drain(); H.c.drain();
+        P.c.send({ t: 'boss.join', id, monsters: team });
+        const lobby = await H.c.waitFor((x) => (x.t === 'boss' && x.id === id && x.st === 'lobby') || x.t === 'err', 15000);
+        if (!lobby || lobby.t === 'err') { tries.push('sala: ' + (lobby ? lobby.text : 'sem resposta')); await sleep(3100); continue; }
+        await sleep(100);
+        H.c.send({ t: 'boss.join', id, monsters: teamH });
+        const f = await P.c.waitFor((x) => x.t === 'boss.fight' || x.t === 'err', 60000);
+        if (process.env.DEBUG_HISTORIA) console.log('      chefe global ' + id + ': ' + (!f ? 'sem resposta' : f.t === 'err' ? f.text : f.won ? 'vitória' : 'derrota (' + f.result.endReason + ')'));
+        if (!f || f.t === 'err') { tries.push(f ? f.text : 'sem resposta'); await sleep(3100); continue; }
+        replayOk(f.battle.setup, f.result);
+        if (f.won) { bossWins[id] = f; P.c.send({ t: 'idle' }); H.c.send({ t: 'idle' }); return; }
+        tries.push('derrota (' + f.result.endReason + ')');
+        // o chefe volta na hora para a próxima tentativa
+        for (const inst of T.world._debug.channels.get(def.map) || []) { const b = inst.bosses && inst.bosses.get(id); if (b) b.until = 0; }
+        T.world._debug.tick();
+        await sleep(3100);
+      }
+      problems.push('não venceu ' + id + ' (em grupo): ' + tries.join(', '));
+    }
+    // quem oferece cada capítulo: o NPC cujo diálogo começa a missão (o Guia até o 9; depois, quem termina o anterior)
+    const giverOf = (qid) => {
+      const starts = (list) => (list || []).some((x) => x && x.quest === qid && Object.keys(x).length === 1);
+      for (const n of Object.values(C.npcs)) {
+        const d = n.dialogue && C.dialogues[n.dialogue];
+        if (d && Object.values(d.nodes).some((nd) => starts(nd.do) || (nd.choices || []).some((ch) => starts(ch.do)))) return n.id;
+      }
+      return 'guia';
+    };
     // portais que a história abre: capítulo -> [mapa, índice do portal]
     const gates = {};
     for (const m of Object.values(C.maps)) m.portals.forEach((pt, i) => { if (pt.requires && pt.requires.quest && pt.requires.state === 'done') (gates[pt.requires.quest] = gates[pt.requires.quest] || []).push([m.id, i, pt.to]); });
@@ -260,12 +317,24 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
       const q = C.quests[qid];
       section(q.name);
       for (const [mapId, i, to] of gates[qid] || []) check('antes: o caminho de ' + mapId + ' para ' + to + ' está fechado', await portalLocked(mapId, i));
+      // o Guia viaja com o jogador do Paraíso até o fim do Vazio: enquanto isso, na vila ele não está (nem dá para conversar)
+      if (qid === 'cap12_paraiso') {
+        if (!(await questOf(qid))) await talk(giverOf(qid));
+        await T.goToNpc(P, 'guia');
+        const rg = await cmd(P.token, 'npc.talk', { npc: 'guia' });
+        check('no capítulo 12 o Guia Elias não está na vila (foi ao Paraíso)', !!(await questOf(qid)) && rg.status === 409, rg.json && rg.json.error);
+      }
       let guard = 0;
       let lastStep = -1, sameStep = 0;
       while (guard++ < 200) {
         const ql = await questOf(qid);
         if (ql && ql.done) break;
-        if (!ql) { await talk('guia'); if (!(await questOf(qid))) { problems.push(qid + ': o Guia não ofereceu'); break; } continue; }
+        if (!ql) {
+          const g = giverOf(qid);
+          await talk(g);
+          if (!(await questOf(qid))) { problems.push(qid + ': ' + g + ' não ofereceu'); break; }
+          continue;
+        }
         if (ql.step === lastStep) sameStep++; else { lastStep = ql.step; sameStep = 0; }
         if (sameStep > 40) { problems.push(qid + ': parou na etapa ' + ql.step + ' (' + ql.stepDesc + ')'); break; }
         if (process.env.DEBUG_HISTORIA) console.log('    [' + qid + ' etapa ' + ql.step + ' n=' + ql.n + '] ' + JSON.stringify(q.steps[ql.step].goal));
@@ -281,13 +350,22 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     section('Fim da história');
     const st = await T.state(P);
     const soberanos = Object.values(C.bosses).filter((b) => b.type === 'regional').map((b) => b.id);
-    check('venceu os 8 Soberanos (um por região)', soberanos.length === 8 && soberanos.every((id) => st.bosses && st.bosses[id] > 0));
+    check('venceu os 11 Soberanos (um por região, do Bosque ao Núcleo da Terra)', soberanos.length === 11 && soberanos.every((id) => st.bosses && st.bosses[id] > 0));
     check('cada Soberano é um monstro sorteado da família do chefe', soberanos.every((id) => bossWins[id] && bossWins[id].battle.setup.teamB[0].family === C.bosses[id].spec.family));
     check('os fragmentos foram entregues (o Sino foi consertado)', !Object.keys(st.items).some((k) => /^fragmento_/.test(k) && st.items[k] > 0));
+    check('a Baleia Celeste e A Verdade foram acalmadas em grupo (Bosses Globais da história)', ['baleia_celeste', 'a_verdade'].every((id) => st.bosses && st.bosses[id] > 0 && bossWins[id] && bossWins[id].type === 'global'));
+    check('o epílogo do Sino veio no fim do capítulo 8 (antes dos capítulos novos)', st.flags.epilogo_visto === true);
     let r = await talk('guia');
-    check('o Guia conta o fim (epílogo)', (await T.state(P)).flags.epilogo_visto === true);
-    const covis = Object.values(C.maps).filter((m) => Object.values(C.bosses).some((b) => b.type === 'global' && b.map === m.id)).map((m) => m.id);
+    check('de volta à vila, o Guia conta o fim de verdade (A Verdade em paz)', (await T.state(P)).flags.verdade_vista === true);
+    r = await talk('guia');
+    check('depois do fim, o Guia oferece a Caçada aos Soberanos', !!(await questOf('cacada_aos_soberanos')));
+    // o Guia some da vila enquanto viaja com o jogador (do Paraíso ao fim do Vazio) e volta para o fim
+    const vis = (id) => !T.world._debug.sessions.get(P.id) || !T.world._debug.sessions.get(P.id).vis || !T.world._debug.sessions.get(P.id).vis.hidden.has(id);
+    await T.goToNpc(P, 'guia');
+    check('o Guia está na vila de novo depois da história', vis('guia'));
+    const covis = Object.values(C.maps).filter((m) => !m.spawns.length && Object.values(C.bosses).some((b) => b.type === 'global' && b.map === m.id)).map((m) => m.id);
     check('os covis dos Bosses Globais existem (um chefe em cada)', covis.length === 4);
+    check('a Baleia Celeste mora no Paraíso e A Verdade no fundo do Vazio', C.bosses.baleia_celeste.map === 'paraiso' && C.bosses.a_verdade.map === 'vazio');
     for (const m of Object.values(C.maps)) m.portals.forEach((pt, i) => {
       if (covis.includes(pt.to) && pt.requires && JSON.stringify(pt.requires).includes('dragao_da_tormenta')) check('o Véu do Eclipse só abre depois de vencer o Dragão da Tormenta', true);
     });

@@ -21,7 +21,7 @@
 //    uma tentativa por vitória (boss.docilize).
 // =============================================================
 
-const { capturedRegional, asCreature } = require('./content');
+const { capturedRegional, asCreature, bossSummonSpecs } = require('./content');
 
 const CAPTURE_MS = 10 * 60e3;   // tempo para tentar docilizar depois de vencer
 const MAX_MONSTERS = 3;          // por jogador
@@ -151,6 +151,8 @@ function createBosses(H) {
       for (const x of list) x.food = H.jobs.foodFor(x.p, x.mons.map((mm) => mm.copy));
       const bossMon = def.type === 'regional' ? sovereign(list[0].p, def) : def.mon;
       const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases } });
+      // Canto dos Ecos (v0.32): os chefes que ele pode chamar vão na montagem (o aparelho chama o mesmo eco)
+      if (def.summons && def.summons.length) boss.boss.summons = bossSummonSpecs(G, C().bosses, def);
       if (uids.has(boss.id)) boss.id = H.newId('b');
       const map = C().maps[mapId];
       const arena = H.arenaLayout(def.arena || (map && map.arena) || null);

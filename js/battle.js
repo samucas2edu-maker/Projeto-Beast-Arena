@@ -68,7 +68,22 @@ const MAX_FIGHT_TIME = 200;  // segurança: decide pela vida restante
 //  unstoppable: nem o golpe carregado se interrompe com controle                         -> escudo, Casulo, cura
 //  hunt:        a cada "every" s mira o inimigo com menos vida (ignora Provocação), salta e golpeia
 //               ("power" x a vida de um monstro do nível dele)                         -> Proteger, Casulo, escudo
-// Cada prova tem UMA resposta (KEY_FUNCTIONS em js/data/abilities.js); o efeito que responde pega no chefe vindo de
+// Provas da v0.32 (chefes do 51 ao 100; mecânicas pedidas pelo dono do jogo):
+//  hitshield: a cada "every" s ergue uma couraça que segura todo o dano e só quebra com "hits" golpes (conta acertos,
+//             não dano) em "dur" s; se não quebrar, a Nevasca tira "power" da vida máxima de cada um (atravessa
+//             escudos); quebrada, ele fica atordoado "stun" s                          -> golpes rápidos (rajada)
+//  toxic:     a arena envenena: a cada "every" s cada inimigo ganha uma dose de Intoxicado ("power" da vida por dose
+//             por segundo; as doses só acabam purificando)                              -> purificação
+//  flee:      foge o tempo todo, "speed" vezes mais rápido, atacando quem chega perto  -> velocidade (e dano)
+//  crush:     a cada "every" s conjura "cast" s um golpe num alvo só ("power" x a vida de um monstro do nível dele);
+//             se derruba, golpeia de novo na hora o próximo. Provocado, vai no provocador; senão em quem chama a
+//             atenção perto dele (Guardião, Presença Imponente); senão no de menos vida -> provocação e tanque
+//  summon:    a cada "every" s chama a versão fraca de outro chefe ("hp" e "dmg" da força dele; um de cada vez; some
+//             quando ele cai). A lista vem da montagem da luta (mon.boss.summons)      -> as provas de quem vier
+//  chaos:     a cada conjuração sorteia o multiplicador do dano dele (de "min" a "max"; com menos vida, mais chance
+//             ("spike" com ele quase caindo) de um dano imenso, "huge"), e a cada "every" s rompe a equipe toda
+//             ("power")                                                                 -> escudos (proteção)
+// Cada prova tem a sua resposta (KEY_FUNCTIONS em js/data/abilities.js); o efeito que responde pega no chefe vindo de
 // qualquer monstro (a resposta é o efeito, não quem o aplica).
 function bossMech(m) {
   if (!m || typeof m !== 'object') return null;
@@ -104,6 +119,32 @@ function bossMech(m) {
       mech.ab = { id: 'bossHunt', slot: 'special', name: mech.name, kind: 'bossHunt', dmg: null, power: 0, cost: 0, cast: mech.cast, fixedCast: true, tags: ['damage'], hunt: mech };
       return mech;
     }
+    // (v0.32)
+    case 'hitshield': {
+      const every = clamp(+m.every || 20, 6, 90);
+      return { type: 'hitshield', every, hits: Math.round(clamp(+m.hits || 25, 3, 200)), dur: clamp(+m.dur || 8, 2, 30), power: clamp(m.power != null ? +m.power : 0.99, 0.1, 0.99),
+        stun: clamp(m.stun != null ? +m.stun : 1.5, 0, 5), name: name('Couraça de Gelo'), t: clamp(m.first != null ? +m.first : every * 0.5, 1, 90), on: false, left: 0, n: 0, shown: 0 };
+    }
+    case 'toxic': return { type: 'toxic', every: clamp(+m.every || 1.5, 0.3, 10), power: clamp(+m.power || 0.0025, 0.0005, 0.05), max: Math.round(clamp(+m.max || 40, 1, 100)), name: name('Ar Tóxico'), t: clamp(m.first != null ? +m.first : 1, 0, 30) };
+    case 'flee': return { type: 'flee', speed: clamp(+m.speed || 1.3, 0.5, 3), name: name('Fuga'), goal: null, planT: 0 };
+    case 'crush': {
+      const every = clamp(+m.every || 9, 3, 60);
+      const mech = { type: 'crush', every, cast: clamp(+m.cast || 1.6, 0.4, 5), power: clamp(+m.power || 1, 0.1, 5), name: name('Golpe Devastador'), t: clamp(m.first != null ? +m.first : every * 0.6, 1, 60) };
+      mech.ab = { id: 'bossCrush', slot: 'special', name: mech.name, kind: 'bossCrush', dmg: null, power: 0, cost: 0, cast: mech.cast, fixedCast: true, tags: ['damage'], crush: mech };
+      return mech;
+    }
+    case 'summon': {
+      const every = clamp(+m.every || 25, 5, 120);
+      return { type: 'summon', every, hp: clamp(+m.hp || 0.35, 0.05, 1), dmg: clamp(+m.dmg || 0.6, 0.05, 1.5), name: name('Canto dos Ecos'), t: clamp(m.first != null ? +m.first : 6, 1, 120) };
+    }
+    case 'chaos': {
+      const every = clamp(+m.every || 12, 3, 60);
+      const mech = { type: 'chaos', every, min: clamp(m.min != null ? +m.min : 0.2, 0, 5), max: clamp(+m.max || 2.2, 0.1, 10), spike: clamp(m.spike != null ? +m.spike : 0.6, 0, 1), huge: clamp(+m.huge || 7, 1, 30),
+        power: clamp(+m.power || 0.25, 0.01, 3), cast: clamp(+m.cast || 1.2, 0.3, 5), shield: clamp(m.shield != null ? +m.shield : 3, 1, 6),
+        name: name('Verdade Caótica'), t: clamp(m.first != null ? +m.first : every * 0.5, 1, 60), mult: 1 };
+      mech.ab = { id: 'bossChaos', slot: 'special', name: mech.name, kind: 'bossChaos', dmg: null, power: 0, cost: 0, cast: mech.cast, fixedCast: true, tags: ['damage', 'aoe'], chaos: mech };
+      return mech;
+    }
     default: return null;
   }
 }
@@ -111,11 +152,14 @@ const bossMechs = (list) => (Array.isArray(list) ? list.slice(0, 4).map(bossMech
 // chaves dos comportamentos que valem o tempo todo (carapaça, espinhos, forma etérea, imparável)
 function bossKeys(B) {
   let shell = 0, thorns = 0, ethereal = 0, unstoppable = false;
+  // (v0.32) comportamentos com estado que o dano, o movimento e as conjurações consultam a toda hora
+  B.hitshield = B.flee = B.chaos = null;
   for (const m of B.mechs) {
     if (m.type === 'shell') shell = Math.max(shell, m.power);
     else if (m.type === 'thorns') thorns = Math.max(thorns, m.power);
     else if (m.type === 'ethereal') ethereal = Math.max(ethereal, m.power);
     else if (m.type === 'unstoppable') unstoppable = true;
+    else if (m.type === 'hitshield' || m.type === 'flee' || m.type === 'chaos') B[m.type] = m;
   }
   B.shell = shell; B.thorns = thorns; B.ethereal = ethereal; B.unstoppable = unstoppable;
 }
@@ -172,7 +216,7 @@ const SPEED_AURA_R = 110;
 // efeitos que guardam quem os aplicou (o dano conta para ele, Presença Funesta vale, o Apavorado foge dele)
 const SRC_STATUS = { feared: 1, taunted: 1, bleeding: 1, withering: 1 };
 // danos ao longo do tempo (a Colheita consome todos)
-const DOT_STATUS = ['bleeding', 'poisoned', 'burning', 'plague', 'toxin', 'withering'];
+const DOT_STATUS = ['bleeding', 'poisoned', 'burning', 'plague', 'toxin', 'withering', 'toxic'];
 // Guarda (Guardião, Protetor, Proteger Aliado): dano de aliados ao lado que vai para quem protege
 const GUARD_RANGE = 55, GUARD_MAX = 0.7, GUARD_TAKEN = 0.8;
 // quem protege (guarda ou Presença Imponente) chama a atenção dos inimigos a até 70 px
@@ -392,6 +436,8 @@ class Battle {
       mechs: bossMechs(mon.boss.mechanics),
       phases: Array.isArray(mon.boss.phases) ? mon.boss.phases.slice(0, 3).map((ph) => ({ below: clamp(+ph.below || 0, 0.05, 0.95), mechanics: Array.isArray(ph.mechanics) ? ph.mechanics : null, dmg: ph.dmg != null ? Math.max(0.1, +ph.dmg) : null })).sort((x, y) => y.below - x.below) : [],
       phase: 0, shell: 0, rage: 0, thorns: 0, ethereal: 0, unstoppable: false,
+      // (v0.32) Canto dos Ecos: os chefes que ele pode chamar (montados pelo servidor) e o que está na luta agora
+      summons: Array.isArray(mon.boss.summons) ? mon.boss.summons.slice(0, 24) : [], minion: null,
     } : null;
     if (boss) { boss.baseDmg = boss.dmg; bossKeys(boss); }
     const alpha = !boss && side === 1 && this.alphaTier != null
@@ -746,11 +792,180 @@ class Battle {
           rage = n;
           break;
         }
+        // ---------- provas da v0.32 ----------
+        case 'hitshield': {
+          if (m.on) {
+            m.left -= dt;
+            if (m.left > 0) break;
+            // ninguém quebrou a couraça a tempo: a Nevasca leva quase toda a vida de cada um
+            m.on = false; m.t = m.every;
+            this.addFx({ type: 'ring', x: f.x, y: f.y, r: 480, color: '#dff6ff', dur: 0.9, vfx: 'quake' });
+            this.shake = Math.max(this.shake, 9);
+            this.addText(f.x, f.y - 46, 'NEVASCA ABSOLUTA!', '#dff6ff', true);
+            this.addLog(f.name + ': a ' + m.name + ' não quebrou e a nevasca varreu a equipe!', 'sys');
+            for (const e of this.fighters) {
+              if (e.side === f.side || e.isClone || !this.alive(e)) continue;
+              this.dealDamage(f, e, e.maxHp * m.power, { type: 'true', raw: true, pierce: true, noGuard: true, color: '#dff6ff', mech: true });
+            }
+            break;
+          }
+          m.t -= dt;
+          if (m.t > 0 || f.cast || this.isCC(f)) break;
+          m.on = true; m.left = m.dur; m.n = 0; m.shown = 0;
+          this.addFx({ type: 'shieldForm', f, dur: 0.6 });
+          this.addText(f.x, f.y - 46, m.name.toUpperCase() + '!', '#bfe8ff', true);
+          this.addLog(f.name + ' ergueu a ' + m.name + ': ' + m.hits + ' golpes em ' + m.dur + ' s a quebram (conta cada acerto, não o dano: golpes rápidos e que acertam várias vezes). Se não quebrar, a nevasca leva quase toda a vida da equipe!', 'sys');
+          break;
+        }
+        case 'toxic': {
+          m.t -= dt;
+          if (m.t > 0) break;
+          m.t = m.every;
+          // o ar da arena envenena todos (as doses acumulam; só purificar zera)
+          for (const e of this.fighters) {
+            if (e.side === f.side || e.isClone || !this.alive(e)) continue;
+            const s = this.hasStatus(e, 'toxic');
+            this.addStatus(e, 'toxic', 600, { stacks: Math.min(m.max, (s ? s.stacks || 1 : 0) + 1), pct: m.power, src: f, noDr: true, quiet: true }, f);
+          }
+          break;
+        }
+        case 'crush': {
+          if (f.cast && f.cast.ab === m.ab) break;   // mirando agora
+          m.t -= dt;
+          if (m.t > 0 || f.cast || f.action || this.isCC(f) || this.hasStatus(f, 'silenced')) break;
+          const v = this.crushTarget(f);
+          if (!v) break;
+          m.t = m.every;
+          this.startCast(f, m.ab, v, 'special', { noEnergy: true });
+          this.addText(v.x, v.y - 30, 'NA MIRA!', '#ff6a3d', true);
+          this.addLog(f.name + ' mira ' + v.name + ' com ' + m.name + '! Se derrubar, golpeia o próximo na hora: Provocar (ou quem chama a atenção) leva o golpe para o tanque.', 'sys');
+          break;
+        }
+        case 'summon': {
+          if (B.minion && this.alive(B.minion)) break;   // um eco de cada vez
+          m.t -= dt;
+          if (m.t > 0 || f.cast || this.isCC(f) || !B.summons.length) break;
+          m.t = m.every;
+          this.summonBoss(f, B.summons[Math.floor(this.rng() * B.summons.length)], m);
+          break;
+        }
+        case 'chaos':
+          // o sorteio de cada conjuração vale para todo o dano dele até a próxima (ver startCast)
+          mul *= m.mult;
+          if (f.cast && f.cast.ab === m.ab) break;
+          m.t -= dt;
+          if (m.t > 0 || f.cast || f.action || this.isCC(f)) break;
+          m.t = m.every;
+          this.startCast(f, m.ab, f, 'special', { noEnergy: true });
+          this.addText(f.x, f.y - 46, 'A VERDADE SE ROMPE...', '#e9d8ff', true);
+          break;
       }
     }
     B.dmg = B.baseDmg * mul;
     bossKeys(B);
     B.rage = rage;
+  }
+
+  // ---------- (v0.32) ----------
+  // Verdade Caótica: o chefe inimigo sorteou um dano forte (o próximo golpe dele dói): hora de erguer escudos
+  chaosThreat(f) {
+    for (const e of this.fighters) if (e.side !== f.side && e.boss && e.boss.chaos && e.boss.chaos.mult >= 1.8 && this.alive(e)) return true;
+    return false;
+  }
+  // Golpe Devastador: provocado, no provocador; senão em quem chama a atenção perto dele (Guardião, Presença Imponente);
+  // senão no inimigo com menos vida
+  crushTarget(f) {
+    const tt = this.hasStatus(f, 'taunted');
+    if (tt && tt.src && tt.src.side !== f.side && this.targetable(tt.src)) return tt.src;
+    const foes = this.enemiesOf(f, false);
+    let best = null, bv = Infinity;
+    for (const e of foes) {
+      if (!(this.guardOf(e) > 0 || e.mods.tauntAura)) continue;
+      const d = this.edgeDist(f, e);
+      if (d < TAUNT_RANGE * (e.mods.tauntAura || 1) && d < bv) { bv = d; best = e; }
+    }
+    if (best) return best;
+    for (const e of foes) { const v = e.hp + (e.hp / e.maxHp) * 1e-3; if (v < bv) { bv = v; best = e; } }
+    return best;
+  }
+  // Couraça de Gelo: conta acertos (não dano) de monstros inimigos; danos ao longo do tempo, reflexos e respingos não contam
+  hitShieldHit(src, f, m, o) {
+    if (!src || src.isClone || src.side === f.side || o.dot || o.raw || o.guardHit || o.mech) return;
+    m.n++;
+    if (m.n < m.hits) {
+      if (this.time - m.shown >= 0.15 || m.n === m.hits - 1) { m.shown = this.time; this.addText(f.x, f.y - 40, m.n + '/' + m.hits, '#bfe8ff'); }
+      return;
+    }
+    // quebrou: o gelo estilhaça e atordoa o chefe um instante (mesmo ele resistindo a controle)
+    m.on = false; m.t = m.every;
+    this.spawnParticles(f.x, f.y - 10, '#dff6ff', 24);
+    this.shake = Math.max(this.shake, 5);
+    this.addText(f.x, f.y - 46, 'COURAÇA PARTIDA!', '#dff6ff', true);
+    this.addLog(src.name + ' deu o golpe que partiu a ' + m.name + '!', 'sys');
+    if (m.stun > 0) {
+      if (f.cast) this.interruptCast(f);
+      f.action = null; f.dodge = null;
+      f.statuses = f.statuses.filter((x) => x.id !== 'stunned');
+      f.statuses.push({ id: 'stunned', t: 0, dur: m.stun, tick: 0 });
+      if (!this.headless) this.statusPop(f, 'stunned', STATUS_DEFS.stunned, false);
+    }
+  }
+  // Canto dos Ecos: a versão fraca de outro chefe entra na luta ao lado de quem chamou (com os comportamentos dele)
+  summonBoss(f, spec, m) {
+    if (!spec || !spec.mon) return null;
+    const mon = JSON.parse(JSON.stringify(spec.mon));
+    mon.id = 'eco' + this.nextId;
+    mon.hpFrac = 1; mon.ko = false;
+    // (mais fraco também nos comportamentos: a força de cada um vezes a do eco)
+    const mechanics = (Array.isArray(spec.mechanics) ? spec.mechanics : []).filter((x) => x && x.type !== 'summon').map((x) => Object.assign({}, x, x.power != null ? { power: x.power * m.dmg } : null));
+    mon.boss = { hp: Math.max(0.2, (+spec.hp || 1) * m.hp), dmg: Math.max(0.1, (+spec.dmg || 1) * m.dmg), cc: clamp(+spec.cc || 0, 0, 0.9), mechanics, phases: [] };
+    const e = this.spawnFighter(mon, f.side, 0, 1);
+    const sideX = f.x < (ARENA.x0 + ARENA.x1) / 2 ? 1 : -1;
+    e.x = clamp(f.x + sideX * (f.radius + e.radius + 24), ARENA.x0 + e.radius, ARENA.x1 - e.radius);
+    e.y = clamp(f.y + 16, ARENA.y0 + e.radius, ARENA.y1 - e.radius);
+    e.minionOf = f;
+    e.team = f.team;
+    f.boss.minion = e;
+    this.addFx({ type: 'ring', x: e.x, y: e.y, r: 70, color: '#bfe8ff', dur: 0.7 });
+    this.addFx({ type: 'link', a: f, b: e, dur: 0.7, color: '#bfe8ff' });
+    this.addText(e.x, e.y - 40, 'ECO: ' + e.name.toUpperCase() + '!', '#bfe8ff', true);
+    this.addLog(f.name + ' cantou e chamou o eco de ' + e.name + ' (' + m.name + ')!', 'sys');
+    return e;
+  }
+  // Verdade Caótica: cada conjuração sorteia o dano até a próxima; quanto menos vida, mais chance de um dano imenso
+  chaosRoll(f) {
+    const m = f.boss.chaos;
+    const spike = m.spike * (1 - clamp(f.hp / f.maxHp, 0, 1));
+    const huge = this.rng() < spike;
+    m.mult = huge ? m.huge * (0.85 + 0.3 * this.rng()) : m.min + (m.max - m.min) * this.rng();
+    this.addText(f.x + 18, f.y - 34, 'x' + fmtNum(m.mult, 1) + (huge ? '!!' : ''), huge ? '#ff4d6d' : m.mult >= 1 ? '#ffd27a' : '#9fd8ff', huge);
+    if (huge) { this.shake = Math.max(this.shake, 5); this.addLog(f.name + ': a verdade se distorce, o próximo golpe é imenso (x' + fmtNum(m.mult, 1) + ')!', 'sys'); }
+  }
+  // Fuga: o melhor ponto da arena para ficar longe de todos (sem passar no meio deles), refeito a cada 0,4 s
+  fleeGoal(f, enemies) {
+    const m = f.boss.flee;
+    m.planT -= SIM_DT;
+    if (m.goal && m.planT > 0 && dhypot(m.goal.x - f.x, m.goal.y - f.y) > 8) return m.goal;
+    m.planT = 0.4;
+    const B = ARENA, pad = f.radius + 6;
+    let best = null, bs = -Infinity;
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 4; j++) {
+        const x = B.x0 + pad + (B.x1 - B.x0 - 2 * pad) * i / 5, y = B.y0 + pad + (B.y1 - B.y0 - 2 * pad) * j / 3;
+        let safe = Infinity, block = 0;
+        const dx = x - f.x, dy = y - f.y, L2 = dx * dx + dy * dy || 1;
+        for (const e of enemies) {
+          safe = Math.min(safe, dhypot(e.x - x, e.y - y) - e.radius);
+          // passar perto de um inimigo no caminho é arriscado
+          const k = clamp(((e.x - f.x) * dx + (e.y - f.y) * dy) / L2, 0, 1);
+          if (dhypot(f.x + dx * k - e.x, f.y + dy * k - e.y) < e.radius + f.radius + 12) block++;
+        }
+        const sc = safe - 0.35 * Math.sqrt(L2) - 120 * block;
+        if (sc > bs) { bs = sc; best = { x, y }; }
+      }
+    }
+    m.goal = best ? { x: best.x, y: best.y, stop: 6 } : null;
+    return m.goal;
   }
 
   // presa da Caçada: o inimigo com menos vida (em pontos: passa por cima do tanque e cai em quem é frágil ou já
@@ -837,19 +1052,21 @@ class Battle {
     // Definhando (v0.18): % da vida que sobe do começo ao fim do efeito
     if (s.id === 'withering') { const T = STATUS_TUNING.withering, k = clamp(s.t / s.dur, 0, 1); return f.pctHp * (T.start + (T.end - T.start) * k) * m; }
     if (s.id === 'plague') return f.pctHp * (s.pct || 0.012) * m;
+    // Intoxicado (v0.32, o ar da arena de um chefe): % da vida por dose por segundo; as doses só acabam purificando
+    if (s.id === 'toxic') return f.pctHp * (s.pct || 0.0025) * (s.stacks || 1);
     return s.hps != null ? s.hps : f.pctHp * 0.02;
   }
 
   updateStatuses(f, dt) {
     for (const s of f.statuses) {
       s.t += dt;
-      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen' || s.id === 'poisoned' || s.id === 'plague' || s.id === 'toxin' || s.id === 'withering') {
+      if (s.id === 'burning' || s.id === 'bleeding' || s.id === 'regen' || s.id === 'poisoned' || s.id === 'plague' || s.id === 'toxin' || s.id === 'withering' || s.id === 'toxic') {
         s.tick += dt;
         const finished = s.t >= s.dur;
         if (s.tick >= 0.5 || finished) {
           s.tick = 0;
-          // taxa que muda com o tempo (vida atual, rampa): paga o trecho desde o último pulso
-          const upto = Math.min(s.t, s.dur), variable = s.id === 'poisoned' || s.id === 'withering';
+          // taxa que muda com o tempo (vida atual, rampa, doses do ar tóxico): paga o trecho desde o último pulso
+          const upto = Math.min(s.t, s.dur), variable = s.id === 'poisoned' || s.id === 'withering' || s.id === 'toxic';
           const due = variable ? this.dotRate(f, s) * (upto - (s.paidT || 0)) : this.dotRate(f, s) * upto - (s.done || 0);
           if (variable) s.paidT = upto;
           if (due > 1e-6) {
@@ -860,6 +1077,7 @@ class Battle {
             else if (s.id === 'plague') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#9bd14f' });
             else if (s.id === 'toxin') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#3fd6c0' });
             else if (s.id === 'withering') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#a98ae0' });
+            else if (s.id === 'toxic') this.dealDamage(s.src || null, f, due, { type: 'true', dot: true, color: '#9cf06a' });
             else this.heal(s.src || f, f, due, { silent: true });
           }
           if (!this.alive(f)) return;
@@ -891,6 +1109,7 @@ class Battle {
     v *= 1 + this.speedAura(f);
     if (this.hasStatus(f, 'avenging')) v *= 1.2;
     if (this.hasStatus(f, 'trailing')) v *= 1.3;
+    if (f.boss && f.boss.flee) v *= f.boss.flee.speed;   // (v0.32) Fuga
     if (this.hasStatus(f, 'stealth')) v *= 1.3;
     if (f.prop.carrying) v *= 0.85;
     // (Afinidade com o Terreno: a água e a lama do próprio elemento não atrasam)
@@ -1477,9 +1696,10 @@ class Battle {
       if (tags.includes('prop')) s *= this.nearestThrowable(f, 170) ? 1.6 : 0.8;
       if (tags.includes('mobility')) s *= t && dhypot(t.x - f.x, t.y - f.y) > 70 ? 1.3 : 0.8;
       if (tags.includes('trick')) s *= 0.8 + f.ai.dodge;
-      if (tags.includes('taunt')) s *= (allies.some((a) => a !== f && enemies.some((e) => e.target === a && this.edgeDist(e, a) < 60)) ? 2.2 : 0.5) * (f.role === 'tank' ? 1.4 : 1);
+      if (tags.includes('taunt')) s *= (allies.some((a) => a !== f && enemies.some((e) => e.target === a && this.edgeDist(e, a) < 60)) ? 2.2 : 0.5) * (f.role === 'tank' ? 1.4 : 1)
+        * (enemies.some((e) => e.cast && e.cast.ab.crush && e.cast.tgt !== f) ? 4 : 1);   // (v0.32) o chefe mira outro com o Golpe Devastador
       if (tags.includes('guard')) s *= lowAlly < 0.65 ? 1.9 : 0.4;
-      if (tags.includes('shield')) s *= lowAlly < 0.75 ? 1 + (1 - lowAlly) * 2 : 0.3;
+      if (tags.includes('shield')) s *= this.chaosThreat(f) ? 3 : lowAlly < 0.75 ? 1 + (1 - lowAlly) * 2 : 0.3;   // (v0.32) a Verdade anunciou um golpe forte
       if (tags.includes('hot')) s *= allies.filter((a) => a.hp / a.maxHp < 0.85).length >= 2 ? 1.6 : 0.6;
       if (tags.includes('energy')) s *= allies.some((a) => a !== f && a.intent && a.intent.cost - a.energy >= 15) ? 1.4 : 0.2;
       if (tags.includes('mark')) s *= t && !this.hasStatus(t, 'marked') ? (T >= 2 ? 1.5 : 1.1) : 0.1;
@@ -1647,7 +1867,7 @@ class Battle {
       }
       case 'cocoon': {
         // chefe carregando o golpe: protege quem tem menos vida
-        const charging = this.enemiesOf(f, false).some((e) => e.cast && e.cast.ab.bossMove);
+        const charging = this.enemiesOf(f, false).some((e) => e.cast && e.cast.ab.bossMove) || this.chaosThreat(f);
         let best = null, bs = -1;
         for (const a of this.alliesOf(f, true)) {
           const hf = a.hp / a.maxHp;
@@ -1697,8 +1917,10 @@ class Battle {
   // a especial pretendida resolve algo agora (cura, reviver, interromper, finalizar, se defender)
   urgentIntent(f) {
     const ab = f.intent, tags = ab.tags || [], t = f.target;
+    if ((tags.includes('shield') || tags.includes('guard')) && this.chaosThreat(f)) return true;   // (v0.32)
     if (tags.includes('heal') || tags.includes('revive') || tags.includes('shield') || tags.includes('guard')) return this.alliesOf(f, true).some((a) => a.hp / a.maxHp < 0.5) || this.koAllies(f) > 0;
     if (t && t.cast && t.cast.kind === 'special' && (tags.includes('interrupt') || tags.includes('cc'))) return true;
+    if (tags.includes('taunt') && this.enemiesOf(f, false).some((e) => e.cast && e.cast.ab.crush && e.cast.tgt !== f)) return true;   // (v0.32)
     if (tags.includes('execute')) return !!(t && t.hp / t.maxHp < 0.4);
     if (tags.includes('defensive') || tags.includes('evasive')) return f.hp / f.maxHp < 0.4;
     return false;
@@ -1973,6 +2195,7 @@ class Battle {
   movementGoal(f) {
     const enemies = this.enemiesOf(f, true);
     if (!enemies.length) return null;
+    if (f.boss && f.boss.flee) return this.fleeGoal(f, enemies);   // (v0.32) chefe que foge o tempo todo
     const W = f.brain;
     const hpFrac = f.hp / f.maxHp;
     const readySoon = f.intent && f.energy >= f.intent.cost - this.energyRegen(f) * 0.6;
@@ -2294,6 +2517,7 @@ class Battle {
 
   startCast(f, ab, tgt, kind, extra = {}) {
     if (!extra.noEnergy) f.energy = Math.max(0, f.energy - ab.cost);
+    if (kind === 'special' && f.boss && f.boss.chaos) this.chaosRoll(f);   // (v0.32) cada conjuração, um dano
     const total = this.castTime(f, ab);
     f.cast = { ab, tgt, t: 0, total, kind, joint: extra.joint || false, x: tgt.x, y: tgt.y };
     f.vx *= 0.3; f.vy *= 0.3;
@@ -2367,7 +2591,7 @@ class Battle {
     const ab = c.ab;
     let tgt = c.tgt;
     // alvo sumiu? tenta outro no alcance
-    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt',
+    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt', 'bossCrush', 'bossChaos',
       'hot', 'shieldAlly', 'shieldAoe', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
     if (needsEnemy && !this.targetable(tgt)) {
       const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
@@ -2443,6 +2667,31 @@ class Battle {
         this.shake = Math.max(this.shake, 4);
         this.addText(prey.x, prey.y - 40, ab.name.toUpperCase() + '!', '#ff6a5a', true);
         this.dealDamage(f, prey, f.pctHp * ab.hunt.power, { type: 'physical', color: '#ff6a5a', mech: true, melee: true });
+        break;
+      }
+      case 'bossCrush': {
+        // Golpe Devastador (v0.32): provocado na hora do golpe, vai no provocador; derrubou, golpeia o próximo na hora
+        const C = ab.crush;
+        const tt = this.hasStatus(f, 'taunted');
+        let v = tt && tt.src && tt.src.side !== f.side && this.targetable(tt.src) ? tt.src : this.targetable(tgt) && tgt.side !== f.side ? tgt : this.crushTarget(f);
+        for (let n = 0; v && n < 6; n++) {
+          if (n) this.addText(f.x, f.y - 50, 'DE NOVO!', '#ff6a3d', true);
+          this.addFx({ type: 'explosion', x: v.x, y: v.y, r: 34, dur: 0.45 });
+          this.addFx({ type: 'ring', x: v.x, y: v.y, r: 40, color: '#ff6a3d', dur: 0.35, vfx: 'quake' });
+          this.shake = Math.max(this.shake, 6);
+          this.dealDamage(f, v, f.pctHp * C.power, { type: 'physical', color: '#ff6a3d', mech: true, melee: true });
+          if (this.alive(v) || !this.alive(f) || this.isCC(f)) break;
+          this.addLog(v.name + ' caiu e ' + f.name + ' golpeou de novo na hora!', 'sys');
+          v = this.crushTarget(f);
+        }
+        break;
+      }
+      case 'bossChaos': {
+        // Ruptura (v0.32): a verdade se rompe na equipe toda, com o dano sorteado na conjuração (escudos seguram)
+        this.addFx({ type: 'ring', x: f.x, y: f.y, r: 470, color: '#e9d8ff', dur: 0.7, vfx: 'quake' });
+        this.shake = Math.max(this.shake, ab.chaos.mult >= 3 ? 9 : 4);
+        this.addText(f.x, f.y - 50, ab.name.toUpperCase() + '!', '#e9d8ff', true);
+        for (const e of this.enemiesOf(f, false)) this.dealDamage(f, e, f.pctHp * ab.chaos.power, { type: 'true', color: '#e9d8ff', mech: true });
         break;
       }
       case 'bossCharge': {
@@ -3153,6 +3402,9 @@ class Battle {
   dealDamage(src, tgt, amount, o = {}) {
     if (!this.alive(tgt) || tgt.isClone) return 0;
     if (tgt.statuses.length && this.hasStatus(tgt, 'cocooned')) return 0;
+    // Couraça de Gelo (v0.32): segura todo o dano; cada acerto direto de um inimigo conta para quebrá-la
+    const hs = tgt.boss && tgt.boss.hitshield;
+    if (hs && hs.on) { this.hitShieldHit(src, tgt, hs, o); return 0; }
     if (o.type === 'physical' && tgt.mods.ignorePhys && this.rng() < tgt.mods.ignorePhys) {
       this.addText(tgt.x, tgt.y - 22, 'ATRAVESSOU', '#c8c8ff');
       return 0;
@@ -3247,9 +3499,11 @@ class Battle {
     }
     // Guarda: parte do dano vai para o tanque ou para quem protege
     if (amount > 0 && !o.dot && !o.noGuard) amount = this.redirectGuard(src, tgt, amount);
-    if (amount > 0 && tgt.shield > 0) {
-      const ab = Math.min(tgt.shield, amount);
-      tgt.shield -= ab;
+    if (amount > 0 && tgt.shield > 0 && !o.pierce) {   // (o.pierce: atravessa escudos, como a Nevasca da Couraça de Gelo)
+      // (v0.32) a Verdade não atravessa escudos: contra o dano dela, cada ponto de escudo segura chaos.shield pontos
+      const sm = src && src.boss && src.boss.chaos ? src.boss.chaos.shield : 1;
+      const ab = Math.min(tgt.shield * sm, amount);
+      tgt.shield -= ab / sm;
       amount -= ab;
       if (ab >= 1) this.addText(tgt.x + 8, tgt.y - 18, '(' + Math.round(ab) + ')', '#9fd8ff');
     }
@@ -3408,6 +3662,13 @@ class Battle {
       p.x = tgt.x; p.y = tgt.y + 4;
     }
     tgt.prop.goal = null; tgt.prop.interacting = null;
+    // (v0.32) o eco chamado pelo Canto dos Ecos se desfaz quando quem o chamou cai
+    const minion = tgt.boss && tgt.boss.minion;
+    if (minion) {
+      tgt.boss.minion = null;
+      if (this.alive(minion)) { this.addText(minion.x, minion.y - 34, 'O ECO SE DESFEZ', '#bfe8ff', true); this.spawnParticles(minion.x, minion.y, '#bfe8ff', 16); }
+      minion.ko = true; minion.hp = 0; minion.dead = true;
+    }
     this.stats.kos++;
     const srcOk = src && !src.isClone && src !== tgt;
     if (srcOk) src.stats.kos++;
@@ -4315,7 +4576,7 @@ class Battle {
             case 'healRain':
               if (ally) {
                 if (f.hp < f.maxHp) this.heal(z.owner, f, z.healAmt != null ? z.healAmt : f.pctHp * (z.heal || 0.012), { silent: true });
-                if (f.statuses.length) f.statuses = f.statuses.filter((st) => st.id !== 'burning' && st.id !== 'bleeding' && st.id !== 'poisoned' && st.id !== 'plague' && st.id !== 'grievous');
+                if (f.statuses.length) f.statuses = f.statuses.filter((st) => st.id !== 'burning' && st.id !== 'bleeding' && st.id !== 'poisoned' && st.id !== 'plague' && st.id !== 'grievous' && st.id !== 'toxic');
               }
               break;
           }
@@ -4452,6 +4713,7 @@ class Battle {
   // (bando: "only" = índice do monstro escolhido; só ele volta)
   refight(frac, only) {
     if (this.endedAt != null) this.time = this.endedAt;
+    if (this.fighters.some((f) => f.minionOf)) this.fighters = this.fighters.filter((f) => !f.minionOf);   // (v0.32) ecos não voltam
     const side1 = this.realFighters(1);
     for (const f of side1) {
       if (only != null && side1[only] !== f) continue;

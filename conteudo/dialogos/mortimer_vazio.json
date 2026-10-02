@@ -1,0 +1,115 @@
+{
+  "id": "mortimer_vazio",
+  "start": [
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "state": "done"
+      },
+      "node": "redimido"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 7
+      },
+      "node": "promessa"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 8
+      },
+      "node": "promessa"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 5
+      },
+      "node": "despertou"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 6
+      },
+      "node": "despertou"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 3
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Shhh! Silêncio! Não está ouvindo? É a canção mais linda do mundo... ao contrário."
+    },
+    "desafio": {
+      "text": [
+        "Ora, ora. A cobaia voluntária do pântano! Você cresceu, e a sua equipe também.",
+        "Lembra da minha fórmula? Era um brinquedo. Com o olho da Verdade, eu vou ler a vontade de cada monstro do vale, como uma receita. E reescrevê-la.",
+        "Obediência perfeita: sem coleira, sem poção, sem medo. Quer me impedir? Então venha!"
+      ],
+      "choices": [
+        {
+          "text": "Ninguém reescreve os monstros! Lute!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Preciso me preparar."
+        }
+      ]
+    },
+    "vencido": {
+      "text": "Perdi... Fale comigo, {player}. Tem uma coisa que você precisa saber, e é tarde demais.",
+      "choices": [
+        {
+          "text": "Estou ouvindo."
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "despertou": {
+      "text": [
+        "Já é tarde, {player}. A máquina terminou a canção. Ela acordou.",
+        "E sabe o que ela fez? Olhou para mim. Primeiro para mim.",
+        "Eu vi tudo o que eu sou. Um menino com medo de monstros, que cresceu achando que controlar era o mesmo que não ter medo.",
+        "Agora ela olha para tudo ao mesmo tempo, e isso a está enlouquecendo. Por favor... acalme-a. Ninguém consegue sozinho."
+      ]
+    },
+    "promessa": {
+      "text": [
+        "Você conseguiu. Ela fechou o olho... e antes de fechar, olhou para mim de novo. Dessa vez, foi gentil.",
+        "Vou desmontar a máquina, peça por peça. E devolver o Mapa Estelar ao Mestre Halvard. Eu mesmo levo, com um pedido de desculpas.",
+        "Depois, se a Yara deixar, quero ajudar no laboratório. Consertar o que eu quebrei. O Elias está esperando você na entrada do Vazio."
+      ]
+    },
+    "redimido": {
+      "text": "Estou aprendendo a fazer poções que curam em vez de mandar. É mais difícil. E muito mais bonito."
+    }
+  }
+}

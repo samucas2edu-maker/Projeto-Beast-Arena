@@ -894,5 +894,298 @@
   "treinador_ruinas_2": { "trainer": { "biome": "ruins", "idx": 2 }, "dialogue": "treinador" },
   "treinador_santuario_0": { "trainer": { "biome": "sanctuary", "idx": 0 }, "dialogue": "treinador" },
   "treinador_santuario_1": { "trainer": { "biome": "sanctuary", "idx": 1 }, "dialogue": "treinador" },
-  "treinador_santuario_2": { "trainer": { "biome": "sanctuary", "idx": 2 }, "dialogue": "treinador" }
+  "treinador_santuario_2": { "trainer": { "biome": "sanctuary", "idx": 2 }, "dialogue": "treinador" },
+  "astrid": {
+    "name": "Guia das Neves Astrid",
+    "look": {
+      "skin": 0,
+      "hair": 3,
+      "hairColor": 3,
+      "hat": 2,
+      "hatColor": 2,
+      "outfit": 1,
+      "color": 5,
+      "color2": 0,
+      "eyes": 1
+    },
+    "dialogue": "astrid"
+  },
+  "halvard": {
+    "name": "Mestre Halvard",
+    "look": {
+      "skin": 1,
+      "hair": 5,
+      "hairColor": 5,
+      "hat": 11,
+      "hatColor": 2,
+      "outfit": 7,
+      "color": 1,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "halvard"
+  },
+  "nina_colina": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 2,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_colina",
+    "trainer": {
+      "team": [
+        { "family": "feline", "level": 56, "element": "electric" },
+        { "family": "bird", "level": 55, "element": "water" },
+        { "family": "canine", "level": 56, "element": "fire" }
+      ],
+      "leader": true
+    },
+    "arena": "encosta_nevada"
+  },
+  "bram": {
+    "name": "Guarda Bram",
+    "look": {
+      "skin": 3,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 7,
+      "hatColor": 5,
+      "outfit": 6,
+      "color": 8,
+      "color2": 5,
+      "eyes": 3
+    },
+    "dialogue": "bram",
+    "trainer": {
+      "team": [
+        { "family": "aberration", "level": 60 },
+        { "family": "humanoid", "level": 60 },
+        { "family": "canine", "level": 59 }
+      ]
+    },
+    "arena": "corredor_do_laboratorio"
+  },
+  "yara": {
+    "name": "Doutora Yara",
+    "look": {
+      "skin": 4,
+      "hair": 4,
+      "hairColor": 0,
+      "hat": 6,
+      "hatColor": 5,
+      "outfit": 4,
+      "color": 7,
+      "color2": 3,
+      "eyes": 2
+    },
+    "dialogue": "yara"
+  },
+  "vigia_omega": {
+    "name": "Vigia Oksana",
+    "look": {
+      "skin": 0,
+      "hair": 2,
+      "hairColor": 4,
+      "hat": 9,
+      "hatColor": 5,
+      "outfit": 8,
+      "color": 8,
+      "color2": 5,
+      "eyes": 2
+    },
+    "dialogue": "vigia_omega",
+    "trainer": {
+      "team": [
+        { "family": "aberration", "level": 64, "element": "electric" },
+        { "family": "elemental", "level": 63, "element": "electric" },
+        { "family": "reptile", "level": 63 }
+      ],
+      "leader": true
+    },
+    "arena": "corredor_do_laboratorio"
+  },
+  "zola": {
+    "name": "Mineira Zola",
+    "look": {
+      "skin": 5,
+      "hair": 7,
+      "hairColor": 0,
+      "hat": 9,
+      "hatColor": 4,
+      "outfit": 8,
+      "color": 6,
+      "color2": 1,
+      "eyes": 3
+    },
+    "dialogue": "zola"
+  },
+  "krell": {
+    "name": "Capataz Krell",
+    "look": {
+      "skin": 2,
+      "hair": 1,
+      "hairColor": 1,
+      "hat": 6,
+      "hatColor": 5,
+      "outfit": 5,
+      "color": 8,
+      "color2": 5,
+      "eyes": 0
+    },
+    "dialogue": "krell",
+    "trainer": {
+      "team": [
+        { "family": "elemental", "level": 71, "element": "fire" },
+        { "family": "reptile", "level": 71, "element": "fire" },
+        { "family": "aberration", "level": 70 }
+      ],
+      "leader": true
+    },
+    "arena": "galerias_do_nucleo"
+  },
+  "nina_nucleo": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_nucleo"
+  },
+  "elias_paraiso": {
+    "name": "Guia Elias",
+    "look": {
+      "skin": 2,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 1,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "elias_paraiso"
+  },
+  "nayeli": {
+    "name": "Oráculo Nayeli",
+    "look": {
+      "skin": 3,
+      "hair": 2,
+      "hairColor": 5,
+      "hat": 8,
+      "hatColor": 0,
+      "outfit": 2,
+      "color": 7,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "nayeli"
+  },
+  "ilan": {
+    "name": "Guardião Ilan",
+    "look": {
+      "skin": 2,
+      "hair": 6,
+      "hairColor": 3,
+      "hat": 3,
+      "hatColor": 4,
+      "outfit": 6,
+      "color": 7,
+      "color2": 2,
+      "eyes": 2
+    },
+    "dialogue": "ilan",
+    "trainer": {
+      "team": [
+        { "family": "god", "level": 81, "element": "water" },
+        { "family": "mythic", "level": 80 },
+        { "family": "bird", "level": 80, "element": "electric" }
+      ],
+      "leader": true
+    },
+    "arena": "jardim_do_paraiso"
+  },
+  "elias_vazio": {
+    "name": "Guia Elias",
+    "look": {
+      "skin": 2,
+      "hair": 0,
+      "hairColor": 1,
+      "hat": 4,
+      "hatColor": 7,
+      "outfit": 1,
+      "color": 2,
+      "color2": 1,
+      "eyes": 2
+    },
+    "dialogue": "elias_vazio"
+  },
+  "nina_vazio": {
+    "name": "Kira",
+    "look": {
+      "skin": 1,
+      "hair": 8,
+      "hairColor": 6,
+      "hat": 0,
+      "hatColor": 0,
+      "outfit": 1,
+      "color": 4,
+      "color2": 5,
+      "eyes": 1
+    },
+    "dialogue": "nina_vazio"
+  },
+  "mortimer_vazio": {
+    "name": "Doutor Mortimer",
+    "look": {
+      "skin": 1,
+      "hair": 1,
+      "hairColor": 5,
+      "hat": 6,
+      "hatColor": 3,
+      "outfit": 4,
+      "color": 2,
+      "color2": 4,
+      "eyes": 2
+    },
+    "dialogue": "mortimer_vazio",
+    "trainer": {
+      "team": [
+        { "family": "aberration", "level": 90, "element": "electric" },
+        { "family": "mythic", "level": 90 },
+        { "family": "ghost", "level": 89 }
+      ],
+      "leader": true
+    },
+    "arena": "margem_do_vazio"
+  },
+  "treinador_colina_0": { "trainer": { "biome": "snow", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_colina_1": { "trainer": { "biome": "snow", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_colina_2": { "trainer": { "biome": "snow", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_laboratorio_destruido_0": { "trainer": { "biome": "lab", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_laboratorio_destruido_1": { "trainer": { "biome": "lab", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_laboratorio_destruido_2": { "trainer": { "biome": "lab", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_nucleo_0": { "trainer": { "biome": "core", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_nucleo_1": { "trainer": { "biome": "core", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_nucleo_2": { "trainer": { "biome": "core", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_paraiso_0": { "trainer": { "biome": "paradise", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_paraiso_1": { "trainer": { "biome": "paradise", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_paraiso_2": { "trainer": { "biome": "paradise", "idx": 2 }, "dialogue": "treinador" },
+  "treinador_vazio_0": { "trainer": { "biome": "void", "idx": 0 }, "dialogue": "treinador" },
+  "treinador_vazio_1": { "trainer": { "biome": "void", "idx": 1 }, "dialogue": "treinador" },
+  "treinador_vazio_2": { "trainer": { "biome": "void", "idx": 2 }, "dialogue": "treinador" }
 }

@@ -108,7 +108,23 @@ O......................................................E
   "marcas": {
     "1": {
       "npc": "guia",
-      "dir": "s"
+      "dir": "s",
+      "if": {
+        "any": [
+          {
+            "quest": "cap12_paraiso",
+            "state": "none"
+          },
+          {
+            "quest": "cap13_vazio",
+            "state": "done"
+          },
+          {
+            "quest": "cap13_vazio",
+            "step": 8
+          }
+        ]
+      }
     },
     "6": {
       "npc": "morador_1",

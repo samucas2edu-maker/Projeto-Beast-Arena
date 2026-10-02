@@ -1,0 +1,14 @@
+{
+  "id": "olho_do_vazio",
+  "name": "Olho do Vazio",
+  "biome": "void",
+  "bgSeed": 2531,
+  "zones": [],
+  "props": [
+    ["crystal", 90, 130],
+    ["crystal", 390, 130],
+    ["crystal", 90, 300],
+    ["crystal", 390, 300],
+    ["crackedPillar", 240, 250]
+  ]
+}

@@ -857,7 +857,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('nome de arquivo com caminho: recusado', r.status === 404 || r.status === 400);
     r = await req('GET', '/api/dev/content/bosses');
     const dragon = r.json && r.json.data && r.json.data.dragao_da_tormenta;
-    check('chefes para o gerador de monstros: os 12, com modelo, família, elemento, nível e tamanho', r.status === 200 && Object.keys(r.json.data).length === 12 &&
+    check('chefes para o gerador de monstros: os 17 (12 e os 5 do 51 ao 100, v0.32), com modelo, família, elemento, nível e tamanho', r.status === 200 && Object.keys(r.json.data).length === 17 &&
       !!dragon && dragon.model === 'dragao_da_tormenta' && dragon.type === 'global' && dragon.family === 'mythic' && dragon.element === 'electric' && dragon.size === 2.8 &&
       Object.values(r.json.data).every((b) => b.model && b.family && b.level > 0));
 

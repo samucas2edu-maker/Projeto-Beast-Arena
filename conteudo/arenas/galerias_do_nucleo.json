@@ -1,0 +1,18 @@
+{
+  "id": "galerias_do_nucleo",
+  "name": "Galerias do Núcleo",
+  "biome": "core",
+  "bgSeed": 2311,
+  "zones": [
+    { "type": "lava", "x": 100, "y": 220, "r": 26 },
+    { "type": "lava", "x": 380, "y": 160, "r": 24 }
+  ],
+  "props": [
+    ["crystal", 240, 140],
+    ["volcanic", 180, 280],
+    ["geyser", 300, 230],
+    ["bigRock", 400, 290],
+    ["unstableCrystal", 90, 130],
+    ["crackedPillar", 330, 110]
+  ]
+}

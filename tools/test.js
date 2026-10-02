@@ -424,6 +424,119 @@ section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparáv
   }
 }
 
+section('Provas dos chefes da v0.32 (pedidas pelo dono do jogo): Couraça de golpes, Ar Tóxico e Fuga, Golpe Devastador, Canto dos Ecos e Caos');
+{
+  const mkBoss = (mechanics, extra) => { const m = mon({ family: 'reptile', seed: 151 }); m.boss = Object.assign({ hp: 5, dmg: 1, cc: 0, mechanics }, extra || {}); return m; };
+  const duel = (mechanics, team, extra) => {
+    const bb = arena(team || [mon({ family: 'canine', seed: 152 }), mon({ family: 'canine', seed: 153 }), mon({ family: 'canine', seed: 154 })], [mkBoss(mechanics, extra)], { mode: 'boss' });
+    const boss = bb.fighters.find((f) => f.boss);
+    boss.mods = Object.assign({}, boss.mods, { ignorePhys: 0, thorns: 0 });
+    return { bb, boss, mine: bb.fighters.filter((f) => f.side === 0) };
+  };
+  const run = (D, secs) => { for (let t = 0; t < secs; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.stepBoss(D.boss, SIM_DT); } };
+  // 1) Couraça de golpes: segura o dano, conta acertos (não dano); quebrada, atordoa; sem quebrar, a nevasca
+  {
+    const D = duel([{ type: 'hitshield', every: 20, hits: 5, dur: 4, first: 1 }]), [pa, pb] = D.mine, B = D.boss.boss.hitshield;
+    run(D, 1.05);
+    check('Couraça: ergue na hora marcada', B.on && B.n === 0);
+    const h0 = D.boss.hp;
+    D.bb.dealDamage(pa, D.boss, 500, { type: 'physical' }); D.bb.dealDamage(pb, D.boss, 1, { type: 'elemental', element: 'fire' });
+    D.bb.dealDamage(pa, D.boss, 50, { type: 'true', dot: true });
+    check('... segura todo o dano e conta acertos, não dano (o dano ao longo do tempo não conta)', D.boss.hp === h0 && B.n === 2, B.n + ' acertos');
+    for (let i = 0; i < 3; i++) D.bb.dealDamage(pb, D.boss, 1, { type: 'physical' });
+    check('... no 5º acerto quebra e o chefe fica atordoado (mesmo resistindo a controle)', !B.on && D.bb.isCC(D.boss));
+    const E = duel([{ type: 'hitshield', every: 20, hits: 50, dur: 3, first: 1, power: 0.99 }]);
+    for (const f of E.mine) f.shield = f.maxHp;   // escudo não salva
+    run(E, 4.1);
+    check('Couraça: sem quebrar a tempo, a nevasca leva 99% da vida máxima de cada um (atravessa escudos)', E.mine.every((f) => Math.abs(f.hp - f.maxHp * 0.01) < 1e-6 * f.maxHp + 1e-6) && !E.boss.boss.hitshield.on,
+      E.mine.map((f) => (f.hp / f.maxHp).toFixed(3)).join(' '));
+  }
+  // 2) Ar Tóxico: as doses acumulam, matam com o tempo e só purificar zera; Fuga: corre para longe de todos
+  {
+    const D = duel([{ type: 'toxic', every: 1, power: 0.004, max: 40, first: 0.5 }]), pa = D.mine[0];
+    run(D, 3.6);
+    const s = D.bb.hasStatus(pa, 'toxic');
+    check('Ar Tóxico: uma dose por segundo em toda a equipe (as doses acumulam)', !!s && s.stacks === 4 && D.mine.every((f) => D.bb.hasStatus(f, 'toxic')), s && s.stacks);
+    const h0 = pa.hp, p0 = s.paidT || 0;
+    for (let t = 0; t < 1.02; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.updateStatuses(pa, SIM_DT); }
+    const lost = (h0 - pa.hp) / pa.pctHp / (s.paidT - p0);
+    check('... cada dose tira a sua parte da vida por segundo (4 doses: 1,6%/s)', Math.abs(lost - 0.016) < 1e-6, (lost * 100).toFixed(3) + '%/s');
+    D.bb.executeAbility(pa, ABILITIES.soothingSong, pa, null);
+    check('... e purificar (Canção Serena) zera as doses', !D.bb.hasStatus(pa, 'toxic'));
+    const F = duel([{ type: 'flee', speed: 1.6 }]);
+    F.bb.state = 'running';
+    for (const f of F.mine) { f.x = 240; f.y = 300; }
+    F.boss.x = 240; F.boss.y = 200;
+    const d0 = Math.min(...F.mine.map((f) => dhypot(f.x - F.boss.x, f.y - F.boss.y)));
+    for (const f of F.mine) { f.ai.approach = 0; f.mods.moveMult = 0.01; }
+    for (let t = 0; t < 2; t += SIM_DT) F.bb.update(SIM_DT);
+    const d1 = Math.min(...F.mine.map((f) => dhypot(f.x - F.boss.x, f.y - F.boss.y)));
+    check('Fuga: o chefe corre para longe da equipe', d1 > d0 + 40, d0.toFixed(0) + ' -> ' + d1.toFixed(0) + ' px');
+  }
+  // 3) Golpe Devastador: alvo (provocador, quem chama a atenção, o de menos vida) e golpe de novo quando derruba
+  {
+    const D = duel([{ type: 'crush', every: 30, cast: 1, power: 1, first: 50 }]), [pa, pb, pc] = D.mine;
+    pb.hp = pb.maxHp * 0.3;
+    check('Golpe Devastador: sem provocação, mira o de menos vida', D.bb.crushTarget(D.boss) === pb);
+    pc.mods.tauntAura = 1.5; pc.x = D.boss.x; pc.y = D.boss.y + D.boss.radius + pc.radius + 4;
+    check('... quem chama a atenção perto dele (Presença Imponente) puxa o golpe', D.bb.crushTarget(D.boss) === pc);
+    D.bb.addStatus(D.boss, 'taunted', 3, { src: pa }, pa);
+    check('... provocado, vai no provocador', D.bb.crushTarget(D.boss) === pa);
+    D.bb.removeStatus(D.boss, 'taunted');
+    pc.mods.tauntAura = 0;
+    pa.hp = 1; pb.hp = 2; pc.maxHp = pc.hp = 1e6;   // (o tanque de muita vida aguenta)
+    D.bb.executeAbility(D.boss, D.boss.boss.mechs[0].ab, pa, null);
+    check('... se derruba, golpeia o próximo na hora (dois caem num golpe só)', pa.ko && pb.ko && !pc.ko);
+    const T = duel([{ type: 'crush', every: 30, cast: 1, power: 1, first: 50 }]), [ta, tb] = T.mine;
+    tb.hp = 1; ta.maxHp = ta.hp = 1e6;
+    T.bb.addStatus(T.boss, 'taunted', 3, { src: ta }, ta);
+    T.bb.executeAbility(T.boss, T.boss.boss.mechs[0].ab, tb, null);
+    check('... provocar durante a conjuração desvia o golpe para o provocador', !tb.ko && ta.hp < ta.maxHp);
+  }
+  // 4) Canto dos Ecos: chama a versão fraca de outro chefe, um de cada vez; o eco some quando quem chamou cai
+  {
+    const eco = mon({ family: 'canine', seed: 161 });
+    const spec = { id: 'x', name: 'Eco de Teste', mon: eco, hp: 4, dmg: 2, cc: 0.3, mechanics: [{ type: 'pulse', every: 7, power: 0.2 }] };
+    const D = duel([{ type: 'summon', every: 5, hp: 0.5, dmg: 0.5, first: 1 }], null, { summons: [spec] });
+    run(D, 1.05);
+    const m1 = D.bb.fighters.filter((f) => f.minionOf);
+    check('Canto dos Ecos: chama um eco ao lado dele, com os comportamentos do chefe chamado (mais fracos)', m1.length === 1 && m1[0].side === 1 && m1[0].boss
+      && Math.abs(m1[0].boss.hp - 2) < 1e-9 && m1[0].boss.mechs[0].type === 'pulse' && Math.abs(m1[0].boss.mechs[0].power - 0.1) < 1e-9);
+    run(D, 6);
+    check('... um de cada vez (enquanto o eco está de pé, não chama outro)', D.bb.fighters.filter((f) => f.minionOf).length === 1);
+    D.bb.knockOut(D.boss, D.mine[0]);
+    check('... e o eco some quando quem o chamou cai', m1[0].ko && m1[0].dead);
+  }
+  // 5) Caos: cada conjuração sorteia o dano; quanto menos vida, mais golpes imensos
+  {
+    const D = duel([{ type: 'chaos', every: 30, min: 0.2, max: 2, spike: 0.8, huge: 8, power: 0.3, first: 50 }]), C = D.boss.boss.chaos;
+    const roll = (frac, n) => { D.boss.hp = D.boss.maxHp * frac; const out = []; for (let i = 0; i < n; i++) { D.bb.chaosRoll(D.boss); out.push(C.mult); } return out; };
+    const full = roll(1, 200), low = roll(0.1, 200);
+    const huge = (l) => l.filter((x) => x >= 8 * 0.85).length;
+    check('Caos: com a vida cheia, o dano fica na faixa (nada imenso)', full.every((x) => x >= 0.2 && x <= 2) && new Set(full.map((x) => x.toFixed(2))).size > 50);
+    check('... com pouca vida, muitos golpes imensos', huge(low) > 100, huge(low) + ' de 200');
+    C.mult = 3; run(D, SIM_DT);
+    const base = D.boss.boss.baseDmg;
+    check('... e o sorteio vale para todo o dano dele até a próxima conjuração', Math.abs(D.boss.boss.dmg - base * 3) < 1e-9);
+    // o mesmo golpe no mesmo alvo, com e sem o caos no chefe (multiplicador de volta a 1): contra o caos o escudo segura o triplo
+    C.mult = 1; run(D, SIM_DT);
+    const pa = D.mine[0], ha = pa.hp;
+    pa.shield = 10;
+    D.bb.dealDamage(D.boss, pa, 20, { type: 'true', noReact: true });
+    const kept = pa.shield, lostWith = ha - pa.hp;
+    pa.hp = ha; pa.shield = 10;
+    const keep = D.boss.boss.chaos; D.boss.boss.chaos = null;
+    D.bb.dealDamage(D.boss, pa, 20, { type: 'true', noReact: true });
+    D.boss.boss.chaos = keep;
+    const lostWithout = ha - pa.hp;
+    check('... contra o dano dela cada ponto de escudo segura o triplo (o mesmo golpe passa pelo escudo comum e não pelo dela)', C.shield === 3 && lostWith === 0 && lostWithout > 0
+      && Math.abs((10 - kept) * C.shield - (lostWithout + 10)) < 1e-6, 'escudo que sobrou ' + kept.toFixed(2) + ' · vida perdida sem o caos ' + lostWithout.toFixed(2));
+    C.mult = 2.5;
+    check('... e quando ela anuncia um golpe forte a IA trata o escudo como urgente', D.bb.chaosThreat(pa) && !D.bb.chaosThreat(D.boss));
+  }
+  check('toda prova nova tem a sua função-chave (o Canto dos Ecos responde com as provas de quem ele chama)', ['hitshield', 'toxic', 'flee', 'crush', 'chaos'].every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
+}
+
 section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
 {
   // um com Agilidade (fonte de esquiva) e outro de corpo pesado com Protetor (nenhuma fonte)
@@ -495,7 +608,7 @@ section('Raças: função primária e secundária; as forças e as fraquezas sae
   const most = Math.max(...FAMILY_IDS.filter((f) => f !== 'humanoid').map((f) => FAMILIES[f].keys.length));
   check('o Humanoide (versátil) responde a mais provas que qualquer outra raça, mas não a todas', FAMILIES.humanoid.keys.length > most && FAMILIES.humanoid.keys.length < KEY_IDS.length, FAMILIES.humanoid.keys.length + ' x ' + most);
   check('toda prova de chefe tem resposta em pelo menos 2 raças', KEY_IDS.every((k) => familiesWithKey(k).length >= 2), KEY_IDS.map((k) => k + ':' + familiesWithKey(k).length).join(' '));
-  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt'];
+  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt', 'hitshield', 'toxic', 'flee', 'crush', 'chaos'];
   check('todo comportamento de chefe tem a sua função-chave de resposta', MECHS.every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
   check('as habilidades com função-chave existem e toda parte tem pelo menos 2 no leque', Object.keys(ABILITY_KEYS).every((a) => ABILITIES[a])
     && FAMILY_IDS.every((f) => SLOTS4.every((slot) => FAMILIES[f].parts[slot].every((p) => p.pool.length >= 2))));
@@ -666,7 +779,7 @@ section('Diferença de nível e Formação contra chefes');
 section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
 {
   const SLOTS = ['basic', 'passive', 'special', 'special'];
-  check('12 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 12 && BOSS_MODEL_IDS.every((id) => {
+  check('17 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 17 && BOSS_MODEL_IDS.every((id) => {
     const b = BOSS_MODELS[id];
     return BOSS_PORTES[b.porte] && b.kit.length === 4 && b.kit.every((k, i) => ABILITIES[k] && ABILITIES[k].boss && ABILITIES[k].slot === SLOTS[i] && BUILD_ROLE[k] && AB_TEXT[k]) &&
       ['head', 'arms', 'legs', 'body', 'special'].every((sl) => typeof b.parts[sl] === 'string');
@@ -1837,18 +1950,21 @@ section('Mundo: conteúdo (conteudo/) conferido');
     check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
     check('todo bioma tem pelo menos um mapa com monstros', G.BIOME_IDS.every((b) => Object.values(c.maps).some((m) => m.biome === b && m.spawns.length)));
     const trainers = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.biome != null && n.trainer.idx != null);
-    check('os 24 treinadores dos 8 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 24);
-    // v0.23: as regiões da história são uma escada do 1 ao 50 (cada uma começa onde a anterior termina, sem se misturar),
-    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem
-    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+    check('os 39 treinadores dos 13 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 39);
+    // v0.23: as regiões da história são uma escada (cada uma começa onde a anterior termina, sem se misturar),
+    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem;
+    // v0.32: a escada vai até o 100 (Colina Nevada, Laboratório Destruído, Núcleo da Terra, O Paraíso e O Vazio)
+    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
     const bandOf = (id) => { const z = c.maps[id].spawns.map((x) => x.levels); return [Math.min(...z.map((l) => l[0])), Math.max(...z.map((l) => l[1]))]; };
     const bands = STORY.map(bandOf);
-    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 50', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 50,
+    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 100', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 100,
       bands.map((b, i) => STORY[i] + ' ' + b.join('-')).join(', '));
     check('... cada região com pelo menos 5 níveis para subir lá dentro, e a faixa do bioma igual à da região (treinadores gerados)',
       bands.every(([a, b]) => b - a >= 5) && STORY.every((id, i) => JSON.stringify(G.BIOMES[c.maps[id].biome].levels) === JSON.stringify(bands[i])));
-    const sovs = STORY.map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
-    check('o Soberano de cada região fica no topo da faixa dela', sovs.every((b, i) => b && b.mon.level === bands[i][1]), sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
+    // (O Paraíso e O Vazio não têm Soberano: lá ficam a Baleia Celeste e A Verdade, Bosses Globais)
+    const sovs = STORY.slice(0, 11).map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
+    check('o Soberano de cada região fica no topo da faixa dela (11 Soberanos, do Bosque ao Núcleo da Terra)', sovs.every((b, i) => b && b.mon.level === bands[i][1]) && Object.values(c.bosses).filter((b) => b.type === 'regional').length === 11,
+      sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
     const mapOfNpc = {};
     for (const m of Object.values(c.maps)) for (const n of m.npcs) mapOfNpc[n.id] = m.id;
     const outOfBand = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.team && STORY.includes(mapOfNpc[n.id])).filter((n) => {
@@ -1857,9 +1973,10 @@ section('Mundo: conteúdo (conteudo/) conferido');
     });
     check('treinadores com equipe escrita ficam na faixa da região do mapa deles', !outOfBand.length, outOfBand.map((n) => n.id).join(', '));
     // cada Boss Global abre depois de um capítulo: fica acima da faixa daquela região, ao alcance do teto das lutas
-    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario' };
+    // (v0.32: a Baleia Celeste e A Verdade, a final, abrem no Paraíso)
+    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario', baleia_celeste: 'paraiso', a_verdade: 'paraiso' };
     const gb = Object.values(c.bosses).filter((b) => b.type === 'global');
-    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 4 && gb.every((b) => {
+    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 6 && gb.every((b) => {
       const top = bands[STORY.indexOf(OPENS[b.id])][1];
       return b.mon.level > top && b.mon.level <= top + G.LEVEL_CAP;
     }), gb.map((b) => b.id + ' ' + b.mon.level).join(', '));

@@ -1,6 +1,6 @@
 // =============================================================
 // Simulador da economia: um jogador que segue a história (capítulos 1
-// a 8) com uma equipe de 3 monstros, e o que ele ganha e gasta de XP,
+// a 13) com uma equipe de 3 monstros, e o que ele ganha e gasta de XP,
 // ouro, DNA e cristais. Serve para balancear as recompensas por batalha
 // (js/data/items.js › ECONOMY e a curva de XP em js/monster.js) e as
 // recompensas das missões e chefes (conteudo/).
@@ -27,6 +27,8 @@
 //   DNA: no fim da história (nível 50), ~25–35% das melhorias possíveis de uma equipe de 3
 //   cristais grátis: ~500–700 na história; depois, pouco (diária ~20 por semana + prêmios do Coliseu):
 //   o resto vem do Mercado (vendendo ouro, DNA e monstros para quem compra cristais)
+//   v0.32: a história continua até o 88 (capítulos 9 a 13: Colina Nevada, Laboratório Destruído, Núcleo da Terra,
+//   O Paraíso e O Vazio; a Baleia Celeste e A Verdade em grupo): ~25 h de modelo (~37 h de jogo, até 2x a de antes)
 //
 // Uso: node tools/sim-economia.js [sementes]
 // =============================================================
@@ -38,8 +40,8 @@ const G = loadShared();
 const C = loadContent(G);
 const E = G.ECONOMY;
 const SEEDS = +(process.argv[2] || 20);
-const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
-const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };
+const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
+const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10, group: 10 };   // group: juntar o grupo do Boss Global
 const DAY_MIN = 60;   // 1 hora de jogo por dia
 
 // XP pela diferença de nível (v0.24): a XP média de um Alfa da área para uma equipe de nível L, e a escolha da área
@@ -84,10 +86,13 @@ function run(seed) {
   const daily = C.world.daily || [];
   STORY.forEach((mapId, ch) => {
     const map = C.maps[mapId];
-    const zones = map.spawns.map((z) => [z.levels, z.max || 1]);
+    // o chefe do capítulo: o Soberano ou, no Paraíso e no Vazio, o Boss Global (v0.32; no Vazio, a história fica nas
+    // áreas até o nível dele: o abismo, do 91 ao 100, é o farm de depois)
+    const boss = Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId) || Object.values(C.bosses).find((b) => b.type === 'global' && b.map === mapId);
+    const all = map.spawns.map((z) => [z.levels, z.max || 1]);
+    const zones = boss && boss.type === 'global' ? all.filter(([l]) => l[1] <= boss.mon.level) : all;
     const lo = Math.min(...zones.map(([l]) => l[0])), hi = Math.max(...zones.map(([l]) => l[1]));
-    const boss = Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId);
-    const target = Math.max(hi, boss ? boss.mon.level : hi);
+    const target = !boss ? hi : boss.type === 'regional' ? Math.max(hi, boss.mon.level) : Math.min(hi, boss.mon.level - 2);
     const c0 = { gold: st.gold, dna: st.dna, crystals: st.crystals, minutes: st.minutes, wild: 0 };
     st.minutes += MIN.chapter;
     // treinadores do mapa (uma vez cada)
@@ -126,14 +131,15 @@ function run(seed) {
       st.dna += G.releaseDna({ level: lv });
       st.released++;
     }
-    // Soberano (2 tentativas, a segunda vence)
+    // o chefe (2 tentativas, a segunda vence; o Global em grupo, x6 de XP)
     if (boss) {
-      gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * 4, 3));
+      const glob = boss.type === 'global';
+      gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * (glob ? 6 : 4), 3));
       giveRewards(boss.rewards);
-      st.dna += E.bossDna.regional[0] + E.bossDna.regional[1] * boss.mon.level;
-      st.crystals += E.bossFirstCrystals.regional;
+      st.dna += E.bossDna[boss.type][0] + E.bossDna[boss.type][1] * boss.mon.level;
+      st.crystals += E.bossFirstCrystals[boss.type];
       st.bossWins++; st.wins++;
-      st.minutes += 2 * MIN.boss;
+      st.minutes += 2 * MIN.boss + (glob ? MIN.group : 0);
     }
     // missões da região (principal e secundárias que acontecem nela)
     for (const q of Object.values(C.quests)) {

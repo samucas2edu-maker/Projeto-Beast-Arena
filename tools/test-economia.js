@@ -588,11 +588,13 @@ const { check, section } = sb;
       const E = G.ECONOMY, L = E.xpCurve.late.from;
       check('XP dividida: sozinho 100%, 2 monstros 81% cada, 3 monstros 75% cada', G.xpShare(100, 1) === 100 && G.xpShare(100, 2) === 81.25 && G.xpShare(100, 3) === 75);
       check('curva de XP: do meio da história (nível ' + L + ') em diante cada nível pede bem mais', G.xpToNext(L + 2) - G.xpToNext(L + 1) > G.xpToNext(L) - G.xpToNext(L - 1) && G.xpToNext(99) > 10 * G.xpToNext(10) && G.xpToNext(G.MAX_LEVEL) === Infinity);
-      // v0.23: a história leva ao 50; a parte post (o farm de depois do conteúdo) só vale dali em diante
+      // v0.32: a história vai ao 88 (A Verdade, nível 90, em grupo): a parte late para de crescer no 50 e a parte post (o
+      // farm do fim, no fundo do Vazio) só vale do 88 em diante
       const P = E.xpCurve.post.from, c = E.xpCurve;
-      const noPost = (lv) => c.mult * Math.pow(lv, c.exp) + c.add + (lv > c.late.from ? c.late.mult * Math.pow(lv - c.late.from, c.late.exp) : 0);
-      check('curva de XP: a parte de depois do conteúdo só vale do nível ' + P + ' (fim da história) em diante', P === 50 && G.xpToNext(P) === Math.round(noPost(P)) &&
-        Math.abs(G.xpToNext(P + 10) - (noPost(P + 10) + c.post.mult * Math.pow(10, c.post.exp))) <= 1);
+      const noPost = (lv) => c.mult * Math.pow(lv, c.exp) + c.add + (lv > c.late.from ? c.late.mult * Math.pow(Math.min(lv, c.late.to) - c.late.from, c.late.exp) : 0);
+      check('curva de XP: a parte late para de crescer no ' + c.late.to + ' e a de depois da história só vale do nível ' + (P + 1) + ' em diante (a história termina perto do 88)',
+        P === 87 && c.late.to === 50 && G.xpToNext(P) === Math.round(noPost(P)) && G.xpToNext(70) === Math.round(noPost(70)) &&
+        Math.abs(G.xpToNext(P + 9) - (noPost(P + 9) + c.post.mult * Math.pow(9, c.post.exp))) <= 1 && G.xpToNext(P + 1) > 2 * G.xpToNext(P));
       const now = Date.now();
       const both = G.paidXpParts({ sub: { until: now + 1e6 } }, now, true), none = G.paidXpParts({ sub: { until: now - 1 } }, now, false);
       check('passe premium e assinatura: +50% cada; juntos, o dobro', both.pass === G.PAID_XP.pass && both.sub === G.PAID_XP.sub && G.PAID_XP.pass + G.PAID_XP.sub === 1 && none.pass === 0 && none.sub === 0);

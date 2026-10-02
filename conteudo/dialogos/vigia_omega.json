@@ -1,0 +1,74 @@
+{
+  "id": "vigia_omega",
+  "start": [
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencida"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 4
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Elevador fechado. Ordens do Doutor Mortimer."
+    },
+    "desafio": {
+      "text": [
+        "Sou a {npc}, guarda do elevador. O Doutor Mortimer mandou ninguém passar, e eu cumpro ordens.",
+        "Até as ordens de quem sumiu há três semanas? ...Até essas. Em guarda!"
+      ],
+      "choices": [
+        {
+          "text": "Lutar!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "vencida": {
+      "text": [
+        "Perdi... O Doutor disse que voltava para me buscar. Faz três semanas.",
+        "Ele desceu pelo elevador com a perfuratriz e deixou a Quimera trancada na câmara a leste. Tome a chave: vá lá e acabe com esse veneno."
+      ],
+      "choices": [
+        {
+          "text": "Pode deixar!"
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "depois": {
+      "text": "O elevador é seu, {player}. Eu vou ajudar a Doutora Yara a limpar o laboratório. Ordens minhas mesmo."
+    }
+  }
+}

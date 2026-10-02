@@ -25,8 +25,8 @@
     "vvvvvgggggggggvvvvgppppppvvvvvvpppppppggvvvv",
     "vvvvggggggggggggvvgppppppgvvggpppppppppgvvvv",
     "vvvvggggggggggggvvgppppppgvvggpppppppppgvvvv",
-    "vvvgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb",
-    "vvvgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb",
+    "bbbgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb",
+    "bbbgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb",
     "vvvgggwwwwwgggggvggppppppgvvggpppppppppggvvv",
     "vvvvggggggggggggvvgppppppgvvggpppppppppggvvv",
     "vvvvgggggggggggvvvggpppppgvvvgpppppppppgvvvv",
@@ -107,6 +107,18 @@
       "label": "Ruínas Assombradas"
     },
     {
+      "x": 0,
+      "y": 17,
+      "w": 1,
+      "h": 2,
+      "to": "colina",
+      "tx": 41,
+      "ty": 19,
+      "label": "Colina Nevada",
+      "requires": { "quest": "cap8_santuario", "state": "done" },
+      "lockedText": "A ponte de nuvens do oeste só desce quando o Sino voltar a tocar (termine o capítulo do Santuário)."
+    },
+    {
       "x": 43,
       "y": 17,
       "w": 1,
@@ -157,5 +169,5 @@
       "arena": "topo_do_sino"
     }
   ],
-  "plantaHash": "dd5d1dc63092d55e"
+  "plantaHash": "9106da79cc03230f"
 }

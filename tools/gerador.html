@@ -60,7 +60,7 @@
 <div class="page">
   <header>
     <h1>Gerador de Monstros</h1>
-    <p class="hint">Cada cartão é um monstro gerado por partes do corpo: o <b>corpo</b> é a base (a silhueta) e cabeça, braços, pernas ou cauda e a parte especial (o elemento) se encaixam nela. Em <b>Chefes</b> ficam as 12 criaturas únicas, com as cores de cada Soberano. A vista de lado anima com os quadros do jogo.</p>
+    <p class="hint">Cada cartão é um monstro gerado por partes do corpo: o <b>corpo</b> é a base (a silhueta) e cabeça, braços, pernas ou cauda e a parte especial (o elemento) se encaixam nela. Em <b>Chefes</b> ficam as 17 criaturas únicas, com as cores de cada Soberano (A Verdade com os anéis girando em volta do olho). A vista de lado anima com os quadros do jogo.</p>
   </header>
   <form class="bar" id="bar">
     <label for="fam">FAMÍLIA <select id="fam"></select></label>
@@ -106,7 +106,7 @@
 <script>
 'use strict';
 // Gerador de monstros (ferramenta): os mesmos geradores, modelos e quadros do jogo (js/monster.js, js/models/*,
-// js/sprites.js). Chefes: as 12 criaturas únicas (js/models/bosses.js) montadas como o servidor monta (família,
+// js/sprites.js). Chefes: as 17 criaturas únicas (js/models/bosses.js) montadas como o servidor monta (família,
 // elemento e nível do conteúdo; os dados vêm da rota de desenvolvimento /api/dev/content/bosses ou, na página
 // publicada, de window.BOSS_SPECS). Nada aqui decide nada do jogo: é só para ver.
 const $ = (id) => document.getElementById(id);
@@ -119,7 +119,7 @@ $('zoom').value = String(window.innerWidth < 640 ? 2 : 3);
 
 famSel.appendChild(new Option('Todas', ''));
 for (const f of FAMILY_IDS) famSel.appendChild(new Option(FAMILIES[f].plural, f));
-famSel.appendChild(new Option('Chefes (12)', BOSS));
+famSel.appendChild(new Option('Chefes (' + BOSS_MODEL_IDS.length + ')', BOSS));
 elSel.appendChild(new Option('Todos', ''));
 for (const e of ELEMENT_IDS) elSel.appendChild(new Option(ELEMENTS[e].name, e));
 
@@ -201,7 +201,10 @@ const expand = (seq) => { const out = []; for (const [p, n, dx, dy] of seq) for 
 function cellOf(mon) {
   let L = 0, R = 0, T = 0, D = 0;
   for (const [v] of VIEWS) { const f = frame(mon, v, 'idle'); L = Math.max(L, f.ax - f.left); R = Math.max(R, f.right - f.ax); T = Math.max(T, f.ay - f.top); D = Math.max(D, f.bottom - f.ay); }
-  const half = Math.max(L, R) * (Models.flies(mon) ? 1.25 : 1.12) + 3;
+  let half = Math.max(L, R) * (Models.flies(mon) ? 1.25 : 1.12) + 3;
+  // a camada própria (os anéis de A Verdade) também cabe na célula
+  const og = Models.overlayGeo(mon);
+  if (og) { const Rm = og.r * 2.45 + 3; half = Math.max(half, Rm + 3); T = Math.max(T, Rm - og.dy + 2); }
   return { W: Math.max(54, Math.ceil(half * 2)), H: Math.max(58, Math.ceil(T * (Models.flies(mon) ? 1.3 : 1.1) + 12 + Math.max(4, D))), base: Math.max(6, Math.ceil(D) + 4) };
 }
 function drawInto(c, a, pose, dx = 0, dy = 0) {
@@ -214,7 +217,17 @@ function drawInto(c, a, pose, dx = 0, dy = 0) {
   ctx.fillStyle = Models.hovers(mon) || Models.flies(mon) ? 'rgba(18,40,20,0.25)' : 'rgba(18,40,20,0.38)';
   const sw = Math.max(5, (f.right - f.left) * 0.3);
   ctx.beginPath(); ctx.ellipse(gx * zoom, gy * zoom, sw * zoom, Math.max(2, sw * 0.18) * zoom, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.drawImage(f.canvas, Math.round(gx - f.ax + dx) * zoom, Math.round(gy - f.ay + dy) * zoom, f.w * zoom, f.h * zoom);
+  // camada própria (os anéis de A Verdade): desenhada em pixels do sprite numa folha e ampliada junto; gira pelo tempo
+  const ov = Models.overlay(mon), og = ov && Models.overlayGeo(mon, (MonsterSprites.POSES[pose] || {}).sq);
+  if (!og) { ctx.drawImage(f.canvas, Math.round(gx - f.ax + dx) * zoom, Math.round(gy - f.ay + dy) * zoom, f.w * zoom, f.h * zoom); return; }
+  const sh = a._sheet || (a._sheet = document.createElement('canvas'));
+  sh.width = cell.W; sh.height = cell.H;
+  const sc = sh.getContext('2d');
+  const o = { cx: Math.round(gx + dx), cy: Math.round(gy + dy) + og.dy, r: og.r, t: performance.now() / 1000 };
+  ov(sc, Object.assign({ layer: 'back' }, o));
+  sc.drawImage(f.canvas, Math.round(gx - f.ax + dx), Math.round(gy - f.ay + dy));
+  ov(sc, Object.assign({ layer: 'front' }, o));
+  ctx.drawImage(sh, 0, 0, cell.W * zoom, cell.H * zoom);
 }
 function viewCanvas(a) {
   const c = document.createElement('canvas');

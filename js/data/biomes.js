@@ -193,6 +193,65 @@ const BIOMES = {
     spawns: { mythic: 25, god: 8, humanoid: 25, elemental: 20, bird: 20 },
     elements: { default: { electric: 25, water: 25, fire: 25, earth: 25 } },
   },
+  // ---------- v0.32: a escada continua do 51 ao 100 ----------
+  snow: {
+    name: 'Colina Nevada', levels: [51, 58], order: 9,
+    desc: 'Encostas de neve funda, pinheiros e lagos congelados. O vento corta e as nevascas chegam sem aviso.',
+    ground: { base: '#e6edf3', dark: '#cbd6e1', light: '#f7fafc', patch: '#9aa6b2', patchDark: '#7e8a96', speck: ['#ffffff', '#b8c6d4', '#8fd8ff'] },
+    border: 'trees', borderColors: ['#1f3a36', '#2c4f48', '#dfe9f1', '#f5f9fc'],
+    patches: 0.32,
+    props: { rock: 3, bigRock: 1, crystal: 2, unstableCrystal: 0.8, crate: 1, lowWall: 0.8, waterBarrel: 0.5, barricade: 0.5 }, propCount: [7, 10],
+    zones: [],
+    spawns: { canine: 24, feline: 20, bird: 16, elemental: 14, humanoid: 12, mythic: 6, aberration: 4 },
+    elements: { default: { water: 50, electric: 20, earth: 20, fire: 10 } },
+  },
+  lab: {
+    name: 'Laboratório Destruído', levels: [59, 66], order: 10,
+    desc: 'Um complexo de pesquisa em ruínas, tomado por mato e poças tóxicas. Os experimentos fugiram.',
+    ground: { base: '#5a6150', dark: '#474d3f', light: '#6f7762', patch: '#5c6470', patchDark: '#474e58', speck: ['#9cf06a', '#3a4034', '#c8d0d8'] },
+    border: 'ruins', borderColors: ['#2c3138', '#3c434c', '#20242a', '#58616e'],
+    patches: 0.4,
+    props: { crate: 2, oilBarrel: 1.5, waterBarrel: 1, powderKeg: 1, unstableCrystal: 1, barricade: 1, lowWall: 1, sporeShroom: 0.8, pillar: 0.6 }, propCount: [8, 11],
+    zones: [{ type: 'oil', count: [1, 2], size: [22, 30] }],
+    spawns: { aberration: 34, humanoid: 18, elemental: 16, reptile: 12, canine: 8, ghost: 8, mythic: 4 },
+    elements: { default: { electric: 40, earth: 25, fire: 20, water: 15 } },
+  },
+  core: {
+    name: 'Núcleo da Terra', levels: [67, 74], order: 11,
+    desc: 'Cavernas no fundo do mundo: rios de magma, cristais do tamanho de casas e um calor que não acaba.',
+    ground: { base: '#3a3036', dark: '#2a2228', light: '#4c4048', patch: '#5a3a3a', patchDark: '#452c2c', speck: ['#b98cff', '#1c1619', '#ff8a3d'] },
+    border: 'cliffs', borderColors: ['#1e181c', '#2c2329', '#141013', '#3e3239'],
+    patches: 0.36,
+    props: { crystal: 3, volcanic: 2, bigRock: 1.5, rock: 2, unstableCrystal: 1.2, geyser: 1, crackedPillar: 0.8, powderKeg: 0.5 }, propCount: [8, 11],
+    zones: [{ type: 'lava', count: [2, 3], size: [20, 30] }],
+    spawns: { elemental: 28, reptile: 22, aberration: 16, mythic: 12, canine: 8, ghost: 8, god: 1 },
+    elements: {
+      default: { fire: 40, earth: 40, electric: 15, water: 5 },
+      elemental: { fire: 45, earth: 45, electric: 10, water: 0 },
+    },
+  },
+  paradise: {
+    name: 'O Paraíso', levels: [75, 82], order: 12,
+    desc: 'Jardins de luz acima de todas as nuvens. Os ecos dos antigos guardiões ainda cantam aqui.',
+    ground: { base: '#a8d48a', dark: '#90c074', light: '#c4e6a4', patch: '#efe2b0', patchDark: '#d8c890', speck: ['#fff6c8', '#ffffff', '#f6c8e0'] },
+    border: 'clouds', borderColors: ['#fff8e6', '#f6ecd0', '#e8dcb8', '#ffffff'],
+    patches: 0.3,
+    props: { pillar: 2, sacredUrn: 2, crystal: 2, fruit: 1.5, bush: 1, crackedPillar: 0.8, hive: 0.4 }, propCount: [7, 9],
+    zones: [{ type: 'spring', count: [1, 2], size: [22, 28] }],
+    spawns: { god: 14, mythic: 22, bird: 22, humanoid: 18, elemental: 14, fish: 6, feline: 6 },
+    elements: { default: { water: 30, electric: 25, fire: 25, earth: 20 } },
+  },
+  void: {
+    name: 'O Vazio', levels: [83, 100], order: 13,
+    desc: 'Ilhas de pedra soltas no nada, entre estrelas que não piscam. Quanto mais fundo, mais antigo o que vive ali.',
+    ground: { base: '#2c2440', dark: '#201a30', light: '#3c3254', patch: '#4a3e66', patchDark: '#382e50', speck: ['#e9d8ff', '#140f20', '#8fd8ff'] },
+    border: 'clouds', borderColors: ['#1a1428', '#241c38', '#120e1c', '#34284e'],
+    patches: 0.34,
+    props: { crystal: 3, pillar: 1.5, crackedPillar: 1.5, unstableCrystal: 1.5, bigRock: 1, sacredUrn: 0.6 }, propCount: [7, 10],
+    zones: [{ type: 'storm', count: [1, 2], size: [20, 28] }],
+    spawns: { mythic: 26, ghost: 22, god: 8, aberration: 16, elemental: 16, humanoid: 10, feline: 4 },
+    elements: { default: { electric: 35, water: 25, fire: 20, earth: 20 } },
+  },
 };
 const BIOME_IDS = Object.keys(BIOMES).sort((a, b) => BIOMES[a].order - BIOMES[b].order);
 
@@ -200,7 +259,7 @@ const BIOME_IDS = Object.keys(BIOMES).sort((a, b) => BIOMES[a].order - BIOMES[b]
 // do Alfa (ver js/battle.js). Cresce com a história — inimigos mais espertos, não só com mais números.
 function regionTier(biomeId) {
   const o = BIOMES[biomeId] ? BIOMES[biomeId].order : 1;
-  return o <= 2 ? 0 : o <= 4 ? 1 : o <= 6 ? 2 : 3;
+  return o <= 2 ? 0 : o <= 4 ? 1 : o <= 6 ? 2 : 3;   // (do Santuário em diante: 3, a tática mais esperta)
 }
 
 // Nomes de treinadores NPC
@@ -217,6 +276,11 @@ const TRAINER_TITLES = {
   volcano: [['Ferreiro', 'Ferreira'], ['Vulcanólogo', 'Vulcanóloga'], ['Domador', 'Domadora']],
   ruins: [['Médium', 'Médium'], ['Coveiro', 'Coveira'], ['Arqueólogo', 'Arqueóloga']],
   sanctuary: [['Sacerdote', 'Sacerdotisa'], ['Guardião', 'Guardiã'], ['Oráculo', 'Oráculo']],
+  snow: [['Esquiador', 'Esquiadora'], ['Montanhista', 'Montanhista'], ['Observador', 'Observadora']],
+  lab: [['Pesquisador', 'Pesquisadora'], ['Engenheiro', 'Engenheira'], ['Sobrevivente', 'Sobrevivente']],
+  core: [['Espeleólogo', 'Espeleóloga'], ['Mineiro do Fundo', 'Mineira do Fundo'], ['Forjador', 'Forjadora']],
+  paradise: [['Peregrino', 'Peregrina'], ['Arauto', 'Arauta'], ['Jardineiro Celeste', 'Jardineira Celeste']],
+  void: [['Andarilho do Vazio', 'Andarilha do Vazio'], ['Vidente', 'Vidente'], ['Último Guardião', 'Última Guardiã']],
 };
 
 // Escolhe o elemento de um monstro de uma família neste bioma

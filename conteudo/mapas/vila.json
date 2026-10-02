@@ -779,11 +779,23 @@
     { "id": "morador_2", "x": 31, "y": 10, "dir": "n" },
     { "id": "carteira_rita", "x": 31, "y": 19, "dir": "s" },
     { "id": "juca", "x": 6, "y": 23, "dir": "e" },
-    { "id": "guia", "x": 26, "y": 24, "dir": "s" },
+    {
+      "id": "guia",
+      "x": 26,
+      "y": 24,
+      "dir": "s",
+      "if": {
+        "any": [
+          { "quest": "cap12_paraiso", "state": "none" },
+          { "quest": "cap13_vazio", "state": "done" },
+          { "quest": "cap13_vazio", "step": 8 }
+        ]
+      }
+    },
     { "id": "oficina", "x": 43, "y": 26, "dir": "w" },
     { "id": "morador_1", "x": 14, "y": 28, "dir": "s" },
     { "id": "vigia_gloria", "x": 29, "y": 40, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "e03ab09edd947f0d"
+  "plantaHash": "84201fa18b4fc316"
 }

@@ -1,0 +1,16 @@
+{
+  "id": "mar_de_nuvens",
+  "name": "Mar de Nuvens",
+  "biome": "paradise",
+  "bgSeed": 2423,
+  "zones": [
+    { "type": "spring", "x": 90, "y": 290, "r": 24 },
+    { "type": "spring", "x": 390, "y": 290, "r": 24 }
+  ],
+  "props": [
+    ["pillar", 100, 140],
+    ["pillar", 380, 140],
+    ["sacredUrn", 240, 252],
+    ["crystal", 240, 120]
+  ]
+}

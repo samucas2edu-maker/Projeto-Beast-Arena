@@ -1207,6 +1207,13 @@ Object.assign(Screens, {
     silence: ['Silêncio', 'De tempos em tempos sua equipe fica sem habilidades especiais. Cura que vem do ataque básico ou da passiva continua.'],
     unstoppable: ['Imparável', 'Nem durante o golpe carregado os controles pegam: escudos, Proteger e Casulo seguram o golpe.'],
     hunt: ['Caçada', 'Salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força; Provocar não segura. Proteger, Troca de Lugar, Casulo e escudos salvam a presa; quem esquiva escapa.'],
+    // (v0.32)
+    hitshield: ['Couraça', 'De tempos em tempos ergue uma couraça que segura todo o dano e só quebra com muitos golpes (conta cada acerto, não o dano). Se não quebrar a tempo, a nevasca leva quase toda a vida da equipe. Ataques muito rápidos e que acertam várias vezes quebram.'],
+    toxic: ['Ar Tóxico', 'A arena envenena sem parar: as doses acumulam e matam com o tempo. Purificar (Chuva Curativa, Canção Serena) zera as doses.'],
+    flee: ['Fuga', 'Foge o tempo todo, mais rápido que a maioria. Investidas, saltos, Acelerar e deixá-lo Lento ajudam a alcançar; ataque de longe e dano alto acabam antes do veneno.'],
+    crush: ['Golpe Devastador', 'Golpe enorme em um monstro só; se derruba, golpeia o próximo na hora. Provocar (ou quem chama a atenção: Presença Imponente, Guardião) leva o golpe para um tanque de muita vida.'],
+    summon: ['Canto dos Ecos', 'Tem muita vida e pouco dano, mas chama a versão mais fraca de outro chefe (um de cada vez), que luta com os comportamentos dele. Leve uma equipe que responde a provas diferentes.'],
+    chaos: ['Caos', 'O dano muda a cada conjuração, de fraco a fortíssimo (o número aparece na hora); quanto menos vida ele tem, mais chance de um golpe imenso. Contra ele cada escudo segura o triplo: Barreira, Redoma e Casulo seguram os picos.'],
   },
   closeBossPanel() {
     const b = Screens._bossModal;

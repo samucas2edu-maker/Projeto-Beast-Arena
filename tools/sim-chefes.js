@@ -66,6 +66,11 @@
 // Medido na v0.23 (regiões em escada até o 50: chefes no nível novo, nada mais mudou; 30 lutas por caso): sem plano 0,3% ·
 // 12,1% · 76,2%; planejada 11,6% · 70,8% · 99,8%; só os iniciais 11,2% (com os níveis antigos, na mesma rodada: 0,3% · 15,3% ·
 // 75,8%; 14,2% · 72,2% · 99,4%; 13,4%). O nível absoluto não muda o equilíbrio (Titã de Basalto: planejada 97% -> 70%).
+// Medido na v0.32 (os 5 chefes do 51 ao 100, com as provas pedidas pelo dono do jogo; 30 lutas por caso): sem plano 0,6% ·
+// 15,4% · 74%; planejada 12,8% · 73,2% · 97,4%; só os iniciais 55,4% (o Pedregulho provoca e as Escamas Reativas dão
+// escudo, que vale o triplo contra A Verdade). Na planejada: Golpes rápidos contra a Couraça, Purificação também contra o
+// Ar Tóxico, Velocidade contra a Fuga, Provocação (e um tanque de muita vida) contra o Golpe em cadeia, Proteção também
+// contra o Caos e, contra o Canto dos Ecos, uma equipe que responde a muitas provas.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
@@ -73,7 +78,7 @@
 // =============================================================
 'use strict';
 const { loadShared } = require('../server/shared');
-const { loadContent, asCreature } = require('../server/content');
+const { loadContent, asCreature, bossSummonSpecs } = require('../server/content');
 
 const G = loadShared();
 const C = loadContent(G);
@@ -85,7 +90,7 @@ const PLAYERS = +((args.find((a) => a.startsWith('--jogadores=')) || '--jogadore
 const CROSS = args.includes('--cruzada');
 // --regras: a equipe planejada sai só da nota das regras, sem as lutas de treino (mais rápido, menos fiel)
 const RULES_ONLY = args.includes('--regras');
-const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
 
 // ---------------- ferramentas de cada monstro contra cada comportamento ----------------
 // (controle, sangramento, Defesa Reduzida e enfraquecer só contam para quem leva a função-chave: ver profile)
@@ -117,7 +122,10 @@ function profile(m) {
   const score = (fn) => (fn(basic) ? 1 : 0) + specials.reduce((t, ab) => t + (fn(ab) ? 0.3 : 0), 0);
   // num chefe, o efeito de prova só pega de quem leva a função-chave (BOSS_TRIAL_STATUS em js/battle.js)
   const keys = G.monsterKeys(m), has = (k) => (keys.includes(k) ? 1 : 0);
+  // (v0.32) quantas habilidades respondem a cada prova nova: golpes rápidos, velocidade, provocação
+  const nKey = (k) => abs.filter((a) => (G.ABILITY_KEYS[a] || G.ABILITY_KEYS[BASE(a)] || []).includes(k)).length;
   return {
+    rapid: nKey('rajada') + st.atkSpd * 0.6, speedy: nKey('velocidade') + st.moveSpd / 120, taunt: nKey('provocacao'), bulk: st.hp / 400 + st.def,
     interrupt: has('paralisia') * sum(INTERRUPT), sustain: sum(SUSTAIN), bleed: has('ferimentos') * sum(BLEED), armor: has('quebra') * sum(ARMOR), calm: has('enfraquecimento') * sum(CALM),
     cleanse: sum(CLEANSE), shield: sum(SHIELD), protect: sum(PROTECT), passiveSustain: sum(PASSIVE_SUSTAIN),
     melee: score(isMelee), ranged: score(isRanged),
@@ -168,6 +176,14 @@ function teamScore(team, need) {
   if (need.noheal) score += (2 + 2 * need.noheal) * sat(s('cleanse') + 0.5 * s('shield'));
   if (need.silence) score += 3 * sat(s('passiveSustain') + 0.3 * s('ranged'));
   if (need.hunt) score += 3 * sat(s('protect') + 0.6 * s('shield') + 0.4 * s('evasive'));
+  // provas da v0.32: a Couraça conta golpes (golpes rápidos); o Ar Tóxico mata devagar (purificar e acabar logo); a Fuga
+  // pede velocidade; o Golpe Devastador, provocação e um tanque de muita vida; o Caos, escudos; o Canto dos Ecos, de tudo
+  if (need.hitshield) score += 6 * sat(s('rapid') * 0.45);
+  if (need.toxic) score += 3 * sat(s('cleanse') + 0.2 * s('rapid') + 0.2 * s('speedy'));
+  if (need.flee) score += 4 * sat(s('speedy') * 0.6 + 0.2 * s('ranged'));
+  if (need.crush) score += 4 * sat(s('taunt') + 0.15 * Math.max(...P.map((p) => p.bulk)));
+  if (need.chaos) score += 4 * sat(s('shield') + 0.5 * s('protect'));
+  if (need.summon) score += 2 * sat(heal * s('sustain') + 0.5 * s('shield') + 0.3 * s('interrupt'));
   return score;
 }
 const COMB = {};
@@ -289,6 +305,7 @@ function bossFighter(def, seed) {
     if (def.model) asCreature(G, mon, def.model);   // criatura única: modelo e kit do chefe
   } else mon = clone(def.mon);
   mon.boss = { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases };
+  if (def.summons && def.summons.length) mon.boss.summons = bossSummonSpecs(G, C.bosses, def);   // (v0.32) Canto dos Ecos
   return mon;
 }
 function fight(def, team, seed) {
@@ -303,7 +320,8 @@ function fight(def, team, seed) {
 function teamFor(def, mode, dl, s) {
   if (mode === 'plan' && !RULES_ONLY) return releveled(planTeam(def, s), Math.max(1, def.mon.level + dl));
   const regional = def.type === 'regional';
-  const ch = regional ? Math.max(0, STORY_MAPS.indexOf(def.map)) : STORY_MAPS.length - 1;
+  // a coleção: as regiões até a do chefe (o Boss Global de covil, as 8 do vale; os da v0.32, até a região deles)
+  const ch = regional ? Math.max(0, STORY_MAPS.indexOf(def.map)) : STORY_MAPS.includes(def.map) ? STORY_MAPS.indexOf(def.map) : STORY_MAPS.indexOf('santuario');
   const players = regional ? 1 : PLAYERS;
   const per = regional ? 3 : Math.min(3, Math.floor(6 / players));
   const need = needOf(def);

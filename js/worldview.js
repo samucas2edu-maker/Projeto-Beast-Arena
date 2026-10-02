@@ -1063,7 +1063,12 @@ const WorldView = {
       else {
         ctx.fillStyle = 'rgba(12,24,12,0.4)';
         pxEllipse(ctx, fx, fy + 1, rx, 2.6);
+        // (v0.32) os anéis de A Verdade em volta do olho, girando pelo tempo (iguais para qualquer lado que ele olhe)
+        const ov = Models.overlay(e.mon), og = ov && Models.overlayGeo(e.mon, (MonsterSprites.POSES[pose] || {}).sq);
+        const ovo = og ? { cx: fx, cy: fy + og.dy, r: og.r, t: t / 1000, alpha: ctx.globalAlpha } : null;
+        if (ovo) ov(ctx, Object.assign({ layer: 'back' }, ovo));
         ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+        if (ovo) ov(ctx, Object.assign({ layer: 'front' }, ovo));
       }
       ctx.globalAlpha = 1;
       return;

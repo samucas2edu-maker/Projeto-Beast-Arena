@@ -131,6 +131,67 @@ const Scenery = (() => {
       flowers: ['#f0d890', '#ffffff', '#c8e0f0'],
       border: 'clouds', patches: 0.3, shadows: 0.3, tiles: 'marble',
     },
+    // ---------- v0.32 ----------
+    // Colina Nevada: neve funda (o "gramado" é neve), pedra e gelo por baixo, pinheiros nevados na borda
+    snow: {
+      grass: ['#c6d2de', '#d2dde7', '#dde6ee', '#e7eef4', '#f0f5f9', '#fafcfe'],
+      shade: ['#5a6e86', '#6a7e96', '#7b8fa6', '#8c9fb4', '#9db0c2', '#aec0cf'],
+      patch: ['#7f8a94', '#8f9aa4', '#a0aab3', '#b1bac2'],
+      patchShade: ['#4a5560', '#56616c', '#626d78', '#6e7984'],
+      tuft: ['#8fa2b4', '#a6b8c8', '#c8d6e2', '#ffffff'],
+      canopy: ['#0c1a1c', '#132826', '#1c3632', '#26453e', '#33554b', '#6f8c88', '#a9bec2', '#d3e0e6', '#f3f8fb'],
+      trunk: ['#24190f', '#3a2a1a', '#5a4430'],
+      flowers: ['#ffffff', '#bfe8ff', '#8fd8ff'],
+      border: 'forest', patches: 0.3, shadows: 0.45, snow: true,
+    },
+    // Laboratório Destruído: piso de chapas e concreto tomado por mato doente, poças tóxicas, muros quebrados
+    lab: {
+      grass: ['#4b5442', '#555e4a', '#606953', '#6b745c', '#767f65', '#828b6f'],
+      shade: ['#161a17', '#1d221e', '#252b25', '#2d342c', '#353d33', '#3d4639'],
+      patch: ['#5a616b', '#666d78', '#737a85', '#808792'],
+      patchShade: ['#2c3037', '#353a42', '#3e434c', '#474d56'],
+      tuft: ['#2f3a26', '#3e4c30', '#5f7040', '#9cf06a'],
+      canopy: ['#121417', '#1a1d22', '#23272d', '#2d3239', '#383e46', '#454c55', '#545c66', '#666e79', '#7c848f'],
+      trunk: ['#1c1a18', '#2c2824', '#423c36'],
+      flowers: ['#9cf06a', '#c8ff8a', '#6ad04a'],
+      border: 'ruins', patches: 0.42, shadows: 0.5, tiles: 'metal', toxic: true,
+    },
+    // Núcleo da Terra: rocha escura e quente, veios de magma e cristais que brilham no escuro
+    core: {
+      grass: ['#2c2329', '#342a31', '#3c3139', '#453841', '#4e4049', '#584852'],
+      shade: ['#0e0a0d', '#130e11', '#181215', '#1d1619', '#221a1e', '#281f23'],
+      patch: ['#4a2e2a', '#5a3832', '#6b433a', '#7a4e42'],
+      patchShade: ['#28181a', '#301d1f', '#382224', '#40272a'],
+      tuft: ['#3a2a34', '#4a3646', '#7a5aa8', '#b98cff'],
+      canopy: ['#0a0709', '#120d10', '#1a1417', '#231b20', '#2d2329', '#382c33', '#45373f', '#54434d', '#66525e'],
+      trunk: ['#1a1014', '#2a1a20', '#3a2630'],
+      flowers: ['#b98cff', '#8fd8ff', '#ff8a3d'],
+      border: 'volcanic', patches: 0.36, shadows: 0.35, crystals: true,
+    },
+    // O Paraíso: relva de luz, flores, mármore claro e nuvens douradas na borda
+    paradise: {
+      grass: ['#8cc46e', '#98cd78', '#a5d683', '#b2de8e', '#bfe69a', '#cceea8'],
+      shade: ['#4f7a52', '#5b875c', '#679466', '#73a070', '#7fac7a', '#8bb884'],
+      patch: ['#e2d39e', '#ebdcaa', '#f3e6b8', '#faefc6'],
+      patchShade: ['#b4a474', '#beae7e', '#c8b888', '#d2c292'],
+      tuft: ['#5f9a5e', '#78b06e', '#a8d88a', '#fff6c8'],
+      canopy: ['#d8c88c', '#e2d49e', '#ebdeae', '#f2e7bd', '#f7eecb', '#fbf4d8', '#fdf8e4', '#fffcf0', '#ffffff'],
+      trunk: ['#a89a72', '#c0b288', '#d8ca9e'],
+      flowers: ['#fff6c8', '#f6c8e0', '#c8e0ff'],
+      border: 'clouds', patches: 0.3, shadows: 0.25,
+    },
+    // O Vazio: pedra violeta solta no nada, poeira de estrelas e a escuridão em volta
+    void: {
+      grass: ['#2a2240', '#30274a', '#372c54', '#3e325e', '#463868', '#4f3f73'],
+      shade: ['#0c0914', '#110d1b', '#161122', '#1b1529', '#201930', '#261d38'],
+      patch: ['#3e3456', '#4a3e66', '#564876', '#625386'],
+      patchShade: ['#201a30', '#282038', '#302640', '#382c48'],
+      tuft: ['#3a2e58', '#4c3c72', '#8a74c8', '#e9d8ff'],
+      canopy: ['#05040a', '#0a0814', '#100c1e', '#161128', '#1d1632', '#251c3e', '#2e234a', '#382b58', '#443468'],
+      trunk: ['#14101e', '#1e182c', '#2a223c'],
+      flowers: ['#e9d8ff', '#8fd8ff', '#ffffff'],
+      border: 'clouds', patches: 0.34, shadows: 0.3, stars: true,
+    },
   };
 
   // ---------------- ruído ----------------
@@ -276,8 +337,8 @@ const Scenery = (() => {
 
     // lajotas (ruínas / santuário)
     if (P.tiles) {
-      const line = C(P.tiles === 'marble' ? '#b8b09a' : '#2e2b38');
-      const hi = C(P.tiles === 'marble' ? '#fbf8ef' : '#7a7690');
+      const line = C(P.tiles === 'marble' ? '#b8b09a' : P.tiles === 'metal' ? '#1c2026' : '#2e2b38');
+      const hi = C(P.tiles === 'marble' ? '#fbf8ef' : P.tiles === 'metal' ? '#9aa4ae' : '#7a7690');
       for (let ty = 0; ty < RH; ty += 12) {
         for (let tx = ((ty / 12) % 2) * 9; tx < RW; tx += 18) {
           if (hash2(tx, ty, sd + 13) < 0.2) continue;
@@ -286,6 +347,39 @@ const Scenery = (() => {
           put(b, tx + 1, ty + 1, hi); put(b, tx + 2, ty + 1, hi);
         }
       }
+    }
+    // (v0.32) neve: cristais de gelo que brilham; laboratório: rachaduras no piso e respingos tóxicos; núcleo: veios
+    // de magma e lascas de cristal; Vazio: poeira de estrelas
+    if (P.snow) {
+      for (let i = 0; i < 70; i++) { const x = rng.range(0, RW), y = rng.range(14, RH); put(b, x, y, C(i % 3 ? '#ffffff' : '#bfe8ff')); }
+    }
+    if (P.toxic) {
+      for (let i = 0; i < 18; i++) {
+        let x = rng.range(0, RW), y = rng.range(16, RH);
+        const len = rng.int(5, 12);
+        for (let j = 0; j < len; j++) { put(b, x, y, C('#20242a')); x += rng.range(-1, 1.6); y += rng.range(-0.6, 1); }
+      }
+      for (let i = 0; i < 9; i++) {
+        const cx = rng.range(20, RW - 20), cy = rng.range(30, RH - 16), r = rng.range(2, 5);
+        for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r * 1.6); x <= cx + r * 1.6; x++) {
+          const dx = (x - cx) / 1.6, dy = y - cy;
+          if (dx * dx + dy * dy <= r * r) put(b, x, y, C(dx * dx + dy * dy < r * r * 0.35 ? '#c8ff8a' : hash2(x, y, sd + 70) < 0.5 ? '#6ad04a' : '#4a9a34'));
+        }
+      }
+    }
+    if (P.crystals) {
+      for (let i = 0; i < 22; i++) {
+        let x = rng.range(0, RW), y = rng.range(0, RH);
+        const len = rng.int(6, 14);
+        for (let j = 0; j < len; j++) { put(b, x, y, j % 4 === 1 ? C('#ffb13b') : C('#7a2410')); x += rng.range(-1, 1.6); y += rng.range(-0.6, 1); }
+      }
+      for (let i = 0; i < 16; i++) {
+        const x = Math.floor(rng.range(6, RW - 6)), y = Math.floor(rng.range(20, RH - 6)), h = rng.int(2, 5), col = i % 2 ? ['#5a3a9a', '#8a64d8', '#d2bcff'] : ['#2a6a8a', '#4ab0d8', '#bff0ff'];
+        for (let j = 0; j < h; j++) { put(b, x, y - j, C(col[1])); put(b, x + 1, y - j, C(col[j === h - 1 ? 2 : 0])); }
+      }
+    }
+    if (P.stars) {
+      for (let i = 0; i < 90; i++) { const x = rng.range(0, RW), y = rng.range(0, RH); put(b, x, y, C(i % 5 === 0 ? '#ffffff' : i % 2 ? '#8a74c8' : '#5e4f80')); }
     }
     // rachaduras e brasas (vulcão)
     if (biomeId === 'volcano') {
@@ -301,7 +395,7 @@ const Scenery = (() => {
     // tufos (menos no meio da terra) — mais escuros na sombra
     const TF = P.tuft.map(C);
     const TFS = P.tuft.map((h, i) => mixHex(h, P.shade[1], i === 3 ? 0.55 : 0.4));
-    const nT = biomeId === 'sanctuary' ? 30 : 230;
+    const nT = biomeId === 'sanctuary' ? 30 : P.snow || P.stars || P.crystals ? 80 : 230;
     for (let i = 0; i < nT; i++) {
       const x = Math.floor(rng.range(3, RW - 7)), y = Math.floor(rng.range(14, RH - 3));
       const k = y * RW + x;
@@ -542,8 +636,12 @@ const Scenery = (() => {
     basalt: { pal: ['#0e0b0b', '#1f1918', '#322827', '#4a3d39', '#66554e', '#86736a'].map(C), moss: 0, base: false },   // sem brasas: não confundir com a rocha vulcânica (explosiva)
     ruin: { pal: ['#23212a', '#35323f', '#4a4656', '#625e70', '#7e7a8c', '#a09cae'].map(C), moss: 0.3, base: true },
     marble: { pal: ['#7d776a', '#a39c8a', '#c2bba8', '#d8d2c0', '#ebe6d8', '#fbf8ef'].map(C), moss: 0, base: false },
+    // (v0.32) gelo azulado, concreto quebrado e a pedra violeta do Vazio
+    ice: { pal: ['#3a5068', '#55708c', '#7894b0', '#a2bcd2', '#cde0ee', '#f2f8fc'].map(C), moss: 0, base: false },
+    concrete: { pal: ['#2a2d30', '#3e4247', '#555a60', '#6e747a', '#8a9096', '#a8aeb4'].map(C), moss: 0.15, base: true },
+    voidstone: { pal: ['#120e1c', '#211a32', '#33294a', '#473a64', '#5e4f80', '#7e6ea2'].map(C), moss: 0, base: false },
   };
-  const ROCK_BY_BIOME = { mountain: 'gray', volcano: 'basalt', ruins: 'ruin', sanctuary: 'marble' };
+  const ROCK_BY_BIOME = { mountain: 'gray', volcano: 'basalt', ruins: 'ruin', sanctuary: 'marble', snow: 'ice', lab: 'concrete', core: 'basalt', paradise: 'marble', void: 'voidstone' };
   const opaque = (b, x, y) => (get(b, x, y) >>> 24) === 255;
 
   // massa de folhas: fundo bem escuro + folhinhas médias/claras (mais claras no alto à esquerda)

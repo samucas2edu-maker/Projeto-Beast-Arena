@@ -1,0 +1,70 @@
+{
+  "id": "nina_nucleo",
+  "start": [
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "state": "done",
+        "all": [
+          {
+            "quest": "cap12_paraiso",
+            "state": "none"
+          }
+        ]
+      },
+      "node": "cap12_oferta"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "active"
+      },
+      "node": "subir"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "node": "esperando"
+    }
+  ],
+  "nodes": {
+    "esperando": {
+      "text": "Desci pelo elevador logo depois de você! Vou ficar de olho na Coluna de Luz. Vá acalmar a Tartaruga: o chão não para de tremer!"
+    },
+    "cap12_oferta": {
+      "text": [
+        "Conseguiu! Olhe a Coluna, {player}: ela está subindo de novo, até sumir no céu.",
+        "Chegou um recado do Guia Elias. Ele subiu pela ponte de nuvens do Santuário: os aprendizes da Ordem conhecem o caminho do céu. Vai esperar a gente no Paraíso.",
+        "O Mortimer subiu por aqui. É a nossa chance. Vamos?"
+      ],
+      "choices": [
+        {
+          "text": "Vamos ao Paraíso!",
+          "do": [
+            {
+              "quest": "cap12_paraiso"
+            }
+          ],
+          "next": "subir_ida"
+        },
+        {
+          "text": "Ainda preciso me preparar."
+        }
+      ]
+    },
+    "subir_ida": {
+      "text": "É só entrar na luz. Eu vou logo atrás... depois que meu estômago voltar para o lugar."
+    },
+    "subir": {
+      "text": "O Elias espera você lá em cima, no Paraíso. Entre na Coluna de Luz!"
+    },
+    "depois": {
+      "text": "Quando a gente era rival, eu nunca ia imaginar que ia subir ao Paraíso com você. Que bom que eu estava errada."
+    }
+  }
+}

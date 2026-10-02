@@ -1,0 +1,85 @@
+{
+  "id": "krell",
+  "start": [
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 4
+      },
+      "node": "conversa"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 2
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Área de perfuração. Proibida a entrada sem capacete. Você tem capacete? Não? Então não."
+    },
+    "desafio": {
+      "text": [
+        "Ei, ei! Área de perfuração! Sou o {npc}, capataz desta maravilha.",
+        "O Doutor Mortimer pagou adiantado: furar até a Coluna de Luz. Furar é comigo. Parar não é comigo. Quer que eu pare? Me vença!"
+      ],
+      "choices": [
+        {
+          "text": "Desligue essa máquina! Lute!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "vencido": {
+      "text": "Você ganhou! Que equipe. Venha conversar comigo de novo, com calma: tem coisa que você precisa saber.",
+      "choices": [
+        {
+          "text": "Estou ouvindo."
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "conversa": {
+      "text": [
+        "Tá, tá, desliguei. Que silêncio esquisito, né? Faz meses que eu não ouço nada além de BRRRRR.",
+        "O Doutor subiu pela Coluna de Luz faz uns dias. Disse que ia ao Paraíso cantar uma música ao contrário. Achei que era piada.",
+        "E tem mais: a perfuratriz acordou a Tartaruga-Mundo, a oeste. Desculpe! A culpa é um pouquinho minha."
+      ]
+    },
+    "depois": {
+      "text": "Agora eu furo poços de água para a Zola. Furar continua sendo comigo. Mas com freio!"
+    }
+  }
+}

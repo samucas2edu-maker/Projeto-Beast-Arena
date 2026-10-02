@@ -1,8 +1,19 @@
 {
   "id": "guia",
   "start": [
-    { "if": { "flag": "epilogo_visto", "quest": "cacada_aos_soberanos", "state": "done" }, "node": "lenda" },
-    { "if": { "flag": "epilogo_visto" }, "node": "pos_historia" },
+    { "if": { "flag": "verdade_vista", "quest": "cacada_aos_soberanos", "state": "done" }, "node": "lenda" },
+    { "if": { "flag": "verdade_vista" }, "node": "pos_historia" },
+    { "if": { "quest": "cap13_vazio", "state": "done" }, "node": "epilogo_final" },
+    { "if": { "quest": "cap13_vazio", "state": "active" }, "node": "cap13_andamento" },
+    { "if": { "quest": "cap12_paraiso", "state": "done" }, "node": "cap13_andamento" },
+    { "if": { "quest": "cap12_paraiso", "state": "active" }, "node": "cap12_andamento" },
+    { "if": { "quest": "cap11_nucleo", "state": "done" }, "node": "cap12_dica" },
+    { "if": { "quest": "cap11_nucleo", "state": "active" }, "node": "cap11_andamento" },
+    { "if": { "quest": "cap10_laboratorio", "state": "done" }, "node": "cap11_dica" },
+    { "if": { "quest": "cap10_laboratorio", "state": "active" }, "node": "cap10_andamento" },
+    { "if": { "quest": "cap9_colina", "state": "done" }, "node": "cap10_dica" },
+    { "if": { "quest": "cap9_colina", "state": "active" }, "node": "cap9_andamento" },
+    { "if": { "flag": "epilogo_visto" }, "node": "cap9_oferta" },
     { "if": { "quest": "cap8_santuario", "state": "done" }, "node": "epilogo" },
     { "if": { "quest": "cap8_santuario", "state": "active" }, "node": "cap8_andamento" },
     { "if": { "quest": "cap7_ruinas", "state": "done" }, "node": "cap8_oferta" },
@@ -197,8 +208,41 @@
       ],
       "do": [{ "flag": "epilogo_visto" }]
     },
+    "cap9_oferta": {
+      "text": [
+        "{player}, você ouviu? O Sino toca todo amanhecer, mas tem um eco estranho voltando do oeste. É a canção do Sino... de trás para frente.",
+        "A Irmã Seraphine mandou dizer que a ponte de nuvens do oeste do Santuário desceu sozinha, até uma colina de neve que ninguém visita há cem anos.",
+        "Lá fica o observatório da Ordem. Se alguém sabe que eco é esse, é o velho Mestre Halvard. A Astrid, a guia das neves, vai encontrar você no pé da colina."
+      ],
+      "choices": [
+        { "text": "Vou à Colina Nevada!", "do": [{ "quest": "cap9_colina" }], "next": "cap9_ida" },
+        { "text": "Quero um desafio de verdade!", "if": { "quest": "cacada_aos_soberanos", "state": "none" }, "do": [{ "quest": "cacada_aos_soberanos" }], "next": "cacada" },
+        { "text": "Como vai a caçada?", "if": { "quest": "cacada_aos_soberanos", "state": "active" }, "next": "cacada_andamento" },
+        { "text": "Depois." }
+      ]
+    },
+    "cap9_ida": { "text": "Passe pelas Ruínas e suba ao Santuário: a ponte nova sai do oeste do pátio. E leve agasalho, para você e para os monstros!" },
+    "cap9_andamento": { "text": "A Colina Nevada fica a oeste do Santuário, pela ponte de nuvens. A Astrid espera você no pé da colina." },
+    "cap10_dica": { "text": "O Mestre Halvard tem um pedido para você, {player}. Ele está no observatório, no alto da Colina Nevada." },
+    "cap10_andamento": { "text": "O laboratório da Ferrolho fica ao norte da Colina Nevada. Dizem que lá dentro até a ferrugem tosse. Cuidado!" },
+    "cap11_dica": { "text": "A Doutora Yara tem notícias do Doutor Mortimer. Ela está no laboratório, ao norte da Colina." },
+    "cap11_andamento": { "text": "O elevador do laboratório desce até o Núcleo da Terra. Leve quem aguenta calor... e quem aguenta um golpe bem forte." },
+    "cap12_dica": { "text": "A Kira espera você na Coluna de Luz, no fundo do Núcleo da Terra. E, {player}... dessa vez eu vou junto. Me espere lá em cima." },
+    "cap12_andamento": { "text": "O Paraíso fica no alto da Coluna de Luz. Eu já estou indo, pela ponte de nuvens do Santuário!" },
+    "cap13_andamento": { "text": "O Vazio fica além da borda do Paraíso. Siga em frente, {player}: eu vou logo atrás." },
+    "epilogo_final": {
+      "text": [
+        "{player}! Você voltou! Eu cheguei agorinha, ainda com nuvem na bota.",
+        "A Verdade se acalmou. Antes de fechar o olho, ela olhou para o vale inteiro e mostrou o que viu: monstros e pessoas sempre se entenderam. Quem inventou as coleiras foi o medo.",
+        "Agora o Sino canta inteiro, sem eco nenhum. Até o Doutor Mortimer chorou, e vai ajudar a Doutora Yara a transformar o laboratório numa casa de cura.",
+        "O Tigre, a Quimera e a Tartaruga são os Soberanos das terras novas. E a Baleia e A Verdade voltam de tempos em tempos, para quem tiver um grupo de coragem.",
+        "E dizem que no fundo do Vazio vivem os monstros mais fortes que já existiram. Leve sua equipe até o nível 100, {player}!",
+        "Obrigado por tudo. Esta história é sua."
+      ],
+      "do": [{ "flag": "verdade_vista" }]
+    },
     "pos_historia": {
-      "text": "Que bom ver você, {player}! O Sino toca todo amanhecer de novo. O que vai fazer agora?",
+      "text": "Que bom ver você, {player}! O Sino canta inteiro agora, todo amanhecer. O que vai fazer?",
       "choices": [
         { "text": "Quero um desafio de verdade!", "if": { "quest": "cacada_aos_soberanos", "state": "none" }, "do": [{ "quest": "cacada_aos_soberanos" }], "next": "cacada" },
         { "text": "Como vai a caçada?", "if": { "quest": "cacada_aos_soberanos", "state": "active" }, "next": "cacada_andamento" },
@@ -206,9 +250,9 @@
         { "text": "Até mais!" }
       ]
     },
-    "cacada": { "text": "Então vença de novo os oito Soberanos, do Rei do Bosque até a Guardiã. Cada um luta de um jeito: toque nele e monte a equipe certa." },
+    "cacada": { "text": "Então vença de novo os oito Soberanos do vale, do Rei do Bosque até a Guardiã. Cada um luta de um jeito: toque nele e monte a equipe certa." },
     "cacada_andamento": { "text": "Siga o diário: um Soberano de cada vez. Cada região tem o seu, parado num lugar marcado do mapa." },
-    "epilogo_resumo": { "text": "Oito fragmentos, um badalo novo e um Sino que voltou a cantar. Você é a Luz da Alvorada, {player}!" },
+    "epilogo_resumo": { "text": "Oito fragmentos, um Sino consertado, cinco terras novas e A Verdade em paz. Você é uma lenda, {player}!" },
     "lenda": { "text": "Os oito Soberanos, de novo! Agora você é uma lenda do vale, {player}. O Coliseu da Mestra Soraya espera por você." }
   }
 }

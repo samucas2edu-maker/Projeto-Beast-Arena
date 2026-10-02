@@ -9,24 +9,23 @@
 // ALVOS (pedidos do projeto; conferir depois de mexer na curva de XP, no XP
 // das lutas, na divisão do XP, em JOB_TUNING ou nas receitas):
 //   monstro 1 -> 100:  de graça ~70 h (7 dias de ~10 h) · pagando ~35 h (4 dias)
+//   história (v0.32):  de graça até ~38 h (o dobro da de antes, ~19 h até o 50)
 //   profissão 1 -> 10: de graça ~100 h em média · pagando ~50 h
 // v0.24 (XP pela diferença de nível, levelXpMult): inimigo 5 ou mais níveis abaixo do monstro
-// mais fraco da luta não dá XP. Com o conteúdo de agora (selvagens até o 50) a XP acaba perto
-// do 55 e o alvo do 1 ao 100 depende de áreas acima do 50: o simulador mostra o teto e quanto
-// levaria com selvagens do nível do monstro (para recalibrar xpCurve.post quando elas vierem).
+// mais fraco da luta não dá XP. Desde a v0.32 a escada das regiões vai até o 100 (Colina Nevada
+// 51-58 ... o abismo do Vazio, 91-100) e a curva (xpCurve: late até o 50, post do 87 ao 100) foi
+// acertada para a história dobrar e o 1 -> 100 continuar no mesmo tempo.
 //
 // Modelo do monstro (o caminho de quem joga com a equipe de 3, todos no mesmo nível):
-//  - a história (capítulos 1 a 8) como em tools/sim-economia.js: selvagens até o
+//  - a história (os 13 capítulos) como em tools/sim-economia.js: selvagens até o
 //    topo da região (nas áreas que ainda rendem XP: pickZone), treinadores uma vez,
-//    o Soberano; o tempo do modelo vezes 1,5 (derrotas, idas à Curandeira,
-//    exploração) vira horas de jogo. Desde a v0.23 as regiões são uma escada do 1
-//    ao 50 e a história leva ao 50;
-//  - depois da história: farmar os Alfas da área que mais rende (a mais alta do
-//    Santuário, 48 a 50), 1 minuto de jogo por vitória (andar, a luta em 2x, os
-//    menus), até a XP acabar (o teto);
-//  - e o alvo do 1 ao 100 com a escada continuando acima do 50 (regiões de 6
-//    níveis com 4 áreas de 3 níveis, como as da história), subindo no ritmo da
-//    história (selvagens nas áreas que rendem, MIN.wild x REAL por vitória).
+//    o chefe do capítulo (o Soberano; no Paraíso e no Vazio, o Boss Global, em grupo,
+//    enfrentado 2 níveis abaixo dele e com a espera do grupo); o tempo do modelo
+//    vezes 1,5 (derrotas, idas à Curandeira, exploração) vira horas de jogo. No Vazio
+//    a história usa só a margem e as ilhas (até o 90);
+//  - depois da história: farmar os Alfas da área que mais rende (o abismo do Vazio,
+//    dentro do teto das lutas), 1 minuto de jogo por vitória (andar, a luta em 2x,
+//    os menus), até o 100.
 // Modelo da profissão:
 //  - coleta: 85 s por recurso andando até um livre (cada jogador coleta cada
 //    recurso uma vez; acabaram os do mapa, troca de mapa ou espera nascerem
@@ -46,8 +45,9 @@ const G = loadShared();
 const C = loadContent(G);
 const E = G.ECONOMY;
 const SEEDS = +(process.argv[2] || 20);
-const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
-const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10 };   // minutos do modelo (sim-economia)
+const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
+const STORY_MAX_H = 38;      // v0.32: a história pode durar até o dobro da de antes (~19 h até o 50)
+const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10, group: 10 };   // minutos do modelo (sim-economia; group: juntar o grupo do Boss Global)
 const REAL = 1.5;          // modelo -> horas de jogo (como em sim-economia)
 const FARM_MIN = 1.0;      // minutos de jogo por vitória farmando depois da história
 const GATHER_WALK_S = 85;  // segundos por recurso fora a espera (andar, procurar um livre, trocar de mapa, concorrência)
@@ -59,12 +59,11 @@ const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('pt
 const pad = (v, n) => String(v).padStart(n);
 
 // ---------------- monstro ----------------
-const farmZone = (() => {
-  const zones = C.maps.santuario.spawns.map((z) => z.levels);
-  return zones.reduce((a, b) => (b[1] > a[1] ? b : a));
-})();
-// XP pela diferença de nível (v0.24): a XP média de um Alfa da área para uma equipe de nível L
-const zoneXp = (L, l) => { let s = 0; for (let lv = l[0]; lv <= l[1]; lv++) s += G.xpForEnemy(lv) * G.levelXpMult(L, lv); return s / (l[1] - l[0] + 1); };
+// a área que mais rende do mundo (o fundo do Vazio, 96 a 100, desde a v0.32)
+const farmZone = Object.values(C.maps).flatMap((m) => (m.spawns || []).map((z) => z.levels)).reduce((a, b) => (b[1] > a[1] ? b : a));
+// XP pela diferença de nível (v0.24): a XP média de um Alfa da área para uma equipe de nível L (só os que o teto das
+// lutas deixa enfrentar)
+const zoneXp = (L, l) => { let s = 0, n = 0; for (let lv = l[0]; lv <= Math.min(l[1], L + G.LEVEL_CAP); lv++) { s += G.xpForEnemy(lv) * G.levelXpMult(L, lv); n++; } return n ? s / n : 0; };
 // o jogador prefere as áreas que rendem: entre as do mapa (dentro do teto das lutas), as de pelo menos 70% da
 // XP da melhor, pesadas pelo número de monstros
 function pickZone(rng, zones, L) {
@@ -75,19 +74,24 @@ function pickZone(rng, zones, L) {
 }
 // todas as áreas de selvagens do mundo (para o farm de depois da história)
 const ALL_ZONES = Object.values(C.maps).flatMap((m) => (m.spawns || []).map((z) => z.levels));
+// o chefe que fecha cada capítulo: o Soberano da região ou, no Paraíso e no Vazio, o Boss Global (em grupo; v0.32)
+const bossOf = (mapId) => Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId) || Object.values(C.bosses).find((b) => b.type === 'global' && b.map === mapId) || null;
 function story(seed, mult) {
   const rng = G.makeRng(seed);
-  const st = { L: 5, xp: 0, minutes: 0, marks: {} };
+  const st = { L: 5, xp: 0, minutes: 0, marks: {}, chapters: {} };
   const gain = (each) => {
     st.xp += each * mult;
     while (st.L < G.MAX_LEVEL && st.xp >= G.xpToNext(st.L)) { st.xp -= G.xpToNext(st.L); st.L++; if (st.L % 10 === 0) st.marks[st.L] = st.minutes * REAL / 60; }
   };
   for (const mapId of STORY) {
     const map = C.maps[mapId];
-    const zones = map.spawns.map((z) => [z.levels, z.max || 1]);
+    const boss = bossOf(mapId);
+    // as áreas da história: no Vazio, só as da margem e das ilhas (o abismo, do 91 ao 100, é o farm de depois)
+    const all = map.spawns.map((z) => [z.levels, z.max || 1]);
+    const zones = boss && boss.type === 'global' ? all.filter(([l]) => l[1] <= boss.mon.level) : all;
     const lo = Math.min(...zones.map(([l]) => l[0])), hi = Math.max(...zones.map(([l]) => l[1]));
-    const boss = Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId);
-    const target = Math.max(hi, boss ? boss.mon.level : hi);
+    // sobe até o topo da região (o Soberano fica no topo); o Boss Global, em grupo, se enfrenta 2 níveis abaixo dele
+    const target = !boss ? hi : boss.type === 'regional' ? Math.max(hi, boss.mon.level) : Math.min(hi, boss.mon.level - 2);
     st.minutes += MIN.chapter;
     for (const n of Object.values(C.npcs)) {
       if (n.map !== mapId || !n.trainer) continue;
@@ -103,76 +107,56 @@ function story(seed, mult) {
       st.minutes += MIN.wild;
     }
     st.minutes += 2 * (MIN.wild + 2 * MIN.potion);   // docilizar 2
-    if (boss) { gain(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * 4, 3)); st.minutes += 2 * MIN.boss; }
+    // o chefe (XP como em server/bosses.js: x4 o Soberano, x6 o Global; o Global se espera juntar o grupo)
+    if (boss) {
+      gain(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * (boss.type === 'global' ? 6 : 4), 3));
+      st.minutes += 2 * MIN.boss + (boss.type === 'global' ? MIN.group : 0);
+    }
+    st.chapters[mapId] = { L: st.L, h: st.minutes * REAL / 60 };
   }
-  return { L: st.L, xp: st.xp, hours: st.minutes * REAL / 60, marks: st.marks };
+  return { L: st.L, xp: st.xp, hours: st.minutes * REAL / 60, marks: st.marks, chapters: st.chapters };
 }
-// depois da história, com o conteúdo de agora: farmar a área que mais rende até a XP acabar (o teto) ou o 100
+// depois da história: farmar a área que mais rende (o fundo do Vazio) até o 100, FARM_MIN minutos por vitória
 function farm(L0, xp0, mult, rng) {
   let L = L0, xp = xp0, min = 0;
   const marks = {};
   for (let guard = 0; L < G.MAX_LEVEL && guard < 2e6; guard++) {
-    const best = ALL_ZONES.reduce((a, b) => (zoneXp(L, b) > zoneXp(L, a) ? b : a));
+    const best = ALL_ZONES.filter((z) => z[0] <= L + G.LEVEL_CAP).reduce((a, b) => (zoneXp(L, b) > zoneXp(L, a) ? b : a));
     if (!(zoneXp(L, best) > 0)) break;   // nenhuma área dá XP: o teto
-    const lv = rng.int(best[0], best[1]);
+    const lv = rng.int(best[0], Math.min(best[1], L + G.LEVEL_CAP));
     xp += G.xpShare(G.xpForEnemy(lv) * G.levelXpMult(L, lv) * E.wildAlphaMult, 3) * mult;
     min += FARM_MIN;
     while (L < G.MAX_LEVEL && xp >= G.xpToNext(L)) { xp -= G.xpToNext(L); L++; marks[L] = min / 60; }
   }
   return { L, hours: min / 60, marks };
 }
-// áreas acima do 50 (ainda não existem): a escada continua em regiões de 6 níveis com 4 áreas de 3 níveis e o jogador
-// sobe como na história (até o topo de cada região, nas áreas que rendem, MIN.wild x REAL minutos por vitória)
-function climb(L0, xp0, mult, rng) {
-  let L = L0, xp = xp0, min = 0;
-  const marks = {};
-  for (let lo = farmZone[1] + 1; L < G.MAX_LEVEL && lo <= G.MAX_LEVEL; lo += 6) {
-    const top = Math.min(G.MAX_LEVEL, lo + 5);
-    const zones = [0, 1, 2, 3].map((i) => [[Math.min(top, lo + i), Math.min(top, lo + i + 2)], 1]);
-    for (let guard = 0; L < top && guard < 2e5; guard++) {
-      const l = pickZone(rng, zones, L);
-      const lv = rng.int(l[0], Math.min(l[1], L + G.LEVEL_CAP));
-      xp += G.xpShare(G.xpForEnemy(lv) * G.levelXpMult(L, lv) * E.wildAlphaMult, 3) * mult;
-      min += MIN.wild * REAL;
-      while (L < G.MAX_LEVEL && xp >= G.xpToNext(L)) { xp -= G.xpToNext(L); L++; marks[L] = min / 60; }
-    }
-  }
-  return { L, hours: min / 60, marks };
-}
-function monster(mult, future) {
+function monster(mult) {
   const runs = [];
   for (let s = 1; s <= SEEDS; s++) {
     const st = story(s * 7919, mult);
-    const f = (future ? climb : farm)(st.L, st.xp, mult, G.makeRng(s * 104729));
-    runs.push({ storyH: st.hours, storyL: st.L, top: f.L, total: st.hours + f.hours, marks: Object.assign({}, st.marks, Object.fromEntries(Object.entries(f.marks).map(([k, v]) => [k, st.hours + v]))) });
+    const f = farm(st.L, st.xp, mult, G.makeRng(s * 104729));
+    runs.push({ storyH: st.hours, storyL: st.L, top: f.L, total: st.hours + f.hours, chapters: st.chapters,
+      marks: Object.assign({}, st.marks, Object.fromEntries(Object.entries(f.marks).map(([k, v]) => [k, st.hours + v]))) });
   }
   const avg = (fn) => runs.reduce((s, r) => s + fn(r), 0) / runs.length;
   return { storyH: avg((r) => r.storyH), storyL: avg((r) => r.storyL), top: Math.min(...runs.map((r) => r.top)), total: avg((r) => r.total),
+    chapter: (id) => ({ L: avg((r) => r.chapters[id].L), h: avg((r) => r.chapters[id].h) }),
     mark: (L) => (runs.every((r) => r.marks[L] != null) ? avg((r) => r.marks[L]) : null) };
 }
 
 console.log('=== Monstro do nível 1 ao 100 (' + SEEDS + ' jogadores simulados) ===');
-console.log('  (história com a equipe de 3 nas áreas que rendem XP; depois, farmando a que mais rende, ' + fmt(FARM_MIN, 1) + ' min por vitória)');
+console.log('  (história com a equipe de 3 nas áreas que rendem XP, ' + STORY.length + ' capítulos; depois, farmando a área que mais rende, ' + fmt(FARM_MIN, 1) + ' min por vitória)');
 console.log('  XP pela diferença de nível (v0.24): inimigo ' + Math.round(1 / G.XP_LEVEL.below) + ' ou mais níveis abaixo do mais fraco da luta não dá XP');
 const h = (v) => (v == null ? '-' : fmt(v, 0));
-const now = [['De graça, equipe de 3', monster(1, false)], ['Pagando, equipe de 3', monster(PAID, false)]];
-console.log('  Com o conteúdo de agora (selvagens até o ' + farmZone[1] + '):');
-console.log('  ' + ''.padEnd(30) + 'história          nv51   nv52   nv53   nv54   teto');
-for (const [name, r] of now) {
-  console.log('  ' + name.padEnd(30) + pad(fmt(r.storyH) + ' h', 8) + ' (nv' + Math.round(r.storyL) + ')' + [51, 52, 53, 54].map((L) => pad(h(r.mark(L)), 7)).join('') + '   nv' + r.top + ' em ' + fmt(r.total, 0) + ' h');
+const res = [['De graça, equipe de 3', monster(1)], ['Pagando, equipe de 3', monster(PAID)]];
+console.log('  ' + ''.padEnd(30) + 'história          nv60   nv70   nv80   nv90   nv100');
+for (const [name, r] of res) {
+  console.log('  ' + name.padEnd(30) + pad(fmt(r.storyH) + ' h', 8) + ' (nv' + Math.round(r.storyL) + ')' + [60, 70, 80, 90].map((L) => pad(h(r.mark(L)), 7)).join('') + pad(r.top >= G.MAX_LEVEL ? fmt(r.total, 0) + ' h' : 'nv' + r.top, 8));
 }
-const arauto = Object.values(C.bosses).filter((b) => b.type === 'global').reduce((a, b) => (b.mon.level > a.mon.level ? b : a));
-console.log('  Teto: nenhum selvagem do mundo dá XP a uma equipe de nível ' + now[0][1].top + ' (o mais forte tem nível ' + farmZone[1] + '). O Boss Global ' + arauto.name
-  + ' (nível ' + arauto.mon.level + ', em grupo) ainda rende até o nível ' + (arauto.mon.level + Math.round(1 / G.XP_LEVEL.below) - 1) + '.');
-const fut = [['De graça, equipe de 3', monster(1, true)], ['Pagando, equipe de 3', monster(PAID, true)]];
-console.log('  Com áreas acima do ' + farmZone[1] + ' (ainda não existem: a escada continuando em regiões de 6 níveis, no ritmo da história, ' + fmt(MIN.wild * REAL, 1) + ' min por vitória):');
-console.log('  ' + ''.padEnd(30) + 'história   nv60   nv70   nv80   nv90   nv100');
-for (const [name, r] of fut) {
-  console.log('  ' + name.padEnd(30) + pad(fmt(r.storyH) + ' h', 8) + [60, 70, 80, 90].map((L) => pad(h(r.mark(L)), 7)).join('') + pad(fmt(r.total, 0) + ' h', 8));
-}
-const f2p = fut[0][1].total, paid = fut[1][1].total;
-console.log('  Alvo do 1 ao 100: de graça ~70 h (' + (Math.abs(f2p - 70) <= 10 ? 'ok' : 'FORA') + ': ' + fmt(f2p, 0) + ' h) · pagando ~35 h (' + (Math.abs(paid - 35) <= 6 ? 'ok' : 'FORA')
-  + ': ' + fmt(paid, 0) + ' h). Depende das áreas acima do ' + farmZone[1] + ': quando vierem, conferir de novo com elas (xpCurve.post).');
+console.log('  Capítulos (de graça): ' + STORY.map((id) => { const c = res[0][1].chapter(id); return id + ' nv' + Math.round(c.L) + ' ' + fmt(c.h, 0) + ' h'; }).join(' · '));
+const f2p = res[0][1].total, paid = res[1][1].total, sh = res[0][1].storyH;
+console.log('  Alvos: história de graça até ~' + STORY_MAX_H + ' h (' + (sh <= STORY_MAX_H + 2 ? 'ok' : 'FORA') + ': ' + fmt(sh, 0) + ' h) · do 1 ao 100 de graça ~70 h (' + (Math.abs(f2p - 70) <= 10 ? 'ok' : 'FORA') + ': ' + fmt(f2p, 0)
+  + ' h) · pagando ~35 h (' + (Math.abs(paid - 35) <= 6 ? 'ok' : 'FORA') + ': ' + fmt(paid, 0) + ' h)');
 let xpAll = 0;
 for (let l = 1; l < G.MAX_LEVEL; l++) xpAll += G.xpToNext(l);
 console.log('  XP total do 1 ao 100: ' + Math.round(xpAll).toLocaleString('pt-BR') + ' · vitórias por nível contra selvagens do nível do monstro (equipe de 3): '

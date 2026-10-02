@@ -28,10 +28,11 @@ const ECONOMY = {
   rematchXpMult: 0.5,     // revanche contra treinador: metade da XP (o farm de verdade é na natureza)
   // calibrado com tools/sim-economia.js (história) e tools/sim-ritmo.js (do 1 ao 100; alvos no começo dos arquivos)
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
-  // XP para o próximo nível: mult x nível^exp + add, mais late.mult x (nível - late.from)^late.exp (do meio da história
-  // em diante) e post.mult x (nível - post.from)^post.exp depois do conteúdo (v0.23: a história leva ao 50; do 50 ao 100
-  // é o farm nas áreas mais fortes)
-  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2 }, post: { from: 50, mult: 70, exp: 2 } },
+  // XP para o próximo nível: mult x nível^exp + add, mais late.mult x (nível - late.from)^late.exp do meio da história
+  // em diante (só cresce até late.to) e post.mult x (nível - post.from)^post.exp depois da história. v0.32: a história
+  // vai ao 88 (A Verdade, nível 90, em grupo; até ~2x as horas da de antes) e do 88 ao 100 é o farm no fundo do Vazio
+  // (a parte post), com o mesmo tempo de antes do 1 ao 100 (tools/sim-ritmo.js)
+  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2, to: 50 }, post: { from: 87, mult: 300000, exp: 0.5 } },
   xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2

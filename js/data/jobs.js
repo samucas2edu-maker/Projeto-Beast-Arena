@@ -112,7 +112,7 @@ function jobGrayMult(jobLv, itemLv) {
   return d > 0 ? Math.max(JOB_TUNING.gray.min, 1 - JOB_TUNING.gray.step * d) : 1;
 }
 // nível do que o Caçador extrai de um monstro (nível 1-3 -> 1 ... 28-30 -> 10)
-// nível do recurso que o Caçador extrai de um monstro (v0.23: a escada das regiões vai até o 50, então 5 níveis por recurso)
+// nível do recurso que o Caçador extrai de um monstro (v0.23: 5 níveis de monstro por nível; do 46 em diante, o 10)
 const resLevelOfMonster = (level) => clamp(Math.ceil((level || 1) / 5), 1, JOB_MAX);
 function jobLevel(p, job) {
   const j = p && p.jobs && Object.prototype.hasOwnProperty.call(p.jobs, job) ? p.jobs[job] : null;

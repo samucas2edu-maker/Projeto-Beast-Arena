@@ -631,10 +631,23 @@ function loadContent(G, dir = DIR) {
       hp: b.hp, dmg: b.dmg, cc: b.cc, mechanics, phases, hint: b.hint, capture, cooldown,
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
       rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
+      summons: Array.isArray(b.summons) ? b.summons.slice() : [],
     };
+    const callsEcho = mechanics.concat(...phases.map((ph) => ph.mechanics || [])).some((m) => m.type === 'summon');
+    if (b.summons != null && (!Array.isArray(b.summons) || !b.summons.length || b.summons.length > 24 || !b.summons.every((x) => typeof x === 'string'))) E('"summons": lista de 1 a 24 ids de chefes que o Canto dos Ecos chama');
+    else if (callsEcho !== (b.summons != null)) E(callsEcho ? 'o comportamento "summon" precisa de "summons" (os chefes que ele chama)' : '"summons" só com o comportamento "summon"');
     // onde o chefe da água pode passear (fora do JSON: só o mundo usa)
     if (farWater) Object.defineProperty(bosses[id], 'farWater', { value: farWater });
     // (x, y) é a casa do chefe: ele passeia por perto (server/world.js), então a célula não fica bloqueada
+  }
+
+  // chefes chamados pelo Canto dos Ecos (v0.32): existem, não são quem chama e não chamam outros
+  for (const def of Object.values(bosses)) {
+    for (const sid of def.summons) {
+      const o = own(bosses, sid) ? bosses[sid] : null;
+      if (!o) errors.push('conteudo/bosses.json › ' + def.id + ': summons: chefe desconhecido "' + sid + '"');
+      else if (sid === def.id || o.summons.length) errors.push('conteudo/bosses.json › ' + def.id + ': summons: "' + sid + '" não pode (é ele mesmo ou também chama ecos)');
+    }
   }
 
   // ---------------- referências entre mapas ----------------
@@ -892,9 +905,17 @@ const MECHS = {
   noheal: { every: [3, 60], dur: [1, 30], power: [0.3, 1], first: [0.5, 60] },
   silence: { every: [3, 60], dur: [0.5, 8], first: [0.5, 60] },
   hunt: { every: [4, 60], cast: [0.4, 3], power: [0.05, 2], first: [1, 60] },
+  // (v0.32: as provas pedidas pelo dono do jogo para os chefes do 51 ao 100)
+  hitshield: { every: [6, 90], hits: [3, 200], dur: [2, 30], power: [0.1, 0.99], stun: [0, 5], first: [1, 90] },
+  toxic: { every: [0.3, 10], power: [0.0005, 0.05], max: [1, 100], first: [0, 30] },
+  flee: { speed: [0.5, 3] },
+  crush: { every: [3, 60], cast: [0.4, 5], power: [0.1, 5], first: [1, 60] },
+  summon: { every: [5, 120], hp: [0.05, 1], dmg: [0.05, 1.5], first: [1, 120] },
+  chaos: { every: [3, 60], min: [0, 5], max: [0.1, 10], spike: [0, 1], huge: [1, 30], power: [0.01, 3], cast: [0.3, 5], shield: [1, 6], first: [1, 60] },
 };
 const MECH_REQUIRED = { charge: ['every', 'cast', 'power'], pulse: ['every', 'power'], regen: ['power'], shell: ['power'], enrage: ['after', 'every', 'step', 'max'],
-  thorns: ['power'], ethereal: ['power'], unstoppable: [], noheal: ['every', 'dur'], silence: ['every', 'dur'], hunt: ['every', 'power'] };
+  thorns: ['power'], ethereal: ['power'], unstoppable: [], noheal: ['every', 'dur'], silence: ['every', 'dur'], hunt: ['every', 'power'],
+  hitshield: ['every', 'hits', 'dur'], toxic: ['every', 'power'], flee: ['speed'], crush: ['every', 'power'], summon: ['every', 'hp', 'dmg'], chaos: ['every', 'min', 'max', 'spike', 'huge', 'power'] };
 function checkMechanics(list, E) {
   if (!Array.isArray(list) || list.length > 4) { E('lista de até 4 comportamentos'); return []; }
   const out = [];
@@ -912,7 +933,10 @@ function checkMechanics(list, E) {
     for (const k of MECH_REQUIRED[m.type]) if (m[k] == null) EM(m.type + ' precisa de "' + k + '"');
     if (m.type === 'charge' && m.cast >= m.every) EM('charge: "cast" menor que "every"');
     if (m.type === 'hunt' && m.cast != null && m.cast >= m.every) EM('hunt: "cast" menor que "every"');
-    if ((m.type === 'noheal' || m.type === 'silence') && m.dur >= m.every) EM(m.type + ': "dur" menor que "every"');
+    if ((m.type === 'noheal' || m.type === 'silence' || m.type === 'hitshield') && m.dur >= m.every) EM(m.type + ': "dur" menor que "every"');
+    if ((m.type === 'crush' || m.type === 'chaos') && m.cast != null && m.cast >= m.every) EM(m.type + ': "cast" menor que "every"');
+    if ((m.type === 'hitshield' || m.type === 'toxic') && ['hits', 'max'].some((k) => m[k] != null && !Number.isInteger(m[k]))) EM(m.type + ': "hits" e "max" inteiros');
+    if (m.type === 'chaos' && m.min > m.max) EM('chaos: "min" até "max"');
     out.push(JSON.parse(JSON.stringify(m)));
   });
   return out;
@@ -950,6 +974,24 @@ function checkBossMonster(G, mon, E, model) {
   const c = mon.colors || {};
   if (!['h', 'h2', 'h3'].every((k) => num(c[k], 0, 360)) || !['s', 'l', 's2', 'l2'].every((k) => num(c[k], 0, 1))) bad('colors: { h, h2, h3 (0–360), s, l, s2, l2 (0–1) }');
   return ok ? mon : null;
+}
+// Canto dos Ecos (v0.32): a versão de cada chefe da lista que o chefe chama, no nível dele, um pouco menor e sempre igual
+// (semente fixa); vai na montagem da luta (mon.boss.summons) para o servidor e o aparelho chamarem o mesmo eco
+function bossSummonSpecs(G, bosses, def) {
+  const level = def.mon.level;
+  return (def.summons || []).filter((id) => bosses[id]).map((id) => {
+    const o = bosses[id];
+    let mon;
+    if (o.type === 'regional') {
+      const sp = o.spec;
+      mon = G.generateMonster({ family: sp.family, element: sp.element, level, biome: sp.biome, rng: G.makeRng(G.hashString('eco:' + def.id + ':' + id)) });
+      if (o.model) asCreature(G, mon, o.model);
+    } else mon = JSON.parse(JSON.stringify(o.mon));
+    Object.assign(mon, { id: 'eco_' + id, name: o.name, level, size: Math.round((o.spec.size || mon.size) * 0.8 * 100) / 100, xp: 0 });
+    delete mon.tint; delete mon.boss; delete mon.origin;
+    const mechanics = o.mechanics.length ? o.mechanics : ((o.phases.find((ph) => ph.mechanics && ph.mechanics.length) || {}).mechanics || []);
+    return { id, name: o.name, mon, hp: o.hp, dmg: o.dmg, cc: o.cc, mechanics: JSON.parse(JSON.stringify(mechanics)) };
+  });
 }
 // criatura única: modelo inteiro e o kit de habilidades do chefe (a biologia de partes não vale para ela)
 function asCreature(G, m, model) {
@@ -1073,4 +1115,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, bossSummonSpecs, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };
