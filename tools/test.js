@@ -847,12 +847,45 @@ section('Serpente que rasteja, Noiva Fantasma, ente e elementais flutuando (v0.2
     const A = Models.build(m, { walk: 1 }).prims, Bk = Models.build(m, { walk: -1 }).prims;
     const d = (g, k) => avg(A.filter((p) => p.g === g).map((p) => p.bc[k])) - avg(Bk.filter((p) => p.g === g).map((p) => p.bc[k]));
     const arms = Math.sign(d(G.armL, 1)) === Math.sign(d(G.armR, 1));
-    const legs = l !== 1 || (Math.sign(d(G.fl, 2)) === Math.sign(d(G.fr, 2)) && d(G.fl, 2) !== 0);
+    const legs = l !== 1 || d(G.tail, 2) < 0;   // as raízes vão juntas para trás no andar
     if (arms && legs) together++;
   }
-  check('todo elemental flutua (também com Pernas de Pedra e Base Sólida): nada chega ao chão, parado ou andando',
+  check('todo elemental flutua (também com Raízes Elementais e Base Sólida): nada chega ao chão, parado ou andando',
     floats === n && lowest > 0.3, 'flutuam ' + floats + '/' + n + ', ponto mais baixo ' + lowest.toFixed(2));
-  check('... e anda numa onda no ar, sem passadas: os braços e as pernas de pedra balançam juntos', together === n, together + '/' + n);
+  check('... e anda numa onda no ar, sem passadas: os braços balançam juntos e as raízes vão juntas para trás', together === n, together + '/' + n);
+}
+
+section('Raízes Elementais e Lótus Sagrada (v0.28.2)');
+{
+  const G = Models.G, M = Models.M;
+  const low = (p) => {
+    const m = p.m, ey = (i) => (m ? Math.abs(m[i * 3 + 1]) : i === 1 ? 1 : 0);
+    switch (p.t) {
+      case 0: return p.cy - Math.hypot(ey(0) * p.rx, ey(1) * p.ry, ey(2) * p.rz);
+      case 1: return Math.min(p.ay - p.r1, p.ay + p.bay - p.r2);
+      case 2: return p.cy - (ey(0) * p.hx + ey(1) * p.hy + ey(2) * p.hz) - p.r;
+      default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
+    }
+  };
+  // as partes trocaram de nome e de desenho, mas as habilidades são as mesmas (nada muda nas lutas)
+  const legsOf = (f) => FAMILIES[f].parts.legs;
+  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada, com as mesmas habilidades',
+    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'quake,stoneWall,rootSnare' &&
+    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall,dome' &&
+    !Object.values(FAMILIES).some((F) => F.parts.legs.some((p) => p.name === 'Pernas de Pedra' || p.name === 'Pedestal')));
+  // as raízes são do próprio elemento (lava, água, raio, pedra)
+  const roots = (element) => new Set(Models.build(mon({ family: 'elemental', seed: 880, parts: { body: 1, head: 0, arms: 0, legs: 1 }, element }), {}).prims.filter((p) => p.g === G.tail).map((p) => p.mat));
+  check('as Raízes Elementais são do elemento: lava, água, raio e pedra',
+    roots('fire').has(M.magma) && roots('water').has(M.water) && roots('electric').has(M.volt) && roots('earth').has(M.rock) && !roots('water').has(M.magma));
+  // a lótus: o deus flutua sobre a flor (pétalas rosadas), nada chega ao chão
+  let ok = 0, lowest = Infinity;
+  for (let b = 0; b < 5; b++) {
+    const m = mon({ family: 'god', seed: 890 + b, parts: { body: b, head: 0, arms: 0, legs: 1 }, element: 'water' });
+    const ps = Models.build(m, {}).prims;
+    lowest = Math.min(lowest, ...ps.map(low));
+    if (Models.hovers(m) && !Models.flies(m) && ps.filter((p) => p.mat === M.pink).length >= 20) ok++;
+  }
+  check('o deus flutua sobre a Lótus Sagrada (a flor com as pétalas, sem tocar o chão), com qualquer corpo', ok === 5 && lowest > 0.3, ok + '/5, ponto mais baixo ' + lowest.toFixed(2));
 }
 
 section('Traços com efeito real');

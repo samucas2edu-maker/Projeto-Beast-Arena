@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.28.1';
+const GAME_VERSION = '0.28.2';
 const MAX_TEAM = 3;
 
 const Game = {

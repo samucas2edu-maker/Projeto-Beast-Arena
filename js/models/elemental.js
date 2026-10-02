@@ -13,7 +13,7 @@
 // Cabeça = cabeça cristal, chama viva, olhos brilhantes, cabeça bruta e coroa rúnica, feitas do elemento; nos corpos
 // redondos o rosto fica no corpo e a cabeça vira enfeite (crista, chama, sobrancelha de pedra, coroa);
 // braços = punhos flutuantes, braços de energia, lâminas cristalinas, braços de pedra e tentáculos, do elemento;
-// pernas = base rodopiante, pernas de pedra soltas, fragmentos flutuantes, cauda de energia e base sólida (ilha flutuante):
+// pernas = base rodopiante, raízes elementais, fragmentos flutuantes, cauda de energia e base sólida (ilha flutuante):
 // todo elemental flutua, e o andar é uma onda no ar (o corpo sobe e desce, as partes balançam juntas), sem passadas.
 // Carinha malvada (olhos bravos e presas); golpe e conjuração com os braços: o punho voa até o alvo, a lâmina corta,
 // o braço de pedra soca e o tentáculo chicoteia.
@@ -268,15 +268,28 @@
     const wob = pose.walk || 0, X = KIT[el];
     switch (P.legs) {
       case 0: for (let i = 0; i < 3; i++) B.T(0, cy - 6 - i * 1.6, 0, 3.4 - i * 1, 0.55, M.acc, { k: 0, g: G.tail, rot: [wob * 12 * (i + 1), 0, 0] }); break;
-      case 1: // pernas de pedra soltas: coxa, canela e pé em blocos separados, presos pela luz do elemento (balançam juntas)
-        for (const sd of [1, -1]) {
-          const g = sd > 0 ? G.fl : G.fr, sw = wob * 0.5;
-          B.X(sd * 2.3, cy - 4.3, sw * 0.3, 1.5, 1.1, 1.5, 0.45, X.solid, { k: 0, g, rot: [sw * 8, 0, sd * 6] });
-          B.X(sd * 2.5, cy - 6.7, sw * 0.8, 1.3, 0.95, 1.3, 0.4, X.solid, { k: 0, g, rot: [sw * 12, 12, sd * 4] });
-          B.X(sd * 2.6, cy - 8.6, sw * 1.2 + 0.5, 1.4, 0.55, 1.8, 0.3, X.solid, { k: 0, g, rot: [sw * 16, 0, 0] });
-          for (const [y, z] of [[-5.5, sw * 0.55], [-7.75, sw * 1.0 + 0.2]]) B.E(sd * 2.4, cy + y, z, 0.5, 0.42, 0.5, X.lite, { k: 0, g: G.deco });
+      case 1: { // raízes elementais: raízes do próprio elemento penduradas embaixo do corpo, cada uma com um galhinho e a
+        //          ponta acesa (lava com veios de fogo e a gota em brasa, fios d'água pingando espuma, raios que se ramificam,
+        //          raízes de pedra com cristais na ponta); no andar balançam juntas, arrastadas para trás
+        const s = B.s, sw = wob * 0.7, n = 5;
+        const mat = { fire: M.magma, water: M.water, earth: M.rock }[el];
+        const vein = el === 'fire' ? { mat2: M.flameCore, pat: (x, y) => Math.abs(Math.sin(x * 2.4 / s + y * 1.3 / s)) < 0.2 } : el === 'earth' ? { mat2: M.moss, pat: (x, y, z) => Math.sin(x * 3.1 / s) * Math.sin(z * 2.7 / s + y * 0.8 / s) > 0.55 } : {};
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + 0.5, rx = Math.sin(a), rz = Math.cos(a), cl = i % 2 ? 1 : -1;
+          const p0 = [rx * 1.5, cy - 3.0, rz * 1.3], p1 = [rx * 2.9, cy - 5.0, rz * 2.4 - sw * 0.4], p2 = [rx * 3.7, cy - 7.1, rz * 3.0 - sw * 0.9];
+          const p3 = [rx * 3.4 + rz * 0.8 * cl, cy - 8.9, rz * 2.8 - rx * 0.8 * cl - sw * 1.3];
+          const tw = [p1[0] + rx * 1.6 + rz * 0.8 * cl, p1[1] - 1.5, p1[2] + rz * 1.3 - rx * 0.8 * cl - sw * 0.5];
+          if (el === 'electric') {   // raios: cada raiz é um raio que se ramifica
+            zigSpike(B, p0[0], p0[1], p0[2], p3[0], p3[1], p3[2], 0.55, { mat: M.volt, dir: cl, g: G.tail });
+            zigSpike(B, p1[0], p1[1], p1[2], tw[0], tw[1], tw[2], 0.36, { mat: M.spark, dir: -cl, g: G.tail });
+          } else {
+            B.limb([p0, p1, p2, p3], 1.1, 0.22, mat, Object.assign({ k: 0.6, g: G.tail }, vein));
+            B.C(p1[0], p1[1], p1[2], tw[0], tw[1], tw[2], 0.5, 0.14, mat, Object.assign({ k: 0.3, g: G.tail }, vein));
+          }
+          B.E(p3[0], p3[1] - 0.35, p3[2], 0.42, 0.55, 0.42, X.tip, { k: 0, g: G.deco });                            // a ponta acesa
         }
         break;
+      }
       case 2: for (const [x, z] of [[-2.4, 1], [2.4, 1], [0, -2]]) B.C(x, cy - 5.6, z, x * 1.1, cy - 9.2, z - wob * 0.7, 1.2, 0.2, X.crys, { k: 0, g: G.tail }); break;
       case 3: B.limb([[0, cy - 4, 0], [wob, cy - 7, -1.6], [wob * 2 + 1.2, cy - 9, -1], [wob * 2 + 0.6, cy - 10, 0.6]], 3, 0.5, X.body, { k: 1.2, g: G.tail }); break;
       default: { // base sólida: um pedaço de chão do elemento (rocha de magma, gelo, metal ou pedra) flutuando embaixo do
@@ -326,6 +339,6 @@
     build: elemental,
     scale: (mon) => SCALE[mon.parts.body] || 1.12,
     yaw: () => ({ front: 18, side: 90, back: 162 }),
-    hovers: () => true,   // todo elemental flutua (também com Pernas de Pedra e Base Sólida)
+    hovers: () => true,   // todo elemental flutua (também com Raízes Elementais e Base Sólida)
   });
 })();

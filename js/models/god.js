@@ -11,7 +11,7 @@
 //  Corpo Estelar = anjo caído das estrelas: corpete de céu noturno, asas rasgadas do vazio e planetinhas em volta.
 // Cabeça = coroa solar, máscara divina (elmo de ouro com viseira em T e asas), três faces, auréola, olhar onisciente;
 // braços = braços múltiplos, mãos de luz, asas seráficas (voa), braços dourados (com a espada de luz), mãos sábias
-// (mangas largas e cajado); pernas = base flutuante, pedestal, túnica esvoaçante, pernas titânicas, cauda de cometa.
+// (mangas largas e cajado); pernas = base flutuante, lótus sagrada, túnica esvoaçante, pernas titânicas, cauda de cometa.
 // Golpe e conjuração com as mãos (Models.kit.handTarget/shoulderAt/ik2).
 // =============================================================
 (() => {
@@ -157,8 +157,8 @@
       B.E(x + sx(y), ty + y, hz + zz, 0.65, 0.65, 0.65, M.pink, { k: 0, g: G.deco });                                       // flores
     for (const [x, y, zz] of [[4.4, 11.6, -0.6], [-3.6, 11.8, -0.8], [-1.4, 9.6, 0.4]])
       B.E(x + sx(y), ty + y, hz + zz, 0.6, 0.75, 0.6, M.holy, { k: 0, g: G.deco });                                         // frutos de luz
-    // raízes no pé do tronco (penduradas quando flutua; a túnica e as pernas titânicas cobrem)
-    if (P.legs !== 2 && P.legs !== 3) for (let i = 0; i < 4; i++) {
+    // raízes no pé do tronco (penduradas quando flutua solto; a lótus, a túnica e as pernas titânicas cobrem)
+    if (P.legs === 0 || P.legs === 4) for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4, cx = Math.sin(a), cz = Math.cos(a), ww = w * (i % 2 ? 0.4 : -0.4);
       B.limb([[cx * 1.6, ty - 3.2, cz * 1.5 - 0.3], [cx * 2.8 + ww, ty - 4.6, cz * 2.6 - 0.3], [cx * 3.2 + ww * 1.6, ty - 6.4, cz * 3.0 - 0.3]], 0.75, 0.2, M.wood, { k: 0.5, g: G.tail });
     }
@@ -357,12 +357,28 @@
   function lower(B, P, L, pose, base) {
     const y = L.y, r = L.r, mat = L.mat, w = pose.walk || 0;
     switch (P.legs) {
-      case 1: // pedestal de mármore com friso de ouro
-        B.C(0, y + 0.6, 0, 0, base, 0, r, r * 0.9, mat, { k: 1.0, g: G.tail });
-        B.X(0, 1.6, 0, 5, 1.6, 4, 0.5, M.stone, { k: 0, g: G.tail });
-        B.X(0, 3.6, 0, 4.2, 0.6, 3.4, 0.3, M.stone, { k: 0, g: G.tail });
-        B.X(0, 3.0, 3.4, 4.0, 0.35, 0.3, 0.1, M.metal, { k: 0, g: G.deco });
+      case 1: { // lótus sagrada: a flor de lótus flutuando embaixo do deus, que desce para dentro dela: três anéis de pétalas
+        //          rosadas de miolo branco (as de fora abertas, quase deitadas, as de dentro em pé), o miolo de ouro, duas folhas
+        //          redondas e o brilho divino embaixo; no andar a flor balança de leve
+        const s = B.s, ly = base + 0.4, sw = w * 0.25;
+        B.C(0, y + 0.6, 0, sw, ly + 1.2, 0, r * 0.95, r * 0.6, mat, { k: 1.2, g: G.tail });                       // o corpo desce na flor
+        B.E(sw, ly + 0.6, 0, 2.0, 0.6, 2.0, M.metal, { k: 0.3, g: G.tail });                                      // miolo de ouro
+        const heart = (R) => (x, yy, z) => Math.hypot(x / s - sw, z / s) < R;
+        //          pétalas: n, raio da base, comprimento, meia largura, inclinação (graus da vertical), giro, miolo branco até
+        for (const [n, r0, len, wd, tilt, a0, R, gi] of [[8, 1.3, 4.6, 1.7, 74, 0, 3.0, 0], [8, 1.0, 4.0, 1.45, 50, Math.PI / 8, 2.4, 3], [6, 0.6, 3.0, 1.1, 22, 0, 1.2, 6]]) {
+          const t = tilt * DEG;
+          for (let i = 0; i < n; i++) {
+            const a = a0 + (i / n) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+            const u = [ca * Math.sin(t), Math.cos(t), sa * Math.sin(t)], side = [-sa, 0, ca], nn = v3.cross(u, side);
+            const c = [sw + ca * r0 + u[0] * len * 0.5, ly + u[1] * len * 0.5, sa * r0 + u[2] * len * 0.5];
+            B.E(c[0], c[1], c[2], wd, len * 0.5, 0.32, M.pink, { k: 0.3, g: G.seg + gi + (i % 3), axes: [side, u, nn], mat2: M.white, pat: heart(R) });
+          }
+        }
+        for (const sd of [1, -1]) B.E(sd * 3.8 + sw, ly - 0.9, sd * 1.2, 3.3, 0.24, 2.5, M.leaf, { k: 0.2, g: G.deco, rot: [sd * 25, 0, 0] });   // folhas
+        B.T(sw, ly - 1.5, 0, 3.6, 0.42, M.holy, { k: 0, g: G.deco });                                            // brilho divino
+        B.E(sw, ly - 1.7, 0, 2.2, 0.35, 2.2, M.holy, { k: 0, g: G.deco });
         break;
+      }
       case 3: // pernas titânicas: coxa, joelheira e bota de ouro
         for (const sd of [1, -1]) {
           const gg = sd > 0 ? G.fl : G.fr, ph = w * sd;
@@ -441,7 +457,7 @@
     const P = mon.parts, B = builder(mon.size);
     const lean = (pose.atk || 0) * 0.5;
     const bobv = pose.walk ? Math.abs(pose.walk) * 0.6 : 0;
-    const base = P.legs === 1 ? 4.2 : P.legs === 3 ? 6.4 : 4;
+    const base = P.legs === 1 ? 4.4 : P.legs === 3 ? 6.4 : 4;
     const ty = base + 6 + bobv;
     const K = (BASES[P.body] || baseDivino)(B, P, ty, lean, pose);
     if (pose.wing && !K.head.kind) K.head.c = [K.head.c[0], K.head.c[1] + headSteady(pose), K.head.c[2]];   // em voo a cabeça fica mais parada
@@ -449,7 +465,7 @@
     arms(B, P, K, pose);
     head(B, P, K.head, mon.element, pal);
     bodySpecial(B, mon.element, K);
-    B.hover = P.legs === 1 || P.legs === 3 ? 0 : 3;
+    B.hover = P.legs === 3 ? 0 : 3;
     return B;
   }
 
@@ -458,8 +474,8 @@
     build: god,
     scale: (mon) => SCALE[mon.parts.body] || 1,
     yaw: () => ({ front: 16, side: 90, back: 164 }),
-    hovers: (mon) => mon.parts.legs !== 1 && mon.parts.legs !== 3,
-    // Asas Seráficas: voa (no pedestal, não)
+    hovers: (mon) => mon.parts.legs !== 3,   // só as Pernas Titânicas pisam no chão (a Lótus Sagrada flutua)
+    // Asas Seráficas: voa (pousado na lótus, não: as asas ficam abertas, paradas)
     flies: (mon) => mon.parts.arms === 2 && mon.parts.legs !== 1,
   });
 })();
