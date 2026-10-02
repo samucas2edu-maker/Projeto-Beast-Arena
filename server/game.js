@@ -24,6 +24,7 @@ const { createMarket } = require('./market');
 const { createPayments } = require('./payments');
 const { createSeason } = require('./season');
 const { createJobs } = require('./jobs');
+const { createEvents } = require('./events');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
@@ -61,6 +62,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   H.jobs = jobs;
   const season = createSeason(H);
   H.season = season;
+  const events = createEvents(H);
+  H.events = events;
   const story = createStory({ G, content, fail, progress });
   H.story = story;
   const pvp = createPvp(H);
@@ -962,6 +965,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   const social = createSocial(H);
   H.social = social;
   const store = createStore(H);
+  H.pushCosmetics = store.pushCosmetics;
   const market = createMarket(H);
   const payments = createPayments(H, paymentsOpts || {});
   progress.register(Cmd);
@@ -973,6 +977,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   market.register(Cmd);
   payments.register(Cmd);
   season.register(Cmd);
+  events.register(Cmd);
   jobs.register(Cmd);
   social.attach();
   jobs.attach();

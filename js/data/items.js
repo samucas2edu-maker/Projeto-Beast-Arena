@@ -242,6 +242,9 @@ const COSMETICS = {
   auraEstrelas:  { kind: 'aura', name: 'Aura de Estrelas', colors: ['#c08bff', '#ffcc4d', '#ffffff'], price: 150 },
   nomeAssinante: { kind: 'nameColor', name: 'Nome de Assinante', color: '#ff9f43', exclusive: 'sub' },
   auraTemporada: { kind: 'aura', name: 'Aura da Temporada', colors: ['#5fd4c4', '#e8fbff', '#ffd43b'], exclusive: 'pass' },
+  // Festival da Pesca (v0.31): só pela trilha premium do evento
+  nomeMarinho:     { kind: 'nameColor', name: 'Nome das Marés', color: '#43d6d0', exclusive: 'event' },
+  auraProfundezas: { kind: 'aura', name: 'Aura das Profundezas', colors: ['#1a6aa8', '#43d6d0', '#e6f7ff'], exclusive: 'event' },
 };
 const COSMETIC_IDS = Object.keys(COSMETICS);
 const COSMETIC_KINDS = ['nameColor', 'aura'];

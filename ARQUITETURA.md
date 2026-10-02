@@ -77,6 +77,8 @@ tools/admin.js        administração pelo terminal
 - `world.onEnter(fn)`, `world.onEnd(fn)`, `world.onHello(fn)` — entrou num mapa, saiu do jogo, conectou;
 - `world.pushTo(conta, msg)`, `sessionByName`, `sessionByEntity`, `distance`, `refreshVisibility`...
 
+Módulos: `progress.js` (bolsa, recompensas, diária, conquistas), `social.js`, `pvp.js`, `bosses.js`, `moderation.js`, `store.js` (Loja de Cristais, cosméticos), `market.js`, `payments.js` (Google Play), `season.js` (Passe de Temporada), `events.js` (eventos e o mini game de pesca, v0.31), `jobs.js` (profissões).
+
 Todo comando HTTP roda numa transação; depois de qualquer comando que muda o progresso, o núcleo confere as conquistas e as missões de "juntar itens" e recalcula o que o jogador vê no mapa (NPCs e portais que dependem da história). `db.tx` dentro de outra transação vira um *savepoint*, então um módulo pode chamar outro sem se preocupar.
 
 ## Dois canais de comunicação
@@ -203,7 +205,29 @@ assinatura (assinatura_mensal): o servidor pergunta a purchases.subscriptionsv2 
           até o fim do período pago; estornada, a leitura dos estornos pergunta à Google e, se foi revogada, acaba na hora
 passe premium (passe_temporada): produto comum; libera a trilha premium da temporada atual (de novo na mesma
           temporada: vira cristais; estorno fecha a trilha)
+premium de evento (passe_pesca, "eventPass"): produto comum; libera a trilha premium da edição de agora do
+          evento (de novo na mesma edição ou fora da data: vira cristais; estorno fecha a trilha da edição)
 ```
+
+### Eventos e o mini game de pesca (v0.31)
+
+```
+calendário (conteudo/eventos.json): start + days, voltando a cada every dias; cada edição recomeça p.events[id]
+coleta de pesca terminada (server/jobs.js › gather, na transação): events.onGather sorteia a Minhoca Dourada
+          pela raridade do recurso (só enquanto o festival acontece) e a resposta da coleta avisa em "worm"
+aparelho: event.fish.start {id}
+servidor: gasta 1 minhoca e sorteia a fisgada (fishRoll: espécie pela raridade, tamanho, tesouro) e a semente;
+          guarda em p.events[id].fish com a hora; devolve { seed, fish, frac, treasure, lv }
+aparelho: joga o mini game (js/data/events.js › fishGame, o mesmo arquivo do servidor) em quadros fixos de 1/60 s
+          e anota só os quadros em que o dedo apertou e soltou (toggles)
+aparelho: event.fish.finish {id, session, toggles}  (ou giveUp)
+servidor: confere os toques (fishTogglesOk), joga de novo (fishGameRun) e recusa quem termina antes do tempo do
+          jogo (o aparelho joga em tempo real); decide se pescou, o tamanho, a qualidade e os pontos (fishPoints)
+          e soma na trilha; tesouro pescado: +25 pontos e um prêmio sorteado no servidor
+```
+
+Determinismo do mini game: só soma, subtração, multiplicação, divisão e `min/max/abs/floor`, e todo sorteio sai da semente (`makeRng`). O teste joga dezenas de pescarias no servidor e num contexto à parte (o "aparelho") e confere que dão o mesmo resultado.
+
 
 ### Chefes
 

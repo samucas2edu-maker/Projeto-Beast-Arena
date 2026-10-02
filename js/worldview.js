@@ -72,14 +72,17 @@ const WorldView = {
       else if (e.key === 'Escape') this.toggleChat(false);
     });
     this.hud.input = chatInput;
-    hud.appendChild(el('div', { class: 'wh-bottom' }, [
-      this.hud.chatlog,
-      el('div', { class: 'wh-actions' }, [
-        el('button', { class: 'wh-btn', onclick: () => this.chatHistory(), 'aria-label': 'Histórico do chat' }, 'Log'),
-        el('button', { class: 'wh-btn', onclick: () => this.emotePicker(), 'aria-label': 'Emotes' }, ':)'),
-        el('button', { class: 'wh-btn', onclick: () => this.toggleChat(), 'aria-label': 'Conversar' }, 'Chat'),
-      ]),
-    ]));
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.menuEl()]));
+    // joystick (opção das Configurações): fica no canto de baixo à esquerda
+    this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
+    this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
+    this.joyArt();
+    this.hud.joy.addEventListener('pointerdown', (e) => this.joyDown(e));
+    this.hud.joy.addEventListener('pointermove', (e) => this.joyDrag(e));
+    this.hud.joy.addEventListener('pointerup', (e) => this.joyUp(e));
+    this.hud.joy.addEventListener('pointercancel', (e) => this.joyUp(e));
+    this.hud.joy.addEventListener('contextmenu', (e) => e.preventDefault());
+    hud.appendChild(this.hud.joy);
     hud.appendChild(chatInput);
     root.appendChild(hud);
     this.root = root; this.canvas = canvas;
@@ -89,7 +92,7 @@ const WorldView = {
     this.lines = [];
     // toque / clique
     let down = null;
-    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.menuOpen) this.toggleMenu(false); });
     canvas.addEventListener('pointerup', (e) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
@@ -113,6 +116,7 @@ const WorldView = {
     this.raf = requestAnimationFrame(loop);
     setTimeout(() => this.fit(), 0);
     this.refreshHud();
+    this.applyJoystick();
     return root;
   },
   unmount() {
@@ -125,6 +129,8 @@ const WorldView = {
     this.root = null;
     this.bubbles.clear();
     this.keys.clear();
+    this.joy = null; this.joySent = null; this.joyPending = null;
+    this.menuOpen = false;
   },
   isMounted() { return !!this.root && this.root.isConnected; },
 
@@ -294,6 +300,8 @@ const WorldView = {
       } else this.playerCard(e);
       return;
     }
+    // com o joystick ligado, tocar no chão não anda (NPCs, monstros, recursos e jogadores continuam no toque)
+    if (this.joyOn()) return;
     const x = Math.floor(p.x / WORLD_TILE), y = Math.floor(p.y / WORLD_TILE);
     if (x < 0 || y < 0 || x >= World.map.width || y >= World.map.height) return;
     this.marker = { x, y, t: performance.now(), bad: !World.isWalkable(x, y) };
@@ -322,6 +330,194 @@ const WorldView = {
     if (me.path && Math.hypot(bx - me.x, by - me.y) > 1.2) return;   // ainda longe do fim do passo
     World.go(bx + dx, by + dy);
   },
+
+  // ---------------- joystick (v0.31, opção das Configurações) ----------------
+  // Com ele ligado, tocar no chão não anda: o dedo no joystick pede ao servidor um trecho curto na direção (até
+  // JOY_AHEAD células em linha reta, só por onde dá para pisar, sem cortar quina e parando num portal) e renova o
+  // pedido antes de o caminho acabar; soltar para na próxima célula. Quem calcula o caminho continua sendo o
+  // servidor (o mesmo pedido "go" do toque, no máximo um a cada ~110 ms).
+  JOY_R: 40, JOY_AHEAD: 3,
+  JOY_DIRS: [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]],
+  joy: null, joySent: null, joyPending: null, joyT: 0,
+  joyOn() { return !!Settings.v.joystick; },
+  applyJoystick() {
+    if (!this.root || !this.hud.joy) return;
+    const on = this.joyOn();
+    this.hud.joy.classList.toggle('hidden', !on);
+    this.root.classList.toggle('with-joy', on);
+    if (!on) this.joyRelease();
+  },
+  // desenho (pixel art ampliada pelo CSS): aro com as quatro setas e a bola dourada
+  joyArt() {
+    const base = this.hud.joy.querySelector('.wh-joy-base').getContext('2d');
+    const P = (ctx, c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+      const d = Math.hypot(x + 0.5 - 20, y + 0.5 - 20);
+      if (d <= 19.5 && d > 17.5) P(base, '#0b1118', x, y);
+      else if (d <= 17.5 && d > 15.5) P(base, 'rgba(255,246,216,0.55)', x, y);
+      else if (d <= 15.5) P(base, d > 9 ? 'rgba(14,22,33,0.5)' : 'rgba(14,22,33,0.32)', x, y);
+    }
+    // setas (centradas no meio do aro: 40 é par, o centro fica entre os pixels 19 e 20)
+    for (let k = 0; k < 3; k++) {
+      for (let i = 19 - k; i <= 20 + k; i++) {
+        P(base, '#fff6d8', i, 6 + k); P(base, '#fff6d8', i, 33 - k);      // cima e baixo
+        P(base, '#fff6d8', 6 + k, i); P(base, '#fff6d8', 33 - k, i);      // esquerda e direita
+      }
+    }
+    const k = this.hud.joyKnob.getContext('2d');
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+      const d = Math.hypot(x + 0.5 - 9, y + 0.5 - 9);
+      if (d > 8.6) continue;
+      const lit = Math.hypot(x + 0.5 - 6.5, y + 0.5 - 6);
+      P(k, d > 7.4 ? '#1a140c' : lit < 2.2 ? '#fff6d8' : lit < 5 ? '#ffd76a' : d > 6 ? '#8a6424' : '#c9a045', x, y);
+    }
+  },
+  joyDown(e) {
+    e.preventDefault();
+    const r = this.hud.joy.getBoundingClientRect();
+    this.joy = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, vx: 0, vy: 0, dir: null };
+    try { this.hud.joy.setPointerCapture(e.pointerId); } catch (err) { /* sem captura: segue pelos eventos do próprio joystick */ }
+    this.joyDrag(e);
+  },
+  joyDrag(e) {
+    const j = this.joy;
+    if (!j || e.pointerId !== j.id) return;
+    let dx = e.clientX - j.cx, dy = e.clientY - j.cy;
+    const d = Math.hypot(dx, dy), R = this.JOY_R;
+    if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+    this.hud.joyKnob.style.transform = 'translate(' + Math.round(dx) + 'px, ' + Math.round(dy) + 'px)';
+    j.vx = dx / R; j.vy = dy / R;
+    // 8 direções, com uma zona morta no meio
+    j.dir = Math.hypot(j.vx, j.vy) < 0.3 ? null : this.JOY_DIRS[((Math.round(Math.atan2(j.vy, j.vx) / (Math.PI / 4)) % 8) + 8) % 8];
+  },
+  joyUp(e) {
+    if (!this.joy || (e && e.pointerId !== this.joy.id)) return;
+    this.joyRelease();
+  },
+  joyRelease() {
+    const had = !!this.joy;
+    this.joy = null;
+    if (this.hud.joyKnob) this.hud.joyKnob.style.transform = '';
+    if (had) this.joyStop();
+  },
+  // a cada quadro: com o dedo numa direção, pede o próximo trecho quando o caminho de agora está acabando
+  joyTick(t) {
+    const j = this.joy;
+    if (!j || !j.dir || !World.map || World.status !== 'online' || t - this.joyT < 110) return;
+    const me = World.me();
+    if (!me) return;
+    const end = me.path ? me.path[me.path.length - 1] : null;
+    const pend = this.joyPending;
+    if (pend && end && end[0] === pend[0] && end[1] === pend[1]) this.joyPending = null;
+    else if (pend && t - pend.t < 450) return;          // esperando a resposta do último pedido
+    const same = this.joySent && this.joySent[0] === j.dir[0] && this.joySent[1] === j.dir[1];
+    if (same && end && Math.hypot(end[0] - me.x, end[1] - me.y) > 1.5) return;   // ainda tem caminho nessa direção
+    // de onde sai: o fim do caminho (mesma direção) ou a célula para onde já está indo (o servidor termina o passo)
+    const from = same && end ? end : me.path ? me.path[Math.min(me.k, me.path.length - 1)] : [Math.round(me.x), Math.round(me.y)];
+    const to = this.joyTarget(from, j);
+    if (!to || (end && to[0] === end[0] && to[1] === end[1])) return;            // parede na frente
+    this.joyT = t;
+    this.joySent = j.dir.slice();
+    this.joyPending = Object.assign(to.slice(), { t });
+    World.go(to[0], to[1]);
+  },
+  // até JOY_AHEAD células em linha reta; com a frente fechada na diagonal, desliza pela parede (o eixo mais
+  // parecido com o do dedo primeiro)
+  joyTarget(from, j) {
+    const [dx, dy] = j.dir;
+    const tries = [j.dir];
+    if (dx && dy) {
+      const hx = Math.abs(j.vx) >= Math.abs(j.vy);
+      tries.push(hx ? [dx, 0] : [0, dy], hx ? [0, dy] : [dx, 0]);
+    }
+    for (const [sx, sy] of tries) {
+      let x = from[0], y = from[1], n = 0;
+      while (n < this.JOY_AHEAD) {
+        const nx = x + sx, ny = y + sy;
+        if (!World.isWalkable(nx, ny)) break;
+        if (sx && sy && (!World.isWalkable(x + sx, y) || !World.isWalkable(x, y + sy))) break;   // quina
+        x = nx; y = ny; n++;
+        if (this.portalAt(x, y)) break;          // o caminho termina no portal (é assim que se passa por ele)
+      }
+      if (n) return [x, y];
+    }
+    return null;
+  },
+  portalAt(x, y) { return (World.map.portals || []).some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h); },
+  // soltou: para na célula para onde já está indo
+  joyStop() {
+    this.joySent = null;
+    this.joyPending = null;
+    const send = () => {
+      const me = World.me();
+      if (this.joy || !me || !me.path || World.status !== 'online') return;
+      const c = me.path[Math.min(me.k, me.path.length - 1)], end = me.path[me.path.length - 1];
+      if (c[0] === end[0] && c[1] === end[1]) return;
+      this.joyT = performance.now();
+      World.go(c[0], c[1]);
+    };
+    const wait = 110 - (performance.now() - this.joyT);
+    if (wait > 0) setTimeout(send, wait); else send();
+  },
+
+  // ---------------- menu do canto (v0.31): Eventos, Chat, Emotes e Log num botão só ----------------
+  menuOpen: false,
+  MENU_ICONS: {
+    // 9x9: # = cor do ícone, o = contorno escuro
+    menu: ['.ooooooo.', 'o#######o', 'o#.#.#.#o', 'o#######o', '.oo###oo.', '...o#o...', '....o....', '.........', '.........'],
+    close: ['o.......o', '.o#...#o.', '..o#.#o..', '...o#o...', '..o#.#o..', '.o#...#o.', 'o.......o', '.........', '.........'],
+    events: ['....o....', '...o#o...', 'oooo#oooo', 'o#######o', '.o#####o.', '..o###o..', '.o##o##o.', '.o#o.o#o.', '.oo...oo.'],
+    chat: ['ooooooooo', 'o#######o', 'o#ooooo#o', 'o#######o', 'o#ooo###o', 'o#######o', 'ooo#ooooo', '..o#o....', '..oo.....'],
+    emote: ['..ooooo..', '.o#####o.', 'o##o#o##o', 'o#######o', 'o#o###o#o', 'o##ooo##o', '.o#####o.', '..ooooo..', '.........'],
+    log: ['ooooooo..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'ooooooo..'],
+  },
+  menuIcon(name, color) {
+    const rows = this.MENU_ICONS[name];
+    const c = el('canvas', { class: 'wh-mi', width: '9', height: '9' });
+    const ctx = c.getContext('2d');
+    rows.forEach((r, y) => [...r].forEach((ch, x) => {
+      if (ch === '.') return;
+      ctx.fillStyle = ch === 'o' ? '#0b1118' : color;
+      ctx.fillRect(x, y, 1, 1);
+    }));
+    return c;
+  },
+  menuEl() {
+    const items = [
+      ['events', 'Eventos', '#ffd43b', () => Screens.events()],
+      ['chat', 'Chat', '#9ff5e8', () => this.toggleChat()],
+      ['emote', 'Emotes', '#ffe27a', () => this.emotePicker()],
+      ['log', 'Log', '#d6dde4', () => this.chatHistory()],
+    ];
+    const list = el('div', { class: 'wh-menu-list' }, items.map(([id, label, color, fn], i) => {
+      const b = el('button', { class: 'wh-mbtn', style: { '--i': String(items.length - 1 - i) }, 'aria-label': label, onclick: () => { this.toggleMenu(false); fn(); } },
+        [this.menuIcon(id, color), el('span', null, label)]);
+      if (id === 'events') {
+        this.hud.eventsBadge = el('i', { class: 'wh-badge hidden' });
+        b.appendChild(this.hud.eventsBadge);
+      }
+      return b;
+    }));
+    this.hud.menuBadge = el('i', { class: 'wh-badge hidden' });
+    this.hud.menuBtn = el('button', { class: 'wh-btn wh-menu-btn', 'aria-label': 'Menu: eventos, chat, emotes e histórico', 'aria-expanded': 'false', onclick: () => this.toggleMenu() },
+      [this.menuIcon('menu', '#fff6d8'), this.hud.menuBadge]);
+    this.hud.menu = el('div', { class: 'wh-menu' }, [list, this.hud.menuBtn]);
+    return this.hud.menu;
+  },
+  toggleMenu(on) {
+    if (!this.hud.menu) return;
+    this.menuOpen = on != null ? on : !this.menuOpen;
+    this.hud.menu.classList.toggle('open', this.menuOpen);
+    this.hud.menuBtn.setAttribute('aria-expanded', this.menuOpen ? 'true' : 'false');
+    this.hud.menuBtn.replaceChild(this.menuIcon(this.menuOpen ? 'close' : 'menu', '#fff6d8'), this.hud.menuBtn.firstChild);
+  },
+  // aviso no botão: algum evento com prêmio para pegar ou com o que fazer (o servidor manda em events.list)
+  refreshEventsBadge() {
+    if (!this.hud.menuBadge) return;
+    const on = typeof Game !== 'undefined' && Game.eventsAlert && Game.eventsAlert();
+    this.hud.menuBadge.classList.toggle('hidden', !on);
+    this.hud.eventsBadge.classList.toggle('hidden', !on);
+  },
   // tocar em outro jogador: ações sociais (perfil, sussurro, grupo, troca, duelo...)
   playerCard(e) { Screens.playerMenu(e); },
   // tocar num recurso: confere o que dá para conferir aqui (o servidor decide) e pede a coleta
@@ -340,6 +536,7 @@ const WorldView = {
     this.last = t;
     World.update(dt);
     this.keyMove(t);
+    this.joyTick(t);
     Avatar.pump(4);
     MonsterSprites.pump(4);
     Mounts.pump(4);

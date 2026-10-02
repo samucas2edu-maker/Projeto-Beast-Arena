@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.30.0';
+const GAME_VERSION = '0.31.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -15,6 +15,7 @@ const Game = {
   account: null,    // { username }
   character: null,  // { name, look } — personagem do jogador
   quests: [],       // diário de missões (servidor)
+  events: null,     // eventos de agora (events.list): o aviso no menu do canto do mapa
   config: { dev: false },
   _busy: 0,
   _loading: 0,
@@ -132,6 +133,24 @@ const Game = {
     return { owned, bonds: owned ? this.bondsOf(mon) : [], bondProgress: owned ? this.bondProgress(mon) : [] };
   },
 
+  // ---------- eventos (v0.31) ----------
+  async refreshEvents() {
+    if (!this.s) return;
+    try { const r = await Net.cmd('events.list'); this.events = r.events || []; } catch (e) { /* tenta de novo depois */ }
+    if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+  },
+  // o servidor mandou a visão de um evento: atualiza o resumo (nível, prêmios, minhocas) e o aviso
+  setEvent(ev) {
+    if (!ev) return;
+    if (!this.events) this.events = [];
+    const i = this.events.findIndex((e) => e.id === ev.id);
+    const sum = { id: ev.id, name: ev.name, kind: ev.kind, desc: ev.desc, active: true, start: ev.start, end: ev.end, edition: ev.edition, pts: ev.pts, perTier: ev.perTier, tier: ev.tier, tiers: ev.tiers, premium: ev.premium, claimable: ev.claimable, worms: ev.worms };
+    if (i >= 0) this.events[i] = sum; else this.events.push(sum);
+    if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+  },
+  // aviso no menu do canto: algum evento com prêmio para pegar ou com minhoca para pescar
+  eventsAlert() { return (this.events || []).some((e) => e.active && (e.claimable > 0 || (e.kind === 'pesca' && e.worms > 0))); },
+
   // ---------- missões ----------
   async refreshQuests() {
     if (!this.s) return;
@@ -225,6 +244,17 @@ const Game = {
     const it = ITEMS[m.item];
     UI.toast('+' + m.n + ' ' + (it ? it.name : m.item) + ' · +' + m.xp + ' XP de ' + JOBS[m.job].name, 'ok');
     Sound.play(m.up ? 'level' : 'coin');
+    // Festival da Pesca (v0.31): achou a Minhoca Dourada junto com o peixe
+    if (m.worm) {
+      setTimeout(() => {
+        UI.toast('Uma Minhoca Dourada! Use no ' + (m.worm.name || 'evento') + ' (menu do canto › Eventos).', 'ok', 4500);
+        Sound.play('worm');
+        Sound.vibrate(30);
+      }, 450);
+      const e = (this.events || []).find((x) => x.id === m.worm.event);
+      if (e) e.worms = (e.worms || 0) + m.worm.n; else this.refreshEvents();
+      if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+    }
     this.notes(m.notes);
     Screens.topbar();
   },
@@ -666,6 +696,7 @@ const Screens = {
     WorldView.refreshHud();
     Sound.music('world');
     if (!Game.quests.length) Game.refreshQuests();
+    Game.refreshEvents();
     // uma vez por sessão: selos (correio, amigos) e a recompensa do dia
     if (!Game._socialChecked) { Game._socialChecked = true; Game.refreshBadges(); Store.reconcile().catch(() => {}); }
     if (Game.dailyReady() && Game._dailyShown !== Game.today()) { Game._dailyShown = Game.today(); setTimeout(() => { if (Screens.current === 'world') Screens.daily(true); }, 900); }

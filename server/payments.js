@@ -114,6 +114,11 @@ function createPayments(H, opts = {}) {
       if (H.season.unlockPremium(p)) got.push('Passe de Temporada premium liberado');
       else { refund = SEASON_REFUND; H.progress.gainCrystals(p, refund, 'passe já liberado: compensação', 'bought'); got.push('+' + refund + ' cristais (o passe desta temporada já estava liberado)'); }
     }
+    // premium de um evento (v0.31): uma vez por edição; já liberado ou fora da data, vira cristais
+    if (pack.eventPass) {
+      if (H.events.unlockPremium(p, pack.eventPass)) got.push(pack.name + ' liberado');
+      else { refund += SEASON_REFUND; H.progress.gainCrystals(p, SEASON_REFUND, 'premium do evento já liberado (ou fora da data): compensação', 'bought'); got.push('+' + SEASON_REFUND + ' cristais (o premium deste evento já estava liberado ou o evento acabou)'); }
+    }
     return { got, crystals: crystals + refund };
   }
   // assinatura: p.sub = { until, product, token } (conferida na Google; o modo de teste só simula)
@@ -127,7 +132,8 @@ function createPayments(H, opts = {}) {
     if (dup) return { already: true, status: dup.status };
     const { got, crystals } = grantPack(p, pack, qty, 'compra: ' + pack.name);
     const season = pack.seasonPass && p.seasonPass ? p.seasonPass.season : undefined;
-    db.insertPurchase({ accountId, provider, productId: pack.id, token, orderId, status: 'credited', grant: { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season }, crystals }, Date.now());
+    const eventPass = pack.eventPass && !crystals ? { id: pack.eventPass, n: H.events.editionNow(pack.eventPass) } : undefined;
+    db.insertPurchase({ accountId, provider, productId: pack.id, token, orderId, status: 'credited', grant: { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass }, crystals }, Date.now());
     return { credited: pack.name, got };
   }
   const packOf = (id) => (typeof id === 'string' && has(packs(), id) ? packs()[id] : fail(404, 'Pacote desconhecido.'));
@@ -139,8 +145,10 @@ function createPayments(H, opts = {}) {
       return {
         play: !!play, test: testMode,
         packs: Object.values(packs()).map((k) => ({ id: k.id, name: k.name, desc: k.desc, crystals: k.crystals, bonus: k.bonus, once: k.once, pass: k.pass, price: k.price,
-          seasonPass: k.seasonPass || undefined, subscription: k.subscription || undefined,
-          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && H.season.current() && p.seasonPass.season === H.season.current().n) : false })),
+          seasonPass: k.seasonPass || undefined, subscription: k.subscription || undefined, eventPass: k.eventPass || undefined,
+          inactive: k.eventPass ? !H.events.isActive(k.eventPass) : undefined,
+          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && H.season.current() && p.seasonPass.season === H.season.current().n)
+            : k.eventPass ? H.events.premiumOn(p, k.eventPass) : false })),
         pass: p.pass && p.pass.until > Date.now() ? { until: p.pass.until, daily: p.pass.daily, ready: p.pass.last !== dayOf(Date.now()) } : null,
         sub: G.subActive(p, Date.now()) ? { until: p.sub.until, product: p.sub.product } : null,
       };
@@ -297,6 +305,8 @@ function createPayments(H, opts = {}) {
         H.progress.revokeCrystals(p, pur.crystals, 'estorno: ' + pur.product_id);
         if (pur.grant && pur.grant.pass && p.pass) p.pass.until = Math.max(Date.now(), p.pass.until - pur.grant.pass.days * (pur.grant.qty || 1) * DAY);
         if (pur.grant && pur.grant.seasonPass && p.seasonPass && p.seasonPass.season === pur.grant.seasonPass && !pur.crystals) p.seasonPass.premium = false;
+        const ep = pur.grant && pur.grant.eventPass;
+        if (ep && p.events && p.events[ep.id] && p.events[ep.id].n === ep.n) p.events[ep.id].premium = false;
         db.savePlayer(pur.account_id, p, Date.now());
         H.progress.sendMail(pur.account_id, { sender: 'Beast Arena', subject: 'Compra estornada', body: 'A compra "' + pur.product_id + '" foi estornada ou reembolsada pela Google Play, então os ' + pur.crystals + ' cristais dela foram retirados da sua conta.' });
       });

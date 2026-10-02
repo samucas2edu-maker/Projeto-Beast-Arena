@@ -1105,6 +1105,136 @@ const ItemIcons = (() => {
       '..ggg..',
       '..ggg..',
     ] },
+    // ---------------- Festival da Pesca (v0.31): a minhoca, o baú e os peixes do mini game ----------------
+    worm: [
+      '...........bbb',
+      '..........baaab',
+      '..bbb.....aakab',
+      '.baaab...baaac.',
+      'baacaab..aacc..',
+      'aac..caaaacc...',
+      'cc....cccc.....',
+    ],
+    chest: [
+      '.ssssssssssss.',
+      'srrrrrrrrrrrrs',
+      'srrrrryyrrrrrs',
+      'syyyyyzzyyyyys',
+      'srrrrrzzrrrrrs',
+      'srrrrrrrrrrrrs',
+      'srrrrrrrrrrrrs',
+      '.ssssssssssss.',
+    ],
+    // peixes: cabeça para a esquerda (a = corpo, b/c = claro/escuro, d = barriga ou listras, g = nadadeiras, k = olho)
+    fSlim: [
+      '...bbbbbbb.....',
+      '.bbaaaaaaaab..g',
+      'bkwaaaaaaaaabgg',
+      'aaaaaaaaaaaaagg',
+      '.ddddddddddacgg',
+      '..ddddddddcc..g',
+      '....g...g......',
+    ],
+    fStripe: [
+      '...bbbbbbb.....',
+      '.bbadaadaaab..g',
+      'bkwadaadaadabgg',
+      'aaaadaadaadaagg',
+      '.ddddddddddacgg',
+      '..ddddddddcc..g',
+      '....g...g......',
+    ],
+    fRound: [
+      '....ggggg......',
+      '...gbbbbbbb....',
+      '..bbaaaaaaab...',
+      '.bkwaaaaaaaab.g',
+      'baaaaaaaaaaaabg',
+      'aaaaaaaaaaaaagg',
+      '.addddddddddagg',
+      '..ddddddddddc.g',
+      '...cdddddcc....',
+      '.....g..g......',
+    ],
+    fKoi: [
+      '....ggggg......',
+      '...gbbbbbbb....',
+      '..bbddaaaddb...',
+      '.bkwdddaaddab.g',
+      'baaaddaaaaaaabg',
+      'aaaaaaaddaaaagg',
+      '.aaaaaddddaaagg',
+      '..aaaaaddaaac.g',
+      '...caaaaaacc...',
+      '.....g..g......',
+    ],
+    fPuffer: [
+      '...g..g..g....',
+      '.g.bbbbbbb.g..',
+      '..baaaaaaab...',
+      'gbkwaaaaaaab.g',
+      '.baaaaaaaaaab.',
+      'gaaaaaaaaaaaag',
+      '.adddddddddag.',
+      'g.dddddddddc.g',
+      '...cdddddcc...',
+      '.g..g..g..g...',
+    ],
+    fEel: [
+      '.bbb............',
+      'bkwab...bbb.....',
+      'aaaaab.baaab..gg',
+      '.cdaaabaaaaabgg.',
+      '..cdddaaddaac...',
+      '.....cc..cc.....',
+    ],
+    fSquid: [
+      '....bbbb....',
+      '...baaaab...',
+      '..baaaaaab..',
+      '.baaaaaaaab.',
+      '.aaaaaaaaaa.',
+      '.akwaaaakwa.',
+      '..adddddda..',
+      '.a.a.aa.a.a.',
+      'a..a.aa.a..a',
+      'a.a..a.a.a.a',
+      '..a..a..a...',
+    ],
+    fSword: [
+      '.......ggg......',
+      '....bbbbbbbb...g',
+      'mmmbkwaaaaaaabgg',
+      '...aaaaaaaaaaagg',
+      '....dddddddddc.g',
+      '.......g........',
+    ],
+    fRay: [
+      '.......bb.......',
+      '......baab......',
+      '....bbaaaabb....',
+      '..bbaagaagaabb..',
+      'bbaaaaaaaaaaaabb',
+      'aaaaaakaakaaaaaa',
+      '.aaaaaaaaaaaaaa.',
+      '...aagaaaagaa...',
+      '.....aaaaaa.....',
+      '.......cc.......',
+      '.......c........',
+      '........c.......',
+    ],
+    fLevi: [
+      '..g.g.g.........',
+      '..gggggbbbbb....',
+      '.bbaaaaaaaaab..g',
+      'bkwaaaaaaaaaab.g',
+      'aaaaaaaaaaaaaabg',
+      'aaddaaddaaddaagg',
+      '.dddddddddddaagg',
+      '..ddddddddddc.gg',
+      '...ccddddcc...g.',
+      '.....g...g......',
+    ],
   };
 
   // cores fixas das letras que não vêm do item
@@ -1228,10 +1358,13 @@ const ItemIcons = (() => {
     }
     if (d.kind === 'saddle') {
       if (d.mount && d.mount.boat) return S('hull', '#b07a48', '#7a5030');
+      // as exclusivas (v0.31): a Grande Fênix do passe e a Dama das Águas do festival
+      if (d.exclusive) return S(['saddle', 'sparkle'], d.color, '#ffe08a', null, d.exclusive === 'pass' ? 'lendario' : 'epico');
       return S(d.masterpiece ? ['saddle', 'sparkle'] : 'saddle', LEATHER[lv], '#e2bb84', null, d.masterpiece ? 'lendario' : null);
     }
     if (d.kind === 'skin') {
       const look = d.look || {};
+      if (d.exclusive) return S(['shirt', 'sparkle'], outfitColor(look.color || 0), '#b9a66c', null, 'epico');
       return S(d.masterpiece ? ['shirt', 'sparkle'] : 'shirt', outfitColor(look.color || 0), '#ffd43b', null, d.masterpiece ? 'lendario' : null);
     }
     if (d.kind === 'consumable' && d.use) {
@@ -1275,6 +1408,15 @@ const ItemIcons = (() => {
     'src:wild': S('paw', '#b08850'), 'src:trainer': S('medal', '#4aa8ff', '#3a6ad8', '#ffd43b'), 'src:boss': S('crown', '#ffcc4d'),
     'src:pvp': S('swords', '#c8d0d8', null, '#ffcc4d'), 'src:quest': S('scroll', '#d2b07a', null, '#e05050'), 'src:daily': S('box', '#c08a52', null, '#e04040'),
   };
+  // os peixes do Festival da Pesca: o modelo e as cores de cada espécie (ref 'fish:<espécie>')
+  const FISH_ICON = {
+    lambari: ['fSlim', '#e8c45a', '#fff0b0', '#c8902a'], tilapia: ['fStripe', '#7a9a6a', '#d8e0c8', '#4a6a3a'],
+    carpa: ['fRound', '#b8c4cc', '#f4f6f8', '#7a8693'], truta: ['fStripe', '#7fa8c8', '#ff8a9a', '#3a6a8a'],
+    robalo: ['fStripe', '#9aa8b0', '#3a3a4a', '#5a6a7a'], baiacu: ['fPuffer', '#e8d070', '#fff8d0', '#8a6a2a'],
+    enguia: ['fEel', '#3a5a8a', '#ffe066', '#1a2a4a'], lula: ['fSquid', '#c86a8a', '#f8c8d8', '#7a2a4a'],
+    espada: ['fSword', '#4a7ab8', '#e8f0f8', '#1a3a6a'], koi: ['fKoi', '#f4f2ec', '#ff5a2a', '#e8a838'],
+    arraia: ['fRay', '#5a6ad8', '#e8f4ff', '#ffd43b'], leviata: [['fLevi', 'sparkle'], '#ffcc4d', '#fff3a6', '#ff9a3a'],
+  };
   const JOB_ICON = {
     miner: () => S('pickaxe', METAL[0]), lumberjack: () => S('axe', METAL[2]), farmer: () => S('hoe', METAL[1]),
     trapper: () => S('boomerang', '#c8945a'), fisher: () => S('rod', METAL[3]),
@@ -1300,6 +1442,11 @@ const ItemIcons = (() => {
       return c.kind === 'aura' ? S('auraRing', c.colors[0], c.colors[1], c.colors[2], 'epico') : S('tag', c.color);
     }
     if (id.startsWith('job:')) return JOB_ICON[id.slice(4)] ? JOB_ICON[id.slice(4)]() : S('hammer', '#a6b0b8');
+    if (id.startsWith('fish:')) {
+      const f = FISH_ICON[id.slice(5)], sp = typeof FISH_SPECIES !== 'undefined' ? FISH_SPECIES[id.slice(5)] : null;
+      return f ? S(f[0], f[1], f[2], f[3], sp ? sp.rar : null) : S('fish', '#7fb8e0', '#f0f0e8');
+    }
+    if (id === 'chest') return S('chest', '#c08a52');
     if (MONEY[id]) return MONEY[id];
     if (has(POTIONS, id) && !(typeof ITEMS !== 'undefined' && has(ITEMS, id))) return potionSpec(id);
     const d = typeof ITEMS !== 'undefined' && has(ITEMS, id) ? ITEMS[id] : obj;
@@ -1308,10 +1455,11 @@ const ItemIcons = (() => {
       const r = JOB_RECIPES[d.recipe];
       const out = r.out.potion ? potionSpec(r.out.potion) : spec(r.out.item);
       const mp = r.out.item && ITEMS[r.out.item] && ITEMS[r.out.item].masterpiece;
-      return Object.assign({}, out, { t: out.t.filter((t) => t !== 'sparkle').concat(['scrollSm']), rar: mp ? 'lendario' : r.shop || r.quest ? null : 'raro' });
+      return Object.assign({}, out, { t: out.t.filter((t) => t !== 'sparkle').concat(['scrollSm']), rar: mp ? 'lendario' : r.event ? 'epico' : r.shop || r.quest ? null : 'raro' });
     }
     if (d && (d.job || ['tool', 'jewel', 'saddle', 'skin', 'resource'].includes(d.kind))) { const s = jobSpec(id, d); if (s) return s; }
     if (d && d.kind === 'quest') return questSpec(id, d);
+    if (d && d.kind === 'event') return S(['worm', 'sparkle'], d.color || '#ffcc4d', null, null, 'epico');
     if (d && d.kind === 'consumable') return S('vial', d.color);
     if (d && d.kind === 'material') return S('orb', d.color);
     if (d && d.kind === 'token') return S('medal', d.color, '#c03030', '#ffd43b');

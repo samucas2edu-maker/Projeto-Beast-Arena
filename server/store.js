@@ -74,7 +74,7 @@ function createStore(H) {
       const p = H.need(ctx);
       const id = typeof a.id === 'string' && has(G.COSMETICS, a.id) ? a.id : fail(400, 'Cosmético inválido.');
       const c = G.COSMETICS[id];
-      if (c.exclusive) fail(409, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : 'Exclusivo do Passe de Temporada.');
+      if (c.exclusive) fail(409, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : c.exclusive === 'event' ? 'Prêmio do Festival da Pesca.' : 'Exclusivo do Passe de Temporada.');
       if (!p.cosmetics) p.cosmetics = { owned: {} };
       if (p.cosmetics.owned[id]) fail(409, 'Você já tem ' + c.name + '.');
       H.progress.spendCrystals(p, c.price, 'visual: ' + c.name);
@@ -120,7 +120,7 @@ function createStore(H) {
     });
   }
 
-  return { register, attach, READ_ONLY: ['crystals.log'] };
+  return { register, attach, pushCosmetics, READ_ONLY: ['crystals.log'] };
 }
 
 module.exports = { createStore };

@@ -995,6 +995,146 @@ const Mounts = (() => {
     return B;
   }
 
+  // ============================================================
+  // GRANDE FÊNIX (v0.31, exclusiva do Passe de Temporada premium, no nível 1): a fênix ancestral, bem maior que a
+  // da obra-prima. Penas douradas e peito branco-dourado, asas largas que vão do carmim ao ouro com as pontas em
+  // fogo azul, coroa de três plumas de fogo com uma auréola de luz atrás da cabeça e a cauda de sete plumas longas
+  // com "olhos" de chama nas pontas. Parada, fica de pé com as chamas tremulando; andando, voa baixo batendo as asas.
+  // ============================================================
+  function greatPhoenix(pose) {
+    const B = builder(1.8);
+    const moving = pose.run != null, ph = moving ? pose.run : 0;
+    const fly = moving;
+    const alt = fly ? 6.2 + Models.flightPose(ph).bob * 0.9 : 0;            // sobe no fim da descida, afunda na subida
+    const flick = pose.breath ? 1 : 0;
+    const by = 12.8 + alt + (pose.breath ? -0.3 : 0);
+    // pernas douradas com calças de penas e garras claras (de pé) ou recolhidas (voando)
+    for (const [sd, g] of [[1, 10], [-1, 11]]) {
+      const hip = [sd * 2.2, by - 2.6, 0.2];
+      const ftp = fly ? [sd * 2.2, by - 6.8, -2.8] : [sd * 2.4, 0.9, 0.8];
+      const k = ik(hip, ftp, 4.9, 5.9, [0, 0, -1]);
+      B.E(hip[0], hip[1] + 0.2, hip[2], 1.7, 2.0, 1.7, M.body, { k: 0.6, g });
+      B.C(hip[0], hip[1], hip[2], k.j[0], k.j[1], k.j[2], 1.1, 0.8, M.beak, { k: 0.3, g });
+      B.C(k.j[0], k.j[1], k.j[2], k.end[0], k.end[1], k.end[2], 0.8, 0.6, M.beak, { k: 0.3, g });
+      for (const d of [-0.9, 0, 0.9]) B.C(ftp[0], ftp[1], ftp[2], ftp[0] + d * 1.2, ftp[1] - 0.5, ftp[2] + 2.2 - Math.abs(d) * 0.4, 0.45, 0.15, M.horn, { k: 0.2, g });
+    }
+    B.push([0, by, 0], 0, fly ? -8 : 0, 0);
+    B.E(0, 0, 0, 4.2, 4.3, 5.6, M.body, { k: 1.5, g: 0 });
+    B.E(0, 1.6, -1.2, 3.2, 2.4, 4.6, M.accent, { k: 1.2, g: 0 });              // dorso carmim
+    B.E(0, -0.6, 3.4, 3.4, 3.6, 2.9, M.belly, { k: 1.3, g: 0 });               // peito branco-dourado
+    for (const [x, y, z] of [[2.0, -1.8, 5.2], [-2.0, -1.8, 5.2], [0, -3.0, 4.6]]) B.E(x, y, z, 1.6, 1.4, 1.4, M.belly, { k: 0.8, g: 0 });
+    // cauda de sete plumas longas (as do meio mais compridas) com olhos de chama nas pontas
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 1.5, w = Math.sin(ph * TAU * (fly ? 1 : 0) + i * 0.9) * (fly ? 1.1 : 0.3);
+      const L = 1 - Math.abs(i / 6 - 0.5) * 0.5;
+      const p0 = [Math.sin(a) * 0.9, 0.4, -4.8], p1 = [Math.sin(a) * 3.2 + w, -1.2 + Math.cos(a) * 1.4, -10.4 * L - 0.6];
+      const p2 = [Math.sin(a) * 4.8 + w * 1.6, -2.8 + flick * 0.6, -17.6 * L + Math.abs(a) * 1.6];
+      B.limb([p0, p1, p2], 1.0, 0.55, i % 2 ? M.body : M.accent, { k: 0.3, g: 2 });
+      B.E(p2[0], p2[1], p2[2], 1.5, 0.5, 1.9, M.flame, { k: 0.4, g: 2 });
+      B.E(p2[0], p2[1] + 0.25, p2[2], 0.8, 0.5, 1.0, M.flameCore, { k: 0, g: 2 });
+      B.C(p2[0], p2[1], p2[2] - 1.0, p2[0], p2[1] + 2.4 + flick * 0.8, p2[2] - 2.8, 1.0, 0.15, M.flame, { k: 0.4, g: 2 });
+    }
+    // asas largas (pontas em fogo azul)
+    for (const sd of [1, -1]) featherWing(B, sd, [sd * 3.3, 2.9, 2.2], fly, ph, { span: 16, mat: M.body, featherMat: M.accent, tipMat: M.flameCore, feather: 9, fw: 1.35, n: 7 });
+    saddle(B, 4.2, -0.4, 3.3, { girth: 5.2 });
+    // ---------- cabeça: coroa de três plumas de fogo e a auréola de luz ----------
+    B.push([0, 4.6, 5.6], 0, fly ? 6 : -4, 0);
+    B.C(0, -2.4, -1.6, 0, 1.4, 0.8, 2.6, 2.4, M.body, { k: 0.9, g: 3 });
+    B.E(0, 2.8, 1.8, 3.1, 2.8, 3.0, M.body, { k: 0.8, g: 3 });
+    B.E(0, 1.9, 3.1, 2.2, 1.5, 1.9, M.belly, { k: 0.6, g: 3 });               // faces claras
+    B.C(0, 2.6, 4.2, 0, 1.4, 7.2, 1.35, 0.2, M.beak, { k: 0.3, g: 3 });       // bico dourado
+    for (let i = -1; i <= 1; i++) {
+      const h = (i ? 4.0 : 5.8) + flick * 0.7;
+      B.C(i * 1.2, 4.4, 1.0 - Math.abs(i) * 0.4, i * 2.1, 4.4 + h, -1.2, 1.05, 0.2, M.flame, { k: 0.4, g: 4 });
+      B.C(i * 1.2, 4.5, 1.3 - Math.abs(i) * 0.4, i * 1.7, 4.5 + h * 0.62, -0.3, 0.55, 0.12, M.flameCore, { k: 0, g: 4 });
+    }
+    B.T(0, 5.4, -1.6, 4.4, 0.4, M.glow, { k: 0, g: 6, rot: [0, 90, 0] });    // auréola atrás da cabeça
+    const ep = eyePat('#bfe8ff', pose.blink, 'glow');
+    for (const sd of [1, -1]) B.eye(sd * 2.25, 3.2, 3.2, sd * 0.8, 0.25, 0.55, ep, 0.15);
+    B.E(0, 1.8, 4.6, 1.9, 0.4, 0.45, M.strap, { k: 0, g: 3 });
+    B.pop();
+    B.pop();
+    B.hover = fly;
+    return B;
+  }
+
+  // ============================================================
+  // DAMA DAS ÁGUAS (v0.31, receita do Festival da Pesca): a serpente marinha dos lagos, agora mansa e de sela.
+  // Corpo comprido azul-profundo com faixas turquesa e ventre perolado, deitado em S: em terra anda rastejando
+  // (a onda corre da cabeça para a cauda, como a do chefe); o pescoço fica erguido como o de uma naja, com o
+  // capelo de barbatanas, véus d'água na nuca e a concha com a pérola na testa. Na água funda nada com as
+  // corcovas e o pescoço de fora.
+  // ============================================================
+  function waterLady(pose) {
+    const B = builder(1.42);
+    const swim = pose.swim != null;
+    const moving = pose.run != null || (swim && pose.swim >= 0);
+    const ph = pose.run != null ? pose.run : swim && pose.swim >= 0 ? pose.swim : (pose.breath ? 0.06 : 0);
+    const N = 13, pts = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1), z = lerp(3.0, -26.0, t);
+      const r = lerp(2.9, 0.6, Math.pow(t, 1.1));
+      if (swim) {
+        // corcovas que sobem e descem (a onda corre para trás)
+        const w = Math.sin(t * TAU * 1.2 - ph * TAU);
+        pts.push([Math.sin(t * TAU * 0.5 - ph * TAU) * (0.4 + t * 1.6), 0.4 + w * 1.7 * (0.35 + t * 0.65), z, r]);
+      } else {
+        // deitada em S no chão; andando, o S corre para trás
+        const amp = (1.4 + 3.0 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * (moving ? 1 : 0.75);
+        pts.push([Math.sin(t * TAU * 0.75 - ph * TAU) * amp * Math.min(1, t * 3 + 0.15), r * 0.95, z, r]);
+      }
+    }
+    const band = (x, y, z) => Math.sin(z * 0.95 + Math.sin(x * 0.4)) > 0.55 && y > 0.6;
+    for (let i = 0; i < N - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      B.C(a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3], M.body, { k: 1.0, g: i < 3 ? 0 : 2, pat: band, mat2: M.accent });
+      B.C(a[0], a[1] - a[3] * 0.5, a[2] + 0.3, b[0], b[1] - b[3] * 0.5, b[2] + 0.3, a[3] * 0.62, b[3] * 0.62, M.belly, { k: 0.6, g: i < 3 ? 0 : 2 });
+      if (i % 2 === 1 && i > 2 && i < N - 2) B.C(a[0], a[1] + a[3] * 0.7, a[2], a[0], a[1] + a[3] + 1.4, a[2] - 1.1, 0.5, 0.12, M.mane, { k: 0.2, g: 2 });   // barbatana do lombo
+    }
+    const te = pts[N - 1], tp = pts[N - 2];
+    const ty = Math.atan2(te[0] - tp[0], te[2] - tp[2]) * 180 / Math.PI;
+    for (const sd of [1, -1]) B.E(te[0] + sd * 1.0, te[1] + 0.4, te[2] - 0.8, 0.35, 1.5, 2.3, M.accent, { k: 0.5, g: 2, rot: [0, ty, sd * 40] });   // leque da cauda
+    // sela logo atrás do pescoço
+    const sp = pts[2];
+    B.push([sp[0], sp[1], sp[2]], 0, 0, 0);
+    saddle(B, sp[3] - 0.3, 0, 2.5, { girth: 2.6, len: 3.0 });
+    B.pop();
+    // ---------- pescoço erguido de naja (balança de leve andando) ----------
+    const b0 = pts[0], sway = moving ? Math.sin(ph * TAU) * 0.7 : 0;
+    const hb = moving ? Math.sin(ph * TAU * 2) * 0.4 : (pose.breath ? 0.3 : 0);
+    const hx = b0[0] * 0.3 + sway * 0.4, hy = (swim ? 10.4 : 12.4) + hb, hz = 7.6;
+    const neck = [[b0[0], b0[1], b0[2]], [b0[0] * 0.7 + sway, b0[1] + 2.6, 4.6], [b0[0] * 0.45 + sway, hy - 5.0, 6.2], [hx, hy - 1.6, hz - 1.0]];
+    B.limb(neck, 2.6, 2.0, M.body, { k: 1.2, g: 3 });
+    for (let i = 1; i < neck.length - 1; i++) {
+      const p = neck[i], q = neck[i + 1];
+      B.C(p[0], p[1], p[2] + 1.6, q[0], q[1], q[2] + 1.4, 1.15, 0.95, M.belly, { k: 0.8, g: 3 });
+    }
+    const mid = neck[2];
+    for (const sd of [1, -1]) B.E(mid[0] + sd * 2.6, mid[1] + 0.4, mid[2] - 0.6, 0.4, 2.8, 2.4, M.accent, { k: 0.8, g: sd > 0 ? 20 : 21, rot: [sd * -14, 8, sd * 40] });   // capelo
+    for (let i = 2; i < neck.length; i++) {
+      const p = neck[i];
+      B.E(p[0], p[1] + 0.8, p[2] - 2.0, 0.4, 1.9, 1.4, M.accent, { k: 0.8, g: 4, rot: [18, 0, 0] });
+      B.C(p[0], p[1] + 0.2, p[2] - 1.6, p[0], p[1] + 2.2, p[2] - 3.6, 0.3, 0.12, M.mane, { k: 0, g: 4 });
+    }
+    // ---------- cabeça de dragão marinho ----------
+    B.E(hx, hy, hz, 2.7, 2.4, 3.1, M.body, { k: 1.2, g: 5, rot: [0, 14, 0] });
+    B.E(hx, hy - 1.0, hz + 3.0, 1.9, 1.3, 2.8, M.body, { k: 1.0, g: 5, rot: [0, 18, 0] });     // focinho
+    B.E(hx, hy - 2.2, hz + 2.4, 1.6, 0.55, 2.4, M.belly, { k: 0.6, g: 5, rot: [0, 18, 0] });   // queixo
+    for (const sd of [1, -1]) {
+      B.E(hx + sd * 3.0, hy + 0.6, hz - 1.0, 0.42, 2.6, 2.2, M.accent, { k: 0.6, g: 6, rot: [0, sd * 30, sd * -44] });   // barbatana-orelha
+      for (let i = 0; i < 3; i++) B.C(hx + sd * (0.9 + i * 0.6), hy + 1.9, hz - 1.2 - i * 0.6, hx + sd * (2.1 + i * 1.7), hy + 3.2 - i * 2.1, hz - 5.8 - i * 1.1, 0.7, 0.2, M.mane, { k: 0.4, g: 6 });   // véus
+      B.C(hx + sd * 1.3, hy - 1.6, hz + 4.9, hx + sd * 2.8, hy - 4.6, hz + 5.6, 0.26, 0.1, M.mane, { k: 0, g: 5 });   // bigodes
+    }
+    B.E(hx, hy + 2.2, hz + 1.2, 1.7, 0.95, 0.75, M.shell, { k: 0.3, g: 7, rot: [20, 0, 0] });   // concha
+    B.E(hx, hy + 2.5, hz + 1.8, 1.1, 1.1, 1.1, M.white, { k: 0, g: 7 });                     // pérola
+    const ep = eyePat('#8ffcff', pose.blink, 'glow');
+    for (const sd of [1, -1]) B.eye(hx + sd * 2.2, hy + 0.4, hz + 1.6, sd * 0.8, 0.25, 0.55, ep, 0.15);
+    B.E(hx, hy - 1.0, hz + 3.4, 2.0, 0.35, 0.4, M.strap, { k: 0, g: 5 });                     // cabresto
+    reins(B, [sp[0], sp[1] + sp[3] + 2.0, sp[2] + 2.4], [hx, hy - 1.0, hz + 2.6], 1.6);
+    if (swim) B.clipY = 0;
+    return B;
+  }
+
   // ---------------- registro ----------------
   // def: { name, build(pose) -> B, colors, gait: { stride (células por ciclo de corrida), kind }, swim, fly,
   //        boat (só aparece na água: o barco), water (fração da altura que afunda nadando), shadow (meia-largura da sombra) }
@@ -1027,6 +1167,14 @@ const Mounts = (() => {
     colors: { body: '#d8321e', belly: '#ffc23a', accent: '#ff7a1a', beak: '#ffd04a', blanket: '#3a1a12', trim: '#ffd04a', leather: '#5a2a14', seat: '#3a1a0e' } });
   register('lince', { name: 'Lince', build: lynx, gait: { stride: 1.6, kind: 'salto' }, shadow: 9,
     colors: { body: '#cba26c', body2: '#7c5636', belly: '#f2e8d6', dark: '#2a1e18', nose: '#c8706a', blanket: '#2e8a5a', trim: '#f0d890' } });
+  // v0.31: a Grande Fênix (Passe de Temporada premium) e a Dama das Águas (receita do Festival da Pesca)
+  register('grandeFenix', { name: 'Grande Fênix', build: greatPhoenix, gait: { stride: 2.4, kind: 'voo' }, fly: true, shadow: 12,
+    colors: { body: '#ffb02e', accent: '#d62a1a', belly: '#fff2c2', beak: { c: '#ffd04a', shiny: true }, horn: '#fff6dc', blanket: '#4a1670', trim: '#ffd84a',
+      leather: '#5a2a14', seat: '#3a1a0e', metal: { c: '#ffe08a', shiny: true }, glow: { c: '#fff2a8', emissive: true },
+      flameCore: { list: ['#0a1e5a', '#1a4ab8', '#2a86ff', '#5ab8ff', '#a8e4ff', '#f0fbff'], emissive: true } } });
+  register('dama', { name: 'Dama das Águas', build: waterLady, gait: { stride: 1.9, kind: 'rastejo' }, swim: true, shadow: 11,
+    colors: { body: '#1f5d8c', belly: '#dcebf0', accent: { c: '#43d6d0', shiny: true }, mane: '#7ff0e8', shell: '#e6b8c8', white: { c: '#f6f1ff', shiny: true },
+      blanket: '#e6b8c8', trim: '#7ff0e8', leather: '#2a4a6a', seat: '#1a3048', strap: '#123048', metal: { c: '#cfe8ff', shiny: true } } });
   // o barco (v0.29): só na água funda (boat: em terra o treinador anda a pé, a tela não desenha o barco)
   register('barco', { name: 'Barco de Madeira', build: woodenBoat, gait: { stride: 1.6, kind: 'remo' }, swim: true, boat: true, shadow: 10,
     colors: { body: '#b07a48', body2: '#7a5030', dark: '#4e3220', trim: '#e2bb84', accent: '#3d7fb8', seat: '#8a5630', leather: '#6a4426', metal: { c: '#c8ccd2', shiny: true },
@@ -1131,20 +1279,20 @@ const Mounts = (() => {
     if (job) job();
     if (later.length) setTimeout(drainLater, 0);
   }
-  function portrait(id, scale = 1, dir = 'se') {
+  function portrait(id, scale = 1, dir = 'se', pose = 'idle') {
     const c = document.createElement('canvas');
     c.className = 'mount-portrait';
     c.width = 1; c.height = 1;
     if (!DEFS[id]) return c;
     const paint = () => {
-      const f = frame(id, dir, 'idle');
+      const f = frame(id, dir, pose);
       const w = f.right - f.left + 1, h = f.bottom - f.top + 1;
       c.width = w * scale; c.height = h * scale;
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(canvasOf(f), f.left, f.top, w, h, 0, 0, w * scale, h * scale);
     };
-    if (cache.has(keyOf(id, dir, 'idle'))) paint();
+    if (cache.has(keyOf(id, dir, pose))) paint();
     else { later.push(paint); if (later.length === 1) setTimeout(drainLater, 0); }
     return c;
   }
@@ -1153,7 +1301,7 @@ const Mounts = (() => {
     const d = DEFS[id];
     if (!d) return '';
     // só o jeito de andar: o que a sela faz na água já está na ficha dela (fxText)
-    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'vai a remo' }[d.gait.kind] || 'corre';
+    const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'vai a remo', rastejo: 'rasteja serpenteando' }[d.gait.kind] || 'corre';
     return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + '.';
   }
   return { DEFS, DIRS, YAW, RUN, SWIM, PITCH, RIDER_SEAT, ids: () => Object.keys(DEFS), def: (id) => DEFS[id] || null, build, frame, get, pump, canvasOf, poseOf, ik, compose, ride, portrait, blurb, M };

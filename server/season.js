@@ -106,6 +106,7 @@ function createSeason(H) {
       p.seasonPass.claimed[track].push(i);
       const got = H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1));
       ctx.dirty = true;
+      ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);   // cosmético ganho já aparece no mundo
       return { got, notes: ['Passe, nível ' + (i + 1) + ': ' + got.join(', ')], pass: view(p) };
     };
     // pega de uma vez todos os prêmios já alcançados (v0.30); cada um entra no extrato com o seu nível
@@ -129,6 +130,7 @@ function createSeason(H) {
         add(reward);
       }
       ctx.dirty = true;
+      ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);
       return { n: list.length, total, got, notes: [list.length + (list.length > 1 ? ' prêmios do passe pegos.' : ' prêmio do passe pego.')], pass: view(p) };
     };
   }

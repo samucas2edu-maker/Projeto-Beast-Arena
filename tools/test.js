@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/data/jobs.js', 'js/monster.js', 'js/battle.js']) {
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/data/jobs.js', 'js/data/events.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -2193,6 +2193,100 @@ section('Ícones dos itens (v0.30): todo item, poção, oferta, cosmético e moe
   // as telas de itens usam os ícones (nada das bolinhas de cor de antes)
   const scr = ['js/systems.js', 'js/jobs.js', 'js/game.js', 'js/social.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   check('as telas usam os ícones (bolsa, lojas, Oficina, Mercado, troca, prêmios), nada de bolinha de cor', !/potion-dot|item-dot/.test(scr));
+}
+
+section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinístico');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/data/events.js'), 'utf8');
+  const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
+  check('o mini game só usa matemática determinística (sem Math.sin/cos/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
+  const F = FISH_GAME;
+  check('números do original: barra 96 + 8 por nível, gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568',
+    fishBarSize(0) === 96 && fishBarSize(1) === 104 && fishBarSize(10) === 176 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
+  check('... medida começa em 0,3, +0,002 com o peixe na barra e -0,003 fora; baú +0,0135/-0,01; 800 ms fora = -1 cm', F.catchStart === 0.3 && F.catchIn === 0.002 && F.catchOut === 0.003
+    && F.treasureIn === 0.0135 && F.treasureOut === 0.01 && F.sizeTicks === 48 && FISH_TPS === 60);
+  // piloto que joga bem (segura quando o peixe está acima do meio da barra) e o que não toca nunca
+  const play = (sess, ctl) => {
+    const g = fishGame(sess), toggles = [];
+    let last = false;
+    while (!g.done) { const want = ctl(g); if (want !== last) { toggles.push(g.t); last = want; } g.step(want); }
+    return { g, toggles };
+  };
+  const auto = (g) => { const c = g.pos + 24, mid = g.bar + g.barH / 2; return c < mid - 4 || (c < mid + 10 && g.barSpeed > 1.2); };
+  const sessOf = (fish, seed, lv = 4, treasure = false) => ({ seed, fish, frac: (seed % 1000) / 1000, treasure, lv });
+  // o servidor joga de novo com os toques: mesmo resultado; e um "aparelho" com o arquivo carregado à parte também
+  const dev = vm.createContext({ console });
+  vm.runInContext('var ITEMS = {}; var ITEM_IDS = [];', dev);
+  for (const f of ['js/util.js', 'js/data/events.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), dev, { filename: f });
+  const devRun = vm.runInContext('fishGameRun', dev);
+  let same = 0, total = 0, firstDiff = '';
+  for (let i = 0; i < 36; i++) {
+    const rng = makeRng(777 + i);
+    const sess = sessOf(FISH_IDS[i % FISH_IDS.length], 1000 + i * 7919, rng.int(0, 10), rng() < 0.5);
+    // toques aleatórios (e alguns do piloto)
+    let toggles;
+    if (i % 2) { toggles = []; let t = 0; while (t < 2000) { t += rng.int(1, 40); toggles.push(t); } }
+    else toggles = play(sess, auto).toggles;
+    const a = fishGameRun(sess, toggles), b = fishGameRun(sess, toggles), c = devRun(JSON.parse(JSON.stringify(sess)), toggles.slice());
+    total++;
+    if (JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(a) === JSON.stringify(c)) same++;
+    else if (!firstDiff) firstDiff = sess.fish + ' ' + JSON.stringify(a) + ' x ' + JSON.stringify(c);
+  }
+  check('36 pescarias: a mesma sessão e os mesmos toques dão o mesmo resultado (servidor, de novo e no "aparelho")', same === total, same + '/' + total + ' ' + firstDiff);
+  // o que o piloto joga ao vivo é o que o servidor confere com os toques
+  const live = play(sessOf('carpa', 4242), auto), replay = fishGameRun(sessOf('carpa', 4242), live.toggles);
+  check('o jogo ao vivo e o replay dos toques terminam iguais (pegou, quadros, tamanho, perfeito)', live.g.caught === replay.caught && live.g.t === replay.ticks && live.g.size === replay.size && live.g.perfect === replay.perfect);
+  const rate = (ids, ctl, lv) => {
+    let ok = 0, n = 0;
+    for (const id of ids) for (let k = 0; k < 12; k++) { n++; if (play(sessOf(id, 50 + k * 131, lv), ctl).g.caught) ok++; }
+    return ok / n;
+  };
+  const easy = FISH_IDS.filter((id) => FISH_SPECIES[id].rar === 'comum'), hard = FISH_IDS.filter((id) => FISH_SPECIES[id].diff >= 70);
+  const easyAuto = rate(easy, auto, 4), hardNone = rate(hard, () => false, 4);
+  check('jogando bem, os comuns quase sempre saem (' + Math.round(easyAuto * 100) + '%)', easyAuto >= 0.85);
+  check('sem tocar na tela, os difíceis escapam (' + Math.round(hardNone * 100) + '% pegos)', hardNone <= 0.2);
+  const fast = play(sessOf('lambari', 99), () => false);
+  check('pegar leva pelo menos (1 - 0,3) / 0,002 = 350 quadros (~6 s)', !fast.g.caught || fast.g.t >= 350);
+  // fora da barra o peixe perde tamanho; perfeito sobe a qualidade; pontos pela espécie x qualidade + tesouro
+  const g0 = fishGame(sessOf('espada', 7, 0)), size0 = g0.size;
+  let outTicks = 0;
+  while (!g0.done && outTicks < 100) { g0.step(true); if (!g0.inBar) outTicks++; }
+  check('fora da barra o peixe encolhe 1 cm a cada 48 quadros', outTicks < 100 || g0.size < size0);
+  const pts = (q, tr) => fishPoints('koi', { caught: true, quality: q, treasure: tr });
+  check('pontos: base da espécie x Normal 1 / Prata 1,25 / Ouro 1,5 / Irídio 2, +25 do tesouro', pts(0).total === 80 && pts(1).total === 100 && pts(2).total === 120 && pts(3).total === 160 && pts(0, true).total === 105
+    && fishPoints('koi', { caught: false, quality: 3, treasure: true }).total === 0);
+  check('toques inválidos são recusados (fora de ordem, repetidos, não inteiros, demais, depois do fim)', fishTogglesOk([0, 5, 9]) && !fishTogglesOk([5, 5]) && !fishTogglesOk([9, 3]) && !fishTogglesOk([1.5])
+    && !fishTogglesOk([F.maxTicks + 1]) && !fishTogglesOk(Array.from({ length: F.maxToggles + 1 }, (_, i) => i)) && !fishTogglesOk('1,2'));
+  // espécies, raridades e a fisgada
+  const rars = new Set(FISH_IDS.map((id) => FISH_SPECIES[id].rar));
+  check('12 espécies, de todas as raridades, cada uma com jeito, tamanho e pontos', FISH_IDS.length === 12 && JOB_RARITY_IDS.every((r) => rars.has(r))
+    && FISH_IDS.every((id) => { const sp = FISH_SPECIES[id]; return FISH_MOTIONS.includes(sp.motion) && sp.size[0] > 0 && sp.size[1] > sp.size[0] && sp.pts > 0 && sp.diff > 0; }));
+  check('as mais raras são as mais difíceis e as que valem mais', JOB_RARITY_IDS.every((r, i) => i === 0 || Math.min(...FISH_IDS.filter((id) => FISH_SPECIES[id].rar === r).map((id) => FISH_SPECIES[id].pts))
+    > Math.max(...FISH_IDS.filter((id) => FISH_SPECIES[id].rar === JOB_RARITY_IDS[i - 1]).map((id) => FISH_SPECIES[id].pts))));
+  const bites = {};
+  const br = makeRng(5);
+  for (let i = 0; i < 4000; i++) { const r = fishRoll(br); bites[FISH_SPECIES[r.fish].rar] = (bites[FISH_SPECIES[r.fish].rar] || 0) + 1; }
+  check('a fisgada sorteia pela raridade (comum mais, lendário raro)', bites.comum > bites.incomum && bites.incomum > bites.raro && bites.raro > bites.epico && bites.epico > (bites.lendario || 0) && bites.lendario > 0);
+  // a minhoca, os prêmios e as montarias novas
+  const w = ITEMS.minhoca_dourada;
+  check('Minhoca Dourada: item de evento, presa à conta e sem venda', w && w.kind === 'event' && w.bound && !w.sell);
+  const saddles = ITEM_IDS.filter((id) => ITEMS[id].kind === 'saddle');
+  const gf = ITEMS.sl_grande_fenix, dama = ITEMS.sl_dama, rc = JOB_RECIPES.sela_dama, sk = ITEMS.sk_mestre_pescador;
+  check('Grande Fênix: sela exclusiva do passe, voa e é a mais rápida do jogo, presa à conta', gf && gf.exclusive === 'pass' && gf.bound && gf.mount.fly && gf.mount.model === 'grandeFenix'
+    && saddles.every((id) => id === 'sl_grande_fenix' || (ITEMS[id].fx.moveSpeed || 0) < gf.fx.moveSpeed));
+  check('Dama das Águas: sela que nada, receita do Domador nível 1 só com ingredientes de nível 1 (sem requisito), tudo preso à conta', dama && dama.mount.swim && dama.bound && rc && rc.lv === 1 && rc.event
+    && Object.keys(rc.cost).every((id) => ITEMS[id].lv === 1) && ITEMS.rc_sela_dama.bound && !ITEMS.rc_sela_dama.sell && !JOB_SHOP_IDS.includes('rc_sela_dama'));
+  check('Traje do Mestre Pescador: colete e chapéu de pescador (só de skin), com bônus de coleta', sk && sk.bound && AVATAR_OPTIONS.outfit[sk.look.outfit] === 'colete' && AVATAR_OPTIONS.hat[sk.look.hat] === 'pescador'
+    && !validLook(Object.assign({}, DEFAULT_LOOK, { outfit: sk.look.outfit })) && !validLook(Object.assign({}, DEFAULT_LOOK, { hat: sk.look.hat })) && validLook(Object.assign({}, DEFAULT_LOOK, { outfit: sk.look.outfit, hat: sk.look.hat }), true) && sk.fx.gatherSpeed > 0);
+  const rd = fs.readFileSync(path.join(ROOT, 'conteudo/eventos.json'), 'utf8'), ev = JSON.parse(rd).eventos.festival_pesca;
+  const last = ev.tiers[ev.tiers.length - 1];
+  check('no nível final: o traje de pescador e a receita da Dama das Águas', last.free.items.sk_mestre_pescador === 1 && last.free.items.rc_sela_dama === 1);
+  const pass = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/passe.json'), 'utf8'));
+  check('o prêmio premium do nível 1 do passe é a Grande Fênix', pass.tiers[0].premium.items && pass.tiers[0].premium.items.sl_grande_fenix === 1);
+  // a tela: o menu do canto (4 botões), o joystick nas configurações e a música do festival
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  check('menu do canto do mapa: um botão que abre Eventos, Chat, Emotes e Log', /\['events', 'Eventos'/.test(wv) && /\['chat', 'Chat'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && /\['log', 'Log'/.test(wv) && !/>\s*'Log'\),\s*$/m.test(wv));
+  check('joystick opcional (Configurações) e música animada do festival', /joystick: false/.test(au) && /festival: \{ bpm: \d+/.test(au) && /joyTick\(t\)/.test(wv));
 }
 
 section('Personagem: aparência');

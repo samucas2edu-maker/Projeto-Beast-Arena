@@ -105,12 +105,14 @@ function createJobs(H) {
       const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv, need.tool);
       const r = gainXp(p, node.job, xp, notes);
       p.stats.gathered++;
+      // eventos (v0.31): a Minhoca Dourada do Festival da Pesca pode vir junto com a pesca
+      const worm = H.events ? H.events.onGather(p, node) : null;
       // missões: juntar itens (o recurso foi para a bolsa) e coletar com uma profissão (tutorial)
       H.story.event(p, { type: 'items' }, notes, null);
       H.story.event(p, { type: 'gather', job: node.job }, notes, null);
       notes.push(...progress().check(p));
       db.savePlayer(account.id, p, Date.now());
-      return { item: node.item, n: 1, xp, job: node.job, lv: r.after, up: r.after > r.before, energy: need.energy, notes, state: p };
+      return { item: node.item, n: 1, xp, job: node.job, lv: r.after, up: r.after > r.before, energy: need.energy, worm, notes, state: p };
     });
   }
 
@@ -141,7 +143,7 @@ function createJobs(H) {
     const chance = G.JOB_TUNING.recipeDrop[kind] || 0;
     if (!(rand() < chance)) return null;
     const lv = G.clamp(G.resLevelOfMonster(monsterLevel) + (kind === 'wild' ? 0 : 1), 1, G.JOB_MAX);
-    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1 && !G.JOB_RECIPES[id].quest);
+    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1 && !G.JOB_RECIPES[id].quest && !G.JOB_RECIPES[id].event);
     const special = near.filter((id) => !G.JOB_RECIPES[id].shop);
     const pool = special.length && rand() < 0.75 ? special : near;
     if (!pool.length) return null;

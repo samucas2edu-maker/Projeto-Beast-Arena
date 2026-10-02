@@ -75,6 +75,26 @@ const Store = {
     return r;
   },
 
+  // compra de um pacote: no modo de teste do servidor simula (sem dinheiro); no app, pela Google Play (o
+  // servidor confere o token antes de entregar). after() roda depois de entregue (a tela se atualiza)
+  async purchase(k, mode, after) {
+    if (mode === 'test') {
+      if (!(await UI.confirm('Compra de teste (sem dinheiro): ' + k.name + '?', 'Comprar'))) return;
+      const res = await Game.cmd('store.test', { product: k.id });
+      Sound.play('level');
+      UI.toast(res.notes[0], 'ok', 4000);
+      if (after) after();
+      return;
+    }
+    const res = await Store.buyPlay(k);
+    if (res.cancelled) return;
+    if (res.pending) { UI.toast('Pagamento pendente: os cristais chegam quando a Google Play confirmar.', 'warn', 5000); return; }
+    Sound.play('level');
+    UI.toast(res.already ? 'Essa compra já tinha sido entregue.' : (res.notes && res.notes[0]) || 'Compra concluída!', 'ok', 4500);
+    Game.notes((res.notes || []).slice(1));
+    if (after) after();
+  },
+
   // ao abrir o jogo: compras pagas que não chegaram ao servidor ou não foram consumidas
   async reconcile() {
     await this.init();
@@ -127,33 +147,13 @@ Screens.crystalPacks = function crystalPacks(body) {
         : 'Compras com dinheiro só pelo app do Beast Arena na Google Play.'));
     const grid = el('div', { class: 'grid cols-3' });
     for (const k of r.packs) {
-      const off = ((k.once || k.seasonPass) && k.bought) || (k.subscription && r.sub);
-      const buy = async () => {
-        if (mode === 'test') {
-          if (!(await UI.confirm('Compra de teste (sem dinheiro): ' + k.name + '?', 'Comprar'))) return;
-          Game.act(async () => {
-            const res = await Game.cmd('store.test', { product: k.id });
-            Sound.play('level');
-            UI.toast(res.notes[0], 'ok', 4000);
-            Screens.crystalShop('buy');
-          });
-          return;
-        }
-        Game.act(async () => {
-          const res = await Store.buyPlay(k);
-          if (res.cancelled) return;
-          if (res.pending) { UI.toast('Pagamento pendente: os cristais chegam quando a Google Play confirmar.', 'warn', 5000); return; }
-          Sound.play('level');
-          UI.toast(res.already ? 'Essa compra já tinha sido entregue.' : (res.notes && res.notes[0]) || 'Compra concluída!', 'ok', 4500);
-          Game.notes((res.notes || []).slice(1));
-          Screens.crystalShop('buy');
-        });
-      };
+      const off = ((k.once || k.seasonPass || k.eventPass) && k.bought) || (k.subscription && r.sub) || k.inactive;
+      const buy = () => Game.act(() => Store.purchase(k, mode, () => Screens.crystalShop('buy')));
       grid.appendChild(el('div', { class: 'panel crystal-offer pack' + (k.bonus ? ' bonus' : '') }, [
         el('h2', null, k.name),
         k.crystals ? el('div', { class: 'pack-amount' }, [UI.icon('crystal', 18), el('b', { class: 'crystal-text' }, fmtInt(k.crystals)), k.bonus ? el('span', { class: 'small ok-text' }, ' (+' + k.bonus + ' de bônus)') : null]) : null,
         el('p', { class: 'small' }, k.desc),
-        el('button', { class: 'btn ' + (mode === 'none' ? '' : 'gold'), disabled: mode === 'none' || off || null, onclick: buy }, off ? (k.subscription ? 'Assinatura ativa' : k.seasonPass ? 'Liberado nesta temporada' : 'Já comprado') : Store.priceText(k) || 'Comprar'),
+        el('button', { class: 'btn ' + (mode === 'none' ? '' : 'gold'), disabled: mode === 'none' || off || null, onclick: buy }, off ? (k.subscription ? 'Assinatura ativa' : k.inactive ? 'Fora da data do evento' : k.seasonPass ? 'Liberado nesta temporada' : k.eventPass ? 'Liberado nesta edição' : 'Já comprado') : Store.priceText(k) || 'Comprar'),
       ]));
     }
     body.appendChild(grid);

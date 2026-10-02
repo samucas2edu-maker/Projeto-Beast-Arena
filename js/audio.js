@@ -2,8 +2,8 @@
 // =============================================================
 // Som e configurações do aparelho.
 //  - Settings: preferências deste aparelho (volume, vibração, balões
-//    de fala). Ficam no localStorage: são só conforto de quem joga,
-//    nada que importe para o jogo (o progresso é do servidor).
+//    de fala, joystick no mapa). Ficam no localStorage: são só conforto
+//    de quem joga, nada que importe para o jogo (o progresso é do servidor).
 //  - Sound: efeitos e músicas gerados na hora com WebAudio (chiptune),
 //    sem arquivos de áudio. O navegador só libera o som depois do
 //    primeiro toque na tela.
@@ -13,7 +13,7 @@
 
 const Settings = {
   KEY: 'beastArena.settings',
-  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true },
+  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: false },
   load() {
     try { Object.assign(this.v, JSON.parse(localStorage.getItem(this.KEY) || '{}')); } catch (e) { /* padrão */ }
     for (const k of ['sfx', 'music']) this.v[k] = clamp(Number(this.v[k]) || 0, 0, 1);
@@ -22,6 +22,7 @@ const Settings = {
     this.v[k] = val;
     try { localStorage.setItem(this.KEY, JSON.stringify(this.v)); } catch (e) { /* sem armazenamento: vale até fechar */ }
     if (k === 'sfx' || k === 'music') Sound.apply();
+    if (k === 'joystick' && typeof WorldView !== 'undefined') WorldView.applyJoystick();
   },
 };
 
@@ -100,7 +101,8 @@ const Sound = {
     src.start(t0);
   },
   // name: ui, hit, crit, ko, reaction, win, lose, coin, level, tame, refuse, notify, error, boss, door,
-  // mine, chop, dig, cast, splash, whirl
+  // mine, chop, dig, cast, splash, whirl; Festival da Pesca: worm, bite, reel, unreel, bobBounce, treasureShow,
+  // treasure, fishCatch, fishEscape
   play(name) {
     if (!Settings.v.sfx || !this.ensure() || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
@@ -132,6 +134,16 @@ const Sound = {
       case 'splash': this.noise(t, 0.28, { freq: 2200, vol: 0.26 }); this.tone(320, t, 0.12, { to: 130, type: 'triangle', vol: 0.12 }); break;
       // Caçador: o bumerangue zunindo (ida e volta)
       case 'whirl': [0, 0.09, 0.18].forEach((d, i) => this.noise(t + d, 0.06, { freq: 1600 + i * 500, filter: 'bandpass', vol: 0.14 })); break;
+      // Festival da Pesca (v0.31): a minhoca achada, a fisgada, o molinete, o quique da barra, o baú e o fim
+      case 'worm': this.tone(260, t, 0.16, { to: 820, type: 'triangle', vol: 0.2 }); [79, 84, 88].forEach((k, i) => this.tone(n(k), t + 0.15 + i * 0.06, 0.1, { type: 'square', vol: 0.08 })); break;
+      case 'bite': this.tone(n(88), t, 0.07, { type: 'square', vol: 0.14 }); this.tone(n(93), t + 0.08, 0.12, { type: 'square', vol: 0.14 }); this.noise(t + 0.02, 0.22, { freq: 2400, vol: 0.22 }); break;
+      case 'reel': this.noise(t, 0.014, { freq: 5200, filter: 'highpass', vol: 0.09 }); this.tone(1900, t, 0.012, { type: 'square', vol: 0.025 }); break;
+      case 'unreel': this.tone(420, t, 0.05, { to: 260, type: 'sawtooth', vol: 0.025 }); break;
+      case 'bobBounce': this.tone(n(84), t, 0.06, { type: 'triangle', vol: 0.1 }); this.tone(n(91), t + 0.03, 0.05, { type: 'triangle', vol: 0.06 }); break;
+      case 'treasureShow': this.tone(480, t, 0.12, { to: 980, type: 'sine', vol: 0.18 }); break;
+      case 'treasure': [84, 88, 91, 96, 100].forEach((k, i) => this.tone(n(k), t + i * 0.05, 0.14, { type: 'triangle', vol: 0.16 })); this.noise(t, 0.3, { freq: 7000, filter: 'highpass', vol: 0.05 }); break;
+      case 'fishCatch': [72, 76, 79, 84].forEach((k, i) => this.tone(n(k), t + i * 0.07, 0.1, { type: 'square', vol: 0.12 })); [84, 88, 91].forEach((k) => this.tone(n(k), t + 0.3, 0.42, { type: 'triangle', vol: 0.13 })); this.noise(t, 0.2, { freq: 2600, vol: 0.12 }); break;
+      case 'fishEscape': this.tone(620, t, 0.45, { to: 110, type: 'sawtooth', vol: 0.12 }); this.noise(t + 0.05, 0.3, { freq: 1200, vol: 0.14 }); break;
       default: break;
     }
   },
@@ -147,6 +159,37 @@ const Sound = {
       mel: [69, 0, 72, 69, 76, 0, 74, 72, 67, 0, 71, 67, 74, 0, 72, 71, 69, 0, 72, 69, 76, 0, 79, 76, 77, 76, 74, 72, 71, 0, 0, 0] },
     boss: { bpm: 160, wave: 'sawtooth', bass: [40, 40, 52, 40, 43, 43, 55, 43, 38, 38, 50, 38, 39, 39, 51, 39],
       mel: [64, 0, 67, 0, 70, 69, 67, 0, 62, 0, 65, 0, 69, 67, 65, 64, 64, 0, 67, 0, 71, 70, 67, 0, 63, 0, 66, 0, 70, 0, 0, 0] },
+    // Festival da Pesca (v0.31): calipso de verão bem animado — baixo saltitante, melodia de "steel drum" (com a
+    // oitava de cima brilhando), acordes no contratempo, bateria leve (bumbo, palma e chimbal) e um cowbell no fim
+    // das frases. 16 compassos de 8 colcheias: a parte A (C F G C Am F G C) e a B (F G Em Am Dm G C C)
+    festival: { bpm: 152, wave: 'triangle', calypso: true,
+      chords: ['C', 'F', 'G', 'C', 'Am', 'F', 'G', 'C', 'F', 'G', 'Em', 'Am', 'Dm', 'G', 'C', 'C'],
+      mel: [
+        76, 0, 79, 0, 84, 0, 79, 76, 77, 0, 81, 0, 84, 81, 0, 77, 79, 0, 83, 0, 86, 83, 79, 0, 84, 0, 0, 79, 0, 76, 0, 0,
+        81, 0, 84, 0, 88, 0, 84, 81, 81, 0, 77, 0, 81, 84, 0, 0, 83, 84, 86, 0, 83, 0, 79, 0, 84, 0, 0, 0, 88, 0, 84, 0,
+        72, 74, 77, 0, 81, 0, 77, 0, 74, 76, 79, 0, 83, 0, 79, 0, 76, 0, 79, 83, 0, 79, 76, 0, 81, 0, 79, 0, 76, 0, 72, 0,
+        74, 0, 77, 0, 81, 0, 86, 0, 83, 0, 81, 79, 0, 77, 76, 74, 76, 79, 84, 0, 88, 0, 91, 0, 88, 0, 84, 0, 0, 0, 0, 0,
+      ] },
+  },
+  // acordes do calipso: [baixo, notas do acorde (contratempo)]
+  CHORDS: { C: [48, [64, 67, 72]], F: [41, [65, 69, 72]], G: [43, [67, 71, 74]], Am: [45, [64, 69, 72]], Em: [40, [64, 67, 71]], Dm: [38, [65, 69, 74]] },
+  // um passo (colcheia) do calipso
+  calypsoStep(tr, i, t, eighth) {
+    const bus = this.musicBus, n = this.hz;
+    const k = i % 8, bar = Math.floor(i / 8) % tr.chords.length;
+    const [root, tones] = this.CHORDS[tr.chords[bar]];
+    const BASS = [0, null, null, 7, 0, null, 7, 12];
+    if (BASS[k] != null) this.tone(n(root + BASS[k]), t, eighth * 0.85, { type: 'triangle', vol: 0.36, bus });
+    if (k % 2 === 1) for (const q of tones) this.tone(n(q), t, eighth * 0.42, { type: 'square', vol: 0.022, bus });       // acorde no contratempo
+    const m = tr.mel[i % tr.mel.length];
+    if (m) {
+      this.tone(n(m), t, eighth * 0.95, { type: 'triangle', vol: 0.24, bus });     // "steel drum"
+      this.tone(n(m + 12), t, eighth * 0.35, { type: 'sine', vol: 0.06, bus });    // brilho da oitava de cima
+    }
+    if (k === 0 || k === 4) this.tone(150, t, 0.11, { to: 48, type: 'sine', vol: 0.45, bus });                        // bumbo
+    if (k === 2 || k === 6) this.noise(t, 0.08, { freq: 1500, filter: 'highpass', vol: 0.11, bus });                   // palma
+    if (k % 2 === 1) this.noise(t, 0.025, { freq: 7600, filter: 'highpass', vol: 0.05, bus });                         // chimbal
+    if (k === 7 && bar % 2 === 1) this.tone(n(81), t, 0.06, { type: 'square', vol: 0.05, bus });                     // cowbell
   },
   music(name, force) {
     if (this.want === name && !force) return;
@@ -170,10 +213,13 @@ const Sound = {
     const eighth = 60 / tr.bpm / 2;
     while (this.nextT < this.ctx.currentTime + 0.35) {
       const i = this.step;
-      const b = tr.bass[i % tr.bass.length], m = tr.mel[i % tr.mel.length];
-      if (b) this.tone(this.hz(b), this.nextT, eighth * 0.9, { type: 'triangle', vol: 0.34, bus: this.musicBus });
-      if (m) this.tone(this.hz(m), this.nextT, eighth * 0.8, { type: tr.wave, vol: tr.wave === 'triangle' ? 0.22 : 0.09, bus: this.musicBus });
-      if (tr.bpm > 140 && i % 2 === 0) this.noise(this.nextT, 0.03, { freq: 6000, filter: 'highpass', vol: 0.05, bus: this.musicBus });
+      if (tr.calypso) this.calypsoStep(tr, i, this.nextT, eighth);
+      else {
+        const b = tr.bass[i % tr.bass.length], m = tr.mel[i % tr.mel.length];
+        if (b) this.tone(this.hz(b), this.nextT, eighth * 0.9, { type: 'triangle', vol: 0.34, bus: this.musicBus });
+        if (m) this.tone(this.hz(m), this.nextT, eighth * 0.8, { type: tr.wave, vol: tr.wave === 'triangle' ? 0.22 : 0.09, bus: this.musicBus });
+        if (tr.bpm > 140 && i % 2 === 0) this.noise(this.nextT, 0.03, { freq: 6000, filter: 'highpass', vol: 0.05, bus: this.musicBus });
+      }
       this.nextT += eighth;
       this.step++;
     }

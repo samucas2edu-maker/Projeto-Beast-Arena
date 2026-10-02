@@ -582,6 +582,32 @@ for (const job of GATHER_JOB_IDS) {
   }
 }
 
+// ---------------- v0.31: a Grande Fênix (Passe de Temporada) e os prêmios do Festival da Pesca ----------------
+// Grande Fênix: a sela exclusiva do Passe de Temporada premium (o prêmio do nível 1 da trilha premium). Voa, é a
+// mais rápida do jogo e junta bônus que nenhuma outra junta. Não se fabrica nem cai: só pelo passe.
+// bound: presa à conta (não se vende, não se troca, nem no Mercado).
+JOB_ITEMS.sl_grande_fenix = {
+  name: 'Sela da Grande Fênix', kind: 'saddle', lv: 1, fx: { moveSpeed: 0.8, jobXp: 0.1, dropRate: 0.1, docility: 0.04, gatherSpeed: 0.05 },
+  mount: { model: 'grandeFenix', swim: false, fly: true }, sell: 0, bound: true, exclusive: 'pass', color: '#ffb02e',
+};
+// Festival da Pesca (o primeiro evento, js/data/events.js): no fim da trilha vêm o traje do Mestre Pescador e a
+// receita da sela da Dama das Águas. A receita é do Domador nível 1 com ingredientes de nível 1 (sem requisito
+// mínimo); a sela nada na água funda e rasteja em terra. Tudo preso à conta.
+JOB_ITEMS.sl_dama = {
+  name: 'Sela da Dama das Águas', kind: 'saddle', job: 'tamer', lv: 1, fx: { moveSpeed: 0.45, gatherSpeed: 0.08, jobXp: 0.06 },
+  mount: { model: 'dama', swim: true, fly: false }, sell: 0, bound: true, exclusive: 'event', color: '#43d6d0',
+};
+recipe('sela_dama', 'tamer', 1, { item: 'sl_dama', n: 1 }, { [R('couro', 1)]: 4, [R('la', 1)]: 3, [R('peixe', 1)]: 4, [R('alga', 1)]: 2, [R('perola', 1)]: 1 }, { event: 'festival_pesca' });
+JOB_ITEMS.sk_mestre_pescador = {
+  name: 'Traje do Mestre Pescador', kind: 'skin', lv: 1, fx: { gatherSpeed: 0.06, jobXp: 0.05 }, sell: 0, bound: true, exclusive: 'event', color: '#7fd4ff',
+  look: { outfit: avIdx('outfit', 'colete'), hat: avIdx('hat', 'pescador'), color: 1, color2: 3, hatColor: 1 },
+};
+for (const id of ['sl_grande_fenix', 'sl_dama', 'sk_mestre_pescador']) {
+  const d = JOB_ITEMS[id];
+  const fx = d.kind === 'saddle' ? 'Montaria: ' + fxText(Object.assign({}, d.fx, { swim: d.mount.swim, fly: d.mount.fly })) : 'Skin do personagem: ' + fxText(d.fx);
+  d.desc = (d.exclusive === 'pass' ? 'Exclusiva do Passe de Temporada premium. ' : 'Prêmio do Festival da Pesca. ') + fx + '. Presa à conta: não se vende nem se troca.';
+}
+
 // ---------------- recursos e receitas viram itens ----------------
 for (const cat of RES_CAT_IDS) {
   const c = RES_CATS[cat], rar = JOB_RARITY[c.rarity];
@@ -605,6 +631,8 @@ for (const id of JOB_RECIPE_IDS) {
   };
   // receita de missão (quest = id da missão): vem da missão, não se vende, não se troca e não cai de monstros
   if (r.quest) Object.assign(JOB_ITEMS['rc_' + id], { sell: 0, bound: true, desc: JOB_ITEMS['rc_' + id].desc + ' Receita de missão: não se vende nem se troca.' });
+  // receita de evento (v0.31): vem só do evento (não cai de monstros, não está na Oficina) e fica presa à conta
+  if (r.event) Object.assign(JOB_ITEMS['rc_' + id], { sell: 0, bound: true, desc: JOB_ITEMS['rc_' + id].desc + ' Prêmio do Festival da Pesca, sem nível mínimo: não se vende nem se troca.' });
 }
 // descrição dos itens fabricados (com os números)
 for (const [id, d] of Object.entries(JOB_ITEMS)) {

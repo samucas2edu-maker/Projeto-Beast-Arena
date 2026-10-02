@@ -182,6 +182,16 @@ function createProgress(H) {
     p.stats.dnaSpent += n;
   }
   // aplica uma recompensa e descreve o que foi ganho (para os avisos)
+  // prêmio único que o jogador já tem (na bolsa, equipado ou, se é receita, já aprendida)
+  const UNIQUE_SWAP = 100;
+  function uniqueOwned(p, id) {
+    const d = G.ITEMS[id];
+    if (!d || !(d.exclusive || (d.kind === 'recipe' && G.JOB_RECIPES[d.recipe] && G.JOB_RECIPES[d.recipe].event))) return false;
+    if (count(p, id) > 0) return true;
+    const g = G.gearOf(p);
+    if (G.GEAR_SLOTS.some((k) => g[k] === id)) return true;
+    return d.kind === 'recipe' && !!p.recipes && Object.prototype.hasOwnProperty.call(p.recipes, d.recipe);
+  }
   function applyRewards(p, r, got, reason) {
     if (!r) return got || [];
     got = got || [];
@@ -190,7 +200,13 @@ function createProgress(H) {
     if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
     if (r.energy) { gainEnergy(p, r.energy); got.push('+' + r.energy + ' de energia'); }
     for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
-    for (const [id, n] of Object.entries(r.items || {})) { if (!itemDef(id)) continue; addItem(p, id, n); got.push('+' + n + ' ' + itemName(id)); }
+    for (const [id, n] of Object.entries(r.items || {})) {
+      if (!itemDef(id)) continue;
+      // prêmio único (sela ou traje exclusivo, receita de evento) que o jogador já tem: vira cristais (v0.31)
+      if (uniqueOwned(p, id)) { gainCrystals(p, UNIQUE_SWAP, (reason || 'recompensa') + ': ' + itemName(id) + ' repetido'); got.push('+' + UNIQUE_SWAP + ' cristais (no lugar de ' + itemName(id) + ', que você já tem)'); continue; }
+      addItem(p, id, n);
+      got.push('+' + n + ' ' + itemName(id));
+    }
     for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
     for (const c of r.cosmetics || []) {
       if (!G.COSMETICS[c]) continue;

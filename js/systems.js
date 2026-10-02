@@ -189,6 +189,7 @@ Object.assign(Screens, {
         ['tool', 'Ferramentas', 'A melhor que você pode usar (até o nível da profissão) entra sozinha na coleta.'],
         ['recipe', 'Receitas', 'Aprenda para fabricar na bancada da Oficina das Profissões (a receita fica com você para sempre).'],
         ['jewel', 'Joias', 'Equipe aqui ou em Profissões › Equipamento (1 colar e 2 anéis).'], ['saddle', 'Selas', 'Equipe e monte: a montaria corre mais no mapa (algumas nadam).'], ['skin', 'Skins', 'Roupas para o seu personagem (algumas dão pequenos efeitos).'],
+        ['event', 'Itens de evento', 'Do evento de agora: use no menu do evento (menu do canto do mapa › Eventos). Não se vendem nem se trocam.'],
         ['material', 'Materiais', 'Caem dos monstros selvagens. Venda no Vendedor ou guarde para missões.'], ['token', 'Insígnias', 'Provas de vitórias especiais.'], ['quest', 'Itens de história', 'Importantes para as missões; não podem ser vendidos nem trocados.']];
       const RAR = (x) => (x.rarity ? JOB_RARITY_IDS.indexOf(x.rarity) : 0);
       for (const [kind, title, note] of groups) {
@@ -201,7 +202,8 @@ Object.assign(Screens, {
           el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')), ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null]),
           kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
             : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
-              : ['jewel', 'saddle', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar') : null,
+              : ['jewel', 'saddle', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar')
+                : kind === 'event' ? el('button', { class: 'btn small primary', onclick: () => Screens.events() }, 'Eventos') : null,
         ])))));
       }
       if (!r.items.length) list.appendChild(el('p', { class: 'panel muted' }, 'Nenhum item ainda. Monstros selvagens vencidos deixam materiais; o Vendedor vende Tônicos, Elixires e Sementes da Vida.'));
@@ -501,6 +503,20 @@ Object.assign(Screens, {
       el('div', { class: 'pass-next-row' }, [el('span', { class: 'tiny gold-text' }, 'PREMIUM'), nt.premium ? UI.rewardChips(nt.premium, 32) : el('span', { class: 'muted' }, '—'),
         !P.premium && nt.premium ? el('span', { class: 'tiny muted' }, '(precisa do premium)') : null]),
     ]);
+    // ---- destaque (v0.31): a montaria exclusiva da trilha premium (a Grande Fênix, no nível 1) ----
+    const featI = P.tiers.findIndex((t) => t.premium && t.premium.items && Object.keys(t.premium.items).some((id) => ITEMS[id] && ITEMS[id].kind === 'saddle'));
+    const featId = featI >= 0 ? Object.keys(P.tiers[featI].premium.items).find((id) => ITEMS[id] && ITEMS[id].kind === 'saddle') : null;
+    const featGot = featId && P.claimed.premium.includes(featI);
+    const feat = featId ? el('div', { class: 'panel pass-feat' + (P.premium ? ' on' : '') }, [
+      el('div', { class: 'pass-feat-art' }, Mounts.portrait(ITEMS[featId].mount.model, 2, 'se', ITEMS[featId].mount.fly ? 'run2' : 'idle')),
+      el('div', { class: 'pass-feat-txt' }, [
+        el('span', { class: 'tiny gold-text' }, 'EXCLUSIVA DO PREMIUM · NÍVEL ' + (featI + 1)),
+        el('b', null, ITEMS[featId].name.replace(/^Sela da /, '')),
+        el('span', { class: 'small' }, fxText(Object.assign({}, ITEMS[featId].fx, { fly: ITEMS[featId].mount.fly, swim: ITEMS[featId].mount.swim })) + '.'),
+        el('span', { class: 'tiny ' + (featGot ? 'ok-text' : 'muted') }, featGot ? 'É sua: está na bolsa (Equipe › Bolsa › Selas). Equipe e monte!'
+          : P.premium ? (P.tier > featI ? 'Pronta para pegar na trilha!' : 'Chegue ao nível ' + (featI + 1) + ' e pegue na trilha.') : 'Libere o premium e ela é sua no nível ' + (featI + 1) + '.'),
+      ]),
+    ]) : null;
     // ---- como ganhar pontos (e quantas vezes para subir um nível) ----
     const how = el('div', { class: 'panel pass-how' }, [
       el('h3', null, 'Como subir de nível'),
@@ -559,6 +575,7 @@ Object.assign(Screens, {
     box.innerHTML = '';
     box.appendChild(el('h1', null, 'Passe de Temporada'));
     box.appendChild(hero);
+    if (feat) box.appendChild(feat);
     if (next) box.appendChild(next);
     box.appendChild(el('div', { class: 'pass-head' }, [el('span'), el('span', { class: 'tiny muted' }, 'GRÁTIS'), el('span', { class: 'tiny gold-text' }, 'PREMIUM')]));
     box.appendChild(list);
@@ -650,7 +667,7 @@ Object.assign(Screens, {
       const c = COSMETICS[id];
       const owned = ownsCosmetic(s, id, now);
       if (c.exclusive && !owned) {
-        grid.appendChild(el('div', { class: 'panel crystal-offer muted-offer' }, [el('h2', null, c.name), el('p', { class: 'small muted' }, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : 'Prêmio do Passe de Temporada.')]));
+        grid.appendChild(el('div', { class: 'panel crystal-offer muted-offer' }, [el('h2', null, c.name), el('p', { class: 'small muted' }, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : c.exclusive === 'event' ? 'Prêmio do Festival da Pesca (trilha premium).' : 'Prêmio do Passe de Temporada.')]));
         continue;
       }
       const using = inUse(c.kind) === id;
@@ -1374,6 +1391,7 @@ Object.assign(Screens, {
         el('h2', null, 'Aparelho'),
         toggle('vibrate', 'Vibrar', 'convites, sussurros e nocautes'),
         toggle('bubbles', 'Balões de fala no mapa'),
+        toggle('joystick', 'Andar com joystick', 'no mapa, em vez de tocar no chão para andar'),
         el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
       ]),
       Game.s ? el('div', { class: 'panel' }, [

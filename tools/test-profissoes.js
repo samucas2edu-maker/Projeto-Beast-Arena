@@ -461,7 +461,8 @@ const { check, section } = sb;
     section('Mais 10 receitas por profissão de fabricação (v0.30), todas com efeito');
     {
       const before = { cook: 34, alchemist: 12, jeweler: 22, tamer: 13, tailor: 11, smith: 50 };
-      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j).length;
+      // (as receitas de evento, v0.31, ficam fora da conta: vêm só do evento)
+      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j && !G.JOB_RECIPES[id].event).length;
       check('cada profissão de fabricação tem 10 receitas a mais que na v0.29', G.CRAFT_JOB_IDS.every((j) => count(j) === before[j] + 10), G.CRAFT_JOB_IDS.map((j) => j + ' ' + count(j)).join(', '));
       const noFx = [];
       for (const id of G.JOB_RECIPE_IDS) {

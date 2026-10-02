@@ -15,6 +15,7 @@ conteudo/
   conquistas.json       conquistas (objetivo, prêmio e título)
   loja.json             pacotes comprados com dinheiro (Google Play), passe premium e assinatura
   passe.json            Passe de Temporada: calendário, pontos por jogar e os prêmios de cada nível
+  eventos.json          eventos com data (v0.31: o Festival da Pesca): calendário, minhoca e a trilha de cada um
   filtro.json           palavras proibidas no chat e nos nomes
   recursos.json         recursos das profissões em cada mapa (níveis, quantos ao mesmo tempo, peso de cada profissão)
 ```
@@ -508,6 +509,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 | `once` | `true`: só uma vez por conta (o servidor confere; na Play pode ser um produto comum) |
 | `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
 | `seasonPass` | `true`: libera a trilha premium do Passe de Temporada atual (comprado de novo na mesma temporada, vira 150 cristais) |
+| `eventPass` | id de um evento de `eventos.json` (v0.31): libera a trilha premium da edição de agora desse evento (comprado de novo na mesma edição, ou fora da data, vira 150 cristais; estorno fecha a trilha) |
 | `subscription` | `{ "days": 30 }`: **assinatura** da Play (no Play Console, em Assinaturas, não em Produtos no app). O servidor confere a validade na Google e as renovações; os benefícios ficam em `ENERGY.sub` e `SUBSCRIPTION` (`js/data/items.js`) |
 | `price` | só referência (e o que aparece no modo de teste): o preço de verdade é o do Play Console, na moeda de cada país |
 
@@ -534,6 +536,41 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
 | `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |
 | `product` | o pacote de `loja.json` com `"seasonPass": true` |
+
+O premium do nível 1 é a **Grande Fênix** (`"items": { "sl_grande_fenix": 1 }`, v0.31). Itens únicos (`exclusive` em `js/data/jobs.js`: a Grande Fênix, o traje e a sela do festival; e as receitas de evento) que o jogador já tem viram **100 cristais** no lugar, em qualquer recompensa.
+
+## Eventos (`eventos.json`, v0.31)
+
+Eventos com data marcada, cada um com a sua trilha de prêmios grátis e premium (regras em `server/events.js`). O primeiro é o **Festival da Pesca** (`"kind": "pesca"`): a Minhoca Dourada cai na coleta de pesca e cada uma é uma fisgada no mini game de pesca (o do Stardew Valley; espécies, números e o próprio jogo em `js/data/events.js`).
+
+```json
+{
+  "eventos": {
+    "festival_pesca": {
+      "name": "Festival da Pesca", "kind": "pesca", "desc": "Os lagos estão cheios! ...",
+      "start": "2026-10-01", "days": 28, "every": 56,
+      "pointsPerTier": 100, "product": "passe_pesca",
+      "worm": { "comum": 0.06, "incomum": 0.09, "raro": 0.15, "epico": 0.25, "lendario": 0.5 },
+      "tiers": [
+        { "free": { "items": { "minhoca_dourada": 2 } }, "premium": { "items": { "minhoca_dourada": 5 }, "energy": 30 } },
+        { "free": { "items": { "sk_mestre_pescador": 1, "rc_sela_dama": 1 }, "titles": ["Mestre Pescador"] }, "premium": { "cosmetics": ["auraProfundezas"], "crystals": 40 } }
+      ]
+    }
+  }
+}
+```
+
+| campo | o que é |
+|---|---|
+| `name`, `desc` | nome (até 40 letras) e o texto do cartão e do menu (até 400) |
+| `kind` | o tipo: `pesca` (Minhoca Dourada e o mini game). Tipo novo entra em `EVENT_KINDS` (`server/content.js`) e ganha o que tem de especial em `server/events.js` e na tela (`js/events.js`) |
+| `start`, `days`, `every` | começa em `start` (AAAA-MM-DD, UTC), dura `days` (1 a 120) e, com `every`, volta a cada tantos dias contados do começo (pelo menos a duração). Cada edição recomeça os pontos, os prêmios pegos e o premium. Os eventos que começam nos próximos 30 dias aparecem na lista como "começa em..." |
+| `pointsPerTier` | pontos por nível (os pontos vêm do mini game: espécie × qualidade + tesouro) |
+| `tiers` | 1 a 100 níveis, cada um com uma **Recompensa** `free` e/ou `premium` (aceitam `cosmetics`, como no passe) |
+| `product` | o pacote de `loja.json` com `"eventPass"` igual ao id deste evento (o premium) |
+| `worm` | só no `pesca`: chance de achar a minhoca em cada coleta de pesca, pela raridade do recurso coletado (0 a 1) |
+
+Os testes não dependem da data de verdade: copiam o conteúdo com o evento começando hoje.
 
 ## Recursos das profissões (`recursos.json`)
 

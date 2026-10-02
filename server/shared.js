@@ -28,6 +28,7 @@ const FILES = [
   'js/data/world.js',
   'js/data/avatar.js',
   'js/data/jobs.js',
+  'js/data/events.js',
   'js/monster.js',
   'js/battle.js',
 ];
@@ -52,7 +53,8 @@ const EXPORTS = [
   'JOB_MAX', 'JOBS', 'JOB_IDS', 'GATHER_JOB_IDS', 'CRAFT_JOB_IDS', 'NODE_JOB_IDS', 'JOB_RARITY', 'JOB_RARITY_IDS', 'JOB_TUNING', 'RES_CATS', 'RES_CAT_IDS', 'JOB_RES_POOL',
   'resId', 'toolId', 'bestTool', 'toolFor', 'topToolOwned', 'DYE_NAMES', 'BOOST_NAMES', 'jobXpToNext', 'gatherSeconds', 'gatherEnergy', 'gatherXp', 'avgGatherXp', 'trapperXp', 'resCost', 'recipeXp', 'jobGrayMult', 'resLevelOfMonster', 'jobLevel', 'addJobXp',
   'JOB_RECIPES', 'JOB_RECIPE_IDS', 'JOB_SHOP_IDS', 'JOB_ITEMS', 'TRAINER_FX', 'TRAINER_FX_IDS', 'fxText', 'FOOD_STATS', 'FOOD_STAT_IDS', 'foodText', 'effectiveLook',
-  'GEAR_SLOTS', 'GEAR_KIND', 'gearOf', 'trainerFx', 'mountOf', 'mountWater', 'familyAquatic',
+  'GEAR_SLOTS', 'GEAR_KIND', 'gearOf', 'trainerFx', 'mountOf', 'mountWater', 'familyAquatic', 'ownsItem',
+  'FISH_TPS', 'FISH_GAME', 'FISH_MOTIONS', 'FISH_BITE', 'FISH_QUALITY', 'FISH_SPECIES', 'FISH_IDS', 'EVENT_ITEMS', 'fishRoll', 'fishGame', 'fishGameRun', 'fishTogglesOk', 'fishPoints', 'fishBarSize',
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
   'KEY_FUNCTIONS', 'KEY_IDS', 'ABILITY_KEYS', 'abilityKeys', 'monsterKeys', 'fitPools', 'familyWeaknesses', 'familiesWithKey', 'mechKeys',
   'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',

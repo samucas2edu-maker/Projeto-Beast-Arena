@@ -27,7 +27,7 @@ const Avatar = (() => {
     const c = (hh, ss, ll) => { const [r, g, b] = hslToRgb(hh, clamp(ss, 0, 1), clamp(ll, 0, 1)); return packRgba(r, g, b, 255); };
     return { ramp: [c(h - 6, s * 0.55, 0.12), c(h - 5, s * 0.95, l * 0.68), c(h - 3, s * 0.95, l * 0.85), c(h, s, l), c(h + 3, s * 0.85, l + (1 - l) * 0.35), c(h + 5, s * 0.5, l + (1 - l) * 0.7)], shiny: false, emissive: false, flat: false };
   }
-  const MT = { skin: 0, cloth: 1, pants: 2, hat: 3, hair: 4, shoe: 5, detail: 6, white: 7, dark: 8, metal: 9, gold: 10, leather: 11, lamp: 12, wood: 13, tool: 14, line: 15 };
+  const MT = { skin: 0, cloth: 1, pants: 2, hat: 3, hair: 4, shoe: 5, detail: 6, white: 7, dark: 8, metal: 9, gold: 10, leather: 11, lamp: 12, wood: 13, tool: 14, line: 15, khaki: 16, khakiDk: 17, red: 18 };
   // metal da ferramenta por nível (Cobre, Estanho, Ferro, Prata, Ouro, Platina, Cobalto, Mithril, Adamantita, Oricalco)
   const TOOL_METAL = ['#c87533', '#b4b4a2', '#8c939b', '#dde3ea', '#e8b94a', '#eef2f7', '#4c72d8', '#9fe2ff', '#8a52b8', '#ff7a3a'];
   function materials(look, tier) {
@@ -50,6 +50,10 @@ const Avatar = (() => {
     m[MT.wood] = Forge.rampHex('#8a5a32');
     m[MT.tool] = Forge.rampHex(TOOL_METAL[clamp((tier | 0) - 1, 0, TOOL_METAL.length - 1)], { shiny: tier >= 4 });
     m[MT.line] = Forge.rampHex('#e8e8e0');
+    // colete e iscas do pescador (skin do Festival da Pesca)
+    m[MT.khaki] = Forge.rampHex('#b9a66c');
+    m[MT.khakiDk] = Forge.rampHex('#8a7646');
+    m[MT.red] = Forge.rampHex('#e04848');
     return m;
   }
 
@@ -187,7 +191,7 @@ const Avatar = (() => {
     const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob + up, z: p.z + lz, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
     const hair = pick('hair', look), hat = pick('hat', look), outfit = pick('outfit', look);
     const skirt = outfit === 'vestido', robe = outfit === 'manto';
-    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto', 'gibao', 'nobre'].includes(outfit);
+    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto', 'gibao', 'nobre', 'colete'].includes(outfit);
     const sleeveMat = outfit === 'jaleco' ? MT.white : MT.cloth;
 
     // ---- pernas: coxa + canela + sapato, separadas (vão entre as pernas) e sem se fundir ----
@@ -284,6 +288,22 @@ const Avatar = (() => {
         E(0, 13.7, 0.4, 3.0, 1.0, 2.4, MT.white, { g: 0, k: 0.3 });                       // gola alta
         for (let i = 0; i < 3; i++) E(0.95, 12.2 - i * 1.3, 2.75, 0.4, 0.4, 0.3, MT.gold, { g: 0, k: 0 });   // botões
         T(0, 9.0, 0, 3.5, 0.5, MT.gold, { g: 0 });                                         // faixa
+        break;
+      // Festival da Pesca (v0.31): colete cáqui cheio de bolsos por cima da camisa, com uma isca presa no peito
+      case 'colete':
+        E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });                                   // camisa
+        E(0, TY - 0.2, 0, 3.75, 3.2, 2.75, MT.khaki, { g: 0, k: 0.4 });                   // colete
+        E(0, TY + 0.3, 2.45, 1.1, 2.9, 0.6, MT.cloth, { g: 0, k: 0.3 });                  // camisa na abertura
+        for (const sd of [1, -1]) {
+          for (const [y, z] of [[11.6, 2.25], [9.5, 2.5]]) {
+            E(sd * 2.05, y, z, 0.95, 0.85, 0.45, MT.khakiDk, { g: 0, k: 0 });             // bolsos
+            E(sd * 2.05, y + 0.65, z + 0.1, 1.0, 0.28, 0.45, MT.khaki, { g: 0, k: 0 });   // tampa do bolso
+          }
+        }
+        E(-2.0, 13.0, 2.0, 0.35, 0.55, 0.3, MT.red, { g: 0, k: 0 });                       // isca vermelha e branca
+        E(-2.0, 12.4, 2.05, 0.35, 0.35, 0.3, MT.white, { g: 0, k: 0 });
+        T(0, 8.6, 0, 3.5, 0.6, MT.dark, { g: 0 });                                         // cinto
+        E(0, 8.6, 3.4, 0.8, 0.7, 0.4, MT.metal, { g: 0, k: 0 });                           // fivela
         break;
       default: // camiseta
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });
@@ -444,6 +464,17 @@ const Avatar = (() => {
         E(0, HY + 1.0, HZ - 1.6, 6.9, 6.6, 6.4, MT.hat, { g: 6 });                         // capuz (o rosto fica de fora)
         C(0, HY + 4.6, HZ - 5.2, 0, HY + 2.0, HZ - 8.6, 2.2, 0.4, MT.hat, { g: 6, k: 0.4 });   // ponta caída atrás
         T(0, HY - 4.4, HZ - 0.6, 4.6, 0.9, MT.hat, { g: 6 });                               // gola do capuz
+        break;
+      // Festival da Pesca (v0.31): chapéu de pescador de aba caída, com a fita e as iscas presas nela
+      case 'pescador':
+        C(0, HY + 3.6, HZ - 0.3, 0, HY + 6.4, HZ - 0.3, 4.9, 4.2, MT.khaki, { g: 6, k: 0.4 });       // copa (balde)
+        E(0, HY + 6.4, HZ - 0.3, 4.2, 0.7, 4.0, MT.khaki, { g: 6, k: 0.3 });                         // tampo
+        E(0, HY + 3.3, HZ - 0.3, 7.2, 0.45, 7.0, MT.khaki, { g: 6, k: 0.3 });                        // aba caída
+        T(0, HY + 3.0, HZ - 0.3, 6.9, 0.4, MT.khakiDk, { g: 6 });                                     // beirada da aba
+        T(0, HY + 4.1, HZ - 0.3, 4.95, 0.5, MT.hat, { g: 6 });                                        // fita (cor do acessório)
+        E(4.4, HY + 4.4, HZ + 1.8, 0.65, 0.65, 0.65, MT.red, { g: 6, k: 0 });                       // boia vermelha e branca
+        E(4.4, HY + 3.8, HZ + 1.8, 0.55, 0.45, 0.55, MT.white, { g: 6, k: 0 });
+        C(-4.3, HY + 4.6, HZ + 2.0, -4.7, HY + 3.4, HZ + 2.5, 0.42, 0.18, MT.gold, { g: 6, k: 0 });   // isca dourada
         break;
       case 'coroa':
         T(0, HY + 5.4, HZ - 0.5, 4.2, 0.8, MT.gold, { g: 6 });                             // aro

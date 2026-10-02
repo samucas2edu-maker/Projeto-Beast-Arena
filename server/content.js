@@ -16,6 +16,7 @@
 //   conquistas.json     conquistas e títulos
 //   filtro.json         palavras proibidas no chat e nos nomes
 //   mundo.json          mapa inicial, ponto de retorno, lotação, recompensa diária, Coliseu
+//   eventos.json        eventos com data (v0.31: o Festival da Pesca) e as trilhas de prêmios deles
 // =============================================================
 
 const fs = require('fs');
@@ -34,6 +35,8 @@ const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level',
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
   'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted'];
 const ITEM_KINDS = ['quest', 'material', 'token'];
+// tipos de evento (conteudo/eventos.json): o que cada um tem de especial fica em server/events.js
+const EVENT_KINDS = ['pesca'];
 
 function loadContent(G, dir = DIR) {
   const errors = [];
@@ -157,10 +160,11 @@ function loadContent(G, dir = DIR) {
     if (k.price != null && !isStr(k.price, 30)) E('"price": texto de referência (até 30 letras)');
     if (k.seasonPass != null && k.seasonPass !== true) E('"seasonPass": true (libera o Passe de Temporada premium)');
     if (k.subscription != null && (!isObj(k.subscription) || !isInt(k.subscription.days, 1, 366))) E('"subscription": { "days": 1 a 366 } (assinatura da Google Play)');
-    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription) E('pacote vazio');
+    if (k.eventPass != null && !(typeof k.eventPass === 'string' && ID_RE.test(k.eventPass))) E('"eventPass": id do evento (conteudo/eventos.json) cujo premium o pacote libera');
+    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription && !k.eventPass) E('pacote vazio');
     packs[id] = { id, name: k.name, desc: k.desc, crystals: (k.crystals || 0) + (k.bonus || 0), base: k.crystals || 0, bonus: k.bonus || 0,
       rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null,
-      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null };
+      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null, eventPass: k.eventPass || null };
   }
 
   // ---------------- passe de temporada (conteudo/passe.json) ----------------
@@ -185,6 +189,36 @@ function loadContent(G, dir = DIR) {
     if (P.product != null && !(own(packs, P.product) && packs[P.product].seasonPass)) E('"product": pacote de conteudo/loja.json com "seasonPass": true');
     pass = { name: P.name, days: P.days, startAt, xpPerTier: P.xpPerTier, xp: Object.assign({}, P.xp || {}), tiers: Array.isArray(P.tiers) ? P.tiers : [], product: P.product || null };
   }
+
+  // ---------------- eventos (conteudo/eventos.json, v0.31) ----------------
+  // calendário: começa em "start" (UTC), dura "days" e volta a cada "every" dias (cada edição recomeça a trilha)
+  const events = {};
+  const evFile = path.join(dir, 'eventos.json');
+  const evRaw = fs.existsSync(evFile) ? readJson(evFile) || {} : {};
+  if (evRaw.eventos != null && !isObj(evRaw.eventos)) errors.push('conteudo/eventos.json: "eventos" deve ser um objeto');
+  for (const [id, ev] of Object.entries(isObj(evRaw.eventos) ? evRaw.eventos : {})) {
+    const E = (m) => errors.push('conteudo/eventos.json › ' + id + ': ' + m);
+    if (!ID_RE.test(id)) { E('id inválido'); continue; }
+    if (!isObj(ev) || !isStr(ev.name, 40) || !isStr(ev.desc, 400)) { E('"name" (até 40) e "desc" (até 400) obrigatórios'); continue; }
+    if (!EVENT_KINDS.includes(ev.kind)) E('"kind": ' + EVENT_KINDS.join(' | '));
+    const startAt = typeof ev.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ev.start) ? Date.parse(ev.start + 'T00:00:00Z') : NaN;
+    if (!Number.isFinite(startAt)) E('"start": data do começo ("AAAA-MM-DD", UTC)');
+    if (!isInt(ev.days, 1, 120)) E('"days": duração, de 1 a 120 dias');
+    if (ev.every != null && !(isInt(ev.every, 1, 3650) && ev.every >= ev.days)) E('"every": volta a cada tantos dias (pelo menos a duração)');
+    if (!isInt(ev.pointsPerTier, 10, 100000)) E('"pointsPerTier": pontos por nível, de 10 a 100000');
+    if (!Array.isArray(ev.tiers) || ev.tiers.length < 1 || ev.tiers.length > 100) E('"tiers": lista de 1 a 100 níveis');
+    else ev.tiers.forEach((t, i) => {
+      if (!isObj(t) || (!t.free && !t.premium)) return E('tiers[' + i + ']: { "free": recompensa, "premium": recompensa }');
+      if (t.free) checkRewards(t.free, (m) => E('tiers[' + i + '].free: ' + m), false);
+      if (t.premium) checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false);
+    });
+    if (ev.kind === 'pesca' && !(isObj(ev.worm) && G.JOB_RARITY_IDS.every((r) => isNum(ev.worm[r], 0, 1)) && Object.keys(ev.worm).every((r) => G.JOB_RARITY_IDS.includes(r))))
+      E('"worm": chance de achar a minhoca por raridade do recurso (' + G.JOB_RARITY_IDS.join(', ') + ', de 0 a 1)');
+    if (ev.product != null && !(own(packs, ev.product) && packs[ev.product].eventPass === id)) E('"product": pacote de conteudo/loja.json com "eventPass": "' + id + '"');
+    events[id] = { id, name: ev.name, kind: ev.kind, desc: ev.desc, startAt, days: ev.days, every: ev.every || 0, pointsPerTier: ev.pointsPerTier,
+      tiers: Array.isArray(ev.tiers) ? ev.tiers : [], product: ev.product || null, worm: ev.kind === 'pesca' && isObj(ev.worm) ? Object.assign({}, ev.worm) : null };
+  }
+  for (const k of Object.values(packs)) if (k.eventPass && !own(events, k.eventPass)) errors.push('conteudo/loja.json › ' + k.id + ': "eventPass": evento desconhecido (' + k.eventPass + ')');
 
   // ---------------- filtro de palavras (chat e nomes) ----------------
   const filterFile = path.join(dir, 'filtro.json');
@@ -758,7 +792,7 @@ function loadContent(G, dir = DIR) {
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, resources, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, events, resources, warnings };
 }
 
 // ---------------- recursos: lugares de cada profissão num mapa ----------------
