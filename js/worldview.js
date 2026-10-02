@@ -2,7 +2,8 @@
 // =============================================================
 // Tela do mundo: desenha o mapa (câmera seguindo o personagem),
 // jogadores, NPCs e monstros, e trata o toque:
-//  - tocar no chão: anda até lá (o servidor calcula o caminho)
+//  - joystick (ligado por padrão; o lugar é escolhido pelo jogador): anda na direção do dedo
+//  - tocar no chão (com o joystick desligado): anda até lá (o servidor calcula o caminho)
 //  - tocar num NPC: vai até ele e conversa
 //  - tocar num monstro: vai até ele e começa o encontro
 //  - tocar num jogador: cartão com o nome (e acenar)
@@ -73,7 +74,7 @@ const WorldView = {
     });
     this.hud.input = chatInput;
     hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.menuEl()]));
-    // joystick (opção das Configurações): fica no canto de baixo à esquerda
+    // joystick (ligado por padrão): no centro do pé do mapa ou onde o jogador escolheu (placeJoy)
     this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
     this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
     this.joyArt();
@@ -114,7 +115,11 @@ const WorldView = {
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
-    setTimeout(() => this.fit(), 0);
+    setTimeout(() => {
+      this.fit();
+      // Configurações › ligar o joystick ou "Mudar posição": o editor abre já no mapa
+      if (this.pendingJoyEdit && this.root) { this.pendingJoyEdit = false; this.joyEdit(); }
+    }, 0);
     this.refreshHud();
     this.applyJoystick();
     return root;
@@ -129,7 +134,7 @@ const WorldView = {
     this.root = null;
     this.bubbles.clear();
     this.keys.clear();
-    this.joy = null; this.joySent = null; this.joyPending = null;
+    this.joy = null; this.joySent = null; this.joyPending = null; this.joyEditing = null;
     this.menuOpen = false;
   },
   isMounted() { return !!this.root && this.root.isConnected; },
@@ -155,6 +160,7 @@ const WorldView = {
     this.canvas.style.height = (this.VH * this.scale / dpr) + 'px';
     this.ctx.imageSmoothingEnabled = false;
     this.camInit = false;
+    this.placeJoy();
   },
 
   // ---------------- HUD ----------------
@@ -309,6 +315,7 @@ const WorldView = {
   },
   onKey(e) {
     if (!this.isMounted() || UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (this.joyEditing) { if (e.key === 'Escape') this.joyEditEnd(false); return; }
     const k = e.key.toLowerCase();
     if (k === 'enter') { this.toggleChat(true); e.preventDefault(); return; }
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { this.keys.add(k); e.preventDefault(); }
@@ -331,7 +338,7 @@ const WorldView = {
     World.go(bx + dx, by + dy);
   },
 
-  // ---------------- joystick (v0.31, opção das Configurações) ----------------
+  // ---------------- joystick (v0.31; ligado por padrão desde a v0.31.1, desliga nas Configurações) ----------------
   // Com ele ligado, tocar no chão não anda: o dedo no joystick pede ao servidor um trecho curto na direção (até
   // JOY_AHEAD células em linha reta, só por onde dá para pisar, sem cortar quina e parando num portal) e renova o
   // pedido antes de o caminho acabar; soltar para na próxima célula. Quem calcula o caminho continua sendo o
@@ -345,7 +352,151 @@ const WorldView = {
     const on = this.joyOn();
     this.hud.joy.classList.toggle('hidden', !on);
     this.root.classList.toggle('with-joy', on);
-    if (!on) this.joyRelease();
+    if (!on) { this.joyRelease(); if (this.joyEditing) this.joyEditEnd(false); }
+    this.placeJoy();
+  },
+
+  // ---------------- lugar do joystick (v0.31.1) ----------------
+  // Quem joga escolhe onde ele fica (ao ligar nas Configurações e em Configurações › Mudar posição): arrasta no
+  // próprio mapa ou toca onde quer. Fica guardado no aparelho (Settings.v.joyPos: o centro em frações da área do
+  // mapa, para valer em pé e deitado); sem escolha, fica no centro do pé do mapa, logo acima da aba Diário. Nunca
+  // sai do mapa nem cobre o botão do menu e o alto da tela (nome do mapa, missão, grupo, canal).
+  JOY_SIZE: 120, JOY_GAP: 8,
+  joyEditing: null, pendingJoyEdit: false, joyAt: null,
+  joyArea() {
+    const r = this.root && this.root.isConnected ? this.root.getBoundingClientRect() : null;
+    return r && r.width > 0 && r.height > 0 ? r : null;
+  },
+  // o lugar padrão: centro do pé do mapa, alinhado com a aba Diário (a do meio da barra de abas do celular)
+  joyDefault(area) {
+    let x = area.width / 2;
+    const tab = UI.tabbarEl && UI.tabbarEl.querySelector('button[aria-label="Diário"]');
+    const tr = tab ? tab.getBoundingClientRect() : null;
+    if (tr && tr.width > 0) x = tr.left + tr.width / 2 - area.left;
+    return { x, y: area.height - this.JOY_GAP - this.JOY_SIZE / 2 };
+  },
+  // o centro pedido, preso dentro do mapa e afastado do que não pode ficar coberto (sai pelo lado mais perto)
+  joyFit(area, x, y) {
+    const R = this.JOY_SIZE / 2, g = this.JOY_GAP, W = area.width, H = area.height;
+    const inX = (v) => clamp(v, R + g, Math.max(R + g, W - R - g)), inY = (v) => clamp(v, R + g, Math.max(R + g, H - R - g));
+    const free = (o, cx, cy) => cx + R <= o.l || cx - R >= o.r || cy + R <= o.t || cy - R >= o.b;
+    x = inX(x); y = inY(y);
+    const h = this.hud;
+    const boxes = [h.menuBtn, h.mapName, h.quest, h.party, h.channel, h.net].map((n) => {
+      if (!n || n.classList.contains('hidden')) return null;
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? { l: r.left - area.left - g, t: r.top - area.top - g, r: r.right - area.left + g, b: r.bottom - area.top + g } : null;
+    }).filter(Boolean);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const o of boxes) {
+        if (free(o, x, y)) continue;
+        const opts = [[inX(o.l - R), y], [inX(o.r + R), y], [x, inY(o.t - R)], [x, inY(o.b + R)]].filter(([cx, cy]) => free(o, cx, cy));
+        if (!opts.length) continue;
+        opts.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+        [x, y] = opts[0];
+      }
+    }
+    return { x, y };
+  },
+  // põe o joystick no lugar (o do editor, o escolhido ou o padrão). O chat do canto de baixo não fica embaixo dele:
+  // fica mais estreito, à esquerda do joystick, se sobra espaço (celular deitado), senão sobe para cima dele
+  placeJoy(pos) {
+    const j = this.hud.joy, area = this.joyArea();
+    if (!j || !area) return;
+    const want = pos !== undefined ? pos : this.joyEditing ? this.joyEditing.pos : Settings.v.joyPos;
+    const p = want ? { x: want.x * area.width, y: want.y * area.height } : this.joyDefault(area);
+    const c = this.joyFit(area, p.x, p.y), R = this.JOY_SIZE / 2;
+    this.joyAt = c;
+    j.style.left = Math.round(c.x - R) + 'px';
+    j.style.top = Math.round(c.y - R) + 'px';
+    let lift = 0, chatW = 0;
+    const cl = this.hud.chatlog;
+    if (this.joyOn() && cl) {
+      const left = cl.getBoundingClientRect().left - area.left, right = left + Math.min(420, window.innerWidth * 0.64);
+      if (c.x - R < right && c.x + R > left && c.y + R > area.height - 160) {
+        const room = Math.floor(c.x - R - 12 - left);
+        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(area.height - (c.y - R)));
+      }
+    }
+    this.root.style.setProperty('--joy-lift', lift + 'px');
+    if (chatW) this.root.style.setProperty('--joy-chat-w', chatW + 'px'); else this.root.style.removeProperty('--joy-chat-w');
+  },
+  // o editor: o mapa escurece, o joystick fica em destaque e vai para onde o dedo levar
+  joyEdit() {
+    if (!this.root || !this.hud.joy || this.joyEditing) return;
+    if (!this.joyOn()) Settings.set('joystick', true);
+    this.toggleMenu(false);
+    this.joyRelease();
+    this.joyEditing = { pos: Settings.v.joyPos, drag: null };
+    const preset = (side) => {
+      const a = this.joyArea();
+      if (!a || !this.joyEditing) return;
+      if (side === 'center') { this.joyEditing.pos = null; this.placeJoy(); return; }
+      // Esquerda e Direita no pé do mapa, como o Centro (a Direita ao lado do botão do menu)
+      const R = this.JOY_SIZE / 2, g = this.JOY_GAP, mb = this.hud.menuBtn ? this.hud.menuBtn.getBoundingClientRect() : null;
+      const xr = mb && mb.width > 0 ? mb.left - a.left - g - R : a.width - R - g;
+      const c = this.joyFit(a, side === 'left' ? R + g : xr, a.height - g - R);
+      this.joyEditing.pos = { x: Math.round(c.x / a.width * 1e4) / 1e4, y: Math.round(c.y / a.height * 1e4) / 1e4 };
+      this.placeJoy();
+    };
+    const layer = el('div', { class: 'wh-joy-edit' }, [
+      el('div', { class: 'wh-joy-card', role: 'dialog', 'aria-label': 'Posição do joystick' }, [
+        el('b', null, 'POSIÇÃO DO JOYSTICK'),
+        el('p', null, 'Arraste o joystick ou toque no mapa onde você quer que ele fique.'),
+        el('div', { class: 'wh-joy-btns' }, [
+          el('div', { class: 'btn-row' }, [
+            el('button', { class: 'btn small', onclick: () => preset('left') }, 'Esquerda'),
+            el('button', { class: 'btn small', onclick: () => preset('center') }, 'Centro'),
+            el('button', { class: 'btn small', onclick: () => preset('right') }, 'Direita'),
+          ]),
+          el('div', { class: 'btn-row' }, [
+            el('button', { class: 'btn small', onclick: () => this.joyEditEnd(false) }, 'Cancelar'),
+            el('button', { class: 'btn small primary', onclick: () => this.joyEditEnd(true) }, 'Pronto'),
+          ]),
+        ]),
+      ]),
+    ]);
+    // tocar no mapa (fora do quadro) leva o joystick para lá e já vai arrastando
+    layer.addEventListener('pointerdown', (e) => { if (e.target === layer) this.joyEditDown(e, true); });
+    layer.addEventListener('pointermove', (e) => this.joyEditMove(e));
+    layer.addEventListener('pointerup', (e) => this.joyEditUp(e));
+    layer.addEventListener('pointercancel', (e) => this.joyEditUp(e));
+    this.hud.joyEdit = layer;
+    this.hud.joy.parentNode.insertBefore(layer, this.hud.joy);
+    this.root.classList.add('joy-editing');
+    this.placeJoy();
+  },
+  joyEditDown(e, jump) {
+    const ed = this.joyEditing, area = this.joyArea();
+    if (!ed || !area) return;
+    e.preventDefault();
+    const px = e.clientX - area.left, py = e.clientY - area.top, c = this.joyAt || { x: px, y: py };
+    ed.drag = { id: e.pointerId, dx: jump ? 0 : c.x - px, dy: jump ? 0 : c.y - py };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* sem captura: segue pelos eventos do próprio elemento */ }
+    this.joyEditMove(e);
+  },
+  joyEditMove(e) {
+    const ed = this.joyEditing, area = this.joyArea();
+    if (!ed || !ed.drag || e.pointerId !== ed.drag.id || !area) return;
+    const c = this.joyFit(area, e.clientX - area.left + ed.drag.dx, e.clientY - area.top + ed.drag.dy);
+    ed.pos = { x: Math.round(c.x / area.width * 1e4) / 1e4, y: Math.round(c.y / area.height * 1e4) / 1e4 };
+    this.placeJoy();
+  },
+  joyEditUp(e) {
+    const ed = this.joyEditing;
+    if (ed && ed.drag && e.pointerId === ed.drag.id) ed.drag = null;
+  },
+  // Pronto: guarda no aparelho. Cancelar (ou Esc): volta para o lugar de antes
+  joyEditEnd(save) {
+    const ed = this.joyEditing;
+    if (!ed) return;
+    this.joyEditing = null;
+    if (this.hud.joyEdit) { this.hud.joyEdit.remove(); this.hud.joyEdit = null; }
+    if (this.root) this.root.classList.remove('joy-editing');
+    if (save) {
+      Settings.set('joyPos', ed.pos);
+      UI.toast('Joystick no lugar novo. Para mudar de novo: Configurações › Mudar posição.', 'ok');
+    } else this.placeJoy();
   },
   // desenho (pixel art ampliada pelo CSS): aro com as quatro setas e a bola dourada
   joyArt() {
@@ -373,6 +524,7 @@ const WorldView = {
     }
   },
   joyDown(e) {
+    if (this.joyEditing) { this.joyEditDown(e, false); return; }
     e.preventDefault();
     const r = this.hud.joy.getBoundingClientRect();
     this.joy = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, vx: 0, vy: 0, dir: null };
@@ -380,6 +532,7 @@ const WorldView = {
     this.joyDrag(e);
   },
   joyDrag(e) {
+    if (this.joyEditing) { this.joyEditMove(e); return; }
     const j = this.joy;
     if (!j || e.pointerId !== j.id) return;
     let dx = e.clientX - j.cx, dy = e.clientY - j.cy;
@@ -391,6 +544,7 @@ const WorldView = {
     j.dir = Math.hypot(j.vx, j.vy) < 0.3 ? null : this.JOY_DIRS[((Math.round(Math.atan2(j.vy, j.vx) / (Math.PI / 4)) % 8) + 8) % 8];
   },
   joyUp(e) {
+    if (this.joyEditing) { this.joyEditUp(e); return; }
     if (!this.joy || (e && e.pointerId !== this.joy.id)) return;
     this.joyRelease();
   },

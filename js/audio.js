@@ -13,16 +13,25 @@
 
 const Settings = {
   KEY: 'beastArena.settings',
-  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: false },
+  // joystick: ligado desde o começo (v0.31.1); joyPos: onde ele fica no mapa (o centro, em frações da área do
+  // mapa; null = no centro do pé da tela, logo acima da aba Diário), escolhido pelo jogador (WorldView.joyEdit)
+  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: true, joyPos: null, joyV: 1 },
   load() {
-    try { Object.assign(this.v, JSON.parse(localStorage.getItem(this.KEY) || '{}')); } catch (e) { /* padrão */ }
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) { /* padrão */ }
+    if (!saved || typeof saved !== 'object') saved = {};
+    // preferências guardadas antes da v0.31.1 tinham o joystick desligado (era o padrão): passa a vir ligado
+    if (saved.joyV !== 1) { delete saved.joystick; delete saved.joyPos; }
+    Object.assign(this.v, saved, { joyV: 1 });
     for (const k of ['sfx', 'music']) this.v[k] = clamp(Number(this.v[k]) || 0, 0, 1);
+    const p = this.v.joyPos;
+    this.v.joyPos = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) } : null;
   },
   set(k, val) {
     this.v[k] = val;
     try { localStorage.setItem(this.KEY, JSON.stringify(this.v)); } catch (e) { /* sem armazenamento: vale até fechar */ }
     if (k === 'sfx' || k === 'music') Sound.apply();
-    if (k === 'joystick' && typeof WorldView !== 'undefined') WorldView.applyJoystick();
+    if ((k === 'joystick' || k === 'joyPos') && typeof WorldView !== 'undefined') WorldView.applyJoystick();
   },
 };
 

@@ -2286,7 +2286,22 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   // a tela: o menu do canto (4 botões), o joystick nas configurações e a música do festival
   const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
   check('menu do canto do mapa: um botão que abre Eventos, Chat, Emotes e Log', /\['events', 'Eventos'/.test(wv) && /\['chat', 'Chat'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && /\['log', 'Log'/.test(wv) && !/>\s*'Log'\),\s*$/m.test(wv));
-  check('joystick opcional (Configurações) e música animada do festival', /joystick: false/.test(au) && /festival: \{ bpm: \d+/.test(au) && /joyTick\(t\)/.test(wv));
+  check('música animada do festival', /festival: \{ bpm: \d+/.test(au));
+}
+
+section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador escolher');
+{
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /joyTick\(t\)/.test(wv));
+  check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
+  check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
+    && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
+  check('nunca sai do mapa nem cobre o botão do menu e o alto da tela', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net\]/.test(wv));
+  check('Configurações: ligar o joystick já abre o editor, e "Mudar posição" também', /if \(on\) Screens\.joyPlace\(\)/.test(sy) && /'Mudar posição'/.test(sy) && /WorldView\.pendingJoyEdit = true/.test(sy));
+  check('o chat do canto não fica embaixo do joystick (mais estreito ou mais alto) e o menu fica por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
+  const T = require('../server/shared').loadShared().TIPS.mundo;
+  check('a primeira dica do mapa mostra o joystick', T.target === '.wh-joy:not(.hidden)' && /joystick/.test(T.text) && /Configurações/.test(T.text));
 }
 
 section('Personagem: aparência');

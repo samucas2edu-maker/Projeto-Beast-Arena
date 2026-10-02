@@ -9,7 +9,10 @@
 // after: só aparece depois dessa outra dica
 // =============================================================
 const TIPS = {
-  mundo:       { title: 'Bem-vindo!', text: 'Toque no chão para andar e nas pessoas para conversar. Quem tem "!" em cima tem algo para você: comece pelo Guia Elias.' },
+  // o joystick vem ligado (v0.31.1): a primeira dica o mostra; com ele desligado, anda-se tocando no chão
+  mundo:       { title: 'Bem-vindo!', target: '.wh-joy:not(.hidden)', get text() {
+    return (typeof Settings !== 'undefined' && !Settings.v.joystick ? 'Toque no chão para andar' : 'Arraste o joystick para andar') + ' e toque nas pessoas para conversar. Quem tem "!" em cima tem algo para você: comece pelo Guia Elias. Em Configurações você muda o lugar do joystick ou volta a andar tocando no chão.';
+  } },
   missao:      { title: 'Missões', target: '.wh-quest', after: 'mundo', text: 'A missão que você está fazendo aparece aqui. Toque nela para ver o Diário com todas as missões.' },
   selvagem:    { title: 'Monstros selvagens', text: 'Fora da vila, monstros andam pelo mapa. Toque em um para lutar contra ele.' },
   prebatalha:  { title: 'Quem vai lutar?', text: 'Selvagens lutam como um Alfa (um só que vale por 3) ou em bando: leve a equipe inteira (toque nos cards). Tanque + Suporte + alguém de dano formam a Formação Completa — o quadro embaixo mostra a sinergia. Depois toque em Lutar!' },

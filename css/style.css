@@ -632,9 +632,10 @@ body.in-world #screen { padding: 0; }
 @keyframes blink { 50% { opacity: 0.3; } }
 .wh-banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(10, 16, 24, 0.9); border: 2px solid var(--border2);
   padding: 12px 16px; font-size: 20px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 86vw; }
-.wh-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px;
+.wh-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; z-index: 3;
   padding: 0 calc(8px + var(--safe-r)) 8px calc(8px + var(--safe-l)); pointer-events: none !important; }
-.wh-chatlog { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: min(420px, 64vw); pointer-events: none !important; }
+/* o chat não fica embaixo do joystick: mais estreito à esquerda dele (--joy-chat-w) ou mais alto (--joy-lift); WorldView.placeJoy */
+.wh-chatlog { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: var(--joy-chat-w, min(420px, 64vw)); pointer-events: none !important; margin-bottom: var(--joy-lift, 0px); }
 .wh-line { font-size: 17px; line-height: 1.05; color: #eef6f8; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 0 0 #000; overflow-wrap: anywhere; }
 .wh-line b { color: #9ff5e8; font-weight: normal; }
 .wh-line.me b { color: var(--gold); }
@@ -657,11 +658,31 @@ body.in-world #screen { padding: 0; }
   .wh-menu-list { flex-direction: row; align-items: flex-end; }
   .wh-mbtn { min-width: 0; transform: translateX(14px) scale(0.92); }
 }
-/* joystick (v0.31, opção das Configurações): no canto de baixo à esquerda; o chat sobe para cima dele */
-.wh-joy { position: absolute; left: calc(12px + var(--safe-l)); bottom: 12px; width: 120px; height: 120px; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* joystick (v0.31; ligado por padrão desde a v0.31.1): no centro do pé do mapa (acima da aba Diário) ou onde o
+   jogador escolheu; a posição vem de WorldView.placeJoy (left/top), o CSS só dá o lugar antes do primeiro cálculo.
+   O menu do canto fica por cima dele (z-index) */
+.wh-joy { position: absolute; left: calc(50% - 60px); bottom: 8px; width: 120px; height: 120px; z-index: 2; touch-action: none; user-select: none; -webkit-user-select: none; }
 .wh-joy-base { display: block; width: 120px; height: 120px; image-rendering: pixelated; }
 .wh-joy-knob { position: absolute; left: 33px; top: 33px; width: 54px; height: 54px; image-rendering: pixelated; pointer-events: none; }
-.world.with-joy .wh-chatlog { margin-bottom: 128px; }
+/* editor do lugar do joystick (Configurações › Mudar posição): o mapa escurece e o joystick segue o dedo */
+.wh-joy-edit { position: absolute; inset: 0; z-index: 4; background: rgba(5, 9, 15, 0.55); touch-action: none; cursor: crosshair; }
+.world.joy-editing .wh-joy { z-index: 5; border-radius: 50%; outline: 3px dashed var(--gold); outline-offset: 5px; cursor: grab; animation: joy-edit 1.1s ease-in-out infinite; }
+@keyframes joy-edit { 50% { outline-color: rgba(255, 212, 59, 0.35); } }
+.wh-joy-card { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: min(360px, calc(100% - 20px)); cursor: default;
+  background: var(--panel); border: 2px solid var(--gold); box-shadow: 0 4px 0 #0a111a; padding: 10px 12px 12px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.wh-joy-card b { font-family: var(--pixel); font-size: 10px; font-weight: normal; color: var(--gold); }
+.wh-joy-card p { margin: 0; font-size: 19px; line-height: 1.1; color: var(--text); }
+.wh-joy-btns { display: flex; flex-direction: column; gap: 6px; }
+.wh-joy-card .btn-row { justify-content: center; gap: 6px; margin: 0; flex-wrap: nowrap; }
+.wh-joy-card .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
+/* celular deitado (pouca altura): o quadro fica baixo, com os 5 botões numa linha, para não cobrir o joystick */
+@media (max-height: 520px) and (orientation: landscape) {
+  .wh-joy-card { top: 6px; width: min(680px, calc(100% - 20px)); padding: 8px 10px 10px; gap: 6px; }
+  .wh-joy-card p { font-size: 17px; }
+  .wh-joy-btns { flex-direction: row; }
+  .wh-joy-btns .btn-row:first-child { flex: 3 1 0; }
+  .wh-joy-btns .btn-row:last-child { flex: 2 1 0; }
+}
 .wh-btn { font-family: var(--pixel); font-size: 9px; color: var(--text); background: rgba(22, 34, 48, 0.9); border: 2px solid var(--border2); min-width: 46px; min-height: 42px; padding: 6px 8px; cursor: pointer; box-shadow: 0 3px 0 #0a111a; }
 .wh-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
 .wh-input { position: absolute; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: 58px; font-family: var(--body); font-size: 20px;
@@ -792,6 +813,7 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 /* configurações e conta */
 .set-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 52px; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 19px; }
 .set-row.toggle { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
+.set-row.joy-pos { grid-template-columns: minmax(0, 1fr) auto; padding-left: 34px; }
 .set-row input[type=range] { width: 100%; accent-color: var(--teal); min-height: 44px; }
 .set-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--teal); }
 .recovery-code { font-family: var(--pixel); font-size: 13px; letter-spacing: 1px; color: var(--gold); background: #0f1a26; border: 2px dashed var(--gold); padding: 12px; text-align: center; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }

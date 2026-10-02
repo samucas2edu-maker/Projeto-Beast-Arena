@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.31.0';
+const GAME_VERSION = '0.31.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1458,7 +1458,7 @@ const Screens = {
         el('h3', null, 'Primeiros passos'),
         el('ul', null, [
           li('Fale com o Guia Elias na praça da vila: quem tem "!" em cima tem algo para você. A missão atual aparece no alto do mapa; o Diário guarda todas.'),
-          li('Toque no chão para andar e nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
+          li('Ande com o joystick (no pé do mapa; em Configurações você muda o lugar dele ou volta a andar tocando no chão) e toque nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
           li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
           li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
         ]),

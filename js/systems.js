@@ -1375,9 +1375,14 @@ Object.assign(Screens, {
       const r = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(Settings.v[key] * 100)), oninput: (ev) => { Settings.set(key, Number(ev.target.value) / 100); val.textContent = ev.target.value + '%'; } });
       return el('div', { class: 'set-row' }, [el('span', null, label), r, val]);
     };
-    const toggle = (key, label, note) => el('label', { class: 'set-row toggle' }, [
-      el('input', { type: 'checkbox', checked: Settings.v[key] ? true : null, onchange: (ev) => Settings.set(key, ev.target.checked) }),
+    const toggle = (key, label, note, after) => el('label', { class: 'set-row toggle' }, [
+      el('input', { type: 'checkbox', checked: Settings.v[key] ? true : null, onchange: (ev) => { Settings.set(key, ev.target.checked); if (after) after(ev.target.checked); } }),
       el('span', null, [label, note ? el('span', { class: 'small muted' }, ' — ' + note) : null]),
+    ]);
+    // o lugar do joystick (v0.31.1): escolhido no próprio mapa; ligar o joystick já abre o editor
+    const joyRow = el('div', { class: 'set-row joy-pos' + (Settings.v.joystick ? '' : ' hidden') }, [
+      el('span', null, ['Lugar do joystick', el('span', { class: 'small muted' }, ' — ' + (Settings.v.joyPos ? 'escolhido por você' : 'no centro, acima do Diário'))]),
+      el('button', { class: 'btn small', onclick: () => Screens.joyPlace() }, 'Mudar posição'),
     ]);
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
       el('h1', null, 'Configurações'),
@@ -1391,7 +1396,8 @@ Object.assign(Screens, {
         el('h2', null, 'Aparelho'),
         toggle('vibrate', 'Vibrar', 'convites, sussurros e nocautes'),
         toggle('bubbles', 'Balões de fala no mapa'),
-        toggle('joystick', 'Andar com joystick', 'no mapa, em vez de tocar no chão para andar'),
+        toggle('joystick', 'Andar com joystick', 'no mapa, em vez de tocar no chão para andar', (on) => { joyRow.classList.toggle('hidden', !on); if (on) Screens.joyPlace(); }),
+        joyRow,
         el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
       ]),
       Game.s ? el('div', { class: 'panel' }, [
@@ -1415,6 +1421,13 @@ Object.assign(Screens, {
       ]) : null,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]));
+  },
+
+  // escolher o lugar do joystick: no mapa (o editor abre assim que o mapa aparece; WorldView.joyEdit)
+  joyPlace() {
+    WorldView.pendingJoyEdit = true;
+    if (Game.s) Screens.world();
+    else UI.toast('Você escolhe o lugar do joystick quando entrar no mapa.', 'ok');
   },
 
   // ---------------- Conta e segurança ----------------
