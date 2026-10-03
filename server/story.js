@@ -18,6 +18,12 @@ function createStory({ G, content, fail, progress }) {
     return !q ? 'none' : q.done ? 'done' : 'active';
   }
   const maxLevel = (p) => Object.values(p.monsters).reduce((m, x) => Math.max(m, x.level), 0);
+  // o prêmio de uma missão (v0.36): XP para cada monstro da equipe ativa, ouro, DNA e cristais pelo nível dela
+  // (questLevelRewards; o que o conteúdo der de ouro, DNA e cristais soma por cima), mais os itens, as poções e os títulos
+  function questRewards(q) {
+    const lv = G.questLevelRewards(q.level, q.main), r = q.rewards;
+    return { xp: lv.xp, gold: lv.gold + (r.gold || 0), dna: lv.dna + (r.dna || 0), crystals: lv.crystals + (r.crystals || 0), potions: r.potions, items: r.items, titles: r.titles };
+  }
 
   // ---------------- condições ----------------
   // npc: quem está falando (para "selfBeaten")
@@ -86,9 +92,8 @@ function createStory({ G, content, fail, progress }) {
     const st = p.quests[id];
     st.done = true;
     st.finished = Date.now();
-    const r = q.rewards;
-    const got = progress.applyRewards(p, r, null, 'missão: ' + q.name);
-    for (const f of r.flags) p.flags[f] = true;
+    const got = progress.applyRewards(p, questRewards(q), null, 'missão: ' + q.name);
+    for (const f of q.rewards.flags) p.flags[f] = true;
     p.stats.questsDone++;
     const pass = progress && progress.passXp ? progress.passXp(p, 'quest') : 0;
     notes.push('Missão concluída: ' + q.name + (got.length ? ' (' + got.join(', ') + ')' : '') + (pass ? ' · +' + pass + ' pontos do Passe de Temporada' : ''));
@@ -248,7 +253,7 @@ function createStory({ G, content, fail, progress }) {
       const st = p.quests[id];
       const step = !st.done ? q.steps[st.step] : null;
       out.push({
-        id, name: q.name, desc: q.desc, main: q.main, placeholder: q.placeholder, done: !!st.done,
+        id, name: q.name, desc: q.desc, main: q.main, placeholder: q.placeholder, done: !!st.done, level: q.level,
         step: st.done ? q.steps.length : st.step, steps: q.steps.length,
         stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
         // para a interface marcar o NPC/mapa da etapa atual
@@ -256,7 +261,7 @@ function createStory({ G, content, fail, progress }) {
         // v0.30: para onde ir agora a partir do mapa em que o jogador está (a tela desenha a seta)
         guide: step ? guideFor(p, step.goal, here) : null,
         started: st.started || 0, finished: st.finished || 0,
-        rewards: { gold: q.rewards.gold, crystals: q.rewards.crystals, dna: q.rewards.dna, potions: q.rewards.potions, items: q.rewards.items, titles: q.rewards.titles },
+        rewards: questRewards(q),
       });
     }
     out.sort((a, b) => (a.done - b.done) || (b.main - a.main) || (b.started - a.started));

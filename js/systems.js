@@ -92,6 +92,7 @@ function rewardText(r) {
   if (r.crystals) out.push(r.crystals + ' cristais');
   if (r.dna) out.push(r.dna + ' DNA');
   if (r.energy) out.push(r.energy + ' de energia');
+  if (r.xp) out.push(r.xp + ' XP para cada monstro da equipe');
   for (const [id, n] of Object.entries(r.potions || {})) out.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
   for (const [id, n] of Object.entries(r.items || {})) out.push(n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
   for (const t of r.titles || []) out.push('título "' + t + '"');

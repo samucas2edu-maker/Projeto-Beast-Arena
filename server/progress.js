@@ -199,6 +199,19 @@ function createProgress(H) {
     if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); got.push('+' + r.crystals + ' cristais'); }
     if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
     if (r.energy) { gainEnergy(p, r.energy); got.push('+' + r.energy + ' de energia'); }
+    // XP (v0.36, das missões): para cada monstro da equipe ativa, com os bônus de quem paga (passe premium e assinatura)
+    if (r.xp > 0) {
+      const paid = paidXp(p), n = Math.round(r.xp * (1 + paid.pass + paid.sub));
+      got.push('+' + n + ' XP para cada monstro da equipe');
+      for (const id of p.team) {
+        const m = p.monsters[id];
+        if (!m) continue;
+        const before = m.level;
+        G.addXp(m, n);
+        leveled(p, m);
+        if (m.level > before) got.push(m.name + ' subiu para o nível ' + m.level);
+      }
+    }
     for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
     for (const [id, n] of Object.entries(r.items || {})) {
       if (!itemDef(id)) continue;
@@ -242,19 +255,22 @@ function createProgress(H) {
     if (r.crystals) out.push(r.crystals + ' cristais');
     if (r.dna) out.push(r.dna + ' DNA');
     if (r.energy) out.push(r.energy + ' de energia');
+    if (r.xp) out.push(r.xp + ' XP para cada monstro da equipe');
     for (const [id, n] of Object.entries(r.potions || {})) if (G.POTIONS[id]) out.push(n + 'x ' + G.POTIONS[id].name);
     for (const [id, n] of Object.entries(r.items || {})) if (itemDef(id)) out.push(n + 'x ' + itemName(id));
     for (const t of r.titles || []) out.push('título "' + t + '"');
     for (const c of r.cosmetics || []) if (G.COSMETICS[c]) out.push(G.COSMETICS[c].name);
     return out.join(', ');
   }
-  // o que um selvagem vencido deixa cair (sorteio do servidor)
+  // o que um selvagem vencido deixa cair (sorteio do servidor). v0.36: pelo nível dele (G.dropRates: quanto mais alto,
+  // mais raro: essências, Elixir e Semente da Vida no lugar do Tônico e, do nível 20 em diante, poções). Devolve os
+  // itens e as poções que caíram
   function drops(p, enemies, rand) {
-    const got = {};
-    const R = G.DROP_RATES;
+    const got = {}, potions = {};
     // joias e skins do treinador aumentam a chance dos materiais (dropRate)
     const more = 1 + (G.trainerFx(p).dropRate || 0);
     for (const m of enemies) {
+      const R = G.dropRates(m.level);
       if (rand() < Math.min(1, R.material * more)) got[G.FAMILY_DROP[m.family]] = (got[G.FAMILY_DROP[m.family]] || 0) + 1;
       if (rand() < Math.min(1, R.essence * more)) got[G.ELEMENT_DROP[m.element]] = (got[G.ELEMENT_DROP[m.element]] || 0) + 1;
       if (rand() < R.consumable) {
@@ -263,9 +279,11 @@ function createProgress(H) {
         for (const [id, w] of entries) { if ((x -= w) < 0) { pick = id; break; } }
         got[pick] = (got[pick] || 0) + 1;
       }
+      if (R.potionId && rand() < R.potion) potions[R.potionId] = (potions[R.potionId] || 0) + 1;
     }
     for (const [id, n] of Object.entries(got)) addItem(p, id, n);
-    return got;
+    for (const [id, n] of Object.entries(potions)) p.potions[id] = (p.potions[id] || 0) + n;
+    return { items: got, potions };
   }
 
   // ---------------- bestiário ----------------

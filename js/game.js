@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.35.0';
+const GAME_VERSION = '0.36.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -845,11 +845,11 @@ const Screens = {
         const pct = q.count ? Math.round(q.n / q.count * 100) : null;
         const rw = UI.rewardChips(q.rewards);
         list.appendChild(el('div', { class: 'panel quest' + (q.main ? ' main' : '') }, [
-          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
+          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.level ? el('span', { class: 'chip' }, 'Nível ' + q.level) : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
           q.desc ? el('p', { class: 'small muted' }, q.desc) : null,
           el('p', null, ['Etapa ' + (q.step + 1) + '/' + q.steps + ': ', el('b', { class: 'gold-text' }, q.stepDesc), q.count ? ' (' + q.n + '/' + q.count + ')' : '']),
           pct != null ? el('div', { class: 'qbar' }, el('span', { style: { width: pct + '%' } })) : null,
-          rw ? el('div', { class: 'small muted rw-line' }, ['Recompensa: ', rw]) : null,
+          rw ? el('div', { class: 'small muted rw-line' }, ['Recompensa (pelo nível da missão): ', rw]) : null,
         ]));
       }
       if (done.length) {
@@ -916,7 +916,8 @@ const Screens = {
       if (ctx.mode === 'wild' && chosen.length) {
         const top = Math.max(...chosen.map((m) => m.level || 1));
         const w = ctx.enemies.reduce((a, e) => ((e.level || 1) > (a.level || 1) ? e : a), ctx.enemies[0]);
-        tameNote.textContent = 'Docilizar depois' + (ctx.pack ? ' (o de nível mais alto do bando)' : '') + ': ' + UI.tameLevelText(w.level, top) + '.';
+        tameNote.textContent = 'Docilizar depois' + (ctx.pack ? ' (o de nível mais alto do bando)' : '') + ': ' + UI.tameLevelText(w.level, top) + '.'
+          + ((w.level || 1) > CAPTURE_MAX_LEVEL ? ' Docilizado, ele vem no nível ' + CAPTURE_MAX_LEVEL + ' (com os atributos do ' + CAPTURE_MAX_LEVEL + ').' : '');
         tameNote.style.color = (w.level || 1) > top ? '#ff8a7a' : '#7dffb0';
         tameNote.style.display = '';
       } else tameNote.style.display = 'none';
@@ -981,15 +982,19 @@ const Screens = {
     const wild = ctx.enemies[ctx.pick || 0];
     const base = docilityChance(wild);
     const lvMult = tameLevelMult(wild.level, top);
+    // nível máximo de docilização (v0.36): acima do 90 ele vem no 90; a ficha mostra os atributos com que ele viria
+    const capped = (wild.level || 1) > CAPTURE_MAX_LEVEL;
+    const comes = capped ? Object.assign({}, wild, { level: capturedLevel(wild.level), xp: 0 }) : wild;
     const body = el('div', null);
     body.appendChild(el('div', { class: 'row' }, [UI.spriteBox(wild, 2), el('div', null, [
-      el('div', { class: 'tiny' }, wild.name + ' · Nv ' + wild.level),
+      el('div', { class: 'tiny' }, wild.name + ' · Nv ' + wild.level + (capped ? ' (vem no ' + CAPTURE_MAX_LEVEL + ')' : '')),
       el('div', { class: 'small' }, speciesName(wild)),
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
       el('div', { class: 'small', style: { color: (wild.level || 1) > top ? '#ff8a7a' : '#7dffb0' } }, 'Nível: ' + UI.tameLevelText(wild.level, top)),
     ])]));
-    // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
-    body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
+    // os atributos dele (com que ele viria) e a faixa que a raça pode ter em cada um (para saber se vale a poção)
+    if (capped) body.appendChild(el('p', { class: 'small', style: { color: '#ffcf7a' } }, UI.CAPTURE_RULE));
+    body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(comes, { ranges: true })));
     // joias e montarias do treinador e o petisco do Domador somam docilidade (o servidor faz a mesma conta, até 99%)
     const jewel = trainerFx(Game.s).docility || 0;
     const treat = Game.s.treat && Game.s.treat.tries > 0 ? Game.s.treat : null;
@@ -1041,14 +1046,16 @@ const Screens = {
       body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' venceu a revanche e fugiu.'));
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
+    // cristais (v0.36): uma chance por vitória, maior contra monstros de nível alto
+    if (rw.crystals) body.appendChild(el('div', { class: 'rw-line ok-text' }, ['Achou cristais! ', UI.rewardChips({ crystals: rw.crystals })]));
     if (rw.passXp) body.appendChild(UI.passGain(rw.passXp, rw.pass));
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
     const paid = UI.paidXpText(rw.xpBonus || {});
     if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
     if (rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
-    if (rw.drops && Object.keys(rw.drops).length) {
-      body.appendChild(el('div', { class: 'rw-line' }, ['Itens: ', UI.rewardChips({ items: rw.drops })]));
+    if ((rw.drops && Object.keys(rw.drops).length) || rw.dropPotions) {
+      body.appendChild(el('div', { class: 'rw-line' }, ['Itens: ', UI.rewardChips({ items: rw.drops || {}, potions: rw.dropPotions || {} })]));
     }
     // profissões: o que o Caçador extraiu, receita que caiu e a comida com bônus
     if (rw.extract) {
@@ -1064,7 +1071,7 @@ const Screens = {
         if (!m) continue;
         body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(m, 1), el('div', { style: { flex: 1 } }, [
           el('div', { class: 'tiny' }, m.name + ' +' + x.amount + ' XP'),
-          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' » ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + ' · XP ' + m.xp + '/' + xpToNext(m.level)),
+          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' » ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + (m.level < MAX_LEVEL ? ' · XP ' + m.xp + '/' + xpToNext(m.level) : ' (máximo)')),
           UI.hpBar(m.hpFrac, m.ko),
         ])]));
       }
@@ -1504,7 +1511,8 @@ const Screens = {
         el('ul', null, [
           li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
           li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
-          li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA. Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA, e às vezes cristais e itens raros: quanto maior o nível do monstro vencido, maiores e mais raras as recompensas (cristais, essências, Elixires, Sementes da Vida e, do nível 20 em diante, poções). Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li('Subir de nível: os primeiros níveis passam em poucas vitórias (do 1 ao 20, umas 2 horas de luta) e cada faixa pede mais (do 20 ao 40, umas 4 h; do 40 ao 60, umas 6 h; do 60 ao 80, umas 10 h; do 80 ao 90, umas 15 h). Do 90 ao 100 é muito farm: umas 30 h. As missões também dão experiência, pelo nível delas.'),
           li(UI.XP_LEVEL_RULE + ' No mapa, o nível em cinza avisa que aquele monstro não dá experiência a nenhum monstro da sua equipe e o nível apagado, que dá menos mesmo escolhendo bem quem luta. Ouro, DNA e itens não mudam.'),
           li('O Passe de Temporada premium e a assinatura dão +' + Math.round(PAID_XP.pass * 100) + '% e +' + Math.round(PAID_XP.sub * 100) + '% de experiência (monstros e profissões); somam com o Bônus de XP da Loja de Cristais.'),
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
@@ -1512,6 +1520,7 @@ const Screens = {
         el('h3', null, 'Docilizar'),
         el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a diferença de nível vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
         el('p', null, UI.TAME_RULE + ' Monstros do seu nível ou abaixo aceitam fácil; trazer um monstro de nível mais alto que a sua equipe para pular etapas fica bem difícil.'),
+        el('p', null, UI.CAPTURE_RULE),
         el('h3', null, 'Bandos'),
         el('p', null, 'Às vezes os selvagens andam em bando: de 3 a 6 da mesma família, com um líder (no mapa, o monstro com dois companheiros e a pegada com o tamanho do bando). Cada um vale menos, mas são muitos: golpes em área, controle em grupo e quem protege os aliados rendem mais. Enquanto o líder (coroa dourada) está de pé o bando bate mais forte; derrubá-lo abala o bando. Nas regiões avançadas o líder uiva para curar o bando, eles cercam o mesmo alvo e alguns atacam pelos flancos.'),
         el('h3', null, 'Cenário vivo'),
@@ -1560,9 +1569,9 @@ const Screens = {
       ],
       economia: [
         el('h3', null, 'Ouro'),
-        el('p', null, 'Vem das lutas, das missões e da venda de materiais. Compra poções e remédios no Vendedor.'),
+        el('p', null, 'Vem das lutas (mais quanto maior o nível do monstro vencido), das missões (pelo nível da missão) e da venda de materiais. Compra poções e remédios no Vendedor.'),
         el('h3', null, 'DNA e Laboratório'),
-        el('p', null, 'Vitórias e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
+        el('p', null, 'Vitórias (mais contra monstros de nível alto), missões e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
         el('ul', null, [
           li('Habilidades da build: escolha outra habilidade do leque da parte (' + skillCost({ level: 1 }) + ' DNA).'),
           li('Mutação: troca uma parte do corpo e você escolhe a habilidade do novo leque (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
@@ -1571,7 +1580,7 @@ const Screens = {
           li('Níveis das partes (1 a ' + PART_LV_MAX + ' estrelas): cabeça, braços, pernas/cauda, corpo e parte especial. O nível é do tipo de parte, então trocar a parte não perde as estrelas. Por estrela: +' + Math.round(PART_LV.power * 100) + '% de poder, +' + Math.round(PART_LV.effect * 100) + '% na duração dos efeitos e -' + Math.round(PART_LV.cost * 100) + '% de energia nas habilidades; +' + Math.round(PART_LV.passive * 100) + '% na passiva; marcas e reações mais fortes na parte especial.'),
         ]),
         el('h3', null, 'Cristais'),
-        el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
+        el('p', null, 'A moeda especial. Vem de conquistas, missões e capítulos da história (mais nas de nível alto), primeira vitória contra cada chefe, recompensa diária, temporadas do Coliseu e, às vezes, das vitórias (a chance sobe com o nível do monstro vencido), ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
         el('h3', null, 'Energia (do domador)'),
         el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + ' e cada recurso coletado pelas profissões de ' + gatherEnergy(1, 'comum') + ' a ' + gatherEnergy(JOB_MAX, 'lendario') + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),

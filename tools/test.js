@@ -2612,5 +2612,46 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
 }
 
+section('Recompensas pelo nível e docilização até o 90 (v0.36)');
+{
+  // ouro, DNA e cristais das vitórias: crescem com o nível do inimigo, e mais rápido que ele
+  const lvls = Array.from({ length: 100 }, (_, i) => i + 1);
+  const up = (f) => lvls.every((l) => l === 1 || f(l) >= f(l - 1));
+  check('ouro e DNA de vencer um inimigo sobem com o nível dele (e o ouro cresce mais rápido que o nível)',
+    up((l) => battleGold(l, 'wild')) && up((l) => battleGold(l, 'trainer')) && up((l) => battleDna(l, 'wild')) && up((l) => battleDna(l, 'trainer'))
+    && battleGold(90, 'wild') / battleGold(10, 'wild') > 9 && battleDna(100, 'wild') > 5 * battleDna(1, 'wild'));
+  const wc = (l, k) => winCrystals(l, k);
+  check('cristais nas vitórias: nenhum nos primeiros níveis, a chance e a quantidade sobem com o nível (treinador e chefe, mais)',
+    wc(ECONOMY.crystalWin.from, 'wild').chance === 0 && up((l) => wc(l, 'wild').chance) && up((l) => wc(l, 'wild').n) && wc(90, 'wild').chance > 0.1 && wc(90, 'wild').n >= 2
+    && wc(50, 'trainer').chance > wc(50, 'wild').chance && wc(50, 'boss').chance > wc(50, 'trainer').chance && wc(100, 'boss').chance <= 1);
+  // drops: quanto mais alto o nível, mais raros
+  const dr = (l) => dropRates(l);
+  const share = (l, id) => { const w = dr(l).consumables; return w[id] / Object.values(w).reduce((a, b) => a + b, 0); };
+  check('drops pelo nível: essências e consumíveis mais frequentes; Tônico dá lugar a Elixir e Semente da Vida',
+    up((l) => dr(l).essence) && up((l) => dr(l).consumable) && share(90, 'tonic') < share(5, 'tonic') && share(90, 'elixir') > share(5, 'elixir') && share(90, 'revive') > 3 * share(5, 'revive'));
+  check('poções que caem: nenhuma abaixo do nível ' + DROP_RATES.potion.from + '; a Serena e, do 50 em diante, a Harmonia',
+    dr(DROP_RATES.potion.from).potion === 0 && dr(30).potion > 0 && dr(30).potionId === 'serene' && dr(60).potionId === 'harmony' && up((l) => dr(l).potion) && POTIONS[dr(90).potionId] && !POTIONS[dr(90).potionId].boss);
+  // missões: o prêmio sai do nível delas
+  const qr = (l, m) => questLevelRewards(l, m);
+  check('missões: XP, ouro, DNA e cristais sobem com o nível da missão (a principal rende mais que a secundária)',
+    ['xp', 'gold', 'dna', 'crystals'].every((k) => up((l) => qr(l, true)[k]) && up((l) => qr(l, false)[k]) && qr(50, true)[k] > qr(50, false)[k])
+    && qr(40, true).xp === Math.round(ECONOMY.quest.main.xp * xpToNext(40)) && qr(100, true).xp > 0);
+  const quests = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/missoes.json'), 'utf8'));
+  const noLevel = Object.keys(quests).filter((id) => !Number.isInteger(quests[id].level));
+  const caps = Object.keys(quests).filter((id) => /^cap\d+_/.test(id)).sort((a, b) => parseInt(a.slice(3), 10) - parseInt(b.slice(3), 10));
+  check('toda missão do conteúdo tem o seu nível; os capítulos sobem de nível um a um e o 13 é o da A Verdade (90)',
+    !noLevel.length && caps.length === 13 && caps.every((id, i) => i === 0 || quests[id].level > quests[caps[i - 1]].level) && quests.cap13_vazio.level === 90, noLevel.join(', '));
+  check('missões sem ouro, DNA e cristais fixos (saem do nível; o conteúdo só soma itens, poções e títulos)',
+    Object.values(quests).every((q) => !q.rewards || (q.rewards.gold == null && q.rewards.dna == null && q.rewards.crystals == null)));
+  // docilização: no máximo no 90
+  check('docilizado: nenhum monstro passa do nível ' + CAPTURE_MAX_LEVEL + ' (do 91 ao 100 vem no ' + CAPTURE_MAX_LEVEL + '; abaixo, no nível dele)',
+    CAPTURE_MAX_LEVEL === 90 && capturedLevel(95) === 90 && capturedLevel(100) === 90 && capturedLevel(90) === 90 && capturedLevel(37) === 37 && capturedLevel(1) === 1);
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), bsrc = fs.readFileSync(path.join(ROOT, 'server/bosses.js'), 'utf8'), csrc = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o servidor dociliza no máximo no 90 (selvagens, bandos e chefes) e a tela avisa antes, com a ficha do 90',
+    /level: G\.capturedLevel\(wild\.level\)/.test(gsrc) && /mon\.level > G\.CAPTURE_MAX_LEVEL/.test(bsrc) && /capturedLevel\(wild\.level\)/.test(csrc) && /UI\.CAPTURE_RULE/.test(csrc));
+  check('o resultado da luta mostra os cristais e as poções que caíram; o Diário mostra o nível da missão',
+    /rw\.crystals/.test(csrc) && /rw\.dropPotions/.test(csrc) && /'Nível ' \+ q\.level/.test(csrc));
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exitCode = fail ? 1 : 0;

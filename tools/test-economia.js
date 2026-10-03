@@ -268,7 +268,7 @@ const { check, section } = sb;
     // (pode ser um bando: o ouro usa a média de nível de todos os inimigos, como no servidor)
     const enemies = r && r.json && r.json.battle ? r.json.battle.setup.teamB : null;
     const avgLv = enemies ? enemies.reduce((s, m) => s + m.level, 0) / enemies.length : 0;
-    const goldBase = enemies ? (G.ECONOMY.goldWildBase + G.ECONOMY.goldWildPerLevel * avgLv) * G.ECONOMY.wildAlphaMult : 0;
+    const goldBase = enemies ? G.battleGold(avgLv, 'wild') * G.ECONOMY.wildAlphaMult : 0;
     check('bônus de ouro aplicado na vitória (+50%)', rb && rb.won && rb.gold === Math.round(goldBase * 1.5) && rb.boosts.includes('gold'), JSON.stringify(rb && { gold: rb.gold, base: goldBase }));
     check('bônus desconta uma vitória', r && r.json.state.boosts.gold.wins === 39);
     // cura imediata
@@ -583,18 +583,86 @@ const { check, section } = sb;
       check('sem assinatura, o Nome de Assinante não pode ser usado', r.status === 409);
     }
 
+    section('Recompensas pelo nível e docilização até o nível 90 (v0.36)');
+    {
+      // equipe forte (nível 100) no abismo do Vazio (selvagens do 91 ao 100): vence, ganha pelo nível e dociliza no 90
+      T.grant('ana_eco', (p) => {
+        delete p.sub; p.boosts = {};
+        for (const id in p.monsters) { const m = p.monsters[id]; m.level = 100; m.xp = 0; m.hpFrac = 1; m.ko = false; }
+        p.potions.harmony = 60;
+      });
+      const vz = T.content().maps.vazio;
+      await T.teleport(A, 'vazio', vz.spawn[0], vz.spawn[1]);
+      const inst = () => T.world._debug.channels.get('vazio').find((i) => i.n === T.world.presence(A.id).channel);
+      // o selvagem de nível mais alto (acima do 90) que não mora na água
+      const pick = () => [...inst().monsters.values()].filter((x) => x.state !== 'fight' && !x.lockedBy && x.mon.level > G.CAPTURE_MAX_LEVEL && !G.familyAquatic(x.mon.family))
+        .sort((a, b) => b.mon.level - a.mon.level)[0];
+      let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [];
+      for (let k = 0; k < 8 && !tamed; k++) {
+        T.grant('ana_eco', (p) => { for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
+        const w = pick();
+        if (!w) break;
+        await T.teleport(A, 'vazio', w.x, w.y);
+        await sleep(120);
+        A.c.drain();
+        A.c.send({ t: 'engage', id: w.id });
+        const e = await A.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+        if (!e || e.t !== 'enc') continue;
+        const st0 = await T.state(A);
+        const team = st0.team.slice();
+        r = await T.cmd(A.token, 'battle.start', { encounterId: e.encounter.id, monsterIds: team });
+        if (r.status !== 200 || r.json.result.winner !== 0) continue;
+        wins++;
+        const rw = r.json.result.rewards, st1 = r.json.state;
+        // o que de fato aconteceu: os cristais da vitória (chance pelo nível) e as poções que caíram estão no progresso
+        // (as conquistas que abriram no mesmo comando também dão cristais e poções: entram na conta)
+        const ach = Object.keys(st1.achievements || {}).filter((id) => !(st0.achievements || {})[id]).map((id) => T.content().achievements[id].rewards || {});
+        const achCr = ach.reduce((a, x) => a + (x.crystals || 0), 0);
+        if (st1.crystals - st0.crystals !== (rw.crystals || 0) + achCr) crOk = false;
+        const lv = r.json.battle.setup.teamB.reduce((a, m) => a + m.level, 0) / r.json.battle.setup.teamB.length;
+        battles.push({ lv, gold: rw.gold, dna: rw.dna, crystals: rw.crystals || 0, potions: rw.dropPotions || null, ach: achCr });
+        const potIds = new Set(Object.keys(rw.dropPotions || {}).concat(...ach.map((x) => Object.keys(x.potions || {}))));
+        for (const id of potIds) {
+          const n = ((rw.dropPotions || {})[id] || 0) + ach.reduce((a, x) => a + ((x.potions || {})[id] || 0), 0);
+          if ((st1.potions[id] || 0) !== (st0.potions[id] || 0) + n) potOk = false;
+        }
+        wildLevel = r.json.battle.setup.teamB[0].level;
+        // docilizar (o líder, se for bando) até aceitar ou fugir
+        for (let t = 0; t < 12; t++) {
+          const d = await T.cmd(A.token, 'battle.docilize', { battleId: r.json.battle.id, potion: 'harmony', pick: 0 });
+          if (d.status !== 200) break;
+          if (d.json.success) { tamed = d.json.monster; break; }
+          if (!d.json.refight || !d.json.refight.canDocilize) break;
+        }
+        if (!tamed) await T.cmd(A.token, 'battle.release', { battleId: r.json.battle.id });
+      }
+      check('vitória no abismo do Vazio: ouro e DNA pelo nível (bem mais que no começo do jogo)', battles.length > 0 && battles.every((b) => b.gold >= Math.round(G.battleGold(b.lv, 'wild') * G.ECONOMY.wildAlphaMult * 0.99) && b.gold > 20 * G.battleGold(1, 'wild') && b.dna >= G.battleDna(91, 'wild')),
+        JSON.stringify(battles));
+      check('cristais das vitórias (chance pelo nível) e poções que caíram: o que veio no resultado está no progresso', wins > 0 && crOk && potOk, JSON.stringify(battles));
+      check('docilizado acima do 90: vem no nível ' + G.CAPTURE_MAX_LEVEL + ', com a XP zerada (atributos do ' + G.CAPTURE_MAX_LEVEL + ')', !!tamed && wildLevel > G.CAPTURE_MAX_LEVEL && tamed.level === G.CAPTURE_MAX_LEVEL && tamed.xp === 0,
+        JSON.stringify({ wildLevel, level: tamed && tamed.level, xp: tamed && tamed.xp }));
+      if (tamed) {
+        const st2 = await T.state(A);
+        const mine = st2.monsters[tamed.id];
+        const at90 = G.computeStats(mine), at95 = G.computeStats(mine, wildLevel);
+        check('... e é assim que fica na equipe: os atributos são os do ' + G.CAPTURE_MAX_LEVEL + ' (menores que os do nível em que lutou)', !!mine && mine.level === G.CAPTURE_MAX_LEVEL && at90.hp < at95.hp && at90.str <= at95.str);
+      }
+      await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+    }
+
     section('Ritmo: XP dividida, curva e XP de quem paga');
     {
-      const E = G.ECONOMY, L = E.xpCurve.late.from;
+      const E = G.ECONOMY;
       check('XP dividida: sozinho 100%, 2 monstros 81% cada, 3 monstros 75% cada', G.xpShare(100, 1) === 100 && G.xpShare(100, 2) === 81.25 && G.xpShare(100, 3) === 75);
-      check('curva de XP: do meio da história (nível ' + L + ') em diante cada nível pede bem mais', G.xpToNext(L + 2) - G.xpToNext(L + 1) > G.xpToNext(L) - G.xpToNext(L - 1) && G.xpToNext(99) > 10 * G.xpToNext(10) && G.xpToNext(G.MAX_LEVEL) === Infinity);
-      // v0.32: a história vai ao 88 (A Verdade, nível 90, em grupo): a parte late para de crescer no 50 e a parte post (o
-      // farm do fim, no fundo do Vazio) só vale do 88 em diante
-      const P = E.xpCurve.post.from, c = E.xpCurve;
-      const noPost = (lv) => c.mult * Math.pow(lv, c.exp) + c.add + (lv > c.late.from ? c.late.mult * Math.pow(Math.min(lv, c.late.to) - c.late.from, c.late.exp) : 0);
-      check('curva de XP: a parte late para de crescer no ' + c.late.to + ' e a de depois da história só vale do nível ' + (P + 1) + ' em diante (a história termina perto do 88)',
-        P === 87 && c.late.to === 50 && G.xpToNext(P) === Math.round(noPost(P)) && G.xpToNext(70) === Math.round(noPost(70)) &&
-        Math.abs(G.xpToNext(P + 9) - (noPost(P + 9) + c.post.mult * Math.pow(9, c.post.exp))) <= 1 && G.xpToNext(P + 1) > 2 * G.xpToNext(P));
+      // v0.36 (pedido do dono do jogo): a curva é em vitórias por nível contra um Alfa do mesmo nível com a equipe de 3
+      // (calibrada em tools/sim-ritmo.js: 1→20 em 2 h, 20→40 em 4 h, 40→60 em 6 h, 60→80 em 10 h, 80→90 em 15 h, 90→100 em 30 h)
+      const mono = Array.from({ length: G.MAX_LEVEL - 2 }, (_, i) => i + 1).every((l) => G.xpToNext(l + 1) > G.xpToNext(l));
+      check('curva de XP: cada nível pede mais que o anterior; o 100 é o máximo', mono && G.xpToNext(G.MAX_LEVEL) === Infinity);
+      check('curva de XP: XP do próximo nível = vitórias por nível x a XP de vencer um Alfa do mesmo nível (equipe de 3)',
+        [1, 7, 20, 33, 60, 85, 90, 99].every((l) => G.xpToNext(l) === Math.max(1, Math.round(G.xpWinsAt(l) * G.xpShare(G.xpForEnemy(l) * E.wildAlphaMult, 3)))));
+      check('curva de XP: os primeiros níveis passam em poucas vitórias (até o 20: no máximo 4 por nível)', [1, 5, 10, 15, 19].every((l) => G.xpWinsAt(l) <= 4) && G.xpWinsAt(1) <= 1.5);
+      check('curva de XP: do 90 em diante é muito farm (do 90 ao 91, mais de 4x as vitórias do 80 ao 81; e cresce até o 99)',
+        G.xpWinsAt(90) > 4 * G.xpWinsAt(80) && G.xpWinsAt(99) > 2.5 * G.xpWinsAt(90), [80, 90, 99].map((l) => G.xpWinsAt(l)).join(' / '));
       const now = Date.now();
       const both = G.paidXpParts({ sub: { until: now + 1e6 } }, now, true), none = G.paidXpParts({ sub: { until: now - 1 } }, now, false);
       check('passe premium e assinatura: +50% cada; juntos, o dobro', both.pass === G.PAID_XP.pass && both.sub === G.PAID_XP.sub && G.PAID_XP.pass + G.PAID_XP.sub === 1 && none.pass === 0 && none.sub === 0);

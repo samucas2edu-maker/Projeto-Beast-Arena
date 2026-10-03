@@ -92,13 +92,16 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
         const good = near(free.filter((m) => ok(m.mon)));
         const target = good[0] || near(free)[0];
         if (target) {
+          // uma luta perdida (um bando forte, às vezes) deixa a equipe toda nocauteada, e assim o mundo recusa todo
+          // encontro: cura antes de cada um (o teste não pode depender de sorte)
+          await heal();
           P.c.drain();
           await sleep(100);   // o mundo ignora pedidos de caminho a menos de 80 ms um do outro
           P.c.send({ t: 'engage', id: target.id });
           const e = await P.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
           if (e && e.t === 'enc') {
             if (good[0]) return e.encounter;
-            await fight(e.encounter, false);   // abre vaga para um monstro novo
+            if (!(await fight(e.encounter, false))) failed.add(target.id);   // abre vaga para um monstro novo (perdeu: não insiste nele)
           } else { failed.add(target.id); await cmd(P.token, 'encounter.leave'); }
         }
         for (const st of inst.spawns.values()) st.due = st.due.map(() => 0);

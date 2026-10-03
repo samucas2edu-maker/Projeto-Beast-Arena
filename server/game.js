@@ -312,10 +312,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       progress.leveled(p, m);
       return { id: m.id, name: m.name, amount, before, after: m.level, gained: r.levelsGained };
     });
+    // ouro e DNA pelo nível dos inimigos (v0.36: crescem mais rápido que o nível; G.battleGold, G.battleDna)
     const avgLv = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
-    let gold = rec.kind === 'trainer'
-      ? (E.goldTrainerBase + E.goldTrainerPerLevel * avgLv) * enemies.length
-      : (E.goldWildBase + E.goldWildPerLevel * avgLv) * E.wildAlphaMult;
+    let gold = rec.kind === 'trainer' ? G.battleGold(avgLv, 'trainer') * enemies.length : G.battleGold(avgLv, 'wild') * E.wildAlphaMult;
     if (beatenBefore) gold *= E.rematchGoldMult;
     let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) / packN * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
     if (beatenBefore) dna *= E.rematchGoldMult;
@@ -323,6 +322,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     out.dna = Math.round(dna * dnaMult);
     progress.gainGold(p, out.gold);
     progress.gainDna(p, out.dna);
+    // cristais (v0.36): uma chance por luta, que sobe com o nível dos inimigos (revanche contra treinador: metade)
+    const wc = G.winCrystals(avgLv, rec.kind === 'trainer' ? 'trainer' : 'wild');
+    if (wc.chance > 0 && rand() < wc.chance * (beatenBefore ? E.rematchGoldMult : 1)) {
+      out.crystals = wc.n;
+      progress.gainCrystals(p, wc.n, 'vitória (nível ' + Math.round(avgLv) + ')');
+    }
     out.boosts = progress.boostWin(p);
     if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
     out.passXp = progress.passXp(p, rec.kind === 'trainer' ? 'trainer' : 'wild');
@@ -831,7 +836,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const rewards = reward(p, rec, b);
     if (enc.kind === 'trainer') for (const m of enemies) progress.seen(p, m);
     if (rewards.won && enc.kind === 'wild') {
-      rewards.drops = progress.drops(p, enemies.slice(0, 1), rand);
+      const d = progress.drops(p, enemies.slice(0, 1), rand);
+      rewards.drops = d.items;
+      if (Object.keys(d.potions).length) rewards.dropPotions = d.potions;
       // Caçador: extrai recursos de cada monstro vencido (docilizado ou não); receitas às vezes caem
       rewards.extract = jobs.trapperExtract(p, enemies, rand);
       const avg = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
@@ -884,7 +891,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const top = Math.max(1, ...rec.setup.teamA.map((m) => m.level || 1));
     const chance = G.tameChance(wild, top, G.POTIONS[potion].efficacy, (G.trainerFx(p).docility || 0) + treat);
     if (rand() < chance) {
-      const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
+      // nível máximo de docilização (v0.36): acima do 90, vem no 90 (com os atributos do 90; o resto, só com XP)
+      const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
       const where = addMonster(p, mon);
       p.stats.docilized++;

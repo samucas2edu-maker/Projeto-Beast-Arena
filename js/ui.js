@@ -179,6 +179,7 @@ const UI = {
     if (r.crystals) out.push({ ref: 'crystals', n: r.crystals, name: r.crystals > 1 ? 'cristais' : 'cristal' });
     if (r.dna) out.push({ ref: 'dna', n: r.dna, name: 'DNA' });
     if (r.energy) out.push({ ref: 'energy', n: r.energy, name: 'de energia' });
+    if (r.xp) out.push({ ref: 'xp', n: r.xp, name: 'XP (cada monstro da equipe)' });
     for (const [id, n] of Object.entries(r.potions || {})) out.push({ ref: 'p:' + id, n, name: POTIONS[id] ? POTIONS[id].name : id, x: true });
     for (const [id, n] of Object.entries(r.items || {})) out.push({ ref: id, n, name: ITEMS[id] ? ITEMS[id].name : id, x: true });
     for (const t of r.titles || []) out.push({ ref: 'title', name: 'título "' + t + '"' });
@@ -611,6 +612,8 @@ const UI = {
     return -d + (d === -1 ? ' nível abaixo' : ' níveis abaixo') + ' do seu monstro mais forte na luta (nível ' + top + '): ' + k + ', mais fácil';
   },
   TAME_RULE: 'Docilizar pela diferença de nível (comparada ao seu monstro mais forte na luta): no mesmo nível a chance vale ×' + fmtNum(TAME_LEVEL.same) + ' e cada nível abaixo soma ' + fmtNum(TAME_LEVEL.perBelow) + ' (até ×' + fmtNum(TAME_LEVEL.max) + '); cada nível acima a multiplica por ' + fmtNum(TAME_LEVEL.perAbove) + (TAME_LEVEL.perAbove === 0.5 ? ' (corta pela metade)' : '') + '.',
+  // nível máximo de docilização (v0.36): acima dele o monstro vem nesse nível, com os atributos dele
+  CAPTURE_RULE: 'Docilizado, nenhum monstro passa do nível ' + CAPTURE_MAX_LEVEL + ': quem estiver acima vem no ' + CAPTURE_MAX_LEVEL + ', com os atributos do ' + CAPTURE_MAX_LEVEL + ' (dali para cima, só com experiência).',
   // XP dividida entre quem lutou (xpShare): o texto sai da conta do jogo
   XP_SPLIT_TEXT: 'sozinho, o monstro leva toda a experiência; com 2, cada um leva ' + Math.round(xpShare(100, 2)) + '%; com 3, ' + Math.round(xpShare(100, 3)) + '%',
   // bônus de XP de quem paga (PAID_XP): b = o que o servidor aplicou numa vitória ({ pass, sub }) ou, sem b,

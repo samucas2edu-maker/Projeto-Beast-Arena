@@ -447,7 +447,9 @@ function loadContent(G, dir = DIR) {
     });
     const r = q.rewards || {};
     checkRewards(r, (m) => E('rewards: ' + m), true);
-    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
+    // nível da missão (v0.36): o prêmio sai dele (questLevelRewards); sem "level", o da região dos mapas da missão
+    if (q.level != null && !isInt(q.level, 1, G.MAX_LEVEL)) E('"level": nível da missão (1 a ' + G.MAX_LEVEL + ')');
+    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, level: isInt(q.level, 1, G.MAX_LEVEL) ? q.level : null, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
       rewards: { gold: r.gold || 0, crystals: r.crystals || 0, dna: r.dna || 0, potions: Object.assign({}, r.potions || {}), items: Object.assign({}, r.items || {}), titles: (r.titles || []).slice(), flags: (r.flags || []).slice() } };
   }
 
@@ -819,6 +821,18 @@ function loadContent(G, dir = DIR) {
       if (v.biome != null && !own(G.BIOMES, v.biome)) EP('"biome" desconhecido: ' + v.biome);
       if (v.seasonDays != null && !isInt(v.seasonDays, 1, 365)) EP('"seasonDays": duração da temporada em dias (1 a 365)');
     }
+  }
+
+  // missão sem "level": o topo da faixa da região dos mapas dela (das etapas, dos NPCs e do chefe), ou 1
+  for (const q of Object.values(quests)) {
+    if (q.level) continue;
+    const top = [];
+    for (const st of q.steps) {
+      const g = st.goal;
+      const mapIds = [g.map, g.npc && placedNpc[g.npc], g.boss && own(bosses, g.boss) ? bosses[g.boss].map : null];
+      for (const mid of mapIds) { const mp = mid && okMaps[mid]; const b = mp && G.BIOMES[mp.biome]; if (b) top.push(b.levels[1]); }
+    }
+    q.level = top.length ? Math.max(...top) : 1;
   }
 
   if (errors.length) {

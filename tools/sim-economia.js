@@ -29,6 +29,12 @@
 //   o resto vem do Mercado (vendendo ouro, DNA e monstros para quem compra cristais)
 //   v0.32: a história continua até o 88 (capítulos 9 a 13: Colina Nevada, Laboratório Destruído, Núcleo da Terra,
 //   O Paraíso e O Vazio; a Baleia Celeste e A Verdade em grupo): ~25 h de modelo (~37 h de jogo, até 2x a de antes)
+//   v0.36 (recompensas pelo nível, pedido do dono do jogo): ouro, DNA e cristais das lutas sobem com o nível do inimigo
+//   (battleGold, battleDna, winCrystals: os cristais com chance por vitória), os drops ficam mais raros (dropRates; aqui
+//   vendidos pelo preço de venda) e as missões pagam pelo nível delas (questLevelRewards, com XP; cada missão no capítulo
+//   da região do nível dela, como em tools/sim-ritmo.js). Alvos: ouro dá para docilizar sempre; DNA no fim da história
+//   (nível ~88) ~90–130% do que custa melhorar TUDO numa equipe de 3; cristais grátis na história ~1100–1600 (os das
+//   lutas são ~1/5 disso), e farmando do 90 ao 100 ~10–20 por hora
 //
 // Uso: node tools/sim-economia.js [sementes]
 // =============================================================
@@ -54,6 +60,11 @@ function pickZone(rng, zones, L) {
   return rng.weighted(good.length ? good : ok);
 }
 
+// as missões de cada capítulo (v0.36): cada uma no capítulo da primeira região cuja faixa chega ao nível dela
+const bandTop = (mapId) => Math.max(...C.maps[mapId].spawns.map((z) => z.levels[1]));
+const QUESTS_OF = STORY.map(() => []);
+for (const q of Object.values(C.quests)) { const i = STORY.findIndex((id) => bandTop(id) >= q.level); QUESTS_OF[i < 0 ? STORY.length - 1 : i].push(q); }
+
 // quanto custa melhorar tudo num monstro (atributos, habilidades), no nível dado
 function maxUpgradeCost(level) {
   const m = { level, genes: {}, partLv: {} };
@@ -65,10 +76,15 @@ function maxUpgradeCost(level) {
 
 function run(seed) {
   const rng = G.makeRng(seed);
-  const st = { L: 5, xp: [0, 0, 0], gold: E.startGold, dna: 0, crystals: 0, minutes: 0, wins: 0, docilized: 0, trainerWins: 0, bossWins: 0, questsDone: 0, trainers: 0, released: 0, goldSpent: 0 };
+  const st = { L: 5, xp: [0, 0, 0], gold: E.startGold, dna: 0, crystals: 0, battleCrystals: 0, minutes: 0, wins: 0, docilized: 0, trainerWins: 0, bossWins: 0, questsDone: 0, trainers: 0, released: 0, goldSpent: 0 };
   const achDone = new Set();
   const rows = [];
-  const giveRewards = (r) => { if (!r) return; st.gold += r.gold || 0; st.dna += r.dna || 0; st.crystals += r.crystals || 0; };
+  const giveRewards = (r) => { if (!r) return; st.gold += r.gold || 0; st.dna += r.dna || 0; st.crystals += r.crystals || 0; if (r.xp) gainXp(r.xp); };
+  // cristais de uma vitória (sorteio com a chance do nível, como no servidor)
+  const winCr = (lv, kind) => { const w = G.winCrystals(lv, kind); if (rng() < w.chance) { st.crystals += w.n; st.battleCrystals += w.n; } };
+  // o que um selvagem deixa cair, vendido (valor esperado pelo nível: material, essência e consumível; a poção fica)
+  const dropGold = (lv) => { const d = G.dropRates(lv), tw = Object.values(d.consumables).reduce((a, b) => a + b, 0);
+    return d.material * 8 + d.essence * 25 + d.consumable * Object.entries(d.consumables).reduce((a, [id, w]) => a + w / tw * G.ITEMS[id].sell, 0); };
   // XP para os 3 monstros da equipe (todos no mesmo nível)
   const gainXp = (each) => {
     st.xp[0] += each;
@@ -102,8 +118,9 @@ function run(seed) {
       const total = team.reduce((s, lv) => s + G.xpForEnemy(lv) * G.levelXpMult(st.L, lv), 0) * E.xpTrainerMult;
       gainXp(G.xpShare(total, 3));
       const avg = team.reduce((s, x) => s + x, 0) / team.length;
-      st.gold += Math.round((E.goldTrainerBase + E.goldTrainerPerLevel * avg) * team.length);
+      st.gold += Math.round(G.battleGold(avg, 'trainer') * team.length);
       st.dna += team.reduce((s, lv) => s + G.battleDna(lv, 'trainer'), 0);
+      winCr(avg, 'trainer');
       st.trainerWins++; st.trainers++; st.wins++;
       st.minutes += MIN.trainer;
     }
@@ -113,9 +130,10 @@ function run(seed) {
       const l = pickZone(rng, zones, st.L);
       const lv = rng.int(l[0], Math.min(l[1], st.L + G.LEVEL_CAP));
       gainXp(G.xpShare(G.xpForEnemy(lv) * G.levelXpMult(st.L, lv) * E.wildAlphaMult, 3));
-      st.gold += (E.goldWildBase + E.goldWildPerLevel * lv) * E.wildAlphaMult;
-      st.gold += Math.round(0.75 * 9);   // material vendido
+      st.gold += G.battleGold(lv, 'wild') * E.wildAlphaMult;
+      st.gold += Math.round(dropGold(lv));   // o que caiu, vendido
       st.dna += G.battleDna(lv, 'wild') * E.wildAlphaMult;
+      winCr(lv, 'wild');
       st.wins++; c0.wild++;
       st.minutes += MIN.wild;
     }
@@ -137,19 +155,17 @@ function run(seed) {
       gainXp(G.xpShare(G.xpForEnemy(boss.mon.level) * G.levelXpMult(st.L, boss.mon.level) * (glob ? 6 : 4), 3));
       giveRewards(boss.rewards);
       st.dna += E.bossDna[boss.type][0] + E.bossDna[boss.type][1] * boss.mon.level;
-      st.crystals += E.bossFirstCrystals[boss.type];
+      st.crystals += Math.round(E.bossFirstCrystals[boss.type][0] + E.bossFirstCrystals[boss.type][1] * boss.mon.level);
       st.bossWins++; st.wins++;
       st.minutes += 2 * MIN.boss + (glob ? MIN.group : 0);
     }
-    // missões da região (principal e secundárias que acontecem nela)
-    for (const q of Object.values(C.quests)) {
-      const inMap = q.steps.some((s) => s.goal.map === mapId || (s.goal.npc && C.npcs[s.goal.npc] && C.npcs[s.goal.npc].map === mapId));
-      const isChapter = q.id.startsWith('cap' + (ch + 1) + '_');
-      if (!isChapter && !(inMap && !q.main)) continue;
-      giveRewards(q.rewards);
+    // missões do capítulo (v0.36: cada uma no capítulo da região do nível dela): o prêmio pelo nível (questLevelRewards,
+    // com XP) mais o que o conteúdo der
+    for (const q of QUESTS_OF[ch]) {
+      const lv = G.questLevelRewards(q.level, q.main);
+      giveRewards({ xp: lv.xp, gold: lv.gold + (q.rewards.gold || 0), dna: lv.dna + (q.rewards.dna || 0), crystals: lv.crystals + (q.rewards.crystals || 0) });
       st.questsDone++;
     }
-    if (ch === 0) { const pro = C.quests.primeiros_passos; if (pro) { giveRewards(pro.rewards); st.questsDone++; } }
     // recompensa diária (1 hora por dia)
     const days = Math.floor(st.minutes / DAY_MIN);
     while (dailyGiven < days && daily.length) { giveRewards(daily[dailyGiven % daily.length]); dailyGiven++; }
@@ -177,6 +193,15 @@ for (let i = 0; i < n; i++) {
 }
 const lastL = Math.round(avg((x) => x.st.L));
 const teamMax = 3 * maxUpgradeCost(lastL);
+const dnaPct = avg((x) => x.st.dna) / teamMax * 100, crFree = avg((x) => x.st.crystals);
 console.log('\nNo fim da história: nível ' + lastL + ', ' + Math.round(avg((x) => x.st.dna)) + ' DNA ganhos; melhorar TUDO numa equipe de 3 custa ' + teamMax + ' DNA ('
-  + Math.round(avg((x) => x.st.dna) / teamMax * 100) + '%). Cristais grátis: ' + Math.round(avg((x) => x.st.crystals)) + '. Ouro gasto em poções: ' + Math.round(avg((x) => x.st.goldSpent)) + '.');
+  + Math.round(dnaPct) + '%; alvo 90–130%: ' + (dnaPct >= 90 && dnaPct <= 130 ? 'ok' : 'FORA') + '). Cristais grátis: ' + Math.round(crFree) + ' (alvo 1100–1600: ' + (crFree >= 1100 && crFree <= 1600 ? 'ok' : 'FORA') + '; '
+  + Math.round(avg((x) => x.st.battleCrystals)) + ' das lutas). Ouro gasto em poções: ' + Math.round(avg((x) => x.st.goldSpent)) + '.');
+// farmando do 90 ao 100 (1 vitória por minuto no abismo do Vazio, 91 a 100): cristais, ouro e DNA por hora
+{
+  let cr = 0, gold = 0, dna = 0;
+  for (let lv = 91; lv <= 100; lv++) { const w = G.winCrystals(lv, 'wild'); cr += w.chance * w.n; gold += G.battleGold(lv, 'wild') * E.wildAlphaMult; dna += G.battleDna(lv, 'wild') * E.wildAlphaMult; }
+  const perH = (v) => Math.round(v / 10 * 60);
+  console.log('Farmando do 90 ao 100 (1 vitória por minuto no abismo do Vazio): ~' + perH(cr) + ' cristais, ~' + perH(gold) + ' de ouro e ~' + perH(dna) + ' de DNA por hora (alvo de cristais 10–20: ' + (perH(cr) >= 10 && perH(cr) <= 20 ? 'ok' : 'FORA') + ').');
+}
 console.log('Por semana jogando 1 h por dia depois da história: diária ' + (C.world.daily || []).reduce((s, r) => s + (r.crystals || 0), 0) + ' cristais + Coliseu e conquistas.');

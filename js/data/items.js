@@ -22,30 +22,43 @@ const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as qu
 const ECONOMY = {
   startGold: 150,
   startPotions: { docile: 5, serene: 1, harmony: 0 },
-  goldWildBase: 15, goldWildPerLevel: 2.5,   // v0.23: a história vai ao 50 (mais lutas em nível alto): menos ouro por nível
-  goldTrainerBase: 40, goldTrainerPerLevel: 10,
+  // v0.36 (pedido do dono do jogo): as recompensas sobem com o nível do monstro vencido e o da missão: maiores (ouro, DNA
+  // e XP crescem mais rápido que o nível) e mais raras (cristais com chance que sobe com o nível: winCrystals; drops
+  // melhores: dropRates). Ouro e DNA de vencer um inimigo: [base, por nível, por nível²] (o Alfa vale x2: wildAlphaMult;
+  // o treinador, por monstro da equipe dele: battleGold, battleDna). Calibrado com tools/sim-economia.js
+  goldWild: [12, 2, 0.025], goldTrainer: [30, 8, 0.1],
   rematchGoldMult: 0.5,
   rematchXpMult: 0.5,     // revanche contra treinador: metade da XP (o farm de verdade é na natureza)
-  // calibrado com tools/sim-economia.js (história) e tools/sim-ritmo.js (do 1 ao 100; alvos no começo dos arquivos)
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
-  // XP para o próximo nível: mult x nível^exp + add, mais late.mult x (nível - late.from)^late.exp do meio da história
-  // em diante (só cresce até late.to) e post.mult x (nível - post.from)^post.exp depois da história. v0.32: a história
-  // vai ao 88 (A Verdade, nível 90, em grupo; até ~2x as horas da de antes) e do 88 ao 100 é o farm no fundo do Vazio
-  // (a parte post), com o mesmo tempo de antes do 1 ao 100 (tools/sim-ritmo.js)
-  xpCurve: { mult: 29, exp: 1.58, add: 164, late: { from: 30, mult: 7, exp: 2, to: 50 }, post: { from: 87, mult: 300000, exp: 0.5 } },
+  // XP para o próximo nível (v0.36): as "vitórias por nível" contra um Alfa do mesmo nível com a equipe de 3, numa reta
+  // entre os pontos [nível, vitórias], vezes a XP de uma dessas vitórias (alphaWinXp em js/monster.js). Calibrado com
+  // tools/sim-ritmo.js para as horas de batalha pedidas pelo dono do jogo: 1→20 em 2 h, 20→40 em 4 h, 40→60 em 6 h,
+  // 60→80 em 10 h, 80→90 em 15 h e 90→100 em 30 h (os primeiros níveis passam rápido; do 90 em diante é muito farm)
+  xpCurve: { wins: [[1, 1], [20, 3.2], [40, 7], [60, 7.3], [80, 16], [90, 77], [100, 286]] },
   xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
-  // DNA: ganho ao vencer (por inimigo) e ao libertar monstros; gasto no Laboratório
-  dnaWildBase: 3, dnaWildPerLevel: 0.1,   // v0.23: a história vai ao 50: menos DNA por nível (fim da história: ~1/3 das melhorias)
+  // DNA: ganho ao vencer (por inimigo, [base, por nível, por nível²]) e ao libertar monstros; gasto no Laboratório
+  dnaWild: [2, 0.12, 0.0006],
   dnaTrainerMult: 1.5,
+  // cristais nas vitórias (v0.36): chance por luta = (nível do inimigo - from) x perLevel, até max (treinador: x trainerMult;
+  // chefe: x bossMult); quantidade: 1 mais 1 a cada "per" níveis (winCrystals; o servidor sorteia)
+  crystalWin: { from: 5, perLevel: 0.0016, max: 0.16, per: 50, trainerMult: 2, bossMult: 3 },
   dnaReleaseBase: 8, dnaReleasePerLevel: 2,
   dnaReleaseBossMult: 3,  // chefe docilizado vale mais
   dnaReleaseRefund: 0.5,  // libertar devolve metade do DNA investido em melhorias
   bossDna: { regional: [25, 1], global: [60, 2] },   // DNA de vencer um chefe: base + por nível dele
-  bossFirstCrystals: { regional: 20, global: 60 },    // cristais na primeira vitória contra cada chefe
+  bossFirstCrystals: { regional: [10, 0.4], global: [30, 0.6] },   // cristais na primeira vitória contra cada chefe: base + por nível dele
+  // missões (v0.36): o prêmio sai do nível da missão (missoes.json › level; questLevelRewards): XP para cada monstro da
+  // equipe ativa (em frações do nível da missão: xpToNext), ouro e DNA [base, por nível, por nível²] e cristais
+  // [base, por nível]; a principal (capítulos e tutoriais) rende mais que a secundária. Itens, poções e títulos são
+  // os da missão
+  quest: {
+    main: { xp: 0.5, gold: [100, 40, 0.3], dna: [20, 5, 0.02], crystals: [10, 0.45] },
+    side: { xp: 0.2, gold: [40, 12, 0.1], dna: [10, 1.5, 0], crystals: [2, 0.12] },
+  },
   mutationBaseCost: 50,   // mutação (trocar parte do corpo e escolher a habilidade do novo leque), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
   skillBase: 30, skillPerLevel: 0,   // trocar a habilidade dentro do leque da parte atual (montar a build)
   mutationPerLevel: 0,
@@ -120,9 +133,27 @@ function releaseDna(mon) {
   const base = dnaCost(ECONOMY.dnaReleaseBase, ECONOMY.dnaReleasePerLevel, mon, mon.origin ? ECONOMY.dnaReleaseBossMult : 1);
   return base + Math.floor((mon.dnaSpent || 0) * ECONOMY.dnaReleaseRefund);
 }
+// [base, por nível, por nível²] no nível L
+const levelPoly = (c, L) => c[0] + (c[1] || 0) * L + (c[2] || 0) * L * L;
+// ouro de vencer um inimigo deste nível (v0.36: cresce mais rápido que o nível; o Alfa vale x2 no servidor)
+function battleGold(level, kind) { return levelPoly(kind === 'trainer' ? ECONOMY.goldTrainer : ECONOMY.goldWild, level); }
 // DNA de vencer um inimigo
 function battleDna(level, kind) {
-  return Math.max(1, Math.round((ECONOMY.dnaWildBase + ECONOMY.dnaWildPerLevel * level) * (kind === 'trainer' ? ECONOMY.dnaTrainerMult : 1)));
+  return Math.max(1, Math.round(levelPoly(ECONOMY.dnaWild, level) * (kind === 'trainer' ? ECONOMY.dnaTrainerMult : 1)));
+}
+// cristais de uma vitória (v0.36): a chance e a quantidade sobem com o nível do inimigo (kind: 'wild' | 'trainer' | 'boss');
+// o servidor sorteia com a chance, a tela só mostra
+function winCrystals(level, kind) {
+  const c = ECONOMY.crystalWin;
+  const mult = kind === 'trainer' ? c.trainerMult : kind === 'boss' ? c.bossMult : 1;
+  return { chance: Math.min(1, Math.min(c.max, Math.max(0, ((level || 1) - c.from) * c.perLevel)) * mult), n: 1 + Math.floor((level || 1) / c.per) };
+}
+// o prêmio de uma missão pelo nível dela (v0.36): XP para cada monstro da equipe ativa, ouro, DNA e cristais; main: a
+// missão principal (capítulos e tutoriais). Os itens, as poções e os títulos são os da missão (missoes.json)
+function questLevelRewards(level, main) {
+  const q = ECONOMY.quest[main ? 'main' : 'side'];
+  const L = Math.max(1, Math.min(Math.round(level || 1), MAX_LEVEL));
+  return { xp: Math.round(q.xp * xpToNext(Math.min(L, MAX_LEVEL - 1))), gold: Math.round(levelPoly(q.gold, L)), dna: Math.round(levelPoly(q.dna, L)), crystals: Math.round(levelPoly(q.crystals, L)) };
 }
 // deixa só melhorias válidas (monstros vindos de fora: Arena de Testes)
 function cleanUpgrades(mon) {
@@ -300,4 +331,23 @@ const ITEM_IDS = Object.keys(ITEMS);
 // o que cada monstro selvagem vencido pode deixar cair
 const FAMILY_DROP = { fish: 'scale', bird: 'feather', reptile: 'scale', canine: 'fur', feline: 'claw', ghost: 'ectoplasm', god: 'halo', aberration: 'oddEye', elemental: 'core', humanoid: 'cloth', mythic: 'horn' };
 const ELEMENT_DROP = { water: 'essWater', electric: 'essElectric', fire: 'essFire', earth: 'essEarth' };
-const DROP_RATES = { material: 0.75, essence: 0.12, consumable: 0.06, consumables: { tonic: 70, elixir: 25, revive: 5 } };
+// v0.36: pelo nível do monstro vencido, mais raros quanto mais alto (dropRates): essência e consumível com chance que sobe
+// com o nível ([base, por nível]); entre os consumíveis, o Tônico pesa menos e o Elixir e a Semente da Vida mais
+// ([base, por nível, mínimo]); e, do nível "from" em diante, a chance de uma poção (a Serena; a Harmonia do 50 em diante)
+const DROP_RATES = {
+  material: 0.75, essence: [0.08, 0.002], consumable: [0.04, 0.0012],
+  consumables: { tonic: [70, -0.7, 10], elixir: [25, 0.25, 0], revive: [5, 0.25, 0] },
+  potion: { from: 20, perLevel: 0.0007, max: 0.06, ids: [[1, 'serene'], [50, 'harmony']] },
+};
+// as chances de drop de um selvagem deste nível (o servidor sorteia: progress.drops)
+function dropRates(level) {
+  const R = DROP_RATES, L = level || 1;
+  const consumables = {};
+  for (const [id, c] of Object.entries(R.consumables)) consumables[id] = Math.max(c[2] || 0, c[0] + c[1] * L);
+  let potionId = null;
+  for (const [from, id] of R.potion.ids) if (L >= from) potionId = id;
+  return {
+    material: R.material, essence: Math.min(1, R.essence[0] + R.essence[1] * L), consumable: Math.min(1, R.consumable[0] + R.consumable[1] * L), consumables,
+    potion: Math.min(R.potion.max, Math.max(0, (L - R.potion.from) * R.potion.perLevel)), potionId,
+  };
+}

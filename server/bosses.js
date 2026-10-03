@@ -241,8 +241,15 @@ function createBosses(H) {
       const dna = Math.round((dBase + dLevel * bossMon.level) * H.progress.boostMult(p, 'dna'));
       H.progress.gainDna(p, dna);
       got.push('+' + dna + ' DNA');
-      const firstCr = first ? E.bossFirstCrystals[def.type] || 0 : 0;
+      // cristais (v0.36): na primeira vitória, pelo nível do chefe; nas outras (fora da caçada, que tem o prêmio dela),
+      // uma chance que sobe com o nível dele
+      const [crBase, crLevel] = E.bossFirstCrystals[def.type] || [0, 0];
+      const firstCr = first ? Math.round(crBase + crLevel * bossMon.level) : 0;
       if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
+      else if (!hunt) {
+        const wc = G.winCrystals(bossMon.level, 'boss');
+        if (H.rand() < wc.chance) { H.progress.gainCrystals(p, wc.n, 'chefe: ' + def.name); got.push('+' + wc.n + ' cristais'); }
+      }
       const boosts = H.progress.boostWin(p);
       const passGot = H.progress.passXp(p, 'boss');
       H.progress.seen(p, bossMon);
@@ -447,6 +454,8 @@ function createBosses(H) {
       mon.name = def.name;
       // vencido na Caçada aos Soberanos: já vem no nível da caçada
       if (Number.isInteger(cap.level) && cap.level > 0 && cap.level <= G.MAX_LEVEL) { mon.level = cap.level; mon.xp = 0; }
+      // nível máximo de docilização (v0.36): nenhum chefe vem acima do 90
+      if (mon.level > G.CAPTURE_MAX_LEVEL) { mon.level = G.CAPTURE_MAX_LEVEL; mon.xp = 0; }
       const where = H.addMonster(p, mon);
       p.stats.docilized++;
       H.progress.tamed(p, mon);

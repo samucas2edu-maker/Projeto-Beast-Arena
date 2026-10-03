@@ -25,7 +25,7 @@ const client = vm.createContext({ console });
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), client, { filename: f });
 }
-const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole })', client);
+const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole, battleGold, questLevelRewards, CAPTURE_MAX_LEVEL, computeStats })', client);
 // reproduz como o aparelho: com visual e alguns quadros extras depois do fim
 // (bando: na revanche só volta o escolhido para docilizar — pick)
 function replay(setup, refights, pick) {
@@ -522,7 +522,10 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     await teleport(A, ca, spot.map, spot.x, spot.y);
     const gold0 = (await cmd(tokA, 'state')).json.state.gold;
     r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
-    check('missão concluída ao falar com o Guia, com recompensa', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + 150);
+    // o prêmio sai do nível da missão (v0.36: questLevelRewards; primeiros_passos é de nível 3), com XP para a equipe
+    const ppLv = C.questLevelRewards(3, true);
+    check('missão concluída ao falar com o Guia, com recompensa (pelo nível da missão)', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + ppLv.gold, JSON.stringify({ gold: r.json.state && r.json.state.gold - gold0, want: ppLv.gold }));
+    check('... e XP para cada monstro da equipe, pelo nível da missão', ppLv.xp > 0 && r.json.notes.some((n) => n.includes('+' + ppLv.xp + ' XP para cada monstro da equipe')), JSON.stringify(r.json.notes));
     check('o Guia oferece a próxima missão (capítulo 1)', r.json.dialog && r.json.dialog.node === 'cap1_oferta');
     await cmd(tokA, 'npc.choose', { i: 0 });
     grant('ana_teste', (p) => { p.quests.teste_visita = { step: 0, n: 0, started: Date.now() }; });
@@ -562,7 +565,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       check('bando: luta no modo bando, todos contra a equipe (sem Alfa)', r.status === 200 && su.mode === 'pack' && su.teamB.length === 4 && su.alpha === undefined && su.pack != null);
       verify(su, r.json.result, 0);
       const E = C.ECONOMY;
-      check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round((E.goldWildBase + E.goldWildPerLevel * P[0].level) * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
+      check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round(C.battleGold(Math.max(...su.teamB.map((m) => m.level)), 'wild') * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
       const prw = r.json.result.rewards;
       check('vitória: pontos do Passe de Temporada e onde o jogador está no passe (a tela mostra quanto falta, v0.30)', prw.passXp > 0 && !!prw.pass && prw.pass.per > 0 && prw.pass.tiers === 30 && prw.pass.xp >= prw.passXp && prw.pass.tier === Math.floor(prw.pass.xp / prw.pass.per),
         JSON.stringify({ passXp: prw.passXp, pass: prw.pass }));

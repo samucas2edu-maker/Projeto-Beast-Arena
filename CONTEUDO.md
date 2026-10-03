@@ -325,18 +325,19 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 ```json
 {
   "primeiros_passos": {
-    "name": "Primeiros passos", "desc": "O Guia quer ver você em ação.", "main": true,
+    "name": "Primeiros passos", "level": 3, "desc": "O Guia quer ver você em ação.", "main": true,
     "steps": [
       { "desc": "Vença 2 monstros selvagens no Bosque", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 150, "potions": { "docile": 2 }, "flags": ["guia_confia"] }
+    "rewards": { "potions": { "docile": 2 }, "flags": ["guia_confia"] }
   }
 }
 ```
 
 - As etapas acontecem **em ordem**: só conta o objetivo da etapa atual.
+- `level` (1 a 100, v0.36) é o nível da missão: dele saem a XP, o ouro, o DNA e os cristais do prêmio (ver abaixo). Use o topo da região em que ela acontece (a missão do Soberano do Bosque é 7; a do Vazio, 90). Sem `level`, o servidor usa o topo da região dos mapas das etapas (mapa da etapa, do NPC ou do chefe).
 - Quando a última etapa termina, a missão é concluída e a recompensa entra na hora, conferida pelo servidor.
 - `main: true` marca a missão como história principal. Ela aparece acompanhada na tela do mundo, e o NPC alvo ganha um "!" no mapa.
 
@@ -359,7 +360,7 @@ Em `learn`, `craft`, `gather` e `quest`, `npc` (opcional) diz quem ganha o "!" n
 
 **O tutorial das profissões** (v0.29) é a missão `oficina_barco` ("Ofícios: O Barco de Madeira"), da Artesã Iolanda: o diálogo dá um machado, uma picareta e a Receita: Casco de Barco e começa a missão; as etapas são coletar 2 Galhos de Pinho e 1 Minério de Cobre na vila, aprender a receita, fabricar o casco e entregá-lo a ela (o diálogo de entrega tira o casco), e o prêmio é o Barco de Madeira. Uma receita de missão é marcada com `quest` em `js/data/jobs.js` (não cai de monstros, não está na Oficina e só se fabrica com a missão ativa).
 
-A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, cristais, DNA, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
+**O prêmio da missão** (v0.36) tem duas partes. A primeira sai do **nível** da missão, sem nada a escrever (`questLevelRewards` em `js/data/items.js`, `ECONOMY.quest`): XP para cada monstro da equipe (uma fração do que falta para o próximo nível naquele nível: metade na principal, um quinto na secundária; com o bônus de quem paga), ouro, DNA e cristais que crescem com o nível — quanto maior o nível, maior o prêmio (a principal do nível 7 dá ~400 de ouro, 56 de DNA e 13 cristais; a do 90, ~6.100, 632 e 51). A segunda é a `rewards` do conteúdo, no formato de **Recompensa** (poções, itens, títulos; ouro, cristais e DNA aqui se **somam** aos do nível, para um prêmio especial), que ainda aceita `flags` (marcadores ligados ao concluir). O Diário mostra o nível e o prêmio inteiro. Mexeu em níveis ou prêmios de missões? Rode `npm run sim-economia` e `npm run sim-ritmo`.
 
 ## Chefes (`bosses.json`)
 
@@ -419,7 +420,7 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `capture` | chance de docilizar com a poção especial (0 a 1; use valores bem pequenos). Poção Soberana (regional) ou Poção Celeste (global), uma tentativa por vitória |
 | `cooldown` | só regional: segundos até o jogador poder enfrentar de novo depois de vencer (padrão 600) |
 | `players`, `lobby`, `respawn` | só global: `[mínimo, máximo]` de jogadores (2 a 6), espera pelo grupo (5 a 180 s) e `[mínimo, máximo]` em segundos para voltar depois de vencido |
-| `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória: `bossDna` e `bossFirstCrystals` em `js/data/items.js`) |
+| `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória, também pelo nível dele: `bossDna` e `bossFirstCrystals` em `js/data/items.js`; nas outras vitórias, a chance de cristais pelo nível, `winCrystals`) |
 | `arena` | arena desenhada da luta (opcional) |
 | `cacada` | Caçada aos Soberanos (v0.33): `{ "hp": 5, "dmg": 0.4 }`, a vida e o dano do chefe na caçada (no nível de `mundo.json › cacada`, contra uma equipe **solo**), no lugar de `hp` e `dmg` (as fases que trocam o dano e os ecos do Canto seguem a mesma proporção). **Obrigatório no Boss Global** (feito para 6 monstros); no Soberano, só se ele ficar fácil ou difícil demais no nível da caçada. Calibre com `node tools/sim-chefes.js 30 --cacada` (as mesmas metas: planejada ~75% no mesmo nível) |
 

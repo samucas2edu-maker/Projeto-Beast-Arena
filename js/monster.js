@@ -335,6 +335,11 @@ function tameLevelMult(wildLevel, topLevel) {
   const d = (wildLevel || 1) - (topLevel || 1);
   return d <= 0 ? Math.min(TAME_LEVEL.max, TAME_LEVEL.same + TAME_LEVEL.perBelow * -d) : TAME_LEVEL.same * Math.pow(TAME_LEVEL.perAbove, d);
 }
+// Nível máximo de docilização (v0.36, pedido do dono do jogo): monstro vencido acima dele (o abismo do Vazio vai ao 100)
+// vem nesse nível, com a XP zerada e os atributos desse nível (computeStats sai do nível): do 91 em diante, só subindo
+// com XP. Vale para selvagens, bandos e chefes; a chance de docilizar continua a do nível de verdade (tameChance)
+const CAPTURE_MAX_LEVEL = 90;
+const capturedLevel = (level) => Math.max(1, Math.min(Math.round(level || 1), CAPTURE_MAX_LEVEL));
 // a chance final de docilizar um selvagem (o servidor sorteia com ela; a tela mostra a mesma conta): docilidade do monstro
 // × diferença de nível × eficácia da poção × (1 + joias, montaria e petisco), até 99%
 function tameChance(wild, topLevel, efficacy, bonus) {
@@ -342,15 +347,22 @@ function tameChance(wild, topLevel, efficacy, bonus) {
 }
 
 // ---------- Experiência ----------
-// XP para passar do nível L ao seguinte: mult x L^exp + add, a parte late (do meio da história; para de crescer no 50)
-// e a parte post (depois da história, o farm do 88 ao 100) (ECONOMY.xpCurve; a história em tools/sim-economia.js, do
-// 1 ao 100 em tools/sim-ritmo.js)
+// XP de cada monstro da equipe de 3 ao vencer um Alfa deste nível (a unidade da curva de XP)
+function alphaWinXp(level) { return xpShare(xpForEnemy(level) * ECONOMY.wildAlphaMult, 3); }
+// vitórias por nível (ECONOMY.xpCurve.wins: reta entre os pontos [nível, vitórias])
+function xpWinsAt(level) {
+  const k = ECONOMY.xpCurve.wins;
+  if (level <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    if (level <= k[i][0]) { const [a, wa] = k[i - 1], [b, wb] = k[i]; return wa + (wb - wa) * (level - a) / (b - a); }
+  }
+  return k[k.length - 1][1];
+}
+// XP para passar do nível L ao seguinte (v0.36): vitórias por nível x a XP de uma vitória contra um Alfa do mesmo nível
+// com a equipe de 3. Os primeiros níveis passam em poucas vitórias; do 90 em diante, muito farm (tools/sim-ritmo.js)
 function xpToNext(level) {
   if (level >= MAX_LEVEL) return Infinity;
-  const c = ECONOMY.xpCurve;
-  // cada trecho soma a partir de "from" (e para de crescer em "to", se tiver)
-  const part = (q) => (q && level > q.from ? q.mult * Math.pow(Math.min(level, q.to || Infinity) - q.from, q.exp) : 0);
-  return Math.round(c.mult * Math.pow(level, c.exp) + c.add + part(c.late) + part(c.post));
+  return Math.max(1, Math.round(xpWinsAt(level) * alphaWinXp(level)));
 }
 
 function addXp(mon, amount) {

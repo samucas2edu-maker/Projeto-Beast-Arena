@@ -1,6 +1,7 @@
 {
   "boas_vindas": {
     "name": "Bem-vindo à Vila Alvorada",
+    "level": 1,
     "desc": "Converse com o Guia Elias na praça da vila.",
     "main": true,
     "steps": [
@@ -10,6 +11,7 @@
   },
   "primeiros_passos": {
     "name": "Primeiros passos",
+    "level": 3,
     "desc": "Monte sua equipe e mostre ao Guia que ela luta bem junta no Bosque Verdejante, a leste da vila.",
     "main": true,
     "steps": [
@@ -18,10 +20,11 @@
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 150, "crystals": 10, "dna": 20, "potions": { "docile": 2 } }
+    "rewards": { "potions": { "docile": 2 } }
   },
   "cap1_bosque": {
     "name": "Cap. 1: O Bosque Inquieto",
+    "level": 7,
     "desc": "Os monstros do Bosque Verdejante andam agitados. A Guarda-florestal Tamsin pediu ajuda.",
     "main": true,
     "steps": [
@@ -33,10 +36,11 @@
       { "desc": "Volte ao acampamento da Tamsin", "goal": { "type": "talk", "npc": "iara" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 300, "crystals": 20, "dna": 40, "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
+    "rewards": { "potions": { "serene": 2 }, "items": { "tonic": 2 }, "titles": ["Guarda do Bosque"] }
   },
   "oficina_barco": {
     "name": "Ofícios: O Barco de Madeira",
+    "level": 10,
     "desc": "O tutorial das profissões: a Artesã Iolanda ensina a coletar, aprender uma receita e fabricar na bancada construindo com você um Barco de Madeira, a montaria que navega na água funda.",
     "main": true,
     "steps": [
@@ -46,10 +50,11 @@
       { "desc": "Fabrique o Casco de Barco na bancada da Oficina (fale com a Artesã Iolanda)", "goal": { "type": "craft", "recipe": "casco_barco", "count": 1, "npc": "oficina" } },
       { "desc": "Entregue o casco à Artesã Iolanda", "goal": { "type": "talk", "npc": "oficina" } }
     ],
-    "rewards": { "gold": 100, "items": { "sl_barco": 1 } }
+    "rewards": { "items": { "sl_barco": 1 } }
   },
   "cap2_rio": {
     "name": "Cap. 2: Águas Paradas",
+    "level": 13,
     "desc": "O Rio Cristalino está secando. O Mateo, o barqueiro, precisa de ajuda.",
     "main": true,
     "steps": [
@@ -62,10 +67,11 @@
       { "desc": "Volte ao Mateo", "goal": { "type": "talk", "npc": "jonas" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 450, "crystals": 20, "dna": 60, "potions": { "harmony": 1 }, "items": { "elixir": 1 }, "titles": ["Sentinela do Rio"] }
+    "rewards": { "potions": { "harmony": 1 }, "items": { "elixir": 1 }, "titles": ["Sentinela do Rio"] }
   },
   "cap3_pantano": {
     "name": "Cap. 3: A Névoa Verde",
+    "level": 19,
     "desc": "Uma névoa verde sai do Pântano Sombrio, a leste do bosque. A Vovó Ingrid sabe o que fazer.",
     "main": true,
     "steps": [
@@ -77,10 +83,11 @@
       { "desc": "Volte à Vovó Ingrid", "goal": { "type": "talk", "npc": "vo_benta" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 600, "crystals": 20, "dna": 80, "potions": { "serene": 2, "harmony": 1 }, "titles": ["Alquimista do Pântano"] }
+    "rewards": { "potions": { "serene": 2, "harmony": 1 }, "titles": ["Alquimista do Pântano"] }
   },
   "cap4_montanha": {
     "name": "Cap. 4: O Coração da Montanha",
+    "level": 25,
     "desc": "A trilha do norte foi liberada. A Monja Mei sente um fragmento no fundo da mina da Ferrolho.",
     "main": true,
     "steps": [
@@ -92,10 +99,11 @@
       { "desc": "Volte ao mosteiro da Monja Mei", "goal": { "type": "talk", "npc": "monja_tereza" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 800, "crystals": 20, "dna": 100, "potions": { "harmony": 1 }, "items": { "elixir": 2 }, "titles": ["Pilar da Montanha"] }
+    "rewards": { "potions": { "harmony": 1 }, "items": { "elixir": 2 }, "titles": ["Pilar da Montanha"] }
   },
   "cap5_planicie": {
     "name": "Cap. 5: Tempestade Presa",
+    "level": 31,
     "desc": "A trilha a oeste do rio secou. Na Planície Tempestuosa, os raios não param de cair.",
     "main": true,
     "steps": [
@@ -107,10 +115,11 @@
       { "desc": "Volte ao rancho da Maeve", "goal": { "type": "talk", "npc": "marta" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1000, "crystals": 20, "dna": 130, "potions": { "harmony": 2 }, "items": { "revive": 1 }, "titles": ["Raio da Planície"] }
+    "rewards": { "potions": { "harmony": 2 }, "items": { "revive": 1 }, "titles": ["Raio da Planície"] }
   },
   "cap6_vulcao": {
     "name": "Cap. 6: A Forja das Coleiras",
+    "level": 37,
     "desc": "Todas as coleiras saem de uma forja na Cratera Vulcânica, ao norte da montanha. Kira foi na frente.",
     "main": true,
     "steps": [
@@ -122,10 +131,11 @@
       { "desc": "Volte ao Ferreiro Olaf", "goal": { "type": "talk", "npc": "tiao" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1300, "crystals": 20, "dna": 160, "items": { "elixir": 2, "revive": 1 }, "titles": ["Chama da Cratera"] }
+    "rewards": { "items": { "elixir": 2, "revive": 1 }, "titles": ["Chama da Cratera"] }
   },
   "cap7_ruinas": {
     "name": "Cap. 7: Ecos da Ordem",
+    "level": 43,
     "desc": "As Ruínas Assombradas, ao sul da vila, foram o templo da Ordem da Alvorada. A Arqueóloga Farah pede ajuda.",
     "main": true,
     "steps": [
@@ -136,10 +146,11 @@
       { "desc": "Volte à Farah com as páginas", "goal": { "type": "talk", "npc": "lucia" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 1600, "crystals": 20, "dna": 200, "potions": { "harmony": 2 }, "items": { "elixir": 3 }, "titles": ["Eco das Ruínas"] }
+    "rewards": { "potions": { "harmony": 2 }, "items": { "elixir": 3 }, "titles": ["Eco das Ruínas"] }
   },
   "cap8_santuario": {
     "name": "Cap. 8: O Sino da Alvorada",
+    "level": 50,
     "desc": "A ponte das nuvens se acendeu. No Santuário Celeste, o Barão Aldric guarda o último fragmento.",
     "main": true,
     "steps": [
@@ -151,10 +162,11 @@
       { "desc": "Leve os 8 fragmentos à Irmã Seraphine", "goal": { "type": "talk", "npc": "aurora" } },
       { "desc": "Volte à vila e conte tudo ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 3000, "crystals": 20, "dna": 300, "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
+    "rewards": { "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
   },
   "cap9_colina": {
     "name": "Cap. 9: A Canção Invertida",
+    "level": 58,
     "desc": "O Sino voltou a tocar, mas a canção volta do oeste ao contrário, como um eco invertido. A ponte de nuvens do oeste do Santuário desceu até a Colina Nevada.",
     "main": true,
     "steps": [
@@ -165,10 +177,11 @@
       { "desc": "Acalme o Tigre da Nevasca no covil a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tigre_da_nevasca" } },
       { "desc": "Volte ao Mestre Halvard no observatório", "goal": { "type": "talk", "npc": "halvard" } }
     ],
-    "rewards": { "gold": 3400, "crystals": 20, "dna": 340, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Estrela da Colina"] }
+    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Estrela da Colina"] }
   },
   "cap10_laboratorio": {
     "name": "Cap. 10: O Laboratório Destruído",
+    "level": 66,
     "desc": "Os rastros do Doutor Mortimer levam ao norte da Colina, ao grande laboratório da Ferrolho, destruído quando a criação mais perigosa dele escapou.",
     "main": true,
     "steps": [
@@ -180,10 +193,11 @@
       { "desc": "Acalme a Quimera Ômega na câmara a leste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "quimera_omega" } },
       { "desc": "Volte à Doutora Yara", "goal": { "type": "talk", "npc": "yara" } }
     ],
-    "rewards": { "gold": 3800, "crystals": 20, "dna": 380, "potions": { "harmony": 3, "sovereign": 1 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Antídoto Ômega"] }
+    "rewards": { "potions": { "harmony": 3, "sovereign": 1 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Antídoto Ômega"] }
   },
   "cap11_nucleo": {
     "name": "Cap. 11: O Coração do Mundo",
+    "level": 74,
     "desc": "O elevador da Ferrolho desce até o Núcleo da Terra. Lá embaixo, a perfuratriz do Doutor Mortimer acordou uma criatura do tamanho de uma montanha.",
     "main": true,
     "steps": [
@@ -194,10 +208,11 @@
       { "desc": "Acalme a Tartaruga-Mundo no coração do mundo, a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tartaruga_mundo" } },
       { "desc": "Encontre a Kira na Coluna de Luz, ao sul", "goal": { "type": "talk", "npc": "nina_nucleo" } }
     ],
-    "rewards": { "gold": 4200, "crystals": 20, "dna": 420, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Coração do Mundo"] }
+    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Coração do Mundo"] }
   },
   "cap12_paraiso": {
     "name": "Cap. 12: O Canto da Baleia",
+    "level": 82,
     "desc": "A Coluna de Luz sobe até o Paraíso, o jardim acima do céu. O Doutor Mortimer chegou antes e desafinou o canto da Baleia Celeste.",
     "main": true,
     "steps": [
@@ -209,10 +224,11 @@
       { "desc": "Volte à Oráculo Nayeli", "goal": { "type": "talk", "npc": "nayeli" } },
       { "desc": "Conte tudo ao Guia Elias, perto da Coluna de Luz", "goal": { "type": "talk", "npc": "elias_paraiso" } }
     ],
-    "rewards": { "gold": 4800, "crystals": 30, "dna": 480, "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Voz do Paraíso"] }
+    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Voz do Paraíso"] }
   },
   "cap13_vazio": {
     "name": "Cap. 13: A Verdade",
+    "level": 90,
     "desc": "Além da borda do Paraíso fica o Vazio, onde a Ordem lacrou A Verdade. O Doutor Mortimer quer acordá-la para ler a vontade de cada monstro e reescrevê-la.",
     "main": true,
     "steps": [
@@ -226,45 +242,50 @@
       { "desc": "Fale com o Guia Elias, na entrada do Vazio", "goal": { "type": "talk", "npc": "elias_vazio" } },
       { "desc": "Volte à Vila Alvorada: o Guia Elias espera você na praça", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 6000, "crystals": 50, "dna": 600, "potions": { "harmony": 5, "celestial": 1 }, "items": { "elixir": 5, "revive": 3 }, "titles": ["Testemunha da Verdade"] }
+    "rewards": { "potions": { "harmony": 5, "celestial": 1 }, "items": { "elixir": 5, "revive": 3 }, "titles": ["Testemunha da Verdade"] }
   },
   "carta_curandeira": {
     "name": "Carta para a Curandeira",
+    "level": 3,
     "desc": "O Guia Elias pediu para entregar uma carta à Curandeira Amara.",
     "steps": [
       { "desc": "Entregue a carta à Curandeira Amara (Casa de Cura, na vila)", "goal": { "type": "talk", "npc": "curandeira" } }
     ],
-    "rewards": { "gold": 60, "items": { "tonic": 2 } }
+    "rewards": { "items": { "tonic": 2 } }
   },
   "horta_da_cida": {
     "name": "A horta da Hana",
+    "level": 4,
     "desc": "Aves do bosque estão comendo a horta da Hana.",
     "steps": [
       { "desc": "Espante as aves: vença 3 aves no Bosque Verdejante", "goal": { "type": "defeat", "count": 3, "map": "bosque", "family": "bird" } },
       { "desc": "Conte à Hana", "goal": { "type": "talk", "npc": "morador_1" } }
     ],
-    "rewards": { "gold": 100, "items": { "tonic": 3, "elixir": 1 } }
+    "rewards": { "items": { "tonic": 3, "elixir": 1 } }
   },
   "sonho_do_pedrinho": {
     "name": "O sonho do Ravi",
+    "level": 5,
     "desc": "O Ravi quer ver de perto uma ave e um peixe docilizados.",
     "steps": [
       { "desc": "Docilize uma ave", "goal": { "type": "docilize", "count": 1, "family": "bird" } },
       { "desc": "Docilize um peixe", "goal": { "type": "docilize", "count": 1, "family": "fish" } },
       { "desc": "Mostre ao Ravi", "goal": { "type": "talk", "npc": "morador_2" } }
     ],
-    "rewards": { "gold": 150, "potions": { "serene": 1 } }
+    "rewards": { "potions": { "serene": 1 } }
   },
   "coleira_misteriosa": {
     "name": "A coleira misteriosa",
+    "level": 6,
     "desc": "A Tamsin tirou uma coleira de metal de um monstro assustado. A Cientista Nadia pode descobrir como ela funciona.",
     "steps": [
       { "desc": "Mostre a coleira à Cientista Nadia, na vila", "goal": { "type": "talk", "npc": "cientista" } }
     ],
-    "rewards": { "gold": 150, "potions": { "serene": 1 } }
+    "rewards": { "potions": { "serene": 1 } }
   },
   "treinadores_do_bosque": {
     "name": "Os treinadores do bosque",
+    "level": 7,
     "desc": "O Guarda-florestal Kwame desafia você a vencer os três treinadores do bosque.",
     "steps": [
       { "desc": "Vença o treinador perto da trilha", "goal": { "type": "trainer", "npc": "treinador_bosque_0" } },
@@ -272,28 +293,31 @@
       { "desc": "Vença o treinador líder, a nordeste", "goal": { "type": "trainer", "npc": "treinador_bosque_2" } },
       { "desc": "Conte ao Guarda-florestal Kwame", "goal": { "type": "talk", "npc": "guarda_tito" } }
     ],
-    "rewards": { "gold": 200, "potions": { "docile": 3 } }
+    "rewards": { "potions": { "docile": 3 } }
   },
   "escamas_do_jonas": {
     "name": "Redes novas",
+    "level": 12,
     "desc": "O Mateo quer tecer redes novas com escamas (peixes e répteis deixam cair).",
     "steps": [
       { "desc": "Junte 5 Escamas", "goal": { "type": "collect", "item": "scale", "count": 5, "consume": true } },
       { "desc": "Leve as escamas ao Mateo", "goal": { "type": "talk", "npc": "jonas" } }
     ],
-    "rewards": { "gold": 250, "items": { "elixir": 1 } }
+    "rewards": { "items": { "elixir": 1 } }
   },
   "cogumelos_brilhantes": {
     "name": "Cogumelos que brilham",
+    "level": 18,
     "desc": "Aberrações do laboratório estão pisoteando os cogumelos da Vovó Ingrid.",
     "steps": [
       { "desc": "Vença 3 aberrações no pântano", "goal": { "type": "defeat", "count": 3, "map": "pantano", "family": "aberration" } },
       { "desc": "Conte à Vovó Ingrid", "goal": { "type": "talk", "npc": "vo_benta" } }
     ],
-    "rewards": { "gold": 300, "potions": { "serene": 2 } }
+    "rewards": { "potions": { "serene": 2 } }
   },
   "peregrinacao": {
     "name": "A peregrinação",
+    "level": 24,
     "desc": "A Monja Mei pede que você visite os três monges da montanha.",
     "steps": [
       { "desc": "Fale com o Monge Tenzin, no patamar de baixo", "goal": { "type": "talk", "npc": "monge_1" } },
@@ -301,41 +325,45 @@
       { "desc": "Fale com o Monge Bao, lá no alto", "goal": { "type": "talk", "npc": "monge_3" } },
       { "desc": "Volte à Monja Mei", "goal": { "type": "talk", "npc": "monja_tereza" } }
     ],
-    "rewards": { "gold": 350, "potions": { "harmony": 1 } }
+    "rewards": { "potions": { "harmony": 1 } }
   },
   "rebanho_fugido": {
     "name": "Rebanho fugido",
+    "level": 30,
     "desc": "Parte da criação da Rancheira Maeve ainda está solta pela planície.",
     "steps": [
       { "desc": "Docilize 2 monstros na planície", "goal": { "type": "docilize", "count": 2, "map": "planicie" } },
       { "desc": "Conte à Rancheira Maeve", "goal": { "type": "talk", "npc": "marta" } }
     ],
-    "rewards": { "gold": 400, "items": { "revive": 1 } }
+    "rewards": { "items": { "revive": 1 } }
   },
   "brasas_da_forja": {
     "name": "Brasas para a forja",
+    "level": 36,
     "desc": "O Ferreiro Olaf precisa de Essências de Fogo para reacender a forja dele.",
     "steps": [
       { "desc": "Junte 3 Essências de Fogo", "goal": { "type": "collect", "item": "essFire", "count": 3, "consume": true } },
       { "desc": "Leve as essências ao Ferreiro Olaf", "goal": { "type": "talk", "npc": "tiao" } }
     ],
-    "rewards": { "gold": 500, "items": { "elixir": 2 } }
+    "rewards": { "items": { "elixir": 2 } }
   },
   "descanse_em_paz": {
     "name": "Descanse em paz",
+    "level": 42,
     "desc": "Os fantasmas das ruínas estão agitados. A Farah pede para acalmá-los.",
     "steps": [
       { "desc": "Vença 5 fantasmas nas ruínas", "goal": { "type": "defeat", "count": 5, "map": "ruinas", "family": "ghost" } },
       { "desc": "Conte à Arqueóloga Farah", "goal": { "type": "talk", "npc": "lucia" } }
     ],
-    "rewards": { "gold": 600, "potions": { "harmony": 2 } }
+    "rewards": { "potions": { "harmony": 2 } }
   },
   "revanche_da_nina": {
     "name": "A revanche da Kira",
+    "level": 43,
     "desc": "A Kira treinou muito e quer uma revanche amigável nas ruínas.",
     "steps": [
       { "desc": "Vença a Kira nas ruínas", "goal": { "type": "trainer", "npc": "nina_ruinas" } }
     ],
-    "rewards": { "gold": 800, "items": { "revive": 1 }, "titles": ["Rival da Kira"] }
+    "rewards": { "items": { "revive": 1 }, "titles": ["Rival da Kira"] }
   }
 }
