@@ -4,7 +4,7 @@ Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos J
 
 ```
 conteudo/
-  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu, Mercado
+  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu, Mercado, Caçada aos Soberanos
   mapas/<id>.json       mapas exploráveis (andar, NPCs, portais, monstros)
   arenas/<id>.json      arenas de batalha desenhadas (só o palco das lutas)
   npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
@@ -50,6 +50,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
   "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "crystals": 15, "items": { "revive": 1 } }],
   "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 },
   "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },
+  "cacada": { "level": 90, "energy": 60, "unlock": "a_verdade", "rewards": { "gold": 4000, "crystals": 30, "items": { "bossToken": 5 } } },
   "starters": [
     { "id": "tanque", "name": "Pedregulho", "family": "reptile", "element": "earth", "level": 5, "size": 1.1,
       "parts": { "body": 1, "head": 3, "arms": 4, "legs": 1 },
@@ -68,6 +69,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
 | `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
 | `market` | Mercado de Jogadores: `requires` é uma **condição** (o mesmo formato das condições de diálogo) para vender e comprar; sem ela, o mercado abre para todos. Quem ainda não cumpre pode olhar |
+| `cacada` | Caçada aos Soberanos (v0.33): abre quando o jogador vence o chefe `unlock` pela primeira vez; daí, todo dia (dia UTC) um chefe sorteado pelo servidor (qualquer um de `bosses.json`; a cada tantos dias quanto o número de chefes passam todos, numa ordem própria de cada conta) volta no nível `level` (1 a 100), só para ele, que o enfrenta sozinho com até 3 monstros, no mapa do chefe, por `energy` (1 a 240) de energia a tentativa. Um chefe por dia: vencendo, vem a **recompensa** `rewards` mais os materiais do próprio chefe (os itens de `rewards` dele, sem as insígnias), XP, DNA, receita, o Caçador e a chance de docilizar (o docilizado vem no nível `level`). Vida e dano do chefe na caçada: `cacada` em `bosses.json`. Sem `cacada` aqui, a caçada não existe |
 | `starters` | os monstros iniciais (1 a 3), **iguais para todos**: o primeiro vem ao começar o jogo; os outros são entregues pelo efeito de diálogo `{ "monster": "id" }` (no tutorial: o Guia e a Curandeira). Cada um é um monstro fixo como o de um Boss Global (`family`, `element`, `level`, `size`, `parts`, `abilities` do leque de cada parte, `traits`, `colors`) mais `id` e `name`; as habilidades são as da raça do monstro (desde a v0.17 cada raça tem a sua versão de cada habilidade, com id `base_raça`, ex.: `taunt_reptile`, a Provocação Ancestral; ver `js/data/racial.js`); os atributos ficam no meio da faixa da família. Monte a trindade: um Tanque, alguém de dano e um Suporte (a função sai da build: as habilidades escolhidas, os traços e os reforços; ver `BUILD_ROLE` em `js/data/abilities.js`), com elementos que reagem entre si e **ao menos um golpe elemental em cada um** (golpes físicos não deixam marca, e sem marca não há reação). Todo jogador tem os iniciais: os chefes são calibrados contando com eles (`npm run sim-chefes`: a melhor equipe planejada é a do simulador ou o trio inicial, a que vencer mais) |
 
 **Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "energy": 20, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. `energy` (1 a 300) soma energia, que limita chefes e Coliseu (pode passar do máximo de 240 até 999; um dia inteiro de energia é 240: +1 a cada 6 min). Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
@@ -419,6 +421,7 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `players`, `lobby`, `respawn` | só global: `[mínimo, máximo]` de jogadores (2 a 6), espera pelo grupo (5 a 180 s) e `[mínimo, máximo]` em segundos para voltar depois de vencido |
 | `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória: `bossDna` e `bossFirstCrystals` em `js/data/items.js`) |
 | `arena` | arena desenhada da luta (opcional) |
+| `cacada` | Caçada aos Soberanos (v0.33): `{ "hp": 5, "dmg": 0.4 }`, a vida e o dano do chefe na caçada (no nível de `mundo.json › cacada`, contra uma equipe **solo**), no lugar de `hp` e `dmg` (as fases que trocam o dano e os ecos do Canto seguem a mesma proporção). **Obrigatório no Boss Global** (feito para 6 monstros); no Soberano, só se ele ficar fácil ou difícil demais no nível da caçada. Calibre com `node tools/sim-chefes.js 30 --cacada` (as mesmas metas: planejada ~75% no mesmo nível) |
 
 **Comportamentos** (`"name"` opcional em todos, até 30 letras; ver `bossMech` em `js/battle.js`):
 

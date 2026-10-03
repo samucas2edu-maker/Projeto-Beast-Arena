@@ -132,7 +132,7 @@ Na segunda parte o capítulo seguinte é oferecido por quem fecha o anterior: o 
 | Vulcão | Brasas para a forja | juntar 3 Essências de Fogo para o Olaf |
 | Ruínas | Descanse em paz | vencer 5 fantasmas nas ruínas |
 | Ruínas | A revanche da Kira | vencer a Kira (equipe forte) |
-| Depois da história | Caçada aos Soberanos | vencer de novo os 8 Soberanos |
+| Depois da história | Caçada aos Soberanos (diária, v0.33) | todo dia um chefe do vale no nível 90, sozinho (ver abaixo, em Chefes) |
 
 ## Chefes
 
@@ -365,6 +365,36 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 | A Verdade | O Vazio (o olho, no fundo) | 90 | Verdade Caótica (dano sorteado a cada conjuração e uma ruptura na equipe toda) → com 60% da vida, Verdade Partida → com 25%, Verdade Nua (rupturas mais fortes e mais vezes, e o dano imenso cada vez mais provável) | capítulo 12 concluído (é a final, capítulo 13) |
 
 A Baleia Celeste e A Verdade (v0.32) não têm covil: moram nas regiões da história (o Paraíso e o Vazio) e são os chefes dos capítulos 12 e 13, os primeiros da história enfrentados em grupo. Os ecos da Baleia vêm com os comportamentos do chefe original (a Couraça de Gelo, o ar tóxico, a Caçada...), mais fracos, nunca o próprio Canto, e só um de cada vez; derrubar a Baleia desfaz o eco. A Verdade é a mais épica: com pouca vida, quase todo golpe dela pode ser imenso.
+
+### Caçada aos Soberanos (depois da história, v0.33)
+
+Com A Verdade em paz, os chefes do vale acordam mais fortes. Quem vence A Verdade pela primeira vez abre a **Caçada aos Soberanos**, a missão diária do fim do jogo: todo dia um chefe (qualquer um dos 11 Soberanos ou dos 6 Bosses Globais) volta **no nível 90**, só para aquele jogador, que o enfrenta **sozinho**, com até 3 monstros, no mapa do chefe. O Guia Elias conta no epílogo e explica quando o jogador pede um desafio de verdade. O chefe do dia é sorteado pelo servidor para cada conta (em 17 dias passam todos, numa ordem só daquela conta); cada tentativa gasta 60 de energia e é um chefe por dia: vencido, amanhã tem outro. O prêmio é o mesmo para todos (4.000 de ouro, 30 cristais e 5 insígnias, mais os materiais do chefe, XP, DNA e o Caçador), e quem leva a poção especial pode docilizar o chefe, que vem **já no nível 90** (um Boss Global continua único).
+
+Na caçada cada chefe luta com a vida e o dano de `cacada` em `bosses.json` (sem ele, os de sempre): obrigatório nos Bosses Globais, feitos para grupos de até 6 monstros, e posto nos Soberanos que o nível 90 deixava fáceis demais (mais vida e dano: Dama das Águas, Colosso, Fúria, Senhor das Brasas e, um pouco, o Rei do Bosque) ou difíceis demais (menos: Rainha do Lodo, Quimera e, um pouco, a Tartaruga-Mundo). Na primeira conta, que só encolhia a vida e o dano dos Bosses Globais, as lutas do Dragão, da Hidra e do Arauto acabavam em 20 a 30 segundos, antes de as provas aparecerem, e uma equipe sorteada vencia quase tanto quanto a planejada (o Arauto: 77% e 77%); esses três ficaram com mais vida e menos dano, as lutas passaram de 40 a 90 segundos e as provas voltaram a pesar (o Arauto: 73% a planejada, 7% a sorteada). A Baleia Celeste é a exceção: ela só chama ecos de outros chefes, então nenhuma equipe de 3 responde a todos, e qualquer equipe forte vence parecido.
+
+**Medição da caçada (v0.33)** (`node tools/sim-chefes.js 30 --cacada`: cada chefe no nível 90 contra uma equipe solo de até 3 monstros nos níveis 80, 90 e 100, com a coleção de todas as regiões; vida e dano como multiplicadores do chefe):
+
+| Chefe | Tipo | Vida e dano na caçada | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Rei do Bosque | regional | 9,36 / 0,937 (de 9,09 / 0,923) | 0% / 13% / 90% | 7% / 67% / 100% | 10% |
+| Dama das Águas | regional | 6,88 / 4,78 (de 3,4 / 3,36) | 0% / 3% / 33% | 0% / 77% / 100% | 3% |
+| Rainha do Lodo | regional | 5,58 / 0,765 (de 8,92 / 0,968) | 0% / 27% / 100% | 0% / 80% / 100% | 10% |
+| Colosso de Pedra | regional | 9,29 / 1,912 (de 3,63 / 1,195) | 0% / 0% / 23% | 13% / 77% / 100% | 0% |
+| Fúria dos Céus | regional | 18,25 / 1,332 (de 15,3 / 1,22) | 0% / 3% / 27% | 23% / 80% / 97% | 0% |
+| Senhor das Brasas | regional | 14,41 / 1,427 (de 5,63 / 0,892) | 0% / 7% / 20% | 13% / 73% / 93% | 0% |
+| Rei Espectral | regional | os de sempre (25,8 / 2,484) | 0% / 0% / 10% | 0% / 70% / 100% | 0% |
+| Guardiã da Alvorada | regional | os de sempre (2,89 / 0,672) | 0% / 30% / 97% | 0% / 70% / 93% | 37% |
+| Hidra do Brejo | global | 6,96 / 1,07 (de 8,25 / 3,883) | 0% / 0% / 40% | 0% / 73% / 100% | 0% |
+| Titã de Basalto | global | 2,14 / 0,647 (de 4,82 / 1,144) | 0% / 7% / 63% | 0% / 80% / 100% | 0% |
+| Dragão da Tormenta | global | 4,17 / 0,484 (de 11,01 / 2,616) | 0% / 33% / 83% | 3% / 80% / 100% | 27% |
+| Arauto do Eclipse | global | 3,95 / 0,712 (de 6,14 / 2,957) | 0% / 7% / 87% | 0% / 73% / 100% | 53% |
+| Tigre da Nevasca | regional | os de sempre (6,5 / 0,9) | 3% / 33% / 73% | 23% / 73% / 90% | 37% |
+| Quimera Ômega | regional | 4,45 / 0,943 (de 5 / 1) | 0% / 27% / 90% | 10% / 77% / 100% | 60% |
+| Tartaruga-Mundo | regional | 9,22 / 0,887 (de 9,5 / 0,9) | 0% / 0% / 43% | 0% / 83% / 100% | 83% |
+| Baleia Celeste | global | 1,95 / 0,208 (de 16 / 0,7) | 3% / 67% / 100% | 7% / 73% / 93% | 87% |
+| A Verdade | global | 6,22 / 0,368 (de 14 / 0,65) | 0% / 7% / 80% | 0% / 70% / 100% | 47% |
+
+Média dos 17: sem plano 0,4% / 15,5% / 62,3%; planejada 5,8% / 75,1% / 98%; só os iniciais 26,7%. No mesmo nível a equipe planejada fica na meta (~75%) em todos; 10 níveis abaixo (equipe de 80) quase nunca vence, porque com 10 níveis de diferença o nível decide (v0.19). Os iniciais vão bem contra os chefes da segunda parte (Tartaruga 83%, Baleia 87%), como na medição da v0.32.
 
 ## Mapas: o que cada um tem
 

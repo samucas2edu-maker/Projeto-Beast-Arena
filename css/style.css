@@ -641,6 +641,10 @@ body.in-world #screen { padding: 0; }
 .wh-line.me b { color: var(--gold); }
 /* canto de baixo à direita: o botão da montaria (v0.32.1: um toque monta, outro desce) ao lado do botão do menu */
 .wh-corner { display: flex; align-items: flex-end; gap: 6px; flex: none; }
+/* Caçada aos Soberanos (v0.33): o chefe do dia no diário, no painel do chefe e no painel da caçada */
+.panel.hunt-today { border-color: #ff9a5a; background: #2a1f1a; margin-top: 8px; }
+.panel.hunt-today h3 { color: #ffb37a; margin-top: 0; }
+.panel.quest.hunt-quest { border-color: #ff9a5a; }
 .wh-mount-btn { min-width: 52px; min-height: 52px; padding: 2px 3px 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; position: relative; }
 .wh-mount-btn.on { border-color: var(--gold); }
 .wh-mount-pic { width: 46px; height: 32px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }

@@ -31,6 +31,7 @@ const FILES = [
   'js/data/events.js',
   'js/monster.js',
   'js/battle.js',
+  'js/path.js',
 ];
 
 // o que o servidor usa do código compartilhado
@@ -48,7 +49,7 @@ const EXPORTS = [
   'KNOCK', 'THROW', 'BODY', 'bodyRadius', 'knockDistance', 'pullDistance', 'throwDistance', 'fighterPreview',
   'ARENA', 'ARENA_W', 'ARENA_H', 'PROP_DEFS', 'ZONE_DEFS',
   'TERRAIN', 'TERRAIN_IDS', 'WORLD_OBJECTS', 'WORLD_OBJECT_IDS', 'OBJECT_STYLES', 'HOME_STYLE_OF', 'objectVariants', 'WORLD_TILE', 'WORLD_SPEED', 'MONSTER_SPEED', 'BOSS_SPEED',
-  'TALK_RANGE', 'ENGAGE_RANGE', 'BOSS_RANGE', 'BOSS_ROAM', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'buildWaterGrid', 'cellDist', 'pathTimes',
+  'TALK_RANGE', 'ENGAGE_RANGE', 'BOSS_RANGE', 'BOSS_ROAM', 'MAX_PATH', 'EMOTES', 'EMOTE_IDS', 'buildWalkGrid', 'buildWaterGrid', 'buildFlyGrid', 'cellDist', 'pathTimes',
   'AVATAR_OPTIONS', 'AVATAR_KEYS', 'validLook', 'lookFromSeed', 'DEFAULT_LOOK', 'AVATAR_SKIN_OPTS', 'avatarChoices',
   'JOB_MAX', 'JOBS', 'JOB_IDS', 'GATHER_JOB_IDS', 'CRAFT_JOB_IDS', 'NODE_JOB_IDS', 'JOB_RARITY', 'JOB_RARITY_IDS', 'JOB_TUNING', 'RES_CATS', 'RES_CAT_IDS', 'JOB_RES_POOL',
   'resId', 'toolId', 'bestTool', 'toolFor', 'topToolOwned', 'DYE_NAMES', 'BOOST_NAMES', 'jobXpToNext', 'gatherSeconds', 'gatherEnergy', 'gatherXp', 'avgGatherXp', 'trapperXp', 'resCost', 'recipeXp', 'jobGrayMult', 'resLevelOfMonster', 'jobLevel', 'addJobXp',
@@ -61,6 +62,7 @@ const EXPORTS = [
   'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'LEVEL_CAP', 'levelGapMult', 'levelCapIssue', 'teamSynergy', 'monsterRating', 'regionTier',
   'PACK', 'PACK_NAMES', 'PACK_SIZES', 'packSize', 'generatePack', 'ALPHA', 'TACTICS',
   'AB_TEXT', 'abilityDetail', 'abilityTextSegments',
+  'PathFind',
   'BOSS_PORTES', 'BOSS_MODELS', 'BOSS_MODEL_IDS', 'bossVersion', 'bossModelOf', 'BOSS_TINT', 'rollBossTint', 'bossTintOk',
 ];
 

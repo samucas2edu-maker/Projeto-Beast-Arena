@@ -4,6 +4,9 @@
 // e o espelho do que está no mapa (jogadores, NPCs, monstros).
 // O aparelho não decide nada aqui: pede "quero ir para x,y" / "quero
 // enfrentar este monstro" e anima os caminhos que o servidor mandar.
+// Desde a v0.33 o próprio passo é previsto: o aparelho roda o mesmo A*
+// do servidor (js/path.js) e começa a andar na hora; quando o caminho
+// do servidor chega, continua dele a partir de onde já está.
 // =============================================================
 
 const World = {
@@ -15,7 +18,12 @@ const World = {
   bye: null,              // { reason, text } quando o servidor encerrou de propósito
   map: null,              // mapa público (conteudo/mapas, sem dados internos)
   objs: [],               // objetos com sprite (WorldArt.objectsOf)
-  walk: null,             // grade de passagem (só para dicas na tela; quem decide é o servidor)
+  walk: null,             // grade de passagem (dicas na tela e previsão do próprio passo; quem decide é o servidor)
+  water: null,            // água funda (barco ou montaria que nada ou voa)
+  fly: null,              // por onde voa quem monta uma sela que voa (v0.33)
+  seq: 0,                 // número do último pedido de caminho previsto (go); o servidor devolve no "mv"
+  seqAck: 0,              // o último que o servidor já respondeu
+  predAt: 0,
   meId: null,
   channel: 1,
   channels: 1,
@@ -106,7 +114,8 @@ const World = {
       case 'map': this.loadMap(m); if (typeof Screens !== 'undefined' && Screens.current === 'world') this.idle(); break;
       case '+': this.upsertPlayer(m); break;
       case '-': this.ents.delete(m.id); break;
-      case 'mv': case 'mmv': this.setPath(m.id, m.p); break;
+      case 'mv': if (m.id === this.meId) this.syncMe(m.p, m.n); else this.setPath(m.id, m.p); break;
+      case 'mmv': this.setPath(m.id, m.p); break;
       case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) { e.st = m.st || ''; e.job = m.job || null; this.setGather(e, m.st === 'gather' && Number.isInteger(m.nx) ? [m.nx, m.ny, m.tl] : null); } break; }
       // ---------- recursos das profissões (cada canal tem os seus) ----------
       case 'n+': this.nodes.set(m.id, this.nodeOf(m)); break;
@@ -180,7 +189,17 @@ const World = {
     this.map.npcs = m.npcs;
     this.map.portals.forEach((p, i) => { p.locked = !!m.locked[i]; });
     for (const n of m.npcs) this.addNpc(n);
+    this.buildGrids();
     this.emit('vis', m);
+  },
+  // grades de passagem: a pé, na água e voando. Os NPCs ocupam a célula deles, menos os que só alguns veem (pass: o
+  // servidor deixa passar por eles, para não haver parede invisível para quem não os vê)
+  buildGrids() {
+    const m = this.map, W = m.width;
+    this.walk = buildWalkGrid(m);
+    this.water = buildWaterGrid(m);   // água navegável (barco ou montaria que nada ou voa)
+    this.fly = buildFlyGrid(m);
+    for (const n of m.npcs) if (!n.pass) { this.walk[n.y * W + n.x] = 0; this.fly[n.y * W + n.x] = 0; }
   },
   addNpc(n) {
     this.ents.set('npc:' + n.id, { id: 'npc:' + n.id, npcId: n.id, kind: 'npc', name: n.name, look: n.look, role: n.role, x: n.x, y: n.y, path: null, k: 0, speed: 0, dir: n.dir || 's', walkPh: 0, st: '' });
@@ -199,10 +218,9 @@ const World = {
     this.channels = m.channels;
     this.meId = m.you;
     this.objs = WorldArt.objectsOf(m.map);
-    // grade de passagem (dica visual; o servidor confere de novo)
-    this.walk = buildWalkGrid(m.map);
-    this.water = buildWaterGrid(m.map);   // água navegável (barco ou montaria que nada ou voa)
-    for (const n of m.map.npcs) this.walk[n.y * m.map.width + n.x] = 0;
+    // grades de passagem (dica visual e previsão do passo; o servidor confere de novo)
+    this.buildGrids();
+    this.seqAck = this.seq;            // mapa novo: nenhum pedido de antes vale mais
     this.ents.clear();
     for (const n of m.map.npcs) this.addNpc(n);
     this.upsertPlayer(m.me);
@@ -232,6 +250,7 @@ const World = {
     e.speed = WORLD_SPEED * e.spd;
     e.mt = typeof p.mt === 'string' && typeof Mounts !== 'undefined' && Mounts.def(p.mt) ? p.mt : null;   // modelo da montaria
     e.sw = !!p.sw;
+    e.fl = !!p.fl;     // voa por cima dos obstáculos (sela que voa, v0.33)
     // aura em uso (cosmético, v0.30): brilha embaixo do treinador para todos
     e.au = typeof p.au === 'string' && typeof COSMETICS !== 'undefined' && COSMETICS[p.au] && COSMETICS[p.au].kind === 'aura' ? p.au : null;
     e.job = p.job || null;
@@ -240,7 +259,8 @@ const World = {
     e.st = p.st || '';
     e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
     e.me = p.id === this.meId;
-    if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
+    if (e.me) { if (p.p) this.syncMe(p.p); else if (!e.path && !this.predicting()) { e.x = p.x; e.y = p.y; } }
+    else if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
   },
   // coleta de um jogador (o recurso [x, y, nível da ferramenta]): marca o começo do golpe e de que lado ele fica
   // (west: recurso bem ao norte ou ao sul é golpeado na diagonal do lado para onde o personagem já olhava;
@@ -265,25 +285,84 @@ const World = {
     e.k = 0;
   },
 
+  // ---------------- previsão do próprio passo (v0.33) ----------------
+  // Esperar o caminho do servidor para começar a andar atrasava o treinador (a ida e a volta pela rede: 100 a 300 ms
+  // no celular) e, ao soltar o joystick, ele seguia andando. Agora o aparelho calcula o caminho com o mesmo A* e a
+  // mesma grade do servidor e anda na hora; o pedido leva um número (n) e o "mv" do servidor volta com ele.
+  // Enquanto o último pedido não foi respondido, caminhos mais velhos para este jogador ficam de lado (o servidor vai
+  // mandar o novo); a resposta é seguida a partir de onde o personagem já está (a mesma célula, sem voltar). Se o
+  // servidor recusa, ele manda onde o personagem está de verdade e a tela vai para lá. Quem decide continua sendo
+  // o servidor (conversa, coleta, encontros e portais conferem a posição dele).
+  predicting() { return this.seqAck < this.seq && performance.now() - this.predAt < 1500; },
+  // a grade com que o servidor anda com este jogador (a pé, na água ou voando)
+  walkFn() {
+    const m = this.map, me = this.me();
+    const g = me && me.fl ? this.fly : this.walk, wet = !!(me && me.sw && !me.fl);
+    return (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && (g[y * m.width + x] === 1 || (wet && this.water[y * m.width + x] === 1));
+  },
+  predict(tx, ty) {
+    const me = this.me(), m = this.map;
+    if (!me || !m) return;
+    const from = me.path ? me.path[Math.min(me.k, me.path.length - 1)] : [Math.round(me.x), Math.round(me.y)];
+    const walk = this.walkFn();
+    const p = PathFind.findPath(m.width, m.height, walk, from[0], from[1], tx, ty, { near: walk(tx, ty) ? 0 : 1, maxLen: MAX_PATH });
+    if (!p) return;                    // a grade daqui não acha caminho: espera o do servidor
+    me.path = p;
+    me.k = 0;
+  },
+  // o caminho que o servidor deu para este jogador (n: o número do pedido; sem número: o servidor mandou sozinho)
+  syncMe(p, n) {
+    const e = this.me();
+    if (!e || !Array.isArray(p) || !p.length) return;
+    if (typeof n === 'number') {
+      if (n < this.seq) return;                       // resposta a um pedido que já foi trocado por outro
+      this.seqAck = n;
+    } else if (this.predicting()) return;             // o servidor ainda vai responder ao último pedido
+    // a célula para onde o personagem já está indo, se está no caminho; senão, a célula do caminho mais perto dele
+    // (empate: a mais adiante); longe demais (teletransporte), vai direto
+    const q = e.path ? e.path[Math.min(e.k, e.path.length - 1)] : null;
+    let j = -1;
+    if (q) j = p.findIndex((c) => c[0] === q[0] && c[1] === q[1]);
+    if (j < 0) {
+      let bd = Infinity;
+      for (let i = 0; i < p.length; i++) { const d = Math.hypot(p[i][0] - e.x, p[i][1] - e.y); if (d <= bd + 1e-6) { bd = d; j = i; } }
+      if (bd > 3) { e.x = p[0][0]; e.y = p[0][1]; j = 0; }
+    }
+    e.path = p;
+    e.k = j;
+    if (j === p.length - 1 && e.x === p[j][0] && e.y === p[j][1]) e.path = null;   // já está no fim
+  },
+
   // ---------------- pedidos ----------------
-  go(x, y) { this.pendingTalk = null; return this.send({ t: 'go', x, y }); },
-  engage(id) { this.pendingTalk = null; return this.send({ t: 'engage', id }); },
+  // anda até x,y: o aparelho já começa a andar pelo caminho previsto e o servidor responde com o dele
+  go(x, y) {
+    this.pendingTalk = null;
+    const n = this.seq + 1;
+    if (!this.send({ t: 'go', x, y, n })) return false;
+    this.seq = n;
+    this.predAt = performance.now();
+    this.predict(x, y);
+    return true;
+  },
+  // pedidos que o aparelho não prevê (o servidor leva o personagem): o caminho que vier deles vale, mesmo com uma
+  // previsão de antes sem resposta
+  engage(id) { this.pendingTalk = null; this.seqAck = this.seq; return this.send({ t: 'engage', id }); },
   talkTo(npc) {
     // anda até o lado do NPC; ao chegar, a tela abre a conversa
     this.pendingTalk = npc.npcId;
     const me = this.me();
     if (me && !me.path && Math.max(Math.abs(me.x - npc.x), Math.abs(me.y - npc.y)) <= TALK_RANGE) { this.emit('arrived', this.pendingTalk); this.pendingTalk = null; return; }
-    this.send({ t: 'go', x: npc.x, y: npc.y });
+    this.go(npc.x, npc.y);
     this.pendingTalk = npc.npcId;
   },
   say(text) { return this.send({ t: 'say', text }); },
   whisper(to, text) { return this.send({ t: 'whisper', to, text }); },
   emote(id) { return this.send({ t: 'emote', e: id }); },
   // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)
-  bossJoin(id, monsters) { this.pendingTalk = null; this.pendingBoss = id; return this.send({ t: 'boss.join', id, monsters }); },
+  bossJoin(id, monsters) { this.pendingTalk = null; this.pendingBoss = id; this.seqAck = this.seq; return this.send({ t: 'boss.join', id, monsters }); },
   bossLeave() { this.pendingBoss = null; return this.send({ t: 'boss.leave' }); },
   // recurso: anda até ele e coleta (ferramenta, nível, energia e distância conferidos no servidor)
-  gatherAt(id) { this.pendingTalk = null; this.pendingGather = id; return this.send({ t: 'gather', id }); },
+  gatherAt(id) { this.pendingTalk = null; this.pendingGather = id; this.seqAck = this.seq; return this.send({ t: 'gather', id }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"
   idle() { return this.send({ t: 'idle' }); },
@@ -334,6 +413,7 @@ const World = {
     if (!m || x < 0 || y < 0 || x >= m.width || y >= m.height) return false;
     if (this.walk[y * m.width + x] === 1) return true;
     const me = this.me();
+    if (me && me.fl) return this.fly[y * m.width + x] === 1;       // montaria que voa: por cima dos obstáculos
     return !!(me && me.sw && this.water[y * m.width + x] === 1);   // barco ou montaria que nada ou voa
   },
   nodeAt(x, y) { for (const n of this.nodes.values()) if (n.x === x && n.y === y) return n; return null; },

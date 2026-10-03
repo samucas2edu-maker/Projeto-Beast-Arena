@@ -26,7 +26,8 @@
     "hint": "Carrega um uivo na equipe toda: Paralisia na hora da carga interrompe. O Bote salta em quem tem menos vida e Provocar não segura: leve Proteção.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
+    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } },
+    "cacada": { "hp": 9.36, "dmg": 0.937 }
   },
   "dama_das_aguas": {
     "name": "Dama das Águas",
@@ -48,7 +49,8 @@
     "hint": "Cura-se sem parar e as escamas cortam quem bate de perto (70% do dano volta). Leve Ferimentos (sangrar, envenenar) e Tiro (ataque básico de longe).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } }
+    "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } },
+    "cacada": { "hp": 6.88, "dmg": 4.78 }
   },
   "rainha_do_lodo": {
     "name": "Rainha do Lodo",
@@ -69,7 +71,8 @@
     "hint": "Ondas de gás ferem a equipe toda e o Miasma corta quase toda a cura. Leve Cura e Purificação (Canção Serena, Chuva Curativa).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } }
+    "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } },
+    "cacada": { "hp": 5.58, "dmg": 0.765 }
   },
   "colosso_de_pedra": {
     "name": "Colosso de Pedra",
@@ -91,7 +94,8 @@
     "hint": "Couraça que corta quase todo o dano, lascas que ferem quem bate de perto e uma ira que cresce com o tempo. Leve Quebra de defesa (a única que abre a couraça), Tiro e Enfraquecimento.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } }
+    "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } },
+    "cacada": { "hp": 9.29, "dmg": 1.912 }
   },
   "furia_dos_ceus": {
     "name": "Fúria dos Céus",
@@ -112,7 +116,8 @@
     "hint": "Fica mais forte a cada instante e o dano físico quase não passa (−65%). Leve Enfraquecimento (Rugido, Açoite) e Magia (ataque básico elemental).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } }
+    "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } },
+    "cacada": { "hp": 18.25, "dmg": 1.332 }
   },
   "senhor_das_brasas": {
     "name": "Senhor das Brasas",
@@ -133,7 +138,8 @@
     "hint": "Carrega a Erupção: Paralisia na hora da carga interrompe. O couro em brasa devolve metade do dano de quem bate de perto: leve Tiro.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } }
+    "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } },
+    "cacada": { "hp": 14.41, "dmg": 1.427 }
   },
   "rei_espectral": {
     "name": "Rei Espectral",
@@ -214,6 +220,7 @@
     "hp": 8.25,
     "dmg": 3.883,
     "cc": 0.4,
+    "cacada": { "hp": 6.96, "dmg": 1.07 },
     "mechanics": [
       { "type": "regen", "name": "Cabeças que Renascem", "power": 0.03 },
       { "type": "pulse", "name": "Bafo do Brejo", "every": 7, "power": 0.12 },
@@ -238,6 +245,7 @@
     "hp": 4.82,
     "dmg": 1.144,
     "cc": 0.4,
+    "cacada": { "hp": 2.14, "dmg": 0.647 },
     "mechanics": [
       { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
       { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 1.3, "resist": 3 },
@@ -280,6 +288,7 @@
     "hp": 11.01,
     "dmg": 2.616,
     "cc": 0.4,
+    "cacada": { "hp": 4.17, "dmg": 0.484 },
     "mechanics": [
       { "type": "charge", "name": "Relâmpago Supremo", "every": 11, "cast": 2.8, "power": 2, "resist": 2 },
       { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 },
@@ -304,6 +313,7 @@
     "hp": 6.14,
     "dmg": 2.957,
     "cc": 0.4,
+    "cacada": { "hp": 3.95, "dmg": 0.712 },
     "mechanics": [
       { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },
       { "type": "noheal", "name": "Penumbra", "every": 10, "dur": 6, "first": 3, "power": 0.7 },
@@ -415,7 +425,8 @@
     "hint": "A câmara envenena sem parar e as doses se acumulam até matar. Ela foge o tempo todo: leve Velocidade (investidas, saltos, Lentidão) e Purificação para zerar o veneno.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 1150, "items": { "bossToken": 3, "oddEye": 5, "essElectric": 2 } }
+    "rewards": { "gold": 1150, "items": { "bossToken": 3, "oddEye": 5, "essElectric": 2 } },
+    "cacada": { "hp": 4.45, "dmg": 0.943 }
   },
   "tartaruga_mundo": {
     "name": "Tartaruga-Mundo",
@@ -443,7 +454,8 @@
     "hint": "A Erupção do Casco quase mata um alvo só e, se derrubar, golpeia o próximo na hora. Provocado, ela mira o provocador: leve Provocação e um tanque de muita vida.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 1300, "items": { "bossToken": 4, "scale": 6, "essFire": 3 } }
+    "rewards": { "gold": 1300, "items": { "bossToken": 4, "scale": 6, "essFire": 3 } },
+    "cacada": { "hp": 9.22, "dmg": 0.887 }
   },
   "baleia_celeste": {
     "name": "Baleia Celeste",
@@ -457,6 +469,7 @@
     "hp": 16,
     "dmg": 0.7,
     "cc": 0.4,
+    "cacada": { "hp": 1.95, "dmg": 0.208 },
     "mechanics": [
       { "type": "summon", "name": "Canto dos Ecos", "every": 20, "hp": 0.45, "dmg": 0.75, "first": 5 }
     ],
@@ -504,6 +517,7 @@
     "hp": 14,
     "dmg": 0.65,
     "cc": 0.4,
+    "cacada": { "hp": 6.22, "dmg": 0.368 },
     "mechanics": [
       {
         "type": "chaos",

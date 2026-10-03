@@ -286,6 +286,38 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     await sleep(C.pathTimes(m.p, C.WORLD_SPEED).pop() * 1000 + 200);
     const pos = world.presence(db.accountByName('ana_teste').id);
     check('posição no servidor = fim do caminho', pos && pos.x === endCell[0] && pos.y === endCell[1]);
+    // v0.33: o aparelho anda pela previsão dele; o pedido leva um número (n) que volta no "mv". Recusado, o servidor
+    // manda onde o personagem está (para a tela voltar); pedido cedo demais espera a vez em vez de se perder
+    const freeAt = (x, y) => x >= 0 && y >= 0 && x < vila.width && y < vila.height && vila.grid[y * vila.width + x] === 1;
+    const near3 = [];
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if ((dx || dy) && freeAt(endCell[0] + dx, endCell[1] + dy)) near3.push([endCell[0] + dx, endCell[1] + dy]);
+    ca.drain();
+    await sleep(100);
+    ca.send({ t: 'go', x: near3[0][0], y: near3[0][1], n: 11 });
+    m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me);
+    check('o "mv" volta com o número do pedido (n)', m && m.n === 11);
+    // uma célula sem chão livre em volta (meio de um lago ou de uma construção grande): sem caminho
+    let shut = null;
+    for (let y = 1; y < vila.height - 1 && !shut; y++) for (let x = 1; x < vila.width - 1; x++) {
+      let any = false;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (freeAt(x + dx, y + dy)) any = true;
+      if (!any) { shut = [x, y]; break; }
+    }
+    await sleep(100);
+    ca.drain();
+    ca.send({ t: 'go', x: shut[0], y: shut[1], n: 12 });
+    const er = await ca.waitFor((x) => x.t === 'err');
+    m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.n === 12);
+    check('pedido recusado: o erro e o lugar de verdade (mv com o número) só para quem pediu', !!er && !!m && Array.isArray(m.p) && m.p.length >= 1);
+    await sleep(100);
+    ca.drain();
+    ca.send({ t: 'go', x: near3[1][0], y: near3[1][1], n: 13 });
+    ca.send({ t: 'go', x: near3[2][0], y: near3[2][1], n: 14 });
+    m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.n === 14, 1000);
+    check('dois pedidos em seguida: o segundo espera a vez (não se perde) e vale', !!m && m.p[m.p.length - 1][0] === near3[2][0] && m.p[m.p.length - 1][1] === near3[2][1]);
+    await sleep(C.pathTimes(m.p, C.WORLD_SPEED).pop() * 1000 + 200);
+    const pos2 = world.presence(db.accountByName('ana_teste').id);
+    check('o servidor termina onde o último pedido mandou', pos2 && pos2.x === near3[2][0] && pos2.y === near3[2][1]);
 
     section('Chat e emotes');
     ca.drain(); cb.drain();

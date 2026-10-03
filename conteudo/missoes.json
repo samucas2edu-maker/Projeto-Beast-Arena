@@ -337,21 +337,5 @@
       { "desc": "Vença a Kira nas ruínas", "goal": { "type": "trainer", "npc": "nina_ruinas" } }
     ],
     "rewards": { "gold": 800, "items": { "revive": 1 }, "titles": ["Rival da Kira"] }
-  },
-  "cacada_aos_soberanos": {
-    "name": "Caçada aos Soberanos",
-    "desc": "Com o Sino tocando, os Soberanos se acalmaram, mas continuam os monstros mais fortes do vale. Vença todos de novo.",
-    "steps": [
-      { "desc": "Vença o Rei do Bosque", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rei_do_bosque" } },
-      { "desc": "Vença a Dama das Águas", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "dama_das_aguas" } },
-      { "desc": "Vença a Rainha do Lodo", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rainha_do_lodo" } },
-      { "desc": "Vença o Colosso de Pedra", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "colosso_de_pedra" } },
-      { "desc": "Vença a Fúria dos Céus", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "furia_dos_ceus" } },
-      { "desc": "Vença o Senhor das Brasas", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "senhor_das_brasas" } },
-      { "desc": "Vença o Rei Espectral", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "rei_espectral" } },
-      { "desc": "Vença a Guardiã da Alvorada", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "guardia_da_alvorada" } },
-      { "desc": "Conte ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
-    ],
-    "rewards": { "gold": 5000, "items": { "bossToken": 3 }, "titles": ["Lenda do Vale"] }
   }
 }

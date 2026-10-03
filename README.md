@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.32.1 · A Canção Verdadeira até o nível 100, A Verdade e montar com um toque)
+# Beast Arena — versão para testes (v0.33 · Caçada aos Soberanos diária, passo na hora e voo por cima dos obstáculos)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.33 a Caçada aos Soberanos virou diária, o treinador anda na hora e quem voa passa por cima de tudo.** Depois de vencer **A Verdade** pela primeira vez, abre a **Caçada aos Soberanos**: todo dia um chefe do vale (qualquer um dos 11 Soberanos ou dos 6 Bosses Globais, sorteado pelo servidor para você) volta no **nível 90**, só para você. Vá até o mapa dele (o Diário mostra qual é e a seta dourada leva até lá), escolha até 3 monstros e cace: cada tentativa gasta **60 de energia** e é **um chefe por dia** (perder não acaba a caçada; vencer, sim). O prêmio é o da caçada (4.000 de ouro, 30 cristais e 5 insígnias) com os materiais do chefe, XP, DNA, receita e o que o Caçador extrai, e dá para **docilizá-lo com a poção especial: ele vem já no nível 90**. Os Bosses Globais, feitos para grupos, ganharam uma versão com menos vida e menos dano para a caçada solo, e todos os chefes foram calibrados no nível 90 (`node tools/sim-chefes.js 30 --cacada`). A missão antiga (vencer os 8 Soberanos de novo) saiu; o título "Lenda do Vale" agora vem com 30 caçadas, e há conquistas para a primeira e para caçar todos os 17. **O treinador não atrasa mais:** antes ele só começava a andar quando a resposta do servidor chegava (a ida e a volta pela rede, 100 a 300 ms no celular) e, ao soltar o joystick, ainda andava mais um pouco; agora o aparelho calcula o mesmo caminho que o servidor e anda na hora, e segue o caminho do servidor quando ele chega, sem voltar nem pular (quem decide continua sendo o servidor). E com uma **montaria que voa** (Grifo, Fênix e Grande Fênix) dá para **voar por cima de árvores, pedras, casas, penhascos, lava e nuvens**: voando, ela passa por cima de tudo e pode parar no ar em cima de um obstáculo; descer ali pousa no chão livre do lado. Detalhes em [Caçada aos Soberanos diária, passo na hora e voo (v0.33)](#caçada-aos-soberanos-diária-passo-na-hora-e-voo-v033).
 
 **Na v0.32.1 montar ficou simples.** Antes era preciso equipar a sela na Bolsa e depois montar em outra tela (Profissões › Equipamento). Agora **"Montar"** numa sela da Bolsa já equipa e monta, e um **botão da montaria** no canto do mapa, ao lado do menu, monta e desce com um toque (sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar). Descer deixa a sela equipada para o próximo toque. O tutorial ganhou a dica "Sua montaria", que aponta o botão, e a do barco, as falas da Artesã Iolanda e do Mateo e a ficha do Barco de Madeira ensinam o caminho novo; dicas cujo destaque fica embaixo de uma janela aberta (como a Recompensa diária) agora esperam a janela fechar.
 
@@ -96,17 +98,18 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 
 ### Controles no mundo
 
-- **Joystick (ligado desde o começo, v0.31.1):** fica no centro do pé da tela, logo acima da aba Diário. Arraste para andar nas 8 direções (desliza pelas paredes na diagonal e para ao soltar). O lugar é seu: em *Mais › Configurações › Mudar posição* (e sempre que você liga o joystick) o mapa escurece e você arrasta o joystick, ou toca onde quer que ele fique, com os atalhos Esquerda, Centro e Direita; Pronto guarda neste aparelho, Cancelar volta ao lugar de antes. Ele nunca sai do mapa nem cobre o botão do menu e o alto da tela, e o chat do canto se ajeita para não ficar embaixo dele.
-- **Tocar no chão (com o joystick desligado em Configurações):** anda até lá. O servidor calcula o caminho. Com o joystick ligado, NPCs, monstros, recursos e jogadores continuam no toque.
+- **Joystick (ligado desde o começo, v0.31.1):** fica no centro do pé da tela, logo acima da aba Diário. Arraste para andar nas 8 direções (desliza pelas paredes na diagonal e para ao soltar ou ao voltar o dedo para o meio). Desde a v0.33 o treinador começa a andar e para na hora, sem esperar a resposta do servidor. O lugar é seu: em *Mais › Configurações › Mudar posição* (e sempre que você liga o joystick) o mapa escurece e você arrasta o joystick, ou toca onde quer que ele fique, com os atalhos Esquerda, Centro e Direita; Pronto guarda neste aparelho, Cancelar volta ao lugar de antes. Ele nunca sai do mapa nem cobre o botão do menu e o alto da tela, e o chat do canto se ajeita para não ficar embaixo dele.
+- **Tocar no chão (com o joystick desligado em Configurações):** anda até lá, na hora: o aparelho calcula o mesmo caminho que o servidor e o servidor confere. Com o joystick ligado, NPCs, monstros, recursos e jogadores continuam no toque.
 - **Tocar num NPC:** vai até ele e conversa.
 - **Tocar num monstro:** vai até ele e começa o encontro.
 - **Tocar num jogador:** perfil, sussurro, convite para o grupo, troca, duelo, amizade, acenar, bloquear e denunciar.
 - **Tocar num chefe (coroa):** painel do chefe, com os comportamentos dele e como responder. Soberano: escolha até 3 monstros e enfrente na hora. Boss Global: só em grupo; entre na sala do grupo.
 - **Menu do canto (v0.31):** o botão no canto de baixo à direita abre **Eventos** (a lista dos eventos de agora; tocar num abre o menu dele), **Chat**, **Emotes** e **Log**. Um quadradinho vermelho avisa quando um evento tem prêmio para pegar ou minhoca para pescar. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
-- **Botão da montaria (v0.32.1):** ao lado do menu do canto, aparece quando você tem uma sela. Um toque monta, outro desce; sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar. Na Bolsa, "Montar" numa sela já equipa e monta (troca a de antes).
+- **Botão da montaria (v0.32.1):** ao lado do menu do canto, aparece quando você tem uma sela. Um toque monta, outro desce; sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar. Na Bolsa, "Montar" numa sela já equipa e monta (troca a de antes). Montado numa sela que voa, você passa por cima dos obstáculos (v0.33).
+- **Caçada aos Soberanos (v0.33, depois de vencer A Verdade):** no Diário, o chefe de hoje (nível 90), com "Seguir a seta" e "Caçar"; no mapa dele, o painel da caçada (ou o painel do chefe) escolhe até 3 monstros.
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
 - **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
-- **No computador:** setas/WASD andam e Enter abre o chat.
+- **No computador:** setas/WASD andam como o joystick (segurar anda sem parar, soltar para na próxima célula) e Enter abre o chat.
 - **Mais » Voltar à vila:** leva de volta à vila. A Curandeira atende na Casa de Cura (a casa branca com o coração na fachada).
 
 ### Controles na batalha
@@ -155,6 +158,8 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Assinatura mensal e Passe premium (simulados no `npm run dev`) | Loja de Cristais › Comprar |
 | Cosméticos: cor do nome e aura dos monstros | Loja de Cristais › Visual |
 | Montaria: montar e descer com um toque | Bolsa › Selas › Montar; depois o botão da montaria no canto do mapa (ao lado do menu) |
+| Voar por cima dos obstáculos (Grifo, Fênix, Grande Fênix) | Montado numa sela que voa, ande ou toque além de árvores, pedras, casas e penhascos |
+| Caçada aos Soberanos (um chefe por dia, nível 90) | Depois de vencer A Verdade: Diário › Missões › Caçada aos Soberanos; no mapa do chefe, Caçar |
 | Viagem rápida | Menu › Viagem rápida |
 | Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
@@ -329,6 +334,27 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Caçada aos Soberanos diária, passo na hora e voo (v0.33)
+
+Três pedidos do dono do jogo.
+
+| O quê | Como ficou |
+|---|---|
+| **Caçada aos Soberanos (diária)** | Abre quando você vence **A Verdade** pela primeira vez (`mundo.json › cacada.unlock`). Todo dia (o dia vira à meia-noite UTC) o servidor sorteia **um chefe para você**, entre todos os 17 (os 11 Soberanos e os 6 Bosses Globais): a cada 17 dias passam todos, numa ordem só sua. O chefe do dia volta no **nível 90**, só para você; o Soberano do dia é sempre o mesmo monstro (cores e atributos sorteados para o dia) |
+| Onde e como | No mapa do chefe (o Diário mostra o chefe, o mapa e o prêmio; "Seguir a seta" põe a seta dourada nele). Você enfrenta **sozinho, com até 3 monstros** da equipe ativa (cada um no máximo 10 níveis abaixo do chefe, então a partir do 80). Cada tentativa gasta **60 de energia**; perder não acaba a caçada (dá para tentar de novo), vencer acaba: **um chefe por dia** |
+| Prêmio | 4.000 de ouro, 30 cristais e 5 Insígnias de Chefe (`cacada.rewards`) mais os materiais do próprio chefe, a XP de um chefe do nível 90 (pela diferença de nível com o seu monstro mais fraco, como sempre), DNA, receitas, o Caçador e os pontos do passe. Primeira vitória contra um chefe ainda dá os cristais de primeira vitória |
+| Docilizar | Depois de vencer, uma tentativa com a **Poção Soberana** (Soberano) ou a **Celeste** (Global): o chefe docilizado **já vem no nível 90**. Boss Global continua único (quem já tem não docila de novo, mas leva o prêmio) |
+| Equilíbrio | Os chefes lutam com a vida e o dano de `cacada` em `bosses.json` (obrigatório nos Bosses Globais, que eram para 6 monstros; os ecos da Baleia e as fases que trocam o dano vão na mesma proporção). Calibrados no nível 90 para a equipe solo planejada vencer ~75% no mesmo nível (`node tools/sim-chefes.js 30 --cacada`; tabela em [HISTORIA.md](HISTORIA.md)): na média dos 17, a planejada vence 75% no mesmo nível e 98% com 10 níveis a mais, e a sorteada 15,5% no mesmo nível. O Dragão, a Hidra e o Arauto ficaram com mais vida e menos dano que a primeira conta: com lutas curtas as provas nem apareciam e a equipe sorteada vencia quase tanto quanto a planejada |
+| O que saiu | A missão "Caçada aos Soberanos" de antes (vencer os 8 Soberanos de novo): quem estava no meio dela fica sem ela; quem terminou continua com ela e com o título. "Lenda do Vale" agora é a conquista de 30 caçadas; "Caçador de Soberanos" é a da primeira e "Bestiário Vivo" a de caçar os 17 |
+| O Guia Elias | No epílogo avisa que os chefes acordam mais fortes; depois, "Quero um desafio de verdade!" explica a caçada |
+| **Passo na hora** | Antes, tocar no chão ou empurrar o joystick só fazia o treinador andar quando a resposta do servidor voltava (100 a 300 ms com a internet do celular; medido no Chromium com atraso simulado: 180 ms com 60 ms de cada lado, 290 ms com 120 ms), e ao soltar o joystick ele ainda andava até 2 células. Agora o aparelho calcula o mesmo caminho que o servidor (o mesmo A*, `js/path.js`, com a mesma grade) e começa a andar na hora (o primeiro passo sai em menos de um quadro); quando o caminho do servidor chega, ele segue dali, da célula em que já está, sem voltar nem pular. Soltar para na célula para onde já está indo. As setas/WASD andam como o joystick |
+| Quem decide continua sendo o servidor | O pedido leva um número que volta com o caminho: resposta a um pedido já trocado por outro fica de lado; se o servidor recusa, ele manda onde o treinador está e a tela vai para lá. Pedido cedo demais não se perde mais (antes era ignorado e o treinador podia parar no meio do caminho): espera a vez. Conversa, coleta, encontros e portais conferem a posição do servidor (a conversa olha 300 ms à frente, porque a tela chega um pouco antes) |
+| **Voar por cima dos obstáculos** | Montado numa sela que voa (**Grifo, Fênix e Grande Fênix**), o treinador passa por cima de árvores, pedras, casas, cercas, penhascos, lava, lodo, nuvens e abismo, sem sair do mapa (só os NPCs continuam no caminho; dentro das casas ninguém voa). Voando, a montaria é desenhada por cima de tudo; parada em cima de um obstáculo continua no ar, batendo as asas, sem sombra. Descer (ou trocar por uma sela que não voa) em cima de um obstáculo pousa no chão livre mais perto, a até 2 células; longe de qualquer chão é recusado ("chegue perto de um chão livre") |
+
+**Decisões minhas (revisem):** a caçada é no mapa do chefe (para a seta e a viagem fazerem parte da caçada); perder não acaba o dia (cada tentativa gasta 60 de energia); o sorteio é por ciclo (nada se repete até passarem todos) e não fica guardado; os Soberanos também têm `cacada` quando o nível 90 os deixava fáceis ou difíceis demais; o prêmio da caçada é o mesmo para todo chefe (mais os materiais dele); quem voa passa por cima até de paredes em ruínas e do céu do Santuário, mas não por cima dos NPCs.
+
+Testes novos: `tools/test.js` (a previsão do passo: anda antes da resposta, segue o caminho do servidor sem voltar, ignora resposta velha, volta quando o servidor recusa, e o servidor e o aparelho usam o mesmo A*; voando, passa por cima da pedra); `tools/test-server.js` (o número do pedido volta no caminho, recusa manda o lugar de verdade, pedido cedo demais espera a vez e vale); `tools/test-profissoes.js` (Grifo: caminho até em cima do obstáculo, parado no ar, desce e pousa ao lado; longe do chão, descer, trocar e guardar são recusados); `tools/test-mmo.js` (a caçada: fechada antes da Verdade, o mesmo chefe o dia todo, o ciclo passa pelos 17, cada conta com a sua ordem, longe do mapa recusa, fracos demais e sem energia recusam, a luta no nível 90 com a vida e o dano da caçada, reproduzida igual no aparelho, 60 de energia, prêmio e conquista, um chefe por dia, docilizado no nível 90); `tools/test-historia.js` (vencida A Verdade, a caçada aparece no diário).
 
 ## A Canção Verdadeira: do 51 ao 100 (v0.32)
 
@@ -895,7 +921,7 @@ Testes novos: `tools/test-economia.js` (DNA e Laboratório, Loja de Cristais, ex
 | O quê | Onde |
 |---|---|
 | **História**: prólogo e 8 capítulos (Bosque, Rio, Pântano, Montanha, Planície, Vulcão, Ruínas, Santuário), cada um com aliado, agente da Ferrolho, Soberano e um fragmento do Sino; as regiões abrem conforme a história | `conteudo/missoes.json`, `conteudo/dialogos/`, [HISTORIA.md](HISTORIA.md) |
-| **Missões secundárias** (horta, sonho do Ravi, peregrinação, rebanho, forja, revanche da Kira, Caçada aos Soberanos...) | `conteudo/missoes.json` |
+| **Missões secundárias** (horta, sonho do Ravi, peregrinação, rebanho, forja, revanche da Kira...) e a **Caçada aos Soberanos** diária (v0.33) | `conteudo/missoes.json`; a caçada em `conteudo/mundo.json › cacada` e `server/bosses.js` |
 | **Mapas definitivos**: a vila, as 8 regiões e 4 covis, desenhados em plantas de texto e montados pelo construtor | `tools/plantas/`, `tools/construir-mapas.js` |
 | **71 NPCs**, 30 arenas desenhadas, 36 conquistas e itens de história | `conteudo/` |
 | **Soberanos (Bosses Regionais)**: solo, até 3 monstros; cada jogador enfrenta o seu, um monstro sorteado da família do chefe (maior e mais forte), guardado até ser vencido | `conteudo/bosses.json` |

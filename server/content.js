@@ -33,7 +33,8 @@ const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'lea
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
-  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted'];
+  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted',
+  'hunts', 'huntKinds'];   // (v0.33) Caçadas aos Soberanos vencidas e quantos chefes diferentes já foram caçados
 const ITEM_KINDS = ['quest', 'material', 'token'];
 // tipos de evento (conteudo/eventos.json): o que cada um tem de especial fica em server/events.js
 const EVENT_KINDS = ['pesca'];
@@ -548,6 +549,10 @@ function loadContent(G, dir = DIR) {
     const grid = Uint8Array.from(walk0);
     for (const n of map.npcs) if (!n.if) grid[n.y * W + n.x] = 0;
     map.grid = grid;
+    // por onde voa quem monta uma sela que voa (v0.33): por cima de tudo, menos dos NPCs (fora do JSON, como a água)
+    const fly = G.buildFlyGrid(map);
+    for (const n of map.npcs) if (!n.if) fly[n.y * W + n.x] = 0;
+    Object.defineProperty(map, 'fly', { value: fly });
     okMaps[id] = map;
   }
 
@@ -614,6 +619,9 @@ function loadContent(G, dir = DIR) {
       if (b.cooldown != null) E('"cooldown" é só de chefe regional (o global usa "respawn")');
     }
     if (b.rewards != null) checkRewards(b.rewards, (m) => E('rewards: ' + m), false);
+    // Caçada aos Soberanos (v0.33): vida e dano do chefe na caçada, que é solo (o Boss Global, feito para grupos, precisa)
+    if (b.cacada != null && !(isObj(b.cacada) && isNum(b.cacada.hp, 0.5, 80) && isNum(b.cacada.dmg, 0.05, 6) && Object.keys(b.cacada).every((k) => k === 'hp' || k === 'dmg'))) E('"cacada": { "hp" (0.5–80), "dmg" (0.05–6) }: vida e dano na Caçada aos Soberanos (solo)');
+    if (b.type === 'global' && b.cacada == null) E('"cacada": { "hp", "dmg" } obrigatório no Boss Global (na Caçada aos Soberanos ele luta contra uma equipe solo)');
     if (b.arena != null && !own(arenas, b.arena)) E('arena desconhecida: ' + b.arena);
     if (bossAt(bosses, b.map, b.x, b.y)) E('já existe um chefe nessa célula');
     if (Object.values(bosses).some((o) => o.map === b.map)) E('já existe um chefe em ' + b.map + ' (cada área tem o seu)');
@@ -632,6 +640,7 @@ function loadContent(G, dir = DIR) {
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
       rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
       summons: Array.isArray(b.summons) ? b.summons.slice() : [],
+      cacada: isObj(b.cacada) ? { hp: b.cacada.hp, dmg: b.cacada.dmg } : null,
     };
     const callsEcho = mechanics.concat(...phases.map((ph) => ph.mechanics || [])).some((m) => m.type === 'summon');
     if (b.summons != null && (!Array.isArray(b.summons) || !b.summons.length || b.summons.length > 24 || !b.summons.every((x) => typeof x === 'string'))) E('"summons": lista de 1 a 24 ids de chefes que o Canto dos Ecos chama');
@@ -787,6 +796,19 @@ function loadContent(G, dir = DIR) {
   if (world.market != null) {
     if (!isObj(world.market)) errors.push('conteudo/mundo.json: "market" deve ser um objeto { "requires": { condição } }');
     else if (world.market.requires != null) checkCond(world.market.requires, (m) => errors.push('conteudo/mundo.json: market.requires: ' + m));
+  }
+  // Caçada aos Soberanos (v0.33): depois de vencer "unlock" pela primeira vez, um chefe por dia no nível "level", por
+  // "energy" de energia a tentativa, e o prêmio "rewards" (além de XP, DNA, receita e Caçador, como qualquer chefe)
+  if (world.cacada != null) {
+    const v = world.cacada;
+    const EH = (m) => errors.push('conteudo/mundo.json: cacada: ' + m);
+    if (!isObj(v)) EH('deve ser um objeto { "level", "energy", "unlock", "rewards" }');
+    else {
+      if (!isInt(v.level, 1, G.MAX_LEVEL)) EH('"level": nível dos chefes da caçada (1 a ' + G.MAX_LEVEL + ')');
+      if (!isInt(v.energy, 1, 240)) EH('"energy": energia por tentativa (1 a 240)');
+      if (!own(bosses, v.unlock)) EH('"unlock": chefe que abre a caçada ao ser vencido pela primeira vez');
+      if (v.rewards != null) checkRewards(v.rewards, EH, false);
+    }
   }
   if (world.pvp != null) {
     const v = world.pvp;
@@ -977,8 +999,9 @@ function checkBossMonster(G, mon, E, model) {
 }
 // Canto dos Ecos (v0.32): a versão de cada chefe da lista que o chefe chama, no nível dele, um pouco menor e sempre igual
 // (semente fixa); vai na montagem da luta (mon.boss.summons) para o servidor e o aparelho chamarem o mesmo eco
-function bossSummonSpecs(G, bosses, def) {
-  const level = def.mon.level;
+// level: o nível dos ecos (o do chefe que chama; na Caçada aos Soberanos, o da caçada)
+function bossSummonSpecs(G, bosses, def, lv) {
+  const level = lv || def.mon.level;
   return (def.summons || []).filter((id) => bosses[id]).map((id) => {
     const o = bosses[id];
     let mon;
@@ -992,6 +1015,17 @@ function bossSummonSpecs(G, bosses, def) {
     const mechanics = o.mechanics.length ? o.mechanics : ((o.phases.find((ph) => ph.mechanics && ph.mechanics.length) || {}).mechanics || []);
     return { id, name: o.name, mon, hp: o.hp, dmg: o.dmg, cc: o.cc, mechanics: JSON.parse(JSON.stringify(mechanics)) };
   });
+}
+// o chefe na Caçada aos Soberanos (v0.33): vida e dano de "cacada" (sem ele, os de sempre), os comportamentos de sempre
+// e os ecos do Canto no nível da caçada, com a mesma proporção de vida e dano (as fases que trocam o dano também).
+// Usado pelo servidor (server/bosses.js) e pelo simulador (tools/sim-chefes.js --cacada)
+function huntBossSpec(G, bosses, def, level) {
+  const hu = def.cacada || {}, kh = (hu.hp || def.hp) / def.hp, kd = (hu.dmg || def.dmg) / def.dmg;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const spec = { hp: r3(def.hp * kh), dmg: r3(def.dmg * kd), cc: def.cc, mechanics: def.mechanics,
+    phases: def.phases.map((ph) => (ph.dmg ? Object.assign({}, ph, { dmg: r3(ph.dmg * kd) }) : ph)) };
+  if (def.summons && def.summons.length) spec.summons = bossSummonSpecs(G, bosses, def, level).map((sm) => Object.assign(sm, { hp: r3(sm.hp * kh), dmg: r3(sm.dmg * kd) }));
+  return spec;
 }
 // criatura única: modelo inteiro e o kit de habilidades do chefe (a biologia de partes não vale para ela)
 function asCreature(G, m, model) {
@@ -1077,9 +1111,11 @@ function publicMap(map, npcs, vis) {
     npcs: map.npcs.filter((n) => !(vis && vis.hidden.has(n.id))).map((n) => publicNpc(n, npcs)),
   };
 }
+// pass: NPC que só alguns veem ("if") não ocupa a célula no servidor (ninguém esbarra numa parede invisível); o
+// aparelho usa isso para prever o passo com a mesma grade (v0.33)
 function publicNpc(n, npcs) {
   const d = npcs[n.id];
-  return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir };
+  return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir, pass: n.if ? true : undefined };
 }
 
 // JSON legível para os arquivos de conteúdo: uma fileira do mapa por linha,
@@ -1115,4 +1151,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, bossSummonSpecs, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, bossSummonSpecs, huntBossSpec, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };

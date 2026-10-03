@@ -19,7 +19,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
 | Contas e personagem | cadastro, login, sessões (token), senhas com scrypt; nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
-| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou (e a tela treme com as passadas de um chefe por perto) |
+| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega) e a tela treme com as passadas de um chefe por perto |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro e vínculos, grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
@@ -58,7 +58,7 @@ server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado
 server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios grátis e premium
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
-server/path.js        caminhos (A*, 8 direções, sem cortar quina)
+server/path.js        caminhos (A*, 8 direções, sem cortar quina): carrega js/path.js, o mesmo que o aparelho usa para prever o passo (v0.33)
 server/auth.js        contas, sessões, senha, código de recuperação, mensagem de banimento
 server/db.js          banco SQLite (node:sqlite) com migrações (PRAGMA user_version); transação aninhada = savepoint
 server/backup.js      cópia diária do banco (VACUUM INTO) com rodízio
@@ -96,7 +96,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 - **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`) e `GET /.well-known/assetlinks.json` (liga o app da Play ao site).
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
-    - `hello` (token e versão), `go {x, y}`, `engage {id}`;
+    - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id}`;
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
@@ -105,7 +105,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, recursos das profissões com `done` para os que este jogador já coletou, chat recente);
     - recursos: `n+` (nasceu), `n-` (sumiu), `nst` (vagas que sobram); a coleta deste jogador: `gather.start {id, ms, energy}`, `gather.done` (item, XP, nível e o estado novo), `gather.stop` (interrompida, com o motivo);
-    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = nada, `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`);
+    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = anda na água funda, `fl` = voa por cima dos obstáculos (v0.33), `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`, com o `n` do pedido que ele responde; pedido recusado: `err` e, só para quem pediu, o `mv` com onde ele está de verdade);
     - estado "em combate" ou "coletando" (`st`, com `job` = profissão de quem coleta);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - `vis` (NPCs e portais que este jogador vê mudaram);
@@ -115,6 +115,23 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo: `auth`, `ban`, `kick`, `rename`, `other`, `restart`...).
 
 Os comandos HTTP consultam o mundo, por exemplo para conferir a distância até um NPC ou se o monstro do encontro ainda está travado para quem pediu. O mundo, por sua vez, chama o jogo: quando o jogador chega perto do monstro, `game.engage` cria o encontro numa transação.
+
+### Andar (v0.33: o passo previsto)
+
+```
+aparelho                                     servidor
+--------                                     --------
+toca no chão (ou    calcula o caminho com o mesmo A* (js/path.js) e a mesma grade e
+joystick)           começa a andar na hora (só desenho)
+                   -> go {x, y, n}           confere e calcula o caminho dele (a partir da célula para onde
+                                             o personagem já ia)
+                   <- mv {p, n}              todos veem; este aparelho segue o caminho a partir de onde já
+                                             está (a mesma célula, sem voltar). Resposta a um n mais velho
+                                             que o último pedido: fica de lado
+                   <- err + mv {p, n}        recusado: o aparelho volta para onde o servidor diz
+```
+
+A posição que vale é a do servidor (conversa, coleta, encontros, chefes, portais). A conversa com NPC olha 300 ms à frente no caminho do servidor (`NEAR_AHEAD`), porque a tela chega um pouco antes.
 
 ### Um encontro com monstro do mapa
 
@@ -254,6 +271,16 @@ tocar no chefe  -> boss.join {id, monsters}  sem grupo: recusado; sala de outro 
 Depois de vencer (os dois):
                 -> (HTTP) boss.docilize {potion}   uma tentativa, só com a poção especial do tipo do chefe
                                                    (Soberana/Celeste), em até 10 min; boss.release desiste
+
+Caçada aos Soberanos (v0.33), depois de vencer A Verdade, um chefe por dia, sozinho:
+                -> (HTTP) hunt.info          o chefe de hoje desta conta (sorteado no servidor por ciclo, sem
+                                             guardar nada: cada ciclo de 17 dias passa por todos), no nível 90,
+                                             onde ele está, o prêmio e se já foi feita hoje (também no quests.log)
+no mapa do chefe -> (HTTP) hunt.fight {monsters}  confere a caçada aberta e não feita hoje, o mapa, os monstros
+                                             (seus, na equipe, sem nocaute, até 3, no máximo 10 níveis abaixo) e
+                                             60 de energia; simula contra o chefe no nível 90 com a vida e o dano
+                                             da caçada; vitória: a caçada do dia acaba, prêmio, docilizar no nível 90
+                <- luta + resultado          o aparelho reproduz a mesma luta (Game.onBossFight)
 ```
 
 ### Coliseu (PvP assíncrono)
@@ -335,7 +362,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - O token vai na primeira mensagem, e não na URL (não aparece em logs). Sem `hello` em 8 s, a conexão cai.
   - Uma conexão por conta: entrar em outro aparelho derruba a anterior.
   - Mensagens de até 4 KB, só texto JSON; limite de mensagens por conexão (balde: 20/s, rajada de 40) e de conexões por IP.
-  - Pedido de caminho no máximo a cada 80 ms; caminho de até 90 passos e busca limitada.
+  - Pedido de caminho no máximo a cada 80 ms (o que chega antes espera a vez e só o último roda, v0.33); caminho de até 90 passos e busca limitada.
   - Batimento (ping/pong) derruba conexões mortas.
   - A versão do aparelho precisa ser a do servidor (senão ele recarrega).
 - **Chat, sussurros e grupo.**

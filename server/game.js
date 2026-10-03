@@ -118,6 +118,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (!p.given) p.given = {};
     if (p.world === undefined) p.world = null;
     if (p.talk === undefined) p.talk = null;
+    // a Caçada aos Soberanos antiga (vencer os 8 Soberanos de novo) virou a caçada diária (v0.33): quem estava no meio
+    // dela fica sem a missão (quem terminou continua com ela e com o título)
+    if (p.quests.cacada_aos_soberanos && !p.quests.cacada_aos_soberanos.done) delete p.quests.cacada_aos_soberanos;
     progress.init(p);
     pvp.init(p);
     jobs.init(p);
@@ -693,7 +696,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (p.talk) { p.talk = null; ctx.dirty = true; }
     return {};
   };
-  Cmd['quests.log'] = (ctx) => ({ quests: story.log(need(ctx), world.presence(ctx.account.id)) });
+  // o diário: as missões e, depois de vencer A Verdade, a Caçada aos Soberanos do dia (v0.33, server/bosses.js)
+  Cmd['quests.log'] = (ctx) => {
+    const p = need(ctx), here = world.presence(ctx.account.id);
+    const quests = story.log(p, here);
+    const hunt = bosses.huntLog(p, ctx.account.id, here);
+    if (hunt) quests.push(hunt);
+    return { quests };
+  };
 
   // volta para a cidade (ponto de retorno) — fora de combate
   Cmd['world.recall'] = (ctx) => {
@@ -1041,6 +1051,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
     // aparência do Soberano de cada jogador no mapa (a mesma da luta)
     bossLook: (account, def) => bosses.lookFor(account.id, def),
+    // Caçada aos Soberanos: o chefe do dia de uma conta (testes conferem o sorteio por ciclo)
+    huntToday: (p, accountId, now) => bosses.huntToday(p, accountId, now),
     // recursos das profissões (chamados pelo mundo): quem pode coletar e a coleta
     gatherCheck: (account, node) => jobs.gatherCheck(account, node),
     gather: (account, node) => jobs.gather(account, node),

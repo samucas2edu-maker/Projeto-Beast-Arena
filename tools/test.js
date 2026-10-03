@@ -2445,13 +2445,70 @@ section('Cliente do mundo só pede (não decide)');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/systems.js') + read('js/jobs.js');
-  const gen = src.match(/\b(generateMonster|generateWild|findPath|addXp|docilityChance)\s*\(/g);
-  check('o cliente do mundo não gera monstros nem calcula caminhos', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  const gen = src.match(/\b(generateMonster|generateWild|addXp|docilityChance)\s*\(/g);
+  check('o cliente do mundo não gera monstros nem dá XP', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  // caminhos: só a previsão do próprio passo (v0.33, World.predict), que o caminho do servidor substitui (World.syncMe)
+  const fp = src.match(/\bfindPath\s*\(/g) || [];
+  check('o cliente só calcula caminho para prever o próprio passo (World.predict; o do servidor substitui: syncMe)',
+    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /case 'mv': if \(m\.id === this\.meId\) this\.syncMe\(m\.p, m\.n\)/.test(read('js/world.js')), fp.length + ' chamadas');
   const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
   const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
   check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
   const html = read('index.html');
   check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
+}
+
+section('Previsão do próprio passo (v0.33): anda na hora e segue o caminho do servidor');
+{
+  // o mundo do aparelho (js/world.js) num contexto próprio, sem rede: o relógio e o envio são do teste
+  let clock = 1000;
+  const sent = [];
+  const ctx = vm.createContext({ console, Math, performance: { now: () => clock }, WorldArt: { objectsOf: () => [] }, Avatar: { dirOf: () => 's' } });
+  for (const f of ['js/util.js', 'js/data/world.js', 'js/path.js', 'js/world.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('var JOB_MAX = 10;', ctx);
+  const W = vm.runInContext('World', ctx);
+  W.send = (m) => { sent.push(m); return true; };
+  // 12x8 de grama com uma pedra no meio da linha 3, um NPC fixo e um que só alguns veem (pass)
+  const map = { id: 't', name: 'Teste', width: 12, height: 8, ground: Array(8).fill('g'.repeat(12)), objects: [['rock', 5, 3]],
+    npcs: [{ id: 'a', name: 'A', x: 2, y: 6 }, { id: 'b', name: 'B', x: 3, y: 6, pass: true }], portals: [] };
+  W.handle({ t: 'map', map, channel: 1, channels: 1, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 1, y: 3 }, players: [], monsters: [], bosses: [], nodes: [], chat: [] });
+  const me = () => W.me();
+  check('grade do aparelho: pedra e NPC fixo bloqueiam; NPC que só alguns veem não (como no servidor)', !W.isWalkable(5, 3) && !W.isWalkable(2, 6) && W.isWalkable(3, 6));
+  W.go(9, 3);
+  const g1 = sent[sent.length - 1], p1 = me().path;
+  check('o pedido leva o número (n) e o personagem já tem caminho antes da resposta', g1.t === 'go' && g1.n === 1 && !!p1 && p1[0][0] === 1 && p1[p1.length - 1][0] === 9);
+  check('a previsão contorna a pedra (o mesmo A* do servidor)', !!p1 && !p1.some(([x, y]) => x === 5 && y === 3));
+  W.update(0.4);
+  const x1 = me().x;
+  check('andou na hora (sem esperar o servidor)', x1 > 1.5);
+  // o servidor responde com o mesmo caminho (começando de onde estava): segue da mesma célula, sem voltar
+  W.handle({ t: 'mv', id: 'p1', p: p1.map((c) => c.slice()), n: 1 });
+  check('resposta igual: continua de onde está (sem voltar nem pular)', me().x === x1 && me().k >= 1 && W.seqAck === 1);
+  // dois pedidos: a resposta do primeiro (mais velha) fica de lado; a do segundo vale
+  W.go(9, 6);
+  const p2 = me().path.map((c) => c.join(',')).join(' ');
+  W.handle({ t: 'mv', id: 'p1', p: [[2, 3], [3, 3], [4, 2]], n: 1 });
+  check('resposta a um pedido já trocado por outro é ignorada', me().path.map((c) => c.join(',')).join(' ') === p2);
+  W.handle({ t: 'mv', id: 'p1', p: [[3, 3], [4, 2], [5, 2]], n: 2 });
+  check('o servidor manda outro caminho (ou recusa e manda onde está): a tela vai para lá', me().path[me().path.length - 1].join() === '5,2' && W.seqAck === 2);
+  // caminho que o servidor manda sozinho (sem número) com um pedido sem resposta: espera a resposta (até 1,5 s)
+  W.go(1, 1);
+  W.handle({ t: 'mv', id: 'p1', p: [[7, 7]] });
+  check('caminho sem número enquanto o último pedido não foi respondido: fica de lado', me().path[me().path.length - 1].join() === '1,1');
+  clock += 2000;
+  W.handle({ t: 'mv', id: 'p1', p: [[10, 7]] });
+  check('sem resposta por 1,5 s: vale o que o servidor manda (longe: vai direto)', me().x === 10 && me().y === 7);
+  // voando (sela que voa): por cima da pedra, em linha reta
+  W.handle({ t: '+', id: 'p1', name: 'Eu', look: {}, x: 10, y: 7, fl: true, sw: true });
+  W.handle({ t: 'mv', id: 'p1', p: [[1, 3]] });
+  me().x = 1; me().y = 3; me().path = null;
+  check('montaria que voa: a pedra deixa de bloquear (o NPC fixo continua)', W.isWalkable(5, 3) && !W.isWalkable(2, 6));
+  W.go(9, 3);
+  check('voando, a previsão passa por cima da pedra em linha reta', me().path.length === 9 && me().path.some(([x, y]) => x === 5 && y === 3));
+  // o servidor passa o mesmo A* (js/path.js) ao mundo: o caminho do aparelho é o do servidor
+  const SP = require('../server/path');
+  const walk = (x, y) => x >= 0 && y >= 0 && x < 12 && y < 8 && !(x === 5 && y === 3) && !(x === 2 && y === 6);
+  check('o servidor usa o mesmo A* do aparelho (js/path.js)', JSON.stringify(SP.findPath(12, 8, walk, 1, 3, 9, 3)) === JSON.stringify(p1));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

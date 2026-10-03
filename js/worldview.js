@@ -19,7 +19,7 @@ const WorldView = {
   marker: null,
   fx: [],
   lines: [],
-  keys: new Set(), keyT: 0,
+  keys: new Set(),
   bubbles: new Map(),
 
   MON_VIEW: { se: 'fr', e: 'sr', ne: 'br', nw: 'bl', w: 'sl', sw: 'fl' },
@@ -52,7 +52,8 @@ const WorldView = {
     const hud = el('div', { class: 'world-hud' });
     this.hud = {
       mapName: el('div', { class: 'wh-map' }),
-      quest: el('button', { class: 'wh-quest hidden', onclick: () => Screens.quests() }),
+      // a missão acompanhada (a Caçada aos Soberanos abre o painel dela)
+      quest: el('button', { class: 'wh-quest hidden', onclick: () => { const q = Game.trackedQuest(); if (q && q.daily) Screens.huntPanel(); else Screens.quests(); } }),
       party: el('button', { class: 'wh-party hidden', onclick: () => Screens.social('party') }),
       channel: el('button', { class: 'wh-chan', onclick: () => this.channelPicker(), title: 'Trocar de canal' }),
       net: el('span', { class: 'wh-net', title: 'Conexão' }),
@@ -106,7 +107,7 @@ const WorldView = {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._onKey = (e) => this.onKey(e);
-    this._onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
+    this._onKeyUp = (e) => this.onKeyUp(e);
     window.addEventListener('keydown', this._onKey);
     window.addEventListener('keyup', this._onKeyUp);
     this._onResize = () => this.fit();
@@ -138,7 +139,7 @@ const WorldView = {
     this.root = null;
     this.bubbles.clear();
     this.keys.clear();
-    this.joy = null; this.joySent = null; this.joyPending = null; this.joyEditing = null;
+    this.joy = null; this.joySent = null; this.joyEditing = null;
     this.menuOpen = false;
   },
   isMounted() { return !!this.root && this.root.isConnected; },
@@ -323,34 +324,28 @@ const WorldView = {
     if (this.joyEditing) { if (e.key === 'Escape') this.joyEditEnd(false); return; }
     const k = e.key.toLowerCase();
     if (k === 'enter') { this.toggleChat(true); e.preventDefault(); return; }
-    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { this.keys.add(k); e.preventDefault(); }
-  },
-  keyMove(t) {
-    if (!this.keys.size || t - this.keyT < 140) return;
-    const me = World.me();
-    if (!me) return;
-    let dx = 0, dy = 0;
-    for (const k of this.keys) {
-      if (k === 'arrowup' || k === 'w') dy = -1;
-      if (k === 'arrowdown' || k === 's') dy = 1;
-      if (k === 'arrowleft' || k === 'a') dx = -1;
-      if (k === 'arrowright' || k === 'd') dx = 1;
+    if (this.MOVE_KEYS.includes(k)) {
+      e.preventDefault();
+      if (this.keys.has(k)) return;
+      this.keys.add(k);
+      this.joyTick(performance.now(), true);    // um toque rápido na tecla também anda (pelo menos uma célula)
     }
-    if (!dx && !dy) return;
-    this.keyT = t;
-    const bx = me.path ? me.path[me.path.length - 1][0] : Math.round(me.x), by = me.path ? me.path[me.path.length - 1][1] : Math.round(me.y);
-    if (me.path && Math.hypot(bx - me.x, by - me.y) > 1.2) return;   // ainda longe do fim do passo
-    World.go(bx + dx, by + dy);
+  },
+  // setas e WASD andam como o joystick (v0.33): segurar anda sem parar, soltar para na próxima célula
+  MOVE_KEYS: ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'],
+  onKeyUp(e) {
+    if (!this.keys.delete(e.key.toLowerCase())) return;
+    if (!this.joyDir()) this.joyStop();
   },
 
   // ---------------- joystick (v0.31; ligado por padrão desde a v0.31.1, desliga nas Configurações) ----------------
-  // Com ele ligado, tocar no chão não anda: o dedo no joystick pede ao servidor um trecho curto na direção (até
-  // JOY_AHEAD células em linha reta, só por onde dá para pisar, sem cortar quina e parando num portal) e renova o
-  // pedido antes de o caminho acabar; soltar para na próxima célula. Quem calcula o caminho continua sendo o
-  // servidor (o mesmo pedido "go" do toque, no máximo um a cada ~110 ms).
-  JOY_R: 40, JOY_AHEAD: 3,
+  // Com ele ligado, tocar no chão não anda: o dedo no joystick pede um trecho curto na direção (até JOY_AHEAD células
+  // em linha reta, só por onde dá para pisar, sem cortar quina e parando num portal) e renova o pedido antes de o
+  // caminho acabar; soltar para na próxima célula. O mesmo pedido "go" do toque: o personagem anda na hora pela
+  // previsão (v0.33, World.predict) e o servidor confere e responde (no máximo um pedido a cada JOY_EVERY ms).
+  JOY_R: 40, JOY_AHEAD: 3, JOY_EVERY: 100,
   JOY_DIRS: [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]],
-  joy: null, joySent: null, joyPending: null, joyT: 0,
+  joy: null, joySent: null, joyT: 0,
   joyOn() { return !!Settings.v.joystick; },
   applyJoystick() {
     if (!this.root || !this.hud.joy) return;
@@ -545,8 +540,9 @@ const WorldView = {
     if (d > R) { dx = dx / d * R; dy = dy / d * R; }
     this.hud.joyKnob.style.transform = 'translate(' + Math.round(dx) + 'px, ' + Math.round(dy) + 'px)';
     j.vx = dx / R; j.vy = dy / R;
-    // 8 direções, com uma zona morta no meio
+    // 8 direções, com uma zona morta no meio (voltar o dedo para o meio para como soltar)
     j.dir = Math.hypot(j.vx, j.vy) < 0.3 ? null : this.JOY_DIRS[((Math.round(Math.atan2(j.vy, j.vx) / (Math.PI / 4)) % 8) + 8) % 8];
+    if (!j.dir && !this.joyDir()) this.joyStop();
   },
   joyUp(e) {
     if (this.joyEditing) { this.joyEditUp(e); return; }
@@ -557,18 +553,28 @@ const WorldView = {
     const had = !!this.joy;
     this.joy = null;
     if (this.hud.joyKnob) this.hud.joyKnob.style.transform = '';
-    if (had) this.joyStop();
+    if (had && !this.joyDir()) this.joyStop();
   },
-  // a cada quadro: com o dedo numa direção, pede o próximo trecho quando o caminho de agora está acabando
-  joyTick(t) {
-    const j = this.joy;
-    if (!j || !j.dir || !World.map || World.status !== 'online' || t - this.joyT < 110) return;
+  // a direção pedida agora: o dedo no joystick ou as setas/WASD do teclado
+  joyDir() {
+    if (this.joy && this.joy.dir) return this.joy;
+    let dx = 0, dy = 0;
+    for (const k of this.keys) {
+      if (k === 'arrowup' || k === 'w') dy = -1;
+      if (k === 'arrowdown' || k === 's') dy = 1;
+      if (k === 'arrowleft' || k === 'a') dx = -1;
+      if (k === 'arrowright' || k === 'd') dx = 1;
+    }
+    return dx || dy ? { dir: [dx, dy], vx: dx, vy: dy } : null;
+  },
+  // a cada quadro: com uma direção pedida, pede o próximo trecho quando o caminho de agora está acabando
+  // (now: a tecla acabou de ser apertada, não espera o intervalo)
+  joyTick(t, now) {
+    const j = this.joyDir();
+    if (!j || !World.map || World.status !== 'online' || (!now && t - this.joyT < this.JOY_EVERY)) return;
     const me = World.me();
     if (!me) return;
     const end = me.path ? me.path[me.path.length - 1] : null;
-    const pend = this.joyPending;
-    if (pend && end && end[0] === pend[0] && end[1] === pend[1]) this.joyPending = null;
-    else if (pend && t - pend.t < 450) return;          // esperando a resposta do último pedido
     const same = this.joySent && this.joySent[0] === j.dir[0] && this.joySent[1] === j.dir[1];
     if (same && end && Math.hypot(end[0] - me.x, end[1] - me.y) > 1.5) return;   // ainda tem caminho nessa direção
     // de onde sai: o fim do caminho (mesma direção) ou a célula para onde já está indo (o servidor termina o passo)
@@ -577,7 +583,6 @@ const WorldView = {
     if (!to || (end && to[0] === end[0] && to[1] === end[1])) return;            // parede na frente
     this.joyT = t;
     this.joySent = j.dir.slice();
-    this.joyPending = Object.assign(to.slice(), { t });
     World.go(to[0], to[1]);
   },
   // até JOY_AHEAD células em linha reta; com a frente fechada na diagonal, desliza pela parede (o eixo mais
@@ -603,20 +608,21 @@ const WorldView = {
     return null;
   },
   portalAt(x, y) { return (World.map.portals || []).some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h); },
-  // soltou: para na célula para onde já está indo
+  // soltou (o joystick ou a última tecla de direção): para na célula para onde já está indo, na hora (previsão). Só
+  // para o que o joystick (ou o teclado) pôs para andar. O servidor anda um pouco atrás da tela: se ele já passou
+  // dessa célula quando o pedido chega, volta para ela (a tela, parada lá, não muda)
   joyStop() {
+    if (!this.joySent) return;
     this.joySent = null;
-    this.joyPending = null;
-    const send = () => {
-      const me = World.me();
-      if (this.joy || !me || !me.path || World.status !== 'online') return;
-      const c = me.path[Math.min(me.k, me.path.length - 1)], end = me.path[me.path.length - 1];
-      if (c[0] === end[0] && c[1] === end[1]) return;
-      this.joyT = performance.now();
-      World.go(c[0], c[1]);
-    };
-    const wait = 110 - (performance.now() - this.joyT);
-    if (wait > 0) setTimeout(send, wait); else send();
+    const me = World.me();
+    if (!me || !me.path || World.status !== 'online') return;
+    // (ainda em cima da primeira célula, logo depois de pedir: um toque rápido na tecla anda pelo menos uma célula)
+    let k = Math.min(me.k, me.path.length - 1);
+    if (k + 1 < me.path.length && Math.hypot(me.path[k][0] - me.x, me.path[k][1] - me.y) < 1e-3) k++;
+    const stop = me.path[k], end = me.path[me.path.length - 1];
+    if (stop[0] === end[0] && stop[1] === end[1]) return;   // o caminho já acaba aí
+    this.joyT = performance.now();
+    World.go(stop[0], stop[1]);
   },
 
   // ---------------- botão da montaria (v0.32.1) ----------------
@@ -756,7 +762,6 @@ const WorldView = {
     const dt = Math.min(0.05, Math.max(0, (t - this.last) / 1000));
     this.last = t;
     World.update(dt);
-    this.keyMove(t);
     this.joyTick(t);
     if (!(t - (this.mountCheckT || 0) < 300)) { this.mountCheckT = t; this.refreshMount(); this.mountTips(); }
     Avatar.pump(4);
@@ -829,7 +834,8 @@ const WorldView = {
       items.push({ s: n.y * T + 10, n });
     }
     for (const e of World.ents.values()) {
-      items.push({ s: e.y * T + 12, e });
+      // quem voa numa sela alada (andando ou parado em cima de um obstáculo) passa por cima de tudo (v0.33)
+      items.push({ s: this.airborne(e) ? 1e6 + e.y * T : e.y * T + 12, e });
       // bando: os companheiros (até 2) entram na ordem de desenho pela posição deles
       if (e.pack) for (let i = 0; i < e.pack.looks.length; i++) { const q = World.packFollower(e, i); items.push({ s: q.y * T + 12 - 0.1, fl: { e, i, q } }); }
     }
@@ -1307,12 +1313,25 @@ const WorldView = {
     const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
     return !!(m && m.ground[cy] && m.ground[cy][cx] === 'w');
   },
+  // dá para pisar na célula de agora? (fora: água, objeto, lava, penhasco, nuvens... onde só se fica voando)
+  onGround(e) {
+    const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
+    return !!(m && World.walk && cx >= 0 && cy >= 0 && cx < m.width && cy < m.height && World.walk[cy * m.width + cx] === 1);
+  },
+  // montado numa sela que voa e no ar: andando, ou parado em cima de algo em que não dá para pisar (v0.33)
+  airborne(e) {
+    if (e.kind !== 'player' || !e.fl || !e.mt || typeof Mounts === 'undefined') return false;
+    const d = Mounts.def(e.mt);
+    return !!(d && d.fly && (e.path || !this.onGround(e)));
+  },
   drawMount(ctx, e, t, fx, fy, ws) {
     const d = Mounts.def(e.mt), moving = !!e.path;
     const water = this.onWater(e);
     const wet = !!(d.swim && water);
-    // as aladas (que voam ou flutuam) paradas em cima da água continuam no ar, batendo as asas (v0.29)
-    const hoverWater = water && !wet && !!(d.fly || d.hover);
+    // as aladas (que voam ou flutuam) paradas em cima da água continuam no ar, batendo as asas (v0.29); as que voam,
+    // também em cima de qualquer obstáculo (árvore, pedra, casa, penhasco: v0.33)
+    const overObstacle = !water && !!d.fly && !this.onGround(e);
+    const hoverWater = (water && !wet && !!(d.fly || d.hover)) || overObstacle;
     const cells = e.walkPh / 2;
     let mpose, rpose;
     const idle = Avatar.idlePose(t, e.idlePh);
@@ -1342,7 +1361,8 @@ const WorldView = {
       for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2 + t / 700; ctx.fillRect(Math.round(fx + Math.cos(an) * r), Math.round(fy + Math.sin(an) * 2), 1, 1); }
       if (moving) for (let i = 0; i < 4; i++) { const ph = ((t / 500 + i / 4) % 1); ctx.globalAlpha = 0.6 * (1 - ph); ctx.fillRect(Math.round(fx - Math.cos(i) * (r + ph * 6)), Math.round(fy + 1 + ph * 2), 2, 1); }
       ctx.globalAlpha = 1;
-    } else {
+    } else if (!overObstacle) {
+      // a sombra fica no chão (em cima de um obstáculo, ela cairia por cima dele: sem sombra)
       ctx.fillStyle = flying ? 'rgba(12,24,12,0.22)' : 'rgba(12,24,12,0.35)';
       pxEllipse(ctx, fx, fy + 1, flying || d.hover ? d.shadow * 0.75 : d.shadow, flying || d.hover ? 1.8 : 2.4);
     }

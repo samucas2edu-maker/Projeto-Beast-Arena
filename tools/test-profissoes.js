@@ -337,6 +337,57 @@ const { check, section } = sb;
       check('receita de missão: dá para aprender, mas sem a missão ninguém fabrica o casco', r.status === 200 && crafted.status === 409 && /missão/.test(crafted.json.error), crafted.json && crafted.json.error);
     } else check('a vila tem água funda (pesca com montaria)', false);
 
+    // ---------------- montaria que voa: por cima dos obstáculos (v0.33) ----------------
+    {
+      const V = T.content().maps.vila;
+      const free = (mp, x, y) => x >= 0 && y >= 0 && x < mp.width && y < mp.height && mp.grid[y * mp.width + x] === 1;
+      // um objeto de uma célula com chão livre dos dois lados (árvore, pedra, arbusto)
+      const ob = V.objects.find((o) => G.WORLD_OBJECTS[o[0]].block !== false && G.WORLD_OBJECTS[o[0]].foot[0] === 1 && G.WORLD_OBJECTS[o[0]].foot[1] === 1
+        && free(V, o[1] - 1, o[2]) && free(V, o[1] + 1, o[2]) && V.ground[o[2]][o[1]] !== 'w');
+      T.grant('ana_job', (p) => { p.items.sl_grifo = (p.items.sl_grifo || 0) + 1; p.items.sl_lobo = (p.items.sl_lobo || 0) + 1; });
+      await T.teleport(A, 'vila', ob[1] - 1, ob[2]);
+      A.c.drain();
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_grifo' });
+      const flyPlus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'grifo', 2000);
+      check('Grifo montado: todos veem que ele voa (fl) e anda na água (sw)', r.status === 200 && !!flyPlus && flyPlus.fl === true && flyPlus.sw === true);
+      await sleep(120);
+      A.c.drain();
+      A.c.send({ t: 'go', x: ob[1], y: ob[2], n: 7 });
+      m = await A.c.waitFor((x) => x.t === 'mv' && x.id === A.c.me, 2000);
+      const last = m && m.p[m.p.length - 1];
+      check('voando: o caminho vai até em cima do obstáculo (a pé, pararia ao lado) e volta com o número do pedido', !!last && last[0] === ob[1] && last[1] === ob[2] && m.n === 7, JSON.stringify(m));
+      await sleep(G.pathTimes(m.p, G.WORLD_SPEED).pop() * 1000 + 250);
+      let pos = T.world.presence(T.accId('ana_job'));
+      check('o servidor deixa o treinador parado no ar em cima do obstáculo', pos && pos.x === ob[1] && pos.y === ob[2]);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      await sleep(150);
+      pos = T.world.presence(T.accId('ana_job'));
+      check('descer em cima do obstáculo, perto do chão: pousa ao lado (a sela continua equipada)', r.status === 200 && r.json.state.gear.mounted === false && pos && free(V, pos.x, pos.y) && Math.max(Math.abs(pos.x - ob[1]), Math.abs(pos.y - ob[2])) <= 2, JSON.stringify(pos));
+      await T.cmd(A.token, 'jobs.mount', { on: true });
+      // longe de qualquer chão (o céu em volta do Santuário): não dá para descer nem trocar por uma sela que não voa
+      const far = (mapId) => {
+        const mp = T.content().maps[mapId];
+        for (let y = 2; y < mp.height - 2; y++) for (let x = 2; x < mp.width - 2; x++) {
+          if (mp.grid[y * mp.width + x] === 1 || mp.ground[y][x] === 'w') continue;
+          let ok = true;
+          for (let dy = -3; dy <= 3 && ok; dy++) for (let dx = -3; dx <= 3; dx++) if (free(mp, x + dx, y + dy)) { ok = false; break; }
+          if (ok) return [x, y];
+        }
+        return null;
+      };
+      const sky = far('santuario');
+      await T.teleport(A, 'santuario', sky[0], sky[1]);
+      pos = T.world.presence(T.accId('ana_job'));
+      check('voando, dá para ficar em cima do céu do Santuário (não é chão nem água)', pos && pos.map === 'santuario' && pos.x === sky[0] && pos.y === sky[1], JSON.stringify(pos) + ' ' + sky);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      const r2 = await T.cmd(A.token, 'jobs.equip', { item: 'sl_lobo' });
+      const r3 = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      check('longe do chão: descer, trocar por sela que não voa e guardar a sela são recusados', r.status === 409 && /voando/.test(r.json.error) && r2.status === 409 && /voando/.test(r2.json.error) && r3.status === 409, [r.json.error, r2.json.error, r3.json && r3.json.error].join(' | '));
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+      r = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      check('em terra: guarda a sela', r.status === 200 && !r.json.state.gear.sela);
+    }
+
     // ---------------- Caçador ----------------
     section('Caçador');
     T.grant('bia_job', (p) => { for (const id of p.team) { const x = p.monsters[id]; x.level = 40; x.hpFrac = 1; x.ko = false; } p.items.t_trapper_1 = 1; p.energy = { v: 200, t: Date.now() }; });

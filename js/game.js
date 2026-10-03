@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.32.1';
+const GAME_VERSION = '0.33.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -157,10 +157,13 @@ const Game = {
     try { const r = await Net.cmd('quests.log'); this.quests = r.quests || []; } catch (e) { /* tenta de novo depois */ }
     if (WorldView.isMounted()) WorldView.refreshQuest();
   },
-  // missão acompanhada na tela do mundo: a principal ativa, senão a mais recente
+  // missão acompanhada na tela do mundo: a escolhida (trackId: "Seguir a seta" da Caçada), senão a principal ativa,
+  // senão a mais recente
+  trackId: null,
   trackedQuest() {
     const active = this.quests.filter((q) => !q.done);
-    return active.find((q) => q.main) || active[0] || null;
+    const pick = this.trackId ? active.find((q) => q.id === this.trackId) : null;
+    return pick || active.find((q) => q.main) || active[0] || null;
   },
   // NPCs que alguma missão ativa pede para visitar (ganham um "!" no mapa)
   questTargets() {
@@ -835,6 +838,8 @@ const Screens = {
       const active = Game.quests.filter((q) => !q.done), done = Game.quests.filter((q) => q.done);
       if (!Game.quests.length) list.appendChild(el('p', { class: 'panel' }, 'Nenhuma missão ainda. Converse com os moradores da vila!'));
       for (const q of active) {
+        // (v0.33) a Caçada aos Soberanos do dia: painel próprio, com o chefe de hoje
+        if (q.daily && q.hunt) { list.insertBefore(Screens.huntQuestPanel(q), list.firstChild); continue; }
         const pct = q.count ? Math.round(q.n / q.count * 100) : null;
         const rw = UI.rewardChips(q.rewards);
         list.appendChild(el('div', { class: 'panel quest' + (q.main ? ' main' : '') }, [
@@ -1461,7 +1466,7 @@ const Screens = {
           li('Ande com o joystick (no pé do mapa; em Configurações você muda o lugar dele ou volta a andar tocando no chão) e toque nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
           li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
           li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
-          li('Montaria: toque em Montar numa sela da Bolsa e você já sai montado. Depois, o botão da montaria, no canto do mapa (ao lado do menu), monta e desce com um toque.'),
+          li('Montaria: toque em Montar numa sela da Bolsa e você já sai montado. Depois, o botão da montaria, no canto do mapa (ao lado do menu), monta e desce com um toque. As que voam (Grifo, Fênix e Grande Fênix) passam por cima de árvores, pedras, casas e da água.'),
         ]),
         el('h3', null, 'Na vila'),
         el('ul', null, [
@@ -1580,6 +1585,8 @@ const Screens = {
         el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),
         el('h3', null, 'Bosses Globais'),
         el('p', null, 'Seis criaturas únicas: quatro em covis que abrem com a história e, na segunda parte, a Baleia Celeste (no Paraíso) e A Verdade (no Vazio), os chefes dos capítulos 12 e 13. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
+        el('h3', null, 'Caçada aos Soberanos'),
+        el('p', null, 'Depois de vencer A Verdade, todo dia um chefe do vale (qualquer Soberano ou Boss Global) volta no nível 90, só para você: vá até o mapa dele (o Diário mostra qual é e a seta leva até lá) e enfrente-o sozinho, com até 3 monstros. Cada tentativa gasta 60 de energia e é um chefe por dia. Vencendo, dá para docilizá-lo com a poção especial, e ele vem já no nível 90.'),
         el('h3', null, 'Docilizar um chefe'),
         el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],

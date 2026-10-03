@@ -21,6 +21,9 @@ const CL = clientCode();
     const bosses = JSON.parse(fs.readFileSync(bf, 'utf8'));
     Object.assign(bosses.rei_do_bosque, { capture: 1, cooldown: 60 });
     Object.assign(bosses.hidra_do_brejo, { capture: 1, lobby: 20, respawn: [10, 10] });
+    // Caçada aos Soberanos (v0.33): o chefe do dia é sorteado por conta; no teste todos se docilizam e, na caçada, ficam
+    // fracos (a sorte não decide a vitória da equipe forte)
+    for (const b of Object.values(bosses)) { b.capture = 1; b.cacada = { hp: 0.6, dmg: 0.1 }; }
     fs.writeFileSync(bf, JSON.stringify(bosses));
     // missão de teste: vencer o chefe
     const qf = path.join(dir, 'missoes.json');
@@ -441,6 +444,97 @@ const CL = clientCode();
     check('quem sai do mapa sai da sala do chefe', T.world.bossState('covil_da_hidra', 'hidra_do_brejo').st === 'idle');
     A.c.send({ t: 'party.leave' });
     await sleep(100);
+
+    // ---------------------------------------------------------
+    section('Caçada aos Soberanos (v0.33): um chefe por dia, no nível da caçada, depois de vencer A Verdade');
+    {
+      const HC = T.content().world.cacada;
+      const accA = T.accId('ana');
+      const vila0 = T.content().maps.vila.spawn;
+      // a Caçada antiga (vencer os 8 Soberanos de novo) pela metade sai do diário; os globais que a Ana já tem saem
+      // (o chefe do dia é sorteado: um global já docilizado não daria para docilizar de novo)
+      grant('ana', (p) => {
+        strong(p); fullEnergy(p); p.capture = null; p.encounter = null;
+        if (p.bosses) delete p.bosses.a_verdade;
+        p.quests.cacada_aos_soberanos = { step: 2, n: 0, started: Date.now() };
+        for (const id of Object.keys(p.monsters)) if (p.monsters[id].origin && p.monsters[id].origin.type === 'global') { delete p.monsters[id]; p.reserve = p.reserve.filter((x) => x !== id); }
+      });
+      const st0 = await T.state(A);
+      check('a Caçada antiga, pela metade, sai do diário (virou a diária)', !st0.quests.cacada_aos_soberanos);
+      r = await cmd(A.token, 'hunt.info');
+      check('antes de vencer A Verdade: fechada', r.status === 409 && /A Verdade/.test(r.json.error));
+      let ql = await cmd(A.token, 'quests.log');
+      check('... e fora do diário', ql.status === 200 && !ql.json.quests.some((q) => q.id === 'cacada'));
+      grant('ana', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); });
+      r = await cmd(A.token, 'hunt.info');
+      const hv = r.json && r.json.hunt;
+      const hdef = hv && T.content().bosses[hv.boss.id];
+      check('vencida A Verdade: a caçada abre (o chefe do dia no nível ' + HC.level + ', ' + HC.energy + ' de energia, até 3 monstros)', r.status === 200 && !!hdef && hv.level === HC.level && hv.boss.mon.level === HC.level && hv.energy === HC.energy && !hv.done && hv.max === 3);
+      r = await cmd(A.token, 'hunt.info');
+      check('o mesmo chefe (o mesmo monstro) o dia todo', !!hv && r.json.hunt.boss.id === hv.boss.id && JSON.stringify(r.json.hunt.boss.mon) === JSON.stringify(hv.boss.mon));
+      // o sorteio: cada ciclo de N dias passa por todos os chefes, numa ordem embaralhada; cada conta tem o seu
+      const ids = Object.keys(T.content().bosses).sort(), N = ids.length, DAY = 86400e3;
+      const c0 = Math.floor(Math.floor(Date.now() / DAY) / N) * N;
+      const seq = (acc, c) => Array.from({ length: N }, (_, i) => T.game.huntToday({}, acc, (c + i) * DAY + 3600e3).boss);
+      const sA = seq(accA, c0), sB = seq(T.accId('bia'), c0), sA2 = seq(accA, c0 + N);
+      check('a cada ' + N + ' dias passam todos os ' + N + ' chefes (Soberanos e Bosses Globais), cada conta numa ordem', N === 17 && new Set(sA).size === N && sA.join() !== sB.join() && sA.join() !== sA2.join());
+      const today = new Date().toISOString().slice(0, 10);
+      check('vencida a de hoje, a caçada volta no dia seguinte (o dia vira à meia-noite UTC)', T.game.huntToday({ hunt: { day: today, done: true } }, accA, Date.now()).done && !T.game.huntToday({ hunt: { day: today, done: true } }, accA, Date.now() + DAY).done);
+      ql = await cmd(A.token, 'quests.log');
+      const hq = ql.json.quests.find((q) => q.id === 'cacada');
+      check('no diário: a caçada do dia (diária), com o chefe, o mapa dele e o prêmio', !!hq && hq.daily && hq.hunt.boss.id === hv.boss.id && hq.target.map === hdef.map && hq.stepDesc.includes(hdef.name) && new RegExp('nível ' + HC.level).test(hq.stepDesc) && hq.rewards.gold === HC.rewards.gold);
+      // longe do mapa do chefe, não caça
+      await T.teleport(A, 'vila', vila0[0], vila0[1]);
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('longe do mapa do chefe: recusado (e diz onde ele está)', r.status === 409 && r.json.error.includes(hdef.name));
+      const hm = T.content().maps[hdef.map];
+      await T.teleport(A, hdef.map, hm.spawn[0], hm.spawn[1]);
+      r = await cmd(A.token, 'boss.info', { id: hdef.id });
+      check('no mapa dele, o painel do chefe mostra a caçada de hoje', r.status === 200 && !!r.json.boss.hunt && r.json.boss.hunt.boss.id === hdef.id && r.json.boss.hunt.here);
+      ql = await cmd(A.token, 'quests.log');
+      const hg = ql.json.quests.find((q) => q.id === 'cacada').guide;
+      check('... e a seta das missões aponta o chefe do dia', !!hg && hg.x === hdef.x && hg.y === hdef.y, JSON.stringify(hg));
+      // fracos demais e sem energia, não caça
+      grant('ana', (p) => { for (const id of p.team) p.monsters[id].level = HC.level - T.G.LEVEL_CAP - 1; });
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('monstros mais de ' + T.G.LEVEL_CAP + ' níveis abaixo da caçada: recusado', r.status === 409);
+      grant('ana', (p) => { strong(p); p.energy = { v: HC.energy - 1, t: Date.now() }; });
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('sem ' + HC.energy + ' de energia: recusado', r.status === 409 && /Energia insuficiente/.test(r.json.error));
+      r = await cmd(A.token, 'hunt.fight', { monsters: [B.mon] });
+      check('monstro de outra conta: recusado', r.status === 404 || r.status === 409);
+      // a luta (repete até vencer: a sorte não pode decidir o teste)
+      let fh = null, lost = 0;
+      for (let k = 0; k < 6 && !fh; k++) {
+        grant('ana', (p) => { strong(p); p.energy = { v: 300, t: Date.now() }; });
+        await sleep(k ? 3100 : 0);
+        r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+        if (r.status === 200 && r.json.won) fh = r.json;
+        else if (r.status === 200 && !(r.json.state.hunt && r.json.state.hunt.done)) lost++;
+      }
+      const hb = fh && fh.battle.setup.teamB[0];
+      const want = hdef.cacada || { hp: hdef.hp, dmg: hdef.dmg };
+      check('a luta: o chefe do dia, no nível ' + HC.level + ', contra os 3 monstros do jogador', !!fh && hb.level === HC.level && hb.name === hdef.name && fh.battle.setup.teamA.length === 3 && fh.yours.length === 3 && fh.hunt.level === HC.level && fh.battle.setup.mode === 'boss', r && JSON.stringify(r.json && (r.json.error || r.json.won)));
+      check('com a vida e o dano da caçada ("cacada" em bosses.json) e os comportamentos de sempre', !!fh && hb.boss.hp === want.hp && hb.boss.dmg === want.dmg && JSON.stringify(hb.boss.mechanics) === JSON.stringify(hdef.mechanics));
+      check('o aparelho reproduz a luta da caçada igual ao servidor', !!fh && replayOk(fh.battle.setup, fh.result));
+      check('gastou ' + HC.energy + ' de energia', !!fh && fh.state.energy.v === 300 - HC.energy);
+      check('vitória: a caçada de hoje acabou, com o prêmio dela e a conquista', !!fh && fh.state.hunt.done && fh.state.hunt.boss === hdef.id && !!fh.rewards.hunt && fh.state.stats.hunts === 1 && fh.notes.some((n) => /Caçador de Soberanos/.test(n)) && fh.state.items.bossToken >= HC.rewards.items.bossToken);
+      check('derrota não acaba a caçada (dá para tentar de novo, pagando a energia)', lost === 0 || !!fh);
+      check('docilizar: oferecido, e ele vem no nível da caçada', !!fh && !!fh.rewards.capture && fh.rewards.capture.level === HC.level);
+      check('o Soberano de sempre continua guardado (a caçada é à parte)', !!fh && (hdef.type !== 'regional' || !fh.state.bossAt || !fh.state.bossAt[hdef.id] || fh.state.bossAt[hdef.id] < Date.now() - 2000));
+      await sleep(3100);
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('um chefe por dia: a segunda caçada do dia é recusada', r.status === 409 && /amanhã/i.test(r.json.error));
+      ql = await cmd(A.token, 'quests.log');
+      check('no diário: feita hoje (sem seta)', ql.json.quests.find((q) => q.id === 'cacada').hunt.done && !ql.json.quests.find((q) => q.id === 'cacada').guide);
+      const pot = hdef.type === 'global' ? 'celestial' : 'sovereign';
+      grant('ana', (p) => { p.potions[pot] = 1; });
+      r = await cmd(A.token, 'boss.docilize', { potion: pot });
+      const hc = r.json && r.json.monster;
+      check('docilizado na caçada: já vem no nível ' + HC.level, r.status === 200 && r.json.success && hc && hc.level === HC.level && hc.xp === 0 && hc.origin && hc.origin.boss === hdef.id && !hc.boss);
+      A.c.send({ t: 'idle' });
+      await T.teleport(A, 'vila', vila0[0], vila0[1]);
+    }
 
     // ---------------------------------------------------------
     section('Progressão da história: portais e NPCs que dependem dela');

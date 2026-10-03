@@ -358,7 +358,8 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
     let r = await talk('guia');
     check('de volta à vila, o Guia conta o fim de verdade (A Verdade em paz)', (await T.state(P)).flags.verdade_vista === true);
     r = await talk('guia');
-    check('depois do fim, o Guia oferece a Caçada aos Soberanos', !!(await questOf('cacada_aos_soberanos')));
+    const hunt = await questOf('cacada');
+    check('vencida A Verdade, a Caçada aos Soberanos (um chefe por dia, no nível 90) aparece no diário e o Guia explica', !!hunt && hunt.daily && hunt.hunt.level === 90 && problems.length === 0);
     // o Guia some da vila enquanto viaja com o jogador (do Paraíso ao fim do Vazio) e volta para o fim
     const vis = (id) => !T.world._debug.sessions.get(P.id) || !T.world._debug.sessions.get(P.id).vis || !T.world._debug.sessions.get(P.id).vis.hidden.has(id);
     await T.goToNpc(P, 'guia');

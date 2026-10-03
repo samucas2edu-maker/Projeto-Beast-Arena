@@ -233,6 +233,27 @@
     "rewards": { "gold": 3000, "crystals": 100, "items": { "bossToken": 3 } },
     "title": "Lenda Viva"
   },
+  "cacada_1": {
+    "name": "Caçador de Soberanos",
+    "desc": "Vença uma Caçada aos Soberanos (o chefe do dia, no nível 90, sozinho).",
+    "goal": { "type": "stat", "stat": "hunts", "count": 1 },
+    "rewards": { "crystals": 30, "items": { "bossToken": 2 } },
+    "title": "Caçador de Soberanos"
+  },
+  "cacada_todos": {
+    "name": "Todos os Chefes do Vale",
+    "desc": "Cace cada um dos 17 chefes do vale pelo menos uma vez na Caçada aos Soberanos.",
+    "goal": { "type": "stat", "stat": "huntKinds", "count": 17 },
+    "rewards": { "gold": 8000, "crystals": 150, "items": { "bossToken": 5 } },
+    "title": "Bestiário Vivo"
+  },
+  "cacada_30": {
+    "name": "Lenda do Vale",
+    "desc": "Vença 30 Caçadas aos Soberanos.",
+    "goal": { "type": "stat", "stat": "hunts", "count": 30 },
+    "rewards": { "gold": 10000, "crystals": 200, "items": { "bossToken": 8 } },
+    "title": "Lenda do Vale"
+  },
   "treinadores_40": {
     "name": "Fera das Arenas",
     "desc": "Vença 40 treinadores diferentes do vale.",

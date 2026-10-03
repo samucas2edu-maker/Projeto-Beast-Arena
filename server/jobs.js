@@ -169,7 +169,7 @@ function createJobs(H) {
     const g = G.gearOf(p);
     const fx = G.trainerFx(p);
     const mount = G.mountOf(p);
-    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, water: !!fx.water, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
+    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, water: !!fx.water, fly: !!fx.fly, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
   }
   function pushGear(accountId, p) {
     const ch = db.characterByAccount(accountId);
@@ -180,6 +180,13 @@ function createJobs(H) {
     const pos = H.world.presence(accountId);
     const map = pos && C().maps[pos.map];
     return !!(map && map.ground[pos.y][pos.x] === 'w');
+  }
+  // descer de uma montaria que voa (ou trocar por uma que não voa) em cima de um obstáculo (v0.33): o personagem
+  // pousa no chão livre mais perto, a até 2 células (o mundo o leva, applyGear); longe de qualquer chão, é recusado.
+  // from/to: a montaria de agora e a de depois (null: a pé). A água continua com a regra dela (inWater).
+  function landCheck(ctx, from, to, what) {
+    if (!from || !from.fly || (to && to.fly)) return;
+    if (!H.world.canLand(ctx.account.id, { water: !!G.mountWater(to), fly: false }, 2)) fail(409, 'Você está voando por cima de um obstáculo: chegue perto de um chão livre antes de ' + what + '.');
   }
 
   // ---------------- comandos ----------------
@@ -270,6 +277,7 @@ function createJobs(H) {
       const g = G.gearOf(p);
       // montaria que anda na água (nada, voa ou navega) não sai debaixo de quem está na água
       if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && !G.mountWater(d.mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de trocar de montaria.');
+      if (slot === 'sela' && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, d.mount, 'trocar de montaria');
       regenSync(p);
       progress().takeItem(p, id, 1);
       if (g[slot]) progress().addItem(p, g[slot], 1);
@@ -284,6 +292,7 @@ function createJobs(H) {
       const g = G.gearOf(p);
       if (!g[slot]) fail(409, 'Não há nada aí.');
       if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de guardar a montaria.');
+      if (slot === 'sela' && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, null, 'guardar a montaria');
       regenSync(p);
       progress().addItem(p, g[slot], 1);
       p.gear = Object.assign({}, g, { [slot]: null }, slot === 'sela' ? { mounted: false } : null);
@@ -298,6 +307,7 @@ function createJobs(H) {
       const g = G.gearOf(p);
       if (a.on && !g.sela) fail(409, 'Você não tem sela equipada: toque em Montar numa sela da Bolsa (o Domador faz selas).');
       if (!a.on && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
+      if (!a.on && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, null, 'descer da montaria');
       regenSync(p);
       p.gear = Object.assign({}, g, { mounted: a.on && !!g.sela });
       ctx.dirty = true;

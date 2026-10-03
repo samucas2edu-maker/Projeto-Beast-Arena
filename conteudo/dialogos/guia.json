@@ -1,7 +1,6 @@
 {
   "id": "guia",
   "start": [
-    { "if": { "flag": "verdade_vista", "quest": "cacada_aos_soberanos", "state": "done" }, "node": "lenda" },
     { "if": { "flag": "verdade_vista" }, "node": "pos_historia" },
     { "if": { "quest": "cap13_vazio", "state": "done" }, "node": "epilogo_final" },
     { "if": { "quest": "cap13_vazio", "state": "active" }, "node": "cap13_andamento" },
@@ -216,8 +215,6 @@
       ],
       "choices": [
         { "text": "Vou à Colina Nevada!", "do": [{ "quest": "cap9_colina" }], "next": "cap9_ida" },
-        { "text": "Quero um desafio de verdade!", "if": { "quest": "cacada_aos_soberanos", "state": "none" }, "do": [{ "quest": "cacada_aos_soberanos" }], "next": "cacada" },
-        { "text": "Como vai a caçada?", "if": { "quest": "cacada_aos_soberanos", "state": "active" }, "next": "cacada_andamento" },
         { "text": "Depois." }
       ]
     },
@@ -237,6 +234,7 @@
         "Agora o Sino canta inteiro, sem eco nenhum. Até o Doutor Mortimer chorou, e vai ajudar a Doutora Yara a transformar o laboratório numa casa de cura.",
         "O Tigre, a Quimera e a Tartaruga são os Soberanos das terras novas. E a Baleia e A Verdade voltam de tempos em tempos, para quem tiver um grupo de coragem.",
         "E dizem que no fundo do Vazio vivem os monstros mais fortes que já existiram. Leve sua equipe até o nível 100, {player}!",
+        "Ah, e tem mais uma coisa: com A Verdade em paz, os chefes do vale acordam mais fortes. Todo dia um deles. Quando quiser um desafio de verdade, venha falar comigo.",
         "Obrigado por tudo. Esta história é sua."
       ],
       "do": [{ "flag": "verdade_vista" }]
@@ -244,15 +242,19 @@
     "pos_historia": {
       "text": "Que bom ver você, {player}! O Sino canta inteiro agora, todo amanhecer. O que vai fazer?",
       "choices": [
-        { "text": "Quero um desafio de verdade!", "if": { "quest": "cacada_aos_soberanos", "state": "none" }, "do": [{ "quest": "cacada_aos_soberanos" }], "next": "cacada" },
-        { "text": "Como vai a caçada?", "if": { "quest": "cacada_aos_soberanos", "state": "active" }, "next": "cacada_andamento" },
+        { "text": "Quero um desafio de verdade!", "if": { "boss": "a_verdade" }, "next": "cacada" },
         { "text": "Contar o que aconteceu de novo", "next": "epilogo_resumo" },
         { "text": "Até mais!" }
       ]
     },
-    "cacada": { "text": "Então vença de novo os oito Soberanos do vale, do Rei do Bosque até a Guardiã. Cada um luta de um jeito: toque nele e monte a equipe certa." },
-    "cacada_andamento": { "text": "Siga o diário: um Soberano de cada vez. Cada região tem o seu, parado num lugar marcado do mapa." },
-    "epilogo_resumo": { "text": "Oito fragmentos, um Sino consertado, cinco terras novas e A Verdade em paz. Você é uma lenda, {player}!" },
-    "lenda": { "text": "Os oito Soberanos, de novo! Agora você é uma lenda do vale, {player}. O Coliseu da Mestra Soraya espera por você." }
+    "cacada": {
+      "text": [
+        "Então é a Caçada aos Soberanos! Todo dia um chefe do vale acorda no nível 90: qualquer Soberano, do Rei do Bosque à Tartaruga-Mundo, ou um dos Bosses Globais.",
+        "E esse você enfrenta sozinho, com até três monstros. Os Bosses Globais estão mais calmos para lutar com uma equipe só, mas não se engane: no nível 90, nenhum é fácil.",
+        "O Diário diz qual é o de hoje e a seta mostra o caminho. Cada tentativa gasta 60 de energia, e é um chefe por dia: venceu, amanhã tem outro.",
+        "E se ele aceitar a Poção Soberana (ou a Celeste, dos Globais), vem com você já no nível 90. Boa caçada, {player}!"
+      ]
+    },
+    "epilogo_resumo": { "text": "Oito fragmentos, um Sino consertado, cinco terras novas e A Verdade em paz. Você é uma lenda, {player}!" }
   }
 }
