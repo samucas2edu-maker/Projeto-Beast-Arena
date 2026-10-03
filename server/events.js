@@ -11,6 +11,8 @@
 //    do tempo do jogo e entrega os pontos (e o prêmio do tesouro). Nada do resultado vem do aparelho.
 //  - prêmios no formato de sempre (progress.applyRewards); premium só pela compra conferida
 //    (pacote com "eventPass" em conteudo/loja.json, server/payments.js)
+//  - Caçada aos Soberanos (v0.35): depois de vencer A Verdade pela primeira vez, a lista também traz a
+//    caçada, sem data (sempre ativa), com o chefe de hoje (o mesmo para todos; server/bosses.js)
 // =============================================================
 
 const DAY = 86400e3;
@@ -146,6 +148,12 @@ function createEvents(H) {
         if (ed) { out.push(summary(p, ev, ed)); continue; }
         const nx = nextStart(ev, t);
         if (nx && nx - t < 30 * DAY) out.push({ id: ev.id, name: ev.name, kind: ev.kind, desc: ev.desc, active: false, start: nx, end: nx + ev.days * DAY });
+      }
+      // Caçada aos Soberanos: sempre na lista (primeira), para quem já venceu A Verdade
+      const hunt = H.bosses ? H.bosses.huntView(p, H.world.presence(ctx.account.id)) : null;
+      if (hunt) {
+        out.unshift({ id: 'cacada', name: 'Caçada aos Soberanos', kind: 'cacada', always: true, active: true, hunt,
+          desc: 'Todo dia um chefe do vale volta no nível ' + hunt.level + ', o mesmo para todos os jogadores: enfrente-o sozinho, com até ' + hunt.max + ' monstros, e tente docilizá-lo.' });
       }
       ctx.dirty = true;     // a virada de edição recomeça a trilha
       return { events: out };

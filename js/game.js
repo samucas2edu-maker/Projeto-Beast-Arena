@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.34.0';
+const GAME_VERSION = '0.35.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -148,8 +148,8 @@ const Game = {
     if (i >= 0) this.events[i] = sum; else this.events.push(sum);
     if (WorldView.isMounted()) WorldView.refreshEventsBadge();
   },
-  // aviso no menu do canto: algum evento com prêmio para pegar ou com minhoca para pescar
-  eventsAlert() { return (this.events || []).some((e) => e.active && (e.claimable > 0 || (e.kind === 'pesca' && e.worms > 0))); },
+  // aviso no menu do canto: algum evento com prêmio para pegar, com minhoca para pescar ou a caçada de hoje por fazer
+  eventsAlert() { return (this.events || []).some((e) => e.active && (e.claimable > 0 || (e.kind === 'pesca' && e.worms > 0) || (e.kind === 'cacada' && e.hunt && !e.hunt.done))); },
 
   // ---------- missões ----------
   async refreshQuests() {
@@ -1604,7 +1604,7 @@ const Screens = {
         el('h3', null, 'Bosses Globais'),
         el('p', null, 'Seis criaturas únicas: quatro em covis que abrem com a história e, na segunda parte, a Baleia Celeste (no Paraíso) e A Verdade (no Vazio), os chefes dos capítulos 12 e 13. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
         el('h3', null, 'Caçada aos Soberanos'),
-        el('p', null, 'Depois de vencer A Verdade, todo dia um chefe do vale (qualquer Soberano ou Boss Global) volta no nível 90, só para você: vá até o mapa dele (o Diário mostra qual é e a seta leva até lá) e enfrente-o sozinho, com até 3 monstros. Cada tentativa gasta 60 de energia e é um chefe por dia. Vencendo, dá para docilizá-lo com a poção especial, e ele vem já no nível 90.'),
+        el('p', null, 'Depois de vencer A Verdade, todo dia um chefe do vale (qualquer Soberano ou Boss Global) volta no nível 90, o mesmo para todos os jogadores: a caçada fica na aba Eventos (menu do canto do mapa), com o chefe de hoje no banner. Vá até o mapa dele (o Diário mostra qual é e a seta leva até lá) e enfrente-o sozinho, com até 3 monstros. Cada tentativa gasta 60 de energia e é um chefe por dia. Vencendo, dá para docilizá-lo com a poção especial, e ele vem já no nível 90.'),
         el('h3', null, 'Docilizar um chefe'),
         el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],

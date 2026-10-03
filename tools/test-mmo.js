@@ -446,10 +446,9 @@ const CL = clientCode();
     await sleep(100);
 
     // ---------------------------------------------------------
-    section('Caçada aos Soberanos (v0.33): um chefe por dia, no nível da caçada, depois de vencer A Verdade');
+    section('Caçada aos Soberanos (v0.33): um chefe por dia, o mesmo para todos (v0.35), no nível da caçada, depois de vencer A Verdade');
     {
       const HC = T.content().world.cacada;
-      const accA = T.accId('ana');
       const vila0 = T.content().maps.vila.spawn;
       // a Caçada antiga (vencer os 8 Soberanos de novo) pela metade sai do diário; os globais que a Ana já tem saem
       // (o chefe do dia é sorteado: um global já docilizado não daria para docilizar de novo)
@@ -465,6 +464,8 @@ const CL = clientCode();
       check('antes de vencer A Verdade: fechada', r.status === 409 && /A Verdade/.test(r.json.error));
       let ql = await cmd(A.token, 'quests.log');
       check('... e fora do diário', ql.status === 200 && !ql.json.quests.some((q) => q.id === 'cacada'));
+      let evl = await cmd(A.token, 'events.list');
+      check('... e fora da aba Eventos', evl.status === 200 && !evl.json.events.some((e) => e.id === 'cacada'));
       grant('ana', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); });
       r = await cmd(A.token, 'hunt.info');
       const hv = r.json && r.json.hunt;
@@ -472,14 +473,28 @@ const CL = clientCode();
       check('vencida A Verdade: a caçada abre (o chefe do dia no nível ' + HC.level + ', ' + HC.energy + ' de energia, até 3 monstros)', r.status === 200 && !!hdef && hv.level === HC.level && hv.boss.mon.level === HC.level && hv.energy === HC.energy && !hv.done && hv.max === 3);
       r = await cmd(A.token, 'hunt.info');
       check('o mesmo chefe (o mesmo monstro) o dia todo', !!hv && r.json.hunt.boss.id === hv.boss.id && JSON.stringify(r.json.hunt.boss.mon) === JSON.stringify(hv.boss.mon));
-      // o sorteio: cada ciclo de N dias passa por todos os chefes, numa ordem embaralhada; cada conta tem o seu
+      // (v0.35) a caçada fica na aba Eventos para sempre depois de vencer A Verdade: em primeiro, com o chefe do dia
+      evl = await cmd(A.token, 'events.list');
+      const ec = evl.json.events[0];
+      check('vencida A Verdade: a caçada fica na aba Eventos, em primeiro, sempre aberta e com o chefe do dia (o do painel)', evl.status === 200 && !!ec && ec.id === 'cacada' && ec.kind === 'cacada' && ec.always && ec.active
+        && !!ec.hunt && !!hv && ec.hunt.boss.id === hv.boss.id && JSON.stringify(ec.hunt.boss.mon) === JSON.stringify(hv.boss.mon) && ec.hunt.level === HC.level && !ec.hunt.done && /o mesmo para todos/.test(ec.desc));
+      const evn = await cmd(B.token, 'events.list');   // a Bia ainda não venceu A Verdade
+      check('... só uma vez na lista, e os eventos com data marcada continuam lá', evl.json.events.filter((e) => e.kind === 'cacada').length === 1
+        && evl.json.events.slice(1).map((e) => e.id).join() === evn.json.events.map((e) => e.id).join());
+      // o sorteio (v0.35): o mesmo chefe para todos; cada ciclo de N dias passa por todos os chefes, numa ordem embaralhada
       const ids = Object.keys(T.content().bosses).sort(), N = ids.length, DAY = 86400e3;
       const c0 = Math.floor(Math.floor(Date.now() / DAY) / N) * N;
-      const seq = (acc, c) => Array.from({ length: N }, (_, i) => T.game.huntToday({}, acc, (c + i) * DAY + 3600e3).boss);
-      const sA = seq(accA, c0), sB = seq(T.accId('bia'), c0), sA2 = seq(accA, c0 + N);
-      check('a cada ' + N + ' dias passam todos os ' + N + ' chefes (Soberanos e Bosses Globais), cada conta numa ordem', N === 17 && new Set(sA).size === N && sA.join() !== sB.join() && sA.join() !== sA2.join());
+      const seq = (c) => Array.from({ length: N }, (_, i) => T.game.huntToday({}, (c + i) * DAY + 3600e3).boss);
+      const s1 = seq(c0), s2 = seq(c0 + N);
+      check('a cada ' + N + ' dias passam todos os ' + N + ' chefes (Soberanos e Bosses Globais), numa ordem embaralhada que muda a cada ciclo', N === 17 && new Set(s1).size === N && s1.join() !== ids.join() && s1.join() !== s2.join());
+      grant('bia', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); });
+      const rb = await cmd(B.token, 'hunt.info');
+      check('o chefe do dia é o mesmo para todos os jogadores (o mesmo monstro, com as mesmas cores)', rb.status === 200 && !!hv && rb.json.hunt.boss.id === hv.boss.id && JSON.stringify(rb.json.hunt.boss.mon) === JSON.stringify(hv.boss.mon) && rb.json.hunt.resetsAt === hv.resetsAt);
+      grant('bia', (p) => { delete p.bosses.a_verdade; });
+      const evb = await cmd(B.token, 'events.list');
+      check('quem não venceu A Verdade não vê a caçada nos eventos', evb.status === 200 && !evb.json.events.some((e) => e.id === 'cacada'));
       const today = new Date().toISOString().slice(0, 10);
-      check('vencida a de hoje, a caçada volta no dia seguinte (o dia vira à meia-noite UTC)', T.game.huntToday({ hunt: { day: today, done: true } }, accA, Date.now()).done && !T.game.huntToday({ hunt: { day: today, done: true } }, accA, Date.now() + DAY).done);
+      check('vencida a de hoje, a caçada volta no dia seguinte (o dia vira à meia-noite UTC)', T.game.huntToday({ hunt: { day: today, done: true } }, Date.now()).done && !T.game.huntToday({ hunt: { day: today, done: true } }, Date.now() + DAY).done);
       ql = await cmd(A.token, 'quests.log');
       const hq = ql.json.quests.find((q) => q.id === 'cacada');
       check('no diário: a caçada do dia (diária), com o chefe, o mapa dele e o prêmio', !!hq && hq.daily && hq.hunt.boss.id === hv.boss.id && hq.target.map === hdef.map && hq.stepDesc.includes(hdef.name) && new RegExp('nível ' + HC.level).test(hq.stepDesc) && hq.rewards.gold === HC.rewards.gold);
@@ -527,6 +542,8 @@ const CL = clientCode();
       check('um chefe por dia: a segunda caçada do dia é recusada', r.status === 409 && /amanhã/i.test(r.json.error));
       ql = await cmd(A.token, 'quests.log');
       check('no diário: feita hoje (sem seta)', ql.json.quests.find((q) => q.id === 'cacada').hunt.done && !ql.json.quests.find((q) => q.id === 'cacada').guide);
+      evl = await cmd(A.token, 'events.list');
+      check('na aba Eventos: continua lá, feita hoje', evl.json.events[0].id === 'cacada' && evl.json.events[0].hunt.done);
       const pot = hdef.type === 'global' ? 'celestial' : 'sovereign';
       grant('ana', (p) => { p.potions[pot] = 1; });
       r = await cmd(A.token, 'boss.docilize', { potion: pot });

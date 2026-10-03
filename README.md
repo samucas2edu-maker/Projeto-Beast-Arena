@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.34 · selvagens mais fortes e docilização pelo nível)
+# Beast Arena — versão para testes (v0.35 · a Caçada aos Soberanos na aba Eventos)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.35 a Caçada aos Soberanos ficou igual para todos e ganhou o seu lugar na aba Eventos.** O chefe do dia agora é **o mesmo para todos os jogadores** (o mesmo Soberano, com as mesmas cores; cada um continua caçando sozinho, com até 3 monstros): o sorteio de cada ciclo de 17 dias é um só para o servidor inteiro, então dá para combinar estratégias com os amigos. E, depois de vencer A Verdade pela primeira vez, a caçada fica **para sempre na aba Eventos** (menu do canto do mapa › Eventos), em primeiro, com um **banner animado do chefe de hoje**: cada um dos 17 chefes tem a sua cena em pixel art (a lua cheia atrás do Rei Espectral, o eclipse atrás do Arauto, o núcleo da terra atrás da Tartaruga-Mundo, chuva e raios no Pico da Tormenta, aurora e nevasca na Colina Nevada, lava rachada no Vulcão...) com o próprio chefe animado (respirando, batendo as asas, os anéis de A Verdade girando), o nível e o tipo. O cartão abre o painel da caçada (que também ganhou o banner) e o aviso do menu acende enquanto a caçada de hoje não foi feita. Detalhes em [A Caçada na aba Eventos (v0.35)](#a-caçada-na-aba-eventos-v035).
 
 **Na v0.34 os selvagens ficaram mais fortes e docilizar passou a depender do nível.** Os monstros dos mapas estavam fracos demais: no mesmo nível, uma equipe sem plano vencia ~77% das vezes e uma planejada ~90%. Agora o **Alfa e os bandos têm 30% a mais** (vida ×1,3 e dano ×1,14) e o Alfa vale mesmo por 3 monstros: no mesmo nível, 3 monstros sem plano vencem ~54% e uma equipe planejada ~76% (o Bosque e o Rio continuam um pouco mais fáceis; das Ruínas em diante, mais difíceis). E a **docilização pesa pela diferença de nível com o seu monstro mais forte na luta**: no mesmo nível a chance vale **×1,6**, cada nível abaixo soma 0,1 (até **×2,2**) e **cada nível acima corta a chance pela metade**. No começo do jogo, com a Poção Dócil, um monstro comum do seu nível passa de ~29% para ~46% de chance; 5 níveis acima da sua equipe, cai para ~1,4%: ninguém pula etapas docilizando monstros fortes demais. A escolha da equipe, a lista do bando e a janela de docilizar mostram a conta. Detalhes em [Selvagens mais fortes e docilização pelo nível (v0.34)](#selvagens-mais-fortes-e-docilização-pelo-nível-v034).
 
@@ -108,7 +110,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 - **Tocar num chefe (coroa):** painel do chefe, com os comportamentos dele e como responder. Soberano: escolha até 3 monstros e enfrente na hora. Boss Global: só em grupo; entre na sala do grupo.
 - **Menu do canto (v0.31):** o botão no canto de baixo à direita abre **Eventos** (a lista dos eventos de agora; tocar num abre o menu dele), **Chat**, **Emotes** e **Log**. Um quadradinho vermelho avisa quando um evento tem prêmio para pegar ou minhoca para pescar. No chat: `/w nome mensagem` (sussurro), `/r mensagem` (responder), `/g mensagem` (grupo), `/ajuda`. O botão **Canal** troca de cópia do mapa.
 - **Botão da montaria (v0.32.1):** ao lado do menu do canto, aparece quando você tem uma sela. Um toque monta, outro desce; sem sela equipada e com mais de uma na bolsa, ele pergunta em qual montar. Na Bolsa, "Montar" numa sela já equipa e monta (troca a de antes). Montado numa sela que voa, você passa por cima dos obstáculos (v0.33).
-- **Caçada aos Soberanos (v0.33, depois de vencer A Verdade):** no Diário, o chefe de hoje (nível 90), com "Seguir a seta" e "Caçar"; no mapa dele, o painel da caçada (ou o painel do chefe) escolhe até 3 monstros.
+- **Caçada aos Soberanos (v0.33, depois de vencer A Verdade):** na aba Eventos (v0.35: em primeiro, com o banner do chefe de hoje, o mesmo para todos) e no Diário, o chefe de hoje (nível 90), com "Seguir a seta" e "Caçar"; no mapa dele, o painel da caçada (ou o painel do chefe) escolhe até 3 monstros.
 - **Abas:** Mundo · Equipe (Monstros, Bolsa) · Diário (Missões, Bestiário, Conquistas) · Social (Amigos, Grupo, Correio) · Mais (recompensa diária, Loja de Cristais, Mercado de Jogadores, Coliseu, visual, configurações, conta, moderação).
 - **Cabeçalho:** ouro, DNA, cristais e poções. Tocar nos cristais abre a Loja de Cristais.
 - **No computador:** setas/WASD andam como o joystick (segurar anda sem parar, soltar para na próxima célula) e Enter abre o chat.
@@ -161,7 +163,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Cosméticos: cor do nome e aura dos monstros | Loja de Cristais › Visual |
 | Montaria: montar e descer com um toque | Bolsa › Selas › Montar; depois o botão da montaria no canto do mapa (ao lado do menu) |
 | Voar por cima dos obstáculos (Grifo, Fênix, Grande Fênix) | Montado numa sela que voa, ande ou toque além de árvores, pedras, casas e penhascos |
-| Caçada aos Soberanos (um chefe por dia, nível 90) | Depois de vencer A Verdade: Diário › Missões › Caçada aos Soberanos; no mapa do chefe, Caçar |
+| Caçada aos Soberanos (um chefe por dia, nível 90, o mesmo para todos) | Depois de vencer A Verdade: menu do canto do mapa › Eventos (o banner do chefe de hoje) ou Diário › Missões › Caçada aos Soberanos; no mapa do chefe, Caçar |
 | Docilizar pela diferença de nível (v0.34) | Toque num selvagem: a escolha da equipe mostra quanto vale docilizar depois; vencendo, a janela de docilizar mostra o nível e a chance de cada poção |
 | Viagem rápida | Menu › Viagem rápida |
 | Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
@@ -337,6 +339,20 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## A Caçada na aba Eventos (v0.35)
+
+Três pedidos do dono do jogo.
+
+| O quê | Como ficou |
+|---|---|
+| **O mesmo chefe para todos** | O sorteio da caçada não usa mais a conta: cada ciclo de 17 dias passa pelos 17 chefes (os 11 Soberanos e os 6 Bosses Globais) numa ordem embaralhada que é a mesma para o servidor inteiro, e o Soberano do dia é o mesmo monstro (partes, atributos e cores) para todo mundo. O resto não muda: cada jogador caça sozinho, com até 3 monstros, no mapa do chefe; um por dia, 60 de energia por tentativa, docilizado no nível 90 |
+| **Na aba Eventos, para sempre** | Depois de vencer A Verdade pela primeira vez, a caçada aparece em primeiro na lista de eventos (menu do canto do mapa › Eventos), todo dia, sem data para acabar. O cartão mostra o chefe de hoje, o tipo e o mapa, a energia por tentativa e quanto falta para trocar de chefe (ou "feita hoje"); tocar abre o painel da caçada (o mesmo do Diário). O aviso do menu do canto acende enquanto a caçada de hoje não foi feita. Quem ainda não venceu A Verdade não vê nada |
+| **O banner do chefe de hoje** | Pixel art animada, ampliada por número inteiro como as outras artes. Cada chefe tem a sua cena (`HuntArt.THEMES` em `js/huntart.js`): o céu, o astro, a paisagem, o chão, as partículas e os efeitos da terra dele — vaga-lumes e pinheiros no Bosque, a lua no lago da Dama, névoa e bolhas de lodo no Pântano, poeira ao pôr do sol na Montanha, chuva e raios na Planície e no Pico da Tormenta, brasas e lava rachada no Vulcão, na Caldeira do Titã e no Núcleo da Terra, a lua cheia atrás do Rei Espectral, o sol nascendo atrás da Guardiã, olhos no escuro da Toca da Hidra, o eclipse atrás do Arauto, aurora e nevasca na Colina Nevada, luzes falhando no Laboratório Destruído, ilhas no céu do Paraíso e as fendas do Vazio. O chefe aparece ele mesmo, com o modelo da luta e do mapa, num tamanho que cabe no banner (quem voa, com a batida de asa inteira), com um contorno de luz na cor da cena, respirando ou batendo as asas (os anéis de A Verdade giram). À esquerda: o título, "Chefe de hoje", o nome, o nível 90 e "Soberano"/"Boss Global"; "Feita hoje" aparece no canto quando a caçada do dia acabou. O painel da caçada abre com o mesmo banner |
+
+**Decisões minhas (revisem):** a caçada fica em primeiro na lista de eventos, antes dos eventos com data marcada; o aviso do menu do canto acende com a caçada de hoje por fazer (como acende com prêmio para pegar); o banner não mostra o mapa (ele fica no cartão, embaixo do banner) para o nome e o nível caberem grandes no celular; cada ciclo de 17 dias embaralha a ordem de novo (anotar um ciclo não revela o seguinte), mas dentro de um ciclo dá para saber quais chefes ainda faltam, porque nenhum se repete.
+
+Testes novos: `tools/test.js` (todo chefe tem a sua cena e nenhuma sobra, as cenas só usam o que existe e não se repetem, o banner de cada chefe sai inteiro em duas larguras e em vários instantes, com o nome completo, o nível e "feita hoje" só quando feita, e nenhum texto sai do banner); `tools/test-mmo.js` (o chefe do dia é o mesmo para todos, o mesmo monstro com as mesmas cores; a caçada fora da aba Eventos antes de vencer A Verdade e, depois, em primeiro, com o chefe do painel, uma vez só e com os outros eventos lá; quem não venceu A Verdade não a vê; feita hoje, continua lá).
 
 ## Selvagens mais fortes e docilização pelo nível (v0.34)
 
@@ -941,7 +957,7 @@ Testes novos: `tools/test-economia.js` (DNA e Laboratório, Loja de Cristais, ex
 | O quê | Onde |
 |---|---|
 | **História**: prólogo e 8 capítulos (Bosque, Rio, Pântano, Montanha, Planície, Vulcão, Ruínas, Santuário), cada um com aliado, agente da Ferrolho, Soberano e um fragmento do Sino; as regiões abrem conforme a história | `conteudo/missoes.json`, `conteudo/dialogos/`, [HISTORIA.md](HISTORIA.md) |
-| **Missões secundárias** (horta, sonho do Ravi, peregrinação, rebanho, forja, revanche da Kira...) e a **Caçada aos Soberanos** diária (v0.33) | `conteudo/missoes.json`; a caçada em `conteudo/mundo.json › cacada` e `server/bosses.js` |
+| **Missões secundárias** (horta, sonho do Ravi, peregrinação, rebanho, forja, revanche da Kira...) e a **Caçada aos Soberanos** diária (v0.33) | `conteudo/missoes.json`; a caçada em `conteudo/mundo.json › cacada` e `server/bosses.js` (o banner da aba Eventos em `js/huntart.js`) |
 | **Mapas definitivos**: a vila, as 8 regiões e 4 covis, desenhados em plantas de texto e montados pelo construtor | `tools/plantas/`, `tools/construir-mapas.js` |
 | **71 NPCs**, 30 arenas desenhadas, 36 conquistas e itens de história | `conteudo/` |
 | **Soberanos (Bosses Regionais)**: solo, até 3 monstros; cada jogador enfrenta o seu, um monstro sorteado da família do chefe (maior e mais forte), guardado até ser vencido | `conteudo/bosses.json` |

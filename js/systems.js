@@ -1286,7 +1286,7 @@ Object.assign(Screens, {
     if (info.hunt) b.appendChild(el('div', { class: 'panel hunt-today' }, [
       el('h3', null, 'Caçada de hoje · nível ' + info.hunt.level),
       el('p', { class: 'small' }, info.hunt.done ? 'Você já fez a caçada de hoje. Amanhã tem outro chefe.'
-        : 'Hoje este é o chefe da sua Caçada aos Soberanos: no nível ' + info.hunt.level + ', só para você, com até ' + info.hunt.max + ' monstros (' + info.hunt.energy + ' de energia por tentativa).'),
+        : 'Hoje este é o chefe da Caçada aos Soberanos (o mesmo para todos os jogadores): no nível ' + info.hunt.level + ', sozinho, com até ' + info.hunt.max + ' monstros (' + info.hunt.energy + ' de energia por tentativa).'),
       info.hunt.done ? null : el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn gold', onclick: () => Screens.huntPanel() }, 'Caçar (nível ' + info.hunt.level + ')')]),
     ]));
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(info.rewards)]));
@@ -1373,9 +1373,10 @@ Object.assign(Screens, {
       : [el('button', { class: 'btn gold', disabled: st.choice.length ? null : true, onclick: () => { send(); UI.toast('Indo até o chefe...'); } }, global ? 'Entrar na sala' : 'Enfrentar')]));
   },
   // ---------------- Caçada aos Soberanos (v0.33) ----------------
-  // Depois de vencer A Verdade: todo dia um chefe do vale (Soberano ou Boss Global) no nível da caçada, só para este
-  // jogador, que o enfrenta sozinho no mapa do chefe. O painel mostra o chefe do dia (o servidor sorteia), as provas, a
-  // energia e a escolha da equipe; quem decide a luta é o servidor (hunt.info / hunt.fight).
+  // Depois de vencer A Verdade: todo dia um chefe do vale (Soberano ou Boss Global) no nível da caçada, o mesmo para
+  // todos (v0.35), e cada um o enfrenta sozinho no mapa do chefe. O painel mostra o banner do chefe do dia (HuntArt, o
+  // mesmo da aba Eventos; o servidor sorteia), as provas, a energia e a escolha da equipe; quem decide a luta é o
+  // servidor (hunt.info / hunt.fight).
   _huntModal: null,
   closeHuntPanel() {
     const h = Screens._huntModal;
@@ -1406,8 +1407,12 @@ Object.assign(Screens, {
     if (st.err) { b.appendChild(el('p', { class: 'small danger-text' }, st.err)); return; }
     if (!h) { b.appendChild(el('p', { class: 'small muted' }, 'Carregando...')); return; }
     const boss = h.boss, global = boss.type === 'global';
+    // o banner do chefe de hoje: o mesmo canvas entre um desenho e outro do painel (a animação não recomeça)
+    if (!st.banner) st.banner = festivalCanvas(160, 88, (ctx, t, W, H) => { if (st.info) HuntArt.banner(ctx, W, H, t, st.info); }, { maxScale: 4 });
+    b.appendChild(el('div', { class: 'hunt-banner' }, st.banner));
+    requestAnimationFrame(() => st.banner.fit && st.banner.fit());
     b.appendChild(UI.monsterCard(boss.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, (global ? 'Boss Global' : 'Soberano') + ' · nível ' + h.level + ' · em ' + boss.mapName + ' · toque para ver as habilidades') }));
-    b.appendChild(el('p', { class: 'small' }, 'Todo dia um chefe do vale volta no nível ' + h.level + ', só para você: enfrente-o sozinho, com até ' + h.max + ' monstros da equipe ativa. Cada tentativa gasta ' + h.energy + ' de energia. Um chefe por dia: vencendo, a caçada de hoje acaba.'));
+    b.appendChild(el('p', { class: 'small' }, 'Todo dia um chefe do vale volta no nível ' + h.level + ', o mesmo para todos os jogadores: cada um o enfrenta sozinho, com até ' + h.max + ' monstros da equipe ativa. Cada tentativa gasta ' + h.energy + ' de energia. Um chefe por dia: vencendo, a caçada de hoje acaba.'));
     if (global) b.appendChild(el('p', { class: 'small muted' }, 'Bosses Globais na caçada lutam com menos vida e menos dano (são feitos para grupos; aqui é uma equipe só).'));
     const left = el('span');
     const tick = () => {

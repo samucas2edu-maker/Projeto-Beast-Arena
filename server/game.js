@@ -69,6 +69,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   const pvp = createPvp(H);
   H.pvp = pvp;
   const bosses = createBosses(H);
+  H.bosses = bosses;   // (a Caçada aos Soberanos também aparece na lista de eventos: server/events.js)
   const moderation = createModeration(H);
   H.moderation = moderation;
 
@@ -700,7 +701,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   Cmd['quests.log'] = (ctx) => {
     const p = need(ctx), here = world.presence(ctx.account.id);
     const quests = story.log(p, here);
-    const hunt = bosses.huntLog(p, ctx.account.id, here);
+    const hunt = bosses.huntLog(p, here);
     if (hunt) quests.push(hunt);
     return { quests };
   };
@@ -1053,8 +1054,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
     // aparência do Soberano de cada jogador no mapa (a mesma da luta)
     bossLook: (account, def) => bosses.lookFor(account.id, def),
-    // Caçada aos Soberanos: o chefe do dia de uma conta (testes conferem o sorteio por ciclo)
-    huntToday: (p, accountId, now) => bosses.huntToday(p, accountId, now),
+    // Caçada aos Soberanos: o chefe do dia, o mesmo para todos (testes conferem o sorteio por ciclo)
+    huntToday: (p, now) => bosses.huntToday(p, now),
     // recursos das profissões (chamados pelo mundo): quem pode coletar e a coleta
     gatherCheck: (account, node) => jobs.gatherCheck(account, node),
     gather: (account, node) => jobs.gather(account, node),

@@ -2532,5 +2532,85 @@ section('Previsão do próprio passo (v0.33): anda na hora e segue o caminho do 
   check('o servidor usa o mesmo A* do aparelho (js/path.js)', JSON.stringify(SP.findPath(12, 8, walk, 1, 3, 9, 3)) === JSON.stringify(p1));
 }
 
+section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
+{
+  // js/huntart.js é só da tela: roda aqui com canvas de mentira (conta o que foi pintado e guarda onde ficou cada texto)
+  const allCtx = [];
+  const mkCtx = () => {
+    const c = { n: 0, bad: 0, fillStyle: '', globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: false };
+    allCtx.push(c);
+    const num = (a) => { if (a.some((v) => typeof v === 'number' && !Number.isFinite(v))) c.bad++; };
+    c.fillRect = (...a) => { num(a); c.n++; };
+    c.drawImage = (img, ...a) => { num(a); c.n++; };
+    c.moveTo = c.lineTo = (...a) => num(a);
+    c.beginPath = c.closePath = c.clearRect = () => {};
+    c.fill = () => { c.n++; };
+    return c;
+  };
+  const box = vm.createContext({ console, document: { createElement: () => { const cv = { width: 0, height: 0 }; const g = mkCtx(); cv.getContext = () => g; return cv; } } });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/font.js'), 'utf8'), box, { filename: 'js/font.js' });
+  vm.runInContext(`
+    var FR = { canvas: document.createElement('canvas'), w: 60, h: 50, ax: 30, ay: 46, top: 4, bottom: 46, left: 6, right: 54 };
+    var MonsterSprites = { frame: () => FR, get: () => FR, still: () => FR, pump: () => 0, flapPose: () => 'fly0', FLY: ['fly0', 'fly1'], POSES: { idle: {} } };
+    var Models = { flies: (m) => !!m.fly, hovers: () => false, overlay: () => null, overlayGeo: () => null };
+    function pxEllipse(ctx, cx, cy, rx) { ctx.fillRect(cx - rx, cy, rx * 2 + 1, 1); }
+    var DRAWN = [];
+    (function () { const d = PixelFont.draw; PixelFont.draw = function (ctx, text, x, y, color, o) { DRAWN.push({ text: String(text), x, y, small: !!(o && o.small) }); return d.apply(this, arguments); }; })();
+  `, box);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/huntart.js'), 'utf8'), box, { filename: 'js/huntart.js' });
+  const HA = vm.runInContext('HuntArt', box), PF = vm.runInContext('PixelFont', box);
+  const bossDefs = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/bosses.json'), 'utf8'));
+  const ids = Object.keys(bossDefs);
+  const noScene = ids.filter((id) => !HA.THEMES[id]);
+  check('cada chefe (' + ids.length + ', Soberanos e Bosses Globais) tem a sua cena no banner (HuntArt.THEMES)', !noScene.length, noScene.join(', '));
+  const extra = Object.keys(HA.THEMES).filter((id) => !bossDefs[id]);
+  check('... e nenhuma cena sobra (chefe que saiu)', !extra.length, extra.join(', '));
+  const hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  const badTheme = [];
+  for (const [id, th] of Object.entries(HA.THEMES)) {
+    const kinds = HA.KINDS, fx = th.fx || [];
+    const ok = Array.isArray(th.sky) && th.sky.length >= 3 && th.sky.every(hex) && th.hz > 0.4 && th.hz < 0.8 && hex(th.accent)
+      && th.orb && kinds.orb.includes(th.orb.kind) && (th.orb.kind === 'none' || (th.orb.x >= 0 && th.orb.x <= 1 && th.orb.c.every(hex)))
+      && th.far.every(([k]) => kinds.far.includes(k)) && kinds.floor.includes(th.floor.kind) && th.floor.c.length === 4 && th.floor.c.every(hex)
+      && (th.part || []).every((q) => kinds.part.includes(q.kind) && q.n > 0 && q.c.every(hex)) && fx.every((f) => kinds.fx.includes(f))
+      && (!fx.includes('rays') || th.orb.kind !== 'none') && (!fx.includes('aurora') || (th.aurora || []).length === 2) && (!fx.includes('heat') || hex(th.heat));
+    if (!ok) badTheme.push(id);
+  }
+  check('toda cena só usa camadas, chãos, partículas e efeitos que existem (e as cores que eles pedem)', !badTheme.length, badTheme.join(', '));
+  const sigs = new Set(Object.values(HA.THEMES).map((th) => th.sky.join() + '|' + th.floor.kind + th.floor.c.join() + '|' + th.far.map((f) => f[0]).join()));
+  check('as cenas não se repetem (céu, chão e paisagem de cada chefe)', sigs.size === Object.keys(HA.THEMES).length);
+  // desenha o banner de cada chefe na largura mais estreita e numa larga, em vários instantes (o raio, as partículas)
+  const H = 88, fails = [];
+  for (const id of ids) {
+    const d = bossDefs[id];
+    for (const W of [160, 220]) {
+      for (const t of [0, 1.3, 4.25, 9.7]) {
+        for (const done of [false, true]) {
+          const ctx = mkCtx();
+          const sum = (k) => allCtx.reduce((a, c) => a + c[k], 0), n0 = sum('n'), b0 = sum('bad');
+          vm.runInContext('DRAWN.length = 0', box);
+          const hunt = { level: 90, done, boss: { id, name: d.name, type: d.type, mapName: 'Mapa', mon: { id: 'cacada_' + id, family: 'canine', size: 2.8, fly: id === 'furia_dos_ceus' } } };
+          try { HA.banner(ctx, W, H, t, hunt); } catch (e) { fails.push(id + ' W' + W + ' t' + t + ': ' + e.message); continue; }
+          const drawn = vm.runInContext('DRAWN.slice()', box);
+          const out = drawn.filter((q) => q.x < 0 || q.y < 0 || q.x + PF.measure(q.text, 1, q.small) > W || q.y + (q.small ? 5 : 7) > H);
+          const texts = drawn.map((q) => q.text).join(' ');
+          const nameOk = d.name.toUpperCase().split(/[ -]/).every((w) => texts.includes(w));
+          // na primeira vez o fundo (céu, paisagem e chão) é pintado pixel a pixel e guardado; depois só o que mexe
+          const painted = sum('n') - n0, few = t === 0 && !done ? painted < W * H : ctx.n < 40;
+          if (sum('bad') > b0 || few || out.length || !nameOk || !texts.includes('NV 90') || texts.includes('FEITA HOJE') !== done) {
+            fails.push(id + ' W' + W + ' t' + t + (done ? ' feita' : '') + ': ' + (sum('bad') > b0 ? 'número ruim ' : '') + (few ? 'pouco desenho (' + painted + ') ' : '') + (out.length ? 'texto fora: ' + out.map((q) => q.text).join('/') : '') + (nameOk ? '' : ' nome incompleto'));
+          }
+        }
+      }
+    }
+  }
+  check('o banner de cada chefe sai inteiro: cena, chefe, título, nome completo e nível dentro do banner (e "feita hoje" só quando feita)', !fails.length, fails.slice(0, 6).join(' | '));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/huntart.js antes de js/events.js', idx.indexOf('js/huntart.js') > 0 && idx.indexOf('js/events.js') > idx.indexOf('js/huntart.js'));
+  const evs = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8'), sys = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('a aba Eventos mostra a caçada com o banner (e abre o painel da caçada), o painel também tem o banner', /kind === 'cacada' \? Screens\.huntCard\(ev\)/.test(evs) && /HuntArt\.banner/.test(evs) && /Screens\.huntPanel\(\)/.test(evs) && /HuntArt\.banner/.test(sys));
+  check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exitCode = fail ? 1 : 0;

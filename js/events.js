@@ -5,6 +5,8 @@
 // pesca. Tudo que vale é decidido no servidor (server/events.js): a tela pede, mostra e joga o mini game
 // (js/data/events.js) com a semente que o servidor mandou, e devolve só os toques; o servidor joga de novo
 // e decide o peixe, o tamanho, a qualidade e os pontos.
+// Desde a v0.35 a Caçada aos Soberanos fica na lista para sempre depois de vencer A Verdade (huntCard), com o
+// banner do chefe de hoje (HuntArt, js/huntart.js), e abre o painel da caçada (Screens.huntPanel).
 // =============================================================
 
 // ---------------- arte do festival (pixel art em canvas pequeno, ampliado por número inteiro) ----------------
@@ -182,9 +184,10 @@ Object.assign(Screens, {
     Screens.topbar();
     Sound.music('festival');
     const list = el('div', { class: 'ev-list' }, el('p', { class: 'muted' }, 'Carregando os eventos...'));
+    const sub = el('p', { class: 'small muted' }, 'Eventos com data marcada: cada um tem a sua trilha de prêmios (grátis e premium) e algo especial para fazer.');
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
       el('h1', null, 'Eventos'),
-      el('p', { class: 'small muted' }, 'Eventos com data marcada: cada um tem a sua trilha de prêmios (grátis e premium) e algo especial para fazer.'),
+      sub,
       list,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
@@ -194,9 +197,36 @@ Object.assign(Screens, {
       if (WorldView.refreshEventsBadge) WorldView.refreshEventsBadge();
       if (Screens.current !== 'events') return;
       list.innerHTML = '';
+      if (r.events.some((e) => e.kind === 'cacada')) sub.textContent = 'A Caçada aos Soberanos fica aqui todo dia, com o chefe de hoje. Os eventos com data marcada têm a sua trilha de prêmios (grátis e premium) e algo especial para fazer.';
       if (!r.events.length) { list.appendChild(el('div', { class: 'panel muted' }, 'Nenhum evento agora. Fique de olho: eles voltam!')); return; }
-      for (const ev of r.events) list.appendChild(Screens.eventCard(ev));
+      for (const ev of r.events) list.appendChild(ev.kind === 'cacada' ? Screens.huntCard(ev) : Screens.eventCard(ev));
     });
+  },
+  // a Caçada aos Soberanos (v0.35): fica na lista para sempre depois de vencer A Verdade, em primeiro, com o banner do
+  // chefe de hoje (o mesmo para todos; quem sorteia é o servidor) e abre o painel da caçada
+  huntCard(ev) {
+    const h = ev.hunt, boss = h.boss, now = Date.now();
+    const art = festivalCanvas(160, 88, (ctx, t, W, H) => HuntArt.banner(ctx, W, H, t, h), { maxScale: 4 });
+    const open = () => Screens.huntPanel();
+    const card = el('div', { class: 'ev-card hunt-card' + (h.done ? ' done' : ''), role: 'button', tabindex: '0', 'aria-label': ev.name + ': ' + boss.name, onclick: open,
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } }, [
+      el('div', { class: 'ev-card-art' }, art),
+      el('div', { class: 'ev-card-body' }, [
+        el('div', { class: 'ev-card-top' }, [
+          el('b', null, ev.name),
+          el('span', { class: 'chip' + (h.done ? ' ev-done' : ' ev-live') }, (h.done ? 'feita hoje · outro chefe em ' : 'troca em ') + fmtLeft(h.resetsAt - now)),
+        ]),
+        el('span', { class: 'small muted' }, ev.desc),
+        el('div', { class: 'ev-card-stats' }, [
+          el('span', { class: 'chip' }, 'Hoje: ' + boss.name),
+          el('span', { class: 'chip' }, (boss.type === 'global' ? 'Boss Global' : 'Soberano') + ' · ' + boss.mapName),
+          h.done ? null : el('span', { class: 'chip' }, [UI.itemIcon('energy', 16), ' ' + h.energy + ' por tentativa']),
+          h.done ? null : el('span', { class: 'chip ev-claim' }, h.here ? 'Ele está neste mapa!' : 'Para caçar hoje'),
+        ]),
+      ]),
+    ]);
+    requestAnimationFrame(() => art.fit && art.fit());
+    return card;
   },
   eventCard(ev) {
     const now = Date.now();

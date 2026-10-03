@@ -273,9 +273,10 @@ Depois de vencer (os dois):
                                                    (Soberana/Celeste), em até 10 min; boss.release desiste
 
 Caçada aos Soberanos (v0.33), depois de vencer A Verdade, um chefe por dia, sozinho:
-                -> (HTTP) hunt.info          o chefe de hoje desta conta (sorteado no servidor por ciclo, sem
-                                             guardar nada: cada ciclo de 17 dias passa por todos), no nível 90,
-                                             onde ele está, o prêmio e se já foi feita hoje (também no quests.log)
+                -> (HTTP) hunt.info          o chefe de hoje, o mesmo para todos (v0.35; sorteado no servidor por
+                                             ciclo, sem guardar nada e sem a conta: cada ciclo de 17 dias passa
+                                             por todos), no nível 90, onde ele está, o prêmio e se já foi feita
+                                             hoje (também no quests.log e, em primeiro, no events.list)
 no mapa do chefe -> (HTTP) hunt.fight {monsters}  confere a caçada aberta e não feita hoje, o mapa, os monstros
                                              (seus, na equipe, sem nocaute, até 3, no máximo 10 níveis abaixo) e
                                              60 de energia; simula contra o chefe no nível 90 com a vida e o dano

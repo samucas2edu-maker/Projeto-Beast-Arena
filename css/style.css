@@ -1034,6 +1034,13 @@ details.panel[open] > summary { margin-bottom: 8px; }
 .chip.ev-live { border-color: #43d6d0; color: #9ff5e8; }
 .chip.ev-claim { border-color: #6dff8b; color: #6dff8b; animation: badge-pop 1.2s ease-in-out infinite; }
 .chip.ev-prem { border-color: #ffd43b; color: #ffd43b; background: #2a2210; }
+/* Caçada aos Soberanos na lista de eventos e no painel (v0.35): o banner do chefe de hoje */
+.ev-card.hunt-card { border-color: #ff9a5a; background: #1e1814; }
+.ev-card.hunt-card .ev-card-art { background: #0b0812; }
+.ev-card.hunt-card .ev-card-top b { color: #ffb37a; }
+.ev-card.hunt-card.done { border-color: #4f8a5a; }
+.chip.ev-done { border-color: #6dff8b; color: #b8ffc8; }
+.hunt-banner { line-height: 0; overflow: hidden; background: #0b0812; border: 2px solid #ff9a5a; margin: 0 0 8px; }
 .ev-screen h3 { margin: 4px 0 6px; }
 .ev-hero { border: 2px solid #c9874a; background: linear-gradient(#241a46, #14202c 70%); margin-bottom: 10px; box-shadow: 0 3px 0 #0a111a; }
 .ev-banner { line-height: 0; overflow: hidden; }

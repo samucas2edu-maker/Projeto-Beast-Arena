@@ -20,10 +20,11 @@
 //    poção especial (Soberana para regional, Celeste para global),
 //    uma tentativa por vitória (boss.docilize).
 //  - Caçada aos Soberanos (v0.33, depois de vencer A Verdade): todo
-//    dia um chefe sorteado (qualquer Soberano ou Boss Global) volta no
-//    nível da caçada, só para este jogador, que o enfrenta sozinho
-//    (até 3 monstros) no mapa do chefe; um por dia, energia por
-//    tentativa, e o docilizado já vem nesse nível (hunt.info/hunt.fight).
+//    dia um chefe sorteado (qualquer Soberano ou Boss Global; desde a
+//    v0.35 o mesmo para todos os jogadores) volta no nível da caçada, e
+//    cada jogador o enfrenta sozinho (até 3 monstros) no mapa do chefe;
+//    um por dia, energia por tentativa, e o docilizado já vem nesse nível
+//    (hunt.info/hunt.fight; a caçada também fica na lista de eventos).
 // =============================================================
 
 const { capturedRegional, asCreature, bossSummonSpecs, huntBossSpec } = require('./content');
@@ -282,23 +283,24 @@ function createBosses(H) {
 
   // ---------------- Caçada aos Soberanos (v0.33) ----------------
   // Depois de vencer A Verdade pela primeira vez (mundo.json › cacada.unlock), todo dia um chefe do vale (qualquer
-  // Soberano ou Boss Global) volta no nível da caçada (90), só para este jogador: ele o enfrenta sozinho (até 3 monstros
-  // da equipe ativa), no mapa do chefe, por 60 de energia a tentativa. Vencendo, a caçada do dia acaba (um chefe por
-  // dia) e dá para tentar docilizar o chefe com a poção especial: ele já vem no nível da caçada. O chefe do dia sai de
-  // um sorteio por conta e por ciclo: a cada ciclo de N dias (N chefes) passam todos, numa ordem embaralhada; nada fica
-  // guardado (a mesma conta no mesmo dia tem sempre o mesmo chefe, e o Soberano do dia é sempre o mesmo monstro).
+  // Soberano ou Boss Global) volta no nível da caçada (90): cada jogador o enfrenta sozinho (até 3 monstros da equipe
+  // ativa), no mapa do chefe, por 60 de energia a tentativa. Vencendo, a caçada do dia acaba (um chefe por dia) e dá
+  // para tentar docilizar o chefe com a poção especial: ele já vem no nível da caçada. O chefe do dia é o MESMO PARA
+  // TODOS (v0.35, pedido do dono do jogo): sai de um sorteio por ciclo, igual em todo o servidor (a cada ciclo de N dias,
+  // N chefes, passam todos, numa ordem embaralhada); nada fica guardado (o mesmo dia tem sempre o mesmo chefe, e o
+  // Soberano do dia é o mesmo monstro, com as mesmas cores, para todo mundo).
   // Os Bosses Globais (feitos para grupos) usam a vida e o dano de "cacada" (bosses.json): a versão para uma equipe solo.
   const DAY_MS = 86400e3;
   const huntCfg = () => C().world.cacada || null;
   const huntOpen = (p) => { const c = huntCfg(); return !!(c && p.bosses && p.bosses[c.unlock] > 0); };
   const lastHunt = new Map();   // conta -> hora da última luta da caçada (uma simulação a cada HUNT_GAP)
   const HUNT_GAP = 3000;
-  function huntToday(p, accountId, now) {
+  function huntToday(p, now) {
     const c = huntCfg();
     const ids = Object.keys(C().bosses).sort();
     const dayN = Math.floor(now / DAY_MS);          // dia UTC, o mesmo de progress.dayOf
     const cycle = Math.floor(dayN / ids.length);
-    const rng = G.makeRng(G.hashString('cacada:' + accountId + ':' + cycle));
+    const rng = G.makeRng(G.hashString('cacada:' + cycle));   // sem a conta: o mesmo sorteio para todos
     const order = ids.slice();
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
     const day = H.progress.dayOf(now);
@@ -314,12 +316,12 @@ function createBosses(H) {
     }
     return r;
   }
-  // o chefe da caçada: o Soberano é sorteado como os outros (do dia e da conta, sempre o mesmo), o Boss Global é o de
-  // sempre; os dois no nível da caçada
-  function huntMon(accountId, t, def) {
+  // o chefe da caçada: o Soberano é sorteado como os outros (pelo dia: o mesmo monstro para todos), o Boss Global é o
+  // de sempre; os dois no nível da caçada
+  function huntMon(t, def) {
     let m;
     if (def.type === 'regional') {
-      const sp = def.spec, seed = G.hashString('cacada:' + accountId + ':' + t.day + ':' + def.id);
+      const sp = def.spec, seed = G.hashString('cacada:' + t.day + ':' + def.id);
       m = H.clone(G.generateMonster({ family: sp.family, element: sp.element, level: t.level, biome: sp.biome, rng: G.makeRng(seed) }));
       m.tint = G.rollBossTint(G.makeRng(G.hashString('cores:' + seed)));
       m.size = sp.size;
@@ -332,13 +334,13 @@ function createBosses(H) {
     return m;
   }
   // o que a tela mostra da caçada de hoje (painel e diário)
-  function huntView(p, accountId, here) {
+  function huntView(p, here) {
     if (!huntOpen(p)) return null;
-    const t = huntToday(p, accountId, Date.now()), def = C().bosses[t.boss];
+    const t = huntToday(p, Date.now()), def = C().bosses[t.boss];
     const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
     return {
       day: t.day, done: t.done, resetsAt: t.resetsAt, level: t.level, energy: t.energy, max: MAX_MONSTERS,
-      boss: { id: def.id, name: def.name, type: def.type, map: def.map, mapName: C().maps[def.map].name, mon: huntMon(accountId, t, def), hint: def.hint, mechanics: mechanicList(def) },
+      boss: { id: def.id, name: def.name, type: def.type, map: def.map, mapName: C().maps[def.map].name, mon: huntMon(t, def), hint: def.hint, mechanics: mechanicList(def) },
       here: !!(here && here.map === def.map), rewards: huntRewards(def),
       potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
       owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
@@ -346,13 +348,13 @@ function createBosses(H) {
     };
   }
   // a caçada no Diário (com a seta das missões até o chefe do dia)
-  function huntLog(p, accountId, here) {
-    const v = huntView(p, accountId, here);
+  function huntLog(p, here) {
+    const v = huntView(p, here);
     if (!v) return null;
     const goal = { type: 'defeat', count: 1, kind: 'boss', boss: v.boss.id };
     return {
       id: 'cacada', name: 'Caçada aos Soberanos', daily: true, hunt: v,
-      desc: 'Todo dia um chefe do vale volta no nível ' + v.level + ': enfrente-o sozinho (até ' + MAX_MONSTERS + ' monstros, ' + v.energy + ' de energia por tentativa) e tente docilizá-lo. Um chefe por dia.',
+      desc: 'Todo dia um chefe do vale volta no nível ' + v.level + ', o mesmo para todos os jogadores: enfrente-o sozinho (até ' + MAX_MONSTERS + ' monstros, ' + v.energy + ' de energia por tentativa) e tente docilizá-lo. Um chefe por dia.',
       main: false, done: false, step: 0, steps: 1, n: v.done ? 1 : 0, count: null,
       stepDesc: v.done ? 'Feita hoje! Amanhã tem outro chefe.' : 'Chefe de hoje: ' + v.boss.name + ' (nível ' + v.level + '), em ' + v.boss.mapName,
       target: v.done ? null : { type: 'defeat', npc: null, map: v.boss.map, item: null, recipe: null, job: null },
@@ -368,7 +370,7 @@ function createBosses(H) {
     const unlock = C().bosses[c.unlock];
     if (!huntOpen(p)) fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (unlock ? unlock.name : 'o último chefe') + ' pela primeira vez.');
     const now = Date.now();
-    const t = huntToday(p, ctx.account.id, now);
+    const t = huntToday(p, now);
     if (t.done) fail(409, 'Você já caçou hoje. Amanhã tem outro chefe.');
     const def = C().bosses[t.boss];
     const w = H.needWorld(ctx);
@@ -384,7 +386,7 @@ function createBosses(H) {
     H.progress.dailyTask(p, 'bossFight');
     const uids = new Set();
     const x = { accountId: ctx.account.id, p, mons: takeMons(p, team.map((m) => m.id), MAX_MONSTERS, uids) };
-    const bossMon = huntMon(ctx.account.id, t, def);
+    const bossMon = huntMon(t, def);
     const { b, setup } = simulateFight(def, def.map, [x], bossMon, huntBossSpec(G, C().bosses, def, t.level), uids);
     const won = b.winner === 0;
     const r = settle(def, def.map, x, b, won, bossMon, { day: t.day, level: t.level });
@@ -396,10 +398,10 @@ function createBosses(H) {
 
   // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção e, se ele é o chefe da
   // caçada de hoje, a caçada)
-  function info(p, def, accountId, here) {
+  function info(p, def, here) {
     const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
     const mon = def.type === 'regional' ? sovereign(p, def) : def.mon;
-    const hv = accountId != null ? huntView(p, accountId, here) : null;
+    const hv = huntView(p, here);
     return {
       hunt: hv && hv.boss.id === def.id ? hv : undefined,
       id: def.id, type: def.type, name: def.name, mon: H.clone(mon), hint: def.hint,
@@ -420,7 +422,7 @@ function createBosses(H) {
       const w = H.needWorld(ctx);
       if (w.map !== def.map) fail(409, 'Esse chefe não está neste mapa.');
       const had = p.sovereigns && has(p.sovereigns, def.id);
-      const out = info(p, def, ctx.account.id, w);
+      const out = info(p, def, w);
       if (!had && def.type === 'regional') ctx.dirty = true;   // sorteou o Soberano agora: grava
       return { boss: out };
     };
@@ -460,7 +462,7 @@ function createBosses(H) {
     // Caçada aos Soberanos: o chefe de hoje (o painel e o diário; de qualquer lugar)
     Cmd['hunt.info'] = (ctx) => {
       const p = H.need(ctx);
-      const v = huntView(p, ctx.account.id, H.world.presence(ctx.account.id));
+      const v = huntView(p, H.world.presence(ctx.account.id));
       if (!v) { const c = huntCfg(), u = c && C().bosses[c.unlock]; fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (u ? u.name : 'o último chefe') + ' pela primeira vez.'); }
       return { hunt: v };
     };
