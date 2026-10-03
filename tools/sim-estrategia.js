@@ -12,11 +12,13 @@
 //  - mal planejada: só dano (sem tanque nem suporte) e traços que não
 //    combinam com a função
 //
-// Metas do projeto para os selvagens (Alfa) contra 3 monstros de jogador (v0.13):
+// Metas do projeto para os selvagens (Alfa e bando) contra 3 monstros de jogador (v0.34, pedido do dono do jogo: os
+// selvagens estavam fracos demais; agora o Alfa vale mesmo por 3 monstros, como uma equipe sem plano do mesmo nível):
 //                    10 níveis abaixo   mesmo nível   10 níveis acima
-//   sem plano             ~60%              ~75%           ~95%
-//   planejada             ~75%              ~95%           ~99%
-//   (tabela inteira nas regiões 1 e 2; a região 0 fica um pouco mais fácil e a 3 um pouco mais difícil)
+//   sem plano         (o nível decide)      ~50%           ~95%
+//   planejada         (o nível decide)      ~80%           ~99%
+//   (tabela inteira nas regiões 1 e 2; a região 0 fica um pouco mais fácil e a 3 um pouco mais difícil; com 5 níveis
+//   de diferença, só referência). Metas antigas (v0.13): sem plano ~60% · 75% · 95%, planejada ~75% · 95% · 99%.
 // Equipe contra equipe (treinador, nível 20, 200 lutas por caso):
 //   planejada x sem plano do mesmo nível ............ 75% ou mais
 //   planejada x sem plano com +10 níveis ............ 55% ou mais
@@ -57,6 +59,16 @@
 //   sem plano 9,5% · 16,5% · 29,5% · 31,5% · 55% / 76% / 99,5%; planejada 18% · 31,5% · 45% · 61% · 80% / 92,5% / 100%.
 //   Bando: sem plano 3% / 77,5% / 99%, planejada 10,5% / 89,5% / 100%. As metas de "10 níveis abaixo" ficaram fora
 //   de alcance com a regra nova; o teto das lutas (LEVEL_CAP) proíbe mais de 10 níveis abaixo.
+// Medido na v0.34 (Alfa e bando 30% mais fortes: vida ×1,3, dano ×1,14; 200 lutas por caso; regiões 1 e 2, média),
+//   10 · 5 níveis abaixo / igual / 5 · 10 acima:
+//   Alfa:  sem plano 5,5% · 19% / 54% / 88,5% · 98,5%, planejada 10,5% · 31,5% / 75,5% / 96% · 100%
+//          (região 0: 62% e 87%; região 3: 37% e 77%)
+//   Bando: sem plano 0,5% · 9,5% / 52% / 89,5% · 98,5%, planejada 4,5% · 25,5% / 79,5% / 96,5% · 99,5%
+//   Antes (v0.33, os mesmos casos): Alfa sem plano 11% · 29% / 77% / 96,5% · 98,5%, planejada 16% · 50% / 90% / 99,5% · 100%
+//   (região 0: 79% e 94%; região 3: 64% e 87%); Bando sem plano 3,5% · 23,5% / 73% / 94% · 99%, planejada 10% · 52,5% /
+//   91,5% / 98% · 99,5%. Equipe contra equipe não muda (planejada x sem plano 78%; tática 59%). Com um só ajuste (vida
+//   e dano juntos) a planejada fica uns 5 pontos abaixo da meta quando a sem plano chega nela: contra o Alfa o plano
+//   rende um pouco menos que contra outra equipe.
 // O nível pesa pela diferença de nível no dano (LEVEL_GAP/levelGapMult em js/battle.js): universal desde a v0.19.
 //
 // Uso:  node tools/sim-estrategia.js [lutas por caso] [nível]
@@ -172,13 +184,13 @@ rate('planejada x mal planejada (+20 níveis)', (i) => { const r = G.makeRng(23 
 rate('sem plano x sem plano (+10 níveis)', (i) => { const r = G.makeRng(19 + i * 7); return fight(randomTeam(r, LEVEL), randomTeam(r, LEVEL + 10), 3900 + i); }, '(referência)');
 console.log('');
 const wild = (r) => [randomMon(r, LEVEL)];
-const TARGET = { u: { '-10': '~60%', 0: '~75%', 10: '~95%' }, p: { '-10': '~75%', 0: '~95%', 10: '~99%' } };
+const TARGET = { u: { '-10': '(o nível decide)', '-5': '(referência)', 0: '~50%', 5: '(referência)', 10: '~95%' }, p: { '-10': '(o nível decide)', '-5': '(referência)', 0: '~80%', 5: '(referência)', 10: '~99%' } };
 const alfa = (tier, mode, dl) => rate('Alfa ' + tier + ' x 3 ' + (mode === 'p' ? 'planejados' : 'sem plano') + ' (' + (dl > 0 ? '+' + dl : dl) + ' níveis)', (i) => {
   const r = G.makeRng((mode === 'p' ? 29 : 23) + i * 7 + tier + dl * 3);
   const team = mode === 'p' ? plannedTeam(r, LEVEL + dl) : randomTeam(r, LEVEL + dl);
   return fight(team, wild(r), (mode === 'p' ? 5900 : 4900) + i, { mode: 'wild', alpha: tier, tactics: [3, tier] });
 }, TARGET[mode][dl]);
-for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, 0, 10]) alfa(tier, mode, dl);
+for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, -5, 0, 5, 10]) alfa(tier, mode, dl);
 for (const tier of [0, 3]) for (const mode of ['u', 'p']) alfa(tier, mode, 0);
 // Bandos: a mesma meta do Alfa (PACK em js/battle.js); tamanho sorteado como no mundo
 const bando = (tier, mode, dl) => rate('Bando ' + tier + ' x 3 ' + (mode === 'p' ? 'planejados' : 'sem plano') + ' (' + (dl > 0 ? '+' + dl : dl) + ' níveis)', (i) => {
@@ -188,7 +200,7 @@ const bando = (tier, mode, dl) => rate('Bando ' + tier + ' x 3 ' + (mode === 'p'
   B.forEach((m) => { m.id = 'p' + Math.floor(r() * 1e9); });
   return fight(team, B, (mode === 'p' ? 5900 : 4900) + i, { mode: 'pack', pack: tier, tactics: [3, tier] });
 }, TARGET[mode][dl]);
-for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, 0, 10]) bando(tier, mode, dl);
+for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, -5, 0, 5, 10]) bando(tier, mode, dl);
 rate('Alfa 2 x 1 monstro (mesmo nível)', (i) => { const r = G.makeRng(31 + i * 7); return fight(randomTeam(r, LEVEL, 1), wild(r), 6900 + i, { mode: 'wild', alpha: 2, tactics: [3, 2] }); }, '(referência)');
 console.log('');
 rate('tática 3 x tática 0 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(41 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 8900 + i, { tactics: [3, 0] }); }, '60%+');

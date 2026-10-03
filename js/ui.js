@@ -521,7 +521,7 @@ const UI = {
       growth: { icon: 'st_growth', name: 'Crescimento', v: mon.growthMult || 1, f: (v) => n(v, 2), pre: '×', rg: rg.growth,
         info: () => 'Quanto os atributos crescem a cada nível, comparado ao crescimento da raça. Sorteado ao nascer; não muda.' },
       docility: { icon: 'potion', name: 'Docilidade', v: mon.docility || 0, f: p0, u: '%', rg: rg.docility,
-        info: () => 'Sorteada ao nascer. A chance de aceitar a docilização é a docilidade menos 0,2% por nível acima do 1 (agora ' + p1(docilityChance(mon)) + '%), vezes a eficácia da poção.' },
+        info: () => 'Sorteada ao nascer. A chance de aceitar a docilização é a docilidade menos 0,2% por nível acima do 1 (agora ' + p1(docilityChance(mon)) + '%), vezes a diferença de nível com o seu monstro mais forte na luta e a eficácia da poção. ' + UI.TAME_RULE },
       str: { icon: 'st_str', name: 'Força', v: st.str, f: n, rg: rg.str, gene: 'str',
         info: () => 'Dano físico: poder × (0,5 + Força ÷ 30); com ' + n(st.str) + ', ×' + n(dmgMult(st.str), 2) + '. Também empurra e arremessa mais longe (× √(Força ÷ 15)).' },
       elem: { icon: 'st_elem', name: 'Elemento', v: st.elem, f: n, rg: rg.elem, gene: 'elem', pal: { o: E.dark, a: E.color, b: E.light },
@@ -602,6 +602,15 @@ const UI = {
   },
   XP_LEVEL_RULE: 'Experiência pela diferença de nível (comparada ao seu monstro mais fraco na luta): cada nível que o inimigo estiver abaixo tira ' + Math.round(XP_LEVEL.below * 100) + '% (' + Math.round(1 / XP_LEVEL.below) + ' ou mais abaixo: nada); até ' + XP_LEVEL.freeAbove + ' acima vem inteira e, depois disso, cada nível tira ' + Math.round(XP_LEVEL.above * 100) + '%.',
   LEVEL_RULE: 'Diferença de nível: cada nível acima do alvo dá +10% de dano e cada nível abaixo, −5% (até 10 níveis). Cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele.',
+  // docilização pela diferença de nível (tameLevelMult, a mesma conta do servidor): o selvagem contra o monstro mais
+  // forte de quem lutou
+  tameLevelText(wildLevel, top) {
+    const d = (wildLevel || 1) - (top || 1), k = '×' + fmtNum(tameLevelMult(wildLevel, top));
+    if (d > 0) return d + (d === 1 ? ' nível acima' : ' níveis acima') + ' do seu monstro mais forte na luta (nível ' + top + '): ' + k + ', bem mais difícil';
+    if (d === 0) return 'mesmo nível do seu monstro mais forte na luta: ' + k + ', mais fácil';
+    return -d + (d === -1 ? ' nível abaixo' : ' níveis abaixo') + ' do seu monstro mais forte na luta (nível ' + top + '): ' + k + ', mais fácil';
+  },
+  TAME_RULE: 'Docilizar pela diferença de nível (comparada ao seu monstro mais forte na luta): no mesmo nível a chance vale ×' + fmtNum(TAME_LEVEL.same) + ' e cada nível abaixo soma ' + fmtNum(TAME_LEVEL.perBelow) + ' (até ×' + fmtNum(TAME_LEVEL.max) + '); cada nível acima a multiplica por ' + fmtNum(TAME_LEVEL.perAbove) + (TAME_LEVEL.perAbove === 0.5 ? ' (corta pela metade)' : '') + '.',
   // XP dividida entre quem lutou (xpShare): o texto sai da conta do jogo
   XP_SPLIT_TEXT: 'sozinho, o monstro leva toda a experiência; com 2, cada um leva ' + Math.round(xpShare(100, 2)) + '%; com 3, ' + Math.round(xpShare(100, 3)) + '%',
   // bônus de XP de quem paga (PAID_XP): b = o que o servidor aplicou numa vitória ({ pass, sub }) ou, sem b,

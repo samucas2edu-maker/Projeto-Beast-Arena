@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.33.0';
+const GAME_VERSION = '0.34.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -329,6 +329,8 @@ const Game = {
       const r = await Net.cmd('battle.start', { encounterId: ctx.encounter.id, monsterIds: ids });
       this.notesAfter = r.notes || [];
       ctx.battleId = r.battle.id;
+      // o monstro mais forte de quem lutou (docilizar: a diferença de nível conta a partir dele, como no servidor)
+      ctx.teamTop = Math.max(1, ...r.battle.setup.teamA.map((m) => m.level || 1));
       ctx.result = r.result;
       ctx.refights = 0;
       ctx.refightResult = null;
@@ -395,7 +397,7 @@ const Game = {
     } else {
       ctx.refights++;
       ctx.refightResult = r.refight;
-      UI.toast(wild.name + ' recusou a docilização e voltou a lutar com 15% da vida!', 'warn');
+      UI.toast(wild.name + ' recusou a docilização' + (typeof r.chance === 'number' ? ' (a chance era de ' + fmtPct(r.chance, 1) + ')' : '') + ' e voltou a lutar com 15% da vida!', 'warn');
       ctx.battle.refight(ECONOMY.refightHpFrac, ctx.pack ? ctx.pick || 0 : undefined);
       BattleView.resume();
     }
@@ -892,12 +894,13 @@ const Screens = {
     const enemyNote = ctx.mode === 'wild' && ctx.pack
       ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffcc4d', fontWeight: 'normal' } }, packName + ': '), packLines.join('; ') + '. Depois da vitória, escolha qual docilizar.'])
       : ctx.mode === 'wild'
-      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).'])
+      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (vezes a diferença de nível com o seu monstro mais forte na luta e a eficácia da poção).'])
       : el('div', null, [el('div', { class: 'small', style: { marginTop: '6px' } }, 'Os inimigos ' + TACT[Math.min(3, tier + (ctx.trainer && ctx.trainer.leader ? 1 : 0))] + '.'), UI.synergyBox(ctx.enemies)]);
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? (ctx.pack ? 'Bando' : 'Selvagem') : 'Equipe do oponente'), enemyGrid, enemyNote]));
     const myGrid = el('div', { class: 'grid cols-3 mgrid' });
     const mySyn = el('div');
     const xpNote = el('p', { class: 'small' });
+    const tameNote = el('p', { class: 'small' });   // docilizar depois: a diferença de nível com o mais forte de quem luta
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
     const renderMine = () => {
       mySyn.innerHTML = '';
@@ -909,6 +912,14 @@ const Screens = {
       xpNote.textContent = tmin != null ? UI.xpLevelText(xm, tmin) : '';
       xpNote.style.color = xm <= 0 ? '#ff8a7a' : '#ffcf7a';
       xpNote.style.display = xpNote.textContent ? '' : 'none';
+      // docilizar depois da vitória (v0.34): a chance pesa pela diferença de nível com o mais forte de quem luta
+      if (ctx.mode === 'wild' && chosen.length) {
+        const top = Math.max(...chosen.map((m) => m.level || 1));
+        const w = ctx.enemies.reduce((a, e) => ((e.level || 1) > (a.level || 1) ? e : a), ctx.enemies[0]);
+        tameNote.textContent = 'Docilizar depois' + (ctx.pack ? ' (o de nível mais alto do bando)' : '') + ': ' + UI.tameLevelText(w.level, top) + '.';
+        tameNote.style.color = (w.level || 1) > top ? '#ff8a7a' : '#7dffb0';
+        tameNote.style.display = '';
+      } else tameNote.style.display = 'none';
       myGrid.innerHTML = '';
       for (const m of team) {
         const sel = selected.has(m.id);
@@ -941,6 +952,7 @@ const Screens = {
       el('p', { class: 'small muted' }, UI.XP_LEVEL_RULE),
       myGrid,
       xpNote,
+      tameNote,
       mySyn,
     ]));
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
@@ -953,12 +965,14 @@ const Screens = {
 
   // ---------------- Docilização ----------------
   docilize(ctx) {
+    // diferença de nível (v0.34): a chance conta a partir do monstro mais forte de quem lutou (a mesma conta do servidor)
+    const top = ctx.teamTop || 1;
     // bando: primeiro escolhe qual dos vencidos docilizar (fica valendo nas tentativas seguintes)
     if (ctx.pack && !ctx.pickLocked && ctx.pick == null) {
       const list = el('div', { class: 'grid cols-3 mgrid compact' }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, ignoreKo: true,
-        extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ffcc4d' } }, (i === 0 ? 'LÍDER · ' : '') + fmtPct(docilityChance(m))),
+        extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: (m.level || 1) > top ? '#ff8a7a' : '#ffcc4d' } }, (i === 0 ? 'LÍDER · ' : '') + fmtPct(Math.min(0.99, docilityChance(m) * tameLevelMult(m.level, top)))),
         onclick: () => { mp.close(); ctx.pick = i; Screens.docilize(ctx); } })));
-      const mp = UI.modal(el('div', null, [el('p', { class: 'small' }, 'O bando foi vencido! Toque no monstro que você quer tentar docilizar.'), list,
+      const mp = UI.modal(el('div', null, [el('p', { class: 'small' }, 'O bando foi vencido! Toque no monstro que você quer tentar docilizar (embaixo, a docilidade de cada um contra o seu monstro mais forte na luta, nível ' + top + ': quem está acima dele é bem mais difícil).'), list,
         el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '8px' } }, [el('button', { class: 'btn', onclick: () => {
           mp.close(); ctx.released = true; Net.cmd('battle.release', { battleId: ctx.battleId }).catch(() => {}); Screens.results(ctx);
         } }, 'Deixar ir')])]), { title: 'Qual docilizar?', closable: false });
@@ -966,11 +980,13 @@ const Screens = {
     }
     const wild = ctx.enemies[ctx.pick || 0];
     const base = docilityChance(wild);
+    const lvMult = tameLevelMult(wild.level, top);
     const body = el('div', null);
     body.appendChild(el('div', { class: 'row' }, [UI.spriteBox(wild, 2), el('div', null, [
       el('div', { class: 'tiny' }, wild.name + ' · Nv ' + wild.level),
       el('div', { class: 'small' }, speciesName(wild)),
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
+      el('div', { class: 'small', style: { color: (wild.level || 1) > top ? '#ff8a7a' : '#7dffb0' } }, 'Nível: ' + UI.tameLevelText(wild.level, top)),
     ])]));
     // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
     body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
@@ -978,11 +994,12 @@ const Screens = {
     const jewel = trainerFx(Game.s).docility || 0;
     const treat = Game.s.treat && Game.s.treat.tries > 0 ? Game.s.treat : null;
     const extra = jewel + (treat ? treat.bonus : 0);
-    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção' + (extra ? ' × ' + fmtPct(1 + extra) + ' (' + [jewel ? 'suas joias' : '', treat ? 'o petisco' : ''].filter(Boolean).join(' e ') + ')' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × nível (×' + fmtNum(lvMult) + ') × eficácia da poção' + (extra ? ' × ' + fmtPct(1 + extra) + ' (' + [jewel ? 'suas joias' : '', treat ? 'o petisco' : ''].filter(Boolean).join(' e ') + ')' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    body.appendChild(el('p', { class: 'small muted' }, UI.TAME_RULE));
     if (treat) body.appendChild(el('div', { class: 'rw-line small ok-text' }, [UI.itemIcon(treat.id, 16), (ITEMS[treat.id] ? ITEMS[treat.id].name : 'Petisco') + ': +' + Math.round(treat.bonus * 100) + '% (vale nesta e em mais ' + (treat.tries - 1) + ' tentativa' + (treat.tries - 1 === 1 ? '' : 's') + ').']));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
-      const chance = Math.min(0.99, base * POTIONS[p].efficacy * (1 + extra));
+      const chance = tameChance(wild, top, POTIONS[p].efficacy, extra);
       body.appendChild(el('div', { class: 'potion-opt' }, [
         UI.itemIcon('p:' + p, 32),
         el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
@@ -1493,7 +1510,8 @@ const Screens = {
           li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
         ]),
         el('h3', null, 'Docilizar'),
-        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
+        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a diferença de nível vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
+        el('p', null, UI.TAME_RULE + ' Monstros do seu nível ou abaixo aceitam fácil; trazer um monstro de nível mais alto que a sua equipe para pular etapas fica bem difícil.'),
         el('h3', null, 'Bandos'),
         el('p', null, 'Às vezes os selvagens andam em bando: de 3 a 6 da mesma família, com um líder (no mapa, o monstro com dois companheiros e a pegada com o tamanho do bando). Cada um vale menos, mas são muitos: golpes em área, controle em grupo e quem protege os aliados rendem mais. Enquanto o líder (coroa dourada) está de pé o bando bate mais forte; derrubá-lo abala o bando. Nas regiões avançadas o líder uiva para curar o bando, eles cercam o mesmo alvo e alguns atacam pelos flancos.'),
         el('h3', null, 'Cenário vivo'),

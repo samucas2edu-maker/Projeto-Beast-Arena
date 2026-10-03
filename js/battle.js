@@ -171,25 +171,26 @@ const TEAM_SPREAD = { 1: [0], 2: [-45, 45], 3: [-80, 0, 80], 4: [-105, -35, 35, 
 
 // Alfa: o monstro selvagem (modo 'wild') luta sozinho contra a equipe inteira, com muito mais vida e dano.
 // O nível do Alfa (setup.alpha, 0 a 3, cresce com a região) acrescenta comportamentos que pedem estratégia.
-// Metas do projeto (tools/sim-estrategia.js, 3 monstros de jogador; LEVEL_GAP faz o nível pesar):
-//   sem plano: ~60% com 10 níveis abaixo, ~75% no mesmo nível, ~95% com 10 acima
-//   planejados: ~75%, ~95% e ~99%   (regiões iniciais um pouco mais fáceis, as finais um pouco mais difíceis)
+// Desde a v0.34 (pedido do dono do jogo: os selvagens estavam fracos demais) o Alfa vale mesmo por 3 monstros: no mesmo
+// nível, 3 monstros sem plano vencem ~50% (como contra outra equipe sem plano) e uma equipe planejada ~80%.
+// Metas e medições em tools/sim-estrategia.js (3 monstros de jogador; LEVEL_GAP faz o nível pesar; regiões iniciais
+// um pouco mais fáceis, as finais um pouco mais difíceis).
 const ALPHA = {
-  hp: 2.85, dmg: 1.28, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
+  hp: 3.7, dmg: 1.46, atkSpd: 1.3, regen: 1.5, cc: 0.25, weight: 1.8,
   cleave: 0.6, cleaveRange: 30,                 // o ataque básico acerta também um segundo inimigo por perto
   rageBelow: 0.5, rageDur: 6,                   // nível 1+: enfurece abaixo de metade da vida (uma vez)
   shellEvery: 12, shellPct: 0.05, shellDur: 4,  // nível 2+: escudo de tempos em tempos (quebre com dano rápido)
   quakeEvery: 10, quakePct: 0.03, quakeRadius: 85,  // nível 3: onda de choque em quem está perto (fique longe)
 };
-// Bando (modo 'pack'): de 3 a 6 selvagens contra a equipe, com a mesma dificuldade do Alfa (mesmas metas).
-// Cada um vale menos quanto maior o bando (hp e dmg por tamanho); o primeiro é o Líder do Bando.
+// Bando (modo 'pack'): de 3 a 6 selvagens contra a equipe, com a mesma dificuldade do Alfa (mesmas metas; 30% mais forte
+// desde a v0.34, como o Alfa). Cada um vale menos quanto maior o bando (hp e dmg por tamanho); o primeiro é o Líder.
 //  todos os níveis: Liderança (+dano do bando enquanto o líder está de pé); o líder caído abala o bando (Enfraquecido)
 //  nível 1+: Uivo do líder de tempos em tempos (cura o bando e acelera)
 //  nível 2+: Cerco (cada outro membro no mesmo alvo dá +dano)
 //  nível 3: Emboscada (1 ou 2 começam escondidos nos flancos, perto da retaguarda)
 // Metas e medições em tools/sim-estrategia.js.
 const PACK = {
-  hp: { 3: 0.76, 4: 0.55, 5: 0.415, 6: 0.33 }, dmg: { 3: 0.76, 4: 0.55, 5: 0.415, 6: 0.33 },
+  hp: { 3: 0.99, 4: 0.715, 5: 0.54, 6: 0.43 }, dmg: { 3: 0.87, 4: 0.63, 5: 0.475, 6: 0.375 },
   leaderHp: 1.5, lead: 0.1, moraleDur: 5,
   howlEvery: 14, howlHeal: 0.08, howlHaste: 3,
   gang: 0.06, gangMax: 3, ambushDur: 2.5,

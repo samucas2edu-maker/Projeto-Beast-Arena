@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.33 · Caçada aos Soberanos diária, passo na hora e voo por cima dos obstáculos)
+# Beast Arena — versão para testes (v0.34 · selvagens mais fortes e docilização pelo nível)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.34 os selvagens ficaram mais fortes e docilizar passou a depender do nível.** Os monstros dos mapas estavam fracos demais: no mesmo nível, uma equipe sem plano vencia ~77% das vezes e uma planejada ~90%. Agora o **Alfa e os bandos têm 30% a mais** (vida ×1,3 e dano ×1,14) e o Alfa vale mesmo por 3 monstros: no mesmo nível, 3 monstros sem plano vencem ~54% e uma equipe planejada ~76% (o Bosque e o Rio continuam um pouco mais fáceis; das Ruínas em diante, mais difíceis). E a **docilização pesa pela diferença de nível com o seu monstro mais forte na luta**: no mesmo nível a chance vale **×1,6**, cada nível abaixo soma 0,1 (até **×2,2**) e **cada nível acima corta a chance pela metade**. No começo do jogo, com a Poção Dócil, um monstro comum do seu nível passa de ~29% para ~46% de chance; 5 níveis acima da sua equipe, cai para ~1,4%: ninguém pula etapas docilizando monstros fortes demais. A escolha da equipe, a lista do bando e a janela de docilizar mostram a conta. Detalhes em [Selvagens mais fortes e docilização pelo nível (v0.34)](#selvagens-mais-fortes-e-docilização-pelo-nível-v034).
 
 **Na v0.33 a Caçada aos Soberanos virou diária, o treinador anda na hora e quem voa passa por cima de tudo.** Depois de vencer **A Verdade** pela primeira vez, abre a **Caçada aos Soberanos**: todo dia um chefe do vale (qualquer um dos 11 Soberanos ou dos 6 Bosses Globais, sorteado pelo servidor para você) volta no **nível 90**, só para você. Vá até o mapa dele (o Diário mostra qual é e a seta dourada leva até lá), escolha até 3 monstros e cace: cada tentativa gasta **60 de energia** e é **um chefe por dia** (perder não acaba a caçada; vencer, sim). O prêmio é o da caçada (4.000 de ouro, 30 cristais e 5 insígnias) com os materiais do chefe, XP, DNA, receita e o que o Caçador extrai, e dá para **docilizá-lo com a poção especial: ele vem já no nível 90**. Os Bosses Globais, feitos para grupos, ganharam uma versão com menos vida e menos dano para a caçada solo, e todos os chefes foram calibrados no nível 90 (`node tools/sim-chefes.js 30 --cacada`). A missão antiga (vencer os 8 Soberanos de novo) saiu; o título "Lenda do Vale" agora vem com 30 caçadas, e há conquistas para a primeira e para caçar todos os 17. **O treinador não atrasa mais:** antes ele só começava a andar quando a resposta do servidor chegava (a ida e a volta pela rede, 100 a 300 ms no celular) e, ao soltar o joystick, ainda andava mais um pouco; agora o aparelho calcula o mesmo caminho que o servidor e anda na hora, e segue o caminho do servidor quando ele chega, sem voltar nem pular (quem decide continua sendo o servidor). E com uma **montaria que voa** (Grifo, Fênix e Grande Fênix) dá para **voar por cima de árvores, pedras, casas, penhascos, lava e nuvens**: voando, ela passa por cima de tudo e pode parar no ar em cima de um obstáculo; descer ali pousa no chão livre do lado. Detalhes em [Caçada aos Soberanos diária, passo na hora e voo (v0.33)](#caçada-aos-soberanos-diária-passo-na-hora-e-voo-v033).
 
@@ -160,6 +162,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Montaria: montar e descer com um toque | Bolsa › Selas › Montar; depois o botão da montaria no canto do mapa (ao lado do menu) |
 | Voar por cima dos obstáculos (Grifo, Fênix, Grande Fênix) | Montado numa sela que voa, ande ou toque além de árvores, pedras, casas e penhascos |
 | Caçada aos Soberanos (um chefe por dia, nível 90) | Depois de vencer A Verdade: Diário › Missões › Caçada aos Soberanos; no mapa do chefe, Caçar |
+| Docilizar pela diferença de nível (v0.34) | Toque num selvagem: a escolha da equipe mostra quanto vale docilizar depois; vencendo, a janela de docilizar mostra o nível e a chance de cada poção |
 | Viagem rápida | Menu › Viagem rápida |
 | Tutorial (dicas na hora certa) e *Como jogar* em abas | Ao jogar pela primeira vez; *Mais › Configurações › Rever as dicas*; *Mais › Como jogar* |
 | Editores de mapa e de arena, prévias de mapas e personagens | `npm run dev` → `http://localhost:8080/tools/editor-mapas.html` (ver [CONTEUDO.md](CONTEUDO.md)) |
@@ -334,6 +337,23 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Selvagens mais fortes e docilização pelo nível (v0.34)
+
+Dois pedidos do dono do jogo: os selvagens estavam fracos e fáceis de vencer, e docilizar monstros de nível mais alto que a equipe servia para pular etapas da história (enquanto docilizar no começo do jogo era difícil demais).
+
+| O quê | Como ficou |
+|---|---|
+| **Alfa e bandos 30% mais fortes** | `ALPHA` (vida 2,85 → 3,7; dano 1,28 → 1,46) e `PACK` (cada tamanho de bando, vida ×1,3 e dano ×1,14) em `js/battle.js`. Os comportamentos de cada região (fúria, escudo, onda de choque; uivo, cerco, emboscada) não mudaram. Treinadores, chefes, Coliseu e duelos também não |
+| Metas novas (`tools/sim-estrategia.js`) | O Alfa vale mesmo por 3 monstros: no mesmo nível, 3 monstros sem plano vencem ~50% (como contra outra equipe sem plano) e uma equipe planejada ~80%; com 10 níveis a mais, ~95% e ~99%; com 10 a menos, o nível decide |
+| Medido (200 lutas por caso, regiões 1 e 2) | Alfa: sem plano 54% no mesmo nível (antes 77%), planejada 75,5% (antes 90%); com 5 níveis a menos, 19% e 31,5% (antes 29% e 50%); com 5 a mais, 88,5% e 96%. Bando: sem plano 52% (antes 73%), planejada 79,5% (antes 91,5%). O Bosque e o Rio (região 0) ficaram em 62% e 87% (antes 79% e 94%); das Ruínas em diante (região 3), 37% e 77% (antes 64% e 87%). As lutas duram uns 5 segundos a mais |
+| **Docilizar pela diferença de nível** | Só selvagens (chefe tem a regra dele). O selvagem é comparado ao monstro de nível mais alto de quem lutou (o nível do começo da luta): no mesmo nível a chance vale ×1,6; cada nível abaixo soma 0,1, até ×2,2; cada nível acima corta pela metade (1 acima ×0,8; 2 acima ×0,4; 3 acima ×0,2; 5 acima ×0,05). Chance final = docilidade × nível × eficácia da poção × (1 + joias, montaria e petisco), até 99% (`tameLevelMult`/`tameChance` em `js/monster.js`, a mesma conta no servidor e na tela) |
+| Exemplos (monstro comum, docilidade ~45%) | Poção Dócil: mesmo nível ~46% (antes ~29%), 5 abaixo ~60%, 1 acima ~23%, 3 acima ~6%, 5 acima ~1,4%. Poção Harmonia no mesmo nível: ~71% (antes ~44%) |
+| Na tela | A escolha da equipe mostra, com quem vai lutar, quanto vale docilizar depois (verde: mais fácil; vermelho: mais difícil); a lista do bando mostra a docilidade de cada um contra o seu mais forte; a janela de docilizar mostra o nível, o multiplicador e a regra, e as chances de cada poção já com ele; se o monstro recusar, o aviso diz qual era a chance (o servidor devolve a que usou). Ajuda, dica do tutorial e ficha (Docilidade) explicam a regra |
+
+**Decisões minhas (revisem):** a referência é o monstro **mais forte** de quem lutou (quem já tem um monstro daquele nível não está pulando etapa); a meta nova dos selvagens é "o Alfa vale por 3 monstros" (50% sem plano, 80% planejada no mesmo nível); a experiência por vitória não mudou, então, com mais derrotas, o ritmo real pode ficar um pouco mais lento que o do `sim-ritmo` (que conta só o tempo das vitórias).
+
+Testes novos: `tools/test.js` (a regra: mesmo nível ×1,6, abaixo até ×2,2, acima pela metade, nunca sobe com o nível, teto de 99%, e servidor e tela com a mesma conta a partir do mais forte da luta); `tools/test-server.js` (a chance que o servidor usa e devolve é a da regra, com a equipe da luta).
 
 ## Caçada aos Soberanos diária, passo na hora e voo (v0.33)
 

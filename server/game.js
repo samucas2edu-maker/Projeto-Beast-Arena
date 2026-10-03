@@ -879,7 +879,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // joias (e algumas montarias) do treinador e o petisco do Domador (v0.30) aumentam a docilidade dos monstros enfrentados
     const treat = p.treat && p.treat.tries > 0 ? p.treat.bonus : 0;
     if (p.treat) { p.treat.tries--; if (!(p.treat.tries > 0)) p.treat = null; }
-    const chance = Math.min(0.99, G.docilityChance(wild) * G.POTIONS[potion].efficacy * (1 + (G.trainerFx(p).docility || 0) + treat));
+    // diferença de nível (v0.34): o selvagem comparado ao monstro mais forte de quem lutou (o nível de quando a luta começou)
+    const top = Math.max(1, ...rec.setup.teamA.map((m) => m.level || 1));
+    const chance = G.tameChance(wild, top, G.POTIONS[potion].efficacy, (G.trainerFx(p).docility || 0) + treat);
     if (rand() < chance) {
       const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
@@ -889,7 +891,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       rec.status = 'docilized';
       db.saveBattle(rec);
       const notes = questNotes(ctx, { type: 'docilize', map: rec.map, family: mon.family, element: mon.element });
-      return { success: true, monster: mon, where, notes };
+      return { success: true, monster: mon, where, notes, chance };
     }
     // recusou: volta a lutar com 15% da vida (mesma arena, mesmo estado)
     const b = replay(rec);
@@ -899,7 +901,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     persistHp(p, b);
     rec.status = b.winner === 0 ? 'docilize' : 'escaped';
     db.saveBattle(rec);
-    return { success: false, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
+    return { success: false, chance, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
   };
   Cmd['battle.release'] = (ctx, a) => {
     need(ctx);

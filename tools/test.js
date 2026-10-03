@@ -1208,6 +1208,27 @@ section('Docilização: revanche com 15% da vida');
   check('chance = docilidade × eficácia', Math.abs(docilityChance(B) * POTIONS.serene.efficacy - docilityChance(B) * 0.85) < 1e-12);
 }
 
+section('Docilização pela diferença de nível (v0.34)');
+{
+  // o selvagem comparado ao monstro mais forte de quem lutou: mesmo nível ou abaixo, mais fácil; acima, bem mais difícil
+  check('mesmo nível: ×' + fmtNum(TAME_LEVEL.same) + ' (mais fácil que antes)', tameLevelMult(20, 20) === TAME_LEVEL.same && TAME_LEVEL.same > 1);
+  check('cada nível abaixo soma ' + fmtNum(TAME_LEVEL.perBelow) + ' (até ×' + fmtNum(TAME_LEVEL.max) + ')', Math.abs(tameLevelMult(17, 20) - (TAME_LEVEL.same + 3 * TAME_LEVEL.perBelow)) < 1e-12 && tameLevelMult(1, 60) === TAME_LEVEL.max);
+  check('cada nível acima corta pela metade (1 acima ×0,8; 3 acima ×0,2; 5 acima ×0,05)', Math.abs(tameLevelMult(21, 20) - 0.8) < 1e-12 && Math.abs(tameLevelMult(23, 20) - 0.2) < 1e-12 && Math.abs(tameLevelMult(25, 20) - 0.05) < 1e-12);
+  let mono = true;
+  for (let d = -15; d < 12; d++) if (tameLevelMult(30 + d + 1, 30) > tameLevelMult(30 + d, 30) + 1e-12) mono = false;
+  check('quanto mais alto o selvagem, mais difícil (nunca sobe)', mono);
+  const W = mon({ family: 'canine', level: 10, seed: 63 });
+  const exp = docilityChance(W) * tameLevelMult(10, 10) * POTIONS.docile.efficacy * 1.1;
+  check('chance final = docilidade × nível × eficácia × (1 + bônus)', Math.abs(tameChance(W, 10, POTIONS.docile.efficacy, 0.1) - Math.min(0.99, exp)) < 1e-12);
+  check('a chance nunca passa de 99%', tameChance(W, 90, 5, 3) === 0.99);
+  check('no começo do jogo a Poção Dócil fica bem mais fácil no mesmo nível', tameChance(W, 10, POTIONS.docile.efficacy, 0) > docilityChance(W) * POTIONS.docile.efficacy * 1.5);
+  check('5 níveis acima da equipe: menos de 1/10 da chance de antes', tameChance(W, 5, POTIONS.docile.efficacy, 0) < docilityChance(W) * POTIONS.docile.efficacy / 10);
+  // o servidor e a tela fazem a mesma conta, a partir do mais forte de quem lutou
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), csrc = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o servidor sorteia com tameChance e o mais forte da equipe da luta', /G\.tameChance\(wild, top,/.test(gsrc) && /const top = Math\.max\(1, \.\.\.rec\.setup\.teamA\.map/.test(gsrc));
+  check('a tela mostra a mesma conta (tameChance, o mais forte da luta)', /tameChance\(wild, top, POTIONS\[p\]\.efficacy, extra\)/.test(csrc) && /ctx\.teamTop = Math\.max\(1, \.\.\.r\.battle\.setup\.teamA\.map/.test(csrc));
+}
+
 section('Níveis de 1 a 100 e experiência');
 {
   const m = mon({ family: 'fish', level: 1, seed: 71 });

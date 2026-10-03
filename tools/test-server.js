@@ -470,9 +470,18 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('o mesmo encontro não pode ser lutado duas vezes', again.status === 409);
     // docilização
     let battle = r.json.battle, res = r.json.result, refights = 0, docilized = false;
+    // a chance (v0.34) pesa pela diferença de nível com o monstro mais forte de quem lutou: o servidor devolve a que usou
+    const tameTop = Math.max(...battle.setup.teamA.map((x) => x.level || 1));
+    const tameBonus = G.trainerFx(db.loadPlayer(db.accountByName('ana_teste').id)).docility || 0;
+    let tameChecked = false;
     while (res.canDocilize && !docilized) {
       r = await cmd(tokA, 'battle.docilize', { battleId: battle.id, potion: 'harmony' });
       if (r.status !== 200) { check('docilização', false, JSON.stringify(r.json)); break; }
+      if (!tameChecked) {
+        tameChecked = true;
+        const want = G.tameChance(battle.setup.teamB[0], tameTop, G.POTIONS.harmony.efficacy, tameBonus);
+        check('a chance de docilizar é a do servidor: docilidade × diferença de nível (o mais forte da luta) × poção', Math.abs(r.json.chance - want) < 1e-12 && G.tameLevelMult(battle.setup.teamB[0].level, tameTop) === G.TAME_LEVEL.max, r.json.chance + ' x ' + want);
+      }
       if (r.json.success) { docilized = true; break; }
       refights++;
       verify(battle.setup, r.json.refight, refights);

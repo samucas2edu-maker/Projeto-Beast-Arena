@@ -326,6 +326,20 @@ function partName(mon, slot) {
 function docilityChance(mon) {
   return clamp(mon.docility - 0.002 * (mon.level - 1), 0.02, 0.95);
 }
+// Docilização pela diferença de nível (v0.34, só selvagens; chefe tem a regra dele): o selvagem comparado ao monstro de
+// nível mais alto de quem lutou. No mesmo nível a chance vale ×1,6 e cada nível abaixo soma 0,1 (até ×2,2); cada nível
+// acima corta pela metade (1 acima ×0,8, 2 acima ×0,4, 3 acima ×0,2...): docilizar monstro de nível mais alto que a
+// equipe para pular etapas fica bem difícil.
+const TAME_LEVEL = { same: 1.6, perBelow: 0.1, max: 2.2, perAbove: 0.5 };
+function tameLevelMult(wildLevel, topLevel) {
+  const d = (wildLevel || 1) - (topLevel || 1);
+  return d <= 0 ? Math.min(TAME_LEVEL.max, TAME_LEVEL.same + TAME_LEVEL.perBelow * -d) : TAME_LEVEL.same * Math.pow(TAME_LEVEL.perAbove, d);
+}
+// a chance final de docilizar um selvagem (o servidor sorteia com ela; a tela mostra a mesma conta): docilidade do monstro
+// × diferença de nível × eficácia da poção × (1 + joias, montaria e petisco), até 99%
+function tameChance(wild, topLevel, efficacy, bonus) {
+  return Math.min(0.99, docilityChance(wild) * tameLevelMult(wild.level, topLevel) * efficacy * (1 + (bonus || 0)));
+}
 
 // ---------- Experiência ----------
 // XP para passar do nível L ao seguinte: mult x L^exp + add, a parte late (do meio da história; para de crescer no 50)
