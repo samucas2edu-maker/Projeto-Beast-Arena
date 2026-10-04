@@ -2,6 +2,7 @@
   "id": "casa_de_cura",
   "name": "Casa de Cura",
   "biome": "forest",
+  "music": "vila",
   "width": 15,
   "height": 11,
   "spawn": [7, 9],
@@ -40,5 +41,5 @@
     { "id": "curandeira", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "4d49c3dc8ea128c3"
+  "plantaHash": "5209759e7966e4e1"
 }

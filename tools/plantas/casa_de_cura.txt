@@ -1,6 +1,7 @@
 id: casa_de_cura
 name: Casa de Cura
 biome: forest
+music: vila
 safe: true
 private: true
 fill: t

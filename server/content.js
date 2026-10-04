@@ -479,10 +479,15 @@ function loadContent(G, dir = DIR) {
       if (!isInt(o[1], 0, W - fw) || !isInt(o[2], fh - 1, H - 1)) E('objeto ' + i + ' (' + o[0] + '): fora do mapa');
     });
     if (m.private != null && typeof m.private !== 'boolean') E('"private": true ou false');
-    if (m.private && !m.safe) E('estabelecimento ("private") precisa ser seguro ("safe": true)');
+    // Ilha dos Desafios (v0.37): uma cópia por grupo (como os estabelecimentos), mas com monstros
+    if (m.challenge != null && typeof m.challenge !== 'boolean') E('"challenge": true ou false');
+    if (m.challenge && (!m.private || m.safe)) E('"challenge" (Ilha dos Desafios) é "private": true e sem "safe" (tem monstros)');
+    if (m.private && !m.safe && !m.challenge) E('estabelecimento ("private") precisa ser seguro ("safe": true)');
+    // música (v0.37): sem o campo, a da região do bioma; com ele, a de uma área de MUSIC_AREAS ou a de outra região
+    if (m.music != null && !(G.MUSIC_AREAS.includes(m.music) || own(G.BIOMES, m.music))) E('"music" desconhecida: ' + m.music + ' (use uma de: ' + G.MUSIC_AREAS.concat(G.BIOME_IDS).join(', ') + ')');
     const map = {
       id, file, name: m.name, biome: m.biome, width: W, height: H, safe: !!m.safe, placeholder: !!m.placeholder,
-      private: m.private === true,
+      private: m.private === true, music: m.music || null, challenge: m.challenge === true,
       ground: m.ground.slice(), objects: objects.map((o) => [o[0], o[1], o[2]]),
       spawn: null, portals: [], npcs: [], spawns: [], arena: null, levels: null,
     };
@@ -543,7 +548,10 @@ function loadContent(G, dir = DIR) {
       if (s.arena != null && !own(arenas, s.arena)) ES('arena desconhecida: ' + s.arena);
       // chance de nascer um bando no lugar de um monstro sozinho (sem informar: PACK_CHANCE do mundo)
       if (s.packs != null && !isNum(s.packs, 0, 1)) ES('"packs": chance de bando de 0 a 1');
-      map.spawns.push({ id: s.id, area: a.slice(), cells, water, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null });
+      // tamanho dos bandos (v0.37; sem informar: sorteado de 3 a 6 como em todo lugar, PACK_SIZES)
+      if (s.packSize != null && (!Array.isArray(s.packSize) || !isInt(s.packSize[0], 3, 6) || !isInt(s.packSize[1], s.packSize[0], 6))) ES('"packSize": [mínimo, máximo] de 3 a 6');
+      if (m.challenge && (s.packs !== 1 || Object.keys(s.families || {}).some((f) => !G.PACK_NAMES[f]))) ES('na Ilha dos Desafios todo monstro vem em bando: "packs": 1 e só famílias que andam em bando (sem Míticos e Deuses)');
+      map.spawns.push({ id: s.id, area: a.slice(), cells, water, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null, packSize: s.packSize ? s.packSize.slice() : null });
     }
     if (m.arena != null && !own(arenas, m.arena)) E('arena desconhecida: ' + m.arena);
     map.arena = m.arena || null;
@@ -1119,7 +1127,7 @@ const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map ==
 function publicMap(map, npcs, vis) {
   return {
     id: map.id, name: map.name, biome: map.biome, width: map.width, height: map.height, safe: map.safe, placeholder: map.placeholder,
-    private: map.private || undefined,
+    private: map.private || undefined, music: map.music || undefined, challenge: map.challenge || undefined,
     ground: map.ground, objects: map.objects,
     portals: map.portals.map((p, i) => ({ x: p.x, y: p.y, w: p.w, h: p.h, label: p.label, locked: !!(vis && vis.locked[i]) })),
     npcs: map.npcs.filter((n) => !(vis && vis.hidden.has(n.id))).map((n) => publicNpc(n, npcs)),

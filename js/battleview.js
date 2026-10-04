@@ -148,7 +148,7 @@ const BattleView = {
       side: opts.side || 0,
     });
     this.endSound = false;
-    Sound.music(opts.music || (battle.mode === 'boss' ? 'boss' : 'battle'));
+    Sound.music(Music.battleSong(battle, opts));
     this.fitCanvas();
     this._onResize = () => this.fitCanvas();
     this._onKey = (e) => {

@@ -18,6 +18,7 @@ const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
 const { createBosses } = require('./bosses');
+const { createChallenge } = require('./challenge');
 const { createModeration } = require('./moderation');
 const { createStore } = require('./store');
 const { createMarket } = require('./market');
@@ -690,6 +691,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     }
     if (out.teleport) {
       const t = out.teleport;
+      // Ilha dos Desafios (v0.37): o barco só leva grupos de 2 ou mais jogadores
+      if (C().maps[t.map] && C().maps[t.map].challenge && world.partySize(ctx.account.id) < G.CHALLENGE_PLAYERS) {
+        fail(409, C().maps[t.map].name + ': só levo grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores. Monte um grupo no menu Social e volte aqui!');
+      }
       p.talk = null;
       res.dialog = null;
       p.world = { map: t.map, x: t.x, y: t.y, channel: 1 };
@@ -985,6 +990,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   });
   const social = createSocial(H);
   H.social = social;
+  const challenge = createChallenge(H);   // Ilha dos Desafios (v0.37)
+  H.challenge = challenge;
   const store = createStore(H);
   H.pushCosmetics = store.pushCosmetics;
   const market = createMarket(H);
@@ -1060,6 +1067,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // chefes (chamados pelo mundo): quem pode entrar e a luta
     bossCheck: (account, def, monsterIds) => bosses.check(account, def, monsterIds),
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
+    // Ilha dos Desafios (chamados pelo mundo): a luta do grupo e quem é o líder
+    challengeFight: (memberIds, wm) => challenge.fight(memberIds, wm),
+    partyLeader: (partyId) => challenge.leaderOf(partyId),
     // aparência do Soberano de cada jogador no mapa (a mesma da luta)
     bossLook: (account, def) => bosses.lookFor(account.id, def),
     // Caçada aos Soberanos: o chefe do dia, o mesmo para todos (testes conferem o sorteio por ciclo)

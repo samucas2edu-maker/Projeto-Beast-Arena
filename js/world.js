@@ -168,6 +168,8 @@ const World = {
       case 'boss': this.upsertBoss(m); this.emit('boss', m); break;
       case 'bmv': this.setPath('boss:' + m.id, m.p); break;
       case 'boss.fight': this.pendingBoss = null; this.emit('bossFight', m); break;
+      // ---------- Ilha dos Desafios (v0.37): a luta do grupo, decidida no servidor ----------
+      case 'challenge.fight': this.emit('challengeFight', m); break;
       // ---------- o que este jogador vê mudou (história): NPCs e portais ----------
       case 'vis': this.applyVis(m); break;
       default: break;

@@ -2,6 +2,7 @@
   "id": "emporio",
   "name": "Empório do Kenji",
   "biome": "forest",
+  "music": "vila",
   "width": 15,
   "height": 11,
   "spawn": [7, 9],
@@ -42,5 +43,5 @@
     { "id": "vendedor", "x": 7, "y": 4, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "1fcb19eedeca76c0"
+  "plantaHash": "8dbdde0121434b52"
 }

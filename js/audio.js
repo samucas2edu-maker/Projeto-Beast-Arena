@@ -36,7 +36,7 @@ const Settings = {
 };
 
 const Sound = {
-  ctx: null, master: null, sfxBus: null, musicBus: null,
+  ctx: null, master: null, sfxBus: null, musicBus: null, musicOut: null,
   track: null, want: null, seqTimer: 0, step: 0, nextT: 0, lastPlay: {},
 
   init() {
@@ -63,6 +63,10 @@ const Sound = {
     this.musicBus = this.ctx.createGain();
     this.sfxBus.connect(this.master);
     this.musicBus.connect(this.master);
+    // as músicas das áreas (v0.37, js/music.js) entram um pouco mais altas no mesmo controle de volume
+    this.musicOut = this.ctx.createGain();
+    this.musicOut.gain.value = 1.4;
+    this.musicOut.connect(this.musicBus);
     this.apply();
     if (this.want) this.music(this.want, true);
     return true;
@@ -200,13 +204,16 @@ const Sound = {
     if (k % 2 === 1) this.noise(t, 0.025, { freq: 7600, filter: 'highpass', vol: 0.05, bus });                         // chimbal
     if (k === 7 && bar % 2 === 1) this.tone(n(81), t, 0.06, { type: 'square', vol: 0.05, bus });                     // cowbell
   },
+  // name: uma música de js/songs.js (a área do mapa, "área/luta", "área/chefe", "title") ou uma das faixas acima
   music(name, force) {
     if (this.want === name && !force) return;
     this.want = name;
     clearInterval(this.seqTimer);
     this.seqTimer = 0;
     this.track = null;
+    if (typeof Music !== 'undefined') Music.stop();
     if (!name || !this.ctx) return;
+    if (typeof Music !== 'undefined' && Music.has(name)) { Music.play(this.ctx, this.musicOut, name); return; }
     const tr = this.TRACKS[name];
     if (!tr) return;
     this.track = tr;

@@ -1,6 +1,7 @@
 id: emporio
 name: Empório do Kenji
 biome: forest
+music: vila
 safe: true
 private: true
 fill: f

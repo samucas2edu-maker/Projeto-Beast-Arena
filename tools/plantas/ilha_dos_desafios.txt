@@ -1,0 +1,203 @@
+id: ilha_dos_desafios
+name: Ilha dos Desafios
+biome: river
+music: desafios
+arena: arena_da_ilha
+private: true
+challenge: true
+fill: s
+
+# A Ilha dos Desafios (v0.37): uma ilha no meio do mar, com as ruínas de uma arena antiga ao norte. Só grupos de 2 ou
+# mais jogadores chegam (o barco da Capitã Marisol, no píer do lago da vila); cada grupo tem a sua cópia da ilha.
+# Todos os monstros são bandos do nível 100, bem mais fortes que os do continente (CHALLENGE em js/battle.js), e só o
+# líder do grupo começa as lutas, em grupo (server/challenge.js).
+
+== terreno ==
+wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwsssssswwwwwwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwsssss|1ssssssss1|wwwwwwwwwwwwwwww
+wwwwwwwwwwYssssIss########ssIssswwwwwwwwwwww
+wwwwwwwwwsssssgppp########sssssYssYwwwwwwwww
+wwwwwwwwwssssggppp########pppsssssssswwwwwww
+wwwwwwwwssssgBgppp########pppgRgsssssswwwwww
+wwwwwwwssssggggIppppppppppppIgggggsssswwwwww
+wwwwwwsssYgggggppIp|pppp|pIppgTggggssYswwwww
+wwwwwsYssggggggggggggddggggggggggRGsssswwwww
+wwwwwssssBG*gggggggggddggRgg*gggGGGsssswwwww
+wwwwwsssGGGggggggggggddgggggggggGGGsYsswwwww
+wwwwwYssGGGGggggggRggddggTggggg*GRGsssswwwww
+wwwwssssGGGggggTgggggddGgggggggggGGGssswwwww
+wwwssssGGddddggggggggddG*ggBggggddddssYwwwww
+wwwsYssgTgggddddddddgddGgddddddddggYssswwwww
+wwwssssggggggRggBggdddddddggggg*gggsssswwwww
+wwwssssggg*ggggggggggddggg*ggRgggggssswwwwww
+wwwwssssggggGggggggggddggggggggggggssswwwwww
+wwwwssssggGBGGGggggggddggggggGGGGGgssYwwwwww
+wwwwwYssggGGGGGTgggggddg*ggggGBGGGsssswwwwww
+wwwwwssssgGGGGGggBgggddggggggGGGGYsssswwwwww
+wwwwwssssssgGBgggggggddggggBggggssssYwwwwwww
+wwwwwwYssYsssggggSgggddgggggggYssssswwwwwwww
+wwwwwwwwsssssYgggg^ggddgCQgggssssYwwwwwwwwww
+wwwwwwwwwwssssssgggggddsssssssssswwwwwwwwwww
+wwwwwwwwwwwwsssssssssbsssssssYsswwwwwwwwwwww
+wwwwwwwwwwwwwssssssssbsssssssswwwwwwwwwwwwww
+wwwwwwwwwwwwwwwssYsssbwwwwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwwwwb))wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+
+== marcas ==
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+............................................
+....oooooooooo................lllllllllll...
+....oooooooooo.nnnnnnnnnnnnnn.lllllllllll...
+....oooooooooo.nnnnnnnnnnnnnn.lllllllllll...
+....oooooooooo.nnnnnnnnnnnnnn.lllllllllll...
+....oooooooooo.nnnnnnnnnnnnnn.lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo................lllllllllll...
+....oooooooooo..............................
+.........sssssss............................
+.........sssssss............................
+.........sssssss............................
+.........sssssss............................
+............................................
+.....................@......................
+............................................
+............................................
+............................................
+.....................V......................
+............................................
+
+== legenda ==
+{
+  "marcas": {
+    "V": {
+      "portal": "vila",
+      "chegada": [
+        37,
+        10
+      ],
+      "label": "Barco para a Vila Alvorada"
+    },
+    "o": {
+      "area": "selva_oeste",
+      "max": 2,
+      "respawn": [
+        60,
+        120
+      ],
+      "levels": [
+        100,
+        100
+      ],
+      "families": {
+        "canine": 14,
+        "feline": 14,
+        "reptile": 14,
+        "bird": 12,
+        "aberration": 14,
+        "elemental": 12,
+        "humanoid": 12,
+        "ghost": 10
+      },
+      "packs": 1,
+      "packSize": [
+        5,
+        6
+      ]
+    },
+    "l": {
+      "area": "rochedo_leste",
+      "max": 2,
+      "respawn": [
+        60,
+        120
+      ],
+      "levels": [
+        100,
+        100
+      ],
+      "families": {
+        "canine": 14,
+        "feline": 14,
+        "reptile": 14,
+        "bird": 12,
+        "aberration": 14,
+        "elemental": 12,
+        "humanoid": 12,
+        "ghost": 10
+      },
+      "packs": 1,
+      "packSize": [
+        5,
+        6
+      ]
+    },
+    "n": {
+      "area": "arena_em_ruinas",
+      "max": 2,
+      "respawn": [
+        60,
+        120
+      ],
+      "levels": [
+        100,
+        100
+      ],
+      "families": {
+        "canine": 14,
+        "feline": 14,
+        "reptile": 14,
+        "bird": 12,
+        "aberration": 14,
+        "elemental": 12,
+        "humanoid": 12,
+        "ghost": 10
+      },
+      "packs": 1,
+      "packSize": [
+        5,
+        6
+      ]
+    },
+    "s": {
+      "area": "praia_sul",
+      "max": 1,
+      "respawn": [
+        60,
+        120
+      ],
+      "levels": [
+        100,
+        100
+      ],
+      "families": {
+        "canine": 14,
+        "feline": 14,
+        "reptile": 14,
+        "bird": 12,
+        "aberration": 14,
+        "elemental": 12,
+        "humanoid": 12,
+        "ghost": 10
+      },
+      "packs": 1,
+      "packSize": [
+        5,
+        6
+      ]
+    }
+  }
+}

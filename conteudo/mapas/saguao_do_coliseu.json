@@ -2,6 +2,7 @@
   "id": "saguao_do_coliseu",
   "name": "Saguão do Coliseu",
   "biome": "forest",
+  "music": "vila",
   "width": 15,
   "height": 11,
   "spawn": [7, 9],
@@ -39,5 +40,5 @@
     { "id": "coliseu", "x": 7, "y": 3, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "2be35eff2d6f2837"
+  "plantaHash": "24076d32ae37a4df"
 }

@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.36.0';
+const GAME_VERSION = '0.37.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -49,6 +49,8 @@ const Game = {
   async act(fn) {
     if (this._busy) return undefined;
     this._busy++;
+    // v0.37: a tela redesenhada depois da ação (comprar, mover monstro...) não volta para o topo
+    UI.keepScrollOf(Screens.current);
     try { return await this.track(fn); }
     finally { this._busy--; }
   },
@@ -185,10 +187,12 @@ const Game = {
     World.on('map', (m) => {
       WorldView.warm();
       WorldView.refreshHud();
+      if (World.map && Screens.current === 'world') Sound.music(Music.mapSong(World.map));
       // a seta da missão depende do mapa em que se está: o servidor refaz o caminho
       clearTimeout(this._questMapT);
       this._questMapT = setTimeout(() => this.refreshQuests(), 250);
       if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
+      if (m.first && World.map && World.map.challenge && Screens.current === 'world') UI.toast('Ilha dos Desafios: só o líder do grupo começa as lutas, e quem estiver perto dele luta junto.', 'ok', 5500);
       if (World.map && Screens.current === 'world') {
         Tips.maybe('mundo');
         if (Game.trackedQuest()) Tips.maybe('missao');
@@ -203,6 +207,7 @@ const Game = {
     World.on('encounter', (m) => this.onEncounter(m));
     World.on('boss', (m) => Screens.refreshBossPanel(m.id));
     World.on('bossFight', (m) => this.onBossFight(m));
+    World.on('challengeFight', (m) => this.onChallengeFight(m));
     // profissões: coleta no mapa (o servidor decide; a tela só avisa)
     World.on('gatherStart', () => { Sound.play('ui'); Tips.maybe('coleta'); });
     World.on('gathered', (m) => this.onGathered(m));
@@ -263,6 +268,7 @@ const Game = {
   },
   engage(e) {
     if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
+    if (World.map && World.map.challenge) return this.challengeEngage(e);
     // teto das lutas: nem anda até um monstro forte demais para a equipe (o servidor confere de novo)
     const lv = e.level || (e.mon && e.mon.level) || 1;
     if (!this.canFace(lv)) {
@@ -270,6 +276,27 @@ const Game = {
       return;
     }
     World.engage(e.id);
+  },
+  // Ilha dos Desafios (v0.37): só o líder do grupo começa as lutas, e a luta é do grupo (o servidor confere tudo de novo:
+  // quem é o líder, quem está perto, a energia e os monstros de cada um)
+  challengeEngage(e) {
+    const p = World.party, me = this.character ? this.character.name : '';
+    const leader = p && p.members.find((m) => m.leader);
+    if (!p || p.members.length < CHALLENGE_PLAYERS) { UI.toast('A Ilha dos Desafios é só para grupos de ' + CHALLENGE_PLAYERS + ' ou mais jogadores.', 'warn'); return; }
+    if (!leader || leader.name !== me) { UI.toast('Na Ilha dos Desafios, só o líder do grupo (' + (leader ? leader.name : '?') + ') começa as lutas. Fique perto dele para lutar junto!', 'warn', 4500); return; }
+    const lv = e.level || (e.mon && e.mon.level) || 1;
+    if (!this.canFace(lv)) { UI.toast('Esse bando (nível ' + lv + ') é forte demais para a sua equipe: traga monstros a partir do nível ' + (lv - LEVEL_CAP) + '.', 'warn', 5000); return; }
+    const cost = ENERGY.cost.challenge;
+    const en = energyInfo(this.s, Date.now()).v;
+    const name = e.pack ? e.pack.name + ' de ' + e.pack.n : (e.mon && e.mon.name) || 'Bando';
+    const body = el('div', null, [
+      el('p', null, [el('b', null, name), ' · nível ' + lv]),
+      el('p', { class: 'small' }, 'Lutam juntos todos do grupo que estiverem a até ' + CHALLENGE_NEAR + ' passos de você, cada um com os primeiros monstros da equipe ativa (6 no total). Cada um gasta ' + cost + ' de energia (você tem ' + Math.floor(en) + ').'),
+      el('p', { class: 'small muted' }, 'Os bandos da ilha são muito mais fortes que os do continente: montem as equipes juntos. Vencendo, cada um leva cristais, bastante DNA, ouro e XP (aqui ninguém dociliza).'),
+    ]);
+    const go = el('button', { class: 'btn primary', disabled: en < cost ? true : null, onclick: () => { md.close(); World.engage(e.id); } }, en < cost ? 'Sem energia' : 'Enfrentar (' + cost + ' de energia)');
+    body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Agora não'), go]));
+    const md = UI.modal(body, { title: 'Luta em grupo', narrow: true });
   },
   // algum monstro da equipe (sem nocaute) consegue enfrentar um inimigo deste nível? (LEVEL_CAP)
   canFace(level) { return this.teamMons().some((m) => !m.ko && !UI.tooWeak(m, level)); },
@@ -409,16 +436,37 @@ const Game = {
 // =============================================================
 const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
-  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
+  // v0.37 (pedido do dono do jogo: a Bolsa ficava escondida dentro de Equipe): a Bolsa tem a sua aba
+  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['bag', 'Bolsa', 'bag'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'bag', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
   },
   go(tab) {
     if (tab === 'world') Screens.world();
     else if (tab === 'team') Screens.team();
+    else if (tab === 'bag') Screens.bag();
     else if (tab === 'diary') Screens.quests();
     else if (tab === 'social') Screens.social();
     else Screens.more();
+  },
+  // Equipe: os monstros e as profissões (a Bolsa saiu daqui: tem a sua aba)
+  TEAM_TABS: [['team', 'Monstros'], ['jobs', 'Profissões']],
+  // Bolsa: os itens e o equipamento do treinador (antes em Profissões › Equipamento)
+  BAG_TABS: [['items', 'Itens'], ['gear', 'Equipamento']],
+  // atalhos de teclado (computador; v0.37): B Bolsa, E Equipe, P Profissões, J Diário, M mapa, O Social. Não valem
+  // escrevendo, com uma janela aberta, na luta nem antes de entrar no jogo
+  KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social() },
+  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'settings', 'events'],
+  onShortcut(e) {
+    if (!Game.s || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (!Screens.KEY_SCREENS.includes(Screens.current)) return;
+    const fn = Object.prototype.hasOwnProperty.call(Screens.KEYS, e.key.toLowerCase()) ? Screens.KEYS[e.key.toLowerCase()] : null;
+    if (!fn) return;
+    // no mapa, M não faz nada (já está nele)
+    if (e.key.toLowerCase() === 'm' && Screens.current === 'world') return;
+    e.preventDefault();
+    fn();
   },
   // número no ícone da aba (cartas novas, pedidos de amizade, recompensa do dia)
   tabBadge(id) {
@@ -448,6 +496,7 @@ const Screens = {
     const nav = [
       ['world', 'Mundo', () => Screens.world()],
       ['team', 'Equipe', () => Screens.team()],
+      ['bag', 'Bolsa', () => Screens.bag()],
       ['diary', 'Diário', () => Screens.quests()],
       ['social', 'Social', () => Screens.social()],
       Game.config.dev ? ['sandbox', 'Arena de Testes', () => Screens.sandbox()] : null,
@@ -699,7 +748,7 @@ const Screens = {
     World.start();
     World.idle();
     WorldView.refreshHud();
-    Sound.music('world');
+    if (World.map) Sound.music(Music.mapSong(World.map));   // sem o mapa ainda, a do mapa vem quando ele chegar
     if (!Game.quests.length) Game.refreshQuests();
     Game.refreshEvents();
     // uma vez por sessão: selos (correio, amigos) e a recompensa do dia
@@ -1100,8 +1149,7 @@ const Screens = {
     Screens.current = 'team';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa'], ['jobs', 'Profissões']], 'team', (t) => (t === 'bag' ? Screens.bag() : Screens.jobs())),
-      el('p', { class: 'muted' }, 'Até 3 monstros na equipe ativa; o resto fica na reserva. Toque em um monstro para ver a ficha e as ações.')]);
+    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs(Screens.TEAM_TABS, 'team', (t) => Screens.jobs())]);
     const act = (name, args, done) => Game.act(async () => { await Game.cmd(name, args); if (done) done(); Screens.team(); });
     const actionsFor = (m) => {
       const inTeam = s.team.includes(m.id);
@@ -1132,11 +1180,10 @@ const Screens = {
     const res = Game.reserveMons();
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, 'Reserva (' + res.length + ')'),
-      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva. Docilize monstros selvagens para aumentar sua coleção.'),
+      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva.'),
     ]));
     const st = s.stats;
-    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized
-      + '. Vida e nocautes continuam depois das lutas: a Curandeira da vila cura a equipe de graça.'));
+    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized));
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
   },
@@ -1164,8 +1211,8 @@ const Screens = {
     const mon = Game.mon(selId) || all[0];
     const box = el('div', null, [
       el('h1', null, 'Laboratório'),
-      el('p', { class: 'muted' }, 'Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).'),
       el('p', { class: 'lab-dna' }, [UI.icon('dna', 16), ' DNA: ', el('b', { class: 'dna-text' }, fmtInt(s.dna || 0))]),
+      UI.howTo('Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).', 'Como funciona o Laboratório'),
     ]);
     // no celular a escolha vira uma fileira que rola para o lado
     const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id, tab) })));
@@ -1201,9 +1248,10 @@ const Screens = {
   // Build: em cada parte, a habilidade escolhida do leque (lab.skill) ou outra parte com a habilidade do novo leque (lab.mutate)
   labMutate(panel, mon, pending) {
     const fam = FAMILIES[mon.family];
-    panel.appendChild(el('p', { class: 'small muted' }, 'Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
+    panel.appendChild(UI.howTo('Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
       + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
-      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível.'));
+      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível. '
+      + 'Toque numa habilidade do leque para ver o que ela faz (e vê-la em ação) antes de pagar.'));
     if (mon.model || (mon.origin && mon.origin.type === 'global')) {
       panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é uma criatura única: as partes e as habilidades dele não mudam. Atributos, traços e as estrelas das partes podem ser melhorados.'));
       panel.appendChild(UI.abilityList(mon));
@@ -1310,15 +1358,20 @@ const Screens = {
     const badge = (r) => (r ? el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color } }, ROLES[r].name) : el('span', { class: 'muted' }, '—'));
     const kids = [el('b', null, 'Função da build: '), badge(now)];
     if (preview && next !== now) kids.push(' → ', badge(next));
-    if (now) kids.push(el('span', { class: 'muted' }, ' (vem de: ' + UI.roleWhy(preview && next ? preview : mon, preview && next ? next : now).join(', ') + ')'));
     const box = el('div', { class: 'small lab-role' }, kids);
-    const src = dodgeSources(preview || mon);
-    box.appendChild(el('div', { class: 'small ' + (src.length ? '' : 'muted') }, src.length ? 'Esquiva: ' + src.join(', ') + ' (quanto mais rápido, mais esquiva).' : 'Não esquiva (sem biologia, traço ou habilidade de esquiva).'));
+    // de onde vem a função e a esquiva: só ao tocar (v0.37: menos texto)
+    const who = preview || mon, role = preview && next ? next : now;
+    const src = dodgeSources(who);
+    box.appendChild(UI.chipRow([
+      role ? { label: 'De onde vem', off: true, text: 'A função vem de: ' + UI.roleWhy(who, role).join(', ') + '.' } : null,
+      src.length ? { label: 'Esquiva', color: '#9fe0ff', text: 'Esquiva: ' + src.join(', ') + ' (quanto mais rápido, mais esquiva).' }
+        : { label: 'Sem esquiva', off: true, text: 'Não esquiva (sem biologia, traço ou habilidade de esquiva).' },
+    ]));
     return box;
   },
   labGenes(panel, mon) {
     const st = computeStats(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada reforço dá +' + Math.round(GENE_STEP * 100) + '% no atributo, até ' + GENE_MAX + ' reforços por atributo. O teto da família continua valendo.'));
+    panel.appendChild(UI.howTo('Cada reforço dá +' + Math.round(GENE_STEP * 100) + '% no atributo, até ' + GENE_MAX + ' reforços por atributo. O teto da família continua valendo.'));
     const list = el('div', { class: 'lab-list' });
     for (const k of STAT_KEYS) {
       const d = familyStatDef(mon.family, k);
@@ -1341,14 +1394,14 @@ const Screens = {
     const fam = FAMILIES[mon.family];
     const cost = traitCost(mon);
     const role = monsterRole(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
+    panel.appendChild(UI.howTo('Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
       + (role ? 'Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço principal que combina com ela vale 50% a mais (marcado com +). ' : '') + 'Cada troca custa ' + cost + ' DNA.'));
     const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
     const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
     for (const slot of [0, 1]) {
       const cur = mon.traits[slot] || null;
       const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
-        el('p', { class: 'small' }, cur ? [el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), ' ' + traitText(cur)] : 'Nenhum.')]);
+        cur ? UI.fold(el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), () => el('p', { class: 'small' }, traitText(cur))) : el('p', { class: 'small' }, 'Nenhum.')]);
       const opts = el('div', { class: 'row', style: { gap: '6px' } });
       for (const t of allowed) {
         if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
@@ -1377,8 +1430,8 @@ const Screens = {
   // estrelas com DNA; trocar a parte mantém o nível. A ficha mostra o que cada estrela dá (a atual em destaque).
   labAbilities(panel, mon) {
     const pct = (v) => Math.round(v * 100) + '%';
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
-      + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes.'));
+    panel.appendChild(UI.howTo('Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
+      + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes. Toque numa habilidade para ver os valores de cada estrela.'));
     const abs = monsterAbilities(mon);
     const stats = UI.abilityStats(mon);
     const SLOTS = [['head', 'special1', 'ESPECIAL'], ['arms', 'basic', 'ATAQUE BÁSICO'], ['legs', 'special2', 'ESPECIAL'], ['body', 'passive', 'PASSIVA'], ['special', null, 'ELEMENTO']];
@@ -1394,49 +1447,56 @@ const Screens = {
         ]),
         cost == null ? el('span', { class: 'small gold-text' }, 'Máximo') : Screens.labButton('Subir para ' + (lv + 1) + '★', cost, 'lab.part', { id: mon.id, slot }, () => PART_SLOT_NAMES[slot] + ' de ' + mon.name + ' agora tem ' + (lv + 1) + ' estrelas.', 'abilities'),
       ]));
-      list.appendChild(abSlot ? UI.abilityBlock(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false, mon }) : UI.elementPartBlock(mon, partName(mon, slot)));
+      list.appendChild(abSlot ? UI.abilityRow(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false, mon }) : UI.elementPartRow(mon, partName(mon, slot)));
     }
     panel.appendChild(list);
   },
 
   // ---------------- Menu ("Mais" no celular) ----------------
+  // Menu Mais (v0.37: em grade de ícones, agrupado; antes era uma lista comprida com explicações)
   more() {
     const s = Game.s;
-    const items = [];
-    const add = (label, fn, cls) => items.push(el('button', { class: 'btn block ' + (cls || ''), onclick: () => { m.close(); fn(); } }, label));
+    const body = el('div', null);
+    let grid = null;
+    const group = (title) => { body.appendChild(el('div', { class: 'menu-group' }, title)); grid = el('div', { class: 'menu-grid' }); body.appendChild(grid); };
+    const tile = (icon, label, fn, o = {}) => grid.appendChild(el('button', { class: 'menu-tile' + (o.cls ? ' ' + o.cls : ''), title: o.title || label,
+      onclick: () => { m.close(); fn(); } }, [UI.icon(icon, 24), el('span', null, label), o.badge ? el('span', { class: 'badge' }, String(o.badge)) : null]));
     if (s) {
-      add('Voltar à vila', () => Game.recall(), 'gold');
-      items.push(el('div', { class: 'note' }, 'Leva você de volta à vila (fora de combate). Lá a Curandeira cura a equipe de graça.'));
-      add('Viagem rápida', () => Screens.travel());
-      add(Game.dailyReady() ? 'Recompensa diária (disponível!)' : 'Recompensa diária', () => Screens.daily(), Game.dailyReady() ? 'primary' : '');
-      add('Passe de Temporada', () => Screens.seasonPass());
-      add('Loja de Cristais', () => Screens.crystalShop());
-      add('Mercado de Jogadores', () => Screens.market());
-      add('Coliseu (ranking e defesa)', () => Screens.pvp());
-      if (Game.character) add('Meu visual', () => Screens.character(true));
+      group('Jogo');
+      tile('home', 'Voltar à vila', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' });
+      tile('map', 'Viagem rápida', () => Screens.travel());
+      tile('gift', 'Recompensa diária', () => Screens.daily(), { cls: Game.dailyReady() ? 'primary' : '', badge: Game.dailyReady() ? '!' : null });
+      tile('calendar', 'Eventos', () => Screens.events(), { badge: Game.eventsAlert && Game.eventsAlert() ? '!' : null });
+      tile('star', 'Passe de Temporada', () => Screens.seasonPass());
+      tile('crystal', 'Loja de Cristais', () => Screens.crystalShop());
+      tile('shop', 'Mercado', () => Screens.market(), { title: 'Mercado de Jogadores' });
+      tile('sword', 'Coliseu', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' });
+      if (Game.character) tile('person', 'Meu visual', () => Screens.character(true));
     }
-    add('Configurações', () => Screens.settings());
-    if (Game.account) add('Conta e segurança', () => Screens.account());
-    if (Game.isStaff()) add('Moderação', () => Screens.moderation());
+    group('Conta e ajuda');
+    tile('gear', 'Configurações', () => Screens.settings());
+    if (Game.account) tile('key', 'Conta', () => Screens.account(), { title: 'Conta e segurança' });
+    tile('help', 'Como jogar', () => Screens.help());
+    if (Game.isStaff()) tile('shield', 'Moderação', () => Screens.moderation());
     if (Game.config.dev) {
-      add('Arena de Testes', () => Screens.sandbox());
-      if (s) add('Teleportar (dev)', () => Screens.devTeleport());
+      tile('arena', 'Arena de Testes', () => Screens.sandbox());
+      if (s) tile('map', 'Teleportar (dev)', () => Screens.devTeleport());
     }
-    add('Como jogar', () => Screens.help());
-    items.push(el('div', { class: 'menu-sep' }));
-    items.push(el('button', { class: 'btn block primary' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => { m.close(); PWA.install(); } }, 'Instalar app'));
-    if (PWA.canFullscreen()) add(PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
-    add('Tela inicial', () => Screens.title());
-    if (Game.account) add('Sair da conta', () => Game.act(() => Game.logout()));
+    group('App');
+    if (PWA.canInstall()) tile('install', 'Instalar app', () => PWA.install(), { cls: 'primary' });
+    if (PWA.canFullscreen()) tile('play', PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
+    tile('door', 'Tela inicial', () => Screens.title());
+    if (Game.account) tile('door', 'Sair da conta', () => Game.act(() => Game.logout()));
     if (s) {
-      add('Apagar progresso', async () => {
+      tile('door', 'Apagar progresso', async () => {
         if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta ao começo, com a equipe inicial. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
         Game.act(async () => { await Game.cmd('account.reset'); Screens.starter(); });
-      }, 'danger');
+      }, { cls: 'danger' });
     }
-    items.push(el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'O progresso fica salvo no servidor, na sua conta'
-      + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'));
-    const m = UI.modal(el('div', { class: 'menu-list' }, items), { title: 'Menu', narrow: true });
+    body.appendChild(el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
+      + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
+      + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')));
+    const m = UI.modal(body, { title: 'Menu', narrow: true });
   },
 
   // ---------------- Viagem rápida (lugares já visitados) ----------------
@@ -1515,7 +1575,7 @@ const Screens = {
           li('Subir de nível: os primeiros níveis passam em poucas vitórias (do 1 ao 20, umas 2 horas de luta) e cada faixa pede mais (do 20 ao 40, umas 4 h; do 40 ao 60, umas 6 h; do 60 ao 80, umas 10 h; do 80 ao 90, umas 15 h). Do 90 ao 100 é muito farm: umas 30 h. As missões também dão experiência, pelo nível delas.'),
           li(UI.XP_LEVEL_RULE + ' No mapa, o nível em cinza avisa que aquele monstro não dá experiência a nenhum monstro da sua equipe e o nível apagado, que dá menos mesmo escolhendo bem quem luta. Ouro, DNA e itens não mudam.'),
           li('O Passe de Temporada premium e a assinatura dão +' + Math.round(PAID_XP.pass * 100) + '% e +' + Math.round(PAID_XP.sub * 100) + '% de experiência (monstros e profissões); somam com o Bônus de XP da Loja de Cristais.'),
-          li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
+          li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (aba Bolsa).'),
         ]),
         el('h3', null, 'Docilizar'),
         el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a diferença de nível vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
@@ -1637,7 +1697,7 @@ const Screens = {
           li('Receita e ferramenta só até o nível da profissão. Recurso ou receita bem abaixo do seu nível rende menos XP.'),
           li('Cada receita rende o XP de coletar os ingredientes dela: ingrediente raro, mais XP. Joias, selas e skins com XP de profissão, o Passe de Temporada premium (+' + Math.round(PAID_XP.pass * 100) + '%) e a assinatura (+' + Math.round(PAID_XP.sub * 100) + '%) aceleram todas as profissões.'),
           li('Obras-primas: receitas raras que usam os recursos lendários. Fora delas, o lendário vale muito na venda e no Mercado.'),
-          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias e skin se equipam na Bolsa ou em Profissões › Equipamento (1 colar, 2 anéis e 1 skin). A sela vale montada: toque em Montar nela, na Bolsa, e depois use o botão da montaria, no canto do mapa, para descer e montar com um toque.'),
+          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias e skin se equipam na Bolsa (Itens ou Equipamento: 1 colar, 2 anéis e 1 skin). A sela vale montada: toque em Montar nela, na Bolsa, e depois use o botão da montaria, no canto do mapa, para descer e montar com um toque.'),
         ]),
         el('h3', null, 'Comércio'),
         el('p', null, 'Tudo das profissões (recursos, ferramentas, receitas, comidas, poções, joias, selas e skins) pode ser vendido no Vendedor (ouro), trocado entre jogadores ou negociado no Mercado de Jogadores (cristais).'),
@@ -1762,7 +1822,7 @@ const Screens = {
     const battle = new Battle(JSON.parse(JSON.stringify(r.setup)));
     Screens.current = 'battle';
     BattleView.start(battle, {
-      title: 'Arena de Testes · ' + (battle.arenaName || BIOMES[battle.biomeId].name),
+      title: 'Arena de Testes · ' + (battle.arenaName || BIOMES[battle.biomeId].name), area: battle.biomeId,
       rightLabel: () => 'ARENA DE TESTES',
       playerTrainerSeed: Game.s ? Game.s.trainerSeed : 7,
       onEnd: (b) => {

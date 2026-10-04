@@ -70,6 +70,11 @@
 //   e dano juntos) a planejada fica uns 5 pontos abaixo da meta quando a sem plano chega nela: contra o Alfa o plano
 //   rende um pouco menos que contra outra equipe.
 // O nível pesa pela diferença de nível no dano (LEVEL_GAP/levelGapMult em js/battle.js): universal desde a v0.19.
+// Ilha dos Desafios (v0.37, pedido do dono do jogo: "os monstros são muito mais difíceis"): bandos de 5 ou 6 do nível 100
+//   com CHALLENGE (js/battle.js: vida e dano de cada membro multiplicados) contra um grupo de 2 jogadores (3+3 monstros do
+//   nível 100). Metas: sem plano ~20%, planejada ~55% (no continente, no mesmo nível, ~50% e ~80%). Medido na v0.37 (vida
+//   ×3,5 e dano ×2,8; 150 lutas por caso): sem plano 24%, planejada 54% (sem o CHALLENGE, os 6 monstros venciam 100%;
+//   vida ×2,4 e dano ×2: 60% e 85%; ×3 e ×2,5: 35% e 73%; ×4 e ×3: 13% e 47%)
 //
 // Uso:  node tools/sim-estrategia.js [lutas por caso] [nível]
 // =============================================================
@@ -201,6 +206,17 @@ const bando = (tier, mode, dl) => rate('Bando ' + tier + ' x 3 ' + (mode === 'p'
   return fight(team, B, (mode === 'p' ? 5900 : 4900) + i, { mode: 'pack', pack: tier, tactics: [3, tier] });
 }, TARGET[mode][dl]);
 for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, -5, 0, 5, 10]) bando(tier, mode, dl);
+// Ilha dos Desafios (v0.37): o grupo de 2 jogadores (6 monstros do 100) contra um bando de 5 ou 6 do 100 da ilha
+const ILHA_FAMS = ['bird', 'reptile', 'canine', 'feline', 'ghost', 'aberration', 'elemental', 'humanoid'];
+const ilha = (mode) => rate('Ilha: bando 5–6 x 6 ' + (mode === 'p' ? 'planejados (2 equipes)' : 'sem plano') + ' (nível 100)', (i) => {
+  const r = G.makeRng((mode === 'p' ? 77 : 55) + i * 13);
+  const A = mode === 'p' ? plannedTeam(r, 100).concat(plannedTeam(r, 100)) : randomTeam(r, 100, 6);
+  A.forEach((m, j) => { m.id = 'a' + i + '_' + j; });
+  const B = G.generatePack({ family: r.pick(ILHA_FAMS), level: 100, rng: r, n: r.int(5, 6) });
+  B.forEach((m, j) => { m.id = 'b' + i + '_' + j; });
+  return fight(A, B, 4000 + i, { mode: 'pack', pack: 3, tactics: [3, 3], challenge: 1 });
+}, mode === 'p' ? '~55%' : '~20%');
+ilha('u'); ilha('p');
 rate('Alfa 2 x 1 monstro (mesmo nível)', (i) => { const r = G.makeRng(31 + i * 7); return fight(randomTeam(r, LEVEL, 1), wild(r), 6900 + i, { mode: 'wild', alpha: 2, tactics: [3, 2] }); }, '(referência)');
 console.log('');
 rate('tática 3 x tática 0 (mesmas equipes, sem plano)', (i) => { const r = G.makeRng(41 + i * 7); const A = randomTeam(r, LEVEL); const B = clone(A).map((m) => Object.assign(m, { id: m.id + 'b' })); return fight(A, B, 8900 + i, { tactics: [3, 0] }); }, '60%+');

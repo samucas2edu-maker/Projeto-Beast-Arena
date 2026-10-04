@@ -78,6 +78,21 @@
     },
     "dialogue": "oficina"
   },
+  "barqueira": {
+    "name": "Capitã Marisol",
+    "look": {
+      "skin": 3,
+      "hair": 2,
+      "hairColor": 0,
+      "hat": 4,
+      "hatColor": 5,
+      "outfit": 9,
+      "color": 1,
+      "color2": 2,
+      "eyes": 1
+    },
+    "dialogue": "barqueira"
+  },
   "coliseu": {
     "name": "Mestra Soraya",
     "role": "pvp",

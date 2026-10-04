@@ -96,7 +96,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`; desde a v0.32 também `snow`, `lab`, `core`, `paradise` e `void`, as terras do 51 ao 100) |
 | `spawn` | célula de chegada (teleporte, novo jogador, **Voltar à vila**) |
 | `safe` | mapa seguro: sem áreas de monstros |
-| `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true`. Na planta: `private: true` no cabeçalho |
+| `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true` (menos com `challenge`). Na planta: `private: true` no cabeçalho |
+| `challenge` | (v0.37) **Ilha dos Desafios**: com `"private": true` e sem `safe` (tem monstros). Só grupos de 2 ou mais jogadores ficam lá (quem fica sem grupo volta pelo primeiro portal do mapa, o barco), cada grupo na sua cópia; todas as áreas com `"packs": 1` e só famílias que andam em bando; só o líder do grupo começa as lutas, sempre em grupo, com os bandos mais fortes da ilha (veja `server/challenge.js`). Na planta: `challenge: true` |
+| `music` | (v0.37) a música do mapa: uma área de `MUSIC_AREAS` (`js/data/world.js`: `vila`, `desafios`) ou outra região. Sem o campo, o mapa toca a música da região do bioma (e as lutas, a da luta e a do chefe dela). A vila e os estabelecimentos usam `"music": "vila"`. Na planta: `music: vila` |
 | `arena` | arena desenhada usada nas lutas deste mapa (opcional; sem ela a arena é sorteada do bioma) |
 | `ground` | uma linha de texto por fileira, uma letra por célula (tabela abaixo) |
 | `objects` | `[tipo, x, y]`, onde x,y é a célula do **pé** do objeto (canto de baixo à esquerda nos objetos grandes) |
@@ -168,6 +170,7 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
 | `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |
+| `packSize` | (v0.37) `[mínimo, máximo]` de membros dos bandos desta área, de 3 a 6 (padrão: sorteado de 3 a 6, os pequenos mais comuns). A Ilha dos Desafios usa `[5, 6]` |
 
 **Peixes vivem na água** (v0.29): a família aquática (`aquatic` em `js/data/families.js`, hoje só os Peixes) nasce e passeia só na **água funda** (`w`, sem objeto que bloqueie) de dentro do retângulo da área, e as outras famílias só em terra. Área com peixes precisa ter água dentro do retângulo (senão o servidor recusa o conteúdo); área só de água pode ter só peixes. Da margem, o jogador enfrenta peixes a até 2 células (`ENGAGE_RANGE`); mais longe, só de barco ou com montaria que nada ou voa. Ponha água perto da margem para quem ainda não tem barco (o capítulo 2 pede um peixe antes do barco: eles ficam no canal do rio).
 
@@ -640,4 +643,9 @@ Tudo tem `"placeholder": true`. Na criação do mundo de verdade:
    - no mapa existente, crie um portal de volta.
 4. Cadastre os NPCs em `npcs.json` (e os diálogos em `dialogos/`) e coloque-os no mapa pelo editor.
 5. **Salvar no projeto**. Depois, no jogo, **Menu » Teleportar (dev)** e teste.
-6. `npm test` antes do commit.
+6. Bioma novo (região nova)? Ele ganha as **três músicas** (v0.37) em `js/songs.js`: a do mapa (`<bioma>`), a da luta (`<bioma>/luta`) e a do chefe (`<bioma>/chefe`), no formato do começo de `js/music.js` (o teste confere que existem, que os compassos fecham e que a melodia não choca com os acordes). Um mapa que deve tocar a música de outra área usa o campo `music`.
+7. `npm test` antes do commit.
+
+## Ilha dos Desafios (v0.37)
+
+A ilha (`mapas/ilha_dos_desafios.json`, planta `tools/plantas/ilha_dos_desafios.txt`) é um mapa `"private": true, "challenge": true`: só grupos de 2 ou mais jogadores, uma cópia por grupo, todo monstro num bando do nível 100 (áreas com `"levels": [100, 100]`, `"packs": 1`, `"packSize": [5, 6]` e só famílias que andam em bando), a música `desafios` e a arena `arena_da_ilha`. Chega-se pelo diálogo da **Capitã Marisol** (`npcs.json › barqueira`, no píer do lago da vila), com o efeito `{ "teleport": { "map": "ilha_dos_desafios", "x": 21, "y": 26 } }` (o servidor recusa quem não está num grupo de 2 ou mais); o primeiro portal da ilha é o barco de volta (também usado para mandar de volta quem fica sem grupo lá). Para mudar os bandos, mexa nas áreas da planta e rode `node tools/construir-mapas.js ilha_dos_desafios`; para a força deles, `CHALLENGE` em `js/battle.js` (e `npm run sim-estrategia`); para o custo e o prêmio, `ENERGY.cost.challenge` e `ECONOMY.challenge` em `js/data/items.js`.

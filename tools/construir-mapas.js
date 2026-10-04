@@ -156,8 +156,8 @@ function build(pl, entrances) {
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   };
   const out = {
-    id, name: head.name || id, biome: head.biome || 'forest', width: W, height: H, spawn: null,
-    safe: head.safe === 'true' || undefined, private: head.private === 'true' || undefined, arena: head.arena || undefined, planta: 'tools/plantas/' + path.basename(file),
+    id, name: head.name || id, biome: head.biome || 'forest', music: head.music || undefined, width: W, height: H, spawn: null,
+    safe: head.safe === 'true' || undefined, private: head.private === 'true' || undefined, challenge: head.challenge === 'true' || undefined, arena: head.arena || undefined, planta: 'tools/plantas/' + path.basename(file),
     ground: null, objects: objects.map((o) => [o.type, o.x, o.y]), portals: [], npcs: [], spawns: [],
   };
   const bosses = [];
@@ -171,7 +171,7 @@ function build(pl, entrances) {
     if (d.chefe) { const [x, y] = one(); bosses.push({ id: d.chefe, map: id, x, y }); continue; }
     if (d.area) {
       const r = rect(cs);
-      out.spawns.push(Object.assign({ id: d.area, area: r }, pick(d, ['max', 'respawn', 'levels', 'families', 'arena'])));
+      out.spawns.push(Object.assign({ id: d.area, area: r }, pick(d, ['max', 'respawn', 'levels', 'families', 'arena', 'packs', 'packSize'])));
       continue;
     }
     if (d.portal) {
@@ -256,7 +256,10 @@ Formato da planta (tools/plantas/<id>.txt):
   name: Bosque Verdejante
   biome: forest
   arena: clareira_do_bosque      (opcional)
+  music: vila                    (opcional: a música do mapa; sem ela, a da região do bioma)
   safe: true                     (opcional)
+  private: true                  (opcional: uma cópia por grupo, como os estabelecimentos)
+  challenge: true                (opcional, com private: a Ilha dos Desafios, só grupos de 2+, lutas em grupo pelo líder)
   fill: g                        (chão padrão embaixo de objetos, se não der para adivinhar)
 
   == terreno ==
@@ -274,6 +277,7 @@ Formato da planta (tools/plantas/<id>.txt):
   { "marcas": {
       "1": { "npc": "guia", "dir": "s", "if": { "flag": "x" } },
       "a": { "area": "clareira", "max": 5, "respawn": [25, 60], "levels": [1, 4], "families": { "canine": 30 } },
+      "b": { "area": "praia", "max": 2, "levels": [100, 100], "packs": 1, "packSize": [5, 6] },   (packs: chance de bando)
       "L": { "portal": "vila", "entrada": "leste", "label": "Vila Alvorada", "requires": {...}, "lockedText": "..." },
       "l": { "entrada": "oeste" },
       "K": { "chefe": "rei_do_bosque" } },

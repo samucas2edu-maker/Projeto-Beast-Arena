@@ -39,6 +39,20 @@ const PIXEL_ICONS = {
   more: ['.........', '#########', '#########', '.........', '#########', '#########', '.........', '#########', '#########'],
   quest: ['.#######.', '#.......#', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.##..#.', '#.......#', '.#######.'],
   social: ['.##...##.', '####.####', '####.####', '.##...##.', '.........', '###...###', '####.####', '####.####', '####.####'],
+  // v0.37: a Bolsa na barra de baixo e os ícones do menu Mais
+  bag: ['..#####..', '.#.....#.', '#########', '##.....##', '###.#.###', '#########', '#########', '#########', '.#######.'],
+  home: ['....#....', '...###...', '..#####..', '.#######.', '#########', '.##...##.', '.##.#.##.', '.##.#.##.', '.#######.'],
+  gift: ['.##...##.', '..#.#.#..', '#########', '#########', '....#....', '###.#.###', '###.#.###', '###.#.###', '#########'],
+  sword: ['.......##', '......###', '.....###.', '....###..', '#..###...', '.####....', '..##.....', '.##.#....', '##...#...'],
+  gear: ['...#.#...', '.#######.', '.##...##.', '##.....##', '##.....##', '##.....##', '.##...##.', '.#######.', '...#.#...'],
+  help: ['..#####..', '.##...##.', '.......##', '.....###.', '....##...', '....##...', '.........', '....##...', '....##...'],
+  person: ['...###...', '..#####..', '..#####..', '...###...', '.........', '.#######.', '#########', '#########', '#########'],
+  key: ['..###....', '.#...#...', '.#...#...', '..###....', '...#.....', '...#.....', '...###...', '...#.....', '...##....'],
+  door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
+  calendar: ['.#.....#.', '#########', '#########', '#.......#', '#.#.#.#.#', '#.......#', '#.#.#.#.#', '#.......#', '#########'],
+  install: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '.........', '#.......#', '#########'],
+  shield: ['#########', '#.......#', '#.......#', '#.......#', '.#.....#.', '.#.....#.', '..#...#..', '...#.#...', '....#....'],
+  arena: ['.#######.', '#.......#', '#.##.##.#', '#.......#', '#.#####.#', '#.......#', '#.##.##.#', '#.......#', '.#######.'],
   coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
     rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
   potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },
@@ -117,6 +131,11 @@ const UI = {
   setScreen(node, opts = {}) {
     if (typeof BattleView !== 'undefined' && !opts.keepBattle) BattleView.stop();
     const y = window.scrollY || 0;   // trocar o conteúdo encolhe a página e perderia a posição
+    // v0.37: depois de uma ação (comprar, vender, mover um monstro da equipe...), a mesma tela redesenhada fica onde
+    // estava, sem voltar ao topo (Game.act marca a tela em keepScrollOf)
+    const k = this._keep;
+    this._keep = null;
+    const keep = !opts.battle && !opts.world && (opts.keepScroll || (k && typeof Screens !== 'undefined' && k.screen === Screens.current && Date.now() < k.until));
     this.closeAllModals();
     this.screenEl.innerHTML = '';
     this.screenEl.classList.toggle('full', !!opts.full);
@@ -125,8 +144,35 @@ const UI = {
     document.body.classList.toggle('in-world', !!opts.world);
     if (!opts.world && typeof WorldView !== 'undefined') WorldView.unmount();
     document.body.classList.toggle('has-tabbar', !opts.battle && !!this.tabbarEl && !this.tabbarEl.classList.contains('hidden'));
-    window.scrollTo(0, opts.keepScroll ? y : 0);
+    window.scrollTo(0, keep ? y : 0);
+    if (keep && y > 0) this.holdScroll(y);
     this.armBack();
+  },
+  // a tela que acabou de ser marcada por uma ação (Game.act): o próximo desenho dela mantém a rolagem
+  keepScrollOf(screen) { this._keep = screen ? { screen, until: Date.now() + 6000 } : null; },
+  // telas que carregam depois de aparecer ("Carregando..." e o conteúdo em seguida) crescem aos poucos: a rolagem volta
+  // para a mesma altura assim que a página tiver altura para isso (por 2,5 s, ou até o jogador rolar por conta própria)
+  holdScroll(y) {
+    if (this._holdStop) this._holdStop();
+    const until = Date.now() + 2500;
+    const apply = () => {
+      if (Date.now() > until) { stop(); return; }
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if ((window.scrollY || 0) < y - 2 && max >= y - 2) window.scrollTo(0, y);
+    };
+    const obs = typeof MutationObserver !== 'undefined' ? new MutationObserver(apply) : null;
+    const stop = () => {
+      if (obs) obs.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener('touchstart', stop);
+      window.removeEventListener('wheel', stop);
+      if (this._holdStop === stop) this._holdStop = null;
+    };
+    const timer = setTimeout(stop, 2600);
+    if (obs) obs.observe(this.screenEl, { childList: true, subtree: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('wheel', stop, { passive: true });
+    this._holdStop = stop;
   },
 
   // esconde cabeçalho e barra de abas (tela inicial, escolha do monstro inicial)
@@ -314,6 +360,41 @@ const UI = {
   },
 
   // ---------- Componentes ----------
+  // v0.37 (pedido do dono do jogo: telas com muito texto): o texto só aparece quando o jogador toca para ler.
+  // fold(cabeça, corpo): a cabeça fica sempre à vista; tocar nela abre o corpo (montado só na primeira vez que abre:
+  // função ou nós). opts: { open, cls }
+  fold(head, body, opts = {}) {
+    const d = el('details', { class: 'fold' + (opts.cls ? ' ' + opts.cls : '') });
+    d.appendChild(el('summary', null, head));
+    let built = false;
+    const build = () => {
+      if (built) return;
+      built = true;
+      const c = typeof body === 'function' ? body() : body;
+      d.appendChild(el('div', { class: 'fold-body' }, c));
+    };
+    d.addEventListener('toggle', () => { if (d.open) build(); });
+    if (opts.open) { d.open = true; build(); }
+    return d;
+  },
+  // "?" pequeno ao lado de um título: tocar mostra (e esconde) a explicação logo abaixo do painel
+  hint(text, label) {
+    const p = el('p', { class: 'small muted hint-text hidden' }, text);
+    const b = el('button', { type: 'button', class: 'hint-btn', 'aria-expanded': 'false', title: label || 'Como funciona', onclick: (ev) => {
+      ev.stopPropagation();
+      const open = p.classList.toggle('hidden') === false;
+      b.setAttribute('aria-expanded', String(open));
+      // o texto vai para logo depois da linha do título (o pai do botão)
+      const row = b.closest('.panel-head') || b.parentNode;
+      if (open && p.parentNode !== row.parentNode) row.parentNode.insertBefore(p, row.nextSibling);
+    } }, '?');
+    return b;
+  },
+  // "Como funciona": a explicação de uma tela, fechada até o jogador tocar
+  howTo(text, label) {
+    return this.fold(el('span', { class: 'how-head' }, [el('span', { class: 'hint-btn as-text' }, '?'), ' ' + (label || 'Como funciona')]), () => el('p', { class: 'small muted' }, text), { cls: 'how' });
+  },
+
   elementBadge(element) {
     return el('span', { class: 'el el-' + element }, ELEMENTS[element].name);
   },
@@ -740,19 +821,80 @@ const UI = {
     return { str: pv.str, elem: pv.elem, castSpd: pv.castSpd, atkSpd: pv.atkSpdNoBasic, size: mon.size, rangeMult: pv.rangeMult };
   },
 
+  // v0.37: cada habilidade numa linha (categoria, nome, estrelas e o tipo); tocar abre a ficha completa
+  abilityRow(ab, slotLabel, element, partLabel, opts = {}) {
+    const cat = typeof abilityCat === 'function' ? AB_CATS[abilityCat(ab)] : null;
+    const lv = opts.lv != null ? opts.lv : 1;
+    const head = [el('span', { class: 'ab-cat', style: { background: cat ? cat.color : '#ffffff' } }), el('span', { class: 'ab-name' }, abilityName(ab, element)),
+      opts.showStars !== false ? this.stars(lv, 10) : null, el('span', { class: 'ab-slot' }, slotLabel)];
+    return this.fold(head, () => this.abilityBlock(ab, slotLabel, element, partLabel, opts), { cls: 'ab-row', open: !!opts.open });
+  },
+  elementPartRow(mon, partLabel) {
+    const E = ELEMENTS[mon.element];
+    const head = [el('span', { class: 'ab-cat', style: { background: E.color } }), el('span', { class: 'ab-name', style: { color: E.color } }, E.name), this.stars(partLv(mon, 'special'), 10), el('span', { class: 'ab-slot' }, 'ELEMENTO')];
+    return this.fold(head, () => this.elementPartBlock(mon, partLabel), { cls: 'ab-row' });
+  },
   abilityList(mon) {
     const ab = monsterAbilities(mon);
     const stats = this.abilityStats(mon);
-    return el('div', { class: 'ab-list' }, [
-      this.abilityBlock(ab.basic, 'ATAQUE BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon }),
-      this.abilityBlock(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon }),
-      this.abilityBlock(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon }),
-      this.abilityBlock(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon }),
-      this.elementPartBlock(mon, partName(mon, 'special')),
+    return el('div', { class: 'ab-list compact' }, [
+      this.abilityRow(ab.basic, 'BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon }),
+      this.abilityRow(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon }),
+      this.abilityRow(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon }),
+      this.abilityRow(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon }),
+      this.elementPartRow(mon, partName(mon, 'special')),
     ]);
   },
+  // selos que se tocam para ler: items = [{ label, color, off, text (texto ou função) }]; o texto aparece embaixo
+  chipRow(items) {
+    const info = el('div', { class: 'chip-info hidden', role: 'status' });
+    const chips = [];
+    const row = el('div', { class: 'mini-chips' }, items.filter(Boolean).map((it) => {
+      const b = el('button', { type: 'button', class: 'mini-chip' + (it.off ? ' off' : ''), 'aria-pressed': 'false', style: it.color ? { color: it.color, borderColor: it.color } : null,
+        onclick: () => {
+          const open = b.getAttribute('aria-pressed') !== 'true';
+          for (const c of chips) c.setAttribute('aria-pressed', 'false');
+          info.textContent = '';
+          info.classList.toggle('hidden', !open);
+          if (!open) return;
+          b.setAttribute('aria-pressed', 'true');
+          const t = typeof it.text === 'function' ? it.text() : it.text;
+          if (Array.isArray(t)) for (const x of t) info.appendChild(typeof x === 'string' ? document.createTextNode(x) : x);
+          else info.appendChild(typeof t === 'string' ? document.createTextNode(t) : t);
+        } }, it.label);
+      chips.push(b);
+      return b;
+    }));
+    return el('div', null, [row, info]);
+  },
+  // resumo da ficha: função, esquiva, traços e vínculos em selos (o que cada um faz aparece ao tocar)
+  summaryChips(mon, opts = {}) {
+    const role = monsterRole(mon);
+    const src = dodgeSources(mon);
+    const items = [];
+    if (role) items.push({ label: ROLES[role].name, color: ROLES[role].color,
+      text: () => ['Função (sai da build): ' + ROLES[role].desc + ' Vem de: ' + this.roleWhy(mon, role).join(', ') + '. ',
+        mon.model ? 'Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : 'Troque habilidades, traços e reforços no Laboratório para mudar a função.'] });
+    items.push(src.length ? { label: 'Esquiva', color: '#9fe0ff', text: 'Esquiva: ' + src.join(', ') + '. Quanto mais rápido, mais esquiva (monstro lento quase não esquiva).' }
+      : { label: 'Sem esquiva', off: true, text: 'Não esquiva: não tem biologia, traço nem habilidade de esquiva (ex.: Agilidade, Sexto Sentido, Covarde, Defensivo, Recuo Ágil, Passo Fantasma).' });
+    mon.traits.forEach((t, i) => {
+      const tr = TRAITS[t];
+      if (!tr) return;
+      const aff = i === 0 && hasAffinity(mon.traits, role);
+      items.push({ label: tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : ''), color: tr.color, text: () => [el('b', null, tr.name + ': '), tr.desc,
+        aff ? ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.' : '', ' ' + (i > 0 ? 'Ajusta o jeito de lutar (vale metade): ' : 'Jeito de lutar: ') + tr.brain] });
+    });
+    for (const b of opts.bonds || []) {
+      const bt = BOND_TRAITS[b.type];
+      items.push({ label: bt.name, color: bt.color, text: bt.name + ' com ' + b.partnerName + ': ' + bt.desc });
+    }
+    if ((opts.bondProgress || []).length) items.push({ label: 'Vínculos', off: true, text: opts.bondProgress.map((b) => 'Lutou ' + b.count + 'x ao lado de ' + b.partnerName
+      + (b.count < BOND_TUNING.battlesToBond ? ' (vínculo possível a partir de ' + BOND_TUNING.battlesToBond + ')' : ' (vínculo pode surgir a qualquer momento)')).join(' · ') });
+    return this.chipRow(items);
+  },
 
-  // Ficha completa do monstro
+  // Ficha completa do monstro (v0.37, mais enxuta: as ações logo embaixo do retrato, um resumo em selos que se tocam,
+  // os atributos e as habilidades em linhas que abrem ao tocar; funções-chave e biologia também fechadas)
   monsterDetail(mon, opts = {}) {
     const fam = FAMILIES[mon.family];
     const rar = RARITY[fam.rarity];
@@ -774,46 +916,24 @@ const UI = {
       left.appendChild(el('div', { style: { width: '100%' } }, [el('div', { class: 'small' }, mon.ko ? 'Nocauteado' : 'Vida ' + Math.round(mon.hpFrac * 100) + '%'), this.hpBar(mon.hpFrac, mon.ko)]));
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
     }
-    const right = el('div', null);
-    const role = monsterRole(mon);
-    if (role) {
-      right.appendChild(el('h3', null, 'Função (pela build)'));
-      right.appendChild(el('div', { class: 'small', style: { marginBottom: '4px' } }, [this.roleBadge(mon), ' vem de: ' + this.roleWhy(mon, role).join(', ') + (mon.model ? '. Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : '. Troque habilidades, traços e reforços no Laboratório para mudar a função.')]));
+    // as ações (colocar na equipe, trocar, renomear, libertar) logo à vista: antes ficavam no fim da ficha
+    if (opts.actions && opts.actions.length) {
+      left.appendChild(el('div', { class: 'btn-row detail-actions' }, opts.actions.map((a) =>
+        el('button', { class: 'btn small ' + (a.cls || ''), onclick: () => { if (a.close !== false) m.close(); a.fn(); }, disabled: a.disabled || null }, a.label))));
     }
-    right.appendChild(this.dodgeLine(mon));
-    right.appendChild(el('h3', null, 'Funções-chave'));
-    right.appendChild(this.keyBox(mon));
-    right.appendChild(el('h3', null, 'Traços'));
-    const traits = el('div', { style: { marginBottom: '8px' } });
-    mon.traits.forEach((t, i) => {
-      const tr = TRAITS[t];
-      const aff = i === 0 && hasAffinity(mon.traits, role);
-      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: tr.color } }, tr.name + (i > 0 ? ' (2º)' : '')), ' ' + tr.desc,
-        aff ? el('span', { style: { color: '#6dff8b' } }, ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.') : null,
-        el('div', { class: 'trait-brain' }, [el('b', null, i > 0 ? 'Ajusta o jeito de lutar (metade): ' : 'Jeito de lutar: '), tr.brain]),
-        i > 0 ? el('span', { class: 'muted' }, ' Como segundo traço, vale metade.') : null]));
-    });
-    (opts.bonds || []).forEach((b) => {
-      const bt = BOND_TRAITS[b.type];
-      traits.appendChild(el('div', { class: 'small' }, [el('span', { class: 'trait', style: { color: bt.color } }, bt.name), ' com ' + b.partnerName + ': ' + bt.desc]));
-    });
-    (opts.bondProgress || []).forEach((b) => {
-      traits.appendChild(el('div', { class: 'small muted' }, 'Lutou ' + b.count + 'x ao lado de ' + b.partnerName + (b.count < BOND_TUNING.battlesToBond ? ' (vínculo possível a partir de ' + BOND_TUNING.battlesToBond + ')' : ' (vínculo pode surgir a qualquer momento)')));
-    });
-    right.appendChild(traits);
+    const right = el('div', null);
+    right.appendChild(this.summaryChips(mon, opts));
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
     right.appendChild(this.statPanel(mon, { ranges: true }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));
     right.appendChild(this.abilityList(mon));
-    right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Biologia'));
-    right.appendChild(el('div', { class: 'small' }, PART_SLOTS.map((s) => PART_SLOT_NAMES[s] + ': ' + partName(mon, s)).join(' · ')));
-    right.appendChild(el('div', { class: 'small muted', style: { marginTop: '4px' } }, fam.desc));
+    right.appendChild(this.fold(el('b', null, 'Funções-chave contra chefes'), () => this.keyBox(mon), { cls: 'detail-more' }));
+    right.appendChild(this.fold(el('b', null, 'Biologia'), () => [
+      el('div', { class: 'small' }, PART_SLOTS.map((sl) => PART_SLOT_NAMES[sl] + ': ' + partName(mon, sl)).join(' · ')),
+      el('div', { class: 'small muted', style: { marginTop: '4px' } }, fam.desc),
+    ], { cls: 'detail-more' }));
 
     const body = el('div', null, [el('div', { class: 'detail' }, [left, right])]);
-    if (opts.actions && opts.actions.length) {
-      body.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px', justifyContent: 'flex-end' } }, opts.actions.map((a) =>
-        el('button', { class: 'btn ' + (a.cls || ''), onclick: () => { if (a.close !== false) m.close(); a.fn(); }, disabled: a.disabled || null }, a.label))));
-    }
     const m = this.modal(body, { title: mon.name + '  ·  Nv ' + mon.level });
     return m;
   },

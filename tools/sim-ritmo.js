@@ -8,11 +8,11 @@
 //
 // ALVOS (pedidos do projeto; conferir depois de mexer na curva de XP, no XP
 // das lutas, na divisão do XP, nas missões, em JOB_TUNING ou nas receitas):
-//   monstro, em horas BATALHANDO, de graça (v0.36, pedido do dono do jogo):
-//     1 -> 20 ~2 h · 20 -> 40 ~4 h · 40 -> 60 ~6 h · 60 -> 80 ~10 h · 80 -> 90 ~15 h · 90 -> 100 ~30 h
-//     (somando: 20 em 2 h, 40 em 6 h, 60 em 12 h, 80 em 22 h, 90 em 37 h e 100 em 67 h de batalha; com o tempo de
-//     andar e conversar da história, ~70 h de jogo, como antes). Pagando (passe + assinatura, o dobro de XP): ~metade
-//   história:          de graça até ~38 h de jogo (v0.32)
+//   monstro, em horas BATALHANDO, de graça (pedidos do dono do jogo: v0.36, e na v0.37 o dobro do tempo):
+//     1 -> 20 ~4 h · 20 -> 40 ~8 h · 40 -> 60 ~12 h · 60 -> 80 ~20 h · 80 -> 90 ~30 h · 90 -> 100 ~60 h
+//     (somando: 20 em 4 h, 40 em 12 h, 60 em 24 h, 80 em 44 h, 90 em 74 h e 100 em 134 h de batalha; com o tempo de
+//     andar e conversar da história, ~138 h de jogo). Pagando (passe + assinatura, o dobro de XP): ~metade
+//   história:          de graça até ~75 h de jogo (v0.37: o dobro da v0.36, que era ~38 h, junto com a curva)
 //   profissão 1 -> 10: de graça ~100 h em média · pagando ~50 h
 // v0.24 (XP pela diferença de nível, levelXpMult): inimigo 5 ou mais níveis abaixo do monstro
 // mais fraco da luta não dá XP. Desde a v0.32 a escada das regiões vai até o 100 (Colina Nevada
@@ -52,7 +52,7 @@ const C = loadContent(G);
 const E = G.ECONOMY;
 const SEEDS = +(process.argv[2] || 20);
 const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
-const STORY_MAX_H = 38;      // v0.32: a história pode durar até o dobro da de antes (~19 h até o 50)
+const STORY_MAX_H = 75;      // v0.37: a história acompanha a curva de XP (o dobro da v0.36, que era ~38 h)
 const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10, group: 10 };   // minutos do modelo (sim-economia; group: juntar o grupo do Boss Global)
 const REAL = 1.5;          // modelo -> horas de jogo (como em sim-economia)
 const FARM_MIN = 1.0;      // minutos de jogo por vitória farmando depois da história
@@ -61,8 +61,8 @@ const WIN_MIN = 1.0;       // Caçador: minutos por vitória
 const PACK_SHARE = 0.25;   // um em cada quatro selvagens nasce em bando (PACK_CHANCE em server/world.js)
 const PACK_AVG = Object.entries(G.PACK_SIZES).reduce((s, [n, w]) => s + n * w, 0) / Object.values(G.PACK_SIZES).reduce((s, w) => s + w, 0);
 const PAID = 1 + G.PAID_XP.pass + G.PAID_XP.sub;   // passe premium + assinatura
-// v0.36: as faixas de nível e as horas BATALHANDO de cada uma (de graça), pedidas pelo dono do jogo
-const BANDS = [[1, 20, 2], [20, 40, 4], [40, 60, 6], [60, 80, 10], [80, 90, 15], [90, 100, 30]];
+// as faixas de nível e as horas BATALHANDO de cada uma (de graça), pedidas pelo dono do jogo (v0.36; v0.37: o dobro)
+const BANDS = [[1, 20, 4], [20, 40, 8], [40, 60, 12], [60, 80, 20], [80, 90, 30], [90, 100, 60]];
 const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pad = (v, n) => String(v).padStart(n);
 
@@ -78,8 +78,9 @@ function pickZone(rng, zones, L) {
   const good = ok.filter(([l]) => zoneXp(L, l) >= 0.7 * best);
   return rng.weighted(good.length ? good : ok);
 }
-// todas as áreas de selvagens do mundo (para o farm de depois da história)
-const ALL_ZONES = Object.values(C.maps).flatMap((m) => (m.spawns || []).map((z) => z.levels));
+// todas as áreas de selvagens do mundo (para o farm de depois da história); a Ilha dos Desafios (v0.37) fica de fora: só
+// em grupo, com energia por luta e bandos muito mais fortes (é para cristais e DNA, não para subir de nível sozinho)
+const ALL_ZONES = Object.values(C.maps).filter((m) => !m.challenge).flatMap((m) => (m.spawns || []).map((z) => z.levels));
 // o chefe que fecha cada capítulo: o Soberano da região ou, no Paraíso e no Vazio, o Boss Global (em grupo; v0.32)
 const bossOf = (mapId) => Object.values(C.bosses).find((b) => b.type === 'regional' && b.map === mapId) || Object.values(C.bosses).find((b) => b.type === 'global' && b.map === mapId) || null;
 // as missões de cada capítulo (v0.36): cada uma no capítulo da primeira região cuja faixa chega ao nível dela

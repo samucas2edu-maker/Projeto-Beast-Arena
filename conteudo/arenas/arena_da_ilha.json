@@ -1,0 +1,23 @@
+{
+  "id": "arena_da_ilha",
+  "name": "Arena da Ilha",
+  "biome": "river",
+  "bgSeed": 3701,
+  "zones": [
+    { "type": "water", "x": 66, "y": 198, "r": 30 },
+    { "type": "water", "x": 414, "y": 198, "r": 30 },
+    { "type": "sand", "x": 300, "y": 230, "r": 24 }
+  ],
+  "props": [
+    ["pillar", 128, 136],
+    ["crackedPillar", 352, 136],
+    ["crackedPillar", 128, 262],
+    ["pillar", 352, 262],
+    ["crate", 196, 196],
+    ["waterBarrel", 70, 120],
+    ["sandbags", 410, 276],
+    ["rock", 408, 118],
+    ["rock", 72, 280],
+    ["lowWall", 240, 248]
+  ]
+}

@@ -179,8 +179,14 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
             return;
           }
           const fam = Object.keys(T.G.FAMILY_DROP).find((f) => T.G.FAMILY_DROP[f] === goal.item);
-          const map = mapsWith(fam).find((id) => T.content().maps[id]) || null;
-          const enc = map && await engageWild(map, (m) => m.family === fam);
+          // primeiro o mapa em que a família é mais comum (num mapa em que ela é rara, achar um pode levar muitas
+          // tentativas: o teste não pode depender de sorte); sem nenhum livre lá, os outros
+          const share = (id) => Math.max(0, ...C.maps[id].spawns.map((z) => z.families && z.families[fam] > 0 ? z.families[fam] / Object.values(z.families).reduce((a, b) => a + b, 0) : 0));
+          let enc = null;
+          for (const map of mapsWith(fam).filter((id) => T.content().maps[id]).sort((a, b) => share(b) - share(a))) {
+            enc = await engageWild(map, (m) => m.family === fam);
+            if (enc) break;
+          }
           if (enc) await fight(enc, false);
           else problems.push('não achei monstros para juntar ' + goal.item);
           return;

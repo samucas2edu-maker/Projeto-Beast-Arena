@@ -32,16 +32,20 @@ const ECONOMY = {
   xpBase: 12, xpPerLevel: 7, xpLevelSq: 0.3,  // XP de vencer um inimigo: base + porNível x nível + quad x nível²
   // XP para o próximo nível (v0.36): as "vitórias por nível" contra um Alfa do mesmo nível com a equipe de 3, numa reta
   // entre os pontos [nível, vitórias], vezes a XP de uma dessas vitórias (alphaWinXp em js/monster.js). Calibrado com
-  // tools/sim-ritmo.js para as horas de batalha pedidas pelo dono do jogo: 1→20 em 2 h, 20→40 em 4 h, 40→60 em 6 h,
-  // 60→80 em 10 h, 80→90 em 15 h e 90→100 em 30 h (os primeiros níveis passam rápido; do 90 em diante é muito farm)
-  xpCurve: { wins: [[1, 1], [20, 3.2], [40, 7], [60, 7.3], [80, 16], [90, 77], [100, 286]] },
+  // tools/sim-ritmo.js para as horas de batalha pedidas pelo dono do jogo; na v0.37 ele pediu o dobro do tempo: 1→20 em
+  // 4 h, 20→40 em 8 h, 40→60 em 12 h, 60→80 em 20 h, 80→90 em 30 h e 90→100 em 60 h (do 90 em diante é muito farm)
+  xpCurve: { wins: [[1, 2], [20, 8.9], [40, 11.4], [60, 17.7], [80, 29], [90, 159], [100, 568]] },
   xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
+  // Ilha dos Desafios (v0.37, pedido do dono do jogo: "dão cristais e bastante DNA"): cada jogador que vence leva a XP,
+  // o ouro e os achados de um bando, o DNA dele vezes dnaMult e cristais garantidos (server/challenge.js)
+  challenge: { dnaMult: 8, crystals: 6 },
   xpKoMult: 0.5,          // participantes nocauteados recebem metade
   refightHpFrac: 0.15,    // documento: volta ao combate com 15% da vida do monstro
   // DNA: ganho ao vencer (por inimigo, [base, por nível, por nível²]) e ao libertar monstros; gasto no Laboratório
-  dnaWild: [2, 0.12, 0.0006],
+  // (v0.37: metade do da v0.36, porque a história tem o dobro de lutas com a curva de XP dobrada; tools/sim-economia.js)
+  dnaWild: [1, 0.055, 0.00028],
   dnaTrainerMult: 1.5,
   // cristais nas vitórias (v0.36): chance por luta = (nível do inimigo - from) x perLevel, até max (treinador: x trainerMult;
   // chefe: x bossMult); quantidade: 1 mais 1 a cada "per" níveis (winCrystals; o servidor sorteia)
@@ -56,7 +60,7 @@ const ECONOMY = {
   // [base, por nível]; a principal (capítulos e tutoriais) rende mais que a secundária. Itens, poções e títulos são
   // os da missão
   quest: {
-    main: { xp: 0.5, gold: [100, 40, 0.3], dna: [20, 5, 0.02], crystals: [10, 0.45] },
+    main: { xp: 0.5, gold: [100, 40, 0.3], dna: [20, 5, 0.02], crystals: [6, 0.42] },
     side: { xp: 0.2, gold: [40, 12, 0.1], dna: [10, 1.5, 0], crystals: [2, 0.12] },
   },
   mutationBaseCost: 50,   // mutação (trocar parte do corpo e escolher a habilidade do novo leque), em DNA (custos fixos: melhorar cedo ou tarde custa igual)
@@ -182,7 +186,7 @@ function cleanUpgrades(mon) {
 // =============================================================
 const ENERGY = {
   max: 240, regenMinutes: 6, cap: 999,
-  cost: { regional: 15, global: 25, pvp: 5 },
+  cost: { regional: 15, global: 25, pvp: 5, challenge: 30 },   // challenge: cada luta na Ilha dos Desafios, de cada um
   sub: { max: 360, regenMult: 1.5 },
   buy: { amount: 120, prices: [30, 30, 60, 60, 90, 90, 120, 120] },
 };

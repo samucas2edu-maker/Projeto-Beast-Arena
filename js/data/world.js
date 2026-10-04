@@ -20,6 +20,12 @@ const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa 
 const BOSS_RANGE = 4;           // distância para entrar na sala do chefe (e continuar nela)
 const BOSS_ROAM = 5;            // o chefe passeia até 5 células de onde ele mora
 const MAX_PATH = 90;            // passos por pedido de movimento
+// Músicas (v0.37, js/songs.js): cada área tem a do mapa, a da luta e a do chefe. As áreas são as regiões (os biomas,
+// a música que o mapa toca sem o campo "music") e estas, que um mapa escolhe pelo campo "music"
+const MUSIC_AREAS = ['vila', 'desafios'];
+// Ilha dos Desafios (v0.37): grupo mínimo para entrar e lutar, e até onde do líder (células) quem é do grupo entra na luta
+const CHALLENGE_PLAYERS = 2;
+const CHALLENGE_NEAR = 6;
 
 // Terrenos (letra na grade). walk: dá para andar. art: estilo de pintura (js/worldart.js)
 const TERRAIN = {

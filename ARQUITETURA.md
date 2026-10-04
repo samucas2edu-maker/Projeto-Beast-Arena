@@ -35,6 +35,8 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só), **duelo** (simulado aqui, com o placar entre os dois na tabela `duels` e o anúncio da vitória no chat de todos) e "Não perturbe" (sem convites de duelo nem sussurros) | mostra listas, convites e a janela de troca; reproduz o duelo |
 | Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, energia gasta por luta, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
 | Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial; os ecos que o Canto dos Ecos chama (v0.32) são montados no servidor (`bossSummonSpecs`) e vão na montagem da luta, para todos chamarem o mesmo eco | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
+| Ilha dos Desafios (v0.37) | só grupos de 2+ (o barco e a entrada no mapa conferem), uma cópia da ilha por grupo, bandos do nível 100 com `setup.challenge`, só o líder começa, **uma luta para o grupo** (quem está perto do líder, monstros da equipe ativa de cada um, 6 no total), energia de cada um, prêmio de cada um | confirma a luta do líder e mostra quem pode; reproduz a luta do grupo e o prêmio |
+| Música | — (nada de música no servidor; o mapa só diz a área, campo `music`) | toca a música da área do mapa, da luta e do chefe (`js/music.js` e as partituras de `js/songs.js`, v0.37) |
 | Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
 
@@ -50,6 +52,7 @@ server/progress.js    bolsa, drops, bestiário, conquistas, títulos, recompensa
 server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca, duelo
 server/pvp.js         Coliseu: defesa, oponentes, Elo, energia por luta, temporadas, replays
 server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
+server/challenge.js   Ilha dos Desafios (v0.37): a luta do grupo contra os bandos do nível 100 e o prêmio de cada um
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
 server/store.js       Loja de Cristais e extrato de cristais
 server/market.js      Mercado de Jogadores (ofertas de ouro, DNA, monstros e itens das profissões por cristais)
@@ -77,7 +80,7 @@ tools/admin.js        administração pelo terminal
 - `world.onEnter(fn)`, `world.onEnd(fn)`, `world.onHello(fn)` — entrou num mapa, saiu do jogo, conectou;
 - `world.pushTo(conta, msg)`, `sessionByName`, `sessionByEntity`, `distance`, `refreshVisibility`...
 
-Módulos: `progress.js` (bolsa, recompensas, diária, conquistas), `social.js`, `pvp.js`, `bosses.js`, `moderation.js`, `store.js` (Loja de Cristais, cosméticos), `market.js`, `payments.js` (Google Play), `season.js` (Passe de Temporada), `events.js` (eventos e o mini game de pesca, v0.31), `jobs.js` (profissões).
+Módulos: `progress.js` (bolsa, recompensas, diária, conquistas), `social.js`, `pvp.js`, `bosses.js`, `moderation.js`, `store.js` (Loja de Cristais, cosméticos), `market.js`, `payments.js` (Google Play), `season.js` (Passe de Temporada), `events.js` (eventos e o mini game de pesca, v0.31), `jobs.js` (profissões), `challenge.js` (a luta em grupo da Ilha dos Desafios, v0.37; o mundo chama `hooks.challengeFight` e `hooks.partyLeader`).
 
 Todo comando HTTP roda numa transação; depois de qualquer comando que muda o progresso, o núcleo confere as conquistas e as missões de "juntar itens" e recalcula o que o jogador vê no mapa (NPCs e portais que dependem da história). `db.tx` dentro de outra transação vira um *savepoint*, então um módulo pode chamar outro sem se preocupar.
 
@@ -108,6 +111,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = anda na água funda, `fl` = voa por cima dos obstáculos (v0.33), `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`, com o `n` do pedido que ele responde; pedido recusado: `err` e, só para quem pediu, o `mv` com onde ele está de verdade);
     - estado "em combate" ou "coletando" (`st`, com `job` = profissão de quem coleta);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
+    - Ilha dos Desafios (v0.37): `challenge.fight` (a luta do grupo, para cada um que lutou: a montagem, o resultado, `yours`, `rewards` deste jogador, `pack` e `leader`); quem do grupo ficou de fora recebe um `note` com o motivo;
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `news` (vitória num duelo, para o chat de todos), `info`;
     - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite` (com `record`, o placar de quem recebe contra quem desafiou), `duel` (com `record`);
@@ -283,6 +287,26 @@ no mapa do chefe -> (HTTP) hunt.fight {monsters}  confere a caçada aberta e nã
                                              da caçada; vitória: a caçada do dia acaba, prêmio, docilizar no nível 90
                 <- luta + resultado          o aparelho reproduz a mesma luta (Game.onBossFight)
 ```
+
+### Ilha dos Desafios (v0.37)
+
+```
+no vila, a Capitã Marisol -> (HTTP) npc.choose  o efeito teleport para um mapa "challenge" só vale num grupo de 2+
+                                                (world.partySize); cada grupo vai para a SUA cópia da ilha
+                                                (pickInstance por grupo); sem grupo lá, enterMap manda de volta
+o líder toca num bando    -> engage {id}       (só o líder: hooks.partyLeader; uma luta do grupo por vez)
+                                                anda até o bando, como num encontro normal
+chegou perto              -> world.challengeFight: os do grupo no mesmo canal a até 6 células do líder (precisa de 2;
+                                                senão "fulano está longe") -> hooks.challengeFight (server/challenge.js):
+                                                UMA transação carrega todos, confere cada um (equipe ativa sem nocaute,
+                                                monstros que alcançam o nível do bando, 30 de energia), divide os 6
+                                                monstros (3+3, 2+2+2, 2+2+1+1), cobra a energia, simula com
+                                                setup.challenge (o bando com mais vida e dano: CHALLENGE em js/battle.js)
+                                                e dá a cada um o prêmio de um bando com DNA x8 e 6 cristais
+                <- challenge.fight (para cada um)  todos reproduzem a mesma luta; vencido, o bando some e volta depois
+```
+
+O aparelho não manda monstros, membros nem resultado: só o `engage` do líder. Sem docilização na ilha.
 
 ### Coliseu (PvP assíncrono)
 

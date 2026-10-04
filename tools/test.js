@@ -2080,6 +2080,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   const blocked = bosque.objects.find((o) => o[0] === 'tree');
   bosque.npcs.push({ id: 'morador_1', x: blocked[1], y: blocked[2] });
   bosque.npcs.push({ id: 'treinador_rio_0', x: bosque.spawn[0] + 1, y: bosque.spawn[1] });
+  bosque.music = 'discoteca';
   W('mapas/bosque.json', bosque);
   const dlg = J('dialogos/guia.json');
   dlg.nodes.boas_vindas.choices[0].next = 'no_que_nao_existe';
@@ -2108,6 +2109,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
   check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
+  check('aponta música de mapa que não existe', has(/mapas\/bosque\.json: "music" desconhecida: discoteca/));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -2651,6 +2653,91 @@ section('Recompensas pelo nível e docilização até o 90 (v0.36)');
     /level: G\.capturedLevel\(wild\.level\)/.test(gsrc) && /mon\.level > G\.CAPTURE_MAX_LEVEL/.test(bsrc) && /capturedLevel\(wild\.level\)/.test(csrc) && /UI\.CAPTURE_RULE/.test(csrc));
   check('o resultado da luta mostra os cristais e as poções que caíram; o Diário mostra o nível da missão',
     /rw\.crystals/.test(csrc) && /rw\.dropPotions/.test(csrc) && /'Nível ' \+ q\.level/.test(csrc));
+}
+
+section('Músicas (v0.37): cada região com a do mapa, a da luta e a do chefe; a vila e a Ilha dos Desafios');
+{
+  const box = vm.createContext({ console });
+  for (const f of ['js/music.js', 'js/songs.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
+  const SONGS = vm.runInContext('MUSIC_SONGS', box), compile = vm.runInContext('musicCompile', box), chordOf = vm.runInContext('musicChord', box);
+  const M = vm.runInContext('Music', box);
+  const keys = Object.keys(SONGS);
+  const comp = {};
+  for (const k of keys) comp[k] = compile(SONGS[k]);
+  const broken = keys.filter((k) => comp[k].errors.length);
+  check('as ' + keys.length + ' músicas se montam sem erro (notas, acordes, instrumentos e compassos que fecham a conta)', !broken.length,
+    broken.map((k) => k + ': ' + comp[k].errors.join('; ')).join(' | '));
+  const missing = [];
+  for (const b of BIOME_IDS) for (const k of [b, b + '/luta', b + '/chefe']) if (!SONGS[k]) missing.push(k);
+  for (const a of MUSIC_AREAS) for (const k of [a, a + '/luta']) if (!SONGS[k]) missing.push(k);
+  check('as ' + BIOME_IDS.length + ' regiões têm 3 músicas cada (mapa, luta e chefe); a vila e a Ilha dos Desafios, a do mapa e a da luta; e a tela inicial a dela',
+    !missing.length && !!SONGS.title && MUSIC_AREAS.includes('vila') && MUSIC_AREAS.includes('desafios'), missing.join(', '));
+  const loops = keys.map((k) => [k, comp[k].beats * 60 / SONGS[k].bpm]);
+  check('cada música é um loop de 15 s a 75 s', loops.every(([, t]) => t >= 15 && t <= 75), loops.filter(([, t]) => t < 15 || t > 75).map(([k, t]) => k + ' ' + t.toFixed(1) + ' s').join(', '));
+  // harmonia: nenhuma nota longa da melodia (1 tempo ou mais) a um semitom de uma nota do acorde
+  const clashes = [];
+  for (const k of keys) {
+    const song = SONGS[k], c = comp[k], bpb = c.bpb;
+    const bars = String(song.chords).split('|').join(' ').trim().split(/\s+/).map((tok) => tok.split(',').map((h, j, all) => ({ at: j * bpb / all.length, ch: chordOf(h) })));
+    const chordAt = (t) => { const bar = Math.floor(t / bpb) % bars.length, pos = t - Math.floor(t / bpb) * bpb; let r = bars[bar][0]; for (const x of bars[bar]) if (pos + 1e-6 >= x.at) r = x; return r.ch; };
+    for (const e of c.events) {
+      if (e.drum || !song.parts[e.part].notes || e.d < 0.99) continue;
+      const ch = chordAt(e.t), pcs = ch.iv.map((x) => (ch.root + x) % 12);
+      for (const m of e.midi) {
+        const pc = m % 12;
+        if (!pcs.includes(pc) && pcs.some((q) => (pc - q + 12) % 12 === 1 || (q - pc + 12) % 12 === 1)) clashes.push(k + ' compasso ' + (Math.floor(e.t / bpb) + 1));
+      }
+    }
+  }
+  check('harmonia: nenhuma nota longa da melodia choca (a um semitom) com o acorde do compasso', !clashes.length, clashes.join(', '));
+  check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
+    M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
+    && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');
+  vm.runInContext("var World = { map: { id: 'ilha', music: 'desafios', biome: 'plains' } };", box);
+  check('na luta: a do mapa em que se está (o campo "music" vale mais que o bioma); contra chefe, a de chefe da região dele; Coliseu e replays, a da vila',
+    M.battleSong({ mode: 'pack', biomeId: 'plains' }, {}) === 'desafios/luta' && M.battleSong({ mode: 'boss', biomeId: 'volcano' }, { music: 'boss' }) === 'volcano/chefe'
+    && M.battleSong({ mode: 'pvp', biomeId: 'forest' }, { area: 'vila' }) === 'vila/luta' && M.battleSong({ mode: 'wild', biomeId: 'river' }, { area: 'river' }) === 'river/luta');
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const c = loadContent(loadShared());
+  const wrong = Object.values(c.maps).filter((m) => M.mapSong(m) !== (m.music || m.biome));
+  check('todo mapa toca a música da sua área (a da região do bioma ou a do campo "music")', !wrong.length, wrong.map((m) => m.id).join(', '));
+  check('a vila e os estabelecimentos dela tocam a música nova da vila', ['vila', 'casa_de_cura', 'emporio', 'laboratorio', 'saguao_do_coliseu'].every((id) => c.maps[id].music === 'vila' && M.mapSong(c.maps[id]) === 'vila'));
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = (f) => html.indexOf('src="' + f + '"');
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  check('a página carrega o tocador e as partituras (depois do som) e as telas pedem a música da área: mapa, luta e chefe',
+    at('js/audio.js') > 0 && at('js/music.js') > at('js/audio.js') && at('js/songs.js') > at('js/music.js') && at('js/battleview.js') > at('js/songs.js')
+    && /Music\.battleSong\(battle, opts\)/.test(bv) && /Music\.mapSong\(World\.map\)/.test(gm) && /Music\.play\(this\.ctx, this\.musicOut, name\)/.test(au));
+}
+
+section('Ilha dos Desafios (v0.37): bandos do nível 100, muito mais fortes, só para grupos');
+{
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const c = loadContent(loadShared());
+  const il = c.maps.ilha_dos_desafios;
+  check('a ilha existe: uma cópia por grupo ("private"), com monstros ("challenge", sem "safe"), a música dela e o barco de volta para a vila',
+    !!il && il.private && il.challenge && !il.safe && il.music === 'desafios' && il.portals.length === 1 && il.portals[0].to === 'vila');
+  check('todo monstro da ilha é do nível 100 e vem num bando grande (de 5 ou 6), de famílias que andam em bando',
+    il && il.spawns.length >= 3 && il.spawns.every((sp) => sp.levels[0] === 100 && sp.levels[1] === 100 && sp.packs === 1 && sp.packSize && sp.packSize[0] >= 5 && Object.keys(sp.families).every((f) => PACK_NAMES[f])));
+  const npc = c.npcs.barqueira;
+  const boat = c.dialogues.barqueira;
+  const tp = boat && JSON.stringify(boat).match(/"teleport":\{"map":"ilha_dos_desafios","x":(\d+),"y":(\d+)\}/);
+  check('a Capitã Marisol fica na vila e o barco dela leva à ilha (numa célula livre)', npc && npc.map === 'vila' && tp && il.grid[+tp[2] * il.width + +tp[1]] === 1);
+  check('custo e prêmio: energia de cada um por luta, cristais garantidos e DNA multiplicado; grupo de 2 ou mais',
+    ENERGY.cost.challenge > 0 && ECONOMY.challenge.crystals > 0 && ECONOMY.challenge.dnaMult > 1 && CHALLENGE_PLAYERS === 2 && CHALLENGE_NEAR > 0);
+  // motor: só o bando da ilha (setup.challenge no modo de bando) fica mais forte; as outras lutas não mudam
+  const rng = makeRng(77);
+  const team = Array.from({ length: 6 }, (_, i) => Object.assign(generateMonster({ level: 100, rng }), { id: 'a' + i }));
+  const pk = generatePack({ family: 'canine', level: 100, rng, n: 5 }).map((m, i) => Object.assign(m, { id: 'b' + i }));
+  const mk = (extra) => new Battle(Object.assign({ teamA: JSON.parse(JSON.stringify(team)), teamB: JSON.parse(JSON.stringify(pk)), biome: 'river', seed: 31, mode: 'pack', pack: 3, tactics: [3, 3], headless: true }, extra));
+  const b0 = mk({}), b1 = mk({ challenge: 1 });
+  const hp = (b, side) => b.realFighters(side).map((f) => f.maxHp);
+  check('bando da ilha: cada membro com ' + CHALLENGE.hp + 'x a vida (e ' + CHALLENGE.dmg + 'x o dano); o grupo do jogador igual',
+    CHALLENGE.hp > 1 && CHALLENGE.dmg > 1 && hp(b1, 1).every((v, i) => Math.abs(v / hp(b0, 1)[i] - CHALLENGE.hp) < 1e-9) && hp(b1, 0).every((v, i) => v === hp(b0, 0)[i]));
+  const sum = (b) => battleChecksum(runToEnd(b));
+  const wild = (extra) => new Battle(Object.assign({ teamA: JSON.parse(JSON.stringify(team.slice(0, 3))), teamB: JSON.parse(JSON.stringify(pk.slice(0, 1))), biome: 'river', seed: 32, mode: 'wild', alpha: 2, tactics: [3, 2], headless: true }, extra));
+  check('fora da ilha nada muda: bando sem "challenge" e Alfa (mesmo com o campo) dão a mesma luta', sum(mk({})) === sum(mk({ challenge: 0 })) && sum(wild({})) === sum(wild({ challenge: 1 })));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

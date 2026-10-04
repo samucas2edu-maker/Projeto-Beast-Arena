@@ -5,23 +5,26 @@
 //  - Fabricar: receitas conhecidas, ingredientes e quantidade (na bancada
 //    da Oficina das Profissões, na vila)
 //  - Oficina: ferramentas de nível 1 e receitas à venda (perto da Artesã)
-//  - Equipamento: colar, dois anéis, sela (montar/descer; Montar numa sela da bolsa já equipa e monta) e skin, os efeitos
-//    somados e a comida com bônus em uso
+//  - Equipamento (desde a v0.37 na Bolsa › Equipamento, jobsGear): colar, dois anéis, sela (montar/descer; Montar numa
+//    sela da bolsa já equipa e monta) e skin, os efeitos somados e a comida com bônus em uso
 // O servidor decide tudo (server/jobs.js); aqui só se mostra e se pede.
 // =============================================================
 
 Object.assign(Screens, {
-  JOB_TABS: [['jobs', 'Níveis'], ['craft', 'Fabricar'], ['oficina', 'Oficina'], ['gear', 'Equipamento']],
+  JOB_TABS: [['jobs', 'Níveis'], ['craft', 'Fabricar'], ['oficina', 'Oficina']],
   jobs(tab) {
     if (!Game.s) return Game.continueGame();
+    // o equipamento mudou para a Bolsa (v0.37)
+    if (tab === 'gear') return Screens.bag('gear');
     tab = tab || Screens._jobsTab || 'jobs';
+    if (!Screens.JOB_TABS.some(([t]) => t === tab)) tab = 'jobs';
     Screens._jobsTab = tab;
     Screens.current = 'jobs';
     Screens.topbar();
     const body = el('div');
     UI.setScreen(el('div', null, [
       el('h1', null, 'Equipe'),
-      Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa'], ['jobs', 'Profissões']], 'jobs', (t) => (t === 'team' ? Screens.team() : Screens.bag())),
+      Screens.subTabs(Screens.TEAM_TABS, 'jobs', () => Screens.team()),
       Screens.subTabs(Screens.JOB_TABS, tab, (t) => Screens.jobs(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
@@ -29,7 +32,6 @@ Object.assign(Screens, {
     Tips.maybe('profissoes');
     if (tab === 'craft') Screens.jobsCraft(body);
     else if (tab === 'oficina') Screens.jobsShop(body);
-    else if (tab === 'gear') Screens.jobsGear(body);
     else Screens.jobsLevels(body);
   },
   // perto da bancada da Oficina? (só para avisar; quem confere é o servidor)
@@ -81,7 +83,7 @@ Object.assign(Screens, {
     const gear = trainerFx(s).jobXp || 0;
     const bonus = (gear ? ['Equipamento +' + Math.round(gear * 100) + '%'] : []).concat(UI.paidXpText());
     body.appendChild(el('p', { class: 'small ' + (bonus.length ? 'ok-text' : 'muted') }, bonus.length ? 'Bônus de XP de profissão: ' + bonus.join(' · ') + '.'
-      : 'Sem bônus de XP de profissão agora: joias, selas e skins (Equipamento), o Passe de Temporada premium e a assinatura aceleram.'));
+      : 'Sem bônus de XP de profissão agora: joias, selas e skins (Bolsa › Equipamento), o Passe de Temporada premium e a assinatura aceleram.'));
   },
 
   // ---------------- fabricar ----------------
@@ -250,7 +252,7 @@ Object.assign(Screens, {
       const d = ITEMS[id];
       const btns = d.kind === 'jewel' && d.slot === 'anel'
         ? [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel1' }) }, 'Mão direita'), el('button', { class: 'btn small', onclick: () => Screens.gearAct('jobs.equip', { item: id, slot: 'anel2' }) }, 'Mão esquerda')]
-        : d.kind === 'saddle' ? [el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(id, () => Screens.jobs('gear')) }, 'Montar')]
+        : d.kind === 'saddle' ? [el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(id, () => Screens.bag('gear')) }, 'Montar')]
           : [el('button', { class: 'btn small primary', onclick: () => Screens.gearAct('jobs.equip', { item: id }) }, 'Equipar')];
       box.appendChild(el('div', { class: 'item-row' }, [Screens.itemIcon(id), el('div', { class: 'it-info' }, [el('b', null, d.name + ' ×' + s.items[id]), el('span', { class: 'small muted' }, Screens.itemDesc(d)), Screens.outPreview(id)])].concat(btns)));
     }
@@ -260,7 +262,7 @@ Object.assign(Screens, {
     return Game.act(async () => {
       await Game.cmd(cmd, args);
       Sound.play('ui');
-      Screens.jobs('gear');
+      Screens.bag('gear');
     });
   },
   // "Montar" numa sela da bolsa (v0.32.1): equipa e já monta, um toque só (o servidor confere a água)

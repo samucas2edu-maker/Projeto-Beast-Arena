@@ -35,6 +35,9 @@
 //   da região do nível dela, como em tools/sim-ritmo.js). Alvos: ouro dá para docilizar sempre; DNA no fim da história
 //   (nível ~88) ~90–130% do que custa melhorar TUDO numa equipe de 3; cristais grátis na história ~1100–1600 (os das
 //   lutas são ~1/5 disso), e farmando do 90 ao 100 ~10–20 por hora
+//   v0.37 (o dono do jogo pediu o dobro do tempo para subir de nível): a história tem o dobro de lutas, então o DNA de
+//   cada luta caiu pela metade (dnaWild) e os cristais das missões principais um pouco, para os mesmos alvos no fim da
+//   história (DNA ~90–130%, cristais ~1100–1600); o ouro por luta não mudou (não tem teto)
 //
 // Uso: node tools/sim-economia.js [sementes]
 // =============================================================

@@ -1102,3 +1102,49 @@ details.panel[open] > summary { margin-bottom: 8px; }
   .fg-result { width: min(680px, calc(100vw - 24px)); gap: 6px; padding: 10px; }
   .fg-result .btn.big { min-height: 44px; }
 }
+
+/* ---------- v0.37: texto ao tocar (UI.fold, UI.hint, UI.howTo) ---------- */
+details.fold { margin: 0; }
+details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 28px; -webkit-user-select: none; user-select: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: ''; flex: 0 0 auto; width: 0; height: 0; margin-left: 2px; border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.12s; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+details.fold > .fold-body { padding: 4px 0 2px; }
+details.fold.how { margin: -4px 0 10px; }
+details.fold.how > summary { color: var(--muted); font-size: 17px; }
+.how-head { display: inline-flex; align-items: center; gap: 4px; }
+.hint-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border2); border-radius: 50%; background: transparent; color: var(--muted); font-family: var(--pixel); font-size: 9px; cursor: pointer; flex: 0 0 auto; }
+.hint-btn[aria-expanded="true"] { color: var(--gold); border-color: var(--gold); }
+.hint-btn.as-text { pointer-events: none; }
+.panel-head { gap: 8px; align-items: center; flex-wrap: nowrap; }
+.panel-head h2 { margin: 0; }
+.hint-text { margin: 4px 0 8px; }
+.it-info details.fold > summary { min-height: 22px; }
+
+/* ---------- v0.37: menu Mais em grade ---------- */
+.menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.menu-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 8px 4px;
+  background: var(--panel2); border: 2px solid var(--border); color: var(--text); font-family: var(--pixel); font-size: 8px; line-height: 1.35; text-align: center; cursor: pointer; }
+.menu-tile:active { transform: translateY(1px); }
+.menu-tile .px-icon { width: 24px; height: 24px; }
+.menu-tile.gold { border-color: var(--gold); color: var(--gold); }
+.menu-tile.primary { border-color: var(--teal); }
+.menu-tile.danger { border-color: #8a3a3a; color: #ff9a9a; }
+.menu-tile .badge { position: absolute; top: 4px; right: 6px; }
+.menu-group { margin: 10px 0 6px; color: var(--muted); font-family: var(--pixel); font-size: 8px; text-transform: uppercase; letter-spacing: 1px; }
+.menu-group:first-child { margin-top: 0; }
+.menu-foot { margin: 10px 0 0; }
+@media (max-width: 360px) { .menu-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- v0.37: ficha compacta ---------- */
+.mini-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.mini-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 8px; border: 1px solid var(--border2); background: var(--bg2); color: var(--text); font-family: var(--body); font-size: 17px; cursor: pointer; }
+.mini-chip[aria-pressed="true"] { border-color: var(--gold); }
+.mini-chip.off { color: var(--muted); }
+.chip-info { margin: -2px 0 10px; padding: 6px 8px; border-left: 3px solid var(--gold); background: var(--bg2); font-size: 17px; }
+.ab-row > summary { padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.ab-row .ab-cat { width: 10px; height: 10px; flex: 0 0 auto; border: 1px solid #0a111a; }
+.ab-row .ab-name { font-family: var(--pixel); font-size: 9px; line-height: 1.4; }
+.ab-row .ab-slot { margin-left: auto; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.ab-row > .fold-body { padding: 6px 0 8px; }
+.detail-actions { margin: 8px 0 4px; }

@@ -655,12 +655,13 @@ const { check, section } = sb;
       const E = G.ECONOMY;
       check('XP dividida: sozinho 100%, 2 monstros 81% cada, 3 monstros 75% cada', G.xpShare(100, 1) === 100 && G.xpShare(100, 2) === 81.25 && G.xpShare(100, 3) === 75);
       // v0.36 (pedido do dono do jogo): a curva é em vitórias por nível contra um Alfa do mesmo nível com a equipe de 3
-      // (calibrada em tools/sim-ritmo.js: 1→20 em 2 h, 20→40 em 4 h, 40→60 em 6 h, 60→80 em 10 h, 80→90 em 15 h, 90→100 em 30 h)
+      // (calibrada em tools/sim-ritmo.js; v0.37: 1→20 em 4 h, 20→40 em 8 h, 40→60 em 12 h, 60→80 em 20 h, 80→90 em 30 h, 90→100 em 60 h)
       const mono = Array.from({ length: G.MAX_LEVEL - 2 }, (_, i) => i + 1).every((l) => G.xpToNext(l + 1) > G.xpToNext(l));
       check('curva de XP: cada nível pede mais que o anterior; o 100 é o máximo', mono && G.xpToNext(G.MAX_LEVEL) === Infinity);
       check('curva de XP: XP do próximo nível = vitórias por nível x a XP de vencer um Alfa do mesmo nível (equipe de 3)',
         [1, 7, 20, 33, 60, 85, 90, 99].every((l) => G.xpToNext(l) === Math.max(1, Math.round(G.xpWinsAt(l) * G.xpShare(G.xpForEnemy(l) * E.wildAlphaMult, 3)))));
-      check('curva de XP: os primeiros níveis passam em poucas vitórias (até o 20: no máximo 4 por nível)', [1, 5, 10, 15, 19].every((l) => G.xpWinsAt(l) <= 4) && G.xpWinsAt(1) <= 1.5);
+      // v0.37: o dono do jogo pediu o dobro do tempo (1→20 em 4 h ... 90→100 em 60 h): o dobro das vitórias por nível
+      check('curva de XP: os primeiros níveis passam em poucas vitórias (até o 20: no máximo 9 por nível)', [1, 5, 10, 15, 19].every((l) => G.xpWinsAt(l) <= 9) && G.xpWinsAt(1) <= 2);
       check('curva de XP: do 90 em diante é muito farm (do 90 ao 91, mais de 4x as vitórias do 80 ao 81; e cresce até o 99)',
         G.xpWinsAt(90) > 4 * G.xpWinsAt(80) && G.xpWinsAt(99) > 2.5 * G.xpWinsAt(90), [80, 90, 99].map((l) => G.xpWinsAt(l)).join(' / '));
       const now = Date.now();

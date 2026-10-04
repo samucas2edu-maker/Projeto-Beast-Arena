@@ -44,6 +44,7 @@ const RECALL_COOLDOWN = 20e3;
 const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esperando (ms)
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
 const PACK_CHANCE = 0.25;         // chance de nascer um bando (3 a 6) no lugar de um monstro sozinho (área: "packs")
+const CHALLENGE_GAP = 3000;       // Ilha dos Desafios: folga depois da luta do grupo antes da próxima (ms)
 
 function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
@@ -152,6 +153,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     }
     return inst;
   }
+  // tamanho do grupo de um jogador (quem está online: quem sai do jogo sai do grupo, server/social.js); sem grupo, 1
+  function partySize(s) {
+    if (!s.partyId) return 1;
+    let n = 0;
+    for (const o of sessions.values()) if (o.partyId === s.partyId) n++;
+    return n;
+  }
   // estabelecimentos (mapas "private": Casa de Cura, Laboratório...): uma cópia para cada grupo, ou
   // para cada jogador sem grupo. Lá dentro só se veem os do mesmo grupo (fogem da multidão da vila).
   const privKey = (s) => (s.partyId ? 'g:' + s.partyId : 'a:' + s.accountId);
@@ -196,7 +204,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const level = rng.int(area.levels[0], area.levels[1]);
     // às vezes nasce um bando (3 a 6 da mesma família, com um líder); Míticas e Deuses andam sozinhos
     const isPack = !!G.PACK_NAMES[family] && rng() < (area.packs != null ? area.packs : PACK_CHANCE);
-    const members = isPack ? JSON.parse(JSON.stringify(G.generatePack({ family, level, biome: map.biome, rng }))) : null;
+    const n = isPack && area.packSize ? rng.int(area.packSize[0], area.packSize[1]) : undefined;   // (Ilha dos Desafios: bandos grandes)
+    const members = isPack ? JSON.parse(JSON.stringify(G.generatePack({ family, level, biome: map.biome, rng, n }))) : null;
     const mon = members ? members[0] : JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
     const m = { id: newId('w'), area, mon, pack: members ? members.slice(1) : null, x: cell[0], y: cell[1], path: null, times: null, t0: t, speed: G.MONSTER_SPEED, state: 'idle', lockedBy: null, lockUntil: 0, reservedBy: null, reserveUntil: 0, nextWander: t + randInt(1500, 6000) };
     inst.monsters.set(m.id, m);
@@ -686,6 +695,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
+    // Ilha dos Desafios (v0.37): só grupos de 2 ou mais jogadores. Sem grupo (o grupo acabou, voltou ao jogo sozinho...),
+    // a Capitã leva de volta pelo barco (o portal da ilha)
+    let back = null;
+    if (C.maps[mapId].challenge && partySize(s) < G.CHALLENGE_PLAYERS && C.maps[mapId].portals.length) {
+      const pt = C.maps[mapId].portals[0];
+      back = C.maps[mapId].name;
+      mapId = pt.to; x = pt.tx; y = pt.ty;
+    }
     const map = C.maps[mapId];
     const inst = pickInstance(mapId, prefer, s);
     const pos = nearestWalkable(map.width, map.height, walkerFor(s, map), x, y) || map.spawn;
@@ -706,6 +723,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       me: playerPublic(s, t), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
+    if (back) send(s, { t: 'note', notes: [back + ': só grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores ficam na ilha. O barco trouxe você de volta.'] });
     for (const f of enterHooks) { try { f(s); } catch (e) { console.error('[mundo] entrada', e); } }
     if (hooks.visit) {
       try {
@@ -825,6 +843,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.pendingBoss = null;
     if (m.state === 'fight') { send(s, { t: 'err', text: 'Esse monstro já está em combate.' }); return; }
     if (m.reservedBy && m.reservedBy !== s.accountId && m.reserveUntil > t) { send(s, { t: 'err', text: 'Outro jogador está indo enfrentar esse monstro.' }); return; }
+    if (map.challenge) { const why = challengeBlock(s, t); if (why) { send(s, { t: 'err', text: why }); return; } }
     if (s.status === 'fight') setStatus(s, '');
     s.pendingGather = null;
     if (s.gather) stopGather(s, null);
@@ -855,6 +874,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const me = cellAt(s.ent, t);
     const mc = cellAt(m, t);
     if (G.cellDist(me[0], me[1], mc[0], mc[1]) > G.ENGAGE_RANGE) { send(s, { t: 'err', text: 'O monstro se afastou.' }); m.reservedBy = null; return; }
+    if (mapOf(inst).challenge) { challengeFight(s, m, t); return; }
     let r;
     try { r = hooks.engage(s.account, { id: m.id, mon: m.mon, pack: m.pack ? [m.mon].concat(m.pack) : null, map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null, spawn: m.area.id }); }
     catch (e) { m.reservedBy = null; send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível começar o encontro.' }); if (!e.status) console.error('[mundo] encontro', e); return; }
@@ -864,6 +884,52 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     setMonsterState(inst, m, 'fight');
     setStatus(s, 'fight');
     send(s, { t: 'enc', encounter: r.encounter, state: r.state });
+  }
+  // ---------------- Ilha dos Desafios (v0.37; a luta em server/challenge.js) ----------------
+  const challengeOnlyText = (map) => map.name + ': a Capitã Marisol só leva grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores (monte um grupo no menu Social).';
+  // só o líder começa as lutas, e uma luta do grupo de cada vez (a anterior ainda passa na tela de todos)
+  function challengeBlock(s, t) {
+    if (partySize(s) < G.CHALLENGE_PLAYERS) return challengeOnlyText(mapOf(s.inst));
+    if (!hooks.partyLeader || hooks.partyLeader(s.partyId) !== s.accountId) return 'Na Ilha dos Desafios, só o líder do grupo começa as lutas.';
+    if (s.inst.challengeUntil && t < s.inst.challengeUntil) return 'Esperem a luta do grupo terminar antes da próxima.';
+    return null;
+  }
+  // o líder chegou ao bando: lutam os do grupo neste canal que estão perto dele (o líder primeiro), numa luta só,
+  // simulada no servidor; cada um recebe a montagem, o resultado e o que ganhou
+  function challengeFight(s, m, t) {
+    const inst = s.inst;
+    m.reservedBy = null;
+    const why = challengeBlock(s, t);
+    if (why) { send(s, { t: 'err', text: why }); return; }
+    const me = cellAt(s.ent, t);
+    const group = [...inst.players.values()].filter((o) => o.partyId === s.partyId && !(o.duelUntil && t < o.duelUntil));
+    const near = group.filter((o) => { const c = cellAt(o.ent, t); return G.cellDist(c[0], c[1], me[0], me[1]) <= G.CHALLENGE_NEAR; });
+    near.sort((a, b) => (a === s ? -1 : b === s ? 1 : 0));
+    if (near.length < G.CHALLENGE_PLAYERS) {
+      const far = group.filter((o) => !near.includes(o)).map((o) => o.char.name);
+      send(s, { t: 'err', text: 'A luta na Ilha dos Desafios precisa de ' + G.CHALLENGE_PLAYERS + ' jogadores do grupo perto de você (até ' + G.CHALLENGE_NEAR + ' passos)' + (far.length ? ': ' + far.join(', ') + (far.length > 1 ? ' estão longe.' : ' está longe.') : '.') });
+      return;
+    }
+    let r;
+    try { r = hooks.challengeFight(near.map((o) => o.accountId), { id: m.id, pack: [m.mon].concat(m.pack || []), map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null }); }
+    catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'A luta do grupo não pôde começar.' }); if (!e.status) console.error('[mundo] luta da ilha', e); return; }
+    // o bando vencido some (volta depois); se o grupo perdeu, ele fica livre de novo
+    if (r.won) removeMonster(inst, m, t);
+    else { setMonsterState(inst, m, 'idle'); m.nextWander = t + 3000; }
+    inst.challengeUntil = t + Math.ceil(r.duration * 1000) + CHALLENGE_GAP;
+    const battle = { id: newId('ilha'), setup: r.setup };
+    const pack = { name: G.PACK_NAMES[m.mon.family] || 'Bando', n: (m.pack ? m.pack.length : 0) + 1, level: m.mon.level };
+    for (const o of group) {
+      const mine = r.members[o.accountId];
+      if (!mine) {
+        const reason = r.out[o.accountId] || (near.includes(o) ? null : 'longe do líder');
+        send(o, { t: 'note', notes: ['O grupo enfrentou um bando sem você' + (reason ? ' (' + reason + ')' : '') + '. Fique perto do líder para entrar na próxima luta.'] });
+        continue;
+      }
+      setStatus(o, 'fight');
+      send(o, { t: 'challenge.fight', battle, result: r.result, won: r.won, pack, leader: s.char.name, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      api.refreshVisibility(o.accountId, mine.state);
+    }
   }
   const CTRL_RE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
   const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '');
@@ -1041,6 +1107,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
               s.vis = v;
               if (v.locked[map.portals.indexOf(portal)]) { send(s, { t: 'err', text: portal.lockedText || 'O caminho está fechado por enquanto.' }); continue; }
             }
+            if (C.maps[portal.to].challenge && partySize(s) < G.CHALLENGE_PLAYERS) { send(s, { t: 'err', text: challengeOnlyText(C.maps[portal.to]) }); continue; }
             transfer(s, portal.to, portal.tx, portal.ty);
           }
         }
@@ -1114,6 +1181,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       enterMap(s, mapId, c[0], c[1], 1);
       return true;
     },
+    // tamanho do grupo de uma conta (quem está online); sem grupo ou fora do jogo, 1
+    partySize(accountId) { const s = sessions.get(accountId); return s ? partySize(s) : 1; },
     // onde o jogador está agora (só com o mundo aberto)
     // ahead: onde estará daqui a tantos ms, pelo caminho que o servidor já deu (só para conferir alcance de conversa)
     presence(accountId, ahead) {

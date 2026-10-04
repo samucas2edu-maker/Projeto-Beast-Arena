@@ -2,6 +2,7 @@
   "id": "vila",
   "name": "Vila Alvorada",
   "biome": "forest",
+  "music": "vila",
   "width": 56,
   "height": 44,
   "spawn": [28, 25],
@@ -776,6 +777,7 @@
   ],
   "npcs": [
     { "id": "guarda_beto", "x": 29, "y": 3, "dir": "w" },
+    { "id": "barqueira", "x": 38, "y": 9, "dir": "w" },
     { "id": "morador_2", "x": 31, "y": 10, "dir": "n" },
     { "id": "carteira_rita", "x": 31, "y": 19, "dir": "s" },
     { "id": "juca", "x": 6, "y": 23, "dir": "e" },
@@ -797,5 +799,5 @@
     { "id": "vigia_gloria", "x": 29, "y": 40, "dir": "w" }
   ],
   "spawns": [],
-  "plantaHash": "84201fa18b4fc316"
+  "plantaHash": "b445d2f1c94f3f6d"
 }

@@ -594,7 +594,9 @@ function createSocial(H) {
     });
   }
 
-  return { register, attach, removeMonster, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
+  // o líder de um grupo (a Ilha dos Desafios: só ele começa as lutas)
+  const leaderOf = (partyId) => { const p = partyId && parties.get(partyId); return p ? p.leader : null; };
+  return { register, attach, removeMonster, leaderOf, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
 }
 
 module.exports = { createSocial, REPORT_REASONS };

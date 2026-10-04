@@ -195,6 +195,10 @@ const PACK = {
   howlEvery: 14, howlHeal: 0.08, howlHaste: 3,
   gang: 0.06, gangMax: 3, ambushDur: 2.5,
 };
+// Ilha dos Desafios (v0.37, pedido do dono do jogo): os bandos de lá (setup.challenge, só no modo 'pack') enfrentam
+// grupos de 2 a 4 jogadores (até 6 monstros) e são muito mais difíceis: cada membro com mais vida e mais dano, por
+// cima do PACK. Metas e medições em tools/sim-estrategia.js (a seção da ilha)
+const CHALLENGE = { hp: 3.5, dmg: 2.8 };
 // Tática da IA (0 a 3): o quanto o monstro acerta na execução (o jeito de lutar é do traço principal, o cérebro:
 // ver js/data/traits.js). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
 //  exec: chance de o cérebro fazer o que quer na hora certa (interromper, erguer a defesa, segurar energia...)
@@ -308,6 +312,7 @@ class Battle {
     this.tactics = [0, 1].map((s) => clamp(Math.round(tac[s] != null ? +tac[s] || 0 : 3), 0, 3));
     this.alphaTier = this.mode === 'wild' ? clamp(Math.round(+opts.alpha || 0), 0, 3) : null;
     this.packTier = this.mode === 'pack' ? clamp(Math.round(+opts.pack || 0), 0, 3) : null;
+    this.challenge = this.mode === 'pack' && !!opts.challenge;   // bando da Ilha dos Desafios (CHALLENGE)
     this.teams = [null, null];
     // cérebro dos traços: o alvo que o Líder escolheu para a equipe e quem derrubou um aliado (Vingativo), por lado
     this.calls = [null, null];
@@ -460,7 +465,7 @@ class Battle {
     const fd = (k) => (food && typeof food[k] === 'number' ? clamp(food[k], 0, 0.5) : 0);
     const hpMul = (mods.hpMult || 1) * Math.max(0.5, 1 + (tfx.hp || 0)) * (1 + fd('hp'));
     const normalHp = st.hp * hpMul;
-    const maxHp = normalHp * (boss ? boss.hp : 1) * (alpha ? ALPHA.hp : 1) * (pack ? PACK.hp[pack.n] * (pack.lead ? PACK.leaderHp : 1) : 1);
+    const maxHp = normalHp * (boss ? boss.hp : 1) * (alpha ? ALPHA.hp : 1) * (pack ? PACK.hp[pack.n] * (pack.lead ? PACK.leaderHp : 1) * (this.challenge ? CHALLENGE.hp : 1) : 1);
     const startFrac = mon.hpFrac != null ? clamp(mon.hpFrac, 0, 1) : 1;
     const f = {
       id: this.nextId++, mon, uid: mon.id, side, name: mon.name, element: mon.element, family: mon.family,
@@ -1197,7 +1202,7 @@ class Battle {
   // Bando: dano por tamanho, Liderança (líder de pé) e Cerco (nível 2+: outros membros no mesmo alvo)
   packDmg(src, tgt) {
     const P = src.pack;
-    let m = PACK.dmg[P.n];
+    let m = PACK.dmg[P.n] * (this.challenge ? CHALLENGE.dmg : 1);
     if (!P.lead && this.packLeader && this.alive(this.packLeader)) m *= 1 + PACK.lead;
     if (P.tier >= 2 && tgt && !tgt.isClone) {
       let n = 0;

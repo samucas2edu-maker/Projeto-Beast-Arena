@@ -1,6 +1,7 @@
 id: saguao_do_coliseu
 name: Saguão do Coliseu
 biome: forest
+music: vila
 safe: true
 private: true
 fill: p

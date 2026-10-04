@@ -1,7 +1,7 @@
 'use strict';
 // =============================================================
 // Telas dos sistemas do jogo:
-//  - Equipe › Bolsa (consumíveis, materiais, insígnias, itens de história)
+//  - Bolsa (aba própria desde a v0.37: itens e o equipamento do treinador)
 //  - Loja (comprar e vender), Diário (missões, bestiário, conquistas e títulos)
 //  - Recompensa diária, Coliseu (PvP, ranking, histórico com replay)
 //  - chefes: painel (comportamentos, escolha da equipe, sala do grupo) e docilização com a poção especial
@@ -77,6 +77,55 @@ Object.assign(Game, {
         }
         body.appendChild(actions);
         const md = UI.modal(body, { title: won ? 'Chefe derrotado!' : 'Derrota', narrow: true, closable: false });
+        if (won) Sound.play('coin');
+        Game.notes(m.notes);
+      },
+    });
+  },
+  // Ilha dos Desafios (v0.37): a luta do grupo contra um bando do nível 100; o servidor já decidiu tudo (quem lutou,
+  // com quais monstros, o resultado e o prêmio de cada um), o aparelho reproduz e mostra
+  onChallengeFight(m) {
+    Screens.closeBossPanel();
+    UI.closeAllModals();
+    const battle = new Battle(JSON.parse(JSON.stringify(m.battle.setup)));
+    const title = m.pack.name + ' de ' + m.pack.n + ' (nível ' + m.pack.level + ')';
+    Screens.current = 'battle';
+    Sound.vibrate(40);
+    BattleView.start(battle, {
+      title: 'Ilha dos Desafios · ' + title,
+      rightLabel: () => 'ILHA DOS DESAFIOS',
+      sideNames: ['Seu grupo', m.pack.name], side: 0,
+      playerLook: Game.character ? Game.character.look : null,
+      extract: m.rewards ? m.rewards.extract : null,   // Caçador: o bumerangue no fim da vitória
+      onEnd: (b) => {
+        Game.verifyReplay(b, m.result);
+        if (m.state) Game.s = m.state;
+        Screens.topbar();
+        const won = m.result.winner === 0;
+        const rw = m.rewards;
+        const body = el('div', null);
+        for (const id of m.yours || []) {
+          const mine = Game.mon(id);
+          if (!mine) continue;
+          const xp = rw && rw.xp ? rw.xp.find((x) => x.id === id) : null;
+          body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(mine, 1), el('div', { style: { flex: 1 } }, [
+            el('div', { class: 'tiny' }, mine.name + (xp ? ' +' + xp.amount + ' XP' : '')),
+            xp && xp.after > xp.before ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + xp.before + ' » ' + xp.after) : null,
+            UI.hpBar(mine.hpFrac, mine.ko),
+          ])]));
+        }
+        if (won && rw) body.appendChild(el('p', null, ['Recompensa: ', el('span', { class: 'gold-text' }, rw.got.join(', '))]));
+        if (won && rw && rw.passXp) body.appendChild(UI.passGain(rw.passXp, rw.pass));
+        const paid = won && rw ? UI.paidXpText(rw.xpBonus || {}) : [];
+        if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
+        if (won && rw && rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
+        if (rw && rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
+        if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o bando resistiu. Montem equipes que se completem e tentem de novo.' : 'O bando venceu desta vez. Curem os monstros, combinem as equipes (tanque, cura, dano) e tentem de novo: cada luta gasta energia.'));
+        body.appendChild(el('p', { class: 'small muted' }, 'Quem começou: ' + m.leader + ' (o líder do grupo).'));
+        const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, BattleView.statsButton(b));
+        actions.appendChild(el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mapa'));
+        body.appendChild(actions);
+        const md = UI.modal(body, { title: won ? 'Bando vencido!' : 'Derrota', narrow: true, closable: false });
         if (won) Sound.play('coin');
         Game.notes(m.notes);
       },
@@ -168,18 +217,22 @@ Object.assign(Screens, {
     });
   },
 
-  // ---------------- Equipe › Bolsa ----------------
-  bag() {
+  // ---------------- Bolsa ----------------
+  // Bolsa (v0.37: aba própria na barra de baixo, com os itens e o equipamento do treinador). Cada item mostra o nome, a
+  // quantidade e a ação; a descrição aparece ao tocar no nome (telas com menos texto, pedido do dono do jogo)
+  bag(tab) {
     if (!Game.s) return Game.continueGame();
+    tab = tab === 'gear' ? 'gear' : 'items';
     Screens.current = 'bag';
     Screens.topbar();
     const list = el('div', null, el('p', { class: 'muted' }, 'Carregando a bolsa...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Equipe'),
-      Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa'], ['jobs', 'Profissões']], 'bag', (t) => (t === 'team' ? Screens.team() : Screens.jobs())),
+      el('h1', null, 'Bolsa'),
+      Screens.subTabs(Screens.BAG_TABS, tab, (t) => Screens.bag(t)),
       list,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
+    if (tab === 'gear') { list.innerHTML = ''; Screens.jobsGear(list); return; }
     Game.load(async () => {
       const r = await Game.cmd('bag.list');
       if (Screens.current !== 'bag') return;
@@ -187,13 +240,13 @@ Object.assign(Screens, {
       const s = Game.s;
       list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.map((id) => el('div', { class: 'item-row' }, [
         UI.itemIcon('p:' + id, 32),
-        el('div', { class: 'it-info' }, [el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), el('span', { class: 'small muted' }, POTIONS[id].desc)]),
+        el('div', { class: 'it-info' }, UI.fold(el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), () => el('span', { class: 'small muted' }, POTIONS[id].desc))),
       ])))));
       const groups = [['consumable', 'Consumíveis', 'Use fora da luta: toque em Usar. Comidas para a equipe, de bônus, frascos de energia, elixires e petiscos não pedem monstro; remédios e tintas pedem.'],
         ['resource', 'Recursos das profissões', 'Coletados no mapa e extraídos pelo Caçador: ingredientes das receitas. Vendem no Vendedor e no Mercado de Jogadores.'],
         ['tool', 'Ferramentas', 'A melhor que você pode usar (até o nível da profissão) entra sozinha na coleta.'],
         ['recipe', 'Receitas', 'Aprenda para fabricar na bancada da Oficina das Profissões (a receita fica com você para sempre).'],
-        ['jewel', 'Joias', 'Equipe aqui ou em Profissões › Equipamento (1 colar e 2 anéis).'], ['saddle', 'Selas', 'Toque em Montar: a sela é equipada e você já sai montado (corre mais no mapa; algumas nadam, voam ou navegam). Para descer e montar de novo, use o botão da montaria, no canto do mapa.'], ['skin', 'Skins', 'Roupas para o seu personagem (algumas dão pequenos efeitos).'],
+        ['jewel', 'Joias', 'Equipe aqui ou em Bolsa › Equipamento (1 colar e 2 anéis).'], ['saddle', 'Selas', 'Toque em Montar: a sela é equipada e você já sai montado (corre mais no mapa; algumas nadam, voam ou navegam). Para descer e montar de novo, use o botão da montaria, no canto do mapa.'], ['skin', 'Skins', 'Roupas para o seu personagem (algumas dão pequenos efeitos).'],
         ['event', 'Itens de evento', 'Do evento de agora: use no menu do evento (menu do canto do mapa › Eventos). Não se vendem nem se trocam.'],
         ['material', 'Materiais', 'Caem dos monstros selvagens. Venda no Vendedor ou guarde para missões.'], ['token', 'Insígnias', 'Provas de vitórias especiais.'], ['quest', 'Itens de história', 'Importantes para as missões; não podem ser vendidos nem trocados.']];
       const RAR = (x) => (x.rarity ? JOB_RARITY_IDS.indexOf(x.rarity) : 0);
@@ -203,15 +256,18 @@ Object.assign(Screens, {
         // a sela em uso (equipada) fica no topo das Selas, com Descer/Montar (v0.32.1)
         const inUse = kind === 'saddle' && g.sela ? el('div', { class: 'item-row' }, [
           Screens.itemIcon(g.sela),
-          el('div', { class: 'it-info' }, [el('b', null, ITEMS[g.sela].name + (g.mounted ? ' · montado' : ' · em uso, a pé')), el('span', { class: 'small muted' }, Screens.itemDesc(ITEMS[g.sela]))]),
+          el('div', { class: 'it-info' }, UI.fold(el('b', null, ITEMS[g.sela].name + (g.mounted ? ' · montado' : ' · em uso, a pé')), () => el('span', { class: 'small muted' }, Screens.itemDesc(ITEMS[g.sela])))),
           el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.mount', { on: !g.mounted }); Sound.play('ui'); Screens.bag(); }) }, g.mounted ? 'Descer' : 'Montar'),
         ]) : null;
         if (!items.length && !inUse) continue;
         // profissões: por profissão, nível e raridade
         if (items.length && items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
-        list.appendChild(el('div', { class: 'panel' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), el('p', { class: 'small muted' }, note), inUse].concat(items.map((it) => el('div', { class: 'item-row' }, [
+        list.appendChild(el('div', { class: 'panel' }, [el('div', { class: 'row panel-head' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), UI.hint(note)]), inUse].concat(items.map((it) => el('div', { class: 'item-row' }, [
           Screens.itemIcon(ITEMS[it.id] ? it.id : it),
-          el('div', { class: 'it-info' }, [el('b', null, it.name + ' ×' + it.qty), el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')), ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null]),
+          el('div', { class: 'it-info' }, UI.fold(el('b', null, it.name + ' ×' + it.qty), () => [
+            el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')),
+            ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null,
+          ])),
           kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
             : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
               : kind === 'saddle' ? el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(it.id, () => Screens.bag()) }, 'Montar')
@@ -526,7 +582,7 @@ Object.assign(Screens, {
         el('span', { class: 'tiny gold-text' }, 'EXCLUSIVA DO PREMIUM · NÍVEL ' + (featI + 1)),
         el('b', null, ITEMS[featId].name.replace(/^Sela da /, '')),
         el('span', { class: 'small' }, fxText(Object.assign({}, ITEMS[featId].fx, { fly: ITEMS[featId].mount.fly, swim: ITEMS[featId].mount.swim })) + '.'),
-        el('span', { class: 'tiny ' + (featGot ? 'ok-text' : 'muted') }, featGot ? 'É sua: está na bolsa (Equipe › Bolsa › Selas). Equipe e monte!'
+        el('span', { class: 'tiny ' + (featGot ? 'ok-text' : 'muted') }, featGot ? 'É sua: está na bolsa (aba Bolsa › Selas). Equipe e monte!'
           : P.premium ? (P.tier > featI ? 'Pronta para pegar na trilha!' : 'Chegue ao nível ' + (featI + 1) + ' e pegue na trilha.') : 'Libere o premium e ela é sua no nível ' + (featI + 1) + '.'),
       ]),
     ]) : null;
@@ -1139,7 +1195,7 @@ Object.assign(Screens, {
       Screens.current = 'battle';
       const pv = r.result.pvp;
       BattleView.start(battle, {
-        title: 'Coliseu · ' + pv.opponent.name,
+        title: 'Coliseu · ' + pv.opponent.name, area: 'vila',
         rightLabel: () => pv.opponent.name.toUpperCase(),
         sideNames: [Game.character ? Game.character.name : 'Você', pv.opponent.name],
         playerLook: Game.character ? Game.character.look : null, enemyLook: pv.opponent.look,
@@ -1190,7 +1246,7 @@ Object.assign(Screens, {
       const battle = new Battle(JSON.parse(JSON.stringify(r.battle.setup)));
       Screens.current = 'battle';
       BattleView.start(battle, {
-        title: 'Replay · ' + r.names.a + ' x ' + r.names.b,
+        title: 'Replay · ' + r.names.a + ' x ' + r.names.b, area: 'vila',
         rightLabel: () => 'REPLAY',
         side: r.side, sideNames: [r.names.a, r.names.b],
         onEnd: (b) => {
