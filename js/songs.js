@@ -79,45 +79,99 @@ const MUSIC_SONGS = (() => {
     },
   };
 
-  // ---------------- Vila Alvorada: manhã de feira (fá maior), ocarina, violão, acordeão e baixo de pau ----------------
-  const vila = 'c5 - a4 c5 f5 - e5 f5 | g5 - e5 c5 g4 - - . | a4 - d5 f5 a5 - g5 f5 | f5 - d5 bb4 c5 - - . | '
-    + 'c5 - a4 c5 f5 - g5 a5 | bb5 - a5 g5 e5 - c5 . | d5 - f5 d5 bb4 - d5 c5 | c5 - - - . . . . | '
-    + 'f5 - e5 d5 a5 - - . | e5 - d5 c5 e5 - a5 - | d5 - c5 bb4 f5 - - . | a5 - g5 f5 c5 - - . | '
-    + 'bb4 - d5 g5 bb5 - a5 g5 | g5 - e5 c5 e5 - g5 bb5 | a5 - - f5 c5 - f5 a5 | bb5 - g5 - e5 - c5 - | '
-    + 'c5 - a4 c5 f5 - e5 f5 | g5 - e5 c5 g4 - - . | a4 - d5 f5 a5 - g5 f5 | f5 - d5 bb4 d5 - f5 - | '
-    + 'g5 - bb5 g5 d5 - bb4 - | c5 - e5 g5 c6 - bb5 g5 | a5 - - - f5 - - - | f5 - - - . . . .';
+  // ---------------- Vila Alvorada (v0.37.3, pedido do dono do jogo: tranquila, mas animada e divertida): manhã de sol
+  // na praça, em sol maior e com um balanço leve. O assobio canta o tema (notas soltas, saltitantes) com o violão
+  // dedilhado e o "pum-pá" do baixo de pau e do pizzicato; na volta a flauta assume, com o clarinete respondendo; no meio,
+  // a marimba brinca em colcheias sobre o acordeão, com palmas; e o tema volta com os sininhos. Chocalho, pandeirola e
+  // passarinhos ----------------
+  const vilaTema = 'd5 . g5 . b5 - a5 g5 | a5 . f#5 . d5 - - . | e5 . g5 . b5 - c6 b5 | a5 - - - g5 . e5 . | '
+    + 'd5 . g5 . b5 - a5 g5 | a5 . b5 . c6 - b5 a5 | g5 - e5 - c5 - e5 - | f#5 - - - a5 - c6 - | '
+    + 'd5 . g5 . b5 - a5 g5 | a5 . f#5 . d5 - - . | e5 . g5 . b5 - d6 c6 | e6 - - - c6 . g5 . | '
+    + 'a5 . c6 . e6 - d6 c6 | b5 - a5 - f#5 - d5 - | g5 - - - b4 . d5 . | g5 - - - . . . . | '
+    + 'e5 g5 c6 g5 e5 g5 c6 e6 | f#5 a5 d6 a5 f#5 a5 d6 f#6 | d6 - b5 - f#5 - b5 - | g5 - e5 - b4 - e5 g5 | '
+    + 'c6 b5 a5 e5 c5 e5 a5 c6 | d6 c6 a5 f#5 d5 f#5 a5 c6 | b5 - g5 - g5 - e5 - | c6 - a5 - a5 - f#5 - | '
+    + 'd5 . g5 . b5 - a5 g5 | a5 . f#5 . d5 - - . | e5 . g5 . b5 - c6 b5 | a5 - - - g5 . e5 . | '
+    + 'c6 . a5 . e5 - c6 b5 | a5 - f#5 - d5 - c6 - | b5 - - - g5 . d5 . | g5 - - - . . . .';
   S.vila = {
-    name: 'Vila Alvorada', bpm: 108, swing: 0.07, reverb: 0.24, gain: 1.12, drumVol: 0.42,
-    chords: 'F C/E Dm Bb | F C Bb C | Dm Am Bb F | Gm C F/A Bb,C | F C/E Dm Bb | Gm C F F',
+    name: 'Vila Alvorada', bpm: 116, swing: 0.07, reverb: 0.24, gain: 1.26, drumVol: 0.67, echo: 0.05,
+    chords: 'G D/F# Em C | G D C D7 | G D/F# Em C | Am7 D G G | C D Bm Em | Am D G,Em Am,D | G D/F# Em C | Am D7 G G',
     parts: [
-      { inst: 'ocarina', notes: vila },
-      { inst: 'clarinet', notes: REST(16) + ' | a3 - - - c4 - - - | c4 - - - e4 - - - | d4 - - - f4 - - - | f4 - - - d4 - - - | d4 - - - bb3 - - - | c4 - - - e4 - - - | f4 - - - a4 - - - | a4 - - - - - - -', vol: 0.67, pan: -0.3 },
-      { inst: 'guitar', arp: '1 3 2 3 4 3 2 3', oct: 3, legato: 2.5, vol: 0.37, pan: 0.3 },
-      { inst: 'accordion', arp: '. x . x . x . x', oct: 4, vol: 0.47, pan: -0.25, on: '9-24' },
-      { inst: 'upright', bass: 'R - 5 - R - 5 -', oct: 2, vol: 0.42 },
-      { inst: 'warmpad', pad: true, oct: 4, vol: 0.52 },
+      { inst: 'whistle', notes: vilaTema, on: '1-8,25-32' },
+      { inst: 'flute', notes: vilaTema, on: '9-16', vol: 0.97 },
+      { inst: 'marimba', notes: vilaTema, on: '17-24', pan: 0.1, vol: 0.68 },
+      { inst: 'glock', notes: vilaTema, on: '25-32', vol: 0.23, pan: 0.3 },
+      { inst: 'clarinet', notes: 'b3 - - - d4 - - - | a3 - - - d4 - - - | g3 - - - b3 - - - | e4 - - - g4 - - - | e4 - - - c4 - - - | f#4 - - - a4 - - - | g4 - - - d4 - - - | b3 - - - - - - -', on: '9-16,25-32', vol: 0.47, pan: -0.3 },
+      { inst: 'guitar', arp: '1 3 2 3 4 3 2 3', oct: 3, legato: 2.5, vol: 0.26, pan: 0.3 },
+      { inst: 'pizz', arp: '. . x . . . x .', oct: 4, vol: 0.51, pan: -0.25 },
+      { inst: 'upright', bass: 'R - - - 5 - - -', oct: 2, vol: 0.4 },
+      { inst: 'accordion', pad: true, oct: 4, on: '17-24', vol: 0.3, pan: -0.2 },
+      { inst: 'warmpad', pad: true, oct: 4, on: '9-16,25-32', vol: 0.28 },
     ],
-    drums: { p: 'g.x.g.x.g.x.g.x.', k: 'x.......g.......', j: SIL(8) + '....x.......x...'.repeat(16), l: FILL(4, '............x...') },
+    drums: {
+      p: 'g.x.g.x.g.x.g.x.',
+      k: SIL(8) + 'g.......g.......'.repeat(24),
+      j: SIL(8) + '....x.......x...'.repeat(8) + SIL(8) + '....x.......x...'.repeat(8),
+      c: SIL(16) + '....x.......x...'.repeat(8) + SIL(8),
+      l: FILL(8, '..........g.x.x.'),
+      P: SIL(1) + '..........x.....' + SIL(2) + '....x...........' + SIL(5) + '........x.......' + SIL(5),
+    },
   };
-  // duelos e Coliseu (a arena da vila): marcha de torneio, trompetes e caixa militar, sol menor
-  const vilaLuta = 'g4 - - d5 - - g5 - | bb5 - - g5 - - eb5 - | f5 - d5 - bb4 - d5 f5 | a5 - - - f5 - c5 - | '
-    + 'g5 - - d5 - - bb5 - | c6 - - bb5 - - g5 - | g5 - eb5 - c5 - eb5 g5 | f#5 - - - a5 - - - | '
-    + 'g5 - - bb5 - - eb6 - | f5 - - a5 - - c6 - | d6 - - - bb5 - f5 - | g5 - - - d5 - - - | '
-    + 'eb5 - g5 - bb5 - eb6 - | f5 - a5 - c6 - a5 - | d6 - - - a5 - f#5 - | d5 - - - - - . .';
+  // ---------------- Arena da vila: duelos e Coliseu (v0.37.3, pedido do dono do jogo: frenética, energética e épica, o
+  // combate glorioso de um coliseu). Mi menor a 176: o gongo, a torcida e a fanfarra abrem; as cordas em semicolcheias e
+  // os taikos no 3-3-2 empurram o tempo todo. As trompas chamam, os trompetes respondem com o tema (o arpejo que sobe no
+  // 3-3-2) e o coro chega no clímax com as cordas girando; a torcida grita "HEY!" com os metais e, na parada, bate o
+  // "pum-pum-palma" antes de as trompas subirem e a fanfarra trazer o gongo de volta ----------------
+  const arena = REST(8) + ' | '
+    + 'a4 - - c5 - - e5 - a5 - - - - - g5 - | b5 - - - - - - - e5 - - - g5 - b5 - | c6 - - b5 - - g5 - e5 - - - - - g5 - | f#5 - - - - - - - a5 - - - d6 - - - | '
+    + 'a4 - - c5 - - e5 - a5 - - - c6 - - - | b5 - - - - - - - g5 - - - e5 - - - | d#5 - - f#5 - - a5 - b5 - - - - - - - | f#5 - - - - - - - b4 c5 d#5 e5 f#5 g5 a5 b5 | '
+    + 'e6 - - - - - - - - - - - d6 - c6 - | d6 - - - - - - - a5 - - - f#5 - - - | b5 - - - - - - - f#5 - - - b5 - d6 - | e6 - - - - - - - - - - - b5 - - - | '
+    + 'g5 - - c6 - - e6 - - - - - d6 - c6 - | f#5 - - a5 - - d6 - - - - - c6 - a5 - | d#6 - - - - - - - b5 - - - a5 - - - | b5 - - - - - - - . . . . . . . . | '
+    + REST(6) + ' | b4 . b4 b4 d#5 - - - b4 . b4 b4 f#5 - - - | b4 . b4 b4 a5 - - - - - - - b5 - - -';
+  const fanfarraArena = 'b4 . b4 b4 d#5 - - - b4 . b4 b4 f#5 - - -';
+  const tresDois = '1^ 1 3 1^ 1 3 4^ 1 1^ 1 3 1^ 1 3 4^ 3';
   S['vila/luta'] = {
-    name: 'Arena da Vila', bpm: 152, reverb: 0.22, drumVol: 0.64,
-    intro: 'D | D', chords: 'Gm Eb Bb F | Gm Eb Cm D | Eb F Bb Gm | Eb F D D',
+    name: 'Arena da Vila', bpm: 176, reverb: 0.24, gain: 0.87, drumVol: 0.32, amb: 'torcida', ambVol: 1.45,
+    intro: 'Em | B7',
+    chords: 'Em Em C D | Em Em C B7 | Am Em C D | Am Em B7 B7 | C D Bm Em | C D B7 B7 | Em Em Em Em | C D B7 B7',
     parts: [
-      { inst: 'brass', notes: vilaLuta, intro: 'd5 . d5 d5 a5 - - - | f#5 . f#5 f#5 a5 - d6 -' },
-      { inst: 'horn', notes: 'd4 - - - - - - - | eb4 - - - - - - - | d4 - - - - - - - | c4 - - - - - - - | bb3 - - - - - - - | bb3 - - - - - - - | c4 - - - - - - - | a3 - - - - - - - | '
-        + 'eb4 - - - g4 - - - | f4 - - - a4 - - - | f4 - - - d4 - - - | d4 - - - g4 - - - | g4 - - - bb4 - - - | a4 - - - c5 - - - | a4 - - - f#4 - - - | d4 - - - - - - -', vol: 0.57, pan: -0.25 },
-      { inst: 'spicc', arp: '1 1 3 1 2 1 3 1', oct: 3, vol: 0.3, pan: 0.3 },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.36, pan: 0.2, intro: true },
-      { inst: 'lowstr', bass: 'R - R - R - 5 -', oct: 2, vol: 0.51, intro: 'R - - - - - - -' },
-      { inst: 'lowbrass', bass: 'R - - - - - - -', oct: 2, vol: 0.64, on: '9-16' },
+      { inst: 'trumpet', notes: arena, intro: '. | ' + fanfarraArena },
+      { inst: 'horn', notes: 'e4 - - - b4 - - - | e5 - - - d5 - b4 - | c5 - - - g4 - c5 - | d5 - - - a4 - f#4 - | g4 - - - b4 - e5 - | g5 - - - e5 - b4 - | c5 - - - e5 - g5 - | f#5 - - - d#5 - b4 - | '
+        + REST(20) + ' | c4 - - - g4 - - - | d4 - - - a4 - - - | b3 - - - f#4 - - - | a4 - - - b4 - - -', intro: 'e3+b3 - - - - - - - | b3 . b3 b3 d#4 - - - b3 . b3 b3 f#4 - - -', vol: 1.16, pan: -0.2 },
+      { inst: 'horn', notes: arena, tr: -12, on: '17-24', vol: 0.47, pan: -0.25 },
+      { inst: 'choir', notes: arena, tr: -12, on: '17-24', vol: 0.55, pan: 0.15 },
+      { inst: 'spicc', arp: tresDois, oct: 3, vol: 0.19, intro: '. | ' + tresDois },
+      { inst: 'spicc', arp: '1 2 3 4 5 4 3 2 1 2 3 4 5 4 3 2', oct: 4, on: '17-24', vol: 0.16, pan: 0.3 },
+      { inst: 'lowstr', bass: 'R R R R R R R R', oct: 2, vol: 0.27, intro: 'R - - - - - - - | R R R R R R R R' },
+      { inst: 'lowbrass', bass: 'R - - R - - R -', oct: 2, on: '1-24,29-32', vol: 0.39 },
+      { inst: 'choir', pad: true, oct: 4, on: '9-16', vol: 0.42 },
+      { inst: 'tremolo', pad: true, oct: 4, on: '29-32', vol: 0.43, intro: true },
+      { inst: 'shout', arp: 'x . . . . . . .', oct: 4, on: '9-16', vol: 1.83, pan: 0.1 },
+      { inst: 'shout', arp: 'x . . x . . x .', oct: 4, on: '17-24', vol: 0.91, pan: 0.1 },
+      { inst: 'shout', arp: '. . x . . . x .', oct: 4, on: '25-28', vol: 1.66, pan: 0.1 },
     ],
-    introDrums: { s: 'gggggggggggggggg' + 'xxxxxxxxXXXXXXXX', m: 'x...............x.......x.x.x.X.', e: FILL(2, '........x.......') },
-    drums: { s: 'X...x.x.x...x.xx'.repeat(7) + 'x.x.x.x.xxxxXXXX', k: 'x.......x.......', m: 'x...............', y: HIT(8), e: FILL(8, '........x.......') },
+    introDrums: {
+      G: HIT(2),
+      S: 'ggggggggxxxxxxXX' + SIL(1),
+      d: 'X...............' + 'X...X...X...X...',
+      s: SIL(1) + 'x.xxX...x.xxX...',
+      m: 'X...............' + '........ggxxxxXX',
+      e: FILL(2, '........x.......'),
+    },
+    drums: {
+      d: 'X..x..x.X..x..x.'.repeat(24) + 'X.x.....X.x.....'.repeat(4) + 'X...x...X...x...'.repeat(2) + 'X.x.x.x.X.x.x.x.' + 'X.......X.......',
+      k: SIL(8) + 'x.......x.......'.repeat(16) + SIL(8),
+      s: '....x.......x...'.repeat(8) + '..g.x..g..g.x.g.'.repeat(16) + SIL(4) + 'x...x...x...x...' + 'x.x.x.x.x.x.x.x.' + 'x.xxX...x.xxX...' + SIL(1),
+      S: SIL(7) + '............ggxX' + SIL(15) + '........ggxxxxXX' + SIL(7) + 'ggggggggxxxxxxXX',
+      T: SIL(15) + '........xxxx....' + SIL(11) + '........xxxx....' + SIL(4),
+      t: SIL(15) + '............xxxx' + SIL(11) + '............xxxx' + SIL(4),
+      m: 'x.......x.......'.repeat(24) + 'x...............'.repeat(4) + 'x...x...x...x...'.repeat(3) + 'x.......ggxxxxXX',
+      c: SIL(16) + '....x.......x...'.repeat(12) + SIL(4),
+      h: SIL(8) + 'x.g.x.g.x.g.x.g.'.repeat(8) + SIL(16),
+      j: SIL(16) + 'xgxgxgxgxgxgxgxg'.repeat(8) + 'x.x.x.x.x.x.x.x.'.repeat(4) + SIL(4),
+      y: HIT(8) + HIT(8) + HIT(4) + HIT(4) + HIT(8),
+      e: FILL(8, '........x.......'),
+      G: HIT(16),
+    },
   };
 
   // ---------------- Bosque Verdejante: manhã no mato em 6/8 (sol maior), flauta, clarinete, harpa e passarinhos ----------------

@@ -8,9 +8,10 @@
 // verdade, coro com vogais, metais com sopro, tímpano afinado no acorde,
 // taiko, pratos) e os sons de cada lugar (gotas, bolhas, sapos, vento,
 // trovão, bigorna e a ambiência por baixo da música: água correndo, vento,
-// brejo, fogo, caverna...). Nada de arquivo de áudio: cada música é uma
-// partitura curta em texto (MUSIC_SONGS, js/songs.js) tocada em loop por
-// este sequenciador, com tudo sintetizado no WebAudio.
+// brejo, fogo, caverna...). v0.37.3: o gongo, o grito da torcida e a
+// plateia para a Arena da vila (o Coliseu). Nada de arquivo de áudio:
+// cada música é uma partitura curta em texto (MUSIC_SONGS, js/songs.js)
+// tocada em loop por este sequenciador, com tudo sintetizado no WebAudio.
 //
 // Partitura (partes com "notes"): um compasso entre barras "|"; dentro do
 // compasso, as notas em partes iguais (8 = colcheias, 16 = semicolcheias,
@@ -40,10 +41,10 @@
 // inteiro em toques rápidos: vários em fila viram o rufar), h chimbal, o chimbal aberto,
 // c palma, t tom grave, T tom agudo, r aro, p chocalho, j pandeirola, b
 // sino, n tambor de mão, d taiko, m tímpano (na nota do acorde), y prato,
-// e prato ao contrário (sobe por 2 tempos até o próximo golpe), l
-// sininhos de gelo (notas do acorde, no alto), w gota d'água (idem), u
-// bolha de lama, a bigorna, f sapo, i grilo, P pássaro, v rajada de vento,
-// q trovão e z faísca.
+// e prato ao contrário (sobe por 2 tempos até o próximo golpe), G gongo
+// (o golpe grave e o chiado que cresce depois), l sininhos de gelo (notas
+// do acorde, no alto), w gota d'água (idem), u bolha de lama, a bigorna, f
+// sapo, i grilo, P pássaro, v rajada de vento, q trovão e z faísca.
 // Ambiência ("amb", volume em "ambVol"): o som do lugar por baixo da
 // música (MUSIC_AMB). Na mesma música, toda parte e toda linha de bateria
 // se repetem até fechar o número de compassos dos acordes (o teste confere
@@ -59,7 +60,7 @@ const MUSIC_QUAL = {
   b5: [0, 4, 6], mb6: [0, 3, 8], 'maj7#11': [0, 4, 7, 11, 18], '7b9': [0, 4, 7, 10, 13], mmaj7: [0, 3, 7, 11], 'add#11': [0, 4, 7, 18],
 };
 const MUSIC_DEG = { R: 0, b2: 1, 2: 2, b3: 3, 4: 5, b5: 6, b6: 8, 6: 9, b7: 10, 7: 11, 8: 12, 9: 14, L5: -5, L4: -7, L8: -12, Lb7: -2, L6: -3, Lb6: -4, L7: -1 };
-const MUSIC_DRUMS = 'ksShoctTrpjbndmyelwuafiPvqz';
+const MUSIC_DRUMS = 'ksShoctTrpjbndmyeGlwuafiPvqz';
 const MUSIC_SPLITS = [1, 2, 3, 4, 6, 8, 12, 16, 24];
 const MUSIC_HAS = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // sorteio fixo (o mesmo a cada vez): variação de força e a nota das gotas e dos sininhos
@@ -242,9 +243,10 @@ function musicCompile(song) {
 }
 
 // Instrumentos. osc = [forma, razão da frequência, volume, desafinação em cents, queda própria (fração da queda do
-// envelope: os parciais agudos dos sinos e marimbas somem antes)]; env = [ataque, queda (constante de tempo),
-// sustentação 0..1, soltura]; lp/hp = filtros (Hz; com lpEnv = [pico, queda, subida] o filtro abre a cada nota,
-// como o sopro dos metais); form = vogal do coro ([Hz, Q, volume] de cada formante); vib = [Hz, cents, atraso];
+// envelope: os parciais agudos dos sinos e marimbas somem antes), atraso em segundos (a voz entra um pouco depois, como
+// numa multidão)]; env = [ataque, queda (constante de tempo), sustentação 0..1, soltura]; lp/hp = filtros (Hz; com
+// lpEnv = [pico, queda, subida] o filtro abre a cada nota, como o sopro dos metais); form = vogal do coro ([Hz, Q,
+// volume] de cada formante); vib = [Hz, cents, atraso];
 // scoop = [cents, s] (a nota chega de baixo); sweep = [razão, s] (a altura escorrega no ataque: gota d'água);
 // trem = [Hz, fundura] (tremolo); breath = [Hz, Q, volume] (sopro durante a nota); chiff = [Hz, volume, s] (o ruído
 // do ataque: arco, sopro, baqueta); dist = saturação. ks = corda pinçada (Karplus-Strong, montada uma vez por nota):
@@ -292,6 +294,8 @@ const MUSIC_INST = {
   choir: { osc: [['sawtooth', 1, 1, -9], ['sawtooth', 1, 1, 0], ['sawtooth', 1, 1, 8]], env: [0.22, 0.9, 0.9, 0.45], form: [[780, 5, 1], [1150, 7, 0.62], [2800, 9, 0.3]], vib: [5, 14, 0.25], breath: [2800, 0.8, 0.04], hp: 140, vol: 0.313 },
   choirOo: { osc: [['sawtooth', 1, 1, -9], ['sawtooth', 1, 1, 0], ['sawtooth', 1, 1, 8]], env: [0.25, 0.9, 0.9, 0.5], form: [[330, 5, 1], [820, 7, 0.4], [2300, 9, 0.13]], vib: [4.6, 14, 0.3], hp: 120, vol: 0.26 },
   chant: { osc: [['sawtooth', 1, 1, -6], ['sawtooth', 1, 1, 6]], env: [0.12, 0.8, 0.9, 0.35], form: [[460, 5, 1], [820, 7, 0.55], [2600, 9, 0.18]], vib: [4.5, 8, 0.35], hp: 70, vol: 0.314 },
+  // o grito da torcida ("HEY!"): muitas vozes desafinadas entre si, o "h" no ataque e a vogal aberta, curto e forte
+  shout: { osc: [['sawtooth', 1, 1, -17, null, 0], ['sawtooth', 1, 1, -4, null, 0.013], ['sawtooth', 1, 1, 9, null, 0.027], ['sawtooth', 1, 0.8, 21, null, 0.007], ['sawtooth', 0.5, 0.5, 6, null, 0.019]], env: [0.012, 0.1, 0.22, 0.07], form: [[640, 4, 1], [1250, 5, 0.75], [2500, 6, 0.32]], scoop: [-80, 0.05], breath: [1700, 0.7, 0.3], chiff: [1300, 0.2, 0.04], hp: 110, vol: 0.4 },
   // ---- sintetizadores ----
   chip: { osc: [['square', 1, 1]], env: [0.005, 0.12, 0.6, 0.05], vol: 0.172 },
   chip2: { osc: [['square', 1, 1, -7], ['square', 1, 1, 7]], env: [0.005, 0.15, 0.6, 0.06], vol: 0.118 },
@@ -365,6 +369,12 @@ const MUSIC_AMB = {
     { tone: 'sawtooth', hz: 55, lp: 240, am: [0.5, 0.25], vol: 0.25 },
     { tone: 'sine', hz: 120, am: [0.3, 0.3], vol: 0.2 },
     { type: 'bandpass', hz: 2000, q: 3, lfo: [[0.1, 600]], am: [3.1, 0.7], vol: 0.25 },
+  ],
+  // a plateia do Coliseu: o rugido das vozes (as vogais em faixas que vão e vêm) e o burburinho, em ondas
+  torcida: [
+    { type: 'bandpass', hz: 560, q: 1.1, lfo: [[0.07, 140], [0.23, 60]], am: [0.09, 0.5], am2: [3.1, 0.3], vol: 1 },
+    { type: 'bandpass', hz: 1500, q: 1.4, lfo: [[0.11, 420], [0.43, 160]], am: [0.13, 0.55], am2: [4.3, 0.35], vol: 0.6 },
+    { type: 'bandpass', hz: 3000, q: 2, lfo: [[0.17, 600]], am: [0.19, 0.7], am2: [5.7, 0.45], vol: 0.22 },
   ],
 };
 const MUSIC_AMB_LEVEL = 0.05;
@@ -742,7 +752,7 @@ const Music = {
         lfo.start(t);
         lfo.stop(stopAt);
       }
-      for (const [type, ratio, mix, det, dk] of I.osc) {
+      for (const [type, ratio, mix, det, dk, dl] of I.osc) {
         const o = ctx.createOscillator();
         o.type = type;
         const fq = f * ratio;
@@ -760,7 +770,7 @@ const Music = {
           o.connect(og); og.connect(head);
         } else if (mix !== 1) { const m = ctx.createGain(); m.gain.value = mix; o.connect(m); m.connect(head); }
         else o.connect(head);
-        o.start(t);
+        o.start(t + (dl || 0));
         o.stop(stopAt);
       }
       // sopro durante a nota e o ruído do ataque
@@ -856,6 +866,22 @@ const Music = {
         break;
       }
       case 'y': this.metal(t, 1.8, 205, [1, 1.483, 1.932, 2.546, 2.63, 3.897], 0.06 * v, dest, 6500, 9500); this.noise(t, 1.5, 'highpass', 5200, 0.1 * v, dest); this.noise(t, 0.08, 'bandpass', 3000, 0.12 * v, dest, 0.8); break;
+      case 'G': {
+        // gongo (tam-tam): a baqueta, os parciais graves fora da série harmônica que somem devagar (escorregando um pouco
+        // para baixo) e o chiado que cresce depois do golpe
+        const f = 62;
+        for (const [r, a, d] of [[1, 0.5, 4.2], [1.52, 0.42, 3.8], [2.13, 0.36, 3.3], [2.61, 0.3, 2.9], [3.35, 0.24, 2.5], [4.17, 0.18, 2.1], [5.43, 0.13, 1.7], [6.9, 0.09, 1.3]]) {
+          this.tone(t, d, 'sine', f * r * 1.025, f * r, a * 0.3 * v, dest, 0.4);
+        }
+        this.tone(t, 0.6, 'sine', 95, 50, 0.45 * v, dest, 0.25);
+        this.noise(t, 0.12, 'lowpass', 420, 0.5 * v, dest);
+        const src = ctx.createBufferSource(); src.buffer = this.ambBuf; src.loop = true;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
+        bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.5); bp.frequency.exponentialRampToValueAtTime(1200, t + 3.5);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * v, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
+        src.connect(bp); bp.connect(g); g.connect(dest); src.start(t, (t * 2.3) % 3); src.stop(t + 3.9);
+        break;
+      }
       case 'e': {
         // prato ao contrário: o chiado sobe por 2 tempos e corta (chega no golpe seguinte)
         const len = 2 * (spb || 0.5);

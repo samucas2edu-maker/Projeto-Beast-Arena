@@ -93,7 +93,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
   'use strict';
   const AREAS = [
     { id: 'title', name: 'Tela inicial', lv: 'o tema · marcha épica (v0.37.2)', keys: [['title', 'Tema']] },
-    { id: 'vila', name: 'Vila Alvorada', lv: 'o começo', keys: [['vila', 'Mapa'], ['vila/luta', 'Arena']] },
+    { id: 'vila', name: 'Vila Alvorada', lv: 'o começo · a praça e o Coliseu (v0.37.3)', keys: [['vila', 'Mapa'], ['vila/luta', 'Arena']] },
     { id: 'forest', name: 'Bosque Verdejante', lv: 'níveis 1–7' },
     { id: 'river', name: 'Rio Cristalino', lv: 'níveis 8–13' },
     { id: 'swamp', name: 'Pântano Sombrio', lv: 'níveis 14–19' },
@@ -114,10 +114,10 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     celesta: 'celesta', glock: 'glockenspiel', marimba: 'marimba', vibes: 'vibrafone', bell: 'sino', musicbox: 'caixinha de música', kalimba: 'kalimba', steel: 'steel drum',
     organ: 'órgão', accordion: 'acordeão', flute: 'flauta', panflute: 'flauta de pã', whistle: 'assobio', ocarina: 'ocarina', clarinet: 'clarinete', reed: 'duduk',
     horn: 'trompas', trumpet: 'trompetes', brass: 'metais', lowbrass: 'metais graves', strings: 'cordas', lowstr: 'cordas graves', spicc: 'cordas em staccato', tremolo: 'cordas em tremolo', fiddle: 'rabeca',
-    choir: 'coro', choirOo: 'coro em "u"', chant: 'monges', chip: 'chip', chip2: 'chip', lead: 'sintetizador solo', synth: 'sintetizador', glass: 'vidro', whale: 'canto de baleia', drop: 'gotas',
+    choir: 'coro', choirOo: 'coro em "u"', chant: 'monges', shout: 'gritos da torcida', chip: 'chip', chip2: 'chip', lead: 'sintetizador solo', synth: 'sintetizador', glass: 'vidro', whale: 'canto de baleia', drop: 'gotas',
     pad: 'pad', warmpad: 'pad', darkpad: 'pad sombrio', drone: 'zumbido', bass: 'baixo', pick: 'baixo', bassSaw: 'baixo', bassDist: 'baixo sujo', sub: 'sub',
   };
-  const AMB = { agua: 'água correndo', mar: 'ondas do mar', vento: 'vento', nevasca: 'nevasca', mata: 'mata', brejo: 'brejo', fogo: 'fogo', caverna: 'caverna', vazio: 'vazio', ceu: 'céu', chuva: 'chuva', maquinas: 'máquinas' };
+  const AMB = { agua: 'água correndo', mar: 'ondas do mar', vento: 'vento', nevasca: 'nevasca', mata: 'mata', brejo: 'brejo', fogo: 'fogo', caverna: 'caverna', vazio: 'vazio', ceu: 'céu', chuva: 'chuva', maquinas: 'máquinas', torcida: 'torcida' };
   const meterOf = (s) => (s.unit === 8 ? s.meter + '/8' : (s.steps === 3 ? (s.meter === 2 ? '6/8' : '12/8') : (s.meter || 4) + '/4'));
   const bpmOf = (s) => Math.round(s.unit === 8 ? s.bpm / 2 : s.bpm);
   const mmss = (secs) => Math.floor(secs / 60) + ':' + String(Math.round(secs % 60)).padStart(2, '0');
