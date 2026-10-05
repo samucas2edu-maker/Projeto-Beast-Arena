@@ -2723,8 +2723,9 @@ section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do
     if (d < 3) close.push(battles[i] + ' x ' + battles[j]);
   }
   check('as ' + battles.length + ' músicas de luta são diferentes entre si: cada par muda pelo menos 3 de tonalidade, andamento, compasso, solista, percussão e ambiência', !close.length, close.join(', '));
-  check('as lutas têm compassos diferentes: giga em 6/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 5/4 no Tigre da Nevasca',
-    SONGS['forest/luta'].steps === 3 && SONGS['river/chefe'].meter === 3 && SONGS['swamp/chefe'].meter === 7 && SONGS['snow/chefe'].meter === 5);
+  check('as lutas têm compassos diferentes: giga em 6/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 9/8 no Rei Espectral, hino em 3/4 na Guardiã da Alvorada, 5/4 no Tigre da Nevasca',
+    SONGS['forest/luta'].steps === 3 && SONGS['river/chefe'].meter === 3 && SONGS['swamp/chefe'].meter === 7 && SONGS['ruins/chefe'].meter === 9 && SONGS['ruins/chefe'].unit === 8
+    && SONGS['sanctuary/chefe'].meter === 3 && SONGS['snow/chefe'].meter === 5);
   // v0.37.4 (pedido do dono do jogo): o Bosque tem um tema só, em três versões. A primeira frase do mapa, da luta e do
   // chefe (este em ré menor e em 12/8) tem as mesmas durações e o mesmo desenho (sobe, desce)
   const frase = (k) => {
@@ -2747,7 +2748,7 @@ section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do
     const ev = c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, 12);
     return ev.length < 12 ? null : ev.slice(1).map((e, i) => Math.sign(e.midi[0] - ev[i].midi[0])).join(' ');
   };
-  const REGIOES_COM_TEMA = ['forest', 'river', 'swamp', 'mountain', 'plains', 'volcano'];
+  const REGIOES_COM_TEMA = ['forest', 'river', 'swamp', 'mountain', 'plains', 'volcano', 'ruins', 'sanctuary', 'snow', 'lab'];
   const semTema = REGIOES_COM_TEMA.filter((b) => { const d = [b, b + '/luta', b + '/chefe'].map(desenho); return !d[0] || d[1] !== d[0] || d[2] !== d[0]; });
   check('cada região tem um tema só, em três versões: a parte marcada com o tema começa pelo mesmo desenho no mapa, na luta e no chefe (' + REGIOES_COM_TEMA.join(', ') + ')',
     !semTema.length, semTema.map((b) => b + ': ' + [b, b + '/luta', b + '/chefe'].map(desenho).join(' / ')).join(' | '));
