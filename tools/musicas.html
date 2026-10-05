@@ -67,7 +67,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
 <div class="wrap">
   <header>
     <h1>Jukebox do Beast Arena</h1>
-    <p class="sub">As <b>44 músicas refeitas na v0.37.1</b>, tocadas pelo mesmo tocador do jogo, agora com orquestra: cada mapa tem o <b>som do lugar</b> (a água correndo no Rio, o brejo escuro no Pântano, o vento na Montanha, o fogo no Vulcão) e cada <b>luta</b> e <b>chefe</b> tem o seu compasso, solista e percussão (a giga celta do Bosque, a valsa da Dama das Águas, o 7/8 da Rainha do Lodo, o Dies Irae do Rei Espectral...). Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (as lutas começam com uma introdução e depois ficam em loop).</p>
+    <p class="sub">As músicas do jogo, tocadas pelo mesmo tocador do jogo, com orquestra e o <b>som de cada lugar</b>. Na revisão uma a uma, cada região ganha <b>um tema só, em três versões</b>: o mapa, a luta (mais épica) e o chefe (bem mais épico) — a giga do Bosque, o Rio abafado como debaixo d'água, a canção de ninar de terror do Pântano, o mosteiro da Montanha, a Planície eletrônica e o castelo do vilão no Vulcão. Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (as lutas começam com uma introdução e depois ficam em loop).</p>
   </header>
   <section class="now" aria-live="polite">
     <canvas id="viz" width="48" height="24" aria-hidden="true"></canvas>
@@ -95,11 +95,11 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     { id: 'title', name: 'Tela inicial', lv: 'o tema · marcha épica (v0.37.2)', keys: [['title', 'Tema']] },
     { id: 'vila', name: 'Vila Alvorada', lv: 'o começo · a praça e o Coliseu (v0.37.3)', keys: [['vila', 'Mapa'], ['vila/luta', 'Arena']] },
     { id: 'forest', name: 'Bosque Verdejante', lv: 'níveis 1–7 · um tema em três versões (v0.37.4)' },
-    { id: 'river', name: 'Rio Cristalino', lv: 'níveis 8–13' },
-    { id: 'swamp', name: 'Pântano Sombrio', lv: 'níveis 14–19' },
-    { id: 'mountain', name: 'Montanha Rochosa', lv: 'níveis 20–25' },
-    { id: 'plains', name: 'Planície Tempestuosa', lv: 'níveis 26–31' },
-    { id: 'volcano', name: 'Cratera Vulcânica', lv: 'níveis 32–37' },
+    { id: 'river', name: 'Rio Cristalino', lv: 'níveis 8–13 · água, abafado (v0.38)' },
+    { id: 'swamp', name: 'Pântano Sombrio', lv: 'níveis 14–19 · terror (v0.38)' },
+    { id: 'mountain', name: 'Montanha Rochosa', lv: 'níveis 20–25 · o mosteiro (v0.38)' },
+    { id: 'plains', name: 'Planície Tempestuosa', lv: 'níveis 26–31 · eletrônica (v0.38)' },
+    { id: 'volcano', name: 'Cratera Vulcânica', lv: 'níveis 32–37 · o castelo do vilão (v0.38)' },
     { id: 'ruins', name: 'Ruínas Assombradas', lv: 'níveis 38–43' },
     { id: 'sanctuary', name: 'Santuário Celeste', lv: 'níveis 44–50' },
     { id: 'snow', name: 'Colina Nevada', lv: 'níveis 51–58' },
@@ -114,7 +114,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     celesta: 'celesta', glock: 'glockenspiel', marimba: 'marimba', vibes: 'vibrafone', bell: 'sino', musicbox: 'caixinha de música', kalimba: 'kalimba', steel: 'steel drum',
     organ: 'órgão', accordion: 'acordeão', flute: 'flauta', panflute: 'flauta de pã', whistle: 'assobio', ocarina: 'ocarina', clarinet: 'clarinete', reed: 'duduk',
     horn: 'trompas', trumpet: 'trompetes', brass: 'metais', lowbrass: 'metais graves', strings: 'cordas', lowstr: 'cordas graves', spicc: 'cordas em staccato', tremolo: 'cordas em tremolo', fiddle: 'rabeca',
-    choir: 'coro', choirOo: 'coro em "u"', chant: 'monges', shout: 'gritos da torcida', chip: 'chip', chip2: 'chip', lead: 'sintetizador solo', synth: 'sintetizador', glass: 'vidro', whale: 'canto de baleia', drop: 'gotas',
+    choir: 'coro', choirOo: 'coro em "u"', chant: 'monges', shout: 'gritos da torcida', screech: 'guinchos das cordas', supersaw: 'supersaw', pluck: 'arpejador', acid: 'baixo ácido', bass808: 'baixo 808', eguitar: 'guitarra distorcida', chip: 'chip', chip2: 'chip', lead: 'sintetizador solo', synth: 'sintetizador', glass: 'vidro', whale: 'canto de baleia', drop: 'gotas',
     pad: 'pad', warmpad: 'pad', darkpad: 'pad sombrio', drone: 'zumbido', bass: 'baixo', pick: 'baixo', bassSaw: 'baixo', bassDist: 'baixo sujo', sub: 'sub',
   };
   const AMB = { agua: 'água correndo', mar: 'ondas do mar', vento: 'vento', nevasca: 'nevasca', mata: 'mata', brejo: 'brejo', fogo: 'fogo', caverna: 'caverna', vazio: 'vazio', ceu: 'céu', chuva: 'chuva', maquinas: 'máquinas', torcida: 'torcida' };

@@ -2737,6 +2737,20 @@ section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do
     && SONGS.forest.steps === 3 && SONGS['forest/chefe'].meter === 4 && SONGS['forest/chefe'].steps === 3
     && !bosqueFim('forest').iv.includes(3) && bosqueFim('forest/chefe').iv.includes(3) && bosqueFim('forest').root === bosqueFim('forest/chefe').root,
     [frase('forest'), frase('forest/luta'), frase('forest/chefe')].join(' / '));
+  // v0.38 (pedido do dono do jogo): cada região tem um tema só, em três versões, como o Bosque. A parte que leva o tema
+  // marca o compasso do loop em que ele começa (`tema`); as 12 primeiras notas dela sobem e descem igual no mapa, na luta
+  // e no chefe (o andamento, o compasso, o tom e as durações mudam à vontade)
+  const desenho = (k) => {
+    const s = SONGS[k], c = comp[k], pi = (s.parts || []).findIndex((p) => p.tema);
+    if (pi < 0) return null;
+    const from = c.introBeats + (s.parts[pi].tema - 1) * c.bpb;
+    const ev = c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, 12);
+    return ev.length < 12 ? null : ev.slice(1).map((e, i) => Math.sign(e.midi[0] - ev[i].midi[0])).join(' ');
+  };
+  const REGIOES_COM_TEMA = ['forest', 'river', 'swamp', 'mountain', 'plains', 'volcano'];
+  const semTema = REGIOES_COM_TEMA.filter((b) => { const d = [b, b + '/luta', b + '/chefe'].map(desenho); return !d[0] || d[1] !== d[0] || d[2] !== d[0]; });
+  check('cada região tem um tema só, em três versões: a parte marcada com o tema começa pelo mesmo desenho no mapa, na luta e no chefe (' + REGIOES_COM_TEMA.join(', ') + ')',
+    !semTema.length, semTema.map((b) => b + ': ' + [b, b + '/luta', b + '/chefe'].map(desenho).join(' / ')).join(' | '));
   check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
     M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
     && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');

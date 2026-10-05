@@ -1,17 +1,21 @@
 'use strict';
 // =============================================================
 // Músicas do jogo (só na tela). v0.37, pedido do dono do jogo: cada região
-// tem três músicas — a do mapa, a da luta normal e a da luta contra chefe —
-// e a vila inicial tem a sua. v0.37.1: "músicas que tenham mais a ver com o
-// mapa" (a água soa a água, o pântano é escuro) e lutas épicas e diferentes
-// entre si; por isso o tocador ganhou uma orquestra (cordas pinçadas de
-// verdade, coro com vogais, metais com sopro, tímpano afinado no acorde,
-// taiko, pratos) e os sons de cada lugar (gotas, bolhas, sapos, vento,
-// trovão, bigorna e a ambiência por baixo da música: água correndo, vento,
-// brejo, fogo, caverna...). v0.37.3: o gongo, o grito da torcida e a
-// plateia para a Arena da vila (o Coliseu). Nada de arquivo de áudio:
-// cada música é uma partitura curta em texto (MUSIC_SONGS, js/songs.js)
-// tocada em loop por este sequenciador, com tudo sintetizado no WebAudio.
+// tem três músicas — a do mapa, a da luta normal e a da luta contra chefe
+// — e a vila inicial tem a sua. v0.37.1: "músicas que tenham mais a ver
+// com o mapa" (a água soa a água, o pântano é escuro) e lutas épicas e
+// diferentes entre si; por isso o tocador ganhou uma orquestra (cordas
+// pinçadas de verdade, coro com vogais, metais com sopro, tímpano afinado
+// no acorde, taiko, pratos) e os sons de cada lugar (gotas, bolhas, sapos,
+// vento, trovão, bigorna e a ambiência por baixo da música: água correndo,
+// vento, brejo, fogo, caverna...). v0.37.3: o gongo, o grito da torcida e
+// a plateia para a Arena da vila (o Coliseu). v0.38: cada região com um
+// tema só, em três versões (mapa, luta e chefe); os eletrônicos e o rock
+// (supersaw, pluck, baixo ácido, 808, guitarra distorcida), o guincho do
+// terror e o abafado (a música ouvida debaixo d'água). Nada de arquivo de
+// áudio: cada música é uma partitura curta em texto (MUSIC_SONGS,
+// js/songs.js) tocada em loop por este sequenciador, com tudo sintetizado
+// no WebAudio.
 //
 // Partitura (partes com "notes"): um compasso entre barras "|"; dentro do
 // compasso, as notas em partes iguais (8 = colcheias, 16 = semicolcheias,
@@ -44,11 +48,18 @@
 // e prato ao contrário (sobe por 2 tempos até o próximo golpe), G gongo
 // (o golpe grave e o chiado que cresce depois), l sininhos de gelo (notas
 // do acorde, no alto), w gota d'água (idem), u bolha de lama, a bigorna, f
-// sapo, i grilo, P pássaro, v rajada de vento, q trovão e z faísca.
+// sapo, i grilo, P pássaro, v rajada de vento, q trovão e z faísca; e os da
+// v0.38: K bumbo 808 (grave e longo), R subida (o chiado que sobe por 4
+// tempos até o golpe seguinte), Z falha eletrônica, H coração batendo e W
+// sussurro.
 // Ambiência ("amb", volume em "ambVol"): o som do lugar por baixo da
-// música (MUSIC_AMB). Na mesma música, toda parte e toda linha de bateria
-// se repetem até fechar o número de compassos dos acordes (o teste confere
-// as contas).
+// música (MUSIC_AMB). Abafado: "lp" corta os agudos da música inteira (em
+// Hz, com o reverb e o eco) e "lpLfo" ([velocidade em Hz, quanto]) faz o
+// corte ir e vir devagar, como ondas. "tema" na parte que leva o tema da
+// região: o compasso do loop em que ele começa (o mapa, a luta e o chefe
+// começam pelo mesmo desenho; o teste confere). Na mesma música, toda
+// parte e toda linha de bateria se repetem até fechar o número de
+// compassos dos acordes (o teste confere as contas).
 // =============================================================
 
 const MUSIC_NOTE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
@@ -58,9 +69,10 @@ const MUSIC_QUAL = {
   aug: [0, 4, 8], sus2: [0, 2, 7], sus4: [0, 5, 7], 5: [0, 7, 12], add9: [0, 4, 7, 14], madd9: [0, 3, 7, 14], 6: [0, 4, 7, 9],
   m6: [0, 3, 7, 9], m7b5: [0, 3, 6, 10], '7sus4': [0, 5, 7, 10], 9: [0, 4, 7, 10, 14], m9: [0, 3, 7, 10, 14], maj9: [0, 4, 7, 11, 14],
   b5: [0, 4, 6], mb6: [0, 3, 8], 'maj7#11': [0, 4, 7, 11, 18], '7b9': [0, 4, 7, 10, 13], mmaj7: [0, 3, 7, 11], 'add#11': [0, 4, 7, 18],
+  mb9: [0, 3, 7, 13], dimmaj7: [0, 3, 6, 11], '7#9': [0, 4, 7, 10, 15], m11: [0, 3, 7, 10, 14, 17], '7sus2': [0, 2, 7, 10],
 };
 const MUSIC_DEG = { R: 0, b2: 1, 2: 2, b3: 3, 4: 5, b5: 6, b6: 8, 6: 9, b7: 10, 7: 11, 8: 12, 9: 14, L5: -5, L4: -7, L8: -12, Lb7: -2, L6: -3, Lb6: -4, L7: -1 };
-const MUSIC_DRUMS = 'ksShoctTrpjbndmyeGlwuafiPvqz';
+const MUSIC_DRUMS = 'ksShoctTrpjbndmyeGlwuafiPvqzKRZHW';
 const MUSIC_SPLITS = [1, 2, 3, 4, 6, 8, 12, 16, 24];
 const MUSIC_HAS = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // sorteio fixo (o mesmo a cada vez): variação de força e a nota das gotas e dos sininhos
@@ -296,6 +308,14 @@ const MUSIC_INST = {
   chant: { osc: [['sawtooth', 1, 1, -6], ['sawtooth', 1, 1, 6]], env: [0.12, 0.8, 0.9, 0.35], form: [[460, 5, 1], [820, 7, 0.55], [2600, 9, 0.18]], vib: [4.5, 8, 0.35], hp: 70, vol: 0.314 },
   // o grito da torcida ("HEY!"): muitas vozes desafinadas entre si, o "h" no ataque e a vogal aberta, curto e forte
   shout: { osc: [['sawtooth', 1, 1, -17, null, 0], ['sawtooth', 1, 1, -4, null, 0.013], ['sawtooth', 1, 1, 9, null, 0.027], ['sawtooth', 1, 0.8, 21, null, 0.007], ['sawtooth', 0.5, 0.5, 6, null, 0.019]], env: [0.012, 0.1, 0.22, 0.07], form: [[640, 4, 1], [1250, 5, 0.75], [2500, 6, 0.32]], scoop: [-80, 0.05], breath: [1700, 0.7, 0.3], chiff: [1300, 0.2, 0.04], hp: 110, vol: 0.4 },
+  // ---- eletrônicos e rock (v0.38) ----
+  supersaw: { osc: [['sawtooth', 1, 1, -24], ['sawtooth', 1, 1, -11], ['sawtooth', 1, 1, 0], ['sawtooth', 1, 1, 12], ['sawtooth', 1, 1, 25], ['sawtooth', 0.5, 0.5, 6]], env: [0.01, 0.3, 0.85, 0.18], lp: 5200, hp: 160, vol: 0.091 },
+  pluck: { osc: [['sawtooth', 1, 1, -6], ['square', 1, 0.5, 6]], env: [0.002, 0.16, 0, 0.12], lp: 700, lpEnv: [6500, 0.07], q: 2.5, vol: 0.336 },
+  acid: { osc: [['sawtooth', 1, 1]], env: [0.003, 0.18, 0.55, 0.04], lp: 380, lpEnv: [3200, 0.11], q: 11, dist: 2.2, vol: 0.115 },
+  bass808: { osc: [['sine', 1, 1], ['triangle', 1, 0.15]], env: [0.004, 0.9, 0.5, 0.15], sweep: [2.2, 0.05], dist: 1.6, vol: 0.083 },
+  eguitar: { osc: [['sawtooth', 1, 1, -8], ['sawtooth', 1, 1, 8], ['square', 0.5, 0.35]], env: [0.004, 0.5, 0.75, 0.08], lp: 3200, hp: 110, dist: 7, vol: 0.019 },
+  // o guincho das cordas (o susto do terror): três arcos desafinados, a nota escorregando de cima e o vibrato nervoso
+  screech: { osc: [['sawtooth', 1, 1, -28], ['sawtooth', 1, 1, 0], ['sawtooth', 1, 1, 31]], env: [0.01, 0.4, 0.75, 0.25], sweep: [1.12, 0.35], vib: [8, 45, 0], lp: 7000, hp: 450, vol: 0.113 },
   // ---- sintetizadores ----
   chip: { osc: [['square', 1, 1]], env: [0.005, 0.12, 0.6, 0.05], vol: 0.172 },
   chip2: { osc: [['square', 1, 1, -7], ['square', 1, 1, 7]], env: [0.005, 0.15, 0.6, 0.06], vol: 0.118 },
@@ -379,7 +399,7 @@ const MUSIC_AMB = {
 };
 const MUSIC_AMB_LEVEL = 0.05;
 // volume de cada peça da bateria (medido: caixa, chimbal e prato à altura do bumbo)
-const MUSIC_DRUM_VOL = { s: 2, S: 1.9, h: 3, o: 2, c: 2.5, r: 2, p: 2.5, j: 2, d: 0.8, m: 0.75, y: 1.6, w: 1.3, f: 2, i: 1.5, P: 1.5, z: 1.5 };
+const MUSIC_DRUM_VOL = { s: 2, S: 1.9, h: 3, o: 2, c: 2.5, r: 2, p: 2.5, j: 2, d: 0.8, m: 0.75, y: 1.6, w: 1.3, f: 2, i: 1.5, P: 1.5, z: 1.5, R: 1.6, Z: 2.5, W: 2 };
 
 // uma corda pinçada (Karplus-Strong): ruído que passa e volta por um atraso do tamanho do período, perdendo um pouco
 // dos agudos a cada volta; montada uma vez por instrumento e nota (Music.ksBuffer guarda)
@@ -447,7 +467,12 @@ const Music = {
     comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 3.5; comp.attack.value = 0.006; comp.release.value = 0.22;
     this.master = ctx.createGain();
     this.master.gain.value = 0.9;
-    comp.connect(this.master);
+    // o "abafado" (song.lp: a música inteira como ouvida debaixo d'água, com o reverb e o eco; song.lpLfo: o filtro vai e
+    // vem devagar, como ondas): dois filtros em série, para cortar de verdade os agudos
+    this.lpfs = [ctx.createBiquadFilter(), ctx.createBiquadFilter()];
+    let lpIn = comp;
+    for (const f of this.lpfs) { f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.6; lpIn.connect(f); lpIn = f; }
+    lpIn.connect(this.master);
     this.master.connect(dest);
     this.comp = comp;
     // reverb: resposta gerada (ruído que some em ~2,8 s e perde os agudos com o tempo, como numa sala de pedra)
@@ -593,6 +618,13 @@ const Music = {
     const dv = ctx.createGain(); dv.gain.value = 0.25; drums.connect(dv); dv.connect(verbSend);
     nodes.push(drums, dv);
     const t0 = ctx.currentTime + 0.12;
+    for (const f of this.lpfs) { f.frequency.cancelScheduledValues(ctx.currentTime); f.frequency.setTargetAtTime(song.lp || 20000, ctx.currentTime, 0.12); }
+    if (song.lpLfo) {
+      const o = ctx.createOscillator(); o.frequency.value = song.lpLfo[0];
+      const g = ctx.createGain(); g.gain.value = song.lpLfo[1];
+      o.connect(g); for (const f of this.lpfs) g.connect(f.frequency);
+      o.start(t0); srcs.push(o); nodes.push(g);
+    }
     if (song.amb) this.ambience(song.amb, song.ambVol != null ? song.ambVol : 1, out, t0, nodes, srcs);
     this.cur = { key, song, comp, spb, out, lanes, drums, nodes, srcs, t0, i: 0 };
     this.timer = setInterval(() => this.tick(), 90);
@@ -880,6 +912,39 @@ const Music = {
         bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.5); bp.frequency.exponentialRampToValueAtTime(1200, t + 3.5);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * v, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
         src.connect(bp); bp.connect(g); g.connect(dest); src.start(t, (t * 2.3) % 3); src.stop(t + 3.9);
+        break;
+      }
+      case 'K': this.tone(t, 0.9, 'sine', 120, 42, 0.85 * v, dest, 0.12); this.noise(t, 0.012, 'highpass', 2500, 0.12 * v, dest); break;
+      case 'R': {
+        // subida (riser): o chiado e um tom que sobem por 4 tempos até o golpe seguinte
+        const len = 4 * (spb || 0.5);
+        const src = ctx.createBufferSource(); src.buffer = this.ambBuf; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.6;
+        f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(8000, t + len);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 * v, t + len); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.03);
+        src.connect(f); f.connect(g); g.connect(dest); src.start(t, (t * 1.3) % 3); src.stop(t + len + 0.05);
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(880, t + len);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+        const og = ctx.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.03 * v, t + len); og.gain.linearRampToValueAtTime(0.0001, t + len + 0.03);
+        o.connect(lp); lp.connect(og); og.connect(dest); o.start(t); o.stop(t + len + 0.05);
+        break;
+      }
+      case 'Z':
+        // falha eletrônica: três estalos quadrados em alturas sorteadas (sempre as mesmas para o mesmo instante)
+        for (let i = 0; i < 3; i++) this.tone(t + i * 0.03, 0.025, 'square', 300 + 2400 * musicHash(Math.round(t * 100), i, 7), null, 0.05 * v, dest);
+        break;
+      case 'H':
+        // coração batendo: os dois baques (tum-tum)
+        this.tone(t, 0.25, 'sine', 70, 45, 0.7 * v, dest, 0.08); this.tone(t + 0.16, 0.22, 'sine', 62, 42, 0.5 * v, dest, 0.08);
+        break;
+      case 'W': {
+        // sussurro: um chiado com a vogal que muda, que vem e vai
+        const len = 1.4;
+        const src = ctx.createBufferSource(); src.buffer = this.ambBuf; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 6;
+        f.frequency.setValueAtTime(1800, t); f.frequency.linearRampToValueAtTime(2600, t + len * 0.4); f.frequency.linearRampToValueAtTime(1400, t + len);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12 * v, t + 0.25); g.gain.linearRampToValueAtTime(0.06 * v, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        src.connect(f); f.connect(g); g.connect(dest); src.start(t, (t * 2.9) % 3); src.stop(t + len + 0.05);
         break;
       }
       case 'e': {
