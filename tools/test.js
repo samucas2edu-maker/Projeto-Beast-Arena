@@ -2655,41 +2655,76 @@ section('Recompensas pelo nível e docilização até o 90 (v0.36)');
     /rw\.crystals/.test(csrc) && /rw\.dropPotions/.test(csrc) && /'Nível ' \+ q\.level/.test(csrc));
 }
 
-section('Músicas (v0.37): cada região com a do mapa, a da luta e a do chefe; a vila e a Ilha dos Desafios');
+section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do chefe, com a cara do lugar; a vila e a Ilha dos Desafios');
 {
   const box = vm.createContext({ console });
   for (const f of ['js/music.js', 'js/songs.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
   const SONGS = vm.runInContext('MUSIC_SONGS', box), compile = vm.runInContext('musicCompile', box), chordOf = vm.runInContext('musicChord', box);
-  const M = vm.runInContext('Music', box);
+  const M = vm.runInContext('Music', box), INST = vm.runInContext('MUSIC_INST', box), AMB = vm.runInContext('MUSIC_AMB', box);
   const keys = Object.keys(SONGS);
   const comp = {};
   for (const k of keys) comp[k] = compile(SONGS[k]);
   const broken = keys.filter((k) => comp[k].errors.length);
-  check('as ' + keys.length + ' músicas se montam sem erro (notas, acordes, instrumentos e compassos que fecham a conta)', !broken.length,
+  check('as ' + keys.length + ' músicas se montam sem erro (notas, acordes, instrumentos, peças, ambiência e compassos que fecham a conta)', !broken.length,
     broken.map((k) => k + ': ' + comp[k].errors.join('; ')).join(' | '));
+  check('a conta confere de verdade: compasso que não fecha, peça ou ambiência desconhecida dão erro',
+    compile({ bpm: 100, chords: 'C | F', parts: [{ inst: 'flute', notes: 'c5 d5 e5 f5 g5 a5 b5' }] }).errors.length > 0
+    && compile({ bpm: 100, chords: 'C', drums: { Q: 'x...............' } }).errors.length > 0 && compile({ bpm: 100, chords: 'C', amb: 'lava' }).errors.length > 0);
   const missing = [];
   for (const b of BIOME_IDS) for (const k of [b, b + '/luta', b + '/chefe']) if (!SONGS[k]) missing.push(k);
   for (const a of MUSIC_AREAS) for (const k of [a, a + '/luta']) if (!SONGS[k]) missing.push(k);
   check('as ' + BIOME_IDS.length + ' regiões têm 3 músicas cada (mapa, luta e chefe); a vila e a Ilha dos Desafios, a do mapa e a da luta; e a tela inicial a dela',
     !missing.length && !!SONGS.title && MUSIC_AREAS.includes('vila') && MUSIC_AREAS.includes('desafios'), missing.join(', '));
-  const loops = keys.map((k) => [k, comp[k].beats * 60 / SONGS[k].bpm]);
-  check('cada música é um loop de 15 s a 75 s', loops.every(([, t]) => t >= 15 && t <= 75), loops.filter(([, t]) => t < 15 || t > 75).map(([k, t]) => k + ' ' + t.toFixed(1) + ' s').join(', '));
-  // harmonia: nenhuma nota longa da melodia (1 tempo ou mais) a um semitom de uma nota do acorde
+  const loops = keys.map((k) => [k, comp[k].loopBeats * 60 / SONGS[k].bpm]);
+  check('cada música é um loop de 15 s a 75 s (a introdução toca uma vez só, antes do loop)', loops.every(([, t]) => t >= 15 && t <= 75), loops.filter(([, t]) => t < 15 || t > 75).map(([k, t]) => k + ' ' + t.toFixed(1) + ' s').join(', '));
+  // harmonia: nenhuma nota longa da melodia (uma semínima ou mais) a um semitom de uma nota do acorde (a introdução conta)
   const clashes = [];
   for (const k of keys) {
     const song = SONGS[k], c = comp[k], bpb = c.bpb;
-    const bars = String(song.chords).split('|').join(' ').trim().split(/\s+/).map((tok) => tok.split(',').map((h, j, all) => ({ at: j * bpb / all.length, ch: chordOf(h) })));
-    const chordAt = (t) => { const bar = Math.floor(t / bpb) % bars.length, pos = t - Math.floor(t / bpb) * bpb; let r = bars[bar][0]; for (const x of bars[bar]) if (pos + 1e-6 >= x.at) r = x; return r.ch; };
+    const chordAt = (t) => { const bar = Math.floor(t / bpb) % c.chordBars.length, pos = t - Math.floor(t / bpb) * bpb; let r = c.chordBars[bar][0]; for (const x of c.chordBars[bar]) if (pos + 1e-6 >= x.at) r = x; return r.ch; };
     for (const e of c.events) {
-      if (e.drum || !song.parts[e.part].notes || e.d < 0.99) continue;
+      if (e.drum || !song.parts[e.part].notes || e.d < c.longBeats - 0.01) continue;
       const ch = chordAt(e.t), pcs = ch.iv.map((x) => (ch.root + x) % 12);
       for (const m of e.midi) {
-        const pc = m % 12;
+        const pc = ((m % 12) + 12) % 12;
         if (!pcs.includes(pc) && pcs.some((q) => (pc - q + 12) % 12 === 1 || (q - pc + 12) % 12 === 1)) clashes.push(k + ' compasso ' + (Math.floor(e.t / bpb) + 1));
       }
     }
   }
   check('harmonia: nenhuma nota longa da melodia choca (a um semitom) com o acorde do compasso', !clashes.length, clashes.join(', '));
+  // v0.37.1: a orquestra do tocador e o som de cada lugar
+  const m1 = compile({ bpm: 100, chords: 'A | D', drums: { m: 'x...............' } }).events.filter((e) => e.drum === 'm').map((e) => e.midi % 12);
+  check('o tocador tem orquestra: cordas pinçadas de verdade (Karplus-Strong), coro com vogais, metais com sopro e tímpano afinado na nota do acorde',
+    !!(INST.harp.ks && INST.pizz.ks && INST.choir.form && INST.choirOo.form && INST.brass.lpEnv && INST.horn.scoop) && m1.join() === '9,2');
+  const maps = BIOME_IDS.concat(MUSIC_AREAS.filter((a) => a !== 'vila'));
+  const noAmb = maps.filter((k) => !SONGS[k].amb || !AMB[SONGS[k].amb]);
+  check('cada mapa de região toca o som do lugar por baixo da música (a água no Rio, o brejo no Pântano, o vento na Montanha, o fogo no Vulcão, o mar na ilha...)', !noAmb.length, noAmb.join(', '));
+  const rio = SONGS.river, brejo = SONGS.swamp;
+  check('o Rio soa a água: barcarola em 6/8, a harpa em ondas, gotas, eco e a água correndo por baixo',
+    rio.amb === 'agua' && rio.meter === 2 && rio.parts.some((p) => p.inst === 'harp' && p.arp) && !!rio.drums.w && rio.parts.some((p) => p.inst === 'drop') && rio.echo > 0
+    && SONGS['river/luta'].amb === 'agua' && SONGS['river/chefe'].amb === 'agua');
+  const lowMel = (p) => { const ns = String(p.notes).split(/[\s|+]+/).map((t) => vm.runInContext('musicNote', box)(t.replace('^', ''))).filter((x) => x != null); return ns.reduce((a, x) => a + x, 0) / ns.length; };
+  check('o Pântano é escuro: lento, em menor, clarinete grave, caixinha de música desafinada, sapos e bolhas no brejo',
+    brejo.bpm <= 72 && chordOf(brejo.chords.split(/[\s|]+/)[0]).iv.includes(3) && brejo.parts[0].inst === 'clarinet' && lowMel(brejo.parts[0]) < 62
+    && brejo.parts.some((p) => p.inst === 'musicbox') && brejo.amb === 'brejo' && !!brejo.drums.f && !!brejo.drums.u);
+  // as lutas: épicas e diferentes entre si (pedido do dono do jogo)
+  const battles = keys.filter((k) => /\/(luta|chefe)$/.test(k));
+  const ORCH = ['brass', 'horn', 'lowbrass', 'strings', 'lowstr', 'spicc', 'tremolo', 'choir', 'choirOo', 'chant', 'organ'];
+  const notEpic = battles.filter((k) => { const s = SONGS[k], d = s.drums || {}; return !((d.m || d.d) && d.y && s.parts.filter((p) => ORCH.includes(p.inst)).length >= 2); });
+  check('toda música de luta é épica: orquestra (metais, cordas, coro ou órgão), tímpano ou taiko e prato', !notEpic.length, notEpic.join(', '));
+  const fp = (k) => {
+    const s = SONGS[k], c0 = chordOf(s.chords.split(/[\s|]+/)[0].split(',')[0]);
+    return [c0.root + (c0.iv.includes(3) ? 'm' : ''), s.bpm / (s.unit === 8 ? 2 : 1), (s.meter || 4) + '/' + (s.steps || 4), s.parts[0].inst, Object.keys(s.drums || {}).sort().join(''), s.amb || ''];
+  };
+  const close = [];
+  for (let i = 0; i < battles.length; i++) for (let j = i + 1; j < battles.length; j++) {
+    const a = fp(battles[i]), b = fp(battles[j]);
+    const d = (a[0] !== b[0]) + (Math.abs(a[1] - b[1]) > 6) + (a[2] !== b[2]) + (a[3] !== b[3]) + (a[4] !== b[4]) + (a[5] !== b[5]);
+    if (d < 3) close.push(battles[i] + ' x ' + battles[j]);
+  }
+  check('as ' + battles.length + ' músicas de luta são diferentes entre si: cada par muda pelo menos 3 de tonalidade, andamento, compasso, solista, percussão e ambiência', !close.length, close.join(', '));
+  check('as lutas têm compassos diferentes: giga em 12/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 5/4 no Tigre da Nevasca',
+    SONGS['forest/luta'].steps === 3 && SONGS['river/chefe'].meter === 3 && SONGS['swamp/chefe'].meter === 7 && SONGS['snow/chefe'].meter === 5);
   check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
     M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
     && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');

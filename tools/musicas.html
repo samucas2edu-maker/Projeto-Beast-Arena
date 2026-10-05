@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Prévia das músicas (v0.37, modo dev): toca as partituras de js/songs.js com o tocador de js/music.js, o mesmo do jogo. Abra pelo servidor em modo dev: /tools/musicas.html -->
+<!-- Prévia das músicas (v0.37; v0.37.1, modo dev): toca as partituras de js/songs.js com o tocador de js/music.js, o mesmo do jogo. Abra pelo servidor em modo dev: /tools/musicas.html -->
 <title>Músicas · Beast Arena</title>
-<link rel="icon" href="../icons/icon-192.png">
-<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <style>
 /* layout: cabeçalho de fliperama, faixa "tocando agora" grudada no alto e uma grade de cartuchos, um por área */
 :root {
@@ -66,7 +67,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
 <div class="wrap">
   <header>
     <h1>Jukebox do Beast Arena</h1>
-    <p class="sub">As <b>44 músicas da v0.37</b>, tocadas pelo mesmo tocador do jogo: cada região com a do <b>mapa</b>, a da <b>luta</b> e a do <b>chefe</b>, a música nova da <b>Vila Alvorada</b>, a <b>Ilha dos Desafios</b> e o tema da tela inicial. Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (cada música é um loop).</p>
+    <p class="sub">As <b>44 músicas refeitas na v0.37.1</b>, tocadas pelo mesmo tocador do jogo, agora com orquestra: cada mapa tem o <b>som do lugar</b> (a água correndo no Rio, o brejo escuro no Pântano, o vento na Montanha, o fogo no Vulcão) e cada <b>luta</b> e <b>chefe</b> tem o seu compasso, solista e percussão (a giga celta do Bosque, a valsa da Dama das Águas, o 7/8 da Rainha do Lodo, o Dies Irae do Rei Espectral...). Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (as lutas começam com uma introdução e depois ficam em loop).</p>
   </header>
   <section class="now" aria-live="polite">
     <canvas id="viz" width="48" height="24" aria-hidden="true"></canvas>
@@ -82,7 +83,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     </div>
   </section>
   <section class="grid" id="grid"></section>
-  <footer>Volume das músicas igualado (todas perto de −16 dB); no jogo elas tocam no volume de Música das Configurações. O mapa toca a música da área dele, a luta a da área em que se está e a luta de chefe a de chefe da região do chefe.</footer>
+  <footer>Volume das músicas igualado (todas perto de −16 dB) e cada parte mixada pelo papel dela (melodia na frente, acompanhamento atrás); no jogo elas tocam no volume de Música das Configurações. O mapa toca a música da área dele, a luta a da área em que se está e a luta de chefe a de chefe da região do chefe.</footer>
 </div>
 
 <script src="../js/music.js"></script>
@@ -92,7 +93,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
   'use strict';
   const AREAS = [
     { id: 'title', name: 'Tela inicial', lv: 'o tema', keys: [['title', 'Tema']] },
-    { id: 'vila', name: 'Vila Alvorada', lv: 'o começo · música nova', keys: [['vila', 'Mapa'], ['vila/luta', 'Arena']] },
+    { id: 'vila', name: 'Vila Alvorada', lv: 'o começo', keys: [['vila', 'Mapa'], ['vila/luta', 'Arena']] },
     { id: 'forest', name: 'Bosque Verdejante', lv: 'níveis 1–7' },
     { id: 'river', name: 'Rio Cristalino', lv: 'níveis 8–13' },
     { id: 'swamp', name: 'Pântano Sombrio', lv: 'níveis 14–19' },
@@ -108,11 +109,22 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     { id: 'void', name: 'O Vazio', lv: 'níveis 83–100' },
     { id: 'desafios', name: 'Ilha dos Desafios', lv: 'nível 100 · em grupo', keys: [['desafios', 'Mapa'], ['desafios/luta', 'Luta']] },
   ];
-  const INST = { flute: 'flauta', ocarina: 'ocarina', whistle: 'apito', pluck: 'dedilhado', guitar: 'violão', harp: 'harpa', bell: 'sinos', celesta: 'celesta', marimba: 'marimba', steel: 'steel drum', chip: 'chip', chip2: 'chip', lead: 'solo', brass: 'metais', horn: 'trompa', strings: 'cordas', organ: 'órgão', choir: 'coro', pad: 'pad', warmpad: 'pad', darkpad: 'pad sombrio', synth: 'sintetizador', bass: 'baixo', pick: 'baixo', bassSaw: 'baixo', sub: 'sub', drone: 'drone' };
+  const INST = {
+    harp: 'harpa', guitar: 'violão', twang: 'guitarra de faroeste', pizz: 'cordas pinçadas', upright: 'baixo de pau', harpsi: 'cravo', koto: 'koto',
+    celesta: 'celesta', glock: 'glockenspiel', marimba: 'marimba', vibes: 'vibrafone', bell: 'sino', musicbox: 'caixinha de música', kalimba: 'kalimba', steel: 'steel drum',
+    organ: 'órgão', accordion: 'acordeão', flute: 'flauta', panflute: 'flauta de pã', whistle: 'assobio', ocarina: 'ocarina', clarinet: 'clarinete', reed: 'duduk',
+    horn: 'trompas', brass: 'metais', lowbrass: 'metais graves', strings: 'cordas', lowstr: 'cordas graves', spicc: 'cordas em staccato', tremolo: 'cordas em tremolo', fiddle: 'rabeca',
+    choir: 'coro', choirOo: 'coro em "u"', chant: 'monges', chip: 'chip', chip2: 'chip', lead: 'sintetizador solo', synth: 'sintetizador', glass: 'vidro', whale: 'canto de baleia', drop: 'gotas',
+    pad: 'pad', warmpad: 'pad', darkpad: 'pad sombrio', drone: 'zumbido', bass: 'baixo', pick: 'baixo', bassSaw: 'baixo', bassDist: 'baixo sujo', sub: 'sub',
+  };
+  const AMB = { agua: 'água correndo', mar: 'ondas do mar', vento: 'vento', nevasca: 'nevasca', mata: 'mata', brejo: 'brejo', fogo: 'fogo', caverna: 'caverna', vazio: 'vazio', ceu: 'céu', chuva: 'chuva', maquinas: 'máquinas' };
+  const meterOf = (s) => (s.unit === 8 ? s.meter + '/8' : (s.steps === 3 ? (s.meter === 2 ? '6/8' : '12/8') : (s.meter || 4) + '/4'));
+  const bpmOf = (s) => Math.round(s.unit === 8 ? s.bpm / 2 : s.bpm);
+  const mmss = (secs) => Math.floor(secs / 60) + ':' + String(Math.round(secs % 60)).padStart(2, '0');
   const info = {};
   for (const k of Object.keys(MUSIC_SONGS)) {
-    const s = MUSIC_SONGS[k], c = musicCompile(s), secs = c.beats * 60 / s.bpm;
-    info[k] = { song: s, secs, len: Math.floor(secs / 60) + ':' + String(Math.round(secs % 60)).padStart(2, '0') };
+    const s = MUSIC_SONGS[k], c = musicCompile(s), secs = c.loopBeats * 60 / s.bpm, intro = c.introBeats * 60 / s.bpm;
+    info[k] = { song: s, secs, intro, len: mmss(secs) };
   }
   const kindOf = (k) => (k.endsWith('/chefe') ? 'Chefe' : k.endsWith('/luta') ? 'Luta' : 'Mapa');
   const grid = document.getElementById('grid');
@@ -125,7 +137,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     card.className = 'card';
     const h = document.createElement('h2'); h.textContent = a.name;
     const lv = document.createElement('span'); lv.className = 'lv'; lv.textContent = a.lv;
-    const p = document.createElement('p'); p.className = 'inst'; p.textContent = first.name + ': ' + insts.join(', ') + ' · ' + first.bpm + ' bpm' + (first.meter === 3 ? ' · valsa' : '');
+    const p = document.createElement('p'); p.className = 'inst'; p.textContent = first.name + ': ' + insts.join(', ') + (first.amb ? ' e ' + AMB[first.amb] : '') + ' · ' + meterOf(first);
     const row = document.createElement('div');
     row.className = 'btns' + (keys.length === 2 ? ' two' : keys.length === 1 ? ' one' : '');
     for (const [k, label] of keys) {
@@ -136,7 +148,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
       b.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-label', 'Tocar ' + MUSIC_SONGS[k].name);
       const t = document.createElement('span'); t.textContent = label;
-      const sm = document.createElement('small'); sm.textContent = MUSIC_SONGS[k].bpm + ' bpm · ' + info[k].len;
+      const sm = document.createElement('small'); sm.textContent = meterOf(MUSIC_SONGS[k]) + ' · ' + info[k].len;
       b.append(t, sm);
       b.addEventListener('click', () => toggle(k));
       buttons.set(k, b);
@@ -168,7 +180,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     const s = MUSIC_SONGS[k];
     document.getElementById('nowLbl').textContent = 'Tocando · ' + kindOf(k);
     document.getElementById('nowName').textContent = s.name;
-    document.getElementById('nowMeta').textContent = s.bpm + ' bpm · loop de ' + info[k].len + ' · ' + [...new Set(s.parts.map((p) => INST[p.inst] || p.inst))].join(', ');
+    document.getElementById('nowMeta').textContent = bpmOf(s) + ' bpm · ' + meterOf(s) + ' · loop de ' + info[k].len + (info[k].intro ? ' (+ introdução)' : '') + ' · ' + [...new Set(s.parts.map((p) => INST[p.inst] || p.inst))].join(', ') + (s.amb ? ' · ' + AMB[s.amb] : '');
   }
   function stop() {
     Music.stop();
@@ -196,8 +208,8 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
       }
       const c = Music.cur;
       if (c && ctx) {
-        const loop = c.comp.beats * c.spb;
-        const pos = ((ctx.currentTime - c.t0) % loop + loop) % loop;
+        const loop = c.comp.loopBeats * c.spb, el = ctx.currentTime - c.t0 - c.comp.introBeats * c.spb;
+        const pos = el < 0 ? 0 : el % loop;
         document.getElementById('nowBar').style.width = (pos / loop * 100).toFixed(1) + '%';
       }
     } else {

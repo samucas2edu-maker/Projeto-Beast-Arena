@@ -8,7 +8,7 @@
 // Ao ativar, apaga os caches da v0.5 (que guardava o jogo para offline).
 // =============================================================
 
-const VERSION = 'beast-arena-v0.37.0';
+const VERSION = 'beast-arena-v0.37.1';
 
 const OFFLINE_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Beast Arena</title>
