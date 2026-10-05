@@ -21,6 +21,8 @@ const MUSIC_SONGS = (() => {
   const SIL = (n, w = 16) => '.'.repeat(w * n);
   const HIT = (n, w = 16) => 'x' + '.'.repeat(w * n - 1);
   const FILL = (n, fill, w = 16) => '.'.repeat(w * (n - 1)) + fill;
+  // as mesmas notas n oitavas acima (n negativo: abaixo)
+  const OCT = (text, n) => text.replace(/([a-g][#b]?)(-?\d)/g, (m, nota, o) => nota + (Number(o) + n));
   const S = {};
 
   // ---------------- tela inicial: o tema do Beast Arena (v0.37.1, pedido do dono do jogo: animado e épico, para dar
@@ -174,60 +176,132 @@ const MUSIC_SONGS = (() => {
     },
   };
 
-  // ---------------- Bosque Verdejante: manhã no mato em 6/8 (sol maior), flauta, clarinete, harpa e passarinhos ----------------
-  const bosque = 'd5 - - b4 c5 d5 | e5 - - c5 - - | d5 - b4 g4 - - | a4 - - - - - | b4 - - d5 e5 f#5 | g5 - - e5 - c5 | c5 - - e5 - a5 | f#5 - - - - - | '
-    + 'b5 - - - - - | c6 - - - - - | b5 - - - - - | a5 - - - - - | g5 - - - - - | e5 - - - - - | e5 - - f#5 - - | g5 - - - - - | '
-    + 'e5 - - g5 - e5 | f#5 - - a5 - f#5 | d5 - - f#5 - b5 | b5 - - g5 - e5 | c5 - - e5 - g5 | a5 - - f#5 - d5 | b4 - - d5 - g5 | g5 - - - - -';
+  // ---------------- Bosque Verdejante (v0.37.4, pedido do dono do jogo): um tema só, o do bosque, em três versões. No
+  // mapa, agitado e feliz mas em paz; na luta, o mesmo tema mais épico e animado; contra o Rei do Bosque, o tema em menor
+  // e bem mais épico. Ré maior em 6/8, o balanço da giga celta: a parte A saltita ("da-da-da DAA-da", o arpejo que sobe)
+  // e a parte B respira em notas largas ----------------
+  const bosqueA = 'a4 d5 f#5 a5 - f#5 | g5 b5 d6 b5 - g5 | f#5 a5 d6 a5 f#5 d5 | e5 f#5 e5 c#5 - a4 | '
+    + 'a4 d5 f#5 a5 - f#5 | g5 b5 d6 e6 - d6 | c#6 - a5 g5 - e5 | d5 - - - - .';
+  const bosqueB = 'f#5 - - b5 - a5 | g5 - - d5 - g5 | a5 - - f#5 - a5 | e5 - - c#5 d5 e5 | '
+    + 'f#5 - - b5 - c#6 | d6 - - b5 - g5 | e6 - d6 c#6 - a5 | d6 - - a5 f#5 e5';
+  const bosqueAcordes = 'D G D A | D G A7 D', bosqueBacordes = 'Bm G D A | Bm G Em,A7 D';
+  // contracantos: o do clarinete (e das trompas na luta) na parte A e o da trompa na parte B
+  const bosqueContraA = 'a4 - - f#4 - - | g4 - - d4 - - | f#4 - - a4 - - | e4 - - c#4 - - | d4 - - f#4 - - | b3 - - d4 - - | e4 - - g4 - - | f#4 - - - - -';
+  const bosqueContraB = 'd4 - - - - - | d4 - - b3 - - | d4 - - f#4 - - | c#4 - - e4 - - | d4 - - f#4 - - | g4 - - d4 - - | e4 - - c#4 - - | d4 - - - - -';
+  // mapa: a flauta apresenta o tema com a harpa e o "pum-tchi-tchi" do pizzicato; o apito irlandês e o violão assumem na
+  // volta (com o clarinete); a parte B vai para as cordas com a trompa, bem calma; e no fim o apito e a rabeca juntos,
+  // com o bodhrán, a pandeirola e os sininhos. A mata e os passarinhos o tempo todo
+  const bosqueTema = [bosqueA, bosqueA, bosqueB, bosqueA].join(' | ');
   S.forest = {
-    name: 'Bosque Verdejante', bpm: 66, meter: 2, steps: 3, reverb: 0.3, gain: 1.15, drumVol: 1.19, echo: 0.1, amb: 'mata', ambVol: 1.78,
-    chords: 'G C G D | G C Am D | Em C G D | Em C Am,D G | C D Bm Em | C D G G',
+    name: 'Bosque Verdejante', bpm: 90, meter: 2, steps: 3, reverb: 0.26, drumVol: 0.93, echo: 0.08, amb: 'mata', ambVol: 1.9,
+    chords: [bosqueAcordes, bosqueAcordes, bosqueBacordes, bosqueAcordes].join(' | '),
     parts: [
-      { inst: 'flute', notes: bosque },
-      { inst: 'clarinet', notes: 'g4 - - e4 f#4 g4 | a4 - - g4 - e4 | d4 - - b3 - - | a3 - - d4 - f#4 | g4 - - b4 - g4 | e4 - - g4 - c5 | c5 - b4 a4 - f#4 | g4 - - - - -', on: '9-16', vol: 0.61, pan: -0.25 },
-      { inst: 'harp', arp: '1 2 3 4 3 2', oct: 3, vol: 0.4, pan: 0.25 },
-      { inst: 'upright', bass: 'R - - 5 - -', oct: 2, vol: 0.46 },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.38, on: '9-24' },
+      { inst: 'flute', notes: bosqueTema, on: '1-8' },
+      { inst: 'whistle', notes: bosqueTema, on: '9-16,25-32', vol: 1 },
+      { inst: 'strings', notes: bosqueTema, on: '17-24', vol: 1.02 },
+      { inst: 'fiddle', notes: bosqueTema, on: '25-32', vol: 0.58, pan: 0.2 },
+      { inst: 'clarinet', notes: bosqueContraA, on: '9-16', vol: 0.53, pan: -0.3 },
+      { inst: 'horn', notes: bosqueContraB, on: '17-24', vol: 0.54, pan: -0.25 },
+      { inst: 'harp', arp: '1 3 4 5 4 3', oct: 3, vol: 0.33, pan: 0.25 },
+      { inst: 'guitar', arp: 'x . x x . x', oct: 3, on: '9-16,25-32', vol: 0.31, pan: -0.2 },
+      { inst: 'pizz', arp: '. x x . x x', oct: 4, on: '1-8,17-24', vol: 0.34, pan: -0.2 },
+      { inst: 'upright', bass: 'R - - 5 - -', oct: 2, vol: 0.41 },
+      { inst: 'glock', notes: bosqueTema, on: '25-32', vol: 0.22, pan: 0.3 },
+      { inst: 'strings', pad: true, oct: 4, on: '25-32', vol: 0.27 },
     ],
-    drums: { P: '......' + '...x..' + '......' + '......' + 'x.....' + '......' + '....x.' + '......', n: SIL(16, 6) + 'g.....'.repeat(8), p: SIL(16, 6) + '..g..g'.repeat(8) },
+    drums: {
+      P: ('......' + '...x..' + '......' + '......' + 'x.....' + '......' + '....x.' + '......'
+        + '......' + '..x...' + '......' + '......' + '.x....' + '......' + '....x.' + '......'),
+      p: SIL(8, 6) + 'x.gx.g'.repeat(24),
+      n: SIL(8, 6) + 'x..x..'.repeat(8) + 'g.....'.repeat(8) + 'X.gx.g'.repeat(8),
+      j: SIL(24, 6) + '...x..'.repeat(8),
+      l: FILL(8, '...g.x', 6),
+    },
   };
-  // luta: giga celta em 12/8, rabeca e apito na frente, bodhrán e pandeirola, trompas na volta (mi dórico)
-  const bosqueLuta = 'e5 f#5 g5 a5 g5 f#5 e5 - b4 e5 - - | d5 e5 f#5 a5 f#5 d5 a4 - d5 f#5 - - | g5 f#5 e5 b5 a5 g5 f#5 e5 d5 e5 - - | c#5 e5 a5 c#6 - a5 e5 - c#5 a4 - - | '
-    + 'g5 e5 c5 g5 e5 c5 e5 g5 c6 g5 - - | f#5 d5 a4 f#5 d5 a4 d5 f#5 a5 f#5 - - | e5 f#5 g5 b5 g5 e5 f#5 g5 a5 b5 - - | e6 - - b5 - - g5 - - e5 - - | '
-    + 'd6 b5 g5 d6 b5 g5 b5 d6 g6 d6 - - | a5 f#5 d5 a5 f#5 d5 f#5 a5 d6 a5 - - | g5 e5 b4 g5 e5 b4 e5 g5 b5 g5 - - | e5 g5 c6 e6 - c6 g5 - e5 c5 - - | '
-    + 'b4 d5 g5 b5 a5 g5 a5 b5 d6 b5 - - | a5 b5 a5 f#5 e5 d5 e5 f#5 a5 d6 - - | e6 d6 c6 g5 - - f#5 e5 d5 a5 - - | b5 - - g5 - - e5 - - . . .';
+  // luta: o mesmo tema mais épico e animado (138, ainda em 6/8). A rabeca toma o tema com bodhrán, violão e as cordas
+  // galopando; na volta entram o apito, as trompas e os tímpanos; a parte B vai para as trompas e os violinos em oitavas;
+  // depois o motivo sobe em sequência nas trompas (si menor, sol, dó e lá: o dó maior emprestado dá o tom heroico) com a
+  // rabeca em arpejos, e o tema volta com tudo
+  const bosqueDev = 'f#4 b4 d5 f#5 - d5 | g4 b4 d5 g5 - d5 | g4 c5 e5 g5 - e5 | a4 c#5 e5 a5 - e5 | '
+    + 'b4 d5 f#5 b5 - f#5 | b4 d5 g5 b5 - g5 | c5 e5 g5 c6 - g5 | c#5 e5 g5 a5 - c#6';
+  const bosqueLuta = [bosqueA, bosqueA, bosqueB, REST(8), bosqueA].join(' | ');
   S['forest/luta'] = {
-    name: 'Bosque: luta', bpm: 136, steps: 3, reverb: 0.2, gain: 1.06, drumVol: 0.75,
-    intro: 'B', chords: 'Em D Em A | C D Em Em | G D Em C | G D C,D Em',
+    name: 'Bosque: luta', bpm: 138, meter: 2, steps: 3, reverb: 0.2, gain: 0.82, drumVol: 0.43, amb: 'mata', ambVol: 0.98,
+    intro: 'D | A7',
+    chords: [bosqueAcordes, bosqueAcordes, bosqueBacordes, 'Bm G C A | Bm G C A7', bosqueAcordes].join(' | '),
     parts: [
-      { inst: 'fiddle', notes: bosqueLuta, intro: 'b4 c#5 d#5 f#5 - - b5 - - . . .' },
-      { inst: 'whistle', notes: bosqueLuta, on: '9-16', vol: 0.47, pan: 0.3 },
-      { inst: 'horn', notes: 'g4 - - - | f#4 - - - | g4 - - - | e4 - - - | d4 - - - | d4 - f#4 - | e4 - f#4 - | e4 - - -', on: '9-16', vol: 0.59, pan: -0.3 },
-      { inst: 'guitar', arp: '1 2 3 4 3 2 1 2 3 4 3 2', oct: 3, legato: 2.5, vol: 0.24, pan: -0.2 },
-      { inst: 'upright', bass: 'R - - 5 - - R - - 5 - -', oct: 2, vol: 0.38, intro: 'R - - - - - - - - - - -' },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.38, pan: 0.2 },
+      { inst: 'fiddle', notes: bosqueLuta, intro: '. | a4 b4 c#5 d5 e5 g5' },
+      { inst: 'whistle', notes: bosqueLuta, on: '9-16,33-40', vol: 0.59, pan: 0.25 },
+      { inst: 'horn', notes: [REST(8), bosqueContraA, OCT(bosqueB, -1), bosqueDev, REST(8)].join(' | '), intro: 'd4+a4 - - - - - | c#4+g4 - - - - -', pan: -0.2, vol: 0.83 },
+      { inst: 'horn', notes: bosqueLuta, tr: -12, on: '33-40', vol: 0.42, pan: -0.25 },
+      { inst: 'strings', notes: bosqueB, on: '17-24', vol: 0.83, pan: 0.15 },
+      { inst: 'fiddle', arp: '5 6 7 8 7 6', oct: 3, on: '25-32', vol: 0.48, pan: 0.2 },
+      { inst: 'spicc', arp: '1^ 1 1 3^ 3 3', oct: 4, vol: 0.28, pan: 0.3 },
+      { inst: 'guitar', arp: 'x . x x . x', oct: 3, on: '1-24,33-40', vol: 0.25, pan: -0.3 },
+      { inst: 'lowstr', bass: 'R - R R - R', oct: 2, vol: 0.31, intro: 'R - - - - - | R - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - - -', oct: 2, on: '17-40', vol: 0.37 },
+      { inst: 'strings', pad: true, oct: 4, on: '33-40', vol: 0.29 },
     ],
-    introDrums: { n: 'x.xx.xx.xX.X', e: '......x.....' },
-    drums: { n: 'X.gx.gX.gx.g', j: '...x.....x..', k: 'x.....x.....', m: SIL(8, 12) + 'x...........'.repeat(8), y: HIT(8, 12), e: FILL(8, '......x.....', 12) },
+    introDrums: { d: 'X.....' + 'x.xxxX', n: 'X.gx.g' + 'X.xX.X', m: 'x.....' + 'xxxxxX', e: FILL(2, 'x.....', 6) },
+    drums: {
+      n: 'X.gx.g'.repeat(32) + 'X.gxgg'.repeat(8),
+      d: 'x.....'.repeat(8) + 'x..x..'.repeat(16) + 'X.xX.x'.repeat(8) + 'X..x..'.repeat(8),
+      m: SIL(8, 6) + 'x.....'.repeat(16) + 'x..x..'.repeat(7) + 'x.xxxX' + 'x..x..'.repeat(8),
+      j: SIL(8, 6) + '...x..'.repeat(8) + SIL(16, 6) + '...x..'.repeat(8),
+      T: SIL(15, 6) + '...xxx' + SIL(15, 6) + '...xxx' + SIL(8, 6),
+      // a caixa de banda de gaitas: nas voltas do tema, na parte B e na sequência, com rufos no fim das frases
+      s: SIL(8, 6) + '...x..'.repeat(8) + '...x.x'.repeat(8) + 'x.xx.x'.repeat(8) + '...x.x'.repeat(8),
+      S: SIL(7, 6) + '...ggX' + SIL(15, 6) + '...gxX' + SIL(7, 6) + 'ggxxxX' + SIL(8, 6),
+      y: HIT(8, 6) + HIT(8, 6) + HIT(4, 6) + HIT(4, 6) + HIT(8, 6) + HIT(4, 6) + HIT(4, 6),
+      e: FILL(8, 'x.....', 6),
+    },
   };
-  // chefe: o Rei do Bosque, caçada primitiva em ré menor, taikos em 3-3-2, trompas graves, uivo e coro de homens
-  const bosqueChefe = 'd4 - - a4 - - d5 - | e5 - - - c5 - g4 - | f4 - - bb4 - - d5 - | e5 - - - g5 - - - | '
-    + 'f5 - - e5 d5 - a4 - | g4 - - c5 e5 - g5 - | f5 - - d5 bb4 - d5 - | e5 - - - c#5 - - - | '
-    + 'd5 - - f5 - - bb5 - | g5 - - - e5 - c5 - | a5 - - - f5 - d5 - | d6 - - - - - - - | '
-    + 'bb5 - - - g5 - d5 - | f5 - - - d5 - bb4 - | c#5 - - e5 - - a5 - | e5 - - - - - . .';
+  // chefe: o Rei do Bosque (lobo ancestral coberto de musgo). O tema em ré menor e em 12/8, bem mais épico: o uivo do Rei
+  // abre; as trompas e os metais graves cantam o tema em menor sobre as cordas em colcheias e os taikos; o coro e os
+  // violinos repetem lá no alto; na caçada, o uivo, as trompas de caça em quintas, o coro de homens, o tremolo e o vento;
+  // e a parte B em menor fecha com tudo (coro, metais, violinos, tímpanos e pratos)
+  const reiA = 'a4 d5 f5 a5 - f5 g5 bb5 d6 bb5 - g5 | f5 a5 d6 a5 f5 d5 e5 f5 e5 c#5 - a4 | '
+    + 'a4 d5 f5 a5 - f5 g5 bb5 d6 e6 - d6 | c#6 - a5 g5 - e5 d5 - - - - .';
+  const reiB = 'f5 - - bb5 - a5 g5 - - d5 - g5 | a5 - - f5 - a5 e5 - - c#5 d5 e5 | '
+    + 'f5 - - bb5 - c6 d6 - - bb5 - g5 | d6 - bb5 c#6 - a5 d6 - - - - .';
+  const cacada = 'd4 - - a4 - - d5 - - - - - | d4 - - f4 - - bb4 - - - - - | d4 - - g4 - - bb4 - - - - - | c#4 - - e4 - - a4 - - - - -';
   S['forest/chefe'] = {
-    name: 'Bosque: chefe', bpm: 144, reverb: 0.26, drumVol: 0.29,
-    intro: 'Dm | A', chords: 'Dm C Bb C | Dm C Bb A | Bb C Dm Dm | Gm Bb A A',
+    name: 'Bosque: chefe', bpm: 120, meter: 4, steps: 3, reverb: 0.28, gain: 0.77, drumVol: 0.46, amb: 'mata', ambVol: 1.01,
+    intro: 'Dm | A',
+    chords: 'Dm,Gm Dm,A Dm,Gm A7,Dm | Dm,Gm Dm,A Dm,Gm A7,Dm | Dm Bb Gm A | Bb,Gm Dm,A Bb,Gm Gm,A7,Dm,Dm',
     parts: [
-      { inst: 'horn', notes: bosqueChefe },
-      { inst: 'brass', notes: bosqueChefe, on: '9-16', vol: 0.51, pan: 0.2 },
-      { inst: 'whale', notes: REST(7) + ' | . . . . a5 - - - | ' + REST(7) + ' | . . . . e5 - - -', intro: 'a5 - - - - - - - | e5 - - - - - . .', vol: 0.96, pan: -0.3 },
-      { inst: 'chant', pad: true, oct: 3, vol: 0.64, intro: true },
-      { inst: 'choir', pad: true, oct: 4, vol: 0.48, on: '9-16' },
-      { inst: 'spicc', arp: '1 . . 1 . . 1 . 1 . . 1 . . 4 .', oct: 3, vol: 0.36, pan: 0.3 },
-      { inst: 'lowbrass', bass: 'R . . R . . R . R . . R . . 8 .', oct: 2, vol: 0.62 },
+      { inst: 'horn', notes: [OCT(reiA, -1), REST(4), cacada, OCT(reiB, -1)].join(' | '), intro: '. | a3 - - e4 - - a4 - - c#5 - -' },
+      { inst: 'choir', notes: [REST(4), OCT(reiA, -1), REST(4), OCT(reiB, -1)].join(' | '), vol: 0.88, pan: -0.15 },
+      { inst: 'strings', notes: [REST(4), reiA, REST(4), reiB].join(' | '), vol: 0.88, pan: 0.2 },
+      { inst: 'trumpet', notes: [REST(12), reiB].join(' | '), vol: 0.72, pan: 0.15 },
+      { inst: 'lowbrass', notes: [OCT(reiA, -2), REST(12)].join(' | '), vol: 0.46 },
+      { inst: 'whale', notes: [REST(8), 'a5 - - - - - - - - - . .', '.', 'd6 - - - - - - - - - . .', '.', REST(4)].join(' | '), intro: 'a5 - - - - - - - - - . . | .', vol: 1, pan: -0.3 },
+      { inst: 'spicc', arp: '1^ 1 1 3 1 1 1^ 1 1 3 1 3', oct: 3, vol: 0.31, pan: 0.3 },
+      { inst: 'spicc', arp: '4^ 4 4 6 4 4 4^ 4 4 6 5 6', oct: 4, on: '5-8,13-16', vol: 0.31, pan: -0.3 },
+      { inst: 'lowstr', bass: 'R - - R - - R - - R - -', oct: 2, vol: 0.4, intro: 'R - - - - - - - - - - - | R - - - - - - - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - - - R - - - - -', oct: 2, on: '5-16', vol: 0.53 },
+      { inst: 'chant', pad: true, oct: 3, on: '9-12', vol: 0.76, intro: true },
+      { inst: 'tremolo', pad: true, oct: 4, on: '9-12', vol: 0.46, intro: true },
+      { inst: 'tremolo', pad: true, oct: 5, on: '1-4', vol: 0.4, pan: 0.25 },
     ],
-    introDrums: { d: 'X.......X.......x..x..x.x.x.x.xx', e: FILL(2, '........x.......') },
-    drums: { d: 'x..x..x.x..x..x.', t: '......x.......x.', T: '...........x....', m: 'x...............', y: HIT(8), e: FILL(8, '........x.......') },
+    introDrums: {
+      d: SIL(1, 12) + 'x..x..x.xxXX',
+      m: 'gggggggggxxX' + 'X.....ggxxxX',
+      v: 'x...........' + SIL(1, 12),
+      e: FILL(2, '......x.....', 12),
+    },
+    drums: {
+      d: 'X.....x.....'.repeat(4) + 'X..x..X..x..'.repeat(4) + 'X.xX..X.xX.x'.repeat(4) + 'X..X..X..X..'.repeat(4),
+      m: 'x.....x.....'.repeat(8) + 'x..x..x..x..'.repeat(3) + 'x..x..xxxxxX' + 'x.....x.....'.repeat(3) + 'x.....xxxxxX',
+      T: SIL(3, 12) + '......xx....' + SIL(3, 12) + '......xx....' + SIL(7, 12) + '......xx....',
+      t: SIL(3, 12) + '........xxxx' + SIL(3, 12) + '........xxxx' + SIL(7, 12) + '........xxxx',
+      // a caixa orquestral nos tempos 2 e 4 quando o tema volta, e os rufos que levam de uma parte à outra
+      s: SIL(4, 12) + '...x.....x..'.repeat(4) + SIL(4, 12) + '...x.....x..'.repeat(3) + '...x..x.xxxx',
+      S: SIL(3, 12) + '......ggxxxX' + SIL(3, 12) + '......ggxxxX' + SIL(3, 12) + 'ggggggxxxxxX' + SIL(4, 12),
+      y: HIT(4, 12) + HIT(4, 12) + HIT(4, 12) + HIT(2, 12) + HIT(2, 12),
+      e: FILL(4, '......x.....', 12),
+      v: SIL(9, 12) + 'x...........' + SIL(6, 12),
+    },
   };
 
   // ---------------- Rio Cristalino: a água correndo, barcarola em 6/8 (ré maior com o 4º aumentado), harpa em ondas, gotas ----------------

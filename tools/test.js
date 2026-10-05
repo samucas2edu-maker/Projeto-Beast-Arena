@@ -2723,8 +2723,20 @@ section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do
     if (d < 3) close.push(battles[i] + ' x ' + battles[j]);
   }
   check('as ' + battles.length + ' músicas de luta são diferentes entre si: cada par muda pelo menos 3 de tonalidade, andamento, compasso, solista, percussão e ambiência', !close.length, close.join(', '));
-  check('as lutas têm compassos diferentes: giga em 12/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 5/4 no Tigre da Nevasca',
+  check('as lutas têm compassos diferentes: giga em 6/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 5/4 no Tigre da Nevasca',
     SONGS['forest/luta'].steps === 3 && SONGS['river/chefe'].meter === 3 && SONGS['swamp/chefe'].meter === 7 && SONGS['snow/chefe'].meter === 5);
+  // v0.37.4 (pedido do dono do jogo): o Bosque tem um tema só, em três versões. A primeira frase do mapa, da luta e do
+  // chefe (este em ré menor e em 12/8) tem as mesmas durações e o mesmo desenho (sobe, desce)
+  const frase = (k) => {
+    const c = comp[k], ev = c.events.filter((e) => !e.drum && e.part === 0 && e.t >= c.introBeats - 1e-6 && e.t < c.introBeats + 16 - 1e-6);
+    return ev.map((e, i) => [(e.t - c.introBeats).toFixed(2), e.d.toFixed(2), i ? Math.sign(e.midi[0] - ev[i - 1].midi[0]) : 0].join(':')).join(' ');
+  };
+  const temaBosque = frase('forest'), bosqueFim = (k) => chordOf(SONGS[k].chords.split(/[\s|]+/)[0].split(',')[0]);
+  check('o Bosque tem um tema só: o mapa, a luta e o chefe (em ré menor, em 12/8) começam pela mesma frase, com as mesmas durações e o mesmo desenho',
+    temaBosque.split(' ').length >= 30 && frase('forest/luta') === temaBosque && frase('forest/chefe') === temaBosque
+    && SONGS.forest.steps === 3 && SONGS['forest/chefe'].meter === 4 && SONGS['forest/chefe'].steps === 3
+    && !bosqueFim('forest').iv.includes(3) && bosqueFim('forest/chefe').iv.includes(3) && bosqueFim('forest').root === bosqueFim('forest/chefe').root,
+    [frase('forest'), frase('forest/luta'), frase('forest/chefe')].join(' / '));
   check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
     M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
     && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');
