@@ -23,24 +23,60 @@ const MUSIC_SONGS = (() => {
   const FILL = (n, fill, w = 16) => '.'.repeat(w * (n - 1)) + fill;
   const S = {};
 
-  // ---------------- tela inicial: o tema do Beast Arena (ré maior), da harpa sozinha à orquestra com coro ----------------
-  const title = 'a4 - - d5 - - f#5 - | e5 - - - c#5 - a4 - | b4 - - d5 - - f#5 - | g5 - - - e5 - d5 - | '
-    + 'f#5 - - a5 - - d6 - | b5 - - a5 g5 - e5 - | e5 - - f#5 e5 - c#5 - | a5 - - - - - . . | '
-    + 'f#5 - - b5 - - a5 - | g5 - - d5 - - b4 - | a5 - - f#5 - - d5 - | e5 - - - c#5 - - - | '
-    + 'd5 - g5 - b5 - d6 - | c#6 - - - e6 - - - | d6 - - - - - - - | . . . . . . . .';
+  // ---------------- tela inicial: o tema do Beast Arena (v0.37.1, pedido do dono do jogo: animado e épico, para dar
+  // vontade de jogar, no espírito da abertura de Final Fantasy Tactics). Marcha orquestral em ré: rufo e tímpanos
+  // abrem a fanfarra dos trompetes; o tema (a célula "ta-ta-ta TAAM") vai das trompas às cordas com o coro e chega ao
+  // clímax nos trompetes, coro e sinos, com a cadência heroica si bemol, dó, ré; caixa militar e cordas galopando por
+  // baixo o tempo todo ----------------
+  const tema = 'a4 - a4 a4 d5 - - - - - e5 - f#5 - g5 - | a5 - - - - - - - g5 - e5 - c5 - - - | f4 - f4 f4 bb4 - - - - - d5 - f5 - g5 - | a5 - - - - - - - g5 - - - e5 - - - | '
+    + 'f#5 - f#5 g5 a5 - - - d6 - - - a5 - - - | a5 - a5 bb5 c6 - - - f5 - - - c6 - - - | b5 - b5 c6 d6 - - - g5 - - - b5 - a5 g5 | d6 - - - - - - - c#6 - - - - - - - | '
+    + 'f#5 - - - - - - - b5 - - - c#6 - d6 - | d6 - - - - - - - b5 - - - g5 - - - | a5 - - - - - - - f#5 - - - a5 - b5 - | c#6 - - - - - - - e6 - - - - - - - | '
+    + 'd6 - - - - - c#6 - b5 - - - f#5 - - - | g5 - - - - - a5 - b5 - - - d6 - - - | e6 - - - - - d6 - b5 - - - g5 - - - | e6 - - - d6 - - - c#6 - - - a5 - - - | '
+    + 'f5 - f5 f5 bb5 - - - - - - - d6 - - - | g5 - g5 g5 c6 - - - - - - - e6 - - - | a5 - a5 a5 d6 - - - - - - - f#6 - - - | f#6 - - - e6 - - - d6 - - - a5 - - - | '
+    + 'd6 - - - - - - - f6 - - - d6 - - - | e6 - - - - - - - c6 - - - e6 - - - | d6 - - - - - - - bb5 - - - g5 - - - | a5 - - - d6 - - - c#6 - - - e6 - - -';
+  const fanfarra = '. | a4 - a4 a4 d5 - - - - - - - - - - - | f4 - f4 f4 bb4 - - - g4 - g4 g4 c5 - - - | a4 - - - d5 - - - c#5 - - - e5 - - -';
+  const galope = '1 . 1 1 1 . 1 1 2 . 2 2 3 . 3 3';
+  const glissA = '. . . . . . . . a4 c#5 e5 a5 c#6 e6 a6 -';
+  const marchaA = 'X..x..x.x.gxX...' + 'X..x..x.x.gx....';
   S.title = {
-    name: 'Beast Arena', bpm: 96, reverb: 0.32, gain: 1.16, drumVol: 0.26,
-    intro: 'Dsus2 | A', chords: 'D A/C# Bm G | D/F# G A A | Bm G D A | G A D D',
+    name: 'Beast Arena', bpm: 136, reverb: 0.34, gain: 0.86, drumVol: 0.47, echo: 0.08,
+    intro: 'D | D | Bb,C | Asus4,A',
+    chords: 'D C/D Bb/D C/D | D F G Asus4,A | Bm G D A | Bm G Em Asus4,A | Bb C D D | Bb C Gm Asus4,A',
     parts: [
-      { inst: 'horn', notes: title, intro: '. | e4 - a4 - c#5 - e5 -' },
-      { inst: 'strings', notes: title, tr: -12, on: '9-16', vol: 0.51 },
-      { inst: 'harp', arp: '1 2 3 4 5 4 3 2', oct: 3, vol: 0.37, pan: 0.3, intro: '1 2 3 4 5 6 7 8 9 . . . . . . . | .' },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.36, pan: -0.2, intro: true },
-      { inst: 'choir', pad: true, oct: 4, vol: 0.46, on: '9-16' },
-      { inst: 'lowstr', bass: 'R - - - R - 5 -', oct: 2, vol: 0.5, intro: 'R - - - - - - -' },
+      { inst: 'horn', notes: tema, on: '1-8', intro: '. | a3 - a3 a3 d4 - - - - - - - - - - - | f3 - f3 f3 bb3 - - - g3 - g3 g3 c4 - - - | a3 - - - d4 - - - c#4 - - - e4 - - -' },
+      { inst: 'strings', notes: tema, on: '9-16', vol: 1.12 },
+      { inst: 'trumpet', notes: tema, on: '1-8', vol: 0.56, pan: 0.15 },
+      { inst: 'trumpet', notes: tema, on: '17-24', intro: fanfarra, vol: 1.2 },
+      { inst: 'choir', notes: tema, on: '17-24', vol: 0.35, pan: -0.15 },
+      { inst: 'strings', notes: tema, tr: -12, on: '17-24', vol: 0.45, pan: 0.2 },
+      { inst: 'glock', notes: tema, on: '17-24', vol: 0.24, pan: 0.3 },
+      { inst: 'horn', notes: REST(8) + ' | b4 a4 | g4 d5 | f#4 a4 | e4 c#5 | f#4 b4 | d5 b4 | g4 e4 | d5 c#5 | ' + REST(8), vol: 0.57, pan: -0.25 },
+      { inst: 'horn', notes: REST(16) + ' | bb3+f4 d4+bb4 | c4+g4 e4+c5 | d4+a4 f#4+d5 | d4+a4 f#4+d5 | f4+bb4 d4+bb4 | g4+c5 e4+c5 | g4+d5 g4+bb4 | a4+d5 a4+c#5', vol: 0.51, pan: -0.25 },
+      { inst: 'harp', notes: REST(7) + ' | ' + glissA + ' | ' + REST(7) + ' | ' + glissA + ' | ' + REST(7) + ' | ' + glissA, intro: '. . . . . . . . d4 f#4 a4 d5 f#5 a5 d6 - | ' + REST(3), vol: 0.75, pan: 0.3 },
+      { inst: 'harp', arp: '1 2 3 4 5 4 3 2', oct: 3, on: '9-16', vol: 0.27, pan: 0.3 },
+      { inst: 'spicc', arp: galope, oct: 3, vol: 0.26, intro: '. | ' + galope + ' | ' + galope + ' | ' + galope },
+      { inst: 'lowstr', bass: 'R R R R R R R R', oct: 2, vol: 0.32, intro: 'R R R R R R R R' },
+      { inst: 'lowbrass', bass: 'R - - - - - - -', oct: 2, on: '1-8', vol: 0.45, intro: '. | R - - - - - - - | R - - - R - - - | R - - - R - - -' },
+      { inst: 'lowbrass', bass: 'R - - - R - - -', oct: 2, on: '17-24', vol: 0.45 },
+      { inst: 'choir', pad: true, oct: 4, on: '9-16', vol: 0.48, intro: true },
+      { inst: 'strings', pad: true, oct: 4, on: '1-8', vol: 0.35, pan: -0.2 },
+      { inst: 'tremolo', pad: true, oct: 3, on: [], vol: 0.4, intro: true },
     ],
-    introDrums: { m: 'x...............x.......g.g.g.xX', e: FILL(2, '........x.......') },
-    drums: { m: 'x.......x.......'.repeat(15) + 'x.......g.g.x.xX', y: HIT(8), e: FILL(8, '........x.......'), s: FILL(16, '........g.g.x.xX') },
+    introDrums: {
+      S: 'gggggggxxxxxxxXX' + SIL(2) + '........ggxxxxXX',
+      s: SIL(1) + 'X...............' + 'X..x..x.X..x..x.' + 'X..x..x.........',
+      m: 'gggggggxxxxxxxXX' + 'X...............' + 'x.......x.......' + 'x.......ggxxxxXX',
+      d: SIL(1) + 'X...............' + 'x.......x.......' + 'x.......x.......',
+      y: SIL(1) + HIT(3), e: FILL(4, '........x.......'),
+    },
+    drums: {
+      s: marchaA.repeat(4) + '....x..g....x...'.repeat(8) + 'X.gxX.gxX.gxX.gx'.repeat(3) + 'X.gxX.gxX.gx....' + 'X.gxX.gxX.gxX.gx'.repeat(3) + 'X.gxX.gx........',
+      S: (SIL(3) + '............gxxX').repeat(3) + SIL(3) + '........ggxxxxXX' + SIL(3) + '............gxxX' + SIL(3) + '........ggxxxxXX',
+      m: 'x.......x.......'.repeat(7) + 'x.......ggxxxxXX' + 'x...............'.repeat(7) + 'x.......ggxxxxXX' + 'x...x...x...x...'.repeat(7) + 'x...x...ggxxxxXX',
+      d: 'x.......x.......'.repeat(8) + 'x...............'.repeat(8) + 'x...x...x...x...'.repeat(8),
+      y: HIT(8) + HIT(8) + HIT(4) + HIT(4),
+      e: FILL(8, '........x.......'),
+    },
   };
 
   // ---------------- Vila Alvorada: manhã de feira (fá maior), ocarina, violão, acordeão e baixo de pau ----------------

@@ -36,7 +36,8 @@
 // bateria por tempo (4 semicolcheias, 3 tercinas do 12/8, 2 colcheias) e
 // "unit: 8" quando o tempo do bpm é a colcheia (o 7/8).
 // Bateria ("drums"): uma linha por peça, "steps" passos por tempo (x toca,
-// X forte, g fraco, . nada): k bumbo, s caixa, h chimbal, o chimbal aberto,
+// X forte, g fraco, . nada): k bumbo, s caixa, S rufo da caixa (o passo
+// inteiro em toques rápidos: vários em fila viram o rufar), h chimbal, o chimbal aberto,
 // c palma, t tom grave, T tom agudo, r aro, p chocalho, j pandeirola, b
 // sino, n tambor de mão, d taiko, m tímpano (na nota do acorde), y prato,
 // e prato ao contrário (sobe por 2 tempos até o próximo golpe), l
@@ -58,7 +59,7 @@ const MUSIC_QUAL = {
   b5: [0, 4, 6], mb6: [0, 3, 8], 'maj7#11': [0, 4, 7, 11, 18], '7b9': [0, 4, 7, 10, 13], mmaj7: [0, 3, 7, 11], 'add#11': [0, 4, 7, 18],
 };
 const MUSIC_DEG = { R: 0, b2: 1, 2: 2, b3: 3, 4: 5, b5: 6, b6: 8, 6: 9, b7: 10, 7: 11, 8: 12, 9: 14, L5: -5, L4: -7, L8: -12, Lb7: -2, L6: -3, Lb6: -4, L7: -1 };
-const MUSIC_DRUMS = 'kshoctTrpjbndmyelwuafiPvqz';
+const MUSIC_DRUMS = 'ksShoctTrpjbndmyelwuafiPvqz';
 const MUSIC_SPLITS = [1, 2, 3, 4, 6, 8, 12, 16, 24];
 const MUSIC_HAS = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // sorteio fixo (o mesmo a cada vez): variação de força e a nota das gotas e dos sininhos
@@ -279,6 +280,7 @@ const MUSIC_INST = {
   // ---- metais ----
   horn: { osc: [['sawtooth', 1, 1, -4], ['sawtooth', 1, 0.8, 5], ['triangle', 1, 0.6]], env: [0.07, 0.6, 0.85, 0.18], lp: 900, lpEnv: [2200, 0.35, 0.09], scoop: [-25, 0.07], vib: [4.6, 6, 0.4], vol: 0.151 },
   brass: { osc: [['sawtooth', 1, 1, -6], ['sawtooth', 1, 1, 6], ['square', 1, 0.25]], env: [0.04, 0.45, 0.8, 0.12], lp: 1400, lpEnv: [3800, 0.25, 0.05], scoop: [-20, 0.05], vib: [5, 7, 0.3], vol: 0.15 },
+  trumpet: { osc: [['sawtooth', 1, 1, -4], ['sawtooth', 1, 0.85, 5], ['square', 1, 0.2]], env: [0.02, 0.35, 0.85, 0.1], lp: 1700, lpEnv: [5400, 0.22, 0.03], scoop: [-14, 0.035], vib: [5.6, 9, 0.3], breath: [3200, 1.2, 0.025], hp: 150, vol: 0.155 },
   lowbrass: { osc: [['sawtooth', 1, 1, -5], ['sawtooth', 1, 1, 5], ['sawtooth', 0.5, 0.5]], env: [0.05, 0.5, 0.85, 0.15], lp: 600, lpEnv: [1800, 0.3, 0.07], scoop: [-30, 0.06], hp: 45, vol: 0.138 },
   // ---- cordas de arco ----
   strings: { osc: [['sawtooth', 1, 1, -10], ['sawtooth', 1, 1, 0], ['sawtooth', 1, 1, 9]], env: [0.16, 0.8, 0.9, 0.35], lp: 2600, hp: 160, vib: [5.2, 10, 0.3], vol: 0.11 },
@@ -367,7 +369,7 @@ const MUSIC_AMB = {
 };
 const MUSIC_AMB_LEVEL = 0.05;
 // volume de cada peça da bateria (medido: caixa, chimbal e prato à altura do bumbo)
-const MUSIC_DRUM_VOL = { s: 2, h: 3, o: 2, c: 2.5, r: 2, p: 2.5, j: 2, d: 0.8, m: 0.75, y: 1.6, w: 1.3, f: 2, i: 1.5, P: 1.5, z: 1.5 };
+const MUSIC_DRUM_VOL = { s: 2, S: 1.9, h: 3, o: 2, c: 2.5, r: 2, p: 2.5, j: 2, d: 0.8, m: 0.75, y: 1.6, w: 1.3, f: 2, i: 1.5, P: 1.5, z: 1.5 };
 
 // uma corda pinçada (Karplus-Strong): ruído que passa e volta por um atraso do tamanho do período, perdendo um pouco
 // dos agudos a cada volta; montada uma vez por instrumento e nota (Music.ksBuffer guarda)
@@ -603,7 +605,7 @@ const Music = {
   },
   // toca um evento no tempo t (segundos do contexto)
   fire(c, ev, t) {
-    if (ev.drum) this.drum(ev.drum, t, ev.vel, c.drums, ev.midi, c.spb);
+    if (ev.drum) this.drum(ev.drum, t, ev.vel, c.drums, ev.midi, c.spb, ev.d * c.spb);
     else this.voice(c.song.parts[ev.part].inst, ev.midi, t, ev.d * c.spb, ev.vel, c.lanes[ev.part], c.song.parts[ev.part]);
   },
   tick() {
@@ -817,12 +819,22 @@ const Music = {
       o.connect(f1); o.start(t); o.stop(t + dur + 0.02);
     }
   },
-  drum(p, t, v, dest, midi, spb) {
+  drum(p, t, v, dest, midi, spb, dur) {
     const ctx = this.ctx;
     v *= MUSIC_DRUM_VOL[p] || 1;
     switch (p) {
       case 'k': this.tone(t, 0.34, 'sine', 165, 46, 0.72 * v, dest, 0.07); this.noise(t, 0.01, 'highpass', 3000, 0.16 * v, dest); break;
       case 's': this.noise(t, 0.17, 'bandpass', 2100, 0.36 * v, dest, 0.8); this.noise(t, 0.11, 'highpass', 5200, 0.12 * v, dest); this.tone(t, 0.09, 'triangle', 200, 165, 0.2 * v, dest); break;
+      case 'S': {
+        // rufo da caixa militar: toques rápidos (mão direita e esquerda) pelo passo inteiro; em fila, viram o rufar
+        const len = dur || 0.1, n = Math.max(2, Math.round(len / 0.021));
+        for (let i = 0; i < n; i++) {
+          const tt = t + i * len / n, a = 0.17 * v * (i % 2 ? 0.82 : 1);
+          this.noise(tt, 0.05, 'bandpass', 2600, a, dest, 0.9);
+          this.noise(tt, 0.03, 'highpass', 6000, a * 0.45, dest);
+        }
+        break;
+      }
       case 'h': this.noise(t, 0.04, 'highpass', 8000, 0.1 * v, dest); break;
       case 'o': this.noise(t, 0.3, 'highpass', 7000, 0.09 * v, dest); break;
       case 'c': [0, 0.011, 0.022].forEach((d) => this.noise(t + d, 0.05, 'bandpass', 1300, 0.2 * v, dest, 1.2)); this.noise(t + 0.03, 0.14, 'bandpass', 1200, 0.12 * v, dest, 1); break;

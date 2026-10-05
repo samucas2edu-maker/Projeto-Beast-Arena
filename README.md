@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.37.1 · músicas com a cara de cada lugar)
+# Beast Arena — versão para testes (v0.37.2 · a marcha épica da tela inicial)
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.37.2 a música da tela inicial virou uma marcha épica**, para dar adrenalina e vontade de jogar (pedido do dono do jogo: "algo como a música inicial de Final Fantasy Tactics"; o tema é nosso): rufo de caixa e tímpanos abrem a fanfarra dos trompetes; o tema, com a célula de fanfarra "ta-ta-ta TAAM", passa das trompas com trompetes às cordas com o coro e chega ao clímax com trompetes, coro e sinos na cadência heroica si bemol, dó, ré; por baixo, a caixa militar com rufos e as cordas galopando o tempo todo (136 bpm). É a primeira das músicas revistas uma a uma. Detalhes em [A marcha da tela inicial (v0.37.2)](#a-marcha-da-tela-inicial-v0372).
 
 **Na v0.37.1 as 44 músicas foram refeitas, com a cara de cada lugar.** O tocador do jogo ganhou uma **orquestra** (harpa, violão e cordas pinçadas de verdade, coro que canta vogais, metais com sopro, cordas em staccato e em tremolo, tímpanos afinados, taikos e pratos) e o **som de cada lugar** por baixo da música: no **Rio Cristalino** a água corre, caem gotas e a música é uma barcarola em 6/8 com a harpa em ondas; o **Pântano Sombrio** ficou escuro e lento (clarinete grave, caixinha de música desafinada, sapos, bolhas e insetos); a Montanha tem vento, flauta de pã, koto e monges; a Planície, guitarra de faroeste, cascos e trovão ao longe; o Vulcão, o fogo estalando, o duduk e a bigorna da forja. As **lutas ficaram épicas e diferentes entre si**, cada uma com o seu compasso, andamento, tonalidade, solista e percussão: a giga celta do Bosque (rabeca e bodhrán), a valsa trágica da Dama das Águas, o 7/8 cambaleante da Rainha do Lodo, o galope na tempestade da Planície, os tambores de guerra do Vulcão, a tocata do cravo nas Ruínas e o Dies Irae do Rei Espectral, o 5/4 do Tigre da Nevasca, o drum and bass da Quimera Ômega, o canto da Baleia Celeste em 12/8... quase todas com uma introdução antes do loop. Detalhes em [Músicas com a cara de cada lugar (v0.37.1)](#músicas-com-a-cara-de-cada-lugar-v0371).
 
@@ -345,6 +347,19 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## A marcha da tela inicial (v0.37.2)
+
+Pedido do dono do jogo, começando a revisão das músicas uma a uma: "a música da tela inicial precisa ser mais animada e mais épica, para dar adrenalina e vontade de jogar no jogador, algo como a música inicial de Final Fantasy Tactics". O tema é próprio; do estilo vieram a orquestra de marcha (metais, caixa militar, tímpanos, cordas), a harmonia medieval-heroica (acordes que mudam sobre um ré parado no baixo: ré, dó, si bemol, dó; e a cadência si bemol, dó, ré) e a fanfarra em tercinas.
+
+| Trecho | O que toca |
+|---|---|
+| **Introdução** (uma vez, 7 s) | Rufo de caixa e de tímpanos que cresce, a harpa subindo e a **fanfarra dos trompetes** ("ta-ta-ta TAAM" em ré, depois em si bemol e dó) com prato, bumbo e coro; outro rufo e o prato ao contrário levam ao tema |
+| **Tema** (8 compassos) | As trompas com trompetes por baixo cantam o tema sobre o ré parado no baixo; caixa militar em marcha, cordas galopando em semicolcheias ("ta-tata"), metais graves e tímpanos; rufos fecham as frases |
+| **Segunda parte** (8 compassos) | As cordas levam a melodia (si menor, sol, ré, lá), as trompas fazem o contracanto, entram o coro e a harpa |
+| **Clímax** (8 compassos) | Trompetes, coro e sinos com o tema na cadência si bemol, dó, ré, trompas em quintas, tímpanos e bumbo a cada tempo, caixa galopando; o rufo e o prato ao contrário voltam ao começo |
+
+No tocador entraram os **trompetes** (`trumpet`: mais brilhantes que os metais, com o sopro no ataque) e o **rufo da caixa** (`S`: o passo inteiro em toques rápidos, que em fila viram o rufar). Loop de 42 s (mais 7 s de introdução), no mesmo volume das outras músicas.
 
 ## Músicas com a cara de cada lugar (v0.37.1)
 
