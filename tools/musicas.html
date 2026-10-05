@@ -67,7 +67,7 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
 <div class="wrap">
   <header>
     <h1>Jukebox do Beast Arena</h1>
-    <p class="sub">As músicas do jogo, tocadas pelo mesmo tocador do jogo, com orquestra e o <b>som de cada lugar</b>. Na revisão uma a uma, cada região ganha <b>um tema só, em três versões</b>: o mapa, a luta (mais épica) e o chefe (bem mais épico) — a giga do Bosque, o Rio abafado como debaixo d'água, a canção de ninar de terror do Pântano, o mosteiro da Montanha, a Planície eletrônica, o castelo do vilão no Vulcão, o mistério antigo das Ruínas, a canção do Sino no Santuário, a valsa de inverno da Colina e a sirene do Laboratório. Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (as lutas começam com uma introdução e depois ficam em loop).</p>
+    <p class="sub">As músicas do jogo, tocadas pelo mesmo tocador do jogo, com orquestra e o <b>som de cada lugar</b>. Na revisão uma a uma, cada região ganha <b>um tema só, em três versões</b>: o mapa, a luta (mais épica) e o chefe (bem mais épico) — a giga do Bosque, o Rio abafado como debaixo d'água, a canção de ninar de terror do Pântano, o mosteiro da Montanha, a Planície eletrônica, o castelo do vilão no Vulcão, o mistério antigo das Ruínas, a canção do Sino no Santuário, a valsa de inverno da Colina, a sirene do Laboratório, o coração do mundo no Núcleo, a canção da Baleia no Paraíso, a canção do Sino ao contrário no Vazio (que a luta final devolve inteira) e a canção de marinheiro da Ilha dos Desafios. Tudo sintetizado na hora, sem arquivo de áudio. Toque num botão para ouvir (as lutas começam com uma introdução e depois ficam em loop).</p>
   </header>
   <section class="now" aria-live="polite">
     <canvas id="viz" width="48" height="24" aria-hidden="true"></canvas>
@@ -104,10 +104,10 @@ footer { color: var(--muted); font-size: 18px; max-width: 70ch; }
     { id: 'sanctuary', name: 'Santuário Celeste', lv: 'níveis 44–50 · a canção do Sino (v0.38.1)' },
     { id: 'snow', name: 'Colina Nevada', lv: 'níveis 51–58 · valsa de inverno (v0.38.1)' },
     { id: 'lab', name: 'Laboratório Destruído', lv: 'níveis 59–66 · a sirene (v0.38.1)' },
-    { id: 'core', name: 'Núcleo da Terra', lv: 'níveis 67–74' },
-    { id: 'paradise', name: 'O Paraíso', lv: 'níveis 75–82' },
-    { id: 'void', name: 'O Vazio', lv: 'níveis 83–100' },
-    { id: 'desafios', name: 'Ilha dos Desafios', lv: 'nível 100 · em grupo', keys: [['desafios', 'Mapa'], ['desafios/luta', 'Luta']] },
+    { id: 'core', name: 'Núcleo da Terra', lv: 'níveis 67–74 · o coração do mundo (v0.38.2)' },
+    { id: 'paradise', name: 'O Paraíso', lv: 'níveis 75–82 · a canção da Baleia (v0.38.2)' },
+    { id: 'void', name: 'O Vazio', lv: 'níveis 83–100 · o Sino ao contrário (v0.38.2)' },
+    { id: 'desafios', name: 'Ilha dos Desafios', lv: 'nível 100 · em grupo · canção de marinheiro (v0.38.2)', keys: [['desafios', 'Mapa'], ['desafios/luta', 'Luta']] },
   ];
   const INST = {
     harp: 'harpa', guitar: 'violão', twang: 'guitarra de faroeste', pizz: 'cordas pinçadas', upright: 'baixo de pau', harpsi: 'cravo', koto: 'koto',

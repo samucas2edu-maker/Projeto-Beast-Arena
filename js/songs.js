@@ -10,8 +10,11 @@
 // sopra na Montanha, o fogo estala no Vulcão...). Lutas: orquestra com o
 // tempero da região, cada uma com o seu compasso, andamento, tonalidade,
 // solista e percussão (a giga celta do Bosque, a valsa trágica da Dama das
-// Águas, o 7/8 da Rainha do Lodo, o 5/4 do Tigre da Nevasca, o Dies Irae
-// do Rei Espectral...), quase todas com uma introdução que toca uma vez.
+// Águas, o 7/8 da Rainha do Lodo, o 5/4 do Tigre da Nevasca...), quase
+// todas com uma introdução que toca uma vez. Desde a v0.38 (pedido do dono
+// do jogo) cada região tem um tema só, em três versões: o mapa, a luta
+// (mais épica) e o chefe (bem mais épico); a parte que leva o tema marca o
+// compasso em que ele começa ("tema") e o teste confere o desenho.
 // =============================================================
 
 const MUSIC_SONGS = (() => {
@@ -33,6 +36,14 @@ const MUSIC_SONGS = (() => {
   });
   const TRES4 = (text) => porCompasso(text, (k) => k.slice(0, 4).concat(k[3] === '.' ? ['.', '.'] : ['-', '-'], k.slice(4)));
   const SETE = (text) => porCompasso(text, (k) => k.concat(k[5] === '.' ? '.' : '-'));
+  // DOZE: de 4/4 (8 colcheias) para 12/8 ou 6/4 (12 colcheias): cada tempo de duas colcheias vira três, a primeira com o
+  // dobro (o balanço do 12/8); SEIS8: cada compasso de 4/4 vira dois de 6/8 (a melodia larga sobre o galope)
+  const porOito = (text, fn) => text.split('|').map((b) => { const k = b.trim().split(/\s+/); return k.length === 8 ? fn(k) : b.trim(); }).join(' | ');
+  const DOZE = (text) => porOito(text, (k) => { const o = []; for (let i = 0; i < 8; i += 2) o.push(k[i], k[i] === '.' ? '.' : '-', k[i + 1]); return o.join(' '); });
+  const SEIS8 = (text) => porOito(text, (k) => {
+    const meio = (a, c, d) => [a, a === '.' ? '.' : '-', a === '.' ? '.' : '-', c, c === '.' ? '.' : '-', d].join(' ');
+    return meio(k[0], k[2], k[3]) + ' | ' + meio(k[4], k[6], k[7]);
+  });
   const S = {};
 
   // ---------------- tela inicial: o tema do Beast Arena (v0.37.1, pedido do dono do jogo: animado e épico, para dar
@@ -1227,208 +1238,364 @@ const MUSIC_SONGS = (() => {
     },
   };
 
-  // ---------------- Núcleo da Terra: o coração do mundo batendo (fá# frígio), trompa grave, monges, zumbido, gotas na caverna ----------------
+  // ---------------- Núcleo da Terra (v0.38): as galerias de lava e cristal no fundo do mundo, a perfuratriz da Ferrolho
+  // e o coração do mundo, onde a Tartaruga-Mundo acordou; ao sul, a Coluna de Luz sobe ao Paraíso. O tema é um chamado
+  // primitivo em fá sustenido menor, de quintas que caem e sobem, com o sol natural (o frígio) no meio; a parte B é a
+  // Coluna de Luz, que sobe em ré maior. Ocarina (o barro da terra), kalimba como cristais, o coração batendo, gotas e
+  // a caverna ----------------
+  const coreA = 'c#5 - - - f#4 - - - | a4 - b4 - c#5 - - - | b4 - - - d5 - - - | c#5 - - - - - - . | '
+    + 'f#5 - - - d5 - - - | e5 - g#4 - b4 - - - | d5 - - - b4 - - - | c#5 - - - f#4 - - .';
+  const coreB = 'a4 - d5 - f#5 - a5 - | e5 - - - c#5 - - - | f#5 - d5 - b4 - d5 - | c#5 - - - g#4 - - - | '
+    + 'd5 - f#5 - a5 - d6 - | b5 - - - g#5 - e5 - | c#6 - - - b5 - - - | a5 - - - f#5 - - .';
+  const coreAc = 'F#m F#m G F#m | D E G F#m', coreBc = 'D A Bm C# | D E F#m,E F#m';
+  // mapa: a ocarina chama sobre o coração do mundo e o bordão, com a kalimba brilhando como cristais e as gotas; na parte
+  // B a trompa canta a Coluna de Luz com o vidro; e a ocarina volta com a trompa uma oitava abaixo e os monges ao longe
   S.core = {
-    name: 'Núcleo da Terra', bpm: 60, reverb: 0.5, drumVol: 0.47, echo: 0.25, echoBeats: 1, amb: 'caverna', ambVol: 2.51,
-    chords: 'F#m G F#m G | Em F#m D C#m | Bm F#m G G | Em D C# C#',
+    name: 'Núcleo da Terra', bpm: 80, reverb: 0.45, drumVol: 0.87, echo: 0.22, echoBeats: 1.5, echoFb: 0.35, amb: 'caverna', ambVol: 3.24,
+    chords: [coreAc, coreBc, coreAc].join(' | '),
     parts: [
-      { inst: 'horn', notes: 'f#3 - - - - - - - | g3 - - - b3 - - - | a3 - - - c#4 - - - | d4 - - - - - - - | '
-        + 'e4 - - - g4 - - - | f#4 - - - a4 - - - | f#4 - - - d4 - - - | c#4 - - - - - - - | '
-        + 'd4 - - - f#4 - - - | c#4 - - - f#4 - - - | g4 - - - b4 - - - | d5 - - - - - - - | '
-        + 'b4 - - - g4 - - - | a4 - - - f#4 - - - | g#4 - - - e#4 - - - | c#4 - - - - - - -' },
-      { inst: 'chant', pad: true, oct: 3, vol: 0.62 },
-      { inst: 'darkpad', pad: true, oct: 3, vol: 0.48 },
-      { inst: 'drone', bass: 'R - - - - - - -', oct: 2, vol: 0.85 },
+      { inst: 'ocarina', notes: [coreA, REST(8), coreA].join(' | '), tema: 1 },
+      { inst: 'horn', notes: [REST(8), coreB, REST(8)].join(' | '), vol: 1.12 },
+      { inst: 'horn', notes: [REST(16), coreA].join(' | '), tr: -12, vol: 0.46, pan: -0.3 },
+      { inst: 'kalimba', arp: '1 3 5 3 4 3 5 3', oct: 4, vol: 0.4, pan: 0.3 },
+      { inst: 'glass', pad: true, oct: 4, on: '9-16', vol: 0.32 },
+      { inst: 'chant', pad: true, oct: 3, on: '17-24', vol: 0.4 },
+      { inst: 'drone', bass: 'R - - - - - - -', oct: 2, vol: 0.59 },
     ],
-    drums: { k: 'x..g....x..g....', w: '..........x.....' + SIL(1) + '.....x..........' + '............x...', d: HIT(4) },
-  };
-  // luta: o subterrâneo titânico (fá# menor), metais graves e monges, cordas graves martelando, taikos e o coração batendo
-  S['core/luta'] = {
-    name: 'Núcleo: luta', bpm: 128, reverb: 0.32, drumVol: 0.32, amb: 'caverna', ambVol: 1.06,
-    intro: 'F#m | G', chords: 'F#m G F#m E | D E F#m F#m | Bm D E F#m | Bm G C# C#',
-    parts: [
-      { inst: 'lowbrass', notes: 'f#3 - - - c#4 - f#4 - | g4 - - - d4 - b3 - | a3 - - c#4 f#4 - - - | g#4 - - - e4 - b3 - | '
-        + 'a3 - - - d4 - f#4 - | b4 - - - g#4 - e4 - | f#4 - - - a4 - c#5 - | f#4 - - - - - - - | '
-        + 'd4 - - - f#4 - b4 - | a4 - - - f#4 - d4 - | e4 - - - g#4 - b4 - | c#5 - - - - - - - | '
-        + 'b4 - - - d5 - f#5 - | d5 - - - b4 - g4 - | e#4 - - - g#4 - c#5 - | c#5 - - - - - . .', intro: 'f#2 - - - - - - - | g2 - - - - - - -' },
-      { inst: 'brass', notes: REST(8) + ' | d5 - - - f#5 - b5 - | a5 - - - f#5 - d5 - | e5 - - - g#5 - b5 - | c#6 - - - - - - - | b5 - - - d6 - f#6 - | d6 - - - b5 - g5 - | e#5 - - - g#5 - c#6 - | c#6 - - - - - . .', vol: 0.57, pan: 0.2 },
-      { inst: 'chant', pad: true, oct: 3, vol: 0.57, intro: true },
-      { inst: 'choir', pad: true, oct: 4, vol: 0.43, on: '9-16' },
-      { inst: 'spicc', arp: '1 1 1 1 1 1 4 1 1 1 1 1 1 1 4 1', oct: 2, vol: 0.21, pan: 0.3 },
-      { inst: 'sub', bass: 'R - - - - - - -', oct: 2, vol: 0.52 },
-    ],
-    introDrums: { d: 'X.......X.......x..x....x..x.x.x', k: 'x..x............x..x............' },
-    drums: { d: 'x.......x..x....', k: 'x..x......x.....', s: '........x.......', m: 'x...............', t: '......x.......x.', a: '....g.......g...', y: HIT(8), e: FILL(8, '........x.......') },
-  };
-  // chefe: a Tartaruga-Mundo, colossal e antiga (dó# menor), lenta como uma montanha que anda, coral de metais, coro e órgão
-  const tartaruga = 'g#4 - - - | a4 - c#5 - | b4 - - - | d#5 - f#5 - | e5 - - - | c#5 - e5 - | f#5 - a5 - | g#5 - - - | '
-    + 'a5 - - - | b5 - f#5 - | g#5 - e5 - | c#5 - - - | e5 - a5 - | f#5 - b5 - | b#5 - g#5 - | g#5 - - -';
-  S['core/chefe'] = {
-    name: 'Núcleo: chefe', bpm: 84, reverb: 0.4, gain: 0.94, drumVol: 0.55, amb: 'caverna', ambVol: 1.06,
-    intro: 'C#m | A', chords: 'C#m A E B | C#m A F#m G# | A B C#m C#m | A B G# G#',
-    parts: [
-      { inst: 'brass', notes: tartaruga, intro: 'g#4 - - - | e4 - - -' },
-      { inst: 'choir', notes: tartaruga, vol: 0.36, pan: -0.2 },
-      { inst: 'organ', pad: true, oct: 3, vol: 0.34, intro: true },
-      { inst: 'spicc', arp: '1 2 3 2 1 2 3 2 1 2 3 2 1 2 3 2', oct: 3, vol: 0.26, pan: 0.3 },
-      { inst: 'lowstr', bass: 'R - - - - - - -', oct: 2, vol: 0.53 },
-      { inst: 'lowbrass', bass: 'R - - - R - - -', oct: 2, vol: 0.56, intro: 'R - - - - - - -' },
-    ],
-    introDrums: { d: 'X...............X.......x...x...', m: 'x...............g.g.g.g.x.x.x.xX' },
-    drums: { d: 'X.......x.......', m: 'x.......x...x...', s: '........x.......', y: HIT(4), e: FILL(4, '........x.......') },
-  };
-
-  // ---------------- O Paraíso: jardins acima das nuvens em 6/8 (mi lídio), flauta, harpa, coro, celesta e passarinhos ----------------
-  const paraiso = 'b4 - - e5 - g#5 | a#5 - - f#5 - c#5 | b5 - - g#5 - e5 | c#6 - - - - - | g#5 - - e5 - c#5 | a5 - - c#6 - e6 | d#6 - - b5 - f#5 | b5 - - - - - | '
-    + 'c#6 - - a5 - e5 | f#5 - - b5 - d#6 | d#6 - - b5 - g#5 | e5 - - - - - | e5 - - a5 - c#6 | d#6 - - f#6 - d#6 | e6 - - b5 - g#5 | e5 - - - - - | '
-    + 'g#5 - - c#6 - e6 | d#6 - - b5 - g#5 | a5 - - c#6 - e6 | b5 - - - - - | a5 - - f#5 - c#5 | d#5 - - f#5 - b5 | g#5 - - e5 - b4 | a#4 - - - - -';
-  S.paradise = {
-    name: 'O Paraíso', bpm: 54, meter: 2, steps: 3, reverb: 0.5, gain: 1.07, ambVol: 2.85, drumVol: 2.3, echo: 0.25, echoBeats: 1 / 3, amb: 'ceu',
-    chords: 'E F#/E E F#/E | C#m A B B | A B G#m C#m | A B E E | C#m G#m A E | F#m B E F#/E',
-    parts: [
-      { inst: 'flute', notes: paraiso, on: '1-8,17-24' },
-      { inst: 'celesta', notes: paraiso, on: '9-16', vol: 1.25 },
-      { inst: 'harp', arp: '1 2 3 4 5 6 5 4 3 2 3 4', oct: 3, vol: 0.32, pan: 0.3 },
-      { inst: 'choir', pad: true, oct: 4, vol: 0.49 },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.37, on: '9-24', pan: -0.2 },
-      { inst: 'upright', bass: 'R - - - - -', oct: 2, vol: 1.01 },
-    ],
-    drums: { P: SIL(1, 6) + '..x...' + SIL(2, 6) + '....x.' + SIL(1, 6) + 'x.....' + SIL(1, 6), l: FILL(4, '...x..', 6) },
-  };
-  // luta: heroica e celeste (lá maior), cordas cantando, trompas, coro, harpa subindo e descendo, tímpanos
-  const paraisoLuta = 'e5 - - - a5 - c#6 - | b5 - - - g#5 - e5 - | f#5 - - - a5 - c#6 - | d6 - - - a5 - f#5 - | '
-    + 'e5 - - - c#6 - - - | d6 - - - f#6 - - - | e6 - - - b5 - g#5 - | e5 - - - - - - - | '
-    + 'f#5 - - - a5 - d6 - | e6 - - - b5 - g#5 - | g#5 - - - c#6 - e6 - | f#6 - - - - - - - | '
-    + 'd6 - - - b5 - f#5 - | a5 - - - d6 - f#6 - | e6 - - - g#5 - b5 - | e6 - - - - - . .';
-  S['paradise/luta'] = {
-    name: 'O Paraíso: luta', bpm: 158, reverb: 0.32, gain: 1.05, drumVol: 0.45, amb: 'ceu', ambVol: 1.3,
-    intro: 'E | E', chords: 'A E/G# F#m D | A/C# D E E | D E C#m F#m | Bm D E E',
-    parts: [
-      { inst: 'strings', notes: paraisoLuta, intro: '. | b4 - - - e5 - g#5 -' },
-      { inst: 'horn', notes: paraisoLuta, tr: -12, on: '9-16', vol: 0.47, pan: -0.25 },
-      { inst: 'harp', arp: '1 2 3 4 5 6 5 4 3 4 5 6 7 6 5 4', oct: 4, vol: 0.27, pan: 0.3, intro: '. | 1 2 3 4 5 6 7 8 9 . . . . . . .' },
-      { inst: 'spicc', arp: '1 1 3 1 2 1 3 1', oct: 3, vol: 0.28, pan: -0.2 },
-      { inst: 'choir', pad: true, oct: 4, vol: 0.43, on: '9-16', intro: true },
-      { inst: 'lowstr', bass: 'R - R - R - R -', oct: 2, vol: 0.45, intro: 'R - - - - - - -' },
-    ],
-    introDrums: { m: 'x...............g.g.g.g.x.x.x.xX', e: FILL(2, '........x.......') },
-    drums: { m: 'x.......x.......', k: 'x.......x.......', s: '....x.......x...', l: SIL(8) + '..x...x...x...x.'.repeat(8), y: HIT(4), e: FILL(4, '........x.......') },
-  };
-  // chefe: a Baleia Celeste, majestosa em 12/8 lento (si bemol menor e ré bemol maior), o canto da baleia, cordas e coro
-  S['paradise/chefe'] = {
-    name: 'O Paraíso: chefe', bpm: 80, steps: 3, reverb: 0.45, gain: 1.05, drumVol: 0.95, echo: 0.2, echoBeats: 1, amb: 'ceu', ambVol: 1.26,
-    intro: 'Bbm | Gb', chords: 'Bbm Gb Db Ab | Bbm Gb Eb F | Gb Ab Db Bbm | Gb Ab F F',
-    parts: [
-      { inst: 'strings', notes: 'f5 - - - | db6 - bb5 - | ab5 - - - | c6 - eb6 - | db6 - - - | bb5 - gb5 - | g5 - bb5 - | a5 - - - | '
-        + 'bb5 - db6 - | c6 - eb6 - | f6 - - - | db6 - - - | gb5 - bb5 - | ab5 - c6 - | a5 - c6 - | f5 - - -' },
-      { inst: 'choir', notes: REST(8) + ' | bb5 - db6 - | c6 - eb6 - | f6 - - - | db6 - - - | gb5 - bb5 - | ab5 - c6 - | a5 - c6 - | f5 - - -', vol: 0.33, pan: -0.2 },
-      { inst: 'horn', notes: REST(8) + ' | bb4 - db5 - | c5 - eb5 - | f5 - - - | db5 - - - | gb4 - bb4 - | ab4 - c5 - | a4 - c5 - | f4 - - -', vol: 0.5, pan: 0.25 },
-      { inst: 'whale', notes: REST(3) + ' | . . eb5 - | ' + REST(3) + ' | . . c5 - | ' + REST(3) + ' | . . f5 - | ' + REST(3) + ' | . . a4 -', intro: 'f4 - - - | db5 - - -', vol: 0.86, pan: 0.3 },
-      { inst: 'harp', arp: '1 2 3 4 3 2 1 2 3 4 3 2', oct: 3, vol: 0.32, pan: -0.3 },
-      { inst: 'choirOo', pad: true, oct: 4, vol: 0.32, intro: true },
-      { inst: 'lowstr', bass: 'R - - - - - 5 - - - - -', oct: 2, vol: 0.53, intro: 'R - - - - - - - - - - -' },
-    ],
-    introDrums: { m: 'x...........g.g.g.x.x.xX', e: SIL(1, 12) + '......x.....' },
-    drums: { m: 'x.....x.....', d: SIL(8, 12) + 'x...........'.repeat(8), y: HIT(4, 12), e: FILL(4, '......x.....', 12) },
-  };
-
-  // ---------------- O Vazio: ilhas soltas no nada (dó menor sem resolver), sinos com muito eco, vidro, coro distante ----------------
-  S.void = {
-    name: 'O Vazio', bpm: 56, reverb: 0.55, gain: 2.4, drumVol: 0.71, echo: 0.45, echoBeats: 1.5, echoFb: 0.45, amb: 'vazio', ambVol: 2.11,
-    chords: 'Cm Abmaj7/C Cm Abmaj7/C | Fm Dbmaj7 Gsus4 G | Ebmaj7 Dbmaj7 Cm Bbsus2 | Abmaj7 Gsus4 Caug Cm',
-    parts: [
-      { inst: 'bell', notes: 'g5 - - - - - eb5 - | c6 - - - - - g5 - | eb6 - - - - - c6 - | g5 - - - - - - - | '
-        + 'ab5 - - - - - f5 - | c6 - - - - - f5 - | d6 - - - - - c6 - | b5 - - - - - - - | '
-        + 'bb5 - - - - - d6 - | c6 - - - - - ab5 - | g5 - - - - - eb5 - | c6 - - - - - f5 - | '
-        + 'eb6 - - - - - g5 - | c6 - - - - - d6 - | e6 - - - - - g#5 - | c6 - - - - - - -' },
-      { inst: 'glass', pad: true, oct: 4, voices: 4, vol: 0.21 },
-      { inst: 'choirOo', pad: true, oct: 4, vol: 0.16, on: '9-16', pan: -0.2 },
-      { inst: 'drone', bass: 'R - - - - - - -', oct: 2, vol: 0.42 },
-    ],
-    drums: { e: FILL(4, '........x.......') },
-  };
-  // luta: horror cósmico (dó menor), três contra quatro no sintetizador, cordas em tremolo, baixo sujo e faíscas
-  const vazioLuta = 'g#4 - - - d#5 - - - | c#5 - - - e5 - - - | b4 - - - g#5 - - - | a5 - - - f#5 - - - | '
-    + 'g#5 - - - b5 - - - | c#6 - - - a5 - - - | a#5 - - - g5 - - - | d#5 - - - - - - - | '
-    + 'd#5 - - - b5 - - - | g#5 - - - e5 - - - | g#5 - - - f5 - - - | g5 - - - a#5 - - - | '
-    + 'b5 - - - g#5 - - - | e5 - - - b5 - - - | c#6 - - - e5 - - - | d#5 - - - - - . .';
-  S['void/luta'] = {
-    name: 'O Vazio: luta', bpm: 162, reverb: 0.3, gain: 1.1, drumVol: 0.53, echo: 0.15, amb: 'vazio', ambVol: 1.8,
-    intro: 'G#m | A', chords: 'G#m A G#m F#m | E A D# D# | G#m E Ddim D# | G#m E A D#',
-    parts: [
-      { inst: 'lead', notes: vazioLuta, intro: '. | c#5 - - - e5 - - -' },
-      { inst: 'choirOo', notes: vazioLuta, on: '9-16', vol: 0.34, pan: -0.2 },
-      { inst: 'synth', arp: '1 . . 3 . . 2 . . 4 . . 3 . . 2', oct: 4, vol: 0.54, pan: 0.3 },
-      { inst: 'tremolo', pad: true, oct: 4, vol: 0.36, pan: -0.25, intro: true },
-      { inst: 'darkpad', pad: true, oct: 3, vol: 0.44 },
-      { inst: 'bassDist', bass: 'R . . R . . R . R . . R . . R .', oct: 2, vol: 0.44 },
-    ],
-    introDrums: { e: FILL(2, '........x.......'), z: '..x...x...x...x.x.x.x.x.xxxxxxxx' },
-    drums: { k: 'x.....x...x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', m: 'x.......x.......', z: '..x.............' + '........x.....x.', e: FILL(4, '........x.......'), y: HIT(8) },
-  };
-  // chefe: A Verdade, a luta final, tudo junto (dó menor que sobe meio tom para dó# menor no fim), o coro na frente, órgão, metais e cordas
-  const verdade = 'c5 - - - g5 - - - | ab5 - - - eb5 - c5 - | f5 - - - ab5 - c6 - | b5 - - - d6 - - - | '
-    + 'eb6 - - - c6 - g5 - | ab5 - - - c6 - eb6 - | f6 - - - db6 - ab5 - | g5 - - - - - - - | '
-    + 'c6 - - - eb6 - - - | d6 - - - f6 - - - | d6 - - - bb5 - g5 - | c6 - - - - - - - | '
-    + 'eb6 - - - c6 - ab5 - | f6 - - - d6 - bb5 - | b5 - - - d6 - b5 - | g5 - - - - - - - | '
-    + 'c#5 - - - g#5 - - - | a5 - - - e5 - c#5 - | f#5 - - - a5 - c#6 - | b#5 - - - d#6 - - - | '
-    + 'e6 - - - c#6 - g#5 - | a5 - - - c#6 - e6 - | f#6 - - - d6 - a5 - | g#5 - - - - - - -';
-  S['void/chefe'] = {
-    name: 'O Vazio: chefe', bpm: 168, reverb: 0.34, gain: 0.63, drumVol: 0.39, amb: 'vazio', ambVol: 2.98,
-    intro: 'Cm | Db', chords: 'Cm Ab Fm G | Cm Ab Db G | Ab Bb Gm Cm | Ab Bb G G | C#m A F#m G# | C#m A D G#',
-    parts: [
-      { inst: 'choir', notes: verdade, intro: 'c5 - - - - - - - | db5 - - - f5 - ab5 -' },
-      { inst: 'brass', notes: verdade, vol: 0.76, pan: 0.2 },
-      { inst: 'organ', pad: true, oct: 3, vol: 0.52, intro: true },
-      { inst: 'spicc', arp: '1 1 4 1 1 1 4 1 1 1 4 1 3 2 4 1', oct: 3, vol: 0.3, pan: 0.3 },
-      { inst: 'synth', arp: '1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4', oct: 4, vol: 0.5, on: '17-24', pan: -0.3 },
-      { inst: 'tremolo', pad: true, oct: 4, vol: 0.58, on: '9-16', pan: 0.25 },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.54 },
-      { inst: 'lowbrass', bass: 'R - R - R - R -', oct: 2, vol: 0.67, intro: 'R - - - - - - -' },
-    ],
-    introDrums: { m: 'x...............g.g.g.g.x.x.x.xX', d: 'X...............x...x...x.x.x.xx', e: FILL(2, '........x.......') },
     drums: {
-      k: 'x.x...x.x.x...x.', s: '....x.......x...', d: 'x...x...x...x...', m: 'x.......x.......', h: '..x...x...x...x.',
-      z: SIL(16) + '...x.......x....'.repeat(8), y: HIT(4), e: FILL(4, '........x.......'),
+      H: 'x.......x.......',
+      w: '..x.........x...' + SIL(1) + '.......x........' + SIL(1),
+      n: SIL(8) + 'x.....x.x.......'.repeat(8) + SIL(8),
+      q: SIL(11) + 'x...............' + SIL(12),
+    },
+  };
+  // luta: a dança de guerra do fundo da terra em 12/8 (132): os metais graves cantam o chamado sobre os taikos, o tambor
+  // de mão e o sino africano (a "linha do tempo" de 12 colcheias) e a marimba; o coro e a trompa o repetem; a parte B, a
+  // Coluna de Luz, nas trompas e nas cordas; e tudo junto no fim, com o gongo
+  const coreLuta = DOZE([coreA, coreA, coreB, coreA].join(' | '));
+  S['core/luta'] = {
+    name: 'Núcleo: luta', bpm: 132, steps: 3, reverb: 0.28, gain: 0.88, drumVol: 0.44, echo: 0.06, amb: 'caverna', ambVol: 1.66,
+    intro: 'F#m | G',
+    chords: [coreAc, coreAc, coreBc, coreAc].join(' | '),
+    parts: [
+      { inst: 'lowbrass', notes: coreLuta, tr: -12, on: '1-8,25-32', tema: 1 },
+      { inst: 'choir', notes: coreLuta, tr: -12, on: '9-16,25-32', vol: 1.22 },
+      { inst: 'horn', notes: coreLuta, on: '1-24', pan: -0.2, vol: 0.85 },
+      { inst: 'strings', notes: coreLuta, on: '17-32', pan: 0.2, vol: 0.88 },
+      { inst: 'brass', notes: coreLuta, on: '25-32', vol: 0.79 },
+      { inst: 'marimba', arp: '1 3 5 3 1 3 4 3 5 3 4 3', oct: 4, vol: 0.29, pan: 0.3 },
+      { inst: 'kalimba', arp: '5 . 4 . 3 . 5 . 6 . 5 .', oct: 5, vol: 0.33, pan: -0.3 },
+      { inst: 'lowstr', bass: 'R - - R - - R - - 5 - -', oct: 2, vol: 0.39, intro: 'R - - - - - R - - - - -' },
+      { inst: 'chant', pad: true, oct: 3, on: '1-8', vol: 0.39, intro: true },
+      { inst: 'tremolo', pad: true, oct: 5, vol: 0.33 },
+    ],
+    introDrums: { d: 'X.....X.....' + 'X..X..X.XXXX', H: 'x.....x.....' + 'x.....x.....', G: 'x...........' + SIL(1, 12) },
+    drums: {
+      d: 'x..g..x..g.g',
+      p: 'x.xx.xx.xx.x',
+      r: 'x.x.xx.x.x.x',
+      n: '..x..x..x.xx',
+      m: 'x.....x.....'.repeat(7) + 'x.....xxxxxX',
+      H: 'x.....x.....'.repeat(8) + SIL(24, 12),
+      G: 'X...........' + SIL(15, 12) + 'X...........' + SIL(15, 12),
+      y: HIT(8, 12),
+      e: FILL(8, '......x.....', 12),
+    },
+  };
+  // chefe: a Tartaruga-Mundo, lenta como uma montanha que anda, em 6/4 (92): o coro e os metais graves cantam o chamado
+  // devagar sobre as cordas martelando; e cada compasso termina num golpe em cadeia (os taikos e a bigorna caindo um
+  // depois do outro, cada vez mais rápido); na parte B, a Coluna de Luz, as trompas, os metais e as cordas sobem com o
+  // tremolo e o trovão
+  const coreChefe = DOZE([coreA, coreB].join(' | '));
+  S['core/chefe'] = {
+    name: 'Núcleo: chefe', bpm: 92, meter: 6, reverb: 0.32, drumVol: 0.46, echo: 0.06, amb: 'caverna', ambVol: 1.36,
+    intro: 'F#m | G',
+    chords: [coreAc, coreBc].join(' | '),
+    parts: [
+      { inst: 'choir', notes: coreChefe, tr: -12, tema: 1 },
+      { inst: 'lowbrass', notes: coreChefe, tr: -12, on: '1-8', vol: 0.67 },
+      { inst: 'horn', notes: coreChefe, on: '1-16', pan: -0.2, vol: 0.71 },
+      { inst: 'brass', notes: coreChefe, on: '9-16', pan: 0.2, vol: 0.76 },
+      { inst: 'strings', notes: coreChefe, on: '9-16', vol: 0.76 },
+      { inst: 'spicc', arp: '1 1 1 3 1 1 1 4 1 1 3 1', oct: 4, vol: 0.4, pan: 0.3, intro: '1 1 1 3 1 1 1 4 1 1 3 1' },
+      { inst: 'kalimba', arp: '1 3 5 3 4 3 5 3 6 5 4 3', oct: 5, vol: 0.3, pan: -0.3 },
+      { inst: 'lowstr', bass: 'R - - - - - R - - - - -', oct: 2, vol: 0.35, intro: 'R - - - - - - - - - - -' },
+      { inst: 'tremolo', pad: true, oct: 5, vol: 0.29 },
+      { inst: 'darkpad', pad: true, oct: 3, vol: 0.26, intro: true },
+    ],
+    introDrums: { m: 'x.......................' + 'gggggggggggggggxxxxxxxxX', G: 'x.......................' + SIL(1, 24) },
+    drums: {
+      d: 'X...............x...x.xx',
+      a: '................x...x.x.',
+      m: 'x...........x...........',
+      H: 'x...........x...........'.repeat(8) + SIL(8, 24),
+      G: 'X.......................' + SIL(7, 24) + 'X.......................' + SIL(7, 24),
+      q: SIL(8, 24) + 'x.......................' + SIL(7, 24),
+      y: HIT(8, 24),
+      e: FILL(8, '................x.......', 24),
     },
   };
 
-  // ---------------- Ilha dos Desafios: a fortaleza no mar (mi menor), trompa, harpa, cordas, tambores ao longe e as ondas ----------------
-  const ilha = 'e4 - - - b4 - - - | c5 - - - g4 - e4 - | f#4 - - - a4 - d5 - | e5 - - - - - - - | '
-    + 'g4 - - - b4 - e5 - | g5 - - - e5 - c5 - | a4 - - - d5 - f#5 - | f#5 - - - d#5 - b4 - | '
-    + 'c5 - - - e5 - a5 - | g5 - - - e5 - c5 - | d5 - - - g5 - b5 - | a5 - - - f#5 - d5 - | '
-    + 'e5 - - - a5 - c6 - | e6 - - - c6 - g5 - | f#5 - - - b5 - d#6 - | b5 - - - - - - -';
-  S.desafios = {
-    name: 'Ilha dos Desafios', bpm: 92, reverb: 0.4, gain: 1.15, ambVol: 1.24, drumVol: 0.22, echo: 0.15, amb: 'mar',
-    chords: 'Em C D Em | Em C D B | Am C G D | Am C B B',
+  // ---------------- O Paraíso (v0.38): ilhas de jardins sobre o mar de nuvens, onde a Baleia Celeste canta para A Verdade
+  // continuar dormindo. O tema é a canção da Baleia: uma canção de ninar larga em lá maior, com o ré sustenido do lídio
+  // (a cor do céu), que sobe e boia; a parte B sobe às estrelas. O canto da baleia, harpa, celesta, coro, sininhos,
+  // passarinhos e o céu ----------------
+  const parA = 'e5 - - - a5 - - - | b5 - - - d#6 - c#6 - | a5 - - - e5 - - - | f#5 - - - - - - . | '
+    + 'd5 - - - f#5 - a5 - | d6 - - - b5 - a5 - | g#5 - - - b5 - e6 - | c#6 - - - - - - .';
+  const parB = 'a5 - - - c#6 - f#6 - | f#6 - - - e6 - d6 - | e6 - - - b5 - g#5 - | a5 - - - c#6 - e6 - | '
+    + 'f#6 - - - - - a5 - | g#5 - - - e6 - c#6 - | d6 - - - b5 - g#5 - | a5 - - - - - - .';
+  const parAc = 'A B/A A F#m7 | D Bm7 E A', parBc = 'F#m D E A | D C#m Bm7,E A';
+  // mapa: a Baleia canta a canção de longe, com o coro em "u" junto, sobre a harpa que boia em semicolcheias; na parte B
+  // as cordas sobem às estrelas com a celesta; e a canção volta na flauta, com a baleia respondendo. Passarinhos e
+  // sininhos
+  S.paradise = {
+    name: 'O Paraíso', bpm: 78, reverb: 0.5, gain: 1.08, drumVol: 1.2, echo: 0.24, echoBeats: 1.5, echoFb: 0.4, amb: 'ceu', ambVol: 3.68,
+    chords: [parAc, parBc, parAc].join(' | '),
     parts: [
-      { inst: 'horn', notes: ilha, on: '1-8' },
-      { inst: 'strings', notes: ilha, on: '9-16', vol: 0.9 },
-      { inst: 'horn', notes: ilha, tr: -12, on: '9-16', vol: 0.47, pan: -0.25 },
-      { inst: 'harp', arp: '1 2 3 4 5 4 3 2', oct: 3, vol: 0.4, pan: 0.3 },
-      { inst: 'strings', pad: true, oct: 3, vol: 0.35, pan: -0.2 },
-      { inst: 'lowstr', bass: 'R - - - 5 - - -', oct: 2, vol: 0.48 },
+      { inst: 'whale', notes: [parA, REST(8), REST(8)].join(' | '), tr: -12, tema: 1 },
+      { inst: 'choirOo', notes: [parA, REST(8), REST(8)].join(' | '), tr: -12, vol: 0.45 },
+      { inst: 'strings', notes: [REST(8), parB, REST(8)].join(' | '), vol: 1.07 },
+      { inst: 'flute', notes: [REST(16), parA].join(' | '), vol: 0.92 },
+      { inst: 'whale', notes: [REST(16), 'a4 - - - - - - - | . | . | . | . | . | e4 - - - - - - - | .'].join(' | '), vol: 0.72, pan: -0.3 },
+      { inst: 'harp', arp: '1 2 3 4 5 6 5 4 3 4 5 6 8 6 5 4', oct: 3, vol: 0.28, pan: 0.3 },
+      { inst: 'celesta', arp: '. . 5 . . . 6 . . . 5 . . . 8 .', oct: 5, on: '9-16', vol: 0.41, pan: -0.2 },
+      { inst: 'choirOo', pad: true, oct: 4, on: '9-24', vol: 0.21 },
+      { inst: 'warmpad', pad: true, oct: 4, vol: 0.29 },
+      { inst: 'bass', bass: 'R - - - - - - -', oct: 2, vol: 0.34 },
     ],
-    drums: { d: 'g.......g.....x.', n: '....g.......g...', m: HIT(4) },
+    drums: {
+      P: SIL(1) + '......x.........' + SIL(2) + '..........x.....' + SIL(3),
+      l: FILL(2, '........x.......'),
+    },
   };
-  // luta: gladiadores (ré menor), os campeões no nível 100, metais e coro, cordas em semicolcheias, taikos e caixa militar
-  const ilhaLuta = 'd5 - - - a5 - - - | bb5 - - - f5 - d5 - | c6 - - - a5 - f5 - | e5 - - - g5 - c6 - | '
-    + 'd6 - - - a5 - f5 - | f5 - - - bb5 - d6 - | e6 - - - c6 - g5 - | a5 - - - c#6 - e6 - | '
-    + 'f6 - - - d6 - bb5 - | e6 - - - c6 - g5 - | a5 - - - d6 - f6 - | d6 - - - - - - - | '
-    + 'bb5 - - - d6 - f6 - | e6 - - - c6 - g5 - | c#6 - - - e6 - a5 - | a5 - - - - - . .';
-  S['desafios/luta'] = {
-    name: 'Ilha dos Desafios: luta', bpm: 164, reverb: 0.3, drumVol: 0.21, amb: 'mar', ambVol: 0.54,
-    intro: 'A | A', chords: 'Dm Bb F C | Dm Bb C A | Bb C Dm Dm | Bb C A A',
+  // luta: heroica e celeste (160). As trompas cantam a canção sobre as cordas em semicolcheias e a harpa; as cordas a
+  // tomam uma oitava acima; a parte B no coro com os trompetes e os sinos; e tudo junto no fim
+  const parTema = [parA, parA, parB, parA].join(' | ');
+  S['paradise/luta'] = {
+    name: 'O Paraíso: luta', bpm: 160, reverb: 0.3, gain: 0.93, drumVol: 0.59, echo: 0.06, amb: 'ceu', ambVol: 1.97,
+    intro: 'E | E',
+    chords: [parAc, parAc, parBc, parAc].join(' | '),
     parts: [
-      { inst: 'brass', notes: ilhaLuta, intro: 'a4 . a4 a4 c#5 - e5 - | a5 - - - - - - -' },
-      { inst: 'choir', notes: ilhaLuta, on: '9-16', vol: 0.29, pan: -0.2 },
-      { inst: 'horn', pad: true, oct: 3, vol: 0.35, intro: true },
-      { inst: 'spicc', arp: '1 1 2 1 1 1 3 1 1 1 2 1 4 3 2 1', oct: 3, vol: 0.2, pan: 0.3 },
-      { inst: 'strings', pad: true, oct: 4, vol: 0.36, pan: 0.2 },
-      { inst: 'lowstr', bass: 'R - R - R - R -', oct: 2, vol: 0.47, intro: 'R - - - - - - -' },
+      { inst: 'horn', notes: parTema, tr: -12, on: '1-8,25-32', tema: 1 },
+      { inst: 'strings', notes: parTema, on: '9-24', vol: 1.04 },
+      { inst: 'choir', notes: parTema, tr: -12, on: '17-24', vol: 0.83 },
+      { inst: 'trumpet', notes: parTema, on: '17-32', pan: 0.2, vol: 0.9 },
+      { inst: 'brass', notes: parTema, tr: -12, on: '25-32', pan: -0.2, vol: 0.8 },
+      { inst: 'trumpet', notes: '.', on: [], intro: 'b4 - b4 b4 e5 - - - | g#5 - g#5 g#5 b5 - - -', pan: 0.2 },
+      { inst: 'harp', arp: '1 2 3 4 5 6 5 4 3 4 5 6 8 6 5 4', oct: 4, vol: 0.27, pan: 0.3 },
+      { inst: 'spicc', arp: '1 1 3 1 2 1 3 1 1 1 3 1 4 3 2 1', oct: 4, vol: 0.24, pan: -0.3 },
+      { inst: 'lowstr', bass: 'R - R - R - R -', oct: 2, vol: 0.39, intro: 'R - - - - - - - | R - - - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - R - - -', oct: 2, on: '17-32', vol: 0.41 },
+      { inst: 'choir', pad: true, oct: 4, on: '1-16', vol: 0.34, intro: true },
+      { inst: 'glock', arp: '8 . . . 6 . . . 5 . . . 6 . . .', oct: 5, vol: 0.35 },
     ],
-    introDrums: { d: 'x...x...x...x...x.x.x.x.xxxxXXXX', s: SIL(1) + 'g.g.g.g.x.x.xxXX', e: FILL(2, '........x.......') },
-    drums: { d: 'x..x..x.x..x..x.', s: '....x..x....x.x.', k: 'x.......x.......', m: 'x.......x.......', y: HIT(4), e: FILL(4, '........x.......') },
+    introDrums: { S: 'ggggggggxxxxxxxX' + 'X...............', m: 'x...............' + 'x.......ggxxxxXX', y: SIL(1) + HIT(1) },
+    drums: {
+      k: 'x.......x.x.....',
+      s: '....x.......x...',
+      S: SIL(7) + '........ggxxxxXX' + SIL(7) + '........ggxxxxXX' + SIL(7) + '........ggxxxxXX' + SIL(8),
+      j: '..x...x...x...x.',
+      m: 'x.......x.......',
+      y: HIT(8),
+      e: FILL(8, '........x.......'),
+      l: SIL(16) + '..x.......x.....'.repeat(8) + SIL(8),
+      T: FILL(8, '............xxxx'),
+    },
+  };
+  // chefe: a Baleia Celeste, a canção em 12/8 (84), largo e enorme: o coro e a baleia a cantam sobre o órgão, os
+  // tímpanos e a harpa; a parte B é o Canto dos Ecos (os metais respondem ao coro, cada frase com o seu eco); e a canção
+  // volta com tudo, com o gongo e os sinos
+  const baleia = DOZE([parA, parB, parA].join(' | '));
+  S['paradise/chefe'] = {
+    name: 'O Paraíso: chefe', bpm: 84, steps: 3, reverb: 0.4, gain: 0.93, drumVol: 0.6, echo: 0.2, echoBeats: 1.5, echoFb: 0.4, amb: 'ceu', ambVol: 1.77,
+    intro: 'E | E',
+    chords: [parAc, parBc, parAc].join(' | '),
+    parts: [
+      { inst: 'choir', notes: baleia, tr: -12, on: '1-8,17-24', tema: 1, intro: 'b4 - - - - - - - - - - - | g#4 - - - - - - - - - - -' },
+      { inst: 'whale', notes: baleia, tr: -12, on: '1-8', vol: 0.57 },
+      { inst: 'brass', notes: baleia, on: '9-24', pan: 0.2, vol: 0.79 },
+      { inst: 'strings', notes: baleia, on: '9-24', pan: -0.2, vol: 0.8 },
+      { inst: 'horn', notes: baleia, tr: -12, on: '17-24', vol: 0.72 },
+      { inst: 'organ', pad: true, oct: 3, vol: 0.34, intro: true },
+      { inst: 'harp', arp: '1 2 3 4 5 6 8 6 5 4 3 2', oct: 4, vol: 0.35, pan: 0.3 },
+      { inst: 'lowstr', bass: 'R - - - - - 5 - - - - -', oct: 2, vol: 0.39, intro: 'R - - - - - - - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - - - - - - - - -', oct: 2, on: '9-24', vol: 0.37 },
+      { inst: 'tremolo', pad: true, oct: 5, vol: 0.28 },
+      { inst: 'glock', arp: '8 . . 6 . . 5 . . 6 . .', oct: 5, vol: 0.4, pan: -0.2 },
+      { inst: 'bell', notes: 'a4 - - - - - - - - - - - | . | . | .', on: '17-24', vol: 0.95, pan: -0.3 },
+    ],
+    introDrums: { m: 'gggggggggxxx' + 'xxxxxxxxxxxX', G: 'x...........' + SIL(1, 12) },
+    drums: {
+      m: 'x.....x.....',
+      d: 'X.......x...',
+      S: SIL(7, 12) + '......ggxxxX' + SIL(7, 12) + '......ggxxxX' + SIL(8, 12),
+      G: 'X...........' + SIL(15, 12) + 'X...........' + SIL(7, 12),
+      y: HIT(4, 12),
+      e: FILL(4, '......x.....', 12),
+      l: SIL(16, 12) + '..x.....x...'.repeat(8),
+    },
+  };
+
+  // ---------------- O Vazio (v0.38): ilhas de terra escura soltas sobre o abismo e, no fundo, o olho da Verdade. O tema é
+  // a canção do Sino (a do Santuário) de trás para frente, como o eco estranho que volta do oeste, e em mi menor: o
+  // que era um hino vira um feitiço. Sinos com muito eco, coro do abismo, pratos ao contrário (tudo soa ao contrário),
+  // zumbido e o vazio ----------------
+  const vazioA = '. b5 - - - - - - | f#5 - a5 - c6 - - - | e5 - g5 - b5 - - - | e5 - a5 - c6 - - - | '
+    + '. b5 - - - - - - | c6 - g5 - e5 - - - | b4 - d#5 - f#5 - - - | g5 - e5 - b4 - - -';
+  const vazioB = '. b5 - - - - - - | a5 - c6 - e6 - - - | f#5 - b5 - d#6 - - - | e6 - f#6 - c6 - a5 - | '
+    + '. b5 - - - - - - | a5 - e6 - c6 - - - | b5 - g5 - b5 - d#6 - | c6 - e6 - c6 - g5 -';
+  const vazioAc = 'Em F#m7b5 Em Am | B C B Em', vazioBc = 'Em Am B Am6 | Em Am Em,B C';
+  // mapa: o Sino toca a sua canção ao contrário, devagar e com muito eco, sobre o zumbido e o vidro; na parte B o coro do
+  // abismo (em "u") canta a outra metade; pratos ao contrário antes de cada frase e sussurros
+  S.void = {
+    name: 'O Vazio', bpm: 60, reverb: 0.55, gain: 1.57, drumVol: 0.76, echo: 0.3, echoBeats: 1.5, echoFb: 0.45, amb: 'vazio', ambVol: 4.28,
+    chords: [vazioAc, vazioBc].join(' | '),
+    parts: [
+      { inst: 'bell', notes: [vazioA, REST(8)].join(' | '), tema: 1 },
+      { inst: 'choirOo', notes: [REST(8), vazioB].join(' | '), vol: 0.48 },
+      { inst: 'celesta', notes: [REST(8), vazioB].join(' | '), vol: 0.38, pan: 0.3 },
+      { inst: 'glass', pad: true, oct: 4, vol: 0.26, pan: -0.2 },
+      { inst: 'darkpad', pad: true, oct: 3, vol: 0.24 },
+      { inst: 'drone', bass: 'R - - - - - - -', oct: 2, vol: 0.35 },
+    ],
+    drums: {
+      e: FILL(4, '........x.......'),
+      W: SIL(2) + '....x...........' + SIL(5) + '........x.......' + SIL(7),
+      G: 'g...............' + SIL(15),
+    },
+  };
+  // luta: horror épico (160). As cordas cantam a canção ao contrário sobre o ostinato de três contra quatro e os
+  // tambores; o coro e os metais a repetem; a parte B com o órgão, os guinchos e as falhas (a realidade se rasgando); e
+  // tudo junto no fim
+  const vazioTema = [vazioA, vazioA, vazioB, vazioA].join(' | ');
+  S['void/luta'] = {
+    name: 'O Vazio: luta', bpm: 160, reverb: 0.3, drumVol: 0.48, echo: 0.08, amb: 'vazio', ambVol: 2.75,
+    intro: 'B | B',
+    chords: [vazioAc, vazioAc, vazioBc, vazioAc].join(' | '),
+    parts: [
+      { inst: 'strings', notes: vazioTema, on: '1-8,25-32', tema: 1 },
+      { inst: 'choir', notes: vazioTema, tr: -12, on: '9-16,25-32', vol: 1 },
+      { inst: 'brass', notes: vazioTema, tr: -12, on: '9-24', pan: 0.2, vol: 0.89 },
+      { inst: 'organ', notes: vazioTema, on: '17-24', pan: -0.2, vol: 0.89 },
+      { inst: 'screech', notes: [REST(18), 'd#6 - - - - - - .', REST(3), 'b5 - - - - - . .', REST(9)].join(' | '), vol: 0.74, pan: 0.3 },
+      { inst: 'spicc', arp: '1 3 5 1 3 5 1 3 5 1 3 5 1 3 5 1', oct: 4, vol: 0.24, pan: 0.3 },
+      { inst: 'lowstr', bass: 'R - R - R - R -', oct: 2, vol: 0.36, intro: 'R - - - - - - - | R - - - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - R - - -', oct: 2, on: '17-32', vol: 0.39 },
+      { inst: 'darkpad', pad: true, oct: 3, vol: 0.32, intro: true },
+      { inst: 'bell', notes: 'b4 - - - - - - - | . | . | .', vol: 0.84, pan: -0.3, intro: 'b4 - - - - - - - | .' },
+    ],
+    introDrums: { e: SIL(1) + '........x.......', m: 'x...............' + 'x.......ggxxxxXX' },
+    drums: {
+      k: 'x..x......x.....',
+      s: '....x.......x...',
+      h: 'x.x.x.x.x.x.x.x.',
+      d: SIL(8) + 'x.....g...g.....'.repeat(24),
+      Z: SIL(16) + '..........x.....' + SIL(1) + '......x.........' + SIL(5) + SIL(8),
+      m: 'x.......x.......',
+      y: HIT(8),
+      e: FILL(4, '........x.......'),
+    },
+  };
+  // chefe: A Verdade, a luta final (172). O coro canta a canção do Sino ao contrário sobre o órgão, os tambores e as
+  // falhas, com acentos que nunca caem no mesmo lugar (a Verdade Caótica); os metais e as cordas a repetem; a parte B
+  // é a Verdade Nua (guinchos, tremolo, gongo); e no fim a canção do Sino volta inteira, para a frente e em mi maior,
+  // com os trompetes, o coro e o Sino tocando de novo, até o si que leva de volta ao começo
+  const verdade = [vazioA, vazioA, vazioB, santA].join(' | ');
+  S['void/chefe'] = {
+    name: 'O Vazio: chefe', bpm: 172, reverb: 0.32, gain: 0.89, drumVol: 0.4, echo: 0.08, amb: 'vazio', ambVol: 2.75,
+    intro: 'B | B',
+    chords: [vazioAc, vazioAc, vazioBc, santAc].join(' | '),
+    parts: [
+      { inst: 'choir', notes: verdade, tr: -12, tema: 1, intro: 'd#5 - - - - - - - | f#5 - - - - - - -' },
+      { inst: 'brass', notes: verdade, on: '9-16,25-32', pan: 0.2, vol: 0.84 },
+      { inst: 'strings', notes: verdade, on: '1-32', pan: -0.2, vol: 0.82 },
+      { inst: 'trumpet', notes: verdade, on: '25-32', vol: 0.91 },
+      { inst: 'organ', pad: true, oct: 3, on: '1-24', vol: 0.37, intro: true },
+      { inst: 'screech', notes: [REST(18), 'd#6 - - - - - - -', 'f#6 - - - - - - .', REST(12)].join(' | '), vol: 0.62, pan: 0.3 },
+      { inst: 'spicc', arp: '1 3 5 1 3 5 1 3 5 1 3 5 1 3 5 1', oct: 4, on: '1-24', vol: 0.23, pan: 0.3 },
+      { inst: 'spicc', arp: '1 2 3 2 1 2 3 2 1 2 3 2 4 3 2 1', oct: 4, on: '25-32', vol: 0.22, pan: 0.3 },
+      { inst: 'lowstr', bass: 'R - R R - R R -', oct: 2, vol: 0.32, intro: 'R - - - - - - - | R - - - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - R - - -', oct: 2, on: '9-32', vol: 0.34 },
+      { inst: 'tremolo', pad: true, oct: 4, on: '17-24', vol: 0.34 },
+      { inst: 'tremolo', pad: true, oct: 5, on: '1-16', vol: 0.27 },
+      { inst: 'bell', notes: 'e4 - - - - - - - | . | . | .', on: '25-32', vol: 1.12, pan: -0.3 },
+    ],
+    introDrums: { G: 'x...............' + SIL(1), m: 'gggggggggxxxxxxX' + 'X.......ggxxxxXX', Z: SIL(1) + 'x.x.x.x.xxxxxxxx' },
+    drums: {
+      k: 'x..x..x...x.x...'.repeat(8) + 'x...x..x..x...x.'.repeat(8) + 'x..x..x...x.x...'.repeat(8) + 'x.......x.......'.repeat(8),
+      s: '....x.......x...',
+      h: 'xgxgxgxgxgxgxgxg',
+      d: 'x.....g...g.....',
+      Z: '...x......x.....' + SIL(1) + '.......x......x.' + SIL(1),
+      m: 'x.......x.......'.repeat(24) + 'x...x...x...x...'.repeat(8),
+      S: SIL(7) + '........ggxxxxXX' + SIL(7) + '........ggxxxxXX' + SIL(7) + '........ggxxxxXX' + SIL(8),
+      G: 'X...............' + SIL(15) + 'X...............' + SIL(7) + 'X...............' + SIL(7),
+      y: HIT(8),
+      e: FILL(8, '........x.......'),
+    },
+  };
+
+  // ---------------- Ilha dos Desafios (v0.38): a ilha no meio do mar, com o píer da Capitã Marisol, a praia, a mata e,
+  // ao norte, as ruínas da arena dos antigos campeões. O tema é uma canção de marinheiro em ré dórico, de bater o pé; a
+  // parte B é o refrão, que todo mundo canta junto. Acordeão, rabeca, apito, violão, baixo de pau, palmas, pés e o mar
+  // ----------------
+  const ilhaA = 'd5 - - - a4 - d5 e5 | f5 - - - a5 - f5 - | e5 - - - g5 - e5 - | c5 - - - - - - . | '
+    + 'd5 - - - a4 - d5 e5 | f5 - - - g5 - a5 - | g5 - - - e5 - c5 - | d5 - - - - - - .';
+  const ilhaB = 'a5 - - - c6 - - - | g5 - - - e5 - - - | f5 - - - a5 - - - | e5 - - - c5 - - - | '
+    + 'd5 - - - f5 - bb5 - | a5 - - - g5 - e5 - | f5 - - - d5 - a4 - | d5 - - - - - - .';
+  const ilhaAc = 'Dm Dm C C | Dm Dm C,Am Dm', ilhaBc = 'F C Dm Am | Bb F,C Dm Dm';
+  // mapa: o acordeão canta a canção sobre o violão, o "pum-pá" do baixo de pau, os pés e as palmas; a rabeca e o apito a
+  // repetem; no refrão os marinheiros cantam juntos e gritam "HEY!"; e todo mundo no fim. As ondas e as gaivotas
+  S.desafios = {
+    name: 'Ilha dos Desafios', bpm: 112, reverb: 0.3, gain: 1.07, drumVol: 0.86, echo: 0.08, amb: 'mar', ambVol: 1.72,
+    chords: [ilhaAc, ilhaAc, ilhaBc, ilhaAc].join(' | '),
+    parts: [
+      { inst: 'accordion', notes: [ilhaA, REST(8), ilhaB, ilhaA].join(' | '), tema: 1 },
+      { inst: 'fiddle', notes: [REST(8), ilhaA, REST(8), ilhaA].join(' | '), vol: 0.87 },
+      { inst: 'whistle', notes: [REST(8), OCT(ilhaA, 1), REST(16)].join(' | '), vol: 0.57, pan: 0.3 },
+      { inst: 'choir', notes: [REST(16), ilhaB, REST(8)].join(' | '), tr: -12, vol: 1.04 },
+      { inst: 'shout', notes: [REST(16), 'd5 . . . . . . . | ' + REST(3) + ' | d5 . . . . . . . | ' + REST(3), REST(8)].join(' | '), vol: 0.87 },
+      { inst: 'guitar', arp: '. x . x . x . x', oct: 3, vol: 0.38, pan: -0.3 },
+      { inst: 'upright', bass: 'R - 5 - R - 5 -', oct: 2, vol: 0.33 },
+    ],
+    drums: {
+      k: 'x.......x.......',
+      c: '....x.......x...',
+      j: '..g...g...g...g.',
+      P: SIL(2) + '..........x.....' + SIL(5),
+    },
+  };
+  // luta: a abordagem dos campeões em 6/8 (152): a canção larga nas cordas sobre o galope das cordas e dos tambores, com
+  // a rabeca junto; as trompas a repetem; o refrão no coro e nos metais; e tudo junto no fim
+  const ilhaLuta = SEIS8([ilhaA, ilhaA, ilhaB, ilhaA].join(' | '));
+  const ilhaAc6 = 'Dm Dm Dm Dm C C C C | Dm Dm Dm Dm C Am Dm Dm', ilhaBc6 = 'F F C C Dm Dm Am Am | Bb Bb F C Dm Dm Dm Dm';
+  S['desafios/luta'] = {
+    name: 'Ilha dos Desafios: luta', bpm: 152, meter: 2, steps: 3, reverb: 0.28, gain: 0.95, drumVol: 0.44, echo: 0.06, amb: 'mar', ambVol: 1.12,
+    intro: 'A | A',
+    chords: [ilhaAc6, ilhaAc6, ilhaBc6, ilhaAc6].join(' | '),
+    parts: [
+      { inst: 'strings', notes: ilhaLuta, on: '1-16,33-64', tema: 1 },
+      { inst: 'fiddle', notes: ilhaLuta, on: '1-16,49-64', vol: 0.68, pan: 0.3 },
+      { inst: 'horn', notes: ilhaLuta, tr: -12, on: '17-32,49-64', pan: -0.2, vol: 0.84 },
+      { inst: 'choir', notes: ilhaLuta, tr: -12, on: '33-48', vol: 1.04 },
+      { inst: 'brass', notes: ilhaLuta, on: '33-64', pan: 0.2, vol: 0.88 },
+      { inst: 'horn', notes: '.', on: [], intro: 'a4 - - - - - | c#5 - - e5 - -' },
+      { inst: 'spicc', arp: '1 3 2 1 3 2', oct: 4, vol: 0.31, pan: 0.3, intro: '1 3 2 1 3 2' },
+      { inst: 'lowstr', bass: 'R - - 5 - -', oct: 2, vol: 0.37, intro: 'R - - - - -' },
+      { inst: 'lowbrass', bass: 'R - - - - -', oct: 2, on: '33-64', vol: 0.36 },
+      { inst: 'accordion', pad: true, oct: 4, on: '1-16', vol: 0.27 },
+    ],
+    introDrums: { d: 'X.....' + 'X..X.X', S: SIL(1, 6) + 'ggxxxX', m: 'x.....' + 'x.....' },
+    drums: {
+      d: 'x..g..',
+      k: 'x.....',
+      s: '...x..',
+      m: 'x..x..',
+      j: 'xgxgxg',
+      S: SIL(15, 6) + 'ggxxxX' + SIL(15, 6) + 'ggxxxX' + SIL(15, 6) + 'ggxxxX' + SIL(16, 6),
+      y: HIT(16, 6),
+      e: FILL(16, '...x..', 6),
+    },
   };
 
   return S;

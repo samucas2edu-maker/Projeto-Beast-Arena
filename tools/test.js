@@ -2655,7 +2655,7 @@ section('Recompensas pelo nível e docilização até o 90 (v0.36)');
     /rw\.crystals/.test(csrc) && /rw\.dropPotions/.test(csrc) && /'Nível ' \+ q\.level/.test(csrc));
 }
 
-section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do chefe, com a cara do lugar; a vila e a Ilha dos Desafios');
+section('Músicas (v0.37; v0.37.1; v0.38): cada região com um tema só, em três versões (a do mapa, a da luta e a do chefe), com a cara do lugar; a vila e a Ilha dos Desafios');
 {
   const box = vm.createContext({ console });
   for (const f of ['js/music.js', 'js/songs.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
@@ -2748,10 +2748,23 @@ section('Músicas (v0.37; v0.37.1): cada região com a do mapa, a da luta e a do
     const ev = c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, 12);
     return ev.length < 12 ? null : ev.slice(1).map((e, i) => Math.sign(e.midi[0] - ev[i].midi[0])).join(' ');
   };
-  const REGIOES_COM_TEMA = ['forest', 'river', 'swamp', 'mountain', 'plains', 'volcano', 'ruins', 'sanctuary', 'snow', 'lab'];
-  const semTema = REGIOES_COM_TEMA.filter((b) => { const d = [b, b + '/luta', b + '/chefe'].map(desenho); return !d[0] || d[1] !== d[0] || d[2] !== d[0]; });
-  check('cada região tem um tema só, em três versões: a parte marcada com o tema começa pelo mesmo desenho no mapa, na luta e no chefe (' + REGIOES_COM_TEMA.join(', ') + ')',
-    !semTema.length, semTema.map((b) => b + ': ' + [b, b + '/luta', b + '/chefe'].map(desenho).join(' / ')).join(' | '));
+  const REGIOES_COM_TEMA = BIOME_IDS.concat(['desafios']);
+  const versoes = (b) => [b, b + '/luta', b + '/chefe'].filter((k) => SONGS[k]);
+  const semTema = REGIOES_COM_TEMA.filter((b) => { const d = versoes(b).map(desenho); return d.length < 2 || !d[0] || d.some((x) => x !== d[0]); });
+  check('cada região tem um tema só, em três versões: a parte marcada com o tema começa pelo mesmo desenho no mapa, na luta e no chefe (as ' + BIOME_IDS.length + ' regiões; a Ilha dos Desafios no mapa e na luta)',
+    !semTema.length, semTema.map((b) => b + ': ' + versoes(b).map(desenho).join(' / ')).join(' | '));
+  // v0.38.2: o Vazio canta a canção do Sino (a do Santuário) de trás para frente, como o eco que volta do oeste na
+  // história, e a luta contra A Verdade termina com ela inteira, para a frente
+  const notasDoTema = (k, n, desde) => {
+    const s = SONGS[k], c = comp[k], pi = s.parts.findIndex((p) => p.tema);
+    const from = c.introBeats + ((desde || s.parts[pi].tema) - 1) * c.bpb;
+    return c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, n).map((e) => e.midi[0]);
+  };
+  const sobeDesce = (ns) => ns.slice(1).map((m, i) => Math.sign(m - ns[i])).join(' ');
+  const sino = notasDoTema('sanctuary', 20), final = notasDoTema('void/chefe', 20, 25);
+  check('o Vazio canta a canção do Sino de trás para frente, e a luta contra A Verdade termina com ela inteira, para a frente',
+    sobeDesce(notasDoTema('void', 20)) === sobeDesce(sino.slice().reverse()) && final.map((m) => m % 12).join() === sino.map((m) => m % 12).join(),
+    sobeDesce(notasDoTema('void', 20)) + ' / ' + sobeDesce(sino.slice().reverse()));
   check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
     M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
     && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');
