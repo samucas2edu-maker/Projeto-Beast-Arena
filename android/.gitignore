@@ -1,0 +1,15 @@
+# compilação
+.gradle/
+build/
+app/build/
+captures/
+.idea/
+*.iml
+local.properties
+
+# assinatura: a chave de upload e as senhas NUNCA entram no repositório
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx

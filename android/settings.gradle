@@ -1,0 +1,18 @@
+// App Android do Beast Arena: uma TWA (Trusted Web Activity) que abre o jogo publicado em
+// tela cheia e vende pela Google Play (Play Billing). Passo a passo em PLAY_STORE.md.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'BeastArena'
+include ':app'

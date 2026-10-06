@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName" translatable="false">Beast Arena</string>
+    <string name="launcherName" translatable="false">Beast Arena</string>
+</resources>

@@ -1,0 +1,4 @@
+// Versões iguais às do modelo do Bubblewrap 1.25 (Google), que já testa esta combinação.
+plugins {
+    id 'com.android.application' version '8.9.1' apply false
+}

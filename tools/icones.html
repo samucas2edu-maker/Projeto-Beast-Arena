@@ -112,6 +112,175 @@ for (const [name, make] of ICONS) {
   cell.appendChild(view); cell.appendChild(a);
   out.appendChild(cell);
 }
+
+// =============================================================
+// App Android (TWA, pasta android/) e Google Play (v0.39). Mesma arte, em
+// ampliações inteiras sempre que dá:
+// - ícone adaptativo (Android 8+): 108dp = 54 pixels de arte (2dp cada), em 2/3/4/6/8x
+//   (mdpi a xxxhdpi). Fundo de grama inteiro; na frente, o mascote dentro do círculo
+//   seguro de 66dp (33 pixels de arte), que nenhum formato de ícone corta; o monocromático
+//   (ícones temáticos do Android 13+) é a silhueta dele;
+// - ícone antigo (Android 7): 48dp, a arte com moldura;
+// - abertura (splash): o mascote e o nome, sobre a cor de fundo do app;
+// - Play: ícone 512x512 (sem moldura: a Play arredonda os cantos) e o gráfico de
+//   destaque 1024x500 (cena do Bosque com monstros de várias raças, em 4x).
+// A conversão para arquivos: window.ANDROID_DATA (caminho -> PNG), salvo pelo
+// Playwright (passo a passo em PLAY_STORE.md).
+// =============================================================
+const AD = 54;
+const DENS = [['mdpi', 2], ['hdpi', 3], ['xhdpi', 4], ['xxhdpi', 6], ['xxxhdpi', 8]];
+const RES = 'android/app/src/main/res/';
+
+function blank(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  return [c, x];
+}
+// amplia por número inteiro (vizinho mais próximo)
+function times(src, k) {
+  const [c, x] = blank(src.width * k, src.height * k);
+  x.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+// para tamanhos que não são múltiplos: amplia por inteiro bem acima e reduz suavizando
+function fitPx(src, px) {
+  if (px % src.width === 0) return times(src, px / src.width);
+  const big = times(src, Math.ceil(px / src.width) * 2);
+  const c = document.createElement('canvas');
+  c.width = px; c.height = px;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(big, 0, 0, px, px);
+  return c;
+}
+function adaptiveBack() {
+  const [c, x] = blank(AD, AD);
+  x.drawImage(Scenery.groundTile(AD, AD, 5), 0, 0);
+  return c;
+}
+// mascote centrado no ícone adaptativo; mono: só a silhueta branca (sem sombra)
+function adaptiveFront(mono) {
+  const [c, x] = blank(AD, AD);
+  const f = MonsterSprites.frame(mascot(0.95), 'fr', 'idle');
+  const foot = 38;
+  if (!mono) {
+    x.fillStyle = 'rgba(18,40,20,0.36)';
+    pxEllipse(x, AD / 2, foot + 1, Math.max(4, (f.right - f.left) * 0.36), 1.8);
+  }
+  x.drawImage(f.canvas, Math.round(AD / 2 - f.ax), Math.round(foot - f.ay));
+  if (mono) {
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, AD, AD);
+  }
+  return c;
+}
+// o que fica fora do círculo seguro (para conferir: tem que ser 0)
+function outsideSafe(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const r = 33 / 2;
+  let n = 0;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      if (d[(y * c.width + x) * 4 + 3] < 24) continue;
+      const dx = x + 0.5 - c.width / 2, dy = y + 0.5 - c.height / 2;
+      if (dx * dx + dy * dy > r * r) n++;
+    }
+  }
+  return n;
+}
+// abertura: o mascote grande e o nome do jogo embaixo (100x80 de arte, fundo transparente)
+function splashArt() {
+  const W = 100, H = 80;
+  const [c, x] = blank(W, H);
+  const f = MonsterSprites.frame(mascot(1.6), 'fr', 'idle');
+  const foot = 52;
+  x.fillStyle = 'rgba(0,0,0,0.30)';
+  pxEllipse(x, W / 2, foot + 1, Math.max(6, (f.right - f.left) * 0.36), 2.4);
+  x.drawImage(f.canvas, Math.round(W / 2 - f.ax), Math.round(foot - f.ay));
+  const text = 'BEAST ARENA';
+  const tw = PixelFont.measure(text);
+  const tx = Math.round((W - tw) / 2);
+  PixelFont.draw(x, text, tx + 1, 64, '#3a2410', { shadow: null });
+  PixelFont.draw(x, text, tx, 63, '#ffcc4d', { shadow: null });
+  return c;
+}
+// gráfico de destaque da Play: 256x125 de arte em 4x = 1024x500
+function featureArt() {
+  const W = 256, H = 125;
+  const [c, x] = blank(W, H);
+  const bg = Scenery.background('forest', 77);
+  x.drawImage(bg, Math.round((bg.width - W) / 2), bg.height - H - 30, W, H, 0, 0, W, H);
+  // céu escuro em cima para o nome
+  const g = x.createLinearGradient(0, 0, 0, 48);
+  g.addColorStop(0, 'rgba(14,22,33,0.92)');
+  g.addColorStop(1, 'rgba(14,22,33,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, 48);
+  const cast = [
+    { family: 'reptile', element: 'water', seed: 31, size: 1.45, x: 38, foot: 112, view: 'fr' },
+    { family: 'bird', element: 'wind', seed: 12, size: 1.3, x: 84, foot: 104, view: 'fr' },
+    { family: 'feline', element: 'fire', seed: 144, size: 1.8, x: 128, foot: 119, view: 'fr' },
+    { family: 'ghost', element: 'dark', seed: 8, size: 1.35, x: 174, foot: 104, view: 'fr' },
+    { family: 'canine', element: 'earth', seed: 52, size: 1.5, x: 218, foot: 114, view: 'fr' },
+  ];
+  for (const m of cast) {
+    const mon = generateMonster({ family: m.family, element: m.element, level: 20, rng: makeRng(m.seed) });
+    mon.size = m.size;
+    const f = MonsterSprites.frame(mon, m.view, 'idle');
+    x.fillStyle = 'rgba(18,40,20,0.36)';
+    pxEllipse(x, m.x, m.foot + 1, Math.max(5, (f.right - f.left) * 0.36), 2.2);
+    x.drawImage(f.canvas, Math.round(m.x - f.ax), Math.round(m.foot - f.ay));
+  }
+  const text = 'BEAST ARENA';
+  const k = 2;
+  const tw = PixelFont.measure(text) * k;
+  const [t, tx] = blank(PixelFont.measure(text) + 2, 10);
+  PixelFont.draw(tx, text, 1, 2, '#3a2410', { shadow: null });
+  PixelFont.draw(tx, text, 0, 1, '#ffcc4d', { shadow: null });
+  x.drawImage(t, 0, 0, t.width, t.height, Math.round((W - tw) / 2), 8, t.width * k, t.height * k);
+  return c;
+}
+
+const androidOut = document.createElement('div');
+androidOut.className = 'row';
+const h2 = document.createElement('h2');
+h2.textContent = 'App Android e Google Play';
+document.body.appendChild(h2);
+document.body.appendChild(androidOut);
+window.ANDROID_DATA = {};
+window.ANDROID_CHECK = {};
+function addOut(path, c) {
+  window.ANDROID_DATA[path] = c.toDataURL('image/png');
+  const view = document.createElement('canvas');
+  view.width = c.width; view.height = c.height;
+  view.getContext('2d').drawImage(c, 0, 0);
+  view.style.width = Math.min(256, c.width) + 'px';
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const a = document.createElement('a');
+  a.href = window.ANDROID_DATA[path]; a.download = path.split('/').pop();
+  a.textContent = path + ' (' + c.width + 'x' + c.height + ')';
+  cell.appendChild(view); cell.appendChild(a);
+  androidOut.appendChild(cell);
+}
+{
+  const back = adaptiveBack(), front = adaptiveFront(false), mono = adaptiveFront(true);
+  window.ANDROID_CHECK.outsideSafe = outsideSafe(front);
+  const legacy = art(1.5, 57, true);
+  const splash = splashArt();
+  for (const [d, k] of DENS) {
+    addOut(RES + 'mipmap-' + d + '/ic_launcher_background.png', times(back, k));
+    addOut(RES + 'mipmap-' + d + '/ic_launcher_foreground.png', times(front, k));
+    addOut(RES + 'mipmap-' + d + '/ic_launcher_monochrome.png', times(mono, k));
+    addOut(RES + 'mipmap-' + d + '/ic_launcher.png', fitPx(legacy, 24 * k));
+    addOut(RES + 'drawable-' + d + '/splash.png', times(splash, k));
+  }
+  addOut('android/loja/icone-512.png', scaled(art(1.1, 50, false), 512));
+  addOut('android/loja/destaque-1024x500.png', times(featureArt(), 4));
+}
 </script>
 </body>
 </html>
