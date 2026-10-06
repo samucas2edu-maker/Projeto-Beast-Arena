@@ -16,9 +16,9 @@ def beastPackage = prop('beast.package', 'com.beastarena.jogo')
 def beastDisplay = prop('beast.display', 'sticky-immersive')
 
 if (!(beastHost ==~ /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/)) {
-    throw new GradleException('Endereço do jogo vazio ou inválido: "' + beastHost + '". Ponha o domínio do servidor publicado, '
-        + 'sem https:// (ex.: beastarena.com.br), em android/gradle.properties (beast.host) ou na variável BEAST_HOST do repositório no GitHub. '
-        + 'Passo a passo em PLAY_STORE.md.')
+    throw new GradleException('Endereço do jogo vazio ou inválido: "' + beastHost + '". Ponha o domínio do servidor publicado, ' +
+        'sem https:// (ex.: beastarena.com.br), em android/gradle.properties (beast.host) ou na variável BEAST_HOST do repositório no GitHub. ' +
+        'Passo a passo em PLAY_STORE.md.')
 }
 if (!(beastPackage ==~ /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)) {
     throw new GradleException('Nome de pacote inválido: "' + beastPackage + '" (ex.: com.beastarena.jogo).')
@@ -67,8 +67,8 @@ android {
         resValue 'string', 'displayMode', beastDisplay
         resValue 'string', 'providerAuthority', beastPackage + '.fileprovider'
         // Digital Asset Links do lado do app (o do site é /.well-known/assetlinks.json, servido pelo servidor)
-        resValue 'string', 'assetStatements', '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], '
-            + '\\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + beastHost + '\\"}}]'
+        resValue 'string', 'assetStatements', '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], ' +
+            '\\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + beastHost + '\\"}}]'
     }
 
     signingConfigs {

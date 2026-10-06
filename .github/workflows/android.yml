@@ -43,14 +43,14 @@ jobs:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Configuração
         id: conf
@@ -151,7 +151,7 @@ jobs:
           cp resumo.md saida/LEIA-ME.md
           cat resumo.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: beast-arena-android-${{ steps.conf.outputs.versao }}
           path: saida/
@@ -166,7 +166,7 @@ jobs:
       SENHA: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       JA_EXISTE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -200,7 +200,7 @@ jobs:
             echo "Perdeu a chave? Com a assinatura de apps da Play, dá para pedir outra chave de upload no Play Console (Testar e lançar > Configuração > Integridade do app)."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: chave-de-upload
           path: chave/
