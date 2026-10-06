@@ -101,8 +101,9 @@ android {
 }
 
 dependencies {
-    // TWA (abre o jogo no Chrome em tela cheia) e Play Billing pela Digital Goods API.
+    // TWA (abre o jogo no Chrome em tela cheia) e Play Billing pela Digital Goods API. As versões
+    // são as do Bubblewrap 1.25 (a 2.7 ainda não saiu no repositório Maven da Google).
     // billing 1.2.0 = Play Billing Library 8 (a Play exige a 8 ou mais nova desde 31/08/2026)
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
     implementation 'com.google.androidbrowserhelper:billing:1.2.0'
 }
