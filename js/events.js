@@ -454,7 +454,7 @@ Object.assign(Screens, {
       const k = r.packs.find((x) => x.id === productId);
       if (!k) { UI.toast('Produto indisponível.', 'warn'); return; }
       const mode = Store.inApp() && r.play ? 'play' : r.test ? 'test' : 'none';
-      if (mode === 'none') { UI.toast('Compras com dinheiro só pelo app do Beast Arena na Google Play.', 'warn', 4000); return; }
+      if (mode === 'none') { UI.toast(PWA.inApp() ? 'Não deu para abrir a Google Play agora. Confira se a Play Store e o Chrome estão atualizados.' : 'Compras com dinheiro só pelo app do Beast Arena na Google Play.', 'warn', 4500); return; }
       if (k.bought) { UI.toast('Já liberado nesta edição.', 'ok'); return; }
       await Store.purchase(k, mode, after);
     });

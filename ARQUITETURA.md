@@ -27,7 +27,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Loja, Laboratório, cura | valida posse, ouro, DNA, limites (reforços, estrelas das partes, teto da família) **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
 | Cristais | todo ganho e gasto passa por `gainCrystals`/`spendCrystals` e vai para o extrato (`ledger`, com o motivo); Loja de Cristais (preços e limites no servidor) | mostra o saldo, o extrato e as ofertas; pede a compra |
 | Mercado de Jogadores | ofertas guardadas no banco (o que é vendido sai do progresso na hora), conferidas e liquidadas numa transação só, taxa de 5% para quem recebe cristais, vencimento em 7 dias com devolução pelo correio | lista, cria, aceita e cancela ofertas |
-| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, confirma a compra na Play, retira os cristais de compras estornadas; assinatura: guarda a validade que a Google diz e reconfere as renovações | abre a janela de pagamento da Play (dentro do app) e manda o token (e não consome assinaturas) |
+| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, guarda os pagamentos pendentes e os entrega quando a Google aprova, confirma a compra na Play (e tenta de novo), retira os cristais de compras estornadas; assinatura: guarda a validade que a Google diz e reconfere as renovações; recebe os avisos em tempo real da Play | abre a janela de pagamento da Play (dentro do app) e manda o token (e não consome assinaturas) |
 | Energia | valor e desde quando recupera (`p.energy`), gasta ao lutar contra chefes e no Coliseu, recargas | mostra a conta (a mesma função `energyInfo`) |
 | Passe de Temporada, cosméticos, viagem rápida | temporada pelo calendário, pontos por jogar, prêmios; cosméticos comprados e em uso (a cor do nome vai para o mundo, a aura para a montagem da luta); lugares visitados e a viagem | mostra e pede |
 | Tutorial | guarda as dicas que cada conta já viu | mostra a dica com destaque na hora certa |
@@ -57,7 +57,7 @@ server/moderation.js  cargos, filtro de palavras, punições, denúncias, comand
 server/store.js       Loja de Cristais e extrato de cristais
 server/market.js      Mercado de Jogadores (ofertas de ouro, DNA, monstros e itens das profissões por cristais)
 server/jobs.js        profissões: coleta (conferida a cada recurso), Caçador, receitas, bancada, Oficina, equipamento do treinador, comidas
-server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos, assinaturas
+server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, pendentes, confirmação, estornos, assinaturas, avisos em tempo real
 server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios grátis e premium
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
@@ -96,7 +96,8 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
 - **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}` e `POST /api/auth/delete {username, password}` (exclusão de conta pela web, exigida pela Google Play).
-- **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`) e `GET /.well-known/assetlinks.json` (liga o app da Play ao site).
+- **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`), `GET /.well-known/assetlinks.json` (liga o app da Play ao site) e, sem sessão, `POST /api/play/rtdn?token=<PLAY_RTDN_TOKEN>` (avisos em tempo real da Google Play pelo Pub/Sub; sem o segredo certo, "rota desconhecida"; responde 2xx para o Pub/Sub não repetir, e o aviso só diz qual compra mudou).
+- **Páginas legais** (v0.39): `privacidade.html`, `termos.html` e `excluir-conta.html` são servidas com `{{RESPONSAVEL}}` e `{{CONTATO}}` trocados pelas variáveis `RESPONSAVEL` e `CONTATO_EMAIL` (escapadas), para o contato ficar fora do repositório.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
     - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id}`;
@@ -216,8 +217,19 @@ servidor: pergunta à Play (Android Publisher API, conta de serviço) se o token
           produto; se for, entrega o pacote numa transação, grava em purchases (UNIQUE provider+token, com o
           número do pedido) e confirma a compra na Play (acknowledge); o aparelho então a consome
 ao abrir o jogo: o aparelho reenvia compras pagas que não chegaram; o servidor reconhece o token e não repete
+pagamento pendente (Pix, boleto; v0.39): purchaseState 2 -> a linha fica em purchases com a conta e status
+          'pending' (sem entregar); quando a Google aprovar, ela vira 'credited' na mesma transação da entrega:
+          pelo aviso em tempo real, pela conferência de hora em hora (checkPending, 14 dias) ou quando o aparelho
+          reenvia; o jogador recebe uma carta. Cancelado: 'canceled', com carta. Assinatura pendente
+          (SUBSCRIPTION_STATE_PENDING): o mesmo caminho
+confirmação (acknowledge): ao entregar, o servidor confirma e grava purchases.acked; de hora em hora (retryAcks)
+          confirma de novo o que foi entregue nos últimos 3 dias e não ficou confirmado (consumida no aparelho
+          já conta como confirmada). Sem confirmação em 3 dias, a Google devolve o dinheiro
 de hora em hora: o servidor lê as compras estornadas (voided purchases) e retira os cristais; o saldo pode
           ficar negativo, e aí não dá para gastar cristais até voltar a zero
+avisos em tempo real (RTDN): POST /api/play/rtdn?token=... com o aviso do Pub/Sub em base64; produto aprovado ->
+          checkPending daquele token; reembolso -> voidOne na hora; assinatura -> recheckSub (validade). Compra
+          que o servidor ainda não conhece fica para o aparelho (sem a conta, não há a quem entregar)
 
 assinatura (assinatura_mensal): o servidor pergunta a purchases.subscriptionsv2 pelo token (estado e validade),
           grava p.sub.until e confirma (acknowledge); o aparelho NÃO consome. A Google renova com o mesmo token:
@@ -422,7 +434,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - o conteúdo é conferido antes de valer.
 - **Limites HTTP:** corpo de 64 KB; 30 tentativas de login/cadastro por IP a cada 10 min; 60 comandos por conta a cada 10 s.
 - **Arquivos servidos:**
-  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
+  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `termos.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
   - nunca são entregues: código do servidor, `conteudo/`, banco, `node_modules`, README e `.git` (há teste, inclusive com `..` codificado).
 - **Cabeçalhos:** Content-Security-Policy (`script-src 'self'`), `nosniff`, `X-Frame-Options: DENY`, sem CORS.
 - **Service worker:** não guarda o jogo; sem internet ele só mostra um aviso.
@@ -474,8 +486,10 @@ Feito até a v0.11:
 - nível e duelo (v0.19): diferença de nível universal (+10% por nível acima, −5% por nível abaixo, até 10) e teto das lutas (ninguém enfrenta inimigo mais de 10 níveis acima do seu monstro mais fraco), conferido no servidor em encontros, treinadores, chefes, Coliseu e duelos; duelo por convite para qualquer jogador do mapa, com placar entre os dois (tabela `duels`) e a vitória no chat de todos; "Não perturbe" (`social.dnd`).
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
+- lançamento na Google Play (v0.39): app Android em `android/` (TWA do android-browser-helper com o módulo de cobrança 1.2.0, Play Billing Library 8; abre de preferência no Chrome, o único com a cobrança da Play dentro do app), compilado pelo GitHub Actions (`.github/workflows/android.yml`: APK de teste, AAB e APK assinados com a chave de upload dos segredos do repositório); pagamentos pendentes, confirmação com nova tentativa e avisos em tempo real (migração 7: `purchases.acked` e o índice por situação); o jogo sabe que está no app (`?origem=app`, `PWA.inApp`) e a página sem internet responde 200; termos de uso e páginas legais com o contato vindo do servidor; ficha da loja em `android/loja/`.
+
 ### Próxima fase
-- Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
+- Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)), testar as compras com contas de teste (inclusive as pendentes) e fazer o teste fechado.
 - Testar a história, os chefes e a economia com gente de verdade e ajustar os números (níveis, prêmios, chefes, custos em DNA e preços em cristais).
 - Personagem: mais opções de visual (e roupas ganhas no jogo).
 - Mais conteúdo depois da história: novos covis, eventos, missões diárias.

@@ -102,6 +102,11 @@ jobs:
             console.log("Digital Asset Links do app: " + site);
           ' "$stmt" "${{ steps.conf.outputs.host }}"
 
+      - name: Conferir a versão de lançamento (R8), sem assinatura e sem guardar
+        if: steps.conf.outputs.assinar != '1' || steps.conf.outputs.real != '1'
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace ${{ steps.conf.outputs.args }} bundleRelease
+
       - name: AAB para a Google Play e APK assinado
         if: steps.conf.outputs.assinar == '1' && steps.conf.outputs.real == '1'
         working-directory: android

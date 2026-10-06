@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.38.2';
+const GAME_VERSION = '0.39.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -578,8 +578,15 @@ const Screens = {
     }
     box.appendChild(menu);
     box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado como ' + Game.account.username + '. ' : '')
-      + 'Versão ' + GAME_VERSION + ' para testes. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
+      + 'Versão ' + GAME_VERSION + (Game.config.dev ? ' (servidor de testes)' : '') + '. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
+    box.appendChild(Screens.legalLinks());
     UI.setScreen(box);
+  },
+
+  // links das páginas legais (Google Play): Termos, Privacidade e Excluir conta, abertos no próprio app
+  legalLinks() {
+    const link = (href, text) => el('a', { href }, text);
+    return el('p', { class: 'foot legal-links' }, [link('termos.html', 'Termos de Uso'), ' · ', link('privacidade.html', 'Privacidade'), ' · ', link('excluir-conta.html', 'Excluir conta')]);
   },
 
   // ---------------- Entrar / criar conta ----------------
@@ -610,6 +617,8 @@ const Screens = {
       el('label', null, [el('span', null, 'Senha'), pass]),
       reg ? el('label', null, [el('span', null, 'Repita a senha'), pass2]) : null,
       reg ? el('p', { class: 'small muted' }, 'Usuário: 3 a 16 letras (sem acento), números ou _. Senha: 6 caracteres ou mais.') : null,
+      reg ? el('p', { class: 'small muted' }, ['Ao criar a conta, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
+        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo é indicado para maiores de 13 anos.']) : null,
       el('div', { class: 'btn-row' }, [
         el('button', { class: 'btn primary', type: 'submit' }, reg ? 'Criar conta' : 'Entrar'),
         el('button', { class: 'btn', type: 'button', onclick: () => Screens.login(reg ? 'login' : 'register') }, reg ? 'Já tenho conta' : 'Criar conta'),

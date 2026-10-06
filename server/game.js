@@ -1081,6 +1081,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
     checkVoided: () => payments.checkVoided(),
     refreshSubs: () => payments.refreshSubs(),
+    // lançamento (v0.39): pagamentos pendentes (Pix, boleto), confirmação na Play de novo e os avisos
+    // em tempo real da Google Play (RTDN, rota /api/play/rtdn em server/index.js)
+    checkPending: (token) => payments.checkPending(token),
+    retryAcks: () => payments.retryAcks(),
+    playNotify: (msg) => payments.rtdn(msg),
+    playOn: payments.play,
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),
     // tarefas de hora em hora (fim de temporada do Coliseu...)
@@ -1089,6 +1095,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       try { market.sweep(200); } catch (e) { console.error('[mercado] ofertas vencidas', e); }
       payments.checkVoided().catch((e) => console.error('[play] estornos', e.message));
       payments.refreshSubs().catch((e) => console.error('[play] assinaturas', e.message));
+      payments.checkPending().catch((e) => console.error('[play] pagamentos pendentes', e.message));
+      payments.retryAcks().catch((e) => console.error('[play] confirmações', e.message));
     },
     // administração (tools/admin.js e testes)
     admin: {

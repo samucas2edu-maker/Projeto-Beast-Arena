@@ -8,7 +8,10 @@
 'use strict';
 const http = require('http');
 const crypto = require('crypto');
-const { startServer, clientCode, scoreboard, sleep } = require('./test-lib');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { startServer, clientCode, scoreboard, sleep, ROOT } = require('./test-lib');
 
 // "Google Play" de mentira: OAuth (confere a assinatura do JWT com a chave pública da conta de
 // serviço), compras de produtos, confirmação e estornos. O comportamento vem do token.
@@ -35,9 +38,21 @@ function fakePlay() {
       const m = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/purchases\/products\/([^/]+)\/tokens\/([^/:]+)(:acknowledge)?$/.exec(u.pathname);
       if (m) {
         const token = decodeURIComponent(m[2]);
-        if (m[3]) { F.acks.push(token); return send(200, {}); }
-        if (token.startsWith('ok-')) return send(200, { purchaseState: 0, consumptionState: 0, acknowledgementState: 0, orderId: 'GPA.' + token, quantity: 1 });
-        if (token.startsWith('pend-')) return send(200, { purchaseState: 2 });
+        F.productCalls = (F.productCalls || 0) + 1;
+        if (m[3]) {
+          if (F.ackFail) return send(500, { error: { code: 500 } });
+          F.acks.push(token);
+          (F.ackedState = F.ackedState || {})[token] = 1;
+          return send(200, {});
+        }
+        const acked = (F.ackedState && F.ackedState[token]) || 0;
+        const consumed = (F.consumed && F.consumed[token]) || 0;
+        // o estado pode mudar no meio do teste (Pix ou boleto aprovado, pagamento cancelado)
+        if (F.productStateOf && F.productStateOf[token] != null) {
+          return send(200, { purchaseState: F.productStateOf[token], consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1 });
+        }
+        if (token.startsWith('ok-')) return send(200, { purchaseState: 0, consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1 });
+        if (token.startsWith('pend-')) return send(200, { purchaseState: 2, orderId: 'GPA.' + token });
         if (token.startsWith('canc-')) return send(200, { purchaseState: 1 });
         return send(404, { error: { code: 404 } });
       }
@@ -48,10 +63,20 @@ function fakePlay() {
         const exp = (F.subExpiry && F.subExpiry[token]) || Date.now() + 30 * 86400e3;
         if (token.startsWith('sub-')) return send(200, { subscriptionState: (F.subStateOf && F.subStateOf[token]) || (exp > Date.now() ? 'SUBSCRIPTION_STATE_ACTIVE' : 'SUBSCRIPTION_STATE_EXPIRED'), acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING', latestOrderId: 'GPA.' + token, lineItems: [{ productId: 'assinatura_mensal', expiryTime: new Date(exp).toISOString() }] });
         if (token.startsWith('subexp-')) return send(200, { subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED', lineItems: [{ productId: 'assinatura_mensal', expiryTime: new Date(Date.now() - 86400e3).toISOString() }] });
+        // primeiro pagamento da assinatura esperando a aprovação (Pix, boleto)
+        if (token.startsWith('subpend-')) {
+          const st = (F.subStateOf && F.subStateOf[token]) || 'SUBSCRIPTION_STATE_PENDING';
+          return send(200, { subscriptionState: st, acknowledgementState: (F.ackedState && F.ackedState[token]) ? 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' : 'ACKNOWLEDGEMENT_STATE_PENDING', latestOrderId: 'GPA.' + token, lineItems: [{ productId: 'assinatura_mensal', expiryTime: new Date(exp).toISOString() }] });
+        }
         return send(404, { error: { code: 404 } });
       }
       const ma = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/purchases\/subscriptions\/([^/]+)\/tokens\/([^/:]+):acknowledge$/.exec(u.pathname);
-      if (ma) { F.acks.push(decodeURIComponent(ma[2])); return send(200, {}); }
+      if (ma) {
+        if (F.ackFail) return send(500, { error: { code: 500 } });
+        F.acks.push(decodeURIComponent(ma[2]));
+        (F.ackedState = F.ackedState || {})[decodeURIComponent(ma[2])] = 1;
+        return send(200, {});
+      }
       if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') return send(200, { voidedPurchases: F.voided });
       return send(404, {});
     });
@@ -701,9 +726,40 @@ const { check, section } = sb;
     T.close();
   }
 
+  // ---------------- aparelho: a compra pela Play em js/store.js (Chrome e Play de mentira) ----------------
+  section('Aparelho: compra pela Google Play (js/store.js)');
+  {
+    const sent = [], consumed = [];
+    let details = null;
+    const ctx = vm.createContext({
+      console, Intl,
+      window: { getDigitalGoodsService: async () => ({ consume: async (t) => { consumed.push(t); }, getDetails: async () => [], listPurchases: async () => [] }) },
+      PaymentRequest: class { async show() { return { details, complete: async () => {} }; } },
+      Net: { token: 'sessao', call: async (method, url, body) => { sent.push(Object.assign({ url }, body)); return { ok: true, credited: 'Punhado de Cristais' }; } },
+      Game: {}, Screens: {}, UI: {},
+    });
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/store.js'), 'utf8') + '\nthis.Store = Store;', ctx, { filename: 'js/store.js' });
+    const Store = ctx.Store;
+    details = { token: 'tok-0123456789', purchaseToken: 'tok-0123456789' };
+    let res = await Store.buyPlay({ id: 'cristais_60' });
+    check('compra: o token vai para o servidor conferir e o pacote é consumido depois', res.credited && sent[0] && sent[0].url === 'api/store/play' && sent[0].token === 'tok-0123456789' && sent[0].productId === 'cristais_60' && consumed[0] === 'tok-0123456789');
+    details = { token: 'tok-antigo-0001' };
+    res = await Store.buyPlay({ id: 'cristais_60' });
+    check('Chrome que só manda o campo antigo (token): também funciona', sent[1] && sent[1].token === 'tok-antigo-0001');
+    details = {};
+    let err = null;
+    try { await Store.buyPlay({ id: 'cristais_60' }); } catch (e) { err = e; }
+    check('sem token: avisa e não manda nada ao servidor', err && /Google Play/.test(err.message) && sent.length === 2);
+    details = { purchaseToken: 'tok-assinatura-0001' };
+    await Store.buyPlay({ id: 'assinatura_mensal', subscription: { days: 30 } });
+    check('assinatura não é consumida (a Google renova com o mesmo token)', !consumed.includes('tok-assinatura-0001'));
+  }
+
   // ---------------- Google Play (com uma Play de mentira) ----------------
   const F = await fakePlay();
-  const P = await startServer({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'],
+  const RTDN = 'segredo-dos-avisos-0123456789';
+  const P = await startServer({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
+    legalName: 'Estúdio <Teste>', legalEmail: 'contato@teste.invalid',
     payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } });
   try {
     section('Compras com dinheiro: Google Play');
@@ -798,12 +854,138 @@ const { check, section } = sb;
       check('estorno da assinatura: deixa de valer na hora (sem esperar o fim do mês)', nv2 === 1 && !P.G.subActive(await P.state(E1), Date.now()) && P.db.purchaseByToken('play', 'sub-token-0002').status === 'credited');
     }
 
+    section('Google Play: pagamentos pendentes (Pix, boleto), confirmação e avisos em tempo real (v0.39)');
+    {
+      const G1 = await P.newPlayer('gabi_play', 'Gabi Play');
+      const K = P.content().packs;
+      const mails = async (pl) => (await P.cmd(pl.token, 'mail.list')).json.mail;
+      // a compra pendente fica guardada com a conta
+      r = await play(G1, { productId: 'cristais_700', token: 'pend-token-0101' });
+      let row = P.db.purchaseByToken('play', 'pend-token-0101');
+      check('pendente: guardada com a conta, sem entregar', r.json.pending === true && row && row.status === 'pending' && row.account_id === P.accId('gabi_play') && row.crystals === 0 && (await P.state(G1)).crystals === 0);
+      r = await P.cmd(G1.token, 'store.products');
+      check('a loja mostra o pagamento pendente (e o pacote fica "pendente", sem comprar de novo)', r.json.pending.length === 1 && r.json.pending[0].product === 'cristais_700' && r.json.pending[0].name === K.cristais_700.name
+        && r.json.packs.find((k) => k.id === 'cristais_700').waiting === true && r.json.packs.filter((k) => k.waiting).length === 1);
+      r = await play(D1, { productId: 'cristais_700', token: 'pend-token-0101' });
+      check('pendente de outra conta: recusada', r.status === 409);
+      r = await play(G1, { productId: 'cristais_60', token: 'pend-token-0101' });
+      check('o mesmo token com outro produto: recusado', r.status === 409);
+      check('pendente não conta como comprado (uma vez por conta)', P.db.countPurchases(P.accId('gabi_play'), 'cristais_700') === 0);
+      // de hora em hora: ainda pendente, nada muda
+      check('conferência de hora em hora: ainda pendente, nada muda', (await P.game.checkPending()) === 0 && P.db.purchaseByToken('play', 'pend-token-0101').status === 'pending');
+      // o Pix caiu: o servidor entrega sozinho, mesmo com o jogador fora do jogo, confirma na Play e manda carta
+      F.productStateOf = { 'pend-token-0101': 0 };
+      const n1 = await P.game.checkPending();
+      row = P.db.purchaseByToken('play', 'pend-token-0101');
+      check('aprovado: entregue pelo servidor (sem o aparelho) e confirmado na Play', n1 === 1 && row.status === 'credited' && row.crystals === K.cristais_700.crystals && (await P.state(G1)).crystals === K.cristais_700.crystals && F.acks.includes('pend-token-0101') && row.acked > 0);
+      check('carta avisando que o pagamento foi aprovado', (await mails(G1)).some((m) => /Pagamento confirmado/.test(m.subject)));
+      check('a segunda conferência não entrega de novo', (await P.game.checkPending()) === 0 && (await P.state(G1)).crystals === K.cristais_700.crystals);
+      r = await play(G1, { productId: 'cristais_700', token: 'pend-token-0101' });
+      check('o aparelho manda de novo depois: já entregue (só consome)', r.status === 200 && r.json.already === true && (await P.state(G1)).crystals === K.cristais_700.crystals);
+      // aprovado e mandado pelo aparelho antes da conferência: entrega na hora, uma vez
+      r = await play(G1, { productId: 'cristais_60', token: 'pend-token-0102' });
+      F.productStateOf['pend-token-0102'] = 0;
+      r = await play(G1, { productId: 'cristais_60', token: 'pend-token-0102' });
+      check('pendente aprovado e reenviado pelo aparelho: entrega uma vez', r.status === 200 && r.json.credited === K.cristais_60.name && (await P.state(G1)).crystals === K.cristais_700.crystals + K.cristais_60.crystals && (await P.game.checkPending()) === 0);
+      // o boleto venceu: a compra é cancelada e o jogador é avisado
+      r = await play(G1, { productId: 'cristais_330', token: 'pend-token-0103' });
+      F.productStateOf['pend-token-0103'] = 1;
+      await P.game.checkPending();
+      check('pendente cancelado: marcado e com carta, sem entregar', P.db.purchaseByToken('play', 'pend-token-0103').status === 'canceled' && (await mails(G1)).some((m) => /não concluído/.test(m.subject)) && (await P.state(G1)).crystals === K.cristais_700.crystals + K.cristais_60.crystals);
+      r = await P.cmd(G1.token, 'store.products');
+      check('a loja não mostra mais pendentes', r.json.pending.length === 0 && !r.json.packs.some((k) => k.waiting));
+
+      // confirmação que falhou na hora (a rede caiu): o servidor tenta de novo
+      F.ackFail = true;
+      r = await play(G1, { productId: 'cristais_60', token: 'ok-token-0104' });
+      await sleep(100);
+      check('confirmação falhou: a compra fica sem confirmar (acked vazio)', r.json.credited && !P.db.purchaseByToken('play', 'ok-token-0104').acked && !F.acks.includes('ok-token-0104'));
+      check('enquanto a Play falha, a nova tentativa não marca nada', (await P.game.retryAcks()) === 0 && !P.db.purchaseByToken('play', 'ok-token-0104').acked);
+      F.ackFail = false;
+      check('de hora em hora: confirma de novo e registra', (await P.game.retryAcks()) === 1 && F.acks.includes('ok-token-0104') && P.db.purchaseByToken('play', 'ok-token-0104').acked > 0);
+      F.ackFail = true;
+      r = await play(G1, { productId: 'cristais_60', token: 'ok-token-0105' });
+      await sleep(100);
+      F.ackFail = false;
+      (F.consumed = F.consumed || {})['ok-token-0105'] = 1;
+      const acksBefore = F.acks.length;
+      check('consumida no aparelho conta como confirmada (sem confirmar de novo)', (await P.game.retryAcks()) === 1 && F.acks.length === acksBefore && P.db.purchaseByToken('play', 'ok-token-0105').acked > 0);
+      check('nada mais para confirmar', (await P.game.retryAcks()) === 0);
+
+      // assinatura com o primeiro pagamento pendente
+      const H1 = await P.newPlayer('hugo_play', 'Hugo Play');
+      r = await play(H1, { productId: 'assinatura_mensal', token: 'subpend-token-0106' });
+      check('assinatura pendente: guardada, sem valer ainda', r.status === 200 && r.json.pending === true && P.db.purchaseByToken('play', 'subpend-token-0106').status === 'pending' && !P.G.subActive(await P.state(H1), Date.now()));
+      F.subStateOf = Object.assign(F.subStateOf || {}, { 'subpend-token-0106': 'SUBSCRIPTION_STATE_ACTIVE' });
+      F.subExpiry = Object.assign(F.subExpiry || {}, { 'subpend-token-0106': Date.now() + 30 * 86400e3 });
+      check('aprovada: a assinatura passa a valer sozinha, com carta e confirmação', (await P.game.checkPending()) === 1 && P.G.subActive(await P.state(H1), Date.now()) && P.db.purchaseByToken('play', 'subpend-token-0106').status === 'credited'
+        && F.acks.includes('subpend-token-0106') && (await mails(H1)).some((m) => /Pagamento confirmado/.test(m.subject)));
+      r = await play(H1, { productId: 'assinatura_mensal', token: 'subpend-token-0106' });
+      check('o aparelho reenvia a assinatura aprovada: reconfere sem entregar de novo', r.status === 200 && r.json.already === true && r.json.subscription === true);
+
+      // avisos em tempo real (RTDN): o Pub/Sub chama com o segredo na URL
+      const notify = (msg, token, raw) => P.req('POST', '/api/play/rtdn' + (token === null ? '' : '?token=' + encodeURIComponent(token || RTDN)),
+        raw !== undefined ? raw : { message: { data: Buffer.from(JSON.stringify(msg)).toString('base64'), messageId: '1' }, subscription: 'projects/x/subscriptions/y' });
+      r = await notify({ testNotification: { version: '1.0' } }, 'errado');
+      check('aviso com o segredo errado: rota desconhecida', r.status === 404);
+      r = await notify({ testNotification: { version: '1.0' } }, null);
+      check('aviso sem o segredo: rota desconhecida', r.status === 404);
+      r = await notify({ packageName: 'com.teste.beast', testNotification: { version: '1.0' } });
+      check('aviso de teste da Play: aceito', r.status === 200 && r.json.test === true);
+      r = await notify(null, undefined, { message: { data: '%%%' } });
+      check('aviso ilegível: aceito sem fazer nada (o Pub/Sub não repete)', r.status === 200 && r.json.ok === true && !r.json.settled);
+      r = await notify({ packageName: 'com.outro.app', oneTimeProductNotification: { notificationType: 1, purchaseToken: 'pend-token-0107', sku: 'cristais_60' } });
+      check('aviso de outro app: ignorado', r.status === 200 && /outro app/.test(r.json.ignored));
+      r = await notify({ packageName: 'com.teste.beast', oneTimeProductNotification: { notificationType: 1, purchaseToken: 'ok-token-desconhecido-0108', sku: 'cristais_60' } });
+      check('compra que o aparelho ainda não mandou: fica para ele (sem conta a quem entregar)', r.status === 200 && /desconhecida/.test(r.json.ignored) && !P.db.purchaseByToken('play', 'ok-token-desconhecido-0108'));
+      // pendente aprovado: o aviso entrega na hora
+      r = await play(H1, { productId: 'cristais_60', token: 'pend-token-0109' });
+      F.productStateOf['pend-token-0109'] = 0;
+      const calls = F.productCalls;
+      r = await notify({ packageName: 'com.teste.beast', eventTimeMillis: String(Date.now()), oneTimeProductNotification: { version: '1.0', notificationType: 1, purchaseToken: 'pend-token-0109', sku: 'cristais_60' } });
+      check('aviso de compra aprovada: entregue na hora, conferindo na Google', r.status === 200 && r.json.settled === 1 && F.productCalls > calls && (await P.state(H1)).crystals === K.cristais_60.crystals);
+      r = await notify({ packageName: 'com.teste.beast', oneTimeProductNotification: { notificationType: 1, purchaseToken: 'pend-token-0109', sku: 'cristais_60' } });
+      check('o mesmo aviso de novo: não entrega duas vezes', r.status === 200 && (await P.state(H1)).crystals === K.cristais_60.crystals);
+      // reembolso avisado na hora (sem esperar a leitura de hora em hora)
+      r = await notify({ packageName: 'com.teste.beast', voidedPurchaseNotification: { purchaseToken: 'pend-token-0109', orderId: 'GPA.pend-token-0109', productType: 2, refundType: 1 } });
+      check('aviso de reembolso: os cristais saem na hora', r.status === 200 && r.json.voided === 1 && (await P.state(H1)).crystals === 0 && P.db.purchaseByToken('play', 'pend-token-0109').status === 'voided'
+        && /aviso da Play/.test(P.db.purchaseByToken('play', 'pend-token-0109').note));
+      // renovação ou cancelamento da assinatura: reconfere a validade na Google
+      F.subExpiry['subpend-token-0106'] = Date.now() + 60 * 86400e3;
+      r = await notify({ packageName: 'com.teste.beast', subscriptionNotification: { version: '1.0', notificationType: 2, purchaseToken: 'subpend-token-0106', subscriptionId: 'assinatura_mensal' } });
+      check('aviso de renovação: a validade é atualizada pela Google', r.status === 200 && r.json.rechecked === 1 && (await P.state(H1)).sub.until > Date.now() + 59 * 86400e3);
+      F.subStateOf['subpend-token-0106'] = 'SUBSCRIPTION_STATE_EXPIRED';
+      F.subExpiry['subpend-token-0106'] = Date.now() - 1000;
+      r = await notify({ packageName: 'com.teste.beast', subscriptionNotification: { version: '1.0', notificationType: 12, purchaseToken: 'subpend-token-0106', subscriptionId: 'assinatura_mensal' } });
+      check('aviso de assinatura revogada: deixa de valer na hora', r.status === 200 && !P.G.subActive(await P.state(H1), Date.now()));
+      // a Google fora do ar: o aviso volta com erro para o Pub/Sub repetir mais tarde
+      r = await play(H1, { productId: 'cristais_60', token: 'pend-token-0110' });
+      F.productStateOf['pend-token-0110'] = 0;
+      const base = F.base;
+      F.server.close();
+      await new Promise((ok) => setTimeout(ok, 50));
+      const down = await notify({ packageName: 'com.teste.beast', oneTimeProductNotification: { notificationType: 1, purchaseToken: 'pend-token-0110', sku: 'cristais_60' } });
+      await new Promise((ok) => F.server.listen(Number(base.split(':').pop()), '127.0.0.1', ok));
+      check('Google fora do ar: o aviso não se perde (fica pendente para a próxima conferência)', down.status === 200 && P.db.purchaseByToken('play', 'pend-token-0110').status === 'pending');
+      check('na próxima conferência, entregue', (await P.game.checkPending()) === 1 && P.db.purchaseByToken('play', 'pend-token-0110').status === 'credited');
+    }
+
     section('Google Play: app, privacidade e exclusão de conta');
     r = await P.req('GET', '/.well-known/assetlinks.json');
     check('Digital Asset Links do app (TWA)', r.status === 200 && r.json[0].target.package_name === 'com.teste.beast' && r.json[0].target.sha256_cert_fingerprints[0] === 'AA:BB:CC');
-    for (const page of ['/privacidade.html', '/excluir-conta.html', '/js/excluir-conta.js']) {
+    for (const page of ['/privacidade.html', '/termos.html', '/excluir-conta.html', '/js/excluir-conta.js']) {
       const res = await fetch(P.base + page);
       check('página pública ' + page, res.status === 200);
+    }
+    {
+      const priv = await (await fetch(P.base + '/privacidade.html')).text();
+      const terms = await (await fetch(P.base + '/termos.html')).text();
+      const del = await (await fetch(P.base + '/excluir-conta.html')).text();
+      check('páginas legais com o responsável e o contato do servidor (sem marcadores, nome escapado)', [priv, terms, del].every((t) => !/\{\{|\[responsável|\[e-mail/.test(t) && t.includes('contato@teste.invalid'))
+        && priv.includes('Estúdio &lt;Teste&gt;') && terms.includes('Estúdio &lt;Teste&gt;'));
+      check('as páginas legais se ligam (privacidade, termos, exclusão)', priv.includes('termos.html') && priv.includes('excluir-conta.html') && terms.includes('privacidade.html') && del.includes('termos.html'));
+      const r2 = await fetch(P.base + '/privacidade.html', { headers: { 'If-None-Match': (await fetch(P.base + '/privacidade.html')).headers.get('etag') } });
+      check('página legal com cache (304 quando não mudou)', r2.status === 304);
     }
     r = await P.req('POST', '/api/auth/delete', { username: 'davi_play', password: 'errada99' });
     check('excluir pela web com senha errada: recusado', r.status === 401);

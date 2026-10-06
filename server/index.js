@@ -13,6 +13,9 @@
 //   --content=... CONTENT_DIR   pasta do conteúdo do mundo (padrão conteudo/)
 //   --admins=ana,bia ADMIN_USERS  contas (nome de usuário) que viram administradoras
 //   --backups=...  BACKUP_DIR  pasta das cópias de segurança do banco (padrão data/backups)
+//   Google Play (PLAY_STORE.md): PLAY_PACKAGE, PLAY_SERVICE_ACCOUNT(_FILE), ANDROID_PACKAGE,
+//   ANDROID_CERT_SHA256, PLAY_RTDN_TOKEN (avisos em tempo real), CONTATO_EMAIL e RESPONSAVEL
+//   (preenchem a política de privacidade e os termos)
 // Em produção, rode atrás de um proxy com HTTPS (nginx, Caddy, Render, Fly...).
 //
 // Rotas: /api/... (HTTP, pedidos e respostas), /ws (WebSocket do mundo em
@@ -36,7 +39,11 @@ const VERSION = require('../package.json').version;
 const MAX_BODY = 64 * 1024;
 
 // ---------------- arquivos do cliente (lista de permissão) ----------------
-const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/privacidade.html', '/excluir-conta.html']);
+const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/privacidade.html', '/termos.html', '/excluir-conta.html']);
+// páginas legais (Google Play, v0.39): o responsável e o e-mail de contato vêm das variáveis RESPONSAVEL e
+// CONTATO_EMAIL (fora do repositório), postos no lugar de {{RESPONSAVEL}} e {{CONTATO}}
+const LEGAL_PAGES = new Set(['/privacidade.html', '/termos.html', '/excluir-conta.html']);
+const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const PUBLIC_DIRS = ['/css/', '/js/', '/fonts/', '/icons/'];
 const DEV_DIRS = ['/tools/'];
 const MIME = {
@@ -63,6 +70,11 @@ function parseArgs(argv, env) {
     // app Android (TWA) na Google Play: pacote e impressões digitais do certificado (Digital Asset Links)
     androidPackage: env.ANDROID_PACKAGE || env.PLAY_PACKAGE || null,
     androidCerts: String(env.ANDROID_CERT_SHA256 || '').split(',').map((x) => x.trim()).filter(Boolean),
+    // avisos em tempo real da Google Play (RTDN): o Pub/Sub chama /api/play/rtdn?token=<este segredo>
+    rtdnToken: env.PLAY_RTDN_TOKEN || null,
+    // quem responde pelo jogo nas páginas legais (política de privacidade, termos, exclusão de conta)
+    legalName: env.RESPONSAVEL || null,
+    legalEmail: env.CONTATO_EMAIL || null,
   };
 }
 
@@ -256,6 +268,29 @@ function createServer(opts = {}) {
       world.kick(id, 'deleted', 'Conta apagada.');
       return sendJson(res, 200, { ok: true });
     }
+    // avisos em tempo real da Google Play (RTDN, pelo Google Cloud Pub/Sub): sem sessão, mas com o segredo
+    // na URL. O aviso só diz qual compra mudou; o servidor confere tudo na Google (server/payments.js).
+    // Responde 2xx (senão o Pub/Sub repete o aviso): se a Google falhar na hora, a compra continua
+    // pendente e a conferência de hora em hora resolve; só um erro inesperado volta como 5xx
+    if (route === 'POST /api/play/rtdn') {
+      const given = String(url.searchParams.get('token') || '');
+      const ok = cfg.rtdnToken && given.length === cfg.rtdnToken.length
+        && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(cfg.rtdnToken));
+      if (!ok) throw new HttpError(404, 'Rota desconhecida.');
+      if (!limits.pub(clientIp(req))) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      let msg = null;
+      try {
+        const data = body && body.message && typeof body.message.data === 'string' ? body.message.data : '';
+        msg = JSON.parse(Buffer.from(data, 'base64').toString('utf8'));
+      } catch (e) { msg = null; }
+      try {
+        return sendJson(res, 200, Object.assign({ ok: true }, await game.playNotify(msg)));
+      } catch (e) {
+        if (e instanceof HttpError && e.status < 500) return sendJson(res, 200, { ok: true, ignored: e.message });
+        throw e;
+      }
+    }
     // daqui em diante: só com sessão válida (e conta não suspensa)
     const account = auth.accountForToken(bearer(req));
     if (!account) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
@@ -308,6 +343,18 @@ function createServer(opts = {}) {
       return;
     }
     security(res, tools);
+    if (LEGAL_PAGES.has(p)) {
+      const html = fs.readFileSync(file, 'utf8')
+        .replace(/\{\{RESPONSAVEL\}\}/g, escHtml(cfg.legalName || '[responsável: defina RESPONSAVEL no servidor]'))
+        .replace(/\{\{CONTATO\}\}/g, escHtml(cfg.legalEmail || '[e-mail: defina CONTATO_EMAIL no servidor]'));
+      const tag = '"' + crypto.createHash('sha1').update(html).digest('base64url').slice(0, 16) + '"';
+      const head = { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', ETag: tag };
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); res.end(); return; }
+      head['Content-Length'] = Buffer.byteLength(html);
+      res.writeHead(200, head);
+      res.end(req.method === 'HEAD' ? undefined : html);
+      return;
+    }
     const etag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
     // sempre revalida: a versão do jogo no aparelho acompanha a do servidor
     const headers = { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': 'no-cache', ETag: etag };
@@ -366,6 +413,15 @@ if (require.main === module) {
     const c = content();
     console.log('Beast Arena v' + VERSION + ' no ar: http://localhost:' + cfg.port + (cfg.dev ? '  (modo dev: Arena de Testes, editores e tools/ liberados)' : ''));
     console.log('Banco: ' + cfg.dbPath + ' · Mundo: ' + Object.keys(c.maps).length + ' mapas, ' + Object.keys(c.npcs).length + ' NPCs, ' + Object.keys(c.quests).length + ' missões, ' + Object.keys(c.arenas).length + ' arenas');
+    // produção: o que ainda falta para a Google Play (PLAY_STORE.md)
+    if (!cfg.dev) {
+      const falta = [];
+      if (!cfg.legalName || !cfg.legalEmail) falta.push('RESPONSAVEL e CONTATO_EMAIL (política de privacidade e termos)');
+      if (!srv.game.playOn) falta.push('PLAY_PACKAGE e PLAY_SERVICE_ACCOUNT_FILE (compras pela Google Play)');
+      if (!cfg.androidPackage || !cfg.androidCerts.length) falta.push('ANDROID_PACKAGE e ANDROID_CERT_SHA256 (o app abrir em tela cheia)');
+      if (!cfg.trustProxy) falta.push('TRUST_PROXY=1 (atrás do proxy HTTPS)');
+      if (falta.length) console.warn('[lançamento] falta configurar: ' + falta.join('; ') + '. Veja PLAY_STORE.md.');
+    }
   });
   let stopping = false;
   const stop = () => {

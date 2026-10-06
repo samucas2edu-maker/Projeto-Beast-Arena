@@ -165,6 +165,8 @@ p { margin: 0 0 8px; }
 .title-screen .menu { display: flex; flex-direction: column; gap: 10px; min-width: 280px; }
 .title-screen .menu .btn { font-size: 12px; padding: 14px; }
 .title-screen .foot { color: var(--muted); font-size: 16px; max-width: 640px; }
+.title-screen .legal-links { margin-top: 4px; }
+.title-screen .legal-links a, .login-form a { color: var(--teal); display: inline-block; padding: 6px 2px; }
 
 /* ---------- Cards de monstro ---------- */
 .mcard {

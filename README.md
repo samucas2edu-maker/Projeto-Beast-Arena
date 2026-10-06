@@ -1,7 +1,9 @@
-# Beast Arena — versão para testes (v0.38.2 · um tema por região: Núcleo, Paraíso, Vazio e Ilha dos Desafios)
+# Beast Arena — v0.39.0 · pronto para a Google Play
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.39 o jogo ficou pronto para o lançamento na Google Play.** O repositório ganhou o **app Android** (pasta `android/`: o app abre o jogo publicado em tela cheia, de preferência no Chrome, e vende pela **cobrança da Google Play na versão 8 da biblioteca**, que a Play exige desde 31/08/2026), compilado pelo próprio **GitHub** (APK para testar e, com a chave de upload guardada nos segredos do repositório, o **AAB** para enviar à Play; uma ação cria a chave). Os **pagamentos ficaram prontos para valer**: **Pix e boleto pendentes** ficam guardados e são entregues sozinhos quando a Google aprova (com uma carta), a confirmação na Play é refeita se a rede falhar (sem ela a Google devolve o dinheiro em 3 dias) e o servidor recebe os **avisos em tempo real** da Play (compra aprovada, reembolso, renovação e cancelamento da assinatura na hora). O jogo **sabe que está dentro do app** (esconde o "Instalar", avisa quando a Play não abre a cobrança e abre mesmo sem internet, como o Chrome exige), ganhou os **Termos de Uso** e a política de privacidade completa (o responsável e o e-mail vêm do servidor), com links na tela inicial e no cadastro, e a **ficha da loja** está pronta em `android/loja/` (título, descrições, ícone, gráfico de destaque e 7 capturas). O passo a passo do Play Console ao lançamento está em [PLAY_STORE.md](PLAY_STORE.md). Detalhes em [Lançamento na Google Play (v0.39)](#lançamento-na-google-play-v039).
 
 **Na v0.38.2 todas as regiões ficam com o seu tema**: o **Núcleo da Terra** é o coração do mundo (um chamado primitivo na ocarina de barro sobre o coração batendo, uma dança de guerra em 12/8 com o sino africano e a Tartaruga-Mundo em 6/4, com um golpe em cadeia no fim de cada compasso); o **Paraíso** é a **canção da Baleia Celeste**, a canção de ninar que mantém A Verdade dormindo (cantada pela própria baleia no mapa, heroica e celeste na luta e larga em 12/8 contra a Baleia, com o Canto dos Ecos); o **Vazio** canta a **canção do Sino de trás para frente**, como o eco que volta do oeste na história, e a luta contra **A Verdade** termina com a canção do Sino inteira, para a frente, como no fim da história; e a **Ilha dos Desafios** tem uma canção de marinheiro (acordeão, rabeca, palmas e um "HEY!" no refrão) que vira a abordagem dos campeões em 6/8 na luta. Detalhes em [Um tema por região (v0.38)](#um-tema-por-região-v038).
 
@@ -144,6 +146,8 @@ No teclado: `Espaço` pausa · `1`/`2`/`3` velocidade · `D` detalhes.
 ## Como jogar no celular
 
 **Na mesma rede Wi-Fi:** rode `npm start` no computador e abra `http://IP-DO-COMPUTADOR:8080` no navegador do celular. O jogo funciona completo. Ele não instala como app porque os navegadores só instalam sites com HTTPS.
+
+**Pela Google Play** (v0.39): o app da pasta `android/` é compilado pelo GitHub e enviado ao Play Console; o passo a passo completo, com as compras, está em [PLAY_STORE.md](PLAY_STORE.md).
 
 **Como app instalado** (ícone na tela inicial, tela cheia): publique o servidor com HTTPS, por exemplo Render, Fly.io, Railway ou uma VPS com Caddy/nginx. Use `--trust-proxy` e um disco persistente para a pasta `data/`. Depois, no celular:
 
@@ -357,6 +361,26 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Lançamento na Google Play (v0.39)
+
+Pedido do dono do jogo: preparar tudo para o lançamento oficial na Google Play, inclusive os pagamentos, o APK e as compatibilidades.
+
+| O que | Como ficou |
+|---|---|
+| **App Android** (`android/`) | TWA (Trusted Web Activity): um app pequeno que abre o jogo publicado em tela cheia, em pé ou deitado, com o ícone adaptativo (e a silhueta dos ícones temáticos do Android 13+) e a abertura com o mascote. Estrutura do modelo do Bubblewrap 1.25 da Google: android-browser-helper 2.6.2 e o módulo de cobrança 1.2.0, que usa a **Play Billing Library 8** (exigida desde 31/08/2026); SDK alvo 36. O jogo abre **de preferência no Chrome**, o único com a cobrança da Play dentro do app (com outro navegador padrão, as compras falhariam). O endereço do jogo, o nome do pacote e o modo de tela ficam em `android/gradle.properties` (ou nas variáveis do GitHub); a versão do app é a do jogo |
+| **APK e AAB pelo GitHub** (`.github/workflows/android.yml`) | Cada mudança no app compila um APK de teste e confere o resultado (pacote, versão, Play Billing, SDK alvo e os Digital Asset Links). Com a chave de upload nos segredos do repositório, sai também o **AAB** para a Play e o APK assinado, com o SHA-256 da chave no resumo. "Run workflow" com `criar-chave` gera a chave uma vez (o arquivo e a senha ficam com você) |
+| **Pagamentos pendentes** | Pix e boleto deixam a compra pendente: o servidor a guarda com a conta e a entrega sozinho quando a Google aprova (na hora, pelo aviso em tempo real; senão, de hora em hora ou quando o jogo abre), com a carta "Pagamento confirmado". Cancelada, chega "Pagamento não concluído". A Loja de Cristais mostra o que está esperando aprovação |
+| **Confirmação na Play** | Sem a confirmação (*acknowledge*) a Google devolve o dinheiro em 3 dias: o servidor registra cada confirmação e tenta de novo, de hora em hora, as que falharam |
+| **Avisos em tempo real** | `POST /api/play/rtdn?token=...` recebe os avisos da Play pelo Pub/Sub: compra aprovada, reembolso e renovação, cancelamento ou revogação da assinatura valem na hora. O aviso só diz qual compra mudou; o servidor sempre confere na Google |
+| **Dentro do app** | O app abre o jogo com `?origem=app`: o jogo esconde o "Instalar", e a loja avisa para atualizar a Play Store e o Chrome se a cobrança não abrir. Sem internet, a abertura responde 200 com o aviso (o Chrome confere isso nos apps da Play). O "voltar" do Android fecha a janela aberta, volta ao mapa e, na tela principal, pede um segundo toque para sair |
+| **Páginas legais** | Política de privacidade completa (LGPD), **Termos de Uso** novos e a exclusão de conta pela web, ligadas entre si e com links na tela inicial e no cadastro. O nome do responsável e o e-mail de contato vêm das variáveis `RESPONSAVEL` e `CONTATO_EMAIL` do servidor, nunca do repositório |
+| **Ficha da loja** (`android/loja/`) | Título, descrição curta e completa, notas da versão, ícone 512, gráfico de destaque 1024x500 e 7 capturas de celular (tela inicial, vila, Santuário Celeste com bandos, luta contra bando, a Caçada contra o Dragão da Tormenta, equipe e ficha), nos formatos que a Play pede |
+| **Aviso no servidor** | Ligado em produção, o servidor lista no registro o que ainda falta configurar para a Play |
+
+O que falta é o que só se faz com as suas contas (Play Console, Google Cloud, GitHub e o servidor publicado): está tudo em [PLAY_STORE.md](PLAY_STORE.md), na ordem.
+
+Testes novos: compras pendentes, canceladas, confirmação refeita, avisos em tempo real (segredo errado, aviso ilegível, outro app, compra desconhecida, aprovação, reembolso, renovação, revogação e a Google fora do ar) e assinatura pendente (`tools/test-economia.js`); o aparelho mandando o token pelo campo novo ou pelo antigo; as páginas legais com o contato do servidor; e o app e a ficha da loja (cobrança 8, SDK alvo, manifesto, ícones, tamanhos das imagens e dos textos) em `tools/test.js`.
 
 ## Um tema por região (v0.38)
 
@@ -1252,8 +1276,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 - **Balanceamento novo sem teste com gente de verdade:** vida/dano dos chefes, pontos e prêmios do Coliseu, preços, drops, recompensas diárias, custos do Laboratório, preços em cristais, custo e recuperação da energia e os prêmios do Passe de Temporada. Todos os números ficam em `js/data/items.js`, `server/pvp.js`, `server/market.js` e nos arquivos de `conteudo/`.
 - **Guildas ainda não existem:** dentro dos estabelecimentos (Casa de Cura, Laboratório, Empório, Saguão do Coliseu) só quem está no mesmo **grupo** se vê. Quando houver guildas, entram na mesma regra (a chave da cópia do estabelecimento, `privKey` em `server/world.js`).
 - **Eventos especiais ainda não existem:** a energia já limita chefes e Coliseu e está pronta para eles (`ENERGY.cost` em `js/data/items.js`).
-- **Assinatura sem avisos em tempo real da Google** (notificações por Pub/Sub): renovação, cancelamento e estorno são conferidos quando o jogo abre, de hora em hora perto do vencimento e na leitura dos estornos.
-- **Google Play:** o código das compras está pronto e testado contra um servidor imitado; falta criar o app e os produtos no Play Console e a conta de serviço (passo a passo em [PLAY_STORE.md](PLAY_STORE.md)). A política de privacidade (`privacidade.html`) é um modelo: precisa ser completada e revisada por um advogado (LGPD).
+- **Google Play:** o app, as compras (com pendentes, avisos em tempo real e reembolsos) e a ficha da loja estão prontos e testados contra uma Play imitada e no GitHub; falta o que só se faz com as suas contas: criar o app e os produtos no Play Console, a conta de serviço, o tópico dos avisos e a chave de upload (passo a passo em [PLAY_STORE.md](PLAY_STORE.md)). A política de privacidade e os termos precisam de revisão jurídica (LGPD e ECA Digital) e o nome do pacote, o domínio e o contato são decisões suas.
 - **O Mercado depende de gente:** com poucos jogadores há poucas ofertas; os preços se formam com o tempo.
 - **Ritmo medido só por simulação:** as horas batalhando de cada faixa de nível do monstro (v0.36: 2/4/6/10/15/30 h de graça, ~67 h de lutas e ~71 h de jogo do 1 ao 100) e as 100/50 h das profissões saem de `npm run sim-ritmo`, com um modelo de tempo (1 min por vitória farmando, 85 s por recurso coletado, a história como em `sim-economia` vezes 1,5). Vale conferir com gente jogando de verdade e ajustar `ECONOMY.xpCurve.wins`, `JOB_TUNING` ou o modelo.
 - **Profissões com números iniciais:** XP, tempos, energia, preços e receitas (`JOB_TUNING`, `JOB_RARITY` e receitas em `js/data/jobs.js`, lugares em `conteudo/recursos.json`) foram medidos só com `npm run sim-profissoes` e `npm run sim-ritmo`. Missões e eventos que dão receitas ainda não existem (as receitas raras caem de monstros e chefes). Os recursos de cada canal ficam só na memória do servidor (ao reiniciar, nascem de novo).
@@ -1301,8 +1324,11 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
 conteudo/             o mundo: mapas/, arenas/, dialogos/, npcs.json, missoes.json, mundo.json, itens.json,
                       conquistas.json, bosses.json, loja.json (pacotes pagos), passe.json (Passe de Temporada), filtro.json,
                       recursos.json (recursos das profissões por mapa) (ver CONTEUDO.md)
-PLAY_STORE.md         como publicar na Google Play (TWA) e configurar as compras
-privacidade.html      política de privacidade (modelo a completar) · excluir-conta.html: exclusão de conta pela web
+PLAY_STORE.md         o lançamento na Google Play, do Play Console às compras, passo a passo
+privacidade.html      política de privacidade · termos.html: termos de uso · excluir-conta.html: exclusão de conta pela web
+                      (o responsável e o e-mail vêm das variáveis RESPONSAVEL e CONTATO_EMAIL do servidor)
+android/              o app da Google Play (TWA com Play Billing): projeto Gradle, ícones e a ficha da loja (android/loja)
+.github/workflows/    android.yml: compila o APK e o AAB no GitHub e cria a chave de upload
 data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)
 index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)

@@ -2815,5 +2815,56 @@ section('Ilha dos Desafios (v0.37): bandos do nível 100, muito mais fortes, só
   check('fora da ilha nada muda: bando sem "challenge" e Alfa (mesmo com o campo) dão a mesma luta', sum(mk({})) === sum(mk({ challenge: 0 })) && sum(wild({})) === sum(wild({ challenge: 1 })));
 }
 
+section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas e a ficha da loja');
+{
+  const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // largura, altura e tipo de cor de um PNG (2 = RGB de 24 bits, 6 = RGBA)
+  const png = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), color: b[25] }; };
+  const gradle = rd('android/app/build.gradle');
+  const manifest = rd('android/app/src/main/AndroidManifest.xml');
+  const deleg = rd('android/app/src/main/java/com/beastarena/jogo/DelegationService.java');
+  const launcher = rd('android/app/src/main/java/com/beastarena/jogo/LauncherActivity.java');
+  const ver = (re) => { const m = gradle.match(re); return m ? m[1].split('.').map(Number) : [0]; };
+  const atLeast = (v, min) => { for (let i = 0; i < min.length; i++) { if ((v[i] || 0) !== min[i]) return (v[i] || 0) > min[i]; } return true; };
+  check('cobrança da Play: módulo 1.2.0 ou mais novo (Play Billing Library 8, exigida desde 31/08/2026)', atLeast(ver(/androidbrowserhelper:billing:([\d.]+)'/), [1, 2, 0]));
+  check('SDK alvo e de compilação 36 ou mais (exigência anual da Play)', +((gradle.match(/targetSdk (\d+)/) || [])[1]) >= 36 && +((gradle.match(/compileSdk (\d+)/) || [])[1]) >= 36);
+  check('versão do app = versão do jogo (package.json), com versionCode que sempre sobe', /rootProject\.file\('\.\.\/package\.json'\)/.test(gradle) && /vparts\[0\] \* 1000000 \+ vparts\[1\] \* 1000 \+ vparts\[2\]/.test(gradle));
+  check('o app abre o jogo com ?origem=app, e o jogo reconhece (PWA.inApp)', /\/\?origem=app/.test(gradle) && /get\('origem'\) === 'app'/.test(rd('js/pwa.js')));
+  check('manifesto: janela de pagamento, serviço da Play e o DelegationService ligado à Digital Goods API',
+    /playbilling\.provider\.PaymentActivity/.test(manifest) && /org\.chromium\.intent\.action\.PAY/.test(manifest) && /playbilling\.provider\.PaymentService/.test(manifest)
+    && /TRUSTED_WEB_ACTIVITY_SERVICE/.test(manifest) && /registerExtraCommandHandler\(new DigitalGoodsRequestHandler/.test(deleg));
+  check('manifesto: Digital Asset Links, App Links conferidos, tela cheia e em pé ou deitado',
+    /asset_statements/.test(manifest) && /android:autoVerify="true"/.test(manifest) && /DISPLAY_MODE/.test(manifest) && /SCREEN_ORIENTATION"\s*android:value="any"/.test(manifest));
+  check('o jogo abre de preferência no Chrome (só nele as compras da Play funcionam no app)', /com\.android\.chrome/.test(launcher) && /createTwaLauncher/.test(launcher) && /<package android:name="com\.android\.chrome"/.test(manifest));
+  const web = JSON.parse(rd('manifest.webmanifest'));
+  const colors = rd('android/app/src/main/res/values/colors.xml');
+  check('cores do app iguais às do jogo (manifest.webmanifest)', ['colorPrimary', 'backgroundColor'].every((k) => new RegExp('name="' + k + '">' + web.background_color + '<', 'i').test(colors)) && web.theme_color.toLowerCase() === web.background_color.toLowerCase());
+  check('a chave de upload e as senhas nunca entram no repositório (android/.gitignore)', ['keystore.properties', '*.jks', '*.keystore'].every((x) => rd('android/.gitignore').includes(x)));
+  // ícones: adaptativo (108dp em 5 densidades), antigo (48dp) e a abertura
+  const DENS = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  const icons = Object.entries(DENS).every(([d, k]) => ['background', 'foreground', 'monochrome'].every((l) => { const i = png('android/app/src/main/res/mipmap-' + d + '/ic_launcher_' + l + '.png'); return i.w === 108 * k && i.h === 108 * k; })
+    && png('android/app/src/main/res/mipmap-' + d + '/ic_launcher.png').w === 48 * k && fs.existsSync(path.join(ROOT, 'android/app/src/main/res/drawable-' + d + '/splash.png')));
+  check('ícones do app em todas as densidades (adaptativo, monocromático, antigo) e a abertura', icons && /<monochrome/.test(rd('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml')));
+  // ficha da loja: ícone 512 (32 bits), destaque 1024x500 e capturas sem transparência, no tamanho da Play
+  const ic = png('android/loja/icone-512.png'), fg = png('android/loja/destaque-1024x500.png');
+  check('ficha: ícone 512x512 (PNG de 32 bits) e gráfico de destaque 1024x500 (24 bits, sem transparência)', ic.w === 512 && ic.h === 512 && ic.color === 6 && fg.w === 1024 && fg.h === 500 && fg.color === 2);
+  const shots = fs.readdirSync(path.join(ROOT, 'android/loja/capturas')).filter((f) => f.endsWith('.png'));
+  check('ficha: de 2 a 8 capturas de celular, 24 bits, lados entre 320 e 3840 e no máximo 2:1', shots.length >= 2 && shots.length <= 8 && shots.every((f) => {
+    const s = png('android/loja/capturas/' + f);
+    return s.color === 2 && Math.min(s.w, s.h) >= 320 && Math.max(s.w, s.h) <= 3840 && Math.max(s.w, s.h) <= 2 * Math.min(s.w, s.h);
+  }));
+  const len = (f) => [...rd('android/loja/' + f).trim()].length;
+  check('ficha: título até 30 letras, descrição curta até 80, completa até 4000 e novidades até 500',
+    len('titulo.txt') <= 30 && len('descricao-curta.txt') <= 80 && len('descricao-completa.txt') <= 4000 && len('novidades.txt') <= 500 && len('descricao-completa.txt') > 500);
+  // o jogo no app: a página offline responde 200 (o Chrome confere que o app abre sem internet)
+  const sw = rd('sw.js');
+  check('sem internet, a abertura do app responde 200 com o aviso (exigência do Chrome para TWA)', /new Response\(OFFLINE_PAGE, \{\s*status: 200/.test(sw));
+  // páginas legais: termos, privacidade e exclusão, ligadas entre si e com o responsável vindo do servidor
+  const legal = ['privacidade.html', 'termos.html', 'excluir-conta.html'].map(rd);
+  check('páginas legais: termos, privacidade e exclusão de conta, com o contato preenchido pelo servidor ({{CONTATO}})',
+    legal.every((t) => t.includes('{{CONTATO}}') && !/\[(nome|e-mail|data|idade)/.test(t)) && legal[0].includes('termos.html') && legal[1].includes('privacidade.html') && legal[2].includes('termos.html'));
+  check('tela inicial e cadastro com os links das páginas legais', /legalLinks\(\)/.test(rd('js/game.js')) && /Ao criar a conta, você concorda com os /.test(rd('js/game.js')));
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exitCode = fail ? 1 : 0;
