@@ -455,7 +455,7 @@ function createBosses(H) {
       p.capture = null;
       ctx.dirty = true;
       // a garantida (v0.40, comprada com cristais) não passa pelo sorteio: nenhuma compra com cristais depende de sorte
-      if (!pot.sure && !(H.rand() < def.capture * pot.efficacy)) return { success: false, name: def.name };
+      if (!G.tameSucceeds(pot, def.capture * pot.efficacy, H.rand())) return { success: false, name: def.name };
       const mon = def.type === 'regional' ? capturedRegional(G, def.id, cap.mon) : H.clone(def.captured);
       mon.id = H.newId('m');
       mon.name = def.name;

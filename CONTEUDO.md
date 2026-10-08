@@ -72,7 +72,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `cacada` | Caçada aos Soberanos (v0.33): abre quando o jogador vence o chefe `unlock` pela primeira vez; daí, todo dia (dia UTC) um chefe sorteado pelo servidor, o mesmo para todos (qualquer um de `bosses.json`; a cada tantos dias quanto o número de chefes passam todos, numa ordem embaralhada a cada ciclo), volta no nível `level` (1 a 100) e cada jogador o enfrenta sozinho com até 3 monstros, no mapa do chefe, por `energy` (1 a 240) de energia a tentativa. Um chefe por dia: vencendo, vem a **recompensa** `rewards` mais os materiais do próprio chefe (os itens de `rewards` dele, sem as insígnias), XP, DNA, receita, o Caçador e a chance de docilizar (o docilizado vem no nível `level`). Vida e dano do chefe na caçada: `cacada` em `bosses.json`. Sem `cacada` aqui, a caçada não existe. A caçada fica na aba Eventos de quem já venceu o `unlock`, com o banner do chefe de hoje: chefe novo em `bosses.json` ganha a sua cena em `HuntArt.THEMES` (`js/huntart.js`; o teste confere) |
 | `starters` | os monstros iniciais (1 a 3), **iguais para todos**: o primeiro vem ao começar o jogo; os outros são entregues pelo efeito de diálogo `{ "monster": "id" }` (no tutorial: o Guia e a Curandeira). Cada um é um monstro fixo como o de um Boss Global (`family`, `element`, `level`, `size`, `parts`, `abilities` do leque de cada parte, `traits`, `colors`) mais `id` e `name`; as habilidades são as da raça do monstro (desde a v0.17 cada raça tem a sua versão de cada habilidade, com id `base_raça`, ex.: `taunt_reptile`, a Provocação Ancestral; ver `js/data/racial.js`); os atributos ficam no meio da faixa da família. Monte a trindade: um Tanque, alguém de dano e um Suporte (a função sai da build: as habilidades escolhidas, os traços e os reforços; ver `BUILD_ROLE` em `js/data/abilities.js`), com elementos que reagem entre si e **ao menos um golpe elemental em cada um** (golpes físicos não deixam marca, e sem marca não há reação). Todo jogador tem os iniciais: os chefes são calibrados contando com eles (`npm run sim-chefes`: a melhor equipe planejada é a do simulador ou o trio inicial, a que vencer mais) |
 
-**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "energy": 20, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. `energy` (1 a 300) soma energia, que limita chefes e Coliseu (pode passar do máximo de 240 até 999; um dia inteiro de energia é 240: +1 a cada 6 min). Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes, na sorte); `sovereignSure` e `celestialSure` são as garantidas (100%) da Loja de Cristais, que nunca entram numa loja de NPC (o `"shop"` de um vendedor as recusa). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
+**Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "energy": 20, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. As poções garantidas (`harmonySure`, `sovereignSure`, `celestialSure`) são só da Loja de Cristais: o conferidor recusa em qualquer recompensa. `energy` (1 a 300) soma energia, que limita chefes e Coliseu (pode passar do máximo de 240 até 999; um dia inteiro de energia é 240: +1 a cada 6 min). Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes, na sorte); `sovereignSure` e `celestialSure` são as garantidas (100%) da Loja de Cristais, que nunca entram numa loja de NPC (o `"shop"` de um vendedor as recusa). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
 
 ## Mapas (`mapas/<id>.json`)
 
@@ -515,7 +515,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 {
   "pacotes": {
     "cristais_330": { "name": "Bolsa de Cristais", "desc": "300 cristais + 30 de bônus.", "crystals": 300, "bonus": 30, "price": "R$ 24,99" },
-    "pacote_inicial": { "name": "Pacote Inicial", "desc": "...", "crystals": 200, "rewards": { "gold": 1000, "dna": 200, "potions": { "serene": 5 } }, "once": true, "price": "R$ 9,99" },
+    "pacote_inicial": { "name": "Pacote Inicial", "desc": "...", "crystals": 200, "rewards": { "gold": 2100, "dna": 200 }, "once": true, "price": "R$ 9,99" },
     "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 19,99" }
   }
 }
@@ -525,7 +525,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 |---|---|
 | `name`, `desc` | nome (até 40 letras) e descrição (até 200) |
 | `crystals`, `bonus` | cristais do pacote e de bônus (aparecem separados na loja) |
-| `rewards` | **Recompensa** extra (ouro, DNA, poções, itens), sem cristais (use `crystals`) |
+| `rewards` | **Recompensa** extra (ouro, DNA, itens), sem cristais (use `crystals`) e **sem poções**: compra com dinheiro não pode depender de sorte (v0.40, CLAUDE.md), então dê o ouro do preço da loja da vila no lugar (o conferidor recusa poção em pacote e em trilha premium) |
 | `once` | `true`: só uma vez por conta (o servidor confere; na Play pode ser um produto comum) |
 | `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
 | `seasonPass` | `true`: libera a trilha premium do Passe de Temporada atual (comprado de novo na mesma temporada, vira 150 cristais) |
@@ -543,7 +543,7 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
   "xp": { "wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "quest": 30, "daily": 20 },
   "product": "passe_temporada",
   "tiers": [
-    { "free": { "gold": 160 }, "premium": { "potions": { "harmony": 1 }, "energy": 20 } },
+    { "free": { "gold": 160 }, "premium": { "gold": 250, "energy": 20 } },
     { "free": { "crystals": 5 }, "premium": { "crystals": 30, "cosmetics": ["auraTemporada"], "titles": ["Campeão da Temporada"] } }
   ]
 }
@@ -554,7 +554,7 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `days`, `start` | a temporada é o calendário: a primeira começa em `start` (AAAA-MM-DD, UTC) e cada uma dura `days` (7 a 120). Na virada, o passe de todos recomeça do zero. **No lançamento**, ponha em `start` o dia da estreia, para a primeira temporada ser a 1 (a data de hoje no arquivo é só para testar). Com o jogo no ar, mudar `start` ou `days` muda o número da temporada e zera o passe de todos |
 | `xpPerTier` | pontos por nível |
 | `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
-| `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |
+| `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante). O `premium` é comprado com dinheiro: **sem poções** (v0.40; dê o ouro do preço da loja da vila) |
 | `product` | o pacote de `loja.json` com `"seasonPass": true` |
 
 O premium do nível 1 é a **Grande Fênix** (`"items": { "sl_grande_fenix": 1 }`, v0.31). Itens únicos (`exclusive` em `js/data/jobs.js`: a Grande Fênix, o traje e a sela do festival; e as receitas de evento) que o jogador já tem viram **100 cristais** no lugar, em qualquer recompensa.

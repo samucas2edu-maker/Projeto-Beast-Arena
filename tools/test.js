@@ -1229,6 +1229,17 @@ section('Docilização pela diferença de nível (v0.34)');
   check('a tela mostra a mesma conta (tameChance, o mais forte da luta)', /tameChance\(wild, top, POTIONS\[p\]\.efficacy, extra\)/.test(csrc) && /ctx\.teamTop = Math\.max\(1, \.\.\.r\.battle\.setup\.teamA\.map/.test(csrc));
 }
 
+section('Poções garantidas (v0.40): nada comprado depende de sorte');
+{
+  check('a garantida docila mesmo quando o sorteio falharia (chance zero, sorteio 0,999)', tameSucceeds(POTIONS.harmonySure, 0, 0.999) && tameSucceeds(POTIONS.sovereignSure, 0, 0.999) && tameSucceeds(POTIONS.celestialSure, 0, 0.999));
+  check('as outras continuam no sorteio do servidor (docila só se o sorteio ficar abaixo da chance)', !tameSucceeds(POTIONS.harmony, 0.5, 0.999) && tameSucceeds(POTIONS.harmony, 0.5, 0.1) && !tameSucceeds(POTIONS.celestial, 0.03, 0.5));
+  check('Harmonia Garantida: para selvagens, só da Loja de Cristais (fora da loja de ouro e sem receita)', WILD_POTION_IDS.includes('harmonySure') && POTIONS.harmonySure.sure && POTIONS.harmonySure.crystalOnly && !POTIONS.harmonySure.boss
+    && !POTIONS.harmonySure.craft && !POTIONS.harmonySure.price && CRYSTAL_SHOP.harmonySure && CRYSTAL_SHOP.harmonySure.goods.potions.harmonySure === 1
+    && !Object.values(JOB_RECIPES).some((r) => r.out && r.out.potion && POTIONS[r.out.potion].crystalOnly));
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), bsrc = fs.readFileSync(path.join(ROOT, 'server/bosses.js'), 'utf8');
+  check('o servidor decide com tameSucceeds nas duas docilizações (selvagem e chefe)', /G\.tameSucceeds\(pot, chance, rand\(\)\)/.test(gsrc) && /G\.tameSucceeds\(pot, def\.capture \* pot\.efficacy, H\.rand\(\)\)/.test(bsrc));
+}
+
 section('Níveis de 1 a 100 e experiência');
 {
   const m = mon({ family: 'fish', level: 1, seed: 71 });
@@ -1966,6 +1977,10 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('todo o conteúdo do mundo é válido', !!c, err && err.message);
   if (c) {
     check('sem avisos (tudo alcançável, todo NPC colocado)', c.warnings.length === 0, c.warnings.join(' | '));
+    // v0.40: nada que se compra com dinheiro depende de sorte (as poções viraram o ouro do preço delas na loja da vila)
+    check('compra com dinheiro não traz poção (pacotes e trilhas premium do passe e dos eventos)',
+      Object.values(c.packs).every((k) => !(k.rewards && k.rewards.potions)) && (!c.pass || c.pass.tiers.every((t) => !(t.premium && t.premium.potions)))
+      && Object.values(c.events).every((e) => e.tiers.every((t) => !(t.premium && t.premium.potions))));
     check('o mapa inicial é seguro', c.maps[c.world.startMap].safe === true);
     const npcRoles = new Set(Object.values(c.npcs).map((n) => n.role));
     check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
@@ -2096,6 +2111,20 @@ section('Mundo: conteúdo (conteudo/) conferido');
   ar.props.push(['rock', 240, 320]);
   ar.props.push(['dragao', 200, 200]);
   W('arenas/clareira_do_bosque.json', ar);
+  // v0.40: compra com dinheiro não traz poção (docilizar depende de sorte) e as garantidas são só da Loja de Cristais
+  const lojaRuim = J('loja.json');
+  lojaRuim.pacotes.pacote_inicial.rewards.potions = { serene: 5 };
+  W('loja.json', lojaRuim);
+  const passeRuim = J('passe.json');
+  passeRuim.tiers[6].premium.potions = { harmony: 1 };
+  W('passe.json', passeRuim);
+  const evRuim = J('eventos.json');
+  evRuim.eventos.festival_pesca.tiers[12].premium.potions = { sovereign: 1 };
+  W('eventos.json', evRuim);
+  const conqRuim = J('conquistas.json');
+  const conq0 = Object.keys(conqRuim).find((k) => k !== '_info' && conqRuim[k] && typeof conqRuim[k] === 'object');
+  conqRuim[conq0].rewards = { potions: { harmonySure: 1 } };
+  W('conquistas.json', conqRuim);
   let bad = null;
   try { loadContent(G, dir); } catch (e) { bad = e; }
   const has = (re) => !!bad && bad.errors.some((m) => re.test(m));
@@ -2110,6 +2139,9 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
   check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
   check('aponta música de mapa que não existe', has(/mapas\/bosque\.json: "music" desconhecida: discoteca/));
+  check('aponta poção em compra com dinheiro (pacote e trilhas premium do passe e do evento)', has(/loja\.json › pacote_inicial: rewards: poções não entram em compra com dinheiro/)
+    && has(/passe\.json: tiers\[6\]\.premium: poções não entram em compra com dinheiro/) && has(/eventos\.json › festival_pesca: tiers\[12\]\.premium: poções não entram em compra com dinheiro/));
+  check('aponta poção garantida como prêmio do conteúdo (é só da Loja de Cristais)', has(new RegExp('conquistas\\.json.*' + conq0 + '.*garantidas são só da Loja de Cristais')), bad && bad.errors.filter((m) => /conquistas/.test(m)).join(' | '));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

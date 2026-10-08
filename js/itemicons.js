@@ -1282,9 +1282,9 @@ const ItemIcons = (() => {
     docile: 'vial', serene: 'flask', harmony: 'bottle', radiant: ['flask', 'sparkle'], primordial: ['bottle', 'sparkle'],
     sovereign: 'crownFlask', celestial: ['crownFlask', 'sparkle'],
     // as garantidas (Loja de Cristais): a estrela marca o 100%
-    sovereignSure: ['crownFlask', 'star'], celestialSure: ['crownFlask', 'star'],
+    harmonySure: ['bottle', 'star'], sovereignSure: ['crownFlask', 'star'], celestialSure: ['crownFlask', 'star'],
   };
-  const POTION_RAR = { radiant: 'epico', primordial: 'epico', sovereign: 'epico', celestial: 'lendario', sovereignSure: 'lendario', celestialSure: 'lendario' };
+  const POTION_RAR = { radiant: 'epico', primordial: 'epico', sovereign: 'epico', celestial: 'lendario', harmonySure: 'lendario', sovereignSure: 'lendario', celestialSure: 'lendario' };
   function potionSpec(id) {
     const p = POTIONS[id];
     return S(POTION_ICON[id] || 'flask', p ? p.color : '#a78bfa', null, '#ff6b35', POTION_RAR[id]);

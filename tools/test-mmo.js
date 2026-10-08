@@ -401,6 +401,9 @@ const CL = clientCode();
     check('Poção Soberana num Boss Global: recusada', r.status === 409 && /Celeste/.test(r.json.error));
     r = await cmd(A.token, 'boss.docilize', { potion: 'sovereignSure' });
     check('Soberana Garantida num Boss Global: recusada', r.status === 409 && /Celeste/.test(r.json.error));
+    grant('ana', (p) => { p.potions.harmonySure = 1; });
+    r = await cmd(A.token, 'boss.docilize', { potion: 'harmonySure' });
+    check('Harmonia Garantida (de selvagem) num chefe: recusada e não é gasta', r.status === 409 && /Celeste/.test(r.json.error) && (await T.state(A)).potions.harmonySure === 1);
     // v0.40: a garantida (Loja de Cristais) não passa pelo sorteio; a comum continua na sorte. Só agora, a chance de
     // docilizar fica praticamente zero: a comum (Bia) é recusada e a garantida (Ana) docila mesmo assim
     T.content().bosses.hidra_do_brejo.capture = 1e-12;
