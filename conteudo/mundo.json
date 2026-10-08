@@ -14,6 +14,7 @@
   ],
   "pvp": { "biome": "plains", "arena": "coliseu", "seasonDays": 28 },
   "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },
+  "cacada": { "level": 90, "energy": 60, "unlock": "a_verdade", "rewards": { "gold": 4000, "crystals": 30, "items": { "bossToken": 5 } } },
   "starters": [
     {"id": "tanque", "name": "Pedregulho", "family": "reptile", "element": "earth", "level": 5, "size": 1.1, "parts": {"body": 1, "head": 3, "arms": 4, "legs": 1}, "abilities": {"basic": "shieldBash_reptile", "passive": "reactiveScales", "special1": "taunt_reptile", "special2": "stomp_reptile"}, "traits": ["protector"], "colors": {"h": 95, "s": 0.45, "l": 0.42, "h2": 40, "s2": 0.4, "l2": 0.6, "h3": 35}},
     {"id": "dano", "name": "Faísca", "family": "canine", "element": "electric", "level": 5, "size": 1.0, "parts": {"body": 0, "head": 0, "arms": 3, "legs": 0}, "abilities": {"basic": "claw_canine", "passive": "bloodthirst_canine", "special1": "fierceBite_canine", "special2": "charge_canine"}, "traits": ["aggressive"], "colors": {"h": 40, "s": 0.5, "l": 0.52, "h2": 50, "s2": 0.3, "l2": 0.72, "h3": 45}},

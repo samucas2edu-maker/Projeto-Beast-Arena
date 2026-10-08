@@ -1,0 +1,17 @@
+{
+  "id": "coracao_do_mundo",
+  "name": "Coração do Mundo",
+  "biome": "core",
+  "bgSeed": 2327,
+  "zones": [
+    { "type": "lava", "x": 70, "y": 200, "r": 24 },
+    { "type": "lava", "x": 410, "y": 200, "r": 24 }
+  ],
+  "props": [
+    ["crystal", 150, 120],
+    ["crystal", 330, 120],
+    ["volcanic", 150, 268],
+    ["volcanic", 330, 268],
+    ["geyser", 240, 250]
+  ]
+}

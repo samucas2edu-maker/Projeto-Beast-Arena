@@ -1,0 +1,46 @@
+{
+  "id": "barqueira",
+  "start": [
+    {
+      "node": "oi"
+    }
+  ],
+  "nodes": {
+    "oi": {
+      "text": [
+        "Ahoy, {player}! Sou a Capitã Marisol. Meu barco leva grupos de treinadores até a Ilha dos Desafios, no meio do mar.",
+        "Lá só vivem bandos do nível 100, os monstros mais fortes que já vi. Ninguém enfrenta aquilo sozinho!"
+      ],
+      "choices": [
+        {
+          "text": "Leve o meu grupo para a ilha!",
+          "do": [
+            {
+              "teleport": {
+                "map": "ilha_dos_desafios",
+                "x": 21,
+                "y": 26
+              }
+            }
+          ]
+        },
+        {
+          "text": "Como funciona a ilha?",
+          "next": "regras"
+        },
+        {
+          "text": "Agora não."
+        }
+      ]
+    },
+    "regras": {
+      "text": [
+        "Só levo grupos de 2 jogadores ou mais (monte o grupo no menu Social). Cada grupo tem a sua ilha: lá, só vocês.",
+        "Todo monstro da ilha é do nível 100 e anda num bando grande, bem mais forte que os do continente. Levem monstros do 90 para cima e uma equipe bem montada!",
+        "Só o líder do grupo começa as lutas. Quem estiver perto dele luta junto, cada um com os primeiros monstros da equipe ativa: 6 no total.",
+        "Cada luta gasta energia de cada um, mas paga bem: cristais e muito DNA para quem vencer. Docilizar, nem pensar: os bandos da ilha não se deixam levar."
+      ],
+      "next": "oi"
+    }
+  }
+}

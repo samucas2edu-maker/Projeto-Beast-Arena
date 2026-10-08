@@ -182,6 +182,16 @@ function createProgress(H) {
     p.stats.dnaSpent += n;
   }
   // aplica uma recompensa e descreve o que foi ganho (para os avisos)
+  // prêmio único que o jogador já tem (na bolsa, equipado ou, se é receita, já aprendida)
+  const UNIQUE_SWAP = 100;
+  function uniqueOwned(p, id) {
+    const d = G.ITEMS[id];
+    if (!d || !(d.exclusive || (d.kind === 'recipe' && G.JOB_RECIPES[d.recipe] && G.JOB_RECIPES[d.recipe].event))) return false;
+    if (count(p, id) > 0) return true;
+    const g = G.gearOf(p);
+    if (G.GEAR_SLOTS.some((k) => g[k] === id)) return true;
+    return d.kind === 'recipe' && !!p.recipes && Object.prototype.hasOwnProperty.call(p.recipes, d.recipe);
+  }
   function applyRewards(p, r, got, reason) {
     if (!r) return got || [];
     got = got || [];
@@ -189,18 +199,54 @@ function createProgress(H) {
     if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); got.push('+' + r.crystals + ' cristais'); }
     if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
     if (r.energy) { gainEnergy(p, r.energy); got.push('+' + r.energy + ' de energia'); }
+    // XP (v0.36, das missões): para cada monstro da equipe ativa, com os bônus de quem paga (passe premium e assinatura)
+    if (r.xp > 0) {
+      const paid = paidXp(p), n = Math.round(r.xp * (1 + paid.pass + paid.sub));
+      got.push('+' + n + ' XP para cada monstro da equipe');
+      for (const id of p.team) {
+        const m = p.monsters[id];
+        if (!m) continue;
+        const before = m.level;
+        G.addXp(m, n);
+        leveled(p, m);
+        if (m.level > before) got.push(m.name + ' subiu para o nível ' + m.level);
+      }
+    }
     for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
-    for (const [id, n] of Object.entries(r.items || {})) { if (!itemDef(id)) continue; addItem(p, id, n); got.push('+' + n + ' ' + itemName(id)); }
+    for (const [id, n] of Object.entries(r.items || {})) {
+      if (!itemDef(id)) continue;
+      // prêmio único (sela ou traje exclusivo, receita de evento) que o jogador já tem: vira cristais (v0.31)
+      if (uniqueOwned(p, id)) { gainCrystals(p, UNIQUE_SWAP, (reason || 'recompensa') + ': ' + itemName(id) + ' repetido'); got.push('+' + UNIQUE_SWAP + ' cristais (no lugar de ' + itemName(id) + ', que você já tem)'); continue; }
+      addItem(p, id, n);
+      got.push('+' + n + ' ' + itemName(id));
+    }
     for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
     for (const c of r.cosmetics || []) {
       if (!G.COSMETICS[c]) continue;
       if (!p.cosmetics) p.cosmetics = { owned: {} };
-      if (!p.cosmetics.owned[c]) { p.cosmetics.owned[c] = Date.now(); got.push(G.COSMETICS[c].name); }
+      if (!p.cosmetics.owned[c]) {
+        p.cosmetics.owned[c] = Date.now();
+        got.push(G.COSMETICS[c].name);
+        // ganhou e não usava nada desse tipo: já entra em uso (o mundo atualiza quando o jogador entrar de novo)
+        if (!G.cosmeticOn(p, G.COSMETICS[c].kind, Date.now())) p.cosmetics[G.COSMETICS[c].kind] = c;
+      }
     }
     return got;
   }
   // pontos do Passe de Temporada por jogar (server/season.js)
   function passXp(p, kind, n) { return H.season ? H.season.addXp(p, kind, n) : 0; }
+  // pinta a cor principal de um monstro (Tinta de Monstro da Loja de Cristais e Tintas do Domador); a secundária acompanha
+  function dyeMonster(m, hue) {
+    if (!Number.isInteger(hue) || !G.DYE_HUES.includes(hue)) fail(400, 'Tom inválido.');
+    const c = m.colors;
+    if (m.model) fail(409, m.name + ' é uma criatura única: as cores são só dela e não mudam com tinta.');
+    if (!c || typeof c.h !== 'number') fail(409, 'Esse monstro não pode ser pintado.');
+    if (Math.round(c.h) % 360 === hue) fail(409, m.name + ' já tem essa cor.');
+    const shift = hue - c.h;
+    c.h = hue;
+    if (typeof c.h2 === 'number') c.h2 = ((c.h2 + shift) % 360 + 360) % 360;
+    return m;
+  }
   // texto de uma recompensa (sem aplicar): "50 ouro, 2x Tônico"
   function describe(r) {
     if (!r) return '';
@@ -209,19 +255,22 @@ function createProgress(H) {
     if (r.crystals) out.push(r.crystals + ' cristais');
     if (r.dna) out.push(r.dna + ' DNA');
     if (r.energy) out.push(r.energy + ' de energia');
+    if (r.xp) out.push(r.xp + ' XP para cada monstro da equipe');
     for (const [id, n] of Object.entries(r.potions || {})) if (G.POTIONS[id]) out.push(n + 'x ' + G.POTIONS[id].name);
     for (const [id, n] of Object.entries(r.items || {})) if (itemDef(id)) out.push(n + 'x ' + itemName(id));
     for (const t of r.titles || []) out.push('título "' + t + '"');
     for (const c of r.cosmetics || []) if (G.COSMETICS[c]) out.push(G.COSMETICS[c].name);
     return out.join(', ');
   }
-  // o que um selvagem vencido deixa cair (sorteio do servidor)
+  // o que um selvagem vencido deixa cair (sorteio do servidor). v0.36: pelo nível dele (G.dropRates: quanto mais alto,
+  // mais raro: essências, Elixir e Semente da Vida no lugar do Tônico e, do nível 20 em diante, poções). Devolve os
+  // itens e as poções que caíram
   function drops(p, enemies, rand) {
-    const got = {};
-    const R = G.DROP_RATES;
+    const got = {}, potions = {};
     // joias e skins do treinador aumentam a chance dos materiais (dropRate)
     const more = 1 + (G.trainerFx(p).dropRate || 0);
     for (const m of enemies) {
+      const R = G.dropRates(m.level);
       if (rand() < Math.min(1, R.material * more)) got[G.FAMILY_DROP[m.family]] = (got[G.FAMILY_DROP[m.family]] || 0) + 1;
       if (rand() < Math.min(1, R.essence * more)) got[G.ELEMENT_DROP[m.element]] = (got[G.ELEMENT_DROP[m.element]] || 0) + 1;
       if (rand() < R.consumable) {
@@ -230,9 +279,11 @@ function createProgress(H) {
         for (const [id, w] of entries) { if ((x -= w) < 0) { pick = id; break; } }
         got[pick] = (got[pick] || 0) + 1;
       }
+      if (R.potionId && rand() < R.potion) potions[R.potionId] = (potions[R.potionId] || 0) + 1;
     }
     for (const [id, n] of Object.entries(got)) addItem(p, id, n);
-    return got;
+    for (const [id, n] of Object.entries(potions)) p.potions[id] = (p.potions[id] || 0) + n;
+    return { items: got, potions };
   }
 
   // ---------------- bestiário ----------------
@@ -318,6 +369,49 @@ function createProgress(H) {
       const def = has(G.ITEMS, id) ? G.ITEMS[id] : null;
       if (!def || def.kind !== 'consumable') fail(400, 'Esse item não pode ser usado assim.');
       if (count(p, id) < 1) fail(409, 'Você não tem ' + def.name + '.');
+      const use = def.use;
+      // v0.30 (receitas novas): energia guardada no frasco, elixires por vitórias, petiscos de docilização,
+      // reviver a equipe e tinta num monstro; tudo conferido aqui
+      if (use.energy) {
+        const before = energyOf(p).v;
+        if (before >= G.ENERGY.cap) fail(409, 'Sua energia já está no limite (' + G.ENERGY.cap + ').');
+        gainEnergy(p, use.energy);
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { energy: energyOf(p).v, notes: ['Energia: ' + before + ' → ' + energyOf(p).v + '.'] };
+      }
+      if (use.boost) {
+        const { kind, mult, wins } = use.boost;
+        if (!p.boosts) p.boosts = {};
+        const b = p.boosts[kind];
+        if (b && b.wins > 0 && b.mult > mult) fail(409, 'Você já tem um bônus de ' + G.BOOST_NAMES[kind] + ' mais forte valendo (' + b.wins + ' vitórias). Use quando ele acabar.');
+        if (b && b.wins >= G.BOOST_MAX_WINS) fail(409, 'Esse bônus já está no máximo (' + G.BOOST_MAX_WINS + ' vitórias).');
+        p.boosts[kind] = { mult, wins: Math.min(G.BOOST_MAX_WINS, (b && b.wins > 0 ? b.wins : 0) + wins) };
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { boost: p.boosts[kind], notes: [def.name + ': +' + Math.round((mult - 1) * 100) + '% de ' + G.BOOST_NAMES[kind] + ' por ' + p.boosts[kind].wins + ' vitórias.'] };
+      }
+      if (use.treat) {
+        p.treat = { id, bonus: use.treat.bonus, tries: use.treat.tries };
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { treat: p.treat, notes: [def.name + ': +' + Math.round(use.treat.bonus * 100) + '% de docilidade nas próximas ' + use.treat.tries + ' tentativas.'] };
+      }
+      if (use.reviveTeam) {
+        const team = H.teamMons(p).filter((x) => x.ko || x.hpFrac < use.reviveTeam);
+        if (!team.length) fail(409, 'A equipe já está de pé e com bastante vida.');
+        for (const x of team) { x.ko = false; x.hpFrac = Math.max(x.hpFrac || 0, use.reviveTeam); }
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { team: team.map((x) => x.id) };
+      }
+      if (use.dye != null) {
+        const m = H.own(p, a.monster);
+        dyeMonster(m, use.dye);
+        takeItem(p, id, 1);
+        ctx.dirty = true;
+        return { monster: m, notes: [m.name + ' ganhou uma cor nova!'] };
+      }
       // comidas do Cozinheiro sem alvo: cura a equipe inteira ou dá bônus nas próximas lutas que não são PvP
       if (def.use.healTeam) {
         const team = H.teamMons(p).filter((x) => !x.ko && x.hpFrac < 1);
@@ -353,7 +447,7 @@ function createProgress(H) {
       H.needRole(ctx, 'shop', 'um vendedor');
       const id = str(a.item, 'Item', 30);
       const def = itemDef(id);
-      if (!def || !(def.sell > 0) || def.kind === 'quest') fail(400, 'Esse item não pode ser vendido.');
+      if (!def || !(def.sell > 0) || def.kind === 'quest' || def.bound) fail(400, 'Esse item não pode ser vendido.');
       const n = int(a.qty, 'Quantidade', 1, 999);
       takeItem(p, id, n);
       gainGold(p, def.sell * n);
@@ -369,7 +463,7 @@ function createProgress(H) {
         // profissões: profissão, nível, raridade, receita (já conhecida?), lugar da joia
         return { id, qty: n, name: d.name, kind: d.kind, desc: d.desc || '', sell: d.sell || 0, color: d.color || null, use: d.use || null,
           job: d.job || undefined, lv: d.lv || undefined, rarity: d.rarity || undefined, recipe: d.recipe || undefined,
-          known: d.recipe ? has(p.recipes, d.recipe) : undefined, slot: d.slot || undefined };
+          known: d.recipe ? has(p.recipes, d.recipe) : undefined, slot: d.slot || undefined, bound: d.bound || undefined };
       });
       return { items: list };
     };
@@ -407,7 +501,7 @@ function createProgress(H) {
       const ready = p.daily.last !== today;
       const streak = p.daily.last === today || p.daily.last === dayOf(Date.now() - DAY) ? p.daily.streak : 0;
       const next = list.length ? ((ready ? streak : streak - 1) % list.length) + 1 : 0;
-      return { list: list.map(describe), streak, ready: ready && list.length > 0, next };
+      return { list: list.map(describe), rewards: list, streak, ready: ready && list.length > 0, next };
     };
     // recompensa diária (dia UTC do servidor)
     Cmd['daily.claim'] = (ctx) => {
@@ -422,9 +516,10 @@ function createProgress(H) {
       const r = list[(p.daily.streak - 1) % list.length];
       const got = applyRewards(p, r, null, 'recompensa diária');
       if (G.subActive(p, Date.now())) { gainCrystals(p, G.SUBSCRIPTION.dailyCrystals, 'assinatura: cristais do dia', 'bought'); got.push('+' + G.SUBSCRIPTION.dailyCrystals + ' cristais (assinatura)'); }
-      passXp(p, 'daily');
+      const pass = passXp(p, 'daily');
       ctx.dirty = true;
-      return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got, notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')] };
+      return { day: ((p.daily.streak - 1) % list.length) + 1, streak: p.daily.streak, got,
+        notes: ['Recompensa do dia ' + (((p.daily.streak - 1) % list.length) + 1) + ': ' + got.join(', ')].concat(pass ? ['+' + pass + ' pontos do Passe de Temporada.'] : []) };
     };
 
     // missões diárias: o que falta hoje e o que já dá para pegar (a energia delas soma mais um dia de energia)
@@ -492,7 +587,7 @@ function createProgress(H) {
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
     energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
-    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops,
+    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops, dyeMonster,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     describe,
     READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info', 'daily.missions'],

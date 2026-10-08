@@ -19,7 +19,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
 | Contas e personagem | cadastro, login, sessões (token), senhas com scrypt; nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
-| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou (e a tela treme com as passadas de um chefe por perto) |
+| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega) e a tela treme com as passadas de um chefe por perto |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro e vínculos, grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
@@ -27,14 +27,16 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Loja, Laboratório, cura | valida posse, ouro, DNA, limites (reforços, estrelas das partes, teto da família) **e a distância até o NPC** (Vendedor, Cientista, Curandeira) e aplica | envia o pedido e mostra o estado novo |
 | Cristais | todo ganho e gasto passa por `gainCrystals`/`spendCrystals` e vai para o extrato (`ledger`, com o motivo); Loja de Cristais (preços e limites no servidor) | mostra o saldo, o extrato e as ofertas; pede a compra |
 | Mercado de Jogadores | ofertas guardadas no banco (o que é vendido sai do progresso na hora), conferidas e liquidadas numa transação só, taxa de 5% para quem recebe cristais, vencimento em 7 dias com devolução pelo correio | lista, cria, aceita e cancela ofertas |
-| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, confirma a compra na Play, retira os cristais de compras estornadas; assinatura: guarda a validade que a Google diz e reconfere as renovações | abre a janela de pagamento da Play (dentro do app) e manda o token (e não consome assinaturas) |
+| Compras com dinheiro | confere cada `purchaseToken` na Google Play (Android Publisher API, conta de serviço), entrega **uma vez por compra**, guarda os pagamentos pendentes e os entrega quando a Google aprova, confirma a compra na Play (e tenta de novo), retira os cristais de compras estornadas; assinatura: guarda a validade que a Google diz e reconfere as renovações; recebe os avisos em tempo real da Play | abre a janela de pagamento da Play (dentro do app) e manda o token (e não consome assinaturas) |
 | Energia | valor e desde quando recupera (`p.energy`), gasta ao lutar contra chefes e no Coliseu, recargas | mostra a conta (a mesma função `energyInfo`) |
 | Passe de Temporada, cosméticos, viagem rápida | temporada pelo calendário, pontos por jogar, prêmios; cosméticos comprados e em uso (a cor do nome vai para o mundo, a aura para a montagem da luta); lugares visitados e a viagem | mostra e pede |
 | Tutorial | guarda as dicas que cada conta já viu | mostra a dica com destaque na hora certa |
 | Bolsa, drops, conquistas, diária, correio | sorteia os drops, confere posse e quantidade, aplica recompensas, confere conquistas depois de toda ação que muda o progresso, dia UTC da diária, anexos pegos uma vez | lista e pede ("usar item", "vender 3", "pegar anexos") |
 | Social | amigos, bloqueios (vale para chat, sussurro e convites), denúncias com as falas recentes, grupo, **troca** (conferida de novo e feita numa transação só), **duelo** (simulado aqui, com o placar entre os dois na tabela `duels` e o anúncio da vitória no chat de todos) e "Não perturbe" (sem convites de duelo nem sussurros) | mostra listas, convites e a janela de troca; reproduz o duelo |
 | Coliseu (PvP) | defesa de cada um, **escolha dos oponentes**, simulação da luta, pontuação Elo, energia gasta por luta, temporadas e prêmios | escolhe a defesa e quem luta; reproduz a luta e os replays |
-| Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
+| Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial; os ecos que o Canto dos Ecos chama (v0.32) são montados no servidor (`bossSummonSpecs`) e vão na montagem da luta, para todos chamarem o mesmo eco | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
+| Ilha dos Desafios (v0.37) | só grupos de 2+ (o barco e a entrada no mapa conferem), uma cópia da ilha por grupo, bandos do nível 100 com `setup.challenge`, só o líder começa, **uma luta para o grupo** (quem está perto do líder, monstros da equipe ativa de cada um, 6 no total), energia de cada um, prêmio de cada um | confirma a luta do líder e mostra quem pode; reproduz a luta do grupo e o prêmio |
+| Música | — (nada de música no servidor; o mapa só diz a área, campo `music`) | toca a música da área do mapa, da luta e do chefe (`js/music.js` e as partituras de `js/songs.js`, v0.37) |
 | Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
 
@@ -50,15 +52,16 @@ server/progress.js    bolsa, drops, bestiário, conquistas, títulos, recompensa
 server/social.js      amigos, bloqueio, denúncia, perfil, sussurro, grupo, troca, duelo
 server/pvp.js         Coliseu: defesa, oponentes, Elo, energia por luta, temporadas, replays
 server/bosses.js      chefes: Soberano (solo, sorteado) e Boss Global (grupo, fixo), a luta e a docilização
+server/challenge.js   Ilha dos Desafios (v0.37): a luta do grupo contra os bandos do nível 100 e o prêmio de cada um
 server/moderation.js  cargos, filtro de palavras, punições, denúncias, comandos /mod
 server/store.js       Loja de Cristais e extrato de cristais
 server/market.js      Mercado de Jogadores (ofertas de ouro, DNA, monstros e itens das profissões por cristais)
 server/jobs.js        profissões: coleta (conferida a cada recurso), Caçador, receitas, bancada, Oficina, equipamento do treinador, comidas
-server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, estornos, assinaturas
+server/payments.js    compras com dinheiro: confere na Google Play (JWT assinado da conta de serviço), entrega, pendentes, confirmação, estornos, assinaturas, avisos em tempo real
 server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios grátis e premium
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
-server/path.js        caminhos (A*, 8 direções, sem cortar quina)
+server/path.js        caminhos (A*, 8 direções, sem cortar quina): carrega js/path.js, o mesmo que o aparelho usa para prever o passo (v0.33)
 server/auth.js        contas, sessões, senha, código de recuperação, mensagem de banimento
 server/db.js          banco SQLite (node:sqlite) com migrações (PRAGMA user_version); transação aninhada = savepoint
 server/backup.js      cópia diária do banco (VACUUM INTO) com rodízio
@@ -77,23 +80,27 @@ tools/admin.js        administração pelo terminal
 - `world.onEnter(fn)`, `world.onEnd(fn)`, `world.onHello(fn)` — entrou num mapa, saiu do jogo, conectou;
 - `world.pushTo(conta, msg)`, `sessionByName`, `sessionByEntity`, `distance`, `refreshVisibility`...
 
+Módulos: `progress.js` (bolsa, recompensas, diária, conquistas), `social.js`, `pvp.js`, `bosses.js`, `moderation.js`, `store.js` (Loja de Cristais, cosméticos), `market.js`, `payments.js` (Google Play), `season.js` (Passe de Temporada), `events.js` (eventos e o mini game de pesca, v0.31), `jobs.js` (profissões), `challenge.js` (a luta em grupo da Ilha dos Desafios, v0.37; o mundo chama `hooks.challengeFight` e `hooks.partyLeader`).
+
 Todo comando HTTP roda numa transação; depois de qualquer comando que muda o progresso, o núcleo confere as conquistas e as missões de "juntar itens" e recalcula o que o jogador vê no mapa (NPCs e portais que dependem da história). `db.tx` dentro de outra transação vira um *savepoint*, então um módulo pode chamar outro sem se preocupar.
 
 ## Dois canais de comunicação
 
 - **HTTP `/api/cmd`** (pedido e resposta, dentro de uma transação do banco): tudo que muda o progresso.
-  - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log`, `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
-  - Progresso: `bag.list`, `item.use`, `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim`, `daily.missions` e `daily.mission {id}` (missões diárias de energia: o servidor conta cada tarefa onde ela acontece e confere que está feita), `mail.list/read/claim/delete`, `tips.seen/reset`.
+  - Núcleo: `char.create/look`, `starter.*` (o primeiro dos iniciais fixos; os outros vêm pelo diálogo), `team.*`, `monster.*` (libertar dá DNA), `shop.list/buy`, `lab.mutate/gene/trait/ability`, `npc.talk/choose/leave`, `quests.log` (cada missão ativa traz `guide`: o próximo ponto a partir do mapa em que o jogador está, o alvo ou o portal do caminho, só por portais que a história já abriu; v0.30), `world.recall`, `encounter.leave`, `battle.start/docilize/release`.
+  - Progresso: `bag.list`, `item.use` (v0.30: também frascos de energia, elixires por vitórias, petiscos de docilização, reviver a equipe e tintas, todos conferidos no servidor), `shop.sell`, `dex.list`, `achievements.list`, `char.title`, `daily.info/claim` (o `info` traz também os prêmios de cada dia, para a tela mostrar com ícones), `daily.missions` e `daily.mission {id}` (missões diárias de energia: o servidor conta cada tarefa onde ela acontece e confere que está feita), `mail.list/read/claim/delete`, `tips.seen/reset`.
+  - Passe de Temporada: `pass.info`, `pass.claim {tier, track}` e `pass.claimAll` (v0.30: todos os prêmios alcançados de uma vez; cada um entra no extrato com o seu nível). As vitórias trazem `passXp` e `pass` (onde o jogador está no passe).
   - Cristais e Mercado: `crystals.buy/log`, `store.products/pass/history` (e `store.test` no modo de teste), `market.book/monsters/items/mine/create/cancel/fill` (`kind: 'item'` com `item`: um item das profissões ou `p:<poção>`).
   - Profissões: `jobs.shop/buy` (Oficina, perto da Artesã), `jobs.learn {item}` (receita da bolsa vira conhecida), `jobs.craft {recipe, qty}` (na bancada), `jobs.equip {item, slot}`, `jobs.unequip {slot}`, `jobs.mount {on}`; `item.use` também usa as comidas (para a equipe e de bônus, sem monstro).
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile` (com `duel`, o placar de quem olha contra o perfil), `social.dnd {on}` ("Não perturbe").
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
 - **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}` e `POST /api/auth/delete {username, password}` (exclusão de conta pela web, exigida pela Google Play).
-- **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`) e `GET /.well-known/assetlinks.json` (liga o app da Play ao site).
+- **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`), `GET /.well-known/assetlinks.json` (liga o app da Play ao site) e, sem sessão, `POST /api/play/rtdn?token=<PLAY_RTDN_TOKEN>` (avisos em tempo real da Google Play pelo Pub/Sub; sem o segredo certo, "rota desconhecida"; responde 2xx para o Pub/Sub não repetir, e o aviso só diz qual compra mudou).
+- **Páginas legais** (v0.39): `privacidade.html`, `termos.html` e `excluir-conta.html` são servidas com `{{RESPONSAVEL}}` e `{{CONTATO}}` trocados pelas variáveis `RESPONSAVEL` e `CONTATO_EMAIL` (escapadas), para o contato ficar fora do repositório.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
-    - `hello` (token e versão), `go {x, y}`, `engage {id}`;
+    - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id}`;
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
@@ -102,9 +109,10 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, recursos das profissões com `done` para os que este jogador já coletou, chat recente);
     - recursos: `n+` (nasceu), `n-` (sumiu), `nst` (vagas que sobram); a coleta deste jogador: `gather.start {id, ms, energy}`, `gather.done` (item, XP, nível e o estado novo), `gather.stop` (interrompida, com o motivo);
-    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = nada, `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`);
+    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = anda na água funda, `fl` = voa por cima dos obstáculos (v0.33), `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`, com o `n` do pedido que ele responde; pedido recusado: `err` e, só para quem pediu, o `mv` com onde ele está de verdade);
     - estado "em combate" ou "coletando" (`st`, com `job` = profissão de quem coleta);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
+    - Ilha dos Desafios (v0.37): `challenge.fight` (a luta do grupo, para cada um que lutou: a montagem, o resultado, `yours`, `rewards` deste jogador, `pack` e `leader`); quem do grupo ficou de fora recebe um `note` com o motivo;
     - `vis` (NPCs e portais que este jogador vê mudaram);
     - `say` (com `ch: 'party'` no grupo), `whisper`, `emo`, `sys` (aviso da equipe/servidor), `news` (vitória num duelo, para o chat de todos), `info`;
     - `party`, `party.invite`, `trade.request`, `trade` (estado da troca), `trade.done`, `duel.invite` (com `record`, o placar de quem recebe contra quem desafiou), `duel` (com `record`);
@@ -112,6 +120,23 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
     - `enc` (encontro criado), `note` (avisos de missão), `err` e `bye` (saída com motivo: `auth`, `ban`, `kick`, `rename`, `other`, `restart`...).
 
 Os comandos HTTP consultam o mundo, por exemplo para conferir a distância até um NPC ou se o monstro do encontro ainda está travado para quem pediu. O mundo, por sua vez, chama o jogo: quando o jogador chega perto do monstro, `game.engage` cria o encontro numa transação.
+
+### Andar (v0.33: o passo previsto)
+
+```
+aparelho                                     servidor
+--------                                     --------
+toca no chão (ou    calcula o caminho com o mesmo A* (js/path.js) e a mesma grade e
+joystick)           começa a andar na hora (só desenho)
+                   -> go {x, y, n}           confere e calcula o caminho dele (a partir da célula para onde
+                                             o personagem já ia)
+                   <- mv {p, n}              todos veem; este aparelho segue o caminho a partir de onde já
+                                             está (a mesma célula, sem voltar). Resposta a um n mais velho
+                                             que o último pedido: fica de lado
+                   <- err + mv {p, n}        recusado: o aparelho volta para onde o servidor diz
+```
+
+A posição que vale é a do servidor (conversa, coleta, encontros, chefes, portais). A conversa com NPC olha 300 ms à frente no caminho do servidor (`NEAR_AHEAD`), porque a tela chega um pouco antes.
 
 ### Um encontro com monstro do mapa
 
@@ -153,7 +178,7 @@ aparelho                                     servidor (server/world.js + server/
 toca no recurso R  -> gather {R}             confere R (existe, vaga, não coletado por este jogador) e o
                                              progresso: ferramenta (até o nível da profissão; nível da
                                              ferramenta >= nível de R), energia; calcula o caminho até ao lado
-                   <- mv (caminho)            (montaria que nada também anda na água: recurso em água funda)
+                   <- mv (caminho)            (montado no barco ou numa sela que nada ou voa, anda na água: recurso em água funda ou numa ilha)
                                              ao chegar: confere tudo de novo; ocupa uma vaga de R
                    <- gather.start {ms}       todos veem "st: gather" com a profissão, o recurso (nx, ny) e o
                                               nível da ferramenta (tl): o mesmo golpe na tela de todos; nst (vagas)
@@ -162,9 +187,13 @@ espera (barra)                               fim da espera: UMA transação (ene
                                              nasce no mesmo lugar 30 s depois (n+); vencido: em outro lugar
 andar/enfrentar/chefe/canal -> gather.stop    a vaga volta (nst)
 ```
-Os recursos são de cada canal e ficam só na memória (como os monstros). Os lugares saem do próprio mapa (`resourceCells`): minério perto de pedras e penhascos, madeira perto de árvores, plantas na grama/terra, peixes na margem (e na lava), água funda (2+ células da margem, alcançável nadando); nunca perto de portal, NPC ou da chegada. O Caçador não usa o mapa: `trapperExtract` roda dentro da transação da vitória (`battle.start` e chefes).
+Os recursos são de cada canal e ficam só na memória (como os monstros). Os lugares saem do próprio mapa (`resourceCells`): minério perto de pedras e penhascos, madeira perto de árvores, plantas na grama/terra, peixes na margem (e na lava), água funda (2+ células da margem, alcançável pela água) e terra que só se alcança pela água (ilhas); nunca perto de portal, NPC ou da chegada. Cada profissão fica com a sua parte dos recursos do mapa (`jobsByNeed`) e o mapa pode trocar os pesos das raridades (`rarities`; a vila só tem comuns). O Caçador não usa o mapa: `trapperExtract` roda dentro da transação da vitória (`battle.start` e chefes).
 
-Equipamento do treinador (`p.gear`): os efeitos (docilidade, regeneração, coleta, XP, materiais) são lidos do progresso no servidor (`trainerFx`); a velocidade, a montaria e a skin vão ao mundo por `world.setGear` depois do comando (`ctx.after`) e ao conectar (`onHello`). Equipar/desmontar no meio da água com montaria que nada é recusado; se o jogador perder o nado de outro jeito, o mundo o tira da água (célula mais próxima em terra).
+Equipamento do treinador (`p.gear`): os efeitos (docilidade, regeneração, coleta, XP, materiais) são lidos do progresso no servidor (`trainerFx`); a velocidade, a montaria e a skin vão ao mundo por `world.setGear` depois do comando (`ctx.after`) e ao conectar (`onHello`). Equipar uma sela que não entra na água ou desmontar no meio dela é recusado; se o jogador perder a montaria de água de outro jeito, o mundo o tira da água (célula mais próxima em terra).
+
+**Água (v0.29).** `mountWater` diz como a sela atravessa a água funda (o Barco de Madeira navega, as que nadam nadam, as que voam passam por cima); `trainerFx.water` vira `s.water` no mundo (`applyGear`) e `sw` para os aparelhos. A água navegável de cada mapa é `map.water` (`buildWaterGrid`: água funda sem objeto que bloqueie), a mesma conta no aparelho (`World.water`, só para avisar). Monstros da raça aquática (`familyAquatic`, os Peixes) nascem nas células de água da área (`area.water`) e passeiam só nelas; os outros, em terra. O encontro procura caminho até o lado do monstro e, se não der, até `ENGAGE_RANGE` células (da margem). O chefe da água (`water` em `bosses.json`) passeia só em `farWater` (água a mais de `BOSS_RANGE` células de terra firme, de `waterFar` em `server/content.js`), então a pé ninguém chega na sala dele. Quando não há caminho a pé mas há pela água, a recusa diz isso (`viaWater`). A tela desenha quem está na água meio submerso (`WorldView.drawInWater`), o barco só na água e as aladas paradas sobre a água no ar.
+
+**Missões do tutorial (v0.29).** A coleta (`jobs.gather`), aprender (`jobs.learn`) e fabricar (`jobs.craft`) chamam `story.event` (`items`, `gather`, `learn`, `craft`) dentro da mesma transação; missão concluída dispara `quest` para as etapas que esperam por ela (fila por jogador). Receita de missão (`JOB_RECIPES[id].quest`) só se fabrica com a missão ativa, uma de cada vez; itens `bound` não se vendem, não se trocam e não vão ao Mercado.
 
 ### Mercado de Jogadores
 
@@ -188,8 +217,19 @@ servidor: pergunta à Play (Android Publisher API, conta de serviço) se o token
           produto; se for, entrega o pacote numa transação, grava em purchases (UNIQUE provider+token, com o
           número do pedido) e confirma a compra na Play (acknowledge); o aparelho então a consome
 ao abrir o jogo: o aparelho reenvia compras pagas que não chegaram; o servidor reconhece o token e não repete
+pagamento pendente (Pix, boleto; v0.39): purchaseState 2 -> a linha fica em purchases com a conta e status
+          'pending' (sem entregar); quando a Google aprovar, ela vira 'credited' na mesma transação da entrega:
+          pelo aviso em tempo real, pela conferência de hora em hora (checkPending, 14 dias) ou quando o aparelho
+          reenvia; o jogador recebe uma carta. Cancelado: 'canceled', com carta. Assinatura pendente
+          (SUBSCRIPTION_STATE_PENDING): o mesmo caminho
+confirmação (acknowledge): ao entregar, o servidor confirma e grava purchases.acked; de hora em hora (retryAcks)
+          confirma de novo o que foi entregue nos últimos 3 dias e não ficou confirmado (consumida no aparelho
+          já conta como confirmada). Sem confirmação em 3 dias, a Google devolve o dinheiro
 de hora em hora: o servidor lê as compras estornadas (voided purchases) e retira os cristais; o saldo pode
           ficar negativo, e aí não dá para gastar cristais até voltar a zero
+avisos em tempo real (RTDN): POST /api/play/rtdn?token=... com o aviso do Pub/Sub em base64; produto aprovado ->
+          checkPending daquele token; reembolso -> voidOne na hora; assinatura -> recheckSub (validade). Compra
+          que o servidor ainda não conhece fica para o aparelho (sem a conta, não há a quem entregar)
 
 assinatura (assinatura_mensal): o servidor pergunta a purchases.subscriptionsv2 pelo token (estado e validade),
           grava p.sub.until e confirma (acknowledge); o aparelho NÃO consome. A Google renova com o mesmo token:
@@ -198,7 +238,29 @@ assinatura (assinatura_mensal): o servidor pergunta a purchases.subscriptionsv2 
           até o fim do período pago; estornada, a leitura dos estornos pergunta à Google e, se foi revogada, acaba na hora
 passe premium (passe_temporada): produto comum; libera a trilha premium da temporada atual (de novo na mesma
           temporada: vira cristais; estorno fecha a trilha)
+premium de evento (passe_pesca, "eventPass"): produto comum; libera a trilha premium da edição de agora do
+          evento (de novo na mesma edição ou fora da data: vira cristais; estorno fecha a trilha da edição)
 ```
+
+### Eventos e o mini game de pesca (v0.31)
+
+```
+calendário (conteudo/eventos.json): start + days, voltando a cada every dias; cada edição recomeça p.events[id]
+coleta de pesca terminada (server/jobs.js › gather, na transação): events.onGather sorteia a Minhoca Dourada
+          pela raridade do recurso (só enquanto o festival acontece) e a resposta da coleta avisa em "worm"
+aparelho: event.fish.start {id}
+servidor: gasta 1 minhoca e sorteia a fisgada (fishRoll: espécie pela raridade, tamanho, tesouro) e a semente;
+          guarda em p.events[id].fish com a hora; devolve { seed, fish, frac, treasure, lv }
+aparelho: joga o mini game (js/data/events.js › fishGame, o mesmo arquivo do servidor) em quadros fixos de 1/60 s
+          e anota só os quadros em que o dedo apertou e soltou (toggles)
+aparelho: event.fish.finish {id, session, toggles}  (ou giveUp)
+servidor: confere os toques (fishTogglesOk), joga de novo (fishGameRun) e recusa quem termina antes do tempo do
+          jogo (o aparelho joga em tempo real); decide se pescou, o tamanho, a qualidade e os pontos (fishPoints)
+          e soma na trilha; tesouro pescado: +25 pontos e um prêmio sorteado no servidor
+```
+
+Determinismo do mini game: só soma, subtração, multiplicação, divisão e `min/max/abs/floor`, e todo sorteio sai da semente (`makeRng`). O teste joga dezenas de pescarias no servidor e num contexto à parte (o "aparelho") e confere que dão o mesmo resultado.
+
 
 ### Chefes
 
@@ -225,7 +287,38 @@ tocar no chefe  -> boss.join {id, monsters}  sem grupo: recusado; sala de outro 
 Depois de vencer (os dois):
                 -> (HTTP) boss.docilize {potion}   uma tentativa, só com a poção especial do tipo do chefe
                                                    (Soberana/Celeste), em até 10 min; boss.release desiste
+
+Caçada aos Soberanos (v0.33), depois de vencer A Verdade, um chefe por dia, sozinho:
+                -> (HTTP) hunt.info          o chefe de hoje, o mesmo para todos (v0.35; sorteado no servidor por
+                                             ciclo, sem guardar nada e sem a conta: cada ciclo de 17 dias passa
+                                             por todos), no nível 90, onde ele está, o prêmio e se já foi feita
+                                             hoje (também no quests.log e, em primeiro, no events.list)
+no mapa do chefe -> (HTTP) hunt.fight {monsters}  confere a caçada aberta e não feita hoje, o mapa, os monstros
+                                             (seus, na equipe, sem nocaute, até 3, no máximo 10 níveis abaixo) e
+                                             60 de energia; simula contra o chefe no nível 90 com a vida e o dano
+                                             da caçada; vitória: a caçada do dia acaba, prêmio, docilizar no nível 90
+                <- luta + resultado          o aparelho reproduz a mesma luta (Game.onBossFight)
 ```
+
+### Ilha dos Desafios (v0.37)
+
+```
+no vila, a Capitã Marisol -> (HTTP) npc.choose  o efeito teleport para um mapa "challenge" só vale num grupo de 2+
+                                                (world.partySize); cada grupo vai para a SUA cópia da ilha
+                                                (pickInstance por grupo); sem grupo lá, enterMap manda de volta
+o líder toca num bando    -> engage {id}       (só o líder: hooks.partyLeader; uma luta do grupo por vez)
+                                                anda até o bando, como num encontro normal
+chegou perto              -> world.challengeFight: os do grupo no mesmo canal a até 6 células do líder (precisa de 2;
+                                                senão "fulano está longe") -> hooks.challengeFight (server/challenge.js):
+                                                UMA transação carrega todos, confere cada um (equipe ativa sem nocaute,
+                                                monstros que alcançam o nível do bando, 30 de energia), divide os 6
+                                                monstros (3+3, 2+2+2, 2+2+1+1), cobra a energia, simula com
+                                                setup.challenge (o bando com mais vida e dano: CHALLENGE em js/battle.js)
+                                                e dá a cada um o prêmio de um bando com DNA x8 e 6 cristais
+                <- challenge.fight (para cada um)  todos reproduzem a mesma luta; vencido, o bando some e volta depois
+```
+
+O aparelho não manda monstros, membros nem resultado: só o `engage` do líder. Sem docilização na ilha.
 
 ### Coliseu (PvP assíncrono)
 
@@ -306,7 +399,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - O token vai na primeira mensagem, e não na URL (não aparece em logs). Sem `hello` em 8 s, a conexão cai.
   - Uma conexão por conta: entrar em outro aparelho derruba a anterior.
   - Mensagens de até 4 KB, só texto JSON; limite de mensagens por conexão (balde: 20/s, rajada de 40) e de conexões por IP.
-  - Pedido de caminho no máximo a cada 80 ms; caminho de até 90 passos e busca limitada.
+  - Pedido de caminho no máximo a cada 80 ms (o que chega antes espera a vez e só o último roda, v0.33); caminho de até 90 passos e busca limitada.
   - Batimento (ping/pong) derruba conexões mortas.
   - A versão do aparelho precisa ser a do servidor (senão ele recarrega).
 - **Chat, sussurros e grupo.**
@@ -341,7 +434,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - o conteúdo é conferido antes de valer.
 - **Limites HTTP:** corpo de 64 KB; 30 tentativas de login/cadastro por IP a cada 10 min; 60 comandos por conta a cada 10 s.
 - **Arquivos servidos:**
-  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
+  - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `termos.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
   - nunca são entregues: código do servidor, `conteudo/`, banco, `node_modules`, README e `.git` (há teste, inclusive com `..` codificado).
 - **Cabeçalhos:** Content-Security-Policy (`script-src 'self'`), `nosniff`, `X-Frame-Options: DENY`, sem CORS.
 - **Service worker:** não guarda o jogo; sem internet ele só mostra um aviso.
@@ -355,7 +448,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - recuperação de senha por e-mail (hoje só por código de recuperação);
 - limites de tentativa gravados fora da memória (hoje zeram ao reiniciar).
 
-O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde.
+O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde. Na Railway (v0.39.1, `railway.json`, passo 1 do `PLAY_STORE.md`): o volume vai em `/app/data` e chega com dono root, então o contêiner começa como root só para passar a pasta ao usuário `node` e roda o servidor como `node` (`su-exec`); a imagem não usa `VOLUME` (a Railway recusa). O GitHub liga a imagem com um volume a cada mudança no servidor (`.github/workflows/servidor.yml`). O jogo fica em `www.beast-arena.com` (CNAME na HostGator; o domínio sem www redireciona).
 
 ## Roteiro MMO
 
@@ -383,16 +476,20 @@ Feito até a v0.11:
 - praça e coleta da vila (v0.26): a vila passou para 56×44 (os portais dos outros mapas acham a chegada pela `entrada` com nome, então foi só reconstruir; nos mapas mexidos no editor, só o destino do portal mudou); terrenos `o` (calçada portuguesa) e `r` (mosaico do sol, desenhado pela caixa de cada mancha de `r`, como as pontes) pintados pedra a pedra em `ground()` (`js/worldart.js`), com a beira em degradê desde a v0.26.1 (cada pedrinha decidida pela distância tremida até a borda: `plazaNear`/`stoneState`/`holeCol`); objetos `fountain`, `planter` (2 estilos por `objectVariants`), `bench` e `quarry` (a pedreira entra em `MINE_NEAR`); a legenda das plantas ganhou `"chao"` (o terreno embaixo de um símbolo) e `recursos.json` ganhou `areas` (retângulos por profissão, aplicados em `server/content.js` depois de `resourceCells`; o mundo só sorteia dentro deles).
 - batida de asa (v0.27, só na tela): os voadores ganharam 6 quadros de voo (`fly0..fly5` em `js/sprites.js`, escolhidos pela fase da batida em `MonsterSprites.flapPose`) tirados de quadros-chave (`FLY_KEYS`/`flightPose` em `js/models.js`), com o corpo subindo, descendo e empinando no encaixe-raiz do modelo; as asas são articuladas (`Models.kit.wingArm`, `featherWing`, `membraneWing`: ossos de tamanho fixo girando no ombro, dobra em Z) nas aves, míticos, deus alado, chefes alados e montarias aladas. O construtor aceita elipsoides com eixos próprios (`o.axes`, as placas no plano da asa). Nada disso passa pelo motor nem pelo servidor.
 - visual das raças e golpe com as mãos (v0.28, só na tela): quem tem mãos golpeia e conjura com elas (braço de dois ossos do kit, `ik2`/`handTarget`/`shoulderAt`/`casting`/`clawsAlong` em `js/models.js`); os modelos de deuses, aberrações, elementais, fantasmas, humanoides, a serpente, os caninos, os felinos e seis chefes foram redesenhados, e a Guardiã da Alvorada passou a voar (`flies`). Na v0.28.1 o Corpo de Serpente dos répteis passou a rastejar (`slithers`, os quadros de onda da Dama das Águas, também no mapa), o Espectro Serpente dos fantasmas virou a Noiva Fantasma (mesmas habilidades da parte), a Árvore Sagrada virou um ente e todos os elementais passaram a flutuar (`hovers`), andando numa onda no ar. Na v0.28.2 as Pernas de Pedra dos elementais viraram Raízes Elementais e o Pedestal dos deuses virou a Lótus Sagrada (o deus flutua nela), com as mesmas habilidades. Nada disso passa pelo motor nem pelo servidor.
+- água, Barco de Madeira e o tutorial das profissões (v0.29): montarias que nadam ou voam andam na água funda (`s.water`/`map.water`), peixes nascem e passeiam só na água, a Dama das Águas mora no meio do Lago Cristalino (`water` em `bosses.json`), a missão `oficina_barco` ensina as profissões e dá o Barco de Madeira (modelo próprio em `js/models/mounts.js`, só desenhado na água), e o Rio (48x50) e o Pântano (62x34) cresceram (ver "Água" acima).
 - XP pela diferença de nível (v0.24): cada inimigo vencido comparado ao monstro mais fraco que lutou (`levelXpMult`/`XP_LEVEL` em `js/data/items.js`, compartilhado): −20% por nível abaixo (5 ou mais abaixo: nada), inteira até 5 acima e −10% por nível depois disso. O servidor aplica em `reward` (`server/game.js`: selvagem, bando e treinador, inimigo por inimigo) e nos chefes (`server/bosses.js`: o mais fraco que cada jogador levou); a recompensa leva `xpLevel: { min, mult }` quando a XP veio menor, e a tela só avisa e explica (escolha da equipe, painel do chefe, resultado, cor do nível no mapa). Ouro, DNA e itens não mudam. Com o conteúdo de agora a XP acaba perto do 55; o `sim-ritmo` mede o teto e o 1→100 com a escada continuando acima do 50.
 - progressão até o 50 (v0.23): as regiões viraram uma escada de níveis sem sobreposição (1–7, 8–13 ... 44–50; `BIOMES.levels` = faixa das áreas de cada mapa), Soberanos no topo de cada faixa, treinadores e Bosses Globais acompanhando; a história leva ao 50 e a curva de XP ganhou a parte de depois do conteúdo (`xpCurve.post`); conferido por `sim-economia`, `sim-ritmo` e `sim-chefes` e por testes de conteúdo.
 - montarias e coleta (v0.22): cada sela traz uma criatura própria (`js/models/mounts.js`, só na tela; o mundo manda o id do modelo em `mt`), desenhada à parte do treinador e juntada pela profundidade de cada pixel (`Forge.render` com `depth`, `Mounts.compose`); passo em 6 quadros pela distância andada, nado (só o lombo de fora) e voo; golpes de coleta por profissão (`work.<ferramenta>.<fase>.<nível>` em `js/avatar.js`, desenhados por `js/worldview.js` com partículas, linha de pesca e sons); o bumerangue do Caçador no fim da vitória vem de `rewards.extract` (selvagens e chefes), que o servidor já decidiu.
 - profissões (v0.20): 11 profissões do nível 1 ao 10; recursos nos mapas por canal (`conteudo/recursos.json`), coleta conferida no servidor com espera, energia e vagas por recurso; Caçador depois das vitórias; receitas aprendidas e fabricadas na bancada da Oficina (vila); joias, selas (montaria no mapa; algumas nadam) e skins; comidas com bônus fora do PvP; itens no Mercado (aba Itens, tabela `market_offers` com `item`, migração 6). Números em `npm run sim-profissoes`.
 - ritmo de progressão (v0.21): monstro do 1 ao 100 em ~70 h de jogo de graça e ~35 h pagando, profissão do 1 ao 10 em ~100 h e ~50 h (`npm run sim-ritmo`). O Passe de Temporada premium e a assinatura dão +50% de XP cada (`PAID_XP`; no servidor, `progress.paidXp`/`progress.xpBonus`, que conferem o passe da temporada de agora por `season.sync` e a assinatura por `subActive`), nos monstros (vitórias e chefes; o resultado traz `xpBonus`) e nas profissões (`jobs.xpFor`). XP dividida mais suave (`ECONOMY.xpSplit`), curva mais longa depois da história (`xpCurve.late`), revanche contra treinador com metade da XP (`rematchXpMult`), XP de cada receita tirado do custo de coletar os ingredientes (`resCost`/`recipeXp`, guardado em `JOB_RECIPES[id].xp`), Caçador por `trapperXp` e energia de coleta só pela raridade.
+- recompensas pelo nível (v0.36): ouro e DNA das lutas crescem com o nível do inimigo (`battleGold`/`battleDna`, polinômios de `levelPoly`), cristais numa vitória por uma chance que sobe com o nível (`winCrystals`, sorteada no servidor e no extrato com o motivo), achados melhores e mais raros pelo nível (`dropRates`: essências, elixir e reviver no lugar do tônico e, do 20 em diante, poções em `rewards.dropPotions`); missões com nível (`level` em `missoes.json`) e prêmio pelo nível (`questLevelRewards`: XP para cada monstro da equipe, ouro, DNA e cristais, somados ao que o conteúdo der; `story.questRewards`, que o Diário mostra); curva de XP em vitórias por nível (`xpCurve.wins`), calibrada pelas horas batalhando de cada faixa (1→20 ~2 h ... 90→100 ~30 h; `npm run sim-ritmo`); docilizar no máximo no 90 (`CAPTURE_MAX_LEVEL`/`capturedLevel`: acima disso vem no 90, com a XP zerada e os atributos do 90).
 - nível e duelo (v0.19): diferença de nível universal (+10% por nível acima, −5% por nível abaixo, até 10) e teto das lutas (ninguém enfrenta inimigo mais de 10 níveis acima do seu monstro mais fraco), conferido no servidor em encontros, treinadores, chefes, Coliseu e duelos; duelo por convite para qualquer jogador do mapa, com placar entre os dois (tabela `duels`) e a vitória no chat de todos; "Não perturbe" (`social.dnd`).
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
+- lançamento na Google Play (v0.39): app Android em `android/` (TWA do android-browser-helper com o módulo de cobrança 1.2.0, Play Billing Library 8; abre de preferência no Chrome, o único com a cobrança da Play dentro do app), compilado pelo GitHub Actions (`.github/workflows/android.yml`: APK de teste, AAB e APK assinados com a chave de upload dos segredos do repositório); pagamentos pendentes, confirmação com nova tentativa e avisos em tempo real (migração 7: `purchases.acked` e o índice por situação); o jogo sabe que está no app (`?origem=app`, `PWA.inApp`) e a página sem internet responde 200; termos de uso e páginas legais com o contato vindo do servidor; ficha da loja em `android/loja/`.
+
 ### Próxima fase
-- Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)) e testar as compras com contas de teste.
+- Publicar numa faixa de teste da Google Play ([PLAY_STORE.md](PLAY_STORE.md)), testar as compras com contas de teste (inclusive as pendentes) e fazer o teste fechado.
 - Testar a história, os chefes e a economia com gente de verdade e ajustar os números (níveis, prêmios, chefes, custos em DNA e preços em cristais).
 - Personagem: mais opções de visual (e roupas ganhas no jogo).
 - Mais conteúdo depois da história: novos covis, eventos, missões diárias.

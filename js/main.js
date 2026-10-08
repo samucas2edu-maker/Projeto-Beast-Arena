@@ -14,4 +14,6 @@ window.addEventListener('DOMContentLoaded', () => {
   Net.init();
   PWA.init();
   Game.boot();   // confere o servidor e a sessão antes de mostrar qualquer coisa
+  // atalhos de teclado no computador (v0.37): B Bolsa, E Equipe, P Profissões, J Diário, M mapa, O Social
+  document.addEventListener('keydown', (e) => Screens.onShortcut(e));
 });

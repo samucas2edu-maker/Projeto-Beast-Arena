@@ -1,0 +1,109 @@
+// App Android do Beast Arena (TWA). Estrutura baseada no modelo de projeto do Bubblewrap
+// (Google, licença Apache 2.0), sem o gerador: o que muda de um servidor para outro fica em
+// android/gradle.properties (ou -P na linha de comando, como faz o GitHub Actions).
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+def prop = { String k, String fallback ->
+    def v = project.findProperty(k)
+    return v != null && v.toString().trim() ? v.toString().trim() : fallback
+}
+def beastHost = prop('beast.host', '').toLowerCase()
+def beastPackage = prop('beast.package', 'com.beastarena.jogo')
+def beastDisplay = prop('beast.display', 'sticky-immersive')
+
+if (!(beastHost ==~ /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/)) {
+    throw new GradleException('Endereço do jogo vazio ou inválido: "' + beastHost + '". Ponha o domínio do servidor publicado, ' +
+        'sem https:// (ex.: beastarena.com.br), em android/gradle.properties (beast.host) ou na variável BEAST_HOST do repositório no GitHub. ' +
+        'Passo a passo em PLAY_STORE.md.')
+}
+if (!(beastPackage ==~ /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)) {
+    throw new GradleException('Nome de pacote inválido: "' + beastPackage + '" (ex.: com.beastarena.jogo).')
+}
+if (!['sticky-immersive', 'immersive', 'default'].contains(beastDisplay)) {
+    throw new GradleException('beast.display deve ser sticky-immersive, immersive ou default.')
+}
+
+// versão do app = versão do jogo (package.json); versionCode = maior x 1.000.000 + menor x 1.000 + correção
+// (sempre sobe; para mandar de novo a mesma versão à Play, passe -Pbeast.versionCode=<maior>)
+def game = new JsonSlurper().parse(rootProject.file('../package.json'))
+def vparts = game.version.tokenize('.').collect { it.replaceAll(/[^0-9].*$/, '') as int }
+def autoCode = vparts[0] * 1000000 + vparts[1] * 1000 + vparts[2]
+def versionCodeValue = prop('beast.versionCode', autoCode.toString()) as int
+
+// assinatura com a chave de upload da Play: variáveis de ambiente (GitHub Actions, segredos do
+// repositório) ou android/keystore.properties no seu computador (fora do git, como a chave)
+def ks = [:]
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) {
+    def p = new Properties()
+    ksFile.withInputStream { p.load(it) }
+    ks = [file: p.getProperty('storeFile'), pass: p.getProperty('storePassword'), alias: p.getProperty('keyAlias', 'upload'), keyPass: p.getProperty('keyPassword')]
+}
+if (System.getenv('ANDROID_KEYSTORE_FILE')) {
+    ks = [file: System.getenv('ANDROID_KEYSTORE_FILE'), pass: System.getenv('ANDROID_KEYSTORE_PASSWORD'),
+          alias: System.getenv('ANDROID_KEY_ALIAS') ?: 'upload', keyPass: System.getenv('ANDROID_KEY_PASSWORD')]
+}
+def canSign = ks.file && ks.pass
+
+android {
+    namespace 'com.beastarena.jogo'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId beastPackage
+        minSdk 24
+        targetSdk 36
+        versionCode versionCodeValue
+        versionName game.version
+
+        // o endereço do jogo; ?origem=app avisa o jogo de que ele está dentro do app (js/pwa.js)
+        resValue 'string', 'hostName', beastHost
+        resValue 'string', 'launchUrl', 'https://' + beastHost + '/?origem=app'
+        resValue 'string', 'webManifestUrl', 'https://' + beastHost + '/manifest.webmanifest'
+        resValue 'string', 'displayMode', beastDisplay
+        resValue 'string', 'providerAuthority', beastPackage + '.fileprovider'
+        // Digital Asset Links do lado do app (o do site é /.well-known/assetlinks.json, servido pelo servidor)
+        resValue 'string', 'assetStatements', '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], ' +
+            '\\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + beastHost + '\\"}}]'
+    }
+
+    signingConfigs {
+        if (canSign) {
+            upload {
+                storeFile rootProject.file(ks.file)
+                storePassword ks.pass
+                keyAlias ks.alias
+                keyPassword ks.keyPass ?: ks.pass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (canSign) signingConfig signingConfigs.upload
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // TWA (abre o jogo no Chrome em tela cheia) e Play Billing pela Digital Goods API. As versões
+    // são as do Bubblewrap 1.25 (a 2.7 ainda não saiu no repositório Maven da Google).
+    // billing 1.2.0 = Play Billing Library 8 (a Play exige a 8 ou mais nova desde 31/08/2026)
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+    implementation 'com.google.androidbrowserhelper:billing:1.2.0'
+}

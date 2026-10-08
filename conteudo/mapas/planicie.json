@@ -502,7 +502,7 @@
       "requires": { "quest": "cap8_santuario", "state": "done" },
       "lockedText": "Raios caem sem parar na subida. Só depois que o Sino tocar de novo dá para subir."
     },
-    { "x": 47, "y": 15, "w": 1, "h": 3, "to": "rio", "tx": 2, "ty": 19, "label": "Rio Cristalino" }
+    { "x": 47, "y": 15, "w": 1, "h": 3, "to": "rio", "tx": 2, "ty": 35, "label": "Rio Cristalino" }
   ],
   "npcs": [
     { "id": "treinador_planicie_0", "x": 40, "y": 9, "dir": "s" },
@@ -550,5 +550,5 @@
       "arena": "campo_de_raios"
     }
   ],
-  "plantaHash": "4a95392dfb549a98"
+  "plantaHash": "56bda66951cbc2d2"
 }

@@ -60,17 +60,8 @@ function createStore(H) {
       } else if (o.goods) {
         out.notes.push(...H.progress.applyRewards(p, o.goods));
       } else if (id === 'dye') {
-        const m = H.own(p, a.monster);
-        const hue = a.hue;
-        if (!Number.isInteger(hue) || !G.DYE_HUES.includes(hue)) fail(400, 'Tom inválido.');
-        const c = m.colors;
-        if (m.model) fail(409, m.name + ' é uma criatura única: as cores são só dela e não mudam com tinta.');
-        if (!c || typeof c.h !== 'number') fail(409, 'Esse monstro não pode ser pintado.');
-        if (Math.round(c.h) % 360 === hue) fail(409, m.name + ' já tem essa cor.');
-        // a cor secundária acompanha a principal (mantém o contraste escolhido pela família)
-        const shift = hue - c.h;
-        c.h = hue;
-        if (typeof c.h2 === 'number') c.h2 = ((c.h2 + shift) % 360 + 360) % 360;
+        // a cor secundária acompanha a principal (mantém o contraste escolhido pela família); a mesma conta das Tintas do Domador
+        const m = H.progress.dyeMonster(H.own(p, a.monster), a.hue);
         out.monster = m;
         out.notes.push(m.name + ' ganhou uma cor nova!');
       } else fail(400, 'Oferta inválida.');
@@ -83,13 +74,16 @@ function createStore(H) {
       const p = H.need(ctx);
       const id = typeof a.id === 'string' && has(G.COSMETICS, a.id) ? a.id : fail(400, 'Cosmético inválido.');
       const c = G.COSMETICS[id];
-      if (c.exclusive) fail(409, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : 'Exclusivo do Passe de Temporada.');
+      if (c.exclusive) fail(409, c.exclusive === 'sub' ? 'Exclusivo de quem assina.' : c.exclusive === 'event' ? 'Prêmio do Festival da Pesca.' : 'Exclusivo do Passe de Temporada.');
       if (!p.cosmetics) p.cosmetics = { owned: {} };
       if (p.cosmetics.owned[id]) fail(409, 'Você já tem ' + c.name + '.');
       H.progress.spendCrystals(p, c.price, 'visual: ' + c.name);
       p.cosmetics.owned[id] = Date.now();
+      // comprou, já usa (v0.30: antes ficava guardado e parecia que não funcionava)
+      p.cosmetics[c.kind] = id;
       ctx.dirty = true;
-      return { notes: [c.name + ' é seu! Use em Loja de Cristais › Visual.'] };
+      ctx.after = () => pushCosmetics(ctx.account.id, p);
+      return { notes: [c.name + ' é seu e já está em uso! Troque ou tire em Loja de Cristais › Visual.'] };
     };
     Cmd['cosmetic.equip'] = (ctx, a) => {
       const p = H.need(ctx);
@@ -102,7 +96,7 @@ function createStore(H) {
       if (!p.cosmetics) p.cosmetics = { owned: {} };
       p.cosmetics[kind] = id;
       ctx.dirty = true;
-      if (kind === 'nameColor') ctx.after = () => H.world.setNameColor(ctx.account.id, id ? G.COSMETICS[id].color : null);
+      ctx.after = () => pushCosmetics(ctx.account.id, p);
       return {};
     };
     // extrato de cristais (as últimas mudanças)
@@ -112,16 +106,21 @@ function createStore(H) {
     };
   }
 
-  // cor do nome de quem entra no mundo (cosmético em uso)
+  // o mundo mostra a todos a cor do nome e a aura (embaixo do treinador) em uso
+  function pushCosmetics(accountId, p) {
+    const nc = G.cosmeticOn(p, 'nameColor', Date.now()), au = G.cosmeticOn(p, 'aura', Date.now());
+    H.world.setCosmetics(accountId, nc ? G.COSMETICS[nc].color : null, au || null);
+  }
   function attach() {
     H.world.onHello((sess, account) => {
       const p = H.db.loadPlayer(account.id);
-      const id = p && G.cosmeticOn(p, 'nameColor', Date.now());
-      sess.nc = id ? G.COSMETICS[id].color : null;
+      const nc = p && G.cosmeticOn(p, 'nameColor', Date.now()), au = p && G.cosmeticOn(p, 'aura', Date.now());
+      sess.nc = nc ? G.COSMETICS[nc].color : null;
+      sess.aura = au || null;
     });
   }
 
-  return { register, attach, READ_ONLY: ['crystals.log'] };
+  return { register, attach, pushCosmetics, READ_ONLY: ['crystals.log'] };
 }
 
 module.exports = { createStore };

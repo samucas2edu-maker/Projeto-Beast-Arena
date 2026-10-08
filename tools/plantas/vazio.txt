@@ -1,0 +1,245 @@
+id: vazio
+name: O Vazio
+biome: void
+arena: margem_do_vazio
+
+== terreno ==
+jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjjjjjjdjjjjjjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjjgggddggKgjjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjgjjjjjjjjjjIggggddgggggIjjjjjjjjjjjjgjjjjjjj
+jjjjjgggggggjjjjjjggRIgdddggggggjjjjjjjjjgggggjjjjjj
+jjjjgggggggggjjjjjggRgKdddgggIggKjjjjjjggggggggggjjj
+jjjjgggggggggjjjjIggKgIdddgggggggIjjjjgggggggggggjjj
+jjjgggggggggggjjjjgIggggddgggggggjjjjjgggggggggggjjj
+jjggggggddgggggbbbggggKgddgggRggbbbbbbggggddgggggjjj
+jjggggggddggggbbbbbIggggddgRgggIbbbbbggggdddggggggjj
+jjggggggdddgggjjjjjjgRKKddggggjjjjjjjjgggddggggggjjj
+jjjggggggdddggjjjjjjjjjjddbjjjjjjjjjjjggdddggggggjjj
+jjjggggggdddggjjjjjjjjjjddbjjjjjjjjjjjjddddggggggjjj
+jjjjggggggdddbjjjjjjjjjRddbjjjjjjjjjjjddddgggggggjjj
+jjjjjggggggddbjjjjjjjjggddggggjjjjjjjjdddggggggjjjjj
+jjjjjjjjgjjddbjjjjjRKgKgddggggggjjjjjjddbjggggjjjjjj
+jjjjjjjjjjjddbjjjjjgggRIddggKggIjjjjjjddbjjjjjjjjjjj
+jjjjjjjjjjjddbjjjjjIgggKdddKgggRjjjjjjddbjjjjjjjjjjj
+jjjjjjjjjjjddbjjjjggggIRdddKgggggjjjjjddbjjjjjjjjjjj
+jjjjjjjjjjjddbjjjjjggIgRgddgggIggjjjjjddbjjjjjjjjjjj
+jjjjjjjjjjjddbjjjjjggKKggddgggggjjjjjjddbjjjjjjjjjjj
+jjjjjjjjjjjddggjjjjjgggIgddgggKjjjjjjjddgjjjjjjjjjjj
+jjjjjjjjgggddggggjjjjjIggddgKjjjjjjgggddgggjjjjjjjjj
+jjjjjjgggggggggggggjjjjgbddjjjjjjggggggggggggjjjjjjj
+jjjjjjgggggggggggggjjjjjdddjjjjjjjggggggggggggjjjjjj
+jjjjjggggggdddgggggjjjjjddbjjjjjjggggdddgggggggjjjjj
+jjjjjggggggddddddgggjjjjddbjjjjjjgddddddgggggggjjjjj
+jjjjjjggggggdddddddddbbbddbbbbddddddddggggggggjjjjjj
+jjjjjjggggggggggddddddddddbddddddddgggggggggggjjjjjj
+jjjjjjjggggggggggjjjjjjjdddjjjjjjjgggggggggggjjjjjjj
+jjjjjjjjggggggggjjjjjjjjdddjjjjjjjjjgggggggjjjjjjjjj
+jjjjjjjjjjjjgggjjjjjjjjjddbjjjjjjjjjjjjjjgjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjjjjjddbjjjjjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjggggddgggggjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjgggggddgggggggjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjgEEgggddggggggggjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjgggggggddgggggggggjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjggggggggddgggggggggjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjgggggggddgggggggggjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjgggggggddggggggggjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjgggggddgggggggjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjggggdddggggjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjjjjjdddgjjjjjjjjjjjjjjjjjjjjjjjj
+jjjjjjjjjjjjjjjjjjjjjjjjdddjjjjjjjjjjjjjjjjjjjjjjjjj
+
+== marcas ==
+....................................................
+....................................................
+....................................................
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd..........K...........eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeezeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+..ddddddddddddd...........3..........eeeeeeeeeeeee..
+..ddddddddddddd......................eeeeeeeeeeeee..
+....................................................
+....................................................
+....................................................
+....................................................
+....................................................
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbxbbbbb............cccccyccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+.....bbbbbbbbbbbbbbb............ccccccccccccccc.....
+....................................................
+................aaaaaaaaaaaaaaaaaaa.................
+................aaaaaaaaaaaaaaaaaaa.................
+................aaaaaaaaaaaaaaaaaaa.................
+................aaaaaaa2aaaaaaaaaaa.................
+................aaaaaaaaaaaaaaaaaaa.................
+................aaaaaaaaaaa1aaaaaaa.................
+................aaaaaaaaaaaaaaaaaaa.................
+................aaaaaaaaa@paaaaaaaa.................
+................aaaaaaaaaaaaaaaaaaa.................
+....................................................
+........................SSS.........................
+
+== legenda ==
+{
+  "marcas": {
+    "p": {
+      "entrada": "paraiso"
+    },
+    "S": {
+      "portal": "paraiso",
+      "entrada": "vazio",
+      "label": "O Paraíso"
+    },
+    "1": {
+      "npc": "elias_vazio",
+      "dir": "w",
+      "if": {
+        "all": [
+          {
+            "quest": "cap13_vazio",
+            "state": "active"
+          },
+          {
+            "not": {
+              "quest": "cap13_vazio",
+              "step": 8
+            }
+          }
+        ]
+      }
+    },
+    "2": {
+      "npc": "nina_vazio",
+      "dir": "e",
+      "if": {
+        "quest": "cap13_vazio"
+      }
+    },
+    "3": {
+      "npc": "mortimer_vazio",
+      "dir": "s"
+    },
+    "x": {
+      "npc": "treinador_vazio_0",
+      "dir": "e"
+    },
+    "y": {
+      "npc": "treinador_vazio_1",
+      "dir": "w"
+    },
+    "z": {
+      "npc": "treinador_vazio_2",
+      "dir": "w"
+    },
+    "K": {
+      "chefe": "a_verdade"
+    },
+    "a": {
+      "area": "margem",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        83,
+        85
+      ],
+      "families": {
+        "ghost": 25,
+        "mythic": 20,
+        "aberration": 15,
+        "elemental": 12
+      }
+    },
+    "b": {
+      "area": "ilha_oeste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        85,
+        87
+      ],
+      "families": {
+        "ghost": 22,
+        "mythic": 22,
+        "aberration": 15,
+        "god": 6
+      }
+    },
+    "c": {
+      "area": "ilha_leste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        87,
+        90
+      ],
+      "families": {
+        "mythic": 25,
+        "ghost": 18,
+        "elemental": 15,
+        "god": 7
+      }
+    },
+    "d": {
+      "area": "abismo_oeste",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        91,
+        95
+      ],
+      "families": {
+        "mythic": 25,
+        "ghost": 20,
+        "god": 9,
+        "aberration": 15
+      }
+    },
+    "e": {
+      "area": "abismo_leste",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        96,
+        100
+      ],
+      "families": {
+        "mythic": 28,
+        "god": 10,
+        "ghost": 20,
+        "elemental": 15
+      },
+      "arena": "olho_do_vazio"
+    }
+  }
+}

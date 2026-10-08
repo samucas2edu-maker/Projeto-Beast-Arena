@@ -16,8 +16,16 @@ const WORLD_SPEED = 4.2;        // células por segundo (jogadores)
 const MONSTER_SPEED = 2.2;      // células por segundo (monstros passeando)
 const BOSS_SPEED = 1.1;         // chefes passeiam na metade da velocidade (são enormes)
 const TALK_RANGE = 1;           // distância (em células, Chebyshev) para falar com NPC
-const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa
+const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa (peixe na água: da margem, até aqui)
+const BOSS_RANGE = 4;           // distância para entrar na sala do chefe (e continuar nela)
+const BOSS_ROAM = 5;            // o chefe passeia até 5 células de onde ele mora
 const MAX_PATH = 90;            // passos por pedido de movimento
+// Músicas (v0.37, js/songs.js): cada área tem a do mapa, a da luta e a do chefe. As áreas são as regiões (os biomas,
+// a música que o mapa toca sem o campo "music") e estas, que um mapa escolhe pelo campo "music"
+const MUSIC_AREAS = ['vila', 'desafios'];
+// Ilha dos Desafios (v0.37): grupo mínimo para entrar e lutar, e até onde do líder (células) quem é do grupo entra na luta
+const CHALLENGE_PLAYERS = 2;
+const CHALLENGE_NEAR = 6;
 
 // Terrenos (letra na grade). walk: dá para andar. art: estilo de pintura (js/worldart.js)
 const TERRAIN = {
@@ -39,6 +47,10 @@ const TERRAIN = {
   t: { name: 'Piso de azulejo', walk: true, art: 'tile' },             // Casa de Cura
   k: { name: 'Piso de ladrilho xadrez', walk: true, art: 'checker' },  // Laboratório
   x: { name: 'Parede', walk: false, art: 'wall' },
+  // (v0.32) gelo (lago congelado: anda por cima), lodo tóxico (poças do laboratório) e o abismo do Vazio
+  z: { name: 'Gelo', walk: true, art: 'ice' },
+  y: { name: 'Lodo tóxico', walk: false, art: 'toxic' },
+  j: { name: 'Abismo', walk: false, art: 'abyss' },
 };
 const TERRAIN_IDS = Object.keys(TERRAIN);
 
@@ -125,7 +137,7 @@ const WORLD_OBJECT_IDS = Object.keys(WORLD_OBJECTS);
 // vila). As casas começam pelo estilo do bioma (HOME_STYLE_OF: 0 enxaimel, 1 pedra, 2 toras, 3 taipa com sapê);
 // o resto sai da posição.
 const OBJECT_STYLES = { house: 4, bigHouse: 4, tent: 2, stall: 4, planter: 2 };
-const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0 };
+const HOME_STYLE_OF = { forest: 3, river: 2, swamp: 2, mountain: 1, plains: 3, volcano: 1, ruins: 1, sanctuary: 0, snow: 2, lab: 1, core: 1, paradise: 0, void: 1 };
 function objectVariants(map) {
   const n = {}, base = hashString(String(map.id || ''));
   return map.objects.map(([type, x, y]) => {
@@ -148,6 +160,30 @@ const EMOTES = {
 const EMOTE_IDS = Object.keys(EMOTES);
 
 // Grade de passagem de um mapa: 1 = livre, 0 = bloqueado (terreno ou objeto)
+// água por onde se navega (v0.29: barco ou montaria que nada ou voa): água funda ("w") sem objeto que bloqueie
+// (tronco morto, rocha, barco ancorado); vitórias-régias e juncos não bloqueiam
+function buildWaterGrid(map) {
+  const W = map.width, H = map.height;
+  const grid = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (map.ground[y][x] === 'w') grid[y * W + x] = 1;
+  for (const o of map.objects) {
+    const def = WORLD_OBJECTS[o[0]];
+    if (!def || def.block === false) continue;
+    const [fw, fh] = def.foot;
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) {
+      const x = o[1] + i, y = o[2] - j;
+      if (x >= 0 && y >= 0 && x < W && y < H) grid[y * W + x] = 0;
+    }
+  }
+  return grid;
+}
+// por onde voa quem está montado numa sela que voa (v0.33): por cima de tudo (objetos, água, lava, penhascos, nuvens,
+// paredes em ruínas), sem sair do mapa; quem usa marca os NPCs (servidor: os que todos veem; aparelho: os visíveis).
+// Dentro dos estabelecimentos (mapas "private") ninguém voa: a grade é a de andar.
+function buildFlyGrid(map) {
+  if (map.private) return buildWalkGrid(map);
+  return new Uint8Array(map.width * map.height).fill(1);
+}
 function buildWalkGrid(map) {
   const W = map.width, H = map.height;
   const grid = new Uint8Array(W * H);

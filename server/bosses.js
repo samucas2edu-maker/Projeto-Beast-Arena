@@ -19,9 +19,15 @@
 //    "kind": "boss"), e uma chance de docilizar o chefe, só com a
 //    poção especial (Soberana para regional, Celeste para global),
 //    uma tentativa por vitória (boss.docilize).
+//  - Caçada aos Soberanos (v0.33, depois de vencer A Verdade): todo
+//    dia um chefe sorteado (qualquer Soberano ou Boss Global; desde a
+//    v0.35 o mesmo para todos os jogadores) volta no nível da caçada, e
+//    cada jogador o enfrenta sozinho (até 3 monstros) no mapa do chefe;
+//    um por dia, energia por tentativa, e o docilizado já vem nesse nível
+//    (hunt.info/hunt.fight; a caçada também fica na lista de eventos).
 // =============================================================
 
-const { capturedRegional, asCreature } = require('./content');
+const { capturedRegional, asCreature, bossSummonSpecs, huntBossSpec } = require('./content');
 
 const CAPTURE_MS = 10 * 60e3;   // tempo para tentar docilizar depois de vencer
 const MAX_MONSTERS = 3;          // por jogador
@@ -127,18 +133,7 @@ function createBosses(H) {
         if (!p || p.phase !== 'playing' || p.encounter || !Array.isArray(mb.monsterIds)) return;
         if (cooldownLeft(p, def) > 0) return;
         if (H.progress.energyOf(p).v < G.ENERGY.cost[def.type]) return;   // sem energia: fica de fora
-        const mons = [];
-        for (const id of mb.monsterIds) {
-          if (mons.length >= (quota[i] || 1)) break;
-          if (typeof id !== 'string' || !has(p.monsters, id) || !p.team.includes(id) || mons.some((x) => x.m.id === id)) continue;
-          const m = p.monsters[id];
-          if (m.ko || !(m.hpFrac > 0)) continue;
-          // o mesmo id em dois jogadores quebraria a luta (vida, vínculos): garante ids únicos
-          const copy = H.clone(m);
-          if (uids.has(copy.id)) copy.id = H.newId('m');
-          uids.add(copy.id);
-          mons.push({ m, copy });
-        }
+        const mons = takeMons(p, mb.monsterIds, quota[i] || 1, uids);
         // teto das lutas (conferido ao entrar na sala; aqui de novo): quem não pode, fica de fora
         if (mons.length && G.levelCapIssue(mons.map((x) => x.m), [{ level: bossLevel(def) }])) return;
         if (mons.length) list.push({ accountId: mb.accountId, p, mons });
@@ -147,107 +142,275 @@ function createBosses(H) {
       if (def.type === 'regional' && list.length !== 1) return null;
       // a luta vai acontecer: cada um paga a energia (a transação desfaz tudo se algo falhar)
       for (const x of list) { H.progress.spendEnergy(x.p, G.ENERGY.cost[def.type], 'enfrentar ' + def.name); H.progress.dailyTask(x.p, 'bossFight'); }
-      // comida com bônus do Cozinheiro: cada um nos próprios monstros (gasta uma das lutas dela)
-      for (const x of list) x.food = H.jobs.foodFor(x.p, x.mons.map((mm) => mm.copy));
       const bossMon = def.type === 'regional' ? sovereign(list[0].p, def) : def.mon;
-      const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases } });
-      if (uids.has(boss.id)) boss.id = H.newId('b');
-      const map = C().maps[mapId];
-      const arena = H.arenaLayout(def.arena || (map && map.arena) || null);
-      const teamA = [];
-      for (const x of list) for (const mm of x.mons) teamA.push(mm.copy);
-      // vínculos só entre monstros do mesmo jogador
-      const bonds = {};
-      for (const x of list) Object.assign(bonds, H.battleBonds(x.p, x.mons.map((mm) => mm.copy.id)));
-      const setup = H.clone({
-        teamA, teamB: [boss], biome: arena ? arena.biome : (map ? map.biome : 'forest'), mode: 'boss', bonds, seed: H.newSeed(), trainerName: def.name,
-        arena, arenaSeed: arena ? arena.bgSeed : undefined, auras: H.auraMap(list.map((x) => [x.p, x.mons.map((mm) => mm.copy.id)])),
-      });
-      const b = H.simulate(setup);
+      const spec = { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases };
+      // Canto dos Ecos (v0.32): os chefes que ele pode chamar vão na montagem (o aparelho chama o mesmo eco)
+      if (def.summons && def.summons.length) spec.summons = bossSummonSpecs(G, C().bosses, def);
+      const { b, setup } = simulateFight(def, mapId, list, bossMon, spec, uids);
       const won = b.winner === 0;
       const result = H.outcome(b);
       const out = {};
-      const xpTotal = G.xpForEnemy(bossMon.level) * (def.type === 'global' ? 6 : 4);
-      const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
       for (const x of list) {
-        const { p } = x;
-        const notes = [];
-        let rewards = null;
-        p.stats.battles++;
-        const xp = [];
-        const xpB = won ? H.progress.xpBonus(p) : null;
-        const xpMult = xpB ? xpB.mult : 1;
-        // XP pela diferença de nível (v0.24): o chefe comparado ao monstro mais fraco que este jogador levou
-        const teamMin = Math.min(...x.mons.map((mm) => mm.m.level));
-        const gapMult = G.levelXpMult(teamMin, bossMon.level);
-        for (const mm of x.mons) {
-          const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
-          const m = mm.m;
-          m.ko = f.ko;
-          m.hpFrac = f.ko ? 0 : G.clamp(f.hp / f.maxHp, 0.01, 1);
-          m.battles = (m.battles || 0) + 1;
-          if (!won) continue;
-          m.wins = (m.wins || 0) + 1;
-          const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult * gapMult);
-          const before = m.level;
-          G.addXp(m, amount);
-          H.progress.leveled(p, m);
-          xp.push({ id: m.id, name: m.name, amount, before, after: m.level });
-        }
-        if (won) {
-          p.stats.wins++;
-          p.stats.bossWins++;
-          if (!p.bosses) p.bosses = {};
-          const first = !p.bosses[def.id];
-          p.bosses[def.id] = (p.bosses[def.id] || 0) + 1;
-          if (def.type === 'regional') {
-            if (!p.bossAt) p.bossAt = {};
-            p.bossAt[def.id] = Date.now();
-          }
-          // bônus da Loja de Cristais valem também contra chefes (ouro do prêmio, DNA e XP)
-          const gm = H.progress.boostMult(p, 'gold');
-          const base = def.rewards || {};
-          const got = H.progress.applyRewards(p, gm > 1 && base.gold ? Object.assign({}, base, { gold: Math.round(base.gold * gm) }) : base, null, 'chefe: ' + def.name);
-          const [dBase, dLevel] = E.bossDna[def.type];
-          const dna = Math.round((dBase + dLevel * bossMon.level) * H.progress.boostMult(p, 'dna'));
-          H.progress.gainDna(p, dna);
-          got.push('+' + dna + ' DNA');
-          const firstCr = first ? E.bossFirstCrystals[def.type] || 0 : 0;
-          if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
-          const boosts = H.progress.boostWin(p);
-          H.progress.passXp(p, 'boss');
-          H.progress.seen(p, bossMon);
-          // profissões: receita que cai do chefe e o que o Caçador extrai dele
-          const rc = H.jobs.recipeDrop(p, def.type, bossMon.level, H.rand);
-          if (rc) got.push(G.ITEMS[rc].name);
-          const extract = H.jobs.trapperExtract(p, [bossMon], H.rand);
-          if (extract) { for (const [id, n] of Object.entries(extract.items)) got.push('+' + n + ' ' + G.ITEMS[id].name + ' (Caçador)'); notes.push(...extract.notes); }
-          // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória
-          let capture = null;
-          const owned = def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id);
-          if (def.capture > 0 && potion && !owned) {
-            p.capture = { boss: def.id, type: def.type, until: Date.now() + CAPTURE_MS, mon: def.type === 'regional' ? H.clone(bossMon) : null };
-            capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until };
-          }
-          if (def.type === 'regional') delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
-          rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined,
-            xpLevel: gapMult < 1 ? { min: teamMin, mult: gapMult } : undefined };
-          H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
-        } else p.stats.losses++;
-        H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens
-        notes.push(...H.progress.check(p));
-        db.savePlayer(x.accountId, p, Date.now());
-        out[x.accountId] = { state: p, rewards, notes, monsterIds: x.mons.map((mm) => mm.copy.id) };
+        const r = settle(def, mapId, x, b, won, bossMon, null);
+        db.savePlayer(x.accountId, x.p, Date.now());
+        out[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, monsterIds: x.mons.map((mm) => mm.copy.id) };
       }
       return { setup, result, won, duration: b.time, members: out };
     });
   }
+  // os monstros que o jogador leva (da equipe ativa, sem repetir, sem nocaute; até `max`), cada um com uma cópia para
+  // a luta (o mesmo id em dois jogadores quebraria a luta: vida, vínculos)
+  function takeMons(p, ids, max, uids) {
+    const mons = [];
+    for (const id of ids) {
+      if (mons.length >= max) break;
+      if (typeof id !== 'string' || !has(p.monsters, id) || !p.team.includes(id) || mons.some((x) => x.m.id === id)) continue;
+      const m = p.monsters[id];
+      if (m.ko || !(m.hpFrac > 0)) continue;
+      const copy = H.clone(m);
+      if (uids.has(copy.id)) copy.id = H.newId('m');
+      uids.add(copy.id);
+      mons.push({ m, copy });
+    }
+    return mons;
+  }
+  // a luta: os monstros de cada jogador contra o chefe (bossMon com o spec: vida, dano, comportamentos), simulada aqui
+  function simulateFight(def, mapId, list, bossMon, spec, uids) {
+    // comida com bônus do Cozinheiro: cada um nos próprios monstros (gasta uma das lutas dela)
+    for (const x of list) x.food = H.jobs.foodFor(x.p, x.mons.map((mm) => mm.copy));
+    const boss = Object.assign(H.clone(bossMon), { hpFrac: 1, ko: false, boss: spec });
+    if (uids.has(boss.id)) boss.id = H.newId('b');
+    const map = C().maps[mapId];
+    const arena = H.arenaLayout(def.arena || (map && map.arena) || null);
+    const teamA = [];
+    for (const x of list) for (const mm of x.mons) teamA.push(mm.copy);
+    // vínculos só entre monstros do mesmo jogador
+    const bonds = {};
+    for (const x of list) Object.assign(bonds, H.battleBonds(x.p, x.mons.map((mm) => mm.copy.id)));
+    const setup = H.clone({
+      teamA, teamB: [boss], biome: arena ? arena.biome : (map ? map.biome : 'forest'), mode: 'boss', bonds, seed: H.newSeed(), trainerName: def.name,
+      arena, arenaSeed: arena ? arena.bgSeed : undefined, auras: H.auraMap(list.map((x) => [x.p, x.mons.map((mm) => mm.copy.id)])),
+    });
+    return { b: H.simulate(setup), setup };
+  }
+  // o que um jogador leva da luta (x.p muda aqui; quem chama grava): vida dos monstros, experiência, prêmio, conquistas,
+  // missões e a chance de docilizar. hunt: a Caçada do dia ({ day, level }): o prêmio é o da caçada, o Soberano de
+  // sempre continua guardado (sem espera de volta) e o docilizado vem no nível da caçada
+  function settle(def, mapId, x, b, won, bossMon, hunt) {
+    const { p } = x;
+    const notes = [];
+    let rewards = null;
+    const xpTotal = G.xpForEnemy(bossMon.level) * (def.type === 'global' && !hunt ? 6 : 4);
+    const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
+    p.stats.battles++;
+    const xp = [];
+    const xpB = won ? H.progress.xpBonus(p) : null;
+    const xpMult = xpB ? xpB.mult : 1;
+    // XP pela diferença de nível (v0.24): o chefe comparado ao monstro mais fraco que este jogador levou
+    const teamMin = Math.min(...x.mons.map((mm) => mm.m.level));
+    const gapMult = G.levelXpMult(teamMin, bossMon.level);
+    for (const mm of x.mons) {
+      const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
+      const m = mm.m;
+      m.ko = f.ko;
+      m.hpFrac = f.ko ? 0 : G.clamp(f.hp / f.maxHp, 0.01, 1);
+      m.battles = (m.battles || 0) + 1;
+      if (!won) continue;
+      m.wins = (m.wins || 0) + 1;
+      const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult * gapMult);
+      const before = m.level;
+      G.addXp(m, amount);
+      H.progress.leveled(p, m);
+      xp.push({ id: m.id, name: m.name, amount, before, after: m.level });
+    }
+    if (won) {
+      p.stats.wins++;
+      p.stats.bossWins++;
+      if (!p.bosses) p.bosses = {};
+      const first = !p.bosses[def.id];
+      p.bosses[def.id] = (p.bosses[def.id] || 0) + 1;
+      if (def.type === 'regional' && !hunt) {
+        if (!p.bossAt) p.bossAt = {};
+        p.bossAt[def.id] = Date.now();
+      }
+      // bônus da Loja de Cristais valem também contra chefes (ouro do prêmio, DNA e XP)
+      const gm = H.progress.boostMult(p, 'gold');
+      const base = (hunt ? huntRewards(def) : def.rewards) || {};
+      const got = H.progress.applyRewards(p, gm > 1 && base.gold ? Object.assign({}, base, { gold: Math.round(base.gold * gm) }) : base, null, (hunt ? 'caçada: ' : 'chefe: ') + def.name);
+      const [dBase, dLevel] = E.bossDna[def.type];
+      const dna = Math.round((dBase + dLevel * bossMon.level) * H.progress.boostMult(p, 'dna'));
+      H.progress.gainDna(p, dna);
+      got.push('+' + dna + ' DNA');
+      // cristais (v0.36): na primeira vitória, pelo nível do chefe; nas outras (fora da caçada, que tem o prêmio dela),
+      // uma chance que sobe com o nível dele
+      const [crBase, crLevel] = E.bossFirstCrystals[def.type] || [0, 0];
+      const firstCr = first ? Math.round(crBase + crLevel * bossMon.level) : 0;
+      if (firstCr) { H.progress.gainCrystals(p, firstCr, 'primeira vitória: ' + def.name); got.push('+' + firstCr + ' cristais (primeira vitória)'); }
+      else if (!hunt) {
+        const wc = G.winCrystals(bossMon.level, 'boss');
+        if (H.rand() < wc.chance) { H.progress.gainCrystals(p, wc.n, 'chefe: ' + def.name); got.push('+' + wc.n + ' cristais'); }
+      }
+      const boosts = H.progress.boostWin(p);
+      const passGot = H.progress.passXp(p, 'boss');
+      H.progress.seen(p, bossMon);
+      // profissões: receita que cai do chefe e o que o Caçador extrai dele
+      const rc = H.jobs.recipeDrop(p, def.type, bossMon.level, H.rand);
+      if (rc) got.push(G.ITEMS[rc].name);
+      const extract = H.jobs.trapperExtract(p, [bossMon], H.rand);
+      if (extract) { for (const [id, n] of Object.entries(extract.items)) got.push('+' + n + ' ' + G.ITEMS[id].name + ' (Caçador)'); notes.push(...extract.notes); }
+      // a caçada do dia acabou (um chefe por dia); conta para as conquistas
+      if (hunt) {
+        p.hunt = { day: hunt.day, done: true, boss: def.id, at: Date.now() };
+        if (!p.hunted) p.hunted = {};
+        p.hunted[def.id] = (p.hunted[def.id] || 0) + 1;
+        p.stats.hunts = (p.stats.hunts || 0) + 1;
+        p.stats.huntKinds = Object.keys(p.hunted).length;
+        notes.push('Caçada aos Soberanos de hoje concluída: ' + def.name + ' (nível ' + hunt.level + '). Amanhã tem outro chefe.');
+      }
+      // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória (na caçada, no nível dela)
+      let capture = null;
+      const owned = def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id);
+      if (def.capture > 0 && potion && !owned) {
+        p.capture = { boss: def.id, type: def.type, until: Date.now() + CAPTURE_MS, mon: def.type === 'regional' ? H.clone(bossMon) : null, level: hunt ? hunt.level : undefined };
+        capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until, level: hunt ? hunt.level : undefined };
+      }
+      if (def.type === 'regional' && !hunt) delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
+      // A Verdade vencida pela primeira vez: a Caçada aos Soberanos abre
+      const hc = huntCfg();
+      if (first && hc && def.id === hc.unlock) notes.push('Nova missão diária: Caçada aos Soberanos! Todo dia um chefe do vale volta no nível ' + hc.level + ' (veja no Diário).');
+      rewards = { xp, xpBonus: xpB.parts, got, first, capture, owned, boosts, food: x.food || undefined, extract: extract || undefined,
+        passXp: passGot || undefined, pass: passGot && H.season ? H.season.progressOf(p) : undefined,
+        xpLevel: gapMult < 1 ? { min: teamMin, mult: gapMult } : undefined, hunt: hunt ? { level: hunt.level } : undefined };
+      H.story.event(p, { type: 'defeat', kind: 'boss', boss: def.id, map: mapId, family: bossMon.family, element: bossMon.element }, notes, { map: mapId });
+    } else p.stats.losses++;
+    H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens
+    notes.push(...H.progress.check(p));
+    return { rewards, notes };
+  }
 
-  // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção)
-  function info(p, def) {
+  // ---------------- Caçada aos Soberanos (v0.33) ----------------
+  // Depois de vencer A Verdade pela primeira vez (mundo.json › cacada.unlock), todo dia um chefe do vale (qualquer
+  // Soberano ou Boss Global) volta no nível da caçada (90): cada jogador o enfrenta sozinho (até 3 monstros da equipe
+  // ativa), no mapa do chefe, por 60 de energia a tentativa. Vencendo, a caçada do dia acaba (um chefe por dia) e dá
+  // para tentar docilizar o chefe com a poção especial: ele já vem no nível da caçada. O chefe do dia é o MESMO PARA
+  // TODOS (v0.35, pedido do dono do jogo): sai de um sorteio por ciclo, igual em todo o servidor (a cada ciclo de N dias,
+  // N chefes, passam todos, numa ordem embaralhada); nada fica guardado (o mesmo dia tem sempre o mesmo chefe, e o
+  // Soberano do dia é o mesmo monstro, com as mesmas cores, para todo mundo).
+  // Os Bosses Globais (feitos para grupos) usam a vida e o dano de "cacada" (bosses.json): a versão para uma equipe solo.
+  const DAY_MS = 86400e3;
+  const huntCfg = () => C().world.cacada || null;
+  const huntOpen = (p) => { const c = huntCfg(); return !!(c && p.bosses && p.bosses[c.unlock] > 0); };
+  const lastHunt = new Map();   // conta -> hora da última luta da caçada (uma simulação a cada HUNT_GAP)
+  const HUNT_GAP = 3000;
+  function huntToday(p, now) {
+    const c = huntCfg();
+    const ids = Object.keys(C().bosses).sort();
+    const dayN = Math.floor(now / DAY_MS);          // dia UTC, o mesmo de progress.dayOf
+    const cycle = Math.floor(dayN / ids.length);
+    const rng = G.makeRng(G.hashString('cacada:' + cycle));   // sem a conta: o mesmo sorteio para todos
+    const order = ids.slice();
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+    const day = H.progress.dayOf(now);
+    return { day, boss: order[dayN % ids.length], done: !!(p.hunt && p.hunt.day === day && p.hunt.done), resetsAt: (dayN + 1) * DAY_MS, level: c.level, energy: c.energy };
+  }
+  // prêmio da caçada: o de mundo.json › cacada e os materiais do próprio chefe (sem as insígnias, que já vêm na caçada)
+  function huntRewards(def) {
+    const r = H.clone(huntCfg().rewards || {});
+    for (const [id, n] of Object.entries((def.rewards && def.rewards.items) || {})) {
+      if (id === 'bossToken') continue;
+      if (!r.items) r.items = {};
+      r.items[id] = (r.items[id] || 0) + n;
+    }
+    return r;
+  }
+  // o chefe da caçada: o Soberano é sorteado como os outros (pelo dia: o mesmo monstro para todos), o Boss Global é o
+  // de sempre; os dois no nível da caçada
+  function huntMon(t, def) {
+    let m;
+    if (def.type === 'regional') {
+      const sp = def.spec, seed = G.hashString('cacada:' + t.day + ':' + def.id);
+      m = H.clone(G.generateMonster({ family: sp.family, element: sp.element, level: t.level, biome: sp.biome, rng: G.makeRng(seed) }));
+      m.tint = G.rollBossTint(G.makeRng(G.hashString('cores:' + seed)));
+      m.size = sp.size;
+      if (def.model) asCreature(G, m, def.model);
+    } else m = H.clone(def.mon);
+    m.id = 'cacada_' + def.id;
+    m.name = def.name;
+    m.level = t.level;
+    m.xp = 0;
+    return m;
+  }
+  // o que a tela mostra da caçada de hoje (painel e diário)
+  function huntView(p, here) {
+    if (!huntOpen(p)) return null;
+    const t = huntToday(p, Date.now()), def = C().bosses[t.boss];
+    const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
+    return {
+      day: t.day, done: t.done, resetsAt: t.resetsAt, level: t.level, energy: t.energy, max: MAX_MONSTERS,
+      boss: { id: def.id, name: def.name, type: def.type, map: def.map, mapName: C().maps[def.map].name, mon: huntMon(t, def), hint: def.hint, mechanics: mechanicList(def) },
+      here: !!(here && here.map === def.map), rewards: huntRewards(def),
+      potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
+      owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
+      hunts: (p.stats && p.stats.hunts) || 0,
+    };
+  }
+  // a caçada no Diário (com a seta das missões até o chefe do dia)
+  function huntLog(p, here) {
+    const v = huntView(p, here);
+    if (!v) return null;
+    const goal = { type: 'defeat', count: 1, kind: 'boss', boss: v.boss.id };
+    return {
+      id: 'cacada', name: 'Caçada aos Soberanos', daily: true, hunt: v,
+      desc: 'Todo dia um chefe do vale volta no nível ' + v.level + ', o mesmo para todos os jogadores: enfrente-o sozinho (até ' + MAX_MONSTERS + ' monstros, ' + v.energy + ' de energia por tentativa) e tente docilizá-lo. Um chefe por dia.',
+      main: false, done: false, step: 0, steps: 1, n: v.done ? 1 : 0, count: null,
+      stepDesc: v.done ? 'Feita hoje! Amanhã tem outro chefe.' : 'Chefe de hoje: ' + v.boss.name + ' (nível ' + v.level + '), em ' + v.boss.mapName,
+      target: v.done ? null : { type: 'defeat', npc: null, map: v.boss.map, item: null, recipe: null, job: null },
+      guide: v.done ? null : H.story.guideFor(p, goal, here),
+      started: 0, finished: 0, rewards: v.rewards || {},
+    };
+  }
+  // a luta da caçada (comando: o jogador está no mapa do chefe, e o painel da caçada chama)
+  function huntFight(ctx, a) {
+    const p = H.need(ctx);
+    const c = huntCfg();
+    if (!c) fail(404, 'A caçada não está aberta neste mundo.');
+    const unlock = C().bosses[c.unlock];
+    if (!huntOpen(p)) fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (unlock ? unlock.name : 'o último chefe') + ' pela primeira vez.');
+    const now = Date.now();
+    const t = huntToday(p, now);
+    if (t.done) fail(409, 'Você já caçou hoje. Amanhã tem outro chefe.');
+    const def = C().bosses[t.boss];
+    const w = H.needWorld(ctx);
+    if (w.map !== def.map) fail(409, 'O chefe de hoje é ' + def.name + ', em ' + C().maps[def.map].name + ': vá até lá para caçá-lo.');
+    if (p.encounter) fail(409, 'Termine ou saia do encontro atual antes.');
+    if (now - (lastHunt.get(ctx.account.id) || 0) < HUNT_GAP) fail(429, 'Espere um pouco antes de caçar de novo.');
+    const team = pickTeam(p, a.monsters);
+    // teto das lutas: o chefe no máximo 10 níveis acima do monstro mais fraco que entra
+    H.levelCapFail(team, [{ level: t.level }]);
+    H.progress.needEnergy(p, t.energy, 'a caçada');
+    lastHunt.set(ctx.account.id, now);
+    H.progress.spendEnergy(p, t.energy, 'caçada: ' + def.name);
+    H.progress.dailyTask(p, 'bossFight');
+    const uids = new Set();
+    const x = { accountId: ctx.account.id, p, mons: takeMons(p, team.map((m) => m.id), MAX_MONSTERS, uids) };
+    const bossMon = huntMon(t, def);
+    const { b, setup } = simulateFight(def, def.map, [x], bossMon, huntBossSpec(G, C().bosses, def, t.level), uids);
+    const won = b.winner === 0;
+    const r = settle(def, def.map, x, b, won, bossMon, { day: t.day, level: t.level });
+    ctx.dirty = true;
+    ctx.after = () => H.world.battleStarted(ctx.account.id);   // "em combate" no mapa enquanto a luta passa na tela
+    return { battle: { id: H.newId('hunt'), setup }, result: H.outcome(b), won, boss: def.name, bossId: def.id, type: def.type, hunt: { level: t.level },
+      yours: x.mons.map((mm) => mm.copy.id), rewards: r.rewards, notes: r.notes };
+  }
+
+  // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção e, se ele é o chefe da
+  // caçada de hoje, a caçada)
+  function info(p, def, here) {
     const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
     const mon = def.type === 'regional' ? sovereign(p, def) : def.mon;
+    const hv = huntView(p, here);
     return {
+      hunt: hv && hv.boss.id === def.id ? hv : undefined,
       id: def.id, type: def.type, name: def.name, mon: H.clone(mon), hint: def.hint,
       mechanics: mechanicList(def), players: def.players, rewards: def.rewards,
       cooldown: Math.max(0, cooldownLeft(p, def)), wins: (p.bosses && p.bosses[def.id]) || 0,
@@ -266,7 +429,7 @@ function createBosses(H) {
       const w = H.needWorld(ctx);
       if (w.map !== def.map) fail(409, 'Esse chefe não está neste mapa.');
       const had = p.sovereigns && has(p.sovereigns, def.id);
-      const out = info(p, def);
+      const out = info(p, def, w);
       if (!had && def.type === 'regional') ctx.dirty = true;   // sorteou o Soberano agora: grava
       return { boss: out };
     };
@@ -289,6 +452,10 @@ function createBosses(H) {
       const mon = def.type === 'regional' ? capturedRegional(G, def.id, cap.mon) : H.clone(def.captured);
       mon.id = H.newId('m');
       mon.name = def.name;
+      // vencido na Caçada aos Soberanos: já vem no nível da caçada
+      if (Number.isInteger(cap.level) && cap.level > 0 && cap.level <= G.MAX_LEVEL) { mon.level = cap.level; mon.xp = 0; }
+      // nível máximo de docilização (v0.36): nenhum chefe vem acima do 90
+      if (mon.level > G.CAPTURE_MAX_LEVEL) { mon.level = G.CAPTURE_MAX_LEVEL; mon.xp = 0; }
       const where = H.addMonster(p, mon);
       p.stats.docilized++;
       H.progress.tamed(p, mon);
@@ -301,9 +468,18 @@ function createBosses(H) {
       if (p.capture) { p.capture = null; ctx.dirty = true; }
       return {};
     };
+    // Caçada aos Soberanos: o chefe de hoje (o painel e o diário; de qualquer lugar)
+    Cmd['hunt.info'] = (ctx) => {
+      const p = H.need(ctx);
+      const v = huntView(p, H.world.presence(ctx.account.id));
+      if (!v) { const c = huntCfg(), u = c && C().bosses[c.unlock]; fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (u ? u.name : 'o último chefe') + ' pela primeira vez.'); }
+      return { hunt: v };
+    };
+    // Caçada aos Soberanos: a luta (no mapa do chefe de hoje, sozinho, com até 3 monstros da equipe ativa)
+    Cmd['hunt.fight'] = huntFight;
   }
 
-  return { check, fight, info, lookFor, register, shares, READ_ONLY: [] };
+  return { check, fight, info, lookFor, register, shares, huntLog, huntView, huntToday, READ_ONLY: ['hunt.info'] };
 }
 
 // comportamentos do chefe para o painel (com a fase em que aparecem)

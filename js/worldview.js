@@ -2,7 +2,8 @@
 // =============================================================
 // Tela do mundo: desenha o mapa (câmera seguindo o personagem),
 // jogadores, NPCs e monstros, e trata o toque:
-//  - tocar no chão: anda até lá (o servidor calcula o caminho)
+//  - joystick (ligado por padrão; o lugar é escolhido pelo jogador): anda na direção do dedo
+//  - tocar no chão (com o joystick desligado): anda até lá (o servidor calcula o caminho)
 //  - tocar num NPC: vai até ele e conversa
 //  - tocar num monstro: vai até ele e começa o encontro
 //  - tocar num jogador: cartão com o nome (e acenar)
@@ -18,7 +19,7 @@ const WorldView = {
   marker: null,
   fx: [],
   lines: [],
-  keys: new Set(), keyT: 0,
+  keys: new Set(),
   bubbles: new Map(),
 
   MON_VIEW: { se: 'fr', e: 'sr', ne: 'br', nw: 'bl', w: 'sl', sw: 'fl' },
@@ -51,7 +52,8 @@ const WorldView = {
     const hud = el('div', { class: 'world-hud' });
     this.hud = {
       mapName: el('div', { class: 'wh-map' }),
-      quest: el('button', { class: 'wh-quest hidden', onclick: () => Screens.quests() }),
+      // a missão acompanhada (a Caçada aos Soberanos abre o painel dela)
+      quest: el('button', { class: 'wh-quest hidden', onclick: () => { const q = Game.trackedQuest(); if (q && q.daily) Screens.huntPanel(); else Screens.quests(); } }),
       party: el('button', { class: 'wh-party hidden', onclick: () => Screens.social('party') }),
       channel: el('button', { class: 'wh-chan', onclick: () => this.channelPicker(), title: 'Trocar de canal' }),
       net: el('span', { class: 'wh-net', title: 'Conexão' }),
@@ -72,14 +74,21 @@ const WorldView = {
       else if (e.key === 'Escape') this.toggleChat(false);
     });
     this.hud.input = chatInput;
-    hud.appendChild(el('div', { class: 'wh-bottom' }, [
-      this.hud.chatlog,
-      el('div', { class: 'wh-actions' }, [
-        el('button', { class: 'wh-btn', onclick: () => this.chatHistory(), 'aria-label': 'Histórico do chat' }, 'Log'),
-        el('button', { class: 'wh-btn', onclick: () => this.emotePicker(), 'aria-label': 'Emotes' }, ':)'),
-        el('button', { class: 'wh-btn', onclick: () => this.toggleChat(), 'aria-label': 'Conversar' }, 'Chat'),
-      ]),
-    ]));
+    // botão da montaria (v0.32.1): um toque monta, outro desce; fica ao lado do botão do menu
+    this.hud.mountBtn = el('button', { class: 'wh-btn wh-mount-btn hidden', onclick: () => this.mountTap() });
+    this.mountKey = null;
+    this.hud.corner = el('div', { class: 'wh-corner' }, [this.hud.mountBtn, this.menuEl()]);
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.hud.corner]));
+    // joystick (ligado por padrão): no centro do pé do mapa ou onde o jogador escolheu (placeJoy)
+    this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
+    this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
+    this.joyArt();
+    this.hud.joy.addEventListener('pointerdown', (e) => this.joyDown(e));
+    this.hud.joy.addEventListener('pointermove', (e) => this.joyDrag(e));
+    this.hud.joy.addEventListener('pointerup', (e) => this.joyUp(e));
+    this.hud.joy.addEventListener('pointercancel', (e) => this.joyUp(e));
+    this.hud.joy.addEventListener('contextmenu', (e) => e.preventDefault());
+    hud.appendChild(this.hud.joy);
     hud.appendChild(chatInput);
     root.appendChild(hud);
     this.root = root; this.canvas = canvas;
@@ -89,7 +98,7 @@ const WorldView = {
     this.lines = [];
     // toque / clique
     let down = null;
-    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.menuOpen) this.toggleMenu(false); });
     canvas.addEventListener('pointerup', (e) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
@@ -98,7 +107,7 @@ const WorldView = {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this._onKey = (e) => this.onKey(e);
-    this._onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
+    this._onKeyUp = (e) => this.onKeyUp(e);
     window.addEventListener('keydown', this._onKey);
     window.addEventListener('keyup', this._onKeyUp);
     this._onResize = () => this.fit();
@@ -111,8 +120,13 @@ const WorldView = {
       this.frame(t);
     };
     this.raf = requestAnimationFrame(loop);
-    setTimeout(() => this.fit(), 0);
+    setTimeout(() => {
+      this.fit();
+      // Configurações › ligar o joystick ou "Mudar posição": o editor abre já no mapa
+      if (this.pendingJoyEdit && this.root) { this.pendingJoyEdit = false; this.joyEdit(); }
+    }, 0);
     this.refreshHud();
+    this.applyJoystick();
     return root;
   },
   unmount() {
@@ -125,6 +139,8 @@ const WorldView = {
     this.root = null;
     this.bubbles.clear();
     this.keys.clear();
+    this.joy = null; this.joySent = null; this.joyEditing = null;
+    this.menuOpen = false;
   },
   isMounted() { return !!this.root && this.root.isConnected; },
 
@@ -149,6 +165,7 @@ const WorldView = {
     this.canvas.style.height = (this.VH * this.scale / dpr) + 'px';
     this.ctx.imageSmoothingEnabled = false;
     this.camInit = false;
+    this.placeJoy();
   },
 
   // ---------------- HUD ----------------
@@ -178,6 +195,7 @@ const WorldView = {
     this.refreshQuest();
     this.refreshParty();
     this.refreshChat();
+    this.refreshMount();
   },
   // quadro do grupo: quem está junto e em qual mapa
   refreshParty() {
@@ -218,6 +236,9 @@ const WorldView = {
     h.innerHTML = '';
     h.appendChild(el('b', null, q.name));
     h.appendChild(el('span', null, q.stepDesc + (q.count ? ' (' + q.n + '/' + q.count + ')' : '')));
+    // para onde ir (a seta dourada no mapa aponta para lá)
+    const g = q.guide;
+    if (g && (g.x != null || g.here)) h.appendChild(el('span', { class: 'quest-guide' }, g.here ? 'Aqui: ' + g.label : g.portal ? 'Siga a seta: ' + g.label.replace(/^Para /, 'para ') + (g.to ? ' (' + g.to + ')' : '') : 'Siga a seta: ' + g.label));
     Tips.maybe('missao');
   },
   refreshChat() {
@@ -291,6 +312,8 @@ const WorldView = {
       } else this.playerCard(e);
       return;
     }
+    // com o joystick ligado, tocar no chão não anda (NPCs, monstros, recursos e jogadores continuam no toque)
+    if (this.joyOn()) return;
     const x = Math.floor(p.x / WORLD_TILE), y = Math.floor(p.y / WORLD_TILE);
     if (x < 0 || y < 0 || x >= World.map.width || y >= World.map.height) return;
     this.marker = { x, y, t: performance.now(), bad: !World.isWalkable(x, y) };
@@ -298,14 +321,243 @@ const WorldView = {
   },
   onKey(e) {
     if (!this.isMounted() || UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (this.joyEditing) { if (e.key === 'Escape') this.joyEditEnd(false); return; }
     const k = e.key.toLowerCase();
     if (k === 'enter') { this.toggleChat(true); e.preventDefault(); return; }
-    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { this.keys.add(k); e.preventDefault(); }
+    if (this.MOVE_KEYS.includes(k)) {
+      e.preventDefault();
+      if (this.keys.has(k)) return;
+      this.keys.add(k);
+      this.joyTick(performance.now(), true);    // um toque rápido na tecla também anda (pelo menos uma célula)
+    }
   },
-  keyMove(t) {
-    if (!this.keys.size || t - this.keyT < 140) return;
-    const me = World.me();
-    if (!me) return;
+  // setas e WASD andam como o joystick (v0.33): segurar anda sem parar, soltar para na próxima célula
+  MOVE_KEYS: ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'],
+  onKeyUp(e) {
+    if (!this.keys.delete(e.key.toLowerCase())) return;
+    if (!this.joyDir()) this.joyStop();
+  },
+
+  // ---------------- joystick (v0.31; ligado por padrão desde a v0.31.1, desliga nas Configurações) ----------------
+  // Com ele ligado, tocar no chão não anda: o dedo no joystick pede um trecho curto na direção (até JOY_AHEAD células
+  // em linha reta, só por onde dá para pisar, sem cortar quina e parando num portal) e renova o pedido antes de o
+  // caminho acabar; soltar para na próxima célula. O mesmo pedido "go" do toque: o personagem anda na hora pela
+  // previsão (v0.33, World.predict) e o servidor confere e responde (no máximo um pedido a cada JOY_EVERY ms).
+  JOY_R: 40, JOY_AHEAD: 3, JOY_EVERY: 100,
+  JOY_DIRS: [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]],
+  joy: null, joySent: null, joyT: 0,
+  joyOn() { return !!Settings.v.joystick; },
+  applyJoystick() {
+    if (!this.root || !this.hud.joy) return;
+    const on = this.joyOn();
+    this.hud.joy.classList.toggle('hidden', !on);
+    this.root.classList.toggle('with-joy', on);
+    if (!on) { this.joyRelease(); if (this.joyEditing) this.joyEditEnd(false); }
+    this.placeJoy();
+  },
+
+  // ---------------- lugar do joystick (v0.31.1) ----------------
+  // Quem joga escolhe onde ele fica (ao ligar nas Configurações e em Configurações › Mudar posição): arrasta no
+  // próprio mapa ou toca onde quer. Fica guardado no aparelho (Settings.v.joyPos: o centro em frações da área do
+  // mapa, para valer em pé e deitado); sem escolha, fica no centro do pé do mapa, logo acima da aba Diário. Nunca
+  // sai do mapa nem cobre o botão do menu e o alto da tela (nome do mapa, missão, grupo, canal).
+  JOY_SIZE: 120, JOY_GAP: 8,
+  joyEditing: null, pendingJoyEdit: false, joyAt: null,
+  joyArea() {
+    const r = this.root && this.root.isConnected ? this.root.getBoundingClientRect() : null;
+    return r && r.width > 0 && r.height > 0 ? r : null;
+  },
+  // o lugar padrão: centro do pé do mapa, alinhado com a aba Diário (a do meio da barra de abas do celular)
+  joyDefault(area) {
+    let x = area.width / 2;
+    const tab = UI.tabbarEl && UI.tabbarEl.querySelector('button[aria-label="Diário"]');
+    const tr = tab ? tab.getBoundingClientRect() : null;
+    if (tr && tr.width > 0) x = tr.left + tr.width / 2 - area.left;
+    return { x, y: area.height - this.JOY_GAP - this.JOY_SIZE / 2 };
+  },
+  // o centro pedido, preso dentro do mapa e afastado do que não pode ficar coberto (sai pelo lado mais perto)
+  joyFit(area, x, y) {
+    const R = this.JOY_SIZE / 2, g = this.JOY_GAP, W = area.width, H = area.height;
+    const inX = (v) => clamp(v, R + g, Math.max(R + g, W - R - g)), inY = (v) => clamp(v, R + g, Math.max(R + g, H - R - g));
+    const free = (o, cx, cy) => cx + R <= o.l || cx - R >= o.r || cy + R <= o.t || cy - R >= o.b;
+    x = inX(x); y = inY(y);
+    const h = this.hud;
+    const boxes = [h.menuBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net].map((n) => {
+      if (!n || n.classList.contains('hidden')) return null;
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? { l: r.left - area.left - g, t: r.top - area.top - g, r: r.right - area.left + g, b: r.bottom - area.top + g } : null;
+    }).filter(Boolean);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const o of boxes) {
+        if (free(o, x, y)) continue;
+        const opts = [[inX(o.l - R), y], [inX(o.r + R), y], [x, inY(o.t - R)], [x, inY(o.b + R)]].filter(([cx, cy]) => free(o, cx, cy));
+        if (!opts.length) continue;
+        opts.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+        [x, y] = opts[0];
+      }
+    }
+    return { x, y };
+  },
+  // põe o joystick no lugar (o do editor, o escolhido ou o padrão). O chat do canto de baixo não fica embaixo dele:
+  // fica mais estreito, à esquerda do joystick, se sobra espaço (celular deitado), senão sobe para cima dele
+  placeJoy(pos) {
+    const j = this.hud.joy, area = this.joyArea();
+    if (!j || !area) return;
+    const want = pos !== undefined ? pos : this.joyEditing ? this.joyEditing.pos : Settings.v.joyPos;
+    const p = want ? { x: want.x * area.width, y: want.y * area.height } : this.joyDefault(area);
+    const c = this.joyFit(area, p.x, p.y), R = this.JOY_SIZE / 2;
+    this.joyAt = c;
+    j.style.left = Math.round(c.x - R) + 'px';
+    j.style.top = Math.round(c.y - R) + 'px';
+    let lift = 0, chatW = 0;
+    const cl = this.hud.chatlog;
+    if (this.joyOn() && cl) {
+      const left = cl.getBoundingClientRect().left - area.left, right = left + Math.min(420, window.innerWidth * 0.64);
+      if (c.x - R < right && c.x + R > left && c.y + R > area.height - 160) {
+        const room = Math.floor(c.x - R - 12 - left);
+        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(area.height - (c.y - R)));
+      }
+    }
+    this.root.style.setProperty('--joy-lift', lift + 'px');
+    if (chatW) this.root.style.setProperty('--joy-chat-w', chatW + 'px'); else this.root.style.removeProperty('--joy-chat-w');
+  },
+  // o editor: o mapa escurece, o joystick fica em destaque e vai para onde o dedo levar
+  joyEdit() {
+    if (!this.root || !this.hud.joy || this.joyEditing) return;
+    if (!this.joyOn()) Settings.set('joystick', true);
+    this.toggleMenu(false);
+    this.joyRelease();
+    this.joyEditing = { pos: Settings.v.joyPos, drag: null };
+    const preset = (side) => {
+      const a = this.joyArea();
+      if (!a || !this.joyEditing) return;
+      if (side === 'center') { this.joyEditing.pos = null; this.placeJoy(); return; }
+      // Esquerda e Direita no pé do mapa, como o Centro (a Direita ao lado dos botões do canto: montaria e menu)
+      const R = this.JOY_SIZE / 2, g = this.JOY_GAP, mb = this.hud.corner ? this.hud.corner.getBoundingClientRect() : null;
+      const xr = mb && mb.width > 0 ? mb.left - a.left - g - R : a.width - R - g;
+      const c = this.joyFit(a, side === 'left' ? R + g : xr, a.height - g - R);
+      this.joyEditing.pos = { x: Math.round(c.x / a.width * 1e4) / 1e4, y: Math.round(c.y / a.height * 1e4) / 1e4 };
+      this.placeJoy();
+    };
+    const layer = el('div', { class: 'wh-joy-edit' }, [
+      el('div', { class: 'wh-joy-card', role: 'dialog', 'aria-label': 'Posição do joystick' }, [
+        el('b', null, 'POSIÇÃO DO JOYSTICK'),
+        el('p', null, 'Arraste o joystick ou toque no mapa onde você quer que ele fique.'),
+        el('div', { class: 'wh-joy-btns' }, [
+          el('div', { class: 'btn-row' }, [
+            el('button', { class: 'btn small', onclick: () => preset('left') }, 'Esquerda'),
+            el('button', { class: 'btn small', onclick: () => preset('center') }, 'Centro'),
+            el('button', { class: 'btn small', onclick: () => preset('right') }, 'Direita'),
+          ]),
+          el('div', { class: 'btn-row' }, [
+            el('button', { class: 'btn small', onclick: () => this.joyEditEnd(false) }, 'Cancelar'),
+            el('button', { class: 'btn small primary', onclick: () => this.joyEditEnd(true) }, 'Pronto'),
+          ]),
+        ]),
+      ]),
+    ]);
+    // tocar no mapa (fora do quadro) leva o joystick para lá e já vai arrastando
+    layer.addEventListener('pointerdown', (e) => { if (e.target === layer) this.joyEditDown(e, true); });
+    layer.addEventListener('pointermove', (e) => this.joyEditMove(e));
+    layer.addEventListener('pointerup', (e) => this.joyEditUp(e));
+    layer.addEventListener('pointercancel', (e) => this.joyEditUp(e));
+    this.hud.joyEdit = layer;
+    this.hud.joy.parentNode.insertBefore(layer, this.hud.joy);
+    this.root.classList.add('joy-editing');
+    this.placeJoy();
+  },
+  joyEditDown(e, jump) {
+    const ed = this.joyEditing, area = this.joyArea();
+    if (!ed || !area) return;
+    e.preventDefault();
+    const px = e.clientX - area.left, py = e.clientY - area.top, c = this.joyAt || { x: px, y: py };
+    ed.drag = { id: e.pointerId, dx: jump ? 0 : c.x - px, dy: jump ? 0 : c.y - py };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* sem captura: segue pelos eventos do próprio elemento */ }
+    this.joyEditMove(e);
+  },
+  joyEditMove(e) {
+    const ed = this.joyEditing, area = this.joyArea();
+    if (!ed || !ed.drag || e.pointerId !== ed.drag.id || !area) return;
+    const c = this.joyFit(area, e.clientX - area.left + ed.drag.dx, e.clientY - area.top + ed.drag.dy);
+    ed.pos = { x: Math.round(c.x / area.width * 1e4) / 1e4, y: Math.round(c.y / area.height * 1e4) / 1e4 };
+    this.placeJoy();
+  },
+  joyEditUp(e) {
+    const ed = this.joyEditing;
+    if (ed && ed.drag && e.pointerId === ed.drag.id) ed.drag = null;
+  },
+  // Pronto: guarda no aparelho. Cancelar (ou Esc): volta para o lugar de antes
+  joyEditEnd(save) {
+    const ed = this.joyEditing;
+    if (!ed) return;
+    this.joyEditing = null;
+    if (this.hud.joyEdit) { this.hud.joyEdit.remove(); this.hud.joyEdit = null; }
+    if (this.root) this.root.classList.remove('joy-editing');
+    if (save) {
+      Settings.set('joyPos', ed.pos);
+      UI.toast('Joystick no lugar novo. Para mudar de novo: Configurações › Mudar posição.', 'ok');
+    } else this.placeJoy();
+  },
+  // desenho (pixel art ampliada pelo CSS): aro com as quatro setas e a bola dourada
+  joyArt() {
+    const base = this.hud.joy.querySelector('.wh-joy-base').getContext('2d');
+    const P = (ctx, c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+      const d = Math.hypot(x + 0.5 - 20, y + 0.5 - 20);
+      if (d <= 19.5 && d > 17.5) P(base, '#0b1118', x, y);
+      else if (d <= 17.5 && d > 15.5) P(base, 'rgba(255,246,216,0.55)', x, y);
+      else if (d <= 15.5) P(base, d > 9 ? 'rgba(14,22,33,0.5)' : 'rgba(14,22,33,0.32)', x, y);
+    }
+    // setas (centradas no meio do aro: 40 é par, o centro fica entre os pixels 19 e 20)
+    for (let k = 0; k < 3; k++) {
+      for (let i = 19 - k; i <= 20 + k; i++) {
+        P(base, '#fff6d8', i, 6 + k); P(base, '#fff6d8', i, 33 - k);      // cima e baixo
+        P(base, '#fff6d8', 6 + k, i); P(base, '#fff6d8', 33 - k, i);      // esquerda e direita
+      }
+    }
+    const k = this.hud.joyKnob.getContext('2d');
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+      const d = Math.hypot(x + 0.5 - 9, y + 0.5 - 9);
+      if (d > 8.6) continue;
+      const lit = Math.hypot(x + 0.5 - 6.5, y + 0.5 - 6);
+      P(k, d > 7.4 ? '#1a140c' : lit < 2.2 ? '#fff6d8' : lit < 5 ? '#ffd76a' : d > 6 ? '#8a6424' : '#c9a045', x, y);
+    }
+  },
+  joyDown(e) {
+    if (this.joyEditing) { this.joyEditDown(e, false); return; }
+    e.preventDefault();
+    const r = this.hud.joy.getBoundingClientRect();
+    this.joy = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, vx: 0, vy: 0, dir: null };
+    try { this.hud.joy.setPointerCapture(e.pointerId); } catch (err) { /* sem captura: segue pelos eventos do próprio joystick */ }
+    this.joyDrag(e);
+  },
+  joyDrag(e) {
+    if (this.joyEditing) { this.joyEditMove(e); return; }
+    const j = this.joy;
+    if (!j || e.pointerId !== j.id) return;
+    let dx = e.clientX - j.cx, dy = e.clientY - j.cy;
+    const d = Math.hypot(dx, dy), R = this.JOY_R;
+    if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+    this.hud.joyKnob.style.transform = 'translate(' + Math.round(dx) + 'px, ' + Math.round(dy) + 'px)';
+    j.vx = dx / R; j.vy = dy / R;
+    // 8 direções, com uma zona morta no meio (voltar o dedo para o meio para como soltar)
+    j.dir = Math.hypot(j.vx, j.vy) < 0.3 ? null : this.JOY_DIRS[((Math.round(Math.atan2(j.vy, j.vx) / (Math.PI / 4)) % 8) + 8) % 8];
+    if (!j.dir && !this.joyDir()) this.joyStop();
+  },
+  joyUp(e) {
+    if (this.joyEditing) { this.joyEditUp(e); return; }
+    if (!this.joy || (e && e.pointerId !== this.joy.id)) return;
+    this.joyRelease();
+  },
+  joyRelease() {
+    const had = !!this.joy;
+    this.joy = null;
+    if (this.hud.joyKnob) this.hud.joyKnob.style.transform = '';
+    if (had && !this.joyDir()) this.joyStop();
+  },
+  // a direção pedida agora: o dedo no joystick ou as setas/WASD do teclado
+  joyDir() {
+    if (this.joy && this.joy.dir) return this.joy;
     let dx = 0, dy = 0;
     for (const k of this.keys) {
       if (k === 'arrowup' || k === 'w') dy = -1;
@@ -313,11 +565,185 @@ const WorldView = {
       if (k === 'arrowleft' || k === 'a') dx = -1;
       if (k === 'arrowright' || k === 'd') dx = 1;
     }
-    if (!dx && !dy) return;
-    this.keyT = t;
-    const bx = me.path ? me.path[me.path.length - 1][0] : Math.round(me.x), by = me.path ? me.path[me.path.length - 1][1] : Math.round(me.y);
-    if (me.path && Math.hypot(bx - me.x, by - me.y) > 1.2) return;   // ainda longe do fim do passo
-    World.go(bx + dx, by + dy);
+    return dx || dy ? { dir: [dx, dy], vx: dx, vy: dy } : null;
+  },
+  // a cada quadro: com uma direção pedida, pede o próximo trecho quando o caminho de agora está acabando
+  // (now: a tecla acabou de ser apertada, não espera o intervalo)
+  joyTick(t, now) {
+    const j = this.joyDir();
+    if (!j || !World.map || World.status !== 'online' || (!now && t - this.joyT < this.JOY_EVERY)) return;
+    const me = World.me();
+    if (!me) return;
+    const end = me.path ? me.path[me.path.length - 1] : null;
+    const same = this.joySent && this.joySent[0] === j.dir[0] && this.joySent[1] === j.dir[1];
+    if (same && end && Math.hypot(end[0] - me.x, end[1] - me.y) > 1.5) return;   // ainda tem caminho nessa direção
+    // de onde sai: o fim do caminho (mesma direção) ou a célula para onde já está indo (o servidor termina o passo)
+    const from = same && end ? end : me.path ? me.path[Math.min(me.k, me.path.length - 1)] : [Math.round(me.x), Math.round(me.y)];
+    const to = this.joyTarget(from, j);
+    if (!to || (end && to[0] === end[0] && to[1] === end[1])) return;            // parede na frente
+    this.joyT = t;
+    this.joySent = j.dir.slice();
+    World.go(to[0], to[1]);
+  },
+  // até JOY_AHEAD células em linha reta; com a frente fechada na diagonal, desliza pela parede (o eixo mais
+  // parecido com o do dedo primeiro)
+  joyTarget(from, j) {
+    const [dx, dy] = j.dir;
+    const tries = [j.dir];
+    if (dx && dy) {
+      const hx = Math.abs(j.vx) >= Math.abs(j.vy);
+      tries.push(hx ? [dx, 0] : [0, dy], hx ? [0, dy] : [dx, 0]);
+    }
+    for (const [sx, sy] of tries) {
+      let x = from[0], y = from[1], n = 0;
+      while (n < this.JOY_AHEAD) {
+        const nx = x + sx, ny = y + sy;
+        if (!World.isWalkable(nx, ny)) break;
+        if (sx && sy && (!World.isWalkable(x + sx, y) || !World.isWalkable(x, y + sy))) break;   // quina
+        x = nx; y = ny; n++;
+        if (this.portalAt(x, y)) break;          // o caminho termina no portal (é assim que se passa por ele)
+      }
+      if (n) return [x, y];
+    }
+    return null;
+  },
+  portalAt(x, y) { return (World.map.portals || []).some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h); },
+  // soltou (o joystick ou a última tecla de direção): para na célula para onde já está indo, na hora (previsão). Só
+  // para o que o joystick (ou o teclado) pôs para andar. O servidor anda um pouco atrás da tela: se ele já passou
+  // dessa célula quando o pedido chega, volta para ela (a tela, parada lá, não muda)
+  joyStop() {
+    if (!this.joySent) return;
+    this.joySent = null;
+    const me = World.me();
+    if (!me || !me.path || World.status !== 'online') return;
+    // (ainda em cima da primeira célula, logo depois de pedir: um toque rápido na tecla anda pelo menos uma célula)
+    let k = Math.min(me.k, me.path.length - 1);
+    if (k + 1 < me.path.length && Math.hypot(me.path[k][0] - me.x, me.path[k][1] - me.y) < 1e-3) k++;
+    const stop = me.path[k], end = me.path[me.path.length - 1];
+    if (stop[0] === end[0] && stop[1] === end[1]) return;   // o caminho já acaba aí
+    this.joyT = performance.now();
+    World.go(stop[0], stop[1]);
+  },
+
+  // ---------------- botão da montaria (v0.32.1) ----------------
+  // Montar era confuso (equipar a sela na Bolsa e depois montar em Profissões › Equipamento). Agora este botão, no
+  // canto do mapa, monta e desce com um toque: a sela equipada; sem sela equipada, a única da bolsa (com mais de uma,
+  // escolhe-se qual). Aparece para quem tem alguma sela. O servidor decide (jobs.mount / jobs.equip, que já monta) e
+  // recusa descer ou trocar por uma sela que não entra na água estando na água.
+  mountState() {
+    const s = Game.s;
+    if (!s) return null;
+    const g = gearOf(s);
+    const bag = Object.keys(s.items || {}).filter((id) => s.items[id] > 0 && Object.prototype.hasOwnProperty.call(ITEMS, id) && ITEMS[id].kind === 'saddle');
+    if (!g.sela && !bag.length) return null;
+    return { sela: g.sela, mounted: g.mounted, bag };
+  },
+  refreshMount() {
+    const b = this.hud && this.hud.mountBtn;
+    if (!b) return;
+    const st = this.mountState();
+    const key = st ? (st.sela || '') + '|' + st.mounted + '|' + st.bag.join(',') : '';
+    if (key === this.mountKey) return;
+    this.mountKey = key;
+    b.classList.toggle('hidden', !st);
+    b.innerHTML = '';
+    if (st) {
+      const id = st.sela || st.bag[0], d = ITEMS[id];
+      b.classList.toggle('on', !!st.mounted);
+      const pic = d.mount && typeof Mounts !== 'undefined' && Mounts.def(d.mount.model) ? Mounts.portrait(d.mount.model) : UI.itemIcon(id, 32);
+      b.appendChild(el('span', { class: 'wh-mount-pic' }, pic));
+      b.appendChild(el('span', { class: 'wh-mount-lbl' }, st.mounted ? 'Descer' : 'Montar'));
+      const what = st.sela ? d.name : st.bag.length > 1 ? 'escolher a sela' : d.name;
+      b.setAttribute('aria-label', (st.mounted ? 'Descer da montaria (' : 'Montar (') + what + ')');
+      b.title = st.mounted ? 'Descer da montaria' : 'Montar: ' + what;
+    }
+    this.placeJoy();
+  },
+  // o tutorial mostra o botão na primeira vez que ele aparece (e, com o barco, como navegar)
+  mountTips() {
+    if (Screens.current !== 'world' || !this.hud.mountBtn || this.hud.mountBtn.classList.contains('hidden')) return;
+    if (document.querySelector('#modal-root .overlay')) return;   // com uma janela aberta o botão fica escondido: depois
+    Tips.maybe('montaria');
+    const st = this.mountState();
+    if (st && (st.sela === 'sl_barco' || st.bag.includes('sl_barco'))) Tips.maybe('barco');
+  },
+  mountTap() {
+    const st = this.mountState();
+    if (!st) return;
+    if (this.menuOpen) this.toggleMenu(false);
+    if (st.sela) return this.mountDo('jobs.mount', { on: !st.mounted });
+    if (st.bag.length === 1) return this.mountDo('jobs.equip', { item: st.bag[0] });
+    Screens.saddlePicker();
+  },
+  mountDo(cmd, args) {
+    return Game.act(async () => {
+      await Game.cmd(cmd, args);
+      Sound.play('ui');
+      this.mountKey = null;
+      this.refreshMount();
+      const g = gearOf(Game.s);
+      UI.toast(g.mounted ? 'Montado: ' + ITEMS[g.sela].name + '.' : 'Você desceu da montaria.', 'ok', 1600);
+    });
+  },
+
+  // ---------------- menu do canto (v0.31): Eventos, Chat, Emotes e Log num botão só ----------------
+  menuOpen: false,
+  MENU_ICONS: {
+    // 9x9: # = cor do ícone, o = contorno escuro
+    menu: ['.ooooooo.', 'o#######o', 'o#.#.#.#o', 'o#######o', '.oo###oo.', '...o#o...', '....o....', '.........', '.........'],
+    close: ['o.......o', '.o#...#o.', '..o#.#o..', '...o#o...', '..o#.#o..', '.o#...#o.', 'o.......o', '.........', '.........'],
+    events: ['....o....', '...o#o...', 'oooo#oooo', 'o#######o', '.o#####o.', '..o###o..', '.o##o##o.', '.o#o.o#o.', '.oo...oo.'],
+    chat: ['ooooooooo', 'o#######o', 'o#ooooo#o', 'o#######o', 'o#ooo###o', 'o#######o', 'ooo#ooooo', '..o#o....', '..oo.....'],
+    emote: ['..ooooo..', '.o#####o.', 'o##o#o##o', 'o#######o', 'o#o###o#o', 'o##ooo##o', '.o#####o.', '..ooooo..', '.........'],
+    log: ['ooooooo..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'ooooooo..'],
+  },
+  menuIcon(name, color) {
+    const rows = this.MENU_ICONS[name];
+    const c = el('canvas', { class: 'wh-mi', width: '9', height: '9' });
+    const ctx = c.getContext('2d');
+    rows.forEach((r, y) => [...r].forEach((ch, x) => {
+      if (ch === '.') return;
+      ctx.fillStyle = ch === 'o' ? '#0b1118' : color;
+      ctx.fillRect(x, y, 1, 1);
+    }));
+    return c;
+  },
+  menuEl() {
+    const items = [
+      ['events', 'Eventos', '#ffd43b', () => Screens.events()],
+      ['chat', 'Chat', '#9ff5e8', () => this.toggleChat()],
+      ['emote', 'Emotes', '#ffe27a', () => this.emotePicker()],
+      ['log', 'Log', '#d6dde4', () => this.chatHistory()],
+    ];
+    const list = el('div', { class: 'wh-menu-list' }, items.map(([id, label, color, fn], i) => {
+      const b = el('button', { class: 'wh-mbtn', style: { '--i': String(items.length - 1 - i) }, 'aria-label': label, onclick: () => { this.toggleMenu(false); fn(); } },
+        [this.menuIcon(id, color), el('span', null, label)]);
+      if (id === 'events') {
+        this.hud.eventsBadge = el('i', { class: 'wh-badge hidden' });
+        b.appendChild(this.hud.eventsBadge);
+      }
+      return b;
+    }));
+    this.hud.menuBadge = el('i', { class: 'wh-badge hidden' });
+    this.hud.menuBtn = el('button', { class: 'wh-btn wh-menu-btn', 'aria-label': 'Menu: eventos, chat, emotes e histórico', 'aria-expanded': 'false', onclick: () => this.toggleMenu() },
+      [this.menuIcon('menu', '#fff6d8'), this.hud.menuBadge]);
+    this.hud.menu = el('div', { class: 'wh-menu' }, [list, this.hud.menuBtn]);
+    return this.hud.menu;
+  },
+  toggleMenu(on) {
+    if (!this.hud.menu) return;
+    this.menuOpen = on != null ? on : !this.menuOpen;
+    this.hud.menu.classList.toggle('open', this.menuOpen);
+    this.hud.menuBtn.setAttribute('aria-expanded', this.menuOpen ? 'true' : 'false');
+    this.hud.menuBtn.replaceChild(this.menuIcon(this.menuOpen ? 'close' : 'menu', '#fff6d8'), this.hud.menuBtn.firstChild);
+    if (this.hud.corner) this.hud.corner.classList.toggle('menu-open', this.menuOpen);
+  },
+  // aviso no botão: algum evento com prêmio para pegar ou com o que fazer (o servidor manda em events.list)
+  refreshEventsBadge() {
+    if (!this.hud.menuBadge) return;
+    const on = typeof Game !== 'undefined' && Game.eventsAlert && Game.eventsAlert();
+    this.hud.menuBadge.classList.toggle('hidden', !on);
+    this.hud.eventsBadge.classList.toggle('hidden', !on);
   },
   // tocar em outro jogador: ações sociais (perfil, sussurro, grupo, troca, duelo...)
   playerCard(e) { Screens.playerMenu(e); },
@@ -336,7 +762,8 @@ const WorldView = {
     const dt = Math.min(0.05, Math.max(0, (t - this.last) / 1000));
     this.last = t;
     World.update(dt);
-    this.keyMove(t);
+    this.joyTick(t);
+    if (!(t - (this.mountCheckT || 0) < 300)) { this.mountCheckT = t; this.refreshMount(); this.mountTips(); }
     Avatar.pump(4);
     MonsterSprites.pump(4);
     Mounts.pump(4);
@@ -407,7 +834,8 @@ const WorldView = {
       items.push({ s: n.y * T + 10, n });
     }
     for (const e of World.ents.values()) {
-      items.push({ s: e.y * T + 12, e });
+      // quem voa numa sela alada (andando ou parado em cima de um obstáculo) passa por cima de tudo (v0.33)
+      items.push({ s: this.airborne(e) ? 1e6 + e.y * T : e.y * T + 12, e });
       // bando: os companheiros (até 2) entram na ordem de desenho pela posição deles
       if (e.pack) for (let i = 0; i < e.pack.looks.length; i++) { const q = World.packFollower(e, i); items.push({ s: q.y * T + 12 - 0.1, fl: { e, i, q } }); }
     }
@@ -426,6 +854,75 @@ const WorldView = {
     this.drawNodeTags(ctx, t);
     this.drawGatherBar(ctx, t);
     this.placeBubbles(t);
+    this.drawQuestGuide(ctx, t);
+  },
+  // ---------------- seta da missão (v0.30) ----------------
+  // o servidor diz o próximo ponto da missão acompanhada (quests.log › guide): o alvo, se está neste mapa, ou o
+  // portal do caminho até ele. À vista: uma seta pulando em cima do ponto; fora de vista: na borda, apontando.
+  drawQuestGuide(ctx, t) {
+    const q = typeof Game !== 'undefined' ? Game.trackedQuest() : null;
+    const g = q && q.guide, me = World.me();
+    if (!g || g.x == null || !me || !World.map || World.gather) return;
+    const T = WORLD_TILE;
+    const dist = Math.hypot(g.x - me.x, g.y - me.y);
+    if (dist < 1.6) return;   // chegou
+    const tx = g.x * T + 8 - this.camX, ty = g.y * T + 8 - this.camY;
+    const M = 12, top = 30;   // margens (em cima fica o quadro da missão)
+    const bob = Math.round(Math.sin(t / 170) * 2);
+    if (tx > M && tx < this.VW - M && ty > top && ty < this.VH - M) {
+      // à vista: anel no chão e a seta pulando em cima
+      const k = (t / 700) % 1;
+      ctx.globalAlpha = 0.85 * (1 - k);
+      ctx.fillStyle = '#ffd43b';
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ctx.fillRect(Math.round(tx + Math.cos(a) * (4 + k * 7)), Math.round(ty + 3 + Math.sin(a) * (2 + k * 3)), 1, 1); }
+      ctx.globalAlpha = 1;
+      // acima do nome do NPC (ou logo acima do portal)
+      const sp = this.guideSprite(4);
+      ctx.drawImage(sp, Math.round(tx) - 8, Math.round(ty) - (g.portal ? 28 : 56) + bob);
+      return;
+    }
+    // fora de vista: na borda, na direção do ponto
+    const cxs = this.VW / 2, cys = (this.VH + top) / 2;
+    const ang = Math.atan2(ty - cys, tx - cxs);
+    const hx = this.VW / 2 - M, hy = (this.VH - top) / 2 - M;
+    const kx = Math.abs(Math.cos(ang)) > 1e-6 ? hx / Math.abs(Math.cos(ang)) : 1e9, ky = Math.abs(Math.sin(ang)) > 1e-6 ? hy / Math.abs(Math.sin(ang)) : 1e9;
+    const r = Math.min(kx, ky);
+    const ax = Math.round(cxs + Math.cos(ang) * (r - Math.abs(bob))), ay = Math.round(cys + Math.sin(ang) * (r - Math.abs(bob)));
+    const dir = ((Math.round(ang / (Math.PI * 2) * 16) % 16) + 16) % 16;
+    ctx.drawImage(this.guideSprite(dir), ax - 8, ay - 8);
+    // o nome do ponto (portal ou alvo) e a distância em células, numa plaquinha por dentro da seta
+    const label = (g.portal ? g.label.replace(/^Para /, '') : g.label) + ' (' + Math.round(dist) + ')';
+    const w = PixelFont.measure(label, 1, true) + 6;
+    const lx = Math.round(clamp(ax - Math.cos(ang) * 18, w / 2 + 2, this.VW - w / 2 - 2)), ly = Math.round(clamp(ay - Math.sin(ang) * 16, top + 6, this.VH - 10));
+    ctx.fillStyle = 'rgba(10, 16, 24, 0.78)';
+    ctx.fillRect(Math.round(lx - w / 2), ly - 2, Math.round(w), 9);
+    PixelFont.draw(ctx, label, lx, ly, '#ffe066', { align: 'center', small: true, outline: null, shadow: null });
+  },
+  // seta em pixel art numa de 16 direções (feita uma vez): dourada, clara em cima, contorno escuro
+  guideSprite(dir) {
+    if (!this._guideSp) this._guideSp = {};
+    if (this._guideSp[dir]) return this._guideSp[dir];
+    const S = 17, H = 8;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const a = dir / 16 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const inside = (x, y) => {
+      const u = x * ca + y * sa, v = -x * sa + y * ca;
+      if (u >= 0 && u <= 6.6) return Math.abs(v) <= (6.6 - u) * 0.85 + 0.3;
+      return u >= -6.2 && u < 0 && Math.abs(v) <= 1.6;
+    };
+    const f = new Uint8Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (inside(x - H, y - H)) f[y * S + x] = 1;
+    const at = (x, y) => x >= 0 && y >= 0 && x < S && y < S && f[y * S + x] === 1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (at(x, y)) g.fillStyle = !at(x, y - 1) ? '#fff3a6' : !at(x, y + 1) ? '#c8901a' : '#ffd43b';
+      else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) g.fillStyle = '#1a1408';
+      else continue;
+      g.fillRect(x, y, 1, 1);
+    }
+    this._guideSp[dir] = c;
+    return c;
   },
   // ---------------- recursos das profissões ----------------
   // brilho no chão na cor da raridade (pulsa mais nos raros); já coletado por mim: apagado
@@ -635,9 +1132,18 @@ const WorldView = {
       ctx.fillStyle = e.st === 'lobby' ? '#5fd4ff' : '#ff4d3a';
       pxEllipse(ctx, fx, fy + 1, rx + 3 + k * 2, 3.5 + k);
       ctx.globalAlpha = e.st === 'fight' ? 0.55 : 1;
-      ctx.fillStyle = 'rgba(12,24,12,0.4)';
-      pxEllipse(ctx, fx, fy + 1, rx, 2.6);
-      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      // chefe da água (a Dama das Águas): o corpo enrolado embaixo d'água, só o pescoço e a cabeça de fora
+      if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, 0, Models.slithers(e.mon) ? 0.16 : 0.3, e.st === 'fight' ? 0.55 : 1);
+      else {
+        ctx.fillStyle = 'rgba(12,24,12,0.4)';
+        pxEllipse(ctx, fx, fy + 1, rx, 2.6);
+        // (v0.32) os anéis de A Verdade em volta do olho, girando pelo tempo (iguais para qualquer lado que ele olhe)
+        const ov = Models.overlay(e.mon), og = ov && Models.overlayGeo(e.mon, (MonsterSprites.POSES[pose] || {}).sq);
+        const ovo = og ? { cx: fx, cy: fy + og.dy, r: og.r, t: t / 1000, alpha: ctx.globalAlpha } : null;
+        if (ovo) ov(ctx, Object.assign({ layer: 'back' }, ovo));
+        ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+        if (ovo) ov(ctx, Object.assign({ layer: 'front' }, ovo));
+      }
       ctx.globalAlpha = 1;
       return;
     }
@@ -651,9 +1157,13 @@ const WorldView = {
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
       ctx.globalAlpha = (e.st === 'fight' ? 0.55 : 1) * born;
-      ctx.fillStyle = 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
-      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      // peixe (raça aquática) na água funda: nadando, com o corpo meio embaixo d'água
+      if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, e.walkPh, 0.3, ctx.globalAlpha);
+      else {
+        ctx.fillStyle = 'rgba(12,24,12,0.35)';
+        pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
+        ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+      }
       ctx.globalAlpha = 1;
       return;
     }
@@ -663,12 +1173,18 @@ const WorldView = {
     // coletando: o golpe da profissão (ferramenta na mão, virado para o recurso)
     const ws = e.st === 'gather' && !moving ? this.workState(e, t) : null;
     if (ws) { e.dir = this.gatherDir(e); this.workTick(e, ws, t); }
-    if (e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt)) { this.drawMount(ctx, e, t, fx, fy, ws); return; }
+    // aura (cosmético em uso, v0.30): anel brilhando embaixo do treinador, que todos veem
+    const ride = e.mt && typeof Mounts !== 'undefined' && Mounts.def(e.mt) && !(Mounts.def(e.mt).boat && !this.onWater(e));
+    const auraR = ride ? Math.max(9, Mounts.def(e.mt).shadow + 2) : 8;
+    if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'back');
+    // montado: a montaria e o treinador juntos (o barco só aparece na água: em terra, o treinador anda a pé)
+    if (ride) { this.drawMount(ctx, e, t, fx, fy, ws); if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front'); return; }
     const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : ws ? this.workPose(e, ws) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
     ctx.fillStyle = 'rgba(12,24,12,0.35)';
     pxEllipse(ctx, fx, fy + 1, 6, 2);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front');
     if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, pose);
   },
   // ---------------- trabalho das profissões (só na tela) ----------------
@@ -792,15 +1308,37 @@ const WorldView = {
   // parte e juntados pela profundidade. Correndo, o quadro anda com a distância (gait.stride células por
   // ciclo); parada, respira e pisca; na água funda nada com só o lombo de fora (e rema devagar parada); as
   // aladas voam baixo enquanto andam
+  // a célula de agora é água funda?
+  onWater(e) {
+    const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
+    return !!(m && m.ground[cy] && m.ground[cy][cx] === 'w');
+  },
+  // dá para pisar na célula de agora? (fora: água, objeto, lava, penhasco, nuvens... onde só se fica voando)
+  onGround(e) {
+    const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
+    return !!(m && World.walk && cx >= 0 && cy >= 0 && cx < m.width && cy < m.height && World.walk[cy * m.width + cx] === 1);
+  },
+  // montado numa sela que voa e no ar: andando, ou parado em cima de algo em que não dá para pisar (v0.33)
+  airborne(e) {
+    if (e.kind !== 'player' || !e.fl || !e.mt || typeof Mounts === 'undefined') return false;
+    const d = Mounts.def(e.mt);
+    return !!(d && d.fly && (e.path || !this.onGround(e)));
+  },
   drawMount(ctx, e, t, fx, fy, ws) {
-    const d = Mounts.def(e.mt), moving = !!e.path, m = World.map;
-    const cx = Math.round(e.x), cy = Math.round(e.y);
-    const wet = !!(d.swim && m && m.ground[cy] && m.ground[cy][cx] === 'w');
+    const d = Mounts.def(e.mt), moving = !!e.path;
+    const water = this.onWater(e);
+    const wet = !!(d.swim && water);
+    // as aladas (que voam ou flutuam) paradas em cima da água continuam no ar, batendo as asas (v0.29); as que voam,
+    // também em cima de qualquer obstáculo (árvore, pedra, casa, penhasco: v0.33)
+    const overObstacle = !water && !!d.fly && !this.onGround(e);
+    const hoverWater = (water && !wet && !!(d.fly || d.hover)) || overObstacle;
     const cells = e.walkPh / 2;
     let mpose, rpose;
     const idle = Avatar.idlePose(t, e.idlePh);
-    if (wet) mpose = 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
+    // o barco parado rema devagar (swimI = os remos descansando, na metade do tempo)
+    if (wet) mpose = !moving && d.boat && (t / 2600 + e.idlePh) % 2 < 1 ? 'swimI' : 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
     else if (moving) mpose = 'run' + ((Math.floor(cells / d.gait.stride * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
+    else if (hoverWater) mpose = 'run' + ((Math.floor((t / 1000 + e.idlePh) * 1.4 * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
     else {
       const s2 = t / 1000 + e.idlePh * 1.7;
       mpose = s2 % 4.9 < 0.14 ? 'blink' : idle === 'breath' ? 'breath' : 'idle';
@@ -808,9 +1346,13 @@ const WorldView = {
     if (ws) rpose = this.workPose(e, ws, true);
     else rpose = moving ? 'ride' : idle === 'idle' ? 'ride' : 'ride.' + idle;
     // os passos da direção de agora ficam prontos antes de precisar (montado e parado)
-    if (!moving && e._warm !== e.mt + e.dir) { e._warm = e.mt + e.dir; for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i); }
+    if (!moving && e._warm !== e.mt + e.dir + wet) {
+      e._warm = e.mt + e.dir + wet;
+      if (wet) for (let i = 0; i < Mounts.SWIM; i++) Mounts.get(e.mt, e.dir, 'swim' + i);
+      else for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i);
+    }
     const f = Mounts.ride(e.look, e.mt, e.dir, mpose, rpose);
-    const flying = moving && (d.fly || d.hover) && !wet;
+    const flying = (moving || hoverWater) && (d.fly || d.hover) && !wet;
     if (wet) {
       // linha da água: anéis em volta (mais largos andando: a esteira)
       ctx.globalAlpha = 0.75;
@@ -819,7 +1361,8 @@ const WorldView = {
       for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2 + t / 700; ctx.fillRect(Math.round(fx + Math.cos(an) * r), Math.round(fy + Math.sin(an) * 2), 1, 1); }
       if (moving) for (let i = 0; i < 4; i++) { const ph = ((t / 500 + i / 4) % 1); ctx.globalAlpha = 0.6 * (1 - ph); ctx.fillRect(Math.round(fx - Math.cos(i) * (r + ph * 6)), Math.round(fy + 1 + ph * 2), 2, 1); }
       ctx.globalAlpha = 1;
-    } else {
+    } else if (!overObstacle) {
+      // a sombra fica no chão (em cima de um obstáculo, ela cairia por cima dele: sem sombra)
       ctx.fillStyle = flying ? 'rgba(12,24,12,0.22)' : 'rgba(12,24,12,0.35)';
       pxEllipse(ctx, fx, fy + 1, flying || d.hover ? d.shadow * 0.75 : d.shadow, flying || d.hover ? 1.8 : 2.4);
     }
@@ -844,10 +1387,48 @@ const WorldView = {
     const base = MonsterSprites.frame(look, view, 'idle');
     const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
     ctx.globalAlpha = (e.st === 'fight' ? 0.45 : 0.9) * born;
-    ctx.fillStyle = 'rgba(12,24,12,0.3)';
-    pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
-    ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    if (this.onWater(q)) this.drawInWater(ctx, f, base, fx, fy, t, ph, 0.3, ctx.globalAlpha);
+    else {
+      ctx.fillStyle = 'rgba(12,24,12,0.3)';
+      pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    }
     ctx.globalAlpha = 1;
+  },
+  // na água funda (v0.29: peixes, bandos de peixes e a Dama das Águas): quem flutua desce até a barriga encostar
+  // na água; a parte de baixo (sink: fração da altura) fica embaixo da linha da água, apagada e azulada, com anéis
+  // em volta da linha. f: o quadro de agora; base: o quadro parado (tamanho estável); alpha: transparência do corpo
+  drawInWater(ctx, f, base, fx, fy, t, ph, sink, alpha) {
+    const H = base.bottom - base.top + 1;
+    const gap = Math.max(0, f.ay - f.bottom - 1);
+    const bob = Math.round(Math.sin(t / 420 + (ph || 0) * 1.7));
+    const dy = gap + Math.round(H * sink) + bob;
+    const y0 = fy - f.ay + dy;                                   // topo do quadro, já afundado
+    const cut = clamp(fy + 1 - y0, 0, f.h);                     // linhas do quadro acima da linha da água
+    const half = Math.max(5, Math.round((base.right - base.left) * 0.42));
+    // por baixo d'água: o corpo apagado e a sombra azul-escura
+    ctx.save();
+    ctx.globalAlpha = 0.28 * alpha;
+    ctx.fillStyle = '#0b2a48';
+    pxEllipse(ctx, fx, fy + 2, half, 2.4);
+    ctx.globalAlpha = 0.22 * alpha;
+    if (cut < f.h) ctx.drawImage(f.canvas, 0, cut, f.w, f.h - cut, fx - f.ax, y0 + cut, f.w, f.h - cut);
+    // por cima: o que fica fora d'água
+    ctx.globalAlpha = alpha;
+    if (cut > 0) ctx.drawImage(f.canvas, 0, 0, f.w, cut, fx - f.ax, y0, f.w, cut);
+    // anéis na linha da água
+    ctx.globalAlpha = 0.7 * alpha;
+    ctx.fillStyle = '#e2f6ff';
+    const n = 10 + Math.round(half / 2);
+    for (let a = 0; a < n; a++) {
+      const an = a / n * Math.PI * 2 + t / 900 + (ph || 0);
+      if (Math.sin(an) < -0.2 && (a & 1)) continue;             // atrás do corpo, mais falhado
+      ctx.fillRect(Math.round(fx + Math.cos(an) * half), Math.round(fy + 1 + Math.sin(an) * 2), 1, 1);
+    }
+    const r2 = half + 2 + ((t / 600 + (ph || 0)) % 1) * 4;     // anel que se abre devagar
+    ctx.globalAlpha = 0.35 * alpha * (1 - ((t / 600 + (ph || 0)) % 1));
+    for (let a = 0; a < 14; a++) { const an = a / 14 * Math.PI * 2; ctx.fillRect(Math.round(fx + Math.cos(an) * r2), Math.round(fy + 1 + Math.sin(an) * 2.6), 1, 1); }
+    ctx.restore();
   },
   icon(ctx, name, x, y, color) {
     const rows = this.ICONS[name];

@@ -356,8 +356,10 @@ window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.ke
 // ---------------- arquivos ----------------
 function clean(m) {
   const out = { id: m.id, name: m.name, biome: m.biome };
+  if (m.music) out.music = m.music;
   if (m.placeholder) out.placeholder = true;
   if (m.safe) out.safe = true;
+  if (m.private) out.private = true;
   out.width = m.width; out.height = m.height; out.spawn = m.spawn;
   if (m.arena) out.arena = m.arena;
   out.ground = m.ground; out.objects = m.objects; out.portals = m.portals || []; out.npcs = m.npcs || []; out.spawns = m.spawns || [];

@@ -274,13 +274,12 @@ const { check, section } = sb;
       T.grant('ana_job', (p) => { p.items.t_fisher_1 = 1; p.items.sl_tartaruga = 1; });
       await stand(A, putNode('vila', 'fisher'));
       m = await gather(A, nd);
-      check('água funda sem montaria que nada: não chega', m && m.t === 'err' && /água funda/.test(m.text));
+      check('água funda sem montaria que nada, voa ou navega: não chega (e a mensagem diz que é pela água)', m && m.t === 'err' && /pela água/.test(m.text) && /barco/.test(m.text), m && m.text);
       r = await T.cmd(A.token, 'jobs.mount', { on: true });
-      check('montar sem sela: recusado', r.status === 409);
+      check('montar sem sela: recusado (e a mensagem diz onde montar)', r.status === 409 && /Bolsa/.test(r.json.error), r.json && r.json.error);
       A.c.drain();
       r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_tartaruga' });
-      check('equipar sela (sai da bolsa)', r.status === 200 && r.json.state.gear.sela === 'sl_tartaruga' && !r.json.state.items.sl_tartaruga);
-      r = await T.cmd(A.token, 'jobs.mount', { on: true });
+      check('equipar a sela já monta (v0.32.1: um toque só; a sela sai da bolsa)', r.status === 200 && r.json.state.gear.sela === 'sl_tartaruga' && r.json.state.gear.mounted === true && !r.json.state.items.sl_tartaruga);
       const plus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt, 2000);
       check('montado: todos veem a montaria (criatura própria, não um monstro) e a velocidade maior', r.status === 200 && plus && plus.spd === 1.15 && plus.mt === 'tartaruga');
       m = await gather(A, nd, 6000);
@@ -293,8 +292,101 @@ const { check, section } = sb;
       check('guardar a sela no meio da água: recusado', r.status === 409);
       await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
       r = await T.cmd(A.token, 'jobs.mount', { on: false });
-      check('em terra: desce da montaria', r.status === 200 && r.json.state.gear.mounted === false);
+      check('em terra: desce da montaria (a sela continua equipada)', r.status === 200 && r.json.state.gear.mounted === false && r.json.state.gear.sela === 'sl_tartaruga');
+      r = await T.cmd(A.token, 'jobs.mount', { on: true });
+      check('montar de novo é um toque (a sela equipada)', r.status === 200 && r.json.state.gear.mounted === true);
+      await T.cmd(A.token, 'jobs.mount', { on: false });
+      // v0.29: montaria que voa também atravessa a água funda (o Grifo voa por cima)
+      T.grant('ana_job', (p) => { p.items.sl_grifo = 1; p.items.sl_barco = 1; p.items.sl_lobo = 1; p.energy = { v: 200, t: Date.now() }; });
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_grifo' });
+      A.c.drain();
+      await T.cmd(A.token, 'jobs.mount', { on: true });
+      const flyer = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'grifo', 2000);
+      check('Grifo montado: todos veem que ele anda na água (sw)', !!flyer && flyer.sw === true);
+      const nd2 = putNode('vila', 'fisher', { deep: true });
+      await stand(A, putNode('vila', 'fisher'));
+      m = await gather(A, nd2, 6000);
+      check('com o Grifo: voa por cima da água funda até o recurso e pesca', m && m.t === 'gather.start', JSON.stringify(m));
+      await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_lobo' });
+      check('em cima da água, trocar por uma sela que não entra na água: recusado', r.status === 409 && /água/.test(r.json.error));
+      // o Barco de Madeira: navega na água funda e não dá velocidade em terra (lá o treinador anda a pé)
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_barco' });
+      check('na água dá para trocar o Grifo pelo barco (os dois andam na água)', r.status === 200 && r.json.state.gear.sela === 'sl_barco' && r.json.state.gear.mounted === true);
+      const boatPlus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'barco', 2000);
+      check('de barco: todos veem o barco, que anda na água e não corre mais que a pé', !!boatPlus && boatPlus.sw === true && !boatPlus.spd);
+      const nd3 = putNode('vila', 'fisher', { deep: true });
+      m = await gather(A, nd3, 6000);
+      check('de barco: navega até a água funda e pesca', m && m.t === 'gather.start', JSON.stringify(m));
+      await A.c.waitFor((x) => x.t === 'gather.done' || x.t === 'gather.stop', 8000);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      check('descer do barco no meio da água: recusado', r.status === 409 && /água/.test(r.json.error));
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      check('na margem: desce do barco', r.status === 200 && r.json.state.gear.mounted === false);
+      // preso à conta: o barco e a receita da missão não vão ao Mercado (nem se vendem)
+      T.grant('ana_job', (p) => { p.quests.primeiros_passos = { step: 4, n: 0, done: true }; p.items.rc_casco_barco = 1; });
+      await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      r = await T.cmd(A.token, 'market.create', { kind: 'item', side: 'sell', item: 'sl_barco', qty: 1, price: 10 });
+      const r2 = await T.cmd(A.token, 'market.create', { kind: 'item', side: 'sell', item: 'rc_casco_barco', qty: 1, price: 10 });
+      check('Barco de Madeira e Receita: Casco de Barco não vão ao Mercado (presos à conta)', r.status === 400 && r2.status === 400, r.status + ' ' + r2.status);
+      T.grant('ana_job', (p) => { p.items.r_galhos_1 = 5; p.items.r_minerio_1 = 5; });
+      r = await T.cmd(A.token, 'jobs.learn', { item: 'rc_casco_barco' });
+      await T.goToNpc(A, 'oficina');
+      const crafted = await T.cmd(A.token, 'jobs.craft', { recipe: 'casco_barco' });
+      check('receita de missão: dá para aprender, mas sem a missão ninguém fabrica o casco', r.status === 200 && crafted.status === 409 && /missão/.test(crafted.json.error), crafted.json && crafted.json.error);
     } else check('a vila tem água funda (pesca com montaria)', false);
+
+    // ---------------- montaria que voa: por cima dos obstáculos (v0.33) ----------------
+    {
+      const V = T.content().maps.vila;
+      const free = (mp, x, y) => x >= 0 && y >= 0 && x < mp.width && y < mp.height && mp.grid[y * mp.width + x] === 1;
+      // um objeto de uma célula com chão livre dos dois lados (árvore, pedra, arbusto)
+      const ob = V.objects.find((o) => G.WORLD_OBJECTS[o[0]].block !== false && G.WORLD_OBJECTS[o[0]].foot[0] === 1 && G.WORLD_OBJECTS[o[0]].foot[1] === 1
+        && free(V, o[1] - 1, o[2]) && free(V, o[1] + 1, o[2]) && V.ground[o[2]][o[1]] !== 'w');
+      T.grant('ana_job', (p) => { p.items.sl_grifo = (p.items.sl_grifo || 0) + 1; p.items.sl_lobo = (p.items.sl_lobo || 0) + 1; });
+      await T.teleport(A, 'vila', ob[1] - 1, ob[2]);
+      A.c.drain();
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sl_grifo' });
+      const flyPlus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === 'grifo', 2000);
+      check('Grifo montado: todos veem que ele voa (fl) e anda na água (sw)', r.status === 200 && !!flyPlus && flyPlus.fl === true && flyPlus.sw === true);
+      await sleep(120);
+      A.c.drain();
+      A.c.send({ t: 'go', x: ob[1], y: ob[2], n: 7 });
+      m = await A.c.waitFor((x) => x.t === 'mv' && x.id === A.c.me, 2000);
+      const last = m && m.p[m.p.length - 1];
+      check('voando: o caminho vai até em cima do obstáculo (a pé, pararia ao lado) e volta com o número do pedido', !!last && last[0] === ob[1] && last[1] === ob[2] && m.n === 7, JSON.stringify(m));
+      await sleep(G.pathTimes(m.p, G.WORLD_SPEED).pop() * 1000 + 250);
+      let pos = T.world.presence(T.accId('ana_job'));
+      check('o servidor deixa o treinador parado no ar em cima do obstáculo', pos && pos.x === ob[1] && pos.y === ob[2]);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      await sleep(150);
+      pos = T.world.presence(T.accId('ana_job'));
+      check('descer em cima do obstáculo, perto do chão: pousa ao lado (a sela continua equipada)', r.status === 200 && r.json.state.gear.mounted === false && pos && free(V, pos.x, pos.y) && Math.max(Math.abs(pos.x - ob[1]), Math.abs(pos.y - ob[2])) <= 2, JSON.stringify(pos));
+      await T.cmd(A.token, 'jobs.mount', { on: true });
+      // longe de qualquer chão (o céu em volta do Santuário): não dá para descer nem trocar por uma sela que não voa
+      const far = (mapId) => {
+        const mp = T.content().maps[mapId];
+        for (let y = 2; y < mp.height - 2; y++) for (let x = 2; x < mp.width - 2; x++) {
+          if (mp.grid[y * mp.width + x] === 1 || mp.ground[y][x] === 'w') continue;
+          let ok = true;
+          for (let dy = -3; dy <= 3 && ok; dy++) for (let dx = -3; dx <= 3; dx++) if (free(mp, x + dx, y + dy)) { ok = false; break; }
+          if (ok) return [x, y];
+        }
+        return null;
+      };
+      const sky = far('santuario');
+      await T.teleport(A, 'santuario', sky[0], sky[1]);
+      pos = T.world.presence(T.accId('ana_job'));
+      check('voando, dá para ficar em cima do céu do Santuário (não é chão nem água)', pos && pos.map === 'santuario' && pos.x === sky[0] && pos.y === sky[1], JSON.stringify(pos) + ' ' + sky);
+      r = await T.cmd(A.token, 'jobs.mount', { on: false });
+      const r2 = await T.cmd(A.token, 'jobs.equip', { item: 'sl_lobo' });
+      const r3 = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      check('longe do chão: descer, trocar por sela que não voa e guardar a sela são recusados', r.status === 409 && /voando/.test(r.json.error) && r2.status === 409 && /voando/.test(r2.json.error) && r3.status === 409, [r.json.error, r2.json.error, r3.json && r3.json.error].join(' | '));
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+      r = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
+      check('em terra: guarda a sela', r.status === 200 && !r.json.state.gear.sela);
+    }
 
     // ---------------- Caçador ----------------
     section('Caçador');
@@ -417,6 +509,88 @@ const { check, section } = sb;
     check('…e fica guardada para as próximas', st.food && st.food.battles === food.battles - 1);
     const pvpCode = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'pvp.js'), 'utf8') + require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'social.js'), 'utf8');
     check('PvP (Coliseu e duelo) não usa comida', !/foodFor/.test(pvpCode));
+
+    // ---------------- receitas novas (v0.30) ----------------
+    section('Mais 10 receitas por profissão de fabricação (v0.30), todas com efeito');
+    {
+      const before = { cook: 34, alchemist: 12, jeweler: 22, tamer: 13, tailor: 11, smith: 50 };
+      // (as receitas de evento, v0.31, ficam fora da conta: vêm só do evento)
+      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j && !G.JOB_RECIPES[id].event).length;
+      check('cada profissão de fabricação tem 10 receitas a mais que na v0.29', G.CRAFT_JOB_IDS.every((j) => count(j) === before[j] + 10), G.CRAFT_JOB_IDS.map((j) => j + ' ' + count(j)).join(', '));
+      const noFx = [];
+      for (const id of G.JOB_RECIPE_IDS) {
+        const r = G.JOB_RECIPES[id];
+        if (r.out.potion) continue;
+        const d = G.ITEMS[r.out.item], u = d.use || {};
+        const fx = d.fx && Object.values(d.fx).some((v) => v > 0);
+        const ok = d.kind === 'consumable' ? !!(u.heal || u.revive || u.healTeam || u.food || u.energy || u.boost || u.treat || u.dye != null || u.reviveTeam)
+          : d.kind === 'tool' ? !d.rank || fx : d.kind === 'jewel' ? fx : d.kind === 'skin' ? !!d.look : d.kind === 'saddle' ? !!d.mount : d.kind === 'quest';
+        if (!ok) noFx.push(id);
+      }
+      check('tudo o que se fabrica tem efeito (comida, energia, elixir, petisco, tinta, joia, traje, ferramenta, sela)', !noFx.length, noFx.join(', '));
+      const fresh = (pre) => G.ITEM_IDS.filter((id) => pre.test(id));
+      check('... frascos de energia guardam menos energia do que os ingredientes custam para coletar (guardar, não ganhar)', fresh(/^e_/).filter((id) => G.ITEMS[id].use.energy).every((id) => {
+        const rc = G.JOB_RECIPE_IDS.find((r) => G.JOB_RECIPES[r].out.item === id);
+        const W = G.JOB_RARITY_IDS.reduce((a, r) => a + G.JOB_RARITY[r].weight, 0);
+        const avgEnergy = G.JOB_RARITY_IDS.reduce((a, r) => a + G.JOB_RARITY[r].weight * G.JOB_RARITY[r].energy, 0) / W;
+        const spent = Object.entries(G.JOB_RECIPES[rc].cost).reduce((a, [res, q]) => a + q * G.resCost(res) * avgEnergy, 0);
+        return spent > G.ITEMS[id].use.energy;
+      }));
+      check('... ferramentas reforçadas (nível 4) e de mestre (nível 8) para as 5 profissões de coleta, coletando mais rápido e com mais XP', G.GATHER_JOB_IDS.every((j) => G.ITEMS['t_' + j + '_4r'].rank === 1 && G.ITEMS['t_' + j + '_8m'].rank === 2
+        && (j === 'trapper' ? G.ITEMS['t_' + j + '_8m'].fx.jobXp > G.ITEMS['t_' + j + '_4r'].fx.jobXp : G.ITEMS['t_' + j + '_8m'].fx.gatherSpeed > G.ITEMS['t_' + j + '_4r'].fx.gatherSpeed && G.ITEMS['t_' + j + '_8m'].fx.jobXp > 0)));
+      const p0 = { jobs: { farmer: { lv: 8 } }, items: { t_farmer_8: 1, t_farmer_8m: 1, t_farmer_4r: 1, t_farmer_5: 1 } };
+      check('... a melhor ferramenta que alcança o recurso entra sozinha (mestre > reforçada > comum)', G.toolFor(p0, 'farmer', 8).id === 't_farmer_8m' && G.toolFor(p0, 'farmer', 3).id === 't_farmer_8m'
+        && G.toolFor({ jobs: { farmer: { lv: 7 } }, items: p0.items }, 'farmer', 3).id === 't_farmer_4r' && G.toolFor({ jobs: { farmer: { lv: 7 } }, items: p0.items }, 'farmer', 5).id === 't_farmer_5'
+        && G.bestTool({ jobs: { farmer: { lv: 8 } }, items: p0.items }, 'farmer').id === 't_farmer_8m');
+      check('... os trajes novos usam roupas e acessórios que já existem e não repetem o visual de outro traje', (() => {
+        const looks = G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'skin').map((id) => JSON.stringify(G.ITEMS[id].look));
+        return new Set(looks).size === looks.length && fresh(/^sk_/).every((id) => G.validLook(Object.assign({}, G.DEFAULT_LOOK, G.ITEMS[id].look), true));
+      })());
+      // no servidor
+      T.grant('ana_job', (p) => {
+        Object.assign(p.items, { e_gota_energia: 1, e_tonico_saber: 2, e_essencia_saber: 1, pt_1: 1, f_caldo_restaurador: 1, tn_2: 1 });
+        p.energy = { v: 100, t: Date.now() }; p.boosts = {}; delete p.treat;
+      });
+      r = await T.cmd(A.token, 'item.use', { item: 'e_gota_energia' });
+      check('Gota de Energia: +15 de energia', r.status === 200 && G.energyInfo(r.json.state, Date.now()).v === 115, JSON.stringify(r.json.error || r.json.state.energy));
+      r = await T.cmd(A.token, 'item.use', { item: 'e_tonico_saber' });
+      check('Tônico do Saber: +20% de XP por 10 vitórias', r.status === 200 && r.json.state.boosts.xp.mult === 1.2 && r.json.state.boosts.xp.wins === 10);
+      r = await T.cmd(A.token, 'item.use', { item: 'e_essencia_saber' });
+      check('... a Essência do Saber (mais forte) assume e soma as vitórias', r.status === 200 && r.json.state.boosts.xp.mult === 1.3 && r.json.state.boosts.xp.wins === 25);
+      r = await T.cmd(A.token, 'item.use', { item: 'e_tonico_saber' });
+      check('... e um elixir mais fraco não entra com um mais forte valendo', r.status === 409);
+      r = await T.cmd(A.token, 'item.use', { item: 'pt_1' });
+      check('Petisco Crocante: +5% de docilidade nas próximas 3 tentativas', r.status === 200 && r.json.state.treat && r.json.state.treat.bonus === 0.05 && r.json.state.treat.tries === 3);
+      T.grant('ana_job', (p) => { for (const id of p.team) { p.monsters[id].ko = true; p.monsters[id].hpFrac = 0; } });
+      r = await T.cmd(A.token, 'item.use', { item: 'f_caldo_restaurador' });
+      st = r.json.state;
+      check('Caldo Restaurador: revive a equipe toda com 25% da vida', r.status === 200 && st.team.every((id) => !st.monsters[id].ko && st.monsters[id].hpFrac === 0.25));
+      const dyeMon = st.team.find((id) => !st.monsters[id].model && Math.round(st.monsters[id].colors.h) !== 0);
+      r = await T.cmd(A.token, 'item.use', { item: 'tn_2', monster: dyeMon });
+      check('Tinta Vermelha: pinta a cor principal do monstro (e gasta a tinta)', r.status === 200 && r.json.state.monsters[dyeMon].colors.h === 0 && !r.json.state.items.tn_2);
+      // o petisco vale na docilização e gasta uma tentativa
+      T.grant('ana_job', (p) => { for (const id of p.team) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } p.potions.docile = 5; });
+      await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      let tried = null;
+      for (let k = 0; k < 4 && !tried; k++) {
+        const f = await T.fightNearest(A);
+        if (f && f.json && f.json.result && f.json.result.canDocilize) tried = await T.cmd(A.token, 'battle.docilize', { battleId: f.json.battle.id, potion: 'docile' });
+        if (!tried) await sleep(300);
+      }
+      st = await T.state(A);
+      check('... o petisco entra na tentativa de docilizar e gasta uma das 3', !!tried && tried.status === 200 && st.treat && st.treat.tries === 2, JSON.stringify(st.treat));
+      // ferramenta reforçada: mais rápida que a comum do mesmo nível (a melhor entra sozinha)
+      T.grant('ana_job', (p) => { p.jobs.farmer = { lv: 4, xp: 0 }; p.items.t_farmer_4 = 1; p.items.t_farmer_4r = 1; p.energy = { v: 100, t: Date.now() }; });
+      const n4 = putNode('vila', 'farmer', { lv: 4 });
+      await stand(A, n4);
+      st = await T.state(A);
+      m = await gather(A, n4);
+      const base = G.trainerFx(st).gatherSpeed || 0;
+      check('Enxada Reforçada: coleta mais rápido que a enxada comum do mesmo nível', m && m.t === 'gather.start' && m.ms === Math.round(G.gatherSeconds(4, 'comum', base + G.ITEMS.t_farmer_4r.fx.gatherSpeed) * 1000)
+        && m.ms < Math.round(G.gatherSeconds(4, 'comum', base) * 1000), JSON.stringify(m));
+      await sleep(100);
+      A.c.send({ t: 'gather.stop' });
+    }
 
     // ---------------- Mercado ----------------
     section('Itens das profissões no Mercado de Jogadores');

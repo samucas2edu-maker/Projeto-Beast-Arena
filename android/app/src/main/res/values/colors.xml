@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- as cores do jogo (theme_color e background_color do manifest.webmanifest) -->
+<resources>
+    <color name="colorPrimary">#0E1621</color>
+    <color name="navigationColor">#0E1621</color>
+    <color name="backgroundColor">#0E1621</color>
+</resources>

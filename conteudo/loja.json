@@ -37,6 +37,12 @@
       "seasonPass": true,
       "price": "R$ 14,99"
     },
+    "passe_pesca": {
+      "name": "Festival da Pesca Premium",
+      "desc": "Libera a trilha premium do Festival da Pesca desta edição: 33 Minhocas Douradas, 130 cristais, energia, DNA, poções especiais, o Nome das Marés e a Aura das Profundezas.",
+      "eventPass": "festival_pesca",
+      "price": "R$ 9,99"
+    },
     "assinatura_mensal": {
       "name": "Assinatura Beast Arena",
       "desc": "Por 30 dias (renova sozinha pela Google Play): +50% de XP aos monstros e às profissões, energia máxima 360 e mais rápida, viagem rápida grátis, +10 cristais na diária e o Nome de Assinante.",

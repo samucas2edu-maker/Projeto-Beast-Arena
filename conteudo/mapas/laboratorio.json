@@ -2,6 +2,7 @@
   "id": "laboratorio",
   "name": "Laboratório de DNA",
   "biome": "forest",
+  "music": "vila",
   "width": 15,
   "height": 11,
   "spawn": [7, 9],
@@ -40,5 +41,5 @@
     { "id": "cientista", "x": 7, "y": 3, "dir": "s" }
   ],
   "spawns": [],
-  "plantaHash": "ba5d20a063ff4ba4"
+  "plantaHash": "893f83d16e418d32"
 }

@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.28.2';
+const GAME_VERSION = '0.39.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -15,6 +15,7 @@ const Game = {
   account: null,    // { username }
   character: null,  // { name, look } — personagem do jogador
   quests: [],       // diário de missões (servidor)
+  events: null,     // eventos de agora (events.list): o aviso no menu do canto do mapa
   config: { dev: false },
   _busy: 0,
   _loading: 0,
@@ -48,6 +49,8 @@ const Game = {
   async act(fn) {
     if (this._busy) return undefined;
     this._busy++;
+    // v0.37: a tela redesenhada depois da ação (comprar, mover monstro...) não volta para o topo
+    UI.keepScrollOf(Screens.current);
     try { return await this.track(fn); }
     finally { this._busy--; }
   },
@@ -132,16 +135,37 @@ const Game = {
     return { owned, bonds: owned ? this.bondsOf(mon) : [], bondProgress: owned ? this.bondProgress(mon) : [] };
   },
 
+  // ---------- eventos (v0.31) ----------
+  async refreshEvents() {
+    if (!this.s) return;
+    try { const r = await Net.cmd('events.list'); this.events = r.events || []; } catch (e) { /* tenta de novo depois */ }
+    if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+  },
+  // o servidor mandou a visão de um evento: atualiza o resumo (nível, prêmios, minhocas) e o aviso
+  setEvent(ev) {
+    if (!ev) return;
+    if (!this.events) this.events = [];
+    const i = this.events.findIndex((e) => e.id === ev.id);
+    const sum = { id: ev.id, name: ev.name, kind: ev.kind, desc: ev.desc, active: true, start: ev.start, end: ev.end, edition: ev.edition, pts: ev.pts, perTier: ev.perTier, tier: ev.tier, tiers: ev.tiers, premium: ev.premium, claimable: ev.claimable, worms: ev.worms };
+    if (i >= 0) this.events[i] = sum; else this.events.push(sum);
+    if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+  },
+  // aviso no menu do canto: algum evento com prêmio para pegar, com minhoca para pescar ou a caçada de hoje por fazer
+  eventsAlert() { return (this.events || []).some((e) => e.active && (e.claimable > 0 || (e.kind === 'pesca' && e.worms > 0) || (e.kind === 'cacada' && e.hunt && !e.hunt.done))); },
+
   // ---------- missões ----------
   async refreshQuests() {
     if (!this.s) return;
     try { const r = await Net.cmd('quests.log'); this.quests = r.quests || []; } catch (e) { /* tenta de novo depois */ }
     if (WorldView.isMounted()) WorldView.refreshQuest();
   },
-  // missão acompanhada na tela do mundo: a principal ativa, senão a mais recente
+  // missão acompanhada na tela do mundo: a escolhida (trackId: "Seguir a seta" da Caçada), senão a principal ativa,
+  // senão a mais recente
+  trackId: null,
   trackedQuest() {
     const active = this.quests.filter((q) => !q.done);
-    return active.find((q) => q.main) || active[0] || null;
+    const pick = this.trackId ? active.find((q) => q.id === this.trackId) : null;
+    return pick || active.find((q) => q.main) || active[0] || null;
   },
   // NPCs que alguma missão ativa pede para visitar (ganham um "!" no mapa)
   questTargets() {
@@ -163,7 +187,12 @@ const Game = {
     World.on('map', (m) => {
       WorldView.warm();
       WorldView.refreshHud();
+      if (World.map && Screens.current === 'world') Sound.music(Music.mapSong(World.map));
+      // a seta da missão depende do mapa em que se está: o servidor refaz o caminho
+      clearTimeout(this._questMapT);
+      this._questMapT = setTimeout(() => this.refreshQuests(), 250);
       if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
+      if (m.first && World.map && World.map.challenge && Screens.current === 'world') UI.toast('Ilha dos Desafios: só o líder do grupo começa as lutas, e quem estiver perto dele luta junto.', 'ok', 5500);
       if (World.map && Screens.current === 'world') {
         Tips.maybe('mundo');
         if (Game.trackedQuest()) Tips.maybe('missao');
@@ -178,6 +207,7 @@ const Game = {
     World.on('encounter', (m) => this.onEncounter(m));
     World.on('boss', (m) => Screens.refreshBossPanel(m.id));
     World.on('bossFight', (m) => this.onBossFight(m));
+    World.on('challengeFight', (m) => this.onChallengeFight(m));
     // profissões: coleta no mapa (o servidor decide; a tela só avisa)
     World.on('gatherStart', () => { Sound.play('ui'); Tips.maybe('coleta'); });
     World.on('gathered', (m) => this.onGathered(m));
@@ -222,11 +252,23 @@ const Game = {
     const it = ITEMS[m.item];
     UI.toast('+' + m.n + ' ' + (it ? it.name : m.item) + ' · +' + m.xp + ' XP de ' + JOBS[m.job].name, 'ok');
     Sound.play(m.up ? 'level' : 'coin');
+    // Festival da Pesca (v0.31): achou a Minhoca Dourada junto com o peixe
+    if (m.worm) {
+      setTimeout(() => {
+        UI.toast('Uma Minhoca Dourada! Use no ' + (m.worm.name || 'evento') + ' (menu do canto › Eventos).', 'ok', 4500);
+        Sound.play('worm');
+        Sound.vibrate(30);
+      }, 450);
+      const e = (this.events || []).find((x) => x.id === m.worm.event);
+      if (e) e.worms = (e.worms || 0) + m.worm.n; else this.refreshEvents();
+      if (WorldView.isMounted()) WorldView.refreshEventsBadge();
+    }
     this.notes(m.notes);
     Screens.topbar();
   },
   engage(e) {
     if (!this.teamMons().some((m) => !m.ko)) return this.needHeal();
+    if (World.map && World.map.challenge) return this.challengeEngage(e);
     // teto das lutas: nem anda até um monstro forte demais para a equipe (o servidor confere de novo)
     const lv = e.level || (e.mon && e.mon.level) || 1;
     if (!this.canFace(lv)) {
@@ -234,6 +276,27 @@ const Game = {
       return;
     }
     World.engage(e.id);
+  },
+  // Ilha dos Desafios (v0.37): só o líder do grupo começa as lutas, e a luta é do grupo (o servidor confere tudo de novo:
+  // quem é o líder, quem está perto, a energia e os monstros de cada um)
+  challengeEngage(e) {
+    const p = World.party, me = this.character ? this.character.name : '';
+    const leader = p && p.members.find((m) => m.leader);
+    if (!p || p.members.length < CHALLENGE_PLAYERS) { UI.toast('A Ilha dos Desafios é só para grupos de ' + CHALLENGE_PLAYERS + ' ou mais jogadores.', 'warn'); return; }
+    if (!leader || leader.name !== me) { UI.toast('Na Ilha dos Desafios, só o líder do grupo (' + (leader ? leader.name : '?') + ') começa as lutas. Fique perto dele para lutar junto!', 'warn', 4500); return; }
+    const lv = e.level || (e.mon && e.mon.level) || 1;
+    if (!this.canFace(lv)) { UI.toast('Esse bando (nível ' + lv + ') é forte demais para a sua equipe: traga monstros a partir do nível ' + (lv - LEVEL_CAP) + '.', 'warn', 5000); return; }
+    const cost = ENERGY.cost.challenge;
+    const en = energyInfo(this.s, Date.now()).v;
+    const name = e.pack ? e.pack.name + ' de ' + e.pack.n : (e.mon && e.mon.name) || 'Bando';
+    const body = el('div', null, [
+      el('p', null, [el('b', null, name), ' · nível ' + lv]),
+      el('p', { class: 'small' }, 'Lutam juntos todos do grupo que estiverem a até ' + CHALLENGE_NEAR + ' passos de você, cada um com os primeiros monstros da equipe ativa (6 no total). Cada um gasta ' + cost + ' de energia (você tem ' + Math.floor(en) + ').'),
+      el('p', { class: 'small muted' }, 'Os bandos da ilha são muito mais fortes que os do continente: montem as equipes juntos. Vencendo, cada um leva cristais, bastante DNA, ouro e XP (aqui ninguém dociliza).'),
+    ]);
+    const go = el('button', { class: 'btn primary', disabled: en < cost ? true : null, onclick: () => { md.close(); World.engage(e.id); } }, en < cost ? 'Sem energia' : 'Enfrentar (' + cost + ' de energia)');
+    body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [el('button', { class: 'btn', onclick: () => md.close() }, 'Agora não'), go]));
+    const md = UI.modal(body, { title: 'Luta em grupo', narrow: true });
   },
   // algum monstro da equipe (sem nocaute) consegue enfrentar um inimigo deste nível? (LEVEL_CAP)
   canFace(level) { return this.teamMons().some((m) => !m.ko && !UI.tooWeak(m, level)); },
@@ -271,6 +334,7 @@ const Game = {
       else if (r.open === 'team') Screens.team();
       else if (r.open === 'pvp') Screens.pvp();
       else if (r.open === 'jobs') Screens.jobs('oficina');
+      else if (r.open === 'craft') Screens.jobs('craft');   // a bancada (fabricar)
     });
   },
   recall() {
@@ -292,6 +356,8 @@ const Game = {
       const r = await Net.cmd('battle.start', { encounterId: ctx.encounter.id, monsterIds: ids });
       this.notesAfter = r.notes || [];
       ctx.battleId = r.battle.id;
+      // o monstro mais forte de quem lutou (docilizar: a diferença de nível conta a partir dele, como no servidor)
+      ctx.teamTop = Math.max(1, ...r.battle.setup.teamA.map((m) => m.level || 1));
       ctx.result = r.result;
       ctx.refights = 0;
       ctx.refightResult = null;
@@ -358,7 +424,7 @@ const Game = {
     } else {
       ctx.refights++;
       ctx.refightResult = r.refight;
-      UI.toast(wild.name + ' recusou a docilização e voltou a lutar com 15% da vida!', 'warn');
+      UI.toast(wild.name + ' recusou a docilização' + (typeof r.chance === 'number' ? ' (a chance era de ' + fmtPct(r.chance, 1) + ')' : '') + ' e voltou a lutar com 15% da vida!', 'warn');
       ctx.battle.refight(ECONOMY.refightHpFrac, ctx.pack ? ctx.pick || 0 : undefined);
       BattleView.resume();
     }
@@ -370,16 +436,37 @@ const Game = {
 // =============================================================
 const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
-  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
+  // v0.37 (pedido do dono do jogo: a Bolsa ficava escondida dentro de Equipe): a Bolsa tem a sua aba
+  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['bag', 'Bolsa', 'bag'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'team', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'bag', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
   },
   go(tab) {
     if (tab === 'world') Screens.world();
     else if (tab === 'team') Screens.team();
+    else if (tab === 'bag') Screens.bag();
     else if (tab === 'diary') Screens.quests();
     else if (tab === 'social') Screens.social();
     else Screens.more();
+  },
+  // Equipe: os monstros e as profissões (a Bolsa saiu daqui: tem a sua aba)
+  TEAM_TABS: [['team', 'Monstros'], ['jobs', 'Profissões']],
+  // Bolsa: os itens e o equipamento do treinador (antes em Profissões › Equipamento)
+  BAG_TABS: [['items', 'Itens'], ['gear', 'Equipamento']],
+  // atalhos de teclado (computador; v0.37): B Bolsa, E Equipe, P Profissões, J Diário, M mapa, O Social. Não valem
+  // escrevendo, com uma janela aberta, na luta nem antes de entrar no jogo
+  KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social() },
+  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'settings', 'events'],
+  onShortcut(e) {
+    if (!Game.s || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    if (!Screens.KEY_SCREENS.includes(Screens.current)) return;
+    const fn = Object.prototype.hasOwnProperty.call(Screens.KEYS, e.key.toLowerCase()) ? Screens.KEYS[e.key.toLowerCase()] : null;
+    if (!fn) return;
+    // no mapa, M não faz nada (já está nele)
+    if (e.key.toLowerCase() === 'm' && Screens.current === 'world') return;
+    e.preventDefault();
+    fn();
   },
   // número no ícone da aba (cartas novas, pedidos de amizade, recompensa do dia)
   tabBadge(id) {
@@ -409,6 +496,7 @@ const Screens = {
     const nav = [
       ['world', 'Mundo', () => Screens.world()],
       ['team', 'Equipe', () => Screens.team()],
+      ['bag', 'Bolsa', () => Screens.bag()],
       ['diary', 'Diário', () => Screens.quests()],
       ['social', 'Social', () => Screens.social()],
       Game.config.dev ? ['sandbox', 'Arena de Testes', () => Screens.sandbox()] : null,
@@ -432,6 +520,8 @@ const Screens = {
       if (Object.keys(s.monsters).length > 1) Tips.maybe('equipe');
       if (s.dna > 0) Tips.maybe('dna');
       if (s.crystals > 0) Tips.maybe('cristais');
+      // o Barco de Madeira (fim do tutorial das profissões): como montar (o botão da montaria) e navegar
+      if ((s.items && s.items.sl_barco > 0) || (s.gear && s.gear.sela === 'sl_barco')) Tips.maybe('barco');
     }
     const tab = Screens.tabOf(cur);
     for (const [id, label, icon] of Screens.NAV_TABS) {
@@ -488,8 +578,15 @@ const Screens = {
     }
     box.appendChild(menu);
     box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado como ' + Game.account.username + '. ' : '')
-      + 'Versão ' + GAME_VERSION + ' para testes. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
+      + 'Versão ' + GAME_VERSION + (Game.config.dev ? ' (servidor de testes)' : '') + '. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
+    box.appendChild(Screens.legalLinks());
     UI.setScreen(box);
+  },
+
+  // links das páginas legais (Google Play): Termos, Privacidade e Excluir conta, abertos no próprio app
+  legalLinks() {
+    const link = (href, text) => el('a', { href }, text);
+    return el('p', { class: 'foot legal-links' }, [link('termos.html', 'Termos de Uso'), ' · ', link('privacidade.html', 'Privacidade'), ' · ', link('excluir-conta.html', 'Excluir conta')]);
   },
 
   // ---------------- Entrar / criar conta ----------------
@@ -520,6 +617,8 @@ const Screens = {
       el('label', null, [el('span', null, 'Senha'), pass]),
       reg ? el('label', null, [el('span', null, 'Repita a senha'), pass2]) : null,
       reg ? el('p', { class: 'small muted' }, 'Usuário: 3 a 16 letras (sem acento), números ou _. Senha: 6 caracteres ou mais.') : null,
+      reg ? el('p', { class: 'small muted' }, ['Ao criar a conta, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
+        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo é indicado para maiores de 13 anos.']) : null,
       el('div', { class: 'btn-row' }, [
         el('button', { class: 'btn primary', type: 'submit' }, reg ? 'Criar conta' : 'Entrar'),
         el('button', { class: 'btn', type: 'button', onclick: () => Screens.login(reg ? 'login' : 'register') }, reg ? 'Já tenho conta' : 'Criar conta'),
@@ -658,8 +757,9 @@ const Screens = {
     World.start();
     World.idle();
     WorldView.refreshHud();
-    Sound.music('world');
+    if (World.map) Sound.music(Music.mapSong(World.map));   // sem o mapa ainda, a do mapa vem quando ele chegar
     if (!Game.quests.length) Game.refreshQuests();
+    Game.refreshEvents();
     // uma vez por sessão: selos (correio, amigos) e a recompensa do dia
     if (!Game._socialChecked) { Game._socialChecked = true; Game.refreshBadges(); Store.reconcile().catch(() => {}); }
     if (Game.dailyReady() && Game._dailyShown !== Game.today()) { Game._dailyShown = Game.today(); setTimeout(() => { if (Screens.current === 'world') Screens.daily(true); }, 900); }
@@ -798,15 +898,16 @@ const Screens = {
       const active = Game.quests.filter((q) => !q.done), done = Game.quests.filter((q) => q.done);
       if (!Game.quests.length) list.appendChild(el('p', { class: 'panel' }, 'Nenhuma missão ainda. Converse com os moradores da vila!'));
       for (const q of active) {
+        // (v0.33) a Caçada aos Soberanos do dia: painel próprio, com o chefe de hoje
+        if (q.daily && q.hunt) { list.insertBefore(Screens.huntQuestPanel(q), list.firstChild); continue; }
         const pct = q.count ? Math.round(q.n / q.count * 100) : null;
-        const rwText = rewardText(q.rewards);
-        const rw = rwText ? [rwText] : [];
+        const rw = UI.rewardChips(q.rewards);
         list.appendChild(el('div', { class: 'panel quest' + (q.main ? ' main' : '') }, [
-          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
+          el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), q.main ? el('span', { class: 'chip', style: { color: '#ffcc4d' } }, 'HISTÓRIA') : null, q.level ? el('span', { class: 'chip' }, 'Nível ' + q.level) : null, q.placeholder ? el('span', { class: 'tag-prov' }, 'PROVISÓRIA') : null]),
           q.desc ? el('p', { class: 'small muted' }, q.desc) : null,
           el('p', null, ['Etapa ' + (q.step + 1) + '/' + q.steps + ': ', el('b', { class: 'gold-text' }, q.stepDesc), q.count ? ' (' + q.n + '/' + q.count + ')' : '']),
           pct != null ? el('div', { class: 'qbar' }, el('span', { style: { width: pct + '%' } })) : null,
-          rw.length ? el('p', { class: 'small muted' }, 'Recompensa: ' + rw.join(', ')) : null,
+          rw ? el('div', { class: 'small muted rw-line' }, ['Recompensa (pelo nível da missão): ', rw]) : null,
         ]));
       }
       if (done.length) {
@@ -851,12 +952,13 @@ const Screens = {
     const enemyNote = ctx.mode === 'wild' && ctx.pack
       ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffcc4d', fontWeight: 'normal' } }, packName + ': '), packLines.join('; ') + '. Depois da vitória, escolha qual docilizar.'])
       : ctx.mode === 'wild'
-      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (multiplicada pela eficácia da poção).'])
+      ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffb13b', fontWeight: 'normal' } }, 'Alfa: '), alphaLines.join('; ') + '. Docilidade de ' + ctx.enemies[0].name + ': ' + fmtPct(docilityChance(ctx.enemies[0])) + ' (vezes a diferença de nível com o seu monstro mais forte na luta e a eficácia da poção).'])
       : el('div', null, [el('div', { class: 'small', style: { marginTop: '6px' } }, 'Os inimigos ' + TACT[Math.min(3, tier + (ctx.trainer && ctx.trainer.leader ? 1 : 0))] + '.'), UI.synergyBox(ctx.enemies)]);
     box.appendChild(el('div', { class: 'panel' }, [el('h2', null, ctx.mode === 'wild' ? (ctx.pack ? 'Bando' : 'Selvagem') : 'Equipe do oponente'), enemyGrid, enemyNote]));
     const myGrid = el('div', { class: 'grid cols-3 mgrid' });
     const mySyn = el('div');
     const xpNote = el('p', { class: 'small' });
+    const tameNote = el('p', { class: 'small' });   // docilizar depois: a diferença de nível com o mais forte de quem luta
     const fightBtn = el('button', { class: 'btn big primary' }, 'Lutar!');
     const renderMine = () => {
       mySyn.innerHTML = '';
@@ -868,6 +970,15 @@ const Screens = {
       xpNote.textContent = tmin != null ? UI.xpLevelText(xm, tmin) : '';
       xpNote.style.color = xm <= 0 ? '#ff8a7a' : '#ffcf7a';
       xpNote.style.display = xpNote.textContent ? '' : 'none';
+      // docilizar depois da vitória (v0.34): a chance pesa pela diferença de nível com o mais forte de quem luta
+      if (ctx.mode === 'wild' && chosen.length) {
+        const top = Math.max(...chosen.map((m) => m.level || 1));
+        const w = ctx.enemies.reduce((a, e) => ((e.level || 1) > (a.level || 1) ? e : a), ctx.enemies[0]);
+        tameNote.textContent = 'Docilizar depois' + (ctx.pack ? ' (o de nível mais alto do bando)' : '') + ': ' + UI.tameLevelText(w.level, top) + '.'
+          + ((w.level || 1) > CAPTURE_MAX_LEVEL ? ' Docilizado, ele vem no nível ' + CAPTURE_MAX_LEVEL + ' (com os atributos do ' + CAPTURE_MAX_LEVEL + ').' : '');
+        tameNote.style.color = (w.level || 1) > top ? '#ff8a7a' : '#7dffb0';
+        tameNote.style.display = '';
+      } else tameNote.style.display = 'none';
       myGrid.innerHTML = '';
       for (const m of team) {
         const sel = selected.has(m.id);
@@ -900,6 +1011,7 @@ const Screens = {
       el('p', { class: 'small muted' }, UI.XP_LEVEL_RULE),
       myGrid,
       xpNote,
+      tameNote,
       mySyn,
     ]));
     // botões fixos no pé da tela (no celular ficam sempre ao alcance do polegar)
@@ -912,12 +1024,14 @@ const Screens = {
 
   // ---------------- Docilização ----------------
   docilize(ctx) {
+    // diferença de nível (v0.34): a chance conta a partir do monstro mais forte de quem lutou (a mesma conta do servidor)
+    const top = ctx.teamTop || 1;
     // bando: primeiro escolhe qual dos vencidos docilizar (fica valendo nas tentativas seguintes)
     if (ctx.pack && !ctx.pickLocked && ctx.pick == null) {
       const list = el('div', { class: 'grid cols-3 mgrid compact' }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, ignoreKo: true,
-        extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ffcc4d' } }, (i === 0 ? 'LÍDER · ' : '') + fmtPct(docilityChance(m))),
+        extra: el('div', { class: 'tiny', style: { marginTop: '4px', color: (m.level || 1) > top ? '#ff8a7a' : '#ffcc4d' } }, (i === 0 ? 'LÍDER · ' : '') + fmtPct(Math.min(0.99, docilityChance(m) * tameLevelMult(m.level, top)))),
         onclick: () => { mp.close(); ctx.pick = i; Screens.docilize(ctx); } })));
-      const mp = UI.modal(el('div', null, [el('p', { class: 'small' }, 'O bando foi vencido! Toque no monstro que você quer tentar docilizar.'), list,
+      const mp = UI.modal(el('div', null, [el('p', { class: 'small' }, 'O bando foi vencido! Toque no monstro que você quer tentar docilizar (embaixo, a docilidade de cada um contra o seu monstro mais forte na luta, nível ' + top + ': quem está acima dele é bem mais difícil).'), list,
         el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '8px' } }, [el('button', { class: 'btn', onclick: () => {
           mp.close(); ctx.released = true; Net.cmd('battle.release', { battleId: ctx.battleId }).catch(() => {}); Screens.results(ctx);
         } }, 'Deixar ir')])]), { title: 'Qual docilizar?', closable: false });
@@ -925,22 +1039,32 @@ const Screens = {
     }
     const wild = ctx.enemies[ctx.pick || 0];
     const base = docilityChance(wild);
+    const lvMult = tameLevelMult(wild.level, top);
+    // nível máximo de docilização (v0.36): acima do 90 ele vem no 90; a ficha mostra os atributos com que ele viria
+    const capped = (wild.level || 1) > CAPTURE_MAX_LEVEL;
+    const comes = capped ? Object.assign({}, wild, { level: capturedLevel(wild.level), xp: 0 }) : wild;
     const body = el('div', null);
     body.appendChild(el('div', { class: 'row' }, [UI.spriteBox(wild, 2), el('div', null, [
-      el('div', { class: 'tiny' }, wild.name + ' · Nv ' + wild.level),
+      el('div', { class: 'tiny' }, wild.name + ' · Nv ' + wild.level + (capped ? ' (vem no ' + CAPTURE_MAX_LEVEL + ')' : '')),
       el('div', { class: 'small' }, speciesName(wild)),
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
+      el('div', { class: 'small', style: { color: (wild.level || 1) > top ? '#ff8a7a' : '#7dffb0' } }, 'Nível: ' + UI.tameLevelText(wild.level, top)),
     ])]));
-    // os atributos dele e a faixa que a raça pode ter em cada um (para saber se vale a poção)
-    body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
-    // joias e montarias do treinador somam docilidade (o servidor faz a mesma conta, até 99%)
+    // os atributos dele (com que ele viria) e a faixa que a raça pode ter em cada um (para saber se vale a poção)
+    if (capped) body.appendChild(el('p', { class: 'small', style: { color: '#ffcf7a' } }, UI.CAPTURE_RULE));
+    body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(comes, { ranges: true })));
+    // joias e montarias do treinador e o petisco do Domador somam docilidade (o servidor faz a mesma conta, até 99%)
     const jewel = trainerFx(Game.s).docility || 0;
-    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × eficácia da poção' + (jewel ? ' × ' + fmtPct(1 + jewel) + ' (suas joias)' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    const treat = Game.s.treat && Game.s.treat.tries > 0 ? Game.s.treat : null;
+    const extra = jewel + (treat ? treat.bonus : 0);
+    body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × nível (×' + fmtNum(lvMult) + ') × eficácia da poção' + (extra ? ' × ' + fmtPct(1 + extra) + ' (' + [jewel ? 'suas joias' : '', treat ? 'o petisco' : ''].filter(Boolean).join(' e ') + ')' : '') + ', até 99%. Se ele recusar, a luta recomeça com ele a 15% da vida.'));
+    body.appendChild(el('p', { class: 'small muted' }, UI.TAME_RULE));
+    if (treat) body.appendChild(el('div', { class: 'rw-line small ok-text' }, [UI.itemIcon(treat.id, 16), (ITEMS[treat.id] ? ITEMS[treat.id].name : 'Petisco') + ': +' + Math.round(treat.bonus * 100) + '% (vale nesta e em mais ' + (treat.tries - 1) + ' tentativa' + (treat.tries - 1 === 1 ? '' : 's') + ').']));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
-      const chance = Math.min(0.99, base * POTIONS[p].efficacy * (1 + jewel));
+      const chance = tameChance(wild, top, POTIONS[p].efficacy, extra);
       body.appendChild(el('div', { class: 'potion-opt' }, [
-        el('span', { class: 'potion-dot', style: { background: POTIONS[p].color } }),
+        UI.itemIcon('p:' + p, 32),
         el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
         el('button', { class: 'btn primary small', disabled: n <= 0 || null, onclick: () => { m.close(); Game.tryDocilize(ctx, p); } }, 'Usar'),
       ]));
@@ -980,22 +1104,24 @@ const Screens = {
       body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' venceu a revanche e fugiu.'));
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
+    // cristais (v0.36): uma chance por vitória, maior contra monstros de nível alto
+    if (rw.crystals) body.appendChild(el('div', { class: 'rw-line ok-text' }, ['Achou cristais! ', UI.rewardChips({ crystals: rw.crystals })]));
+    if (rw.passXp) body.appendChild(UI.passGain(rw.passXp, rw.pass));
     if (rw.boosts && rw.boosts.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus da Loja de Cristais: ' + rw.boosts.map((k) => ({ xp: 'XP', gold: 'Ouro', dna: 'DNA' })[k]).join(', ') + ' +50%.'));
     const paid = UI.paidXpText(rw.xpBonus || {});
     if (paid.length) body.appendChild(el('p', { class: 'small ok-text' }, 'Bônus de XP: ' + paid.join(' · ') + '.'));
     if (rw.xpLevel) body.appendChild(el('p', { class: 'small ' + (rw.xpLevel.mult > 0 ? 'muted' : 'danger-text') }, UI.xpLevelText(rw.xpLevel.mult, rw.xpLevel.min, true)));
     if (rw.xp && rw.xp.some((x) => x.gained > 0)) setTimeout(() => Sound.play('level'), 500);
-    if (rw.drops && Object.keys(rw.drops).length) {
-      body.appendChild(el('p', null, ['Itens: ', el('span', { class: 'gold-text' }, Object.entries(rw.drops).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', '))]));
+    if ((rw.drops && Object.keys(rw.drops).length) || rw.dropPotions) {
+      body.appendChild(el('div', { class: 'rw-line' }, ['Itens: ', UI.rewardChips({ items: rw.drops || {}, potions: rw.dropPotions || {} })]));
     }
     // profissões: o que o Caçador extraiu, receita que caiu e a comida com bônus
     if (rw.extract) {
       const ex = rw.extract;
-      const got = Object.entries(ex.items || {}).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id)).join(', ');
-      if (got) body.appendChild(el('p', null, ['Caçador: ', el('span', { class: 'gold-text' }, got), ex.xp ? ' (+' + ex.xp + ' XP de Caçador' + (ex.up ? ', nível ' + ex.lv + '!' : '') + ')' : '']));
+      if (Object.keys(ex.items || {}).length) body.appendChild(el('div', { class: 'rw-line' }, ['Caçador: ', UI.rewardChips({ items: ex.items }), ex.xp ? ' (+' + ex.xp + ' XP de Caçador' + (ex.up ? ', nível ' + ex.lv + '!' : '') + ')' : '']));
       for (const n of ex.notes || []) body.appendChild(el('p', { class: 'small muted' }, n));
     }
-    if (rw.recipe) body.appendChild(el('p', { class: 'ok-text' }, 'Receita encontrada: ' + (ITEMS[rw.recipe] ? ITEMS[rw.recipe].name : rw.recipe) + ' (na bolsa: toque em Aprender).'));
+    if (rw.recipe) body.appendChild(el('div', { class: 'rw-line ok-text' }, [UI.itemIcon(rw.recipe, 32), ' Receita encontrada: ' + (ITEMS[rw.recipe] ? ITEMS[rw.recipe].name : rw.recipe) + ' (na bolsa: toque em Aprender).']));
     if (rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
     if (rw.xp) {
       for (const x of rw.xp) {
@@ -1003,7 +1129,7 @@ const Screens = {
         if (!m) continue;
         body.appendChild(el('div', { class: 'result-row' }, [UI.spriteBox(m, 1), el('div', { style: { flex: 1 } }, [
           el('div', { class: 'tiny' }, m.name + ' +' + x.amount + ' XP'),
-          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' » ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + ' · XP ' + m.xp + '/' + xpToNext(m.level)),
+          x.gained > 0 ? el('div', { class: 'small ok-text' }, 'Subiu de nível! ' + x.before + ' » ' + x.after) : el('div', { class: 'small muted' }, 'Nível ' + m.level + (m.level < MAX_LEVEL ? ' · XP ' + m.xp + '/' + xpToNext(m.level) : ' (máximo)')),
           UI.hpBar(m.hpFrac, m.ko),
         ])]));
       }
@@ -1032,8 +1158,7 @@ const Screens = {
     Screens.current = 'team';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs([['team', 'Monstros'], ['bag', 'Bolsa'], ['jobs', 'Profissões']], 'team', (t) => (t === 'bag' ? Screens.bag() : Screens.jobs())),
-      el('p', { class: 'muted' }, 'Até 3 monstros na equipe ativa; o resto fica na reserva. Toque em um monstro para ver a ficha e as ações.')]);
+    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs(Screens.TEAM_TABS, 'team', (t) => Screens.jobs())]);
     const act = (name, args, done) => Game.act(async () => { await Game.cmd(name, args); if (done) done(); Screens.team(); });
     const actionsFor = (m) => {
       const inTeam = s.team.includes(m.id);
@@ -1064,11 +1189,10 @@ const Screens = {
     const res = Game.reserveMons();
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, 'Reserva (' + res.length + ')'),
-      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva. Docilize monstros selvagens para aumentar sua coleção.'),
+      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva.'),
     ]));
     const st = s.stats;
-    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized
-      + '. Vida e nocautes continuam depois das lutas: a Curandeira da vila cura a equipe de graça.'));
+    box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized));
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
   },
@@ -1096,8 +1220,8 @@ const Screens = {
     const mon = Game.mon(selId) || all[0];
     const box = el('div', null, [
       el('h1', null, 'Laboratório'),
-      el('p', { class: 'muted' }, 'Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).'),
       el('p', { class: 'lab-dna' }, [UI.icon('dna', 16), ' DNA: ', el('b', { class: 'dna-text' }, fmtInt(s.dna || 0))]),
+      UI.howTo('Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).', 'Como funciona o Laboratório'),
     ]);
     // no celular a escolha vira uma fileira que rola para o lado
     const picker = el('div', { class: 'grid cols-3 mgrid picker' }, all.map((m) => UI.monsterCard(m, { selected: m === mon, onclick: () => Screens.lab(m.id, tab) })));
@@ -1133,9 +1257,10 @@ const Screens = {
   // Build: em cada parte, a habilidade escolhida do leque (lab.skill) ou outra parte com a habilidade do novo leque (lab.mutate)
   labMutate(panel, mon, pending) {
     const fam = FAMILIES[mon.family];
-    panel.appendChild(el('p', { class: 'small muted' }, 'Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
+    panel.appendChild(UI.howTo('Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
       + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
-      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível.'));
+      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível. '
+      + 'Toque numa habilidade do leque para ver o que ela faz (e vê-la em ação) antes de pagar.'));
     if (mon.model || (mon.origin && mon.origin.type === 'global')) {
       panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é uma criatura única: as partes e as habilidades dele não mudam. Atributos, traços e as estrelas das partes podem ser melhorados.'));
       panel.appendChild(UI.abilityList(mon));
@@ -1242,15 +1367,20 @@ const Screens = {
     const badge = (r) => (r ? el('span', { class: 'role', style: { color: ROLES[r].color, borderColor: ROLES[r].color } }, ROLES[r].name) : el('span', { class: 'muted' }, '—'));
     const kids = [el('b', null, 'Função da build: '), badge(now)];
     if (preview && next !== now) kids.push(' → ', badge(next));
-    if (now) kids.push(el('span', { class: 'muted' }, ' (vem de: ' + UI.roleWhy(preview && next ? preview : mon, preview && next ? next : now).join(', ') + ')'));
     const box = el('div', { class: 'small lab-role' }, kids);
-    const src = dodgeSources(preview || mon);
-    box.appendChild(el('div', { class: 'small ' + (src.length ? '' : 'muted') }, src.length ? 'Esquiva: ' + src.join(', ') + ' (quanto mais rápido, mais esquiva).' : 'Não esquiva (sem biologia, traço ou habilidade de esquiva).'));
+    // de onde vem a função e a esquiva: só ao tocar (v0.37: menos texto)
+    const who = preview || mon, role = preview && next ? next : now;
+    const src = dodgeSources(who);
+    box.appendChild(UI.chipRow([
+      role ? { label: 'De onde vem', off: true, text: 'A função vem de: ' + UI.roleWhy(who, role).join(', ') + '.' } : null,
+      src.length ? { label: 'Esquiva', color: '#9fe0ff', text: 'Esquiva: ' + src.join(', ') + ' (quanto mais rápido, mais esquiva).' }
+        : { label: 'Sem esquiva', off: true, text: 'Não esquiva (sem biologia, traço ou habilidade de esquiva).' },
+    ]));
     return box;
   },
   labGenes(panel, mon) {
     const st = computeStats(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada reforço dá +' + Math.round(GENE_STEP * 100) + '% no atributo, até ' + GENE_MAX + ' reforços por atributo. O teto da família continua valendo.'));
+    panel.appendChild(UI.howTo('Cada reforço dá +' + Math.round(GENE_STEP * 100) + '% no atributo, até ' + GENE_MAX + ' reforços por atributo. O teto da família continua valendo.'));
     const list = el('div', { class: 'lab-list' });
     for (const k of STAT_KEYS) {
       const d = familyStatDef(mon.family, k);
@@ -1273,14 +1403,14 @@ const Screens = {
     const fam = FAMILIES[mon.family];
     const cost = traitCost(mon);
     const role = monsterRole(mon);
-    panel.appendChild(el('p', { class: 'small muted' }, 'Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
+    panel.appendChild(UI.howTo('Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
       + (role ? 'Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço principal que combina com ela vale 50% a mais (marcado com +). ' : '') + 'Cada troca custa ' + cost + ' DNA.'));
     const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
     const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
     for (const slot of [0, 1]) {
       const cur = mon.traits[slot] || null;
       const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
-        el('p', { class: 'small' }, cur ? [el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), ' ' + traitText(cur)] : 'Nenhum.')]);
+        cur ? UI.fold(el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), () => el('p', { class: 'small' }, traitText(cur))) : el('p', { class: 'small' }, 'Nenhum.')]);
       const opts = el('div', { class: 'row', style: { gap: '6px' } });
       for (const t of allowed) {
         if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
@@ -1309,8 +1439,8 @@ const Screens = {
   // estrelas com DNA; trocar a parte mantém o nível. A ficha mostra o que cada estrela dá (a atual em destaque).
   labAbilities(panel, mon) {
     const pct = (v) => Math.round(v * 100) + '%';
-    panel.appendChild(el('p', { class: 'small muted' }, 'Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
-      + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes.'));
+    panel.appendChild(UI.howTo('Cada parte do corpo sobe de 1 a ' + PART_LV_MAX + ' estrelas. O nível é do tipo de parte, não da parte: com a cabeça em 5 estrelas, qualquer cabeça que o monstro usar fica em 5 estrelas. '
+      + 'Por estrela: habilidades com +' + pct(PART_LV.power) + ' de poder, +' + pct(PART_LV.effect) + ' na duração dos efeitos e -' + pct(PART_LV.cost) + ' de energia; passiva +' + pct(PART_LV.passive) + '; parte especial com marcas +' + pct(PART_LV.mark) + ' mais longas e reações +' + pct(PART_LV.reaction) + ' mais fortes. Toque numa habilidade para ver os valores de cada estrela.'));
     const abs = monsterAbilities(mon);
     const stats = UI.abilityStats(mon);
     const SLOTS = [['head', 'special1', 'ESPECIAL'], ['arms', 'basic', 'ATAQUE BÁSICO'], ['legs', 'special2', 'ESPECIAL'], ['body', 'passive', 'PASSIVA'], ['special', null, 'ELEMENTO']];
@@ -1326,49 +1456,56 @@ const Screens = {
         ]),
         cost == null ? el('span', { class: 'small gold-text' }, 'Máximo') : Screens.labButton('Subir para ' + (lv + 1) + '★', cost, 'lab.part', { id: mon.id, slot }, () => PART_SLOT_NAMES[slot] + ' de ' + mon.name + ' agora tem ' + (lv + 1) + ' estrelas.', 'abilities'),
       ]));
-      list.appendChild(abSlot ? UI.abilityBlock(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false, mon }) : UI.elementPartBlock(mon, partName(mon, slot)));
+      list.appendChild(abSlot ? UI.abilityRow(abs[abSlot], label, mon.element, null, { lv, stats, showStars: false, mon }) : UI.elementPartRow(mon, partName(mon, slot)));
     }
     panel.appendChild(list);
   },
 
   // ---------------- Menu ("Mais" no celular) ----------------
+  // Menu Mais (v0.37: em grade de ícones, agrupado; antes era uma lista comprida com explicações)
   more() {
     const s = Game.s;
-    const items = [];
-    const add = (label, fn, cls) => items.push(el('button', { class: 'btn block ' + (cls || ''), onclick: () => { m.close(); fn(); } }, label));
+    const body = el('div', null);
+    let grid = null;
+    const group = (title) => { body.appendChild(el('div', { class: 'menu-group' }, title)); grid = el('div', { class: 'menu-grid' }); body.appendChild(grid); };
+    const tile = (icon, label, fn, o = {}) => grid.appendChild(el('button', { class: 'menu-tile' + (o.cls ? ' ' + o.cls : ''), title: o.title || label,
+      onclick: () => { m.close(); fn(); } }, [UI.icon(icon, 24), el('span', null, label), o.badge ? el('span', { class: 'badge' }, String(o.badge)) : null]));
     if (s) {
-      add('Voltar à vila', () => Game.recall(), 'gold');
-      items.push(el('div', { class: 'note' }, 'Leva você de volta à vila (fora de combate). Lá a Curandeira cura a equipe de graça.'));
-      add('Viagem rápida', () => Screens.travel());
-      add(Game.dailyReady() ? 'Recompensa diária (disponível!)' : 'Recompensa diária', () => Screens.daily(), Game.dailyReady() ? 'primary' : '');
-      add('Passe de Temporada', () => Screens.seasonPass());
-      add('Loja de Cristais', () => Screens.crystalShop());
-      add('Mercado de Jogadores', () => Screens.market());
-      add('Coliseu (ranking e defesa)', () => Screens.pvp());
-      if (Game.character) add('Meu visual', () => Screens.character(true));
+      group('Jogo');
+      tile('home', 'Voltar à vila', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' });
+      tile('map', 'Viagem rápida', () => Screens.travel());
+      tile('gift', 'Recompensa diária', () => Screens.daily(), { cls: Game.dailyReady() ? 'primary' : '', badge: Game.dailyReady() ? '!' : null });
+      tile('calendar', 'Eventos', () => Screens.events(), { badge: Game.eventsAlert && Game.eventsAlert() ? '!' : null });
+      tile('star', 'Passe de Temporada', () => Screens.seasonPass());
+      tile('crystal', 'Loja de Cristais', () => Screens.crystalShop());
+      tile('shop', 'Mercado', () => Screens.market(), { title: 'Mercado de Jogadores' });
+      tile('sword', 'Coliseu', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' });
+      if (Game.character) tile('person', 'Meu visual', () => Screens.character(true));
     }
-    add('Configurações', () => Screens.settings());
-    if (Game.account) add('Conta e segurança', () => Screens.account());
-    if (Game.isStaff()) add('Moderação', () => Screens.moderation());
+    group('Conta e ajuda');
+    tile('gear', 'Configurações', () => Screens.settings());
+    if (Game.account) tile('key', 'Conta', () => Screens.account(), { title: 'Conta e segurança' });
+    tile('help', 'Como jogar', () => Screens.help());
+    if (Game.isStaff()) tile('shield', 'Moderação', () => Screens.moderation());
     if (Game.config.dev) {
-      add('Arena de Testes', () => Screens.sandbox());
-      if (s) add('Teleportar (dev)', () => Screens.devTeleport());
+      tile('arena', 'Arena de Testes', () => Screens.sandbox());
+      if (s) tile('map', 'Teleportar (dev)', () => Screens.devTeleport());
     }
-    add('Como jogar', () => Screens.help());
-    items.push(el('div', { class: 'menu-sep' }));
-    items.push(el('button', { class: 'btn block primary' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => { m.close(); PWA.install(); } }, 'Instalar app'));
-    if (PWA.canFullscreen()) add(PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
-    add('Tela inicial', () => Screens.title());
-    if (Game.account) add('Sair da conta', () => Game.act(() => Game.logout()));
+    group('App');
+    if (PWA.canInstall()) tile('install', 'Instalar app', () => PWA.install(), { cls: 'primary' });
+    if (PWA.canFullscreen()) tile('play', PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
+    tile('door', 'Tela inicial', () => Screens.title());
+    if (Game.account) tile('door', 'Sair da conta', () => Game.act(() => Game.logout()));
     if (s) {
-      add('Apagar progresso', async () => {
+      tile('door', 'Apagar progresso', async () => {
         if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta ao começo, com a equipe inicial. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
         Game.act(async () => { await Game.cmd('account.reset'); Screens.starter(); });
-      }, 'danger');
+      }, { cls: 'danger' });
     }
-    items.push(el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'O progresso fica salvo no servidor, na sua conta'
-      + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'));
-    const m = UI.modal(el('div', { class: 'menu-list' }, items), { title: 'Menu', narrow: true });
+    body.appendChild(el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
+      + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
+      + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')));
+    const m = UI.modal(body, { title: 'Menu', narrow: true });
   },
 
   // ---------------- Viagem rápida (lugares já visitados) ----------------
@@ -1419,9 +1556,10 @@ const Screens = {
         el('h3', null, 'Primeiros passos'),
         el('ul', null, [
           li('Fale com o Guia Elias na praça da vila: quem tem "!" em cima tem algo para você. A missão atual aparece no alto do mapa; o Diário guarda todas.'),
-          li('Toque no chão para andar e nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
+          li('Ande com o joystick (no pé do mapa; em Configurações você muda o lugar dele ou volta a andar tocando no chão) e toque nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
           li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
           li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
+          li('Montaria: toque em Montar numa sela da Bolsa e você já sai montado. Depois, o botão da montaria, no canto do mapa (ao lado do menu), monta e desce com um toque. As que voam (Grifo, Fênix e Grande Fênix) passam por cima de árvores, pedras, casas e da água.'),
         ]),
         el('h3', null, 'Na vila'),
         el('ul', null, [
@@ -1442,13 +1580,16 @@ const Screens = {
         el('ul', null, [
           li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
           li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
-          li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA. Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA, e às vezes cristais e itens raros: quanto maior o nível do monstro vencido, maiores e mais raras as recompensas (cristais, essências, Elixires, Sementes da Vida e, do nível 20 em diante, poções). Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
+          li('Subir de nível: os primeiros níveis passam em poucas vitórias (do 1 ao 20, umas 2 horas de luta) e cada faixa pede mais (do 20 ao 40, umas 4 h; do 40 ao 60, umas 6 h; do 60 ao 80, umas 10 h; do 80 ao 90, umas 15 h). Do 90 ao 100 é muito farm: umas 30 h. As missões também dão experiência, pelo nível delas.'),
           li(UI.XP_LEVEL_RULE + ' No mapa, o nível em cinza avisa que aquele monstro não dá experiência a nenhum monstro da sua equipe e o nível apagado, que dá menos mesmo escolhendo bem quem luta. Ouro, DNA e itens não mudam.'),
           li('O Passe de Temporada premium e a assinatura dão +' + Math.round(PAID_XP.pass * 100) + '% e +' + Math.round(PAID_XP.sub * 100) + '% de experiência (monstros e profissões); somam com o Bônus de XP da Loja de Cristais.'),
-          li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (Equipe › Bolsa).'),
+          li('Vida e nocautes continuam depois da luta. A Curandeira cura de graça; Tônicos e Elixires curam e a Semente da Vida revive (aba Bolsa).'),
         ]),
         el('h3', null, 'Docilizar'),
-        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
+        el('p', null, 'Depois de vencer um selvagem, use uma poção: a chance é a docilidade do monstro vezes a diferença de nível vezes a eficácia da poção. Se ele recusar, a luta recomeça com ele a 15% da vida; repita até conseguir ou acabarem as poções. Contra um bando, você escolhe qual docilizar, e na revanche só ele volta.'),
+        el('p', null, UI.TAME_RULE + ' Monstros do seu nível ou abaixo aceitam fácil; trazer um monstro de nível mais alto que a sua equipe para pular etapas fica bem difícil.'),
+        el('p', null, UI.CAPTURE_RULE),
         el('h3', null, 'Bandos'),
         el('p', null, 'Às vezes os selvagens andam em bando: de 3 a 6 da mesma família, com um líder (no mapa, o monstro com dois companheiros e a pegada com o tamanho do bando). Cada um vale menos, mas são muitos: golpes em área, controle em grupo e quem protege os aliados rendem mais. Enquanto o líder (coroa dourada) está de pé o bando bate mais forte; derrubá-lo abala o bando. Nas regiões avançadas o líder uiva para curar o bando, eles cercam o mesmo alvo e alguns atacam pelos flancos.'),
         el('h3', null, 'Cenário vivo'),
@@ -1497,9 +1638,9 @@ const Screens = {
       ],
       economia: [
         el('h3', null, 'Ouro'),
-        el('p', null, 'Vem das lutas, das missões e da venda de materiais. Compra poções e remédios no Vendedor.'),
+        el('p', null, 'Vem das lutas (mais quanto maior o nível do monstro vencido), das missões (pelo nível da missão) e da venda de materiais. Compra poções e remédios no Vendedor.'),
         el('h3', null, 'DNA e Laboratório'),
-        el('p', null, 'Vitórias e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
+        el('p', null, 'Vitórias (mais contra monstros de nível alto), missões e monstros libertados dão DNA (libertar devolve metade do DNA investido no monstro). No Laboratório da Cientista Nadia:'),
         el('ul', null, [
           li('Habilidades da build: escolha outra habilidade do leque da parte (' + skillCost({ level: 1 }) + ' DNA).'),
           li('Mutação: troca uma parte do corpo e você escolhe a habilidade do novo leque (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
@@ -1508,7 +1649,7 @@ const Screens = {
           li('Níveis das partes (1 a ' + PART_LV_MAX + ' estrelas): cabeça, braços, pernas/cauda, corpo e parte especial. O nível é do tipo de parte, então trocar a parte não perde as estrelas. Por estrela: +' + Math.round(PART_LV.power * 100) + '% de poder, +' + Math.round(PART_LV.effect * 100) + '% na duração dos efeitos e -' + Math.round(PART_LV.cost * 100) + '% de energia nas habilidades; +' + Math.round(PART_LV.passive * 100) + '% na passiva; marcas e reações mais fortes na parte especial.'),
         ]),
         el('h3', null, 'Cristais'),
-        el('p', null, 'A moeda especial. Vem de conquistas, capítulos da história, primeira vitória contra cada chefe, recompensa diária e temporadas do Coliseu, ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
+        el('p', null, 'A moeda especial. Vem de conquistas, missões e capítulos da história (mais nas de nível alto), primeira vitória contra cada chefe, recompensa diária, temporadas do Coliseu e, às vezes, das vitórias (a chance sobe com o nível do monstro vencido), ou de pacotes comprados no app da Google Play. Toque no contador de cristais para abrir a Loja de Cristais: bônus de XP, ouro e DNA, cura imediata, poções especiais, Tinta de Monstro e mais.'),
         el('h3', null, 'Energia (do domador)'),
         el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + ' e cada recurso coletado pelas profissões de ' + gatherEnergy(1, 'comum') + ' a ' + gatherEnergy(JOB_MAX, 'lendario') + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),
@@ -1516,7 +1657,7 @@ const Screens = {
       ],
       chefes: [
         el('p', null, 'Chefes não têm fraqueza de elemento: têm provas, e cada prova tem uma resposta, a função-chave. Cada raça tem só algumas funções-chave (veja na ficha do monstro), então cada chefe pede uma mistura diferente de raças. Leia o painel do chefe (toque nele no mapa): ele mostra a resposta de cada prova e o que falta na sua equipe.'),
-        el('p', null, 'Num chefe, o efeito que responde a uma prova só pega vindo de quem tem a função-chave: um crítico que sangra, uma reação de elemento que atordoa ou um traço que enfraquece não contam.'),
+        el('p', null, 'Num chefe, o efeito que responde a uma prova pega vindo de qualquer monstro da equipe; fora do golpe carregado, porém, ele resiste a controles.'),
         el('ul', null, [
           li('Golpe carregado → Paralisia: atordoar, petrificar, apavorar, confundir ou silenciar durante a carga interrompe o golpe. Fora da carga, chefes resistem a controles.'),
           li('Ondas → Cura: ferem a equipe toda de tempos em tempos; curas nas especiais seguram.'),
@@ -1529,11 +1670,19 @@ const Screens = {
           li('Silêncio → Cura contínua: a equipe fica sem especiais por alguns segundos; cura no ataque básico ou na passiva continua.'),
           li('Imparável → Proteção: nem na carga os controles pegam; escudos, Proteger e Casulo seguram o golpe carregado.'),
           li('Caçada → Proteção: o chefe salta no monstro com menos vida; proteger, trocar de lugar, casulo ou escudo salvam (quem esquiva escapa).'),
+          li('Couraça de golpes → Golpes rápidos: a couraça segura todo o dano e só quebra com muitos acertos em poucos segundos (conta golpes, não força); se não quebrar, a nevasca leva quase toda a vida da equipe.'),
+          li('Ar tóxico → Purificação: a arena envenena sem parar e as doses se acumulam até matar; purificar zera.'),
+          li('Fuga → Velocidade: o chefe foge o tempo todo; investidas, saltos, Acelerar e deixá-lo Lento alcançam, e dano alto acaba antes do veneno.'),
+          li('Golpe em cadeia → Provocação: golpe enorme num monstro só, que repete no próximo se derrubar; Provocar leva o golpe para um tanque de muita vida.'),
+          li('Canto dos Ecos → as provas de quem vier: o chefe chama a versão fraca de outro chefe, um de cada vez; leve uma equipe que responde a provas diferentes.'),
+          li('Caos → Proteção: o dano muda a cada conjuração e, com pouca vida, vem o golpe imenso; contra ele cada escudo segura o triplo.'),
         ]),
         el('h3', null, 'Soberanos (Bosses Regionais)'),
         el('p', null, 'Um por região, enfrentado sozinho com até 3 monstros. Cada jogador tem o seu Soberano sorteado, que fica esperando até ser vencido: quem perde pode estudar o chefe e voltar preparado. Vencer dá experiência, ouro, DNA e prêmios (a primeira vitória contra cada um dá cristais); depois dela, o Soberano leva alguns minutos para voltar.'),
         el('h3', null, 'Bosses Globais'),
-        el('p', null, 'Quatro criaturas únicas em covis que abrem com a história. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
+        el('p', null, 'Seis criaturas únicas: quatro em covis que abrem com a história e, na segunda parte, a Baleia Celeste (no Paraíso) e A Verdade (no Vazio), os chefes dos capítulos 12 e 13. Só em grupo (2 a 6 jogadores; 6 monstros divididos entre o grupo) e muito difíceis.'),
+        el('h3', null, 'Caçada aos Soberanos'),
+        el('p', null, 'Depois de vencer A Verdade, todo dia um chefe do vale (qualquer Soberano ou Boss Global) volta no nível 90, o mesmo para todos os jogadores: a caçada fica na aba Eventos (menu do canto do mapa), com o chefe de hoje no banner. Vá até o mapa dele (o Diário mostra qual é e a seta leva até lá) e enfrente-o sozinho, com até 3 monstros. Cada tentativa gasta 60 de energia e é um chefe por dia. Vencendo, dá para docilizá-lo com a poção especial, e ele vem já no nível 90.'),
         el('h3', null, 'Docilizar um chefe'),
         el('p', null, 'Só com a poção especial (Poção Soberana para Soberanos, Poção Celeste para Bosses Globais), uma tentativa por vitória, logo depois de vencer, e com chance baixa. Todo chefe docilizado continua sendo a criatura única dele, bem menor e com as versões equilibradas das habilidades: o Laboratório não muda as partes nem as habilidades. O Boss Global docilizado também não pode ser trocado nem vendido.'),
       ],
@@ -1557,7 +1706,7 @@ const Screens = {
           li('Receita e ferramenta só até o nível da profissão. Recurso ou receita bem abaixo do seu nível rende menos XP.'),
           li('Cada receita rende o XP de coletar os ingredientes dela: ingrediente raro, mais XP. Joias, selas e skins com XP de profissão, o Passe de Temporada premium (+' + Math.round(PAID_XP.pass * 100) + '%) e a assinatura (+' + Math.round(PAID_XP.sub * 100) + '%) aceleram todas as profissões.'),
           li('Obras-primas: receitas raras que usam os recursos lendários. Fora delas, o lendário vale muito na venda e no Mercado.'),
-          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias, sela e skin se equipam em Profissões › Equipamento: 1 colar, 2 anéis, 1 sela (monte para valer) e 1 skin.'),
+          li('Comidas com bônus valem nas próximas lutas que não são PvP (uma de cada vez). Joias e skin se equipam na Bolsa (Itens ou Equipamento: 1 colar, 2 anéis e 1 skin). A sela vale montada: toque em Montar nela, na Bolsa, e depois use o botão da montaria, no canto do mapa, para descer e montar com um toque.'),
         ]),
         el('h3', null, 'Comércio'),
         el('p', null, 'Tudo das profissões (recursos, ferramentas, receitas, comidas, poções, joias, selas e skins) pode ser vendido no Vendedor (ouro), trocado entre jogadores ou negociado no Mercado de Jogadores (cristais).'),
@@ -1682,7 +1831,7 @@ const Screens = {
     const battle = new Battle(JSON.parse(JSON.stringify(r.setup)));
     Screens.current = 'battle';
     BattleView.start(battle, {
-      title: 'Arena de Testes · ' + (battle.arenaName || BIOMES[battle.biomeId].name),
+      title: 'Arena de Testes · ' + (battle.arenaName || BIOMES[battle.biomeId].name), area: battle.biomeId,
       rightLabel: () => 'ARENA DE TESTES',
       playerTrainerSeed: Game.s ? Game.s.trainerSeed : 7,
       onEnd: (b) => {

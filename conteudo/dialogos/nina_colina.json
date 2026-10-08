@@ -1,0 +1,71 @@
+{
+  "id": "nina_colina",
+  "start": [
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "state": "done"
+      },
+      "node": "fim"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "rastros"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 2
+      },
+      "node": "treino"
+    },
+    {
+      "node": "esperando"
+    }
+  ],
+  "nodes": {
+    "esperando": {
+      "text": "Ainda subindo? Vença uns monstros da colina primeiro: eles precisam confiar em você. Te espero aqui no lago!"
+    },
+    "treino": {
+      "text": [
+        "{player}! Achei que nunca ia chegar. Vim treinar na neve: aqui até o vento morde.",
+        "Achei uns frascos verdes vazios perto do lago, do mesmo verde da névoa do pântano. Te conto tudo, mas antes: um treino! Quero ver se sua equipe aguenta o frio."
+      ],
+      "choices": [
+        {
+          "text": "Vamos lá!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Daqui a pouco."
+        }
+      ]
+    },
+    "rastros": {
+      "text": "Ufa! Você está mais forte do que nunca. Os frascos são do Doutor Mortimer, tenho certeza. As pegadas dele vão até o observatório, a noroeste.",
+      "choices": [
+        {
+          "text": "Vou ao observatório!"
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "fim": {
+      "text": "Vou ficar de olho na passagem do norte. Se o Mortimer voltar por aqui, vai ter que passar por mim!"
+    }
+  }
+}

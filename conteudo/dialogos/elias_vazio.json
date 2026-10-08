@@ -1,0 +1,54 @@
+{
+  "id": "elias_vazio",
+  "start": [
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 8
+      },
+      "node": "casa"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 1
+      },
+      "node": "chegada"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 5
+      },
+      "node": "verdade"
+    },
+    {
+      "node": "andamento"
+    }
+  ],
+  "nodes": {
+    "chegada": {
+      "text": [
+        "Cuidado, {player}: aqui o chão é feito de pedaços de mundo que esqueceram de cair. Isto é o Vazio.",
+        "Lá no fundo, depois das ilhas, está o olho. A Verdade ainda dorme... mas a máquina do Mortimer não para de cantar ao contrário.",
+        "A Kira chegou também. Ela está logo ali. Vamos juntos."
+      ]
+    },
+    "verdade": {
+      "text": [
+        "Ela acordou, {player}. E ver tudo de uma vez a deixou em caos: cada golpe dela tem uma força diferente, e quanto mais ferida, mais terrível.",
+        "Escudos, {player}. Muitos escudos. E amigos: ninguém encara A Verdade sozinho."
+      ]
+    },
+    "andamento": {
+      "text": "Siga em frente. O olho fica no fundo do Vazio, ao norte. Eu fico aqui, segurando o caminho de volta."
+    },
+    "casa": {
+      "text": [
+        "Acabou, {player}. A Verdade fechou o olho, em paz. Ouviu? A canção do Sino chegou até aqui, inteira.",
+        "Vou na frente, de volta à vila: alguém precisa contar a novidade antes da Kira, senão ela conta tudo errado.",
+        "Te espero na praça. Tem uma história que eu quero contar direito, do começo ao fim."
+      ]
+    }
+  }
+}

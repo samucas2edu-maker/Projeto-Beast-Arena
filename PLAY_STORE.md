@@ -1,83 +1,175 @@
 # Beast Arena na Google Play
 
-Como o jogo vira um app da Google Play e como funcionam as compras com dinheiro. O código já está pronto; o que falta são as contas e configurações feitas por você no Play Console e no Google Cloud.
+Guia do lançamento: o que já está pronto no repositório, as decisões que são suas e o passo a passo no Play Console, no Google Cloud e no GitHub, na ordem em que as coisas precisam acontecer.
 
-## Como funciona
+## O que já está pronto
 
-- O jogo continua sendo o site servido pelo nosso servidor (PWA). O app da Play é uma **TWA (Trusted Web Activity)**: um app Android pequeno, gerado com o **Bubblewrap**, que abre o site em tela cheia, sem a barra do navegador.
-- **Compras com dinheiro** usam o **Google Play Billing**, obrigatório para vender itens digitais em apps da Play. Dentro do app, o Chrome oferece a *Digital Goods API* e o *Payment Request*. O aparelho só pede a compra (`js/store.js`). O **servidor** confere cada compra na Google Play antes de entregar (`server/payments.js`):
-  1. O jogador toca num pacote e a janela de pagamento da Google Play aparece.
-  2. Paga, o aparelho recebe um `purchaseToken` e manda para `POST /api/store/play`.
-  3. O servidor pergunta à Google Play se o token é de uma compra paga (Android Publisher API, com uma conta de serviço).
-  4. Se for, entrega o pacote **uma única vez por token** (tabela `purchases`), confirma a compra na Play (*acknowledge*) e o aparelho a "consome" para o pacote poder ser comprado de novo.
-  5. Se o app fechar no meio, o aparelho reenvia as compras pendentes ao abrir o jogo; o servidor reconhece o token e não entrega duas vezes.
-  6. **Estornos e reembolsos**: de hora em hora o servidor lê as compras canceladas na Play (*voided purchases*) e retira os cristais daquele pacote. O saldo pode ficar negativo, e aí não dá para gastar cristais até voltar a zero. O jogador recebe uma carta explicando.
-- **Pacotes**: `conteudo/loja.json`. O id de cada pacote tem que ser **igual** ao id do produto no Play Console. O preço de verdade é o do Play Console; o campo `price` do arquivo é só referência.
-- **Passe de Temporada premium** (`passe_temporada`, `"seasonPass": true`): produto comum (consumível). Libera a trilha premium do passe da temporada atual e dá +50% de experiência para os monstros e as profissões até o fim dela; comprado de novo na mesma temporada, vira 150 cristais. Um estorno volta a fechar a trilha premium.
-- **Assinatura mensal** (`assinatura_mensal`, `"subscription": { "days": 30 }`): é uma **assinatura** da Play, não um produto comum. O servidor confere o token em `purchases.subscriptionsv2` (estado e data de validade), confirma (*acknowledge*) e guarda até quando ela vale. A Google renova com o **mesmo token**: a cada abertura do jogo o aparelho reenvia o token e o servidor reconfere (sem entregar de novo), e de hora em hora o servidor pergunta de novo pelas assinaturas perto de vencer (ou vencidas há pouco) e atualiza a validade. Cancelada (sem renovar), vale até o fim do período já pago; estornada e revogada, acaba na hora (a leitura dos estornos pergunta à Google). O aparelho **não consome** assinaturas. Benefícios enquanto vale: +50% de experiência para os monstros e as profissões, energia máxima 360 e recuperação 50% mais rápida, viagem rápida grátis, +10 cristais na recompensa diária e o Nome de Assinante.
-- **Fora do app** (navegador comum), os pacotes aparecem com o aviso de que a compra é só pelo app. No servidor de desenvolvimento (`npm run dev`) ou com `STORE_TEST=1`, a compra é **simulada, sem dinheiro**, para testar.
-- **Banco de dados**: toda mudança de cristais vai para o extrato (tabela `ledger`, com o motivo). As compras ficam em `purchases`, com o número do pedido da Play (`GPA....`). Se a conta for excluída, a compra continua registrada, sem dono, por ser registro financeiro.
+| Peça | Onde |
+|---|---|
+| **App Android** (TWA: abre o jogo publicado em tela cheia, sem a barra do navegador) com o **Google Play Billing** | `android/` (projeto Gradle) |
+| **Compilação do APK e do AAB** no GitHub, com conferência do pacote, da versão, da cobrança e dos Digital Asset Links | `.github/workflows/android.yml` |
+| **Pagamentos conferidos no servidor**: entrega uma vez por compra, **pagamentos pendentes** (Pix, boleto) entregues quando a Google aprovar, confirmação na Play com nova tentativa, estornos, assinatura e **avisos em tempo real** da Play | `server/payments.js`, `js/store.js` |
+| **Páginas legais** na web: política de privacidade, termos de uso e exclusão de conta (o nome do responsável e o e-mail vêm de variáveis do servidor) | `privacidade.html`, `termos.html`, `excluir-conta.html` |
+| **Ficha da loja**: título, descrições, novidades, ícone 512, gráfico de destaque 1024x500 e 7 capturas de tela | `android/loja/` |
+| O jogo **sabe que está dentro do app**: esconde o "Instalar", avisa quando a cobrança da Play não abre e responde mesmo sem internet (exigência do Chrome) | `js/pwa.js`, `js/store.js`, `sw.js` |
+
+**Importante sobre versões.** O jogo de verdade roda no servidor: corrigir ou mudar o jogo **não exige app novo** (o app só abre o site). Um app novo na Play só é preciso quando algo em `android/` muda ou quando a Google exige (o SDK alvo sobe todo ano, por volta de agosto, e a biblioteca de cobrança também; desde 31/08/2026 a Play só aceita a Play Billing Library 8 ou mais nova, e o app já usa a 8).
+
+## Decisões que são suas (antes do primeiro envio)
+
+1. **Nome do pacote** do app (padrão `com.beastarena.jogo`). Depois de publicado, **nunca muda**. Troque em `android/gradle.properties` (`beast.package`) ou na variável `ANDROID_PACKAGE` do GitHub.
+2. **Endereço do jogo**: `www.beast-arena.com` (o domínio comprado na HostGator; o servidor fica na Railway, veja o passo 1). O endereço do app não deve mudar depois de publicado.
+3. **Responsável e e-mail de contato** que aparecem na política de privacidade e nos termos (variáveis `RESPONSAVEL` e `CONTATO_EMAIL` do servidor; nunca no repositório).
+4. **Tipo de conta de desenvolvedor**: pessoal ou organização (veja o passo 2).
+5. **Preços** dos produtos (os de `conteudo/loja.json` são só referência; quem vale é o Play Console).
+6. **Data da estreia**: ponha em `conteudo/passe.json › start` o dia do lançamento (a primeira temporada do passe vira a 1). Depois do lançamento não mexa mais nessa data: ela muda o número da temporada e zera o passe de todos.
+7. **Revisão jurídica** da política e dos termos (veja "Revisão jurídica" no fim).
 
 ## Passo a passo
 
-### 1. Servidor no ar com HTTPS
-O app abre o seu domínio, então o servidor precisa estar publicado com HTTPS (veja "Como app instalado" no README): `npm start` atrás de um proxy HTTPS, com `TRUST_PROXY=1` e um disco que não se apaga para a pasta `data/`.
+### 1. Servidor publicado com HTTPS (Railway e o domínio da HostGator)
+O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redireciona para ele. O motivo: a Railway liga o domínio por um registro CNAME, e a HostGator não aceita CNAME no domínio sem www. O app da Play e os Digital Asset Links usam só o `www`.
 
-### 2. Gerar o app com o Bubblewrap
-Precisa de Node e do Java (o Bubblewrap oferece baixar o que faltar).
-```
-npm i -g @bubblewrap/cli
-bubblewrap init --manifest https://SEU-DOMINIO/manifest.webmanifest
-```
-- **Application ID** (ex.: `com.seunome.beastarena`): é o nome do pacote Android. Não muda depois de publicado.
-- Em `twa-manifest.json`, ligue o Play Billing: `"features": { "playBilling": { "enabled": true } }` e `"alphaDependencies": { "enabled": true }`. Confira a documentação atual do Bubblewrap, porque esses nomes já mudaram entre versões.
-- `bubblewrap build` gera o `app-release-bundle.aab` e a chave de assinatura (**guarde a chave e a senha**: sem elas não dá para atualizar o app).
+**Na Railway** (o repositório já tem `railway.json`: monta pelo `Dockerfile` e confere `/api/health`):
+1. **New Project › Deploy from GitHub repo** e escolha `Projeto-Beast-Arena`. Em **Settings › Source**, o branch `main` (depois de juntar o pull request do lançamento).
+2. **Volume** (sem ele, o banco some a cada atualização): no serviço, **Attach Volume** (ou **+ Create › Volume**) com o caminho **`/app/data`**. Ligue as cópias automáticas do volume (aba **Backups** do volume), além das cópias diárias que o próprio jogo grava em `/app/data/backups`.
+3. **Variables** do serviço:
+   ```
+   PORT=8080
+   TRUST_PROXY=1
+   RESPONSAVEL=Seu nome ou o nome da empresa
+   CONTATO_EMAIL=um e-mail de contato do jogo
+   ADMIN_USERS=seu_usuario
+   ```
+4. **Settings › Networking › Custom Domain**: `www.beast-arena.com`, porta **8080**. A Railway mostra o **CNAME** que a HostGator precisa (algo como `xxxx.up.railway.app`) e, às vezes, um registro **TXT** de verificação.
+5. Um serviço só, com uma réplica só (o banco é um arquivo SQLite no volume). O plano Hobby da Railway basta para começar.
 
-### 3. Ligar o app ao site (Digital Asset Links)
-Sem isso, o app mostra a barra do navegador e as compras não funcionam.
-- No Play Console, em **Integridade do app › Assinatura do app**, copie o **SHA-256** do certificado de assinatura do app. Copie também o da chave de upload, se quiser testar a versão gerada por você.
-- No servidor, configure:
-  ```
-  ANDROID_PACKAGE=com.seunome.beastarena
-  ANDROID_CERT_SHA256=AA:BB:CC:...,11:22:33:...
-  ```
-- Confira em `https://SEU-DOMINIO/.well-known/assetlinks.json`.
+**Na HostGator** (cPanel do domínio, **Editor de Zona** do `beast-arena.com`):
+1. O registro **`www`** hoje é um CNAME para `beast-arena.com`: troque o destino pelo CNAME que a Railway mostrou. Se ela pediu um TXT, crie igual.
+2. Em **Domínios › Redirecionamentos**: permanente (301), de `beast-arena.com` para `https://www.beast-arena.com/`, com a opção **"Não redirecionar www"**.
+3. Espere a propagação (de minutos a algumas horas). A Railway emite o certificado HTTPS sozinha quando enxerga o CNAME.
 
-### 4. Produtos no Play Console
-Em **Monetizar › Produtos › Produtos no app**, crie um produto para cada pacote de `conteudo/loja.json`, com o **mesmo id** (`cristais_60`, `cristais_330`, `cristais_700`, `cristais_1500`, `pacote_inicial`, `passe_30_dias`, `passe_temporada`). Defina o preço e ative. O servidor controla o que é "uma vez por conta" (`"once": true`) e "uma vez por temporada" (o passe); na Play todos podem ser produtos comuns (consumíveis).
+**Conferir**: `https://www.beast-arena.com/api/health` responde com a versão; as páginas `/privacidade.html`, `/termos.html` e `/excluir-conta.html` mostram o seu nome e e-mail; e o registro da Railway mostra `Beast Arena v... no ar` com o aviso `[lançamento] falta configurar: ...` listando o que ainda falta para a Play (as variáveis dos passos 5, 7 e 8). O GitHub confere a mesma imagem a cada mudança no servidor (`.github/workflows/servidor.yml`: liga o contêiner com um volume, como na Railway). Por fim, no GitHub, crie a variável `BEAST_HOST=www.beast-arena.com` (passo 3).
 
-Em **Monetizar › Produtos › Assinaturas**, crie a assinatura `assinatura_mensal` (o mesmo id do arquivo) com um **plano básico** mensal que renova sozinho. Com assinatura, a Play exige que o jogador consiga cancelar (Play Store › Pagamentos e assinaturas) e que os benefícios sejam descritos com clareza; o texto está em `conteudo/loja.json`.
+### 2. Conta de desenvolvedor no Play Console
+- Crie a conta em play.google.com/console (taxa única de US$ 25) e faça a verificação de identidade.
+- **Conta pessoal** criada depois de 13/11/2023: antes de publicar em produção, a Google exige um **teste fechado com pelo menos 12 testadores por 14 dias seguidos** (passo 10). **Conta de organização** (empresa, com número D-U-N-S) não tem essa exigência.
+- Para vender, crie o **perfil de pagamentos** (Configurações › Perfil de pagamentos) com a conta bancária que recebe. Impostos e nota fiscal: confira com um contador.
 
-### 5. Conta de serviço (o servidor confere as compras)
-1. No Google Cloud Console, use o projeto ligado ao Play Console (ou crie um) e ative a **Google Play Android Developer API**.
-2. Em **IAM › Contas de serviço**, crie uma conta e uma **chave JSON**. Baixe o arquivo e **não coloque no repositório**.
-3. No Play Console, em **Usuários e permissões**, convide o e-mail da conta de serviço com as permissões **Ver dados financeiros** e **Gerenciar pedidos e assinaturas**. Pode levar algumas horas para valer.
+### 3. O app no GitHub: endereço, pacote e chave de upload
+No repositório, em **Settings › Secrets and variables › Actions**:
+1. Aba **Variables**: crie `BEAST_HOST` com `www.beast-arena.com` (o domínio do jogo, sem `https://`) e, se trocou o padrão, `ANDROID_PACKAGE`.
+2. Aba **Secrets**: crie `ANDROID_KEYSTORE_PASSWORD` com uma senha forte (12 caracteres ou mais). **Anote a senha num lugar seguro.**
+3. Em **Actions › App Android › Run workflow**, escolha `acao = criar-chave` e rode. Baixe o artefato **chave-de-upload** (ele some em 1 dia): guarde o arquivo `.jks` e a senha fora do GitHub também (por exemplo, num pendrive e num gerenciador de senhas).
+4. Crie o segredo `ANDROID_KEYSTORE_BASE64` com o conteúdo do arquivo `ANDROID_KEYSTORE_BASE64.txt` do artefato.
+5. Rode **Run workflow** de novo com `acao = compilar` (ou só envie uma mudança em `android/`). No fim da execução, em **Artifacts**, vem `beast-arena-android-<versão>` com:
+   - `beast-arena-<versão>.aab`: o que vai para a Play;
+   - `beast-arena-<versão>.apk`: o mesmo app assinado, para instalar direto num celular;
+   - `beast-arena-<versão>-teste.apk`: versão de depuração, só para ver se abre (com a barra do navegador e sem compras);
+   - `LEIA-ME.md`: o resumo, com o **SHA-256 da chave de upload**.
+
+No seu computador, com o Android Studio, dá para compilar também: abra a pasta `android/`, ponha `beast.host` em `android/gradle.properties` e, para assinar, crie `android/keystore.properties` (fora do git) com `storeFile`, `storePassword` e `keyAlias=upload`.
+
+A **versão do app** é a do jogo (`package.json`) e o `versionCode` é calculado dela (0.39.0 vira 39000; 1.0.0 vira 1000000), então ele sempre sobe. Para mandar de novo a mesma versão, suba a versão do jogo.
+
+### 4. Criar o app no Play Console e o primeiro envio
+1. **Criar app**: nome "Beast Arena", idioma padrão Português (Brasil), **Jogo**, **Gratuito** (com compras no app).
+2. Em **Testar e lançar › Teste › Teste interno**, crie uma versão e envie o `.aab`. Aceite a **Assinatura de apps do Google Play** (a Google guarda a chave que assina o app; a sua é só a de upload).
+3. Adicione você (e quem for testar) na lista de testadores e instale pelo link do teste interno.
+
+### 5. Ligar o app ao site (Digital Asset Links)
+Sem isso o app abre com a barra do navegador e **as compras não funcionam**.
+1. No Play Console, em **Testar e lançar › Configuração › Integridade do app › Assinatura de apps**, copie o **SHA-256** do "Certificado da chave de assinatura do app".
+2. No servidor:
+   ```
+   ANDROID_PACKAGE=com.beastarena.jogo
+   ANDROID_CERT_SHA256=<SHA-256 da assinatura do app>,<SHA-256 da chave de upload>
+   ```
+   (o da chave de upload, do `LEIA-ME.md`, faz o APK assinado do GitHub também abrir em tela cheia).
+3. Confira `https://SEU-DOMINIO/.well-known/assetlinks.json`. Pode levar alguns minutos para o aparelho conferir de novo; reinstale o app se ele ainda abrir com a barra.
+
+### 6. Produtos e assinatura
+Em **Monetizar com o Play › Produtos › Produtos no app**, crie um produto para cada pacote de `conteudo/loja.json`, com o **mesmo id**: `cristais_60`, `cristais_330`, `cristais_700`, `cristais_1500`, `pacote_inicial`, `passe_30_dias`, `passe_temporada` e `passe_pesca`. Dê nome, descrição e preço e ative. Todos podem ser produtos comuns: o servidor controla o "uma vez por conta" (`pacote_inicial`), o "uma vez por temporada" (o passe) e o "uma vez por edição" (o premium dos eventos). Deixe desligada a **compra de várias unidades** (multi-quantity): o servidor entrega a quantidade comprada, mas um reembolso parcial tiraria a compra inteira.
+
+Em **Produtos › Assinaturas**, crie `assinatura_mensal` com **um plano básico** mensal que renova sozinho (um plano só: o jogo mostra o primeiro plano que a Google devolver). A Play exige que o jogador consiga cancelar (Play Store › Pagamentos e assinaturas) e que os benefícios estejam claros (o texto está em `conteudo/loja.json`).
+
+### 7. Conta de serviço (o servidor confere as compras)
+1. No Google Cloud Console, use um projeto (o mesmo dos avisos do passo 8) e ative a **Google Play Android Developer API**.
+2. Em **IAM e administrador › Contas de serviço**, crie uma conta e uma **chave JSON**. Baixe o arquivo e **não coloque no repositório**.
+3. No Play Console, em **Usuários e permissões**, convide o e-mail da conta de serviço com as permissões **Ver dados financeiros** e **Gerenciar pedidos e assinaturas** (no app ou na conta toda). Pode levar algumas horas (às vezes um dia) para valer.
 4. No servidor:
    ```
-   PLAY_PACKAGE=com.seunome.beastarena
+   PLAY_PACKAGE=com.beastarena.jogo
    PLAY_SERVICE_ACCOUNT_FILE=/caminho/seguro/chave-play.json
    ```
-   (ou `PLAY_SERVICE_ACCOUNT` com o conteúdo do JSON, se a hospedagem só aceitar variáveis). Com isso, a Loja de Cristais passa a usar a Play dentro do app.
+   (ou `PLAY_SERVICE_ACCOUNT` com o conteúdo do JSON, se a hospedagem só aceitar variáveis).
 
-### 6. Testar compras sem cobrança
-- Em **Configurações › Teste de licença**, adicione as contas Google de quem vai testar: elas compram sem ser cobradas.
-- Publique numa faixa de **teste interno** e instale pelo link de teste.
-- Confira no jogo: Loja de Cristais › Comprar › Extrato (cada compra aparece com o motivo "compra: ...").
-- Para testar estorno: reembolse a compra no Play Console (**Gestão de pedidos**); em até uma hora os cristais saem e chega a carta.
-- Para testar a assinatura: com contas de teste de licença, as assinaturas renovam em minutos (uma "mensal" dura 5 minutos). Assine, espere uma renovação e confira em Loja de Cristais › Comprar que a validade avançou (o servidor pergunta à Google de hora em hora pelas assinaturas perto de vencer, então pode levar até uma hora).
+### 8. Avisos em tempo real da Play (recomendado)
+Sem eles tudo funciona, mas com até uma hora de atraso (pagamento pendente aprovado, reembolso, renovação). Com eles, é na hora.
+1. Invente um segredo comprido, por exemplo com `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`, e configure no servidor: `PLAY_RTDN_TOKEN=<o segredo>`.
+2. No Google Cloud, em **Pub/Sub › Tópicos**, crie o tópico `play-beast-arena`. Nas permissões dele, dê o papel **Publicador do Pub/Sub** a `google-play-developer-notifications@system.gserviceaccount.com`.
+3. Crie uma **assinatura** do tópico do tipo **Push**, com o endereço `https://SEU-DOMINIO/api/play/rtdn?token=<o segredo>`.
+4. No Play Console, em **Monetizar com o Play › Configuração da monetização**, ponha o nome completo do tópico (`projects/<projeto>/topics/play-beast-arena`), salve e toque em **Enviar notificação de teste**. O registro do servidor mostra `[play] aviso de teste da Google Play recebido`.
 
-### 7. Ficha da loja e políticas
-- **Política de privacidade**: `https://SEU-DOMINIO/privacidade.html`. É um modelo: preencha os campos entre colchetes e peça revisão jurídica (LGPD).
-- **Exclusão de conta** (a Play exige um link na web): `https://SEU-DOMINIO/excluir-conta.html`. No jogo: Mais › Conta e segurança.
-- **Segurança dos dados** (Data safety). O que o jogo coleta:
-  - nome de usuário e senha (a senha só como hash);
-  - progresso do jogo;
-  - mensagens do chat, para moderação;
-  - histórico de compras.
+### 9. Testar as compras sem cobrança
+- Em **Configurações › Teste de licença**, adicione as contas Google de quem vai testar: elas compram sem ser cobradas e escolhem o resultado na janela de pagamento.
+- Teste no app instalado pelo teste interno:
+  - **compra comum**: Loja de Cristais › Comprar; os cristais chegam e o Extrato mostra "compra: ...";
+  - **pagamento pendente**: use o cartão de teste "aprovado depois de alguns minutos". A loja mostra "Pagamento pendente" e, quando a Google aprovar, os cristais chegam sozinhos, com a carta "Pagamento confirmado" (na hora, com os avisos do passo 8; senão, em até uma hora). Com "recusado depois de alguns minutos", chega a carta "Pagamento não concluído";
+  - **reembolso**: reembolse a compra no Play Console (Gestão de pedidos); os cristais saem e chega a carta "Compra estornada";
+  - **assinatura**: para testadores, uma "mensal" renova a cada 5 minutos; confira em Loja de Cristais › Comprar que a validade avança.
+- Administração: `node tools/admin.js compras [usuario]` lista as compras (com as pendentes e as canceladas); `node tools/admin.js cristais <usuario>` mostra o saldo e o extrato.
 
-  E como trata esses dados: nada é vendido nem usado para anúncios; tudo trafega com HTTPS; o jogador pode excluir a conta. O IP é usado só para limitar abusos, sem guardar histórico.
-- **Classificação indicativa** (questionário IARC): há interação entre jogadores (chat, troca) e compras no app.
-- **Público-alvo**: recomendo 13 anos ou mais, por causa do chat e das compras (a política para Famílias é bem mais restrita).
+### 10. Teste fechado (contas pessoais)
+Em **Teste fechado**, crie uma lista com pelo menos 12 testadores (contas Google), envie a mesma versão e peça que eles instalem pelo link e joguem. Depois de 14 dias seguidos com os 12 inscritos, o Play Console libera o pedido de **acesso à produção**, com um questionário sobre o teste.
+
+### 11. Ficha da loja
+Em **Crescimento › Presença na loja › Ficha principal da loja**, use o que está em `android/loja/`:
+
+| Campo | Arquivo |
+|---|---|
+| Nome do app (até 30) | `titulo.txt` |
+| Descrição curta (até 80) | `descricao-curta.txt` |
+| Descrição completa (até 4000) | `descricao-completa.txt` |
+| Ícone do app (512x512) | `icone-512.png` |
+| Gráfico de destaque (1024x500) | `destaque-1024x500.png` |
+| Capturas de tela do celular | `capturas/` (7, em 1080x1920, na ordem dos nomes) |
+| Notas da versão | `novidades.txt` |
+
+Categoria: **Jogos › RPG** (ou Estratégia). Os ícones e o gráfico de destaque saem da arte do jogo, em `tools/icones.html`.
+
+### 12. Conteúdo do app (Política › Conteúdo do app)
+- **Política de privacidade**: `https://SEU-DOMINIO/privacidade.html`.
+- **Acesso ao app**: tudo pede login, então informe um **usuário e senha de teste** para a revisão da Google (crie uma conta só para isso, com o tutorial já feito).
+- **Anúncios**: o app não tem anúncios. **ID de publicidade**: não usa.
+- **Classificação do conteúdo** (questionário IARC): jogo; violência de fantasia (monstros lutando, sem sangue); **os usuários interagem** (chat e trocas); **compras no app**; não compartilha localização; sem apostas.
+- **Público-alvo**: 13 a 15, 16 a 17 e 18 anos ou mais (não marque menores de 13: a política de Famílias é bem mais restrita). Se a Google achar que o jogo atrai crianças, ela pode pedir ajustes.
+- **Segurança dos dados**:
+
+  | Tipo de dado | Coletado | Para quê |
+  |---|---|---|
+  | Informações pessoais › IDs de usuário (nome de usuário, nome do personagem) | sim, obrigatório | funcionalidade do app, gerenciamento da conta |
+  | Mensagens › outras mensagens no app (chat, sussurros, denúncias) | sim | funcionalidade do app; segurança e prevenção a fraudes (moderação) |
+  | Informações financeiras › histórico de compras | sim | funcionalidade do app (entregar o que foi comprado); prevenção a fraudes |
+  | Atividade no app › interações no app (progresso do jogo) | sim, obrigatório | funcionalidade do app |
+
+  Nada é compartilhado com terceiros nem vendido; tudo trafega criptografado (HTTPS); o jogador pode pedir a exclusão (no jogo e em `https://SEU-DOMINIO/excluir-conta.html`). O endereço IP só é usado na hora, para limitar abusos, e não é guardado (processamento temporário, que a Google não conta como coleta).
+- **Exclusão de conta**: `https://SEU-DOMINIO/excluir-conta.html`.
+
+### 13. Produção
+Em **Produção**, escolha os países (Brasil, e outros se quiser: o jogo é só em português), envie a versão e use o **lançamento gradual** (por exemplo, 20% no começo). Acompanhe **Android vitals** (travamentos) e o registro do servidor nos primeiros dias.
+
+## Como as compras funcionam
+
+- O aparelho só **pede** a compra (Digital Goods API e Payment Request, `js/store.js`) e manda o `purchaseToken` para `POST /api/store/play`. O **servidor** pergunta à Google Play (Android Publisher API, com a conta de serviço) e só então entrega, **uma única vez por token** (tabela `purchases`). Depois o aparelho "consome" a compra para o pacote poder ser comprado de novo.
+- **Pagamento pendente** (Pix, boleto): a compra fica guardada com a conta (`status = 'pending'`) e é entregue quando a Google aprovar, mesmo com o jogador fora do jogo: na hora, pelo aviso em tempo real; de hora em hora, pela conferência do servidor; ou quando o aparelho reenviar. O jogador recebe uma carta. Enquanto espera, a loja mostra o pacote como "Pagamento pendente" (a Play também não deixa comprar de novo o mesmo produto). Pagamento cancelado vira `canceled`, também com carta.
+- **Confirmação na Play** (*acknowledge*): sem ela, a Google devolve o dinheiro em 3 dias. O servidor confirma ao entregar, registra (`acked`) e tenta de novo de hora em hora o que não deu certo (compra consumida no aparelho já conta como confirmada).
+- **Estornos e reembolsos**: na hora pelo aviso em tempo real e de hora em hora pela lista de compras canceladas da Play. Os cristais daquela compra saem (o saldo pode ficar negativo e bloqueia gastos até voltar a zero), o passe ou o premium do evento fecha, e o jogador recebe uma carta.
+- **Passe de Temporada premium** (`passe_temporada`): produto comum; libera a trilha premium da temporada atual e +50% de XP até o fim dela; comprado de novo na mesma temporada, vira 150 cristais.
+- **Premium de evento** (`passe_pesca`, `"eventPass": "festival_pesca"`): produto comum; libera a trilha premium da edição de agora; repetido ou fora da data, vira 150 cristais.
+- **Assinatura mensal** (`assinatura_mensal`): o servidor confere o estado e a validade em `purchases.subscriptionsv2`, confirma e guarda até quando vale. A Google renova com o **mesmo token**: o aparelho reenvia a cada abertura, o servidor reconfere de hora em hora as que estão para vencer e, com os avisos em tempo real, na hora de cada renovação, cancelamento ou revogação. Cancelada, vale até o fim do período pago; revogada, acaba na hora. O primeiro pagamento pendente também fica guardado até a aprovação.
+- **Dentro do app**: só o Chrome tem a cobrança da Play, então o app abre o jogo de preferência no Chrome. Se a cobrança não abrir (Play Store ou Chrome desatualizados), a loja avisa. **Fora do app** (navegador comum), os pacotes aparecem com o aviso de que a compra é só pelo app. No `npm run dev` ou com `STORE_TEST=1`, a compra é simulada, sem dinheiro.
+- **Avisos em tempo real** (`POST /api/play/rtdn?token=...`): o aviso só diz qual compra mudou; o servidor sempre pergunta à Google de novo. Compra que o aparelho ainda não mandou fica esperando ele (sem a conta, não há a quem entregar; sem confirmação, a Google devolve o dinheiro).
 
 ## Variáveis de ambiente
 
@@ -85,13 +177,22 @@ Em **Monetizar › Produtos › Assinaturas**, crie a assinatura `assinatura_men
 |---|---|
 | `PLAY_PACKAGE` | nome do pacote Android (o mesmo do app) |
 | `PLAY_SERVICE_ACCOUNT_FILE` / `PLAY_SERVICE_ACCOUNT` | chave JSON da conta de serviço (arquivo ou texto) |
+| `PLAY_RTDN_TOKEN` | segredo da URL dos avisos em tempo real (`/api/play/rtdn?token=`) |
 | `ANDROID_PACKAGE` | pacote para o `assetlinks.json` (se não for dado, usa `PLAY_PACKAGE`) |
-| `ANDROID_CERT_SHA256` | impressões SHA-256 dos certificados, separadas por vírgula |
+| `ANDROID_CERT_SHA256` | impressões SHA-256 dos certificados (assinatura do app e upload), separadas por vírgula |
+| `RESPONSAVEL`, `CONTATO_EMAIL` | quem responde pelo jogo e o e-mail de contato, nas páginas legais |
 | `STORE_TEST=1` | compras simuladas (sem dinheiro) num servidor que não é o de desenvolvimento |
 
+No GitHub (Actions): variáveis `BEAST_HOST`, `ANDROID_PACKAGE` e, se a chave tiver outro apelido, `ANDROID_KEY_ALIAS`; segredos `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEYSTORE_BASE64`.
+
+## Revisão jurídica
+Os textos de `privacidade.html` e `termos.html` foram escritos para o jogo como ele é, mas não substituem um advogado. Antes de lançar, peça uma revisão de:
+- **LGPD** (Lei 13.709/2018): a política, o canal de contato (encarregado de dados) e os prazos de guarda.
+- **ECA Digital** (Lei 15.211/2025, em vigor desde março de 2026): traz regras para produtos digitais que crianças e adolescentes provavelmente usam, como verificação de idade, ferramentas de supervisão dos pais e a proibição de caixas de recompensa. O Beast Arena não vende caixas de recompensa (tudo o que se compra é fixo), mas confirme o que se aplica ao cadastro (hoje sem verificação de idade), ao chat e às compras de menores.
+- **Código de Defesa do Consumidor**: informações de preço, cancelamento da assinatura e reembolsos (na Play, os reembolsos seguem as regras da Google).
+
 ## Cuidados
-- A chave da conta de serviço dá acesso aos pedidos da Play: guarde fora do repositório, com permissão só de leitura para o servidor.
+- A chave da conta de serviço, a chave de upload (`.jks`) e as senhas nunca entram no repositório. Guarde a chave de upload fora do GitHub também; se ela se perder, a Play deixa pedir uma nova (Integridade do app › Assinatura de apps › pedir a redefinição da chave de upload).
 - Nunca entregue nada com base no que o aparelho diz ter comprado: só o servidor, depois de conferir na Play, entrega.
 - Mudou um pacote em `conteudo/loja.json`? Crie um produto novo na Play em vez de reaproveitar um id com conteúdo diferente, para não confundir quem já comprou.
-- Antes de lançar, ponha em `conteudo/passe.json › start` o dia da estreia (a primeira temporada vira a 1). Depois do lançamento não mexa mais nessa data: ela muda o número da temporada e zera o passe de todos, inclusive de quem comprou o premium.
-- Administração: `node tools/admin.js compras [usuario]` lista as compras; `node tools/admin.js cristais <usuario>` mostra o saldo e o extrato.
+- Faça cópias de segurança da pasta `data/` fora do servidor também.

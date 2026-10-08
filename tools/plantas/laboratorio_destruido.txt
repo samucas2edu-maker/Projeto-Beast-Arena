@@ -1,0 +1,218 @@
+id: laboratorio_destruido
+name: Laboratório Destruído
+biome: lab
+arena: corredor_do_laboratorio
+
+== terreno ==
+xxxxxxxxxxxxxxxxxxxxpppxxxxxxxxxxxxxxxxxxxxx
+xxxxxxgggxxxgxgQgxxgpppgxggxxgxggxggxxgxgxgx
+xggggggggggggg,ggggCppggpppppppppppppppppgxx
+xxgggggggggggBggggggppggpppppGpppppppppppgxx
+xxgggggggggggggg,gggppggpppppppppppppppppggx
+xxggggggggggggCgggggpppgpppGyyyyydpppppppgxx
+xgggggggggggggggBgggpppgppppyyyyyypppppppggx
+xgggggyggggggg,ggggggppgppppyyyyyppppppppgxx
+xgggyyyyygggggggXCgBpppgpppppppppppppppppgxx
+xgggyyyyyggggggggQggpppgppppGppppdpppppppgxx
+xgggyyyyggggggCggCggppggpppppppppppppppppggx
+xxggpyyggggggggggggXppggggggggggggggppggggxx
+xgggpppgggggxxkxxxgxppxxxxxxkxxxgIpIpp,ppIxx
+xggggppgggggxkkkkkkkkxkkkkkkkkkkgpC3ppQpp,xx
+xxgggpppggggxk>k>kkkkxkkkk88>kkxg,,ppppp,pxx
+xxgggppppppgxkkkkkkkkxkkkk88kkkxCppppppppIgx
+xxgggggppppppkkkkkkkkkkkkkkkkkkxgpppppppppxx
+xxgggggggppppkkkkkkkkkkkkkkkkkpppppppppppIgx
+xgggggggggggxkkkkDDkkxkkDDkkkkppppQpppppppgx
+xxggggggggggxkkkkkkkkxkkkkkkkkkxBppQCCp3pQxx
+xxgggggggggggk>kkkkkkxk3kkkkk>kxgIIpppIpQIxx
+xgggggggggggxkkkkkkkkxkkkkkkkkkxggggggggXgxx
+xgggggggggggxxppppxxxxxxgppppxxxgggXgggggggx
+xgggggggggggpppppppggggggppppppgggggggggggxx
+xxgggggggggppppQpppgggQgXgXppppppppppppppggx
+xgggggggggppppgggppp,g,ggXggGppppppppppppggx
+xggppdppppppppppppppg,,gggggppppppppgppppggx
+xggpppppppppgppppppppgggCQQgpppppppppppppgxx
+xggpppdppppppppppppppgggggBgpppppyyyyypppggx
+xggppppyyypppppppppppp,gggggpppppyyyyypppggx
+xggpgyyyyyydpppppppgppggggggppppppyyyypppggx
+xxgppyyyyyyypppppppgppggggXgpppppgpppppppggx
+xxgppdyyyyyppppppppgppggggggpppdpppgpppppggx
+xggpppdyyypppppppppgppggNNNgppppppgppppppgxx
+xxgppGppppppppppppCQppggNNNgpppppppgpppppgxx
+xggppppdpppppppppppgppgggBg^pppppppppppGpggx
+xggGppppppppGppppGpgppggggggpGpdpppppppppggx
+xxggggggggggggggggggppggQgggggggggggggggggxx
+xBgxxgxxxxC,xgxxxxgxpppxxxxxgxgggxxxQxxxxxxx
+xxxxxxxxxxxxxxxxxxxxpppxxxxxxxxxxxxxxxxxxxxx
+
+== marcas ==
+....................NNN.....................
+............................................
+.....................n..eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd..........3.eeeeeeeeeeeeeeeeee..
+..dddddddddd............eeeeeeeeeeeeeeeeee..
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..ddddddzddd.......1.................K......
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................................
+..dddddddddd................bbbbbbbbbbbbbb..
+............................bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaxaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa....2....bbbbbbybbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+...aaaaaaaaaaaaaaaa.........bbbbbbbbbbbbbb..
+.....................@c.....................
+............................................
+....................SSS.....................
+
+== legenda ==
+{
+  "marcas": {
+    "c": {
+      "entrada": "colina"
+    },
+    "S": {
+      "portal": "colina",
+      "entrada": "laboratorio",
+      "label": "Colina Nevada"
+    },
+    "n": {
+      "entrada": "nucleo"
+    },
+    "N": {
+      "portal": "nucleo",
+      "entrada": "laboratorio",
+      "label": "Elevador do Núcleo",
+      "requires": {
+        "quest": "cap10_laboratorio",
+        "state": "done"
+      },
+      "lockedText": "O elevador de carga está sem energia. A Doutora Yara religa quando a Quimera se acalmar (termine o capítulo)."
+    },
+    "1": {
+      "npc": "yara",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "bram",
+      "dir": "e"
+    },
+    "3": {
+      "npc": "vigia_omega",
+      "dir": "s"
+    },
+    "x": {
+      "npc": "treinador_laboratorio_destruido_0",
+      "dir": "e"
+    },
+    "y": {
+      "npc": "treinador_laboratorio_destruido_1",
+      "dir": "w"
+    },
+    "z": {
+      "npc": "treinador_laboratorio_destruido_2",
+      "dir": "e"
+    },
+    "K": {
+      "chefe": "quimera_omega"
+    },
+    "a": {
+      "area": "patio_sul",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        59,
+        61
+      ],
+      "families": {
+        "aberration": 30,
+        "humanoid": 15,
+        "reptile": 15,
+        "canine": 10
+      }
+    },
+    "b": {
+      "area": "ala_leste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        61,
+        63
+      ],
+      "families": {
+        "aberration": 25,
+        "elemental": 20,
+        "ghost": 10,
+        "humanoid": 10
+      }
+    },
+    "d": {
+      "area": "ala_oeste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        63,
+        65
+      ],
+      "families": {
+        "aberration": 25,
+        "reptile": 15,
+        "elemental": 15,
+        "mythic": 6
+      }
+    },
+    "e": {
+      "area": "patio_norte",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        64,
+        66
+      ],
+      "families": {
+        "aberration": 30,
+        "ghost": 15,
+        "elemental": 15,
+        "mythic": 8
+      },
+      "arena": "camara_omega"
+    }
+  },
+  "objetos": {
+    ">": "tank"
+  }
+}

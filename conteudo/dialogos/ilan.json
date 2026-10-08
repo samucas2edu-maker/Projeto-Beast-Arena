@@ -1,0 +1,74 @@
+{
+  "id": "ilan",
+  "start": [
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 3
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Sou o {npc}, guardião da Baleia Celeste. Ninguém passa daqui. Nem você, nem ninguém."
+    },
+    "desafio": {
+      "text": [
+        "A Oráculo mandou você? Não importa. Da última vez que deixei alguém passar, ele trouxe uma máquina que fez a Baleia chorar.",
+        "Se quer chegar perto dela, vai ter que passar por mim!"
+      ],
+      "choices": [
+        {
+          "text": "Eu vim ajudar. Lute!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "vencido": {
+      "text": [
+        "Você luta junto dos seus monstros, não atrás deles. O homem da máquina não lutava assim.",
+        "Vá. A Baleia está no lago, ao norte. E me desculpe."
+      ],
+      "choices": [
+        {
+          "text": "Até mais!"
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "depois": {
+      "text": "A Baleia me deixou nadar com ela hoje. Na nuvem. É mais molhado do que parece."
+    }
+  }
+}

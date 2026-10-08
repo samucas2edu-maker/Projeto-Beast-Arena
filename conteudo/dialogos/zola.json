@@ -1,0 +1,77 @@
+{
+  "id": "zola",
+  "start": [
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 1
+      },
+      "node": "chegada"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 2
+      },
+      "node": "krell"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 3
+      },
+      "node": "krell"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 4
+      },
+      "node": "tartaruga"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "step": 5
+      },
+      "node": "coluna"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Quem desceu? Ah, um treinador. Sou a {npc}. A Yara ainda não me falou de você: fale com ela lá em cima antes de se meter nos túneis."
+    },
+    "chegada": {
+      "text": [
+        "A Yara mandou você? Então é gente boa. Sou a {npc}, mineira. Cavo este chão há trinta anos.",
+        "Mas nunca vi a terra tremer assim. Uma perfuratriz da Ferrolho desceu furando tudo e acordou quem dormia no coração do mundo.",
+        "Os elementais dos túneis estão nervosos com os tremores. Acalme uns três, e depois vamos atrás dessa perfuratriz."
+      ]
+    },
+    "krell": {
+      "text": "A perfuratriz está no meio das galerias. Quem opera é o Capataz Krell, um homem que nunca ouviu falar em freio."
+    },
+    "tartaruga": {
+      "text": [
+        "A Tartaruga-Mundo carrega o coração do mundo no casco. A perfuratriz a acordou, e agora ela solta erupções.",
+        "A Erupção do Casco acerta um só, e se derrubar, acerta o próximo na hora. Provoque a Tartaruga com um tanque de muita vida, para ela mirar nele."
+      ]
+    },
+    "coluna": {
+      "text": "A Tartaruga dormiu! Sinta: o chão parou de tremer. A Coluna de Luz, ao sul, está brilhando de novo. Sua amiga Kira está lá."
+    },
+    "depois": {
+      "text": "O chão está tão calmo que dá para tirar uma soneca na mina. Não conte para o meu chefe. Eu sou o meu chefe."
+    }
+  }
+}

@@ -16,6 +16,7 @@
 //   conquistas.json     conquistas e títulos
 //   filtro.json         palavras proibidas no chat e nos nomes
 //   mundo.json          mapa inicial, ponto de retorno, lotação, recompensa diária, Coliseu
+//   eventos.json        eventos com data (v0.31: o Festival da Pesca) e as trilhas de prêmios deles
 // =============================================================
 
 const fs = require('fs');
@@ -25,13 +26,18 @@ const DIR = path.join(__dirname, '..', 'conteudo');
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 const DIRS8 = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp', 'jobs'];
-const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs'];
-const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect'];
+const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs', 'craft'];
+// learn: aprender a receita; craft: fabricar a receita (count vezes); gather: coletar count recursos com a profissão;
+// quest: terminar outra missão (v0.29, tutorial das profissões). "npc" (opcional) nessas: quem fica com o "!"
+const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'learn', 'craft', 'gather', 'quest'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
-  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted'];
+  'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted',
+  'hunts', 'huntKinds'];   // (v0.33) Caçadas aos Soberanos vencidas e quantos chefes diferentes já foram caçados
 const ITEM_KINDS = ['quest', 'material', 'token'];
+// tipos de evento (conteudo/eventos.json): o que cada um tem de especial fica em server/events.js
+const EVENT_KINDS = ['pesca'];
 
 function loadContent(G, dir = DIR) {
   const errors = [];
@@ -155,10 +161,11 @@ function loadContent(G, dir = DIR) {
     if (k.price != null && !isStr(k.price, 30)) E('"price": texto de referência (até 30 letras)');
     if (k.seasonPass != null && k.seasonPass !== true) E('"seasonPass": true (libera o Passe de Temporada premium)');
     if (k.subscription != null && (!isObj(k.subscription) || !isInt(k.subscription.days, 1, 366))) E('"subscription": { "days": 1 a 366 } (assinatura da Google Play)');
-    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription) E('pacote vazio');
+    if (k.eventPass != null && !(typeof k.eventPass === 'string' && ID_RE.test(k.eventPass))) E('"eventPass": id do evento (conteudo/eventos.json) cujo premium o pacote libera');
+    if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription && !k.eventPass) E('pacote vazio');
     packs[id] = { id, name: k.name, desc: k.desc, crystals: (k.crystals || 0) + (k.bonus || 0), base: k.crystals || 0, bonus: k.bonus || 0,
       rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null,
-      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null };
+      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null, eventPass: k.eventPass || null };
   }
 
   // ---------------- passe de temporada (conteudo/passe.json) ----------------
@@ -183,6 +190,36 @@ function loadContent(G, dir = DIR) {
     if (P.product != null && !(own(packs, P.product) && packs[P.product].seasonPass)) E('"product": pacote de conteudo/loja.json com "seasonPass": true');
     pass = { name: P.name, days: P.days, startAt, xpPerTier: P.xpPerTier, xp: Object.assign({}, P.xp || {}), tiers: Array.isArray(P.tiers) ? P.tiers : [], product: P.product || null };
   }
+
+  // ---------------- eventos (conteudo/eventos.json, v0.31) ----------------
+  // calendário: começa em "start" (UTC), dura "days" e volta a cada "every" dias (cada edição recomeça a trilha)
+  const events = {};
+  const evFile = path.join(dir, 'eventos.json');
+  const evRaw = fs.existsSync(evFile) ? readJson(evFile) || {} : {};
+  if (evRaw.eventos != null && !isObj(evRaw.eventos)) errors.push('conteudo/eventos.json: "eventos" deve ser um objeto');
+  for (const [id, ev] of Object.entries(isObj(evRaw.eventos) ? evRaw.eventos : {})) {
+    const E = (m) => errors.push('conteudo/eventos.json › ' + id + ': ' + m);
+    if (!ID_RE.test(id)) { E('id inválido'); continue; }
+    if (!isObj(ev) || !isStr(ev.name, 40) || !isStr(ev.desc, 400)) { E('"name" (até 40) e "desc" (até 400) obrigatórios'); continue; }
+    if (!EVENT_KINDS.includes(ev.kind)) E('"kind": ' + EVENT_KINDS.join(' | '));
+    const startAt = typeof ev.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ev.start) ? Date.parse(ev.start + 'T00:00:00Z') : NaN;
+    if (!Number.isFinite(startAt)) E('"start": data do começo ("AAAA-MM-DD", UTC)');
+    if (!isInt(ev.days, 1, 120)) E('"days": duração, de 1 a 120 dias');
+    if (ev.every != null && !(isInt(ev.every, 1, 3650) && ev.every >= ev.days)) E('"every": volta a cada tantos dias (pelo menos a duração)');
+    if (!isInt(ev.pointsPerTier, 10, 100000)) E('"pointsPerTier": pontos por nível, de 10 a 100000');
+    if (!Array.isArray(ev.tiers) || ev.tiers.length < 1 || ev.tiers.length > 100) E('"tiers": lista de 1 a 100 níveis');
+    else ev.tiers.forEach((t, i) => {
+      if (!isObj(t) || (!t.free && !t.premium)) return E('tiers[' + i + ']: { "free": recompensa, "premium": recompensa }');
+      if (t.free) checkRewards(t.free, (m) => E('tiers[' + i + '].free: ' + m), false);
+      if (t.premium) checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false);
+    });
+    if (ev.kind === 'pesca' && !(isObj(ev.worm) && G.JOB_RARITY_IDS.every((r) => isNum(ev.worm[r], 0, 1)) && Object.keys(ev.worm).every((r) => G.JOB_RARITY_IDS.includes(r))))
+      E('"worm": chance de achar a minhoca por raridade do recurso (' + G.JOB_RARITY_IDS.join(', ') + ', de 0 a 1)');
+    if (ev.product != null && !(own(packs, ev.product) && packs[ev.product].eventPass === id)) E('"product": pacote de conteudo/loja.json com "eventPass": "' + id + '"');
+    events[id] = { id, name: ev.name, kind: ev.kind, desc: ev.desc, startAt, days: ev.days, every: ev.every || 0, pointsPerTier: ev.pointsPerTier,
+      tiers: Array.isArray(ev.tiers) ? ev.tiers : [], product: ev.product || null, worm: ev.kind === 'pesca' && isObj(ev.worm) ? Object.assign({}, ev.worm) : null };
+  }
+  for (const k of Object.values(packs)) if (k.eventPass && !own(events, k.eventPass)) errors.push('conteudo/loja.json › ' + k.id + ': "eventPass": evento desconhecido (' + k.eventPass + ')');
 
   // ---------------- filtro de palavras (chat e nomes) ----------------
   const filterFile = path.join(dir, 'filtro.json');
@@ -389,6 +426,16 @@ function loadContent(G, dir = DIR) {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.consume != null && typeof g.consume !== 'boolean') ES('"consume": true | false');
       }
+      if (g.type === 'learn' || g.type === 'craft') {
+        if (!own(G.JOB_RECIPES, g.recipe)) ES('receita desconhecida: ' + g.recipe + ' (js/data/jobs.js)');
+        if (g.type === 'craft' && !isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+      }
+      if (g.type === 'gather') {
+        if (!G.NODE_JOB_IDS.includes(g.job)) ES('"job": ' + G.NODE_JOB_IDS.join(' | '));
+        if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+      }
+      if (g.type === 'quest' && (!own(questsRaw, g.quest) || g.quest === id)) ES('missão desconhecida: ' + g.quest);
+      if (['learn', 'craft', 'gather', 'quest'].includes(g.type) && g.npc != null && !own(npcs, g.npc)) ES('NPC desconhecido: ' + g.npc);
       if (g.type === 'defeat' || g.type === 'docilize') {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.map != null && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
@@ -400,7 +447,9 @@ function loadContent(G, dir = DIR) {
     });
     const r = q.rewards || {};
     checkRewards(r, (m) => E('rewards: ' + m), true);
-    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
+    // nível da missão (v0.36): o prêmio sai dele (questLevelRewards); sem "level", o da região dos mapas da missão
+    if (q.level != null && !isInt(q.level, 1, G.MAX_LEVEL)) E('"level": nível da missão (1 a ' + G.MAX_LEVEL + ')');
+    quests[id] = { id, name: q.name, desc: q.desc || '', main: !!q.main, placeholder: !!q.placeholder, level: isInt(q.level, 1, G.MAX_LEVEL) ? q.level : null, steps: q.steps.map((s) => ({ desc: s.desc, goal: Object.assign({}, s.goal) })),
       rewards: { gold: r.gold || 0, crystals: r.crystals || 0, dna: r.dna || 0, potions: Object.assign({}, r.potions || {}), items: Object.assign({}, r.items || {}), titles: (r.titles || []).slice(), flags: (r.flags || []).slice() } };
   }
 
@@ -430,15 +479,22 @@ function loadContent(G, dir = DIR) {
       if (!isInt(o[1], 0, W - fw) || !isInt(o[2], fh - 1, H - 1)) E('objeto ' + i + ' (' + o[0] + '): fora do mapa');
     });
     if (m.private != null && typeof m.private !== 'boolean') E('"private": true ou false');
-    if (m.private && !m.safe) E('estabelecimento ("private") precisa ser seguro ("safe": true)');
+    // Ilha dos Desafios (v0.37): uma cópia por grupo (como os estabelecimentos), mas com monstros
+    if (m.challenge != null && typeof m.challenge !== 'boolean') E('"challenge": true ou false');
+    if (m.challenge && (!m.private || m.safe)) E('"challenge" (Ilha dos Desafios) é "private": true e sem "safe" (tem monstros)');
+    if (m.private && !m.safe && !m.challenge) E('estabelecimento ("private") precisa ser seguro ("safe": true)');
+    // música (v0.37): sem o campo, a da região do bioma; com ele, a de uma área de MUSIC_AREAS ou a de outra região
+    if (m.music != null && !(G.MUSIC_AREAS.includes(m.music) || own(G.BIOMES, m.music))) E('"music" desconhecida: ' + m.music + ' (use uma de: ' + G.MUSIC_AREAS.concat(G.BIOME_IDS).join(', ') + ')');
     const map = {
       id, file, name: m.name, biome: m.biome, width: W, height: H, safe: !!m.safe, placeholder: !!m.placeholder,
-      private: m.private === true,
+      private: m.private === true, music: m.music || null, challenge: m.challenge === true,
       ground: m.ground.slice(), objects: objects.map((o) => [o[0], o[1], o[2]]),
       spawn: null, portals: [], npcs: [], spawns: [], arena: null, levels: null,
     };
     const walk0 = G.buildWalkGrid(map);
     const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < H && walk0[y * W + x] === 1;
+    // água navegável (barco ou montaria que nada ou voa, v0.29): fora do JSON, só o servidor usa
+    Object.defineProperty(map, 'water', { value: G.buildWaterGrid(map) });
     if (!Array.isArray(m.spawn) || !walkable(m.spawn[0], m.spawn[1])) E('"spawn": [x, y] numa célula livre (chegada ao mapa)');
     else map.spawn = [m.spawn[0], m.spawn[1]];
     // NPCs colocados neste mapa ("if": só aparece para quem cumpre a condição)
@@ -473,9 +529,16 @@ function loadContent(G, dir = DIR) {
       if (map.safe) ES('mapa seguro ("safe") não tem monstros');
       const a = s.area;
       if (!Array.isArray(a) || a.length !== 4 || !isInt(a[0], 0, W - 1) || !isInt(a[1], 0, H - 1) || !isInt(a[2], a[0], W - 1) || !isInt(a[3], a[1], H - 1)) { ES('"area": [x0, y0, x1, y1] dentro do mapa'); continue; }
-      const cells = [];
-      for (let y = a[1]; y <= a[3]; y++) for (let x = a[0]; x <= a[2]; x++) if (walkable(x, y)) cells.push([x, y]);
-      if (!cells.length) ES('nenhuma célula livre na área');
+      // em terra (cells) e na água funda (water: onde nascem os peixes, a raça aquática, v0.29)
+      const cells = [], water = [];
+      for (let y = a[1]; y <= a[3]; y++) for (let x = a[0]; x <= a[2]; x++) {
+        if (walkable(x, y)) cells.push([x, y]);
+        else if (map.water[y * W + x]) water.push([x, y]);
+      }
+      const fams = Object.entries(s.families || (G.BIOMES[m.biome] ? G.BIOMES[m.biome].spawns : {})).filter(([, v]) => v > 0).map(([f]) => f);
+      if (fams.some((f) => G.familyAquatic(f)) && !water.length) ES('tem peixes (vivem na água) mas nenhuma água funda ("w") na área: ponha água ou tire os peixes');
+      if (fams.some((f) => !G.familyAquatic(f)) && !cells.length) ES('nenhuma célula livre (em terra) na área');
+      if (!cells.length && !water.length) ES('nenhuma célula livre na área');
       if (!isInt(s.max, 1, 30)) ES('"max" (população máxima) de 1 a 30');
       const rs = s.respawn || [30, 60];
       if (!Array.isArray(rs) || !isInt(rs[0], 3, 86400) || !isInt(rs[1], rs[0], 86400)) ES('"respawn": [mínimo, máximo] em segundos');
@@ -485,7 +548,10 @@ function loadContent(G, dir = DIR) {
       if (s.arena != null && !own(arenas, s.arena)) ES('arena desconhecida: ' + s.arena);
       // chance de nascer um bando no lugar de um monstro sozinho (sem informar: PACK_CHANCE do mundo)
       if (s.packs != null && !isNum(s.packs, 0, 1)) ES('"packs": chance de bando de 0 a 1');
-      map.spawns.push({ id: s.id, area: a.slice(), cells, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null });
+      // tamanho dos bandos (v0.37; sem informar: sorteado de 3 a 6 como em todo lugar, PACK_SIZES)
+      if (s.packSize != null && (!Array.isArray(s.packSize) || !isInt(s.packSize[0], 3, 6) || !isInt(s.packSize[1], s.packSize[0], 6))) ES('"packSize": [mínimo, máximo] de 3 a 6');
+      if (m.challenge && (s.packs !== 1 || Object.keys(s.families || {}).some((f) => !G.PACK_NAMES[f]))) ES('na Ilha dos Desafios todo monstro vem em bando: "packs": 1 e só famílias que andam em bando (sem Míticos e Deuses)');
+      map.spawns.push({ id: s.id, area: a.slice(), cells, water, max: s.max, respawn: rs.slice(), levels: lv ? lv.slice() : [1, 1], families: s.families ? Object.assign({}, s.families) : null, arena: s.arena || null, biome: m.biome, packs: s.packs != null ? s.packs : null, packSize: s.packSize ? s.packSize.slice() : null });
     }
     if (m.arena != null && !own(arenas, m.arena)) E('arena desconhecida: ' + m.arena);
     map.arena = m.arena || null;
@@ -493,6 +559,10 @@ function loadContent(G, dir = DIR) {
     const grid = Uint8Array.from(walk0);
     for (const n of map.npcs) if (!n.if) grid[n.y * W + n.x] = 0;
     map.grid = grid;
+    // por onde voa quem monta uma sela que voa (v0.33): por cima de tudo, menos dos NPCs (fora do JSON, como a água)
+    const fly = G.buildFlyGrid(map);
+    for (const n of map.npcs) if (!n.if) fly[n.y * W + n.x] = 0;
+    Object.defineProperty(map, 'fly', { value: fly });
     okMaps[id] = map;
   }
 
@@ -510,8 +580,15 @@ function loadContent(G, dir = DIR) {
     const map = okMaps[b.map];
     if (!map) { E('mapa desconhecido: ' + b.map); continue; }
     if (map.safe) E('mapa seguro ("safe") não tem chefes');
-    const inMap = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height && map.grid[b.y * map.width + b.x] === 1;
-    if (!inMap) { E('célula ' + b.x + ',' + b.y + ' bloqueada ou fora de ' + b.map); continue; }
+    // "water": chefe da água (v0.29, a Dama das Águas): mora e passeia na água funda, a mais de BOSS_RANGE células
+    // da terra firme. Ninguém o enfrenta da margem: só de barco ou com montaria que nada ou voa
+    if (b.water != null && b.water !== true) E('"water": true (chefe da água) ou nada');
+    const water = b.water === true;
+    const inBounds = Number.isInteger(b.x) && Number.isInteger(b.y) && b.x >= 0 && b.y >= 0 && b.x < map.width && b.y < map.height;
+    const inMap = inBounds && (water ? map.water[b.y * map.width + b.x] === 1 : map.grid[b.y * map.width + b.x] === 1);
+    if (!inMap) { E('célula ' + b.x + ',' + b.y + (water ? ' não é água funda ou fica fora de ' : ' bloqueada ou fora de ') + b.map); continue; }
+    const farWater = water ? waterFar(map, G.BOSS_RANGE + 1) : null;
+    if (water && !farWater[b.y * map.width + b.x]) E('chefe da água: a casa (' + b.x + ',' + b.y + ') precisa ficar a mais de ' + G.BOSS_RANGE + ' células da terra firme (senão dá para enfrentá-lo da margem)');
     // criatura única (modelo inteiro, sem biologia de partes, com o kit de habilidades dela): js/data/bosses.js
     const model = b.model != null ? b.model : null;
     if (model != null && !own(G.BOSS_MODELS, model)) { E('"model": ' + G.BOSS_MODEL_IDS.join(' | ')); continue; }
@@ -552,6 +629,9 @@ function loadContent(G, dir = DIR) {
       if (b.cooldown != null) E('"cooldown" é só de chefe regional (o global usa "respawn")');
     }
     if (b.rewards != null) checkRewards(b.rewards, (m) => E('rewards: ' + m), false);
+    // Caçada aos Soberanos (v0.33): vida e dano do chefe na caçada, que é solo (o Boss Global, feito para grupos, precisa)
+    if (b.cacada != null && !(isObj(b.cacada) && isNum(b.cacada.hp, 0.5, 80) && isNum(b.cacada.dmg, 0.05, 6) && Object.keys(b.cacada).every((k) => k === 'hp' || k === 'dmg'))) E('"cacada": { "hp" (0.5–80), "dmg" (0.05–6) }: vida e dano na Caçada aos Soberanos (solo)');
+    if (b.type === 'global' && b.cacada == null) E('"cacada": { "hp", "dmg" } obrigatório no Boss Global (na Caçada aos Soberanos ele luta contra uma equipe solo)');
     if (b.arena != null && !own(arenas, b.arena)) E('arena desconhecida: ' + b.arena);
     if (bossAt(bosses, b.map, b.x, b.y)) E('já existe um chefe nessa célula');
     if (Object.values(bosses).some((o) => o.map === b.map)) E('já existe um chefe em ' + b.map + ' (cada área tem o seu)');
@@ -562,15 +642,31 @@ function loadContent(G, dir = DIR) {
       return model ? asCreature(G, bm, model) : bm;
     };
     bosses[id] = {
-      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y, model,
+      id, name: b.name, type: b.type, map: b.map, x: b.x, y: b.y, model, water,
       mon: b.type === 'global' ? fixedMonster(G, id, b.name, mon, false, model) : look(),
       captured: b.type === 'global' ? fixedMonster(G, id, b.name, mon, true, model) : null,
       spec: { family: mon.family, element: mon.element || null, level: mon.level, size: mon.size, biome: map.biome },
       hp: b.hp, dmg: b.dmg, cc: b.cc, mechanics, phases, hint: b.hint, capture, cooldown,
       players: Array.isArray(players) ? players.slice() : [2, 6], lobby, respawn: Array.isArray(respawn) ? respawn.slice() : [600, 1200],
       rewards: b.rewards || null, arena: b.arena || null, placeholder: !!b.placeholder,
+      summons: Array.isArray(b.summons) ? b.summons.slice() : [],
+      cacada: isObj(b.cacada) ? { hp: b.cacada.hp, dmg: b.cacada.dmg } : null,
     };
+    const callsEcho = mechanics.concat(...phases.map((ph) => ph.mechanics || [])).some((m) => m.type === 'summon');
+    if (b.summons != null && (!Array.isArray(b.summons) || !b.summons.length || b.summons.length > 24 || !b.summons.every((x) => typeof x === 'string'))) E('"summons": lista de 1 a 24 ids de chefes que o Canto dos Ecos chama');
+    else if (callsEcho !== (b.summons != null)) E(callsEcho ? 'o comportamento "summon" precisa de "summons" (os chefes que ele chama)' : '"summons" só com o comportamento "summon"');
+    // onde o chefe da água pode passear (fora do JSON: só o mundo usa)
+    if (farWater) Object.defineProperty(bosses[id], 'farWater', { value: farWater });
     // (x, y) é a casa do chefe: ele passeia por perto (server/world.js), então a célula não fica bloqueada
+  }
+
+  // chefes chamados pelo Canto dos Ecos (v0.32): existem, não são quem chama e não chamam outros
+  for (const def of Object.values(bosses)) {
+    for (const sid of def.summons) {
+      const o = own(bosses, sid) ? bosses[sid] : null;
+      if (!o) errors.push('conteudo/bosses.json › ' + def.id + ': summons: chefe desconhecido "' + sid + '"');
+      else if (sid === def.id || o.summons.length) errors.push('conteudo/bosses.json › ' + def.id + ': summons: "' + sid + '" não pode (é ele mesmo ou também chama ecos)');
+    }
   }
 
   // ---------------- referências entre mapas ----------------
@@ -598,6 +694,20 @@ function loadContent(G, dir = DIR) {
         }
       }
       const reach = (x, y) => walkIn(map, x, y) && seen[y * W + x];
+      // de barco (ou montaria que nada ou voa): terra alcançável e toda a água ligada a ela
+      const wet = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < W && y < map.height && map.water[y * W + x] === 1;
+      const sail = new Uint8Array(W * map.height);
+      {
+        const q2 = [];
+        for (let i = 0; i < seen.length; i++) if (seen[i]) { sail[i] = 1; q2.push(i); }
+        while (q2.length) {
+          const c = q2.pop(), cx = c % W, cy = (c - cx) / W;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const nx = cx + dx, ny = cy + dy, ok = (x, y) => walkIn(map, x, y) || wet(x, y);
+            if ((dx || dy) && ok(nx, ny) && !sail[ny * W + nx] && (!(dx && dy) || (ok(cx + dx, cy) && ok(cx, cy + dy)))) { sail[ny * W + nx] = 1; q2.push(ny * W + nx); }
+          }
+        }
+      }
       map.portals.forEach((p, i) => {
         let ok = false;
         for (let y = p.y; y < p.y + p.h && !ok; y++) for (let x = p.x; x < p.x + p.w && !ok; x++) ok = reach(x, y);
@@ -608,12 +718,12 @@ function loadContent(G, dir = DIR) {
         for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) ok = (dx || dy) && reach(n.x + dx, n.y + dy);
         if (!ok) warnings.push(map.file + ': NPC ' + n.id + ' não é alcançável a partir do "spawn"');
       }
-      for (const s of map.spawns) if (!s.cells.some(([x, y]) => reach(x, y))) warnings.push(map.file + ': área de monstros ' + s.id + ' não é alcançável a partir do "spawn"');
+      for (const s of map.spawns) if (!s.cells.some(([x, y]) => reach(x, y)) && !s.water.some(([x, y]) => sail[y * W + x])) warnings.push(map.file + ': área de monstros ' + s.id + ' não é alcançável a partir do "spawn"');
       for (const b of Object.values(bosses)) {
         if (b.map !== map.id) continue;
-        let ok = false;
+        let ok = b.water && sail[b.y * W + b.x] === 1;
         for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) ok = (dx || dy) && reach(b.x + dx, b.y + dy);
-        if (!ok) warnings.push('conteudo/bosses.json › ' + b.id + ': chefe não é alcançável a partir do "spawn" de ' + map.id);
+        if (!ok) warnings.push('conteudo/bosses.json › ' + b.id + ': chefe não é alcançável a partir do "spawn" de ' + map.id + (b.water ? ' (nem de barco)' : ''));
       }
     }
   }
@@ -622,8 +732,9 @@ function loadContent(G, dir = DIR) {
   //   "areas": { "fisher": [[x0, y0, x1, y1], ...], ... } } }
   // Os lugares saem do próprio mapa: Mineiro perto de pedras, rochedos, cristais e penhascos; Lenhador perto de
   // árvores; Fazendeiro na grama e na terra; Pescador na água da margem (e na lava); água funda (a 2+ células da
-  // margem) só com montaria que nada. Tudo alcançável a partir da chegada, longe de portais, NPCs e da chegada.
-  // "areas" (opcional) escolhe onde cada profissão nasce: só os lugares dela dentro dos retângulos valem.
+  // margem) e ilhas só de barco ou com montaria que nada ou voa. Tudo alcançável a partir da chegada (a pé ou pela
+  // água), longe de portais, NPCs e da chegada. "areas" (opcional) escolhe onde cada profissão nasce: só os lugares
+  // dela dentro dos retângulos valem; "rarities" (opcional) troca os pesos das raridades (a vila: só comuns).
   const resources = {};
   const resFile = path.join(dir, 'recursos.json');
   const resRaw = fs.existsSync(resFile) ? readJson(resFile) || {} : {};
@@ -656,7 +767,10 @@ function loadContent(G, dir = DIR) {
       else warnings.push('conteudo/recursos.json › ' + id + ': nenhum lugar para ' + G.JOBS[job].name + ' neste mapa (ficou de fora)');
     }
     if (!jobs.length) { E('nenhuma profissão tem lugar neste mapa'); continue; }
-    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells, areas: r.areas ? JSON.parse(JSON.stringify(r.areas)) : null };
+    // "rarities" (opcional, v0.29): pesos das raridades neste mapa no lugar dos de JOB_RARITY (e da água funda).
+    // A vila (o lugar do tutorial das profissões) só tem recursos comuns
+    if (r.rarities != null && (!isObj(r.rarities) || !Object.entries(r.rarities).every(([k, v]) => G.JOB_RARITY_IDS.includes(k) && isNum(v, 0, 1000)) || !Object.values(r.rarities).some((v) => v > 0))) { E('"rarities": { "comum": peso, ... } com raridades de ' + G.JOB_RARITY_IDS.join(', ')); continue; }
+    const rc = { levels: r.levels.slice(), count: r.count, jobs, cells, areas: r.areas ? JSON.parse(JSON.stringify(r.areas)) : null, rarities: r.rarities ? Object.assign({}, r.rarities) : null };
     Object.defineProperty(rc, 'cellSet', { value: Object.fromEntries(G.NODE_JOB_IDS.map((j) => [j, new Set(cells[j].map((c) => c[0] + ',' + c[1]))])) });
     Object.defineProperty(rc, 'deepSet', { value: new Set(cells.deep.map((c) => c[0] + ',' + c[1])) });
     resources[id] = rc;
@@ -693,6 +807,19 @@ function loadContent(G, dir = DIR) {
     if (!isObj(world.market)) errors.push('conteudo/mundo.json: "market" deve ser um objeto { "requires": { condição } }');
     else if (world.market.requires != null) checkCond(world.market.requires, (m) => errors.push('conteudo/mundo.json: market.requires: ' + m));
   }
+  // Caçada aos Soberanos (v0.33): depois de vencer "unlock" pela primeira vez, um chefe por dia no nível "level", por
+  // "energy" de energia a tentativa, e o prêmio "rewards" (além de XP, DNA, receita e Caçador, como qualquer chefe)
+  if (world.cacada != null) {
+    const v = world.cacada;
+    const EH = (m) => errors.push('conteudo/mundo.json: cacada: ' + m);
+    if (!isObj(v)) EH('deve ser um objeto { "level", "energy", "unlock", "rewards" }');
+    else {
+      if (!isInt(v.level, 1, G.MAX_LEVEL)) EH('"level": nível dos chefes da caçada (1 a ' + G.MAX_LEVEL + ')');
+      if (!isInt(v.energy, 1, 240)) EH('"energy": energia por tentativa (1 a 240)');
+      if (!own(bosses, v.unlock)) EH('"unlock": chefe que abre a caçada ao ser vencido pela primeira vez');
+      if (v.rewards != null) checkRewards(v.rewards, EH, false);
+    }
+  }
   if (world.pvp != null) {
     const v = world.pvp;
     const EP = (m) => errors.push('conteudo/mundo.json: pvp: ' + m);
@@ -704,19 +831,51 @@ function loadContent(G, dir = DIR) {
     }
   }
 
+  // missão sem "level": o topo da faixa da região dos mapas dela (das etapas, dos NPCs e do chefe), ou 1
+  for (const q of Object.values(quests)) {
+    if (q.level) continue;
+    const top = [];
+    for (const st of q.steps) {
+      const g = st.goal;
+      const mapIds = [g.map, g.npc && placedNpc[g.npc], g.boss && own(bosses, g.boss) ? bosses[g.boss].map : null];
+      for (const mid of mapIds) { const mp = mid && okMaps[mid]; const b = mp && G.BIOMES[mp.biome]; if (b) top.push(b.levels[1]); }
+    }
+    q.level = top.length ? Math.max(...top) : 1;
+  }
+
   if (errors.length) {
     const e = new Error('Conteúdo do mundo com problemas:\n  - ' + errors.join('\n  - '));
     e.errors = errors;
     e.warnings = warnings;
     throw e;
   }
-  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, resources, warnings };
+  return { maps: okMaps, arenas, npcs, dialogues, quests, world, items, achievements, bosses, filter, packs, pass, events, resources, warnings };
 }
 
 // ---------------- recursos: lugares de cada profissão num mapa ----------------
 const MINE_NEAR = new Set(['rock', 'bigRock', 'crystal', 'volcanic', 'pillar', 'quarry']);
 const WOOD_NEAR = new Set(['tree', 'pine', 'deadTree', 'palm', 'stump', 'logs']);
 const FARM_GROUND = new Set(['g', 'G', 'd', 'm']);
+// água funda longe da terra firme (v0.29): 1 nas células de água ("w") a pelo menos `margin` células (Chebyshev)
+// de qualquer célula onde se anda a pé. Lá mora e passeia o chefe da água: da margem ninguém chega nele
+function waterFar(map, margin) {
+  const W = map.width, H = map.height, dist = new Int32Array(W * H).fill(-1), q = [];
+  for (let i = 0; i < W * H; i++) if (map.grid[i] === 1) { dist[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], cx = c % W, cy = (c - cx) / W;
+    if (dist[c] >= margin) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = cx + dx, ny = cy + dy;
+      if ((dx || dy) && nx >= 0 && ny >= 0 && nx < W && ny < H && dist[ny * W + nx] < 0) { dist[ny * W + nx] = dist[c] + 1; q.push(ny * W + nx); }
+    }
+  }
+  const far = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (map.water[i] && (dist[i] < 0 || dist[i] >= margin)) far[i] = 1;
+  }
+  return far;
+}
 function resourceCells(G, map) {
   const W = map.width, H = map.height;
   const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && map.grid[y * W + x] === 1;
@@ -743,9 +902,10 @@ function resourceCells(G, map) {
     return seen;
   };
   const onFoot = flood(walk);
-  const swimOk = (x, y) => walk(x, y) || ground(x, y) === 'w';
+  const swimOk = (x, y) => walk(x, y) || (x >= 0 && y >= 0 && x < W && y < H && map.water[y * W + x] === 1);
   const swimming = flood(swimOk);
-  const reach = (x, y) => walk(x, y) && onFoot[y * W + x] === 1;
+  // em terra: a pé, ou numa ilha (v0.29: só de barco ou com montaria que nada ou voa)
+  const reach = (x, y) => walk(x, y) && (onFoot[y * W + x] === 1 || swimming[y * W + x] === 1);
   // longe de portais, NPCs e da chegada (não atrapalha quem passa)
   const avoid = new Set();
   const mark = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) avoid.add((x + dx) + ',' + (y + dy)); };
@@ -789,9 +949,17 @@ const MECHS = {
   noheal: { every: [3, 60], dur: [1, 30], power: [0.3, 1], first: [0.5, 60] },
   silence: { every: [3, 60], dur: [0.5, 8], first: [0.5, 60] },
   hunt: { every: [4, 60], cast: [0.4, 3], power: [0.05, 2], first: [1, 60] },
+  // (v0.32: as provas pedidas pelo dono do jogo para os chefes do 51 ao 100)
+  hitshield: { every: [6, 90], hits: [3, 200], dur: [2, 30], power: [0.1, 0.99], stun: [0, 5], first: [1, 90] },
+  toxic: { every: [0.3, 10], power: [0.0005, 0.05], max: [1, 100], first: [0, 30] },
+  flee: { speed: [0.5, 3] },
+  crush: { every: [3, 60], cast: [0.4, 5], power: [0.1, 5], first: [1, 60] },
+  summon: { every: [5, 120], hp: [0.05, 1], dmg: [0.05, 1.5], first: [1, 120] },
+  chaos: { every: [3, 60], min: [0, 5], max: [0.1, 10], spike: [0, 1], huge: [1, 30], power: [0.01, 3], cast: [0.3, 5], shield: [1, 6], first: [1, 60] },
 };
 const MECH_REQUIRED = { charge: ['every', 'cast', 'power'], pulse: ['every', 'power'], regen: ['power'], shell: ['power'], enrage: ['after', 'every', 'step', 'max'],
-  thorns: ['power'], ethereal: ['power'], unstoppable: [], noheal: ['every', 'dur'], silence: ['every', 'dur'], hunt: ['every', 'power'] };
+  thorns: ['power'], ethereal: ['power'], unstoppable: [], noheal: ['every', 'dur'], silence: ['every', 'dur'], hunt: ['every', 'power'],
+  hitshield: ['every', 'hits', 'dur'], toxic: ['every', 'power'], flee: ['speed'], crush: ['every', 'power'], summon: ['every', 'hp', 'dmg'], chaos: ['every', 'min', 'max', 'spike', 'huge', 'power'] };
 function checkMechanics(list, E) {
   if (!Array.isArray(list) || list.length > 4) { E('lista de até 4 comportamentos'); return []; }
   const out = [];
@@ -809,7 +977,10 @@ function checkMechanics(list, E) {
     for (const k of MECH_REQUIRED[m.type]) if (m[k] == null) EM(m.type + ' precisa de "' + k + '"');
     if (m.type === 'charge' && m.cast >= m.every) EM('charge: "cast" menor que "every"');
     if (m.type === 'hunt' && m.cast != null && m.cast >= m.every) EM('hunt: "cast" menor que "every"');
-    if ((m.type === 'noheal' || m.type === 'silence') && m.dur >= m.every) EM(m.type + ': "dur" menor que "every"');
+    if ((m.type === 'noheal' || m.type === 'silence' || m.type === 'hitshield') && m.dur >= m.every) EM(m.type + ': "dur" menor que "every"');
+    if ((m.type === 'crush' || m.type === 'chaos') && m.cast != null && m.cast >= m.every) EM(m.type + ': "cast" menor que "every"');
+    if ((m.type === 'hitshield' || m.type === 'toxic') && ['hits', 'max'].some((k) => m[k] != null && !Number.isInteger(m[k]))) EM(m.type + ': "hits" e "max" inteiros');
+    if (m.type === 'chaos' && m.min > m.max) EM('chaos: "min" até "max"');
     out.push(JSON.parse(JSON.stringify(m)));
   });
   return out;
@@ -847,6 +1018,36 @@ function checkBossMonster(G, mon, E, model) {
   const c = mon.colors || {};
   if (!['h', 'h2', 'h3'].every((k) => num(c[k], 0, 360)) || !['s', 'l', 's2', 'l2'].every((k) => num(c[k], 0, 1))) bad('colors: { h, h2, h3 (0–360), s, l, s2, l2 (0–1) }');
   return ok ? mon : null;
+}
+// Canto dos Ecos (v0.32): a versão de cada chefe da lista que o chefe chama, no nível dele, um pouco menor e sempre igual
+// (semente fixa); vai na montagem da luta (mon.boss.summons) para o servidor e o aparelho chamarem o mesmo eco
+// level: o nível dos ecos (o do chefe que chama; na Caçada aos Soberanos, o da caçada)
+function bossSummonSpecs(G, bosses, def, lv) {
+  const level = lv || def.mon.level;
+  return (def.summons || []).filter((id) => bosses[id]).map((id) => {
+    const o = bosses[id];
+    let mon;
+    if (o.type === 'regional') {
+      const sp = o.spec;
+      mon = G.generateMonster({ family: sp.family, element: sp.element, level, biome: sp.biome, rng: G.makeRng(G.hashString('eco:' + def.id + ':' + id)) });
+      if (o.model) asCreature(G, mon, o.model);
+    } else mon = JSON.parse(JSON.stringify(o.mon));
+    Object.assign(mon, { id: 'eco_' + id, name: o.name, level, size: Math.round((o.spec.size || mon.size) * 0.8 * 100) / 100, xp: 0 });
+    delete mon.tint; delete mon.boss; delete mon.origin;
+    const mechanics = o.mechanics.length ? o.mechanics : ((o.phases.find((ph) => ph.mechanics && ph.mechanics.length) || {}).mechanics || []);
+    return { id, name: o.name, mon, hp: o.hp, dmg: o.dmg, cc: o.cc, mechanics: JSON.parse(JSON.stringify(mechanics)) };
+  });
+}
+// o chefe na Caçada aos Soberanos (v0.33): vida e dano de "cacada" (sem ele, os de sempre), os comportamentos de sempre
+// e os ecos do Canto no nível da caçada, com a mesma proporção de vida e dano (as fases que trocam o dano também).
+// Usado pelo servidor (server/bosses.js) e pelo simulador (tools/sim-chefes.js --cacada)
+function huntBossSpec(G, bosses, def, level) {
+  const hu = def.cacada || {}, kh = (hu.hp || def.hp) / def.hp, kd = (hu.dmg || def.dmg) / def.dmg;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const spec = { hp: r3(def.hp * kh), dmg: r3(def.dmg * kd), cc: def.cc, mechanics: def.mechanics,
+    phases: def.phases.map((ph) => (ph.dmg ? Object.assign({}, ph, { dmg: r3(ph.dmg * kd) }) : ph)) };
+  if (def.summons && def.summons.length) spec.summons = bossSummonSpecs(G, bosses, def, level).map((sm) => Object.assign(sm, { hp: r3(sm.hp * kh), dmg: r3(sm.dmg * kd) }));
+  return spec;
 }
 // criatura única: modelo inteiro e o kit de habilidades do chefe (a biologia de partes não vale para ela)
 function asCreature(G, m, model) {
@@ -926,15 +1127,17 @@ const bossAt = (bosses, map, x, y) => Object.values(bosses).some((b) => b.map ==
 function publicMap(map, npcs, vis) {
   return {
     id: map.id, name: map.name, biome: map.biome, width: map.width, height: map.height, safe: map.safe, placeholder: map.placeholder,
-    private: map.private || undefined,
+    private: map.private || undefined, music: map.music || undefined, challenge: map.challenge || undefined,
     ground: map.ground, objects: map.objects,
     portals: map.portals.map((p, i) => ({ x: p.x, y: p.y, w: p.w, h: p.h, label: p.label, locked: !!(vis && vis.locked[i]) })),
     npcs: map.npcs.filter((n) => !(vis && vis.hidden.has(n.id))).map((n) => publicNpc(n, npcs)),
   };
 }
+// pass: NPC que só alguns veem ("if") não ocupa a célula no servidor (ninguém esbarra numa parede invisível); o
+// aparelho usa isso para prever o passo com a mesma grade (v0.33)
 function publicNpc(n, npcs) {
   const d = npcs[n.id];
-  return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir };
+  return { id: n.id, name: d.name, look: d.look, role: d.role, x: n.x, y: n.y, dir: n.dir, pass: n.if ? true : undefined };
 }
 
 // JSON legível para os arquivos de conteúdo: uma fileira do mapa por linha,
@@ -970,4 +1173,4 @@ function stringifyContent(data) {
   return fmt(data, 0) + '\n';
 }
 
-module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, CONTENT_DIR: DIR, ID_RE };
+module.exports = { fixedMonster, starterMonster, capturedRegional, asCreature, bossSummonSpecs, huntBossSpec, checkMechanics, BOSS_TYPES, CAPTURED_BONUS, loadContent, publicMap, publicNpc, stringifyContent, waterFar, CONTENT_DIR: DIR, ID_RE };

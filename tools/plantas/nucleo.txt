@@ -1,0 +1,218 @@
+id: nucleo
+name: Núcleo da Terra
+biome: core
+arena: galerias_do_nucleo
+
+== terreno ==
+ccccccccccccccccccccdddccccccccccccccccccccc
+ccccccccccccccccccccdddgcccccccccccccccccccc
+cccccccccccccccccKRgdddIVccccccccggccccccccc
+cccccccccgcgggcc00ggdddggNNNccggggggggcccccc
+ccccccgcggggggggggggdddKKNNNgggggggggggccccc
+cccccggggggggggggggddddKRgggggggggggggggcccc
+ccccgggggggggggggddddddd^ddggggggggggggggccc
+ccccgggggggggggdddddgddddddddgggggggggggggcc
+cccgggggggggggdddddggggKIddddddgggggggggggcc
+ccccgggggggggddddgggKKcccgggddddgggggggggccc
+ccccggggggggddddgggcccccccgggdddggggggggggcc
+ccccccgggggddddgggccccccccggggddgggggggggccc
+ccccccccgggdddgggclllcccccggggdddggggggggccc
+ccccccccgcccggllllllllllcccggggddggggggllllc
+clccccccccccbbllllcccllllllggggggggggllllllc
+cllllcccllllbbccggVggKKRllllllcgbblllllccccc
+ccllllllllllddgKgggIggggVKglllllddlllccccccc
+ccccclllcccdddddggggKggKgIgggdllddcccccccccc
+ccccccccggccddddddIggg88RRggdddddccccccccccc
+cccccgggggggggdddddQII88gCdddddccccccccccccc
+ccccgggggggggggdddddgggddddddgVcgIcccccccccc
+cccgggggddgggddddddddgdddddggggggggggccccccc
+ccggggggdddddddddgKdddddddddggggggggggggcccc
+cccggggggddddddgggRdddddgddddgggggggggggcccc
+ccgggggggddddgggggggddgRggdddddggggggggggccc
+ccggggggggggggggggKgddggKgggdddddgggggggcccc
+cccgggggglgggggggccVddccccgggddddgggggggggcc
+cccgggglllllggggccccddcccIgggggdddgggggggccc
+ccccggglllllgggcccccddccccggggggdddggggggccc
+cccccgglllllgcccggddddgIgKggggggdddggggggccc
+ccccccggllgggggggddIppppIggggggggddggggggccc
+cccccggggggggggddddppppppgggggggggggggggcccc
+cccccggggggggdddddRppppppggggggggglllggccccc
+cccccggggggggddddggppppppRggggggglllllcccccc
+cccccgggggggggggggRppppppggggccgcglllccccccc
+cccccggggggggggggggIppppIVgggccccccccccccccc
+cccccccgggggggggggKggVKRgVggcccccccccccccccc
+ccccccccccggcccccgggIgRggccccccccccccccccccc
+cccccccccccccccccccKKcKKVccccccccccccccccccc
+cccccccccccccccccccccccccccccccccccccccccccc
+
+== marcas ==
+....................SSS.....................
+............................................
+....................l@......................
+..........................bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......1bbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaxaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+....aaaaaaaaaaaaaaa.......bbbbbbbbbbbbbbb...
+............................................
+............................................
+............................................
+............................................
+............................................
+..eeeeeeeeeeeeeee...........................
+..eeeeeeeeeeeeeee...........................
+..eeeeeeeeeeeeeee...........................
+..eeeeeeeeeeeeeee......2....................
+..eeeeeeeeeeeeeee..........dddddddyddddddd..
+..eeeeeeKeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee...3......ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee....p.....ddddddddddddddd..
+..eeeeeeeeeeeeeee....CC....ddddddddddddddd..
+..eeeeeeeeeeezeee....CC....ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee..........ddddddddddddddd..
+..eeeeeeeeeeeeeee...........................
+............................................
+............................................
+
+== legenda ==
+{
+  "marcas": {
+    "l": {
+      "entrada": "laboratorio"
+    },
+    "S": {
+      "portal": "laboratorio_destruido",
+      "entrada": "nucleo",
+      "label": "Elevador para o Laboratório"
+    },
+    "p": {
+      "entrada": "paraiso"
+    },
+    "C": {
+      "portal": "paraiso",
+      "entrada": "nucleo",
+      "label": "Coluna de Luz",
+      "requires": {
+        "quest": "cap11_nucleo",
+        "state": "done"
+      },
+      "lockedText": "A Coluna de Luz ainda está fraca. A Zola diz que ela só sobe quando o Núcleo se acalmar (termine o capítulo do Núcleo)."
+    },
+    "1": {
+      "npc": "zola",
+      "dir": "w"
+    },
+    "2": {
+      "npc": "krell",
+      "dir": "s"
+    },
+    "3": {
+      "npc": "nina_nucleo",
+      "dir": "s",
+      "if": {
+        "quest": "cap11_nucleo"
+      }
+    },
+    "x": {
+      "npc": "treinador_nucleo_0",
+      "dir": "e"
+    },
+    "y": {
+      "npc": "treinador_nucleo_1",
+      "dir": "w"
+    },
+    "z": {
+      "npc": "treinador_nucleo_2",
+      "dir": "e"
+    },
+    "K": {
+      "chefe": "tartaruga_mundo"
+    },
+    "a": {
+      "area": "galerias",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        67,
+        69
+      ],
+      "families": {
+        "elemental": 25,
+        "reptile": 20,
+        "canine": 10,
+        "aberration": 10
+      }
+    },
+    "b": {
+      "area": "veios",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        69,
+        71
+      ],
+      "families": {
+        "elemental": 25,
+        "reptile": 20,
+        "mythic": 10,
+        "ghost": 8
+      }
+    },
+    "d": {
+      "area": "forno",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        71,
+        73
+      ],
+      "families": {
+        "elemental": 25,
+        "aberration": 20,
+        "mythic": 12,
+        "reptile": 15
+      }
+    },
+    "e": {
+      "area": "coracao",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        72,
+        74
+      ],
+      "families": {
+        "elemental": 25,
+        "reptile": 20,
+        "mythic": 15,
+        "god": 1
+      },
+      "arena": "coracao_do_mundo"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 id: laboratorio
 name: Laboratório de DNA
 biome: forest
+music: vila
 safe: true
 private: true
 fill: k

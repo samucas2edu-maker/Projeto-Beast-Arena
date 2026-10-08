@@ -821,6 +821,18 @@ const Models = (() => {
     const d = defOf(mon);
     return !!(d && d.slithers && d.slithers(mon));
   }
+  // camada desenhada a cada quadro em volta do sprite, fora do modelo (v0.32: os anéis de A Verdade, que giram pelo
+  // tempo e não mudam com a vista): def.overlay(ctx, o) desenha; def.overlayGeo(mon) = { y, r } é o centro (altura) e
+  // o raio da peça no modelo. overlayGeo devolve em px do sprite: dy (do pé ao centro, negativo = para cima) e r;
+  // sq = o estica-e-achata da pose (MonsterSprites.POSES[pose].sq), para o centro acompanhar o quadro
+  function overlay(mon) { const d = defOf(mon); return d && d.overlay ? d.overlay : null; }
+  const CAM_CP = Math.cos(27 * Math.PI / 180);
+  function overlayGeo(mon, sq) {
+    const d = defOf(mon);
+    if (!d || !d.overlayGeo) return null;
+    const g = d.overlayGeo(mon), S = mon.size * famScale(mon) * SPRITE_SCALE;
+    return { dy: -g.y * S * CAM_CP * (sq ? sq[1] : 1), r: g.r * S * (sq ? sq[0] : 1) };
+  }
   // fora do chão (flutua ou voa): sombra menor, balanço no ar e sem passadas pesadas
   function hovers(mon) {
     const d = defOf(mon);
@@ -834,5 +846,5 @@ const Models = (() => {
     v3, wingArm, featherWing, membraneWing, membraneFan, headSteady, tailLag, flightPose, FLY_BOB, wingGlide: WING_GLIDE,
     ik2, handTarget, shoulderAt, casting, clawsAlong,
   };
-  return { build, viewYaw, hovers, flies, slithers, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES };
+  return { build, viewYaw, hovers, flies, slithers, overlay, overlayGeo, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES };
 })();

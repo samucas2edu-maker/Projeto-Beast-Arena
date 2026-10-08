@@ -26,15 +26,17 @@
     "hint": "Carrega um uivo na equipe toda: Paralisia na hora da carga interrompe. O Bote salta em quem tem menos vida e Provocar não segura: leve Proteção.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } }
+    "rewards": { "gold": 150, "items": { "bossToken": 1, "fur": 3 } },
+    "cacada": { "hp": 9.36, "dmg": 0.937 }
   },
   "dama_das_aguas": {
     "name": "Dama das Águas",
     "type": "regional",
     "model": "dama_das_aguas",
     "map": "rio",
-    "x": 5,
-    "y": 5,
+    "x": 22,
+    "y": 9,
+    "water": true,
     "arena": "lago_da_dama",
     "monster": { "family": "fish", "element": "water", "level": 13 },
     "hp": 3.4,
@@ -47,7 +49,8 @@
     "hint": "Cura-se sem parar e as escamas cortam quem bate de perto (70% do dano volta). Leve Ferimentos (sangrar, envenenar) e Tiro (ataque básico de longe).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } }
+    "rewards": { "gold": 200, "items": { "bossToken": 1, "scale": 4 } },
+    "cacada": { "hp": 6.88, "dmg": 4.78 }
   },
   "rainha_do_lodo": {
     "name": "Rainha do Lodo",
@@ -68,7 +71,8 @@
     "hint": "Ondas de gás ferem a equipe toda e o Miasma corta quase toda a cura. Leve Cura e Purificação (Canção Serena, Chuva Curativa).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } }
+    "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } },
+    "cacada": { "hp": 5.58, "dmg": 0.765 }
   },
   "colosso_de_pedra": {
     "name": "Colosso de Pedra",
@@ -90,7 +94,8 @@
     "hint": "Couraça que corta quase todo o dano, lascas que ferem quem bate de perto e uma ira que cresce com o tempo. Leve Quebra de defesa (a única que abre a couraça), Tiro e Enfraquecimento.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } }
+    "rewards": { "gold": 330, "items": { "bossToken": 1, "core": 3 } },
+    "cacada": { "hp": 9.29, "dmg": 1.912 }
   },
   "furia_dos_ceus": {
     "name": "Fúria dos Céus",
@@ -111,7 +116,8 @@
     "hint": "Fica mais forte a cada instante e o dano físico quase não passa (−65%). Leve Enfraquecimento (Rugido, Açoite) e Magia (ataque básico elemental).",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } }
+    "rewards": { "gold": 400, "items": { "bossToken": 1, "feather": 4 } },
+    "cacada": { "hp": 18.25, "dmg": 1.332 }
   },
   "senhor_das_brasas": {
     "name": "Senhor das Brasas",
@@ -132,7 +138,8 @@
     "hint": "Carrega a Erupção: Paralisia na hora da carga interrompe. O couro em brasa devolve metade do dano de quem bate de perto: leve Tiro.",
     "capture": 0.08,
     "cooldown": 600,
-    "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } }
+    "rewards": { "gold": 480, "items": { "bossToken": 2, "essFire": 2 } },
+    "cacada": { "hp": 14.41, "dmg": 1.427 }
   },
   "rei_espectral": {
     "name": "Rei Espectral",
@@ -213,6 +220,7 @@
     "hp": 8.25,
     "dmg": 3.883,
     "cc": 0.4,
+    "cacada": { "hp": 6.96, "dmg": 1.07 },
     "mechanics": [
       { "type": "regen", "name": "Cabeças que Renascem", "power": 0.03 },
       { "type": "pulse", "name": "Bafo do Brejo", "every": 7, "power": 0.12 },
@@ -237,6 +245,7 @@
     "hp": 4.82,
     "dmg": 1.144,
     "cc": 0.4,
+    "cacada": { "hp": 2.14, "dmg": 0.647 },
     "mechanics": [
       { "type": "shell", "name": "Pele de Basalto", "power": 0.85 },
       { "type": "charge", "name": "Terremoto", "every": 12, "cast": 3, "power": 1.3, "resist": 3 },
@@ -279,6 +288,7 @@
     "hp": 11.01,
     "dmg": 2.616,
     "cc": 0.4,
+    "cacada": { "hp": 4.17, "dmg": 0.484 },
     "mechanics": [
       { "type": "charge", "name": "Relâmpago Supremo", "every": 11, "cast": 2.8, "power": 2, "resist": 2 },
       { "type": "enrage", "name": "Tormenta", "after": 30, "every": 6, "step": 0.3, "max": 3 },
@@ -303,6 +313,7 @@
     "hp": 6.14,
     "dmg": 2.957,
     "cc": 0.4,
+    "cacada": { "hp": 3.95, "dmg": 0.712 },
     "mechanics": [
       { "type": "shell", "name": "Véu do Eclipse", "power": 0.5 },
       { "type": "noheal", "name": "Penumbra", "every": 10, "dur": 6, "first": 3, "power": 0.7 },
@@ -339,5 +350,232 @@
     "lobby": 30,
     "respawn": [600, 1200],
     "rewards": { "gold": 2500, "items": { "bossToken": 6, "halo": 3, "essEarth": 4 } }
+  },
+  "tigre_da_nevasca": {
+    "name": "Tigre da Nevasca",
+    "type": "regional",
+    "model": "tigre_da_nevasca",
+    "map": "colina",
+    "x": 8,
+    "y": 19,
+    "arena": "covil_da_nevasca",
+    "monster": { "family": "feline", "element": "water", "level": 58 },
+    "hp": 6.5,
+    "dmg": 0.9,
+    "cc": 0.3,
+    "mechanics": [
+      {
+        "type": "hitshield",
+        "name": "Couraça de Gelo",
+        "every": 22,
+        "hits": 20,
+        "dur": 9,
+        "power": 0.99,
+        "stun": 2,
+        "first": 6
+      }
+    ],
+    "phases": [
+      {
+        "below": 0.5,
+        "mechanics": [
+          {
+            "type": "hitshield",
+            "name": "Couraça Eterna",
+            "every": 18,
+            "hits": 24,
+            "dur": 9,
+            "power": 0.99,
+            "stun": 2,
+            "first": 3
+          }
+        ]
+      }
+    ],
+    "hint": "A Couraça de Gelo segura todo o dano e só quebra com muitos acertos em poucos segundos: leve Golpes rápidos. Se não quebrar, a Nevasca leva 99% da vida de todos.",
+    "capture": 0.08,
+    "cooldown": 600,
+    "rewards": { "gold": 1000, "items": { "bossToken": 3, "fur": 5, "essWater": 2 } }
+  },
+  "quimera_omega": {
+    "name": "Quimera Ômega",
+    "type": "regional",
+    "model": "quimera_omega",
+    "map": "laboratorio_destruido",
+    "x": 37,
+    "y": 16,
+    "arena": "camara_omega",
+    "monster": { "family": "aberration", "element": "electric", "level": 66 },
+    "hp": 5,
+    "dmg": 1,
+    "cc": 0.3,
+    "mechanics": [
+      { "type": "toxic", "name": "Ar Tóxico", "every": 1.8, "power": 0.0025, "max": 40, "first": 1 },
+      { "type": "flee", "name": "Fuga", "speed": 1.35 }
+    ],
+    "phases": [
+      {
+        "below": 0.5,
+        "mechanics": [
+          { "type": "toxic", "name": "Ar Tóxico", "every": 1.2, "power": 0.003, "max": 50, "first": 0 },
+          { "type": "flee", "name": "Fuga Desesperada", "speed": 1.55 }
+        ]
+      }
+    ],
+    "hint": "A câmara envenena sem parar e as doses se acumulam até matar. Ela foge o tempo todo: leve Velocidade (investidas, saltos, Lentidão) e Purificação para zerar o veneno.",
+    "capture": 0.08,
+    "cooldown": 600,
+    "rewards": { "gold": 1150, "items": { "bossToken": 3, "oddEye": 5, "essElectric": 2 } },
+    "cacada": { "hp": 4.45, "dmg": 0.943 }
+  },
+  "tartaruga_mundo": {
+    "name": "Tartaruga-Mundo",
+    "type": "regional",
+    "model": "tartaruga_mundo",
+    "map": "nucleo",
+    "x": 8,
+    "y": 23,
+    "arena": "coracao_do_mundo",
+    "monster": { "family": "reptile", "element": "fire", "level": 74 },
+    "hp": 9.5,
+    "dmg": 0.9,
+    "cc": 0.3,
+    "mechanics": [
+      { "type": "crush", "name": "Erupção do Casco", "every": 9, "cast": 1.8, "power": 1.8, "first": 5 }
+    ],
+    "phases": [
+      {
+        "below": 0.5,
+        "mechanics": [
+          { "type": "crush", "name": "Fúria do Núcleo", "every": 7, "cast": 1.6, "power": 1.9, "first": 2 }
+        ]
+      }
+    ],
+    "hint": "A Erupção do Casco quase mata um alvo só e, se derrubar, golpeia o próximo na hora. Provocado, ela mira o provocador: leve Provocação e um tanque de muita vida.",
+    "capture": 0.08,
+    "cooldown": 600,
+    "rewards": { "gold": 1300, "items": { "bossToken": 4, "scale": 6, "essFire": 3 } },
+    "cacada": { "hp": 9.22, "dmg": 0.887 }
+  },
+  "baleia_celeste": {
+    "name": "Baleia Celeste",
+    "type": "global",
+    "model": "baleia_celeste",
+    "map": "paraiso",
+    "x": 21,
+    "y": 6,
+    "arena": "mar_de_nuvens",
+    "monster": { "family": "god", "element": "water", "level": 84, "traits": ["patient"] },
+    "hp": 16,
+    "dmg": 0.7,
+    "cc": 0.4,
+    "cacada": { "hp": 1.95, "dmg": 0.208 },
+    "mechanics": [
+      { "type": "summon", "name": "Canto dos Ecos", "every": 20, "hp": 0.45, "dmg": 0.75, "first": 5 }
+    ],
+    "phases": [
+      {
+        "below": 0.5,
+        "mechanics": [
+          { "type": "summon", "name": "Coro dos Ecos", "every": 15, "hp": 0.5, "dmg": 0.8, "first": 2 }
+        ]
+      }
+    ],
+    "summons": [
+      "rei_do_bosque",
+      "dama_das_aguas",
+      "rainha_do_lodo",
+      "colosso_de_pedra",
+      "furia_dos_ceus",
+      "senhor_das_brasas",
+      "rei_espectral",
+      "guardia_da_alvorada",
+      "hidra_do_brejo",
+      "tita_de_basalto",
+      "dragao_da_tormenta",
+      "arauto_do_eclipse",
+      "tigre_da_nevasca",
+      "quimera_omega",
+      "tartaruga_mundo"
+    ],
+    "hint": "Muita vida e pouco dano, mas o canto chama o eco de outro chefe (um de cada vez). Derrube cada eco do jeito dele e leve uma equipe que responde a várias provas.",
+    "capture": 0.03,
+    "players": [2, 6],
+    "lobby": 30,
+    "respawn": [600, 1200],
+    "rewards": { "gold": 3200, "items": { "bossToken": 7, "halo": 4, "essWater": 5 } }
+  },
+  "a_verdade": {
+    "name": "A Verdade",
+    "type": "global",
+    "model": "a_verdade",
+    "map": "vazio",
+    "x": 25,
+    "y": 6,
+    "arena": "olho_do_vazio",
+    "monster": { "family": "mythic", "element": "electric", "level": 90, "traits": ["strategist"] },
+    "hp": 14,
+    "dmg": 0.65,
+    "cc": 0.4,
+    "cacada": { "hp": 6.22, "dmg": 0.368 },
+    "mechanics": [
+      {
+        "type": "chaos",
+        "name": "Verdade Caótica",
+        "every": 12,
+        "min": 0.2,
+        "max": 2.2,
+        "spike": 0.6,
+        "huge": 6.5,
+        "power": 0.18,
+        "cast": 1.2,
+        "first": 6,
+        "shield": 3
+      }
+    ],
+    "phases": [
+      {
+        "below": 0.6,
+        "mechanics": [
+          {
+            "type": "chaos",
+            "name": "Verdade Partida",
+            "every": 10,
+            "min": 0.2,
+            "max": 2.6,
+            "spike": 0.75,
+            "huge": 7,
+            "power": 0.2,
+            "cast": 1.1,
+            "first": 3,
+            "shield": 3
+          }
+        ]
+      },
+      {
+        "below": 0.25,
+        "mechanics": [
+          {
+            "type": "chaos",
+            "name": "Verdade Nua",
+            "every": 8,
+            "min": 0.3,
+            "max": 3,
+            "spike": 0.9,
+            "huge": 7.5,
+            "power": 0.22,
+            "cast": 1,
+            "first": 2,
+            "shield": 3
+          }
+        ]
+      }
+    ],
+    "hint": "Cada golpe dela tem um dano sorteado; com menos vida, mais chance de um dano imenso. Leve Proteção: contra ela, cada escudo segura o triplo, e equipes cheias de escudos aguentam o caos.",
+    "capture": 0.03,
+    "players": [2, 6],
+    "lobby": 30,
+    "respawn": [600, 1200],
+    "rewards": { "gold": 4000, "items": { "bossToken": 8, "oddEye": 6, "essElectric": 5 } }
   }
 }

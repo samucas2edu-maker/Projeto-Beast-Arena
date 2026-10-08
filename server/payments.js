@@ -15,8 +15,17 @@
 // simula a compra sem dinheiro; fora dele, os pacotes só aparecem no app.
 // Catálogo: conteudo/loja.json (id do pacote = id do produto no Play Console).
 //
+// Lançamento (v0.39): pagamento pendente (Pix, boleto) fica guardado com a
+// conta (status 'pending') e é entregue quando a Google confirmar: de hora em
+// hora (checkPending), quando o aparelho manda de novo ou na hora, pelos
+// avisos em tempo real da Play (RTDN, rtdn()). A confirmação na Play
+// (acknowledge) fica registrada (acked) e é refeita de hora em hora até
+// valer: sem ela, a Google devolve o dinheiro em 3 dias. O aviso da Play só
+// diz QUAL compra mudou; o servidor sempre pergunta à Google de novo.
+//
 // Variáveis: PLAY_PACKAGE (nome do pacote Android), PLAY_SERVICE_ACCOUNT_FILE
-// (JSON da conta de serviço) ou PLAY_SERVICE_ACCOUNT (o JSON em texto).
+// (JSON da conta de serviço) ou PLAY_SERVICE_ACCOUNT (o JSON em texto);
+// PLAY_RTDN_TOKEN (segredo da URL dos avisos em tempo real, server/index.js).
 // Nenhuma dependência nova: o token OAuth é assinado aqui (RS256).
 // =============================================================
 
@@ -26,8 +35,12 @@ const fs = require('fs');
 const DAY = 86400e3;
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const SEASON_REFUND = 150;          // passe premium comprado de novo na mesma temporada: vira cristais
+const PENDING_DAYS = 14;            // pagamento pendente: conferido de hora em hora por até 14 dias
+const ACK_DAYS = 3;                 // a Google devolve o dinheiro de compra não confirmada em 3 dias
 // estados em que a assinatura ainda vale (cancelada = não renova, mas vale até o fim do período pago)
 const SUB_OK = ['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED'];
+const SUB_PENDING = 'SUBSCRIPTION_STATE_PENDING';
+const SUB_PENDING_CANCELED = 'SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED';
 
 // cliente mínimo da Android Publisher API (compras de produtos e estornos)
 function createPlayApi({ packageName, serviceAccount, apiBase, tokenUrl }) {
@@ -114,6 +127,11 @@ function createPayments(H, opts = {}) {
       if (H.season.unlockPremium(p)) got.push('Passe de Temporada premium liberado');
       else { refund = SEASON_REFUND; H.progress.gainCrystals(p, refund, 'passe já liberado: compensação', 'bought'); got.push('+' + refund + ' cristais (o passe desta temporada já estava liberado)'); }
     }
+    // premium de um evento (v0.31): uma vez por edição; já liberado ou fora da data, vira cristais
+    if (pack.eventPass) {
+      if (H.events.unlockPremium(p, pack.eventPass)) got.push(pack.name + ' liberado');
+      else { refund += SEASON_REFUND; H.progress.gainCrystals(p, SEASON_REFUND, 'premium do evento já liberado (ou fora da data): compensação', 'bought'); got.push('+' + SEASON_REFUND + ' cristais (o premium deste evento já estava liberado ou o evento acabou)'); }
+    }
     return { got, crystals: crystals + refund };
   }
   // assinatura: p.sub = { until, product, token } (conferida na Google; o modo de teste só simula)
@@ -121,14 +139,39 @@ function createPayments(H, opts = {}) {
     p.sub = { until, product: pack.id, token, checked: Date.now() };
     return 'Assinatura ativa até ' + dayOf(until) + '.';
   }
-  // registra e entrega (uma vez por token); p já carregado (e gravado por quem chamou)
+  // registra e entrega (uma vez por token); p já carregado (e gravado por quem chamou). Compra que
+  // estava pendente (Pix, boleto) é a mesma linha, que passa a entregue
   function credit(p, accountId, provider, pack, token, orderId, qty) {
     const dup = db.purchaseByToken(provider, token);
-    if (dup) return { already: true, status: dup.status };
+    if (dup && !(dup.status === 'pending' && dup.account_id === accountId && dup.product_id === pack.id)) return { already: true, status: dup.status };
     const { got, crystals } = grantPack(p, pack, qty, 'compra: ' + pack.name);
     const season = pack.seasonPass && p.seasonPass ? p.seasonPass.season : undefined;
-    db.insertPurchase({ accountId, provider, productId: pack.id, token, orderId, status: 'credited', grant: { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season }, crystals }, Date.now());
-    return { credited: pack.name, got };
+    const eventPass = pack.eventPass && !crystals ? { id: pack.eventPass, n: H.events.editionNow(pack.eventPass) } : undefined;
+    const grant = { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass };
+    let id;
+    if (dup) { db.creditPending(dup.id, { orderId, grant, crystals }, Date.now()); id = dup.id; }
+    else id = db.insertPurchase({ accountId, provider, productId: pack.id, token, orderId, status: 'credited', grant, crystals }, Date.now());
+    return { credited: pack.name, got, id };
+  }
+  // pagamento ainda não aprovado (Pix, boleto): guarda com a conta para entregar quando a Google confirmar
+  function recordPending(accountId, pack, token, orderId) {
+    if (db.purchaseByToken('play', token)) return;
+    db.insertPurchase({ accountId, provider: 'play', productId: pack.id, token, orderId: orderId || null, status: 'pending', grant: pack.subscription ? { subscription: true } : {} }, Date.now());
+  }
+  // confirma na Play e registra (sem confirmação a Google devolve o dinheiro em 3 dias; retryAcks tenta de novo)
+  async function ackProduct(pack, token, id) {
+    try {
+      const r = await play.acknowledge(pack.id, token);
+      if (r.status >= 200 && r.status < 300) db.setPurchaseAcked(id, Date.now());
+      else console.error('[play] confirmar compra: a Google respondeu ' + r.status);
+    } catch (e) { console.error('[play] confirmar compra', e.message); }
+  }
+  async function ackSub(pack, token, id) {
+    try {
+      const r = await play.ackSubscription(pack.id, token);
+      if (r.status >= 200 && r.status < 300) db.setPurchaseAcked(id, Date.now());
+      else console.error('[play] confirmar assinatura: a Google respondeu ' + r.status);
+    } catch (e) { console.error('[play] confirmar assinatura', e.message); }
   }
   const packOf = (id) => (typeof id === 'string' && has(packs(), id) ? packs()[id] : fail(404, 'Pacote desconhecido.'));
 
@@ -136,13 +179,20 @@ function createPayments(H, opts = {}) {
     // catálogo para a tela (o preço de verdade vem da Play no aparelho)
     Cmd['store.products'] = (ctx) => {
       const p = H.need(ctx);
+      // pagamentos esperando a aprovação da Google (Pix, boleto): o pacote fica "pendente" (a Play também não
+      // deixa comprar de novo o que está pendente; no pacote "uma vez por conta", evita pagar duas vezes)
+      const pend = db.pendingOf(ctx.account.id, Date.now() - PENDING_DAYS * DAY);
       return {
         play: !!play, test: testMode,
         packs: Object.values(packs()).map((k) => ({ id: k.id, name: k.name, desc: k.desc, crystals: k.crystals, bonus: k.bonus, once: k.once, pass: k.pass, price: k.price,
-          seasonPass: k.seasonPass || undefined, subscription: k.subscription || undefined,
-          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && H.season.current() && p.seasonPass.season === H.season.current().n) : false })),
+          seasonPass: k.seasonPass || undefined, subscription: k.subscription || undefined, eventPass: k.eventPass || undefined,
+          inactive: k.eventPass ? !H.events.isActive(k.eventPass) : undefined,
+          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && H.season.current() && p.seasonPass.season === H.season.current().n)
+            : k.eventPass ? H.events.premiumOn(p, k.eventPass) : false,
+          waiting: pend.some((r) => r.product_id === k.id) || undefined })),
         pass: p.pass && p.pass.until > Date.now() ? { until: p.pass.until, daily: p.pass.daily, ready: p.pass.last !== dayOf(Date.now()) } : null,
         sub: G.subActive(p, Date.now()) ? { until: p.sub.until, product: p.sub.product } : null,
+        pending: pend.map((r) => ({ product: r.product_id, name: has(packs(), r.product_id) ? packs()[r.product_id].name : r.product_id, since: r.created })),
       };
     };
     // passe de 30 dias: os cristais do dia
@@ -185,16 +235,24 @@ function createPayments(H, opts = {}) {
     const token = typeof body.token === 'string' && body.token.length >= 10 && body.token.length <= 1000 ? body.token : fail(400, 'Compra inválida.');
     const known = db.purchaseByToken('play', token);
     if (known && known.account_id !== account.id) fail(409, 'Essa compra pertence a outra conta.');
+    if (known && known.product_id !== pack.id) fail(409, 'Essa compra é de outro produto.');
     // assinatura: sempre pergunta à Google (a renovação mantém o mesmo token)
     if (pack.subscription) return verifySub(account, pack, token, known);
-    // já entregue? (o aparelho manda de novo quando não conseguiu consumir): responde sem consultar a Google
-    if (known) return { already: true, status: known.status };
+    // já entregue? (o aparelho manda de novo quando não conseguiu consumir): responde sem consultar a Google.
+    // Pendente: pergunta de novo (o Pix ou o boleto pode ter sido aprovado)
+    if (known && known.status !== 'pending') return { already: true, status: known.status };
     const r = await play.product(pack.id, token);
     if (r.status === 404 || r.status === 400 || r.status === 410) fail(400, 'A Google Play não reconhece essa compra.');
     if (r.status !== 200 || !r.json) fail(502, 'Não deu para conferir a compra agora. Tente de novo em instantes.');
     const pp = r.json;
-    if (pp.purchaseState === 2) return { pending: true };
-    if (pp.purchaseState !== 0) fail(409, 'Essa compra foi cancelada.');
+    if (pp.purchaseState === 2) {
+      recordPending(account.id, pack, token, pp.orderId);
+      return { pending: true };
+    }
+    if (pp.purchaseState !== 0) {
+      if (known) db.setPurchaseStatus(known.id, 'canceled', Date.now(), 'cancelada na Google Play');
+      fail(409, 'Essa compra foi cancelada.');
+    }
     const out = db.tx(() => {
       const p = H.upgrade(db.loadPlayer(account.id));
       if (!p || p.phase !== 'playing') fail(409, 'Crie seu personagem antes de comprar.');
@@ -205,7 +263,11 @@ function createPayments(H, opts = {}) {
       return Object.assign(res, { state: p, notes: ['Compra concluída: ' + pack.name + ' (' + res.got.join(', ') + ')'].concat(notes) });
     });
     // confirma na Play (sem confirmação a Google devolve o dinheiro em 3 dias); o aparelho também consome
-    if (!out.already && pp.acknowledgementState === 0) play.acknowledge(pack.id, token).catch((e) => console.error('[play] confirmar compra', e.message));
+    if (!out.already) {
+      if (pp.acknowledgementState === 0) ackProduct(pack, token, out.id);
+      else db.setPurchaseAcked(out.id, Date.now());
+    }
+    delete out.id;
     return out;
   }
 
@@ -222,24 +284,43 @@ function createPayments(H, opts = {}) {
     const active = SUB_OK.includes(sp.subscriptionState) && exp > now;
     return { sp, active, until: active ? exp : Math.min(Number.isFinite(exp) ? exp : now, now) };
   }
+  // liga a assinatura na conta (dentro da transação de quem chama); a linha pendente passa a entregue
+  function activateSub(p, accountId, pack, token, st) {
+    const row = db.purchaseByToken('play', token);
+    const first = !row || row.status === 'pending';
+    if (!row) db.insertPurchase({ accountId, provider: 'play', productId: pack.id, token, orderId: st.sp.latestOrderId || null, status: 'credited', grant: { subscription: true } }, Date.now());
+    else if (row.status === 'pending') db.creditPending(row.id, { orderId: st.sp.latestOrderId || null, grant: { subscription: true }, crystals: 0 }, Date.now());
+    // um token antigo não apaga outra assinatura que ainda vale por mais tempo
+    const now = Date.now();
+    if (!G.subActive(p, now) || p.sub.token === token || st.until >= p.sub.until) setSub(p, pack, st.until, token);
+    return first;
+  }
   // o aparelho manda o token ao comprar e a cada abertura do jogo (known: já registrado nesta conta)
   async function verifySub(account, pack, token, known) {
     const st = await subState(pack, token);
-    if (!st.active && !known) fail(409, 'Essa assinatura não está ativa.');
+    const state = st.sp.subscriptionState;
+    // primeiro pagamento ainda não aprovado (Pix, boleto): guarda e espera a Google
+    if (state === SUB_PENDING && (!known || known.status === 'pending')) {
+      recordPending(account.id, pack, token, st.sp.latestOrderId);
+      return { pending: true, subscription: true };
+    }
+    if (!st.active && (!known || known.status === 'pending')) {
+      if (known && state === SUB_PENDING_CANCELED) db.setPurchaseStatus(known.id, 'canceled', Date.now(), 'pagamento pendente cancelado');
+      fail(409, 'Essa assinatura não está ativa.');
+    }
     const out = db.tx(() => {
       const p = H.upgrade(db.loadPlayer(account.id));
       if (!p || p.phase !== 'playing') fail(409, 'Crie seu personagem antes de assinar.');
-      const first = !db.purchaseByToken('play', token);
-      if (first) db.insertPurchase({ accountId: account.id, provider: 'play', productId: pack.id, token, orderId: st.sp.latestOrderId || null, status: 'credited', grant: { subscription: true } }, Date.now());
-      // um token antigo não apaga outra assinatura que ainda vale por mais tempo
+      const first = activateSub(p, account.id, pack, token, st);
       const now = Date.now();
-      if (!G.subActive(p, now) || p.sub.token === token || st.until >= p.sub.until) setSub(p, pack, st.until, token);
       const note = G.subActive(p, now) ? 'Assinatura ativa até ' + dayOf(p.sub.until) + '.' : 'Essa assinatura não está mais ativa.';
       const notes = H.progress.check(p);
       db.savePlayer(account.id, p, now);
       return Object.assign(first ? { credited: pack.name } : { already: true }, { subscription: true, state: p, notes: [note].concat(notes) });
     });
-    if (st.sp.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING') play.ackSubscription(pack.id, token).catch((e) => console.error('[play] confirmar assinatura', e.message));
+    const row = db.purchaseByToken('play', token);
+    if (st.sp.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING') ackSub(pack, token, row.id);
+    else if (row && !row.acked && st.sp.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED') db.setPurchaseAcked(row.id, Date.now());
     return out;
   }
   // de hora em hora: reconfere as assinaturas perto de vencer (ou vencidas há pouco) — renovou? foi cancelada?
@@ -271,6 +352,124 @@ function createPayments(H, opts = {}) {
     });
   }
 
+  // pagamentos pendentes (Pix, boleto): pergunta à Google e entrega o que foi aprovado, mesmo com o
+  // jogador fora do jogo (ele recebe uma carta). De hora em hora, ou só um token (aviso da Play)
+  async function checkPending(onlyToken) {
+    if (!play) return 0;
+    const rows = onlyToken ? [db.purchaseByToken('play', onlyToken)].filter((r) => r && r.status === 'pending')
+      : db.pendingPurchases('play', Date.now() - PENDING_DAYS * DAY);
+    let n = 0;
+    for (const pur of rows) {
+      if (!has(packs(), pur.product_id)) continue;
+      if (!pur.account_id) { db.setPurchaseStatus(pur.id, 'canceled', Date.now(), 'conta excluída'); continue; }
+      try { if (await settlePending(packs()[pur.product_id], pur)) n++; }
+      catch (e) { console.error('[play] pagamento pendente ' + pur.id, e.message); }
+    }
+    return n;
+  }
+  async function settlePending(pack, pur) {
+    const mail = (subject, text) => H.progress.sendMail(pur.account_id, { sender: 'Beast Arena', subject, body: text });
+    const cancel = (note) => {
+      db.setPurchaseStatus(pur.id, 'canceled', Date.now(), note);
+      mail('Pagamento não concluído', 'A compra "' + pack.name + '" foi cancelada pela Google Play antes de o pagamento ser aprovado, então nada foi entregue.');
+      return false;
+    };
+    if (pack.subscription) {
+      let st;
+      try { st = await subState(pack, pur.token); } catch (e) { if (e.status === 400) return cancel('a Google não reconhece'); throw e; }
+      if (st.sp.subscriptionState === SUB_PENDING) return false;
+      if (!st.active) return cancel(st.sp.subscriptionState === SUB_PENDING_CANCELED ? 'pagamento pendente cancelado' : 'assinatura não ativa');
+      const ok = db.tx(() => {
+        const p = H.upgrade(db.loadPlayer(pur.account_id));
+        if (!p || p.phase !== 'playing') return false;
+        activateSub(p, pur.account_id, pack, pur.token, st);
+        db.savePlayer(pur.account_id, p, Date.now());
+        return true;
+      });
+      if (!ok) return false;
+      mail('Pagamento confirmado', 'O pagamento de "' + pack.name + '" foi aprovado pela Google Play. A assinatura vale até ' + dayOf(st.until) + '.');
+      if (st.sp.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING') await ackSub(pack, pur.token, pur.id);
+      else db.setPurchaseAcked(pur.id, Date.now());
+      return true;
+    }
+    const r = await play.product(pack.id, pur.token);
+    if (r.status === 404 || r.status === 400 || r.status === 410) return cancel('a Google não reconhece');
+    if (r.status !== 200 || !r.json) throw new Error('a Google respondeu ' + r.status);
+    const pp = r.json;
+    if (pp.purchaseState === 2) return false;
+    if (pp.purchaseState !== 0) return cancel('cancelada na Google Play');
+    const res = db.tx(() => {
+      const p = H.upgrade(db.loadPlayer(pur.account_id));
+      if (!p || p.phase !== 'playing') return null;
+      const c = credit(p, pur.account_id, 'play', pack, pur.token, pp.orderId || null, pp.quantity || 1);
+      if (c.already) return null;
+      H.progress.check(p);
+      db.savePlayer(pur.account_id, p, Date.now());
+      return c;
+    });
+    if (!res) return false;
+    mail('Pagamento confirmado', 'O pagamento de "' + pack.name + '" foi aprovado pela Google Play e já está na sua conta: ' + res.got.join(', ') + '.');
+    if (pp.acknowledgementState === 0) await ackProduct(pack, pur.token, res.id);
+    else db.setPurchaseAcked(res.id, Date.now());
+    return true;
+  }
+
+  // de hora em hora: compras entregues nos últimos 3 dias que a Play ainda não confirmou (a rede caiu na hora)
+  async function retryAcks() {
+    if (!play) return 0;
+    let n = 0;
+    for (const pur of db.unackedPurchases('play', Date.now() - ACK_DAYS * DAY)) {
+      if (!has(packs(), pur.product_id)) continue;
+      const pack = packs()[pur.product_id];
+      try {
+        if (pack.subscription) {
+          const r = await play.subscription(pur.token);
+          if (r.status !== 200 || !r.json) continue;
+          if (r.json.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED') db.setPurchaseAcked(pur.id, Date.now());
+          else await ackSub(pack, pur.token, pur.id);
+        } else {
+          const r = await play.product(pack.id, pur.token);
+          if (r.status !== 200 || !r.json) continue;
+          // consumida no aparelho também conta como confirmada
+          if (r.json.acknowledgementState === 1 || r.json.consumptionState === 1) db.setPurchaseAcked(pur.id, Date.now());
+          else await ackProduct(pack, pur.token, pur.id);
+        }
+        if (db.purchaseByToken('play', pur.token).acked) n++;
+      } catch (e) { console.error('[play] confirmar de novo ' + pur.id, e.message); }
+    }
+    return n;
+  }
+
+  // um estorno/reembolso: tira o que a compra entregou (a assinatura revogada se resolve perguntando à Google)
+  async function voidOne(v, note) {
+    const pur = db.purchaseByToken('play', v.purchaseToken);
+    if (!pur) return 0;
+    if (pur.grant && pur.grant.subscription) {
+      if (!pur.account_id || !has(packs(), pur.product_id) || pur.status !== 'credited') return 0;
+      return (await recheckSub(packs()[pur.product_id], pur)) ? 1 : 0;
+    }
+    if (pur.status !== 'credited') {
+      // pendente que nunca foi entregue: só deixa de esperar
+      if (pur.status === 'pending') db.setPurchaseStatus(pur.id, 'canceled', Date.now(), 'estornada antes de aprovada');
+      return 0;
+    }
+    return db.tx(() => {
+      const cur = db.purchaseByToken('play', v.purchaseToken);
+      if (!cur || cur.status !== 'credited') return 0;
+      db.setPurchaseStatus(cur.id, 'voided', Date.now(), note || 'estorno (motivo ' + (v.voidedReason != null ? v.voidedReason : '?') + ')');
+      if (!cur.account_id) return 1;
+      const p = H.upgrade(db.loadPlayer(cur.account_id));
+      if (!p || p.phase !== 'playing') return 1;
+      H.progress.revokeCrystals(p, cur.crystals, 'estorno: ' + cur.product_id);
+      if (cur.grant && cur.grant.pass && p.pass) p.pass.until = Math.max(Date.now(), p.pass.until - cur.grant.pass.days * (cur.grant.qty || 1) * DAY);
+      if (cur.grant && cur.grant.seasonPass && p.seasonPass && p.seasonPass.season === cur.grant.seasonPass && !cur.crystals) p.seasonPass.premium = false;
+      const ep = cur.grant && cur.grant.eventPass;
+      if (ep && p.events && p.events[ep.id] && p.events[ep.id].n === ep.n) p.events[ep.id].premium = false;
+      db.savePlayer(cur.account_id, p, Date.now());
+      H.progress.sendMail(cur.account_id, { sender: 'Beast Arena', subject: 'Compra estornada', body: 'A compra "' + cur.product_id + '" foi estornada ou reembolsada pela Google Play, então os ' + cur.crystals + ' cristais dela foram retirados da sua conta.' });
+      return 1;
+    });
+  }
   // estornos/reembolsos da Google Play: tira os cristais entregues (de hora em hora)
   async function checkVoided() {
     if (!play) return 0;
@@ -278,38 +477,38 @@ function createPayments(H, opts = {}) {
     const r = await play.voided(since);
     if (r.status !== 200 || !r.json) throw new Error('voidedpurchases respondeu ' + r.status);
     let n = 0;
-    const subs = [];
+    const seen = new Set();
     for (const v of r.json.voidedPurchases || []) {
-      // assinatura estornada: a Google diz se ela foi revogada (o token segue o mesmo nas renovações)
-      const sub = db.purchaseByToken('play', v.purchaseToken);
-      if (sub && sub.grant && sub.grant.subscription) {
-        if (sub.account_id && has(packs(), sub.product_id) && !subs.includes(sub.token)) subs.push(sub.token);
-        continue;
-      }
-      db.tx(() => {
-        const pur = db.purchaseByToken('play', v.purchaseToken);
-        if (!pur || pur.status === 'voided') return;
-        db.setPurchaseStatus(pur.id, 'voided', Date.now(), 'estorno (motivo ' + (v.voidedReason != null ? v.voidedReason : '?') + ')');
-        n++;
-        if (!pur.account_id) return;
-        const p = H.upgrade(db.loadPlayer(pur.account_id));
-        if (!p || p.phase !== 'playing') return;
-        H.progress.revokeCrystals(p, pur.crystals, 'estorno: ' + pur.product_id);
-        if (pur.grant && pur.grant.pass && p.pass) p.pass.until = Math.max(Date.now(), p.pass.until - pur.grant.pass.days * (pur.grant.qty || 1) * DAY);
-        if (pur.grant && pur.grant.seasonPass && p.seasonPass && p.seasonPass.season === pur.grant.seasonPass && !pur.crystals) p.seasonPass.premium = false;
-        db.savePlayer(pur.account_id, p, Date.now());
-        H.progress.sendMail(pur.account_id, { sender: 'Beast Arena', subject: 'Compra estornada', body: 'A compra "' + pur.product_id + '" foi estornada ou reembolsada pela Google Play, então os ' + pur.crystals + ' cristais dela foram retirados da sua conta.' });
-      });
-    }
-    for (const token of subs) {
-      const pur = db.purchaseByToken('play', token);
-      if (await recheckSub(packs()[pur.product_id], pur)) n++;
+      if (!v || typeof v.purchaseToken !== 'string' || seen.has(v.purchaseToken)) continue;
+      seen.add(v.purchaseToken);
+      n += await voidOne(v);
     }
     db.setKv('play.voidedSince', Date.now() - 3600e3);
     return n;
   }
 
-  return { register, verifyPlay, checkVoided, refreshSubs, play: !!play, testMode, READ_ONLY: ['store.products', 'store.history'] };
+  // aviso em tempo real da Google Play (RTDN, pelo Pub/Sub; rota em server/index.js). O aviso só diz QUAL
+  // compra mudou: tudo é conferido de novo na Google. Compra que o aparelho ainda não mandou fica para ele
+  // (sem a conta não há a quem entregar; sem confirmação, a Google devolve o dinheiro)
+  async function rtdn(msg) {
+    if (!play) return { ignored: 'play desligada' };
+    if (!msg || typeof msg !== 'object') return { ignored: 'aviso inválido' };
+    if (msg.packageName && msg.packageName !== cfg.packageName) return { ignored: 'outro app' };
+    if (msg.testNotification) { console.log('[play] aviso de teste da Google Play recebido'); return { test: true }; }
+    const one = msg.oneTimeProductNotification, sub = msg.subscriptionNotification, voided = msg.voidedPurchaseNotification;
+    const token = (one || sub || voided || {}).purchaseToken;
+    if (typeof token !== 'string' || token.length < 10 || token.length > 1000) return { ignored: 'sem compra' };
+    const pur = db.purchaseByToken('play', token);
+    if (!pur) return { ignored: 'compra desconhecida' };
+    if (voided) return { voided: await voidOne({ purchaseToken: token }, 'estorno (aviso da Play' + (voided.refundType === 2 ? ', parcial' : '') + ')') };
+    if (pur.status === 'pending') return { settled: await checkPending(token) };
+    if (sub && pur.status === 'credited' && pur.grant && pur.grant.subscription && has(packs(), pur.product_id)) {
+      return { rechecked: (await recheckSub(packs()[pur.product_id], pur)) ? 1 : 0 };
+    }
+    return { ok: true };
+  }
+
+  return { register, verifyPlay, checkVoided, refreshSubs, checkPending, retryAcks, rtdn, play: !!play, testMode, READ_ONLY: ['store.products', 'store.history'] };
 }
 
 module.exports = { createPayments, createPlayApi, playConfig };

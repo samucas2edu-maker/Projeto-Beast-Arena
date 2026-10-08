@@ -21,8 +21,8 @@ vvvvvvgggggggvvvvvvvggggvvvvvvgvgggggvgvvvvv
 vvvvvTgg*g*g*gvvvvgppppppvvvvvIpIpppIpIgvvvv
 vvvvggggggggggggvvgppEEppgvvggpppppppppgvvvv
 vvvvggggggggggggvvgppppppgvvggpppppppppgvvvv
-vvvgg*wwwwwgggbbbbgppppppgbbbbpppAAppppgbbbb
-vvvgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb
+bbbgg*wwwwwgggbbbbgppppppgbbbbpppAAppppgbbbb
+bbbgggwwwwwgggbbbbgppppppgbbbbpppppppppgbbbb
 vvvgggwwwwwggTggvggppppppgvvggpppppppppggvvv
 vvvvggggggTgggggvvgppppppgvvggpppEEppppggvvv
 vvvvgg*gggggTggvvvgLppppLgvvvgpppppppppgvvvv
@@ -63,8 +63,8 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 ............................................
 ...................................b........
 ........................c...................
-...........................................E
-.......................................e...E
+W...w......................................E
+W......................................e...E
 ............................................
 ............................................
 ............................................
@@ -208,6 +208,19 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
         "god": 6
       },
       "arena": "topo_do_sino"
+    },
+    "W": {
+      "portal": "colina",
+      "entrada": "santuario",
+      "label": "Colina Nevada",
+      "requires": {
+        "quest": "cap8_santuario",
+        "state": "done"
+      },
+      "lockedText": "A ponte de nuvens do oeste só desce quando o Sino voltar a tocar (termine o capítulo do Santuário)."
+    },
+    "w": {
+      "entrada": "colina"
     }
   }
 }

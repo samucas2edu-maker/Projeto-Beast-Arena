@@ -1,0 +1,55 @@
+# Servidor do Beast Arena em contêiner (o mesmo que a Railway monta, railway.json): confere a
+# imagem a cada mudança no servidor ou no Dockerfile. Liga com um volume novo (dono root, como
+# na Railway) na porta que a hospedagem manda (PORT), espera o /api/health e confere que o banco
+# foi criado no volume, pelo usuário node. Passo a passo da Railway em PLAY_STORE.md.
+name: Servidor (imagem)
+
+on:
+  push:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'railway.json'
+      - 'server/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/servidor.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Montar a imagem
+        run: docker build -t beast-arena .
+
+      - name: Ligar com um volume (como na Railway) e conferir
+        run: |
+          set -eu
+          docker volume create beast-dados
+          docker run -d --name beast -p 3000:3000 -v beast-dados:/app/data \
+            -e PORT=3000 -e TRUST_PROXY=1 -e RESPONSAVEL="Teste" -e CONTATO_EMAIL="contato@teste.invalid" beast-arena
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then ok=1; break; fi
+            sleep 2
+          done
+          echo
+          docker logs beast
+          [ "$ok" = 1 ] || { echo "::error::O servidor não respondeu em /api/health"; exit 1; }
+          docker exec beast sh -c 'ls -ln /app/data; [ -f /app/data/beast-arena.db ] && [ "$(stat -c %U /app/data/beast-arena.db)" = node ]' \
+            || { echo "::error::O banco não foi criado no volume pelo usuário node"; exit 1; }
+          docker exec beast sh -c '[ "$(awk "/^Uid:/{print \$2}" /proc/1/status)" = "$(id -u node)" ]' || { echo "::error::O servidor não está rodando como node"; exit 1; }
+          curl -fsS http://127.0.0.1:3000/termos.html | grep -q 'contato@teste.invalid' || { echo "::error::Página legal sem o contato"; exit 1; }
+          docker stop -t 10 beast
+          docker logs beast 2>&1 | tail -3

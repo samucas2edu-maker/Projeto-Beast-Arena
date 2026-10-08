@@ -52,9 +52,11 @@ function createJobs(H) {
   const toolText = (job) => { const t = G.JOBS[job].tool; return (/a$/.test(t) ? 'sua ' : 'seu ') + t.toLowerCase(); };
   // XP de profissão com o desconto de recurso/receita bem abaixo do nível e os bônus somados: o do
   // equipamento do treinador e os de quem paga (passe premium e assinatura)
-  function xpFor(p, job, base, itemLv) {
+  // tool: a ferramenta usada (as reforçadas e as de mestre do Ferreiro somam XP de profissão, v0.30)
+  function xpFor(p, job, base, itemLv, tool) {
     const fx = G.trainerFx(p), paid = progress().paidXp(p);
-    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0) + paid.pass + paid.sub)));
+    const toolXp = tool && tool.fx && tool.fx.jobXp || 0;
+    return Math.max(1, Math.round(base * G.jobGrayMult(G.jobLevel(p, job), itemLv) * (1 + (fx.jobXp || 0) + toolXp + paid.pass + paid.sub)));
   }
   function gainXp(p, job, n, notes) {
     const r = G.addJobXp(p, job, n);
@@ -83,8 +85,11 @@ function createJobs(H) {
     if (node.lv > tool.lv) fail(409, 'Recurso nível ' + node.lv + ': ' + toolText(job) + ' (nível ' + tool.lv + ') só coleta até o nível ' + tool.lv + '.');
     const energy = G.gatherEnergy(node.lv, node.rar);
     progress().needEnergy(p, energy, 'coletar este recurso');
+    // a ferramenta que alcança o recurso com o melhor efeito (reforçada e de mestre coletam mais rápido)
+    const use = G.toolFor(p, job, node.lv) || tool;
     const fx = G.trainerFx(p);
-    return { ms: Math.round(G.gatherSeconds(node.lv, node.rar, fx.gatherSpeed) * 1000), energy, tool };
+    const speed = (fx.gatherSpeed || 0) + (use.fx && use.fx.gatherSpeed || 0);
+    return { ms: Math.round(G.gatherSeconds(node.lv, node.rar, speed) * 1000), energy, tool: use };
   }
   function gatherCheck(account, node) {
     const p = H.upgrade(db.loadPlayer(account.id));
@@ -97,12 +102,17 @@ function createJobs(H) {
       progress().spendEnergy(p, need.energy, 'coletar este recurso');
       progress().addItem(p, node.item, 1);
       const notes = [];
-      const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv);
+      const xp = xpFor(p, node.job, G.gatherXp(node.lv, node.rar), node.lv, need.tool);
       const r = gainXp(p, node.job, xp, notes);
       p.stats.gathered++;
+      // eventos (v0.31): a Minhoca Dourada do Festival da Pesca pode vir junto com a pesca
+      const worm = H.events ? H.events.onGather(p, node) : null;
+      // missões: juntar itens (o recurso foi para a bolsa) e coletar com uma profissão (tutorial)
+      H.story.event(p, { type: 'items' }, notes, null);
+      H.story.event(p, { type: 'gather', job: node.job }, notes, null);
       notes.push(...progress().check(p));
       db.savePlayer(account.id, p, Date.now());
-      return { item: node.item, n: 1, xp, job: node.job, lv: r.after, up: r.after > r.before, energy: need.energy, notes, state: p };
+      return { item: node.item, n: 1, xp, job: node.job, lv: r.after, up: r.after > r.before, energy: need.energy, worm, notes, state: p };
     });
   }
 
@@ -119,7 +129,7 @@ function createJobs(H) {
       const id = G.resId(cats[Math.floor(rand() * cats.length)], lv);
       progress().addItem(p, id, 1);
       out.items[id] = (out.items[id] || 0) + 1;
-      out.xp += xpFor(p, 'trapper', G.trapperXp(lv, rar), lv);
+      out.xp += xpFor(p, 'trapper', G.trapperXp(lv, rar), lv, G.toolFor(p, 'trapper', lv));
       p.stats.extracted++;
     }
     if (out.skipped) out.notes.push('Seu bumerangue (nível ' + tool.lv + ') não alcança ' + (out.skipped > 1 ? out.skipped + ' destes monstros' : 'este monstro') + ': precisa de um bumerangue do nível do recurso.');
@@ -133,7 +143,7 @@ function createJobs(H) {
     const chance = G.JOB_TUNING.recipeDrop[kind] || 0;
     if (!(rand() < chance)) return null;
     const lv = G.clamp(G.resLevelOfMonster(monsterLevel) + (kind === 'wild' ? 0 : 1), 1, G.JOB_MAX);
-    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1);
+    const near = G.JOB_RECIPE_IDS.filter((id) => Math.abs(G.JOB_RECIPES[id].lv - lv) <= 1 && !G.JOB_RECIPES[id].quest && !G.JOB_RECIPES[id].event);
     const special = near.filter((id) => !G.JOB_RECIPES[id].shop);
     const pool = special.length && rand() < 0.75 ? special : near;
     if (!pool.length) return null;
@@ -159,17 +169,24 @@ function createJobs(H) {
     const g = G.gearOf(p);
     const fx = G.trainerFx(p);
     const mount = G.mountOf(p);
-    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, swim: !!fx.swim, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
+    return { spd: Math.round((1 + (fx.moveSpeed || 0)) * 1000) / 1000, water: !!fx.water, fly: !!fx.fly, mount: mount ? mount.model : null, skin: g.skin ? G.ITEMS[g.skin].look : null, baseLook: baseLook || null };
   }
   function pushGear(accountId, p) {
     const ch = db.characterByAccount(accountId);
     H.world.setGear(accountId, gearView(p, ch ? ch.look : null));
   }
-  // o jogador está na água agora (só dá para ficar lá com montaria que nada)?
+  // o jogador está na água agora (só dá para ficar lá com montaria que nada, voa ou navega)?
   function inWater(accountId) {
     const pos = H.world.presence(accountId);
     const map = pos && C().maps[pos.map];
     return !!(map && map.ground[pos.y][pos.x] === 'w');
+  }
+  // descer de uma montaria que voa (ou trocar por uma que não voa) em cima de um obstáculo (v0.33): o personagem
+  // pousa no chão livre mais perto, a até 2 células (o mundo o leva, applyGear); longe de qualquer chão, é recusado.
+  // from/to: a montaria de agora e a de depois (null: a pé). A água continua com a regra dela (inWater).
+  function landCheck(ctx, from, to, what) {
+    if (!from || !from.fly || (to && to.fly)) return;
+    if (!H.world.canLand(ctx.account.id, { water: !!G.mountWater(to), fly: false }, 2)) fail(409, 'Você está voando por cima de um obstáculo: chegue perto de um chão livre antes de ' + what + '.');
   }
 
   // ---------------- comandos ----------------
@@ -208,8 +225,10 @@ function createJobs(H) {
       if (has(p.recipes, d.recipe)) fail(409, 'Você já conhece essa receita (dá para vender ou trocar o pergaminho).');
       progress().takeItem(p, id, 1);
       p.recipes[d.recipe] = Date.now();
+      const notes = [];
+      H.story.event(p, { type: 'learn', recipe: d.recipe }, notes, null);
       ctx.dirty = true;
-      return { learned: d.recipe };
+      return { learned: d.recipe, notes };
     };
     // fabricar na bancada: receita conhecida, nível da profissão e ingredientes conferidos aqui
     Cmd['jobs.craft'] = (ctx, a) => {
@@ -218,9 +237,12 @@ function createJobs(H) {
       if (typeof a.recipe !== 'string' || !has(G.JOB_RECIPES, a.recipe)) fail(400, 'Receita desconhecida.');
       const r = G.JOB_RECIPES[a.recipe];
       if (!has(p.recipes, r.id)) fail(409, 'Você não conhece essa receita.');
+      // receita de missão (o casco do barco): uma vez, enquanto a missão pede
+      if (r.quest && H.story.questState(p, r.quest) !== 'active') fail(409, 'Essa receita é da missão ' + (H.C().quests[r.quest] ? H.C().quests[r.quest].name : r.quest) + '.');
+      if (r.quest && progress().count(p, r.out.item) > 0) fail(409, 'Você já fez o ' + r.name + ': leve para a Artesã Iolanda.');
       const lv = G.jobLevel(p, r.job);
       if (r.lv > lv) fail(409, 'Essa receita pede ' + jobName(r.job) + ' nível ' + r.lv + ' (você é nível ' + lv + ').');
-      const n = H.int(a.qty == null ? 1 : a.qty, 'Quantidade', 1, G.JOB_TUNING.craftMax);
+      const n = H.int(a.qty == null ? 1 : a.qty, 'Quantidade', 1, r.quest ? 1 : G.JOB_TUNING.craftMax);
       const missing = Object.entries(r.cost).filter(([item, q]) => progress().count(p, item) < q * n).map(([item, q]) => (q * n - progress().count(p, item)) + 'x ' + G.ITEMS[item].name);
       if (missing.length) fail(409, 'Faltam ingredientes: ' + missing.join(', ') + '.');
       for (const [item, q] of Object.entries(r.cost)) progress().takeItem(p, item, q * n);
@@ -230,10 +252,14 @@ function createJobs(H) {
       const xp = xpFor(p, r.job, r.xp, r.lv) * n;
       const up = gainXp(p, r.job, xp, notes);
       p.stats.crafted += n;
+      // missões: fabricar (tutorial) e juntar itens
+      H.story.event(p, { type: 'craft', recipe: r.id, count: n }, notes, null);
+      H.story.event(p, { type: 'items' }, notes, null);
       ctx.dirty = true;
       return { made: r.out.n * n, name: r.name.replace(/ \(\d+\)$/, ''), xp, job: r.job, lv: up.after, up: up.after > up.before, notes };
     };
-    // equipar joia, sela ou skin (sai da bolsa; o que estava no lugar volta)
+    // equipar joia, sela ou skin (sai da bolsa; o que estava no lugar volta). Desde a v0.32.1 equipar uma sela já monta:
+    // a montaria só vale montada, então "Montar" na Bolsa (ou no botão do mapa) é um toque só
     Cmd['jobs.equip'] = (ctx, a) => {
       const p = H.need(ctx);
       const id = typeof a.item === 'string' && has(G.ITEMS, a.item) ? a.item : null;
@@ -249,12 +275,13 @@ function createJobs(H) {
         else { const g = G.gearOf(p); slot = !g.anel1 ? 'anel1' : !g.anel2 ? 'anel2' : 'anel1'; }
       }
       const g = G.gearOf(p);
-      // montaria que nada não sai debaixo de quem está na água
-      if (slot === 'sela' && g.mounted && G.ITEMS[g.sela].mount.swim && !d.mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de trocar de montaria.');
+      // montaria que anda na água (nada, voa ou navega) não sai debaixo de quem está na água
+      if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && !G.mountWater(d.mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de trocar de montaria.');
+      if (slot === 'sela' && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, d.mount, 'trocar de montaria');
       regenSync(p);
       progress().takeItem(p, id, 1);
       if (g[slot]) progress().addItem(p, g[slot], 1);
-      p.gear = Object.assign({}, g, { [slot]: id });
+      p.gear = Object.assign({}, g, { [slot]: id }, slot === 'sela' ? { mounted: true } : null);
       ctx.dirty = true;
       ctx.after = () => pushGear(ctx.account.id, p);
       return { gear: G.gearOf(p) };
@@ -264,7 +291,8 @@ function createJobs(H) {
       const slot = H.oneOf(a.slot, G.GEAR_SLOTS, 'Lugar');
       const g = G.gearOf(p);
       if (!g[slot]) fail(409, 'Não há nada aí.');
-      if (slot === 'sela' && g.mounted && G.ITEMS[g.sela].mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de guardar a montaria.');
+      if (slot === 'sela' && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de guardar a montaria.');
+      if (slot === 'sela' && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, null, 'guardar a montaria');
       regenSync(p);
       progress().addItem(p, g[slot], 1);
       p.gear = Object.assign({}, g, { [slot]: null }, slot === 'sela' ? { mounted: false } : null);
@@ -272,13 +300,14 @@ function createJobs(H) {
       ctx.after = () => pushGear(ctx.account.id, p);
       return { gear: G.gearOf(p) };
     };
-    // montar / descer da montaria (a sela equipada)
+    // montar / descer da montaria (a sela equipada; descer deixa a sela equipada para montar de novo com um toque)
     Cmd['jobs.mount'] = (ctx, a) => {
       const p = H.need(ctx);
       if (typeof a.on !== 'boolean') fail(400, 'Opção inválida.');
       const g = G.gearOf(p);
-      if (a.on && !g.sela) fail(409, 'Equipe uma sela primeiro (o Domador faz).');
-      if (!a.on && g.mounted && G.ITEMS[g.sela].mount.swim && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
+      if (a.on && !g.sela) fail(409, 'Você não tem sela equipada: toque em Montar numa sela da Bolsa (o Domador faz selas).');
+      if (!a.on && g.mounted && G.mountWater(G.ITEMS[g.sela].mount) && inWater(ctx.account.id)) fail(409, 'Saia da água antes de descer da montaria.');
+      if (!a.on && g.mounted) landCheck(ctx, G.ITEMS[g.sela].mount, null, 'descer da montaria');
       regenSync(p);
       p.gear = Object.assign({}, g, { mounted: a.on && !!g.sela });
       ctx.dirty = true;

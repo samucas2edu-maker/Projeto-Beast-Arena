@@ -1,0 +1,38 @@
+{
+  "_info": "Eventos com data (v0.31; regras em server/events.js, mini game e espécies em js/data/events.js). Cada evento tem um tipo (\"kind\": \"pesca\" = Festival da Pesca, com a Minhoca Dourada e o mini game), começa em \"start\" (AAAA-MM-DD, UTC), dura \"days\" e, com \"every\", volta a cada tantos dias contados do começo (cada edição recomeça os pontos, os prêmios pegos e o premium). Pontos por nível em \"pointsPerTier\"; cada nível tem um prêmio grátis e um premium (liberado pelo produto \"product\" de loja.json, com \"eventPass\" = o id do evento). \"worm\": chance de achar a minhoca em cada coleta de pesca, pela raridade do recurso coletado.",
+  "eventos": {
+    "festival_pesca": {
+      "name": "Festival da Pesca",
+      "kind": "pesca",
+      "desc": "Os lagos estão cheios! Pesque como sempre e ache a Minhoca Dourada (mais fácil nos recursos raros). Com ela, fisgue os peixes do festival no mini game: quanto melhor o peixe, mais pontos. No fim da trilha: o Traje do Mestre Pescador e a receita da sela da Dama das Águas.",
+      "start": "2026-10-01",
+      "days": 28,
+      "every": 56,
+      "pointsPerTier": 100,
+      "product": "passe_pesca",
+      "worm": { "comum": 0.06, "incomum": 0.09, "raro": 0.15, "epico": 0.25, "lendario": 0.5 },
+      "tiers": [
+        { "free": { "items": { "minhoca_dourada": 2 } }, "premium": { "items": { "minhoca_dourada": 5 }, "energy": 30 } },
+        { "free": { "gold": 200 }, "premium": { "crystals": 10 } },
+        { "free": { "energy": 30 }, "premium": { "dna": 120 } },
+        { "free": { "potions": { "docile": 3 } }, "premium": { "items": { "minhoca_dourada": 4 } } },
+        { "free": { "items": { "minhoca_dourada": 3 }, "crystals": 5 }, "premium": { "crystals": 15, "potions": { "harmony": 1 } } },
+        { "free": { "dna": 60 }, "premium": { "energy": 60 } },
+        { "free": { "gold": 300 }, "premium": { "items": { "minhoca_dourada": 5 } } },
+        { "free": { "items": { "minhoca_dourada": 2 }, "energy": 30 }, "premium": { "dna": 150 } },
+        { "free": { "potions": { "serene": 2 } }, "premium": { "crystals": 20 } },
+        { "free": { "crystals": 10, "gold": 400 }, "premium": { "cosmetics": ["nomeMarinho"], "items": { "minhoca_dourada": 3 } } },
+        { "free": { "items": { "minhoca_dourada": 3 } }, "premium": { "items": { "minhoca_dourada": 5 } } },
+        { "free": { "dna": 80 }, "premium": { "energy": 60 } },
+        { "free": { "energy": 40 }, "premium": { "potions": { "sovereign": 1 } } },
+        { "free": { "gold": 500 }, "premium": { "crystals": 20 } },
+        { "free": { "crystals": 15, "items": { "minhoca_dourada": 3 } }, "premium": { "dna": 200, "items": { "minhoca_dourada": 5 } } },
+        { "free": { "potions": { "harmony": 1 } }, "premium": { "potions": { "celestial": 1 } } },
+        { "free": { "dna": 100 }, "premium": { "energy": 80 } },
+        { "free": { "gold": 600, "energy": 40 }, "premium": { "crystals": 25 } },
+        { "free": { "items": { "minhoca_dourada": 4 } }, "premium": { "items": { "minhoca_dourada": 6 } } },
+        { "free": { "items": { "sk_mestre_pescador": 1, "rc_sela_dama": 1 }, "titles": ["Mestre Pescador"] }, "premium": { "cosmetics": ["auraProfundezas"], "crystals": 40, "titles": ["Lenda dos Lagos"] } }
+      ]
+    }
+  }
+}

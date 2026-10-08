@@ -1,0 +1,213 @@
+# App Android do Beast Arena (pasta android/): compila no GitHub, porque precisa do SDK do
+# Android. Passo a passo em PLAY_STORE.md.
+#
+# - A cada envio que mexe no app: APK de teste (debug) e, com a chave de upload configurada,
+#   o AAB para a Google Play e o APK assinado. Tudo em Actions > a execução > Artifacts.
+# - "Run workflow" com acao = criar-chave: gera a chave de upload (uma vez só).
+#
+# Configuração do repositório (Settings > Secrets and variables > Actions):
+#   variáveis: BEAST_HOST (domínio do jogo, sem https://), ANDROID_PACKAGE (nome do pacote)
+#   segredos:  ANDROID_KEYSTORE_PASSWORD (senha da chave), ANDROID_KEYSTORE_BASE64 (a chave)
+name: App Android
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+      - 'package.json'
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'compilar = APK e AAB; criar-chave = gera a chave de upload (uma vez só)'
+        type: choice
+        options: [compilar, criar-chave]
+        default: compilar
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.acao || 'compilar' }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    if: github.event_name == 'push' || inputs.acao == 'compilar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BEAST_HOST: ${{ vars.BEAST_HOST }}
+      ANDROID_PACKAGE: ${{ vars.ANDROID_PACKAGE }}
+      ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Configuração
+        id: conf
+        run: |
+          set -eu
+          host="${BEAST_HOST:-}"
+          if [ -z "$host" ]; then
+            echo "::warning::Falta a variável BEAST_HOST (domínio do jogo). O APK de teste sai apontando para beastarena.example e não abre o jogo; o AAB da Play não é gerado."
+            echo "real=0" >> "$GITHUB_OUTPUT"
+            host="beastarena.example"
+          else
+            echo "real=1" >> "$GITHUB_OUTPUT"
+          fi
+          args="-Pbeast.host=$host"
+          if [ -n "${ANDROID_PACKAGE:-}" ]; then args="$args -Pbeast.package=$ANDROID_PACKAGE"; fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "assinar=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "assinar=0" >> "$GITHUB_OUTPUT"
+          fi
+          echo "versao=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: APK de teste (debug)
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace ${{ steps.conf.outputs.args }} assembleDebug
+
+      - name: Conferir o APK (pacote, versões, Play Billing e Digital Asset Links)
+        run: |
+          set -eu
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          an="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          "$an" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+          for c in PaymentActivity PaymentService DelegationService 'com.android.vending.BILLING' 'android:targetSdkVersion="36"' 'org.chromium.intent.action.PAY'; do
+            grep -q "$c" "$RUNNER_TEMP/manifest.xml" || { echo "::error::Falta no manifesto do APK: $c"; exit 1; }
+          done
+          "$an" manifest application-id "$apk"
+          "$an" manifest version-code "$apk"
+          "$an" manifest version-name "$apk"
+          stmt="$("$an" resources value --config default --name assetStatements --type string "$apk")"
+          echo "assetStatements: $stmt"
+          node -e '
+            const s = JSON.parse(process.argv[1]);
+            const site = s[0] && s[0].target && s[0].target.site;
+            if (site !== "https://" + process.argv[2]) { console.error("site errado: " + site); process.exit(1); }
+            console.log("Digital Asset Links do app: " + site);
+          ' "$stmt" "${{ steps.conf.outputs.host }}"
+
+      - name: Conferir a versão de lançamento (R8), sem assinatura e sem guardar
+        if: steps.conf.outputs.assinar != '1' || steps.conf.outputs.real != '1'
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace ${{ steps.conf.outputs.args }} bundleRelease
+
+      - name: AAB para a Google Play e APK assinado
+        if: steps.conf.outputs.assinar == '1' && steps.conf.outputs.real == '1'
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace ${{ steps.conf.outputs.args }} bundleRelease assembleRelease
+
+      - name: Organizar os arquivos e o resumo
+        run: |
+          set -eu
+          v="${{ steps.conf.outputs.versao }}"
+          mkdir -p saida
+          cp android/app/build/outputs/apk/debug/app-debug.apk "saida/beast-arena-$v-teste.apk"
+          an="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          code="$("$an" manifest version-code saida/beast-arena-$v-teste.apk)"
+          pkg="$("$an" manifest application-id saida/beast-arena-$v-teste.apk)"
+          {
+            echo "## Beast Arena $v para Android"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Pacote | \`$pkg\` |"
+            echo "| Versão | $v (versionCode $code) |"
+            echo "| Endereço do jogo | https://${{ steps.conf.outputs.host }}/ |"
+          } > resumo.md
+          if [ "${{ steps.conf.outputs.assinar }}" = "1" ] && [ "${{ steps.conf.outputs.real }}" = "1" ]; then
+            cp android/app/build/outputs/bundle/release/app-release.aab "saida/beast-arena-$v.aab"
+            cp android/app/build/outputs/apk/release/app-release.apk "saida/beast-arena-$v.apk"
+            sha="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD | grep -m1 'SHA256:' | sed 's/.*SHA256: //')"
+            {
+              echo "| AAB (enviar à Play) | \`beast-arena-$v.aab\` |"
+              echo "| APK assinado | \`beast-arena-$v.apk\` |"
+              echo "| SHA-256 da chave de upload | \`$sha\` |"
+              echo ""
+              echo "Envie o **.aab** no Play Console. Para o APK assinado abrir sem a barra do navegador, ponha o SHA-256 acima em ANDROID_CERT_SHA256 no servidor (junto com o da chave de assinatura do app, que aparece no Play Console)."
+            } >> resumo.md
+          else
+            {
+              echo ""
+              echo "Só o APK de teste foi gerado. Para o AAB da Play falta:"
+              [ "${{ steps.conf.outputs.real }}" = "1" ] || echo "- a variável **BEAST_HOST** (domínio do jogo publicado, sem https://);"
+              [ "${{ steps.conf.outputs.assinar }}" = "1" ] || echo "- a chave de upload: segredos **ANDROID_KEYSTORE_PASSWORD** e **ANDROID_KEYSTORE_BASE64** (Run workflow com acao = criar-chave)."
+            } >> resumo.md
+          fi
+          {
+            echo ""
+            echo "O APK de teste (\`beast-arena-$v-teste.apk\`) usa uma chave de depuração que muda a cada execução: para instalar outro por cima, desinstale o anterior. Ele abre com a barra do navegador (a chave dele não está no assetlinks.json) e as compras não funcionam nele."
+          } >> resumo.md
+          cp resumo.md saida/LEIA-ME.md
+          cat resumo.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: beast-arena-android-${{ steps.conf.outputs.versao }}
+          path: saida/
+          retention-days: 30
+          if-no-files-found: error
+
+  criar-chave:
+    if: github.event_name == 'workflow_dispatch' && inputs.acao == 'criar-chave'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SENHA: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      JA_EXISTE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gerar a chave de upload
+        run: |
+          set -eu
+          if [ -n "${JA_EXISTE:-}" ]; then
+            echo "::error::Já existe o segredo ANDROID_KEYSTORE_BASE64. Uma chave nova não serve para atualizar o app: a Play só aceita a chave registrada. Para trocar, apague o segredo antes (e peça a troca da chave de upload no Play Console)."
+            exit 1
+          fi
+          if [ "${#SENHA}" -lt 12 ]; then
+            echo "::error::Crie antes o segredo ANDROID_KEYSTORE_PASSWORD com uma senha forte (12 caracteres ou mais) e guarde a senha com você."
+            exit 1
+          fi
+          mkdir chave
+          keytool -genkeypair -keystore chave/beast-arena-upload.jks -storetype PKCS12 -alias upload \
+            -keyalg RSA -keysize 4096 -validity 10000 -storepass:env SENHA \
+            -dname "CN=Beast Arena, O=Beast Arena, C=BR"
+          base64 -w0 chave/beast-arena-upload.jks > chave/ANDROID_KEYSTORE_BASE64.txt
+          sha="$(keytool -list -v -keystore chave/beast-arena-upload.jks -storepass:env SENHA | grep -m1 'SHA256:' | sed 's/.*SHA256: //')"
+          {
+            echo "## Chave de upload criada"
+            echo ""
+            echo "SHA-256: \`$sha\`"
+            echo ""
+            echo "1. Baixe o artefato **chave-de-upload** abaixo (some em 1 dia) e guarde o arquivo \`.jks\` e a senha num lugar seguro, fora do GitHub também."
+            echo "2. Em Settings > Secrets and variables > Actions, crie o segredo **ANDROID_KEYSTORE_BASE64** com o conteúdo de \`ANDROID_KEYSTORE_BASE64.txt\`."
+            echo "3. Rode de novo o workflow (acao = compilar) para gerar o AAB assinado."
+            echo ""
+            echo "Perdeu a chave? Com a assinatura de apps da Play, dá para pedir outra chave de upload no Play Console (Testar e lançar > Configuração > Integridade do app)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: chave-de-upload
+          path: chave/
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,18 @@
+{
+  "id": "jardim_do_paraiso",
+  "name": "Jardim do Paraíso",
+  "biome": "paradise",
+  "bgSeed": 2409,
+  "zones": [
+    { "type": "spring", "x": 240, "y": 200, "r": 26 }
+  ],
+  "props": [
+    ["pillar", 120, 130],
+    ["pillar", 360, 130],
+    ["sacredUrn", 130, 280],
+    ["fruit", 362, 264],
+    ["bush", 90, 210],
+    ["crystal", 390, 220],
+    ["crackedPillar", 250, 256]
+  ]
+}

@@ -20,7 +20,8 @@
     "vencida": {
       "text": [
         "Meus cálculos... todos errados! Tá, tá! Vou abrir as comportas.",
-        "Mas cuidado: a água vai descer com tudo, e a Dama das Águas vai acordar. Ela odeia quem mexe no lago dela."
+        "Mas cuidado: a água vai descer com tudo, e a Dama das Águas vai acordar. Ela odeia quem mexe no lago dela.",
+        "E ela mora bem no meio do lago. A pé, ninguém chega lá."
       ],
       "choices": [
         { "text": "Revanche?", "do": [{ "battle": true }] },

@@ -1,0 +1,84 @@
+{
+  "id": "nayeli",
+  "start": [
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 2
+      },
+      "node": "pedido"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 3
+      },
+      "node": "ilan"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 4
+      },
+      "node": "baleia"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 6
+      },
+      "node": "volta"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "active"
+      },
+      "node": "cedo"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Sou a {npc}, oráculo do Paraíso. Poucos sobem até aqui. Ainda não é a sua hora... mas será."
+    },
+    "cedo": {
+      "text": "O Guia Elias chegou antes de você, pela ponte de nuvens. Fale com ele perto da Coluna de Luz."
+    },
+    "pedido": {
+      "text": [
+        "Eu vi você chegar em sonho, {player}. Sou a {npc}, a oráculo deste jardim.",
+        "Aqui vivem os ecos dos guardiões do vale. E a Baleia Celeste nada no mar de nuvens, cantando para A Verdade continuar dormindo.",
+        "Mas um homem subiu com uma máquina que canta ao contrário. A Baleia se confundiu e agora só canta ecos.",
+        "Antes de tudo, quero ver se os monstros daqui confiam em você. Docilize um deles."
+      ]
+    },
+    "ilan": {
+      "text": "Os monstros confiam em você. Agora falta o Guardião Ilan, ao norte. Ele protege a Baleia e não deixa ninguém chegar perto. Convença-o... do jeito dos treinadores."
+    },
+    "baleia": {
+      "text": [
+        "A Baleia está no lago celeste, ao norte. Tem muita vida e bate pouco, mas cada canto chama o eco de um Soberano ou de um chefe antigo.",
+        "Um eco de cada vez. Derrube cada um do jeito que ele pede, e leve uma equipe que responda a muitas provas. Vá em grupo."
+      ]
+    },
+    "volta": {
+      "text": [
+        "O canto voltou ao tom certo. Obrigada, {player}.",
+        "Mas a canção mostrou o que eu temia: a borda do Paraíso se abriu, e o homem da máquina já passou. Conte ao Elias."
+      ]
+    },
+    "depois": {
+      "text": "A Baleia canta toda noite. Às vezes ainda chama um eco, de saudade. Se ouvir, venha visitá-la."
+    }
+  }
+}

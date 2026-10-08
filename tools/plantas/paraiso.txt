@@ -1,0 +1,227 @@
+id: paraiso
+name: O Paraíso
+biome: paradise
+arena: jardim_do_paraiso
+
+== terreno ==
+vvvvvvvvvvvvvvvvvvvvpppvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvpppvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvppbgvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvv*g*gppgggggvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvIgggggppgg*gggIvvvvvvvvvvvvvvv
+vvvvvvvgvgvvvvgg*gggppggg*ggggvvvvggvvvvvvvv
+vvvvvgggggggggggTg*gppggggggggvvgggggggvvvvv
+vvvvggggggggggggg*ggppgggg*Tggvgggwwwgggvvvv
+vvvgggggggggggggTg*gppggTgBBgggggw~w~wgggvvv
+vvvgggggggggggIgggggppggBgg*Iggggg~wwwgggvvv
+vvvgggggppggggggg*gTppggggTgggppppppgggggvvv
+vvggggggpppppppbgg*gppggBTgbppppppppggggggvv
+vvvggggggpppppppbbvvppbgvvbppppgggggggggggvv
+vvvgggggggggggvvvvvvpppvvvvvvvgggggggggggvvv
+vvvgggggggggggvvvvvgpppvvvvvvvvggggggggggvvv
+vvvvgggggggggvvvppBTpppggppvvvvgggggggggvvvv
+vvvvvvggggggvvvgEEpppppppEE*vvvvgggggggvvvvv
+vvvvvvvvggvvvvggpppuuuuppppggvvvvvvggvvvvvvv
+vvvvvvvvvvvvvgggpppuuuuppppggvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvg*gpppppppppppggggvvvvvvvvvvvvv
+vvvvvvvvvvvv*gggpppppppppppwwwgvvvvvvvvvvvvv
+vvvvvvvvvvvvvgggppppppppppp~wwwvvvvvvvvvvvvv
+vvvvvvvvvgvvvvggpAAppppppppwwwvvvvvvvvvvvvvv
+vvvvvgggggggvgggpppppppppppggvvvgggggggvvvvv
+vvvvgggggggggvggggggppgg*g*gvvvgggggggggvvvv
+vvvgggggggggggvvggggppggg*vvvvgggggggggggvvv
+vvvgggggggggggvvvv*vppgvvvvvvvgggggggggggvvv
+vvgggggppppggggvvvvvppbvvvvvvvppppppggggggvv
+vvvggggpppppppppppb*ppbvvbppppppppppggggggvv
+vvvggggggpppppppppppppppppppppppgggggggggvvv
+vvvggggwwwggggvggpppppppppppvvgggggggggggvvv
+vvvgggw~~wwgggggT*ggppggTggggvggggggggggvvvv
+vvvvvgwwwwggggggTgTgppgggggggvvgggggggggvvvv
+vvvvvvggggggvvgggTggppggggggggvvvggggggvvvvv
+vvvvvvvvgvvvvgggggg*ppgggggggvvvvvgggvvvvvvv
+vvvvvvvvvvvvvvggggggppggggT*gvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvggBggppggggggvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvv**ggpppgggvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvgpppvvvvvvvvvvvvvvvvvvvvv
+vvvvvvvvvvvvvvvvvvvvpppvvvvvvvvvvvvvvvvvvvvv
+
+== marcas ==
+....................VVV.....................
+............................................
+.....................v......................
+............................................
+............................................
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc......K.......eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc.......2......eeeeeeeeeeeee..
+..ccccccczccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+..ccccccccccccc..............eeeeeeeeeeeee..
+............................................
+............................................
+............................................
+............................................
+..aaaaaaaaaaaaa....1.........bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaxaaaaa..............bbbbbybbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+..aaaaaaaaaaaaa..............bbbbbbbbbbbbb..
+.......................3....................
+.....................@n.....................
+............................................
+............................................
+....................SSS.....................
+
+== legenda ==
+{
+  "marcas": {
+    "n": {
+      "entrada": "nucleo"
+    },
+    "S": {
+      "portal": "nucleo",
+      "entrada": "paraiso",
+      "label": "Coluna de Luz (descer ao Núcleo)"
+    },
+    "v": {
+      "entrada": "vazio"
+    },
+    "V": {
+      "portal": "vazio",
+      "entrada": "paraiso",
+      "label": "Borda do Paraíso",
+      "requires": {
+        "quest": "cap12_paraiso",
+        "state": "done"
+      },
+      "lockedText": "Depois da borda só há escuridão. A Oráculo Nayeli diz que só a canção da Baleia abre o caminho (termine o capítulo)."
+    },
+    "1": {
+      "npc": "nayeli",
+      "dir": "s"
+    },
+    "2": {
+      "npc": "ilan",
+      "dir": "s"
+    },
+    "3": {
+      "npc": "elias_paraiso",
+      "dir": "w",
+      "if": {
+        "all": [
+          {
+            "quest": "cap12_paraiso"
+          },
+          {
+            "quest": "cap13_vazio",
+            "state": "none"
+          }
+        ]
+      }
+    },
+    "x": {
+      "npc": "treinador_paraiso_0",
+      "dir": "e"
+    },
+    "y": {
+      "npc": "treinador_paraiso_1",
+      "dir": "w"
+    },
+    "z": {
+      "npc": "treinador_paraiso_2",
+      "dir": "e"
+    },
+    "K": {
+      "chefe": "baleia_celeste"
+    },
+    "a": {
+      "area": "jardim_oeste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        75,
+        77
+      ],
+      "families": {
+        "bird": 25,
+        "god": 10,
+        "humanoid": 15,
+        "fish": 8
+      }
+    },
+    "b": {
+      "area": "jardim_leste",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        77,
+        79
+      ],
+      "families": {
+        "mythic": 20,
+        "bird": 20,
+        "feline": 10,
+        "god": 10
+      }
+    },
+    "c": {
+      "area": "bosque_de_luz",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        79,
+        81
+      ],
+      "families": {
+        "god": 14,
+        "mythic": 22,
+        "elemental": 15,
+        "humanoid": 15
+      }
+    },
+    "e": {
+      "area": "lago_celeste",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        80,
+        82
+      ],
+      "families": {
+        "mythic": 22,
+        "god": 14,
+        "elemental": 15,
+        "bird": 15,
+        "fish": 6
+      },
+      "arena": "mar_de_nuvens"
+    }
+  }
+}

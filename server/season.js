@@ -50,13 +50,34 @@ function createSeason(H) {
     p.seasonPass.premium = true;
     return true;
   }
+  // onde o jogador está no passe (para a tela mostrar o que cada vitória rendeu): pontos, nível e pontos por nível
+  function progressOf(p) {
+    const s = sync(p);
+    const c = conf();
+    if (!s) return null;
+    return { xp: p.seasonPass.xp, per: c.xpPerTier, tier: Math.min(tierOf(p.seasonPass.xp), c.tiers.length), tiers: c.tiers.length };
+  }
+  // prêmios que já dá para pegar: [[nível, trilha], ...] (o premium só com o passe premium)
+  function claimable(p) {
+    const c = conf();
+    const out = [];
+    const reached = Math.min(tierOf(p.seasonPass.xp), c.tiers.length);
+    for (let i = 0; i < reached; i++) {
+      for (const track of ['free', 'premium']) {
+        if (!c.tiers[i][track] || p.seasonPass.claimed[track].includes(i)) continue;
+        if (track === 'premium' && !p.seasonPass.premium) continue;
+        out.push([i, track]);
+      }
+    }
+    return out;
+  }
   function view(p) {
     const s = sync(p);
     const c = conf();
     if (!s) return null;
     return {
       name: c.name, season: s.n, start: s.start, end: s.end, xp: p.seasonPass.xp, xpPerTier: c.xpPerTier, tier: tierOf(p.seasonPass.xp),
-      premium: p.seasonPass.premium, claimed: p.seasonPass.claimed, xpTable: c.xp,
+      premium: p.seasonPass.premium, claimed: p.seasonPass.claimed, xpTable: c.xp, claimable: claimable(p).length,
       tiers: c.tiers.map((t) => ({ free: t.free || null, premium: t.premium || null })),
       product: c.product || null,
     };
@@ -85,11 +106,36 @@ function createSeason(H) {
       p.seasonPass.claimed[track].push(i);
       const got = H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1));
       ctx.dirty = true;
+      ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);   // cosmético ganho já aparece no mundo
       return { got, notes: ['Passe, nível ' + (i + 1) + ': ' + got.join(', ')], pass: view(p) };
+    };
+    // pega de uma vez todos os prêmios já alcançados (v0.30); cada um entra no extrato com o seu nível
+    Cmd['pass.claimAll'] = (ctx) => {
+      const p = H.need(ctx);
+      if (!sync(p)) fail(404, 'Não há Passe de Temporada agora.');
+      const c = conf();
+      const list = claimable(p);
+      if (!list.length) fail(409, 'Nenhum prêmio para pegar agora: suba de nível no passe.');
+      const total = {};
+      const add = (r) => {
+        for (const k of ['gold', 'crystals', 'dna', 'energy']) if (r[k]) total[k] = (total[k] || 0) + r[k];
+        for (const k of ['potions', 'items']) for (const [id, n] of Object.entries(r[k] || {})) { total[k] = total[k] || {}; total[k][id] = (total[k][id] || 0) + n; }
+        for (const k of ['titles', 'cosmetics']) for (const x of r[k] || []) { total[k] = total[k] || []; if (!total[k].includes(x)) total[k].push(x); }
+      };
+      const got = [];
+      for (const [i, track] of list) {
+        const reward = c.tiers[i][track];
+        p.seasonPass.claimed[track].push(i);
+        got.push(...H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1)));
+        add(reward);
+      }
+      ctx.dirty = true;
+      ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);
+      return { n: list.length, total, got, notes: [list.length + (list.length > 1 ? ' prêmios do passe pegos.' : ' prêmio do passe pego.')], pass: view(p) };
     };
   }
 
-  return { register, current, sync, addXp, unlockPremium, view, READ_ONLY: [] };
+  return { register, current, sync, addXp, unlockPremium, view, progressOf, claimable, READ_ONLY: [] };
 }
 
 module.exports = { createSeason };

@@ -165,6 +165,11 @@ const MIGRATIONS = [
   ALTER TABLE market_log ADD COLUMN item TEXT;
   CREATE INDEX IF NOT EXISTS market_item ON market_offers(status, kind, item, side, unit);
   CREATE INDEX IF NOT EXISTS market_log_item ON market_log(item, created);`,
+  // 7: lançamento na Google Play (v0.39): compras pendentes (Pix, boleto: status 'pending' até a Google
+  //    confirmar; 'canceled' se não pagar) e quando a compra foi confirmada na Play (acked; sem
+  //    confirmação em 3 dias a Google devolve o dinheiro, então o servidor tenta de novo)
+  `ALTER TABLE purchases ADD COLUMN acked INTEGER;
+  CREATE INDEX IF NOT EXISTS purchases_status ON purchases(provider, status);`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -298,7 +303,12 @@ function openDb(file) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     setPurchaseStatus: db.prepare('UPDATE purchases SET status = ?, voided = ?, note = ? WHERE id = ?'),
     purchasesOf: db.prepare('SELECT id, provider, product_id, order_id, status, crystals, created, credited, voided FROM purchases WHERE account_id = ? ORDER BY id DESC LIMIT ?'),
-    countPurchases: db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE account_id = ? AND product_id = ? AND status <> 'voided'"),
+    countPurchases: db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE account_id = ? AND product_id = ? AND status = 'credited'"),
+    pendingPurchases: db.prepare("SELECT * FROM purchases WHERE provider = ? AND status = 'pending' AND created >= ? ORDER BY id LIMIT 500"),
+    pendingOf: db.prepare("SELECT product_id, created FROM purchases WHERE account_id = ? AND status = 'pending' AND created >= ? ORDER BY id DESC LIMIT 10"),
+    creditPending: db.prepare("UPDATE purchases SET status = 'credited', order_id = COALESCE(?, order_id), grant_data = ?, crystals = ?, credited = ? WHERE id = ? AND status = 'pending'"),
+    setPurchaseAcked: db.prepare('UPDATE purchases SET acked = ? WHERE id = ?'),
+    unackedPurchases: db.prepare("SELECT * FROM purchases WHERE provider = ? AND status = 'credited' AND acked IS NULL AND credited >= ? ORDER BY id LIMIT 500"),
     purchasesOfProduct: db.prepare("SELECT * FROM purchases WHERE provider = ? AND product_id = ? AND status = 'credited' ORDER BY id DESC LIMIT 5000"),
     listPurchases: db.prepare('SELECT p.*, c.name AS char_name FROM purchases p LEFT JOIN characters c ON c.account_id = p.account_id ORDER BY p.id DESC LIMIT ?'),
     // Mercado de Jogadores
@@ -468,6 +478,12 @@ function openDb(file) {
     setPurchaseStatus: (id, status, now, note) => q.setPurchaseStatus.run(status, status === 'voided' ? now : null, note || null, id),
     purchasesOf: (id, limit) => q.purchasesOf.all(id, limit || 30),
     countPurchases: (id, productId) => q.countPurchases.get(id, productId).n,
+    // compras pendentes (Pix, boleto) e confirmação na Play (v0.39)
+    pendingPurchases: (provider, since) => q.pendingPurchases.all(provider, since).map((r) => Object.assign(r, { grant: JSON.parse(r.grant_data) })),
+    pendingOf: (id, since) => q.pendingOf.all(id, since || 0),
+    creditPending: (id, e, now) => q.creditPending.run(e.orderId || null, JSON.stringify(e.grant || {}), e.crystals || 0, now, id).changes > 0,
+    setPurchaseAcked: (id, now) => q.setPurchaseAcked.run(now, id),
+    unackedPurchases: (provider, since) => q.unackedPurchases.all(provider, since).map((r) => Object.assign(r, { grant: JSON.parse(r.grant_data) })),
     purchasesOfProduct: (provider, productId) => q.purchasesOfProduct.all(provider, productId),
     listPurchases: (limit) => q.listPurchases.all(limit || 50),
     // Mercado de Jogadores

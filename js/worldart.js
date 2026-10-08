@@ -24,6 +24,11 @@ const WorldArt = (() => {
     wood: ['#2f1f12', '#4a311b', '#6a4827', '#8d6235', '#ae7c45', '#c9975b'].map(C),
     sky: ['#9ec0e2', '#b2cfea', '#c5dcf1', '#d8e8f6', '#eaf3fb', '#ffffff'].map(C),
     rail: ['#2a1a10', '#5a3a20', '#8a5a30'].map(C),
+    // (v0.32) gelo, lodo tóxico e o abismo do Vazio (com a pedra violeta por baixo das ilhas)
+    ice: ['#7c9cbc', '#94b4d0', '#adc9e0', '#c6dcec', '#ddecf6', '#f2f9fd'].map(C),
+    toxic: ['#0e1a0a', '#16280e', '#1f3812', '#294a16', '#365e1a', '#5a9a24', '#a8ec5a', '#e2ffb0'].map(C),
+    abyss: ['#030208', '#07050f', '#0c0918', '#120e22', '#1a142e', '#3a2e58', '#8a74c8', '#ffffff'].map(C),
+    voidRock: ['#1a1428', '#241c38', '#2e2446', '#3a2e56', '#463866', '#544476'].map(C),
   };
   // paredes dos interiores: topo escuro e reboco claro na face (a face combina com o piso da sala: reboco branco
   // com faixa verde-água na Casa de Cura, chapas de aço com um cano de cobre no Laboratório)
@@ -46,7 +51,7 @@ const WorldArt = (() => {
     volcano: ['#1e1817', '#2c2422', '#3b3130', '#4b3f3d', '#5c4f4c', '#6e605c'],
     default: ['#4e4a44', '#625d56', '#78726a', '#8e887e', '#a49e93', '#bab4a8'],
   };
-  const STRAIGHT = new Set(['p', 'o', 'r', 'b', 'c', 'v', 'f', 't', 'k', 'x']);   // bordas retas (construído / relevo)
+  const STRAIGHT = new Set(['p', 'o', 'r', 'b', 'c', 'v', 'f', 't', 'k', 'x', 'j']);   // bordas retas (construído / relevo)
   // sombra larga no chão / sem sombra (enfeites rentes ao chão)
   const BUILDINGS = new Set(['house', 'bigHouse', 'clinic', 'lab', 'shop', 'tent', 'coliseum', 'bell', 'stall', 'machine', 'altar']);
   const FLAT = new Set(['flowers', 'reeds', 'mushroom', 'fence', 'lilypad', 'bones', 'crops', 'rug']);
@@ -388,6 +393,37 @@ const WorldArt = (() => {
             } else c = WALL[hash2(px >> 1, py >> 1, sd + 45) < 0.2 ? 0 : 1];
             break;
           }
+          case 'ice': {
+            // lago congelado: gelo claro com veios brancos, rachaduras finas e bolhas presas
+            const v = 0.55 + (S.vnoise(px, py, 9, sd + 80) - 0.5) * 0.5 + (S.vnoise(px, py, 2.5, sd + 81) - 0.5) * 0.25;
+            c = FIXED.ice[clamp(Math.floor(v * 6), 0, 5)];
+            const w = S.worley(px, py, 14, sd + 82);
+            if (w.d2 - w.d1 < 0.7) c = FIXED.ice[1];
+            else if (Math.abs(((px + py * 0.6) % 23) - 4) < 0.6 && hash2(px >> 3, py >> 3, sd + 83) < 0.5) c = FIXED.ice[5];
+            if (hash2(px, py, sd + 84) < 0.006) c = FIXED.ice[5];
+            break;
+          }
+          case 'toxic': {
+            // lodo tóxico: verde borbulhando (bolhas claras com aro escuro)
+            // lodo escuro e grosso, com veios de brilho verde e bolhas (aro escuro, miolo claro)
+            const v = S.vnoise(px, py, 6, sd + 85) * 0.65 + S.vnoise(px, py, 2, sd + 86) * 0.35;
+            c = FIXED.toxic[clamp(1 + Math.floor(v * 3.4), 0, 4)];
+            if (Math.abs(S.vnoise(px, py, 9, sd + 94) - 0.5) < 0.035) c = FIXED.toxic[5];
+            const w = S.worley(px, py, 7, sd + 87);
+            if (w.id < 0.22 && w.d1 < 1.3) c = FIXED.toxic[w.d1 < 0.6 ? 7 : 6];
+            else if (w.id < 0.22 && w.d1 < 1.9) c = FIXED.toxic[0];
+            break;
+          }
+          case 'abyss': {
+            // o Vazio: escuridão com estrelas paradas e uma névoa violeta funda
+            const v = S.vnoise(px, py, 22, sd + 88) * 0.7 + S.vnoise(px, py, 6, sd + 89) * 0.3;
+            c = FIXED.abyss[clamp(Math.floor(v * 4.6), 0, 4)];
+            const st = hash2(px, py, sd + 90);
+            if (st < 0.004) c = FIXED.abyss[7];
+            else if (st < 0.012) c = FIXED.abyss[6];
+            else if (st < 0.02) c = FIXED.abyss[5];
+            break;
+          }
           case 'void': {
             const w = S.worley(px, py, 12, sd + 25, 1.2);
             const r1 = w.d1 / 12;
@@ -440,6 +476,21 @@ const WorldArt = (() => {
             if (TERRAIN[up].walk) { b.px[k] = C(['#6d6758', '#7d776a', '#8d8778', '#9d9786', '#aba594', '#b8b2a0'][clamp(j - 1 + (hash2(px, py, sd + 30) < 0.3 ? 1 : 0), 0, 5)]); break; }
             if (up !== 'v') break;
           }
+        } else if (art === 'abyss') {
+          // (v0.32) ilha do Vazio: a pedra violeta pendurada por baixo, mais funda e irregular
+          const depth = 5 + Math.floor(S.vnoise(px, 0, 6, sd + 91) * 7);
+          for (let j = 1; j <= depth; j++) {
+            const up = tAt(px, py - j);
+            if (TERRAIN[up].walk) { b.px[k] = FIXED.voidRock[clamp(5 - Math.floor(j * 5 / depth) + (hash2(px, py, sd + 92) < 0.25 ? -1 : 0), 0, 5)]; break; }
+            if (up !== 'j') break;
+          }
+        } else if (art === 'toxic') {
+          // borda do lodo: espuma clara e o barranco escuro em cima
+          let land = 0;
+          for (let j = 1; j <= 2; j++) if (TERRAIN[tAt(px, py - j)].walk) { land = j; break; }
+          if (land === 1) b.px[k] = FIXED.toxic[0];
+          else if (land === 2) b.px[k] = FIXED.toxic[1];
+          else if (TERRAIN[tAt(px - 1, py)].walk || TERRAIN[tAt(px + 1, py)].walk || TERRAIN[tAt(px, py + 1)].walk) b.px[k] = FIXED.toxic[hash2(px, py, sd + 93) < 0.5 ? 6 : 5];
         } else if ((art === 'grass' || art === 'tall') && TERRAIN[tAt(px, py + 1)].art === 'cliff' && false) {
           // (reservado)
         }
@@ -456,7 +507,7 @@ const WorldArt = (() => {
     const rng = makeRng(sd + 32);
     const TF = P.tuft.map(C);
     const FL = P.flowers.map(C);
-    const nT = Math.floor(W * H * (map.biome === 'sanctuary' ? 0.25 : 1.1));
+    const nT = Math.floor(W * H * (map.biome === 'sanctuary' ? 0.25 : P.snow || P.stars || P.crystals ? 0.45 : 1.1));
     for (let i = 0; i < nT; i++) {
       const x = rng.int(2, PW - 6), y = rng.int(4, PH - 2);
       const t = tAt(x, y);

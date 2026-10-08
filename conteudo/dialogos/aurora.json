@@ -80,6 +80,19 @@
     {
       "if": {
         "quest": "cap8_santuario",
+        "state": "done",
+        "all": [
+          {
+            "quest": "cap9_colina",
+            "state": "none"
+          }
+        ]
+      },
+      "node": "eco"
+    },
+    {
+      "if": {
+        "quest": "cap8_santuario",
         "state": "done"
       },
       "node": "depois"
@@ -162,6 +175,12 @@
     },
     "tocou": {
       "text": "Ouça o Sino, {player}! Agora vá à Vila Alvorada. O Elias precisa ouvir tudo da sua boca."
+    },
+    "eco": {
+      "text": [
+        "Ouça, {player}... o Sino canta, mas um eco volta do oeste, de trás para frente.",
+        "E a ponte de nuvens do oeste desceu sozinha, até uma colina de neve que ninguém visita há cem anos. O Guia Elias precisa saber disso."
+      ]
     }
   }
 }

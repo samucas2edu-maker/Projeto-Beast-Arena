@@ -4,6 +4,8 @@
 // O Beast Arena é ONLINE: o service worker não guarda o jogo no aparelho
 // (nada roda sem o servidor); ele só permite instalar o app e mostra um
 // aviso quando não há internet. Só é registrado em HTTPS (site publicado).
+// Dentro do app da Google Play (TWA, pasta android/; v0.39) o jogo abre com
+// ?origem=app: inApp() esconde o "Instalar" e ajusta os avisos da loja.
 // =============================================================
 
 const PWA = {
@@ -12,7 +14,21 @@ const PWA = {
   isHttp() { return location.protocol === 'https:' || location.protocol === 'http:'; },
   isStandalone() {
     const mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
-    return mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || navigator.standalone === true;
+    return mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || navigator.standalone === true || this.inApp();
+  },
+  // aberto pelo app da Google Play? (o app abre com ?origem=app; o Android também avisa pelo referrer
+  // android-app://). Vale para a aba inteira, mesmo depois de recarregar ou voltar de uma página legal
+  inApp() {
+    if (this._inApp != null) return this._inApp;
+    let v = false;
+    try {
+      v = new URLSearchParams(location.search).get('origem') === 'app'
+        || String(document.referrer || '').startsWith('android-app://')
+        || sessionStorage.getItem('beastArena.app') === '1';
+      if (v) sessionStorage.setItem('beastArena.app', '1');
+    } catch (e) { /* sem sessionStorage: fica só o que a URL diz */ }
+    this._inApp = v;
+    return v;
   },
   isIOS() {
     const ua = navigator.userAgent || '';
@@ -20,6 +36,10 @@ const PWA = {
   },
 
   init() {
+    // guarda que veio do app e tira o ?origem=app do endereço (recarregar continua sabendo, pela aba)
+    if (this.inApp() && /[?&]origem=app/.test(location.search) && window.history && history.replaceState) {
+      try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) { /* ignora */ }
+    }
     // o manifesto só é útil (e só carrega sem erro) quando o jogo é servido por um site
     if (this.isHttp() && !document.querySelector('link[rel="manifest"]')) {
       document.head.appendChild(el('link', { rel: 'manifest', href: 'manifest.webmanifest' }));

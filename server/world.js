@@ -29,6 +29,8 @@ const { nameKey } = require('./names');
 const { banMessage } = require('./auth');
 
 const TICK_MS = 100;
+const PATH_GAP = 80;               // pedidos de caminho de um jogador: um a cada 80 ms (o que chega antes espera a vez)
+const NEAR_AHEAD = 300;           // NPC ao alcance: conta onde o jogador estará daqui a 300 ms (o aparelho anda na frente)
 const HELLO_TIMEOUT = 8000;
 const PING_EVERY = 25e3;
 const LOCK_MS = 5 * 60e3;         // monstro "em combate" sem notícia do jogador: volta a ficar livre
@@ -39,11 +41,10 @@ const EMPTY_PRIVATE_MS = 60e3;       // cópia de estabelecimento vazia: fecha d
 const CHAT_MAX = 140;
 const CHAT_HISTORY = 20;
 const RECALL_COOLDOWN = 20e3;
-const BOSS_RANGE = 4;             // distância para entrar na sala do chefe (e continuar nela)
-const BOSS_ROAM = 5;              // o chefe passeia até 5 células de onde ele mora
 const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esperando (ms)
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
 const PACK_CHANCE = 0.25;         // chance de nascer um bando (3 a 6) no lugar de um monstro sozinho (área: "packs")
+const CHALLENGE_GAP = 3000;       // Ilha dos Desafios: folga depois da luta do grupo antes da próxima (ms)
 
 function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
@@ -112,11 +113,22 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   const walker = (map) => (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.grid[y * map.width + x] === 1;
-  // jogador com montaria que nada também anda na água (v0.20: pesca em água funda)
+  const isWater = (map, x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.water[y * map.width + x] === 1;
+  // jogador com montaria que atravessa a água funda (s.water: nada, voa ou navega, v0.29) também anda nela; com
+  // montaria que voa (s.fly, v0.33) passa por cima de tudo (objetos, água, lava, penhascos, nuvens...) menos dos
+  // NPCs, sem sair do mapa; dentro dos estabelecimentos ninguém voa (map.fly é a grade de andar)
   const walkerFor = (s, map) => {
+    if (s && s.fly) return (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && map.fly[y * map.width + x] === 1;
     const base = walker(map);
-    return s && s.swim ? (x, y) => base(x, y) || (x >= 0 && y >= 0 && x < map.width && y < map.height && map.ground[y][x] === 'w') : base;
+    return s && s.water ? (x, y) => base(x, y) || isWater(map, x, y) : base;
   };
+  // por onde passeia cada um: peixes (raça aquática) só na água funda; os outros, em terra
+  const stepperFor = (map, family) => (G.familyAquatic(family) ? (x, y) => isWater(map, x, y) : walker(map));
+  const WATER_HOW = 'só de barco ou com uma montaria que nada ou voa (a Artesã Iolanda, na vila, ensina a fazer um Barco de Madeira)';
+  // não há caminho a pé, mas haveria pela água? (para explicar que precisa de barco ou de montaria que nada ou voa)
+  const viaWater = (s, map, from, tx, ty, near) => !s.water
+    && !!findPath(map.width, map.height, walkerFor({ water: true }, map), from.x, from.y, tx, ty, { near, maxLen: G.MAX_PATH });
+  const waterText = (what) => 'Só dá para chegar ' + what + ' pela água: ' + WATER_HOW + '.';
   const inPortal = (map, x, y) => map.portals.find((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) || null;
 
   // ---------------- instâncias (canais) ----------------
@@ -140,6 +152,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
         ent: { x: d.x, y: d.y, path: null, times: null, t0: Date.now(), speed: G.BOSS_SPEED }, nextWander: Date.now() + randInt(2000, 6000), holdUntil: 0 });
     }
     return inst;
+  }
+  // tamanho do grupo de um jogador (quem está online: quem sai do jogo sai do grupo, server/social.js); sem grupo, 1
+  function partySize(s) {
+    if (!s.partyId) return 1;
+    let n = 0;
+    for (const o of sessions.values()) if (o.partyId === s.partyId) n++;
+    return n;
   }
   // estabelecimentos (mapas "private": Casa de Cura, Laboratório...): uma cópia para cada grupo, ou
   // para cada jogador sem grupo. Lá dentro só se veem os do mesmo grupo (fogem da multidão da vila).
@@ -173,15 +192,20 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   function spawnMonster(inst, area, t) {
     const map = mapOf(inst);
-    const cell = area.cells[randInt(0, area.cells.length - 1)];
     const rng = G.makeRng(crypto.randomBytes(4).readUInt32LE(0));
-    // Criaturas Míticas e Deuses bem mais raros (raridade da família)
-    const weights = G.spawnWeights(area.families || G.BIOMES[area.biome].spawns);
-    const family = rng.weighted(weights);
+    // Criaturas Míticas e Deuses bem mais raros (raridade da família). Peixes nascem só na água funda da
+    // área e os outros só em terra (v0.29): família sem lugar na área fica de fora do sorteio
+    const all = area.families || G.BIOMES[area.biome].spawns;
+    const fits = {};
+    for (const f of Object.keys(all)) if ((G.familyAquatic(f) ? area.water : area.cells).length) fits[f] = all[f];
+    const family = rng.weighted(G.spawnWeights(Object.keys(fits).length ? fits : all));
+    const cells = G.familyAquatic(family) && area.water.length ? area.water : area.cells;
+    const cell = cells[randInt(0, cells.length - 1)];
     const level = rng.int(area.levels[0], area.levels[1]);
     // às vezes nasce um bando (3 a 6 da mesma família, com um líder); Míticas e Deuses andam sozinhos
     const isPack = !!G.PACK_NAMES[family] && rng() < (area.packs != null ? area.packs : PACK_CHANCE);
-    const members = isPack ? JSON.parse(JSON.stringify(G.generatePack({ family, level, biome: map.biome, rng }))) : null;
+    const n = isPack && area.packSize ? rng.int(area.packSize[0], area.packSize[1]) : undefined;   // (Ilha dos Desafios: bandos grandes)
+    const members = isPack ? JSON.parse(JSON.stringify(G.generatePack({ family, level, biome: map.biome, rng, n }))) : null;
     const mon = members ? members[0] : JSON.parse(JSON.stringify(G.generateMonster({ family, level, biome: map.biome, rng })));
     const m = { id: newId('w'), area, mon, pack: members ? members.slice(1) : null, x: cell[0], y: cell[1], path: null, times: null, t0: t, speed: G.MONSTER_SPEED, state: 'idle', lockedBy: null, lockUntil: 0, reservedBy: null, reserveUntil: 0, nextWander: t + randInt(1500, 6000) };
     inst.monsters.set(m.id, m);
@@ -217,7 +241,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   function wander(inst, m, t) {
     const map = mapOf(inst);
-    const walk = walker(map);
+    const walk = stepperFor(map, m.mon.family);
     const a = m.area.area;
     const inArea = (x, y) => x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3] && walk(x, y);
     for (let tries = 0; tries < 6; tries++) {
@@ -268,6 +292,22 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     }
     return null;
   }
+  // profissões na ordem de quem está mais atrasado em relação ao peso dela (v0.29: cada profissão sempre com a
+  // sua parte dos recursos do mapa; empate: sorteio pelo peso)
+  function jobsByNeed(inst, rc) {
+    const total = rc.jobs.reduce((a, [, w]) => a + w, 0), have = {};
+    for (const n of inst.nodes.values()) have[n.job] = (have[n.job] || 0) + 1;
+    const gap = (j, w) => Math.round((w / total * rc.count - (have[j] || 0)) * 1000);
+    const left = rc.jobs.slice(), out = [];
+    while (left.length) {
+      const best = Math.max(...left.map(([j, w]) => gap(j, w)));
+      const tied = left.filter(([j, w]) => gap(j, w) === best);
+      const j = weightedPick(tied);
+      out.push(j);
+      left.splice(left.findIndex(([x]) => x === j), 1);
+    }
+    return out;
+  }
   // sorteia um recurso (cell: nasce neste lugar, se alguma profissão do mapa servir para ele)
   function spawnNode(inst, t, cell) {
     const rc = resConf(inst.mapId);
@@ -279,14 +319,17 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       if (fits.length) { job = weightedPick(fits); at = cell; deep = job === 'fisher' && rc.deepSet.has(key); }
     }
     if (!job) {
-      job = weightedPick(rc.jobs);
-      deep = job === 'fisher' && rc.cells.deep.length > 0 && (!rc.cells.fisher.length || rand() < G.JOB_TUNING.deepFishing);
-      at = freeCell(inst, deep ? rc.cells.deep : rc.cells[job]);
+      for (const j of jobsByNeed(inst, rc)) {
+        const d = j === 'fisher' && rc.cells.deep.length > 0 && (!rc.cells.fisher.length || rand() < G.JOB_TUNING.deepFishing);
+        const c = freeCell(inst, d ? rc.cells.deep : rc.cells[j]);
+        if (c) { job = j; deep = d; at = c; break; }
+      }
     }
     if (!at) return null;
     const lv = randInt(rc.levels[0], rc.levels[1]);
-    const W = deep ? DEEP_RARITY : null;
-    const rar = weightedPick(G.JOB_RARITY_IDS.map((r) => [r, W ? W[r] : G.JOB_RARITY[r].weight]));
+    // raridades: as do mapa ("rarities" em recursos.json; a vila só tem comuns), as da água funda ou as normais
+    const W = rc.rarities || (deep ? DEEP_RARITY : null);
+    const rar = weightedPick(G.JOB_RARITY_IDS.map((r) => [r, W ? (W[r] || 0) : G.JOB_RARITY[r].weight]));
     const cats = G.JOB_RES_POOL[job][rar];
     const n = {
       id: newId('n'), job, lv, rar, item: G.resId(cats[randInt(0, cats.length - 1)], lv), x: at[0], y: at[1], deep,
@@ -321,7 +364,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const nearNode = (s, n, t) => { const c = cellAt(s.ent, t); return G.cellDist(c[0], c[1], n.x, n.y) <= 1; };
   function onGather(s, a) {
     const t = Date.now();
-    if (!pathBudget(s, t)) return;
+    if (!pathBudget(s, t, onGather, a)) return;
     const n = typeof a.id === 'string' ? s.inst.nodes.get(a.id) : null;
     if (s.gather) stopGather(s, null);
     if (!n) { send(s, { t: 'err', text: 'Esse recurso não está mais aqui.' }); return; }
@@ -332,11 +375,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.pendingBoss = null;
     try { hooks.gatherCheck(s.account, nodeInfo(n)); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível coletar.' }); if (!e.status) console.error('[mundo] coleta', e); return; }
-    if (nearNode(s, n, t)) { startGather(s, n, t); return; }
+    if (nearNode(s, n, t)) { startGather(s, n, t); resync(s, t); return; }   // resync: a tela pode ter previsto outro passo
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
     const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, n.x, n.y, { near: 1, maxLen: G.MAX_PATH });
-    if (!path) { send(s, { t: 'err', text: n.deep && !s.swim ? 'Esse recurso está em água funda: só com uma montaria que nada.' : 'Não dá para chegar até esse recurso.' }); return; }
+    if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, n.x, n.y, 1) ? waterText('até esse recurso') : 'Não dá para chegar até esse recurso.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path });
     s.pendingGather = n.id;
@@ -426,11 +469,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   // cada jogador recebe o chefe com a aparência dele (o Soberano de cada um é diferente)
   const bossUpdate = (inst, bs) => { for (const o of inst.players.values()) send(o, Object.assign({ t: 'boss' }, bossPublic(bs, o))); };
-  const nearBoss = (s, bs, t, extra) => { const c = cellAt(s.ent, t), b = cellAt(bs.ent, t); return G.cellDist(c[0], c[1], b[0], b[1]) <= BOSS_RANGE + (extra || 0); };
-  // os chefes também passeiam (mais devagar), perto de onde moram; param quando alguém vai enfrentá-los
+  const nearBoss = (s, bs, t, extra) => { const c = cellAt(s.ent, t), b = cellAt(bs.ent, t); return G.cellDist(c[0], c[1], b[0], b[1]) <= G.BOSS_RANGE + (extra || 0); };
+  // os chefes também passeiam (mais devagar), perto de onde moram; param quando alguém vai enfrentá-los. O chefe
+  // da água (bosses.json "water": a Dama das Águas) passeia só na água funda longe da margem (d.farWater, de
+  // server/content.js): ninguém o alcança a pé, só de barco ou com montaria que nada ou voa (v0.29)
   function bossWander(inst, bs, t) {
-    const map = mapOf(inst), walk = walker(map), d = bs.def, e = bs.ent;
-    const ok = (x, y) => walk(x, y) && Math.abs(x - d.x) <= BOSS_ROAM && Math.abs(y - d.y) <= BOSS_ROAM;
+    const map = mapOf(inst), d = bs.def, e = bs.ent;
+    const walk = d.water ? (x, y) => !!(d.farWater && d.farWater[y * map.width + x]) : walker(map);
+    const ok = (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && walk(x, y) && Math.abs(x - d.x) <= G.BOSS_ROAM && Math.abs(y - d.y) <= G.BOSS_ROAM;
     for (let tries = 0; tries < 6; tries++) {
       const tx = e.x + randInt(-3, 3), ty = e.y + randInt(-2, 2);
       if ((tx === e.x && ty === e.y) || !ok(tx, ty)) continue;
@@ -468,7 +514,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
   function onBossJoin(s, a) {
     const t = Date.now();
-    if (!pathBudget(s, t)) return;
+    if (!pathBudget(s, t, onBossJoin, a)) return;
     const bs = typeof a.id === 'string' ? s.inst.bosses.get(a.id) : null;
     if (!bs) { send(s, { t: 'err', text: 'Esse chefe não está aqui.' }); return; }
     // cada luta de chefe é uma simulação inteira: no máximo uma a cada BOSS_MIN_GAP por jogador
@@ -484,12 +530,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.pendingGather = null;
     if (s.gather) stopGather(s, null);
     stopBoss(s.inst, bs, t, BOSS_HOLD);     // o chefe espera quem vem enfrentá-lo
-    if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); return; }
+    if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); resync(s, t); return; }
     // longe: anda até o chefe e entra quando chegar
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
     const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, bs.ent.x, bs.ent.y, { near: 1, maxLen: G.MAX_PATH });
-    if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até o chefe.' }); return; }
+    if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, bs.ent.x, bs.ent.y, 1) ? waterText('até ' + bs.def.name) : 'Não dá para chegar até o chefe.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path });
     s.pendingBoss = { id: bs.def.id, monsters };
@@ -607,22 +653,25 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
 
   // ---------------- jogadores ----------------
   // spd: velocidade (montaria e skin; o aparelho anima com ela); mt: montaria (o modelo da criatura, js/models/mounts.js);
+  // sw/fl: anda na água funda / voa por cima dos obstáculos (o aparelho prevê o passo com a mesma grade);
   // job/gn: profissão e recurso [x, y, nível da ferramenta] de quem está coletando agora
   function playerPublic(s, t) {
     return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined,
-      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.swim || undefined, job: s.gather ? s.gather.job : undefined,
+      spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.water || undefined, fl: s.fly || undefined, au: s.aura || undefined, job: s.gather ? s.gather.job : undefined,
       gn: s.gather ? [s.gather.x, s.gather.y, s.gather.tl] : undefined }, motionOut(s.ent, t));
   }
   // aparência e velocidade do equipamento do treinador (server/jobs.js: gearView)
   function applyGear(s, v) {
     if (v.baseLook) s.baseLook = v.baseLook;
     s.spd = v.spd || 1;
-    s.swim = !!v.swim;
+    s.water = !!v.water;
+    s.fly = !!v.fly;
     s.mount = v.mount || null;
     s.skin = v.skin || null;
     if (s.char) s.char.look = lookOf(s);
     if (!s.inst || !s.ent) return;
-    // para no próximo passo (o resto do caminho tinha a velocidade antiga) e sai da água se não nada mais
+    // para no próximo passo (o resto do caminho tinha a velocidade antiga) e sai da água (ou pousa, se voava por cima
+    // de um obstáculo) se não nada (ou não voa) mais
     const t = Date.now(), map = mapOf(s.inst);
     let moved = false;
     if (s.ent.path) {
@@ -646,6 +695,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
+    // Ilha dos Desafios (v0.37): só grupos de 2 ou mais jogadores. Sem grupo (o grupo acabou, voltou ao jogo sozinho...),
+    // a Capitã leva de volta pelo barco (o portal da ilha)
+    let back = null;
+    if (C.maps[mapId].challenge && partySize(s) < G.CHALLENGE_PLAYERS && C.maps[mapId].portals.length) {
+      const pt = C.maps[mapId].portals[0];
+      back = C.maps[mapId].name;
+      mapId = pt.to; x = pt.tx; y = pt.ty;
+    }
     const map = C.maps[mapId];
     const inst = pickInstance(mapId, prefer, s);
     const pos = nearestWalkable(map.width, map.height, walkerFor(s, map), x, y) || map.spawn;
@@ -666,6 +723,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       me: playerPublic(s, t), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
+    if (back) send(s, { t: 'note', notes: [back + ': só grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores ficam na ilha. O barco trouxe você de volta.'] });
     for (const f of enterHooks) { try { f(s); } catch (e) { console.error('[mundo] entrada', e); } }
     if (hooks.visit) {
       try {
@@ -730,15 +788,35 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   }
 
   // ---------------- pedidos do aparelho ----------------
-  // pedidos de caminho: no máximo um a cada 80 ms por jogador (o A* é o trabalho mais caro)
-  function pathBudget(s, t) {
-    if (t - (s.lastPathReq || 0) < 80) return false;
-    s.lastPathReq = t;
-    return true;
+  // pedidos de caminho: no máximo um a cada 80 ms por jogador (o A* é o trabalho mais caro). Desde a v0.33 o pedido
+  // que chega cedo demais não se perde: o último espera a vez e roda assim que der (o aparelho já começou a andar pelo
+  // que pediu e conta com a resposta; um pedido perdido deixava o personagem num lugar e o servidor em outro)
+  function pathBudget(s, t, fn, a) {
+    const wait = PATH_GAP - (t - (s.lastPathReq || 0));
+    if (wait <= 0) { s.lastPathReq = t; s.pathLater = null; return true; }
+    s.pathLater = { fn, a, inst: s.inst };
+    if (!s.pathTimer) {
+      s.pathTimer = setTimeout(() => {
+        s.pathTimer = null;
+        const q = s.pathLater;
+        s.pathLater = null;
+        // trocou de mapa (ou saiu do jogo) enquanto esperava: o pedido era para o lugar de antes
+        if (!q || q.inst !== s.inst || !s.inst || sessions.get(s.accountId) !== s) return;
+        try { q.fn(s, q.a); } catch (e) { console.error('[mundo] caminho', e); }
+      }, wait);
+    }
+    return false;
+  }
+  // número do pedido do aparelho (volta no "mv" para ele saber a que pedido o caminho responde)
+  const reqNo = (a) => (Number.isInteger(a.n) && a.n >= 0 && a.n <= 2147483647 ? a.n : undefined);
+  // pedido recusado: o aparelho já tinha começado a andar pelo que previu; manda onde o personagem está de verdade
+  function resync(s, t, n) {
+    const o = motionOut(s.ent, t);
+    send(s, { t: 'mv', id: s.id, p: o.p || [[o.x, o.y]], n });
   }
   function onGo(s, a) {
     const t = Date.now();
-    if (!pathBudget(s, t)) return;
+    if (!pathBudget(s, t, onGo, a)) return;
     const map = mapOf(s.inst);
     if (!Number.isInteger(a.x) || !Number.isInteger(a.y) || a.x < 0 || a.y < 0 || a.x >= map.width || a.y >= map.height) return;
     if (s.status === 'fight') setStatus(s, '');
@@ -751,13 +829,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     // destino bloqueado (árvore, NPC...): vai até o lado
     const near = walk(a.x, a.y) ? 0 : 1;
     const path = findPath(map.width, map.height, walk, from.x, from.y, a.x, a.y, { near, maxLen: G.MAX_PATH });
-    if (!path) { send(s, { t: 'err', text: 'Não dá para chegar lá.' }); return; }
+    if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, a.x, a.y, near) ? waterText('lá') : 'Não dá para chegar lá.' }); resync(s, t, reqNo(a)); return; }
     setPath(s.ent, path, from.at);
-    broadcast(s.inst, { t: 'mv', id: s.id, p: path });
+    broadcast(s.inst, { t: 'mv', id: s.id, p: path, n: reqNo(a) });
   }
   function onEngage(s, a) {
     const t = Date.now();
-    if (!pathBudget(s, t)) return;
+    if (!pathBudget(s, t, onEngage, a)) return;
     const inst = s.inst, map = mapOf(inst);
     const m = typeof a.id === 'string' ? inst.monsters.get(a.id) : null;
     if (!m) { send(s, { t: 'err', text: 'Esse monstro não está mais aqui.' }); return; }
@@ -765,6 +843,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     s.pendingBoss = null;
     if (m.state === 'fight') { send(s, { t: 'err', text: 'Esse monstro já está em combate.' }); return; }
     if (m.reservedBy && m.reservedBy !== s.accountId && m.reserveUntil > t) { send(s, { t: 'err', text: 'Outro jogador está indo enfrentar esse monstro.' }); return; }
+    if (map.challenge) { const why = challengeBlock(s, t); if (why) { send(s, { t: 'err', text: why }); return; } }
     if (s.status === 'fight') setStatus(s, '');
     s.pendingGather = null;
     if (s.gather) stopGather(s, null);
@@ -773,8 +852,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const mc = [m.x, m.y];
     const from = nextStart(s.ent, t);
     const walk = walkerFor(s, map);
-    const path = findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: 1, maxLen: G.MAX_PATH });
-    if (!path) { send(s, { t: 'err', text: 'Não dá para chegar até esse monstro.' }); return; }
+    // do lado do monstro; se não der (peixe na água), de até ENGAGE_RANGE células (da margem)
+    const path = findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: 1, maxLen: G.MAX_PATH })
+      || findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: G.ENGAGE_RANGE, maxLen: G.MAX_PATH });
+    if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, mc[0], mc[1], 1) ? waterText('até esse monstro') : 'Não dá para chegar até esse monstro.' }); return; }
     setPath(s.ent, path, from.at);
     broadcast(inst, { t: 'mv', id: s.id, p: path });
     const dur = s.ent.times ? s.ent.times[s.ent.times.length - 1] * 1000 : 0;
@@ -793,6 +874,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const me = cellAt(s.ent, t);
     const mc = cellAt(m, t);
     if (G.cellDist(me[0], me[1], mc[0], mc[1]) > G.ENGAGE_RANGE) { send(s, { t: 'err', text: 'O monstro se afastou.' }); m.reservedBy = null; return; }
+    if (mapOf(inst).challenge) { challengeFight(s, m, t); return; }
     let r;
     try { r = hooks.engage(s.account, { id: m.id, mon: m.mon, pack: m.pack ? [m.mon].concat(m.pack) : null, map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null, spawn: m.area.id }); }
     catch (e) { m.reservedBy = null; send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível começar o encontro.' }); if (!e.status) console.error('[mundo] encontro', e); return; }
@@ -802,6 +884,52 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     setMonsterState(inst, m, 'fight');
     setStatus(s, 'fight');
     send(s, { t: 'enc', encounter: r.encounter, state: r.state });
+  }
+  // ---------------- Ilha dos Desafios (v0.37; a luta em server/challenge.js) ----------------
+  const challengeOnlyText = (map) => map.name + ': a Capitã Marisol só leva grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores (monte um grupo no menu Social).';
+  // só o líder começa as lutas, e uma luta do grupo de cada vez (a anterior ainda passa na tela de todos)
+  function challengeBlock(s, t) {
+    if (partySize(s) < G.CHALLENGE_PLAYERS) return challengeOnlyText(mapOf(s.inst));
+    if (!hooks.partyLeader || hooks.partyLeader(s.partyId) !== s.accountId) return 'Na Ilha dos Desafios, só o líder do grupo começa as lutas.';
+    if (s.inst.challengeUntil && t < s.inst.challengeUntil) return 'Esperem a luta do grupo terminar antes da próxima.';
+    return null;
+  }
+  // o líder chegou ao bando: lutam os do grupo neste canal que estão perto dele (o líder primeiro), numa luta só,
+  // simulada no servidor; cada um recebe a montagem, o resultado e o que ganhou
+  function challengeFight(s, m, t) {
+    const inst = s.inst;
+    m.reservedBy = null;
+    const why = challengeBlock(s, t);
+    if (why) { send(s, { t: 'err', text: why }); return; }
+    const me = cellAt(s.ent, t);
+    const group = [...inst.players.values()].filter((o) => o.partyId === s.partyId && !(o.duelUntil && t < o.duelUntil));
+    const near = group.filter((o) => { const c = cellAt(o.ent, t); return G.cellDist(c[0], c[1], me[0], me[1]) <= G.CHALLENGE_NEAR; });
+    near.sort((a, b) => (a === s ? -1 : b === s ? 1 : 0));
+    if (near.length < G.CHALLENGE_PLAYERS) {
+      const far = group.filter((o) => !near.includes(o)).map((o) => o.char.name);
+      send(s, { t: 'err', text: 'A luta na Ilha dos Desafios precisa de ' + G.CHALLENGE_PLAYERS + ' jogadores do grupo perto de você (até ' + G.CHALLENGE_NEAR + ' passos)' + (far.length ? ': ' + far.join(', ') + (far.length > 1 ? ' estão longe.' : ' está longe.') : '.') });
+      return;
+    }
+    let r;
+    try { r = hooks.challengeFight(near.map((o) => o.accountId), { id: m.id, pack: [m.mon].concat(m.pack || []), map: inst.mapId, biome: mapOf(inst).biome, arena: m.area.arena || mapOf(inst).arena || null }); }
+    catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'A luta do grupo não pôde começar.' }); if (!e.status) console.error('[mundo] luta da ilha', e); return; }
+    // o bando vencido some (volta depois); se o grupo perdeu, ele fica livre de novo
+    if (r.won) removeMonster(inst, m, t);
+    else { setMonsterState(inst, m, 'idle'); m.nextWander = t + 3000; }
+    inst.challengeUntil = t + Math.ceil(r.duration * 1000) + CHALLENGE_GAP;
+    const battle = { id: newId('ilha'), setup: r.setup };
+    const pack = { name: G.PACK_NAMES[m.mon.family] || 'Bando', n: (m.pack ? m.pack.length : 0) + 1, level: m.mon.level };
+    for (const o of group) {
+      const mine = r.members[o.accountId];
+      if (!mine) {
+        const reason = r.out[o.accountId] || (near.includes(o) ? null : 'longe do líder');
+        send(o, { t: 'note', notes: ['O grupo enfrentou um bando sem você' + (reason ? ' (' + reason + ')' : '') + '. Fique perto do líder para entrar na próxima luta.'] });
+        continue;
+      }
+      setStatus(o, 'fight');
+      send(o, { t: 'challenge.fight', battle, result: r.result, won: r.won, pack, leader: s.char.name, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      api.refreshVisibility(o.accountId, mine.state);
+    }
   }
   const CTRL_RE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
   const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '');
@@ -979,6 +1107,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
               s.vis = v;
               if (v.locked[map.portals.indexOf(portal)]) { send(s, { t: 'err', text: portal.lockedText || 'O caminho está fechado por enquanto.' }); continue; }
             }
+            if (C.maps[portal.to].challenge && partySize(s) < G.CHALLENGE_PLAYERS) { send(s, { t: 'err', text: challengeOnlyText(C.maps[portal.to]) }); continue; }
             transfer(s, portal.to, portal.tx, portal.ty);
           }
         }
@@ -1052,16 +1181,20 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       enterMap(s, mapId, c[0], c[1], 1);
       return true;
     },
+    // tamanho do grupo de uma conta (quem está online); sem grupo ou fora do jogo, 1
+    partySize(accountId) { const s = sessions.get(accountId); return s ? partySize(s) : 1; },
     // onde o jogador está agora (só com o mundo aberto)
-    presence(accountId) {
+    // ahead: onde estará daqui a tantos ms, pelo caminho que o servidor já deu (só para conferir alcance de conversa)
+    presence(accountId, ahead) {
       const s = sessions.get(accountId);
       if (!s || !s.inst) return null;
-      const c = cellAt(s.ent, Date.now());
+      const c = cellAt(s.ent, Date.now() + (ahead > 0 ? Math.min(ahead, 1000) : 0));
       return { map: s.inst.mapId, x: c[0], y: c[1], channel: s.inst.n };
     },
-    // NPC ao alcance (mesmo mapa, até TALK_RANGE células)
+    // NPC ao alcance (mesmo mapa, até TALK_RANGE células). O aparelho anda pela previsão dele e chega um pouco antes
+    // do servidor (v0.33): conta onde o jogador estará daqui a NEAR_AHEAD ms pelo caminho que o servidor deu
     nearNpc(accountId, npcId, range) {
-      const pos = api.presence(accountId);
+      const pos = api.presence(accountId, NEAR_AHEAD);
       const npc = C.npcs[npcId];
       if (!pos || !npc || npc.map !== pos.map) return false;
       const s = sessions.get(accountId);
@@ -1069,7 +1202,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       return G.cellDist(pos.x, pos.y, npc.x, npc.y) <= (range || G.TALK_RANGE) + 0;
     },
     nearRole(accountId, role) {
-      const pos = api.presence(accountId);
+      const pos = api.presence(accountId, NEAR_AHEAD);
       if (!pos) return null;
       const map = C.maps[pos.map];
       const s = sessions.get(accountId);
@@ -1079,6 +1212,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
         if (d.role === role && G.cellDist(pos.x, pos.y, n.x, n.y) <= G.TALK_RANGE + 1) return d;
       }
       return null;
+    },
+    // descer (ou trocar) de uma montaria que voa por cima de um obstáculo (v0.33): com o andar de depois (how: { water,
+    // fly }), dá para ficar onde está ou pousar a até `reach` células? (o mundo leva o personagem para lá: applyGear)
+    canLand(accountId, how, reach) {
+      const s = sessions.get(accountId);
+      if (!s || !s.inst || !s.ent) return true;
+      const map = mapOf(s.inst), c = cellAt(s.ent, Date.now());
+      return !!nearestWalkable(map.width, map.height, walkerFor(how, map), c[0], c[1], reach || 0);
     },
     // o progresso mudou (missão, marcador...): NPCs e portais que dependem da história se atualizam
     refreshVisibility(accountId, p) {
@@ -1196,6 +1337,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       const s = sessions.get(accountId);
       if (!s) return;
       s.nc = color || null;
+      if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
+    },
+    // cosméticos em uso (v0.30): cor do nome e aura embaixo do treinador, que todos no mapa veem
+    setCosmetics(accountId, color, aura) {
+      const s = sessions.get(accountId);
+      if (!s) return;
+      s.nc = color || null;
+      s.aura = aura || null;
       if (s.inst) broadcast(s.inst, Object.assign({ t: '+' }, playerPublic(s, Date.now())));
     },
     refreshCharacter(accountId, ch) {

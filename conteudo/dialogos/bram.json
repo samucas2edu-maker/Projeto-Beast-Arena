@@ -1,0 +1,71 @@
+{
+  "id": "bram",
+  "start": [
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "selfBeaten": true
+      },
+      "node": "vencido"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 0
+      },
+      "node": "desafio"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Laboratório interditado. Ordens da... bom, a Ferrolho nem existe mais. Mas está interditado mesmo assim."
+    },
+    "desafio": {
+      "text": [
+        "Alto lá! Sou o {npc}, da antiga segurança da Ferrolho. Ninguém entra: o ar lá dentro deixa até ferrugem com tosse.",
+        "Quer passar? Então mostre que sua equipe aguenta. Se perder, volta para a neve!"
+      ],
+      "choices": [
+        {
+          "text": "Vamos lutar!",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "vencido": {
+      "text": "Tá bom, tá bom! Sua equipe aguenta. Pode entrar. A Doutora Yara está no prédio do meio. E não respire fundo!",
+      "choices": [
+        {
+          "text": "Obrigado, Bram!"
+        },
+        {
+          "text": "Revanche?",
+          "do": [
+            {
+              "battle": true
+            }
+          ]
+        }
+      ]
+    },
+    "depois": {
+      "text": "Desde que a Quimera dormiu, eu tirei a máscara. Olha só: eu tenho bigode!"
+    }
+  }
+}

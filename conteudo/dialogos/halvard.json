@@ -1,0 +1,122 @@
+{
+  "id": "halvard",
+  "start": [
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "state": "done",
+        "all": [
+          {
+            "quest": "cap10_laboratorio",
+            "state": "none"
+          }
+        ]
+      },
+      "node": "cap10_oferta"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "state": "active"
+      },
+      "node": "cap10_andamento"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 4,
+        "flag": "lenda_da_verdade"
+      },
+      "node": "tigre"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "step": 4
+      },
+      "node": "lenda"
+    },
+    {
+      "if": {
+        "quest": "cap9_colina",
+        "state": "active"
+      },
+      "node": "cedo"
+    },
+    {
+      "node": "fechado"
+    }
+  ],
+  "nodes": {
+    "fechado": {
+      "text": "Observatório da Ordem. Visitas só com hora marcada... e ninguém marca hora há cem anos."
+    },
+    "cedo": {
+      "text": "Hm? Os monstros da colina ainda não confiam em você. Faça o que a Astrid pediu e volte depois."
+    },
+    "lenda": {
+      "text": [
+        "Um treinador, aqui em cima? ...Ah. Você é quem fez o Sino tocar. Sou o {npc}, o último astrônomo da Ordem da Alvorada.",
+        "Escute, porque esta história ninguém conta mais. Há mil anos, além do Paraíso, vivia A Verdade: um olho imenso, cercado de anéis que giram.",
+        "Ela via cada coisa como ela é. Quando olhava para o vale, ninguém conseguia mentir. E ver a verdade toda, de uma vez, enlouquecia pessoas e monstros.",
+        "A Ordem fez um pacto: A Verdade fecharia o olho e dormiria no Vazio. Em troca, deu à Ordem uma lasca de um dos anéis dela.",
+        "Com essa lasca a Ordem forjou o Sino. A canção dele é a voz da Verdade, mansa e de longe, dizendo a cada monstro: você está seguro.",
+        "E agora alguém toca essa voz ao contrário. O Doutor Mortimer esteve aqui e levou o Mapa Estelar da Ordem: o caminho até o Vazio!",
+        "Mas antes de tudo: a fórmula dele acertou o Tigre da Nevasca, o guardião do observatório. Acalme-o, por favor. O covil fica a oeste."
+      ],
+      "do": [
+        {
+          "flag": "lenda_da_verdade"
+        }
+      ]
+    },
+    "tigre": {
+      "text": "O covil do Tigre fica a oeste, depois das pedras de gelo. A couraça conta golpes, não força: leve monstros rápidos, que batem várias vezes. Se ela não rachar, a nevasca leva quase tudo."
+    },
+    "cap10_oferta": {
+      "text": [
+        "O Tigre dorme como um gatinho de três toneladas. Obrigado, {player}.",
+        "Agora, o Mortimer. As pegadas dele seguem para o norte, até o grande laboratório da Ferrolho. Ele foi destruído há pouco: uma criatura escapou de lá.",
+        "Se ele quer o caminho do Vazio, vai precisar de máquinas, de energia e de quem conheça a canção. Vá atrás dele."
+      ],
+      "choices": [
+        {
+          "text": "Vou ao laboratório!",
+          "do": [
+            {
+              "quest": "cap10_laboratorio"
+            }
+          ],
+          "next": "cap10_ida"
+        },
+        {
+          "text": "O que é o Mapa Estelar?",
+          "next": "mapa"
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "mapa": {
+      "text": "Um mapa das estrelas que só brilham acima do Paraíso. Quem sabe lê-lo acha a borda do mundo... e o Vazio depois dela.",
+      "next": "cap10_oferta"
+    },
+    "cap10_ida": {
+      "text": "Siga a trilha do norte, depois do lago congelado. A Astrid abriu a passagem. E leve um cachecol: o laboratório é frio de outro jeito."
+    },
+    "cap10_andamento": {
+      "text": "O laboratório fica ao norte da colina. Cuidado com o ar lá dentro, {player}."
+    },
+    "depois": {
+      "text": "Toda noite eu conto as estrelas do Paraíso no telescópio. Faltava uma. Agora não falta mais."
+    }
+  }
+}

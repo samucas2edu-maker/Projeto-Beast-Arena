@@ -285,7 +285,7 @@ function createSocial(H) {
         if (k === 'potions') { if (!has(H.G.POTIONS, id) || !(p.potions[id] >= n)) fail(409, 'Você não tem essas poções.'); }
         else {
           const def = H.progress.itemDef(id);
-          if (!def || def.kind === 'quest') fail(400, 'Esse item não pode ser trocado.');
+          if (!def || def.kind === 'quest' || def.bound) fail(400, 'Esse item não pode ser trocado.');
           if (H.progress.count(p, id) < n) fail(409, 'Você não tem esses itens.');
         }
         off[k][id] = n;
@@ -594,7 +594,9 @@ function createSocial(H) {
     });
   }
 
-  return { register, attach, removeMonster, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
+  // o líder de um grupo (a Ilha dos Desafios: só ele começa as lutas)
+  const leaderOf = (partyId) => { const p = partyId && parties.get(partyId); return p ? p.leader : null; };
+  return { register, attach, removeMonster, leaderOf, READ_ONLY: ['friend.list', 'block.list', 'char.profile'], _debug: { parties, trades } };
 }
 
 module.exports = { createSocial, REPORT_REASONS };

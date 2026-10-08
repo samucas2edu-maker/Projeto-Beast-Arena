@@ -1,0 +1,133 @@
+{
+  "id": "yara",
+  "start": [
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "state": "done",
+        "all": [
+          {
+            "quest": "cap11_nucleo",
+            "state": "none"
+          }
+        ]
+      },
+      "node": "cap11_oferta"
+    },
+    {
+      "if": {
+        "quest": "cap11_nucleo",
+        "state": "active"
+      },
+      "node": "cap11_andamento"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "state": "done"
+      },
+      "node": "depois"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 2
+      },
+      "node": "antidoto"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 3
+      },
+      "node": "olhos"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 4
+      },
+      "node": "pronto"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 5
+      },
+      "node": "quimera"
+    },
+    {
+      "if": {
+        "quest": "cap10_laboratorio",
+        "step": 0
+      },
+      "node": "cedo"
+    },
+    {
+      "node": "antes"
+    }
+  ],
+  "nodes": {
+    "antes": {
+      "text": "Este laboratório está interditado. Quem mandou você? Se foi o Mestre Halvard, fale com ele primeiro."
+    },
+    "cedo": {
+      "text": "Você passou pelo Guarda Bram sem falar com ele? Volte ao portão: ele precisa ver que sua equipe aguenta o ar daqui. Depois eu explico tudo."
+    },
+    "antidoto": {
+      "text": [
+        "Mais um treinador corajoso... ou maluco. Sou a {npc}. Fui assistente do Doutor Mortimer, e me arrependo de cada dia.",
+        "Aqui ele fez a Quimera Ômega: juntou um pouco de cada Soberano que estudou num monstro só.",
+        "Quando o Sino voltou a tocar, ela enlouqueceu, quebrou os tanques e se escondeu na câmara a leste. Desde então o ar envenena tudo.",
+        "Estou fazendo um antídoto, mas me faltam Olhos Estranhos. As aberrações do laboratório têm aos montes. Me traz 3?"
+      ]
+    },
+    "pronto": {
+      "text": [
+        "Perfeito! O antídoto não limpa a câmara, mas ajuda a respirar. Lá dentro o veneno se acumula sem parar: leve quem purifica.",
+        "E a Quimera não luta parada: ela foge o tempo todo. Só monstros rápidos a alcançam, com investidas e saltos, ou quem a deixa lenta.",
+        "Mas a chave da câmara está com a Vigia Oksana, que ainda guarda o elevador ao norte com ordens do Mortimer."
+      ]
+    },
+    "quimera": {
+      "text": "A câmara da Quimera fica a leste. Purificação para o veneno, velocidade para alcançá-la. E não demore: o ar não perdoa."
+    },
+    "cap11_oferta": {
+      "text": [
+        "A Quimera dormiu... e o ar já está limpando! Pela primeira vez em meses, eu respirei fundo. Obrigada, {player}.",
+        "Achei as anotações do Mortimer. Ele desceu pelo elevador até o Núcleo da Terra, com a perfuratriz da Ferrolho.",
+        "Ele procura a Coluna de Luz, uma luz que sobe do coração do mundo até o Paraíso. Já religuei o elevador. Quer descer?"
+      ],
+      "choices": [
+        {
+          "text": "Vou ao Núcleo!",
+          "do": [
+            {
+              "quest": "cap11_nucleo"
+            }
+          ],
+          "next": "cap11_ida"
+        },
+        {
+          "text": "Depois."
+        }
+      ]
+    },
+    "cap11_ida": {
+      "text": "A Mineira Zola mora lá embaixo desde sempre. Diga que foi a Yara que mandou: ela me deve um café."
+    },
+    "cap11_andamento": {
+      "text": "O elevador fica ao norte. Lá embaixo é quente: leve água... e paciência com a Zola."
+    },
+    "depois": {
+      "text": "Vou transformar este lugar numa coisa boa. Uma casa de cura, talvez. Os monstros daqui merecem."
+    },
+    "olhos": {
+      "text": [
+        "Mais um treinador corajoso... ou maluco. Sou a {npc}. Fui assistente do Doutor Mortimer, e me arrependo de cada dia.",
+        "Aqui ele fez a Quimera Ômega: juntou um pouco de cada Soberano que estudou num monstro só. Quando o Sino voltou a tocar, ela enlouqueceu e se escondeu na câmara a leste.",
+        "Eu precisava de Olhos Estranhos para um antídoto contra o veneno do ar... e você já trouxe três! Fale comigo de novo num instante, que eu termino."
+      ]
+    }
+  }
+}

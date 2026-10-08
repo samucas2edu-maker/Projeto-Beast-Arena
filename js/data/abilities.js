@@ -461,17 +461,21 @@ const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agi
 // raça (FAMILIES[f].keys em js/data/families.js) são as que os leques dela oferecem e as outras são as fraquezas:
 // montar a equipe é juntar raças que se completam. Qualquer monstro aplica efeitos no chefe (v0.18).
 // Tiro e Magia contam só no ataque básico (o dano de todo momento); especiais de dano não têm função-chave.
+// (v0.32: Golpes rápidos, Velocidade e Provocação, para as provas dos chefes do 51 ao 100)
 const KEY_FUNCTIONS = {
   paralisia:       { name: 'Paralisia', color: '#ffd43b', answers: ['charge'], desc: 'atordoar, petrificar, apavorar, confundir ou silenciar: quebra o golpe carregado dos chefes' },
   cura:            { name: 'Cura', color: '#6dff8b', answers: ['pulse'], desc: 'curas nas especiais: seguram as ondas que ferem a equipe toda' },
   curaContinua:    { name: 'Cura contínua', color: '#9dffb8', answers: ['silence'], desc: 'cura na passiva ou no ataque básico: continua mesmo com a equipe silenciada' },
-  purificacao:     { name: 'Purificação', color: '#8fe0ff', answers: ['noheal'], desc: 'tira efeitos negativos, como a Ferida Profunda do Miasma' },
-  protecao:        { name: 'Proteção', color: '#9fd8ff', answers: ['hunt', 'unstoppable'], desc: 'escudos, Proteger, Troca de Lugar e Casulo: salvam a presa da Caçada e aguentam o golpe que não se interrompe' },
+  purificacao:     { name: 'Purificação', color: '#8fe0ff', answers: ['noheal', 'toxic'], desc: 'tira efeitos negativos, como a Ferida Profunda do Miasma e as doses do ar tóxico' },
+  protecao:        { name: 'Proteção', color: '#9fd8ff', answers: ['hunt', 'unstoppable', 'chaos'], desc: 'escudos, Proteger, Troca de Lugar e Casulo: salvam a presa da Caçada, aguentam o golpe que não se interrompe e os golpes imensos da Verdade' },
   ferimentos:      { name: 'Ferimentos', color: '#ff6b6b', answers: ['regen'], desc: 'sangrar, envenenar, Toxina e Definhar: cortam a regeneração' },
   quebra:          { name: 'Quebra de defesa', color: '#ffae5c', answers: ['shell'], desc: 'Defesa Reduzida: a única coisa que abre a carapaça' },
   enfraquecimento: { name: 'Enfraquecimento', color: '#c9a0ff', answers: ['enrage'], desc: 'enfraquecer: segura a fúria' },
   tiro:            { name: 'Tiro', color: '#e8e2cf', answers: ['thorns'], desc: 'ataque básico de dano à distância: bate sem encostar nos espinhos (o Pulso Vital, de quem cura, bate pouco)' },
   magia:           { name: 'Magia', color: '#b388ff', answers: ['ethereal'], desc: 'ataque básico de dano elemental: atravessa a forma etérea' },
+  rajada:          { name: 'Golpes rápidos', color: '#bfe8ff', answers: ['hitshield'], desc: 'ataques muito rápidos ou que acertam várias vezes (e Acelerar a equipe): a couraça que só cede a muitos golpes quebra a tempo' },
+  velocidade:      { name: 'Velocidade', color: '#7dffb0', answers: ['flee'], desc: 'investidas, saltos, Acelerar e deixar Lento: alcançam o chefe que foge o tempo todo' },
+  provocacao:      { name: 'Provocação', color: '#ff7a3d', answers: ['crush'], desc: 'Provocar e chamar a atenção (Presença Imponente, Guardião): o tanque de muita vida segura o golpe que derrubaria qualquer outro' },
 };
 const KEY_IDS = Object.keys(KEY_FUNCTIONS);
 // comportamento do chefe -> funções-chave que respondem (com Imparável, o golpe carregado pede Proteção, não Paralisia)
@@ -481,21 +485,29 @@ function mechKeys(type, mechs) {
 }
 const ABILITY_KEYS = {
   punch: ['paralisia'], headbutt: ['paralisia'], hypnoGaze: ['paralisia'], sonicScream: ['paralisia'], telekinesis: ['paralisia'], terror: ['paralisia'],
-  silenceSeal: ['paralisia'], confusion: ['paralisia'], dive: ['paralisia'], crushingLeap: ['paralisia'], rockfall: ['paralisia'],
+  silenceSeal: ['paralisia'], confusion: ['paralisia'], dive: ['paralisia', 'velocidade'], crushingLeap: ['paralisia', 'velocidade'], rockfall: ['paralisia'],
   healingLight: ['cura'], rejuvenate: ['cura'], lifeGift: ['cura'], blessing: ['cura'], sanctuary: ['cura'], garden: ['cura'],
   lifePulse: ['curaContinua'], healingAura: ['curaContinua'], generousHeart: ['curaContinua'], divinePresence: ['curaContinua'],
   soothingSong: ['purificacao'], healRain: ['purificacao'],
-  barrier: ['protecao'], dome: ['protecao'], cocoon: ['protecao'], guardAlly: ['protecao'], swap: ['protecao'], guardian: ['protecao'],
-  claw: ['ferimentos'], sting: ['ferimentos'], vampBite: ['ferimentos'], quillVolley: ['ferimentos'], caltrops: ['ferimentos'], plague: ['ferimentos'],
+  barrier: ['protecao'], dome: ['protecao'], cocoon: ['protecao'], guardAlly: ['protecao'], swap: ['protecao'], guardian: ['protecao', 'provocacao'],
+  claw: ['ferimentos'], sting: ['ferimentos'], vampBite: ['ferimentos'], quillVolley: ['ferimentos', 'rajada'], caltrops: ['ferimentos'], plague: ['ferimentos'],
   sporeCloud: ['ferimentos'], toxicBody: ['ferimentos'],
   curse: ['quebra'], drillPeck: ['quebra'], acidSpit: ['quebra', 'tiro'],
   roar: ['enfraquecimento'], tentacleLash: ['enfraquecimento'],
   pebbleToss: ['tiro'], elementalBolt: ['tiro', 'magia'], spectralOrb: ['tiro', 'magia'], scatterShot: ['tiro', 'magia'],
   elementalTouch: ['magia'], chainLash: ['magia'],
   // (v0.18)
-  jellySting: ['ferimentos'], urchinVolley: ['ferimentos'], toxinGlands: ['ferimentos'], venomFang: ['ferimentos'], poisonSpit: ['ferimentos', 'tiro'],
+  jellySting: ['ferimentos'], urchinVolley: ['ferimentos', 'rajada'], toxinGlands: ['ferimentos'], venomFang: ['ferimentos'], poisonSpit: ['ferimentos', 'tiro'],
   venomCloud: ['ferimentos'], wither: ['ferimentos'], silencingHowl: ['paralisia'], corrosiveBite: ['quebra'], erosion: ['quebra', 'enfraquecimento'],
-  featherDart: ['tiro'], chillTouch: ['magia'],
+  featherDart: ['tiro'], chillTouch: ['magia', 'velocidade'],
+  // (v0.32) Golpes rápidos: ataques muito rápidos, que acertam várias vezes ou que aceleram a equipe
+  quickClaws: ['rajada'], peck: ['rajada'], flurry: ['rajada'], featherStorm: ['rajada'],
+  huntRhythm: ['rajada', 'velocidade'], warCry: ['rajada', 'velocidade'], tailwind: ['rajada', 'velocidade'],
+  // Velocidade: investidas e saltos, correr mais e deixar o alvo Lento
+  charge: ['velocidade'], swoop: ['velocidade'], shadowStep: ['velocidade'], precisePounce: ['velocidade'],
+  airCurrents: ['velocidade'], agility: ['velocidade'], wingBuffet: ['velocidade'],
+  // Provocação: Provocar e chamar a atenção dos inimigos
+  taunt: ['provocacao'], imposing: ['provocacao'],
 };
 const abilityKeys = (id) => ABILITY_KEYS[id] || [];
 

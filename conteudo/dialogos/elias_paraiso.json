@@ -1,0 +1,67 @@
+{
+  "id": "elias_paraiso",
+  "start": [
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "state": "done"
+      },
+      "node": "cap13_oferta"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 1
+      },
+      "node": "chegada"
+    },
+    {
+      "if": {
+        "quest": "cap12_paraiso",
+        "step": 4
+      },
+      "node": "baleia"
+    },
+    {
+      "node": "andamento"
+    }
+  ],
+  "nodes": {
+    "chegada": {
+      "text": [
+        "{player}! Aqui! Cheguei pela ponte de nuvens, meio sem fôlego. Bem-vindo ao Paraíso.",
+        "Quando eu era aprendiz, a Ordem me trouxe aqui uma vez. Os jardins guardam o eco de cada guardião do vale: os Soberanos, os de antes e os de agora.",
+        "A Oráculo Nayeli cuida deste lugar. Ela está no jardim do meio. Vamos ouvir o que ela tem a dizer."
+      ]
+    },
+    "baleia": {
+      "text": [
+        "A Baleia Celeste canta para A Verdade continuar dormindo. Com o canto desafinado, ela chama os ecos dos guardiões sem parar.",
+        "Ninguém a acalma sozinho, {player}. Chame outros treinadores: em grupo, derrubem cada eco do jeito que ele pede."
+      ]
+    },
+    "andamento": {
+      "text": "Siga o que a Nayeli pedir. Eu fico aqui, de olho na Coluna de Luz... e no meu fôlego."
+    },
+    "cap13_oferta": {
+      "text": [
+        "Você ouviu? A Baleia está cantando direito de novo. Mas o canto mostrou uma coisa: a borda do Paraíso, ao norte, se abriu.",
+        "O Mortimer passou por ela enquanto a Baleia estava confusa. Ele vai acordar A Verdade, {player}. Com o olho dela, quer ler cada monstro do vale e reescrever a vontade deles.",
+        "É o fim do caminho. Eu vou na frente, abrir passagem pelo Vazio. Você vem?"
+      ],
+      "choices": [
+        {
+          "text": "Até o fim, Elias!",
+          "do": [
+            {
+              "quest": "cap13_vazio"
+            }
+          ]
+        },
+        {
+          "text": "Preciso de um tempo."
+        }
+      ]
+    }
+  }
+}

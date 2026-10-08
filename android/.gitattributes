@@ -1,0 +1,5 @@
+# o Windows precisa do .bat com CRLF; o resto, LF
+*.bat text eol=crlf
+gradlew text eol=lf
+*.jar binary
+*.png binary

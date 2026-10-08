@@ -4,7 +4,7 @@ Tudo o que forma o mundo do Beast Arena fica na pasta `conteudo/`, em arquivos J
 
 ```
 conteudo/
-  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu, Mercado
+  mundo.json            mapa inicial, ponto de retorno, lotação dos canais, primeira missão, recompensa diária, Coliseu, Mercado, Caçada aos Soberanos
   mapas/<id>.json       mapas exploráveis (andar, NPCs, portais, monstros)
   arenas/<id>.json      arenas de batalha desenhadas (só o palco das lutas)
   npcs.json             quem é cada NPC (nome, aparência, papel, diálogo)
@@ -15,6 +15,7 @@ conteudo/
   conquistas.json       conquistas (objetivo, prêmio e título)
   loja.json             pacotes comprados com dinheiro (Google Play), passe premium e assinatura
   passe.json            Passe de Temporada: calendário, pontos por jogar e os prêmios de cada nível
+  eventos.json          eventos com data (v0.31: o Festival da Pesca): calendário, minhoca e a trilha de cada um
   filtro.json           palavras proibidas no chat e nos nomes
   recursos.json         recursos das profissões em cada mapa (níveis, quantos ao mesmo tempo, peso de cada profissão)
 ```
@@ -49,6 +50,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
   "daily": [{ "gold": 50 }, { "potions": { "docile": 2 } }, { "items": { "tonic": 2 } }, { "gold": 200, "crystals": 15, "items": { "revive": 1 } }],
   "pvp": { "biome": "plains", "arena": null, "seasonDays": 28 },
   "market": { "requires": { "quest": "primeiros_passos", "state": "done" } },
+  "cacada": { "level": 90, "energy": 60, "unlock": "a_verdade", "rewards": { "gold": 4000, "crystals": 30, "items": { "bossToken": 5 } } },
   "starters": [
     { "id": "tanque", "name": "Pedregulho", "family": "reptile", "element": "earth", "level": 5, "size": 1.1,
       "parts": { "body": 1, "head": 3, "arms": 4, "legs": 1 },
@@ -67,6 +69,7 @@ NPCs, diálogos e missões ainda são escritos à mão nos arquivos JSON (format
 | `daily` | recompensa diária: uma **recompensa** por dia seguido (1 a 31; depois do último, recomeça). Pular um dia volta ao dia 1 |
 | `pvp` | Coliseu: `biome` ou `arena` das lutas e `seasonDays` (duração da temporada, 1 a 365) |
 | `market` | Mercado de Jogadores: `requires` é uma **condição** (o mesmo formato das condições de diálogo) para vender e comprar; sem ela, o mercado abre para todos. Quem ainda não cumpre pode olhar |
+| `cacada` | Caçada aos Soberanos (v0.33): abre quando o jogador vence o chefe `unlock` pela primeira vez; daí, todo dia (dia UTC) um chefe sorteado pelo servidor, o mesmo para todos (qualquer um de `bosses.json`; a cada tantos dias quanto o número de chefes passam todos, numa ordem embaralhada a cada ciclo), volta no nível `level` (1 a 100) e cada jogador o enfrenta sozinho com até 3 monstros, no mapa do chefe, por `energy` (1 a 240) de energia a tentativa. Um chefe por dia: vencendo, vem a **recompensa** `rewards` mais os materiais do próprio chefe (os itens de `rewards` dele, sem as insígnias), XP, DNA, receita, o Caçador e a chance de docilizar (o docilizado vem no nível `level`). Vida e dano do chefe na caçada: `cacada` em `bosses.json`. Sem `cacada` aqui, a caçada não existe. A caçada fica na aba Eventos de quem já venceu o `unlock`, com o banner do chefe de hoje: chefe novo em `bosses.json` ganha a sua cena em `HuntArt.THEMES` (`js/huntart.js`; o teste confere) |
 | `starters` | os monstros iniciais (1 a 3), **iguais para todos**: o primeiro vem ao começar o jogo; os outros são entregues pelo efeito de diálogo `{ "monster": "id" }` (no tutorial: o Guia e a Curandeira). Cada um é um monstro fixo como o de um Boss Global (`family`, `element`, `level`, `size`, `parts`, `abilities` do leque de cada parte, `traits`, `colors`) mais `id` e `name`; as habilidades são as da raça do monstro (desde a v0.17 cada raça tem a sua versão de cada habilidade, com id `base_raça`, ex.: `taunt_reptile`, a Provocação Ancestral; ver `js/data/racial.js`); os atributos ficam no meio da faixa da família. Monte a trindade: um Tanque, alguém de dano e um Suporte (a função sai da build: as habilidades escolhidas, os traços e os reforços; ver `BUILD_ROLE` em `js/data/abilities.js`), com elementos que reagem entre si e **ao menos um golpe elemental em cada um** (golpes físicos não deixam marca, e sem marca não há reação). Todo jogador tem os iniciais: os chefes são calibrados contando com eles (`npm run sim-chefes`: a melhor equipe planejada é a do simulador ou o trio inicial, a que vencer mais) |
 
 **Recompensa** (o mesmo formato em missões, conquistas, chefes e na diária): `{ "gold": 100, "crystals": 10, "dna": 50, "energy": 20, "potions": { "serene": 1 }, "items": { "tonic": 2, "carta_do_guia": 1 }, "titles": ["Explorador"] }`. `energy` (1 a 300) soma energia, que limita chefes e Coliseu (pode passar do máximo de 240 até 999; um dia inteiro de energia é 240: +1 a cada 6 min). Cristais são a moeda especial: dê com parcimônia (a economia foi calibrada com `npm run sim-economia`, que lê as recompensas de missões, chefes, conquistas e da diária). Poções: `docile`, `serene`, `harmony` (para selvagens) e `sovereign`, `celestial` (só para chefes). Itens do jogo (em `js/data/items.js`): `tonic`, `elixir`, `revive` (consumíveis); `scale`, `feather`, `fur`, `claw`, `ectoplasm`, `halo`, `oddEye`, `core`, `cloth`, `horn` (materiais das famílias); `essWater`, `essElectric`, `essFire`, `essEarth` (essências); `bossToken` (Insígnia de Chefe). Mais os itens de história de `itens.json`.
@@ -90,10 +93,12 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 
 | campo | o que é |
 |---|---|
-| `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`) |
+| `biome` | paleta de cores do mapa, tabela de monstros padrão e arena padrão (`forest`, `river`, `swamp`, `mountain`, `plains`, `volcano`, `ruins`, `sanctuary`; desde a v0.32 também `snow`, `lab`, `core`, `paradise` e `void`, as terras do 51 ao 100) |
 | `spawn` | célula de chegada (teleporte, novo jogador, **Voltar à vila**) |
 | `safe` | mapa seguro: sem áreas de monstros |
-| `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true`. Na planta: `private: true` no cabeçalho |
+| `private` | **estabelecimento** (Casa de Cura, Laboratório, Empório, Saguão do Coliseu): cada grupo tem a sua cópia do mapa, e quem está sem grupo fica numa cópia só sua. Lá dentro só se veem (e conversam) os do mesmo grupo, sem canais; entrar ou sair de um grupo lá dentro troca de cópia na hora. Precisa de `"safe": true` (menos com `challenge`). Na planta: `private: true` no cabeçalho |
+| `challenge` | (v0.37) **Ilha dos Desafios**: com `"private": true` e sem `safe` (tem monstros). Só grupos de 2 ou mais jogadores ficam lá (quem fica sem grupo volta pelo primeiro portal do mapa, o barco), cada grupo na sua cópia; todas as áreas com `"packs": 1` e só famílias que andam em bando; só o líder do grupo começa as lutas, sempre em grupo, com os bandos mais fortes da ilha (veja `server/challenge.js`). Na planta: `challenge: true` |
+| `music` | (v0.37) a música do mapa: uma área de `MUSIC_AREAS` (`js/data/world.js`: `vila`, `desafios`) ou outra região. Sem o campo, o mapa toca a música da região do bioma (e as lutas, a da luta e a do chefe dela). A vila e os estabelecimentos usam `"music": "vila"`. Na planta: `music: vila` |
 | `arena` | arena desenhada usada nas lutas deste mapa (opcional; sem ela a arena é sorteada do bioma) |
 | `ground` | uma linha de texto por fileira, uma letra por célula (tabela abaixo) |
 | `objects` | `[tipo, x, y]`, onde x,y é a célula do **pé** do objeto (canto de baixo à esquerda nos objetos grandes) |
@@ -119,6 +124,9 @@ O mapa é uma grade de células de 16×16 px. O `id` precisa ser igual ao nome d
 | `l` | lava | não |
 | `c` | penhasco | não |
 | `v` | vazio/nuvens (borda de ilha flutuante) | não |
+| `z` | gelo (lago congelado da Colina Nevada, v0.32) | sim |
+| `y` | lodo tóxico (poças do Laboratório Destruído, v0.32) | não |
+| `j` | abismo (o nada em volta das ilhas do Vazio, v0.32) | não |
 | `f` | piso de madeira (interiores) | sim |
 | `t` | piso de azulejo (interiores: Casa de Cura) | sim |
 | `k` | piso de ladrilho xadrez (interiores: Laboratório) | sim |
@@ -158,10 +166,13 @@ Cada área mantém uma população: os monstros aparecem, passeiam dentro dela e
 | `area` | retângulo `[x0, y0, x1, y1]` (células) |
 | `max` | população máxima (1 a 30) |
 | `respawn` | `[mínimo, máximo]` em segundos para reaparecer |
-| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma). Siga a **escada das regiões** (v0.23): cada região da história tem a sua faixa sem se misturar com as outras (Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43, Santuário 44–50; igual a `levels` do bioma em `js/data/biomes.js`), as áreas perto da entrada no começo da faixa e as do fundo no fim; o Soberano fica no topo e os treinadores com equipe escrita dentro da faixa (o teste confere). Lembre que, desde a v0.24, monstro 5 ou mais níveis abaixo do mais fraco da equipe não dá experiência: cada região nova continua a escada (a próxima começa no 51) para o jogador sempre ter onde subir. Mexeu? Rode `npm run sim-economia` e `npm run sim-ritmo` |
+| `levels` | `[mínimo, máximo]` (padrão: níveis do bioma). Siga a **escada das regiões** (v0.23): cada região da história tem a sua faixa sem se misturar com as outras (Bosque 1–7, Rio 8–13, Pântano 14–19, Montanha 20–25, Planície 26–31, Vulcão 32–37, Ruínas 38–43, Santuário 44–50 e, desde a v0.32, Colina Nevada 51–58, Laboratório Destruído 59–66, Núcleo da Terra 67–74, O Paraíso 75–82 e O Vazio 83–100; igual a `levels` do bioma em `js/data/biomes.js`), as áreas perto da entrada no começo da faixa e as do fundo no fim; o Soberano fica no topo e os treinadores com equipe escrita dentro da faixa (o teste confere). Lembre que, desde a v0.24, monstro 5 ou mais níveis abaixo do mais fraco da equipe não dá experiência: a escada vai do 1 ao 100 sem buracos para o jogador sempre ter onde subir (no Vazio, a margem, 83–90, é da história e o abismo, 91–100, é o de depois dela). Mexeu? Rode `npm run sim-economia` e `npm run sim-ritmo` |
 | `families` | pesos por família, ex. `{ "canine": 30, "bird": 10 }` (padrão: tabela do bioma em `js/data/biomes.js`; o elemento continua vindo do bioma). O peso é multiplicado pela raridade da família (`RARITY` em `js/data/families.js`: comum ×1, incomum ×0,75, rara ×0,2, lendária ×0,05): `"mythic": 20` numa área vale como 4 de um comum, e Deuses aparecem muito pouco mesmo com peso alto |
 | `arena` | arena desenhada das lutas desta área (opcional) |
 | `packs` | chance (0 a 1) de nascer um **bando** de 3 a 6 da mesma família no lugar de um monstro sozinho (padrão: 0,25). Criaturas Míticas e Deuses andam sempre sozinhos |
+| `packSize` | (v0.37) `[mínimo, máximo]` de membros dos bandos desta área, de 3 a 6 (padrão: sorteado de 3 a 6, os pequenos mais comuns). A Ilha dos Desafios usa `[5, 6]` |
+
+**Peixes vivem na água** (v0.29): a família aquática (`aquatic` em `js/data/families.js`, hoje só os Peixes) nasce e passeia só na **água funda** (`w`, sem objeto que bloqueie) de dentro do retângulo da área, e as outras famílias só em terra. Área com peixes precisa ter água dentro do retângulo (senão o servidor recusa o conteúdo); área só de água pode ter só peixes. Da margem, o jogador enfrenta peixes a até 2 células (`ENGAGE_RANGE`); mais longe, só de barco ou com montaria que nada ou voa. Ponha água perto da margem para quem ainda não tem barco (o capítulo 2 pede um peixe antes do barco: eles ficam no canal do rio).
 
 Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por fim uma arena sorteada do bioma. NPC treinador: `arena` do NPC, depois arena do mapa, depois sorteada.
 
@@ -224,7 +235,7 @@ Qual arena cada luta usa, na ordem: arena da área, depois arena do mapa, e por 
 | `role` | papel que libera ações perto do NPC: `healer` (cura), `shop` (loja: comprar e vender), `lab` (mutação), `pvp` (Coliseu), `jobs` (Oficina das Profissões: ferramentas, receitas e a bancada para fabricar), `trainer` |
 | `shop` | catálogo deste vendedor (lista de poções e itens com preço, ex.: `["docile", "tonic"]`); sem ele, vende todas as poções e consumíveis |
 | `dialogue` | arquivo de `dialogos/`; ou `lines` (falas soltas, uma sorteada por conversa) |
-| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 nas duas últimas; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
+| `trainer` | `{ "biome", "idx" }` para um treinador gerado (0, 1 ou 2 = líder), ou `{ "team": [...] }` para uma equipe escrita (1 a 3 monstros: `family`, `level`, `element` opcional; `"leader": true` para os treinadores importantes, como os antagonistas dos capítulos). A equipe é sempre a mesma para o mesmo NPC. **Dificuldade em curva**: o nível de dificuldade da região (`regionTier`: 0 nas duas primeiras regiões, 3 das Ruínas em diante; +1 para líderes) decide a tática da IA e quanto o treinador planeja: a partir do nível 1 ele compara vários monstros de cada família da lista e fica com a melhor combinação (funções que se completam, elementos que reagem), e a partir do 2 também troca o traço principal por um que combine com a função |
 | `arena` | arena da luta contra este treinador (opcional) |
 
 Índices de `look` (listas de `js/data/avatar.js`; a prévia de todos está em `tools/personagens.html`):
@@ -317,18 +328,19 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 ```json
 {
   "primeiros_passos": {
-    "name": "Primeiros passos", "desc": "O Guia quer ver você em ação.", "main": true,
+    "name": "Primeiros passos", "level": 3, "desc": "O Guia quer ver você em ação.", "main": true,
     "steps": [
       { "desc": "Vença 2 monstros selvagens no Bosque", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
       { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "gold": 150, "potions": { "docile": 2 }, "flags": ["guia_confia"] }
+    "rewards": { "potions": { "docile": 2 }, "flags": ["guia_confia"] }
   }
 }
 ```
 
 - As etapas acontecem **em ordem**: só conta o objetivo da etapa atual.
+- `level` (1 a 100, v0.36) é o nível da missão: dele saem a XP, o ouro, o DNA e os cristais do prêmio (ver abaixo). Use o topo da região em que ela acontece (a missão do Soberano do Bosque é 7; a do Vazio, 90). Sem `level`, o servidor usa o topo da região dos mapas das etapas (mapa da etapa, do NPC ou do chefe).
 - Quando a última etapa termina, a missão é concluída e a recompensa entra na hora, conferida pelo servidor.
 - `main: true` marca a missão como história principal. Ela aparece acompanhada na tela do mundo, e o NPC alvo ganha um "!" no mapa.
 
@@ -339,9 +351,19 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `docilize` | `count` e, se quiser, `map`, `family`, `element` |
 | `visit` | `map`: entrar no mapa (se o jogador já estiver lá quando a etapa começar, ela conta na hora) |
 | `trainer` | `npc`: vencer aquele NPC treinador |
-| `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir |
+| `collect` | `item` e `count`: ter o item na bolsa (conta o que o jogador tem; se já tiver ao começar a etapa, conta na hora). Com `"consume": true`, os itens são tirados ao cumprir. Vale para recursos das profissões também (a coleta avisa a história) |
+| `learn` | `recipe` (id em `JOB_RECIPES`): aprender a receita (usar o pergaminho na bolsa). Se já souber, conta na hora |
+| `craft` | `recipe` e `count`: fabricar a receita na bancada (cada fabricação conta) |
+| `gather` | `job` (`miner`, `lumberjack`, `farmer`, `fisher`) e `count`: coletar recursos com a profissão (qualquer um) |
+| `quest` | `quest`: terminar outra missão (se já estiver terminada, conta na hora). Serve para a história pedir um tutorial, como o capítulo 2 pede `oficina_barco` |
 
-A recompensa da missão (`rewards`) usa o formato de **Recompensa** (ouro, cristais, DNA, poções, itens, títulos) e ainda aceita `flags` (marcadores ligados ao concluir).
+Em `learn`, `craft`, `gather` e `quest`, `npc` (opcional) diz quem ganha o "!" no mapa enquanto a etapa está valendo (a bancada da Oficina, por exemplo). Qualquer etapa que já vem cumprida passa na hora, inclusive a primeira, ao começar a missão.
+
+**A seta da missão** (v0.30) sai sozinha do objetivo, sem nada a escrever: `talk`/`trainer` apontam para o NPC, `defeat` com `boss` para o chefe, `craft` para a bancada da Oficina, `collect` de recurso e `gather` para a área da profissão (`areas` em `recursos.json`) ou para o mapa mais perto onde o recurso nasce, `visit`/`defeat`/`docilize` com `map` para o mapa e `quest` para o alvo da outra missão. Se o alvo é em outro mapa, a seta aponta para o portal do caminho, só pelos portais que a história já abriu para o jogador (um portal com `requires` ainda fechado fica de fora). `learn` (é na bolsa) não tem seta.
+
+**O tutorial das profissões** (v0.29) é a missão `oficina_barco` ("Ofícios: O Barco de Madeira"), da Artesã Iolanda: o diálogo dá um machado, uma picareta e a Receita: Casco de Barco e começa a missão; as etapas são coletar 2 Galhos de Pinho e 1 Minério de Cobre na vila, aprender a receita, fabricar o casco e entregá-lo a ela (o diálogo de entrega tira o casco), e o prêmio é o Barco de Madeira. Uma receita de missão é marcada com `quest` em `js/data/jobs.js` (não cai de monstros, não está na Oficina e só se fabrica com a missão ativa).
+
+**O prêmio da missão** (v0.36) tem duas partes. A primeira sai do **nível** da missão, sem nada a escrever (`questLevelRewards` em `js/data/items.js`, `ECONOMY.quest`): XP para cada monstro da equipe (uma fração do que falta para o próximo nível naquele nível: metade na principal, um quinto na secundária; com o bônus de quem paga), ouro, DNA e cristais que crescem com o nível — quanto maior o nível, maior o prêmio (a principal do nível 7 dá ~400 de ouro, 56 de DNA e 13 cristais; a do 90, ~6.100, 632 e 51). A segunda é a `rewards` do conteúdo, no formato de **Recompensa** (poções, itens, títulos; ouro, cristais e DNA aqui se **somam** aos do nível, para um prêmio especial), que ainda aceita `flags` (marcadores ligados ao concluir). O Diário mostra o nível e o prêmio inteiro. Mexeu em níveis ou prêmios de missões? Rode `npm run sim-economia` e `npm run sim-ritmo`.
 
 ## Chefes (`bosses.json`)
 
@@ -354,11 +376,13 @@ Dois tipos (a história e as regras estão em [HISTORIA.md](HISTORIA.md)):
 
 - o **porte** (`BOSS_PORTES`): todo chefe da história luta no porte **enorme** (tamanho 2,8) e, docilizado, fica com 1,5 (perto dos monstros da equipe, só que grande). Nada de chefe pequeno; `pequeno` (1,5 / 1,25) e `medio` (2,1 / 1,35) ficam no quadro só para conteúdo futuro (um teste confere que os chefes da história são todos enormes);
 - o **kit**: 4 habilidades próprias (básica, passiva, especial 1 e 2; `BOSS_ABILITY_DEFS`). Na luta de chefe valem na **versão de chefe** (`bossVer`: mais fortes, de área maior); docilizado, o monstro usa a versão **equilibrada**;
-- o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada).
+- o **visual**: o modelo 3D (`js/models/bosses.js`, registrado como `boss:<id>`), com paleta e animações próprias (as `colors` do monstro não mudam nada). Uma parte do desenho que não deve virar com o chefe (os anéis da Verdade, v0.32) vai em `overlay` no registro do modelo: a tela a desenha por cima do quadro, a cada vez, pelo tempo (`Models.overlay`, com a metade de trás antes do corpo e a da frente depois), na luta (também no nocaute), no mapa e no gerador; as telas paradas (cartas, fichas, retratos) usam `MonsterSprites.still`, com a camada num instante fixo. `overlayGeo` diz onde ela fica (altura do centro e raio no modelo).
 
 Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca partes nem habilidades dele (as estrelas das partes valem). Chefe novo com modelo novo: acrescente o modelo e o kit em `js/data/bosses.js` (cada habilidade do kit nasce de uma habilidade base, com nome, números e, se quiser, texto próprios; a função da build e o texto da ficha vêm da base quando não há texto próprio) e o desenho em `js/models/bosses.js`. Sem `model`, o chefe usa o formato antigo (monstro de partes; abaixo).
 
 **Um chefe por mapa** (cada chefe é o único da sua área).
+
+**Chefe da água** (`"water": true`, v0.29; a Dama das Águas): a casa (`x`, `y`) é uma célula de água funda a mais de 4 células (`BOSS_RANGE`) de qualquer terra firme, e ele passeia só nessa água longe da margem. A pé ninguém chega até ele nem entra na sala: só de barco ou com montaria que nada ou voa. O servidor confere ao ligar (casa fora da água ou perto demais da margem é erro).
 
 ```json
 {
@@ -399,8 +423,9 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `capture` | chance de docilizar com a poção especial (0 a 1; use valores bem pequenos). Poção Soberana (regional) ou Poção Celeste (global), uma tentativa por vitória |
 | `cooldown` | só regional: segundos até o jogador poder enfrentar de novo depois de vencer (padrão 600) |
 | `players`, `lobby`, `respawn` | só global: `[mínimo, máximo]` de jogadores (2 a 6), espera pelo grupo (5 a 180 s) e `[mínimo, máximo]` em segundos para voltar depois de vencido |
-| `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória: `bossDna` e `bossFirstCrystals` em `js/data/items.js`) |
+| `rewards` | **Recompensa** de cada vencedor (além disso, o servidor dá DNA pelo nível do chefe e cristais na primeira vitória, também pelo nível dele: `bossDna` e `bossFirstCrystals` em `js/data/items.js`; nas outras vitórias, a chance de cristais pelo nível, `winCrystals`) |
 | `arena` | arena desenhada da luta (opcional) |
+| `cacada` | Caçada aos Soberanos (v0.33): `{ "hp": 5, "dmg": 0.4 }`, a vida e o dano do chefe na caçada (no nível de `mundo.json › cacada`, contra uma equipe **solo**), no lugar de `hp` e `dmg` (as fases que trocam o dano e os ecos do Canto seguem a mesma proporção). **Obrigatório no Boss Global** (feito para 6 monstros); no Soberano, só se ele ficar fácil ou difícil demais no nível da caçada. Calibre com `node tools/sim-chefes.js 30 --cacada` (as mesmas metas: planejada ~75% no mesmo nível) |
 
 **Comportamentos** (`"name"` opcional em todos, até 30 letras; ver `bossMech` em `js/battle.js`):
 
@@ -417,24 +442,34 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
 | `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | **Proteção**: escudos, Proteger e Casulo seguram o golpe carregado |
 | `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro com menos vida (Provocar não segura; quase nunca é o tanque), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | **Proteção**: Proteger, Troca de Lugar, Casulo, escudos (quem esquiva escapa) |
+| `hitshield` (v0.32) | `every`, `hits`, `dur`, `power`, `stun`, `first` | a cada `every` s ergue uma couraça que segura todo o dano e só quebra com `hits` acertos de inimigos em `dur` s (conta golpes, não dano; danos ao longo do tempo, reflexos e respingos não contam). Se não quebrar, a nevasca tira `power` da vida máxima de cada um (0,1 a 0,99; atravessa escudos); quebrada, o chefe fica atordoado `stun` s | **Golpes rápidos**: ataques muito rápidos ou que acertam várias vezes, Acelerar |
+| `toxic` (v0.32) | `every`, `power`, `max`, `first` | a arena envenena: a cada `every` s cada inimigo ganha uma dose de Intoxicado (`power` da vida máxima por segundo por dose; até `max` doses); as doses nunca acabam sozinhas | **Purificação**: zera as doses |
+| `flee` (v0.32) | `speed` | o chefe foge o tempo todo, `speed` vezes mais rápido, para o ponto da arena mais longe de todos (sem passar no meio deles), e ataca quem chega perto | **Velocidade**: investidas, saltos, Acelerar e deixar Lento |
+| `crush` (v0.32) | `every`, `cast`, `power`, `first` | a cada `every` s conjura por `cast` s um golpe num alvo só (`power` × a vida de um monstro do nível do chefe); se derrubar, golpeia de novo na hora o próximo (até 6). Provocado, vai no provocador; senão em quem chama a atenção perto dele (Guardião, Presença Imponente); senão no de menos vida | **Provocação** e um tanque de muita vida |
+| `summon` (v0.32) | `every`, `hp`, `dmg`, `first` | a cada `every` s chama o eco de um dos chefes de `summons` (no nível de quem chama, 80% do tamanho, com `hp` e `dmg` × os do chefe original e os comportamentos dele mais fracos, sem `summon`); um eco de cada vez, e ele some quando quem chamou cai | as provas de quem vier |
+| `chaos` (v0.32) | `every`, `min`, `max`, `spike`, `huge`, `power`, `cast`, `shield`, `first` | cada conjuração do chefe sorteia o multiplicador do dano dele até a próxima, de `min` a `max`; com menos vida, mais chance (até `spike` com ele quase caindo) de um dano imenso (`huge`). A cada `every` s conjura a ruptura na equipe toda (`power` × a vida de um monstro do nível dele, com o multiplicador sorteado). Contra o dano dele cada ponto de escudo segura `shield` pontos (1 a 6; padrão 3), e a IA ergue escudos quando o multiplicador sorteado passa de 1,8 | **Proteção**: escudos |
 
 Cada chefe da história junta **provas diferentes** (duas ou três, e troca nas fases), para que cada um peça uma equipe diferente: a equipe montada para um chefe perde muito para outro (`npm run sim-chefes` e o diagnóstico da matriz cruzada). `dur` fica menor que `every` e o `cast` da Caçada também.
+
+**Canto dos Ecos** (`summon`, v0.32): o chefe que chama ecos tem a lista `"summons": ["rei_do_bosque", ...]` (1 a 24 ids de outros chefes; nenhum pode ser ele mesmo nem chamar ecos; `summons` só existe com o `summon`). O servidor monta a versão de cada um uma vez, sempre igual (semente fixa por par de chefes: `bossSummonSpecs` em `server/content.js`), e manda na montagem da luta, para o servidor e o aparelho chamarem o mesmo eco. Os comportamentos do eco são os do chefe original (os da primeira fase que tiver), com a força (`power`) vezes o `dmg` do Canto.
+
+As provas da v0.32 foram pedidas pelo dono do jogo, uma para cada chefe do 51 ao 100 (Tigre da Nevasca, Quimera Ômega, Tartaruga-Mundo, Baleia Celeste e A Verdade): não as troque sem falar com ele. Os kits podem mudar à vontade; a prova principal de cada um, não.
 
 Cada prova tem **uma resposta, a função-chave** (em negrito na tabela; `KEY_FUNCTIONS` em `js/data/abilities.js`). Desde a v0.18 cada raça tem uma função primária e uma secundária (`funcs` em cada família de `js/data/families.js`, `RACE_FUNCS`), e as funções-chave dela saem dos leques das partes: são as funções-chave das habilidades que ela pode ter (`ABILITY_KEYS`; `keys` da família); as que faltam são as fraquezas dela. Assim nenhuma raça responde a tudo (só o Humanoide, versátil, chega perto) e cada chefe pede uma mistura diferente de raças; toda prova tem resposta em pelo menos 2 raças (o teste confere). Num chefe, o efeito que responde a uma prova (controle, sangrar ou envenenar, Defesa Reduzida, enfraquecer ou cansar) pega vindo de **qualquer** monstro; fora do golpe carregado o chefe continua resistindo a controle.
 
 | raça | funções (primária · secundária) | funções-chave |
 |---|---|---|
-| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento |
-| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro |
-| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro |
-| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento |
-| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos |
-| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia |
-| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade |
+| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro, Golpes rápidos, Velocidade |
+| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro, Velocidade, Provocação |
+| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento, Velocidade |
+| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos, Golpes rápidos, Velocidade |
+| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia, Velocidade |
+| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade, Provocação |
 | Elementais | Mago · Suporte de debuffs | Ferimentos, Quebra de defesa, Enfraquecimento, Tiro, Magia |
-| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia |
-| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
-| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
+| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia, Golpes rápidos, Velocidade, Provocação |
+| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia, Golpes rápidos, Velocidade |
+| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia, Velocidade, Provocação |
 
 Habilidade nova que responde a uma prova entra em `ABILITY_KEYS` (e passa a ser força das raças em cujos leques ela estiver); habilidade de chefe (`BOSS_ABILITY_DEFS`) herda as da base, a menos que mude o que ela faz (`keys` na definição).
 
@@ -449,6 +484,8 @@ Na luta de chefe não há Fúria da Arena; se o tempo acabar, o chefe vence. O c
 ```
 
 `kind`: `quest` (item de história: não vende, não troca), `material` ou `token` (esses dois podem ter `sell`, preço de venda). O id não pode repetir um item do jogo. Use com os efeitos `item`/`take`, a condição `item` e o objetivo `collect`.
+
+O ícone (v0.30, `js/itemicons.js`) vem do id: com `carta` vira um envelope, `coleira` uma coleira com cadeado, `fragmento` um caco brilhando na cor de `color`, `pagina`/`partitura` uma página de partitura e `casco`/`barco` um casco de barco; o resto ganha uma caixa de presente. Item de um tipo novo? Ensine o desenho em `questSpec` (o teste confere que os itens de história não caem na caixa).
 
 ## Conquistas (`conquistas.json`)
 
@@ -492,6 +529,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 | `once` | `true`: só uma vez por conta (o servidor confere; na Play pode ser um produto comum) |
 | `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
 | `seasonPass` | `true`: libera a trilha premium do Passe de Temporada atual (comprado de novo na mesma temporada, vira 150 cristais) |
+| `eventPass` | id de um evento de `eventos.json` (v0.31): libera a trilha premium da edição de agora desse evento (comprado de novo na mesma edição, ou fora da data, vira 150 cristais; estorno fecha a trilha) |
 | `subscription` | `{ "days": 30 }`: **assinatura** da Play (no Play Console, em Assinaturas, não em Produtos no app). O servidor confere a validade na Google e as renovações; os benefícios ficam em `ENERGY.sub` e `SUBSCRIPTION` (`js/data/items.js`) |
 | `price` | só referência (e o que aparece no modo de teste): o preço de verdade é o do Play Console, na moeda de cada país |
 
@@ -519,6 +557,41 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante) |
 | `product` | o pacote de `loja.json` com `"seasonPass": true` |
 
+O premium do nível 1 é a **Grande Fênix** (`"items": { "sl_grande_fenix": 1 }`, v0.31). Itens únicos (`exclusive` em `js/data/jobs.js`: a Grande Fênix, o traje e a sela do festival; e as receitas de evento) que o jogador já tem viram **100 cristais** no lugar, em qualquer recompensa.
+
+## Eventos (`eventos.json`, v0.31)
+
+Eventos com data marcada, cada um com a sua trilha de prêmios grátis e premium (regras em `server/events.js`). O primeiro é o **Festival da Pesca** (`"kind": "pesca"`): a Minhoca Dourada cai na coleta de pesca e cada uma é uma fisgada no mini game de pesca (o do Stardew Valley; espécies, números e o próprio jogo em `js/data/events.js`).
+
+```json
+{
+  "eventos": {
+    "festival_pesca": {
+      "name": "Festival da Pesca", "kind": "pesca", "desc": "Os lagos estão cheios! ...",
+      "start": "2026-10-01", "days": 28, "every": 56,
+      "pointsPerTier": 100, "product": "passe_pesca",
+      "worm": { "comum": 0.06, "incomum": 0.09, "raro": 0.15, "epico": 0.25, "lendario": 0.5 },
+      "tiers": [
+        { "free": { "items": { "minhoca_dourada": 2 } }, "premium": { "items": { "minhoca_dourada": 5 }, "energy": 30 } },
+        { "free": { "items": { "sk_mestre_pescador": 1, "rc_sela_dama": 1 }, "titles": ["Mestre Pescador"] }, "premium": { "cosmetics": ["auraProfundezas"], "crystals": 40 } }
+      ]
+    }
+  }
+}
+```
+
+| campo | o que é |
+|---|---|
+| `name`, `desc` | nome (até 40 letras) e o texto do cartão e do menu (até 400) |
+| `kind` | o tipo: `pesca` (Minhoca Dourada e o mini game). Tipo novo entra em `EVENT_KINDS` (`server/content.js`) e ganha o que tem de especial em `server/events.js` e na tela (`js/events.js`) |
+| `start`, `days`, `every` | começa em `start` (AAAA-MM-DD, UTC), dura `days` (1 a 120) e, com `every`, volta a cada tantos dias contados do começo (pelo menos a duração). Cada edição recomeça os pontos, os prêmios pegos e o premium. Os eventos que começam nos próximos 30 dias aparecem na lista como "começa em..." |
+| `pointsPerTier` | pontos por nível (os pontos vêm do mini game: espécie × qualidade + tesouro) |
+| `tiers` | 1 a 100 níveis, cada um com uma **Recompensa** `free` e/ou `premium` (aceitam `cosmetics`, como no passe) |
+| `product` | o pacote de `loja.json` com `"eventPass"` igual ao id deste evento (o premium) |
+| `worm` | só no `pesca`: chance de achar a minhoca em cada coleta de pesca, pela raridade do recurso coletado (0 a 1) |
+
+Os testes não dependem da data de verdade: copiam o conteúdo com o evento começando hoje.
+
 ## Recursos das profissões (`recursos.json`)
 
 ```json
@@ -537,8 +610,9 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 | `count` | quantos recursos ao mesmo tempo em cada canal (1 a 40) |
 | `jobs` | peso de cada profissão de coleta no sorteio: `miner`, `lumberjack`, `farmer`, `fisher` (o Caçador não tem recurso no mapa) |
 | `areas` | opcional (v0.26): onde cada profissão pode ter recurso, em retângulos `[x0, y0, x1, y1]` (células, com as bordas) dentro do mapa. Só os lugares de dentro valem para aquela profissão; as que não aparecem usam o mapa todo. Serve para pôr cada coleta no lugar que combina com ela (na vila: pesca no lago do píer, minério em volta da pedreira, lenha na clareira das toras e a horta nos caminhos entre os canteiros) e longe da praça |
+| `rarities` | opcional (v0.29): pesos das raridades neste mapa no lugar dos normais, ex. `{ "comum": 1 }` (a vila, onde o tutorial das profissões pede Galhos de Pinho e Minério de Cobre, só tem recursos comuns) |
 
-Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, pedreiras, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável nadando) recebe uma parte dos recursos de pesca, só para quem tem montaria que nada, com raridades melhores. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. Com `areas`, só os lugares de dentro dos retângulos daquela profissão. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
+Os **lugares** saem do próprio mapa (`resourceCells` em `server/content.js`): Mineiro em células livres ao lado de pedras, rochedos, pedreiras, cristais, pilares, rochas vulcânicas ou penhascos; Lenhador ao lado de árvores, pinheiros, palmeiras, tocos e toras; Fazendeiro na grama, grama alta, terra e lama; Pescador na água com margem alcançável (e na lava). **Água funda** (água a 2 ou mais células da margem, alcançável pela água) recebe uma parte dos recursos de pesca, só para quem vai de barco ou com montaria que nada ou voa, com raridades melhores. **Ilhas** (terra que só se alcança pela água) também recebem recursos de terra (v0.29). Cada profissão sempre fica com a sua parte dos recursos do mapa, pelos pesos de `jobs`. Nunca perto de portal, NPC ou da chegada, e a pelo menos 3 células um do outro. Com `areas`, só os lugares de dentro dos retângulos daquela profissão. A profissão sem nenhum lugar no mapa fica de fora (aviso ao ligar o servidor).
 
 A raridade (Comum 60%, Incomum 25%, Raro 10%, Épico 4%, Lendário 1%), o tempo de coleta, a energia, quantos jogadores coletam cada recurso e o tempo até outro nascer ficam em `js/data/jobs.js` (`JOB_RARITY`, `JOB_TUNING`). Depois de mexer, rode `npm run sim-profissoes`: ele mostra quantos recursos de cada nível existem ao mesmo tempo em todos os mapas e avisa se algum nível ficou sem recurso. As horas de jogo para levar cada profissão do 1 ao 10 (alvo: ~100 h de graça e ~50 h pagando) ficam em `npm run sim-ritmo`. O XP de cada receita sai sozinho do custo de coletar os ingredientes dela (`recipeXp`): receita nova não precisa de número de XP.
 
@@ -569,4 +643,9 @@ Tudo tem `"placeholder": true`. Na criação do mundo de verdade:
    - no mapa existente, crie um portal de volta.
 4. Cadastre os NPCs em `npcs.json` (e os diálogos em `dialogos/`) e coloque-os no mapa pelo editor.
 5. **Salvar no projeto**. Depois, no jogo, **Menu » Teleportar (dev)** e teste.
-6. `npm test` antes do commit.
+6. Bioma novo (região nova)? Ele ganha as **três músicas** (v0.37) em `js/songs.js`: a do mapa (`<bioma>`), a da luta (`<bioma>/luta`) e a do chefe (`<bioma>/chefe`), no formato do começo de `js/music.js` (o teste confere que existem, que os compassos fecham e que a melodia não choca com os acordes). Um mapa que deve tocar a música de outra área usa o campo `music`.
+7. `npm test` antes do commit.
+
+## Ilha dos Desafios (v0.37)
+
+A ilha (`mapas/ilha_dos_desafios.json`, planta `tools/plantas/ilha_dos_desafios.txt`) é um mapa `"private": true, "challenge": true`: só grupos de 2 ou mais jogadores, uma cópia por grupo, todo monstro num bando do nível 100 (áreas com `"levels": [100, 100]`, `"packs": 1`, `"packSize": [5, 6]` e só famílias que andam em bando), a música `desafios` e a arena `arena_da_ilha`. Chega-se pelo diálogo da **Capitã Marisol** (`npcs.json › barqueira`, no píer do lago da vila), com o efeito `{ "teleport": { "map": "ilha_dos_desafios", "x": 21, "y": 26 } }` (o servidor recusa quem não está num grupo de 2 ou mais); o primeiro portal da ilha é o barco de volta (também usado para mandar de volta quem fica sem grupo lá). Para mudar os bandos, mexa nas áreas da planta e rode `node tools/construir-mapas.js ilha_dos_desafios`; para a força deles, `CHALLENGE` em `js/battle.js` (e `npm run sim-estrategia`); para o custo e o prêmio, `ENERGY.cost.challenge` e `ECONOMY.challenge` em `js/data/items.js`.

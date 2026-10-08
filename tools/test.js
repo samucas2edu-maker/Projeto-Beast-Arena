@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js',
-  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/data/jobs.js', 'js/monster.js', 'js/battle.js']) {
+  'js/data/biomes.js', 'js/data/items.js', 'js/data/abtext.js', 'js/data/bosses.js', 'js/data/world.js', 'js/data/avatar.js', 'js/data/jobs.js', 'js/data/events.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
 
@@ -424,6 +424,119 @@ section('Provas dos chefes: Espinhos, Forma Etérea, Miasma, Silêncio, Imparáv
   }
 }
 
+section('Provas dos chefes da v0.32 (pedidas pelo dono do jogo): Couraça de golpes, Ar Tóxico e Fuga, Golpe Devastador, Canto dos Ecos e Caos');
+{
+  const mkBoss = (mechanics, extra) => { const m = mon({ family: 'reptile', seed: 151 }); m.boss = Object.assign({ hp: 5, dmg: 1, cc: 0, mechanics }, extra || {}); return m; };
+  const duel = (mechanics, team, extra) => {
+    const bb = arena(team || [mon({ family: 'canine', seed: 152 }), mon({ family: 'canine', seed: 153 }), mon({ family: 'canine', seed: 154 })], [mkBoss(mechanics, extra)], { mode: 'boss' });
+    const boss = bb.fighters.find((f) => f.boss);
+    boss.mods = Object.assign({}, boss.mods, { ignorePhys: 0, thorns: 0 });
+    return { bb, boss, mine: bb.fighters.filter((f) => f.side === 0) };
+  };
+  const run = (D, secs) => { for (let t = 0; t < secs; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.stepBoss(D.boss, SIM_DT); } };
+  // 1) Couraça de golpes: segura o dano, conta acertos (não dano); quebrada, atordoa; sem quebrar, a nevasca
+  {
+    const D = duel([{ type: 'hitshield', every: 20, hits: 5, dur: 4, first: 1 }]), [pa, pb] = D.mine, B = D.boss.boss.hitshield;
+    run(D, 1.05);
+    check('Couraça: ergue na hora marcada', B.on && B.n === 0);
+    const h0 = D.boss.hp;
+    D.bb.dealDamage(pa, D.boss, 500, { type: 'physical' }); D.bb.dealDamage(pb, D.boss, 1, { type: 'elemental', element: 'fire' });
+    D.bb.dealDamage(pa, D.boss, 50, { type: 'true', dot: true });
+    check('... segura todo o dano e conta acertos, não dano (o dano ao longo do tempo não conta)', D.boss.hp === h0 && B.n === 2, B.n + ' acertos');
+    for (let i = 0; i < 3; i++) D.bb.dealDamage(pb, D.boss, 1, { type: 'physical' });
+    check('... no 5º acerto quebra e o chefe fica atordoado (mesmo resistindo a controle)', !B.on && D.bb.isCC(D.boss));
+    const E = duel([{ type: 'hitshield', every: 20, hits: 50, dur: 3, first: 1, power: 0.99 }]);
+    for (const f of E.mine) f.shield = f.maxHp;   // escudo não salva
+    run(E, 4.1);
+    check('Couraça: sem quebrar a tempo, a nevasca leva 99% da vida máxima de cada um (atravessa escudos)', E.mine.every((f) => Math.abs(f.hp - f.maxHp * 0.01) < 1e-6 * f.maxHp + 1e-6) && !E.boss.boss.hitshield.on,
+      E.mine.map((f) => (f.hp / f.maxHp).toFixed(3)).join(' '));
+  }
+  // 2) Ar Tóxico: as doses acumulam, matam com o tempo e só purificar zera; Fuga: corre para longe de todos
+  {
+    const D = duel([{ type: 'toxic', every: 1, power: 0.004, max: 40, first: 0.5 }]), pa = D.mine[0];
+    run(D, 3.6);
+    const s = D.bb.hasStatus(pa, 'toxic');
+    check('Ar Tóxico: uma dose por segundo em toda a equipe (as doses acumulam)', !!s && s.stacks === 4 && D.mine.every((f) => D.bb.hasStatus(f, 'toxic')), s && s.stacks);
+    const h0 = pa.hp, p0 = s.paidT || 0;
+    for (let t = 0; t < 1.02; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.updateStatuses(pa, SIM_DT); }
+    const lost = (h0 - pa.hp) / pa.pctHp / (s.paidT - p0);
+    check('... cada dose tira a sua parte da vida por segundo (4 doses: 1,6%/s)', Math.abs(lost - 0.016) < 1e-6, (lost * 100).toFixed(3) + '%/s');
+    D.bb.executeAbility(pa, ABILITIES.soothingSong, pa, null);
+    check('... e purificar (Canção Serena) zera as doses', !D.bb.hasStatus(pa, 'toxic'));
+    const F = duel([{ type: 'flee', speed: 1.6 }]);
+    F.bb.state = 'running';
+    for (const f of F.mine) { f.x = 240; f.y = 300; }
+    F.boss.x = 240; F.boss.y = 200;
+    const d0 = Math.min(...F.mine.map((f) => dhypot(f.x - F.boss.x, f.y - F.boss.y)));
+    for (const f of F.mine) { f.ai.approach = 0; f.mods.moveMult = 0.01; }
+    for (let t = 0; t < 2; t += SIM_DT) F.bb.update(SIM_DT);
+    const d1 = Math.min(...F.mine.map((f) => dhypot(f.x - F.boss.x, f.y - F.boss.y)));
+    check('Fuga: o chefe corre para longe da equipe', d1 > d0 + 40, d0.toFixed(0) + ' -> ' + d1.toFixed(0) + ' px');
+  }
+  // 3) Golpe Devastador: alvo (provocador, quem chama a atenção, o de menos vida) e golpe de novo quando derruba
+  {
+    const D = duel([{ type: 'crush', every: 30, cast: 1, power: 1, first: 50 }]), [pa, pb, pc] = D.mine;
+    pb.hp = pb.maxHp * 0.3;
+    check('Golpe Devastador: sem provocação, mira o de menos vida', D.bb.crushTarget(D.boss) === pb);
+    pc.mods.tauntAura = 1.5; pc.x = D.boss.x; pc.y = D.boss.y + D.boss.radius + pc.radius + 4;
+    check('... quem chama a atenção perto dele (Presença Imponente) puxa o golpe', D.bb.crushTarget(D.boss) === pc);
+    D.bb.addStatus(D.boss, 'taunted', 3, { src: pa }, pa);
+    check('... provocado, vai no provocador', D.bb.crushTarget(D.boss) === pa);
+    D.bb.removeStatus(D.boss, 'taunted');
+    pc.mods.tauntAura = 0;
+    pa.hp = 1; pb.hp = 2; pc.maxHp = pc.hp = 1e6;   // (o tanque de muita vida aguenta)
+    D.bb.executeAbility(D.boss, D.boss.boss.mechs[0].ab, pa, null);
+    check('... se derruba, golpeia o próximo na hora (dois caem num golpe só)', pa.ko && pb.ko && !pc.ko);
+    const T = duel([{ type: 'crush', every: 30, cast: 1, power: 1, first: 50 }]), [ta, tb] = T.mine;
+    tb.hp = 1; ta.maxHp = ta.hp = 1e6;
+    T.bb.addStatus(T.boss, 'taunted', 3, { src: ta }, ta);
+    T.bb.executeAbility(T.boss, T.boss.boss.mechs[0].ab, tb, null);
+    check('... provocar durante a conjuração desvia o golpe para o provocador', !tb.ko && ta.hp < ta.maxHp);
+  }
+  // 4) Canto dos Ecos: chama a versão fraca de outro chefe, um de cada vez; o eco some quando quem chamou cai
+  {
+    const eco = mon({ family: 'canine', seed: 161 });
+    const spec = { id: 'x', name: 'Eco de Teste', mon: eco, hp: 4, dmg: 2, cc: 0.3, mechanics: [{ type: 'pulse', every: 7, power: 0.2 }] };
+    const D = duel([{ type: 'summon', every: 5, hp: 0.5, dmg: 0.5, first: 1 }], null, { summons: [spec] });
+    run(D, 1.05);
+    const m1 = D.bb.fighters.filter((f) => f.minionOf);
+    check('Canto dos Ecos: chama um eco ao lado dele, com os comportamentos do chefe chamado (mais fracos)', m1.length === 1 && m1[0].side === 1 && m1[0].boss
+      && Math.abs(m1[0].boss.hp - 2) < 1e-9 && m1[0].boss.mechs[0].type === 'pulse' && Math.abs(m1[0].boss.mechs[0].power - 0.1) < 1e-9);
+    run(D, 6);
+    check('... um de cada vez (enquanto o eco está de pé, não chama outro)', D.bb.fighters.filter((f) => f.minionOf).length === 1);
+    D.bb.knockOut(D.boss, D.mine[0]);
+    check('... e o eco some quando quem o chamou cai', m1[0].ko && m1[0].dead);
+  }
+  // 5) Caos: cada conjuração sorteia o dano; quanto menos vida, mais golpes imensos
+  {
+    const D = duel([{ type: 'chaos', every: 30, min: 0.2, max: 2, spike: 0.8, huge: 8, power: 0.3, first: 50 }]), C = D.boss.boss.chaos;
+    const roll = (frac, n) => { D.boss.hp = D.boss.maxHp * frac; const out = []; for (let i = 0; i < n; i++) { D.bb.chaosRoll(D.boss); out.push(C.mult); } return out; };
+    const full = roll(1, 200), low = roll(0.1, 200);
+    const huge = (l) => l.filter((x) => x >= 8 * 0.85).length;
+    check('Caos: com a vida cheia, o dano fica na faixa (nada imenso)', full.every((x) => x >= 0.2 && x <= 2) && new Set(full.map((x) => x.toFixed(2))).size > 50);
+    check('... com pouca vida, muitos golpes imensos', huge(low) > 100, huge(low) + ' de 200');
+    C.mult = 3; run(D, SIM_DT);
+    const base = D.boss.boss.baseDmg;
+    check('... e o sorteio vale para todo o dano dele até a próxima conjuração', Math.abs(D.boss.boss.dmg - base * 3) < 1e-9);
+    // o mesmo golpe no mesmo alvo, com e sem o caos no chefe (multiplicador de volta a 1): contra o caos o escudo segura o triplo
+    C.mult = 1; run(D, SIM_DT);
+    const pa = D.mine[0], ha = pa.hp;
+    pa.shield = 10;
+    D.bb.dealDamage(D.boss, pa, 20, { type: 'true', noReact: true });
+    const kept = pa.shield, lostWith = ha - pa.hp;
+    pa.hp = ha; pa.shield = 10;
+    const keep = D.boss.boss.chaos; D.boss.boss.chaos = null;
+    D.bb.dealDamage(D.boss, pa, 20, { type: 'true', noReact: true });
+    D.boss.boss.chaos = keep;
+    const lostWithout = ha - pa.hp;
+    check('... contra o dano dela cada ponto de escudo segura o triplo (o mesmo golpe passa pelo escudo comum e não pelo dela)', C.shield === 3 && lostWith === 0 && lostWithout > 0
+      && Math.abs((10 - kept) * C.shield - (lostWithout + 10)) < 1e-6, 'escudo que sobrou ' + kept.toFixed(2) + ' · vida perdida sem o caos ' + lostWithout.toFixed(2));
+    C.mult = 2.5;
+    check('... e quando ela anuncia um golpe forte a IA trata o escudo como urgente', D.bb.chaosThreat(pa) && !D.bb.chaosThreat(D.boss));
+  }
+  check('toda prova nova tem a sua função-chave (o Canto dos Ecos responde com as provas de quem ele chama)', ['hitshield', 'toxic', 'flee', 'crush', 'chaos'].every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
+}
+
 section('Tamanho, velocidade e esquiva (esquivar é especial: só com fonte)');
 {
   // um com Agilidade (fonte de esquiva) e outro de corpo pesado com Protetor (nenhuma fonte)
@@ -495,7 +608,7 @@ section('Raças: função primária e secundária; as forças e as fraquezas sae
   const most = Math.max(...FAMILY_IDS.filter((f) => f !== 'humanoid').map((f) => FAMILIES[f].keys.length));
   check('o Humanoide (versátil) responde a mais provas que qualquer outra raça, mas não a todas', FAMILIES.humanoid.keys.length > most && FAMILIES.humanoid.keys.length < KEY_IDS.length, FAMILIES.humanoid.keys.length + ' x ' + most);
   check('toda prova de chefe tem resposta em pelo menos 2 raças', KEY_IDS.every((k) => familiesWithKey(k).length >= 2), KEY_IDS.map((k) => k + ':' + familiesWithKey(k).length).join(' '));
-  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt'];
+  const MECHS = ['charge', 'pulse', 'regen', 'shell', 'enrage', 'thorns', 'ethereal', 'noheal', 'silence', 'unstoppable', 'hunt', 'hitshield', 'toxic', 'flee', 'crush', 'chaos'];
   check('todo comportamento de chefe tem a sua função-chave de resposta', MECHS.every((t) => KEY_IDS.some((k) => KEY_FUNCTIONS[k].answers.includes(t))));
   check('as habilidades com função-chave existem e toda parte tem pelo menos 2 no leque', Object.keys(ABILITY_KEYS).every((a) => ABILITIES[a])
     && FAMILY_IDS.every((f) => SLOTS4.every((slot) => FAMILIES[f].parts[slot].every((p) => p.pool.length >= 2))));
@@ -666,7 +779,7 @@ section('Diferença de nível e Formação contra chefes');
 section('Chefes: criaturas únicas (modelo inteiro, porte e kit próprio)');
 {
   const SLOTS = ['basic', 'passive', 'special', 'special'];
-  check('12 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 12 && BOSS_MODEL_IDS.every((id) => {
+  check('17 criaturas, cada uma com porte, nomes das partes e kit de 4 habilidades (básica, passiva e 2 especiais)', BOSS_MODEL_IDS.length === 17 && BOSS_MODEL_IDS.every((id) => {
     const b = BOSS_MODELS[id];
     return BOSS_PORTES[b.porte] && b.kit.length === 4 && b.kit.every((k, i) => ABILITIES[k] && ABILITIES[k].boss && ABILITIES[k].slot === SLOTS[i] && BUILD_ROLE[k] && AB_TEXT[k]) &&
       ['head', 'arms', 'legs', 'body', 'special'].every((sl) => typeof b.parts[sl] === 'string');
@@ -1093,6 +1206,27 @@ section('Docilização: revanche com 15% da vida');
   const w = bt.realFighters(1)[0];
   check('selvagem volta com 15% da vida', !w.ko && Math.abs(w.hp / w.maxHp - 0.15) < 1e-9);
   check('chance = docilidade × eficácia', Math.abs(docilityChance(B) * POTIONS.serene.efficacy - docilityChance(B) * 0.85) < 1e-12);
+}
+
+section('Docilização pela diferença de nível (v0.34)');
+{
+  // o selvagem comparado ao monstro mais forte de quem lutou: mesmo nível ou abaixo, mais fácil; acima, bem mais difícil
+  check('mesmo nível: ×' + fmtNum(TAME_LEVEL.same) + ' (mais fácil que antes)', tameLevelMult(20, 20) === TAME_LEVEL.same && TAME_LEVEL.same > 1);
+  check('cada nível abaixo soma ' + fmtNum(TAME_LEVEL.perBelow) + ' (até ×' + fmtNum(TAME_LEVEL.max) + ')', Math.abs(tameLevelMult(17, 20) - (TAME_LEVEL.same + 3 * TAME_LEVEL.perBelow)) < 1e-12 && tameLevelMult(1, 60) === TAME_LEVEL.max);
+  check('cada nível acima corta pela metade (1 acima ×0,8; 3 acima ×0,2; 5 acima ×0,05)', Math.abs(tameLevelMult(21, 20) - 0.8) < 1e-12 && Math.abs(tameLevelMult(23, 20) - 0.2) < 1e-12 && Math.abs(tameLevelMult(25, 20) - 0.05) < 1e-12);
+  let mono = true;
+  for (let d = -15; d < 12; d++) if (tameLevelMult(30 + d + 1, 30) > tameLevelMult(30 + d, 30) + 1e-12) mono = false;
+  check('quanto mais alto o selvagem, mais difícil (nunca sobe)', mono);
+  const W = mon({ family: 'canine', level: 10, seed: 63 });
+  const exp = docilityChance(W) * tameLevelMult(10, 10) * POTIONS.docile.efficacy * 1.1;
+  check('chance final = docilidade × nível × eficácia × (1 + bônus)', Math.abs(tameChance(W, 10, POTIONS.docile.efficacy, 0.1) - Math.min(0.99, exp)) < 1e-12);
+  check('a chance nunca passa de 99%', tameChance(W, 90, 5, 3) === 0.99);
+  check('no começo do jogo a Poção Dócil fica bem mais fácil no mesmo nível', tameChance(W, 10, POTIONS.docile.efficacy, 0) > docilityChance(W) * POTIONS.docile.efficacy * 1.5);
+  check('5 níveis acima da equipe: menos de 1/10 da chance de antes', tameChance(W, 5, POTIONS.docile.efficacy, 0) < docilityChance(W) * POTIONS.docile.efficacy / 10);
+  // o servidor e a tela fazem a mesma conta, a partir do mais forte de quem lutou
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), csrc = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o servidor sorteia com tameChance e o mais forte da equipe da luta', /G\.tameChance\(wild, top,/.test(gsrc) && /const top = Math\.max\(1, \.\.\.rec\.setup\.teamA\.map/.test(gsrc));
+  check('a tela mostra a mesma conta (tameChance, o mais forte da luta)', /tameChance\(wild, top, POTIONS\[p\]\.efficacy, extra\)/.test(csrc) && /ctx\.teamTop = Math\.max\(1, \.\.\.r\.battle\.setup\.teamA\.map/.test(csrc));
 }
 
 section('Níveis de 1 a 100 e experiência');
@@ -1837,18 +1971,21 @@ section('Mundo: conteúdo (conteudo/) conferido');
     check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
     check('todo bioma tem pelo menos um mapa com monstros', G.BIOME_IDS.every((b) => Object.values(c.maps).some((m) => m.biome === b && m.spawns.length)));
     const trainers = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.biome != null && n.trainer.idx != null);
-    check('os 24 treinadores dos 8 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 24);
-    // v0.23: as regiões da história são uma escada do 1 ao 50 (cada uma começa onde a anterior termina, sem se misturar),
-    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem
-    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+    check('os 39 treinadores dos 13 locais estão no mundo', new Set(trainers.map((n) => n.trainer.key)).size === 39);
+    // v0.23: as regiões da história são uma escada (cada uma começa onde a anterior termina, sem se misturar),
+    // com o Soberano no topo, os treinadores na faixa da região e os Bosses Globais acima de onde abrem;
+    // v0.32: a escada vai até o 100 (Colina Nevada, Laboratório Destruído, Núcleo da Terra, O Paraíso e O Vazio)
+    const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
     const bandOf = (id) => { const z = c.maps[id].spawns.map((x) => x.levels); return [Math.min(...z.map((l) => l[0])), Math.max(...z.map((l) => l[1]))]; };
     const bands = STORY.map(bandOf);
-    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 50', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 50,
+    check('regiões em escada: cada uma começa logo depois da anterior (sem sobrepor) e a última chega ao 100', bands[0][0] === 1 && bands.every((b, i) => i === 0 || b[0] === bands[i - 1][1] + 1) && bands[bands.length - 1][1] === 100,
       bands.map((b, i) => STORY[i] + ' ' + b.join('-')).join(', '));
     check('... cada região com pelo menos 5 níveis para subir lá dentro, e a faixa do bioma igual à da região (treinadores gerados)',
       bands.every(([a, b]) => b - a >= 5) && STORY.every((id, i) => JSON.stringify(G.BIOMES[c.maps[id].biome].levels) === JSON.stringify(bands[i])));
-    const sovs = STORY.map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
-    check('o Soberano de cada região fica no topo da faixa dela', sovs.every((b, i) => b && b.mon.level === bands[i][1]), sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
+    // (O Paraíso e O Vazio não têm Soberano: lá ficam a Baleia Celeste e A Verdade, Bosses Globais)
+    const sovs = STORY.slice(0, 11).map((id) => Object.values(c.bosses).find((b) => b.type === 'regional' && b.map === id));
+    check('o Soberano de cada região fica no topo da faixa dela (11 Soberanos, do Bosque ao Núcleo da Terra)', sovs.every((b, i) => b && b.mon.level === bands[i][1]) && Object.values(c.bosses).filter((b) => b.type === 'regional').length === 11,
+      sovs.map((b) => b && b.id + ' ' + b.mon.level).join(', '));
     const mapOfNpc = {};
     for (const m of Object.values(c.maps)) for (const n of m.npcs) mapOfNpc[n.id] = m.id;
     const outOfBand = Object.values(c.npcs).filter((n) => n.trainer && n.trainer.team && STORY.includes(mapOfNpc[n.id])).filter((n) => {
@@ -1857,9 +1994,10 @@ section('Mundo: conteúdo (conteudo/) conferido');
     });
     check('treinadores com equipe escrita ficam na faixa da região do mapa deles', !outOfBand.length, outOfBand.map((n) => n.id).join(', '));
     // cada Boss Global abre depois de um capítulo: fica acima da faixa daquela região, ao alcance do teto das lutas
-    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario' };
+    // (v0.32: a Baleia Celeste e A Verdade, a final, abrem no Paraíso)
+    const OPENS = { hidra_do_brejo: 'planicie', tita_de_basalto: 'ruinas', dragao_da_tormenta: 'santuario', arauto_do_eclipse: 'santuario', baleia_celeste: 'paraiso', a_verdade: 'paraiso' };
     const gb = Object.values(c.bosses).filter((b) => b.type === 'global');
-    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 4 && gb.every((b) => {
+    check('Bosses Globais: acima da região em que abrem e a até ' + G.LEVEL_CAP + ' níveis do topo dela', gb.length === 6 && gb.every((b) => {
       const top = bands[STORY.indexOf(OPENS[b.id])][1];
       return b.mon.level > top && b.mon.level <= top + G.LEVEL_CAP;
     }), gb.map((b) => b.id + ' ' + b.mon.level).join(', '));
@@ -1942,6 +2080,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   const blocked = bosque.objects.find((o) => o[0] === 'tree');
   bosque.npcs.push({ id: 'morador_1', x: blocked[1], y: blocked[2] });
   bosque.npcs.push({ id: 'treinador_rio_0', x: bosque.spawn[0] + 1, y: bosque.spawn[1] });
+  bosque.music = 'discoteca';
   W('mapas/bosque.json', bosque);
   const dlg = J('dialogos/guia.json');
   dlg.nodes.boas_vindas.choices[0].next = 'no_que_nao_existe';
@@ -1970,6 +2109,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
   check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
+  check('aponta música de mapa que não existe', has(/mapas\/bosque\.json: "music" desconhecida: discoteca/));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -2022,10 +2162,11 @@ section('Montarias únicas e animações de coleta (v0.22)');
   const saddles = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'saddle');
   check('toda sela traz uma montaria própria (modelo de js/models/mounts.js, nada do gerador de monstros)', saddles.length >= 12 && saddles.every((id) => {
     const m = ITEMS[id].mount;
-    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => k === 'model' || k === 'swim');
+    return m && typeof m.model === 'string' && !!Mounts.def(m.model) && !m.look && !m.family && Object.keys(m).every((k) => ['model', 'swim', 'fly', 'boat'].includes(k));
   }), saddles.filter((id) => !ITEMS[id].mount || !Mounts.def(ITEMS[id].mount.model)).join());
   check('... cada sela com a sua criatura (nenhuma repetida) e nada a mais registrado', new Set(saddles.map((id) => ITEMS[id].mount.model)).size === saddles.length && Mounts.ids().length === saddles.length);
   check('a sela que nada (água funda) é a da montaria que nada, e só ela', saddles.every((id) => !!ITEMS[id].mount.swim === !!Mounts.def(ITEMS[id].mount.model).swim));
+  check('... a que voa é a da montaria que voa, e o barco é o do modelo de barco (v0.29)', saddles.every((id) => !!ITEMS[id].mount.fly === !!Mounts.def(ITEMS[id].mount.model).fly && !!ITEMS[id].mount.boat === !!Mounts.def(ITEMS[id].mount.model).boat));
   const poses = (id) => ['idle', 'breath', 'blink'].concat(Array.from({ length: Mounts.RUN }, (_, i) => 'run' + i)).concat(Mounts.def(id).swim ? Array.from({ length: Mounts.SWIM }, (_, i) => 'swim' + i).concat(['swimI']) : []);
   const bad = [];
   for (const id of Mounts.ids()) for (const p of poses(id)) {
@@ -2035,7 +2176,8 @@ section('Montarias únicas e animações de coleta (v0.22)');
   }
   check('toda montaria monta todas as poses (parada, respirando, piscando, ' + Mounts.RUN + ' de corrida e as de nado), com assento', !bad.length, bad.slice(0, 6).join(', '));
   const sig = (b) => JSON.stringify(b.prims);
-  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
+  // (o barco não corre em terra: lá o treinador anda a pé; ele rema na água, conferido na seção do barco)
+  check('a corrida anda de verdade: os quadros mudam ao longo do passo', Mounts.ids().filter((id) => !Mounts.def(id).boat).every((id) => new Set([0, 1, 2, 3, 4, 5].map((i) => sig(Mounts.build(id, 'run' + i)))).size >= 4));
   // o desenho de verdade de cada uma (de três quartos), e o treinador sentado nela, juntados pela profundidade
   const drawn = Mounts.ids().map((id) => {
     const mf = Mounts.frame(id, 'se', 'idle'), rf = Avatar.raw(DEFAULT_LOOK, 'se', 'ride');
@@ -2043,8 +2185,10 @@ section('Montarias únicas e animações de coleta (v0.22)');
     const n = (f) => { let k = 0; for (const v of f.buf) if (v >>> 24) k++; return k; };
     return { id, mount: n(mf), rider: n(rf), both: n(c), inside: mf.ax + mf.seat[0] >= 0 && mf.ax + mf.seat[0] < mf.w && mf.ay + mf.seat[1] >= 0 && mf.ay + mf.seat[1] < mf.h };
   });
-  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4),
-    drawn.filter((d) => !(d.mount > 300 && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
+  // (o barco é menor que as criaturas: o treinador senta dentro dele)
+  const bigEnough = (d) => d.mount > (Mounts.def(d.id).boat ? 200 : 300);
+  check('cada montaria aparece desenhada, com o assento sobre ela e o treinador aparecendo por cima', drawn.every((d) => bigEnough(d) && d.inside && d.both > d.mount + d.rider * 0.4),
+    drawn.filter((d) => !(bigEnough(d) && d.inside && d.both > d.mount + d.rider * 0.4)).map((d) => d.id + ' ' + d.mount + '/' + d.rider + '/' + d.both).join(', '));
   // coleta: ferramenta na mão (as 3 fases), dos dois lados, a pé e montado; a mão alcança o cabo (braço de 2 ossos)
   const tools = ['pick', 'axe', 'hoe', 'rod'];
   let reach = true, built = true, mirror = true;
@@ -2073,6 +2217,244 @@ section('Montarias únicas e animações de coleta (v0.22)');
   check('todo som pedido pela tela existe em js/audio.js (golpes de coleta, pesca, bumerangue)', ['mine', 'chop', 'dig', 'cast', 'splash', 'whirl'].every((n) => asked.has(n)) && !missing.length, missing.join(', '));
 }
 
+section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das Águas na água');
+{
+  const { loadShared } = require('../server/shared');
+  const { loadContent, waterFar } = require('../server/content');
+  const G = loadShared();
+  // o Barco de Madeira: montaria da missão, presa à conta, só na água
+  const boat = G.ITEMS.sl_barco, def = Mounts.def('barco');
+  check('Barco de Madeira: sela que navega (modelo próprio que só aparece na água)', !!boat && boat.kind === 'saddle' && boat.mount.boat === true && boat.mount.swim === true && !!def && def.boat === true && def.swim === true);
+  check('... preso à conta: não se vende (sem preço), não é de profissão (fora do Mercado) e não está na Oficina', boat.bound === true && !(boat.sell > 0) && !boat.job && !G.JOB_SHOP_IDS.includes('sl_barco'));
+  const sig = (b) => JSON.stringify(b.prims);
+  const rows = [0, 1, 2, 3].map((i) => Mounts.build('barco', 'swim' + i));
+  check('... os remos remam: os 4 quadros de nado são diferentes e todos cortam na linha da água', new Set(rows.map(sig)).size === 4 && rows.every((b) => b.clipY === 0));
+  // a receita do casco é da missão: não cai, não está na Oficina e não se troca
+  const rc = G.JOB_RECIPES.casco_barco, scroll = G.ITEMS.rc_casco_barco;
+  check('receita do Casco de Barco: do Domador nível 1, da missão oficina_barco, com ingredientes comuns de nível 1', !!rc && rc.job === 'tamer' && rc.lv === 1 && rc.quest === 'oficina_barco' && rc.out.item === 'casco_barco'
+    && Object.keys(rc.cost).every((id) => G.ITEMS[id].kind === 'resource' && G.ITEMS[id].lv === 1 && G.ITEMS[id].rarity === 'comum'));
+  check('... o pergaminho e o casco são presos à conta (não se vendem nem se trocam)', scroll.bound === true && !(scroll.sell > 0) && G.ITEMS.casco_barco.bound === true && G.ITEMS.casco_barco.kind === 'quest' && !G.JOB_SHOP_IDS.includes('rc_casco_barco'));
+  // como cada sela atravessa a água funda
+  const how = (id) => G.mountWater(G.ITEMS[id].mount);
+  check('água funda: o barco navega, Tartaruga, Peixe-Voador e Dragão nadam, Grifo e Fênix voam; as outras não entram',
+    how('sl_barco') === 'boat' && how('sl_tartaruga') === 'swim' && how('sl_peixeVoador') === 'swim' && how('sl_dragao') === 'swim' && how('sl_grifo') === 'fly' && how('sl_fenix') === 'fly'
+    && ['sl_lobo', 'sl_lagarto', 'sl_ave', 'sl_lince', 'sl_loboAlfa', 'sl_tigre', 'sl_unicornio'].every((id) => how(id) === null));
+  const fxWith = (sela, mounted) => G.trainerFx({ gear: { sela, mounted } });
+  check('... e o treinador só anda na água montado nela (trainerFx.water)', fxWith('sl_barco', true).water && fxWith('sl_grifo', true).water && fxWith('sl_tartaruga', true).water
+    && !fxWith('sl_barco', false).water && !fxWith('sl_lobo', true).water && fxWith('sl_grifo', true).fly && !fxWith('sl_grifo', true).swim && fxWith('sl_barco', true).boat);
+  check('... e a ficha da sela diz isso', /voa por cima da água funda/.test(G.ITEMS.sl_grifo.desc) && /voa por cima da água funda/.test(G.ITEMS.sl_fenix.desc) && /nadando/.test(G.ITEMS.sl_tartaruga.desc));
+  check('só os Peixes vivem na água (raça aquática)', G.FAMILY_IDS.filter((f) => G.familyAquatic(f)).join() === 'fish');
+  // água navegável: água funda sem objeto que bloqueie (vitória-régia e junco não bloqueiam; tronco morto sim)
+  const wmap = { width: 3, height: 1, ground: ['www'], objects: [['lilypad', 0, 0], ['deadTree', 2, 0]] };
+  const wg = G.buildWaterGrid(wmap);
+  check('grade da água: vitória-régia deixa passar, tronco morto na água bloqueia', wg[0] === 1 && wg[1] === 1 && wg[2] === 0);
+  let c = null;
+  try { c = loadContent(G); } catch (e) { /* o teste do conteúdo já acusa */ }
+  if (c) {
+    const rio = c.maps.rio, pantano = c.maps.pantano;
+    check('Rio Cristalino maior, com o Lago Cristalino ao norte (48x50) e o Pântano com a Lagoa Escura a leste (62x34)', rio.width === 48 && rio.height === 50 && pantano.width === 62 && pantano.height === 34);
+    let lake = 0;
+    for (let i = 0; i < rio.water.length; i++) lake += rio.water[i];
+    check('... o rio tem bem mais água que antes (lago grande para navegar)', lake > 600, String(lake));
+    // toda área com peixes tem água; os peixes nascem na água e os outros em terra
+    const bad = [];
+    for (const m of Object.values(c.maps)) for (const sp of m.spawns) {
+      const fams = Object.entries(sp.families || G.BIOMES[m.biome].spawns).filter(([, v]) => v > 0).map(([f]) => f);
+      if (fams.includes('fish') && !sp.water.length) bad.push(m.id + ':' + sp.id);
+      if (sp.water.some(([x, y]) => !m.water[y * m.width + x]) || sp.cells.some(([x, y]) => m.grid[y * m.width + x] !== 1)) bad.push(m.id + ':' + sp.id + ' (célula errada)');
+    }
+    check('toda área com peixes tem água funda, e as células de água e de terra de cada área são as certas', !bad.length, bad.join(', '));
+    // a Dama das Águas mora no meio do lago, longe da margem: a pé ninguém chega (nem fica a BOSS_RANGE dela)
+    const dama = c.bosses.dama_das_aguas;
+    const far = waterFar(rio, G.BOSS_RANGE + 1);
+    check('a Dama das Águas é chefe da água: mora na água funda do lago, a mais de ' + G.BOSS_RANGE + ' células da terra firme', dama.water === true && rio.water[dama.y * rio.width + dama.x] === 1 && far[dama.y * rio.width + dama.x] === 1 && !!dama.farWater);
+    let roam = 0;
+    for (let y = dama.y - G.BOSS_ROAM; y <= dama.y + G.BOSS_ROAM; y++) for (let x = dama.x - G.BOSS_ROAM; x <= dama.x + G.BOSS_ROAM; x++) if (x >= 0 && y >= 0 && x < rio.width && y < rio.height && dama.farWater[y * rio.width + x]) roam++;
+    check('... e tem água longe da margem para passear em volta da casa', roam >= 20, String(roam));
+    const others = Object.values(c.bosses).filter((b) => b.id !== 'dama_das_aguas');
+    check('... os outros chefes continuam em terra', others.every((b) => !b.water && c.maps[b.map].grid[b.y * c.maps[b.map].width + b.x] === 1));
+    // a vila (lugar do tutorial das profissões) só tem recursos comuns; a missão e o capítulo 2
+    check('recursos da vila: só comuns (o tutorial sempre acha Galhos de Pinho e Minério de Cobre)', c.resources.vila.rarities && c.resources.vila.rarities.comum > 0 && G.JOB_RARITY_IDS.filter((r) => r !== 'comum').every((r) => !c.resources.vila.rarities[r]));
+    const q = c.quests.oficina_barco, cap2 = c.quests.cap2_rio;
+    const types = q ? q.steps.map((st) => st.goal.type).join() : '';
+    check('missão-tutorial O Barco de Madeira: coletar com machado e picareta, aprender a receita, fabricar na bancada e entregar o casco', types === 'collect,collect,learn,craft,talk' && q.rewards.items.sl_barco === 1
+      && q.steps[0].goal.item === 'r_galhos_1' && q.steps[1].goal.item === 'r_minerio_1' && q.steps[3].goal.recipe === 'casco_barco');
+    const iq = cap2.steps.findIndex((st) => st.goal.type === 'quest'), ib = cap2.steps.findIndex((st) => st.goal.boss === 'dama_das_aguas');
+    check('... e o capítulo 2 pede o barco antes da Dama das Águas', iq >= 0 && cap2.steps[iq].goal.quest === 'oficina_barco' && ib === iq + 1);
+    check('dica do barco no tutorial', !!G.TIPS.barco);
+    // montar é um toque só (v0.32.1): o botão da montaria no mapa e Montar numa sela da Bolsa (equipar já monta)
+    const ids = Object.keys(G.TIPS), tipMount = G.TIPS.montaria;
+    check('dica da montaria: aponta o botão do mapa e vem antes da do barco (que espera por ela)', !!tipMount && tipMount.target === '.wh-mount-btn:not(.hidden)'
+      && ids.indexOf('montaria') < ids.indexOf('barco') && G.TIPS.barco.after === 'montaria');
+    const old = /Profissões › Equipamento|monte para valer|Bolsa › Equipar|Equipe como sela|Equipe o barco/;
+    const oficina = JSON.stringify(c.dialogues.oficina || {});
+    check('tutorial, falas e a ficha do barco sem o caminho antigo (equipar numa tela e montar em outra)', !old.test(tipMount.text + G.TIPS.barco.text + G.ITEMS.sl_barco.desc) && !old.test(oficina)
+      && /botão da montaria/.test(oficina) && /botão da montaria/.test(G.ITEMS.sl_barco.desc));
+    const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), bag = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
+    check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.menuBtn, h\.mountBtn/.test(wv));
+    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle' \? el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
+  }
+}
+
+section('Ícones dos itens (v0.30): todo item, poção, oferta, cosmético e moeda tem o seu');
+{
+  // js/itemicons.js é só da tela: o desenho (pixels) é conferido aqui, sem canvas
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/itemicons.js'), 'utf8'), { filename: 'js/itemicons.js' });
+  const letters = new Set('abcdefghi'.split('').concat(Object.keys(ItemIcons.FIXED)));
+  const badTpl = [];
+  for (const [name, def] of Object.entries(ItemIcons.TPL)) {
+    const L = ItemIcons.layerPixels(name);
+    const chars = L.rows.join('').replace(/\./g, '');
+    if (!L.rows.length || L.w > 16 || L.h > 16 || L.x < 0 || L.y < 0 || L.x + L.w > 16 || L.y + L.h > 16 || [...chars].some((ch) => !letters.has(ch)) || !chars.length) badTpl.push(name);
+    void def;
+  }
+  check('todo modelo de ícone cabe em 16x16 e só usa cores conhecidas', !badTpl.length, badTpl.join(', '));
+  const refs = ITEM_IDS.slice().concat(POTION_IDS.map((id) => 'p:' + id), CRYSTAL_SHOP_IDS.map((id) => 'cs:' + id), COSMETIC_IDS.map((id) => 'cos:' + id),
+    JOB_IDS.map((id) => 'job:' + id), ['gold', 'crystals', 'dna', 'energy', 'xp', 'title', 'pass']);
+  const missing = [], generic = [], faint = [];
+  for (const ref of refs) {
+    const sp = ItemIcons.spec(ref);
+    if (!sp || !sp.t.length || sp.t.some((t) => !ItemIcons.TPL[t])) { missing.push(ref); continue; }
+    // a caixinha de presente é só para item de história sem desenho próprio
+    if (sp.t[0] === 'box' && !(ITEMS[ref] && ITEMS[ref].kind === 'quest')) generic.push(ref);
+    if (ItemIcons.pixels(sp).filter(Boolean).length < 30) faint.push(ref);
+  }
+  check('todo item (' + ITEM_IDS.length + '), poção, oferta da Loja de Cristais, cosmético, profissão e moeda tem ícone', !missing.length, missing.join(', '));
+  check('... com desenho próprio (nada cai no ícone genérico)', !generic.length, generic.slice(0, 12).join(', '));
+  check('... e visível (bastante pixel pintado)', !faint.length, faint.slice(0, 12).join(', '));
+  // cada categoria de recurso tem o seu desenho; dentro dela, o nível muda a cor (metal, madeira, gema, peixe...)
+  const catTpl = {};
+  for (const cat of RES_CAT_IDS) catTpl[cat] = ItemIcons.spec(resId(cat, 1)).t[0];
+  const sameCat = RES_CAT_IDS.filter((c) => !['minLend', 'madLend', 'fazLend', 'cacLend', 'pesLend'].includes(c))
+    .filter((c, i, all) => all.some((o) => o !== c && catTpl[o] === catTpl[c] && RES_CATS[o].job === RES_CATS[c].job));
+  check('recursos: cada categoria da mesma profissão tem um desenho diferente', !sameCat.length, sameCat.join(', '));
+  const flat = ['minerio', 'gema', 'galhos', 'peixe', 'flor'].filter((cat) => new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lv) => ItemIcons.spec(resId(cat, lv)).a)).size < 8);
+  check('... e o nível muda a cor (metal, gema, madeira, peixe, flor)', !flat.length, flat.join(', '));
+  check('raridade no ícone: recurso pela raridade dele, obra-prima lendária, receita rara marcada', ItemIcons.rarityOf('r_gema_3') === 'raro' && ItemIcons.rarityOf('r_pesLend_1') === 'lendario'
+    && ItemIcons.rarityOf('j_colar_vinculo') === 'lendario' && ItemIcons.rarityOf('rc_colar_1') === 'raro' && ItemIcons.rarityOf('rc_anel_1') === null);
+  check('receita = o que ela faz + o pergaminho', ItemIcons.spec('rc_anel_3').t.join() === ItemIcons.spec('j_anel_3').t.concat(['scrollSm']).join()
+    && ItemIcons.spec('rc_pocao_serene_3').t.includes('scrollSm') && ItemIcons.spec('rc_pocao_serene_3').a === POTIONS.serene.color);
+  // itens da história (conteudo/itens.json): carta, coleira, fragmentos, página
+  const story = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/itens.json'), 'utf8'));
+  const storyItems = story.items || story;
+  const storyBox = Object.entries(storyItems).filter(([id, d]) => ItemIcons.spec(Object.assign({ id }, d)).t[0] === 'box').map(([id]) => id);
+  check('itens de história com desenho próprio (carta, coleira, fragmentos, página)', !storyBox.length, storyBox.join(', '));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/itemicons.js depois dos dados e antes de js/ui.js', idx.indexOf('js/data/jobs.js') > 0 && idx.indexOf('js/itemicons.js') > idx.indexOf('js/data/jobs.js') && idx.indexOf('js/ui.js') > idx.indexOf('js/itemicons.js'));
+  // as telas de itens usam os ícones (nada das bolinhas de cor de antes)
+  const scr = ['js/systems.js', 'js/jobs.js', 'js/game.js', 'js/social.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  check('as telas usam os ícones (bolsa, lojas, Oficina, Mercado, troca, prêmios), nada de bolinha de cor', !/potion-dot|item-dot/.test(scr));
+}
+
+section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinístico');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/data/events.js'), 'utf8');
+  const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
+  check('o mini game só usa matemática determinística (sem Math.sin/cos/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
+  const F = FISH_GAME;
+  check('números do original: barra 96 + 8 por nível, gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568',
+    fishBarSize(0) === 96 && fishBarSize(1) === 104 && fishBarSize(10) === 176 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
+  check('... medida começa em 0,3, +0,002 com o peixe na barra e -0,003 fora; baú +0,0135/-0,01; 800 ms fora = -1 cm', F.catchStart === 0.3 && F.catchIn === 0.002 && F.catchOut === 0.003
+    && F.treasureIn === 0.0135 && F.treasureOut === 0.01 && F.sizeTicks === 48 && FISH_TPS === 60);
+  // piloto que joga bem (segura quando o peixe está acima do meio da barra) e o que não toca nunca
+  const play = (sess, ctl) => {
+    const g = fishGame(sess), toggles = [];
+    let last = false;
+    while (!g.done) { const want = ctl(g); if (want !== last) { toggles.push(g.t); last = want; } g.step(want); }
+    return { g, toggles };
+  };
+  const auto = (g) => { const c = g.pos + 24, mid = g.bar + g.barH / 2; return c < mid - 4 || (c < mid + 10 && g.barSpeed > 1.2); };
+  const sessOf = (fish, seed, lv = 4, treasure = false) => ({ seed, fish, frac: (seed % 1000) / 1000, treasure, lv });
+  // o servidor joga de novo com os toques: mesmo resultado; e um "aparelho" com o arquivo carregado à parte também
+  const dev = vm.createContext({ console });
+  vm.runInContext('var ITEMS = {}; var ITEM_IDS = [];', dev);
+  for (const f of ['js/util.js', 'js/data/events.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), dev, { filename: f });
+  const devRun = vm.runInContext('fishGameRun', dev);
+  let same = 0, total = 0, firstDiff = '';
+  for (let i = 0; i < 36; i++) {
+    const rng = makeRng(777 + i);
+    const sess = sessOf(FISH_IDS[i % FISH_IDS.length], 1000 + i * 7919, rng.int(0, 10), rng() < 0.5);
+    // toques aleatórios (e alguns do piloto)
+    let toggles;
+    if (i % 2) { toggles = []; let t = 0; while (t < 2000) { t += rng.int(1, 40); toggles.push(t); } }
+    else toggles = play(sess, auto).toggles;
+    const a = fishGameRun(sess, toggles), b = fishGameRun(sess, toggles), c = devRun(JSON.parse(JSON.stringify(sess)), toggles.slice());
+    total++;
+    if (JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(a) === JSON.stringify(c)) same++;
+    else if (!firstDiff) firstDiff = sess.fish + ' ' + JSON.stringify(a) + ' x ' + JSON.stringify(c);
+  }
+  check('36 pescarias: a mesma sessão e os mesmos toques dão o mesmo resultado (servidor, de novo e no "aparelho")', same === total, same + '/' + total + ' ' + firstDiff);
+  // o que o piloto joga ao vivo é o que o servidor confere com os toques
+  const live = play(sessOf('carpa', 4242), auto), replay = fishGameRun(sessOf('carpa', 4242), live.toggles);
+  check('o jogo ao vivo e o replay dos toques terminam iguais (pegou, quadros, tamanho, perfeito)', live.g.caught === replay.caught && live.g.t === replay.ticks && live.g.size === replay.size && live.g.perfect === replay.perfect);
+  const rate = (ids, ctl, lv) => {
+    let ok = 0, n = 0;
+    for (const id of ids) for (let k = 0; k < 12; k++) { n++; if (play(sessOf(id, 50 + k * 131, lv), ctl).g.caught) ok++; }
+    return ok / n;
+  };
+  const easy = FISH_IDS.filter((id) => FISH_SPECIES[id].rar === 'comum'), hard = FISH_IDS.filter((id) => FISH_SPECIES[id].diff >= 70);
+  const easyAuto = rate(easy, auto, 4), hardNone = rate(hard, () => false, 4);
+  check('jogando bem, os comuns quase sempre saem (' + Math.round(easyAuto * 100) + '%)', easyAuto >= 0.85);
+  check('sem tocar na tela, os difíceis escapam (' + Math.round(hardNone * 100) + '% pegos)', hardNone <= 0.2);
+  const fast = play(sessOf('lambari', 99), () => false);
+  check('pegar leva pelo menos (1 - 0,3) / 0,002 = 350 quadros (~6 s)', !fast.g.caught || fast.g.t >= 350);
+  // fora da barra o peixe perde tamanho; perfeito sobe a qualidade; pontos pela espécie x qualidade + tesouro
+  const g0 = fishGame(sessOf('espada', 7, 0)), size0 = g0.size;
+  let outTicks = 0;
+  while (!g0.done && outTicks < 100) { g0.step(true); if (!g0.inBar) outTicks++; }
+  check('fora da barra o peixe encolhe 1 cm a cada 48 quadros', outTicks < 100 || g0.size < size0);
+  const pts = (q, tr) => fishPoints('koi', { caught: true, quality: q, treasure: tr });
+  check('pontos: base da espécie x Normal 1 / Prata 1,25 / Ouro 1,5 / Irídio 2, +25 do tesouro', pts(0).total === 80 && pts(1).total === 100 && pts(2).total === 120 && pts(3).total === 160 && pts(0, true).total === 105
+    && fishPoints('koi', { caught: false, quality: 3, treasure: true }).total === 0);
+  check('toques inválidos são recusados (fora de ordem, repetidos, não inteiros, demais, depois do fim)', fishTogglesOk([0, 5, 9]) && !fishTogglesOk([5, 5]) && !fishTogglesOk([9, 3]) && !fishTogglesOk([1.5])
+    && !fishTogglesOk([F.maxTicks + 1]) && !fishTogglesOk(Array.from({ length: F.maxToggles + 1 }, (_, i) => i)) && !fishTogglesOk('1,2'));
+  // espécies, raridades e a fisgada
+  const rars = new Set(FISH_IDS.map((id) => FISH_SPECIES[id].rar));
+  check('12 espécies, de todas as raridades, cada uma com jeito, tamanho e pontos', FISH_IDS.length === 12 && JOB_RARITY_IDS.every((r) => rars.has(r))
+    && FISH_IDS.every((id) => { const sp = FISH_SPECIES[id]; return FISH_MOTIONS.includes(sp.motion) && sp.size[0] > 0 && sp.size[1] > sp.size[0] && sp.pts > 0 && sp.diff > 0; }));
+  check('as mais raras são as mais difíceis e as que valem mais', JOB_RARITY_IDS.every((r, i) => i === 0 || Math.min(...FISH_IDS.filter((id) => FISH_SPECIES[id].rar === r).map((id) => FISH_SPECIES[id].pts))
+    > Math.max(...FISH_IDS.filter((id) => FISH_SPECIES[id].rar === JOB_RARITY_IDS[i - 1]).map((id) => FISH_SPECIES[id].pts))));
+  const bites = {};
+  const br = makeRng(5);
+  for (let i = 0; i < 4000; i++) { const r = fishRoll(br); bites[FISH_SPECIES[r.fish].rar] = (bites[FISH_SPECIES[r.fish].rar] || 0) + 1; }
+  check('a fisgada sorteia pela raridade (comum mais, lendário raro)', bites.comum > bites.incomum && bites.incomum > bites.raro && bites.raro > bites.epico && bites.epico > (bites.lendario || 0) && bites.lendario > 0);
+  // a minhoca, os prêmios e as montarias novas
+  const w = ITEMS.minhoca_dourada;
+  check('Minhoca Dourada: item de evento, presa à conta e sem venda', w && w.kind === 'event' && w.bound && !w.sell);
+  const saddles = ITEM_IDS.filter((id) => ITEMS[id].kind === 'saddle');
+  const gf = ITEMS.sl_grande_fenix, dama = ITEMS.sl_dama, rc = JOB_RECIPES.sela_dama, sk = ITEMS.sk_mestre_pescador;
+  check('Grande Fênix: sela exclusiva do passe, voa e é a mais rápida do jogo, presa à conta', gf && gf.exclusive === 'pass' && gf.bound && gf.mount.fly && gf.mount.model === 'grandeFenix'
+    && saddles.every((id) => id === 'sl_grande_fenix' || (ITEMS[id].fx.moveSpeed || 0) < gf.fx.moveSpeed));
+  check('Dama das Águas: sela que nada, receita do Domador nível 1 só com ingredientes de nível 1 (sem requisito), tudo preso à conta', dama && dama.mount.swim && dama.bound && rc && rc.lv === 1 && rc.event
+    && Object.keys(rc.cost).every((id) => ITEMS[id].lv === 1) && ITEMS.rc_sela_dama.bound && !ITEMS.rc_sela_dama.sell && !JOB_SHOP_IDS.includes('rc_sela_dama'));
+  check('Traje do Mestre Pescador: colete e chapéu de pescador (só de skin), com bônus de coleta', sk && sk.bound && AVATAR_OPTIONS.outfit[sk.look.outfit] === 'colete' && AVATAR_OPTIONS.hat[sk.look.hat] === 'pescador'
+    && !validLook(Object.assign({}, DEFAULT_LOOK, { outfit: sk.look.outfit })) && !validLook(Object.assign({}, DEFAULT_LOOK, { hat: sk.look.hat })) && validLook(Object.assign({}, DEFAULT_LOOK, { outfit: sk.look.outfit, hat: sk.look.hat }), true) && sk.fx.gatherSpeed > 0);
+  const rd = fs.readFileSync(path.join(ROOT, 'conteudo/eventos.json'), 'utf8'), ev = JSON.parse(rd).eventos.festival_pesca;
+  const last = ev.tiers[ev.tiers.length - 1];
+  check('no nível final: o traje de pescador e a receita da Dama das Águas', last.free.items.sk_mestre_pescador === 1 && last.free.items.rc_sela_dama === 1);
+  const pass = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/passe.json'), 'utf8'));
+  check('o prêmio premium do nível 1 do passe é a Grande Fênix', pass.tiers[0].premium.items && pass.tiers[0].premium.items.sl_grande_fenix === 1);
+  // a tela: o menu do canto (4 botões), o joystick nas configurações e a música do festival
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  check('menu do canto do mapa: um botão que abre Eventos, Chat, Emotes e Log', /\['events', 'Eventos'/.test(wv) && /\['chat', 'Chat'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && /\['log', 'Log'/.test(wv) && !/>\s*'Log'\),\s*$/m.test(wv));
+  check('música animada do festival', /festival: \{ bpm: \d+/.test(au));
+}
+
+section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador escolher');
+{
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /joyTick\(t\)/.test(wv));
+  check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
+  check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
+    && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
+  check('nunca sai do mapa nem cobre os botões do canto (menu e montaria) e o alto da tela', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net\]/.test(wv));
+  check('Configurações: ligar o joystick já abre o editor, e "Mudar posição" também', /if \(on\) Screens\.joyPlace\(\)/.test(sy) && /'Mudar posição'/.test(sy) && /WorldView\.pendingJoyEdit = true/.test(sy));
+  check('o chat do canto não fica embaixo do joystick (mais estreito ou mais alto) e o menu fica por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
+  const T = require('../server/shared').loadShared().TIPS.mundo;
+  check('a primeira dica do mapa mostra o joystick', T.target === '.wh-joy:not(.hidden)' && /joystick/.test(T.text) && /Configurações/.test(T.text));
+}
+
 section('Personagem: aparência');
 {
   check('aparência padrão é válida', validLook(DEFAULT_LOOK));
@@ -2086,13 +2468,402 @@ section('Cliente do mundo só pede (não decide)');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/systems.js') + read('js/jobs.js');
-  const gen = src.match(/\b(generateMonster|generateWild|findPath|addXp|docilityChance)\s*\(/g);
-  check('o cliente do mundo não gera monstros nem calcula caminhos', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  const gen = src.match(/\b(generateMonster|generateWild|addXp|docilityChance)\s*\(/g);
+  check('o cliente do mundo não gera monstros nem dá XP', !gen, gen ? [...new Set(gen)].join(', ') : '');
+  // caminhos: só a previsão do próprio passo (v0.33, World.predict), que o caminho do servidor substitui (World.syncMe)
+  const fp = src.match(/\bfindPath\s*\(/g) || [];
+  check('o cliente só calcula caminho para prever o próprio passo (World.predict; o do servidor substitui: syncMe)',
+    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /case 'mv': if \(m\.id === this\.meId\) this\.syncMe\(m\.p, m\.n\)/.test(read('js/world.js')), fp.length + ' chamadas');
   const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
   const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
   check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
   const html = read('index.html');
   check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
+}
+
+section('Previsão do próprio passo (v0.33): anda na hora e segue o caminho do servidor');
+{
+  // o mundo do aparelho (js/world.js) num contexto próprio, sem rede: o relógio e o envio são do teste
+  let clock = 1000;
+  const sent = [];
+  const ctx = vm.createContext({ console, Math, performance: { now: () => clock }, WorldArt: { objectsOf: () => [] }, Avatar: { dirOf: () => 's' } });
+  for (const f of ['js/util.js', 'js/data/world.js', 'js/path.js', 'js/world.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('var JOB_MAX = 10;', ctx);
+  const W = vm.runInContext('World', ctx);
+  W.send = (m) => { sent.push(m); return true; };
+  // 12x8 de grama com uma pedra no meio da linha 3, um NPC fixo e um que só alguns veem (pass)
+  const map = { id: 't', name: 'Teste', width: 12, height: 8, ground: Array(8).fill('g'.repeat(12)), objects: [['rock', 5, 3]],
+    npcs: [{ id: 'a', name: 'A', x: 2, y: 6 }, { id: 'b', name: 'B', x: 3, y: 6, pass: true }], portals: [] };
+  W.handle({ t: 'map', map, channel: 1, channels: 1, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 1, y: 3 }, players: [], monsters: [], bosses: [], nodes: [], chat: [] });
+  const me = () => W.me();
+  check('grade do aparelho: pedra e NPC fixo bloqueiam; NPC que só alguns veem não (como no servidor)', !W.isWalkable(5, 3) && !W.isWalkable(2, 6) && W.isWalkable(3, 6));
+  W.go(9, 3);
+  const g1 = sent[sent.length - 1], p1 = me().path;
+  check('o pedido leva o número (n) e o personagem já tem caminho antes da resposta', g1.t === 'go' && g1.n === 1 && !!p1 && p1[0][0] === 1 && p1[p1.length - 1][0] === 9);
+  check('a previsão contorna a pedra (o mesmo A* do servidor)', !!p1 && !p1.some(([x, y]) => x === 5 && y === 3));
+  W.update(0.4);
+  const x1 = me().x;
+  check('andou na hora (sem esperar o servidor)', x1 > 1.5);
+  // o servidor responde com o mesmo caminho (começando de onde estava): segue da mesma célula, sem voltar
+  W.handle({ t: 'mv', id: 'p1', p: p1.map((c) => c.slice()), n: 1 });
+  check('resposta igual: continua de onde está (sem voltar nem pular)', me().x === x1 && me().k >= 1 && W.seqAck === 1);
+  // dois pedidos: a resposta do primeiro (mais velha) fica de lado; a do segundo vale
+  W.go(9, 6);
+  const p2 = me().path.map((c) => c.join(',')).join(' ');
+  W.handle({ t: 'mv', id: 'p1', p: [[2, 3], [3, 3], [4, 2]], n: 1 });
+  check('resposta a um pedido já trocado por outro é ignorada', me().path.map((c) => c.join(',')).join(' ') === p2);
+  W.handle({ t: 'mv', id: 'p1', p: [[3, 3], [4, 2], [5, 2]], n: 2 });
+  check('o servidor manda outro caminho (ou recusa e manda onde está): a tela vai para lá', me().path[me().path.length - 1].join() === '5,2' && W.seqAck === 2);
+  // caminho que o servidor manda sozinho (sem número) com um pedido sem resposta: espera a resposta (até 1,5 s)
+  W.go(1, 1);
+  W.handle({ t: 'mv', id: 'p1', p: [[7, 7]] });
+  check('caminho sem número enquanto o último pedido não foi respondido: fica de lado', me().path[me().path.length - 1].join() === '1,1');
+  clock += 2000;
+  W.handle({ t: 'mv', id: 'p1', p: [[10, 7]] });
+  check('sem resposta por 1,5 s: vale o que o servidor manda (longe: vai direto)', me().x === 10 && me().y === 7);
+  // voando (sela que voa): por cima da pedra, em linha reta
+  W.handle({ t: '+', id: 'p1', name: 'Eu', look: {}, x: 10, y: 7, fl: true, sw: true });
+  W.handle({ t: 'mv', id: 'p1', p: [[1, 3]] });
+  me().x = 1; me().y = 3; me().path = null;
+  check('montaria que voa: a pedra deixa de bloquear (o NPC fixo continua)', W.isWalkable(5, 3) && !W.isWalkable(2, 6));
+  W.go(9, 3);
+  check('voando, a previsão passa por cima da pedra em linha reta', me().path.length === 9 && me().path.some(([x, y]) => x === 5 && y === 3));
+  // o servidor passa o mesmo A* (js/path.js) ao mundo: o caminho do aparelho é o do servidor
+  const SP = require('../server/path');
+  const walk = (x, y) => x >= 0 && y >= 0 && x < 12 && y < 8 && !(x === 5 && y === 3) && !(x === 2 && y === 6);
+  check('o servidor usa o mesmo A* do aparelho (js/path.js)', JSON.stringify(SP.findPath(12, 8, walk, 1, 3, 9, 3)) === JSON.stringify(p1));
+}
+
+section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
+{
+  // js/huntart.js é só da tela: roda aqui com canvas de mentira (conta o que foi pintado e guarda onde ficou cada texto)
+  const allCtx = [];
+  const mkCtx = () => {
+    const c = { n: 0, bad: 0, fillStyle: '', globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: false };
+    allCtx.push(c);
+    const num = (a) => { if (a.some((v) => typeof v === 'number' && !Number.isFinite(v))) c.bad++; };
+    c.fillRect = (...a) => { num(a); c.n++; };
+    c.drawImage = (img, ...a) => { num(a); c.n++; };
+    c.moveTo = c.lineTo = (...a) => num(a);
+    c.beginPath = c.closePath = c.clearRect = () => {};
+    c.fill = () => { c.n++; };
+    return c;
+  };
+  const box = vm.createContext({ console, document: { createElement: () => { const cv = { width: 0, height: 0 }; const g = mkCtx(); cv.getContext = () => g; return cv; } } });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/font.js'), 'utf8'), box, { filename: 'js/font.js' });
+  vm.runInContext(`
+    var FR = { canvas: document.createElement('canvas'), w: 60, h: 50, ax: 30, ay: 46, top: 4, bottom: 46, left: 6, right: 54 };
+    var MonsterSprites = { frame: () => FR, get: () => FR, still: () => FR, pump: () => 0, flapPose: () => 'fly0', FLY: ['fly0', 'fly1'], POSES: { idle: {} } };
+    var Models = { flies: (m) => !!m.fly, hovers: () => false, overlay: () => null, overlayGeo: () => null };
+    function pxEllipse(ctx, cx, cy, rx) { ctx.fillRect(cx - rx, cy, rx * 2 + 1, 1); }
+    var DRAWN = [];
+    (function () { const d = PixelFont.draw; PixelFont.draw = function (ctx, text, x, y, color, o) { DRAWN.push({ text: String(text), x, y, small: !!(o && o.small) }); return d.apply(this, arguments); }; })();
+  `, box);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/huntart.js'), 'utf8'), box, { filename: 'js/huntart.js' });
+  const HA = vm.runInContext('HuntArt', box), PF = vm.runInContext('PixelFont', box);
+  const bossDefs = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/bosses.json'), 'utf8'));
+  const ids = Object.keys(bossDefs);
+  const noScene = ids.filter((id) => !HA.THEMES[id]);
+  check('cada chefe (' + ids.length + ', Soberanos e Bosses Globais) tem a sua cena no banner (HuntArt.THEMES)', !noScene.length, noScene.join(', '));
+  const extra = Object.keys(HA.THEMES).filter((id) => !bossDefs[id]);
+  check('... e nenhuma cena sobra (chefe que saiu)', !extra.length, extra.join(', '));
+  const hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  const badTheme = [];
+  for (const [id, th] of Object.entries(HA.THEMES)) {
+    const kinds = HA.KINDS, fx = th.fx || [];
+    const ok = Array.isArray(th.sky) && th.sky.length >= 3 && th.sky.every(hex) && th.hz > 0.4 && th.hz < 0.8 && hex(th.accent)
+      && th.orb && kinds.orb.includes(th.orb.kind) && (th.orb.kind === 'none' || (th.orb.x >= 0 && th.orb.x <= 1 && th.orb.c.every(hex)))
+      && th.far.every(([k]) => kinds.far.includes(k)) && kinds.floor.includes(th.floor.kind) && th.floor.c.length === 4 && th.floor.c.every(hex)
+      && (th.part || []).every((q) => kinds.part.includes(q.kind) && q.n > 0 && q.c.every(hex)) && fx.every((f) => kinds.fx.includes(f))
+      && (!fx.includes('rays') || th.orb.kind !== 'none') && (!fx.includes('aurora') || (th.aurora || []).length === 2) && (!fx.includes('heat') || hex(th.heat));
+    if (!ok) badTheme.push(id);
+  }
+  check('toda cena só usa camadas, chãos, partículas e efeitos que existem (e as cores que eles pedem)', !badTheme.length, badTheme.join(', '));
+  const sigs = new Set(Object.values(HA.THEMES).map((th) => th.sky.join() + '|' + th.floor.kind + th.floor.c.join() + '|' + th.far.map((f) => f[0]).join()));
+  check('as cenas não se repetem (céu, chão e paisagem de cada chefe)', sigs.size === Object.keys(HA.THEMES).length);
+  // desenha o banner de cada chefe na largura mais estreita e numa larga, em vários instantes (o raio, as partículas)
+  const H = 88, fails = [];
+  for (const id of ids) {
+    const d = bossDefs[id];
+    for (const W of [160, 220]) {
+      for (const t of [0, 1.3, 4.25, 9.7]) {
+        for (const done of [false, true]) {
+          const ctx = mkCtx();
+          const sum = (k) => allCtx.reduce((a, c) => a + c[k], 0), n0 = sum('n'), b0 = sum('bad');
+          vm.runInContext('DRAWN.length = 0', box);
+          const hunt = { level: 90, done, boss: { id, name: d.name, type: d.type, mapName: 'Mapa', mon: { id: 'cacada_' + id, family: 'canine', size: 2.8, fly: id === 'furia_dos_ceus' } } };
+          try { HA.banner(ctx, W, H, t, hunt); } catch (e) { fails.push(id + ' W' + W + ' t' + t + ': ' + e.message); continue; }
+          const drawn = vm.runInContext('DRAWN.slice()', box);
+          const out = drawn.filter((q) => q.x < 0 || q.y < 0 || q.x + PF.measure(q.text, 1, q.small) > W || q.y + (q.small ? 5 : 7) > H);
+          const texts = drawn.map((q) => q.text).join(' ');
+          const nameOk = d.name.toUpperCase().split(/[ -]/).every((w) => texts.includes(w));
+          // na primeira vez o fundo (céu, paisagem e chão) é pintado pixel a pixel e guardado; depois só o que mexe
+          const painted = sum('n') - n0, few = t === 0 && !done ? painted < W * H : ctx.n < 40;
+          if (sum('bad') > b0 || few || out.length || !nameOk || !texts.includes('NV 90') || texts.includes('FEITA HOJE') !== done) {
+            fails.push(id + ' W' + W + ' t' + t + (done ? ' feita' : '') + ': ' + (sum('bad') > b0 ? 'número ruim ' : '') + (few ? 'pouco desenho (' + painted + ') ' : '') + (out.length ? 'texto fora: ' + out.map((q) => q.text).join('/') : '') + (nameOk ? '' : ' nome incompleto'));
+          }
+        }
+      }
+    }
+  }
+  check('o banner de cada chefe sai inteiro: cena, chefe, título, nome completo e nível dentro do banner (e "feita hoje" só quando feita)', !fails.length, fails.slice(0, 6).join(' | '));
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('index.html carrega js/huntart.js antes de js/events.js', idx.indexOf('js/huntart.js') > 0 && idx.indexOf('js/events.js') > idx.indexOf('js/huntart.js'));
+  const evs = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8'), sys = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('a aba Eventos mostra a caçada com o banner (e abre o painel da caçada), o painel também tem o banner', /kind === 'cacada' \? Screens\.huntCard\(ev\)/.test(evs) && /HuntArt\.banner/.test(evs) && /Screens\.huntPanel\(\)/.test(evs) && /HuntArt\.banner/.test(sys));
+  check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
+}
+
+section('Recompensas pelo nível e docilização até o 90 (v0.36)');
+{
+  // ouro, DNA e cristais das vitórias: crescem com o nível do inimigo, e mais rápido que ele
+  const lvls = Array.from({ length: 100 }, (_, i) => i + 1);
+  const up = (f) => lvls.every((l) => l === 1 || f(l) >= f(l - 1));
+  check('ouro e DNA de vencer um inimigo sobem com o nível dele (e o ouro cresce mais rápido que o nível)',
+    up((l) => battleGold(l, 'wild')) && up((l) => battleGold(l, 'trainer')) && up((l) => battleDna(l, 'wild')) && up((l) => battleDna(l, 'trainer'))
+    && battleGold(90, 'wild') / battleGold(10, 'wild') > 9 && battleDna(100, 'wild') > 5 * battleDna(1, 'wild'));
+  const wc = (l, k) => winCrystals(l, k);
+  check('cristais nas vitórias: nenhum nos primeiros níveis, a chance e a quantidade sobem com o nível (treinador e chefe, mais)',
+    wc(ECONOMY.crystalWin.from, 'wild').chance === 0 && up((l) => wc(l, 'wild').chance) && up((l) => wc(l, 'wild').n) && wc(90, 'wild').chance > 0.1 && wc(90, 'wild').n >= 2
+    && wc(50, 'trainer').chance > wc(50, 'wild').chance && wc(50, 'boss').chance > wc(50, 'trainer').chance && wc(100, 'boss').chance <= 1);
+  // drops: quanto mais alto o nível, mais raros
+  const dr = (l) => dropRates(l);
+  const share = (l, id) => { const w = dr(l).consumables; return w[id] / Object.values(w).reduce((a, b) => a + b, 0); };
+  check('drops pelo nível: essências e consumíveis mais frequentes; Tônico dá lugar a Elixir e Semente da Vida',
+    up((l) => dr(l).essence) && up((l) => dr(l).consumable) && share(90, 'tonic') < share(5, 'tonic') && share(90, 'elixir') > share(5, 'elixir') && share(90, 'revive') > 3 * share(5, 'revive'));
+  check('poções que caem: nenhuma abaixo do nível ' + DROP_RATES.potion.from + '; a Serena e, do 50 em diante, a Harmonia',
+    dr(DROP_RATES.potion.from).potion === 0 && dr(30).potion > 0 && dr(30).potionId === 'serene' && dr(60).potionId === 'harmony' && up((l) => dr(l).potion) && POTIONS[dr(90).potionId] && !POTIONS[dr(90).potionId].boss);
+  // missões: o prêmio sai do nível delas
+  const qr = (l, m) => questLevelRewards(l, m);
+  check('missões: XP, ouro, DNA e cristais sobem com o nível da missão (a principal rende mais que a secundária)',
+    ['xp', 'gold', 'dna', 'crystals'].every((k) => up((l) => qr(l, true)[k]) && up((l) => qr(l, false)[k]) && qr(50, true)[k] > qr(50, false)[k])
+    && qr(40, true).xp === Math.round(ECONOMY.quest.main.xp * xpToNext(40)) && qr(100, true).xp > 0);
+  const quests = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/missoes.json'), 'utf8'));
+  const noLevel = Object.keys(quests).filter((id) => !Number.isInteger(quests[id].level));
+  const caps = Object.keys(quests).filter((id) => /^cap\d+_/.test(id)).sort((a, b) => parseInt(a.slice(3), 10) - parseInt(b.slice(3), 10));
+  check('toda missão do conteúdo tem o seu nível; os capítulos sobem de nível um a um e o 13 é o da A Verdade (90)',
+    !noLevel.length && caps.length === 13 && caps.every((id, i) => i === 0 || quests[id].level > quests[caps[i - 1]].level) && quests.cap13_vazio.level === 90, noLevel.join(', '));
+  check('missões sem ouro, DNA e cristais fixos (saem do nível; o conteúdo só soma itens, poções e títulos)',
+    Object.values(quests).every((q) => !q.rewards || (q.rewards.gold == null && q.rewards.dna == null && q.rewards.crystals == null)));
+  // docilização: no máximo no 90
+  check('docilizado: nenhum monstro passa do nível ' + CAPTURE_MAX_LEVEL + ' (do 91 ao 100 vem no ' + CAPTURE_MAX_LEVEL + '; abaixo, no nível dele)',
+    CAPTURE_MAX_LEVEL === 90 && capturedLevel(95) === 90 && capturedLevel(100) === 90 && capturedLevel(90) === 90 && capturedLevel(37) === 37 && capturedLevel(1) === 1);
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), bsrc = fs.readFileSync(path.join(ROOT, 'server/bosses.js'), 'utf8'), csrc = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o servidor dociliza no máximo no 90 (selvagens, bandos e chefes) e a tela avisa antes, com a ficha do 90',
+    /level: G\.capturedLevel\(wild\.level\)/.test(gsrc) && /mon\.level > G\.CAPTURE_MAX_LEVEL/.test(bsrc) && /capturedLevel\(wild\.level\)/.test(csrc) && /UI\.CAPTURE_RULE/.test(csrc));
+  check('o resultado da luta mostra os cristais e as poções que caíram; o Diário mostra o nível da missão',
+    /rw\.crystals/.test(csrc) && /rw\.dropPotions/.test(csrc) && /'Nível ' \+ q\.level/.test(csrc));
+}
+
+section('Músicas (v0.37; v0.37.1; v0.38): cada região com um tema só, em três versões (a do mapa, a da luta e a do chefe), com a cara do lugar; a vila e a Ilha dos Desafios');
+{
+  const box = vm.createContext({ console });
+  for (const f of ['js/music.js', 'js/songs.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), box, { filename: f });
+  const SONGS = vm.runInContext('MUSIC_SONGS', box), compile = vm.runInContext('musicCompile', box), chordOf = vm.runInContext('musicChord', box);
+  const M = vm.runInContext('Music', box), INST = vm.runInContext('MUSIC_INST', box), AMB = vm.runInContext('MUSIC_AMB', box);
+  const keys = Object.keys(SONGS);
+  const comp = {};
+  for (const k of keys) comp[k] = compile(SONGS[k]);
+  const broken = keys.filter((k) => comp[k].errors.length);
+  check('as ' + keys.length + ' músicas se montam sem erro (notas, acordes, instrumentos, peças, ambiência e compassos que fecham a conta)', !broken.length,
+    broken.map((k) => k + ': ' + comp[k].errors.join('; ')).join(' | '));
+  check('a conta confere de verdade: compasso que não fecha, peça ou ambiência desconhecida dão erro',
+    compile({ bpm: 100, chords: 'C | F', parts: [{ inst: 'flute', notes: 'c5 d5 e5 f5 g5 a5 b5' }] }).errors.length > 0
+    && compile({ bpm: 100, chords: 'C', drums: { Q: 'x...............' } }).errors.length > 0 && compile({ bpm: 100, chords: 'C', amb: 'lava' }).errors.length > 0);
+  const missing = [];
+  for (const b of BIOME_IDS) for (const k of [b, b + '/luta', b + '/chefe']) if (!SONGS[k]) missing.push(k);
+  for (const a of MUSIC_AREAS) for (const k of [a, a + '/luta']) if (!SONGS[k]) missing.push(k);
+  check('as ' + BIOME_IDS.length + ' regiões têm 3 músicas cada (mapa, luta e chefe); a vila e a Ilha dos Desafios, a do mapa e a da luta; e a tela inicial a dela',
+    !missing.length && !!SONGS.title && MUSIC_AREAS.includes('vila') && MUSIC_AREAS.includes('desafios'), missing.join(', '));
+  const loops = keys.map((k) => [k, comp[k].loopBeats * 60 / SONGS[k].bpm]);
+  check('cada música é um loop de 15 s a 75 s (a introdução toca uma vez só, antes do loop)', loops.every(([, t]) => t >= 15 && t <= 75), loops.filter(([, t]) => t < 15 || t > 75).map(([k, t]) => k + ' ' + t.toFixed(1) + ' s').join(', '));
+  // harmonia: nenhuma nota longa da melodia (uma semínima ou mais) a um semitom de uma nota do acorde (a introdução conta)
+  const clashes = [];
+  for (const k of keys) {
+    const song = SONGS[k], c = comp[k], bpb = c.bpb;
+    const chordAt = (t) => { const bar = Math.floor(t / bpb) % c.chordBars.length, pos = t - Math.floor(t / bpb) * bpb; let r = c.chordBars[bar][0]; for (const x of c.chordBars[bar]) if (pos + 1e-6 >= x.at) r = x; return r.ch; };
+    for (const e of c.events) {
+      if (e.drum || !song.parts[e.part].notes || e.d < c.longBeats - 0.01) continue;
+      const ch = chordAt(e.t), pcs = ch.iv.map((x) => (ch.root + x) % 12);
+      for (const m of e.midi) {
+        const pc = ((m % 12) + 12) % 12;
+        if (!pcs.includes(pc) && pcs.some((q) => (pc - q + 12) % 12 === 1 || (q - pc + 12) % 12 === 1)) clashes.push(k + ' compasso ' + (Math.floor(e.t / bpb) + 1));
+      }
+    }
+  }
+  check('harmonia: nenhuma nota longa da melodia choca (a um semitom) com o acorde do compasso', !clashes.length, clashes.join(', '));
+  // v0.37.1: a orquestra do tocador e o som de cada lugar
+  const m1 = compile({ bpm: 100, chords: 'A | D', drums: { m: 'x...............' } }).events.filter((e) => e.drum === 'm').map((e) => e.midi % 12);
+  check('o tocador tem orquestra: cordas pinçadas de verdade (Karplus-Strong), coro com vogais, metais com sopro e tímpano afinado na nota do acorde',
+    !!(INST.harp.ks && INST.pizz.ks && INST.choir.form && INST.choirOo.form && INST.brass.lpEnv && INST.horn.scoop) && m1.join() === '9,2');
+  const maps = BIOME_IDS.concat(MUSIC_AREAS.filter((a) => a !== 'vila'));
+  const noAmb = maps.filter((k) => !SONGS[k].amb || !AMB[SONGS[k].amb]);
+  check('cada mapa de região toca o som do lugar por baixo da música (a água no Rio, o brejo no Pântano, o vento na Montanha, o fogo no Vulcão, o mar na ilha...)', !noAmb.length, noAmb.join(', '));
+  const rio = SONGS.river, brejo = SONGS.swamp;
+  check('o Rio soa a água: barcarola em 6/8, a harpa em ondas, gotas, eco e a água correndo por baixo',
+    rio.amb === 'agua' && rio.meter === 2 && rio.parts.some((p) => p.inst === 'harp' && p.arp) && !!rio.drums.w && rio.parts.some((p) => p.inst === 'drop') && rio.echo > 0
+    && SONGS['river/luta'].amb === 'agua' && SONGS['river/chefe'].amb === 'agua');
+  const lowMel = (p) => { const ns = String(p.notes).split(/[\s|+]+/).map((t) => vm.runInContext('musicNote', box)(t.replace('^', ''))).filter((x) => x != null); return ns.reduce((a, x) => a + x, 0) / ns.length; };
+  check('o Pântano é escuro: lento, em menor, clarinete grave, caixinha de música desafinada, sapos e bolhas no brejo',
+    brejo.bpm <= 72 && chordOf(brejo.chords.split(/[\s|]+/)[0]).iv.includes(3) && brejo.parts[0].inst === 'clarinet' && lowMel(brejo.parts[0]) < 62
+    && brejo.parts.some((p) => p.inst === 'musicbox') && brejo.amb === 'brejo' && !!brejo.drums.f && !!brejo.drums.u);
+  // as lutas: épicas e diferentes entre si (pedido do dono do jogo)
+  const battles = keys.filter((k) => /\/(luta|chefe)$/.test(k));
+  const ORCH = ['brass', 'horn', 'lowbrass', 'strings', 'lowstr', 'spicc', 'tremolo', 'choir', 'choirOo', 'chant', 'organ'];
+  const notEpic = battles.filter((k) => { const s = SONGS[k], d = s.drums || {}; return !((d.m || d.d) && d.y && s.parts.filter((p) => ORCH.includes(p.inst)).length >= 2); });
+  check('toda música de luta é épica: orquestra (metais, cordas, coro ou órgão), tímpano ou taiko e prato', !notEpic.length, notEpic.join(', '));
+  const fp = (k) => {
+    const s = SONGS[k], c0 = chordOf(s.chords.split(/[\s|]+/)[0].split(',')[0]);
+    return [c0.root + (c0.iv.includes(3) ? 'm' : ''), s.bpm / (s.unit === 8 ? 2 : 1), (s.meter || 4) + '/' + (s.steps || 4), s.parts[0].inst, Object.keys(s.drums || {}).sort().join(''), s.amb || ''];
+  };
+  const close = [];
+  for (let i = 0; i < battles.length; i++) for (let j = i + 1; j < battles.length; j++) {
+    const a = fp(battles[i]), b = fp(battles[j]);
+    const d = (a[0] !== b[0]) + (Math.abs(a[1] - b[1]) > 6) + (a[2] !== b[2]) + (a[3] !== b[3]) + (a[4] !== b[4]) + (a[5] !== b[5]);
+    if (d < 3) close.push(battles[i] + ' x ' + battles[j]);
+  }
+  check('as ' + battles.length + ' músicas de luta são diferentes entre si: cada par muda pelo menos 3 de tonalidade, andamento, compasso, solista, percussão e ambiência', !close.length, close.join(', '));
+  check('as lutas têm compassos diferentes: giga em 6/8 no Bosque, valsa trágica em 3/4 na Dama das Águas, 7/8 na Rainha do Lodo, 9/8 no Rei Espectral, hino em 3/4 na Guardiã da Alvorada, 5/4 no Tigre da Nevasca',
+    SONGS['forest/luta'].steps === 3 && SONGS['river/chefe'].meter === 3 && SONGS['swamp/chefe'].meter === 7 && SONGS['ruins/chefe'].meter === 9 && SONGS['ruins/chefe'].unit === 8
+    && SONGS['sanctuary/chefe'].meter === 3 && SONGS['snow/chefe'].meter === 5);
+  // v0.37.4 (pedido do dono do jogo): o Bosque tem um tema só, em três versões. A primeira frase do mapa, da luta e do
+  // chefe (este em ré menor e em 12/8) tem as mesmas durações e o mesmo desenho (sobe, desce)
+  const frase = (k) => {
+    const c = comp[k], ev = c.events.filter((e) => !e.drum && e.part === 0 && e.t >= c.introBeats - 1e-6 && e.t < c.introBeats + 16 - 1e-6);
+    return ev.map((e, i) => [(e.t - c.introBeats).toFixed(2), e.d.toFixed(2), i ? Math.sign(e.midi[0] - ev[i - 1].midi[0]) : 0].join(':')).join(' ');
+  };
+  const temaBosque = frase('forest'), bosqueFim = (k) => chordOf(SONGS[k].chords.split(/[\s|]+/)[0].split(',')[0]);
+  check('o Bosque tem um tema só: o mapa, a luta e o chefe (em ré menor, em 12/8) começam pela mesma frase, com as mesmas durações e o mesmo desenho',
+    temaBosque.split(' ').length >= 30 && frase('forest/luta') === temaBosque && frase('forest/chefe') === temaBosque
+    && SONGS.forest.steps === 3 && SONGS['forest/chefe'].meter === 4 && SONGS['forest/chefe'].steps === 3
+    && !bosqueFim('forest').iv.includes(3) && bosqueFim('forest/chefe').iv.includes(3) && bosqueFim('forest').root === bosqueFim('forest/chefe').root,
+    [frase('forest'), frase('forest/luta'), frase('forest/chefe')].join(' / '));
+  // v0.38 (pedido do dono do jogo): cada região tem um tema só, em três versões, como o Bosque. A parte que leva o tema
+  // marca o compasso do loop em que ele começa (`tema`); as 12 primeiras notas dela sobem e descem igual no mapa, na luta
+  // e no chefe (o andamento, o compasso, o tom e as durações mudam à vontade)
+  const desenho = (k) => {
+    const s = SONGS[k], c = comp[k], pi = (s.parts || []).findIndex((p) => p.tema);
+    if (pi < 0) return null;
+    const from = c.introBeats + (s.parts[pi].tema - 1) * c.bpb;
+    const ev = c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, 12);
+    return ev.length < 12 ? null : ev.slice(1).map((e, i) => Math.sign(e.midi[0] - ev[i].midi[0])).join(' ');
+  };
+  const REGIOES_COM_TEMA = BIOME_IDS.concat(['desafios']);
+  const versoes = (b) => [b, b + '/luta', b + '/chefe'].filter((k) => SONGS[k]);
+  const semTema = REGIOES_COM_TEMA.filter((b) => { const d = versoes(b).map(desenho); return d.length < 2 || !d[0] || d.some((x) => x !== d[0]); });
+  check('cada região tem um tema só, em três versões: a parte marcada com o tema começa pelo mesmo desenho no mapa, na luta e no chefe (as ' + BIOME_IDS.length + ' regiões; a Ilha dos Desafios no mapa e na luta)',
+    !semTema.length, semTema.map((b) => b + ': ' + versoes(b).map(desenho).join(' / ')).join(' | '));
+  // v0.38.2: o Vazio canta a canção do Sino (a do Santuário) de trás para frente, como o eco que volta do oeste na
+  // história, e a luta contra A Verdade termina com ela inteira, para a frente
+  const notasDoTema = (k, n, desde) => {
+    const s = SONGS[k], c = comp[k], pi = s.parts.findIndex((p) => p.tema);
+    const from = c.introBeats + ((desde || s.parts[pi].tema) - 1) * c.bpb;
+    return c.events.filter((e) => !e.drum && e.part === pi && e.t >= from - 1e-6).slice(0, n).map((e) => e.midi[0]);
+  };
+  const sobeDesce = (ns) => ns.slice(1).map((m, i) => Math.sign(m - ns[i])).join(' ');
+  const sino = notasDoTema('sanctuary', 20), final = notasDoTema('void/chefe', 20, 25);
+  check('o Vazio canta a canção do Sino de trás para frente, e a luta contra A Verdade termina com ela inteira, para a frente',
+    sobeDesce(notasDoTema('void', 20)) === sobeDesce(sino.slice().reverse()) && final.map((m) => m % 12).join() === sino.map((m) => m % 12).join(),
+    sobeDesce(notasDoTema('void', 20)) + ' / ' + sobeDesce(sino.slice().reverse()));
+  check('qual música toca: a da área, a de chefe (sem ela, a de luta) e, numa área sem música, a da vila',
+    M.song('forest', 'mapa') === 'forest' && M.song('forest', 'luta') === 'forest/luta' && M.song('forest', 'chefe') === 'forest/chefe'
+    && M.song('vila', 'chefe') === 'vila/luta' && M.song('lugar_nenhum', 'mapa') === 'vila' && M.song('lugar_nenhum', 'luta') === 'vila/luta');
+  vm.runInContext("var World = { map: { id: 'ilha', music: 'desafios', biome: 'plains' } };", box);
+  check('na luta: a do mapa em que se está (o campo "music" vale mais que o bioma); contra chefe, a de chefe da região dele; Coliseu e replays, a da vila',
+    M.battleSong({ mode: 'pack', biomeId: 'plains' }, {}) === 'desafios/luta' && M.battleSong({ mode: 'boss', biomeId: 'volcano' }, { music: 'boss' }) === 'volcano/chefe'
+    && M.battleSong({ mode: 'pvp', biomeId: 'forest' }, { area: 'vila' }) === 'vila/luta' && M.battleSong({ mode: 'wild', biomeId: 'river' }, { area: 'river' }) === 'river/luta');
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const c = loadContent(loadShared());
+  const wrong = Object.values(c.maps).filter((m) => M.mapSong(m) !== (m.music || m.biome));
+  check('todo mapa toca a música da sua área (a da região do bioma ou a do campo "music")', !wrong.length, wrong.map((m) => m.id).join(', '));
+  check('a vila e os estabelecimentos dela tocam a música nova da vila', ['vila', 'casa_de_cura', 'emporio', 'laboratorio', 'saguao_do_coliseu'].every((id) => c.maps[id].music === 'vila' && M.mapSong(c.maps[id]) === 'vila'));
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), at = (f) => html.indexOf('src="' + f + '"');
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  check('a página carrega o tocador e as partituras (depois do som) e as telas pedem a música da área: mapa, luta e chefe',
+    at('js/audio.js') > 0 && at('js/music.js') > at('js/audio.js') && at('js/songs.js') > at('js/music.js') && at('js/battleview.js') > at('js/songs.js')
+    && /Music\.battleSong\(battle, opts\)/.test(bv) && /Music\.mapSong\(World\.map\)/.test(gm) && /Music\.play\(this\.ctx, this\.musicOut, name\)/.test(au));
+}
+
+section('Ilha dos Desafios (v0.37): bandos do nível 100, muito mais fortes, só para grupos');
+{
+  const { loadShared } = require('../server/shared');
+  const { loadContent } = require('../server/content');
+  const c = loadContent(loadShared());
+  const il = c.maps.ilha_dos_desafios;
+  check('a ilha existe: uma cópia por grupo ("private"), com monstros ("challenge", sem "safe"), a música dela e o barco de volta para a vila',
+    !!il && il.private && il.challenge && !il.safe && il.music === 'desafios' && il.portals.length === 1 && il.portals[0].to === 'vila');
+  check('todo monstro da ilha é do nível 100 e vem num bando grande (de 5 ou 6), de famílias que andam em bando',
+    il && il.spawns.length >= 3 && il.spawns.every((sp) => sp.levels[0] === 100 && sp.levels[1] === 100 && sp.packs === 1 && sp.packSize && sp.packSize[0] >= 5 && Object.keys(sp.families).every((f) => PACK_NAMES[f])));
+  const npc = c.npcs.barqueira;
+  const boat = c.dialogues.barqueira;
+  const tp = boat && JSON.stringify(boat).match(/"teleport":\{"map":"ilha_dos_desafios","x":(\d+),"y":(\d+)\}/);
+  check('a Capitã Marisol fica na vila e o barco dela leva à ilha (numa célula livre)', npc && npc.map === 'vila' && tp && il.grid[+tp[2] * il.width + +tp[1]] === 1);
+  check('custo e prêmio: energia de cada um por luta, cristais garantidos e DNA multiplicado; grupo de 2 ou mais',
+    ENERGY.cost.challenge > 0 && ECONOMY.challenge.crystals > 0 && ECONOMY.challenge.dnaMult > 1 && CHALLENGE_PLAYERS === 2 && CHALLENGE_NEAR > 0);
+  // motor: só o bando da ilha (setup.challenge no modo de bando) fica mais forte; as outras lutas não mudam
+  const rng = makeRng(77);
+  const team = Array.from({ length: 6 }, (_, i) => Object.assign(generateMonster({ level: 100, rng }), { id: 'a' + i }));
+  const pk = generatePack({ family: 'canine', level: 100, rng, n: 5 }).map((m, i) => Object.assign(m, { id: 'b' + i }));
+  const mk = (extra) => new Battle(Object.assign({ teamA: JSON.parse(JSON.stringify(team)), teamB: JSON.parse(JSON.stringify(pk)), biome: 'river', seed: 31, mode: 'pack', pack: 3, tactics: [3, 3], headless: true }, extra));
+  const b0 = mk({}), b1 = mk({ challenge: 1 });
+  const hp = (b, side) => b.realFighters(side).map((f) => f.maxHp);
+  check('bando da ilha: cada membro com ' + CHALLENGE.hp + 'x a vida (e ' + CHALLENGE.dmg + 'x o dano); o grupo do jogador igual',
+    CHALLENGE.hp > 1 && CHALLENGE.dmg > 1 && hp(b1, 1).every((v, i) => Math.abs(v / hp(b0, 1)[i] - CHALLENGE.hp) < 1e-9) && hp(b1, 0).every((v, i) => v === hp(b0, 0)[i]));
+  const sum = (b) => battleChecksum(runToEnd(b));
+  const wild = (extra) => new Battle(Object.assign({ teamA: JSON.parse(JSON.stringify(team.slice(0, 3))), teamB: JSON.parse(JSON.stringify(pk.slice(0, 1))), biome: 'river', seed: 32, mode: 'wild', alpha: 2, tactics: [3, 2], headless: true }, extra));
+  check('fora da ilha nada muda: bando sem "challenge" e Alfa (mesmo com o campo) dão a mesma luta', sum(mk({})) === sum(mk({ challenge: 0 })) && sum(wild({})) === sum(wild({ challenge: 1 })));
+}
+
+section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas e a ficha da loja');
+{
+  const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // largura, altura e tipo de cor de um PNG (2 = RGB de 24 bits, 6 = RGBA)
+  const png = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), color: b[25] }; };
+  const gradle = rd('android/app/build.gradle');
+  const manifest = rd('android/app/src/main/AndroidManifest.xml');
+  const deleg = rd('android/app/src/main/java/com/beastarena/jogo/DelegationService.java');
+  const launcher = rd('android/app/src/main/java/com/beastarena/jogo/LauncherActivity.java');
+  const ver = (re) => { const m = gradle.match(re); return m ? m[1].split('.').map(Number) : [0]; };
+  const atLeast = (v, min) => { for (let i = 0; i < min.length; i++) { if ((v[i] || 0) !== min[i]) return (v[i] || 0) > min[i]; } return true; };
+  check('cobrança da Play: módulo 1.2.0 ou mais novo (Play Billing Library 8, exigida desde 31/08/2026)', atLeast(ver(/androidbrowserhelper:billing:([\d.]+)'/), [1, 2, 0]));
+  check('SDK alvo e de compilação 36 ou mais (exigência anual da Play)', +((gradle.match(/targetSdk (\d+)/) || [])[1]) >= 36 && +((gradle.match(/compileSdk (\d+)/) || [])[1]) >= 36);
+  check('versão do app = versão do jogo (package.json), com versionCode que sempre sobe', /rootProject\.file\('\.\.\/package\.json'\)/.test(gradle) && /vparts\[0\] \* 1000000 \+ vparts\[1\] \* 1000 \+ vparts\[2\]/.test(gradle));
+  check('o app abre o jogo com ?origem=app, e o jogo reconhece (PWA.inApp)', /\/\?origem=app/.test(gradle) && /get\('origem'\) === 'app'/.test(rd('js/pwa.js')));
+  check('manifesto: janela de pagamento, serviço da Play e o DelegationService ligado à Digital Goods API',
+    /playbilling\.provider\.PaymentActivity/.test(manifest) && /org\.chromium\.intent\.action\.PAY/.test(manifest) && /playbilling\.provider\.PaymentService/.test(manifest)
+    && /TRUSTED_WEB_ACTIVITY_SERVICE/.test(manifest) && /registerExtraCommandHandler\(new DigitalGoodsRequestHandler/.test(deleg));
+  check('manifesto: Digital Asset Links, App Links conferidos, tela cheia e em pé ou deitado',
+    /asset_statements/.test(manifest) && /android:autoVerify="true"/.test(manifest) && /DISPLAY_MODE/.test(manifest) && /SCREEN_ORIENTATION"\s*android:value="any"/.test(manifest));
+  check('o jogo abre de preferência no Chrome (só nele as compras da Play funcionam no app)', /com\.android\.chrome/.test(launcher) && /createTwaLauncher/.test(launcher) && /<package android:name="com\.android\.chrome"/.test(manifest));
+  const web = JSON.parse(rd('manifest.webmanifest'));
+  const colors = rd('android/app/src/main/res/values/colors.xml');
+  check('cores do app iguais às do jogo (manifest.webmanifest)', ['colorPrimary', 'backgroundColor'].every((k) => new RegExp('name="' + k + '">' + web.background_color + '<', 'i').test(colors)) && web.theme_color.toLowerCase() === web.background_color.toLowerCase());
+  check('a chave de upload e as senhas nunca entram no repositório (android/.gitignore)', ['keystore.properties', '*.jks', '*.keystore'].every((x) => rd('android/.gitignore').includes(x)));
+  // ícones: adaptativo (108dp em 5 densidades), antigo (48dp) e a abertura
+  const DENS = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  const icons = Object.entries(DENS).every(([d, k]) => ['background', 'foreground', 'monochrome'].every((l) => { const i = png('android/app/src/main/res/mipmap-' + d + '/ic_launcher_' + l + '.png'); return i.w === 108 * k && i.h === 108 * k; })
+    && png('android/app/src/main/res/mipmap-' + d + '/ic_launcher.png').w === 48 * k && fs.existsSync(path.join(ROOT, 'android/app/src/main/res/drawable-' + d + '/splash.png')));
+  check('ícones do app em todas as densidades (adaptativo, monocromático, antigo) e a abertura', icons && /<monochrome/.test(rd('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml')));
+  // ficha da loja: ícone 512 (32 bits), destaque 1024x500 e capturas sem transparência, no tamanho da Play
+  const ic = png('android/loja/icone-512.png'), fg = png('android/loja/destaque-1024x500.png');
+  check('ficha: ícone 512x512 (PNG de 32 bits) e gráfico de destaque 1024x500 (24 bits, sem transparência)', ic.w === 512 && ic.h === 512 && ic.color === 6 && fg.w === 1024 && fg.h === 500 && fg.color === 2);
+  const shots = fs.readdirSync(path.join(ROOT, 'android/loja/capturas')).filter((f) => f.endsWith('.png'));
+  check('ficha: de 2 a 8 capturas de celular, 24 bits, lados entre 320 e 3840 e no máximo 2:1', shots.length >= 2 && shots.length <= 8 && shots.every((f) => {
+    const s = png('android/loja/capturas/' + f);
+    return s.color === 2 && Math.min(s.w, s.h) >= 320 && Math.max(s.w, s.h) <= 3840 && Math.max(s.w, s.h) <= 2 * Math.min(s.w, s.h);
+  }));
+  const len = (f) => [...rd('android/loja/' + f).trim()].length;
+  check('ficha: título até 30 letras, descrição curta até 80, completa até 4000 e novidades até 500',
+    len('titulo.txt') <= 30 && len('descricao-curta.txt') <= 80 && len('descricao-completa.txt') <= 4000 && len('novidades.txt') <= 500 && len('descricao-completa.txt') > 500);
+  // o jogo no app: a página offline responde 200 (o Chrome confere que o app abre sem internet)
+  const sw = rd('sw.js');
+  check('sem internet, a abertura do app responde 200 com o aviso (exigência do Chrome para TWA)', /new Response\(OFFLINE_PAGE, \{\s*status: 200/.test(sw));
+  // páginas legais: termos, privacidade e exclusão, ligadas entre si e com o responsável vindo do servidor
+  const legal = ['privacidade.html', 'termos.html', 'excluir-conta.html'].map(rd);
+  check('páginas legais: termos, privacidade e exclusão de conta, com o contato preenchido pelo servidor ({{CONTATO}})',
+    legal.every((t) => t.includes('{{CONTATO}}') && !/\[(nome|e-mail|data|idade)/.test(t)) && legal[0].includes('termos.html') && legal[1].includes('privacidade.html') && legal[2].includes('termos.html'));
+  check('tela inicial e cadastro com os links das páginas legais', /legalLinks\(\)/.test(rd('js/game.js')) && /Ao criar a conta, você concorda com os /.test(rd('js/game.js')));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

@@ -66,14 +66,27 @@
 // Medido na v0.23 (regiões em escada até o 50: chefes no nível novo, nada mais mudou; 30 lutas por caso): sem plano 0,3% ·
 // 12,1% · 76,2%; planejada 11,6% · 70,8% · 99,8%; só os iniciais 11,2% (com os níveis antigos, na mesma rodada: 0,3% · 15,3% ·
 // 75,8%; 14,2% · 72,2% · 99,4%; 13,4%). O nível absoluto não muda o equilíbrio (Titã de Basalto: planejada 97% -> 70%).
+// Medido na v0.32 (os 5 chefes do 51 ao 100, com as provas pedidas pelo dono do jogo; 30 lutas por caso): sem plano 0,6% ·
+// 15,4% · 74%; planejada 12,8% · 73,2% · 97,4%; só os iniciais 55,4% (o Pedregulho provoca e as Escamas Reativas dão
+// escudo, que vale o triplo contra A Verdade). Na planejada: Golpes rápidos contra a Couraça, Purificação também contra o
+// Ar Tóxico, Velocidade contra a Fuga, Provocação (e um tanque de muita vida) contra o Golpe em cadeia, Proteção também
+// contra o Caos e, contra o Canto dos Ecos, uma equipe que responde a muitas provas.
 // Calibrar: vida e dano do chefe (x s) em conteudo/bosses.json para "planejada, mesmo nível" ~75%;
 // use 60–80 lutas por caso (com 30, a taxa varia uns 10 pontos de uma rodada para outra).
 //
-// Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras]
+// Caçada aos Soberanos (v0.33, --cacada): todos os chefes no nível da caçada (mundo.json › cacada.level, 90), contra
+// uma equipe solo (até 3 monstros) de 10 níveis abaixo, do mesmo nível e 10 acima (80, 90, 100), com a coleção de todas
+// as regiões; os Bosses Globais com a vida e o dano de "cacada" (bosses.json), os mesmos alvos de cima.
+// Medido na v0.33 (--cacada, 30 lutas por caso; tabela em HISTORIA.md): sem plano 0,4% · 15,5% · 62,3%; planejada 5,8% ·
+// 75,1% · 98%; só os iniciais 26,7%. Só encolher vida e dano dos Bosses Globais deixava as lutas curtas demais (20 a 30 s)
+// para as provas aparecerem e a equipe sorteada vencia quase tanto quanto a planejada: o Dragão, a Hidra e o Arauto
+// ficaram com mais vida e menos dano (lutas de 40 a 90 s). A Baleia, que só chama ecos, não pede uma equipe certa.
+//
+// Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras] [--cacada]
 // =============================================================
 'use strict';
 const { loadShared } = require('../server/shared');
-const { loadContent, asCreature } = require('../server/content');
+const { loadContent, asCreature, bossSummonSpecs, huntBossSpec } = require('../server/content');
 
 const G = loadShared();
 const C = loadContent(G);
@@ -85,7 +98,11 @@ const PLAYERS = +((args.find((a) => a.startsWith('--jogadores=')) || '--jogadore
 const CROSS = args.includes('--cruzada');
 // --regras: a equipe planejada sai só da nota das regras, sem as lutas de treino (mais rápido, menos fiel)
 const RULES_ONLY = args.includes('--regras');
-const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario'];
+// --cacada: a Caçada aos Soberanos (todos os chefes no nível da caçada, solo)
+const HUNT = args.includes('--cacada');
+const HUNT_LEVEL = (C.world.cacada && C.world.cacada.level) || 90;
+const bossLv = (def) => (HUNT ? HUNT_LEVEL : def.mon.level);
+const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
 
 // ---------------- ferramentas de cada monstro contra cada comportamento ----------------
 // (controle, sangramento, Defesa Reduzida e enfraquecer só contam para quem leva a função-chave: ver profile)
@@ -117,7 +134,10 @@ function profile(m) {
   const score = (fn) => (fn(basic) ? 1 : 0) + specials.reduce((t, ab) => t + (fn(ab) ? 0.3 : 0), 0);
   // num chefe, o efeito de prova só pega de quem leva a função-chave (BOSS_TRIAL_STATUS em js/battle.js)
   const keys = G.monsterKeys(m), has = (k) => (keys.includes(k) ? 1 : 0);
+  // (v0.32) quantas habilidades respondem a cada prova nova: golpes rápidos, velocidade, provocação
+  const nKey = (k) => abs.filter((a) => (G.ABILITY_KEYS[a] || G.ABILITY_KEYS[BASE(a)] || []).includes(k)).length;
   return {
+    rapid: nKey('rajada') + st.atkSpd * 0.6, speedy: nKey('velocidade') + st.moveSpd / 120, taunt: nKey('provocacao'), bulk: st.hp / 400 + st.def,
     interrupt: has('paralisia') * sum(INTERRUPT), sustain: sum(SUSTAIN), bleed: has('ferimentos') * sum(BLEED), armor: has('quebra') * sum(ARMOR), calm: has('enfraquecimento') * sum(CALM),
     cleanse: sum(CLEANSE), shield: sum(SHIELD), protect: sum(PROTECT), passiveSustain: sum(PASSIVE_SUSTAIN),
     melee: score(isMelee), ranged: score(isRanged),
@@ -168,6 +188,14 @@ function teamScore(team, need) {
   if (need.noheal) score += (2 + 2 * need.noheal) * sat(s('cleanse') + 0.5 * s('shield'));
   if (need.silence) score += 3 * sat(s('passiveSustain') + 0.3 * s('ranged'));
   if (need.hunt) score += 3 * sat(s('protect') + 0.6 * s('shield') + 0.4 * s('evasive'));
+  // provas da v0.32: a Couraça conta golpes (golpes rápidos); o Ar Tóxico mata devagar (purificar e acabar logo); a Fuga
+  // pede velocidade; o Golpe Devastador, provocação e um tanque de muita vida; o Caos, escudos; o Canto dos Ecos, de tudo
+  if (need.hitshield) score += 6 * sat(s('rapid') * 0.45);
+  if (need.toxic) score += 3 * sat(s('cleanse') + 0.2 * s('rapid') + 0.2 * s('speedy'));
+  if (need.flee) score += 4 * sat(s('speedy') * 0.6 + 0.2 * s('ranged'));
+  if (need.crush) score += 4 * sat(s('taunt') + 0.15 * Math.max(...P.map((p) => p.bulk)));
+  if (need.chaos) score += 4 * sat(s('shield') + 0.5 * s('protect'));
+  if (need.summon) score += 2 * sat(heal * s('sustain') + 0.5 * s('shield') + 0.3 * s('interrupt'));
   return score;
 }
 const COMB = {};
@@ -284,11 +312,13 @@ function bossFighter(def, seed) {
   let mon;
   if (def.type === 'regional') {
     const sp = def.spec;
-    mon = G.generateMonster({ family: sp.family, element: sp.element, level: sp.level, biome: sp.biome, rng: G.makeRng(seed * 13 + 7) });
+    mon = G.generateMonster({ family: sp.family, element: sp.element, level: HUNT ? HUNT_LEVEL : sp.level, biome: sp.biome, rng: G.makeRng(seed * 13 + 7) });
     Object.assign(mon, { name: def.name, size: sp.size, id: 'boss' });
     if (def.model) asCreature(G, mon, def.model);   // criatura única: modelo e kit do chefe
   } else mon = clone(def.mon);
+  if (HUNT) { mon.level = HUNT_LEVEL; mon.boss = huntBossSpec(G, C.bosses, def, HUNT_LEVEL); return mon; }   // (v0.33) a caçada
   mon.boss = { hp: def.hp, dmg: def.dmg, cc: def.cc, mechanics: def.mechanics, phases: def.phases };
+  if (def.summons && def.summons.length) mon.boss.summons = bossSummonSpecs(G, C.bosses, def);   // (v0.32) Canto dos Ecos
   return mon;
 }
 function fight(def, team, seed) {
@@ -301,16 +331,18 @@ function fight(def, team, seed) {
 // modo 'plan' das regras (sem testar): a melhor equipe pela nota (teamScore); 'plan-sem': sem os iniciais na coleção;
 // 'plan-ini': os iniciais ajustados no Laboratório para o chefe
 function teamFor(def, mode, dl, s) {
-  if (mode === 'plan' && !RULES_ONLY) return releveled(planTeam(def, s), Math.max(1, def.mon.level + dl));
-  const regional = def.type === 'regional';
-  const ch = regional ? Math.max(0, STORY_MAPS.indexOf(def.map)) : STORY_MAPS.length - 1;
+  if (mode === 'plan' && !RULES_ONLY) return releveled(planTeam(def, s), Math.max(1, bossLv(def) + dl));
+  // na caçada todo chefe é solo e o jogador já conhece todas as regiões
+  const regional = HUNT || def.type === 'regional';
+  // a coleção: as regiões até a do chefe (o Boss Global de covil, as 8 do vale; os da v0.32, até a região deles)
+  const ch = HUNT ? STORY_MAPS.length - 1 : regional ? Math.max(0, STORY_MAPS.indexOf(def.map)) : STORY_MAPS.includes(def.map) ? STORY_MAPS.indexOf(def.map) : STORY_MAPS.indexOf('santuario');
   const players = regional ? 1 : PLAYERS;
   const per = regional ? 3 : Math.min(3, Math.floor(6 / players));
   const need = needOf(def);
   const rng = G.makeRng(s * 7919 + dl * 131 + (mode === 'rand' || mode === 'starters' ? 0 : 17));
   const team = [];
   for (let p = 0; p < players; p++) {
-    const level = Math.max(1, def.mon.level + dl);
+    const level = Math.max(1, bossLv(def) + dl);
     const pool = makePool(rng, regional ? Math.min(20, 6 + 2 * ch) : 20, level, ch);
     if (mode === 'rand') team.push(...pool.slice(0, per));
     else if (mode === 'starters') team.push(...starters(level, p).slice(0, per));
@@ -367,7 +399,7 @@ function crossReport() {
     let w = 0, n = 0;
     for (const o of Object.values(C.bosses)) {
       if (o.id === def.id || o.type !== def.type) continue;
-      for (let i = 0; i < M; i++) { if (fight(def, teams[o.id][i].map((m) => Object.assign(clone(m), { level: def.mon.level })), (i + 1) * 104729).win) w++; n++; }
+      for (let i = 0; i < M; i++) { if (fight(def, teams[o.id][i].map((m) => Object.assign(clone(m), { level: bossLv(def) })), (i + 1) * 104729).win) w++; n++; }
     }
     sumShare += share; sumCross += w / n;
     // raças que mais aparecem nas equipes planejadas para este chefe (cada raça tem poucas funções-chave)
@@ -383,13 +415,18 @@ function crossReport() {
 }
 
 const pct = (r) => String(Math.round(r.rate * 100)).padStart(3) + '%';
-console.log('Chefes: ' + N + ' lutas por caso' + (PLAYERS !== 2 ? ' (globais com ' + PLAYERS + ' jogadores)' : '') + '\n');
+console.log((HUNT ? 'Caçada aos Soberanos (nível ' + HUNT_LEVEL + ', solo): ' : 'Chefes: ') + N + ' lutas por caso' + (PLAYERS !== 2 && !HUNT ? ' (globais com ' + PLAYERS + ' jogadores)' : '') + '\n');
 console.log('chefe'.padEnd(22) + 'tipo'.padEnd(10) + 'nv'.padEnd(4) + 'sem plano: -10  igual  +10    planejada: -10  igual  +10    iniciais   (tempo médio da planejada; derrotas por tempo)');
 console.log(' '.repeat(36) + 'alvo:   1%    5%   15%       alvo:  50%   75%   99%');
+const sums = [0, 0, 0, 0, 0, 0, 0];
+let nb = 0;
 for (const def of Object.values(C.bosses)) {
   if (only.length && !only.includes(def.id)) continue;
   const rs = [run(def, 'rand', -10), run(def, 'rand', 0), run(def, 'rand', 10), run(def, 'plan', -10), run(def, 'plan', 0), run(def, 'plan', 10), run(def, 'starters', 0)];
-  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(def.mon.level).padEnd(4) + '         ' + rs.slice(0, 3).map(pct).join('  ') + '               ' + rs.slice(3, 6).map(pct).join('  ') + '    ' + pct(rs[6]) +
+  rs.forEach((r, i) => { sums[i] += r.rate; });
+  nb++;
+  console.log(def.id.padEnd(22) + def.type.padEnd(10) + String(bossLv(def)).padEnd(4) + '         ' + rs.slice(0, 3).map(pct).join('  ') + '               ' + rs.slice(3, 6).map(pct).join('  ') + '    ' + pct(rs[6]) +
     '        (' + rs.slice(3, 6).map((r) => Math.round(r.time) + 's' + (r.to ? '; ' + r.to : '')).join(' · ') + ')');
 }
+if (nb > 1) console.log('média'.padEnd(36) + '         ' + sums.slice(0, 3).map((v) => pct({ rate: v / nb })).join('  ') + '               ' + sums.slice(3, 6).map((v) => pct({ rate: v / nb })).join('  ') + '    ' + pct({ rate: sums[6] / nb }));
 if (CROSS) crossReport();

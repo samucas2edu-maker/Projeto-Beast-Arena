@@ -1,0 +1,218 @@
+id: colina
+name: Colina Nevada
+biome: snow
+arena: encosta_nevada
+
+== terreno ==
+cccccPPPPPPPPPPPPPPPdddPPPPPPPPPPPPPPPPccccc
+cccccccPgPPPPPPPPPPPdddgPPPPPgPgPPPPPPcccccc
+cccccccgPggggPPPPgPBddPPgggPgRRggPggggcccccc
+ccccccggPgggggggggggddgggggggggggggggccccccc
+ccccRgg!gPIggggBggggddgggggggggggggggggccccc
+PPPggHHHHPggggggggggddgggggggggggggggggggPcP
+PPgBgHHHHggEEggggPggddggggggzzzzzzggggggggPP
+PgPgPggggPggggggggggddgggzzzzzzzzzzzzgggggPP
+PPPgggggggPBggggggggddgggzzzzzzzzzzzzzgggggP
+P!PgIggggggggIgg!PggddPgzzzzzzzzwwwzzzzgggPP
+PPPggPggggggggggRggPddPgzzzzzzzwwwwwzzzggggP
+PggggggPPgdddddgggggddggzzzzzzzzwwwzzzzgggPP
+PPggggggggggdddddgggddggzzzzzzzzzzzzzzzgggPP
+PPggggggggggggdddddgddggggzzzzzzzzzzzzggggPP
+PPPggggggggggggdddddddgggggzzzzzzzggggggggPP
+PPPggggKgggOOggggdddddgggggggggggggggggggggP
+PPggOOgggggOOggggBRdddggggggggggggggggggggPP
+PPggOOgggggggggggBggddgggggg!BgggggRggggggPP
+PPPgggggdddgggggggggdd!gPPBgggPgggddgggggggP
+PgggggggdddddggRRgPgdddggggggggddddddddddddd
+PPgggggggdddddgggddddddddddddddddddddddddddd
+PPPggggggggdddddddddddddddddddddBgggg!ggggdd
+PPggOOgggggggddddddBgggddggggB!ggggggggggRPP
+PPggOOggggKggggdddgggggdddgggggPggNNNgggg!PP
+PPPgggKggggggggdddgPgBgdddggggggggNNNggggggP
+PPggggggggggggdddgggBggPddPgBgPg^gggggggggPP
+PPPggggggggggdddggggggggdddggggggggg==gggPPP
+Pgggggggggggddddgggggg!gdddgggggggggggggggPP
+PPggggggggggdddggggggggggddggggggggggggggPPP
+PPgggggggggdddgggggRgggggdddggggggggggggggPP
+PgggggggggdddggggggggPgggddddddgggggggggggPP
+PPPggggggdddgggggggggggBggddddddggggggggggPP
+PPggggggdddggggggggggggggggggdddddgggggggggP
+PPggggggddgggggggggggggggggggggdddggggggggPP
+PcggggggggggggggggggggggggggggggggggggggggPP
+cccccggggggggggggggggggggRgggggggggggggccccc
+ccccccgggggggggggggggggPgggggggggggggccccccc
+ccccccggPggPPPgPggggPPPgggggggggggggPgcccccc
+cccccccRPPPPPPPggPgPPPPBPPPggPPgPPPPPPcccccc
+ccccccPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPcccccc
+
+== marcas ==
+....................LLL.....................
+............................................
+.....................l......................
+............................................
+........................ccccccccccccccccc...
+........................ccccccccccccccccc...
+........................ccccccccccccccccc...
+......................3.ccccccccccccccccc...
+.......2................ccccccccccccccccc...
+........................ccccccccccccccccc...
+........................ccccccccccccccccc...
+........................ccccccccccccccccc...
+................z.......ccccccccccccccccc...
+..eeeeeeeeeeee..........ccccccccccccccccc...
+..eeeeeeeeeeee..........ccccccccccccccccc...
+..eeeeeeeeeeee..........ccccccccccccccccc...
+..eeeeeeeeeeee..............................
+..eeeeeeeeeeee..............................
+..eeeeeeeeeeee..............................
+..eeeeeeKeeeee...........................s.S
+..eeeeeeeeeeee..........................@..S
+..eeeeeeeeeeee.....................1.......S
+..eeeeeeeeeeee..............................
+..eeeeeeeeeeee..............................
+..eeeeeeeeeeee..............................
+..eeeeeeeeeeee..............................
+............................................
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbybbbbb.........aaaxaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb.........aaaaaaaaaaaaaa...
+...bbbbbbbbbbbbbbb..........................
+............................................
+............................................
+............................................
+
+== legenda ==
+{
+  "marcas": {
+    "s": {
+      "entrada": "santuario"
+    },
+    "S": {
+      "portal": "santuario",
+      "entrada": "colina",
+      "label": "Santuário Celeste"
+    },
+    "l": {
+      "entrada": "laboratorio"
+    },
+    "L": {
+      "portal": "laboratorio_destruido",
+      "entrada": "colina",
+      "label": "Laboratório Destruído",
+      "requires": {
+        "quest": "cap9_colina",
+        "state": "done"
+      },
+      "lockedText": "Uma nevasca fecha a passagem do norte. A Astrid só guia você quando o Tigre se acalmar (termine o capítulo da Colina)."
+    },
+    "1": {
+      "npc": "astrid",
+      "dir": "w"
+    },
+    "2": {
+      "npc": "halvard",
+      "dir": "s"
+    },
+    "3": {
+      "npc": "nina_colina",
+      "dir": "s",
+      "if": {
+        "quest": "cap9_colina"
+      }
+    },
+    "x": {
+      "npc": "treinador_colina_0",
+      "dir": "n"
+    },
+    "y": {
+      "npc": "treinador_colina_1",
+      "dir": "e"
+    },
+    "z": {
+      "npc": "treinador_colina_2",
+      "dir": "s"
+    },
+    "K": {
+      "chefe": "tigre_da_nevasca"
+    },
+    "a": {
+      "area": "encosta",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        51,
+        53
+      ],
+      "families": {
+        "canine": 25,
+        "bird": 20,
+        "feline": 15,
+        "humanoid": 10
+      }
+    },
+    "b": {
+      "area": "pinheiral",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        53,
+        55
+      ],
+      "families": {
+        "feline": 25,
+        "canine": 20,
+        "elemental": 15,
+        "aberration": 6
+      }
+    },
+    "c": {
+      "area": "lago_congelado",
+      "max": 5,
+      "respawn": [
+        25,
+        55
+      ],
+      "levels": [
+        55,
+        57
+      ],
+      "families": {
+        "bird": 25,
+        "elemental": 20,
+        "mythic": 8,
+        "feline": 15
+      }
+    },
+    "e": {
+      "area": "covil",
+      "max": 4,
+      "respawn": [
+        30,
+        60
+      ],
+      "levels": [
+        56,
+        58
+      ],
+      "families": {
+        "feline": 25,
+        "canine": 20,
+        "mythic": 10,
+        "elemental": 15
+      },
+      "arena": "covil_da_nevasca"
+    }
+  }
+}

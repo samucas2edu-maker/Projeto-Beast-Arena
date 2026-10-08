@@ -16,9 +16,14 @@ O jogador chega à **Vila Alvorada** como treinador iniciante. Com a ajuda do **
 
 **Tom:** aventura leve e otimista, com humor e amizade entre pessoas e monstros. O tema é **harmonia × dominação**: docilizar é convidar, a coleira é obrigar. Ninguém morre: os monstros são nocauteados e curados. Até os vilões têm conserto.
 
+**A segunda parte: a Canção Verdadeira (capítulos 9 a 13, v0.32).** Com o Sino tocando de novo, um eco estranho volta do oeste: a canção do Sino de trás para frente. A ponte de nuvens do oeste do Santuário desce sozinha até a **Colina Nevada**, onde o **Mestre Halvard**, o último astrônomo da Ordem da Alvorada, conta a lenda que ninguém conta mais. Há mil anos, além do Paraíso, vivia **A Verdade**: um olho imenso, cercado de anéis que giram, que via cada coisa como ela é. Ver a verdade toda de uma vez enlouquecia pessoas e monstros, e a Ordem fez um pacto: A Verdade fecharia o olho e dormiria no **Vazio**; em troca, deu à Ordem uma lasca de um dos anéis, e com ela a Ordem forjou o Sino. A canção do Sino é a voz da Verdade dormindo, e é por isso que ela acalma os monstros.
+
+O **Doutor Mortimer**, o agente da Ferrolho do pântano, fugiu quando a companhia caiu e quer acordar A Verdade para "ler" a vontade de cada monstro como uma receita e reescrevê-la: obediência perfeita, sem coleira, sem poção, sem medo. A trilha dele leva o jogador pela Colina Nevada (o observatório da Ordem e o Tigre da Nevasca), pelo **Laboratório Destruído** (onde a Quimera Ômega, feita com um pouco de cada Soberano, escapou e envenenou o ar), pelo **Núcleo da Terra** (onde a perfuratriz contratada pelo Mortimer acordou a Tartaruga-Mundo e de onde a Coluna de Luz sobe ao céu), pelo **Paraíso** (onde a Baleia Celeste canta para A Verdade continuar dormindo e a máquina do Mortimer desafinou o canto) e pelo **Vazio**, onde a máquina termina a canção ao contrário e A Verdade acorda. O primeiro olhar dela é para o Mortimer, que vê tudo o que é: um menino com medo de monstros que cresceu achando que controlar era o mesmo que não ter medo. Olhando para tudo ao mesmo tempo, A Verdade enlouquece, e só um grupo de treinadores a acalma. Antes de fechar o olho, ela mostra ao vale o que viu: monstros e pessoas sempre se entenderam, e quem inventou as coleiras foi o medo. O Sino passa a cantar inteiro, sem eco, e o Mortimer se redime (desmonta a máquina, devolve o Mapa Estelar ao Halvard e vai ajudar a Doutora Yara a transformar o laboratório numa casa de cura).
+
 **Depois da história:**
-- os Soberanos se acalmam, mas continuam sendo os monstros mais fortes de cada região, e voltam de tempos em tempos, cada vez de um jeito (Bosses Regionais, enfrentados sozinho);
-- quatro criaturas únicas acordam em covis escondidos, fortes demais para um treinador só (Bosses Globais, só em grupo);
+- os Soberanos se acalmam, mas continuam sendo os monstros mais fortes de cada região, e voltam de tempos em tempos, cada vez de um jeito (Bosses Regionais, enfrentados sozinho; 11 desde a v0.32, com o Tigre, a Quimera e a Tartaruga das terras novas);
+- quatro criaturas únicas acordam em covis escondidos, fortes demais para um treinador só (Bosses Globais, só em grupo), e a Baleia Celeste e A Verdade voltam de tempos em tempos no Paraíso e no Vazio;
+- o fundo do Vazio (o abismo, níveis 91 a 100) guarda os monstros mais fortes que já existiram: é lá que a equipe sobe até o nível 100;
 - o Coliseu da Mestra Soraya continua com as temporadas de ranking.
 
 ## Regiões e ordem de desbloqueio
@@ -35,9 +40,16 @@ A vila fica no centro. Cada região abre quando o capítulo anterior termina. O 
 | 5 | `planicie` | Planície Tempestuosa | 26–31 | oeste do rio | trilha alagada (Mateo) | Rancheira Maeve | Tenente Kaito | **Fúria dos Céus** (ave, elétrico) |
 | 6 | `vulcao` | Cratera Vulcânica | 32–37 | norte da montanha | fumaça (Monja Mei) | Ferreiro Olaf | Forjadora Petra | **Senhor das Brasas** (réptil, fogo) |
 | 7 | `ruinas` | Ruínas Assombradas | 38–43 | sul da vila | portão lacrado (Vigia Imani) | Arqueóloga Farah | Colecionador Silas | **Rei Espectral** (fantasma) |
-| 8 | `santuario` | Santuário Celeste | 44–50 | sul das ruínas | ponte das nuvens apagada | Irmã Seraphine | Barão Aldric | **Guardiã da Alvorada** (deus), a final |
+| 8 | `santuario` | Santuário Celeste | 44–50 | sul das ruínas | ponte das nuvens apagada | Irmã Seraphine | Barão Aldric | **Guardiã da Alvorada** (deus) |
+| 9 | `colina` | Colina Nevada | 51–58 | oeste do santuário (ponte de nuvens) | a ponte só desce quando o Sino volta a tocar (capítulo 8) | Guia das Neves Astrid, Mestre Halvard | — (os rastros do Mortimer) | **Tigre da Nevasca** (felino, água) |
+| 10 | `laboratorio_destruido` | Laboratório Destruído | 59–66 | norte da colina | nevasca na passagem (Astrid) | Doutora Yara, Guarda Bram | Vigia Oksana (a serviço do Mortimer) | **Quimera Ômega** (aberração, elétrico) |
+| 11 | `nucleo` | Núcleo da Terra | 67–74 | elevador do laboratório | elevador sem energia (Yara) | Mineira Zola | Capataz Krell (contratado pelo Mortimer) | **Tartaruga-Mundo** (réptil, fogo) |
+| 12 | `paraiso` | O Paraíso | 75–82 | Coluna de Luz (sul do núcleo) | a Coluna ainda fraca (Zola) | Oráculo Nayeli, Guardião Ilan, Guia Elias | — (a máquina do Mortimer) | **Baleia Celeste** (deus, água): Boss Global, em grupo |
+| 13 | `vazio` | O Vazio | 83–100 | borda do Paraíso | só a canção da Baleia abre (Nayeli) | Guia Elias, Kira | Doutor Mortimer | **A Verdade** (mítica, elétrico): Boss Global, em grupo, a final |
 
-Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **escada do 1 ao 50**: cada uma começa no nível em que a anterior termina, as áreas da entrada ficam no nível de quem chega e as do fundo, de 4 a 6 níveis acima; o Soberano fica no topo da faixa (7, 13, 19, 25, 31, 37, 43 e 50) e a equipe do jogador chega a ele mais ou menos nesse nível. A história leva do 1 ao 50 (~19 h de jogo de graça). Desde a v0.24 a experiência depende da diferença de nível (inimigo 5 ou mais níveis abaixo do monstro mais fraco da luta não dá experiência; mais de 5 acima, −10% por nível): sem regiões acima do 50, a experiência acaba perto do nível 55, e o Arauto do Eclipse (56, em grupo) rende até o 60. As próximas regiões continuam a escada a partir do 51.
+Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **escada**: cada uma começa no nível em que a anterior termina, as áreas da entrada ficam no nível de quem chega e as do fundo, de 4 a 6 níveis acima; o Soberano fica no topo da faixa (7, 13, 19, 25, 31, 37, 43 e 50) e a equipe do jogador chega a ele mais ou menos nesse nível. Desde a v0.24 a experiência depende da diferença de nível (inimigo 5 ou mais níveis abaixo do monstro mais fraco da luta não dá experiência; mais de 5 acima, −10% por nível).
+
+Desde a v0.32 a escada vai **até o 100**: Colina Nevada 51–58, Laboratório Destruído 59–66, Núcleo da Terra 67–74, O Paraíso 75–82 e O Vazio 83–100 (a margem, 83–90, é a da história; o abismo, 91–100, é o de depois dela, onde a equipe sobe até o 100). Os Soberanos novos ficam no topo da faixa (58, 66 e 74) e os dois Bosses Globais da história ficam acima do Paraíso: a Baleia Celeste (84) e A Verdade (90), os dois em grupo. A história leva do 1 a perto do 88 em ~37 h de jogo de graça (~21 h pagando o Passe e a assinatura), o dobro de antes; levar uma equipe do 1 ao 100 continua levando ~70 h de graça e ~37 h pagando (`npm run sim-ritmo`).
 
 ## Personagens
 
@@ -46,6 +58,7 @@ Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **esc
 - **Curandeira Amara:** cura a equipe de graça. É doce, mas brava quando alguém maltrata monstros.
 - **Vendedor Kenji:** vende poções e consumíveis e compra materiais. Piadista e sempre de olho numa promoção.
 - **Cientista Nadia:** faz as mutações. Estuda as coleiras, com certa inveja da tecnologia da Ferrolho.
+- **Capitã Marisol** (v0.37): a barqueira do píer do lago. Leva grupos de treinadores à Ilha dos Desafios, mas nunca um sozinho ("ninguém enfrenta aquilo sozinho!"). Fala alto, ri mais alto ainda e conhece o mar como ninguém.
 - **Mestra Soraya:** comanda o Coliseu (PvP e ranking).
 - **Artesã Iolanda:** cuida da Oficina das Profissões, a bancada ao ar livre perto da estrada do bosque. Sabe um pouco de cada ofício e acha que todo treinador deveria aprender pelo menos um ("ou onze"). Vende as ferramentas de começo e as receitas comuns; as receitas raras, diz ela, "o vale guarda para quem anda por ele" (caem de monstros e chefes).
 - **Jardineira Hana** (horta), **Ravi** (sonha com um monstro Mítico), **Carteira Dalia** (correio), **Carpinteiro Tomasz**, **Guarda Idris**, **Vigia Imani**: moradores que dão cor e missões pequenas.
@@ -57,12 +70,25 @@ Os níveis são dos monstros selvagens. Desde a v0.23 as regiões são uma **esc
 - **Ruínas:** aceita uma revanche amigável.
 - **Santuário:** está ao lado do jogador no fim.
 
+**Artesã Iolanda e o tutorial das profissões (v0.29):** quem quer aprender um ofício, ela ensina construindo uma coisa de verdade: um Barco de Madeira. Dá um machado, uma picareta e a receita do casco; o jogador corta galhos na clareira das toras, tira minério na pedreira, aprende a receita, faz o casco na bancada e entrega a ela, que termina o barco ("um banco, dois remos, uma demão de piche"). O Mateo manda os treinadores até ela quando a Dama das Águas acorda no meio do lago: o barco dele ainda está atolado na areia.
+
 **Aliados das regiões:** Guarda-florestal Tamsin (bosque), Mateo (rio), Vovó Ingrid (pântano), Monja Mei (montanha), Rancheira Maeve (planície), Ferreiro Olaf (vulcão), Arqueóloga Farah (ruínas) e Irmã Seraphine (santuário). Espíritos dos antigos guardiões aparecem nas ruínas.
 
 **A Companhia Ferrolho:**
 - **Barão Aldric:** o dono. Acredita em "progresso a qualquer custo". No fim, reconhece o erro e promete replantar o que derrubou.
 - **Agentes:** Capataz Dragan (lenhadores), Engenheira Greta (represa), Doutor Mortimer (experiências), Chefe de Mina Gunnar (mina de cristais), Tenente Kaito (para-raios), Forjadora Petra (a forja das coleiras) e Colecionador Silas (ladrão de relíquias).
 - **Operários da Ferrolho:** treinadores comuns, com falas de quem só está cumprindo ordens.
+
+**Na segunda parte (capítulos 9 a 13, v0.32):**
+- **Guia das Neves Astrid** (Colina Nevada): recebe quem desce a ponte de nuvens, pede que o jogador mostre aos monstros da colina que é de confiança e abre a passagem do norte quando o Tigre se acalma.
+- **Mestre Halvard** (observatório da Ordem, na Colina Nevada): o último astrônomo da Ordem da Alvorada. Conta a lenda da Verdade e do pacto, dá a dica do Tigre ("a couraça conta golpes, não força") e manda o jogador atrás do Mortimer. Toda noite conta as estrelas do Paraíso no telescópio.
+- **Guarda Bram** e **Doutora Yara** (Laboratório Destruído): o Bram guarda o portão e só deixa entrar quem aguenta o ar de lá dentro; a Yara foi assistente do Mortimer, se arrepende de cada dia, faz um antídoto com Olhos Estranhos e explica a Quimera (purificar o veneno, alcançar quem foge). No fim, quer transformar o laboratório numa casa de cura.
+- **Vigia Oksana** (Laboratório Destruído): ainda guarda o elevador ao norte com as ordens do Mortimer.
+- **Mineira Zola** e **Capataz Krell** (Núcleo da Terra): a Zola mora lá embaixo desde sempre (e deve um café à Yara); o Krell foi pago para furar até a Coluna de Luz ("furar é comigo, parar não é comigo"), conta que a perfuratriz acordou a Tartaruga-Mundo e, desligada a máquina, passa a furar poços de água para a Zola.
+- **Oráculo Nayeli** e **Guardião Ilan** (O Paraíso): a Nayeli viu o jogador chegar em sonho, explica a Baleia Celeste e os ecos dos guardiões e pede que ele docilize um monstro do Paraíso; o Ilan protege a Baleia e só deixa chegar perto quem o vence.
+- **Guia Elias** sobe junto no fim: espera o jogador no Paraíso (perto da Coluna de Luz) e na entrada do Vazio, e volta à praça da vila para o epílogo (enquanto isso, a praça fica sem ele).
+- **Kira** acompanha a segunda parte inteira: pede um treino no lago congelado da Colina, espera na Coluna de Luz e está na margem do Vazio no fim.
+- **Doutor Mortimer** volta como o vilão da segunda parte: enfrenta o jogador diante do olho, no Vazio, vê A Verdade acordar e se redime.
 
 ## Capítulos (missões principais)
 
@@ -73,15 +99,23 @@ Cada capítulo é uma missão `main` com etapas em ordem (`conteudo/missoes.json
 | `boas_vindas` | Prólogo: Bem-vindo à Vila Alvorada | falar com o Guia | — | — |
 | `primeiros_passos` | Prólogo: Primeiros passos | vencer 2 selvagens no bosque, docilizar 1, voltar ao Guia | — | — |
 | `cap1_bosque` | 1. O Bosque Inquieto | Tamsin · vencer 3 selvagens · Operário · Capataz Dragan · Rei do Bosque · Tamsin · Guia | Fragmento da Folha | Guarda do Bosque |
-| `cap2_rio` | 2. Águas Paradas | Mateo · docilizar 1 peixe no rio · Kira · Engenheira Greta · Dama das Águas · Mateo · Guia | Fragmento da Onda | Sentinela do Rio |
+| `oficina_barco` | Ofícios: O Barco de Madeira (tutorial das profissões, v0.29) | Artesã Iolanda dá machado, picareta e a receita · 2 Galhos de Pinho · 1 Minério de Cobre · aprender a receita · fabricar o Casco de Barco na bancada · entregar o casco | — | — (o prêmio é o Barco de Madeira) |
+| `cap2_rio` | 2. Águas Paradas | Mateo · docilizar 1 peixe no rio · Kira · Engenheira Greta · fazer o Barco de Madeira com a Iolanda · Dama das Águas, de barco, no meio do lago · Mateo · Guia | Fragmento da Onda | Sentinela do Rio |
 | `cap3_pantano` | 3. A Névoa Verde | Vovó Ingrid · juntar 3 Ectoplasmas · Assistente · Doutor Mortimer · Rainha do Lodo · Vovó Ingrid · Guia | Fragmento da Névoa | Alquimista do Pântano |
 | `cap4_montanha` | 4. O Coração da Montanha | Monja Mei · vencer 4 selvagens na montanha · Kira · Gunnar · Colosso de Pedra · Monja · Guia | Fragmento da Rocha | Pilar da Montanha |
 | `cap5_planicie` | 5. Tempestade Presa | Maeve · docilizar 1 monstro na planície · vencer 3 monstros elétricos · Tenente Kaito · Fúria dos Céus · Maeve · Guia | Fragmento do Trovão | Raio da Planície |
 | `cap6_vulcao` | 6. A Forja das Coleiras | Kira · Ferreiro Olaf · vencer 4 selvagens na cratera · Forjadora Petra · Senhor das Brasas · Olaf · Guia | Fragmento da Chama | Chama da Cratera |
 | `cap7_ruinas` | 7. Ecos da Ordem | Farah · juntar 3 Páginas da Canção (com os espíritos) · Colecionador Silas · Rei Espectral · Farah · Guia | Fragmento do Eco | Eco das Ruínas |
 | `cap8_santuario` | 8. O Sino da Alvorada | Irmã Seraphine · Sentinela da Ferrolho · Barão Aldric · falar com Aldric · Guardiã da Alvorada · entregar os 8 fragmentos a Seraphine · Guia | Fragmento do Céu (com Aldric) | Luz da Alvorada |
+| `cap9_colina` | 9. A Canção Invertida | Astrid · vencer 4 selvagens na colina · treino com a Kira no lago congelado · Mestre Halvard (a lenda) · Tigre da Nevasca · Halvard | — | Estrela da Colina |
+| `cap10_laboratorio` | 10. O Laboratório Destruído | Guarda Bram · Doutora Yara · juntar 3 Olhos Estranhos · Yara · Vigia Oksana · Quimera Ômega · Yara | — | Antídoto Ômega |
+| `cap11_nucleo` | 11. O Coração do Mundo | Mineira Zola · acalmar 3 elementais · Capataz Krell · falar com o Krell · Tartaruga-Mundo · Kira na Coluna de Luz | — | Coração do Mundo |
+| `cap12_paraiso` | 12. O Canto da Baleia | Guia Elias no Paraíso · Oráculo Nayeli · docilizar 1 monstro do Paraíso · Guardião Ilan · Baleia Celeste (em grupo) · Nayeli · Elias | — | Voz do Paraíso |
+| `cap13_vazio` | 13. A Verdade | Elias no Vazio · Kira · vencer 5 monstros do Vazio · Doutor Mortimer · falar com o Mortimer · A Verdade (em grupo) · Mortimer · Elias · voltar à vila (epílogo com o Guia) | — | Testemunha da Verdade |
 
 Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda"), para ninguém precisar escolher gênero.
+
+Na segunda parte o capítulo seguinte é oferecido por quem fecha o anterior: o Guia oferece o 9, o Halvard o 10, a Yara o 11, a Kira (na Coluna de Luz) o 12 e o Elias (no Paraíso) o 13. Os capítulos 12 e 13 terminam em Bosses Globais: são os primeiros chefes da história enfrentados em grupo (de 2 a 6 treinadores). Enquanto o Guia Elias está no Paraíso e no Vazio (do começo do capítulo 12 até a última etapa do 13), ele não aparece na praça da vila.
 
 ## Missões secundárias
 
@@ -99,7 +133,7 @@ Os títulos são palavras que servem para qualquer pessoa ("a guarda", "o guarda
 | Vulcão | Brasas para a forja | juntar 3 Essências de Fogo para o Olaf |
 | Ruínas | Descanse em paz | vencer 5 fantasmas nas ruínas |
 | Ruínas | A revanche da Kira | vencer a Kira (equipe forte) |
-| Depois da história | Caçada aos Soberanos | vencer de novo os 8 Soberanos |
+| Depois da história | Caçada aos Soberanos (diária, v0.33) | todo dia um chefe do vale no nível 90, o mesmo para todos (v0.35), cada um sozinho; na aba Eventos (ver abaixo, em Chefes) |
 
 ## Chefes
 
@@ -119,6 +153,13 @@ Todo chefe é uma **criatura única**, inteira e feita à mão, sem a biologia d
 | Titã de Basalto | gigante de rocha vulcânica com coração de magma | Enorme | Punho de Basalto · Pele de Basalto · Pisão Vulcânico · Erupção |
 | Dragão da Tormenta | dragão completo de asas abertas, chifres de raio e cristais de tempestade | Enorme | Garra da Tormenta · Escamas de Tempestade · Sopro Relâmpago · Queda da Tormenta |
 | Arauto do Eclipse | vulto de sombra com um anel de eclipse em volta da cabeça | Enorme | Orbe do Eclipse · Véu do Eclipse · Escuridão Total · Sombra Devoradora |
+| Tigre da Nevasca | tigre-dentes-de-sabre colossal, de pelagem de neve listrada, com cristais de gelo nas costas e hálito de geada | Enorme | Presas de Gelo · Pelagem Ártica · Rugido Glacial · Bote da Nevasca |
+| Quimera Ômega | experimento de laboratório: leão, bode e serpente remendados com tubos, tanques de líquido mutagênico que brilha e uma coleira | Enorme | Cuspe Corrosivo · Sangue Mutagênico · Nuvem Tóxica · Salto de Fuga |
+| Tartaruga-Mundo | tartaruga colossal com uma montanha em brasa no casco, cristais, rios de lava e a fumaça saindo do vulcão | Enorme | Mordida Tectônica · Casco-Montanha · Tremor do Núcleo · Erupção do Casco |
+| Baleia Celeste | baleia do céu que nada no ar, com constelações na pele, barbatanas douradas e um halo | Enorme | Nota Celeste · Pele Estrelada · Maré Celeste · Bênção das Estrelas |
+| A Verdade | um olho gigante que flutua no centro de quatro anéis que giram, cada um no seu sentido e na sua velocidade, longe do olho | Enorme | Lampejo da Verdade · Anéis da Verdade · Revelação · Fragmentos da Verdade |
+
+**Os anéis da Verdade** (v0.32) não fazem parte do corpo: são desenhados por cima do olho, a cada quadro, pelo tempo (`overlay` no registro do modelo, `js/models/bosses.js`), em duas camadas (a metade de trás de cada anel atrás do olho e a da frente na frente). Por isso não mudam de rumo quando ela vira de lado ou de costas: só o olho vira, e os anéis continuam girando. Cada anel tem o seu eixo, o seu sentido e a sua velocidade, e o menor fica a uma distância do olho: nenhum encosta nele. Ela flutua alto o bastante para os anéis não tocarem o chão; no nocaute os anéis caem junto e se apagam.
 
 **Docilizado**, o chefe continua sendo a mesma criatura, só que bem menor (tamanho 1,5: perto dos monstros da equipe, ainda grande) e com as versões **equilibradas** das habilidades do kit. Nenhuma parte do corpo muda pela biologia: o Laboratório não faz mutação nem troca as habilidades dele (as estrelas das partes valem).
 
@@ -137,6 +178,14 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 | Silêncio (`silence`) | de tempos em tempos a equipe fica sem especiais | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
 | Imparável (`unstoppable`) | nem o golpe carregado se interrompe com controle | **Proteção**: escudos, Proteger e Casulo seguram o golpe |
 | Caçada (`hunt`) | salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força (Provocar não segura) | **Proteção**: Proteger, Troca de Lugar, Casulo e escudos (quem esquiva escapa) |
+| Couraça de golpes (`hitshield`, v0.32) | ergue uma couraça que segura todo o dano e só quebra com um número de golpes em poucos segundos (conta os acertos, não o dano; danos ao longo do tempo e reflexos não contam); se não quebrar, a Nevasca Absoluta tira 99% da vida de cada um (atravessa escudos); quebrada, ele fica atordoado um instante | **Golpes rápidos**: ataques muito rápidos ou que acertam várias vezes, e Acelerar a equipe |
+| Ar tóxico (`toxic`, v0.32) | a arena envenena sem parar: a cada poucos segundos cada um ganha uma dose de Intoxicado (uma fração da vida por segundo por dose); as doses acumulam e nunca acabam sozinhas | **Purificação**: zera as doses (Chuva Curativa, Canção Serena) |
+| Fuga (`flee`, v0.32) | foge o tempo todo, mais rápido que a maioria, para o canto mais longe de todos, e só bate em quem chega perto | **Velocidade**: investidas, saltos, Acelerar e deixar Lento (e dano alto, para derrubá-lo antes do veneno) |
+| Golpe em cadeia (`crush`, v0.32) | conjura um golpe altíssimo num alvo só (mira o de menos vida); se derrubar, golpeia de novo na hora o próximo | **Provocação**: Provocar (e quem chama a atenção: Guardião, Presença Imponente) leva o golpe para um tanque de muita vida |
+| Canto dos Ecos (`summon`, v0.32) | o chefe tem muita vida e pouco dano, mas chama a versão fraca de outro chefe para lutar com ele (um eco de cada vez, com os comportamentos dele; some quando quem chamou cai) | as provas de quem vier: uma equipe que responde a muitas provas |
+| Verdade Caótica (`chaos`, v0.32) | a cada conjuração sorteia o dano dela (de muito pouco a mais que o dobro; o número aparece na hora) e, quanto menos vida ela tem, maior a chance de um dano imenso; de tempos em tempos rompe a equipe toda | **Proteção**: contra ela cada escudo segura o triplo, e quem tem escudo o ergue quando ela anuncia um golpe forte; equipes cheias de escudos aguentam o caos |
+
+As cinco provas da v0.32 foram pedidas pelo dono do jogo, uma para cada chefe do 51 ao 100, cada uma mais épica que a anterior: a Couraça de Gelo pede dano rápido em vez de dano forte, o ar tóxico e a fuga pedem velocidade e dano antes que o veneno vença, o golpe em cadeia pede um tanque que provoque, o Canto dos Ecos traz de volta os outros chefes (a equipe tem que responder a muitas provas) e o caos da Verdade pede escudos. Três funções-chave novas respondem a elas: **Golpes rápidos** (`rajada`: Garras Velozes, Bicada, Rajada de Golpes, Tempestade de Penas, Chuva de Espinhos, Espinhos de Ouriço, Ritmo de Caça, Grito de Guerra e Vento a Favor), **Velocidade** (`velocidade`: Investida, Voo Rasante, Mergulho, Salto Esmagador, Passo Sombrio, Bote Preciso, Rajada de Asas, Correntes de Ar, Agilidade, Ritmo de Caça, Grito de Guerra, Vento a Favor e o Toque Gélido, que deixa Lento) e **Provocação** (`provocacao`: Provocar, Presença Imponente e Guardião); a Purificação passou a responder também ao ar tóxico e a Proteção ao caos.
 
 Cada chefe junta **provas diferentes**, e cada prova quebra uma parte da equipe "de sempre" (tanque que provoca, suporte que só cura, dano corpo a corpo, controles): contra os Espinhos o dano corpo a corpo se volta contra quem bate, contra a Forma Etérea o dano físico some, o Miasma tira a força de quem só cura, o Imparável ignora os controles e a Caçada passa por cima do tanque e cai em quem é frágil. Assim a equipe montada para um chefe perde muito para outro, e planejar vale mais que subir de nível.
 
@@ -144,17 +193,17 @@ Cada prova tem **uma resposta, a função-chave** (em negrito na tabela), e cada
 
 | Raça | Funções (primária · secundária) | Funções-chave (o resto são as fraquezas) |
 |---|---|---|
-| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento |
-| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro |
-| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro |
-| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento |
-| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos |
-| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia |
-| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento |
+| Peixes | Suporte de buffs e debuffs · Toxina (dano fixo) | Purificação, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade |
+| Aves | Atirador crítico · Suporte de velocidade | Quebra de defesa, Tiro, Golpes rápidos, Velocidade |
+| Répteis | Lutador com escudos · Venenos | Paralisia, Ferimentos, Tiro, Velocidade, Provocação |
+| Caninos | Lutador com roubo de vida · Atordoar e silenciar | Paralisia, Ferimentos, Enfraquecimento, Velocidade |
+| Felinos | Assassino crítico · Assassino de velocidade de ataque | Paralisia, Ferimentos, Golpes rápidos, Velocidade |
+| Fantasmas | Assassino de dano ao longo do tempo · Medo e lentidão | Paralisia, Ferimentos, Quebra de defesa, Tiro, Magia, Velocidade |
+| Aberrações | Tanque · Assassino de tanques | Proteção, Ferimentos, Quebra de defesa, Enfraquecimento, Golpes rápidos, Velocidade, Provocação |
 | Elementais | Mago · Suporte de debuffs | Ferimentos, Quebra de defesa, Enfraquecimento, Tiro, Magia |
-| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia |
-| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia |
-| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia |
+| Humanoides | Versátil | Paralisia, Cura, Cura contínua, Proteção, Quebra de defesa, Tiro, Magia, Golpes rápidos, Velocidade, Provocação |
+| Criaturas Míticas | Atirador crítico · Mago | Paralisia, Ferimentos, Tiro, Magia, Golpes rápidos, Velocidade |
+| Deuses | Curandeiro · Tanque | Cura, Cura contínua, Purificação, Proteção, Magia, Velocidade, Provocação |
 
 Regras gerais: o dano do golpe carregado e da onda depende do nível do chefe e, desde a v0.19, sente a diferença de nível como qualquer golpe (+10% por nível acima do alvo e −5% por nível abaixo, até 10); ninguém enfrenta um chefe mais de 10 níveis acima do seu monstro mais fraco que entra na luta; chefe recebe metade da cura (um quarto se estiver sangrando ou queimando); luta de chefe não tem Fúria da Arena, e se o tempo acabar o chefe vence. Os números são ajustados com `npm run sim-chefes` (equipes sem plano, planejadas e planejadas com 10 níveis a mais).
 
@@ -234,6 +283,18 @@ Média dos 12: sem plano 0,3% / 15,3% / 75,8%; planejada 14,2% / 72,2% / 99,4%; 
 
 Média dos 12: sem plano 0,3% / 12,1% / 76,2%; planejada 11,6% / 70,8% / 99,8%; só os iniciais 11,2% (na mesma rodada com os níveis antigos: 0,3% / 15,3% / 75,8%; 14,2% / 72,2% / 99,4%; 13,4%). Subir o nível dos chefes junto com a região não mudou o equilíbrio: as diferenças ficam no ruído de 30 lutas, menos o Titã de Basalto (planejada no mesmo nível 97% → 70%, mais perto da meta de ~75%). Os selvagens também não mudam com o nível absoluto (`npm run sim-estrategia 100 45` dá o mesmo que no nível 20).
 
+**Medição da v0.32** (os cinco chefes do 51 ao 100, com as provas pedidas pelo dono do jogo; `npm run sim-chefes`, 30 lutas por caso; Bosses Globais em dupla):
+
+| Chefe | Tipo | Nível | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Tigre da Nevasca | regional | 58 | 0% / 17% / 70% | 47% / 73% / 87% | 43% |
+| Quimera Ômega | regional | 66 | 3% / 20% / 97% | 17% / 80% / 100% | 30% |
+| Tartaruga-Mundo | regional | 74 | 0% / 0% / 23% | 0% / 70% / 100% | 77% |
+| Baleia Celeste | global | 84 | 0% / 20% / 93% | 0% / 70% / 100% | 70% |
+| A Verdade | global | 90 | 0% / 20% / 87% | 0% / 73% / 100% | 57% |
+
+Média dos 5: sem plano 0,6% / 15,4% / 74%; planejada 12,8% / 73,2% / 97,4%; só os iniciais 55,4%. No mesmo nível a equipe planejada fica perto da meta (~75%) em todos. Sem a função-chave, a Tartaruga-Mundo não perdoa (sem plano, 0% no mesmo nível: o golpe em cadeia derruba um atrás do outro). Os iniciais vão bem contra os chefes novos porque respondem às provas novas: o Pedregulho provoca (a Tartaruga) e as Escamas Reativas dele erguem escudo a cada golpe recebido (o triplo contra A Verdade), a Faísca investe (Velocidade) e a Nascente cura. A Verdade foi refeita depois da primeira medição: com os escudos valendo o mesmo de sempre, a equipe sem escudo vencia 41% e a cheia de escudos 67% (o sorteio decidia mais que o plano); agora cada escudo segura o triplo contra ela, a IA ergue escudos quando ela anuncia um golpe forte e o golpe imenso tem o tamanho que um escudo segura, e ela ficou mais forte (vida 14, dano 0,65): as equipes planejadas, com 2 ou 3 monstros de escudo, vencem ~73% e as sorteadas, com nenhum ou um, ~20%.
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |
@@ -267,8 +328,11 @@ Solo: o jogador leva até 3 monstros da equipe. Cada jogador enfrenta o **seu** 
 | Senhor das Brasas | vulcão | réptil, fogo | Erupção (golpe carregado) + Couro em Brasa (espinhos) | borda da cratera |
 | Rei Espectral | ruínas | fantasma, água | Lamento (onda rápida) + Forma Espectral (forma etérea) + Lamento Mudo (silêncio) | salão do eco |
 | Guardiã da Alvorada | santuário | deus, fogo | Égide da Alvorada (carapaça) + Sentença (caçada) → Julgamento (golpe carregado) + Sentença → Luz Ardente (onda) + Sentença | diante do Sino |
+| Tigre da Nevasca (58) | colina | felino, água | Couraça de Gelo (couraça de golpes: 20 acertos em 9 s) → com metade da vida, Couraça Eterna (24 acertos em 9 s, erguida mais vezes) | covil a oeste, depois das pedras de gelo |
+| Quimera Ômega (66) | laboratório destruído | aberração, elétrico | Ar Tóxico (ar tóxico) + Fuga (foge) → com metade da vida, o ar envenena mais rápido e a Fuga Desesperada é ainda mais veloz | câmara a leste |
+| Tartaruga-Mundo (74) | núcleo | réptil, fogo | Erupção do Casco (golpe em cadeia) → com metade da vida, Fúria do Núcleo (mais forte e mais vezes) | coração do mundo, a oeste |
 
-Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine).
+Os aliados de cada capítulo dão a dica do comportamento (Tamsin, Mateo, Vovó Ingrid, Monja Mei, Maeve, Olaf, Farah e Seraphine; na segunda parte, o Mestre Halvard, a Doutora Yara e o Capataz Krell com a Zola).
 
 Variações de cores de cada Soberano (a primeira é a original; as cores ficam em `js/models/bosses.js`):
 
@@ -282,6 +346,9 @@ Variações de cores de cada Soberano (a primeira é a original; as cores ficam 
 | Senhor das Brasas | brasa, obsidiana, chama azul, cinzas, enxofre, magma |
 | Rei Espectral | noite azul, rubro, esmeralda, violeta, pálido, ouro fúnebre |
 | Guardiã da Alvorada | ouro, prata lunar, aurora rosa, bronze, turquesa, crepúsculo |
+| Tigre da Nevasca | neve, aurora, noturno, âmbar, sombra, prata real |
+| Quimera Ômega | mutagênica (verde), tóxica, ferrugem, albina, carmesim, voltaica |
+| Tartaruga-Mundo | brasa, jade, obsidiana, arenito, glacial, musgosa |
 
 Os Bosses Globais têm cores fixas, as mesmas para todos.
 
@@ -295,23 +362,63 @@ Criaturas **únicas**, feitas à mão (forma, kit e traços fixos), cada uma no 
 | Titã de Basalto | Caldeira do Titã (leste do vulcão) | 46 | Pele de Basalto (carapaça) + Terremoto (golpe carregado) + Colosso Imparável (imparável: o Terremoto não se interrompe) | capítulo 7 concluído |
 | Dragão da Tormenta | Pico da Tormenta (norte da planície) | 52 | Relâmpago Supremo (golpe carregado, 2 controles) + Tormenta (fúria) + Trovão Ensurdecedor (silêncio) | história concluída |
 | Arauto do Eclipse | Véu do Eclipse (leste do santuário) | 56 | Véu (carapaça) + Penumbra (sem cura) + Sombra (onda) → Eclipse Total (golpe carregado) + Corpo de Sombra (forma etérea) → Fúria do Eclipse + Devorar (caçada) | história concluída e Dragão vencido |
+| Baleia Celeste | O Paraíso (o lago celeste, ao norte) | 84 | Canto dos Ecos (a cada 20 s chama o eco de um dos outros 15 chefes, com 45% da vida e 75% da força dele) → com metade da vida, Coro dos Ecos (a cada 15 s, ecos mais fortes) | capítulo 11 concluído (é o chefe do capítulo 12) |
+| A Verdade | O Vazio (o olho, no fundo) | 90 | Verdade Caótica (dano sorteado a cada conjuração e uma ruptura na equipe toda) → com 60% da vida, Verdade Partida → com 25%, Verdade Nua (rupturas mais fortes e mais vezes, e o dano imenso cada vez mais provável) | capítulo 12 concluído (é a final, capítulo 13) |
+
+A Baleia Celeste e A Verdade (v0.32) não têm covil: moram nas regiões da história (o Paraíso e o Vazio) e são os chefes dos capítulos 12 e 13, os primeiros da história enfrentados em grupo. Os ecos da Baleia vêm com os comportamentos do chefe original (a Couraça de Gelo, o ar tóxico, a Caçada...), mais fracos, nunca o próprio Canto, e só um de cada vez; derrubar a Baleia desfaz o eco. A Verdade é a mais épica: com pouca vida, quase todo golpe dela pode ser imenso.
+
+### Caçada aos Soberanos (depois da história, v0.33)
+
+Com A Verdade em paz, os chefes do vale acordam mais fortes. Quem vence A Verdade pela primeira vez abre a **Caçada aos Soberanos**, a missão diária do fim do jogo: todo dia um chefe (qualquer um dos 11 Soberanos ou dos 6 Bosses Globais) volta **no nível 90**, **o mesmo para todos os jogadores** (desde a v0.35), e cada um o enfrenta **sozinho**, com até 3 monstros, no mapa do chefe. O Guia Elias conta no epílogo e explica quando o jogador pede um desafio de verdade. O chefe do dia é sorteado pelo servidor, um só para o vale inteiro (em 17 dias passam todos, numa ordem embaralhada a cada ciclo; o Soberano do dia é o mesmo monstro, com as mesmas cores, para todo mundo), e a caçada fica para sempre na aba Eventos, em primeiro, com um banner animado do chefe de hoje na terra dele; cada tentativa gasta 60 de energia e é um chefe por dia: vencido, amanhã tem outro. O prêmio é o mesmo para todos (4.000 de ouro, 30 cristais e 5 insígnias, mais os materiais do chefe, XP, DNA e o Caçador), e quem leva a poção especial pode docilizar o chefe, que vem **já no nível 90** (um Boss Global continua único).
+
+Na caçada cada chefe luta com a vida e o dano de `cacada` em `bosses.json` (sem ele, os de sempre): obrigatório nos Bosses Globais, feitos para grupos de até 6 monstros, e posto nos Soberanos que o nível 90 deixava fáceis demais (mais vida e dano: Dama das Águas, Colosso, Fúria, Senhor das Brasas e, um pouco, o Rei do Bosque) ou difíceis demais (menos: Rainha do Lodo, Quimera e, um pouco, a Tartaruga-Mundo). Na primeira conta, que só encolhia a vida e o dano dos Bosses Globais, as lutas do Dragão, da Hidra e do Arauto acabavam em 20 a 30 segundos, antes de as provas aparecerem, e uma equipe sorteada vencia quase tanto quanto a planejada (o Arauto: 77% e 77%); esses três ficaram com mais vida e menos dano, as lutas passaram de 40 a 90 segundos e as provas voltaram a pesar (o Arauto: 73% a planejada, 7% a sorteada). A Baleia Celeste é a exceção: ela só chama ecos de outros chefes, então nenhuma equipe de 3 responde a todos, e qualquer equipe forte vence parecido.
+
+**Medição da caçada (v0.33)** (`node tools/sim-chefes.js 30 --cacada`: cada chefe no nível 90 contra uma equipe solo de até 3 monstros nos níveis 80, 90 e 100, com a coleção de todas as regiões; vida e dano como multiplicadores do chefe):
+
+| Chefe | Tipo | Vida e dano na caçada | Sem plano (−10 / igual / +10) | Planejada (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Rei do Bosque | regional | 9,36 / 0,937 (de 9,09 / 0,923) | 0% / 13% / 90% | 7% / 67% / 100% | 10% |
+| Dama das Águas | regional | 6,88 / 4,78 (de 3,4 / 3,36) | 0% / 3% / 33% | 0% / 77% / 100% | 3% |
+| Rainha do Lodo | regional | 5,58 / 0,765 (de 8,92 / 0,968) | 0% / 27% / 100% | 0% / 80% / 100% | 10% |
+| Colosso de Pedra | regional | 9,29 / 1,912 (de 3,63 / 1,195) | 0% / 0% / 23% | 13% / 77% / 100% | 0% |
+| Fúria dos Céus | regional | 18,25 / 1,332 (de 15,3 / 1,22) | 0% / 3% / 27% | 23% / 80% / 97% | 0% |
+| Senhor das Brasas | regional | 14,41 / 1,427 (de 5,63 / 0,892) | 0% / 7% / 20% | 13% / 73% / 93% | 0% |
+| Rei Espectral | regional | os de sempre (25,8 / 2,484) | 0% / 0% / 10% | 0% / 70% / 100% | 0% |
+| Guardiã da Alvorada | regional | os de sempre (2,89 / 0,672) | 0% / 30% / 97% | 0% / 70% / 93% | 37% |
+| Hidra do Brejo | global | 6,96 / 1,07 (de 8,25 / 3,883) | 0% / 0% / 40% | 0% / 73% / 100% | 0% |
+| Titã de Basalto | global | 2,14 / 0,647 (de 4,82 / 1,144) | 0% / 7% / 63% | 0% / 80% / 100% | 0% |
+| Dragão da Tormenta | global | 4,17 / 0,484 (de 11,01 / 2,616) | 0% / 33% / 83% | 3% / 80% / 100% | 27% |
+| Arauto do Eclipse | global | 3,95 / 0,712 (de 6,14 / 2,957) | 0% / 7% / 87% | 0% / 73% / 100% | 53% |
+| Tigre da Nevasca | regional | os de sempre (6,5 / 0,9) | 3% / 33% / 73% | 23% / 73% / 90% | 37% |
+| Quimera Ômega | regional | 4,45 / 0,943 (de 5 / 1) | 0% / 27% / 90% | 10% / 77% / 100% | 60% |
+| Tartaruga-Mundo | regional | 9,22 / 0,887 (de 9,5 / 0,9) | 0% / 0% / 43% | 0% / 83% / 100% | 83% |
+| Baleia Celeste | global | 1,95 / 0,208 (de 16 / 0,7) | 3% / 67% / 100% | 7% / 73% / 93% | 87% |
+| A Verdade | global | 6,22 / 0,368 (de 14 / 0,65) | 0% / 7% / 80% | 0% / 70% / 100% | 47% |
+
+Média dos 17: sem plano 0,4% / 15,5% / 62,3%; planejada 5,8% / 75,1% / 98%; só os iniciais 26,7%. No mesmo nível a equipe planejada fica na meta (~75%) em todos; 10 níveis abaixo (equipe de 80) quase nunca vence, porque com 10 níveis de diferença o nível decide (v0.19). Os iniciais vão bem contra os chefes da segunda parte (Tartaruga 83%, Baleia 87%), como na medição da v0.32.
 
 ## Mapas: o que cada um tem
 
 - **Vila Alvorada** (segura): praça de calçada portuguesa (gasta nas beiradas, onde as pedras se soltam na terra batida do largo) com o mosaico do Sol, o chafariz do sol dourado, a estátua do Sino, canteiros e bancos; as casas dos moradores (cada uma de um jeito: a de taipa com sapê ao norte, a de enxaimel com telha de barro ao lado da Casa de Cura, a de pedra perto da horta e a de toras perto do Coliseu); a Casa de Cura da Curandeira (branca, telhado verde-água, o coração com a cruz no frontão; dentro, azulejo, leitos e armários de remédios); o Empório do Kenji (fachada com a tabuleta pintada, toldo listrado, vitrines e a placa da moeda) com as barracas de feira; o Laboratório da Cientista (pedra azulada com frisos de cobre, cúpula de vidro, chaminé de fumaça verde e a placa da hélice de DNA; dentro, piso de aço e tanques de cultivo); o Coliseu; a Oficina das Profissões (bancada da Artesã Iolanda, entre a estrada do bosque e o Coliseu); horta com espantalho e o poço; lago com vitórias-régias e um píer; a pedreira de cobre (nordeste) e a clareira dos lenhadores (sudeste, ao lado do Coliseu); caixa do correio. Os aprendizes coletam ali mesmo, no nível 1: peixe no lago, cobre na pedreira, lenha na clareira e plantação na horta. Saídas: bosque (leste), rio (oeste, a ponte), montanha (norte) e ruínas (sul).
 - **Bosque Verdejante:** trilha sinuosa, acampamento da Tamsin (barraca e fogueira), acampamento dos lenhadores da Ferrolho (toras, tocos, a máquina), lago, clareira do Rei. Monstros: caninos, felinos, aves e répteis.
-- **Rio Cristalino:** o rio corta o mapa com pontes; cais do Mateo com barco; represa da Ferrolho ao norte; bancos de areia e juncos. Monstros: peixes na margem, aves e répteis.
-- **Pântano Sombrio:** lama, poças, árvores secas e cogumelos; casa da Vovó Ingrid; laboratório do Doutor Mortimer. Monstros: aberrações, fantasmas, répteis e peixes.
+- **Rio Cristalino:** o rio corta o mapa com pontes; cais do Mateo com barco; represa da Ferrolho no meio do mapa, segurando o **Lago Cristalino** ao norte (v0.29: um lago grande, com praias, juncos, vitórias-régias, a ilha do salgueiro e uma ilhota de pedra; só se cruza de barco ou com montaria que nada ou voa). A Dama das Águas mora no meio do lago, longe de qualquer margem. Monstros: peixes na água (no canal do rio, ao alcance da margem, e no lago, onde só se chega de barco), aves e répteis nas margens.
+- **Pântano Sombrio:** lama, poças, árvores secas e cogumelos; casa da Vovó Ingrid; laboratório do Doutor Mortimer; a leste, a **Lagoa Escura** (v0.29): água parada cheia de troncos mortos, com uma passarela de madeira que sai da estrada do leste até um tablado de lama, ilhotas (uma cheia de ossos) e margens ao norte e ao sul que só se alcançam pela água. Monstros: aberrações, fantasmas, répteis e peixes (na água).
 - **Montanha Rochosa:** trilha em zigue-zague entre penhascos, mosteiro, mina da Ferrolho (trilhos, carrinhos e tochas) e cristais. Monstros: aves, répteis, caninos e elementais.
 - **Planície Tempestuosa:** campos de capim alto, rancho com cercas e moinho, campo de para-raios da Ferrolho. Monstros: caninos, felinos, aves e elementais elétricos.
 - **Cratera Vulcânica:** rios de lava, casa do Ferreiro Olaf e a forja das coleiras (máquinas, bandeiras e tochas). Monstros: elementais, répteis e aberrações de fogo.
 - **Ruínas Assombradas:** cemitério, colunas, altares e tochas; acampamento da Farah. Monstros: fantasmas, aberrações, humanoides e felinos.
 - **Santuário Celeste:** ilhas sobre as nuvens ligadas por pontes, pátio com a fonte sagrada, o Sino da Alvorada no alto. Monstros: míticos, deuses (raros), humanoides e elementais.
+- **Colina Nevada** (v0.32; a oeste do Santuário, pela ponte de nuvens): encostas de neve entre penhascos, com pinheirais nevados, pedras e cristais de gelo; o lago congelado ao norte (o gelo se anda por cima, só o meio é água), o observatório da Ordem a noroeste (o Mestre Halvard), o acampamento da Astrid perto da ponte, a leste, e o covil do Tigre a oeste. Monstros: felinos, caninos, aves e elementais, com míticos raros. Saída ao norte: o Laboratório Destruído.
+- **Laboratório Destruído** (v0.32): o grande laboratório da Ferrolho em ruínas, com o portão do Guarda Bram ao sul, prédios de paredes quebradas e piso de ladrilho, tanques de cultivo, jaulas, mesas de laboratório, barris e ossos, poças de lodo tóxico (não se anda por elas), o prédio do meio da Doutora Yara, a câmara da Quimera a leste e o elevador de carga ao norte, guardado pela Vigia Oksana. Monstros: aberrações (a maioria), elementais, fantasmas, répteis e humanoides.
+- **Núcleo da Terra** (v0.32; o elevador do laboratório desce até ele): galerias entre paredes de rocha, com rios de lava (e pontes), cristais, colunas e rochas vulcânicas; o acampamento da Mineira Zola ao norte, a perfuratriz da Ferrolho no meio (o Capataz Krell), o coração do mundo a oeste (a Tartaruga-Mundo) e a Coluna de Luz ao sul, que sobe ao Paraíso. Monstros: elementais, répteis, aberrações e míticos, com um deus raríssimo.
+- **O Paraíso** (v0.32; no alto da Coluna de Luz): ilhas de jardins sobre o mar de nuvens, ligadas por pontes, com flores, árvores, a fonte, o altar, estátuas e colunas brancas; o jardim do meio da Oráculo Nayeli, o Guardião Ilan ao norte, a Baleia Celeste no alto, perto do lago celeste (nordeste), e o Guia Elias perto da Coluna de Luz, ao sul; a borda do Paraíso, ao norte, leva ao Vazio. Monstros: míticos, deuses, aves, elementais e humanoides, e peixes na água.
+- **O Vazio** (v0.32; depois da borda do Paraíso; 52×44, o maior dos mapas novos): ilhas de terra escura flutuando sobre o abismo (não se anda nele), ligadas por pontes, com cristais, colunas e rochas. Na margem, ao sul (83–85), ficam o Guia Elias e a Kira; as ilhas do meio (85–90) levam ao olho, ao norte, onde estão o Doutor Mortimer e A Verdade; dos dois lados do olho fica o abismo (91–95 a oeste, 96–100 a leste), onde vivem os monstros mais fortes do vale. Monstros: míticos, fantasmas, aberrações, elementais e deuses.
+- **Ilha dos Desafios** (v0.37; só de barco, com a Capitã Marisol, e só para grupos de 2 ou mais treinadores; cada grupo tem a sua): uma ilha no meio do mar, de praia e mata, com o píer e o acampamento ao sul e, ao norte, as ruínas da arena dos antigos campeões, com colunas, tochas e estandartes. Ali se juntaram os monstros mais fortes do vale, sempre em bandos grandes (todos no nível 100) e mais ferozes que os do continente; ninguém os doma. Os treinadores vão em grupo, atrás de cristais e de DNA, e o líder decide quando atacar.
 - **Covis dos Bosses Globais** (um chefe em cada, sem monstros soltos): **Toca da Hidra** (poço escuro com ilha e passarela), **Caldeira do Titã** (platô de basalto cercado de lava, com ponte), **Pico da Tormenta** (subida de pedra com para-raios até o topo) e **Véu do Eclipse** (ilha de colunas e estátuas sobre as nuvens).
 
 ### Recursos das profissões (v0.20)
 
-Os recursos nascem pelos mapas e combinam com o lugar (`conteudo/recursos.json`): a vila tem plantas, galhos e peixes de nível 1 (bom para começar); o bosque, madeira; o rio, peixes (e água funda para quem nada); o pântano, ervas, algas e madeira; a montanha, minérios e pedras preciosas; a planície, grãos e fibras; o vulcão, metais e a pesca na lava; as ruínas, um pouco de tudo; o santuário e os covis, os níveis mais altos. Os nomes seguem uma escada de materiais do nível 1 ao 10 (Cobre, Estanho, Ferro, Prata, Ouro, Platina, Cobalto, Mithril, Adamantita, Oricalco; Pinho a Sequoia Celeste; Trigo ao Grão Celeste...), e os **lendários** têm nomes próprios ligados à região (Lírio Eterno do Pântano, Pedra do Trovão, Carpa de Lava, Flor Celeste...).
+Os recursos nascem pelos mapas e combinam com o lugar (`conteudo/recursos.json`): a vila tem plantas, galhos e peixes de nível 1 (bom para começar); o bosque, madeira; o rio, peixes (e água funda para quem nada); o pântano, ervas, algas e madeira; a montanha, minérios e pedras preciosas; a planície, grãos e fibras; o vulcão, metais e a pesca na lava; as ruínas, um pouco de tudo; o santuário e os covis, os níveis mais altos. As terras da segunda parte (v0.32) ficam no topo das profissões: a Colina Nevada (níveis 8 e 9) tem madeira, minério e pesca no lago congelado; o Laboratório Destruído e o Núcleo da Terra (9 e 10), sobretudo minérios (no Núcleo, também a pesca na lava); o Paraíso (10), plantas, madeira e peixes; e o Vazio (10), minérios e plantas. Os nomes seguem uma escada de materiais do nível 1 ao 10 (Cobre, Estanho, Ferro, Prata, Ouro, Platina, Cobalto, Mithril, Adamantita, Oricalco; Pinho a Sequoia Celeste; Trigo ao Grão Celeste...), e os **lendários** têm nomes próprios ligados à região (Lírio Eterno do Pântano, Pedra do Trovão, Carpa de Lava, Flor Celeste...).
 
 ## Regras para escrever falas
 

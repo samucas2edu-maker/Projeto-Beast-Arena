@@ -18,12 +18,14 @@ const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
 const { createBosses } = require('./bosses');
+const { createChallenge } = require('./challenge');
 const { createModeration } = require('./moderation');
 const { createStore } = require('./store');
 const { createMarket } = require('./market');
 const { createPayments } = require('./payments');
 const { createSeason } = require('./season');
 const { createJobs } = require('./jobs');
+const { createEvents } = require('./events');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
@@ -61,11 +63,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   H.jobs = jobs;
   const season = createSeason(H);
   H.season = season;
+  const events = createEvents(H);
+  H.events = events;
   const story = createStory({ G, content, fail, progress });
   H.story = story;
   const pvp = createPvp(H);
   H.pvp = pvp;
   const bosses = createBosses(H);
+  H.bosses = bosses;   // (a Caçada aos Soberanos também aparece na lista de eventos: server/events.js)
   const moderation = createModeration(H);
   H.moderation = moderation;
 
@@ -115,6 +120,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (!p.given) p.given = {};
     if (p.world === undefined) p.world = null;
     if (p.talk === undefined) p.talk = null;
+    // a Caçada aos Soberanos antiga (vencer os 8 Soberanos de novo) virou a caçada diária (v0.33): quem estava no meio
+    // dela fica sem a missão (quem terminou continua com ela e com o título)
+    if (p.quests.cacada_aos_soberanos && !p.quests.cacada_aos_soberanos.done) delete p.quests.cacada_aos_soberanos;
     progress.init(p);
     pvp.init(p);
     jobs.init(p);
@@ -305,10 +313,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       progress.leveled(p, m);
       return { id: m.id, name: m.name, amount, before, after: m.level, gained: r.levelsGained };
     });
+    // ouro e DNA pelo nível dos inimigos (v0.36: crescem mais rápido que o nível; G.battleGold, G.battleDna)
     const avgLv = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
-    let gold = rec.kind === 'trainer'
-      ? (E.goldTrainerBase + E.goldTrainerPerLevel * avgLv) * enemies.length
-      : (E.goldWildBase + E.goldWildPerLevel * avgLv) * E.wildAlphaMult;
+    let gold = rec.kind === 'trainer' ? G.battleGold(avgLv, 'trainer') * enemies.length : G.battleGold(avgLv, 'wild') * E.wildAlphaMult;
     if (beatenBefore) gold *= E.rematchGoldMult;
     let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) / packN * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
     if (beatenBefore) dna *= E.rematchGoldMult;
@@ -316,9 +323,16 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     out.dna = Math.round(dna * dnaMult);
     progress.gainGold(p, out.gold);
     progress.gainDna(p, out.dna);
+    // cristais (v0.36): uma chance por luta, que sobe com o nível dos inimigos (revanche contra treinador: metade)
+    const wc = G.winCrystals(avgLv, rec.kind === 'trainer' ? 'trainer' : 'wild');
+    if (wc.chance > 0 && rand() < wc.chance * (beatenBefore ? E.rematchGoldMult : 1)) {
+      out.crystals = wc.n;
+      progress.gainCrystals(p, wc.n, 'vitória (nível ' + Math.round(avgLv) + ')');
+    }
     out.boosts = progress.boostWin(p);
     if (rec.trainerId) { out.firstWin = !beatenBefore; p.trainersBeaten[rec.trainerId] = true; p.stats.trainerWins++; }
     out.passXp = progress.passXp(p, rec.kind === 'trainer' ? 'trainer' : 'wild');
+    if (out.passXp) out.pass = season.progressOf(p);   // a tela mostra quanto falta para o próximo nível do passe
     return out;
   }
   function ownBattle(ctx, id) {
@@ -677,6 +691,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     }
     if (out.teleport) {
       const t = out.teleport;
+      // Ilha dos Desafios (v0.37): o barco só leva grupos de 2 ou mais jogadores
+      if (C().maps[t.map] && C().maps[t.map].challenge && world.partySize(ctx.account.id) < G.CHALLENGE_PLAYERS) {
+        fail(409, C().maps[t.map].name + ': só levo grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores. Monte um grupo no menu Social e volte aqui!');
+      }
       p.talk = null;
       res.dialog = null;
       p.world = { map: t.map, x: t.x, y: t.y, channel: 1 };
@@ -689,7 +707,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (p.talk) { p.talk = null; ctx.dirty = true; }
     return {};
   };
-  Cmd['quests.log'] = (ctx) => ({ quests: story.log(need(ctx)) });
+  // o diário: as missões e, depois de vencer A Verdade, a Caçada aos Soberanos do dia (v0.33, server/bosses.js)
+  Cmd['quests.log'] = (ctx) => {
+    const p = need(ctx), here = world.presence(ctx.account.id);
+    const quests = story.log(p, here);
+    const hunt = bosses.huntLog(p, here);
+    if (hunt) quests.push(hunt);
+    return { quests };
+  };
 
   // volta para a cidade (ponto de retorno) — fora de combate
   Cmd['world.recall'] = (ctx) => {
@@ -816,7 +841,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const rewards = reward(p, rec, b);
     if (enc.kind === 'trainer') for (const m of enemies) progress.seen(p, m);
     if (rewards.won && enc.kind === 'wild') {
-      rewards.drops = progress.drops(p, enemies.slice(0, 1), rand);
+      const d = progress.drops(p, enemies.slice(0, 1), rand);
+      rewards.drops = d.items;
+      if (Object.keys(d.potions).length) rewards.dropPotions = d.potions;
       // Caçador: extrai recursos de cada monstro vencido (docilizado ou não); receitas às vezes caem
       rewards.extract = jobs.trapperExtract(p, enemies, rand);
       const avg = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
@@ -862,10 +889,15 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
     ctx.dirty = true;
     const wild = rec.setup.teamB[pick];
-    // joias (e algumas montarias) do treinador aumentam a docilidade dos monstros enfrentados
-    const chance = Math.min(0.99, G.docilityChance(wild) * G.POTIONS[potion].efficacy * (1 + (G.trainerFx(p).docility || 0)));
+    // joias (e algumas montarias) do treinador e o petisco do Domador (v0.30) aumentam a docilidade dos monstros enfrentados
+    const treat = p.treat && p.treat.tries > 0 ? p.treat.bonus : 0;
+    if (p.treat) { p.treat.tries--; if (!(p.treat.tries > 0)) p.treat = null; }
+    // diferença de nível (v0.34): o selvagem comparado ao monstro mais forte de quem lutou (o nível de quando a luta começou)
+    const top = Math.max(1, ...rec.setup.teamA.map((m) => m.level || 1));
+    const chance = G.tameChance(wild, top, G.POTIONS[potion].efficacy, (G.trainerFx(p).docility || 0) + treat);
     if (rand() < chance) {
-      const mon = Object.assign(clone(wild), { hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
+      // nível máximo de docilização (v0.36): acima do 90, vem no 90 (com os atributos do 90; o resto, só com XP)
+      const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
       const where = addMonster(p, mon);
       p.stats.docilized++;
@@ -873,7 +905,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       rec.status = 'docilized';
       db.saveBattle(rec);
       const notes = questNotes(ctx, { type: 'docilize', map: rec.map, family: mon.family, element: mon.element });
-      return { success: true, monster: mon, where, notes };
+      return { success: true, monster: mon, where, notes, chance };
     }
     // recusou: volta a lutar com 15% da vida (mesma arena, mesmo estado)
     const b = replay(rec);
@@ -883,7 +915,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     persistHp(p, b);
     rec.status = b.winner === 0 ? 'docilize' : 'escaped';
     db.saveBattle(rec);
-    return { success: false, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
+    return { success: false, chance, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
   };
   Cmd['battle.release'] = (ctx, a) => {
     need(ctx);
@@ -958,7 +990,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   });
   const social = createSocial(H);
   H.social = social;
+  const challenge = createChallenge(H);   // Ilha dos Desafios (v0.37)
+  H.challenge = challenge;
   const store = createStore(H);
+  H.pushCosmetics = store.pushCosmetics;
   const market = createMarket(H);
   const payments = createPayments(H, paymentsOpts || {});
   progress.register(Cmd);
@@ -970,6 +1005,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   market.register(Cmd);
   payments.register(Cmd);
   season.register(Cmd);
+  events.register(Cmd);
   jobs.register(Cmd);
   social.attach();
   jobs.attach();
@@ -1031,8 +1067,13 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // chefes (chamados pelo mundo): quem pode entrar e a luta
     bossCheck: (account, def, monsterIds) => bosses.check(account, def, monsterIds),
     bossFight: (def, mapId, members) => bosses.fight(def, mapId, members),
+    // Ilha dos Desafios (chamados pelo mundo): a luta do grupo e quem é o líder
+    challengeFight: (memberIds, wm) => challenge.fight(memberIds, wm),
+    partyLeader: (partyId) => challenge.leaderOf(partyId),
     // aparência do Soberano de cada jogador no mapa (a mesma da luta)
     bossLook: (account, def) => bosses.lookFor(account.id, def),
+    // Caçada aos Soberanos: o chefe do dia, o mesmo para todos (testes conferem o sorteio por ciclo)
+    huntToday: (p, now) => bosses.huntToday(p, now),
     // recursos das profissões (chamados pelo mundo): quem pode coletar e a coleta
     gatherCheck: (account, node) => jobs.gatherCheck(account, node),
     gather: (account, node) => jobs.gather(account, node),
@@ -1040,6 +1081,12 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
     checkVoided: () => payments.checkVoided(),
     refreshSubs: () => payments.refreshSubs(),
+    // lançamento (v0.39): pagamentos pendentes (Pix, boleto), confirmação na Play de novo e os avisos
+    // em tempo real da Google Play (RTDN, rota /api/play/rtdn em server/index.js)
+    checkPending: (token) => payments.checkPending(token),
+    retryAcks: () => payments.retryAcks(),
+    playNotify: (msg) => payments.rtdn(msg),
+    playOn: payments.play,
     // carta (com anexos) para uma conta: eventos, prêmios de temporada, moderação
     sendMail: (accountId, m) => progress.sendMail(accountId, m),
     // tarefas de hora em hora (fim de temporada do Coliseu...)
@@ -1048,6 +1095,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       try { market.sweep(200); } catch (e) { console.error('[mercado] ofertas vencidas', e); }
       payments.checkVoided().catch((e) => console.error('[play] estornos', e.message));
       payments.refreshSubs().catch((e) => console.error('[play] assinaturas', e.message));
+      payments.checkPending().catch((e) => console.error('[play] pagamentos pendentes', e.message));
+      payments.retryAcks().catch((e) => console.error('[play] confirmações', e.message));
     },
     // administração (tools/admin.js e testes)
     admin: {

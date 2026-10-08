@@ -8,7 +8,7 @@
 // Ao ativar, apaga os caches da v0.5 (que guardava o jogo para offline).
 // =============================================================
 
-const VERSION = 'beast-arena-v0.28.2';
+const VERSION = 'beast-arena-v0.39.1';
 
 const OFFLINE_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Beast Arena</title>
@@ -28,10 +28,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// tudo vai direto para a rede; só a abertura da página ganha um aviso quando não há internet
+// tudo vai direto para a rede; só a abertura da página ganha um aviso quando não há internet.
+// O aviso responde 200: o Chrome confere que o app da Play (TWA) abre sem internet (v0.39)
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE_PAGE, {
-    status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   })));
 });

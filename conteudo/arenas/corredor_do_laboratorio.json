@@ -1,0 +1,18 @@
+{
+  "id": "corredor_do_laboratorio",
+  "name": "Corredor do Laboratório",
+  "biome": "lab",
+  "bgSeed": 2203,
+  "zones": [
+    { "type": "oil", "x": 160, "y": 250, "r": 26 }
+  ],
+  "props": [
+    ["crate", 100, 130],
+    ["oilBarrel", 380, 130],
+    ["barricade", 240, 200],
+    ["powderKeg", 330, 270],
+    ["waterBarrel", 110, 268],
+    ["lowWall", 280, 140],
+    ["sporeShroom", 410, 300]
+  ]
+}

@@ -882,6 +882,434 @@
     return B;
   }
 
+  // ============================================================
+  // TIGRE DA NEVASCA (enorme; v0.32): tigre-dentes-de-sabre colossal da Colina Nevada, de pelagem clara com listras
+  // escuras e a COURAÇA DE GELO por cima: placas de cristal nos ombros, nas ancas e nas patas da frente, uma fileira de
+  // espinhos de gelo na espinha, a coroa de gelo na testa e a cauda que termina num leque de cristais. Presas de sabre
+  // longas, juba de geada nas bochechas, olhos acesos. Na preparação empina e ruge (a boca abre, a geada sai); no golpe
+  // salta com as patas da frente esticadas e as presas à mostra.
+  // ============================================================
+  function snowTiger(mon, pose) {
+    const B = builder(mon.size), s = B.s;
+    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
+    const by = 7.6 + rear * 1.1 - Math.abs(w) * 0.3;
+    // listras de tigre: faixas finas e onduladas que descem pelo corpo (só em cima: a barriga é lisa)
+    const stripes = (x, y, z) => {
+      const u = z / s * 0.8 + Math.sin(y / s * 0.5 + Math.abs(x) / s * 0.3) * 1.2;
+      return Math.abs(Math.sin(u)) < 0.3 && y / s > by - 2.2;
+    };
+    // tronco longo: ombros altos e largos, quadril musculoso
+    B.E(0, by - 0.3, -3.6, 4.2, 3.8, 6.8, M.body, { g: G.body, mat2: M.mark, pat: stripes });
+    B.E(0, by + 1.2 + rear * 0.7, 2.6 + lunge * 0.8, 4.9, 4.9, 4.6, M.body, { k: 2.4, g: G.body, mat2: M.mark, pat: stripes });
+    B.E(0, by - 2.6, -0.6, 3.2, 1.4, 7.4, M.belly, { k: 1.4, g: G.body });                                      // barriga clara
+    for (const sd of [1, -1]) B.E(sd * 2.6, by - 0.2, -7.2, 2.6, 3.4, 3.2, M.body, { k: 1.6, g: G.body, mat2: M.mark, pat: stripes });   // ancas
+    // a couraça de gelo: cristais pontudos saindo dos ombros e das ancas, espinhos de gelo ao longo da espinha
+    for (const sd of [1, -1]) {
+      const sy = by + 3.0 + rear * 0.7, sz = 3.0 + lunge * 0.8;
+      for (const [dx, dy, dz, r] of [[1.6, 3.2, -1.2, 0.95], [2.6, 1.8, -0.4, 0.8], [0.8, 3.6, -2.4, 0.75], [2.2, 0.4, 1.2, 0.7]]) crystal(B, sd * 3.4, sy, sz, sd * (3.4 + dx), sy + dy, sz + dz, r, M.crystal, G.body);
+      for (const [dx, dy, dz, r] of [[1.4, 2.6, -1.6, 0.85], [2.2, 1.2, -0.6, 0.7]]) crystal(B, sd * 3.2, by + 1.8, -7.0, sd * (3.2 + dx), by + 1.8 + dy, -7.0 + dz, r, M.crystal, G.body);
+    }
+    for (let i = 0; i < 7; i++) {
+      const z = 4.2 - i * 2.05, y = by + 3.8 - i * 0.24 + (i < 3 ? rear * 0.7 : 0), h = 2.9 - Math.abs(i - 2) * 0.32;
+      crystal(B, 0, y - 0.7, z, 0, y + h, z - 1.5, 0.95, M.crystal, G.body);
+      if (i % 2) for (const sd of [1, -1]) crystal(B, sd * 1.2, y - 0.9, z, sd * 2.2, y + h * 0.6, z - 1.1, 0.6, M.crystal, G.body);
+    }
+    // patas: as da frente com braçadeiras de gelo; garras largas
+    const leg = (x, z, g, ph, front) => {
+      const lift = Math.max(0, ph) * 1.3 + (front ? lunge * 1.6 : 0), zf = z + ph * 2.4 + (front ? lunge * 2.2 : 0);
+      B.C(x, by - (front ? 0.6 : 1.4), z, x * 1.03, 2.0 + lift, zf, front ? 2.1 : 1.9, 1.45, M.body, { k: 1.0, g, mat2: M.mark, pat: stripes });
+      if (front) B.C(x * 1.02, by - 2.4, z + 0.3, x * 1.03, 3.0 + lift, zf + 0.2, 1.75, 1.5, M.crystal, { k: 0.3, g });
+      B.E(x * 1.03, 1.0 + lift, zf + 0.9, 1.7, 1.0, 2.0, M.body, { k: 0.5, g });
+      for (const d of [-0.7, 0, 0.7]) B.C(x * 1.03 + d, 0.7 + lift, zf + 2.3, x * 1.03 + d * 1.2, 0.2 + lift, zf + 3.5, 0.38, 0.1, M.claw, { k: 0, g });
+    };
+    leg(3.1, 3.6 - rear, G.fl, w, true); leg(-3.1, 3.6 - rear, G.fr, -w, true);
+    leg(3.3, -7.6, G.hl, -w, false); leg(-3.3, -7.6, G.hr, w, false);
+    // cauda longa erguida em curva, com o leque de cristais na ponta
+    const tail = spine(8, { z0: -9.6, z1: -21, y0: by - 0.2, y1: by + 2.6, r0: 1.5, r1: 0.95, amp: 2.2 + Math.abs(w), waves: 0.7, phase: w * 1.2, lift: 2.4 });
+    drawSpine(B, tail, M.body, { k: 1.0, g: G.tail, mat2: M.mark, pat: stripes });
+    const te = tail[tail.length - 1];
+    for (const [dx, dy, dz] of [[0, 3.2, -1.6], [1.4, 2.2, -1.9], [-1.4, 2.2, -1.9], [0, 1.0, -2.8]]) crystal(B, te.x, te.y, te.z, te.x + dx, te.y + dy, te.z + dz, 0.75, M.crystal, G.tail);
+    // cabeça grande: focinho claro, presas de sabre, juba de geada nas bochechas, coroa de gelo
+    const hy = by + 3.1 + rear * 3.2 - lunge * 1.2, hz = 8.6 + lunge * 3.6 - rear * 1.3;
+    const open = lunge * 1.5 + rear * 1.6;
+    const hstr = (x, y, z) => Math.abs(Math.sin(Math.abs(x) / s * 1.7 + y / s * 0.4)) < 0.16 && y / s > hy + 0.6;
+    B.C(0, by + 2.2, 5.2 + lunge, 0, hy - 0.6, hz - 1.8, 3.0, 2.7, M.body, { k: 1.4, g: G.head, mat2: M.mark, pat: stripes });
+    B.E(0, hy, hz, 3.9, 3.3, 3.5, M.body, { k: 1.3, g: G.head, mat2: M.mark, pat: hstr });
+    B.E(0, hy - 1.0, hz + 3.0, 2.7, 1.8, 2.5, M.belly, { k: 1.0, g: G.head });                                  // focinho
+    B.E(0, hy - 0.05, hz + 5.2, 0.95, 0.65, 0.55, M.dark, { k: 0, g: G.head });                                // nariz
+    B.E(0, hy - 2.5 - open, hz + 2.6, 2.1, 0.65, 2.4, M.belly, { k: 0.6, g: G.head });                         // mandíbula
+    if (open > 0.3) B.E(0, hy - 1.8 - open * 0.5, hz + 3.6, 1.7, 0.4 + open * 0.3, 1.8, M.dark, { k: 0, g: G.head });
+    for (const sd of [1, -1]) {
+      B.C(sd * 1.1, hy - 1.4, hz + 4.2, sd * 1.15, hy - 5.0 - open * 0.25, hz + 4.6, 0.52, 0.12, M.claw, { k: 0, g: G.head });   // sabres
+      for (let i = 0; i < 4; i++) spike(B, sd * 2.6, hy - 0.8 + i * 0.7, hz - 0.4 - i * 0.5, sd * 4.6, hy - 1.6 + i * 1.0, hz - 2.0 - i * 0.6, 1.0, M.foam, { g: G.head });   // geada
+      B.C(sd * 2.1, hy + 2.0, hz - 0.8, sd * 2.8, hy + 3.8, hz - 1.5, 0.95, 0.3, M.body, { k: 0.6, g: G.ear });
+      B.E(sd * 2.7, hy + 3.5, hz - 1.4, 0.45, 0.55, 0.3, M.dark, { k: 0, g: G.ear });
+      crystal(B, sd * 1.3, hy + 2.5, hz - 0.2, sd * 2.2, hy + 4.6, hz - 1.6, 0.6, M.crystal, G.ear);
+    }
+    crystal(B, 0, hy + 2.6, hz - 0.3, 0, hy + 6.0, hz - 2.2, 0.9, M.crystal, G.ear);                           // coroa de gelo
+    if (rear > 0.3) {                                                                                           // o rugido: nuvenzinhas de geada saindo da boca
+      for (let i = 0; i < 3; i++) B.E(Math.sin(i * 2.1) * 1.2, hy - 1.2 + i * 1.1, hz + 6.6 + i * 2.6, 0.7 + i * 0.3, 0.6 + i * 0.25, 0.7 + i * 0.3, M.foam, { k: 0, g: G.deco + 1 + i });
+    }
+    B.headEyes(0, hy + 0.5, hz + 0.6, 3.9, 3.3, 3.5, 32, 0.5, eyePattern('glow', 1.1, glowEye(TIGER.eye(mon))));
+    B.hover = 0;
+    return B;
+  }
+
+  // ============================================================
+  // QUIMERA ÔMEGA (enorme; v0.32): a criação do Doutor Mortimer, um pouco de cada Soberano costurado num corpo só.
+  // Tronco de carne cinza remendado (pontos de atadura), cabeça de lobo do Rei do Bosque com os chifres de obsidiana do
+  // Senhor das Brasas e um olho de máquina, coleira Ferrolho quebrada no pescoço; a pata da frente esquerda é o punho de
+  // pedra do Colosso e a direita, de felino; patas de trás de réptil; uma asa de penas da Fúria dos Céus e outra só de
+  // ossos e membrana rasgada, dobradas no lombo; a cauda é a serpente da Dama das Águas, com cabeça própria. Nas costas,
+  // dois tanques de vidro com a gosma do laboratório ligados ao corpo por tubos, e eletrodos soltando faíscas. A gosma
+  // escorre da boca. Na preparação se encolhe e os tanques acendem; no golpe dá o bote com a boca aberta.
+  // ============================================================
+  function chimera(mon, pose) {
+    const B = builder(mon.size), s = B.s;
+    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
+    const by = 7.0 + rear * 0.5 - Math.abs(w) * 0.4;
+    // pontos de costura (atadura) atravessando a carne
+    const seams = (x, y, z) => Math.abs(Math.sin(x / s * 0.9 + z / s * 0.42 + Math.sin(y / s * 0.5))) < 0.06;
+    // tronco corcunda, de carne cinza remendada; o peito afunda na preparação (encolhe para dar o bote)
+    B.E(0, by + 0.4, -3.0, 4.6, 4.2, 6.2, M.body, { g: G.body, mat2: M.bandage, pat: seams });
+    B.E(0, by + 1.4 - rear * 0.8, 2.8 + lunge, 4.4, 4.4, 4.2, M.body, { k: 2.2, g: G.body, mat2: M.bandage, pat: seams });
+    B.E(1.6, by - 1.6, -1.0, 2.6, 1.6, 4.4, M.flesh, { k: 1.2, g: G.body });                                     // remendo de carne viva
+    B.E(-2.2, by + 1.2, -5.6, 2.2, 2.0, 2.4, M.belly, { k: 1.0, g: G.body });                                   // remendo claro
+    // coleira Ferrolho quebrada, com o cadeado aberto pendurado
+    B.T(0, by + 2.4 - rear * 0.8, 4.6 + lunge, 3.2, 0.55, M.steel, { k: 0.3, g: G.deco, rot: [0, 72, 0] });
+    B.X(1.8, by + 0.4 - rear * 0.8, 7.0 + lunge, 0.7, 0.8, 0.35, 0.2, M.rust, { k: 0, g: G.deco });
+    // os tanques de vidro nas costas, com a gosma e as tampas de metal; tubos até o corpo
+    const glowK = rear > 0.3 ? 1.25 : 1;
+    for (const [tx, tz, th] of [[-1.7, -1.6, 5.6], [1.9, -4.8, 4.6]]) {
+      const ty = by + 3.6;
+      const lv = ty + th * Math.min(0.92, 0.66 * glowK);                                                         // nível da gosma
+      B.C(tx, ty, tz, tx, lv, tz, 1.6, 1.6, M.goo, { k: 0.1, g: G.deco });
+      B.C(tx, lv, tz, tx, ty + th, tz, 1.6, 1.6, M.glass, { k: 0.1, g: G.deco + 1 });
+      for (let i = 0; i < 2; i++) B.E(tx + (i ? 0.6 : -0.5), ty + th * (0.3 + i * 0.22), tz + 1.3, 0.35, 0.35, 0.25, M.white, { k: 0, g: G.deco });   // bolhas
+      B.T(tx, ty + th, tz, 1.55, 0.45, M.steel, { k: 0, g: G.deco, rot: [0, 90, 0] });
+      B.T(tx, ty + 0.2, tz, 1.6, 0.45, M.steel, { k: 0, g: G.deco, rot: [0, 90, 0] });
+      B.limb([[tx, ty + th, tz], [tx * 1.8, ty + th + 1.2, tz - 1.4], [tx * 2.2, by + 1.4, tz - 2.6]], 0.42, 0.42, M.rust, { k: 0.2, g: G.deco });
+    }
+    // eletrodos soltando faíscas
+    for (const [ex, ez] of [[2.6, 1.4], [-2.4, -6.6]]) {
+      B.C(ex, by + 2.6, ez, ex * 1.25, by + 6.0, ez - 0.4, 0.35, 0.3, M.steel, { k: 0, g: G.deco });
+      spark(B, ex * 1.28, by + 6.4, ez - 0.4, 1.0 + rear * 0.4, G.deco);
+    }
+    // patas trocadas: punho de pedra do Colosso (frente esquerda), pata de felino (frente direita), patas de réptil atrás
+    const stone = (x, z, ph) => {
+      const lift = Math.max(0, ph) * 1.1, zf = z + ph * 2.0 + lunge * 1.6;
+      B.C(x, by + 0.6, z, x * 1.2, 2.8 + lift, zf + 0.6, 2.3, 2.0, M.stone, { k: 0.6, g: G.fl });
+      rockPlate(B, x * 1.22, 1.6 + lift, zf + 1.2, 2.0, 1.6, 2.0, [10, 20, 0], M.stone);
+      rockPlate(B, x * 1.1, by - 0.4, z - 0.2, 1.4, 1.2, 1.6, [25, 0, 30], M.rock);
+    };
+    const cat = (x, z, ph) => {
+      const lift = Math.max(0, ph) * 1.3, zf = z + ph * 2.4 + lunge * 2.0;
+      B.C(x, by - 0.2, z, x * 1.04, 1.8 + lift, zf, 1.6, 1.15, M.body2, { k: 0.9, g: G.fr });
+      B.E(x * 1.04, 0.9 + lift, zf + 0.8, 1.35, 0.85, 1.6, M.body2, { k: 0.4, g: G.fr });
+      for (const d of [-0.55, 0, 0.55]) B.C(x * 1.04 + d, 0.7 + lift, zf + 1.9, x * 1.04 + d * 1.2, 0.2 + lift, zf + 3.1, 0.34, 0.1, M.claw, { k: 0, g: G.fr });
+    };
+    const lizard = (x, z, g, ph) => {
+      const lift = Math.max(0, ph) * 1.2, zf = z + ph * 2.2;
+      B.E(x, by - 0.4, z, 2.0, 2.6, 2.6, M.body, { k: 1.4, g });
+      B.C(x, by - 1.6, z + 0.3, x * 1.3, 1.6 + lift, zf + 0.8, 1.7, 1.2, M.body, { k: 1.0, g });
+      B.E(x * 1.35, 0.8 + lift, zf + 1.3, 1.6, 0.8, 1.8, M.dark, { k: 0.4, g });
+      for (const d of [-0.6, 0, 0.6]) B.C(x * 1.35 + d, 0.6 + lift, zf + 2.3, x * 1.35 + d * 1.3, 0.2 + lift, zf + 3.5, 0.4, 0.1, M.horn, { k: 0, g });
+    };
+    stone(3.4, 3.6 - rear, w); cat(-3.1, 3.6 - rear, -w);
+    lizard(3.4, -7.0, G.hl, -w); lizard(-3.4, -7.0, G.hr, w);
+    // as asas que não combinam, dobradas no lombo: penas (Fúria dos Céus) de um lado, ossos e membrana rasgada do outro
+    const folded = { up: 30 + rear * 18, fold: 0.5 - rear * 0.3, sweep: -16, lag: 4, aoa: 8 };
+    featherWing(B, 1, [3.0, by + 3.4, -0.6], folded, { g: G.wingL, L: [2.8, 3.6, 2.6], r: 0.9, mat: M.body2, feather: M.mark, feather2: M.belly, n2: 4, n1: 4, p1: 4.2, p2: 3.4, w: 1.0 });
+    membraneWing(B, -1, [-3.0, by + 3.4, -0.6], folded, { g: G.wingR, L: [3.0, 3.6], fingers: [5.2, 4.6, 3.6], spread: 70, r: 0.7, mr: 0.6, sag: 0.45, mat: M.bone, skin: M.flesh });
+    // cauda: a serpente da Dama das Águas, com cabeça própria olhando para trás
+    const tail = spine(9, { z0: -9.2, z1: -22, y0: by + 0.4, y1: by + 4.6, r0: 1.6, r1: 0.9, amp: 3.0 + Math.abs(w) * 1.2, waves: 1.1, phase: 0.6 + w * 1.4, lift: 3.0 });
+    drawSpine(B, tail, M.mark, { k: 1.0, g: G.tail });
+    const tt = tail[tail.length - 1];
+    B.E(tt.x, tt.y + 0.4, tt.z - 1.0, 1.3, 1.0, 1.8, M.mark, { k: 0.8, g: G.tail });
+    B.E(tt.x, tt.y - 0.2, tt.z - 2.2, 0.9, 0.5, 1.0, M.belly, { k: 0.4, g: G.tail });
+    for (const sd of [1, -1]) B.eye(tt.x + sd * 0.9, tt.y + 0.8, tt.z - 1.6, sd, 0.2, -0.6, () => Models.kit.pat(['G'], { G: glowEye(CHIMERA.eye(mon)) }), 0.1);
+    // cabeça: lobo remendado, chifres de obsidiana, olho de máquina, gosma escorrendo da boca
+    const hy = by + 3.0 + rear * 1.4 - lunge * 1.4, hz = 8.0 + lunge * 3.6 - rear * 1.6;
+    const open = lunge * 1.8 + rear * 0.6;
+    B.C(0, by + 2.2 - rear * 0.8, 5.0 + lunge, 0, hy - 0.4, hz - 1.6, 2.6, 2.3, M.body, { k: 1.4, g: G.head, mat2: M.bandage, pat: seams });
+    B.E(0, hy, hz, 3.0, 2.7, 3.0, M.body, { k: 1.3, g: G.head, mat2: M.bandage, pat: seams });
+    B.E(0, hy - 0.8, hz + 3.1, 1.8, 1.3, 2.7, M.body2, { k: 1.0, g: G.head });
+    B.E(0, hy - 0.2, hz + 5.6, 0.75, 0.55, 0.55, M.dark, { k: 0, g: G.head });
+    B.E(0, hy - 2.1 - open, hz + 2.8, 1.5, 0.55, 2.4, M.flesh, { k: 0.6, g: G.head });
+    B.X(-1.9, hy + 0.5, hz + 1.2, 1.0, 1.3, 1.4, 0.3, M.steel, { k: 0, g: G.head });                             // placa de metal
+    B.E(-2.3, hy + 0.5, hz + 2.2, 0.55, 0.55, 0.4, M.goo, { k: 0, g: G.head });                                  // olho de máquina
+    for (const sd of [1, -1]) {
+      for (const dz of [4.0, 5.0]) B.C(sd * 0.8, hy - 1.4, hz + dz, sd * 0.85, hy - 2.6 - open * 0.6, hz + dz + 0.2, 0.3, 0.1, M.claw, { k: 0, g: G.head });
+      B.limb([[sd * 1.6, hy + 2.0, hz - 1.0], [sd * 3.0, hy + 3.4, hz - 2.6], [sd * 3.4, hy + 5.6, hz - 4.4], [sd * 2.6, hy + 6.6, hz - 5.2]], 0.9, 0.2, M.horn, { k: 0.3, g: G.ear });
+    }
+    B.C(0.6, hy - 2.4 - open, hz + 4.4, 0.7, hy - 4.6 - open, hz + 4.6, 0.45, 0.28, M.goo, { k: 0.2, g: G.head });  // gosma escorrendo
+    B.eye(1.2, hy + 0.6, hz + 2.6, 0.5, 0.2, 1, eyePattern('angry', 1.0), 0.2, false, 1);
+    B.hover = 0;
+    return B;
+  }
+
+  // ============================================================
+  // TARTARUGA-MUNDO (enorme; v0.32): tartaruga colossal que carrega o coração do mundo no casco. O casco é uma cordilheira
+  // de basalto com placas, picos de pedra, cristais e, no meio, um vulcão com a cratera acesa e rios de lava descendo;
+  // a fumaça sai da cratera. Cabeça velha e sábia de bico de pedra, sobrancelha pesada e barba de pedras; patas-pilar
+  // com placas de rocha e unhas grossas; cauda curta com espinhos. Na preparação o vulcão entra em erupção (a lava sobe)
+  // e ela ergue a cabeça; no golpe estica o pescoço e morde.
+  // ============================================================
+  function worldTurtle(mon, pose) {
+    const B = builder(mon.size), s = B.s;
+    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
+    const by = 6.0 + rear * 0.6 - Math.abs(w) * 0.25;
+    // placas do casco: linhas que se cruzam (o desenho dos escudos)
+    const plates = (x, y, z) => { const a = Math.sin(x / s * 0.62 + z / s * 0.36), b = Math.sin(x / s * 0.62 - z / s * 0.36); return Math.abs(a) < 0.08 || Math.abs(b) < 0.08 || Math.abs(Math.sin(y / s * 0.9)) < 0.06; };
+    // corpo por baixo do casco e o plastrão
+    B.E(0, by - 1.0, 0, 7.4, 2.6, 10.4, M.body, { k: 1.8, g: G.body });
+    B.E(0, by - 2.4, 0.6, 6.4, 1.2, 9.0, M.belly, { k: 1.0, g: G.body, mat2: M.shellLine, pat: plates });
+    // o casco: domo largo com as placas, a borda de escudos
+    B.E(0, by + 1.6, -0.6, 9.2, 5.2, 12.0, M.shell, { k: 2.0, g: G.body, mat2: M.shellLine, pat: plates });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, x = Math.sin(a) * 9.0, z = Math.cos(a) * 11.6 - 0.6;
+      rockPlate(B, x, by - 0.2, z, 1.9, 0.9, 1.9, [a * 57, 12, 0], M.shell);
+    }
+    // a cordilheira nas costas: picos de pedra e de basalto, cristais e musgo
+    for (const [x, z, h, r] of [[-5.2, 3.8, 5.4, 2.4], [4.8, 2.6, 4.6, 2.2], [-4.6, -5.2, 4.8, 2.3], [5.0, -5.8, 5.6, 2.5], [0.6, -9.0, 3.8, 2.0], [-1.6, 7.6, 3.4, 1.8]]) {
+      B.C(x, by + 4.2, z, x * 1.05, by + 4.2 + h, z * 1.02, r, 0.3, M.rock, { k: 0.7, g: G.deco });
+      B.C(x + 0.6, by + 4.0, z - 0.8, x * 1.1 + 0.6, by + 3.6 + h * 0.62, z - 1.0, r * 0.7, 0.25, M.stone, { k: 0.5, g: G.deco });
+    }
+    crystalCluster(B, 6.2, by + 3.6, -1.8, 0.8, 3, { h: 3.4, az: 1, g: G.deco });
+    crystalCluster(B, -6.4, by + 3.4, -0.8, 0.7, 3, { h: 3.0, az: 1, g: G.deco });
+    for (const [x, z] of [[-3.2, 6.0], [3.6, 5.6], [-6.8, -2.4], [2.8, -8.0]]) moss(B, x, by + 5.2, z, 1.5, G.deco);
+    // o vulcão no meio: cone de basalto, cratera acesa e os rios de lava; na preparação, a erupção
+    const vy = by + 5.0, vh = 6.6, erupt = rear;
+    B.C(0, vy, -0.8, 0, vy + vh, -0.8, 4.4, 1.9, M.rock, { k: 1.0, g: G.deco });
+    B.E(0, vy + vh + 0.1, -0.8, 1.7, 0.5, 1.7, M.flameCore, { k: 0, g: G.deco });
+    for (const [dx, dz] of [[1.0, 0.9], [-1.1, 0.6], [0.4, -1.2]]) {
+      B.C(dx * 1.4, vy + vh - 0.2, -0.8 + dz * 1.4, dx * 3.8, vy + 0.6, -0.8 + dz * 3.8, 0.45, 0.6, M.flame, { k: 0, g: G.deco });
+    }
+    flameFan(B, 0, vy + vh + 0.2, -0.8, 0.9 + erupt * 0.6, 3, { h: 2.6 + erupt * 3.4, back: 0.2, g: G.deco });
+    // a fumaça: três novelos claros e separados subindo inclinados para trás (cada um com o seu contorno)
+    for (let i = 0; i < 3; i++) {
+      const r = 1.2 + i * 0.6, y = vy + vh + 3.0 + i * 3.4 + erupt * 2.0, z = -1.6 - i * 2.4;
+      B.E(0.6 + i * 1.1, y, z, r, r * 0.8, r, M.cloud, { k: 0.3, g: G.seg + 4 + i });
+      B.E(0.6 + i * 1.1 + r * 0.7, y - r * 0.3, z - r * 0.3, r * 0.6, r * 0.5, r * 0.6, M.cloud, { k: 0.3, g: G.seg + 4 + i });
+    }
+    // patas-pilar com placas de rocha e unhas
+    const leg = (x, z, g, ph, front) => {
+      const lift = Math.max(0, ph) * 1.0, zf = z + ph * 1.8;
+      B.C(x, by - 0.8, z, x * 1.08, 1.4 + lift, zf + 0.4, 2.6, 2.3, M.body, { k: 1.0, g });
+      rockPlate(B, x * 1.12, 3.2 + lift, zf + 0.6, 1.5, 1.2, 1.4, [0, 20, 15], M.rock);
+      B.E(x * 1.08, 0.9 + lift, zf + 0.6, 2.4, 1.0, 2.4, M.body2, { k: 0.5, g });
+      for (const d of [-0.9, 0, 0.9]) B.E(x * 1.08 + d, 0.7 + lift, zf + 2.6, 0.55, 0.5, 0.6, M.horn, { k: 0, g });
+      if (front) rockPlate(B, x * 1.1, by - 1.2, z + 1.0, 1.6, 1.0, 1.3, [10, 0, 25], M.shell);
+    };
+    leg(6.6, 6.2, G.fl, w, true); leg(-6.6, 6.2, G.fr, -w, true); leg(6.8, -6.6, G.hl, -w, false); leg(-6.8, -6.6, G.hr, w, false);
+    // cauda curta com espinhos
+    B.C(0, by - 0.6, -11.4, w * 0.8, by - 1.6, -15.0, 1.8, 0.6, M.body, { k: 0.8, g: G.tail });
+    for (let i = 0; i < 3; i++) spike(B, w * 0.25 * i, by - 0.4 - i * 0.3, -12.2 - i * 1.1, w * 0.25 * i, by + 0.8 - i * 0.3, -12.8 - i * 1.1, 0.5, M.horn, { g: G.tail });
+    // cabeça: bico de pedra, sobrancelha pesada, barba de pedras
+    const hy = by + 2.6 + rear * 2.8 - lunge * 0.8, hz = 15.0 + lunge * 4.4 - rear * 0.8;
+    const open = lunge * 1.6 + rear * 0.5;
+    B.C(0, by - 0.4, 10.0, 0, hy - 0.4, hz - 2.4, 3.2, 3.0, M.body, { k: 1.2, g: G.head });
+    B.E(0, hy, hz, 3.9, 3.4, 4.2, M.body, { k: 1.2, g: G.head });
+    B.E(0, hy + 1.8, hz + 1.0, 4.0, 1.1, 2.6, M.body2, { k: 0.6, g: G.head });                                    // sobrancelha
+    B.C(0, hy - 0.2, hz + 3.2, 0, hy - 1.8, hz + 5.8, 2.0, 0.35, M.horn, { k: 0.3, g: G.head });                 // bico
+    B.E(0, hy - 2.1 - open, hz + 2.8, 2.4, 0.75, 2.4, M.horn, { k: 0.4, g: G.head });                            // queixo
+    if (open > 0.3) B.E(0, hy - 1.3 - open * 0.5, hz + 3.4, 1.8, 0.35 + open * 0.3, 1.7, M.flameCore, { k: 0, g: G.head });
+    for (let i = 0; i < 5; i++) rockPlate(B, (i - 2) * 0.95, hy - 3.2 - open - (i % 2) * 0.7, hz + 1.6, 0.7, 1.0, 0.7, [0, 0, (i - 2) * 16], M.stone);   // barba de pedras
+    B.headEyes(0, hy + 0.6, hz + 0.8, 3.9, 3.4, 4.2, 46, 0.4, eyePattern('glow', 1.1, glowEye(TURTLE.eye(mon))));
+    B.hover = 0;
+    return B;
+  }
+
+  // ============================================================
+  // BALEIA CELESTE (enorme; v0.32): baleia imensa que nada no céu do Paraíso. Corpo longo azul-noite salpicado de estrelas,
+  // barriga clara com os sulcos, nadadeiras peitorais compridas como asas (balançam ao nadar), a cauda que sobe e desce
+  // numa onda, a auréola de ouro sobre a cabeça com os raios de luz e as fitas de luz que saem das nadadeiras. Do alto
+  // da cabeça sai o borrifo de nuvem. Flutua sempre. Na preparação arqueia o corpo e canta (a boca abre e a auréola
+  // sobe); no golpe avança a cabeça.
+  // ============================================================
+  function skyWhale(mon, pose) {
+    const B = builder(mon.size), s = B.s;
+    // nocaute: o modelo inteiro tomba de focinho para a frente (Models.build); a baleia, comprida, deita de lado
+    if (pose.ko > 0) B.push([0, 0, 0], 0, -30 * Math.min(1, pose.ko), 0);
+    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
+    const cy = 10.0 + rear * 0.8;
+    // estrelas espalhadas na pele (pontos claros, sempre os mesmos)
+    const stars = (x, y, z) => {
+      const v = Math.sin(Math.floor(x / s * 1.3) * 12.9898 + Math.floor(y / s * 1.3) * 78.233 + Math.floor(z / s * 1.3) * 37.719) * 43758.5453;
+      return v - Math.floor(v) > 0.93 && y / s > cy - 2.0;
+    };
+    // o corpo: uma onda corre da cabeça à cauda ao nadar; arqueia na preparação
+    const body = spine(10, { z0: 12 + lunge * 2.4, z1: -18, y0: cy + rear * 1.0, y1: cy + 1.8 - rear * 1.6, r0: 5.6, r1: 1.4, amp: 0.4, waves: 0.6, taper: 1.35,
+      vamp: 2.2 + Math.abs(w) * 1.6, vwaves: 0.9, vphase: w * 1.8 + 0.4 });
+    drawSpine(B, body, M.body, { k: 1.6, g: G.body, mat2: M.mark, pat: stars });
+    // barriga clara com os sulcos, por baixo da metade da frente
+    const bell = (x, y, z) => Math.abs(Math.sin(x / s * 1.6)) < 0.18;
+    for (let i = 0; i < 5; i++) { const p = body[i]; B.E(p.x, p.y - p.r * 0.48, p.z, p.r * 0.72, p.r * 0.5, 2.6, M.belly, { k: 1.0, g: G.body, mat2: M.body2, pat: bell }); }
+    // cabeça: a frente redonda, a linha longa da boca, o borrifo de nuvem; a boca abre ao cantar
+    const h = body[0], open = rear * 1.2 + lunge * 0.6;
+    B.E(h.x, h.y + 0.2, h.z + 2.6, 5.0, 4.6, 4.0, M.body, { k: 1.6, g: G.head, mat2: M.mark, pat: stars });
+    B.E(h.x, h.y - 2.6 - open * 0.5, h.z + 2.4, 3.8, 1.0, 3.6, M.belly, { k: 0.6, g: G.head, mat2: M.body2, pat: bell });
+    for (const sd of [1, -1]) B.C(h.x + sd * 4.4, h.y - 1.4, h.z + 0.6, h.x + sd * 2.4, h.y - 1.8 - open * 0.4, h.z + 5.8, 0.3, 0.3, M.dark, { k: 0, g: G.head });   // a linha da boca
+    if (open > 0.3) B.E(h.x, h.y - 1.9 - open * 0.3, h.z + 5.4, 2.0, 0.4 + open * 0.4, 1.0, M.dark, { k: 0, g: G.head });
+    bubbles(B, h.x, h.y + 4.8, h.z + 1.0, 3, 0.8, { g: G.deco });
+    for (let i = 0; i < 3; i++) B.E(h.x + (i - 1) * 1.2, h.y + 6.8 + Math.abs(i - 1) * -0.6, h.z + 0.6, 1.1, 0.9, 1.1, M.cloud, { k: 0.4, g: G.deco });
+    B.headEyes(h.x, h.y - 0.4, h.z + 2.2, 5.0, 4.6, 4.0, 62, -0.6, eyePattern('glow', 0.9, glowEye(WHALE.eye(mon))));
+    // a auréola de ouro sobre a cabeça, com os raios (sobe ao cantar)
+    const ay = h.y + 8.6 + rear * 1.6, az = h.z - 0.6;
+    B.T(h.x, ay, az, 3.4, 0.45, M.holy, { k: 0, g: G.deco, rot: [0, 18, 0] });
+    for (let i = 0; i < 8; i++) {
+      const an = (i / 8) * Math.PI * 2, r0 = 3.9, r1 = 5.0 + (i % 2) * 1.1;
+      B.C(h.x + Math.cos(an) * r0, ay + Math.sin(an) * r0 * 0.25, az + Math.sin(an) * r0, h.x + Math.cos(an) * r1, ay + Math.sin(an) * r1 * 0.25, az + Math.sin(an) * r1, 0.28, 0.08, M.holy, { k: 0, g: G.deco });
+    }
+    // nadadeiras peitorais compridas (balançam ao nadar) com as fitas de luz na ponta
+    const p = body[2], sway = w * 10 + rear * 14;
+    for (const sd of [1, -1]) {
+      const g = sd > 0 ? G.wingL : G.wingR;
+      const a0 = (-10 + sway * 0.8) * DEG;
+      const root = [p.x + sd * p.r * 0.85, p.y - p.r * 0.35, p.z + 0.6];
+      const dir = [sd * Math.cos(a0), Math.sin(a0), -0.62];
+      const tip = v3.add(root, v3.mul(v3.norm(dir), 9.6));
+      const u = v3.norm(v3.sub(tip, root)), back = [0, 0, -1], nn = v3.norm(v3.cross(u, back));
+      const c = v3.mix(root, tip, 0.5);
+      B.E(c[0], c[1], c[2] - 1.0, 5.6, 0.7, 2.4, M.body2, { k: 0.6, g, axes: [u, nn, v3.norm(v3.cross(nn, u))] });
+      B.E(c[0], c[1] - 0.3, c[2] - 1.0, 5.2, 0.5, 2.0, M.belly, { k: 0.3, g, axes: [u, nn, v3.norm(v3.cross(nn, u))] });
+      B.C(tip[0], tip[1], tip[2] - 1.0, tip[0] + sd * 1.4, tip[1] - 2.4, tip[2] - 4.4, 0.4, 0.1, M.holy, { k: 0, g });
+      B.C(tip[0], tip[1], tip[2] - 1.4, tip[0] + sd * 0.4, tip[1] - 1.0, tip[2] - 5.6, 0.32, 0.08, M.holy, { k: 0, g });
+    }
+    // dorsal pequena e a cauda: as duas abas (a onda sobe e desce até elas)
+    const d = body[5];
+    B.C(d.x, d.y + d.r * 0.8, d.z + 0.6, d.x, d.y + d.r + 1.6, d.z - 1.4, 0.9, 0.2, M.body, { k: 0.4, g: G.body });
+    const t = body[body.length - 1], tw = body[body.length - 2];
+    const pitch = Math.atan2(t.y - tw.y, tw.z - t.z);
+    for (const sd of [1, -1]) {
+      const tip = [t.x + sd * 6.0, t.y + Math.sin(pitch) * 3.0 + 0.6, t.z - 3.4];
+      B.C(t.x, t.y, t.z, tip[0], tip[1], tip[2], 1.4, 0.5, M.body, { k: 0.5, g: G.tail });
+      B.E(t.x + sd * 3.4, t.y + Math.sin(pitch) * 1.8 + 0.3, t.z - 2.6, 3.2, 0.5, 1.6, M.body, { k: 0.5, g: G.tail, axes: [[sd * 0.9, 0, -0.44], [0, 1, 0], [-0.44 * sd, 0, -0.9]] });
+    }
+    if (pose.ko > 0) B.pop();
+    B.hover = 4.6;
+    return B;
+  }
+
+  // ============================================================
+  // A VERDADE (enorme; v0.32): um olho imenso que flutua no fundo do Vazio. A esclera de nácar com veias violeta, a íris
+  // de ouro e luz em anéis e a pupila de vazio com uma estrela no meio; atrás, fios de vazio que se desfazem (o que
+  // aparece quando ele vira de lado ou de costas: só o olho vira). Os ANÉIS não fazem parte do modelo: ficam longe do
+  // olho, sem encostar nele, e são desenhados a cada quadro por truthRings (abaixo), girando pelo tempo, cada um no seu
+  // eixo, no seu sentido e na sua velocidade, iguais de qualquer lado (não mudam quando o olho vira). Na preparação a
+  // pupila fecha numa fenda e a íris acende; no golpe o olho avança e a pupila abre; ao piscar, a pupila vira fenda.
+  // ============================================================
+  const TRUTH_EYE = { y: 16.4, r: 6.4 };
+  function truthEye(mon, pose) {
+    const B = builder(mon.size), s = B.s;
+    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
+    const cy = TRUTH_EYE.y + w * 0.3, cz = lunge * 1.4 - rear * 0.6, R = TRUTH_EYE.r;
+    // veias violeta finas na esclera (só fora da íris)
+    const veins = (x, y, z) => {
+      const a = Math.sin(x / s * 1.9 + Math.sin(y / s * 1.3) * 1.6) + Math.sin(y / s * 1.7 - z / s * 0.9);
+      return Math.abs(a) < 0.09 && z / s < cz + R * 0.55;
+    };
+    B.E(0, cy, cz, R, R, R, M.pearl, { k: 0, g: G.body, mat2: M.mark, pat: veins });
+    // a íris em anéis de ouro e luz e a pupila de vazio (fenda na preparação e ao piscar)
+    const iz = cz + R * 0.86;
+    B.E(0, cy, iz, 3.5, 3.5, 1.3, M.holy, { k: 0, g: G.deco });
+    B.E(0, cy, iz + 0.45, 2.7, 2.7, 1.0, M.spark, { k: 0, g: G.deco });
+    B.E(0, cy, iz + 0.8, 2.0, 2.0, 0.8, M.holy, { k: 0, g: G.deco });
+    const slit = rear > 0.3 || pose.blink;
+    const pr = slit ? 0.45 : 1.25 + lunge * 0.55;
+    B.E(0, cy, iz + 1.15, pr, slit ? 2.2 : pr, 0.6, M.void, { k: 0, g: G.deco });
+    if (!slit) B.E(0, cy, iz + 1.55, 0.32, 0.32, 0.2, M.white, { k: 0, g: G.deco });                           // a estrela no meio
+    B.E(-1.2, cy + 1.3, iz + 1.0, 0.5, 0.4, 0.25, M.white, { k: 0, g: G.deco });                                 // brilho
+    // fios de vazio atrás do olho, curvando e se desfazendo
+    for (let i = 0; i < 6; i++) {
+      const an = (i / 6) * Math.PI * 2 + 0.3, sw = w * 0.6 + rear * 0.8;
+      const p0 = [Math.cos(an) * R * 0.55, cy + Math.sin(an) * R * 0.55, cz - R * 0.78];
+      const p1 = [Math.cos(an + 0.4) * R * 0.75 + sw, cy + Math.sin(an + 0.4) * R * 0.75, cz - R - 2.2];
+      const p2 = [Math.cos(an + 0.9) * R * 0.6 + sw * 1.6, cy + Math.sin(an + 0.9) * R * 0.6 - 1.0, cz - R - 4.6 - (i % 2) * 1.2];
+      B.limb([p0, p1, p2], 0.9, 0.15, M.void, { k: 0.4, g: G.tail });
+    }
+    B.hover = TRUTH_EYE.y - R;
+    return B;
+  }
+  // Os anéis de A Verdade: cada um é um círculo em volta do olho (raio em raios do olho, sempre maior que o olho: nunca
+  // encostam nele), com a sua inclinação e girando em volta do seu eixo, na sua velocidade e no seu sentido (rad/s,
+  // negativo = ao contrário). Desenhados em pixels na mesma câmera dos sprites (27° de cima), em duas camadas: 'back'
+  // (a metade de trás, antes do olho) e 'front' (a da frente, depois). Só dependem do tempo, nunca da vista do olho.
+  const TRUTH_RINGS = [
+    { R: 1.4, w: 0.1, col: ['#2a1806', '#8a5a16', '#e8b03c', '#ffe6a0'], axis: [0.94, 0.34, 0], spd: 1.45, tilt: [0, 72, 18], marks: 'eyes', n: 8 },
+    { R: 1.7, w: 0.08, col: ['#141c34', '#5a6ea0', '#b8d4ff', '#f4fbff'], axis: [0.16, 0.95, 0.27], spd: -1.05, tilt: [30, 10, 76], marks: 'runes', n: 14 },
+    { R: 2.02, w: 0.12, col: ['#150a26', '#5a3496', '#9a6ae6', '#e2ccff'], axis: [-0.46, 0.25, 0.85], spd: 0.7, tilt: [64, 40, 0], marks: 'teeth', n: 18 },
+    { R: 2.38, w: 0.06, col: ['#241604', '#9a6c14', '#f0c048', '#fff6c8'], axis: [0.2, 0.97, -0.12], spd: -0.4, tilt: [0, 84, 0], marks: 'eyes', n: 6 },
+  ].map((g) => Object.assign(g, { axis: v3.norm(g.axis), base: rot3(g.tilt[0], g.tilt[1], g.tilt[2]) }));
+  // matriz de rotação de ang radianos em volta do eixo unitário a (Rodrigues)
+  function axisRot(a, ang) {
+    const c = Math.cos(ang), s = Math.sin(ang), t = 1 - c, [x, y, z] = a;
+    return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+  }
+  const mul3 = (a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]));
+  const CAM_SP = Math.sin(27 * DEG), CAM_CP = Math.cos(27 * DEG);
+  // o: { cx, cy (centro do olho na tela), r (raio do olho em px), t (segundos), layer: 'back' | 'front', alpha (0..1),
+  //      fall (0..1: no nocaute os anéis param, encolhem e se apagam) }
+  function truthRings(ctx, o) {
+    const fall = clamp(o.fall || 0, 0, 1), alpha = (o.alpha != null ? o.alpha : 1) * (1 - fall);
+    if (alpha <= 0.02) return;
+    const front = o.layer === 'front', r = o.r;
+    ctx.save();
+    TRUTH_RINGS.forEach((g, gi) => {
+      const ang = g.spd * (o.t + gi * 1.7) * (1 - fall * 0.85);
+      const Rm = mul3(axisRot(g.axis, ang), g.base);
+      const Rp = r * g.R * (1 - fall * 0.5), th = Math.max(1, Math.round(r * g.w));
+      const n = Math.max(48, Math.ceil(Rp * Math.PI * 2 * 1.1));
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, lx = Math.cos(a) * Rp, lz = Math.sin(a) * Rp;
+        const x = Rm[0] * lx + Rm[2] * lz, y = Rm[3] * lx + Rm[5] * lz, z = Rm[6] * lx + Rm[8] * lz;
+        const depth = z * CAM_CP + y * CAM_SP;
+        if ((depth >= 0) !== front) continue;
+        pts.push([Math.round(o.cx + x), Math.round(o.cy - (y * CAM_CP - z * CAM_SP)), depth / Rp, a]);
+      }
+      // contorno escuro (1 px em volta) e depois a cor, pela profundidade: mais claro na frente
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = g.col[0];
+      for (const [x, y] of pts) ctx.fillRect(x - 1 - (th >> 1), y - 1 - (th >> 1), th + 2, th + 2);
+      for (const [x, y, d] of pts) {
+        ctx.fillStyle = d > 0.55 ? g.col[3] : d > -0.2 ? g.col[2] : g.col[1];
+        ctx.fillRect(x - (th >> 1), y - (th >> 1), th, th);
+      }
+      // as marcas giram junto com o anel: olhinhos, runas acesas ou dentes de ouro
+      for (let k = 0; k < g.n; k++) {
+        const a = (k / g.n) * Math.PI * 2 + gi * 0.4, lx = Math.cos(a) * Rp, lz = Math.sin(a) * Rp;
+        const x = Rm[0] * lx + Rm[2] * lz, y = Rm[3] * lx + Rm[5] * lz, z = Rm[6] * lx + Rm[8] * lz;
+        const depth = z * CAM_CP + y * CAM_SP;
+        if ((depth >= 0) !== front) continue;
+        const sx = Math.round(o.cx + x), sy = Math.round(o.cy - (y * CAM_CP - z * CAM_SP));
+        const lit = depth / Rp > 0.2;
+        if (g.marks === 'eyes') {
+          ctx.fillStyle = g.col[0]; ctx.fillRect(sx - 2, sy - 2, 5, 4);
+          ctx.fillStyle = lit ? '#fffdf4' : '#b8b0c8'; ctx.fillRect(sx - 1, sy - 1, 3, 2);
+          ctx.fillStyle = '#1a0e2a'; ctx.fillRect(sx, sy - 1, 1, 2);
+        } else if (g.marks === 'runes') {
+          ctx.fillStyle = lit ? '#ffffff' : '#d8e8ff';
+          ctx.fillRect(sx - 1, sy, 3, 1); ctx.fillRect(sx, sy - 1, 1, 3);
+        } else {
+          // dente de ouro para fora do anel
+          const ox = x / Rp, oy = -(y * CAM_CP - z * CAM_SP) / Rp;
+          ctx.fillStyle = lit ? '#ffe48a' : '#b88a2c';
+          ctx.fillRect(Math.round(sx + ox * (th + 1)), Math.round(sy + oy * (th + 1)), 2, 2);
+          ctx.fillRect(Math.round(sx + ox * (th + 3)), Math.round(sy + oy * (th + 3)), 1, 1);
+        }
+      }
+    });
+    ctx.restore();
+  }
+  // onde fica o olho no sprite (para os anéis): altura e raio no modelo; a tela converte para pixels (Models.overlayGeo)
+  const truthGeo = () => TRUTH_EYE;
+
   // cores de cada chefe; os Soberanos têm 5 variações além da original (cada um nasce com uma delas, com o seu toque)
   const FIRE_BLUE = ['#051236', '#0c2c7a', '#1a58cc', '#2e86ff', '#6ab8ff', '#c8e8ff'];
   const CORE_BLUE = ['#0a2a5a', '#1a5ab8', '#3a9aff', '#7cc8ff', '#c0e8ff', '#f0faff'];
@@ -972,6 +1400,46 @@
       flameCore: { list: ['#3a0a3a', '#7a1a6a', '#c03aa0', '#ff6ad0', '#ffaae6', '#fff0fa'], emissive: true }, eye: '#f2e2ff' },                                   // crepúsculo
   ]);
 
+  // (v0.32) os chefes do 51 ao 100
+  const GOO = (l) => ({ list: l, emissive: true });
+  const TIGER = bossLook({
+    body: '#e6edf3', body2: '#c9d4de', belly: '#f7f9fb', dark: '#1a2230', claw: '#eef2f6', mark: '#2c3648', crystal: { c: '#8fdcff', shiny: true },
+    foam: '#eaf6ff', eye: '#9ff4ff',
+  }, [
+    { body: '#dfe9e4', body2: '#c2d6cc', mark: '#24443c', crystal: { c: '#7dffc8', shiny: true }, foam: '#e2fff2', eye: '#9cffd8' },                                   // aurora
+    { body: '#5c6478', body2: '#4a5268', belly: '#c4cada', mark: '#181c2a', crystal: { c: '#b8a0ff', shiny: true }, foam: '#e6e0ff', eye: '#c8b0ff' },                  // noturno
+    { body: '#e8a050', body2: '#c8823a', belly: '#f8eedc', mark: '#2a1a10', crystal: { c: '#a8e8ff', shiny: true }, eye: '#ffd27a' },                                   // âmbar
+    { body: '#2c2c34', body2: '#202028', belly: '#5c5c68', mark: '#d8dce8', crystal: { c: '#ff9cb0', shiny: true }, foam: '#ffe6ec', eye: '#ff6c7c' },                  // sombra
+    { body: '#c8ccd4', body2: '#aeb3bd', mark: '#6a5a2a', crystal: { c: '#ffe08a', shiny: true }, foam: '#fff8dc', eye: '#fff2a8' },                                   // prata real
+  ]);
+  const CHIMERA = bossLook({
+    body: '#6c6a78', body2: '#57556a', belly: '#b0a8b8', flesh: '#c8847e', dark: '#1a1820', claw: '#e8e2d2', horn: '#2a2430', mark: '#3c7a8a', bone: '#ddd6c2',
+    stone: '#8a877c', rock: '#66615a', steel: { c: '#a9b3bd', shiny: true }, rust: '#9a5a32', bandage: '#e2d8c0',
+    goo: GOO(['#0d2a05', '#2f6b0c', '#5fb81c', '#8ff03a', '#c2ff7a', '#eaffc0']), spark: { c: '#eaff8a', emissive: true }, eye: '#b8ff5a',
+  }, [
+    { body: '#4c3c5a', body2: '#3c2e48', mark: '#6a3a7a', goo: GOO(['#1e0526', '#4a0c5c', '#8a1ca8', '#c23aea', '#e28aff', '#f6d6ff']), spark: { c: '#f0a8ff', emissive: true }, eye: '#e28aff' },   // tóxica
+    { body: '#7a5a4a', body2: '#5e4436', mark: '#8a5a2a', rust: '#b8642c', goo: GOO(['#2a1205', '#6b320c', '#b8601c', '#f0903a', '#ffc27a', '#ffeac0']), eye: '#ffc27a' },                     // ferrugem
+    { body: '#d6d2dc', body2: '#bcb6c4', belly: '#f2eef6', flesh: '#e8a8b0', mark: '#4a8aa8', goo: GOO(['#05222a', '#0c5a6b', '#1caab8', '#3ae0f0', '#8af4ff', '#d6fcff']), eye: '#8af4ff' },   // albina
+    { body: '#6a2a30', body2: '#521e24', flesh: '#d86a6a', mark: '#8a2a3a', goo: GOO(['#2a0508', '#6b0c14', '#b81c2a', '#f03a4a', '#ff8a92', '#ffd6da']), eye: '#ff8a92' },                     // carmesim
+    { body: '#3c4a5a', body2: '#2e3a48', mark: '#c8a83a', goo: GOO(['#2a2405', '#6b5a0c', '#b8a01c', '#f0d83a', '#fff27a', '#fffac0']), spark: { c: '#fff27a', emissive: true }, eye: '#fff27a' },   // voltaica
+  ]);
+  const TURTLE = bossLook({
+    body: '#4e5a48', body2: '#3c4636', belly: '#c4b48c', dark: '#1a1c14', horn: '#bcae8c', shell: '#4a3a2e', shellLine: '#1e140e', rock: '#3a302a', stone: '#6e655c',
+    moss: '#5f8a36', crystal: { c: '#ff9c5c', shiny: true }, cloud: '#b4aea6', eye: '#ffb44a',
+  }, [
+    { body: '#3e6a56', body2: '#2e5242', shell: '#2e5a46', shellLine: '#0e2a1e', rock: '#2c4a3a', stone: '#5a7a6a', crystal: { c: '#7cffd2', shiny: true },
+      flame: GOO(['#05261a', '#0c5a3a', '#1ca86a', '#3ae09a', '#8af4c8', '#d6fcec']), flameCore: GOO(['#0a3a2a', '#1a7a5a', '#3ad09a', '#7cf4c8', '#c0ffe8', '#f0fff8']), eye: '#9cffda' },   // jade
+    { body: '#2c2a34', body2: '#22202a', shell: '#1c1a24', shellLine: '#0a080e', rock: '#16141c', stone: '#3a3646', crystal: { c: '#c88cff', shiny: true },
+      flame: GOO(['#1e0526', '#4a0c5c', '#8a1ca8', '#c23aea', '#e28aff', '#f6d6ff']), flameCore: GOO(['#3a0a3a', '#7a1a6a', '#c03aa0', '#ff6ad0', '#ffaae6', '#fff0fa']), eye: '#e2a8ff' },   // obsidiana
+    { body: '#8a7a5a', body2: '#6e6046', shell: '#a8845a', shellLine: '#5a3e22', rock: '#8c6a44', stone: '#c2a47a', crystal: { c: '#ffe08a', shiny: true }, eye: '#ffe27a' },             // arenito
+    { body: '#5a6a7a', body2: '#465664', shell: '#6a7e92', shellLine: '#26323e', rock: '#4a5a6a', stone: '#9aacbc', crystal: { c: '#a8e8ff', shiny: true },
+      flame: GOO(FIRE_BLUE), flameCore: GOO(CORE_BLUE), cloud: '#c4ccd6', eye: '#9ce6ff' },                                                                                                // glacial
+    { body: '#4a5a2e', body2: '#3a4822', shell: '#3c4a22', shellLine: '#1a2208', rock: '#3a4428', moss: '#8ac43c', crystal: { c: '#d2ff7c', shiny: true },
+      flame: GOO(['#1a2a05', '#3a6008', '#6aa010', '#9ad020', '#c8f050', '#eaffa0']), flameCore: GOO(['#2a4a05', '#5a8a10', '#9ad024', '#c8f04a', '#e8ff8a', '#f8ffd0']), eye: '#e8ff6c' },   // musgosa
+  ]);
+  const WHALE = bossLook({ body: '#1e2a5a', body2: '#152048', belly: '#cfe0f6', dark: '#0a0e22', mark: { c: '#f6f8ff', emissive: true }, cloud: '#eef2fa', eye: '#fff6c0' });
+  const TRUTH = bossLook({ pearl: { c: '#f2ecf6', shiny: true }, mark: '#8a5ab8', spark: { c: '#fff8d0', emissive: true }, white: '#ffffff', eye: '#ffe08a' });
+
   // escala visual pelo tamanho: grande na luta de chefe, bem menor docilizado (perto dos monstros da equipe)
   const bossScale = (base) => (mon) => base * clamp(0.45 + 0.125 * mon.size, 0.5, 1);
   Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON.palette, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
@@ -986,4 +1454,11 @@
   Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA.palette, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
   Models.register('boss:tita_de_basalto', { build: titan, palette: TITAN.palette, scale: bossScale(1.1), yaw: () => ({ front: 28, side: 90, back: 152 }), hovers: () => false });
   Models.register('boss:arauto_do_eclipse', { build: herald, palette: HERALD.palette, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
+  Models.register('boss:tigre_da_nevasca', { build: snowTiger, palette: TIGER.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
+  Models.register('boss:quimera_omega', { build: chimera, palette: CHIMERA.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
+  Models.register('boss:tartaruga_mundo', { build: worldTurtle, palette: TURTLE.palette, scale: bossScale(1.0), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
+  Models.register('boss:baleia_celeste', { build: skyWhale, palette: WHALE.palette, scale: bossScale(1.0), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => true });
+  // A Verdade: os anéis são uma camada à parte (overlay), desenhada a cada quadro em volta do olho (Models.overlay)
+  Models.register('boss:a_verdade', { build: truthEye, palette: TRUTH.palette, scale: bossScale(1.25), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true,
+    overlay: truthRings, overlayGeo: truthGeo });
 })();

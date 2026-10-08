@@ -1,0 +1,37 @@
+{
+  "id": "nina_vazio",
+  "start": [
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "state": "done"
+      },
+      "node": "fim"
+    },
+    {
+      "if": {
+        "quest": "cap13_vazio",
+        "step": 2
+      },
+      "node": "juntos"
+    },
+    {
+      "node": "vamos"
+    }
+  ],
+  "nodes": {
+    "juntos": {
+      "text": [
+        "Achou que eu ia perder o final? Nem pensar!",
+        "Os monstros do Vazio são os mais fortes que eu já vi. Abra caminho até as ilhas: o Mortimer está perto do olho, ao norte.",
+        "E, {player}... obrigada por nunca ter desistido de mim, lá na montanha."
+      ]
+    },
+    "vamos": {
+      "text": "Os monstros daqui não brincam. Vença uns cinco e o caminho até o olho fica livre. Eu cuido da retaguarda!"
+    },
+    "fim": {
+      "text": "A gente conseguiu! Do Rio até o Vazio. Quando voltar à vila, me procure no Coliseu: lá eu ainda ganho de você. Às vezes."
+    }
+  }
+}

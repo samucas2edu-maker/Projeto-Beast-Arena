@@ -212,14 +212,13 @@ const Social = {
   offerView(off, mine) {
     const box = el('div', { class: 'trade-offer' });
     if (off.monsters.length) box.appendChild(el('div', { class: 'grid mgrid compact' }, off.monsters.map((m) => UI.monsterCard(m, { hideHp: true, detailOpts: {} }))));
-    const lines = [];
-    if (off.gold) lines.push(fmtInt(off.gold) + ' ouro');
-    if (off.crystals) lines.push(fmtInt(off.crystals) + ' cristais' + (off.fee ? ' (quem recebe paga taxa de ' + off.fee + ')' : ''));
-    if (off.dna) lines.push(fmtInt(off.dna) + ' DNA');
-    for (const [id, n] of Object.entries(off.potions || {})) lines.push(n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
-    for (const [id, v] of Object.entries(off.items || {})) lines.push(v.qty + 'x ' + v.name);
-    if (lines.length) box.appendChild(el('p', { class: 'small' }, lines.join(' · ')));
-    if (!off.monsters.length && !lines.length) box.appendChild(el('p', { class: 'small muted' }, mine ? 'Você ainda não ofereceu nada.' : 'Nada oferecido ainda.'));
+    // ouro, cristais, DNA, poções e itens em fichinhas com ícone (a taxa dos cristais vem escrita embaixo)
+    const items = {};
+    for (const [id, v] of Object.entries(off.items || {})) items[id] = v.qty;
+    const chips = UI.rewardChips({ gold: off.gold, crystals: off.crystals, dna: off.dna, potions: off.potions, items });
+    if (chips) box.appendChild(el('div', { class: 'small' }, chips));
+    if (off.crystals && off.fee) box.appendChild(el('p', { class: 'tiny muted' }, 'Quem recebe os cristais paga taxa de ' + off.fee + '.'));
+    if (!off.monsters.length && !chips) box.appendChild(el('p', { class: 'small muted' }, mine ? 'Você ainda não ofereceu nada.' : 'Nada oferecido ainda.'));
     return box;
   },
   renderTrade(tr) {
@@ -255,7 +254,7 @@ const Social = {
     const stepper = (kind, id, max, label) => {
       const val = el('span', { class: 'step-val' }, String(counts[kind][id] || 0));
       const set = (d) => { const n = clamp((counts[kind][id] || 0) + d, 0, max); if (n) counts[kind][id] = n; else delete counts[kind][id]; val.textContent = String(n); };
-      return el('div', { class: 'step-row' }, [el('span', { class: 'step-lab' }, label + ' (tem ' + max + ')'),
+      return el('div', { class: 'step-row' }, [UI.itemIcon(kind === 'potions' ? 'p:' + id : id, 16), el('span', { class: 'step-lab' }, label + ' (tem ' + max + ')'),
         el('button', { class: 'btn small', onclick: () => set(-1) }, '-'), val, el('button', { class: 'btn small', onclick: () => set(1) }, '+')]);
     };
     const all = Object.values(s.monsters);
@@ -266,7 +265,8 @@ const Social = {
     };
     renderGrid();
     const pots = POTION_IDS.filter((id) => s.potions[id] > 0).map((id) => stepper('potions', id, s.potions[id], POTIONS[id].name));
-    const items = Object.entries(s.items || {}).filter(([id]) => ITEMS[id]).map(([id, n]) => stepper('items', id, n, ITEMS[id].name));
+    // os presos à conta (o Barco de Madeira e a receita da missão) não se trocam: nem aparecem (o servidor confere)
+    const items = Object.entries(s.items || {}).filter(([id]) => ITEMS[id] && !ITEMS[id].bound).map(([id, n]) => stepper('items', id, n, ITEMS[id].name));
     const body = el('div', null, [
       el('h3', null, 'Monstros (toque para escolher, até 6)'), grid,
       el('div', { class: 'form-grid', style: { marginTop: '10px' } }, [
@@ -445,11 +445,11 @@ Object.assign(Screens, {
   letter(mail) {
     if (!mail.read) Net.cmd('mail.read', { id: mail.id }).then((r) => { Game.badges.mail = r.unread; Screens.topbar(); }).catch(() => {});
     const att = mail.attach;
-    const attLines = att ? [rewardText(att)] : [];
+    const attChips = att ? UI.rewardChips(att, 32) : null;
     const body = el('div', null, [
       el('p', { class: 'small muted' }, 'De: ' + mail.sender + ' · ' + fmtDateShort(mail.created)),
       el('p', { class: 'letter-body' }, mail.body || ''),
-      att ? el('div', { class: 'panel', style: { background: '#16263a' } }, [el('h3', null, 'Anexos'), el('p', { class: 'small' }, attLines.join(' · ')), mail.claimed ? el('p', { class: 'small ok-text' }, 'Você já pegou os anexos.') : null]) : null,
+      att ? el('div', { class: 'panel', style: { background: '#16263a' } }, [el('h3', null, 'Anexos'), attChips || el('p', { class: 'small' }, rewardText(att)), mail.claimed ? el('p', { class: 'small ok-text' }, 'Você já pegou os anexos.') : null]) : null,
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
         att && !mail.claimed ? el('button', { class: 'btn gold', onclick: () => Game.act(async () => {
           const r = await Game.cmd('mail.claim', { id: mail.id });

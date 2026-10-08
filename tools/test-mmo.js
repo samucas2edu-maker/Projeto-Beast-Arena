@@ -21,6 +21,9 @@ const CL = clientCode();
     const bosses = JSON.parse(fs.readFileSync(bf, 'utf8'));
     Object.assign(bosses.rei_do_bosque, { capture: 1, cooldown: 60 });
     Object.assign(bosses.hidra_do_brejo, { capture: 1, lobby: 20, respawn: [10, 10] });
+    // Caçada aos Soberanos (v0.33): o chefe do dia é sorteado por conta; no teste todos se docilizam e, na caçada, ficam
+    // fracos (a sorte não decide a vitória da equipe forte)
+    for (const b of Object.values(bosses)) { b.capture = 1; b.cacada = { hp: 0.6, dmg: 0.1 }; }
     fs.writeFileSync(bf, JSON.stringify(bosses));
     // missão de teste: vencer o chefe
     const qf = path.join(dir, 'missoes.json');
@@ -42,6 +45,12 @@ const CL = clientCode();
     npcs.teste_secreto = { name: 'Viajante Secreto', lines: ['Você abriu o caminho!'] };
     fs.writeFileSync(nf, JSON.stringify(npcs));
     fs.writeFileSync(path.join(dir, 'dialogos', 'teste_chave.json'), JSON.stringify({ id: 'teste_chave', start: 'oi', nodes: { oi: { text: 'Pode passar.', do: [{ flag: 'teste_ruinas' }] } } }));
+    // Ilha dos Desafios: no teste os bandos ficam 10 níveis abaixo da equipe forte (do 100), para a vitória vir logo
+    // (o teste repete até vencer e confere o que de fato aconteceu)
+    const ilf = path.join(dir, 'mapas', 'ilha_dos_desafios.json');
+    const ilha = JSON.parse(fs.readFileSync(ilf, 'utf8'));
+    for (const sp of ilha.spawns) sp.levels = [90, 90];
+    fs.writeFileSync(ilf, JSON.stringify(ilha));
   });
   const { cmd, grant, db } = T;
   const replayOk = (setup, result) => {
@@ -441,6 +450,219 @@ const CL = clientCode();
     check('quem sai do mapa sai da sala do chefe', T.world.bossState('covil_da_hidra', 'hidra_do_brejo').st === 'idle');
     A.c.send({ t: 'party.leave' });
     await sleep(100);
+
+    // ---------------------------------------------------------
+    section('Caçada aos Soberanos (v0.33): um chefe por dia, o mesmo para todos (v0.35), no nível da caçada, depois de vencer A Verdade');
+    {
+      const HC = T.content().world.cacada;
+      const vila0 = T.content().maps.vila.spawn;
+      // a Caçada antiga (vencer os 8 Soberanos de novo) pela metade sai do diário; os globais que a Ana já tem saem
+      // (o chefe do dia é sorteado: um global já docilizado não daria para docilizar de novo)
+      grant('ana', (p) => {
+        strong(p); fullEnergy(p); p.capture = null; p.encounter = null;
+        if (p.bosses) delete p.bosses.a_verdade;
+        p.quests.cacada_aos_soberanos = { step: 2, n: 0, started: Date.now() };
+        for (const id of Object.keys(p.monsters)) if (p.monsters[id].origin && p.monsters[id].origin.type === 'global') { delete p.monsters[id]; p.reserve = p.reserve.filter((x) => x !== id); }
+      });
+      const st0 = await T.state(A);
+      check('a Caçada antiga, pela metade, sai do diário (virou a diária)', !st0.quests.cacada_aos_soberanos);
+      r = await cmd(A.token, 'hunt.info');
+      check('antes de vencer A Verdade: fechada', r.status === 409 && /A Verdade/.test(r.json.error));
+      let ql = await cmd(A.token, 'quests.log');
+      check('... e fora do diário', ql.status === 200 && !ql.json.quests.some((q) => q.id === 'cacada'));
+      let evl = await cmd(A.token, 'events.list');
+      check('... e fora da aba Eventos', evl.status === 200 && !evl.json.events.some((e) => e.id === 'cacada'));
+      grant('ana', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); });
+      r = await cmd(A.token, 'hunt.info');
+      const hv = r.json && r.json.hunt;
+      const hdef = hv && T.content().bosses[hv.boss.id];
+      check('vencida A Verdade: a caçada abre (o chefe do dia no nível ' + HC.level + ', ' + HC.energy + ' de energia, até 3 monstros)', r.status === 200 && !!hdef && hv.level === HC.level && hv.boss.mon.level === HC.level && hv.energy === HC.energy && !hv.done && hv.max === 3);
+      r = await cmd(A.token, 'hunt.info');
+      check('o mesmo chefe (o mesmo monstro) o dia todo', !!hv && r.json.hunt.boss.id === hv.boss.id && JSON.stringify(r.json.hunt.boss.mon) === JSON.stringify(hv.boss.mon));
+      // (v0.35) a caçada fica na aba Eventos para sempre depois de vencer A Verdade: em primeiro, com o chefe do dia
+      evl = await cmd(A.token, 'events.list');
+      const ec = evl.json.events[0];
+      check('vencida A Verdade: a caçada fica na aba Eventos, em primeiro, sempre aberta e com o chefe do dia (o do painel)', evl.status === 200 && !!ec && ec.id === 'cacada' && ec.kind === 'cacada' && ec.always && ec.active
+        && !!ec.hunt && !!hv && ec.hunt.boss.id === hv.boss.id && JSON.stringify(ec.hunt.boss.mon) === JSON.stringify(hv.boss.mon) && ec.hunt.level === HC.level && !ec.hunt.done && /o mesmo para todos/.test(ec.desc));
+      const evn = await cmd(B.token, 'events.list');   // a Bia ainda não venceu A Verdade
+      check('... só uma vez na lista, e os eventos com data marcada continuam lá', evl.json.events.filter((e) => e.kind === 'cacada').length === 1
+        && evl.json.events.slice(1).map((e) => e.id).join() === evn.json.events.map((e) => e.id).join());
+      // o sorteio (v0.35): o mesmo chefe para todos; cada ciclo de N dias passa por todos os chefes, numa ordem embaralhada
+      const ids = Object.keys(T.content().bosses).sort(), N = ids.length, DAY = 86400e3;
+      const c0 = Math.floor(Math.floor(Date.now() / DAY) / N) * N;
+      const seq = (c) => Array.from({ length: N }, (_, i) => T.game.huntToday({}, (c + i) * DAY + 3600e3).boss);
+      const s1 = seq(c0), s2 = seq(c0 + N);
+      check('a cada ' + N + ' dias passam todos os ' + N + ' chefes (Soberanos e Bosses Globais), numa ordem embaralhada que muda a cada ciclo', N === 17 && new Set(s1).size === N && s1.join() !== ids.join() && s1.join() !== s2.join());
+      grant('bia', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); });
+      const rb = await cmd(B.token, 'hunt.info');
+      check('o chefe do dia é o mesmo para todos os jogadores (o mesmo monstro, com as mesmas cores)', rb.status === 200 && !!hv && rb.json.hunt.boss.id === hv.boss.id && JSON.stringify(rb.json.hunt.boss.mon) === JSON.stringify(hv.boss.mon) && rb.json.hunt.resetsAt === hv.resetsAt);
+      grant('bia', (p) => { delete p.bosses.a_verdade; });
+      const evb = await cmd(B.token, 'events.list');
+      check('quem não venceu A Verdade não vê a caçada nos eventos', evb.status === 200 && !evb.json.events.some((e) => e.id === 'cacada'));
+      const today = new Date().toISOString().slice(0, 10);
+      check('vencida a de hoje, a caçada volta no dia seguinte (o dia vira à meia-noite UTC)', T.game.huntToday({ hunt: { day: today, done: true } }, Date.now()).done && !T.game.huntToday({ hunt: { day: today, done: true } }, Date.now() + DAY).done);
+      ql = await cmd(A.token, 'quests.log');
+      const hq = ql.json.quests.find((q) => q.id === 'cacada');
+      check('no diário: a caçada do dia (diária), com o chefe, o mapa dele e o prêmio', !!hq && hq.daily && hq.hunt.boss.id === hv.boss.id && hq.target.map === hdef.map && hq.stepDesc.includes(hdef.name) && new RegExp('nível ' + HC.level).test(hq.stepDesc) && hq.rewards.gold === HC.rewards.gold);
+      // longe do mapa do chefe, não caça
+      await T.teleport(A, 'vila', vila0[0], vila0[1]);
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('longe do mapa do chefe: recusado (e diz onde ele está)', r.status === 409 && r.json.error.includes(hdef.name));
+      const hm = T.content().maps[hdef.map];
+      await T.teleport(A, hdef.map, hm.spawn[0], hm.spawn[1]);
+      r = await cmd(A.token, 'boss.info', { id: hdef.id });
+      check('no mapa dele, o painel do chefe mostra a caçada de hoje', r.status === 200 && !!r.json.boss.hunt && r.json.boss.hunt.boss.id === hdef.id && r.json.boss.hunt.here);
+      ql = await cmd(A.token, 'quests.log');
+      const hg = ql.json.quests.find((q) => q.id === 'cacada').guide;
+      check('... e a seta das missões aponta o chefe do dia', !!hg && hg.x === hdef.x && hg.y === hdef.y, JSON.stringify(hg));
+      // fracos demais e sem energia, não caça
+      grant('ana', (p) => { for (const id of p.team) p.monsters[id].level = HC.level - T.G.LEVEL_CAP - 1; });
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('monstros mais de ' + T.G.LEVEL_CAP + ' níveis abaixo da caçada: recusado', r.status === 409);
+      grant('ana', (p) => { strong(p); p.energy = { v: HC.energy - 1, t: Date.now() }; });
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('sem ' + HC.energy + ' de energia: recusado', r.status === 409 && /Energia insuficiente/.test(r.json.error));
+      r = await cmd(A.token, 'hunt.fight', { monsters: [B.mon] });
+      check('monstro de outra conta: recusado', r.status === 404 || r.status === 409);
+      // a luta (repete até vencer: a sorte não pode decidir o teste)
+      let fh = null, lost = 0;
+      for (let k = 0; k < 6 && !fh; k++) {
+        grant('ana', (p) => { strong(p); p.energy = { v: 300, t: Date.now() }; });
+        await sleep(k ? 3100 : 0);
+        r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+        if (r.status === 200 && r.json.won) fh = r.json;
+        else if (r.status === 200 && !(r.json.state.hunt && r.json.state.hunt.done)) lost++;
+      }
+      const hb = fh && fh.battle.setup.teamB[0];
+      const want = hdef.cacada || { hp: hdef.hp, dmg: hdef.dmg };
+      check('a luta: o chefe do dia, no nível ' + HC.level + ', contra os 3 monstros do jogador', !!fh && hb.level === HC.level && hb.name === hdef.name && fh.battle.setup.teamA.length === 3 && fh.yours.length === 3 && fh.hunt.level === HC.level && fh.battle.setup.mode === 'boss', r && JSON.stringify(r.json && (r.json.error || r.json.won)));
+      check('com a vida e o dano da caçada ("cacada" em bosses.json) e os comportamentos de sempre', !!fh && hb.boss.hp === want.hp && hb.boss.dmg === want.dmg && JSON.stringify(hb.boss.mechanics) === JSON.stringify(hdef.mechanics));
+      check('o aparelho reproduz a luta da caçada igual ao servidor', !!fh && replayOk(fh.battle.setup, fh.result));
+      check('gastou ' + HC.energy + ' de energia', !!fh && fh.state.energy.v === 300 - HC.energy);
+      check('vitória: a caçada de hoje acabou, com o prêmio dela e a conquista', !!fh && fh.state.hunt.done && fh.state.hunt.boss === hdef.id && !!fh.rewards.hunt && fh.state.stats.hunts === 1 && fh.notes.some((n) => /Caçador de Soberanos/.test(n)) && fh.state.items.bossToken >= HC.rewards.items.bossToken);
+      check('derrota não acaba a caçada (dá para tentar de novo, pagando a energia)', lost === 0 || !!fh);
+      check('docilizar: oferecido, e ele vem no nível da caçada', !!fh && !!fh.rewards.capture && fh.rewards.capture.level === HC.level);
+      check('o Soberano de sempre continua guardado (a caçada é à parte)', !!fh && (hdef.type !== 'regional' || !fh.state.bossAt || !fh.state.bossAt[hdef.id] || fh.state.bossAt[hdef.id] < Date.now() - 2000));
+      await sleep(3100);
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('um chefe por dia: a segunda caçada do dia é recusada', r.status === 409 && /amanhã/i.test(r.json.error));
+      ql = await cmd(A.token, 'quests.log');
+      check('no diário: feita hoje (sem seta)', ql.json.quests.find((q) => q.id === 'cacada').hunt.done && !ql.json.quests.find((q) => q.id === 'cacada').guide);
+      evl = await cmd(A.token, 'events.list');
+      check('na aba Eventos: continua lá, feita hoje', evl.json.events[0].id === 'cacada' && evl.json.events[0].hunt.done);
+      const pot = hdef.type === 'global' ? 'celestial' : 'sovereign';
+      grant('ana', (p) => { p.potions[pot] = 1; });
+      r = await cmd(A.token, 'boss.docilize', { potion: pot });
+      const hc = r.json && r.json.monster;
+      check('docilizado na caçada: já vem no nível ' + HC.level, r.status === 200 && r.json.success && hc && hc.level === HC.level && hc.xp === 0 && hc.origin && hc.origin.boss === hdef.id && !hc.boss);
+      A.c.send({ t: 'idle' });
+      await T.teleport(A, 'vila', vila0[0], vila0[1]);
+    }
+
+    // ---------------------------------------------------------
+    section('Ilha dos Desafios (v0.37): só grupos de 2+, bandos do nível 100, luta em grupo começada pelo líder');
+    {
+      const IL = 'ilha_dos_desafios';
+      const ilha = T.content().maps[IL];
+      grant('ana', strong); grant('bia', strong); grant('caio', strong);
+      grant('ana', fullEnergy); grant('bia', fullEnergy); grant('caio', fullEnergy);
+      // sem grupo: o barco da Capitã Marisol não leva, e quem chega sozinho (teleporte) volta para a vila
+      await T.goToNpc(Cc, 'barqueira');
+      r = await cmd(Cc.token, 'npc.talk', { npc: 'barqueira' });
+      const goBoat = r.json.dialog && r.json.dialog.choices[0];
+      r = await cmd(Cc.token, 'npc.choose', { i: goBoat.i });
+      check('sozinho, a Capitã não leva para a ilha (só grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais)', r.status === 409 && /grupos de 2/.test(r.json.error), r.json.error);
+      Cc.c.drain();
+      await cmd(Cc.token, 'dev.teleport', { map: IL, x: ilha.spawn[0], y: ilha.spawn[1] });
+      let mc = await Cc.c.waitFor((m) => m.t === 'map', 3000);
+      const back = await Cc.c.waitFor((m) => m.t === 'note', 1000);
+      check('sozinho na ilha (teleporte, volta ao jogo...): o barco traz de volta para a vila', mc && mc.map.id === 'vila' && back && /só grupos de 2/.test(back.notes[0]));
+      // Ana e Bia formam um grupo (Ana é a líder); Bia vai de barco
+      A.c.send({ t: 'party.invite', name: 'Bia' });
+      await B.c.waitFor((x) => x.t === 'party.invite');
+      B.c.send({ t: 'party.accept' });
+      await A.c.waitFor((x) => x.t === 'party' && x.party && x.party.members.length === 2);
+      await T.goToNpc(B, 'barqueira');
+      r = await cmd(B.token, 'npc.talk', { npc: 'barqueira' });
+      B.c.drain();
+      r = await cmd(B.token, 'npc.choose', { i: r.json.dialog.choices[0].i });
+      const mb = await B.c.waitFor((m) => m.t === 'map', 3000);
+      check('em grupo, a Capitã leva para a ilha (mapa da ilha, com a música dela)', r.status === 200 && mb && mb.map.id === IL && mb.map.challenge === true && mb.map.music === 'desafios');
+      check('na ilha todo monstro é um bando grande (de 5 ou 6), de famílias que andam em bando', mb && mb.monsters.length > 0 && mb.monsters.every((m) => m.pack && m.pack.n >= 5 && G.PACK_NAMES[m.mon.family]));
+      await T.teleport(A, IL, ilha.spawn[0], ilha.spawn[1] - 1);
+      const insts = T.world._debug.channels.get(IL);
+      const inst = insts.find((i) => i.players.has(A.id));
+      check('a ilha do grupo é uma cópia só dele (as duas na mesma; quem não é do grupo, não)', inst && inst.players.has(B.id) && inst.key === 'g:' + T.world._debug.sessions.get(A.id).partyId);
+      // só a líder começa
+      const free = () => [...inst.monsters.values()].filter((m) => m.state !== 'fight').sort((a, b) => Math.hypot(a.x - 21, a.y - 25) - Math.hypot(b.x - 21, b.y - 25));
+      let pk = free()[0];
+      await sleep(120);
+      B.c.drain();
+      B.c.send({ t: 'engage', id: pk.id });
+      e = await B.c.waitFor((x) => x.t === 'err', 3000);
+      check('quem não é o líder não começa a luta', e && /só o líder/.test(e.text));
+      // Bia longe da líder: recusado, com o nome de quem está longe (a Bia vai para a célula livre mais longe do bando)
+      let farCell = null, farD = -1;
+      for (let y = 0; y < ilha.height; y++) for (let x = 0; x < ilha.width; x++) {
+        const d = Math.max(Math.abs(x - pk.x), Math.abs(y - pk.y));
+        if (ilha.grid[y * ilha.width + x] === 1 && d > farD) { farD = d; farCell = [x, y]; }
+      }
+      await T.teleport(B, IL, farCell[0], farCell[1]);
+      await sleep(120);
+      A.c.drain();
+      A.c.send({ t: 'engage', id: pk.id });
+      e = await A.c.waitFor((x) => x.t === 'err' || x.t === 'challenge.fight', 30000);
+      check('a luta precisa de ' + G.CHALLENGE_PLAYERS + ' do grupo perto da líder (diz quem está longe)', e && e.t === 'err' && /Bia está longe/.test(e.text), e && (e.text || e.t));
+      // lutas de verdade: Bia vai para perto do bando; repete até vencer (o teste não pode depender de sorte)
+      const near = (m) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2], [-2, 0], [0, -2]].map(([dx, dy]) => [m.x + dx, m.y + dy]).find(([x, y]) => x >= 0 && y >= 0 && ilha.grid[y * ilha.width + x] === 1);
+      let won = null, lost = null, fights = 0;
+      for (let k = 0; k < 8 && !won; k++) {
+        grant('ana', strong); grant('bia', strong);
+        grant('ana', fullEnergy); grant('bia', fullEnergy);
+        inst.challengeUntil = 0;   // (a luta anterior "já passou" na tela de todos)
+        pk = free()[0];
+        const spot = near(pk);
+        await T.teleport(B, IL, spot[0], spot[1]);
+        const en0 = [(await T.state(A)).energy.v, (await T.state(B)).energy.v];
+        const cr0 = [(await T.state(A)).crystals, (await T.state(B)).crystals];
+        await sleep(120);
+        A.c.drain(); B.c.drain();
+        A.c.send({ t: 'engage', id: pk.id });
+        const fa = await A.c.waitFor((x) => x.t === 'challenge.fight' || x.t === 'err', 30000);
+        const fb = await B.c.waitFor((x) => x.t === 'challenge.fight', 5000);
+        if (!fa || fa.t !== 'challenge.fight' || !fb) { check('luta do grupo na ilha começou', false, fa && fa.text); break; }
+        fights++;
+        const en1 = [(await T.state(A)).energy.v, (await T.state(B)).energy.v];
+        const cr1 = [(await T.state(A)).crystals, (await T.state(B)).crystals];
+        const sameFight = fa.battle.id === fb.battle.id && fa.battle.setup.seed === fb.battle.setup.seed;
+        const rec = { fa, fb, pk, en0, en1, cr0, cr1, sameFight, gone: !inst.monsters.has(pk.id) };
+        if (fa.won) won = rec; else if (!lost) lost = rec;
+        A.c.send({ t: 'idle' }); B.c.send({ t: 'idle' });
+      }
+      const any = won || lost;
+      check('a luta é uma só, para as duas: 6 monstros (3 de cada), contra o bando, no modo de bando da ilha', any && any.sameFight && any.fa.battle.setup.teamA.length === 6 && any.fa.yours.length === 3 && any.fb.yours.length === 3
+        && any.fa.battle.setup.mode === 'pack' && any.fa.battle.setup.challenge === 1 && any.fa.battle.setup.teamB.length === any.pk.pack.length + 1 && any.fa.battle.setup.tactics[1] === 3);
+      check('o aparelho reproduz a luta do grupo igual ao servidor', any && replayOk(any.fa.battle.setup, any.fa.result));
+      check('cada luta gasta ' + G.ENERGY.cost.challenge + ' de energia de cada um', any && any.en0[0] - any.en1[0] === G.ENERGY.cost.challenge && any.en0[1] - any.en1[1] === G.ENERGY.cost.challenge);
+      check('nada de docilizar na ilha', any && !any.fa.result.canDocilize && !(any.fa.rewards && any.fa.rewards.capture));
+      if (lost) check('derrota: sem prêmio, e o bando continua lá', !lost.fa.rewards && !lost.gone);
+      check('o grupo venceu um bando (em até ' + fights + ' lutas)', !!won);
+      if (won) {
+        const E2 = G.ECONOMY, tb = won.fa.battle.setup.teamB;
+        const dnaWant = Math.round(tb.reduce((a, m) => a + G.battleDna(m.level, 'wild'), 0) / tb.length * E2.wildAlphaMult * E2.challenge.dnaMult);
+        check('vitória: ' + E2.challenge.crystals + ' cristais garantidos e o DNA de um bando ×' + E2.challenge.dnaMult + ' para cada um, mais ouro e XP', won.fa.rewards && won.fb.rewards
+          && won.fa.rewards.crystals === E2.challenge.crystals && won.fb.rewards.crystals === E2.challenge.crystals && won.cr1[0] - won.cr0[0] >= E2.challenge.crystals
+          && won.fa.rewards.dna === dnaWant && won.fb.rewards.dna === dnaWant && won.fa.rewards.gold > 0 && won.fa.rewards.xp.length === 3, JSON.stringify(won.fa.rewards && won.fa.rewards.got));
+        check('o bando vencido some do mapa (volta depois)', won.gone);
+        check('os cristais vão para o extrato com o motivo', db.ledgerOf(A.id, 20).some((l) => l.reason === 'Ilha dos Desafios' && l.delta === E2.challenge.crystals));
+      }
+      // Bia sai do grupo: o grupo acaba e as duas voltam de barco para a vila
+      A.c.drain(); B.c.drain();
+      B.c.send({ t: 'party.leave' });
+      const ma = await A.c.waitFor((m) => m.t === 'map', 3000), mb2 = await B.c.waitFor((m) => m.t === 'map', 3000);
+      check('o grupo acabou: quem estava na ilha volta para a vila', ma && ma.map.id === 'vila' && mb2 && mb2.map.id === 'vila');
+      A.c.send({ t: 'idle' }); B.c.send({ t: 'idle' });
+    }
 
     // ---------------------------------------------------------
     section('Progressão da história: portais e NPCs que dependem dela');

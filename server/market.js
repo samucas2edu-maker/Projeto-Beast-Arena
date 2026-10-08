@@ -33,11 +33,12 @@ function createMarket(H) {
   const C = () => H.C();
   const nameOf = (id) => { const c = db.characterByAccount(id); return c ? c.name : '?'; };
   const fmt = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  // itens negociáveis: os das profissões e as poções ("p:<poção>"); qualquer outra coisa é recusada
+  // itens negociáveis: os das profissões e as poções ("p:<poção>"); qualquer outra coisa é recusada (os presos à
+  // conta, "bound", também: o Barco de Madeira e a receita da missão)
   function goods(id) {
     if (typeof id !== 'string' || id.length > 40) return null;
     if (id.startsWith('p:')) { const k = id.slice(2); return has(G.POTIONS, k) ? { id, potion: k, name: G.POTIONS[k].name } : null; }
-    return has(G.ITEMS, id) && G.ITEMS[id].job ? { id, item: id, name: G.ITEMS[id].name } : null;
+    return has(G.ITEMS, id) && G.ITEMS[id].job && !G.ITEMS[id].bound ? { id, item: id, name: G.ITEMS[id].name } : null;
   }
   const goodsCount = (p, g) => (g.potion ? (has(p.potions, g.potion) ? p.potions[g.potion] : 0) : H.progress.count(p, g.item));
   const goodsTake = (p, g, n) => { if (g.potion) p.potions[g.potion] -= n; else H.progress.takeItem(p, g.item, n); };

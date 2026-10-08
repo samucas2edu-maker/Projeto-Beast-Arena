@@ -147,12 +147,34 @@ const MonsterSprites = (() => {
     return c;
   }
 
-  return { frame, get, pump, warm, warmBattle, prewarm, variant, flapPose, posesOf, VIEWS, POSES, FLY, pending: () => queue.length };
+  // quadro parado com a camada própria do monstro (v0.32: os anéis de A Verdade) desenhada num instante fixo, para as
+  // telas paradas (cartas, fichas, retratos); a luta e o mapa desenham a camada a cada quadro. Sem camada: o quadro
+  function still(mon, view = 'fr') {
+    const f = frame(mon, view, 'idle');
+    const ov = Models.overlay(mon), og = ov && Models.overlayGeo(mon);
+    if (!og) return f;
+    if (f.still) return f.still;
+    const Rm = Math.ceil(og.r * 2.45) + 3;
+    const L = Math.max(f.ax, Rm), R = Math.max(f.w - f.ax, Rm), T = Math.max(f.ay, Math.ceil(Rm - og.dy)), D = Math.max(f.h - f.ay, Math.ceil(og.dy + Rm), 1);
+    const c = document.createElement('canvas');
+    c.width = L + R; c.height = T + D;
+    const ctx = c.getContext('2d');
+    const o = { cx: L, cy: T + og.dy, r: og.r, t: 0.9 };
+    ov(ctx, Object.assign({ layer: 'back' }, o));
+    ctx.drawImage(f.canvas, L - f.ax, T - f.ay);
+    ov(ctx, Object.assign({ layer: 'front' }, o));
+    f.still = { canvas: c, w: c.width, h: c.height, ax: L, ay: T,
+      top: Math.min(T - f.ay + f.top, Math.floor(T + og.dy - Rm)), bottom: Math.max(T - f.ay + f.bottom, Math.ceil(T + og.dy + Rm)),
+      left: Math.min(L - f.ax + f.left, L - Rm), right: Math.max(L - f.ax + f.right, L + Rm) };
+    return f.still;
+  }
+
+  return { frame, get, still, pump, warm, warmBattle, prewarm, variant, flapPose, posesOf, VIEWS, POSES, FLY, pending: () => queue.length };
 })();
 
 // Canvas ampliado para a interface (cards, fichas, tela inicial)
 function monsterCanvas(mon, scale = 2, cls) {
-  const f = MonsterSprites.frame(mon, 'fr', 'idle');
+  const f = MonsterSprites.still(mon, 'fr');
   const c = document.createElement('canvas');
   c.width = f.w * scale; c.height = f.h * scale;
   c.className = cls || 'sprite';
