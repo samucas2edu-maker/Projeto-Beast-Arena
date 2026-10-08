@@ -2861,6 +2861,14 @@ section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas
   check('cobrança da Play: módulo 1.2.0 ou mais novo (Play Billing Library 8, exigida desde 31/08/2026)', atLeast(ver(/androidbrowserhelper:billing:([\d.]+)'/), [1, 2, 0]));
   check('SDK alvo e de compilação 36 ou mais (exigência anual da Play)', +((gradle.match(/targetSdk (\d+)/) || [])[1]) >= 36 && +((gradle.match(/compileSdk (\d+)/) || [])[1]) >= 36);
   check('versão do app = versão do jogo (package.json), com versionCode que sempre sobe', /rootProject\.file\('\.\.\/package\.json'\)/.test(gradle) && /vparts\[0\] \* 1000000 \+ vparts\[1\] \* 1000 \+ vparts\[2\]/.test(gradle));
+  // v0.40.1: o package.json subiu sem o GAME_VERSION e o servidor mandava o aparelho recarregar sem parar
+  // ao entrar no mundo (versão diferente): as três têm de andar juntas
+  {
+    const pv = JSON.parse(rd('package.json')).version;
+    const gv = (rd('js/game.js').match(/const GAME_VERSION = '([^']+)'/) || [])[1];
+    const sv = (rd('sw.js').match(/const VERSION = 'beast-arena-v([^']+)'/) || [])[1];
+    check('versão igual no package.json, no jogo (GAME_VERSION) e no service worker (' + pv + ' / ' + gv + ' / ' + sv + ')', !!pv && gv === pv && sv === pv);
+  }
   check('o app abre o jogo com ?origem=app, e o jogo reconhece (PWA.inApp)', /\/\?origem=app/.test(gradle) && /get\('origem'\) === 'app'/.test(rd('js/pwa.js')));
   check('manifesto: janela de pagamento, serviço da Play e o DelegationService ligado à Digital Goods API',
     /playbilling\.provider\.PaymentActivity/.test(manifest) && /org\.chromium\.intent\.action\.PAY/.test(manifest) && /playbilling\.provider\.PaymentService/.test(manifest)
