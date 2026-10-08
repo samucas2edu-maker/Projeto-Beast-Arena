@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { startServer, clientCode, scoreboard, sleep, ROOT } = require('./test-lib');
+const { startServer, clientCode, scoreboard, sleep, fakeGoogle, googleFlow, ROOT } = require('./test-lib');
 
 // "Google Play" de mentira: OAuth (confere a assinatura do JWT com a chave pública da conta de
 // serviço), compras de produtos, confirmação e estornos. O comportamento vem do token.
@@ -757,10 +757,11 @@ const { check, section } = sb;
 
   // ---------------- Google Play (com uma Play de mentira) ----------------
   const F = await fakePlay();
+  const FG = await fakeGoogle();   // o login com o Google (a exclusão de conta pela web passa por ele)
   const RTDN = 'segredo-dos-avisos-0123456789';
-  const P = await startServer({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
+  const P = await startServer(Object.assign({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
     legalName: 'Estúdio <Teste>', legalEmail: 'contato@teste.invalid',
-    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } });
+    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } }, FG.opts));
   try {
     section('Compras com dinheiro: Google Play');
     const C1 = await P.newPlayer('carla_play', 'Carla Play');
@@ -987,19 +988,27 @@ const { check, section } = sb;
       const r2 = await fetch(P.base + '/privacidade.html', { headers: { 'If-None-Match': (await fetch(P.base + '/privacidade.html')).headers.get('etag') } });
       check('página legal com cache (304 quando não mudou)', r2.status === 304);
     }
-    r = await P.req('POST', '/api/auth/delete', { username: 'davi_play', password: 'errada99' });
-    check('excluir pela web com senha errada: recusado', r.status === 401);
-    r = await P.req('POST', '/api/auth/delete', { username: 'carla_play', password: 'segredo1' });
+    // excluir pela web (v0.40): entra com a conta Google, vê de quem é a conta e confirma
+    P.linkGoogle('carla_play', '7007007');
+    let g = await googleFlow(P.base, FG, { sub: '7007007', mode: 'delete' });
+    r = await P.req('POST', '/api/auth/google/delete', { code: g.code });
+    check('excluir pela web: entra com a conta Google e vê de quem é a conta', g.page === '/excluir-conta.html' && r.status === 200 && r.json.found === true && r.json.name === 'Carla Play', JSON.stringify(r.json));
+    r = await P.req('POST', '/api/auth/google/delete', { code: 'codigo-inventado-0123456789abcdefghijklmnop', confirm: true });
+    check('excluir pela web com código inventado: recusado', r.status === 400 && !!P.db.accountByName('carla_play'));
+    r = await P.req('POST', '/api/auth/google/delete', { code: g.code, confirm: true });
     check('excluir a conta pela web', r.status === 200 && !P.db.accountByName('carla_play'));
     const left = P.db.purchaseByToken('play', 'ok-token-0001');
     check('a compra continua registrada, sem dono', left && left.account_id === null);
-    r = await P.req('POST', '/api/auth/login', { username: 'carla_play', password: 'segredo1' });
-    check('conta excluída não entra mais', r.status === 401);
+    g = await googleFlow(P.base, FG, { sub: '7007007' });
+    r = await P.req('POST', '/api/auth/google/finish', { code: g.code });
+    check('a conta excluída não volta: a mesma conta Google entra numa conta nova, vazia', r.status === 200 && r.json.created === true
+      && (await P.req('GET', '/api/me', undefined, r.json.token)).json.character === null);
   } catch (e) {
     check('sem erro inesperado (Play)', false, e.stack);
   } finally {
     P.close();
     F.server.close();
+    FG.close();
   }
   console.log('\n' + sb.pass + ' passaram, ' + sb.fail + ' falharam');
   process.exit(sb.fail ? 1 : 0);

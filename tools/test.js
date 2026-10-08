@@ -2863,7 +2863,14 @@ section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas
   const legal = ['privacidade.html', 'termos.html', 'excluir-conta.html'].map(rd);
   check('páginas legais: termos, privacidade e exclusão de conta, com o contato preenchido pelo servidor ({{CONTATO}})',
     legal.every((t) => t.includes('{{CONTATO}}') && !/\[(nome|e-mail|data|idade)/.test(t)) && legal[0].includes('termos.html') && legal[1].includes('privacidade.html') && legal[2].includes('termos.html'));
-  check('tela inicial e cadastro com os links das páginas legais', /legalLinks\(\)/.test(rd('js/game.js')) && /Ao criar a conta, você concorda com os /.test(rd('js/game.js')));
+  check('tela inicial com o login do Google, o aviso dos termos e os links das páginas legais', /legalLinks\(\)/.test(rd('js/game.js')) && /Ao entrar, você concorda com os /.test(rd('js/game.js')) && /Screens\.googleButton\(/.test(rd('js/game.js')));
+  // v0.40 (pedido do dono do jogo): entrar só com a conta Google, sem senha em lugar nenhum do jogo
+  const clientSrc = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => rd('js/' + f)).concat(['index.html', 'excluir-conta.html'].map(rd)).join('\n');
+  check('o jogo não pede senha: nenhum campo de senha nem as rotas antigas de cadastro, login e recuperação',
+    !/type:\s*'password'|type="password"/.test(clientSrc) && !/api\/auth\/(login|register|recover)\b|api\/account\/(password|recovery)\b|api\/auth\/delete\b/.test(clientSrc));
+  check('o service worker deixa as navegações para a API (o login com o Google) com o navegador', /pathname\.startsWith\('\/api\/'\)\) return;/.test(sw));
+  const gLogo = rd('icons/google-g.svg');
+  check('o botão do Google usa o "G" oficial em cores (icons/google-g.svg)', ['#4285F4', '#EA4335', '#FBBC05', '#34A853'].every((c) => gLogo.includes(c)) && /icons\/google-g\.svg/.test(rd('excluir-conta.html')));
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

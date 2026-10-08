@@ -10,7 +10,9 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const vm = require('vm');
+const http = require('http');
 const { createServer } = require('../server/index.js');
+const { fakeGoogle, googleFlow } = require('./test-lib');
 
 let pass = 0, fail = 0;
 function check(name, cond, info) {
@@ -69,7 +71,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
 }
 
 (async () => {
-  const srv = createServer({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 30, cmdLimit: 100000, contentDir: CONTENT, wsLimit: 1000 });
+  // a Google de mentira do login (tools/test-lib.js); o login de teste vale porque é modo dev sem proxy
+  const F = await fakeGoogle();
+  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 60, cmdLimit: 100000, contentDir: CONTENT, wsLimit: 1000 }, F.opts));
   const { server, db, world, G } = srv;
   const content = () => srv.content();
   const VERSION = require('../package.json').version;
@@ -93,9 +97,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
   };
   const cmd = (token, name, args) => req('POST', '/api/cmd', { cmd: name, args: args || {} }, token);
   const LOOK = { skin: 1, hair: 0, hairColor: 0, hat: 1, hatColor: 0, outfit: 0, color: 0, color2: 0, eyes: 0 };
-  // conta pronta para jogar: cadastro, personagem e primeiro monstro
+  // conta pronta para jogar: conta (login de teste), personagem e primeiro monstro
   async function newPlayer(username, charName) {
-    const r = await req('POST', '/api/auth/register', { username, password: 'segredo1' });
+    const r = await req('POST', '/api/auth/dev', { username });
     const token = r.json.token;
     await cmd(token, 'char.create', { name: charName, look: LOOK });
     await cmd(token, 'starter.options');
@@ -172,18 +176,86 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     let r = await req('GET', '/api/health');
     check('rota de saúde responde', r.status === 200 && r.json.ok === true && r.json.version === VERSION);
 
-    section('Contas e sessões');
-    r = await req('POST', '/api/auth/register', { username: 'ana_teste', password: 'segredo1' });
-    check('cadastro devolve token', r.status === 200 && r.json.token && r.json.token.length >= 40, JSON.stringify(r.json));
+    section('Contas e sessões: entrar com a conta Google (v0.40)');
+    r = await req('GET', '/api/config');
+    check('o servidor diz que o login com o Google está ligado (e o de teste, no modo dev sem proxy)', r.json.google === true && r.json.devLogin === true);
+    let g = await googleFlow(base, F, { sub: '1110001' });
+    const au = new URL(g.auth);
+    check('entrar leva à página da Google (302)', g.start.status === 302 && g.auth.startsWith(F.base + '/auth?'));
+    check('pede só o escopo openid (nada de e-mail, nome ou foto), com PKCE S256 e a escolha da conta',
+      au.searchParams.get('scope') === 'openid' && au.searchParams.get('response_type') === 'code' && au.searchParams.get('code_challenge_method') === 'S256'
+      && /^[A-Za-z0-9_-]{43}$/.test(au.searchParams.get('code_challenge') || '') && au.searchParams.get('prompt') === 'select_account' && au.searchParams.get('client_id') === F.clientId
+      && (au.searchParams.get('state') || '').length >= 30 && (au.searchParams.get('nonce') || '').length >= 30, g.auth);
+    check('a volta é /api/auth/google/callback no mesmo endereço', au.searchParams.get('redirect_uri') === base + '/api/auth/google/callback');
+    check('o pedido fica preso ao navegador por um cookie HttpOnly e SameSite=Lax (sem Secure no http local)', /^ba_google=[A-Za-z0-9_-]{40,};/.test(g.setCookie)
+      && /HttpOnly/.test(g.setCookie) && /SameSite=Lax/.test(g.setCookie) && /Path=\/api\/auth\/google/.test(g.setCookie) && !/Secure/.test(g.setCookie), g.setCookie);
+    check('a volta da Google leva à tela do jogo com um código de uso único (não a sessão) e apaga o cookie', g.callback.status === 302 && g.page === '/'
+      && /^[A-Za-z0-9_-]{43}$/.test(g.code || '') && /Max-Age=0/.test(g.callback.headers.get('set-cookie') || ''), g.back);
+    r = await req('POST', '/api/auth/google/finish', { code: g.code });
+    check('conta nova na primeira vez: sessão e um nome de usuário interno sorteado', r.status === 200 && r.json.created === true && r.json.token && r.json.token.length >= 40
+      && /^jogador_[a-hj-km-np-z2-9]{6}$/.test(r.json.account.username), JSON.stringify(r.json));
+    const gTok = r.json.token, gUser = r.json.account.username;
+    const gRow = db.raw.prepare('SELECT google_sub, pass_hash, recovery_hash FROM accounts WHERE username = ?').get(gUser);
+    check('o banco guarda só o identificador da conta Google (sem senha nem código de recuperação)', gRow.google_sub === '1110001' && gRow.pass_hash === 'google' && gRow.recovery_hash === null);
+    r = await req('POST', '/api/auth/google/finish', { code: g.code });
+    check('o código vale uma vez só', r.status === 400);
+    g = await googleFlow(base, F, { sub: '1110001' });
+    r = await req('POST', '/api/auth/google/finish', { code: g.code });
+    check('a mesma conta Google entra na mesma conta (outra sessão)', r.status === 200 && r.json.created === false && r.json.account.username === gUser && r.json.token !== gTok);
+    r = await req('GET', '/api/me', undefined, gTok);
+    check('conta Google nova começa sem personagem e sem jogo', r.status === 200 && r.json.state === null && r.json.character === null && r.json.account.username === gUser);
+    r = await cmd(gTok, 'char.create', { name: 'Gabi Google', look: LOOK });
+    check('e cria o personagem (o nome que os outros jogadores veem)', r.status === 200 && r.json.character.name === 'Gabi Google');
+    // o que pode dar errado na volta da Google
+    g = await googleFlow(base, F, { sub: '1110002', state: 'state-inventado-que-nao-existe-0123' });
+    check('state desconhecido: volta com aviso, sem código', g.page === '/' && g.err === 'sessao' && !g.code);
+    g = await googleFlow(base, F, { sub: '1110002', cookie: '' });
+    check('sem o cookie do pedido (outro navegador): recusado', g.err === 'sessao' && !g.code);
+    g = await googleFlow(base, F, { sub: '1110002', cookie: 'ba_google=cookie-de-outro-pedido-0123456789abcdefghij' });
+    check('cookie de outro pedido: recusado', g.err === 'sessao' && !g.code);
+    g = await googleFlow(base, F, { error: 'access_denied' });
+    check('desistiu na página da Google: volta com "cancelado"', g.page === '/' && g.err === 'cancelado' && !g.code);
+    for (const [what, claims] of [['outro destinatário (aud)', { aud: 'outro-cliente.apps.googleusercontent.com' }], ['outro emissor (iss)', { iss: 'https://emissor-falso.exemplo' }],
+      ['o nonce de outro pedido', { nonce: 'nonce-de-outro-pedido' }], ['a validade vencida', { exp: Math.floor(Date.now() / 1000) - 3600 }], ['o identificador vazio', { sub: '' }]]) {
+      g = await googleFlow(base, F, { sub: '1110002', claims });
+      check('id_token com ' + what + ': recusado', g.err === 'google' && !g.code);
+    }
+    F.fail = 503;
+    g = await googleFlow(base, F, { sub: '1110002' });
+    F.fail = 0;
+    check('a Google fora do ar na troca do código: aviso, sem código', g.err === 'google' && !g.code);
+    check('nenhuma volta recusada criou conta', !db.accountByGoogle('1110002'));
+    // excluir pela web (exigência da Google Play): entra com a conta Google, vê a conta e confirma
+    g = await googleFlow(base, F, { sub: '1110001', mode: 'delete' });
+    check('excluir pela web volta para a página de exclusão', g.page === '/excluir-conta.html' && !!g.code && !g.err);
+    r = await req('POST', '/api/auth/google/finish', { code: g.code });
+    check('o código de excluir não serve para entrar', r.status === 400);
+    r = await req('POST', '/api/auth/google/delete', { code: 'x'.repeat(43) });
+    check('código inventado: recusado', r.status === 400);
+    r = await req('POST', '/api/auth/google/delete', { code: g.code });
+    check('primeiro mostra de quem é a conta (sem apagar nada)', r.status === 200 && r.json.found === true && r.json.name === 'Gabi Google' && !!db.accountByGoogle('1110001'));
+    r = await req('POST', '/api/auth/google/delete', { code: g.code, confirm: true });
+    check('confirmado: conta excluída, e a sessão dela não vale mais', r.status === 200 && !db.accountByGoogle('1110001') && (await req('GET', '/api/me', undefined, gTok)).status === 401);
+    r = await req('POST', '/api/auth/google/delete', { code: g.code, confirm: true });
+    check('o código de excluir vale uma vez só', r.status === 400);
+    g = await googleFlow(base, F, { sub: '1110003', mode: 'delete' });
+    r = await req('POST', '/api/auth/google/delete', { code: g.code });
+    check('conta Google que nunca jogou: avisa e não apaga nada', r.status === 200 && r.json.found === false);
+    g = await googleFlow(base, F, { sub: '1110003' });
+    r = await req('POST', '/api/auth/google/delete', { code: g.code, confirm: true });
+    check('o código de entrar não serve para excluir', r.status === 400);
+    // login de teste (modo dev sem proxy): o resto dos testes entra por ele
+    r = await req('POST', '/api/auth/dev', { username: 'ana_teste' });
+    check('login de teste: cria a conta pelo nome de usuário', r.status === 200 && r.json.created === true && r.json.token && r.json.token.length >= 40, JSON.stringify(r.json));
     const tokA = r.json.token;
-    r = await req('POST', '/api/auth/register', { username: 'ANA_TESTE', password: 'outra123' });
-    check('nome repetido (maiúsc./minúsc.) é recusado', r.status === 409);
-    r = await req('POST', '/api/auth/register', { username: 'a', password: '123' });
-    check('nome/senha fora do padrão recusados', r.status === 400);
-    r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'errada99' });
-    check('senha errada recusada', r.status === 401);
-    r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'segredo1' });
-    check('login certo devolve outro token', r.status === 200 && r.json.token && r.json.token !== tokA);
+    r = await req('POST', '/api/auth/dev', { username: 'ANA_TESTE' });
+    check('o mesmo nome (maiúsc./minúsc.) entra na mesma conta, com outra sessão', r.status === 200 && r.json.created === false && r.json.token !== tokA);
+    r = await req('POST', '/api/auth/dev', { username: 'a' });
+    check('nome de usuário fora do padrão recusado', r.status === 400);
+    for (const p of ['/api/auth/register', '/api/auth/login', '/api/auth/recover', '/api/auth/delete', '/api/account/password', '/api/account/recovery']) {
+      r = await req('POST', p, { username: 'ana_teste', password: 'segredo1', old: 'segredo1' }, tokA);
+      check('sem senha: ' + p + ' não existe mais', r.status === 404 && !(r.json && r.json.token));
+    }
     r = await req('GET', '/api/me');
     check('sem token: 401', r.status === 401);
     r = await req('GET', '/api/me', undefined, 'token-inventado-1234567890');
@@ -208,7 +280,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('personagem criado (espaços limpos)', r.status === 200 && r.json.character.name === 'Ana Clara');
     r = await cmd(tokA, 'char.create', { name: 'Outra', look: LOOK });
     check('só um personagem por conta', r.status === 409);
-    r = await req('POST', '/api/auth/register', { username: 'bruno', password: 'segredo2' });
+    r = await req('POST', '/api/auth/dev', { username: 'bruno' });
     const tokB = r.json.token;
     r = await cmd(tokB, 'char.create', { name: 'ANA-CLARA', look: LOOK });
     check('nome igual sem acento/maiúsculas/hífen: em uso', r.status === 409);
@@ -252,7 +324,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     c = await connect(tokA, '0.0.1');
     m = await c.waitFor((x) => x.t === 'bye');
     check('versão antiga do jogo: pede para atualizar (bye version)', m && m.reason === 'version');
-    r = await req('POST', '/api/auth/register', { username: 'sem_char', password: 'segredo3' });
+    r = await req('POST', '/api/auth/dev', { username: 'sem_char' });
     c = await connect(r.json.token);
     m = await c.waitFor((x) => x.t === 'bye');
     check('conta sem personagem não entra no mundo (bye setup)', m && m.reason === 'setup');
@@ -927,15 +999,51 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('dados dos chefes para o gerador: desligados', r.status === 404);
     r = await fetch(pbase + '/tools/editor-mapas.html');
     check('ferramentas (tools/) não são entregues', r.status === 404);
+    r = await fetch(pbase + '/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'ana_teste' }) });
+    check('login de teste (sem Google) não existe em produção', r.status === 404);
+    const pcfg = await (await fetch(pbase + '/api/config')).json();
+    check('e a tela inicial nem o oferece', pcfg.devLogin === false && pcfg.google === false);
+    r = await fetch(pbase + '/api/auth/google/start', { redirect: 'manual' });
+    check('sem GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET: o login avisa que não está configurado', r.status === 302 && r.headers.get('location') === '/?auth_erro=config');
     prod.server.close();
+    // modo dev atrás de proxy (TRUST_PROXY=1, como na Railway): o login de teste continua desligado; com
+    // GOOGLE_REDIRECT_URI, o login começa no endereço dela e, por HTTPS, o cookie do pedido é Secure
+    const prox = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, trustProxy: true, contentDir: CONTENT, googleRedirect: 'https://jogo.exemplo/api/auth/google/callback' }, F.opts));
+    await new Promise((res) => prox.server.listen(0, '127.0.0.1', res));
+    const xport = prox.server.address().port;
+    r = await fetch('http://127.0.0.1:' + xport + '/api/auth/dev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'ana_teste' }) });
+    check('modo dev atrás de proxy (TRUST_PROXY): login de teste desligado', r.status === 404);
+    const viaProxy = (host, p, extra) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: xport, path: p || '/api/auth/google/start?mode=delete', headers: Object.assign({ Host: host, 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '203.0.113.9' }, extra || {}) }, (res) => { res.resume(); resolve(res); }).on('error', reject);
+    });
+    // foi para a página da Google, voltando para GOOGLE_REDIRECT_URI, com o cookie Secure?
+    const toGoogle = (hres) => {
+      const u = new URL(hres.headers.location || 'http://x.invalid');
+      const ck = [].concat(hres.headers['set-cookie'] || []).join('; ');
+      return hres.statusCode === 302 && u.origin + u.pathname === F.base + '/auth' && u.searchParams.get('redirect_uri') === 'https://jogo.exemplo/api/auth/google/callback' && /Secure/.test(ck) && /HttpOnly/.test(ck);
+    };
+    let hres = await viaProxy('outro-endereco.exemplo');
+    check('começou por outro endereço: vai antes para o de GOOGLE_REDIRECT_URI (uma vez só)', hres.statusCode === 302 && hres.headers.location === 'https://jogo.exemplo/api/auth/google/start?mode=delete&canon=1', hres.headers.location);
+    hres = await viaProxy('outro-endereco.exemplo', '/api/auth/google/start?mode=delete&canon=1');
+    check('se o proxy esconder o endereço, segue para a Google em vez de ficar indo e voltando', toGoogle(hres), hres.headers.location);
+    hres = await viaProxy('jogo.exemplo');
+    check('no endereço certo, por HTTPS: volta para GOOGLE_REDIRECT_URI e o cookie é Secure', toGoogle(hres), hres.headers.location);
+    hres = await viaProxy('nome-interno.proxy', undefined, { 'X-Forwarded-Host': 'jogo.exemplo' });
+    check('atrás do proxy, vale o endereço do X-Forwarded-Host', toGoogle(hres), hres.headers.location);
+    prox.server.close();
+    let badCfg = null;
+    try { createServer({ port: 0, dbPath: ':memory:', contentDir: CONTENT, googleRedirect: 'https://jogo.exemplo/outra-coisa' }); } catch (e) { badCfg = e; }
+    check('GOOGLE_REDIRECT_URI fora do padrão: o servidor nem liga (e diz qual é o certo)', !!badCfg && /GOOGLE_REDIRECT_URI/.test(badCfg.message) && /\/api\/auth\/google\/callback/.test(badCfg.message));
 
     section('Limite de tentativas de login');
     let limited = false;
-    for (let i = 0; i < 40 && !limited; i++) {
-      r = await req('POST', '/api/auth/login', { username: 'ana_teste', password: 'chute' + i });
-      if (r.status === 429) limited = true;
+    for (let i = 0; i < 80 && !limited; i++) {
+      const s = await fetch(base + '/api/auth/google/start', { redirect: 'manual' });
+      if (/auth_erro=limite/.test(s.headers.get('location') || '')) limited = true;
     }
-    check('muitas tentativas: 429', limited);
+    check('muitas tentativas de entrar com o Google: avisa para esperar', limited);
+    r = await req('POST', '/api/auth/dev', { username: 'ana_teste' });
+    check('o login de teste também tem limite (429)', r.status === 429);
 
     section('Apagar progresso e desligar');
     const cr = await connect(tokB);
@@ -955,6 +1063,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     console.log('ERRO', e);
   } finally {
     try { server.close(); } catch (e) { /* já fechado */ }
+    try { F.close(); } catch (e) { /* já fechado */ }
     fs.rmSync(CONTENT, { recursive: true, force: true });
   }
   console.log(`\n${pass} passaram, ${fail} falharam`);

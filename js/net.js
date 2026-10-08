@@ -52,8 +52,12 @@ const Net = {
   config() { return this.call('GET', 'api/config'); },
   showcase() { return this.call('GET', 'api/showcase'); },
   me() { return this.call('GET', 'api/me'); },
-  async register(username, password) { const r = await this.call('POST', 'api/auth/register', { username, password }); this.setToken(r.token); return r; },
-  async login(username, password) { const r = await this.call('POST', 'api/auth/login', { username, password }); this.setToken(r.token); return r; },
+  // entrar com a conta Google (v0.40): a página vai para o servidor, que leva à página da Google; a volta
+  // traz ?auth=<código de uso único>, trocado pela sessão em googleFinish (Game.boot)
+  googleStart(mode) { location.href = 'api/auth/google/start' + (mode ? '?mode=' + encodeURIComponent(mode) : ''); },
+  async googleFinish(code) { const r = await this.call('POST', 'api/auth/google/finish', { code }); this.setToken(r.token); return r; },
+  // entrar sem Google, pelo nome de usuário: só no modo dev (o servidor de produção nem tem a rota)
+  async devLogin(username) { const r = await this.call('POST', 'api/auth/dev', { username }); this.setToken(r.token); return r; },
   async logout() { try { await this.call('POST', 'api/auth/logout', {}); } catch (e) { /* sai mesmo sem resposta */ } this.setToken(null); },
   // comando do jogo: o servidor devolve { ok, ...resposta, state }
   cmd(name, args) { return this.call('POST', 'api/cmd', { cmd: name, args: args || {} }); },

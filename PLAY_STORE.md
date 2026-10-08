@@ -10,6 +10,7 @@ Guia do lançamento: o que já está pronto no repositório, as decisões que s�
 | **Compilação do APK e do AAB** no GitHub, com conferência do pacote, da versão, da cobrança e dos Digital Asset Links | `.github/workflows/android.yml` |
 | **Pagamentos conferidos no servidor**: entrega uma vez por compra, **pagamentos pendentes** (Pix, boleto) entregues quando a Google aprovar, confirmação na Play com nova tentativa, estornos, assinatura e **avisos em tempo real** da Play | `server/payments.js`, `js/store.js` |
 | **Páginas legais** na web: política de privacidade, termos de uso e exclusão de conta (o nome do responsável e o e-mail vêm de variáveis do servidor) | `privacidade.html`, `termos.html`, `excluir-conta.html` |
+| **Login só com a conta Google** (v0.40): sem senha; o jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto); a exclusão pela web também entra com a conta Google | `server/google.js`, `server/auth.js` |
 | **Ficha da loja**: título, descrições, novidades, ícone 512, gráfico de destaque 1024x500 e 7 capturas de tela | `android/loja/` |
 | O jogo **sabe que está dentro do app**: esconde o "Instalar", avisa quando a cobrança da Play não abre e responde mesmo sem internet (exigência do Chrome) | `js/pwa.js`, `js/store.js`, `sw.js` |
 
@@ -39,8 +40,12 @@ O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redirecio
    TRUST_PROXY=1
    RESPONSAVEL=Seu nome ou o nome da empresa
    CONTATO_EMAIL=um e-mail de contato do jogo
+   GOOGLE_CLIENT_ID=<ID do cliente OAuth>            (veja "Login com a conta Google", abaixo)
+   GOOGLE_CLIENT_SECRET=<chave secreta do cliente>   (nunca no repositório)
+   GOOGLE_REDIRECT_URI=https://www.beast-arena.com/api/auth/google/callback
    ADMIN_USERS=seu_usuario
    ```
+   O `ADMIN_USERS` é o nome de usuário que o jogo cria para a sua conta (algo como `jogador_k3m9x2`): entre uma vez com a sua conta Google, veja em **Mais › Conta** e ponha aqui. O cargo de administrador vale depois que o servidor reiniciar com a variável nova.
 4. **Settings › Networking › Custom Domain**: `www.beast-arena.com`, porta **8080**. A Railway mostra o **CNAME** que a HostGator precisa (algo como `xxxx.up.railway.app`) e, às vezes, um registro **TXT** de verificação.
 5. Um serviço só, com uma réplica só (o banco é um arquivo SQLite no volume). O plano Hobby da Railway basta para começar.
 
@@ -49,7 +54,16 @@ O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redirecio
 2. Em **Domínios › Redirecionamentos**: permanente (301), de `beast-arena.com` para `https://www.beast-arena.com/`, com a opção **"Não redirecionar www"**.
 3. Espere a propagação (de minutos a algumas horas). A Railway emite o certificado HTTPS sozinha quando enxerga o CNAME.
 
-**Conferir**: `https://www.beast-arena.com/api/health` responde com a versão; as páginas `/privacidade.html`, `/termos.html` e `/excluir-conta.html` mostram o seu nome e e-mail; e o registro da Railway mostra `Beast Arena v... no ar` com o aviso `[lançamento] falta configurar: ...` listando o que ainda falta para a Play (as variáveis dos passos 5, 7 e 8). O GitHub confere a mesma imagem a cada mudança no servidor (`.github/workflows/servidor.yml`: liga o contêiner com um volume, como na Railway). Por fim, no GitHub, crie a variável `BEAST_HOST=www.beast-arena.com` (passo 3).
+**Login com a conta Google** (Google Cloud; sem isso ninguém entra no jogo). O jogo pede só o escopo `openid` (o identificador da conta), então não há escopo sensível para a Google verificar.
+1. Em [console.cloud.google.com](https://console.cloud.google.com), crie um projeto (pode ser o mesmo dos passos 7 e 8).
+2. Abra a **Google Auth Platform** (no menu: APIs e serviços › Tela de permissão OAuth) e configure: nome do app **Beast Arena**, e-mail de suporte, público **Externo** e e-mail de contato.
+3. Em **Branding** (marca): página inicial `https://www.beast-arena.com`, política de privacidade `https://www.beast-arena.com/privacidade.html`, termos `https://www.beast-arena.com/termos.html` e o domínio autorizado `beast-arena.com`. O logotipo é opcional (com logotipo, a Google costuma pedir a verificação da marca).
+4. Em **Público-alvo**, **publique o app** (status "Em produção"). Enquanto ele estiver "Em teste", só entram os usuários de teste da lista.
+5. Em **Clientes › Criar cliente**: tipo **Aplicativo da Web**, nome "Beast Arena (servidor)" e, em **URIs de redirecionamento autorizados**, `https://www.beast-arena.com/api/auth/google/callback` (para testar no computador com `npm start`, acrescente `http://localhost:8080/api/auth/google/callback`). Origens JavaScript não são necessárias: o login é todo feito pelo servidor.
+6. Copie o **ID do cliente** e a **chave secreta do cliente** na hora (o painel pode não mostrar a chave de novo) e ponha na Railway: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI=https://www.beast-arena.com/api/auth/google/callback`. A chave secreta nunca entra no repositório.
+7. Confira: na tela inicial, **Fazer login com o Google** leva à página da Google e volta para o jogo; na primeira vez, o jogo pede o personagem.
+
+**Conferir**: `https://www.beast-arena.com/api/health` responde com a versão; o login com o Google funciona; as páginas `/privacidade.html`, `/termos.html` e `/excluir-conta.html` mostram o seu nome e e-mail; e o registro da Railway mostra `Beast Arena v... no ar` com o aviso `[lançamento] falta configurar: ...` listando o que ainda falta (as variáveis do login e as dos passos 5, 7 e 8). O GitHub confere a mesma imagem a cada mudança no servidor (`.github/workflows/servidor.yml`: liga o contêiner com um volume, como na Railway). Por fim, no GitHub, crie a variável `BEAST_HOST=www.beast-arena.com` (passo 3).
 
 ### 2. Conta de desenvolvedor no Play Console
 - Crie a conta em play.google.com/console (taxa única de US$ 25) e faça a verificação de identidade.
@@ -140,7 +154,7 @@ Categoria: **Jogos › RPG** (ou Estratégia). Os ícones e o gráfico de destaq
 
 ### 12. Conteúdo do app (Política › Conteúdo do app)
 - **Política de privacidade**: `https://SEU-DOMINIO/privacidade.html`.
-- **Acesso ao app**: tudo pede login, então informe um **usuário e senha de teste** para a revisão da Google (crie uma conta só para isso, com o tutorial já feito).
+- **Acesso ao app**: tudo pede login, que é só com a conta Google (sem usuário e senha de teste para informar). Nas instruções para a revisão, escreva: "Toque em Fazer login com o Google e entre com qualquer conta Google. Na primeira vez, crie o personagem (nome e visual) e comece com o monstro inicial."
 - **Anúncios**: o app não tem anúncios. **ID de publicidade**: não usa.
 - **Classificação do conteúdo** (questionário IARC): jogo; violência de fantasia (monstros lutando, sem sangue); **os usuários interagem** (chat e trocas); **compras no app**; não compartilha localização; sem apostas.
 - **Público-alvo**: 13 a 15, 16 a 17 e 18 anos ou mais (não marque menores de 13: a política de Famílias é bem mais restrita). Se a Google achar que o jogo atrai crianças, ela pode pedir ajustes.
@@ -148,12 +162,12 @@ Categoria: **Jogos › RPG** (ou Estratégia). Os ícones e o gráfico de destaq
 
   | Tipo de dado | Coletado | Para quê |
   |---|---|---|
-  | Informações pessoais › IDs de usuário (nome de usuário, nome do personagem) | sim, obrigatório | funcionalidade do app, gerenciamento da conta |
+  | Informações pessoais › IDs de usuário (nome do personagem, nome de usuário interno e o identificador da conta Google) | sim, obrigatório | funcionalidade do app, gerenciamento da conta |
   | Mensagens › outras mensagens no app (chat, sussurros, denúncias) | sim | funcionalidade do app; segurança e prevenção a fraudes (moderação) |
   | Informações financeiras › histórico de compras | sim | funcionalidade do app (entregar o que foi comprado); prevenção a fraudes |
   | Atividade no app › interações no app (progresso do jogo) | sim, obrigatório | funcionalidade do app |
 
-  Nada é compartilhado com terceiros nem vendido; tudo trafega criptografado (HTTPS); o jogador pode pedir a exclusão (no jogo e em `https://SEU-DOMINIO/excluir-conta.html`). O endereço IP só é usado na hora, para limitar abusos, e não é guardado (processamento temporário, que a Google não conta como coleta).
+  O login com o Google pede só o identificador da conta (escopo `openid`): o jogo não recebe e-mail, nome nem foto, então nada disso entra na tabela. Nada é compartilhado com terceiros nem vendido; tudo trafega criptografado (HTTPS); o jogador pode pedir a exclusão (no jogo e em `https://SEU-DOMINIO/excluir-conta.html`). O endereço IP só é usado na hora, para limitar abusos, e não é guardado (processamento temporário, que a Google não conta como coleta).
 - **Exclusão de conta**: `https://SEU-DOMINIO/excluir-conta.html`.
 
 ### 13. Produção
@@ -181,6 +195,9 @@ Em **Produção**, escolha os países (Brasil, e outros se quiser: o jogo é só
 | `ANDROID_PACKAGE` | pacote para o `assetlinks.json` (se não for dado, usa `PLAY_PACKAGE`) |
 | `ANDROID_CERT_SHA256` | impressões SHA-256 dos certificados (assinatura do app e upload), separadas por vírgula |
 | `RESPONSAVEL`, `CONTATO_EMAIL` | quem responde pelo jogo e o e-mail de contato, nas páginas legais |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | o cliente OAuth "Aplicativo da Web" do login com a conta Google (passo 1); a chave secreta nunca no repositório |
+| `GOOGLE_REDIRECT_URI` | o endereço de volta do login, igual ao cadastrado no cliente (`https://SEU-DOMINIO/api/auth/google/callback`); sem ela, vale o endereço com que o aparelho chegou |
+| `ADMIN_USERS` | nomes de usuário que viram administradores (o de cada conta aparece em Mais › Conta) |
 | `STORE_TEST=1` | compras simuladas (sem dinheiro) num servidor que não é o de desenvolvimento |
 
 No GitHub (Actions): variáveis `BEAST_HOST`, `ANDROID_PACKAGE` e, se a chave tiver outro apelido, `ANDROID_KEY_ALIAS`; segredos `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEYSTORE_BASE64`.
@@ -192,7 +209,7 @@ Os textos de `privacidade.html` e `termos.html` foram escritos para o jogo como 
 - **Código de Defesa do Consumidor**: informações de preço, cancelamento da assinatura e reembolsos (na Play, os reembolsos seguem as regras da Google).
 
 ## Cuidados
-- A chave da conta de serviço, a chave de upload (`.jks`) e as senhas nunca entram no repositório. Guarde a chave de upload fora do GitHub também; se ela se perder, a Play deixa pedir uma nova (Integridade do app › Assinatura de apps › pedir a redefinição da chave de upload).
+- A chave da conta de serviço, a chave secreta do cliente OAuth (`GOOGLE_CLIENT_SECRET`), a chave de upload (`.jks`) e as senhas nunca entram no repositório. Guarde a chave de upload fora do GitHub também; se ela se perder, a Play deixa pedir uma nova (Integridade do app › Assinatura de apps › pedir a redefinição da chave de upload).
 - Nunca entregue nada com base no que o aparelho diz ter comprado: só o servidor, depois de conferir na Play, entrega.
 - Mudou um pacote em `conteudo/loja.json`? Crie um produto novo na Play em vez de reaproveitar um id com conteúdo diferente, para não confundir quem já comprou.
 - Faça cópias de segurança da pasta `data/` fora do servidor também.

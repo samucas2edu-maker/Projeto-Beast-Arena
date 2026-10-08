@@ -482,7 +482,7 @@ const { check, section } = sb;
     st = await T.state(A);
     check('anel Sereno soma docilidade (efeitos do treinador no servidor)', Math.abs(G.trainerFx(st).docility - 0.02 - 0.04) < 1e-9 || G.trainerFx(st).docility > 0);
     // nova conta não escolhe roupa de skin
-    const reg = await T.req('POST', '/api/auth/register', { username: 'davi_job', password: 'segredo1' });
+    const reg = await T.login('davi_job');
     r = await T.cmd(reg.json.token, 'char.create', { name: 'Davi Job', look: Object.assign({}, LOOK, { outfit: G.AVATAR_OPTIONS.outfit.indexOf('nobre') }) });
     check('roupa de skin não se escolhe ao criar o personagem', r.status === 400);
 

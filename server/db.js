@@ -170,6 +170,10 @@ const MIGRATIONS = [
   //    confirmação em 3 dias a Google devolve o dinheiro, então o servidor tenta de novo)
   `ALTER TABLE purchases ADD COLUMN acked INTEGER;
   CREATE INDEX IF NOT EXISTS purchases_status ON purchases(provider, status);`,
+  // 8: entrar com a conta Google (v0.40): o identificador da conta Google (único; contas antigas ficam
+  //    sem ele). Senha e código de recuperação saíram do jogo (as colunas ficam, sem uso)
+  `ALTER TABLE accounts ADD COLUMN google_sub TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google_sub);`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -189,7 +193,8 @@ function openDb(file) {
   }
 
   const q = {
-    accountByName: db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ?'),
+    accountByName: db.prepare('SELECT id, username FROM accounts WHERE username = ?'),
+    accountByGoogle: db.prepare('SELECT id, username FROM accounts WHERE google_sub = ?'),
     accountById: db.prepare('SELECT id, username, created, role, muted_until, banned_until, ban_reason FROM accounts WHERE id = ?'),
     deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
     // o que não tem chave estrangeira também sai quando a conta é excluída
@@ -200,6 +205,7 @@ function openDb(file) {
     deleteOldModLog: db.prepare('DELETE FROM mod_log WHERE created < ?'),
     accountsByRole: db.prepare("SELECT id, username FROM accounts WHERE role <> 'player'"),
     insertAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created) VALUES (?, ?, ?)'),
+    insertGoogleAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created, google_sub) VALUES (?, ?, ?, ?)'),
     touchLogin: db.prepare('UPDATE accounts SET last_login = ? WHERE id = ?'),
     insertSession: db.prepare('INSERT INTO sessions (token_hash, account_id, created, expires) VALUES (?, ?, ?, ?)'),
     sessionByHash: db.prepare('SELECT account_id, expires FROM sessions WHERE token_hash = ?'),
@@ -221,9 +227,6 @@ function openDb(file) {
     setRole: db.prepare('UPDATE accounts SET role = ? WHERE id = ?'),
     setMute: db.prepare('UPDATE accounts SET muted_until = ? WHERE id = ?'),
     setBan: db.prepare('UPDATE accounts SET banned_until = ?, ban_reason = ? WHERE id = ?'),
-    setPass: db.prepare('UPDATE accounts SET pass_hash = ? WHERE id = ?'),
-    recoveryHash: db.prepare('SELECT recovery_hash FROM accounts WHERE id = ?'),
-    setRecovery: db.prepare('UPDATE accounts SET recovery_hash = ? WHERE id = ?'),
     deleteSessionsOf: db.prepare('DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?'),
     // correio
     insertMail: db.prepare('INSERT INTO mail (account_id, sender, subject, body, attach, created) VALUES (?, ?, ?, ?, ?, ?)'),
@@ -356,6 +359,7 @@ function openDb(file) {
       finally { depth--; }
     },
     accountByName: (name) => q.accountByName.get(name),
+    accountByGoogle: (sub) => q.accountByGoogle.get(sub),
     accountById: (id) => q.accountById.get(id),
     // excluir conta: as tabelas ligadas por chave estrangeira saem juntas (ON DELETE CASCADE);
     // compras ficam sem dono (registro financeiro); denúncias e moderação saem depois de 180 dias
@@ -368,6 +372,7 @@ function openDb(file) {
     deleteOldModeration(before) { q.deleteOldReports.run(before); q.deleteOldModLog.run(before); },
     staff: () => q.accountsByRole.all(),
     insertAccount: (name, hash, now) => Number(q.insertAccount.run(name, hash, now).lastInsertRowid),
+    insertGoogleAccount: (name, hash, now, sub) => Number(q.insertGoogleAccount.run(name, hash, now, sub).lastInsertRowid),
     touchLogin: (id, now) => q.touchLogin.run(now, id),
     insertSession: (hash, accountId, now, expires) => q.insertSession.run(hash, accountId, now, expires),
     sessionByHash: (hash) => q.sessionByHash.get(hash),
@@ -408,9 +413,6 @@ function openDb(file) {
     setRole: (id, role) => q.setRole.run(role, id),
     setMute: (id, until) => q.setMute.run(until, id),
     setBan: (id, until, reason) => q.setBan.run(until, reason, id),
-    setPassword: (id, hash) => q.setPass.run(hash, id),
-    recoveryHash: (id) => (q.recoveryHash.get(id) || {}).recovery_hash || null,
-    setRecovery: (id, hash) => q.setRecovery.run(hash, id),
     deleteOtherSessions: (id, keepHash) => q.deleteSessionsOf.run(id, keepHash || ''),
     // correio: attach = { gold, potions: {}, items: {}, titles: [] }
     insertMail: (accountId, m, now) => Number(q.insertMail.run(accountId, m.sender, m.subject, m.body, m.attach ? JSON.stringify(m.attach) : null, now).lastInsertRowid),

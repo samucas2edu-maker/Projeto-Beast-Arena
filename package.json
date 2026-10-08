@@ -1,6 +1,6 @@
 {
   "name": "beast-arena",
-  "version": "0.39.1",
+  "version": "0.40.0",
   "private": true,
   "description": "Beast Arena — auto battler de monstros gerados por partes do corpo (servidor autoritativo + cliente web/celular)",
   "license": "UNLICENSED",

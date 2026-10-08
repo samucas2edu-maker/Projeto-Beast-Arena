@@ -1,7 +1,9 @@
-# Beast Arena — v0.39.1 · pronto para a Google Play, no ar em www.beast-arena.com
+# Beast Arena — v0.40.0 · entra com a conta Google, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.40 o login passou a ser só com a conta Google** (pedido do dono do jogo): sem nome de usuário e senha, sem código de recuperação. Na tela inicial, **Fazer login com o Google** leva à página da Google para escolher a conta e volta para o jogo; na primeira vez a conta nasce e o jogo pede o personagem, como antes. O jogo pede à Google **só o identificador da conta** (escopo `openid`): nada de e-mail, nome ou foto. O login é feito todo pelo servidor (fluxo de autorização do OAuth 2.0 com PKCE, `server/google.js`), sem script da Google nas páginas. A conta se apaga pelo jogo (digitando o nome do personagem) ou pela página `excluir-conta.html` (entrando com a conta Google e confirmando). No servidor: as variáveis `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` (passo a passo no `PLAY_STORE.md`, passo 1). Para testar sem Google, o `npm run dev` tem **Entrar sem Google (teste)**, que não existe em produção.
 
 **Na v0.39.1 o servidor fica pronto para a Railway**, com o domínio `beast-arena.com` da HostGator: o jogo fica em **www.beast-arena.com** (a HostGator não aceita o CNAME da Railway no domínio sem www, que passa a redirecionar). A imagem do servidor deixou de usar a palavra `VOLUME` (a Railway recusa) e roda como usuário sem privilégios mesmo com o volume da Railway, que chega com dono root; o `railway.json` monta pelo `Dockerfile` e confere `/api/health`; e o GitHub agora liga a imagem com um volume a cada mudança no servidor para conferir (`.github/workflows/servidor.yml`). O passo a passo da Railway e da HostGator está no passo 1 do [PLAY_STORE.md](PLAY_STORE.md).
 
@@ -112,9 +114,9 @@ npm run admin      administração pelo terminal (cargos, punições, correio, c
 
 Também dá para usar Docker: `docker build -t beast-arena .` e `docker run -p 8080:8080 -v beast-dados:/app/data beast-arena`.
 
-Abra http://localhost:8080 e crie uma conta. O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
+Abra http://localhost:8080 e entre. Com `npm run dev`, **Entrar sem Google (teste)** pede só um nome de usuário (cria a conta se não existir; só existe no modo dev sem `--trust-proxy` e nunca em produção). Com `npm start`, o login é com a conta Google: precisa de `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, com `http://localhost:8080/api/auth/google/callback` cadastrado no cliente OAuth (`PLAY_STORE.md`, passo 1). O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
 
-Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`, `--trust-proxy` (quando estiver atrás de um proxy HTTPS), `--admins=usuario1,usuario2` (contas que viram administradoras) e `--backups=pasta` (cópias do banco; padrão `data/backups`). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR`, `TRUST_PROXY=1`, `ADMIN_USERS`, `BACKUP_DIR` e `BACKUP_KEEP` (quantas cópias guardar; padrão 7). `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
+Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`, `--trust-proxy` (quando estiver atrás de um proxy HTTPS), `--admins=usuario1,usuario2` (contas que viram administradoras: o nome de usuário aparece em Mais › Conta) e `--backups=pasta` (cópias do banco; padrão `data/backups`). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR`, `TRUST_PROXY=1`, `ADMIN_USERS`, `BACKUP_DIR`, `BACKUP_KEEP` (quantas cópias guardar; padrão 7) e, para o login, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`. `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
 
 **Google Play (app e compras):** as variáveis `PLAY_PACKAGE`, `PLAY_SERVICE_ACCOUNT_FILE`, `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256` e `STORE_TEST=1` estão explicadas em [PLAY_STORE.md](PLAY_STORE.md). Sem elas, as compras ficam desligadas (no `npm run dev` elas são simuladas, sem dinheiro).
 
@@ -162,7 +164,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 
 | Área | Onde |
 |---|---|
-| Criar personagem (nome único, cabelo, acessório, roupa, cores) | Criar conta → Crie seu personagem (e depois *Mais → Meu visual*) |
+| Criar personagem (nome único, cabelo, acessório, roupa, cores) | Fazer login com o Google (na primeira vez) → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
 | Bandos (3 a 6 com um líder) e a escolha de quem docilizar | No mapa, o monstro com dois companheiros e a pegada ao lado do nível |
@@ -213,7 +215,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 | Docilizar um chefe | Logo depois de vencer, com a Poção Soberana ou a Poção Celeste (loja da vila) |
 | Portais e NPCs que dependem da história | Conteúdo: `requires` nos portais e `if` nos NPCs ([CONTEUDO.md](CONTEUDO.md)) |
 | Moderação (denúncias, silenciar, suspender, renomear, anúncios) | Mais › Moderação (conta com cargo de moderador/admin) e `/mod` no chat |
-| Trocar senha, código de recuperação, apagar conta, "esqueci a senha" | Mais › Conta e segurança; tela de Entrar |
+| Conta Google, sair, apagar a conta (desde a v0.40 não há senha) | Mais › Conta; pela web, `excluir-conta.html` |
 | Som, música e vibração | Mais › Configurações |
 
 ## Regras do documento e como foram implementadas
@@ -1162,7 +1164,7 @@ Todos seguem a regra de ouro: **o servidor decide e confere; o aparelho só pede
 | **Chefes** | Chefes em `conteudo/bosses.json`, parados no mapa (na v0.9 viraram Soberanos solo e Bosses Globais em grupo, com comportamentos: veja [O mundo (v0.9)](#o-mundo-v09)). Vitória: experiência, recompensa, Insígnia de Chefe, conquistas e missões |
 | **Progressão da história** | Portais com requisito (`requires`, mesmo formato das condições de diálogo) aparecem com cadeado e só deixam passar quem cumpre; NPCs com `if` só aparecem para quem cumpre. Tudo recalculado na hora em que o progresso muda |
 | **Moderação** | Cargos jogador/moderador/administrador; filtro de palavras (`conteudo/filtro.json`) no chat, sussurros e nomes (pega maiúsculas, acentos, letras repetidas, plural e números no lugar de letras); silenciar, expulsar, suspender (moderador até 7 dias; admin para sempre), avisar (vai pelo correio), renomear personagem, anúncio para todos; fila de denúncias com as falas recentes da pessoa; tudo registrado |
-| **Segurança da conta** | Trocar senha (os outros aparelhos saem), código de recuperação (vale uma vez; o banco guarda só o hash) e apagar a conta |
+| **Segurança da conta** | Trocar senha (os outros aparelhos saem), código de recuperação (vale uma vez; o banco guarda só o hash) e apagar a conta (desde a v0.40 a conta é a conta Google: sem senha nem código) |
 | **Som** | Efeitos e músicas gerados na hora (WebAudio, sem arquivos; desde a v0.37.1 as músicas têm orquestra e o som de cada lugar): mundo, luta, chefe, vitória/derrota, nocaute, reações, docilização, moedas, avisos. Volume, música e vibração em *Mais › Configurações* |
 
 O motor de batalha passou a aceitar **até 6 monstros por lado** e **chefes** (vida multiplicada, dano extra, menos tempo atordoado, danos em "% da vida" calculados sobre a vida de um monstro normal). As lutas normais continuam idênticas bit a bit (conferido com 150 lutas de semente fixa antes e depois).
@@ -1284,7 +1286,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 - **Profissões com números iniciais:** XP, tempos, energia, preços e receitas (`JOB_TUNING`, `JOB_RARITY` e receitas em `js/data/jobs.js`, lugares em `conteudo/recursos.json`) foram medidos só com `npm run sim-profissoes` e `npm run sim-ritmo`. Missões e eventos que dão receitas ainda não existem (as receitas raras caem de monstros e chefes). Os recursos de cada canal ficam só na memória do servidor (ao reiniciar, nascem de novo).
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
-- Sem e-mail nem login com Google/Apple: a recuperação da conta depende do código de recuperação que o jogador gerou antes.
+- Login só com a conta Google (v0.40): quem não tem conta Google não joga, e não há login com a Apple. O jogo não sabe o e-mail de ninguém (só o identificador da conta Google), então o suporte acha a conta pelo nome do personagem.
 - Os limites de tentativas ficam na memória do processo (zeram ao reiniciar).
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
@@ -1318,7 +1320,8 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   story.js            diálogos (condições e efeitos), marcadores da história e missões
   content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões, itens, conquistas, chefes, filtro)
   path.js             caminhos no mapa (A*)
-  auth.js             contas (scrypt), sessões (token), troca de senha, código de recuperação, banimento
+  auth.js             contas (a conta Google; v0.40), sessões (token), apagar conta, banimento
+  google.js           entrar com a conta Google (OAuth 2.0 com PKCE, só o escopo openid; v0.40)
   db.js               banco SQLite (node:sqlite), com migrações; transações dentro de transações (savepoint)
   backup.js           cópias de segurança diárias do banco (VACUUM INTO)
   names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)
@@ -1381,7 +1384,7 @@ tools/sim-estrategia.js  simulador de estratégia: equipe planejada x nível, o 
 tools/sim-profissoes.js  simulador das profissões: tempo, energia e recursos até o nível 10 e recursos de cada nível nos mapas (npm run sim-profissoes)
 tools/construir-mapas.js  constrói conteudo/mapas a partir das plantas em texto de tools/plantas/
 tools/test-lib.js     apoio aos testes (servidor em memória, aparelhos imitados)
-tools/admin.js        administração pelo terminal (cargos, punições, senha, correio, denúncias, cópia do banco)
+tools/admin.js        administração pelo terminal (cargos, punições, encerrar sessões, correio, denúncias, cópia do banco)
 tools/editor-mapas.html   editor de mapas exploráveis (modo dev; grava em conteudo/mapas)
 tools/editor-arenas.html  editor de arenas de batalha (modo dev; grava em conteudo/arenas)
 tools/mapas.html      prévia de todos os mapas com a arte do jogo

@@ -166,7 +166,17 @@ p { margin: 0 0 8px; }
 .title-screen .menu .btn { font-size: 12px; padding: 14px; }
 .title-screen .foot { color: var(--muted); font-size: 16px; max-width: 640px; }
 .title-screen .legal-links { margin-top: 4px; }
-.title-screen .legal-links a, .login-form a { color: var(--teal); display: inline-block; padding: 6px 2px; }
+.title-screen .legal-links a, .login-form a, .login-note a { color: var(--teal); display: inline-block; padding: 6px 2px; }
+.title-screen .login-note { max-width: 420px; margin: -6px 0 0; }
+/* botão do Google (v0.40), nas regras de marca da Google: o "G" oficial em cores, tema escuro
+   (fundo #131314, borda #8E918F, texto #E3E3E3), Roboto Medium 14px (Arial se não houver) */
+.btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 12px;
+  background: #131314; color: #e3e3e3; border: 1px solid #8e918f; border-radius: 4px; cursor: pointer; text-decoration: none;
+  font-family: Roboto, Arial, sans-serif; font-weight: 500; font-size: 14px; line-height: 20px; letter-spacing: 0.25px; }
+.btn-google img { width: 20px; height: 20px; flex: none; }
+.login-form a.btn-google, .doc a.btn-google { display: inline-flex; align-self: flex-start; padding: 10px 12px; color: #e3e3e3; }
+.btn-google:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media (hover: hover) { .btn-google:hover { background: #2a2b2e; } }
 
 /* ---------- Cards de monstro ---------- */
 .mcard {
@@ -833,7 +843,6 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 .set-row.joy-pos { grid-template-columns: minmax(0, 1fr) auto; padding-left: 34px; }
 .set-row input[type=range] { width: 100%; accent-color: var(--teal); min-height: 44px; }
 .set-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--teal); }
-.recovery-code { font-family: var(--pixel); font-size: 13px; letter-spacing: 1px; color: var(--gold); background: #0f1a26; border: 2px dashed var(--gold); padding: 12px; text-align: center; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 /* moderação */
 .mod-chat { background: #0f1a26; border: 1px solid var(--border); padding: 6px 8px; margin: 4px 0 8px; max-height: 140px; overflow-y: auto; }
 .mod-log { padding: 4px 0; border-bottom: 1px solid rgba(60, 90, 115, 0.4); font-size: 17px; }

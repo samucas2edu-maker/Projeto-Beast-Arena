@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.39.1';
+const GAME_VERSION = '0.40.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -31,18 +31,57 @@ const Game = {
         try { tried = sessionStorage.getItem('beastArena.reload') === this.config.version; sessionStorage.setItem('beastArena.reload', this.config.version); } catch (e) { tried = true; }
         if (!tried) { location.reload(); return; }
       }
-      if (Net.token) {
-        const me = await Net.me();
-        this.account = me.account;
-        this.character = me.character || null;
-        this.s = me.state && me.state.phase === 'playing' ? me.state : null;
-      }
+      // volta do login com o Google: troca o código de uso único pela sessão (a conta nasce na primeira vez)
+      const back = this.authReturn();
+      let created = null;
+      if (back && back.code) {
+        try { created = (await Net.googleFinish(back.code)).created; }
+        catch (e) { if (e.kind === 'offline') throw e; UI.toast(e.message, 'warn', 5000); }
+      } else if (back && back.err) UI.toast(this.AUTH_ERRORS[back.err] || 'Não deu para entrar. Tente de novo.', 'warn', 5000);
+      if (Net.token) await this.loadMe();
       this.initWorld();
+      // acabou de entrar: segue direto (personagem, primeiro monstro ou o mundo)
+      if (created !== null && this.account) { this.welcome(created); this.continueGame(); return; }
       Screens.title();
     } catch (e) {
       if (e.kind === 'auth') { this.account = null; this.s = null; this.character = null; Screens.title(); return; }
       Screens.offline(() => this.boot());
     }
+  },
+
+  // ---------- entrar (v0.40: só com a conta Google; server/google.js) ----------
+  // o servidor leva à página da Google e volta para cá com ?auth=<código> (ou ?auth_erro=<motivo>)
+  googleLogin() {
+    if (!this.config.google) { UI.toast(this.AUTH_ERRORS.config, 'warn', 5000); return; }
+    Net.googleStart('login');
+  },
+  AUTH_ERRORS: {
+    cancelado: 'Login cancelado.',
+    sessao: 'O login com o Google expirou ou foi aberto em outra aba. Tente de novo.',
+    google: 'A Google não confirmou o login. Tente de novo.',
+    limite: 'Muitas tentativas. Espere alguns minutos.',
+    config: 'O login com o Google ainda não está configurado neste servidor.',
+  },
+  // lê e tira do endereço a volta do login (o código vale uma vez só e por 2 minutos)
+  authReturn() {
+    let q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return null; }
+    const code = q.get('auth'), err = q.get('auth_erro');
+    if (!code && !err) return null;
+    q.delete('auth');
+    q.delete('auth_erro');
+    try { history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); } catch (e) { /* ignora */ }
+    return { code, err };
+  },
+  // a conta, o personagem e o jogo, do servidor
+  async loadMe() {
+    const me = await Net.me();
+    this.account = me.account;
+    this.character = me.character || null;
+    this.s = me.state && me.state.phase === 'playing' ? me.state : null;
+  },
+  welcome(created) {
+    UI.toast(created ? 'Conta criada! Agora crie o seu personagem.' : 'Bem-vindo de volta' + (this.character ? ', ' + this.character.name : '') + '!');
   },
 
   // ação do jogador: um pedido de cada vez (evita toque duplo); erros viram aviso na tela
@@ -571,16 +610,27 @@ const Screens = {
       menu.appendChild(install);
       menu.appendChild(el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta'));
     } else {
-      menu.appendChild(el('button', { class: 'btn primary', onclick: () => Screens.login('login') }, 'Entrar'));
-      menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.login('register') }, 'Criar conta'));
+      // v0.40: só com a conta Google (na primeira vez a conta nasce e o jogo pede o personagem)
+      menu.appendChild(Screens.googleButton(() => Game.googleLogin()));
+      if (Game.config.devLogin) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.devLogin() }, 'Entrar sem Google (teste)'));
       menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
       menu.appendChild(install);
     }
     box.appendChild(menu);
-    box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado como ' + Game.account.username + '. ' : '')
+    if (!Game.account) {
+      box.appendChild(el('p', { class: 'small muted login-note' }, ['Ao entrar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
+        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto) e é indicado para maiores de 13 anos.']));
+    }
+    box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado' + (Game.character ? ' como ' + Game.character.name : '') + '. ' : '')
       + 'Versão ' + GAME_VERSION + (Game.config.dev ? ' (servidor de testes)' : '') + '. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
     box.appendChild(Screens.legalLinks());
     UI.setScreen(box);
+  },
+
+  // botão "Fazer login com o Google" nas regras de marca da Google: o "G" oficial em cores, fundo escuro
+  // (#131314), borda #8E918F e texto #E3E3E3 (css/style.css, .btn-google)
+  googleButton(onclick) {
+    return el('button', { class: 'btn-google', type: 'button', onclick }, [el('img', { src: 'icons/google-g.svg', alt: '', width: '20', height: '20' }), el('span', null, 'Fazer login com o Google')]);
   },
 
   // links das páginas legais (Google Play): Termos, Privacidade e Excluir conta, abertos no próprio app
@@ -589,43 +639,31 @@ const Screens = {
     return el('p', { class: 'foot legal-links' }, [link('termos.html', 'Termos de Uso'), ' · ', link('privacidade.html', 'Privacidade'), ' · ', link('excluir-conta.html', 'Excluir conta')]);
   },
 
-  // ---------------- Entrar / criar conta ----------------
-  login(mode = 'login') {
+  // ---------------- Entrar ----------------
+  // sessão vencida ou conta fora: a tela inicial, com o botão do Google
+  login() { Screens.title(); },
+
+  // entrar sem Google, pelo nome de usuário: só no modo dev (npm run dev) e nos testes; em produção
+  // o servidor nem tem a rota e a tela inicial nem mostra o botão
+  devLogin() {
     Screens.current = 'login';
     UI.hideChrome();
-    const reg = mode === 'register';
-    const user = el('input', { type: 'text', name: 'username', autocomplete: 'username', maxlength: '16', autocapitalize: 'none', spellcheck: 'false', required: true });
-    const pass = el('input', { type: 'password', name: 'password', autocomplete: reg ? 'new-password' : 'current-password', maxlength: '72', required: true });
-    const pass2 = reg ? el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72', required: true }) : null;
-    const submit = (e) => {
+    const user = el('input', { type: 'text', name: 'username', autocomplete: 'off', maxlength: '16', autocapitalize: 'none', spellcheck: 'false', required: true });
+    const form = el('form', { class: 'panel login-form', onsubmit: (e) => {
       e.preventDefault();
-      if (reg && pass.value !== pass2.value) { UI.toast('As senhas não são iguais.', 'warn'); return; }
       Game.act(async () => {
-        const r = reg ? await Net.register(user.value.trim(), pass.value) : await Net.login(user.value.trim(), pass.value);
-        Game.account = r.account;
-        const me = await Net.me();
-        Game.account = me.account;
-        Game.character = me.character || null;
-        Game.s = me.state && me.state.phase === 'playing' ? me.state : null;
-        UI.toast(reg ? 'Conta criada! Agora crie o seu personagem.' : 'Bem-vindo de volta' + (Game.character ? ', ' + Game.character.name : '') + '!');
+        const r = await Net.devLogin(user.value.trim());
+        await Game.loadMe();
+        Game.welcome(r.created);
         Game.continueGame();
       });
-    };
-    const form = el('form', { class: 'panel login-form', onsubmit: submit }, [
-      el('h1', null, reg ? 'Criar conta' : 'Entrar'),
-      el('label', null, [el('span', null, 'Usuário'), user]),
-      el('label', null, [el('span', null, 'Senha'), pass]),
-      reg ? el('label', null, [el('span', null, 'Repita a senha'), pass2]) : null,
-      reg ? el('p', { class: 'small muted' }, 'Usuário: 3 a 16 letras (sem acento), números ou _. Senha: 6 caracteres ou mais.') : null,
-      reg ? el('p', { class: 'small muted' }, ['Ao criar a conta, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
-        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo é indicado para maiores de 13 anos.']) : null,
+    } }, [
+      el('h1', null, 'Entrar sem Google'),
+      el('p', { class: 'small muted' }, 'Só no servidor de testes: entra na conta com este nome de usuário (ou cria uma nova). Em produção esta tela não existe.'),
+      el('label', null, [el('span', null, 'Usuário (3 a 16 letras sem acento, números ou _)'), user]),
       el('div', { class: 'btn-row' }, [
-        el('button', { class: 'btn primary', type: 'submit' }, reg ? 'Criar conta' : 'Entrar'),
-        el('button', { class: 'btn', type: 'button', onclick: () => Screens.login(reg ? 'login' : 'register') }, reg ? 'Já tenho conta' : 'Criar conta'),
-      ]),
-      el('div', { class: 'btn-row' }, [
-        el('button', { class: 'btn small', type: 'button', onclick: () => Screens.title() }, 'Voltar'),
-        reg ? null : el('button', { class: 'btn small', type: 'button', onclick: () => Screens.recover() }, 'Esqueci a senha'),
+        el('button', { class: 'btn primary', type: 'submit' }, 'Entrar'),
+        el('button', { class: 'btn', type: 'button', onclick: () => Screens.title() }, 'Voltar'),
       ]),
     ]);
     UI.setScreen(el('div', { class: 'title-screen login-screen' }, [UI.logoCanvas(4), form]));
@@ -1484,7 +1522,7 @@ const Screens = {
     }
     group('Conta e ajuda');
     tile('gear', 'Configurações', () => Screens.settings());
-    if (Game.account) tile('key', 'Conta', () => Screens.account(), { title: 'Conta e segurança' });
+    if (Game.account) tile('key', 'Conta', () => Screens.account(), { title: 'Conta Google e apagar a conta' });
     tile('help', 'Como jogar', () => Screens.help());
     if (Game.isStaff()) tile('shield', 'Moderação', () => Screens.moderation());
     if (Game.config.dev) {
@@ -1503,7 +1541,7 @@ const Screens = {
       }, { cls: 'danger' });
     }
     body.appendChild(el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
-      + (Game.account ? ' (' + Game.account.username + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
+      + (Game.account ? ' (' + (Game.character ? Game.character.name : Game.account.username) + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
       + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')));
     const m = UI.modal(body, { title: 'Menu', narrow: true });
   },

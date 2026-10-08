@@ -8,6 +8,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const vm = require('vm');
+const http = require('http');
+const crypto = require('crypto');
 const { createServer } = require('../server/index.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -52,12 +54,73 @@ function clientCode() {
   return C;
 }
 
-// sobe o servidor; prepare(dir) pode mexer na cópia do conteúdo antes
+// "Google" de mentira para o login (v0.40): a página de autorização é só o endereço (o teste lê os
+// parâmetros e faz o papel da pessoa escolhendo a conta, F.approve) e /token troca o código por um
+// id_token montado aqui, conferindo o segredo do cliente, o endereço de volta e o PKCE como a Google
+async function fakeGoogle() {
+  const F = { issued: new Map(), tokenCalls: 0, fail: 0, base: null, server: null, clientId: 'cliente-teste.apps.googleusercontent.com', secret: 'segredo-do-cliente-de-teste' };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  F.server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const send = (st, obj) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      if (req.method !== 'POST' || req.url !== '/token') return send(404, { error: 'not_found' });
+      F.tokenCalls++;
+      if (F.fail) return send(F.fail, { error: 'backend_error' });
+      const p = new URLSearchParams(body);
+      const it = F.issued.get(p.get('code'));
+      F.issued.delete(p.get('code'));
+      const pkce = crypto.createHash('sha256').update(p.get('code_verifier') || '').digest('base64url');
+      if (!it || p.get('client_id') !== F.clientId || p.get('client_secret') !== F.secret || p.get('grant_type') !== 'authorization_code'
+        || p.get('redirect_uri') !== it.redirect || pkce !== it.challenge) return send(400, { error: 'invalid_grant' });
+      const now = Math.floor(Date.now() / 1000);
+      const claims = Object.assign({ iss: 'https://accounts.google.com', azp: F.clientId, aud: F.clientId, sub: it.sub, iat: now, exp: now + 3600, nonce: it.nonce }, it.claims || {});
+      send(200, { access_token: 'tok-google', expires_in: 3599, scope: 'openid', token_type: 'Bearer', id_token: b64({ alg: 'RS256', kid: 'teste', typ: 'JWT' }) + '.' + b64(claims) + '.assinatura' });
+    });
+  });
+  await new Promise((r) => F.server.listen(0, '127.0.0.1', r));
+  F.base = 'http://127.0.0.1:' + F.server.address().port;
+  // opções do servidor do jogo para usar esta Google
+  F.opts = { googleClientId: F.clientId, googleClientSecret: F.secret, googleAuthUrl: F.base + '/auth', googleTokenUrl: F.base + '/token' };
+  // a pessoa escolheu a conta (sub) na página da Google: o código que a Google mandaria na volta
+  // (auth: o endereço da página que o jogo mandou abrir; claims: o que mudar no id_token)
+  F.approve = (auth, sub, claims) => {
+    const u = new URL(auth);
+    const code = 'cod-' + crypto.randomBytes(12).toString('hex');
+    F.issued.set(code, { sub, claims, nonce: u.searchParams.get('nonce'), challenge: u.searchParams.get('code_challenge'), redirect: u.searchParams.get('redirect_uri') });
+    return code;
+  };
+  F.close = () => F.server.close();
+  return F;
+}
+
+// o login com o Google inteiro, como o navegador faz (sem seguir os redirecionamentos): start ->
+// página da Google (F.approve, ou o erro o.error) -> callback. o: { sub, mode, claims, error, state, cookie }.
+// Devolve para onde o jogo mandou o aparelho de volta: page, code (?auth=) e err (?auth_erro=)
+async function googleFlow(base, F, o = {}) {
+  const s = await fetch(base + '/api/auth/google/start' + (o.mode ? '?mode=' + o.mode : ''), { redirect: 'manual' });
+  const auth = s.headers.get('location') || '';
+  const setCookie = s.headers.get('set-cookie') || '';
+  const out = { start: s, auth, setCookie };
+  const parse = (loc) => { const u = new URL(loc, base); return Object.assign(out, { back: loc, page: u.pathname, code: u.searchParams.get('auth'), err: u.searchParams.get('auth_erro') }); };
+  if (!auth.startsWith(F.base)) return parse(auth);
+  const q = new URLSearchParams({ state: o.state || new URL(auth).searchParams.get('state') });
+  if (o.error) q.set('error', o.error);
+  else q.set('code', F.approve(auth, o.sub || '100200300', o.claims));
+  const cookie = o.cookie !== undefined ? o.cookie : setCookie.split(';')[0];
+  const c = await fetch(base + '/api/auth/google/callback?' + q.toString(), { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+  out.callback = c;
+  return parse(c.headers.get('location') || '');
+}
+
+// sobe o servidor; prepare(dir) pode mexer na cópia do conteúdo antes. Entra-se pelo login de
+// teste (devLogin: POST /api/auth/dev com o nome de usuário), que só existe com essa opção
 async function startServer(opts = {}, prepare) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-'));
   fs.cpSync(path.join(ROOT, 'conteudo'), dir, { recursive: true });
   if (prepare) prepare(dir);
-  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir, duelWatchMs: 30 }, opts));
+  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, devLogin: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir, duelWatchMs: 30 }, opts));
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + srv.server.address().port;
   const T = { srv, db: srv.db, world: srv.world, G: srv.G, game: srv.game, base, dir, content: () => srv.content() };
@@ -94,11 +157,16 @@ async function startServer(opts = {}, prepare) {
       if (p.team.length < 3) p.team.push(m.id); else p.reserve.push(m.id);
     }
   });
-  // conta pronta para jogar: cadastro, personagem e a equipe inicial (o primeiro monstro vem ao
-  // começar; os outros dois, pelo tutorial — aqui já entregues; opts.solo: só o primeiro)
-  T.newPlayer = async (username, charName, password, opts) => {
-    const r = await T.req('POST', '/api/auth/register', { username, password: password || 'segredo1' });
-    if (r.status !== 200) throw new Error('cadastro de ' + username + ': ' + JSON.stringify(r.json));
+  // entra (ou cria a conta) pelo login de teste: { status, json: { token, account, created } }
+  T.login = (username) => T.req('POST', '/api/auth/dev', { username });
+  // liga uma conta a uma conta Google (preparação de teste, direto no banco)
+  T.linkGoogle = (username, sub) => T.db.raw.prepare('UPDATE accounts SET google_sub = ? WHERE id = ?').run(sub, T.accId(username));
+  // conta pronta para jogar: conta, personagem e a equipe inicial (o primeiro monstro vem ao
+  // começar; os outros dois, pelo tutorial — aqui já entregues; opts.solo: só o primeiro).
+  // (o terceiro parâmetro era a senha, de antes da v0.40: não é mais usado)
+  T.newPlayer = async (username, charName, _password, opts) => {
+    const r = await T.login(username);
+    if (r.status !== 200) throw new Error('conta de ' + username + ': ' + JSON.stringify(r.json));
     const token = r.json.token;
     await T.cmd(token, 'char.create', { name: charName, look: LOOK });
     await T.cmd(token, 'starter.options');
@@ -199,4 +267,4 @@ async function startServer(opts = {}, prepare) {
   return T;
 }
 
-module.exports = { startServer, clientCode, scoreboard, sleep, LOOK, VERSION, ROOT };
+module.exports = { startServer, clientCode, scoreboard, sleep, fakeGoogle, googleFlow, LOOK, VERSION, ROOT };
