@@ -13,19 +13,25 @@
   <h1>Excluir sua conta do Beast Arena</h1>
   <p>Você pode excluir a sua conta a qualquer momento, pelo jogo ou por esta página.</p>
   <h2>Pelo jogo</h2>
-  <p>Menu (Mais) › Conta e segurança › Apagar conta. O jogo pede a sua senha para confirmar.</p>
+  <p>Menu (Mais) › Conta › Apagar conta. O jogo pede o nome do personagem para confirmar.</p>
+  <h2>Conta de convidado</h2>
+  <p>Se você joga como convidado (sem ter vinculado uma conta Google), exclua pelo jogo, no aparelho em que você joga, ou escreva para <a href="mailto:{{CONTATO}}">{{CONTATO}}</a> com o nome do personagem. Contas de convidado sem vínculo também são apagadas sozinhas depois de 90 dias sem jogar.</p>
   <h2>Por esta página</h2>
-  <form id="excluir" class="login-form">
-    <label><span>Usuário</span><input type="text" name="username" autocomplete="username" maxlength="16" required></label>
-    <label><span>Senha</span><input type="password" name="password" autocomplete="current-password" maxlength="72" required></label>
-    <label class="doc-check"><input type="checkbox" name="certeza" required> <span>Entendo que a exclusão é definitiva.</span></label>
-    <button class="btn danger" type="submit">Excluir minha conta</button>
+  <div id="excluir" class="login-form">
+    <p class="small">Entre com a mesma conta Google que você usa (ou vinculou) no jogo. Antes de excluir, a página mostra qual é a conta e pede a sua confirmação.</p>
+    <a id="entrar" class="btn-google" href="api/auth/google/start?mode=delete"><img src="icons/google-g.svg" alt="" width="20" height="20"><span>Fazer login com o Google</span></a>
+    <div id="confirmar" hidden>
+      <p id="conta"></p>
+      <label class="doc-check"><input type="checkbox" id="certeza"> <span>Entendo que a exclusão é definitiva.</span></label>
+      <button id="excluir-conta" class="btn danger" type="button" disabled>Excluir minha conta</button>
+    </div>
     <p id="msg" class="small" role="status"></p>
-  </form>
+  </div>
   <h2>O que é apagado</h2>
   <ul>
-    <li>A conta (usuário e senha), o personagem, os monstros, a bolsa, as moedas (ouro, DNA e cristais), as missões, o correio, os amigos, os bloqueios e as ofertas no Mercado de Jogadores. Tudo é apagado na hora.</li>
+    <li>A conta (a ligação com a sua conta Google e o nome de usuário interno), o personagem, os monstros, a bolsa, as moedas (ouro, DNA e cristais), as missões, o correio, os amigos, os bloqueios e as ofertas no Mercado de Jogadores. Tudo é apagado na hora.</li>
     <li>Cristais e itens comprados não são reembolsados pela exclusão. Pedidos de reembolso de compras seguem as regras da Google Play.</li>
+    <li>Se você entrar de novo com a mesma conta Google, o jogo começa do zero, com uma conta nova.</li>
   </ul>
   <h2>O que é guardado</h2>
   <ul>
@@ -33,7 +39,7 @@
     <li>Denúncias e registros de moderação que envolvam a conta, por até 180 dias, para a segurança dos outros jogadores.</li>
     <li>Cópias de segurança do banco de dados são sobrescritas em até 7 dias.</li>
   </ul>
-  <p>Não lembra a senha nem o código de recuperação? Escreva para <a href="mailto:{{CONTATO}}">{{CONTATO}}</a> pelo e-mail que preferir, com o nome de usuário, e combinamos como confirmar que a conta é sua.</p>
+  <p>Não consegue entrar com a conta Google? Escreva para <a href="mailto:{{CONTATO}}">{{CONTATO}}</a> com o nome do personagem, e combinamos como confirmar que a conta é sua.</p>
   <p class="small muted"><a href="privacidade.html">Política de privacidade</a> · <a href="termos.html">Termos de Uso</a> · <a href="./">Voltar ao jogo</a></p>
 </main>
 <script src="js/excluir-conta.js"></script>

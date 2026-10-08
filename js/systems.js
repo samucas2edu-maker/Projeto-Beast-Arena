@@ -5,8 +5,8 @@
 //  - Loja (comprar e vender), Diário (missões, bestiário, conquistas e títulos)
 //  - Recompensa diária, Coliseu (PvP, ranking, histórico com replay)
 //  - chefes: painel (comportamentos, escolha da equipe, sala do grupo) e docilização com a poção especial
-//  - Configurações (som, vibração), Conta (senha, código de recuperação,
-//    apagar conta) e o painel de Moderação (só para a equipe)
+//  - Configurações (som, vibração), Conta (a conta Google, sair e apagar
+//    a conta) e o painel de Moderação (só para a equipe)
 // O servidor decide tudo; estas telas mostram o que ele devolve e pedem.
 // =============================================================
 
@@ -163,7 +163,7 @@ Object.assign(Screens, {
         let inp;
         if (f.type === 'select') inp = el('select', null, f.options.map(([v, l]) => el('option', { value: v, selected: v === f.value ? true : null }, l)));
         else if (f.type === 'textarea') inp = el('textarea', { class: 'textarea', rows: '3', maxlength: String(f.max || 300) }, f.value || '');
-        else inp = el('input', { type: f.type || 'text', value: f.value != null ? String(f.value) : '', maxlength: f.max ? String(f.max) : null, autocomplete: f.type === 'password' ? 'current-password' : 'off', spellcheck: 'false' });
+        else inp = el('input', { type: f.type || 'text', value: f.value != null ? String(f.value) : '', maxlength: f.max ? String(f.max) : null, autocomplete: 'off', spellcheck: 'false' });
         inputs[f.key] = inp;
         return el('label', { class: 'form-field' }, [el('span', null, f.label), inp]);
       });
@@ -1349,12 +1349,12 @@ Object.assign(Screens, {
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(info.rewards)]));
     const pot = info.potion && POTIONS[info.potion];
     if (info.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + e.name + ' (é único).'));
-    else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[info.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(info.capture * pot.efficacy, 1)));
+    else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, Screens.bossPotionText(info.potion, info.sure, info.capture)));
     // vitória recente ainda sem tentativa de docilizar
     const cap = Game.s.capture;
     if (cap && cap.boss === e.bossId && cap.until > Date.now()) {
       const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
-      Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.renderBossPanel());
+      Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, sure: info.sure, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.renderBossPanel());
       b.appendChild(actions);
       return;
     }
@@ -1499,12 +1499,12 @@ Object.assign(Screens, {
     b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio da caçada: ', UI.rewardChips(h.rewards), ' + XP, DNA e o que o Caçador extrai']));
     const pot = h.potion && POTIONS[h.potion];
     if (h.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + boss.name + ' (é único): sem docilizar, mas o prêmio vem igual.'));
-    else if (pot && h.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[h.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(h.capture * pot.efficacy, 1) + ' · ele vem no nível ' + h.level + '.'));
+    else if (pot && h.capture > 0) b.appendChild(el('div', { class: 'small muted' }, Screens.bossPotionText(h.potion, h.sure, h.capture) + ' · ele vem no nível ' + h.level + '.'));
     // vitória de hoje ainda sem tentativa de docilizar
     const cap = Game.s.capture;
     if (cap && cap.boss === boss.id && cap.until > Date.now() && cap.level) {
       const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
-      Screens.bossCaptureBox(b, actions, boss.name, { potion: h.potion, chance: h.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.huntPanel());
+      Screens.bossCaptureBox(b, actions, boss.name, { potion: h.potion, sure: h.sure, chance: h.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.huntPanel());
       b.appendChild(actions);
       return;
     }
@@ -1580,24 +1580,42 @@ Object.assign(Screens, {
       ]),
     ]);
   },
-  // docilizar o chefe vencido: uma tentativa, só com a poção especial
+  // o que docila um chefe (painéis do chefe e da caçada): a poção comum, na sorte, e a garantida (v0.40, Loja de Cristais)
+  bossPotionText(potion, sure, capture) {
+    const pot = POTIONS[potion], s = sure && POTIONS[sure];
+    return 'Docilizar, logo depois de vencer: ' + pot.name + ' (você tem ' + (Game.s.potions[potion] || 0) + ') · chance ' + fmtPct(capture * pot.efficacy, 1)
+      + (s ? ' — ou ' + s.name + ' (você tem ' + (Game.s.potions[sure] || 0) + ') · garantida (100%)' : '');
+  },
+  // docilizar o chefe vencido: uma tentativa, com a poção comum (na sorte) ou com a garantida (100%)
   bossCaptureBox(body, actions, name, cap, done) {
     const pot = POTIONS[cap.potion];
     const have = Game.s.potions[cap.potion] || 0;
+    // a garantida: a vitória manda { potion, have, chance: 1 }; os painéis mandam só o id
+    const sureId = (cap.sure && cap.sure.potion) || (typeof cap.sure === 'string' ? cap.sure : null) || bossPotions(pot.boss).sure;
+    const sure = sureId ? POTIONS[sureId] : null;
+    const haveSure = sureId ? Game.s.potions[sureId] || 0 : 0;
+    const offer = sureId ? Object.values(CRYSTAL_SHOP).find((o) => o.goods && o.goods.potions && o.goods.potions[sureId]) : null;
+    const where = [];
+    if (!have) where.push(pot.name + ': na loja da vila, por ' + pot.price + ' de ouro');
+    if (sure && !haveSure && offer) where.push(sure.name + ': na Loja de Cristais, por ' + offer.price + ' cristais');
     body.appendChild(el('div', { class: 'panel', style: { background: '#1d2a1a' } }, [
       el('h3', null, 'Docilizar ' + name + '?'),
-      el('p', { class: 'small' }, 'Uma tentativa por vitória, só com ' + pot.name + ' (você tem ' + have + '). Chance ' + fmtPct(cap.chance, 1) + '. Se ele recusar, vai embora.' + (cap.level ? ' Da Caçada, ele vem no nível ' + cap.level + '.' : '')),
-      have ? null : el('p', { class: 'small muted' }, pot.name + ' é vendida na loja da vila por ' + pot.price + ' de ouro.'),
+      el('p', { class: 'small' }, 'Uma tentativa por vitória: ' + pot.name + ' (você tem ' + have + ', chance ' + fmtPct(cap.chance, 1) + ')'
+        + (sure ? ' ou ' + sure.name + ' (você tem ' + haveSure + ', garantida: 100%)' : '') + '. Se ele recusar, vai embora.' + (cap.level ? ' Da Caçada, ele vem no nível ' + cap.level + '.' : '')),
+      where.length ? el('p', { class: 'small muted' }, where.join(' · ') + '.') : null,
     ]));
-    actions.appendChild(el('button', { class: 'btn', onclick: () => { Net.cmd('boss.release').then((r) => { if (r.state) Game.s = r.state; }).catch(() => {}); done(); } }, 'Deixar ir'));
-    actions.appendChild(el('button', { class: 'btn gold', disabled: have > 0 ? null : true, onclick: () => Game.act(async () => {
-      const r = await Game.cmd('boss.docilize', { potion: cap.potion });
+    const use = (id) => Game.act(async () => {
+      const r = await Game.cmd('boss.docilize', { potion: id });
       Sound.play(r.success ? 'level' : 'error');
       done();
       if (r.success) UI.modal(el('div', null, [UI.monsterCard(r.monster, { hideHp: true }), el('p', { class: 'small ok-text' }, r.monster.name + ' aceitou você e foi para ' + (r.where === 'team' ? 'a equipe.' : 'a reserva.'))]), { title: 'Docilizado!', narrow: true });
       else UI.toast(name + ' recusou a poção e foi embora.', 'bad', 4000);
       Game.notes(r.notes);
-    }) }, 'Usar ' + pot.name));
+    });
+    actions.appendChild(el('button', { class: 'btn', onclick: () => { Net.cmd('boss.release').then((r) => { if (r.state) Game.s = r.state; }).catch(() => {}); done(); } }, 'Deixar ir'));
+    // com a garantida na bolsa, ela é o botão principal; a comum continua lá para quem preferir arriscar
+    if (sure && haveSure) actions.appendChild(el('button', { class: 'btn gold', onclick: () => use(sureId) }, 'Usar ' + sure.name + ' (100%)'));
+    if (!(sure && haveSure) || have) actions.appendChild(el('button', { class: 'btn' + (sure && haveSure ? '' : ' gold'), disabled: have > 0 ? null : true, onclick: () => use(cap.potion) }, 'Usar ' + pot.name));
   },
 
   // ---------------- Configurações (deste aparelho) ----------------
@@ -1664,60 +1682,40 @@ Object.assign(Screens, {
     else UI.toast('Você escolhe o lugar do joystick quando entrar no mapa.', 'ok');
   },
 
-  // ---------------- Conta e segurança ----------------
+  // ---------------- Conta ----------------
+  // v0.40: a conta é a conta Google (sem senha nem código de recuperação: quem entra na conta Google entra no jogo)
+  // ou de convidado, até vincular uma conta Google
   account() {
-    if (!Game.account) return Screens.login();
+    if (!Game.account) return Screens.title();
     Screens.current = 'account';
     if (Game.s) Screens.topbar(); else UI.hideChrome();
-    const oldP = el('input', { type: 'password', autocomplete: 'current-password', maxlength: '72' });
-    const newP = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
-    const newP2 = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
+    const who = el('p', { class: 'small muted' }, 'Usuário (para falar com a equipe do jogo): ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : ''));
+    const guest = Game.isGuest();
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
       el('h1', null, 'Conta'),
-      el('p', { class: 'muted' }, 'Usuário: ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : '')),
-      el('div', { class: 'panel' }, [
-        el('h2', null, 'Trocar senha'),
-        el('label', { class: 'form-field' }, [el('span', null, 'Senha atual'), oldP]),
-        el('label', { class: 'form-field' }, [el('span', null, 'Senha nova (6 ou mais)'), newP]),
-        el('label', { class: 'form-field' }, [el('span', null, 'Repita a senha nova'), newP2]),
-        el('p', { class: 'small muted' }, 'Os outros aparelhos conectados nesta conta saem na hora.'),
-        el('button', { class: 'btn primary', onclick: () => {
-          if (newP.value !== newP2.value) { UI.toast('As senhas novas não são iguais.', 'warn'); return; }
-          Game.act(async () => {
-            await Net.call('POST', 'api/account/password', { old: oldP.value, password: newP.value });
-            oldP.value = newP.value = newP2.value = '';
-            UI.toast('Senha trocada!', 'ok');
-          });
-        } }, 'Trocar senha'),
-      ]),
-      el('div', { class: 'panel' }, [
-        el('h2', null, 'Código de recuperação'),
-        el('p', { class: 'small' }, 'Se esquecer a senha, o código de recuperação permite criar uma nova (na tela de entrar, "Esqueci a senha"). Guarde-o em lugar seguro: ele aparece uma vez só. Gerar outro invalida o anterior.'),
-        el('button', { class: 'btn', onclick: async () => {
-          const f = await Screens.form('Gerar código', [{ key: 'password', label: 'Sua senha', type: 'password', max: 72 }], 'Gerar');
-          if (!f) return;
-          Game.act(async () => {
-            const r = await Net.call('POST', 'api/account/recovery', { password: f.password });
-            const code = el('div', { class: 'recovery-code' }, r.code);
-            const md = UI.modal(el('div', null, [
-              el('p', null, 'Anote este código (vale uma vez só):'), code,
-              el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
-                el('button', { class: 'btn', onclick: () => { try { navigator.clipboard.writeText(r.code); UI.toast('Copiado!'); } catch (e) { UI.toast('Não foi possível copiar.', 'warn'); } } }, 'Copiar'),
-                el('button', { class: 'btn primary', onclick: () => md.close() }, 'Guardei'),
-              ]),
-            ]), { title: 'Código de recuperação', narrow: true });
-          });
-        } }, 'Gerar código de recuperação'),
+      guest ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Conta de convidado'),
+        el('p', { class: 'small' }, 'Vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'),
+        el('p', { class: 'small muted' }, 'Como convidado, o progresso só volta neste aparelho (e some se os dados do navegador forem apagados), e convidado sem jogar há 90 dias é apagado. Vinculando, ele passa a ficar na sua conta Google: o jogo recebe dela só o identificador da conta (nada de e-mail, nome ou foto).'),
+        el('div', { class: 'btn-row' }, [Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google')]),
+        who,
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta')]),
+      ]) : el('div', { class: 'panel' }, [
+        el('h2', null, 'Conta Google'),
+        el('p', { class: 'small' }, 'Você entra no jogo com a sua conta Google. O jogo recebe da Google só o identificador da conta: nada de e-mail, nome, foto ou senha. Para entrar em outro aparelho, use a mesma conta Google.'),
+        who,
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta')]),
       ]),
       el('div', { class: 'panel' }, [
         el('h2', null, 'Apagar conta'),
         el('p', { class: 'small' }, 'Apaga tudo desta conta no servidor: personagem, monstros, itens, amigos e correio. Não dá para desfazer.'),
         el('button', { class: 'btn danger', onclick: async () => {
-          const f = await Screens.form('Apagar conta', [{ key: 'password', label: 'Sua senha', type: 'password', max: 72 }], 'Continuar', true);
+          const who = Game.character ? Game.character.name : Game.account.username;
+          const f = await Screens.form('Apagar conta', [{ key: 'confirm', label: 'Para confirmar, digite ' + (Game.character ? 'o nome do personagem' : 'o nome de usuário') + ': ' + who, max: 40 }], 'Continuar', true);
           if (!f) return;
           if (!(await UI.confirm('Tem certeza? Tudo desta conta será apagado para sempre.', 'Apagar para sempre', true))) return;
           Game.act(async () => {
-            await Net.call('POST', 'api/account/delete', { password: f.password });
+            await Net.call('POST', 'api/account/delete', { confirm: f.confirm });
             World.stop();
             Net.setToken(null);
             Game.account = null; Game.s = null; Game.character = null;
@@ -1728,36 +1726,6 @@ Object.assign(Screens, {
       ]),
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]));
-  },
-  // esqueceu a senha (na tela de entrar)
-  recover() {
-    Screens.current = 'login';
-    UI.hideChrome();
-    const user = el('input', { type: 'text', autocomplete: 'username', maxlength: '16', autocapitalize: 'none', spellcheck: 'false' });
-    const code = el('input', { type: 'text', autocomplete: 'off', maxlength: '40', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX-XXXX' });
-    const pass = el('input', { type: 'password', autocomplete: 'new-password', maxlength: '72' });
-    const form = el('form', { class: 'panel login-form', onsubmit: (e) => {
-      e.preventDefault();
-      Game.act(async () => {
-        const r = await Net.call('POST', 'api/auth/recover', { username: user.value.trim(), code: code.value, password: pass.value });
-        Net.setToken(r.token);
-        const me = await Net.me();
-        Game.account = me.account;
-        Game.character = me.character || null;
-        Game.s = me.state && me.state.phase === 'playing' ? me.state : null;
-        UI.toast('Senha nova definida! Gere outro código de recuperação em Mais › Conta.', 'ok', 5000);
-        Game.continueGame();
-      });
-    } }, [
-      el('h1', null, 'Esqueci a senha'),
-      el('p', { class: 'small muted' }, 'Use o código de recuperação que você gerou em Mais › Conta. Ele vale uma vez só.'),
-      el('label', null, [el('span', null, 'Usuário'), user]),
-      el('label', null, [el('span', null, 'Código de recuperação'), code]),
-      el('label', null, [el('span', null, 'Senha nova'), pass]),
-      el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', type: 'submit' }, 'Definir senha nova'), el('button', { class: 'btn', type: 'button', onclick: () => Screens.login() }, 'Voltar')]),
-    ]);
-    UI.setScreen(el('div', { class: 'title-screen login-screen' }, [UI.logoCanvas(4), form]));
-    setTimeout(() => user.focus(), 60);
   },
 
   // ---------------- Moderação (só equipe) ----------------

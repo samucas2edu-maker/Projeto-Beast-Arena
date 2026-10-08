@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { startServer, clientCode, scoreboard, sleep, ROOT } = require('./test-lib');
+const { startServer, clientCode, scoreboard, sleep, fakeGoogle, googleFlow, ROOT } = require('./test-lib');
 
 // "Google Play" de mentira: OAuth (confere a assinatura do JWT com a chave pública da conta de
 // serviço), compras de produtos, confirmação e estornos. O comportamento vem do token.
@@ -334,10 +334,30 @@ const { check, section } = sb;
     const perDay = Math.round(24 * 60 / G.ENERGY.regenMinutes);
     check('energia: +1 a cada 6 min, ' + perDay + ' por dia, teto de um dia inteiro', G.ENERGY.regenMinutes === 6 && perDay === 240 && G.ENERGY.max === perDay);
     check('missões diárias somam mais um dia de energia (o dobro da base)', G.DAILY_MISSIONS.reduce((a, m) => a + (m.reward.energy || 0), 0) === perDay);
-    // poções especiais
+    // poções especiais (v0.40): por cristais, só as garantidas; nada comprado com cristais depende de sorte
+    check('Loja de Cristais: nenhuma poção na sorte (as de chefe são as garantidas, 100%)', ['harmony3', 'sovereign', 'celestial'].every((k) => !G.CRYSTAL_SHOP[k])
+      && Object.values(G.CRYSTAL_SHOP).every((o) => !o.goods || !o.goods.potions || Object.keys(o.goods.potions).every((id) => G.POTIONS[id].sure)));
+    check('garantidas: o custo médio de antes (20 cristais com 8% e 80 com 3%)', G.CRYSTAL_SHOP.sovereignSure.price === 250 && G.CRYSTAL_SHOP.celestialSure.price === 2700
+      && G.POTIONS.sovereignSure.boss === 'regional' && G.POTIONS.celestialSure.boss === 'global' && !G.WILD_POTION_IDS.includes('sovereignSure') && !G.WILD_POTION_IDS.includes('celestialSure'));
+    // Harmonia Garantida: o custo médio de antes (a Harmonia custava 8 cristais cada: 3 por 24) no selvagem mais difícil
+    // em que ela vale: mesmo nível do seu monstro mais forte e docilidade no piso (refeito com as fórmulas do jogo)
+    const minTame = G.tameChance({ docility: 0, level: G.MAX_LEVEL }, G.MAX_LEVEL, G.POTIONS.harmony.efficacy, 0);
+    const harmonyFair = Math.ceil(8 / minTame - 1e-9);
+    check('Harmonia Garantida: 8 cristais / a menor chance com a Harmonia (' + minTame.toFixed(3) + ') = ' + harmonyFair + ' cristais', harmonyFair === 250
+      && G.CRYSTAL_SHOP.harmonySure.price === harmonyFair && G.docilityChance({ docility: 0, level: 1 }) === 0.02 && G.tameLevelMult(50, 50) === G.TAME_LEVEL.same
+      && G.WILD_POTION_IDS.includes('harmonySure') && !G.POTIONS.harmonySure.boss, String(G.CRYSTAL_SHOP.harmonySure.price));
+    T.grant('ana_eco', (p) => { p.crystals = Math.max(p.crystals, 3000); });
     st = await T.state(A);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestialSure' });
+    check('Poção Celeste Garantida por cristais', r.status === 200 && r.json.state.potions.celestialSure === (st.potions.celestialSure || 0) + 1 && r.json.state.crystals === st.crystals - G.CRYSTAL_SHOP.celestialSure.price);
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestial' });
-    check('Poção Celeste por cristais', r.status === 200 && r.json.state.potions.celestial === (st.potions.celestial || 0) + 1);
+    check('a Poção Celeste comum (na sorte) não se compra com cristais', r.status === 400);
+    T.grant('ana_eco', (p) => { p.crystals = Math.max(p.crystals, 3000); });   // (o resto da seção ainda gasta cristais)
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'harmonySure' });
+    check('Poção Harmonia Garantida por cristais', r.status === 200 && r.json.state.potions.harmonySure === (st.potions.harmonySure || 0) + 1 && r.json.state.crystals === st.crystals - G.CRYSTAL_SHOP.harmonySure.price);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'harmony3' });
+    check('as Poções Harmonia comuns (na sorte) não se compram mais com cristais', r.status === 400);
     // tinta
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue: 13 });
     check('tom fora da lista: recusado', r.status === 400);
@@ -513,8 +533,19 @@ const { check, section } = sb;
     const crB0 = (await T.state(B)).crystals;
     r = await T.cmd(B.token, 'store.test', { product: 'cristais_330' });
     check('compra de teste entrega os cristais (com bônus)', r.status === 200 && r.json.state.crystals === crB0 + 330 && r.json.state.stats.crystalsBought === 330);
+    const stP = await T.state(B);
     r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
-    check('pacote inicial: cristais, ouro, DNA e poções', r.status === 200 && r.json.state.potions.sovereign >= 1 && r.json.state.potions.serene >= 5);
+    // v0.40: compra com dinheiro não traz poção (docilizar depende de sorte): as 5 Serenas e a Soberana viraram o ouro
+    // do preço delas na loja da vila (5 × 100 + 600 = 1.100, somados aos 1.000 de antes)
+    const pk = T.content().packs.pacote_inicial;
+    // (uma conquista que abra no mesmo comando também dá prêmio: entra na conta)
+    const stP1 = r.json.state || {};
+    const achP = Object.keys(stP1.achievements || {}).filter((id) => !(stP.achievements || {})[id]).map((id) => T.content().achievements[id].rewards || {});
+    const achSum = (k) => achP.reduce((a, x) => a + (x[k] || 0), 0);
+    check('pacote inicial: cristais, ouro (2.100, com o das poções de antes) e DNA, sem poção', r.status === 200 && pk.rewards.gold === 1000 + 5 * G.POTIONS.serene.price + G.POTIONS.sovereign.price && !pk.rewards.potions
+      && stP1.crystals === stP.crystals + 200 + achSum('crystals') && stP1.gold === stP.gold + 2100 + achSum('gold') && stP1.dna === stP.dna + 200 + achSum('dna')
+      && G.POTION_IDS.every((id) => (stP1.potions[id] || 0) === (stP.potions[id] || 0) + achP.reduce((a, x) => a + ((x.potions || {})[id] || 0), 0)),
+      JSON.stringify(r.json.state ? { gold: stP1.gold - stP.gold, dna: stP1.dna - stP.dna, crystals: stP1.crystals - stP.crystals, ach: achP } : r.json));
     r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
     check('pacote inicial só uma vez por conta', r.status === 409);
     r = await T.cmd(B.token, 'store.test', { product: 'nao_existe' });
@@ -622,7 +653,7 @@ const { check, section } = sb;
       // o selvagem de nível mais alto (acima do 90) que não mora na água
       const pick = () => [...inst().monsters.values()].filter((x) => x.state !== 'fight' && !x.lockedBy && x.mon.level > G.CAPTURE_MAX_LEVEL && !G.familyAquatic(x.mon.family))
         .sort((a, b) => b.mon.level - a.mon.level)[0];
-      let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [];
+      let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [], nearZero = 1, sure = null;
       for (let k = 0; k < 8 && !tamed; k++) {
         T.grant('ana_eco', (p) => { for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
         const w = pick();
@@ -652,15 +683,25 @@ const { check, section } = sb;
           if ((st1.potions[id] || 0) !== (st0.potions[id] || 0) + n) potOk = false;
         }
         wildLevel = r.json.battle.setup.teamB[0].level;
-        // docilizar (o líder, se for bando) até aceitar ou fugir
-        for (let t = 0; t < 12; t++) {
-          const d = await T.cmd(A.token, 'battle.docilize', { battleId: r.json.battle.id, potion: 'harmony', pick: 0 });
-          if (d.status !== 200) break;
-          if (d.json.success) { tamed = d.json.monster; break; }
-          if (!d.json.refight || !d.json.refight.canDocilize) break;
-        }
-        if (!tamed) await T.cmd(A.token, 'battle.release', { battleId: r.json.battle.id });
+        // v0.40: dociliza (o líder, se for bando) com a Harmonia Garantida (Loja de Cristais), que não passa pelo sorteio.
+        // Para provar, a chance fica praticamente zero: o registro da luta passa a dizer que a equipe era do nível 1 (o
+        // selvagem fica uns 90 níveis acima, e cada nível acima corta a chance pela metade). Sem a poção, recusado; com
+        // ela, dociliza na primeira tentativa
+        const bid = r.json.battle.id;
+        const rec = T.db.loadBattle(bid);
+        rec.setup.teamA.forEach((m) => { m.level = 1; });
+        T.db.saveBattle(rec);
+        nearZero = G.tameChance(rec.setup.teamB[0], 1, G.POTIONS.harmony.efficacy, 1);
+        T.grant('ana_eco', (p) => { p.potions.harmonySure = 0; });
+        const no = await T.cmd(A.token, 'battle.docilize', { battleId: bid, potion: 'harmonySure', pick: 0 });
+        T.grant('ana_eco', (p) => { p.potions.harmonySure = 1; });
+        const d = await T.cmd(A.token, 'battle.docilize', { battleId: bid, potion: 'harmonySure', pick: 0 });
+        sure = { noPotion: no.status, status: d.status, success: !!(d.json && d.json.success), chance: d.json && d.json.chance, left: d.json && d.json.state ? d.json.state.potions.harmonySure : null };
+        if (d.status === 200 && d.json.success) tamed = d.json.monster;
+        else await T.cmd(A.token, 'battle.release', { battleId: bid });
       }
+      check('Harmonia Garantida: sem ela, recusado; com ela, dociliza na primeira mesmo com a chance praticamente zero (e é gasta)',
+        !!sure && sure.noPotion === 409 && sure.status === 200 && sure.success && sure.chance === 1 && sure.left === 0 && nearZero < 1e-20, JSON.stringify({ sure, nearZero }));
       check('vitória no abismo do Vazio: ouro e DNA pelo nível (bem mais que no começo do jogo)', battles.length > 0 && battles.every((b) => b.gold >= Math.round(G.battleGold(b.lv, 'wild') * G.ECONOMY.wildAlphaMult * 0.99) && b.gold > 20 * G.battleGold(1, 'wild') && b.dna >= G.battleDna(91, 'wild')),
         JSON.stringify(battles));
       check('cristais das vitórias (chance pelo nível) e poções que caíram: o que veio no resultado está no progresso', wins > 0 && crOk && potOk, JSON.stringify(battles));
@@ -757,10 +798,11 @@ const { check, section } = sb;
 
   // ---------------- Google Play (com uma Play de mentira) ----------------
   const F = await fakePlay();
+  const FG = await fakeGoogle();   // o login com o Google (a exclusão de conta pela web passa por ele)
   const RTDN = 'segredo-dos-avisos-0123456789';
-  const P = await startServer({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
+  const P = await startServer(Object.assign({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
     legalName: 'Estúdio <Teste>', legalEmail: 'contato@teste.invalid',
-    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } });
+    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } }, FG.opts));
   try {
     section('Compras com dinheiro: Google Play');
     const C1 = await P.newPlayer('carla_play', 'Carla Play');
@@ -987,19 +1029,27 @@ const { check, section } = sb;
       const r2 = await fetch(P.base + '/privacidade.html', { headers: { 'If-None-Match': (await fetch(P.base + '/privacidade.html')).headers.get('etag') } });
       check('página legal com cache (304 quando não mudou)', r2.status === 304);
     }
-    r = await P.req('POST', '/api/auth/delete', { username: 'davi_play', password: 'errada99' });
-    check('excluir pela web com senha errada: recusado', r.status === 401);
-    r = await P.req('POST', '/api/auth/delete', { username: 'carla_play', password: 'segredo1' });
+    // excluir pela web (v0.40): entra com a conta Google, vê de quem é a conta e confirma
+    P.linkGoogle('carla_play', '7007007');
+    let g = await googleFlow(P.base, FG, { sub: '7007007', mode: 'delete' });
+    r = await P.req('POST', '/api/auth/google/delete', { code: g.code });
+    check('excluir pela web: entra com a conta Google e vê de quem é a conta', g.page === '/excluir-conta.html' && r.status === 200 && r.json.found === true && r.json.name === 'Carla Play', JSON.stringify(r.json));
+    r = await P.req('POST', '/api/auth/google/delete', { code: 'codigo-inventado-0123456789abcdefghijklmnop', confirm: true });
+    check('excluir pela web com código inventado: recusado', r.status === 400 && !!P.db.accountByName('carla_play'));
+    r = await P.req('POST', '/api/auth/google/delete', { code: g.code, confirm: true });
     check('excluir a conta pela web', r.status === 200 && !P.db.accountByName('carla_play'));
     const left = P.db.purchaseByToken('play', 'ok-token-0001');
     check('a compra continua registrada, sem dono', left && left.account_id === null);
-    r = await P.req('POST', '/api/auth/login', { username: 'carla_play', password: 'segredo1' });
-    check('conta excluída não entra mais', r.status === 401);
+    g = await googleFlow(P.base, FG, { sub: '7007007' });
+    r = await P.req('POST', '/api/auth/google/finish', { code: g.code });
+    check('a conta excluída não volta: a mesma conta Google entra numa conta nova, vazia', r.status === 200 && r.json.created === true
+      && (await P.req('GET', '/api/me', undefined, r.json.token)).json.character === null);
   } catch (e) {
     check('sem erro inesperado (Play)', false, e.stack);
   } finally {
     P.close();
     F.server.close();
+    FG.close();
   }
   console.log('\n' + sb.pass + ' passaram, ' + sb.fail + ' falharam');
   process.exit(sb.fail ? 1 : 0);

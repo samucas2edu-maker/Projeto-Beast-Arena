@@ -25,21 +25,21 @@
     },
     "pacote_inicial": {
       "name": "Pacote Inicial",
-      "desc": "200 cristais, 1.000 ouro, 200 DNA, 5 Poções Serenas e 1 Poção Soberana. Uma vez por conta.",
+      "desc": "200 cristais, 2.100 ouro e 200 DNA. Uma vez por conta.",
       "crystals": 200,
-      "rewards": { "gold": 1000, "dna": 200, "potions": { "serene": 5, "sovereign": 1 } },
+      "rewards": { "gold": 2100, "dna": 200 },
       "once": true,
       "price": "R$ 9,99"
     },
     "passe_temporada": {
       "name": "Passe de Temporada Premium",
-      "desc": "Libera a trilha premium da temporada atual (cristais, energia, DNA, poções especiais e a Aura da Temporada) e dá +50% de XP aos monstros e às profissões até o fim dela.",
+      "desc": "Libera a trilha premium da temporada atual (cristais, energia, DNA, ouro e a Aura da Temporada) e dá +50% de XP aos monstros e às profissões até o fim dela.",
       "seasonPass": true,
       "price": "R$ 14,99"
     },
     "passe_pesca": {
       "name": "Festival da Pesca Premium",
-      "desc": "Libera a trilha premium do Festival da Pesca desta edição: 33 Minhocas Douradas, 130 cristais, energia, DNA, poções especiais, o Nome das Marés e a Aura das Profundezas.",
+      "desc": "Libera a trilha premium do Festival da Pesca desta edição: 33 Minhocas Douradas, 130 cristais, energia, DNA, ouro, o Nome das Marés e a Aura das Profundezas.",
       "eventPass": "festival_pesca",
       "price": "R$ 9,99"
     },

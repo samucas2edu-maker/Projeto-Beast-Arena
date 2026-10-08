@@ -67,7 +67,9 @@ const WorldView = {
       el('div', { class: 'wh-right' }, [this.hud.channel, this.hud.net]),
     ]));
     hud.appendChild(this.hud.banner);
-    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', placeholder: 'Mensagem (/w nome: sussurro · /g: grupo · /r: responder)', enterkeyhint: 'send', autocomplete: 'off' });
+    // convidado (v0.40): lê o chat, mas só fala depois de vincular a conta Google (o servidor confere e a tela oferece o vínculo)
+    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', enterkeyhint: 'send', autocomplete: 'off',
+      placeholder: Game.isGuest() ? 'Convidado: vincule sua conta Google para conversar' : 'Mensagem (/w nome: sussurro · /g: grupo · /r: responder)' });
     chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { const t = chatInput.value.trim(); if (t) World.say(t); chatInput.value = ''; this.toggleChat(false); }

@@ -10,7 +10,14 @@ const TOKEN_KEY = 'beastArena.token';
 
 class NetError extends Error {
   // kind: 'offline' (sem conexão) | 'auth' (sessão inválida) | 'server' (recusado/erro)
-  constructor(kind, message, status) { super(message); this.kind = kind; this.status = status || 0; }
+  // need: o que oferecer junto com o aviso ('link': vincular a conta Google, conta de convidado); data: a resposta
+  constructor(kind, message, status, data) {
+    super(message);
+    this.kind = kind;
+    this.status = status || 0;
+    this.need = (data && data.need) || null;
+    this.data = data || null;
+  }
 }
 
 const Net = {
@@ -38,13 +45,14 @@ const Net = {
     }
     let json = null;
     try { json = await r.json(); } catch (e) { /* resposta sem JSON */ }
-    if (r.status === 401 && !path.startsWith('api/auth/')) {
+    // 401 = a sessão deste aparelho acabou (no login, é só o código que venceu; no vínculo, é a sessão mesmo)
+    if (r.status === 401 && (!path.startsWith('api/auth/') || path.startsWith('api/auth/google/link'))) {
       this.setToken(null);
       throw new NetError('auth', (json && json.error) || 'Sessão expirada. Entre de novo.', 401);
     }
     if (!r.ok) {
       if (!json && r.status >= 500) throw new NetError('offline', 'O servidor não respondeu. Tente de novo em instantes.', r.status);
-      throw new NetError('server', (json && json.error) || 'Erro ' + r.status + ' no servidor.', r.status);
+      throw new NetError('server', (json && json.error) || 'Erro ' + r.status + ' no servidor.', r.status, json);
     }
     return json || {};
   },
@@ -52,8 +60,21 @@ const Net = {
   config() { return this.call('GET', 'api/config'); },
   showcase() { return this.call('GET', 'api/showcase'); },
   me() { return this.call('GET', 'api/me'); },
-  async register(username, password) { const r = await this.call('POST', 'api/auth/register', { username, password }); this.setToken(r.token); return r; },
-  async login(username, password) { const r = await this.call('POST', 'api/auth/login', { username, password }); this.setToken(r.token); return r; },
+  // entrar com a conta Google (v0.40): a página vai para o servidor, que leva à página da Google; a volta
+  // traz ?auth=<código de uso único>, trocado pela sessão em googleFinish (Game.boot)
+  googleStart(mode) { location.href = 'api/auth/google/start' + (mode ? '?mode=' + encodeURIComponent(mode) : ''); },
+  async googleFinish(code) { const r = await this.call('POST', 'api/auth/google/finish', { code }); this.setToken(r.token); return r; },
+  // jogar como convidado (v0.40): conta nova, sem a conta Google, até vincular uma
+  async guest() { const r = await this.call('POST', 'api/auth/guest', {}); this.setToken(r.token); return r; },
+  // vincular a conta Google ao convidado: um bilhete de uso único (com a sessão) e a ida à Google com ele; a volta
+  // traz ?auth=<código>&modo=vincular, entregue em linkFinish (com a sessão do convidado)
+  async linkStart() {
+    const r = await this.call('POST', 'api/auth/google/link-ticket', {});
+    location.href = 'api/auth/google/start?mode=link&ticket=' + encodeURIComponent(r.ticket);
+  },
+  linkFinish(code) { return this.call('POST', 'api/auth/google/link', { code }); },
+  // entrar sem Google, pelo nome de usuário: só no modo dev (o servidor de produção nem tem a rota)
+  async devLogin(username) { const r = await this.call('POST', 'api/auth/dev', { username }); this.setToken(r.token); return r; },
   async logout() { try { await this.call('POST', 'api/auth/logout', {}); } catch (e) { /* sai mesmo sem resposta */ } this.setToken(null); },
   // comando do jogo: o servidor devolve { ok, ...resposta, state }
   cmd(name, args) { return this.call('POST', 'api/cmd', { cmd: name, args: args || {} }); },

@@ -140,7 +140,8 @@ const World = {
       case 'emo': { const e = this.ents.get(m.id); if (e) e.emote = { id: m.e, until: performance.now() + 2600 }; break; }
       case 'enc': this.emit('encounter', m); break;
       case 'note': this.emit('note', m); break;
-      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.pendingGather = null; this.emit('err', m.text); break;
+      // need 'link': conta de convidado tentando falar ou trocar (v0.40): a tela oferece vincular a conta Google
+      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.pendingGather = null; this.emit(m.need === 'link' ? 'needLink' : 'err', m.text); break;
       case 'info': this.emit('info', m.text); break;
       case 'sys': this.pushChat({ kind: 'sys', name: 'Aviso', text: m.text }); this.emit('sys', m.text); break;
       // notícia para todo mundo (vitória num duelo): só no chat, sem alerta

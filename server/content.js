@@ -118,13 +118,20 @@ function loadContent(G, dir = DIR) {
       else if (k === 'crystals') { if (!isInt(v, 1, 10000)) E('crystals: de 1 a 10000'); }
       else if (k === 'dna') { if (!isInt(v, 1, 100000)) E('dna: de 1 a 100000'); }
       else if (k === 'energy') { if (!isInt(v, 1, 300)) E('energy: de 1 a 300'); }
-      else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.join(', ') + ')'); }
+      // as garantidas (crystalOnly, v0.40) são só da Loja de Cristais: nunca prêmio do conteúdo
+      else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && !G.POTIONS[id].crystalOnly && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly).join(', ') + '; as garantidas são só da Loja de Cristais)'); }
       else if (k === 'items') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => itemExists(id) && isInt(n, 1, 999))) E('items: { "tonic": 2 } com itens existentes'); }
       else if (k === 'titles') { if (!Array.isArray(v) || !v.every((t) => isStr(t, 30))) E('titles: lista de títulos (até 30 letras)'); }
       else if (k === 'cosmetics') { if (!Array.isArray(v) || !v.every((c) => own(G.COSMETICS, c) && G.COSMETICS[c].exclusive !== 'sub')) E('cosmetics: lista de cosméticos (' + G.COSMETIC_IDS.filter((c) => G.COSMETICS[c].exclusive !== 'sub').join(', ') + ')'); }
       else if (k === 'flags' && allowFlags) { if (!Array.isArray(v) || !v.every((x) => ID_RE.test(String(x)))) E('flags: lista de marcadores'); }
       else E('recompensa desconhecida: "' + k + '"');
     }
+  }
+  // compra com dinheiro (pacotes da loja e trilhas premium) não traz poção (v0.40, pedido do dono do jogo): docilizar
+  // depende de sorte, e nada comprado pode depender dela (classificação indicativa e ECA Digital; CLAUDE.md). Dê o ouro
+  // do preço da loja da vila no lugar
+  function checkPaid(r, E) {
+    if (isObj(r) && isObj(r.potions) && Object.keys(r.potions).length) E('poções não entram em compra com dinheiro (docilizar depende de sorte): dê o ouro do preço da loja da vila no lugar');
   }
   // ---------------- conquistas (conteudo/conquistas.json) ----------------
   const achievements = {};
@@ -156,7 +163,7 @@ function loadContent(G, dir = DIR) {
     if (!/^[a-z0-9][a-z0-9_.]{0,39}$/.test(id)) { E('id inválido (use a-z, 0-9, _ e ., como no Play Console)'); continue; }
     if (!isObj(k) || !isStr(k.name, 40) || !isStr(k.desc, 200)) { E('"name" (até 40) e "desc" (até 200) obrigatórios'); continue; }
     if (!isInt(k.crystals || 0, 0, 100000) || !isInt(k.bonus || 0, 0, 100000)) E('"crystals" e "bonus": inteiros de 0 a 100000');
-    if (k.rewards != null) { checkRewards(k.rewards, (m) => E('rewards: ' + m), false); if (isObj(k.rewards) && k.rewards.crystals) E('rewards: use "crystals" do pacote, não dentro de "rewards"'); }
+    if (k.rewards != null) { checkRewards(k.rewards, (m) => E('rewards: ' + m), false); checkPaid(k.rewards, (m) => E('rewards: ' + m)); if (isObj(k.rewards) && k.rewards.crystals) E('rewards: use "crystals" do pacote, não dentro de "rewards"'); }
     if (k.pass != null && (!isObj(k.pass) || !isInt(k.pass.days, 1, 90) || !isInt(k.pass.daily, 1, 1000))) E('"pass": { "days": 1 a 90, "daily": 1 a 1000 }');
     if (k.price != null && !isStr(k.price, 30)) E('"price": texto de referência (até 30 letras)');
     if (k.seasonPass != null && k.seasonPass !== true) E('"seasonPass": true (libera o Passe de Temporada premium)');
@@ -185,7 +192,7 @@ function loadContent(G, dir = DIR) {
     else P.tiers.forEach((t, i) => {
       if (!isObj(t) || (!t.free && !t.premium)) return E('tiers[' + i + ']: { "free": recompensa, "premium": recompensa }');
       if (t.free) checkRewards(t.free, (m) => E('tiers[' + i + '].free: ' + m), false);
-      if (t.premium) checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false);
+      if (t.premium) { checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false); checkPaid(t.premium, (m) => E('tiers[' + i + '].premium: ' + m)); }
     });
     if (P.product != null && !(own(packs, P.product) && packs[P.product].seasonPass)) E('"product": pacote de conteudo/loja.json com "seasonPass": true');
     pass = { name: P.name, days: P.days, startAt, xpPerTier: P.xpPerTier, xp: Object.assign({}, P.xp || {}), tiers: Array.isArray(P.tiers) ? P.tiers : [], product: P.product || null };
@@ -211,7 +218,7 @@ function loadContent(G, dir = DIR) {
     else ev.tiers.forEach((t, i) => {
       if (!isObj(t) || (!t.free && !t.premium)) return E('tiers[' + i + ']: { "free": recompensa, "premium": recompensa }');
       if (t.free) checkRewards(t.free, (m) => E('tiers[' + i + '].free: ' + m), false);
-      if (t.premium) checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false);
+      if (t.premium) { checkRewards(t.premium, (m) => E('tiers[' + i + '].premium: ' + m), false); checkPaid(t.premium, (m) => E('tiers[' + i + '].premium: ' + m)); }
     });
     if (ev.kind === 'pesca' && !(isObj(ev.worm) && G.JOB_RARITY_IDS.every((r) => isNum(ev.worm[r], 0, 1)) && Object.keys(ev.worm).every((r) => G.JOB_RARITY_IDS.includes(r))))
       E('"worm": chance de achar a minhoca por raridade do recurso (' + G.JOB_RARITY_IDS.join(', ') + ', de 0 a 1)');
@@ -295,7 +302,7 @@ function loadContent(G, dir = DIR) {
     // catálogo próprio de um vendedor (sem ele: todas as poções e consumíveis com preço)
     let shop = null;
     if (n.shop != null) {
-      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => G.POTION_IDS.includes(x) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções e itens com preço');
+      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => (G.POTION_IDS.includes(x) && !G.POTIONS[x].crystalOnly) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções (as garantidas são só da Loja de Cristais) e itens com preço');
       else shop = n.shop.slice();
     }
     const role = n.role != null ? n.role : trainer ? 'trainer' : null;
@@ -346,7 +353,7 @@ function loadContent(G, dir = DIR) {
         case 'flag': if (!ID_RE.test(String(v))) E('flag: nome inválido'); if (fx.value != null && typeof fx.value !== 'boolean') E('flag.value: true/false'); break;
         case 'quest': if (!questIds.has(v)) E('missão desconhecida: ' + v); break;
         case 'gold': if (!isInt(v, 1, 100000)) E('gold: de 1 a 100000'); break;
-        case 'potion': if (!G.POTION_IDS.includes(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.join('/') + ' e "qty" de 1 a 50'); break;
+        case 'potion': if (!G.POTION_IDS.includes(v) || G.POTIONS[v].crystalOnly || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly).join('/') + ' e "qty" de 1 a 50 (as garantidas são só da Loja de Cristais)'); break;
         case 'item': case 'take': if (!itemExists(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 999)) E(k + ': item existente e "qty" de 1 a 999'); break;
         case 'title': if (!isStr(v, 30)) E('title: nome do título (até 30 letras)'); break;
         case 'heal': break;

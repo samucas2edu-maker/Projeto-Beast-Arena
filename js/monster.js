@@ -345,6 +345,11 @@ const capturedLevel = (level) => Math.max(1, Math.min(Math.round(level || 1), CA
 function tameChance(wild, topLevel, efficacy, bonus) {
   return Math.min(0.99, docilityChance(wild) * tameLevelMult(wild.level, topLevel) * efficacy * (1 + (bonus || 0)));
 }
+// docilizou? A poção garantida (sure, v0.40: só da Loja de Cristais) não depende de sorte; as outras, o sorteio do
+// servidor (roll em [0, 1)) contra a chance. Vale para selvagens e chefes
+function tameSucceeds(potion, chance, roll) {
+  return !!(potion && potion.sure) || roll < chance;
+}
 
 // ---------- Experiência ----------
 // XP de cada monstro da equipe de 3 ao vencer um Alfa deste nível (a unidade da curva de XP)

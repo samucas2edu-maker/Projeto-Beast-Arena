@@ -10,20 +10,23 @@
 //   banir <usuario> <horas|0> [motivo...]   0 = para sempre
 //   desbanir <usuario>
 //   silenciar <usuario> <minutos>
-//   senha <usuario> <senha-nova>            troca a senha (e derruba as sessões)
+//   sair <usuario>                          encerra as sessões abertas (todos os aparelhos)
 //   correio <usuario|todos> <assunto> <texto> [ouro] [cristais] [dna]
 //   cristais <usuario>                      saldo de cristais e DNA e o extrato de cristais
 //   compras [usuario]                       últimas compras com dinheiro (Google Play e teste)
 //   denuncias                               denúncias abertas
 //   backup [arquivo]                        cópia do banco agora
 //
+// <usuario> é o nome de usuário da conta (o que aparece em Mais › Conta; nas contas Google, "jogador_..."),
+// ou o nome do personagem (sem diferenciar acento e maiúscula; com espaço, entre aspas).
 // Mudanças de cargo e punições valem na hora para comandos novos; quem já
 // está no mundo pode precisar entrar de novo para ver tudo atualizado.
 // =============================================================
 'use strict';
 const path = require('path');
 const { openDb } = require('../server/db');
-const { hashPassword, validateCredentials, FOREVER, fmtDate } = require('../server/auth');
+const { FOREVER, fmtDate } = require('../server/auth');
+const { nameKey } = require('../server/names');
 const { backupTo } = require('../server/backup');
 
 const ROOT = path.join(__dirname, '..');
@@ -43,8 +46,10 @@ if (!cmd) usage();
 (async () => {
   const db = openDb(dbPath);
   const log = (action, target, detail) => db.insertModLog(null, action + ' (terminal)', target, detail || null, Date.now());
+  // conta pelo nome de usuário ou pelo nome do personagem
   const account = (u) => {
-    const a = u && db.accountByName(u);
+    let a = u && db.accountByName(u);
+    if (!a && u) { const ch = db.characterByKey(nameKey(u)); a = ch ? db.accountById(ch.id) : null; }
     if (!a) usage('conta não encontrada: ' + u);
     return a;
   };
@@ -115,13 +120,11 @@ if (!cmd) usage();
         console.log(m ? a.username + ' silenciado por ' + m + ' min.' : a.username + ' pode falar.');
         break;
       }
-      case 'senha': {
+      case 'sair': {
         const a = account(rest[0]);
-        validateCredentials(a.username, rest[1]);
-        db.setPassword(a.id, await hashPassword(rest[1]));
         db.deleteOtherSessions(a.id, null);
-        log('senha', a.id);
-        console.log('Senha de ' + a.username + ' trocada (as sessões abertas foram encerradas).');
+        log('sair', a.id);
+        console.log('Sessões de ' + a.username + ' encerradas: entra de novo com a conta Google.');
         break;
       }
       case 'correio': {

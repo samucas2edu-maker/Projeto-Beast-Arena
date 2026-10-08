@@ -12,7 +12,7 @@
 // =============================================================
 
 const crypto = require('crypto');
-const { HttpError } = require('./auth');
+const { HttpError, linkNeeded } = require('./auth');
 const { createStory } = require('./story');
 const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
@@ -528,9 +528,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   };
 
   // loja e laboratório são NPCs: é preciso estar perto deles
-  // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis
+  // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis (menos as que só o
+  // Fabricante faz e as garantidas, que são só da Loja de Cristais)
   const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
-    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft && !G.POTIONS[id].crystalOnly).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
   Cmd['shop.list'] = (ctx) => {
     need(ctx);
     const npc = needRole(ctx, 'shop', 'um vendedor');
@@ -885,17 +886,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       pick = rec.pick != null ? rec.pick : a.pick != null ? int(a.pick, 'Monstro', 0, rec.setup.teamB.length - 1) : 0;
       rec.pick = pick;
     }
+    const pot = G.POTIONS[potion];
     p.potions[potion]--;
     progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
     ctx.dirty = true;
     const wild = rec.setup.teamB[pick];
     // joias (e algumas montarias) do treinador e o petisco do Domador (v0.30) aumentam a docilidade dos monstros enfrentados
-    const treat = p.treat && p.treat.tries > 0 ? p.treat.bonus : 0;
-    if (p.treat) { p.treat.tries--; if (!(p.treat.tries > 0)) p.treat = null; }
+    // (a garantida não depende da chance: o petisco fica para a próxima tentativa)
+    const treat = !pot.sure && p.treat && p.treat.tries > 0 ? p.treat.bonus : 0;
+    if (!pot.sure && p.treat) { p.treat.tries--; if (!(p.treat.tries > 0)) p.treat = null; }
     // diferença de nível (v0.34): o selvagem comparado ao monstro mais forte de quem lutou (o nível de quando a luta começou)
     const top = Math.max(1, ...rec.setup.teamA.map((m) => m.level || 1));
-    const chance = G.tameChance(wild, top, G.POTIONS[potion].efficacy, (G.trainerFx(p).docility || 0) + treat);
-    if (rand() < chance) {
+    // a Harmonia Garantida (Loja de Cristais, v0.40) docila sem sorteio; o resto das regras (nível máximo) vale igual
+    const chance = pot.sure ? 1 : G.tameChance(wild, top, pot.efficacy, (G.trainerFx(p).docility || 0) + treat);
+    if (G.tameSucceeds(pot, chance, rand())) {
       // nível máximo de docilização (v0.36): acima do 90, vem no 90 (com os atributos do 90; o resto, só com XP)
       const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
       if (p.monsters[mon.id]) mon.id = newId('m');
@@ -1014,12 +1018,19 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
   const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY, jobs.READ_ONLY));
+  // conta de convidado (v0.40): o que só vale com a conta Google vinculada (o resto da lista fica no tempo real: chat,
+  // sussurro e grupo em server/social.js; e a compra pela Play em server/index.js)
+  const LINK_REQUIRED = {
+    'market.create': 'negociar no Mercado', 'market.fill': 'negociar no Mercado', 'market.cancel': 'negociar no Mercado',
+    'store.test': 'comprar',
+  };
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
     run(account, cmd, args) {
       const h = Object.prototype.hasOwnProperty.call(Cmd, cmd) ? Cmd[cmd] : null;
       if (!h || (h.dev && !dev)) fail(404, 'Comando desconhecido.');
+      if (account.guest && Object.prototype.hasOwnProperty.call(LINK_REQUIRED, cmd)) throw linkNeeded(LINK_REQUIRED[cmd]);
       const argv = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
       const ctx = { account, p: null, dirty: false, after: null, keepOnFail: false };
       const exec = () => {

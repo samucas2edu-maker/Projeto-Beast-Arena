@@ -13,6 +13,8 @@
 //    dos monstros; a vitória aparece no chat de todo mundo e o placar entre os
 //    dois fica guardado (vitórias, derrotas e empates contra cada jogador)
 //  - "Não perturbe": quem liga não recebe convites de duelo nem sussurros
+//  - conta de convidado (v0.40): lê o chat, mas só fala (mapa, grupo,
+//    sussurro) e troca depois de vincular a conta Google
 // =============================================================
 
 const { nameKey } = require('./names');
@@ -414,8 +416,20 @@ function createSocial(H) {
     }
   }
 
+  // ---------------- conta de convidado (v0.40) ----------------
+  // lê o chat, mas só fala (mapa, grupo e sussurro) e troca depois de vincular a conta Google; o aparelho recebe o
+  // aviso com need: 'link' e oferece o vínculo
+  const guest = (s) => !!(s && s.account && s.account.guest);
+  const needLink = (s, what) => send(s, { t: 'err', text: 'Vincule sua conta Google para ' + what + '.', need: 'link' });
+
   // ---------------- mensagens ----------------
   function attach() {
+    // toda fala de jogador passa por aqui (world.passSay: chat do mapa, do grupo e sussurro)
+    world.onSay((s) => {
+      if (!guest(s)) return undefined;
+      needLink(s, 'conversar');
+      return false;
+    });
     world.handle('whisper', (s, a) => { if (typeof a.to === 'string') whisper(s, a.to, a.text); });
     world.handle('party.say', (s, a) => partySay(s, a.text));
     world.handle('party.invite', (s, a) => {
@@ -469,8 +483,10 @@ function createSocial(H) {
     });
 
     world.handle('trade.request', (s, a) => {
+      if (guest(s)) { needLink(s, 'trocar'); return; }
       const o = world.sessionByEntity(s, a.id);
       if (!o || o === s) { err(s, 'Esse jogador não está aqui.'); return; }
+      if (guest(o)) { err(s, o.char.name + ' ainda joga como convidado e só pode trocar depois de vincular a conta Google.'); return; }
       if (world.distance(s, o) > TRADE_RANGE) { err(s, 'Chegue mais perto para trocar.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
       if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível pedir a troca.'); return; }
@@ -481,8 +497,10 @@ function createSocial(H) {
     world.handle('trade.accept', (s) => {
       const inv = s.tradeInvite;
       s.tradeInvite = null;
+      if (guest(s)) { needLink(s, 'trocar'); return; }
       const o = inv && now() - inv.at < INVITE_MS && world.sessionOf(inv.from);
       if (!o) { err(s, 'O pedido de troca expirou.'); return; }
+      if (guest(o)) { err(s, o.char.name + ' ainda joga como convidado e só pode trocar depois de vincular a conta Google.'); return; }
       if (world.distance(s, o) > TRADE_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
       const tr = { id: 't' + (seq++), a: o.accountId, b: s.accountId, offer: {}, shown: {}, ready: {}, confirm: {}, created: now() };

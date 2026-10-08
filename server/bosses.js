@@ -201,7 +201,7 @@ function createBosses(H) {
     const notes = [];
     let rewards = null;
     const xpTotal = G.xpForEnemy(bossMon.level) * (def.type === 'global' && !hunt ? 6 : 4);
-    const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
+    const { chance: potion, sure } = G.bossPotions(def.type);
     p.stats.battles++;
     const xp = [];
     const xpB = won ? H.progress.xpBonus(p) : null;
@@ -267,12 +267,14 @@ function createBosses(H) {
         p.stats.huntKinds = Object.keys(p.hunted).length;
         notes.push('Caçada aos Soberanos de hoje concluída: ' + def.name + ' (nível ' + hunt.level + '). Amanhã tem outro chefe.');
       }
-      // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória (na caçada, no nível dela)
+      // chance de docilizar: só com a poção especial, uma vez, logo depois da vitória (na caçada, no nível dela);
+      // a garantida (sure, Loja de Cristais) docila com certeza
       let capture = null;
       const owned = def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id);
       if (def.capture > 0 && potion && !owned) {
         p.capture = { boss: def.id, type: def.type, until: Date.now() + CAPTURE_MS, mon: def.type === 'regional' ? H.clone(bossMon) : null, level: hunt ? hunt.level : undefined };
-        capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until, level: hunt ? hunt.level : undefined };
+        capture = { potion, have: p.potions[potion] || 0, chance: def.capture * G.POTIONS[potion].efficacy, until: p.capture.until, level: hunt ? hunt.level : undefined,
+          sure: sure ? { potion: sure, have: p.potions[sure] || 0, chance: 1 } : undefined };
       }
       if (def.type === 'regional' && !hunt) delete p.sovereigns[def.id];   // da próxima vez, outro Soberano
       // A Verdade vencida pela primeira vez: a Caçada aos Soberanos abre
@@ -344,12 +346,13 @@ function createBosses(H) {
   function huntView(p, here) {
     if (!huntOpen(p)) return null;
     const t = huntToday(p, Date.now()), def = C().bosses[t.boss];
-    const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
+    const { chance: potion, sure } = G.bossPotions(def.type);
     return {
       day: t.day, done: t.done, resetsAt: t.resetsAt, level: t.level, energy: t.energy, max: MAX_MONSTERS,
       boss: { id: def.id, name: def.name, type: def.type, map: def.map, mapName: C().maps[def.map].name, mon: huntMon(t, def), hint: def.hint, mechanics: mechanicList(def) },
       here: !!(here && here.map === def.map), rewards: huntRewards(def),
       potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
+      sure, sureHave: sure ? p.potions[sure] || 0 : 0,   // a garantida (Loja de Cristais): 100%
       owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
       hunts: (p.stats && p.stats.hunts) || 0,
     };
@@ -406,7 +409,7 @@ function createBosses(H) {
   // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção e, se ele é o chefe da
   // caçada de hoje, a caçada)
   function info(p, def, here) {
-    const potion = G.POTION_IDS.find((id) => G.POTIONS[id].boss === def.type) || null;
+    const { chance: potion, sure } = G.bossPotions(def.type);
     const mon = def.type === 'regional' ? sovereign(p, def) : def.mon;
     const hv = huntView(p, here);
     return {
@@ -415,6 +418,7 @@ function createBosses(H) {
       mechanics: mechanicList(def), players: def.players, rewards: def.rewards,
       cooldown: Math.max(0, cooldownLeft(p, def)), wins: (p.bosses && p.bosses[def.id]) || 0,
       potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
+      sure, sureHave: sure ? p.potions[sure] || 0 : 0,   // a garantida (Loja de Cristais): 100%
       energy: { cost: G.ENERGY.cost[def.type], have: H.progress.energyOf(p).v },
       owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
     };
@@ -433,7 +437,8 @@ function createBosses(H) {
       if (!had && def.type === 'regional') ctx.dirty = true;   // sorteou o Soberano agora: grava
       return { boss: out };
     };
-    // docilizar o chefe vencido (uma tentativa por vitória, só com a poção especial)
+    // docilizar o chefe vencido (uma tentativa por vitória, só com a poção especial: a comum, na sorte, ou a
+    // garantida da Loja de Cristais, que docila sempre)
     Cmd['boss.docilize'] = (ctx, a) => {
       const p = H.need(ctx);
       const cap = p.capture;
@@ -441,14 +446,16 @@ function createBosses(H) {
       const def = has(C().bosses, cap.boss) ? C().bosses[cap.boss] : null;
       if (!def) { p.capture = null; ctx.dirty = true; ctx.keepOnFail = true; fail(409, 'Esse chefe não existe mais.'); }
       const potion = H.oneOf(a.potion, G.POTION_IDS, 'Poção');
-      if (G.POTIONS[potion].boss !== def.type) fail(409, def.type === 'global' ? 'Só a Poção Celeste consegue docilizar um Boss Global.' : 'Só a Poção Soberana consegue docilizar um Soberano.');
-      if (!(p.potions[potion] > 0)) fail(409, 'Você não tem ' + G.POTIONS[potion].name + '.');
+      const pot = G.POTIONS[potion];
+      if (pot.boss !== def.type) fail(409, def.type === 'global' ? 'Só a Poção Celeste (ou a Celeste Garantida) consegue docilizar um Boss Global.' : 'Só a Poção Soberana (ou a Soberana Garantida) consegue docilizar um Soberano.');
+      if (!(p.potions[potion] > 0)) fail(409, 'Você não tem ' + pot.name + '.');
       if (def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id)) fail(409, 'Você já tem ' + def.name + '.');
       p.potions[potion]--;
       H.progress.dailyTask(p, 'tame');   // missão diária: tentar docilizar
       p.capture = null;
       ctx.dirty = true;
-      if (!(H.rand() < def.capture * G.POTIONS[potion].efficacy)) return { success: false, name: def.name };
+      // a garantida (v0.40, comprada com cristais) não passa pelo sorteio: nenhuma compra com cristais depende de sorte
+      if (!G.tameSucceeds(pot, def.capture * pot.efficacy, H.rand())) return { success: false, name: def.name };
       const mon = def.type === 'regional' ? capturedRegional(G, def.id, cap.mon) : H.clone(def.captured);
       mon.id = H.newId('m');
       mon.name = def.name;

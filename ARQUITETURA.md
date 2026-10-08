@@ -18,7 +18,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
-| Contas e personagem | cadastro, login, sessões (token), senhas com scrypt; nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
+| Contas e personagem | login com a conta Google (v0.40: fluxo do OAuth com PKCE no servidor, só o identificador da conta; a conta nasce na primeira vez) ou conta de convidado (sem login, até vincular a conta Google; o que o convidado não pode fazer é conferido aqui), sessões (token, renovadas com o uso); nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
 | Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega) e a tela treme com as passadas de um chefe por perto |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
@@ -37,7 +37,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Chefes | Soberano sorteado e guardado por jogador, espera depois de vencer; Boss Global só em grupo, sala do grupo, **uma luta para todos**, divisão dos 6 monstros, reaparecimento; docilização com a poção especial; os ecos que o Canto dos Ecos chama (v0.32) são montados no servidor (`bossSummonSpecs`) e vão na montagem da luta, para todos chamarem o mesmo eco | mostra o chefe, os comportamentos e a sala; pede para entrar/sair/docilizar; reproduz a luta |
 | Ilha dos Desafios (v0.37) | só grupos de 2+ (o barco e a entrada no mapa conferem), uma cópia da ilha por grupo, bandos do nível 100 com `setup.challenge`, só o líder começa, **uma luta para o grupo** (quem está perto do líder, monstros da equipe ativa de cada um, 6 no total), energia de cada um, prêmio de cada um | confirma a luta do líder e mostra quem pode; reproduz a luta do grupo e o prêmio |
 | Música | — (nada de música no servidor; o mapa só diz a área, campo `music`) | toca a música da área do mapa, da luta e do chefe (`js/music.js` e as partituras de `js/songs.js`, v0.37) |
-| Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; troca de senha, código de recuperação, apagar conta | painel da equipe e telas da conta |
+| Moderação e conta | cargos, filtro de palavras, silêncio, suspensão, renomear, registro; apagar conta (pelo jogo ou pela web, com a conta Google) | painel da equipe e telas da conta |
 | Arena de Testes e editores | só no modo `--dev`; editores só pelo próprio computador | ferramentas de balanceamento e de criação do mundo |
 
 Arquivos:
@@ -62,7 +62,8 @@ server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios 
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
 server/path.js        caminhos (A*, 8 direções, sem cortar quina): carrega js/path.js, o mesmo que o aparelho usa para prever o passo (v0.33)
-server/auth.js        contas, sessões, senha, código de recuperação, mensagem de banimento
+server/auth.js        contas (a conta Google, o convidado e o vínculo; o login de teste), sessões, apagar conta, mensagem de banimento
+server/google.js      entrar com a conta Google e vincular o convidado (v0.40): start, volta da Google, código de uso único, bilhete do vínculo
 server/db.js          banco SQLite (node:sqlite) com migrações (PRAGMA user_version); transação aninhada = savepoint
 server/backup.js      cópia diária do banco (VACUUM INTO) com rodízio
 server/shared.js      carrega os MESMOS arquivos de regras do jogo que o aparelho usa
@@ -95,7 +96,8 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - Social: `friend.request/accept/remove/list`, `block.add/remove/list`, `report.player`, `char.profile` (com `duel`, o placar de quem olha contra o perfil), `social.dnd {on}` ("Não perturbe").
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
-- **HTTP da conta** (fora do `/api/cmd`, porque o hash da senha é assíncrono): `POST /api/account/password {old, password}`, `POST /api/account/recovery {password}` (devolve o código uma vez), `POST /api/account/delete {password}` e, sem sessão, `POST /api/auth/recover {username, code, password}` e `POST /api/auth/delete {username, password}` (exclusão de conta pela web, exigida pela Google Play).
+- **Entrar com a conta Google** (v0.40, `server/google.js`; sem senha): a página navega para `GET /api/auth/google/start?mode=login|delete` (302 para a Google, com `state`, `nonce` e PKCE S256 guardados na memória do servidor por 10 min e presos ao navegador por um cookie HttpOnly, SameSite=Lax); a Google volta em `GET /api/auth/google/callback`, que confere o state e o cookie, troca o código pelo `id_token` direto com a Google (com o segredo do cliente) e confere emissor, `aud`, validade e `nonce`. A volta para a página leva só um **código de uso único** (`/?auth=` por 2 min; `/excluir-conta.html?auth=` por 10 min) ou `?auth_erro=<motivo>`; a página troca o código em `POST /api/auth/google/finish {code}` (devolve a sessão; a conta nasce na primeira vez, com um nome de usuário interno sorteado) ou, na exclusão pela web (exigida pela Google Play), em `POST /api/auth/google/delete {code}` (mostra de quem é a conta) e `{code, confirm: true}` (exclui). Pelo jogo: `POST /api/account/delete {confirm}` (com a sessão; `confirm` = o nome do personagem). Login de teste: `POST /api/auth/dev {username}`, só no modo dev sem proxy e nos testes.
+- **Conta de convidado** (v0.40): `POST /api/auth/guest {}` cria a conta (`accounts.guest = 1`, nome interno sorteado) e devolve a sessão (120 dias, renovada com o uso; a da conta Google, 30). **Vincular**: com a sessão, `POST /api/auth/google/link-ticket` devolve um bilhete de uso único (2 min, preso à conta); a página navega para `GET /api/auth/google/start?mode=link&ticket=...`, que gasta o bilhete e guarda a conta no pedido; a volta traz `/?auth=<código>&modo=vincular`, e a página manda `POST /api/auth/google/link {code}` com a sessão do convidado (o código só vale para a conta do bilhete). Se a conta Google já tem outra conta no jogo, responde 409 com o nome do personagem e um `switchCode` (código de entrar, para `POST /api/auth/google/finish`): as contas nunca se juntam. Sem vínculo, o servidor recusa com 403 e `need: "link"` (o aparelho abre o convite para vincular): compra na Play (`POST /api/store/play`) e compra de teste, Mercado (`market.create`, `market.fill`, `market.cancel`; `LINK_REQUIRED` em `server/game.js`) e, no tempo real (`err` com `need: "link"`), falar no chat do mapa, do grupo e sussurrar (gancho de fala em `server/social.js`) e pedir ou aceitar troca. Ler o chat continua. De hora em hora, convidado sem vínculo e sem acessar há 90 dias (`accounts.last_seen`, gravado no máximo de hora em hora) é apagado como na exclusão de conta (`purgeGuests` em `server/index.js`; quem está no mundo fica para a próxima vez).
 - **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`), `GET /.well-known/assetlinks.json` (liga o app da Play ao site) e, sem sessão, `POST /api/play/rtdn?token=<PLAY_RTDN_TOKEN>` (avisos em tempo real da Google Play pelo Pub/Sub; sem o segredo certo, "rota desconhecida"; responde 2xx para o Pub/Sub não repetir, e o aviso só diz qual compra mudou).
 - **Páginas legais** (v0.39): `privacidade.html`, `termos.html` e `excluir-conta.html` são servidas com `{{RESPONSAVEL}}` e `{{CONTATO}}` trocados pelas variáveis `RESPONSAVEL` e `CONTATO_EMAIL` (escapadas), para o contato ficar fora do repositório.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
@@ -286,7 +288,8 @@ tocar no chefe  -> boss.join {id, monsters}  sem grupo: recusado; sala de outro 
 
 Depois de vencer (os dois):
                 -> (HTTP) boss.docilize {potion}   uma tentativa, só com a poção especial do tipo do chefe
-                                                   (Soberana/Celeste), em até 10 min; boss.release desiste
+                                                   (Soberana/Celeste, na sorte; ou a Garantida, da Loja de
+                                                   Cristais, sem sorteio), em até 10 min; boss.release desiste
 
 Caçada aos Soberanos (v0.33), depois de vencer A Verdade, um chefe por dia, sozinho:
                 -> (HTTP) hunt.info          o chefe de hoje, o mesmo para todos (v0.35; sorteado no servidor por
@@ -389,8 +392,11 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 
 ## Segurança já implementada
 
-- **Senhas e sessões.**
-  - Senhas com scrypt e sal; login com tempo constante (usuário inexistente leva o mesmo tempo).
+- **Login e sessões.**
+  - Desde a v0.40 só com a conta Google: o jogo não tem senha; o banco guarda só o identificador da conta Google (`google_sub`), sem e-mail, nome ou foto (escopo `openid`).
+  - O login é todo no servidor (nada de script da Google nas páginas; a CSP continua `'self'`): `state` e PKCE presos ao navegador por cookie HttpOnly, o `id_token` vem direto da Google por HTTPS com o segredo do cliente (por isso a assinatura dele não é conferida, como a Google permite nesse caso) e emissor, `aud`, validade e `nonce` são conferidos; a sessão nunca passa pela URL (só um código de uso único e curto).
+  - O login de teste (pelo nome de usuário, sem Google) só existe com `--dev` sem `--trust-proxy` e nos testes (opção que não vem de variável): em produção a rota responde "Rota desconhecida".
+  - O convidado (v0.40) é uma conta sem login: só a sessão no aparelho leva a ela. Até vincular a conta Google, não compra, não fala com outros jogadores (chat, grupo, sussurro), não troca e não usa o Mercado (o servidor confere; o aparelho só mostra o convite). Isso fecha o caminho de voltar como convidado depois de um banimento para falar ou negociar, e o de perder compras com o aparelho. O vínculo usa um bilhete de uso único preso à conta (a ida à Google é uma navegação, sem o cabeçalho da sessão) e o código da volta só vale para essa conta; duas contas nunca se juntam.
   - Sessões com token aleatório de 256 bits; o banco guarda só o SHA-256 do token.
 - **Comandos.**
   - Todo argumento é validado (tipos, faixas, listas); chaves `__proto__`/`constructor` não alcançam objetos internos (há teste).
@@ -421,8 +427,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - **Moderação e conta.**
   - Cargos lidos do banco a cada comando da equipe; moderador não pune a equipe e suspende no máximo 7 dias; tudo vai para o registro (`mod_log`).
   - Conta suspensa: não entra, as sessões são apagadas, a conexão do mundo cai com o motivo.
-  - Trocar senha derruba as outras sessões; o código de recuperação é guardado só como hash scrypt e vale uma vez; `recover` leva o mesmo tempo com ou sem conta.
-  - Apagar a conta apaga tudo em cascata (personagem, progresso, correio, amigos, ranking).
+  - Apagar a conta apaga tudo em cascata (personagem, progresso, correio, amigos, ranking); pelo jogo, só digitando o nome do personagem; pela web, só depois de entrar com a mesma conta Google e confirmar.
 - **Mundo.**
   - Distância conferida no servidor para falar, comprar, fazer mutação e enfrentar monstros.
   - Opção de diálogo escondida não pode ser escolhida.
@@ -432,7 +437,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - só aceita pedidos deste computador, direto (sem proxy) e para `localhost` (contra "DNS rebinding");
   - nomes de arquivo só com `a-z0-9_`;
   - o conteúdo é conferido antes de valer.
-- **Limites HTTP:** corpo de 64 KB; 30 tentativas de login/cadastro por IP a cada 10 min; 60 comandos por conta a cada 10 s.
+- **Limites HTTP:** corpo de 64 KB; 30 inícios de login (e contas de convidado novas, bilhetes de vínculo e apagar conta) por IP a cada 10 min; 60 comandos por conta a cada 10 s.
 - **Arquivos servidos:**
   - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `termos.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
   - nunca são entregues: código do servidor, `conteudo/`, banco, `node_modules`, README e `.git` (há teste, inclusive com `..` codificado).
@@ -445,7 +450,6 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - HTTPS obrigatório com proxy reverso (Caddy, nginx, Render, Fly.io…) e `--trust-proxy`;
 - guardar as cópias do banco também fora do servidor (outro disco ou nuvem);
 - monitoramento de `/api/health`;
-- recuperação de senha por e-mail (hoje só por código de recuperação);
 - limites de tentativa gravados fora da memória (hoje zeram ao reiniciar).
 
 O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde. Na Railway (v0.39.1, `railway.json`, passo 1 do `PLAY_STORE.md`): o volume vai em `/app/data` e chega com dono root, então o contêiner começa como root só para passar a pasta ao usuário `node` e roda o servidor como `node` (`su-exec`); a imagem não usa `VOLUME` (a Railway recusa). O GitHub liga a imagem com um volume a cada mudança no servidor (`.github/workflows/servidor.yml`). O jogo fica em `www.beast-arena.com` (CNAME na HostGator; o domínio sem www redireciona).
@@ -539,7 +543,7 @@ Feito até a v0.11:
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
 2. PvP ao vivo: entra? O ranking separa por faixa de nível?
-3. Contas: login com Google/Apple? E recuperação por e-mail?
+3. Contas: desde a v0.40 o login é com a conta Google ou como convidado, até vincular (decisões do dono do jogo). Falta decidir se entra o login com a Apple (para quem joga no iPhone pelo navegador).
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?
 5. Economia: a taxa de 5% basta para frear o comércio de ouro e cristais por dinheiro fora do jogo, ou precisa de limite diário no Mercado?
 6. Cristais grátis depois da história: hoje vêm pouco (diária ~20 por semana e Coliseu); o resto vem do Mercado. É o ritmo certo?

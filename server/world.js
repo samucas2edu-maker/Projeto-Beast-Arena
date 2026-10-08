@@ -1330,6 +1330,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
       }
     },
     setDnd(accountId, on) { const s = sessions.get(accountId); if (s) s.dnd = !!on; },
+    // convidado que vinculou a conta Google (v0.40): chat, sussurros e trocas liberados na hora, sem reconectar
+    setGuest(accountId, guest) { const s = sessions.get(accountId); if (s && s.account) s.account.guest = guest ? 1 : 0; },
     setBlocked(accountId, set) { const s = sessions.get(accountId); if (s) s.blocked = set; },
     // personagem mudou (nome/aparência): atualiza para quem está vendo
     // cor do nome (cosmético): todos no canal veem na hora
