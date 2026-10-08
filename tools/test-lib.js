@@ -96,14 +96,18 @@ async function fakeGoogle() {
 }
 
 // o login com o Google inteiro, como o navegador faz (sem seguir os redirecionamentos): start ->
-// página da Google (F.approve, ou o erro o.error) -> callback. o: { sub, mode, claims, error, state, cookie }.
-// Devolve para onde o jogo mandou o aparelho de volta: page, code (?auth=) e err (?auth_erro=)
+// página da Google (F.approve, ou o erro o.error) -> callback. o: { sub, mode, ticket (vínculo do convidado),
+// claims, error, state, cookie }. Devolve para onde o jogo mandou o aparelho de volta: page, code (?auth=),
+// err (?auth_erro=) e mode (?modo=, "vincular" na volta do vínculo)
 async function googleFlow(base, F, o = {}) {
-  const s = await fetch(base + '/api/auth/google/start' + (o.mode ? '?mode=' + o.mode : ''), { redirect: 'manual' });
+  const q0 = new URLSearchParams();
+  if (o.mode) q0.set('mode', o.mode);
+  if (o.ticket) q0.set('ticket', o.ticket);
+  const s = await fetch(base + '/api/auth/google/start' + (q0.toString() ? '?' + q0.toString() : ''), { redirect: 'manual' });
   const auth = s.headers.get('location') || '';
   const setCookie = s.headers.get('set-cookie') || '';
   const out = { start: s, auth, setCookie };
-  const parse = (loc) => { const u = new URL(loc, base); return Object.assign(out, { back: loc, page: u.pathname, code: u.searchParams.get('auth'), err: u.searchParams.get('auth_erro') }); };
+  const parse = (loc) => { const u = new URL(loc, base); return Object.assign(out, { back: loc, page: u.pathname, code: u.searchParams.get('auth'), err: u.searchParams.get('auth_erro'), mode: u.searchParams.get('modo') }); };
   if (!auth.startsWith(F.base)) return parse(auth);
   const q = new URLSearchParams({ state: o.state || new URL(auth).searchParams.get('state') });
   if (o.error) q.set('error', o.error);

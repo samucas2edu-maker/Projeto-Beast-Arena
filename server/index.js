@@ -22,6 +22,9 @@
 // Em produção, rode atrás de um proxy com HTTPS (nginx, Caddy, Render, Fly...).
 // Entrar sem Google (pelo nome de usuário, POST /api/auth/dev) só existe no modo dev sem proxy
 // (--dev sem --trust-proxy) e nos testes (opção devLogin, que não vem de variável nem da linha de comando).
+// Conta de convidado (POST /api/auth/guest, v0.40): joga sem a conta Google até vincular uma
+// (POST /api/auth/google/link-ticket e o login com mode=link); sem vínculo, nada de compras, conversa,
+// trocas e Mercado, e o convidado sem jogar há 90 dias é apagado (de hora em hora).
 //
 // Rotas: /api/... (HTTP, pedidos e respostas), /ws (WebSocket do mundo em
 // tempo real), /api/health (monitoramento) e os arquivos do jogo.
@@ -32,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { openDb } = require('./db');
-const { createAuth, HttpError, banMessage } = require('./auth');
+const { createAuth, HttpError, linkNeeded, banMessage, GUEST_DAYS, DAY } = require('./auth');
 const { createGoogleAuth } = require('./google');
 const { createGame } = require('./game');
 const { loadShared } = require('./shared');
@@ -118,8 +121,9 @@ function createServer(opts = {}) {
   for (const w of content.warnings) console.warn('[conteúdo] aviso: ' + w);
   const db = openDb(cfg.dbPath);
   const auth = createAuth(db);
-  // entrar com a conta Google (server/google.js); googleAuthUrl/googleTokenUrl só nos testes (uma Google de mentira)
-  const google = createGoogleAuth({ clientId: cfg.googleClientId, clientSecret: cfg.googleClientSecret, authUrl: cfg.googleAuthUrl, tokenUrl: cfg.googleTokenUrl });
+  // entrar com a conta Google (server/google.js); googleAuthUrl/googleTokenUrl/googleTicketMs só nos testes (uma Google
+  // de mentira e o bilhete do vínculo que vence logo)
+  const google = createGoogleAuth({ clientId: cfg.googleClientId, clientSecret: cfg.googleClientSecret, authUrl: cfg.googleAuthUrl, tokenUrl: cfg.googleTokenUrl, ticketMs: cfg.googleTicketMs });
   // entrar sem Google, pelo nome de usuário: nos testes (opção devLogin, que só vem do código) e no modo
   // dev sem proxy (npm run dev no computador ou na rede de casa). Com TRUST_PROXY=1 (produção) nunca
   const devLogin = cfg.devLogin === true || (!!cfg.dev && !cfg.trustProxy);
@@ -145,11 +149,26 @@ function createServer(opts = {}) {
   // cópias de segurança do banco (uma por dia; em memória, nenhuma)
   const backups = cfg.dbPath === ':memory:' ? null
     : createBackups(db, { dir: cfg.backupDir || path.join(path.dirname(cfg.dbPath), 'backups'), keep: parseInt(process.env.BACKUP_KEEP || '7', 10) || 7 });
+  // convidados sem vínculo e sem jogar há 90 dias (GUEST_DAYS): apagados como na exclusão de conta (quem está no
+  // mundo agora fica para a próxima vez). now: só os testes mudam (o relógio de mentira)
+  const purgeGuests = (now = Date.now()) => {
+    let n = 0;
+    for (const a of db.staleGuests(now - GUEST_DAYS * DAY, 500)) {
+      if (world.isOnline(a.id)) continue;
+      db.tx(() => db.deleteAccount(a.id));
+      n++;
+    }
+    return n;
+  };
   // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
-  // já resolvidas (90 dias), o fim de temporada do Coliseu e a cópia de segurança do dia
+  // já resolvidas (90 dias), convidados parados há 90 dias, o fim de temporada do Coliseu e a cópia de segurança do dia
   const hourly = () => {
     try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); db.deleteOldModeration(Date.now() - 180 * 86400e3); }
     catch (e) { console.error('[limpeza]', e); }
+    try {
+      const n = purgeGuests();
+      if (n) console.log('[limpeza] ' + n + (n > 1 ? ' contas de convidado apagadas' : ' conta de convidado apagada') + ' (sem vínculo com a conta Google e sem jogar há ' + GUEST_DAYS + ' dias)');
+    } catch (e) { console.error('[limpeza] convidados', e); }
     game.hourly();
     if (backups) {
       try { const f = backups.maybe(); if (f) console.log('[cópia] banco copiado para ' + f); }
@@ -286,10 +305,12 @@ function createServer(opts = {}) {
     }
     // ---------- entrar com a conta Google (server/google.js) ----------
     // a página navega para cá (link, nunca fetch nem formulário) e o servidor leva à página da Google
+    // (mode: login, delete ou link — este, o vínculo do convidado, com o bilhete de uso único da conta)
     if (route === 'GET /api/auth/google/start') {
-      const mode = url.searchParams.get('mode') === 'delete' ? 'delete' : 'login';
-      const page = google.PAGES[mode];
-      if (!google.on) return redirect(res, page + '?auth_erro=config');
+      const m = url.searchParams.get('mode');
+      const mode = m === 'delete' || m === 'link' ? m : 'login';
+      const errBack = (why) => google.back(mode, { auth_erro: why });
+      if (!google.on) return redirect(res, errBack('config'));
       const origin = requestOrigin(req);
       let back, secure;
       if (cfg.googleRedirect) {
@@ -304,12 +325,18 @@ function createServer(opts = {}) {
         back = cfg.googleRedirect;
         secure = canon.protocol === 'https:';
       } else {
-        if (!origin) return redirect(res, page + '?auth_erro=config');
+        if (!origin) return redirect(res, errBack('config'));
         back = origin.origin + GOOGLE_CALLBACK;
         secure = origin.protocol === 'https:';
       }
-      if (!limits.auth(clientIp(req))) return redirect(res, page + '?auth_erro=limite');
-      const s = google.start(mode, back, secure);
+      if (!limits.auth(clientIp(req))) return redirect(res, errBack('limite'));
+      // vincular (convidado): o bilhete diz de qual conta é o pedido (gasto aqui, depois do endereço canônico)
+      let linkAcc = null;
+      if (mode === 'link') {
+        linkAcc = google.useTicket(url.searchParams.get('ticket'));
+        if (!linkAcc) return redirect(res, errBack('vinculo'));
+      }
+      const s = google.start(mode, back, secure, linkAcc);
       return redirect(res, s.location, s.cookie);
     }
     if (route === 'GET ' + GOOGLE_CALLBACK) {
@@ -327,7 +354,15 @@ function createServer(opts = {}) {
       if (!sub) throw new HttpError(400, 'O login com o Google expirou. Tente de novo.');
       const r = auth.google(sub);
       if (r.created && isAdminName(r.account.username)) db.setRole(r.account.id, 'admin');
-      return sendJson(res, 200, { token: r.token, account: { username: r.account.username }, created: r.created });
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username, guest: false }, created: r.created });
+    }
+    // jogar como convidado (sem a conta Google, até vincular uma): conta nova com sessão de 120 dias
+    if (route === 'POST /api/auth/guest') {
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      await readJson(req);
+      const r = auth.guest();
+      if (isAdminName(r.account.username)) db.setRole(r.account.id, 'admin');
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username, guest: true }, created: true });
     }
     // excluir a conta pela página da web (exigência da Google Play: sem precisar do app): depois de entrar
     // com a conta Google, a página mostra qual conta do jogo é (sem confirm) e só então exclui (confirm: true)
@@ -354,7 +389,7 @@ function createServer(opts = {}) {
       const body = await readJson(req);
       const r = auth.dev(body.username);
       if (r.created && isAdminName(r.account.username)) db.setRole(r.account.id, 'admin');
-      return sendJson(res, 200, { token: r.token, account: { username: r.account.username }, created: r.created });
+      return sendJson(res, 200, { token: r.token, account: { username: r.account.username, guest: r.account.guest }, created: r.created });
     }
     if (route === 'POST /api/auth/logout') { auth.logout(bearer(req)); return sendJson(res, 200, { ok: true }); }
     // avisos em tempo real da Google Play (RTDN, pelo Google Cloud Pub/Sub): sem sessão, mas com o segredo
@@ -386,7 +421,35 @@ function createServer(opts = {}) {
     const ban = banMessage(account);
     if (ban) throw new HttpError(403, ban);
     // o progresso vai pelo mesmo caminho dos comandos (campos novos preenchidos, como as dicas já vistas)
-    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role }, character: db.characterByAccount(account.id), state: game.run(account, 'state').state });
+    if (route === 'GET /api/me') return sendJson(res, 200, { account: { username: account.username, role: account.role, guest: !!account.guest }, character: db.characterByAccount(account.id), state: game.run(account, 'state').state });
+    // vincular a conta Google (convidado): o bilhete de uso único para começar (a ida à Google é uma navegação,
+    // sem o cabeçalho da sessão; o aparelho leva o bilhete no endereço de /api/auth/google/start?mode=link)
+    if (route === 'POST /api/auth/google/link-ticket') {
+      await readJson(req);
+      if (!account.guest) throw new HttpError(409, 'Esta conta já está vinculada a uma conta Google.');
+      if (!google.on) throw new HttpError(503, 'O login com o Google ainda não está configurado neste servidor.');
+      if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+      return sendJson(res, 200, { ticket: google.ticket(account.id) });
+    }
+    // a volta do vínculo: liga a conta Google a este convidado. Se ela já é de outra conta do jogo, as duas não se
+    // juntam: o aparelho recebe um código para entrar nela, se a pessoa quiser trocar (o convidado fica sem vínculo)
+    if (route === 'POST /api/auth/google/link') {
+      if (!limits.pub(clientIp(req))) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      if (!account.guest) throw new HttpError(409, 'Esta conta já está vinculada a uma conta Google.');
+      const sub = google.takeLink(body.code, account.id);
+      if (!sub) throw new HttpError(400, 'O vínculo com o Google expirou. Tente de novo.');
+      const r = auth.link(account, sub);
+      if (r.conflict) {
+        const ch = db.characterByAccount(r.conflict.id);
+        return sendJson(res, 409, {
+          ok: false, error: 'Essa conta Google já está ligada a ' + (ch ? 'outro personagem: ' + ch.name : 'outra conta do jogo') + '.',
+          conflict: { name: ch ? ch.name : null }, switchCode: google.issue(sub),
+        });
+      }
+      world.setGuest(account.id, false);
+      return sendJson(res, 200, { ok: true, linked: true });
+    }
     // apagar a conta pelo jogo: digita o nome do personagem para confirmar
     if (route === 'POST /api/account/delete') {
       if (!limits.auth(clientIp(req))) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
@@ -396,10 +459,11 @@ function createServer(opts = {}) {
       world.kick(account.id, 'deleted', 'Conta apagada.');
       return sendJson(res, 200, { ok: true });
     }
-    // compra na Google Play: o aparelho manda o token, o servidor confere e entrega
+    // compra na Google Play: o aparelho manda o token, o servidor confere e entrega (convidado: só depois de vincular)
     if (route === 'POST /api/store/play') {
       if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
       const body = await readJson(req);
+      if (account.guest) throw linkNeeded('comprar');
       return sendJson(res, 200, Object.assign({ ok: true }, await game.verifyPlay(account, body)));
     }
     if (route === 'POST /api/cmd') {
@@ -463,7 +527,7 @@ function createServer(opts = {}) {
     try {
       await api(req, res, url);
     } catch (e) {
-      if (e instanceof HttpError) sendJson(res, e.status, { ok: false, error: e.message });
+      if (e instanceof HttpError) sendJson(res, e.status, Object.assign({ ok: false, error: e.message }, e.need ? { need: e.need } : null));
       else {
         const ref = crypto.randomBytes(4).toString('hex');
         console.error('[erro ' + ref + ']', req.method, url.pathname, e);
@@ -482,7 +546,7 @@ function createServer(opts = {}) {
     server.close(() => done && done());
     setTimeout(() => { server.closeAllConnections && server.closeAllConnections(); }, 3000).unref();
   };
-  return { server, cfg, db, game, G, world, shutdown, backups, content: () => content, google, devLogin };
+  return { server, cfg, db, game, G, world, shutdown, backups, content: () => content, google, devLogin, purgeGuests };
 }
 
 if (require.main === module) {
@@ -502,7 +566,7 @@ if (require.main === module) {
     // produção: o que ainda falta para a Google Play (PLAY_STORE.md)
     if (!cfg.dev) {
       const falta = [];
-      if (!srv.google.on) falta.push('GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (entrar com a conta Google: sem elas ninguém entra no jogo)');
+      if (!srv.google.on) falta.push('GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (entrar e vincular com a conta Google: sem elas só dá para jogar como convidado, sem comprar nem conversar)');
       if (!cfg.legalName || !cfg.legalEmail) falta.push('RESPONSAVEL e CONTATO_EMAIL (política de privacidade e termos)');
       if (!srv.game.playOn) falta.push('PLAY_PACKAGE e PLAY_SERVICE_ACCOUNT_FILE (compras pela Google Play)');
       if (!cfg.androidPackage || !cfg.androidCerts.length) falta.push('ANDROID_PACKAGE e ANDROID_CERT_SHA256 (o app abrir em tela cheia)');

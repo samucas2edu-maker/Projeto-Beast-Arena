@@ -87,6 +87,8 @@ const Store = {
   // compra de um pacote: no modo de teste do servidor simula (sem dinheiro); no app, pela Google Play (o
   // servidor confere o token antes de entregar). after() roda depois de entregue (a tela se atualiza)
   async purchase(k, mode, after) {
+    // convidado (v0.40): compra só com a conta Google vinculada (o servidor também recusa); a janela da Play nem abre
+    if (Game.isGuest()) { Game.linkPrompt('Vincule sua conta Google para comprar.'); return; }
     if (mode === 'test') {
       if (!(await UI.confirm('Compra de teste (sem dinheiro): ' + k.name + '?', 'Comprar'))) return;
       const res = await Game.cmd('store.test', { product: k.id });
@@ -111,7 +113,7 @@ const Store = {
   // ao abrir o jogo: compras pagas que não chegaram ao servidor ou não foram consumidas
   async reconcile() {
     await this.init();
-    if (!this.service || !Net.token) return;
+    if (!this.service || !Net.token || Game.isGuest()) return;   // convidado não compra (v0.40)
     let list = [];
     try { list = await this.service.listPurchases(); } catch (e) { return; }
     for (const p of list) {
@@ -159,6 +161,12 @@ Screens.crystalPacks = function crystalPacks(body) {
       body.appendChild(el('div', { class: 'panel' }, [
         el('h2', null, 'Assinatura ativa'),
         el('p', { class: 'small' }, 'Até ' + fmtDateShort(r.sub.until) + ' (renova sozinha pela Google Play; cancele quando quiser em Pagamentos e assinaturas). +' + Math.round(PAID_XP.sub * 100) + '% de experiência para os monstros e as profissões, energia máxima ' + ENERGY.sub.max + ' e recuperando mais rápido, viagem rápida grátis, +' + SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária e o Nome de Assinante.'),
+      ]));
+    }
+    if (Game.isGuest()) {
+      body.appendChild(el('div', { class: 'panel' }, [
+        el('p', { class: 'small' }, 'Você está jogando como convidado: vincule sua conta Google para comprar (assim as compras ficam na sua conta e não se perdem).'),
+        el('div', { class: 'btn-row' }, [Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google')]),
       ]));
     }
     body.appendChild(el('p', { class: 'small muted' }, mode === 'play' ? 'Pagamento pela Google Play. Os cristais chegam assim que a compra é confirmada.'

@@ -1684,16 +1684,26 @@ Object.assign(Screens, {
 
   // ---------------- Conta ----------------
   // v0.40: a conta é a conta Google (sem senha nem código de recuperação: quem entra na conta Google entra no jogo)
+  // ou de convidado, até vincular uma conta Google
   account() {
     if (!Game.account) return Screens.title();
     Screens.current = 'account';
     if (Game.s) Screens.topbar(); else UI.hideChrome();
+    const who = el('p', { class: 'small muted' }, 'Usuário (para falar com a equipe do jogo): ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : ''));
+    const guest = Game.isGuest();
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
       el('h1', null, 'Conta'),
-      el('div', { class: 'panel' }, [
+      guest ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Conta de convidado'),
+        el('p', { class: 'small' }, 'Vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'),
+        el('p', { class: 'small muted' }, 'Como convidado, o progresso só volta neste aparelho (e some se os dados do navegador forem apagados), e convidado sem jogar há 90 dias é apagado. Vinculando, ele passa a ficar na sua conta Google: o jogo recebe dela só o identificador da conta (nada de e-mail, nome ou foto).'),
+        el('div', { class: 'btn-row' }, [Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google')]),
+        who,
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta')]),
+      ]) : el('div', { class: 'panel' }, [
         el('h2', null, 'Conta Google'),
         el('p', { class: 'small' }, 'Você entra no jogo com a sua conta Google. O jogo recebe da Google só o identificador da conta: nada de e-mail, nome, foto ou senha. Para entrar em outro aparelho, use a mesma conta Google.'),
-        el('p', { class: 'small muted' }, 'Usuário (para falar com a equipe do jogo): ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : '')),
+        who,
         el('div', { class: 'btn-row' }, [el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta')]),
       ]),
       el('div', { class: 'panel' }, [

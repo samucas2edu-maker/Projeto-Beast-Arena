@@ -18,7 +18,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
-| Contas e personagem | login com a conta Google (v0.40: fluxo do OAuth com PKCE no servidor, só o identificador da conta; a conta nasce na primeira vez), sessões (token); nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
+| Contas e personagem | login com a conta Google (v0.40: fluxo do OAuth com PKCE no servidor, só o identificador da conta; a conta nasce na primeira vez) ou conta de convidado (sem login, até vincular a conta Google; o que o convidado não pode fazer é conferido aqui), sessões (token, renovadas com o uso); nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
 | Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega) e a tela treme com as passadas de um chefe por perto |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
@@ -62,8 +62,8 @@ server/season.js      Passe de Temporada: temporada, pontos por jogar, prêmios 
 server/story.js       diálogos, marcadores da história e missões
 server/content.js     carrega e confere conteudo/
 server/path.js        caminhos (A*, 8 direções, sem cortar quina): carrega js/path.js, o mesmo que o aparelho usa para prever o passo (v0.33)
-server/auth.js        contas (a conta Google; o login de teste), sessões, apagar conta, mensagem de banimento
-server/google.js      entrar com a conta Google (v0.40): start, volta da Google, código de uso único
+server/auth.js        contas (a conta Google, o convidado e o vínculo; o login de teste), sessões, apagar conta, mensagem de banimento
+server/google.js      entrar com a conta Google e vincular o convidado (v0.40): start, volta da Google, código de uso único, bilhete do vínculo
 server/db.js          banco SQLite (node:sqlite) com migrações (PRAGMA user_version); transação aninhada = savepoint
 server/backup.js      cópia diária do banco (VACUUM INTO) com rodízio
 server/shared.js      carrega os MESMOS arquivos de regras do jogo que o aparelho usa
@@ -97,6 +97,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
   - Coliseu: `pvp.info`, `pvp.ranking`, `pvp.defense`, `pvp.search`, `pvp.fight`, `pvp.replay`.
   - Moderação (só equipe; para os outros é "comando desconhecido"): `mod.reports/resolve/player/mute/unmute/kick/ban/unban/warn/rename/log`; só admin: `mod.role/announce/mail`.
 - **Entrar com a conta Google** (v0.40, `server/google.js`; sem senha): a página navega para `GET /api/auth/google/start?mode=login|delete` (302 para a Google, com `state`, `nonce` e PKCE S256 guardados na memória do servidor por 10 min e presos ao navegador por um cookie HttpOnly, SameSite=Lax); a Google volta em `GET /api/auth/google/callback`, que confere o state e o cookie, troca o código pelo `id_token` direto com a Google (com o segredo do cliente) e confere emissor, `aud`, validade e `nonce`. A volta para a página leva só um **código de uso único** (`/?auth=` por 2 min; `/excluir-conta.html?auth=` por 10 min) ou `?auth_erro=<motivo>`; a página troca o código em `POST /api/auth/google/finish {code}` (devolve a sessão; a conta nasce na primeira vez, com um nome de usuário interno sorteado) ou, na exclusão pela web (exigida pela Google Play), em `POST /api/auth/google/delete {code}` (mostra de quem é a conta) e `{code, confirm: true}` (exclui). Pelo jogo: `POST /api/account/delete {confirm}` (com a sessão; `confirm` = o nome do personagem). Login de teste: `POST /api/auth/dev {username}`, só no modo dev sem proxy e nos testes.
+- **Conta de convidado** (v0.40): `POST /api/auth/guest {}` cria a conta (`accounts.guest = 1`, nome interno sorteado) e devolve a sessão (120 dias, renovada com o uso; a da conta Google, 30). **Vincular**: com a sessão, `POST /api/auth/google/link-ticket` devolve um bilhete de uso único (2 min, preso à conta); a página navega para `GET /api/auth/google/start?mode=link&ticket=...`, que gasta o bilhete e guarda a conta no pedido; a volta traz `/?auth=<código>&modo=vincular`, e a página manda `POST /api/auth/google/link {code}` com a sessão do convidado (o código só vale para a conta do bilhete). Se a conta Google já tem outra conta no jogo, responde 409 com o nome do personagem e um `switchCode` (código de entrar, para `POST /api/auth/google/finish`): as contas nunca se juntam. Sem vínculo, o servidor recusa com 403 e `need: "link"` (o aparelho abre o convite para vincular): compra na Play (`POST /api/store/play`) e compra de teste, Mercado (`market.create`, `market.fill`, `market.cancel`; `LINK_REQUIRED` em `server/game.js`) e, no tempo real (`err` com `need: "link"`), falar no chat do mapa, do grupo e sussurrar (gancho de fala em `server/social.js`) e pedir ou aceitar troca. Ler o chat continua. De hora em hora, convidado sem vínculo e sem acessar há 90 dias (`accounts.last_seen`, gravado no máximo de hora em hora) é apagado como na exclusão de conta (`purgeGuests` em `server/index.js`; quem está no mundo fica para a próxima vez).
 - **HTTP das compras:** `POST /api/store/play {productId, token}` (a conferência na Play é assíncrona, por isso fica fora do `/api/cmd`), `GET /.well-known/assetlinks.json` (liga o app da Play ao site) e, sem sessão, `POST /api/play/rtdn?token=<PLAY_RTDN_TOKEN>` (avisos em tempo real da Google Play pelo Pub/Sub; sem o segredo certo, "rota desconhecida"; responde 2xx para o Pub/Sub não repetir, e o aviso só diz qual compra mudou).
 - **Páginas legais** (v0.39): `privacidade.html`, `termos.html` e `excluir-conta.html` são servidas com `{{RESPONSAVEL}}` e `{{CONTATO}}` trocados pelas variáveis `RESPONSAVEL` e `CONTATO_EMAIL` (escapadas), para o contato ficar fora do repositório.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
@@ -395,6 +396,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Desde a v0.40 só com a conta Google: o jogo não tem senha; o banco guarda só o identificador da conta Google (`google_sub`), sem e-mail, nome ou foto (escopo `openid`).
   - O login é todo no servidor (nada de script da Google nas páginas; a CSP continua `'self'`): `state` e PKCE presos ao navegador por cookie HttpOnly, o `id_token` vem direto da Google por HTTPS com o segredo do cliente (por isso a assinatura dele não é conferida, como a Google permite nesse caso) e emissor, `aud`, validade e `nonce` são conferidos; a sessão nunca passa pela URL (só um código de uso único e curto).
   - O login de teste (pelo nome de usuário, sem Google) só existe com `--dev` sem `--trust-proxy` e nos testes (opção que não vem de variável): em produção a rota responde "Rota desconhecida".
+  - O convidado (v0.40) é uma conta sem login: só a sessão no aparelho leva a ela. Até vincular a conta Google, não compra, não fala com outros jogadores (chat, grupo, sussurro), não troca e não usa o Mercado (o servidor confere; o aparelho só mostra o convite). Isso fecha o caminho de voltar como convidado depois de um banimento para falar ou negociar, e o de perder compras com o aparelho. O vínculo usa um bilhete de uso único preso à conta (a ida à Google é uma navegação, sem o cabeçalho da sessão) e o código da volta só vale para essa conta; duas contas nunca se juntam.
   - Sessões com token aleatório de 256 bits; o banco guarda só o SHA-256 do token.
 - **Comandos.**
   - Todo argumento é validado (tipos, faixas, listas); chaves `__proto__`/`constructor` não alcançam objetos internos (há teste).
@@ -435,7 +437,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - só aceita pedidos deste computador, direto (sem proxy) e para `localhost` (contra "DNS rebinding");
   - nomes de arquivo só com `a-z0-9_`;
   - o conteúdo é conferido antes de valer.
-- **Limites HTTP:** corpo de 64 KB; 30 inícios de login (e apagar conta) por IP a cada 10 min; 60 comandos por conta a cada 10 s.
+- **Limites HTTP:** corpo de 64 KB; 30 inícios de login (e contas de convidado novas, bilhetes de vínculo e apagar conta) por IP a cada 10 min; 60 comandos por conta a cada 10 s.
 - **Arquivos servidos:**
   - só de uma lista de permissão (`/`, `css/`, `js/`, `fonts/`, `icons/`, `privacidade.html`, `termos.html`, `excluir-conta.html` e `/.well-known/assetlinks.json`; `tools/` só no modo dev);
   - nunca são entregues: código do servidor, `conteudo/`, banco, `node_modules`, README e `.git` (há teste, inclusive com `..` codificado).
@@ -541,7 +543,7 @@ Feito até a v0.11:
 ### Decisões ainda em aberto
 1. Chefes: horário fixo/evento para os globais, e se a recompensa deve depender do dano de cada um.
 2. PvP ao vivo: entra? O ranking separa por faixa de nível?
-3. Contas: desde a v0.40 o login é só com a conta Google (decisão do dono do jogo). Falta decidir se entra o login com a Apple (para quem joga no iPhone pelo navegador).
+3. Contas: desde a v0.40 o login é com a conta Google ou como convidado, até vincular (decisões do dono do jogo). Falta decidir se entra o login com a Apple (para quem joga no iPhone pelo navegador).
 4. Ecossistema do Wakfu (população que cai com a caça): entra ou não?
 5. Economia: a taxa de 5% basta para frear o comércio de ouro e cristais por dinheiro fora do jogo, ou precisa de limite diário no Mercado?
 6. Cristais grátis depois da história: hoje vêm pouco (diária ~20 por semana e Coliseu); o resto vem do Mercado. É o ritmo certo?

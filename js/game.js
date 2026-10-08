@@ -31,15 +31,23 @@ const Game = {
         try { tried = sessionStorage.getItem('beastArena.reload') === this.config.version; sessionStorage.setItem('beastArena.reload', this.config.version); } catch (e) { tried = true; }
         if (!tried) { location.reload(); return; }
       }
-      // volta do login com o Google: troca o código de uso único pela sessão (a conta nasce na primeira vez)
+      // volta do login com o Google: troca o código de uso único pela sessão (a conta nasce na primeira vez);
+      // a volta do vínculo (convidado, modo=vincular) entrega o código com a sessão do convidado
       const back = this.authReturn();
+      const linking = !!(back && back.mode === 'vincular');
       let created = null;
-      if (back && back.code) {
+      if (back && back.code && !linking) {
         try { created = (await Net.googleFinish(back.code)).created; }
         catch (e) { if (e.kind === 'offline') throw e; UI.toast(e.message, 'warn', 5000); }
       } else if (back && back.err) UI.toast(this.AUTH_ERRORS[back.err] || 'Não deu para entrar. Tente de novo.', 'warn', 5000);
       if (Net.token) await this.loadMe();
       this.initWorld();
+      if (linking && back.code) {
+        Screens.title();
+        await this.finishLink(back.code);
+        if (this.account) this.continueGame();
+        return;
+      }
       // acabou de entrar: segue direto (personagem, primeiro monstro ou o mundo)
       if (created !== null && this.account) { this.welcome(created); this.continueGame(); return; }
       Screens.title();
@@ -49,7 +57,7 @@ const Game = {
     }
   },
 
-  // ---------- entrar (v0.40: só com a conta Google; server/google.js) ----------
+  // ---------- entrar (v0.40: conta Google ou convidado; server/google.js) ----------
   // o servidor leva à página da Google e volta para cá com ?auth=<código> (ou ?auth_erro=<motivo>)
   googleLogin() {
     if (!this.config.google) { UI.toast(this.AUTH_ERRORS.config, 'warn', 5000); return; }
@@ -61,17 +69,85 @@ const Game = {
     google: 'A Google não confirmou o login. Tente de novo.',
     limite: 'Muitas tentativas. Espere alguns minutos.',
     config: 'O login com o Google ainda não está configurado neste servidor.',
+    vinculo: 'O vínculo com a conta Google expirou. Tente de novo em Mais › Conta.',
   },
-  // lê e tira do endereço a volta do login (o código vale uma vez só e por 2 minutos)
+  // lê e tira do endereço a volta do login (o código vale uma vez só e por 2 minutos); mode: 'vincular' na volta do vínculo
   authReturn() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return null; }
-    const code = q.get('auth'), err = q.get('auth_erro');
+    const code = q.get('auth'), err = q.get('auth_erro'), mode = q.get('modo');
     if (!code && !err) return null;
     q.delete('auth');
     q.delete('auth_erro');
+    q.delete('modo');
     try { history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); } catch (e) { /* ignora */ }
-    return { code, err };
+    return { code, err, mode };
+  },
+
+  // ---------- conta de convidado (v0.40) ----------
+  // joga sem a conta Google; até vincular uma: sem compras, sem conversar, sem trocas e sem Mercado (o servidor
+  // confere), e o progresso só volta neste aparelho (convidado sem jogar há 90 dias é apagado)
+  isGuest() { return !!(this.account && this.account.guest); },
+  async playAsGuest() {
+    await Net.guest();
+    await this.loadMe();
+    UI.toast('Bem-vindo! Você está jogando como convidado: vincule sua conta Google em Mais › Conta para não perder o progresso.', 'ok', 6000);
+    this.continueGame();
+  },
+  // vincular a conta Google (convidado): vai à página da Google e volta (Game.boot -> finishLink)
+  linkGoogle() {
+    if (!this.config.google) { UI.toast(this.AUTH_ERRORS.config, 'warn', 5000); return undefined; }
+    return this.act(() => Net.linkStart());
+  },
+  // aviso com o botão de vincular: what = o que o convidado tentou (vem do servidor, ex.: "Vincule sua conta Google para comprar.")
+  linkPrompt(text) {
+    if (!this.isGuest()) { if (text) UI.toast(text, 'warn'); return; }
+    let m = null;
+    const body = el('div', null, [
+      el('p', null, text || 'Vincule sua conta Google para não perder o progresso.'),
+      el('p', { class: 'small muted' }, 'Com a conta Google vinculada, o seu progresso fica salvo nela (e volta em qualquer aparelho), e você pode comprar, conversar, trocar e usar o Mercado. O jogo recebe da Google só o identificador da conta: nada de e-mail, nome ou foto.'),
+      el('div', { class: 'btn-row', style: { marginTop: '12px', justifyContent: 'flex-end', flexWrap: 'wrap' } }, [
+        el('button', { class: 'btn', onclick: () => m.close() }, 'Agora não'),
+        Screens.googleButton(() => { m.close(); this.linkGoogle(); }, 'Continuar com o Google'),
+      ]),
+    ]);
+    m = UI.modal(body, { title: 'Vincular conta Google', narrow: true });
+  },
+  // a volta do vínculo: liga a conta Google a este convidado; se ela já tem outra conta no jogo, oferece trocar para ela
+  async finishLink(code) {
+    if (!Net.token) { UI.toast('A sessão de convidado deste aparelho acabou: entre com a conta Google.', 'warn', 6000); return; }
+    try {
+      await Net.linkFinish(code);
+      await this.loadMe();
+      Sound.play('level');
+      UI.toast('Conta Google vinculada! O seu progresso agora fica salvo nela.', 'ok', 5000);
+    } catch (e) {
+      if (e.kind === 'offline') { UI.toast(e.message, 'bad', 5000); return; }
+      const c = e.data && e.data.conflict;
+      if (c && e.data.switchCode) {
+        const who = c.name ? 'do personagem ' + c.name : 'de outra conta do jogo';
+        const me = this.character ? this.character.name : 'este convidado';
+        const ok = await UI.confirm('Essa conta Google já é ' + who + '. Entrar nela? As contas não se juntam: o progresso de ' + me
+          + ' fica sem vínculo e é apagado depois de 90 dias sem jogar.', 'Entrar na conta Google', true);
+        if (!ok) { UI.toast('Nada mudou: você continua jogando como convidado.', 'warn', 4500); return; }
+        try {
+          World.stop();
+          await Net.googleFinish(e.data.switchCode);
+          await this.loadMe();
+          this.welcome(false);
+        } catch (e2) { this.fail(e2); }
+        return;
+      }
+      this.fail(e);
+    }
+  },
+  // uma vez por conta neste aparelho: depois do prólogo (missão "Primeiros passos"), lembra o convidado de vincular
+  maybeLinkNudge() {
+    if (!this.isGuest() || Screens.current !== 'world') return;
+    if (!(this.quests || []).some((q) => q.id === 'primeiros_passos' && q.done)) return;
+    const key = 'beastArena.vinculo.' + this.account.username;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
+    this.linkPrompt('Você terminou o prólogo! Vincule sua conta Google para não perder o progresso se trocar de celular ou limpar os dados do navegador.');
   },
   // a conta, o personagem e o jogo, do servidor
   async loadMe() {
@@ -110,6 +186,8 @@ const Game = {
     if (!(e instanceof NetError)) { console.error(e); UI.toast('Erro: ' + (e && e.message ? e.message : e), 'bad'); return; }
     if (e.kind === 'auth') { World.stop(); this.account = null; this.s = null; this.character = null; UI.toast(e.message, 'warn'); Screens.login(); return; }
     if (e.kind === 'offline') { UI.toast(e.message, 'bad', 4000); return; }
+    // convidado tentando o que só vale com a conta Google (comprar, Mercado): oferece vincular
+    if (e.need === 'link') { this.linkPrompt(e.message); return; }
     UI.toast(e.message, 'bad', 3200);
   },
   // envia um comando e guarda o estado devolvido pelo servidor
@@ -125,6 +203,8 @@ const Game = {
   },
 
   async logout() {
+    // convidado: sem a conta Google vinculada, sair perde o caminho de volta para este progresso
+    if (this.isGuest() && !(await UI.confirm('Você está jogando como convidado. Ao sair, só dá para voltar a este progresso se vincular uma conta Google antes (Mais › Conta). Sair mesmo assim?', 'Sair mesmo assim', true))) return;
     World.stop();
     await Net.logout();
     this.account = null;
@@ -197,6 +277,7 @@ const Game = {
     if (!this.s) return;
     try { const r = await Net.cmd('quests.log'); this.quests = r.quests || []; } catch (e) { /* tenta de novo depois */ }
     if (WorldView.isMounted()) WorldView.refreshQuest();
+    this.maybeLinkNudge();
   },
   // missão acompanhada na tela do mundo: a escolhida (trackId: "Seguir a seta" da Caçada), senão a principal ativa,
   // senão a mais recente
@@ -241,6 +322,8 @@ const Game = {
     World.on('chat', () => WorldView.refreshChat());
     World.on('poof', (e) => WorldView.poof(e));
     World.on('err', (text) => UI.toast(text, 'warn'));
+    // convidado tentando conversar ou trocar: oferece vincular a conta Google
+    World.on('needLink', (text) => this.linkPrompt(text));
     World.on('note', (m) => { this.notes(m.notes); if (m.refresh) this.cmd('state').then(() => Screens.topbar()).catch(() => {}); });
     World.on('arrived', (npcId) => { if (Screens.current === 'world') this.talk(npcId); });
     World.on('encounter', (m) => this.onEncounter(m));
@@ -605,12 +688,15 @@ const Screens = {
     const install = el('button', { class: 'btn gold' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, 'Instalar app');
     if (Game.account) {
       menu.appendChild(el('button', { class: 'btn primary', onclick: () => Game.continueGame() }, Game.s ? 'Jogar' : 'Começar'));
+      if (Game.isGuest()) menu.appendChild(Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google'));
       if (Game.config.dev) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
       menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
       menu.appendChild(install);
       menu.appendChild(el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta'));
     } else {
-      // v0.40: só com a conta Google (na primeira vez a conta nasce e o jogo pede o personagem)
+      // v0.40: começa como convidado (sem a conta Google) ou entra com a conta Google (quem já vinculou, em
+      // qualquer aparelho; na primeira vez com a conta Google a conta nasce e o jogo pede o personagem)
+      menu.appendChild(el('button', { class: 'btn primary', onclick: () => Game.act(() => Game.playAsGuest()) }, 'Jogar como convidado'));
       menu.appendChild(Screens.googleButton(() => Game.googleLogin()));
       if (Game.config.devLogin) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.devLogin() }, 'Entrar sem Google (teste)'));
       menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
@@ -618,8 +704,11 @@ const Screens = {
     }
     box.appendChild(menu);
     if (!Game.account) {
-      box.appendChild(el('p', { class: 'small muted login-note' }, ['Ao entrar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
-        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto) e é indicado para maiores de 13 anos.']));
+      box.appendChild(el('p', { class: 'small muted login-note' }, ['Ao jogar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
+        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. Como convidado, o progresso fica só neste aparelho até você vincular uma conta Google (para comprar, conversar e negociar também). '
+        + 'O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto) e é indicado para maiores de 13 anos.']));
+    } else if (Game.isGuest()) {
+      box.appendChild(el('p', { class: 'small muted login-note' }, 'Você está jogando como convidado: vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'));
     }
     box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado' + (Game.character ? ' como ' + Game.character.name : '') + '. ' : '')
       + 'Versão ' + GAME_VERSION + (Game.config.dev ? ' (servidor de testes)' : '') + '. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
@@ -628,9 +717,10 @@ const Screens = {
   },
 
   // botão "Fazer login com o Google" nas regras de marca da Google: o "G" oficial em cores, fundo escuro
-  // (#131314), borda #8E918F e texto #E3E3E3 (css/style.css, .btn-google)
-  googleButton(onclick) {
-    return el('button', { class: 'btn-google', type: 'button', onclick }, [el('img', { src: 'icons/google-g.svg', alt: '', width: '20', height: '20' }), el('span', null, 'Fazer login com o Google')]);
+  // (#131314), borda #8E918F e texto #E3E3E3 (css/style.css, .btn-google). label: um dos textos das regras
+  // ("Fazer login com o Google" para entrar; "Continuar com o Google" para vincular o convidado)
+  googleButton(onclick, label) {
+    return el('button', { class: 'btn-google', type: 'button', onclick }, [el('img', { src: 'icons/google-g.svg', alt: '', width: '20', height: '20' }), el('span', null, label || 'Fazer login com o Google')]);
   },
 
   // links das páginas legais (Google Play): Termos, Privacidade e Excluir conta, abertos no próprio app

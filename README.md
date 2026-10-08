@@ -1,9 +1,11 @@
-# Beast Arena — v0.40.0 · entra com a conta Google, no ar em www.beast-arena.com
+# Beast Arena — v0.40.0 · convidado ou conta Google, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
 
 **Na v0.40 o login passou a ser só com a conta Google** (pedido do dono do jogo): sem nome de usuário e senha, sem código de recuperação. Na tela inicial, **Fazer login com o Google** leva à página da Google para escolher a conta e volta para o jogo; na primeira vez a conta nasce e o jogo pede o personagem, como antes. O jogo pede à Google **só o identificador da conta** (escopo `openid`): nada de e-mail, nome ou foto. O login é feito todo pelo servidor (fluxo de autorização do OAuth 2.0 com PKCE, `server/google.js`), sem script da Google nas páginas. A conta se apaga pelo jogo (digitando o nome do personagem) ou pela página `excluir-conta.html` (entrando com a conta Google e confirmando). No servidor: as variáveis `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` (passo a passo no `PLAY_STORE.md`, passo 1). Para testar sem Google, o `npm run dev` tem **Entrar sem Google (teste)**, que não existe em produção.
+
+**E dá para começar sem a conta Google: conta de convidado** (pedido do dono do jogo). Na tela inicial, **Jogar como convidado** cria a conta na hora, sem login; o caminho de volta para ela é a sessão guardada no aparelho (dura 120 dias e se renova com o uso). Em Mais › Conta, **Continuar com o Google** vincula a conta Google ao convidado (bilhete de uso único preso à conta: `POST /api/auth/google/link-ticket` e o login com `mode=link`); dali em diante o progresso fica na conta Google e volta em qualquer aparelho. Se a conta Google já tem outra conta no jogo, as duas não se juntam: o jogo oferece entrar nela. Até vincular, o convidado **não compra** (Google Play), **não conversa** (chat do mapa, do grupo e sussurros: ele lê o chat) e **não troca nem usa o Mercado** — o servidor recusa com um aviso que abre o convite para vincular. O jogo lembra o convidado uma vez, ao terminar o prólogo. Convidado sem vínculo e sem jogar há **90 dias** é apagado (de hora em hora, como a exclusão de conta).
 
 **Também na v0.40, nada que se compra com cristais ou com dinheiro depende de sorte** (pedido do dono do jogo, para a classificação indicativa e o ECA Digital, que tratam a compra com chance como item sorteado): a Loja de Cristais deixou de vender a Poção Soberana e a Poção Celeste comuns (8% e 3% de chance) e as 3 Poções Harmonia, e passou a vender a **Poção Harmonia Garantida** (250 cristais), que docila com certeza um monstro selvagem vencido, e a **Poção Soberana Garantida** (250) e a **Poção Celeste Garantida** (2.700), que docilizam o chefe com certeza logo depois da vitória (o preço é o custo médio de antes; o da Harmonia, no selvagem mais difícil). O Pacote Inicial e as trilhas premium do Passe de Temporada e do Festival da Pesca trocaram as poções pelo ouro do preço delas na loja da vila. As comuns continuam na loja de ouro da vila, nas missões e com o Fabricante de Poções, na sorte de sempre.
 
@@ -116,7 +118,7 @@ npm run admin      administração pelo terminal (cargos, punições, correio, c
 
 Também dá para usar Docker: `docker build -t beast-arena .` e `docker run -p 8080:8080 -v beast-dados:/app/data beast-arena`.
 
-Abra http://localhost:8080 e entre. Com `npm run dev`, **Entrar sem Google (teste)** pede só um nome de usuário (cria a conta se não existir; só existe no modo dev sem `--trust-proxy` e nunca em produção). Com `npm start`, o login é com a conta Google: precisa de `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, com `http://localhost:8080/api/auth/google/callback` cadastrado no cliente OAuth (`PLAY_STORE.md`, passo 1). O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
+Abra http://localhost:8080 e entre (ou toque em **Jogar como convidado**, que não precisa de nada configurado). Com `npm run dev`, **Entrar sem Google (teste)** pede só um nome de usuário (cria a conta se não existir; só existe no modo dev sem `--trust-proxy` e nunca em produção). Com `npm start`, o login é com a conta Google: precisa de `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, com `http://localhost:8080/api/auth/google/callback` cadastrado no cliente OAuth (`PLAY_STORE.md`, passo 1). O progresso fica no servidor, no arquivo `data/beast-arena.db` (fora do Git). Abrir o `index.html` com duplo clique não funciona mais: o jogo mostra uma tela explicando que precisa do servidor.
 
 Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`, `--trust-proxy` (quando estiver atrás de um proxy HTTPS), `--admins=usuario1,usuario2` (contas que viram administradoras: o nome de usuário aparece em Mais › Conta) e `--backups=pasta` (cópias do banco; padrão `data/backups`). Também dá para usar as variáveis `PORT`, `HOST`, `DB_PATH`, `CONTENT_DIR`, `TRUST_PROXY=1`, `ADMIN_USERS`, `BACKUP_DIR`, `BACKUP_KEEP` (quantas cópias guardar; padrão 7) e, para o login, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`. `GET /api/health` responde se o servidor está no ar (versão, jogadores online).
 
@@ -166,7 +168,7 @@ O app instalado continua precisando de internet. Sem conexão, ele mostra um avi
 
 | Área | Onde |
 |---|---|
-| Criar personagem (nome único, cabelo, acessório, roupa, cores) | Fazer login com o Google (na primeira vez) → Crie seu personagem (e depois *Mais → Meu visual*) |
+| Criar personagem (nome único, cabelo, acessório, roupa, cores) | Jogar como convidado ou Fazer login com o Google (na primeira vez) → Crie seu personagem (e depois *Mais → Meu visual*) |
 | Mundo compartilhado: andar, ver os outros, chat, emotes, canais, portais entre mapas | Mundo (abra em duas abas/aparelhos com contas diferentes para ver um ao outro) |
 | Monstros no mapa (aparecem, passeiam, ficam "em combate", reaparecem) | Saia da vila para qualquer região e toque num monstro |
 | Bandos (3 a 6 com um líder) e a escolha de quem docilizar | No mapa, o monstro com dois companheiros e a pegada ao lado do nível |
@@ -1288,7 +1290,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 - **Profissões com números iniciais:** XP, tempos, energia, preços e receitas (`JOB_TUNING`, `JOB_RARITY` e receitas em `js/data/jobs.js`, lugares em `conteudo/recursos.json`) foram medidos só com `npm run sim-profissoes` e `npm run sim-ritmo`. Missões e eventos que dão receitas ainda não existem (as receitas raras caem de monstros e chefes). Os recursos de cada canal ficam só na memória do servidor (ao reiniciar, nascem de novo).
 - **Monstros do mapa, grupos, trocas em andamento e salas de chefe ficam só na memória do servidor.** Ao reiniciar, as áreas são povoadas de novo e os grupos se desfazem; a posição dos jogadores e todo o progresso ficam gravados.
 - Um servidor só, com SQLite. Para muitos jogadores: PostgreSQL e simulação das lutas em *worker threads*; hoje cada luta ocupa o servidor por ~20–30 ms (a do chefe com 6 jogadores, um pouco mais).
-- Login só com a conta Google (v0.40): quem não tem conta Google não joga, e não há login com a Apple. O jogo não sabe o e-mail de ninguém (só o identificador da conta Google), então o suporte acha a conta pelo nome do personagem.
+- Contas (v0.40): conta Google ou convidado. Quem não tem conta Google joga como convidado, mas sem comprar, conversar, trocar ou usar o Mercado, e o progresso só volta no aparelho dele; não há login com a Apple. O jogo não sabe o e-mail de ninguém (só o identificador da conta Google), então o suporte acha a conta pelo nome do personagem.
 - Os limites de tentativas ficam na memória do processo (zeram ao reiniciar).
 - Em brigas corpo a corpo com 6 monstros ainda há sobreposição. A queda do nocaute gira o sprite (os pixels ficam serrilhados durante a queda, ~0,3 s).
 - A fonte dos botões (Press Start 2P) desenha mal maiúsculas acentuadas (ex.: "Í", "É" em nomes de monstros).
@@ -1322,8 +1324,8 @@ server/               servidor autoritativo (ver ARQUITETURA.md)
   story.js            diálogos (condições e efeitos), marcadores da história e missões
   content.js          carrega e confere conteudo/ (mapas, arenas, NPCs, diálogos, missões, itens, conquistas, chefes, filtro)
   path.js             caminhos no mapa (A*)
-  auth.js             contas (a conta Google; v0.40), sessões (token), apagar conta, banimento
-  google.js           entrar com a conta Google (OAuth 2.0 com PKCE, só o escopo openid; v0.40)
+  auth.js             contas (a conta Google e o convidado; v0.40), sessões (token, renovadas com o uso), apagar conta, banimento
+  google.js           entrar com a conta Google e vincular o convidado (OAuth 2.0 com PKCE, só o escopo openid; v0.40)
   db.js               banco SQLite (node:sqlite), com migrações; transações dentro de transações (savepoint)
   backup.js           cópias de segurança diárias do banco (VACUUM INTO)
   names.js            chave de nome sem acento/maiúscula (nomes únicos, busca de jogador)

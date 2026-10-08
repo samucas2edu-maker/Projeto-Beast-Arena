@@ -12,7 +12,7 @@
 // =============================================================
 
 const crypto = require('crypto');
-const { HttpError } = require('./auth');
+const { HttpError, linkNeeded } = require('./auth');
 const { createStory } = require('./story');
 const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
@@ -1018,12 +1018,19 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
   const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY, jobs.READ_ONLY));
+  // conta de convidado (v0.40): o que só vale com a conta Google vinculada (o resto da lista fica no tempo real: chat,
+  // sussurro e grupo em server/social.js; e a compra pela Play em server/index.js)
+  const LINK_REQUIRED = {
+    'market.create': 'negociar no Mercado', 'market.fill': 'negociar no Mercado', 'market.cancel': 'negociar no Mercado',
+    'store.test': 'comprar',
+  };
 
   return {
     // executa um comando para a conta; devolve { ...resposta, state }
     run(account, cmd, args) {
       const h = Object.prototype.hasOwnProperty.call(Cmd, cmd) ? Cmd[cmd] : null;
       if (!h || (h.dev && !dev)) fail(404, 'Comando desconhecido.');
+      if (account.guest && Object.prototype.hasOwnProperty.call(LINK_REQUIRED, cmd)) throw linkNeeded(LINK_REQUIRED[cmd]);
       const argv = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
       const ctx = { account, p: null, dirty: false, after: null, keepOnFail: false };
       const exec = () => {

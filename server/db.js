@@ -174,6 +174,11 @@ const MIGRATIONS = [
   //    sem ele). Senha e código de recuperação saíram do jogo (as colunas ficam, sem uso)
   `ALTER TABLE accounts ADD COLUMN google_sub TEXT;
   CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google_sub);`,
+  // 9: contas de convidado (v0.40): joga sem a conta Google até vincular (guest = 1 até lá) e o último
+  //    acesso (last_seen: convidado sem vínculo e sem jogar há 90 dias é apagado)
+  `ALTER TABLE accounts ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE accounts ADD COLUMN last_seen INTEGER;
+  CREATE INDEX IF NOT EXISTS accounts_guest ON accounts(guest, last_seen);`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -195,7 +200,7 @@ function openDb(file) {
   const q = {
     accountByName: db.prepare('SELECT id, username FROM accounts WHERE username = ?'),
     accountByGoogle: db.prepare('SELECT id, username FROM accounts WHERE google_sub = ?'),
-    accountById: db.prepare('SELECT id, username, created, role, muted_until, banned_until, ban_reason FROM accounts WHERE id = ?'),
+    accountById: db.prepare('SELECT id, username, created, role, muted_until, banned_until, ban_reason, guest, last_seen FROM accounts WHERE id = ?'),
     deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
     // o que não tem chave estrangeira também sai quando a conta é excluída
     purgeTrades: db.prepare('DELETE FROM trades WHERE a = ? OR b = ?'),
@@ -206,9 +211,14 @@ function openDb(file) {
     accountsByRole: db.prepare("SELECT id, username FROM accounts WHERE role <> 'player'"),
     insertAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created) VALUES (?, ?, ?)'),
     insertGoogleAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created, google_sub) VALUES (?, ?, ?, ?)'),
+    insertGuestAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created, guest, last_seen) VALUES (?, ?, ?, 1, ?)'),
+    linkGoogle: db.prepare('UPDATE accounts SET google_sub = ?, guest = 0 WHERE id = ? AND guest = 1'),
+    touchSeen: db.prepare('UPDATE accounts SET last_seen = ? WHERE id = ?'),
+    staleGuests: db.prepare('SELECT id, username FROM accounts WHERE guest = 1 AND COALESCE(last_seen, last_login, created) < ? ORDER BY id LIMIT ?'),
     touchLogin: db.prepare('UPDATE accounts SET last_login = ? WHERE id = ?'),
     insertSession: db.prepare('INSERT INTO sessions (token_hash, account_id, created, expires) VALUES (?, ?, ?, ?)'),
     sessionByHash: db.prepare('SELECT account_id, expires FROM sessions WHERE token_hash = ?'),
+    extendSession: db.prepare('UPDATE sessions SET expires = ? WHERE token_hash = ?'),
     deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
     deleteExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
     playerData: db.prepare('SELECT data FROM players WHERE account_id = ?'),
@@ -373,9 +383,16 @@ function openDb(file) {
     staff: () => q.accountsByRole.all(),
     insertAccount: (name, hash, now) => Number(q.insertAccount.run(name, hash, now).lastInsertRowid),
     insertGoogleAccount: (name, hash, now, sub) => Number(q.insertGoogleAccount.run(name, hash, now, sub).lastInsertRowid),
+    // contas de convidado (v0.40): nascem sem conta Google; vincular liga uma (e deixa de ser convidado)
+    insertGuestAccount: (name, hash, now) => Number(q.insertGuestAccount.run(name, hash, now, now).lastInsertRowid),
+    linkGoogle: (id, sub) => q.linkGoogle.run(sub, id).changes > 0,
+    touchSeen: (id, now) => q.touchSeen.run(now, id),
+    // convidados sem vínculo e sem acessar desde `before` (os mais antigos primeiro)
+    staleGuests: (before, limit) => q.staleGuests.all(before, limit || 500),
     touchLogin: (id, now) => q.touchLogin.run(now, id),
     insertSession: (hash, accountId, now, expires) => q.insertSession.run(hash, accountId, now, expires),
     sessionByHash: (hash) => q.sessionByHash.get(hash),
+    extendSession: (hash, expires) => q.extendSession.run(expires, hash),
     deleteSession: (hash) => q.deleteSession.run(hash),
     deleteExpiredSessions: (now) => q.deleteExpiredSessions.run(now),
     loadPlayer(accountId) {
