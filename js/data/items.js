@@ -15,9 +15,20 @@ const POTIONS = {
   // especiais: as únicas que docilizam um chefe, logo depois de vencê-lo (uma tentativa por vitória)
   sovereign: { name: 'Poção Soberana', efficacy: 1.00, price: 600, color: '#ff9d5c', boss: 'regional', desc: 'Única poção capaz de docilizar um Soberano (Boss Regional) logo depois de vencê-lo. Uma tentativa por vitória.' },
   celestial: { name: 'Poção Celeste', efficacy: 1.00, price: 2500, color: '#9ff0ff', boss: 'global', desc: 'Única poção capaz de docilizar um Boss Global logo depois de vencê-lo. Uma tentativa por vitória.' },
+  // v0.40 (pedido do dono do jogo): as de chefe que se compram com cristais (dinheiro de verdade) não dependem de sorte:
+  // docilizam com certeza (sure). crystalOnly: só na Loja de Cristais (nunca na loja de ouro da vila)
+  sovereignSure: { name: 'Poção Soberana Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#ffc46b', boss: 'regional', desc: 'Docilização garantida (100%) de um Soberano (Boss Regional) logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
+  celestialSure: { name: 'Poção Celeste Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#d6fbff', boss: 'global', desc: 'Docilização garantida (100%) de um Boss Global logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
 };
-const POTION_IDS = ['docile', 'serene', 'harmony', 'radiant', 'primordial', 'sovereign', 'celestial'];
+const POTION_IDS = ['docile', 'serene', 'harmony', 'radiant', 'primordial', 'sovereign', 'celestial', 'sovereignSure', 'celestialSure'];
 const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as que servem para monstros selvagens
+// as poções de um tipo de chefe ('regional' ou 'global'): a comum (chance) e a garantida (Loja de Cristais)
+function bossPotions(type) {
+  return {
+    chance: POTION_IDS.find((id) => POTIONS[id].boss === type && !POTIONS[id].sure) || null,
+    sure: POTION_IDS.find((id) => POTIONS[id].boss === type && POTIONS[id].sure) || null,
+  };
+}
 
 const ECONOMY = {
   startGold: 150,
@@ -257,9 +268,13 @@ const CRYSTAL_SHOP = {
   bossReset:  { group: 'boost', name: 'Soberanos Prontos', price: 10, desc: 'Zera a espera para enfrentar os Soberanos (Bosses Regionais) de novo.' },
   // preço crescente ao longo do dia (ENERGY.buy; a tela mostra o de agora por energyBuyInfo)
   energy:     { group: 'boost', name: 'Recarga de Energia', price: 30, energy: 120, desc: '+120 de energia (pode passar do teto). O preço sobe a cada compra no dia: 30, 30, 60, 60, 90, 90, 120 e 120 cristais (até 8 por dia).' },
-  harmony3:   { group: 'goods', name: '3 Poções Harmonia', price: 24, goods: { potions: { harmony: 3 } }, desc: 'A melhor poção para monstros selvagens (eficácia 100%).' },
-  sovereign:  { group: 'goods', name: 'Poção Soberana', price: 20, goods: { potions: { sovereign: 1 } }, desc: 'Docilize um Soberano (Boss Regional) logo depois de vencê-lo.' },
-  celestial:  { group: 'goods', name: 'Poção Celeste', price: 80, goods: { potions: { celestial: 1 } }, desc: 'Docilize um Boss Global logo depois de vencê-lo.' },
+  // v0.40: nada por cristais depende de sorte (classificação indicativa e ECA Digital: compra com chance conta
+  // como item sorteado). As de chefe são só as garantidas; o preço é o custo médio de antes, quando a Soberana
+  // custava 20 cristais com 8% de chance (20 / 0,08 = 250) e a Celeste 80 com 3% (80 / 0,03 ≈ 2667, para 2700)
+  // (capture de conteudo/bosses.json: 0,08 em todos os Soberanos e 0,03 em todos os Globais). As comuns e a
+  // Harmonia continuam na loja de ouro da vila, nas missões e com o Fabricante de Poções
+  sovereignSure: { group: 'goods', name: 'Poção Soberana Garantida', price: 250, goods: { potions: { sovereignSure: 1 } }, desc: 'Docilize com certeza (100%) um Soberano (Boss Regional) logo depois de vencê-lo.' },
+  celestialSure: { group: 'goods', name: 'Poção Celeste Garantida', price: 2700, goods: { potions: { celestialSure: 1 } }, desc: 'Docilize com certeza (100%) um Boss Global logo depois de vencê-lo.' },
   rescueKit:  { group: 'goods', name: 'Kit de Resgate', price: 20, goods: { items: { elixir: 5, revive: 2 } }, desc: '5 Elixires e 2 Sementes da Vida.' },
   dye:        { group: 'look', name: 'Tinta de Monstro', price: 30, desc: 'Muda a cor principal de um monstro (escolha entre 12 tons).' },
 };

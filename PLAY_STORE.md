@@ -152,22 +152,24 @@ Em **Crescimento › Presença na loja › Ficha principal da loja**, use o que 
 
 Categoria: **Jogos › RPG** (ou Estratégia). Os ícones e o gráfico de destaque saem da arte do jogo, em `tools/icones.html`.
 
+A captura `1-titulo.png` ainda mostra a tela de entrada antiga (Entrar / Criar conta, de antes da v0.40): tire outra com o botão do Google antes de usá-la. Na etapa **Avaliação** da ficha, a **Declaração de recursos de IA** pergunta se as imagens foram criadas ou editadas com IA: a escolha foi **Não rotular recursos**, porque o ícone, o destaque e as capturas são desenhados pelo próprio código do jogo. Se um dia entrar imagem gerada por IA, rotule-a.
+
 ### 12. Conteúdo do app (Política › Conteúdo do app)
 - **Política de privacidade**: `https://SEU-DOMINIO/privacidade.html`.
-- **Acesso ao app**: tudo pede login, que é só com a conta Google (sem usuário e senha de teste para informar). Nas instruções para a revisão, escreva: "Toque em Fazer login com o Google e entre com qualquer conta Google. Na primeira vez, crie o personagem (nome e visual) e comece com o monstro inicial."
+- **Acesso ao app** (Detalhes do login): tudo pede login, que é só com a conta Google, e o próprio formulário avisa que os revisores **não criam contas nem usam contas próprias**. Então crie uma **conta Google só para a revisão** (sem verificação em duas etapas), entre uma vez no jogo com ela e deixe o personagem criado e o tutorial feito. Em **Conteúdo do app › Detalhes do login**, responda que há partes restritas e adicione: nome `Google sign-in (review account)`, o e-mail e a senha dessa conta (digitados por você no Play Console; nunca no repositório) e, no campo de outras informações (tem de ser em inglês): "Beast Arena only uses Sign in with Google (no game password). On the title screen, tap the Sign in with Google button and sign in with the Google account above; its character is already created, so the game starts right away. Nothing else is restricted; in-app purchases are optional."
 - **Anúncios**: o app não tem anúncios. **ID de publicidade**: não usa.
-- **Classificação do conteúdo** (questionário IARC): jogo; violência de fantasia (monstros lutando, sem sangue); **os usuários interagem** (chat e trocas); **compras no app**; não compartilha localização; sem apostas.
+- **Classificação do conteúdo** (questionário IARC), pelo que o código mostra: categoria **Jogo**. **Violência** contra criaturas fantásticas e também contra personagens com aparência humana (a raça Humanoide tem partes de aventureiro, lutador, monge e anão), em cenário fantástico, estilo pixelado, reações irrealistas, mostrada com frequência e de longe; **sangue ligeiro/limitado** (gotinhas vermelhas no Sangrar e em alguns golpes: `SFX_RAMP.blood` em `js/skillfx.js`), não "sem sangue"; sem guerra realista e sem inocentes indefesos; há personagens sinistros (fantasmas com esqueleto e caveira, as Ruínas Assombradas), então em **Medo**: elementos assustadores, raros. Sem sexualidade, jogos de azar, linguagem ofensiva, substâncias controladas ou humor ofensivo. **Compras digitais: sim**; **itens aleatórios ou compras baseadas em probabilidade: não** (desde a v0.40 nada que se compra com cristais depende de sorte: as poções de chefe da Loja de Cristais são as garantidas, 100%); **troca entre jogadores com moeda comprada com dinheiro: sim** (Mercado de Jogadores e trocas com cristais). Os usuários interagem (chat e trocas); não compartilha localização.
 - **Público-alvo**: 13 a 15, 16 a 17 e 18 anos ou mais (não marque menores de 13: a política de Famílias é bem mais restrita). Se a Google achar que o jogo atrai crianças, ela pode pedir ajustes.
 - **Segurança dos dados**:
 
   | Tipo de dado | Coletado | Para quê |
   |---|---|---|
   | Informações pessoais › IDs de usuário (nome do personagem, nome de usuário interno e o identificador da conta Google) | sim, obrigatório | funcionalidade do app, gerenciamento da conta |
-  | Mensagens › outras mensagens no app (chat, sussurros, denúncias) | sim | funcionalidade do app; segurança e prevenção a fraudes (moderação) |
-  | Informações financeiras › histórico de compras | sim | funcionalidade do app (entregar o que foi comprado); prevenção a fraudes |
+  | Mensagens › outras mensagens no app (chat, sussurros, denúncias) | sim, opcional (só de quem conversa) | funcionalidade do app; segurança e prevenção a fraudes (moderação) |
+  | Informações financeiras › histórico de compras | sim, opcional (só de quem compra) | funcionalidade do app (entregar o que foi comprado); prevenção a fraudes |
   | Atividade no app › interações no app (progresso do jogo) | sim, obrigatório | funcionalidade do app |
 
-  O login com o Google pede só o identificador da conta (escopo `openid`): o jogo não recebe e-mail, nome nem foto, então nada disso entra na tabela. Nada é compartilhado com terceiros nem vendido; tudo trafega criptografado (HTTPS); o jogador pode pedir a exclusão (no jogo e em `https://SEU-DOMINIO/excluir-conta.html`). O endereço IP só é usado na hora, para limitar abusos, e não é guardado (processamento temporário, que a Google não conta como coleta).
+  O login com o Google pede só o identificador da conta (escopo `openid`): o jogo não recebe e-mail, nome nem foto, então nada disso entra na tabela. Nada é compartilhado com terceiros nem vendido; tudo trafega criptografado (HTTPS); o jogador pode pedir a exclusão (no jogo e em `https://SEU-DOMINIO/excluir-conta.html`). Nenhum dos quatro é processado só na hora ("efêmero"): todos ficam guardados. O endereço IP só é usado na memória, na hora, para limitar abusos: não é guardado nem registrado e não serve para saber o local, então não corresponde a nenhum tipo de dado da tabela. (Dado de algum tipo da tabela processado só na hora ainda teria de ser declarado no formulário, marcado como efêmero; a Google só não o mostra na página da loja.)
 - **Exclusão de conta**: `https://SEU-DOMINIO/excluir-conta.html`.
 
 ### 13. Produção
@@ -205,7 +207,7 @@ No GitHub (Actions): variáveis `BEAST_HOST`, `ANDROID_PACKAGE` e, se a chave ti
 ## Revisão jurídica
 Os textos de `privacidade.html` e `termos.html` foram escritos para o jogo como ele é, mas não substituem um advogado. Antes de lançar, peça uma revisão de:
 - **LGPD** (Lei 13.709/2018): a política, o canal de contato (encarregado de dados) e os prazos de guarda.
-- **ECA Digital** (Lei 15.211/2025, em vigor desde março de 2026): traz regras para produtos digitais que crianças e adolescentes provavelmente usam, como verificação de idade, ferramentas de supervisão dos pais e a proibição de caixas de recompensa. O Beast Arena não vende caixas de recompensa (tudo o que se compra é fixo), mas confirme o que se aplica ao cadastro (hoje sem verificação de idade), ao chat e às compras de menores.
+- **ECA Digital** (Lei 15.211/2025, em vigor desde março de 2026): traz regras para produtos digitais que crianças e adolescentes provavelmente usam, como verificação de idade, ferramentas de supervisão dos pais e a proibição de caixas de recompensa. O Beast Arena não vende caixas de recompensa: o que se compra é fixo e, desde a v0.40, nada que se compra com cristais depende de sorte (as poções de chefe da Loja de Cristais docilizam com certeza). Mostre ao advogado que algumas compras com dinheiro ainda trazem, entre os prêmios, poções de docilização comuns, que funcionam na sorte (o Pacote Inicial e as trilhas premium do Passe de Temporada e do Festival da Pesca), e confirme o que se aplica a isso, ao cadastro (hoje sem verificação de idade), ao chat e às compras de menores.
 - **Código de Defesa do Consumidor**: informações de preço, cancelamento da assinatura e reembolsos (na Play, os reembolsos seguem as regras da Google).
 
 ## Cuidados

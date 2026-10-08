@@ -287,7 +287,8 @@ tocar no chefe  -> boss.join {id, monsters}  sem grupo: recusado; sala de outro 
 
 Depois de vencer (os dois):
                 -> (HTTP) boss.docilize {potion}   uma tentativa, só com a poção especial do tipo do chefe
-                                                   (Soberana/Celeste), em até 10 min; boss.release desiste
+                                                   (Soberana/Celeste, na sorte; ou a Garantida, da Loja de
+                                                   Cristais, sem sorteio), em até 10 min; boss.release desiste
 
 Caçada aos Soberanos (v0.33), depois de vencer A Verdade, um chefe por dia, sozinho:
                 -> (HTTP) hunt.info          o chefe de hoje, o mesmo para todos (v0.35; sorteado no servidor por

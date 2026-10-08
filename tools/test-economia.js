@@ -334,10 +334,17 @@ const { check, section } = sb;
     const perDay = Math.round(24 * 60 / G.ENERGY.regenMinutes);
     check('energia: +1 a cada 6 min, ' + perDay + ' por dia, teto de um dia inteiro', G.ENERGY.regenMinutes === 6 && perDay === 240 && G.ENERGY.max === perDay);
     check('missões diárias somam mais um dia de energia (o dobro da base)', G.DAILY_MISSIONS.reduce((a, m) => a + (m.reward.energy || 0), 0) === perDay);
-    // poções especiais
+    // poções especiais (v0.40): por cristais, só as garantidas; nada comprado com cristais depende de sorte
+    check('Loja de Cristais: nenhuma poção na sorte (as de chefe são as garantidas, 100%)', ['harmony3', 'sovereign', 'celestial'].every((k) => !G.CRYSTAL_SHOP[k])
+      && Object.values(G.CRYSTAL_SHOP).every((o) => !o.goods || !o.goods.potions || Object.keys(o.goods.potions).every((id) => G.POTIONS[id].sure)));
+    check('garantidas: o custo médio de antes (20 cristais com 8% e 80 com 3%)', G.CRYSTAL_SHOP.sovereignSure.price === 250 && G.CRYSTAL_SHOP.celestialSure.price === 2700
+      && G.POTIONS.sovereignSure.boss === 'regional' && G.POTIONS.celestialSure.boss === 'global' && !G.WILD_POTION_IDS.includes('sovereignSure') && !G.WILD_POTION_IDS.includes('celestialSure'));
+    T.grant('ana_eco', (p) => { p.crystals = Math.max(p.crystals, 3000); });
     st = await T.state(A);
+    r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestialSure' });
+    check('Poção Celeste Garantida por cristais', r.status === 200 && r.json.state.potions.celestialSure === (st.potions.celestialSure || 0) + 1 && r.json.state.crystals === st.crystals - G.CRYSTAL_SHOP.celestialSure.price);
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'celestial' });
-    check('Poção Celeste por cristais', r.status === 200 && r.json.state.potions.celestial === (st.potions.celestial || 0) + 1);
+    check('a Poção Celeste comum (na sorte) não se compra com cristais', r.status === 400);
     // tinta
     r = await T.cmd(A.token, 'crystals.buy', { offer: 'dye', monster: monId, hue: 13 });
     check('tom fora da lista: recusado', r.status === 400);

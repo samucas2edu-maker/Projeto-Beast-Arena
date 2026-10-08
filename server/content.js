@@ -295,7 +295,7 @@ function loadContent(G, dir = DIR) {
     // catálogo próprio de um vendedor (sem ele: todas as poções e consumíveis com preço)
     let shop = null;
     if (n.shop != null) {
-      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => G.POTION_IDS.includes(x) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções e itens com preço');
+      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => (G.POTION_IDS.includes(x) && !G.POTIONS[x].crystalOnly) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções (as garantidas são só da Loja de Cristais) e itens com preço');
       else shop = n.shop.slice();
     }
     const role = n.role != null ? n.role : trainer ? 'trainer' : null;

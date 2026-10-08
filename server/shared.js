@@ -39,7 +39,7 @@ const EXPORTS = [
   'makeRng', 'hashString', 'clamp', 'round2',
   'ELEMENTS', 'ELEMENT_IDS', 'TRAITS', 'TRAIT_IDS', 'BOND_TUNING', 'ABILITIES',
   'FAMILIES', 'FAMILY_IDS', 'PART_SLOTS', 'SLOT_ABILITY', 'STAT_KEYS', 'MAX_LEVEL',
-  'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'WILD_POTION_IDS', 'ECONOMY', 'mutationCost',
+  'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'WILD_POTION_IDS', 'bossPotions', 'ECONOMY', 'mutationCost',
   'GENE_STEP', 'GENE_MAX', 'PART_LV_MAX', 'PART_LV_SLOTS', 'PART_LV', 'geneLevel', 'partLv', 'migratePartLv', 'geneCost', 'partLvCost', 'traitCost', 'skillCost', 'partPool',
   'releaseDna', 'battleDna', 'battleGold', 'winCrystals', 'questLevelRewards', 'levelPoly', 'dropRates', 'cleanUpgrades', 'monsterAbilities', 'STAT_DEFS',
   'CRYSTAL_SHOP', 'CRYSTAL_SHOP_IDS', 'ENERGY', 'energyInfo', 'STATUS_TUNING', 'RACE_VARIANTS', 'RACE_STYLE', 'raceAbility', 'abilityBaseId', 'abTextOf', 'energyBuyInfo', 'DAILY_MISSIONS', 'DAILY_MISSION_IDS', 'dailyMissionView', 'subActive', 'PAID_XP', 'paidXpParts', 'SUBSCRIPTION', 'TRAVEL', 'COSMETICS', 'COSMETIC_IDS', 'COSMETIC_KINDS', 'ownsCosmetic', 'cosmeticOn', 'BOOST_KINDS', 'BOOST_MAX_WINS', 'DYE_HUES', 'MARKET_FEE', 'marketFee', 'TIPS', 'TIP_IDS',

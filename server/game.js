@@ -528,9 +528,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   };
 
   // loja e laboratório são NPCs: é preciso estar perto deles
-  // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis
+  // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis (menos as que só o
+  // Fabricante faz e as garantidas, que são só da Loja de Cristais)
   const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
-    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft && !G.POTIONS[id].crystalOnly).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
   Cmd['shop.list'] = (ctx) => {
     need(ctx);
     const npc = needRole(ctx, 'shop', 'um vendedor');

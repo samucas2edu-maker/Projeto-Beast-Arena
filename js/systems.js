@@ -1349,12 +1349,12 @@ Object.assign(Screens, {
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(info.rewards)]));
     const pot = info.potion && POTIONS[info.potion];
     if (info.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + e.name + ' (é único).'));
-    else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[info.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(info.capture * pot.efficacy, 1)));
+    else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, Screens.bossPotionText(info.potion, info.sure, info.capture)));
     // vitória recente ainda sem tentativa de docilizar
     const cap = Game.s.capture;
     if (cap && cap.boss === e.bossId && cap.until > Date.now()) {
       const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
-      Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.renderBossPanel());
+      Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, sure: info.sure, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.renderBossPanel());
       b.appendChild(actions);
       return;
     }
@@ -1499,12 +1499,12 @@ Object.assign(Screens, {
     b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio da caçada: ', UI.rewardChips(h.rewards), ' + XP, DNA e o que o Caçador extrai']));
     const pot = h.potion && POTIONS[h.potion];
     if (h.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + boss.name + ' (é único): sem docilizar, mas o prêmio vem igual.'));
-    else if (pot && h.capture > 0) b.appendChild(el('div', { class: 'small muted' }, 'Docilizar: só com ' + pot.name + ' (você tem ' + (Game.s.potions[h.potion] || 0) + '), logo depois de vencer · chance ' + fmtPct(h.capture * pot.efficacy, 1) + ' · ele vem no nível ' + h.level + '.'));
+    else if (pot && h.capture > 0) b.appendChild(el('div', { class: 'small muted' }, Screens.bossPotionText(h.potion, h.sure, h.capture) + ' · ele vem no nível ' + h.level + '.'));
     // vitória de hoje ainda sem tentativa de docilizar
     const cap = Game.s.capture;
     if (cap && cap.boss === boss.id && cap.until > Date.now() && cap.level) {
       const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
-      Screens.bossCaptureBox(b, actions, boss.name, { potion: h.potion, chance: h.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.huntPanel());
+      Screens.bossCaptureBox(b, actions, boss.name, { potion: h.potion, sure: h.sure, chance: h.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.huntPanel());
       b.appendChild(actions);
       return;
     }
@@ -1580,24 +1580,42 @@ Object.assign(Screens, {
       ]),
     ]);
   },
-  // docilizar o chefe vencido: uma tentativa, só com a poção especial
+  // o que docila um chefe (painéis do chefe e da caçada): a poção comum, na sorte, e a garantida (v0.40, Loja de Cristais)
+  bossPotionText(potion, sure, capture) {
+    const pot = POTIONS[potion], s = sure && POTIONS[sure];
+    return 'Docilizar, logo depois de vencer: ' + pot.name + ' (você tem ' + (Game.s.potions[potion] || 0) + ') · chance ' + fmtPct(capture * pot.efficacy, 1)
+      + (s ? ' — ou ' + s.name + ' (você tem ' + (Game.s.potions[sure] || 0) + ') · garantida (100%)' : '');
+  },
+  // docilizar o chefe vencido: uma tentativa, com a poção comum (na sorte) ou com a garantida (100%)
   bossCaptureBox(body, actions, name, cap, done) {
     const pot = POTIONS[cap.potion];
     const have = Game.s.potions[cap.potion] || 0;
+    // a garantida: a vitória manda { potion, have, chance: 1 }; os painéis mandam só o id
+    const sureId = (cap.sure && cap.sure.potion) || (typeof cap.sure === 'string' ? cap.sure : null) || bossPotions(pot.boss).sure;
+    const sure = sureId ? POTIONS[sureId] : null;
+    const haveSure = sureId ? Game.s.potions[sureId] || 0 : 0;
+    const offer = sureId ? Object.values(CRYSTAL_SHOP).find((o) => o.goods && o.goods.potions && o.goods.potions[sureId]) : null;
+    const where = [];
+    if (!have) where.push(pot.name + ': na loja da vila, por ' + pot.price + ' de ouro');
+    if (sure && !haveSure && offer) where.push(sure.name + ': na Loja de Cristais, por ' + offer.price + ' cristais');
     body.appendChild(el('div', { class: 'panel', style: { background: '#1d2a1a' } }, [
       el('h3', null, 'Docilizar ' + name + '?'),
-      el('p', { class: 'small' }, 'Uma tentativa por vitória, só com ' + pot.name + ' (você tem ' + have + '). Chance ' + fmtPct(cap.chance, 1) + '. Se ele recusar, vai embora.' + (cap.level ? ' Da Caçada, ele vem no nível ' + cap.level + '.' : '')),
-      have ? null : el('p', { class: 'small muted' }, pot.name + ' é vendida na loja da vila por ' + pot.price + ' de ouro.'),
+      el('p', { class: 'small' }, 'Uma tentativa por vitória: ' + pot.name + ' (você tem ' + have + ', chance ' + fmtPct(cap.chance, 1) + ')'
+        + (sure ? ' ou ' + sure.name + ' (você tem ' + haveSure + ', garantida: 100%)' : '') + '. Se ele recusar, vai embora.' + (cap.level ? ' Da Caçada, ele vem no nível ' + cap.level + '.' : '')),
+      where.length ? el('p', { class: 'small muted' }, where.join(' · ') + '.') : null,
     ]));
-    actions.appendChild(el('button', { class: 'btn', onclick: () => { Net.cmd('boss.release').then((r) => { if (r.state) Game.s = r.state; }).catch(() => {}); done(); } }, 'Deixar ir'));
-    actions.appendChild(el('button', { class: 'btn gold', disabled: have > 0 ? null : true, onclick: () => Game.act(async () => {
-      const r = await Game.cmd('boss.docilize', { potion: cap.potion });
+    const use = (id) => Game.act(async () => {
+      const r = await Game.cmd('boss.docilize', { potion: id });
       Sound.play(r.success ? 'level' : 'error');
       done();
       if (r.success) UI.modal(el('div', null, [UI.monsterCard(r.monster, { hideHp: true }), el('p', { class: 'small ok-text' }, r.monster.name + ' aceitou você e foi para ' + (r.where === 'team' ? 'a equipe.' : 'a reserva.'))]), { title: 'Docilizado!', narrow: true });
       else UI.toast(name + ' recusou a poção e foi embora.', 'bad', 4000);
       Game.notes(r.notes);
-    }) }, 'Usar ' + pot.name));
+    });
+    actions.appendChild(el('button', { class: 'btn', onclick: () => { Net.cmd('boss.release').then((r) => { if (r.state) Game.s = r.state; }).catch(() => {}); done(); } }, 'Deixar ir'));
+    // com a garantida na bolsa, ela é o botão principal; a comum continua lá para quem preferir arriscar
+    if (sure && haveSure) actions.appendChild(el('button', { class: 'btn gold', onclick: () => use(sureId) }, 'Usar ' + sure.name + ' (100%)'));
+    if (!(sure && haveSure) || have) actions.appendChild(el('button', { class: 'btn' + (sure && haveSure ? '' : ' gold'), disabled: have > 0 ? null : true, onclick: () => use(cap.potion) }, 'Usar ' + pot.name));
   },
 
   // ---------------- Configurações (deste aparelho) ----------------

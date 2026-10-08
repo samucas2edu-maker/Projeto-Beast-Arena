@@ -233,7 +233,8 @@ const CL = clientCode();
     check('chefes andam mais devagar que os monstros', G.BOSS_SPEED < G.MONSTER_SPEED);
     r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
     const sov = r.json && r.json.boss && r.json.boss.mon;
-    check('painel: o Soberano deste jogador (sorteado), comportamentos, dica e poção', r.status === 200 && sov && sov.family === bossDef.spec.family && sov.abilities && r.json.boss.mechanics.length > 0 && r.json.boss.hint && r.json.boss.potion === 'sovereign');
+    check('painel: o Soberano deste jogador (sorteado), comportamentos, dica e poção', r.status === 200 && sov && sov.family === bossDef.spec.family && sov.abilities && r.json.boss.mechanics.length > 0 && r.json.boss.hint && r.json.boss.potion === 'sovereign'
+      && r.json.boss.sure === 'sovereignSure' && r.json.boss.sureHave === 0);
     r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
     check('o Soberano fica guardado (o mesmo até ser vencido)', r.status === 200 && r.json.boss.mon.id === sov.id && JSON.stringify(r.json.boss.mon.abilities) === JSON.stringify(sov.abilities));
     const sameLook = (a, b) => !!a && !!b && JSON.stringify(a.colors) === JSON.stringify(b.colors) && JSON.stringify(a.tint) === JSON.stringify(b.tint) && a.model === b.model && a.size === b.size;
@@ -296,7 +297,8 @@ const CL = clientCode();
     check('conta vitórias contra chefes e conquista', fa && fa.state.stats.bossWins === 1 && fa.notes.some((n) => /Caçador de chefes/.test(n)));
     check('missão "vencer o chefe" concluída', fa && fa.notes.some((n) => /Teste do Chefe/.test(n)) && fa.state.quests.teste_boss.done);
     check('a vida dos monstros depois da luta continua', fa && fa.state.monsters[teamA[0]].hpFrac === fa.result.fighters.find((f) => f.uid === fa.yours[0]).hpFrac);
-    check('vitória oferece docilizar, só com a Poção Soberana', fa && fa.rewards.capture && fa.rewards.capture.potion === 'sovereign' && fa.rewards.capture.have === 0);
+    check('vitória oferece docilizar, só com a Poção Soberana (ou a Soberana Garantida, 100%)', fa && fa.rewards.capture && fa.rewards.capture.potion === 'sovereign' && fa.rewards.capture.have === 0
+      && fa.rewards.capture.sure && fa.rewards.capture.sure.potion === 'sovereignSure' && fa.rewards.capture.sure.have === 0 && fa.rewards.capture.sure.chance === 1);
     check('o chefe continua no mapa para os outros (luta só deste jogador)', T.world.bossState('bosque', 'rei_do_bosque').st === 'idle');
     r = await cmd(A.token, 'boss.info', { id: 'rei_do_bosque' });
     check('vencido: da próxima vez é outro Soberano', r.status === 200 && r.json.boss.mon.id !== sov.id && r.json.boss.cooldown > 0);
@@ -391,13 +393,25 @@ const CL = clientCode();
     check('o chefe na luta é o monstro fixo, com os comportamentos', ga && ga.battle.setup.teamB[0].family === hid.mon.family && JSON.stringify(ga.battle.setup.teamB[0].abilities) === JSON.stringify(hid.mon.abilities) && JSON.stringify(ga.battle.setup.teamB[0].boss.mechanics) === JSON.stringify(hid.mechanics));
     check('o aparelho reproduz a luta do grupo igual ao servidor', ga && replayOk(ga.battle.setup, ga.result));
     check('vitória do grupo: recompensa para os dois', ga && gb && ga.won && ga.rewards && gb.rewards && ga.rewards.got.length > 0);
-    check('docilizar o global: só com a Poção Celeste', ga && ga.rewards.capture && ga.rewards.capture.potion === 'celestial');
+    check('docilizar o global: com a Poção Celeste (na sorte) ou a Celeste Garantida (100%)', ga && ga.rewards.capture && ga.rewards.capture.potion === 'celestial'
+      && ga.rewards.capture.sure && ga.rewards.capture.sure.potion === 'celestialSure' && ga.rewards.capture.sure.chance === 1);
     let bst = T.world.bossState('covil_da_hidra', 'hidra_do_brejo');
     check('durante a luta, o chefe aparece "em combate" para todos', bst && bst.st === 'fight');
     r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
     check('Poção Soberana num Boss Global: recusada', r.status === 409 && /Celeste/.test(r.json.error));
-    r = await cmd(A.token, 'boss.docilize', { potion: 'celestial' });
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereignSure' });
+    check('Soberana Garantida num Boss Global: recusada', r.status === 409 && /Celeste/.test(r.json.error));
+    // v0.40: a garantida (Loja de Cristais) não passa pelo sorteio; a comum continua na sorte. Só agora, a chance de
+    // docilizar fica praticamente zero: a comum (Bia) é recusada e a garantida (Ana) docila mesmo assim
+    T.content().bosses.hidra_do_brejo.capture = 1e-12;
+    grant('bia', (p) => { p.potions.celestial = 1; });
+    r = await cmd(B.token, 'boss.docilize', { potion: 'celestial' });
+    check('a Poção Celeste comum depende da sorte (chance quase zero: recusou e a poção foi gasta)', r.status === 200 && r.json.success === false && r.json.state.potions.celestial === 0);
+    grant('ana', (p) => { p.potions.celestialSure = 1; });
+    r = await cmd(A.token, 'boss.docilize', { potion: 'celestialSure' });
+    T.content().bosses.hidra_do_brejo.capture = 1;
     const capG = r.json && r.json.monster;
+    check('a Celeste Garantida docila sempre (mesmo com a chance quase zero) e é gasta', r.status === 200 && r.json.success && r.json.state.potions.celestialSure === 0 && r.json.state.potions.celestial === 1);
     check('docilizou o Boss Global', r.status === 200 && r.json.success && capG && capG.origin && capG.origin.type === 'global' && capG.origin.boss === 'hidra_do_brejo');
     check('capturado: a criatura fixa, 20% acima da média da família, bem menor (porte enorme docilizado)', capG && JSON.stringify(capG.abilities) === JSON.stringify(hid.mon.abilities) && capG.model === 'hidra_do_brejo' && Math.abs(capG.growthMult - 1.2) < 0.001 && capG.size === T.G.BOSS_PORTES.enorme.tamed && !capG.boss);
     r = await cmd(A.token, 'boss.info', { id: 'hidra_do_brejo' });
