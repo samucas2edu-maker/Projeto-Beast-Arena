@@ -18,7 +18,7 @@ Guia do lançamento: o que já está pronto no repositório, as decisões que s�
 ## Decisões que são suas (antes do primeiro envio)
 
 1. **Nome do pacote** do app (padrão `com.beastarena.jogo`). Depois de publicado, **nunca muda**. Troque em `android/gradle.properties` (`beast.package`) ou na variável `ANDROID_PACKAGE` do GitHub.
-2. **Endereço do jogo**: o domínio do servidor publicado, com HTTPS (pode ser o seu, como `beastarena.com.br`, ou o da hospedagem, como `beast-arena.onrender.com`).
+2. **Endereço do jogo**: `www.beast-arena.com` (o domínio comprado na HostGator; o servidor fica na Railway, veja o passo 1). O endereço do app não deve mudar depois de publicado.
 3. **Responsável e e-mail de contato** que aparecem na política de privacidade e nos termos (variáveis `RESPONSAVEL` e `CONTATO_EMAIL` do servidor; nunca no repositório).
 4. **Tipo de conta de desenvolvedor**: pessoal ou organização (veja o passo 2).
 5. **Preços** dos produtos (os de `conteudo/loja.json` são só referência; quem vale é o Play Console).
@@ -27,14 +27,29 @@ Guia do lançamento: o que já está pronto no repositório, as decisões que s�
 
 ## Passo a passo
 
-### 1. Servidor publicado com HTTPS
-O app abre o seu domínio, então o servidor precisa estar no ar com HTTPS (veja "Como app instalado" no README): `npm start` atrás de um proxy HTTPS, com `TRUST_PROXY=1` e um disco que não se apaga para a pasta `data/` (o banco e as cópias de segurança). Configure também:
-```
-RESPONSAVEL=Seu nome ou o nome da empresa
-CONTATO_EMAIL=um e-mail de contato do jogo
-ADMIN_USERS=seu_usuario
-```
-Ao ligar sem o modo dev, o servidor avisa no registro (`[lançamento] falta configurar: ...`) o que ainda falta para a Play. Confira as páginas `https://SEU-DOMINIO/privacidade.html`, `/termos.html` e `/excluir-conta.html`.
+### 1. Servidor publicado com HTTPS (Railway e o domínio da HostGator)
+O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redireciona para ele. O motivo: a Railway liga o domínio por um registro CNAME, e a HostGator não aceita CNAME no domínio sem www. O app da Play e os Digital Asset Links usam só o `www`.
+
+**Na Railway** (o repositório já tem `railway.json`: monta pelo `Dockerfile` e confere `/api/health`):
+1. **New Project › Deploy from GitHub repo** e escolha `Projeto-Beast-Arena`. Em **Settings › Source**, o branch `main` (depois de juntar o pull request do lançamento).
+2. **Volume** (sem ele, o banco some a cada atualização): no serviço, **Attach Volume** (ou **+ Create › Volume**) com o caminho **`/app/data`**. Ligue as cópias automáticas do volume (aba **Backups** do volume), além das cópias diárias que o próprio jogo grava em `/app/data/backups`.
+3. **Variables** do serviço:
+   ```
+   PORT=8080
+   TRUST_PROXY=1
+   RESPONSAVEL=Seu nome ou o nome da empresa
+   CONTATO_EMAIL=um e-mail de contato do jogo
+   ADMIN_USERS=seu_usuario
+   ```
+4. **Settings › Networking › Custom Domain**: `www.beast-arena.com`, porta **8080**. A Railway mostra o **CNAME** que a HostGator precisa (algo como `xxxx.up.railway.app`) e, às vezes, um registro **TXT** de verificação.
+5. Um serviço só, com uma réplica só (o banco é um arquivo SQLite no volume). O plano Hobby da Railway basta para começar.
+
+**Na HostGator** (cPanel do domínio, **Editor de Zona** do `beast-arena.com`):
+1. O registro **`www`** hoje é um CNAME para `beast-arena.com`: troque o destino pelo CNAME que a Railway mostrou. Se ela pediu um TXT, crie igual.
+2. Em **Domínios › Redirecionamentos**: permanente (301), de `beast-arena.com` para `https://www.beast-arena.com/`, com a opção **"Não redirecionar www"**.
+3. Espere a propagação (de minutos a algumas horas). A Railway emite o certificado HTTPS sozinha quando enxerga o CNAME.
+
+**Conferir**: `https://www.beast-arena.com/api/health` responde com a versão; as páginas `/privacidade.html`, `/termos.html` e `/excluir-conta.html` mostram o seu nome e e-mail; e o registro da Railway mostra `Beast Arena v... no ar` com o aviso `[lançamento] falta configurar: ...` listando o que ainda falta para a Play (as variáveis dos passos 5, 7 e 8). O GitHub confere a mesma imagem a cada mudança no servidor (`.github/workflows/servidor.yml`: liga o contêiner com um volume, como na Railway). Por fim, no GitHub, crie a variável `BEAST_HOST=www.beast-arena.com` (passo 3).
 
 ### 2. Conta de desenvolvedor no Play Console
 - Crie a conta em play.google.com/console (taxa única de US$ 25) e faça a verificação de identidade.
@@ -43,7 +58,7 @@ Ao ligar sem o modo dev, o servidor avisa no registro (`[lançamento] falta conf
 
 ### 3. O app no GitHub: endereço, pacote e chave de upload
 No repositório, em **Settings › Secrets and variables › Actions**:
-1. Aba **Variables**: crie `BEAST_HOST` (o domínio do jogo, sem `https://`) e, se trocou o padrão, `ANDROID_PACKAGE`.
+1. Aba **Variables**: crie `BEAST_HOST` com `www.beast-arena.com` (o domínio do jogo, sem `https://`) e, se trocou o padrão, `ANDROID_PACKAGE`.
 2. Aba **Secrets**: crie `ANDROID_KEYSTORE_PASSWORD` com uma senha forte (12 caracteres ou mais). **Anote a senha num lugar seguro.**
 3. Em **Actions › App Android › Run workflow**, escolha `acao = criar-chave` e rode. Baixe o artefato **chave-de-upload** (ele some em 1 dia): guarde o arquivo `.jks` e a senha fora do GitHub também (por exemplo, num pendrive e num gerenciador de senhas).
 4. Crie o segredo `ANDROID_KEYSTORE_BASE64` com o conteúdo do arquivo `ANDROID_KEYSTORE_BASE64.txt` do artefato.

@@ -448,7 +448,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - recuperação de senha por e-mail (hoje só por código de recuperação);
 - limites de tentativa gravados fora da memória (hoje zeram ao reiniciar).
 
-O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde.
+O `Dockerfile` já prepara a imagem: usuário sem privilégios, banco num volume e verificação de saúde. Na Railway (v0.39.1, `railway.json`, passo 1 do `PLAY_STORE.md`): o volume vai em `/app/data` e chega com dono root, então o contêiner começa como root só para passar a pasta ao usuário `node` e roda o servidor como `node` (`su-exec`); a imagem não usa `VOLUME` (a Railway recusa). O GitHub liga a imagem com um volume a cada mudança no servidor (`.github/workflows/servidor.yml`). O jogo fica em `www.beast-arena.com` (CNAME na HostGator; o domínio sem www redireciona).
 
 ## Roteiro MMO
 

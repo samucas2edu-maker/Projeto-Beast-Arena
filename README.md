@@ -1,7 +1,9 @@
-# Beast Arena — v0.39.0 · pronto para a Google Play
+# Beast Arena — v0.39.1 · pronto para a Google Play, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.39.1 o servidor fica pronto para a Railway**, com o domínio `beast-arena.com` da HostGator: o jogo fica em **www.beast-arena.com** (a HostGator não aceita o CNAME da Railway no domínio sem www, que passa a redirecionar). A imagem do servidor deixou de usar a palavra `VOLUME` (a Railway recusa) e roda como usuário sem privilégios mesmo com o volume da Railway, que chega com dono root; o `railway.json` monta pelo `Dockerfile` e confere `/api/health`; e o GitHub agora liga a imagem com um volume a cada mudança no servidor para conferir (`.github/workflows/servidor.yml`). O passo a passo da Railway e da HostGator está no passo 1 do [PLAY_STORE.md](PLAY_STORE.md).
 
 **Na v0.39 o jogo ficou pronto para o lançamento na Google Play.** O repositório ganhou o **app Android** (pasta `android/`: o app abre o jogo publicado em tela cheia, de preferência no Chrome, e vende pela **cobrança da Google Play na versão 8 da biblioteca**, que a Play exige desde 31/08/2026), compilado pelo próprio **GitHub** (APK para testar e, com a chave de upload guardada nos segredos do repositório, o **AAB** para enviar à Play; uma ação cria a chave). Os **pagamentos ficaram prontos para valer**: **Pix e boleto pendentes** ficam guardados e são entregues sozinhos quando a Google aprova (com uma carta), a confirmação na Play é refeita se a rede falhar (sem ela a Google devolve o dinheiro em 3 dias) e o servidor recebe os **avisos em tempo real** da Play (compra aprovada, reembolso, renovação e cancelamento da assinatura na hora). O jogo **sabe que está dentro do app** (esconde o "Instalar", avisa quando a Play não abre a cobrança e abre mesmo sem internet, como o Chrome exige), ganhou os **Termos de Uso** e a política de privacidade completa (o responsável e o e-mail vêm do servidor), com links na tela inicial e no cadastro, e a **ficha da loja** está pronta em `android/loja/` (título, descrições, ícone, gráfico de destaque e 7 capturas). O passo a passo do Play Console ao lançamento está em [PLAY_STORE.md](PLAY_STORE.md). Detalhes em [Lançamento na Google Play (v0.39)](#lançamento-na-google-play-v039).
 
@@ -1294,7 +1296,7 @@ Medido com `node tools/sim.js` e a Arena de Testes:
 
 ```
 package.json          npm start / npm run dev / npm test / npm run admin (dependência: ws)
-Dockerfile            imagem do servidor (dados no volume /app/data)
+Dockerfile            imagem do servidor (dados no volume /app/data) · railway.json: o serviço na Railway
 CLAUDE.md             regras do projeto para quem for mexer no código
 CONTEUDO.md           como criar mapas, arenas, NPCs, diálogos, missões e chefes
 HISTORIA.md           a bíblia do mundo: história, regiões, personagens, capítulos e chefes
@@ -1328,7 +1330,7 @@ PLAY_STORE.md         o lançamento na Google Play, do Play Console às compras,
 privacidade.html      política de privacidade · termos.html: termos de uso · excluir-conta.html: exclusão de conta pela web
                       (o responsável e o e-mail vêm das variáveis RESPONSAVEL e CONTATO_EMAIL do servidor)
 android/              o app da Google Play (TWA com Play Billing): projeto Gradle, ícones e a ficha da loja (android/loja)
-.github/workflows/    android.yml: compila o APK e o AAB no GitHub e cria a chave de upload
+.github/workflows/    android.yml: compila o APK e o AAB no GitHub e cria a chave de upload · servidor.yml: confere a imagem do servidor
 data/                 banco de dados e cópias de segurança (criados ao rodar; fora do Git)
 index.html            o jogo (servido pelo servidor)
 manifest.webmanifest  dados do app instalável (nome, cores, ícones)
