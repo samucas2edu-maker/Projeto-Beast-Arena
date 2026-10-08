@@ -240,6 +240,30 @@ const near = (a, b, tol = 120e3) => Math.abs(a - b) < tol;
     r = await post('/api/cmd', { cmd: 'market.create', args: {} }, pj.token);
     check('e as travas valem em produção', r.status === 403 && (await r.json()).need === 'link');
     prod.server.close();
+
+    section('Contas de antes da v0.40 (usuário e senha) viram convidadas');
+    const { openDb } = require('../server/db');
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-migra-'));
+    const file = path.join(dir, 'antigo.db');
+    let antigo = openDb(file);
+    const total = antigo.raw.prepare('PRAGMA user_version').get().user_version;
+    // o banco como estava antes da migração 10: uma conta de senha (sem conta Google), uma com conta Google
+    antigo.raw.exec('PRAGMA user_version = ' + (total - 1));
+    const t0 = Date.now() - 3 * DAY;
+    const legado = Number(antigo.raw.prepare('INSERT INTO accounts (username, pass_hash, created, last_login) VALUES (?, ?, ?, ?)').run('Samu', 'scrypt$x', t0, t0).lastInsertRowid);
+    const visto = Number(antigo.raw.prepare('INSERT INTO accounts (username, pass_hash, created, last_seen) VALUES (?, ?, ?, ?)').run('Bia', 'scrypt$x', t0, t0 + DAY).lastInsertRowid);
+    const comGoogle = Number(antigo.raw.prepare('INSERT INTO accounts (username, pass_hash, created, google_sub) VALUES (?, ?, ?, ?)').run('jogador_abcdef', '', t0, 'sub-123').lastInsertRowid);
+    antigo.close();
+    antigo = openDb(file);
+    const linha = (id) => antigo.raw.prepare('SELECT guest, google_sub, last_seen FROM accounts WHERE id = ?').get(id);
+    check('a migração nova roda uma vez (versão do banco no fim da lista)', antigo.raw.prepare('PRAGMA user_version').get().user_version === total);
+    check('conta de senha sem conta Google vira convidada (pode vincular)', linha(legado).guest === 1 && linha(legado).google_sub === null);
+    check('... e os 90 dias contam a partir de agora (sem último acesso)', near(linha(legado).last_seen, Date.now()));
+    check('quem já tinha último acesso guarda o dele', linha(visto).guest === 1 && linha(visto).last_seen === t0 + DAY);
+    check('conta com conta Google não muda', linha(comGoogle).guest === 0 && linha(comGoogle).google_sub === 'sub-123');
+    antigo.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   } catch (e) {
     S.fail++;
     console.log('ERRO', e);
