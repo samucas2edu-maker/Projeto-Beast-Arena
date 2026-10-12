@@ -266,10 +266,24 @@ const WorldView = {
   channelPicker() {
     const n = World.channels;
     const items = [];
+    // espera entre trocas de canal (v0.41): os botões ficam desligados e o aviso conta o tempo
+    const wait = World.chanWait();
     for (let i = 1; i <= n + 1; i++) {
-      items.push(el('button', { class: 'btn block' + (i === World.channel ? ' active' : ''), disabled: i === World.channel || null, onclick: () => { m.close(); World.setChannel(i); } }, i <= n ? 'Canal ' + i : 'Abrir canal ' + i));
+      items.push(el('button', { class: 'btn block' + (i === World.channel ? ' active' : ''), disabled: i === World.channel || wait > 0 || null, onclick: () => { m.close(); World.setChannel(i); } }, i <= n ? 'Canal ' + i : 'Abrir canal ' + i));
     }
-    const m = UI.modal(el('div', { class: 'menu-list' }, [el('p', { class: 'small muted' }, 'Cada canal é uma cópia deste mapa com outros jogadores e monstros.')].concat(items)), { title: 'Canais', narrow: true });
+    const note = el('p', { class: 'small muted' }, 'Cada canal é uma cópia deste mapa com outros jogadores e monstros. Dá para trocar de canal uma vez a cada ' + CHANNEL_COOLDOWN + ' segundos.');
+    const waitEl = wait > 0 ? el('p', { class: 'small warn-text chan-wait' }, '') : null;
+    const m = UI.modal(el('div', { class: 'menu-list' }, [note, waitEl].concat(items).filter(Boolean)), { title: 'Canais', narrow: true });
+    if (waitEl) {
+      const tick = () => {
+        const w = World.chanWait();
+        if (!waitEl.isConnected) return;
+        if (w <= 0) { m.close(); WorldView.channelPicker(); return; }
+        waitEl.textContent = 'Você trocou de canal há pouco: espere ' + w + ' s.';
+        setTimeout(tick, 500);
+      };
+      tick();
+    }
   },
 
   // ---------------- entrada ----------------

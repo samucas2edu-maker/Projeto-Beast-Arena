@@ -284,7 +284,7 @@ function createSocial(H) {
       if (typeof list !== 'object' || Array.isArray(list) || Object.keys(list).length > 20) fail(400, 'Oferta inválida.');
       for (const [id, n] of Object.entries(list)) {
         if (!Number.isInteger(n) || n < 1 || n > 9999) fail(400, 'Quantidade inválida.');
-        if (k === 'potions') { if (!has(H.G.POTIONS, id) || !(p.potions[id] >= n)) fail(409, 'Você não tem essas poções.'); }
+        if (k === 'potions') { if (!has(H.G.POTIONS, id) || !(p.potions[id] >= n)) fail(409, 'Você não tem essas poções.'); if (H.G.POTIONS[id].bound) fail(409, H.G.POTIONS[id].name + ' é presa à conta: não se troca.'); }
         else {
           const def = H.progress.itemDef(id);
           if (!def || def.kind === 'quest' || def.bound) fail(400, 'Esse item não pode ser trocado.');

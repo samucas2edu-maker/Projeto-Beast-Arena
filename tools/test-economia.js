@@ -653,8 +653,8 @@ const { check, section } = sb;
       // o selvagem de nível mais alto (acima do 90) que não mora na água
       const pick = () => [...inst().monsters.values()].filter((x) => x.state !== 'fight' && !x.lockedBy && x.mon.level > G.CAPTURE_MAX_LEVEL && !G.familyAquatic(x.mon.family))
         .sort((a, b) => b.mon.level - a.mon.level)[0];
-      let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [], nearZero = 1, sure = null;
-      for (let k = 0; k < 8 && !tamed; k++) {
+      let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [], nearZero = 1, sure = null, appr = null;
+      for (let k = 0; k < 10 && !tamed; k++) {
         T.grant('ana_eco', (p) => { for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });
         const w = pick();
         if (!w) break;
@@ -692,6 +692,13 @@ const { check, section } = sb;
         rec.setup.teamA.forEach((m) => { m.level = 1; });
         T.db.saveBattle(rec);
         nearZero = G.tameChance(rec.setup.teamB[0], 1, G.POTIONS.harmony.efficacy, 1);
+        // a Poção do Aprendiz (tutorial, v0.41) também docila com certeza, uma vez (na primeira vitória daqui)
+        if (!appr) {
+          T.grant('ana_eco', (p) => { p.potions.apprentice = 1; });
+          const d = await T.cmd(A.token, 'battle.docilize', { battleId: bid, potion: 'apprentice', pick: 0 });
+          appr = { status: d.status, success: !!(d.json && d.json.success), chance: d.json && d.json.chance, left: d.json && d.json.state ? d.json.state.potions.apprentice : null };
+          continue;
+        }
         T.grant('ana_eco', (p) => { p.potions.harmonySure = 0; });
         const no = await T.cmd(A.token, 'battle.docilize', { battleId: bid, potion: 'harmonySure', pick: 0 });
         T.grant('ana_eco', (p) => { p.potions.harmonySure = 1; });
@@ -700,6 +707,8 @@ const { check, section } = sb;
         if (d.status === 200 && d.json.success) tamed = d.json.monster;
         else await T.cmd(A.token, 'battle.release', { battleId: bid });
       }
+      check('Poção do Aprendiz (tutorial, v0.41): dociliza na primeira mesmo com a chance praticamente zero (e é gasta)',
+        !!appr && appr.status === 200 && appr.success && appr.chance === 1 && appr.left === 0 && nearZero < 1e-20, JSON.stringify({ appr, nearZero }));
       check('Harmonia Garantida: sem ela, recusado; com ela, dociliza na primeira mesmo com a chance praticamente zero (e é gasta)',
         !!sure && sure.noPotion === 409 && sure.status === 200 && sure.success && sure.chance === 1 && sure.left === 0 && nearZero < 1e-20, JSON.stringify({ sure, nearZero }));
       check('vitória no abismo do Vazio: ouro e DNA pelo nível (bem mais que no começo do jogo)', battles.length > 0 && battles.every((b) => b.gold >= Math.round(G.battleGold(b.lv, 'wild') * G.ECONOMY.wildAlphaMult * 0.99) && b.gold > 20 * G.battleGold(1, 'wild') && b.dna >= G.battleDna(91, 'wild')),

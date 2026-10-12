@@ -119,7 +119,7 @@ function loadContent(G, dir = DIR) {
       else if (k === 'dna') { if (!isInt(v, 1, 100000)) E('dna: de 1 a 100000'); }
       else if (k === 'energy') { if (!isInt(v, 1, 300)) E('energy: de 1 a 300'); }
       // as garantidas (crystalOnly, v0.40) são só da Loja de Cristais: nunca prêmio do conteúdo
-      else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && !G.POTIONS[id].crystalOnly && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly).join(', ') + '; as garantidas são só da Loja de Cristais)'); }
+      else if (k === 'potions') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => G.POTION_IDS.includes(id) && !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound && isInt(n, 1, 999))) E('potions: { "docile": 3 } (' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound).join(', ') + '; as garantidas são só da Loja de Cristais e a do Aprendiz só do começo do jogo)'); }
       else if (k === 'items') { if (!isObj(v) || !Object.entries(v).every(([id, n]) => itemExists(id) && isInt(n, 1, 999))) E('items: { "tonic": 2 } com itens existentes'); }
       else if (k === 'titles') { if (!Array.isArray(v) || !v.every((t) => isStr(t, 30))) E('titles: lista de títulos (até 30 letras)'); }
       else if (k === 'cosmetics') { if (!Array.isArray(v) || !v.every((c) => own(G.COSMETICS, c) && G.COSMETICS[c].exclusive !== 'sub')) E('cosmetics: lista de cosméticos (' + G.COSMETIC_IDS.filter((c) => G.COSMETICS[c].exclusive !== 'sub').join(', ') + ')'); }
@@ -302,7 +302,7 @@ function loadContent(G, dir = DIR) {
     // catálogo próprio de um vendedor (sem ele: todas as poções e consumíveis com preço)
     let shop = null;
     if (n.shop != null) {
-      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => (G.POTION_IDS.includes(x) && !G.POTIONS[x].crystalOnly) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções (as garantidas são só da Loja de Cristais) e itens com preço');
+      if (!Array.isArray(n.shop) || !n.shop.length || !n.shop.every((x) => (G.POTION_IDS.includes(x) && !G.POTIONS[x].crystalOnly && !G.POTIONS[x].bound) || (own(G.ITEMS, x) && G.ITEMS[x].price > 0))) E('"shop": lista de poções (as garantidas são só da Loja de Cristais) e itens com preço');
       else shop = n.shop.slice();
     }
     const role = n.role != null ? n.role : trainer ? 'trainer' : null;
@@ -353,7 +353,7 @@ function loadContent(G, dir = DIR) {
         case 'flag': if (!ID_RE.test(String(v))) E('flag: nome inválido'); if (fx.value != null && typeof fx.value !== 'boolean') E('flag.value: true/false'); break;
         case 'quest': if (!questIds.has(v)) E('missão desconhecida: ' + v); break;
         case 'gold': if (!isInt(v, 1, 100000)) E('gold: de 1 a 100000'); break;
-        case 'potion': if (!G.POTION_IDS.includes(v) || G.POTIONS[v].crystalOnly || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly).join('/') + ' e "qty" de 1 a 50 (as garantidas são só da Loja de Cristais)'); break;
+        case 'potion': if (!G.POTION_IDS.includes(v) || G.POTIONS[v].crystalOnly || G.POTIONS[v].bound || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound).join('/') + ' e "qty" de 1 a 50 (as garantidas são só da Loja de Cristais)'); break;
         case 'item': case 'take': if (!itemExists(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 999)) E(k + ': item existente e "qty" de 1 a 999'); break;
         case 'title': if (!isStr(v, 30)) E('title: nome do título (até 30 letras)'); break;
         case 'heal': break;

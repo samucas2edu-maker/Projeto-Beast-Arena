@@ -6,6 +6,10 @@
 // =============================================================
 
 const POTIONS = {
+  // tutorial (v0.41, pedido do dono do jogo): todo treinador começa com uma, para ver como a docilização funciona no
+  // primeiro monstro. Docila com certeza (sure) e é presa à conta (bound: não se vende, não se troca, não vai ao Mercado,
+  // não está em loja nenhuma e não é prêmio do conteúdo)
+  apprentice: { name: 'Poção do Aprendiz', efficacy: 1.00, price: 0, sure: true, bound: true, color: '#8dffb0', desc: 'Presente do tutorial: docila com certeza (100%) um monstro selvagem vencido, para você ver como a docilização funciona.' },
   docile:  { name: 'Poção Dócil',    efficacy: 0.65, price: 40,  color: '#7dd3fc', desc: 'Poção básica de docilização (eficácia 65%).' },
   serene:  { name: 'Poção Serena',   efficacy: 0.85, price: 100, color: '#a78bfa', desc: 'Poção refinada (eficácia 85%).' },
   harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção da loja (eficácia 100%).' },
@@ -23,7 +27,7 @@ const POTIONS = {
   sovereignSure: { name: 'Poção Soberana Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#ffc46b', boss: 'regional', desc: 'Docilização garantida (100%) de um Soberano (Boss Regional) logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
   celestialSure: { name: 'Poção Celeste Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#d6fbff', boss: 'global', desc: 'Docilização garantida (100%) de um Boss Global logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
 };
-const POTION_IDS = ['docile', 'serene', 'harmony', 'radiant', 'primordial', 'harmonySure', 'sovereign', 'celestial', 'sovereignSure', 'celestialSure'];
+const POTION_IDS = ['apprentice', 'docile', 'serene', 'harmony', 'radiant', 'primordial', 'harmonySure', 'sovereign', 'celestial', 'sovereignSure', 'celestialSure'];
 const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as que servem para monstros selvagens
 // as poções de um tipo de chefe ('regional' ou 'global'): a comum (chance) e a garantida (Loja de Cristais)
 function bossPotions(type) {
@@ -35,7 +39,7 @@ function bossPotions(type) {
 
 const ECONOMY = {
   startGold: 150,
-  startPotions: { docile: 5, serene: 1, harmony: 0 },
+  startPotions: { docile: 5, serene: 1, harmony: 0, apprentice: 1 },
   // v0.36 (pedido do dono do jogo): as recompensas sobem com o nível do monstro vencido e o da missão: maiores (ouro, DNA
   // e XP crescem mais rápido que o nível) e mais raras (cristais com chance que sobe com o nível: winCrystals; drops
   // melhores: dropRates). Ouro e DNA de vencer um inimigo: [base, por nível, por nível²] (o Alfa vale x2: wildAlphaMult;

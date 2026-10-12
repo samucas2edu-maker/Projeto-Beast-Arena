@@ -77,7 +77,7 @@ button { font-family: var(--pixel); touch-action: manipulation; }
 #topbar .res .res-crystal { cursor: pointer; }
 #topbar .res .res-energy b { color: #ffd43b; }
 #topbar .res .res-energy { cursor: pointer; }
-#topbar .res .pots-total { display: none; }
+#topbar .res .res-pots { cursor: pointer; }
 #topbar nav { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 #topbar nav .btn.active { border-color: var(--gold); color: var(--gold); }
 body.in-battle #topbar nav { display: none; }   /* durante a luta não dá para sair pelo menu */
@@ -161,13 +161,66 @@ p { margin: 0 0 8px; }
 /* ---------- Tela inicial ---------- */
 .title-screen { display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 3vh; text-align: center; }
 .title-screen .logo-canvas { max-width: 100%; }
-.title-screen .title-stage { width: min(92vw, 864px); height: auto; border: 2px solid var(--border); box-shadow: 0 0 0 2px #081014; }
 .title-screen .menu { display: flex; flex-direction: column; gap: 10px; min-width: 280px; }
 .title-screen .menu .btn { font-size: 12px; padding: 14px; }
 .title-screen .foot { color: var(--muted); font-size: 16px; max-width: 640px; }
 .title-screen .legal-links { margin-top: 4px; }
 .title-screen .legal-links a, .login-form a, .login-note a { color: var(--teal); display: inline-block; padding: 6px 2px; }
 .title-screen .login-note { max-width: 420px; margin: -6px 0 0; }
+/* tela inicial nova (v0.41, js/titleart.js): a cena cobre a tela toda; logotipo em cima, o palco dos monstros no
+   meio e o painel de entrar embaixo (deitado: logotipo e monstros à esquerda, o painel à direita) */
+body.in-title #screen, body.in-title #topbar.hidden + #screen { padding: 0; max-width: none; }
+body.in-title { overflow-x: hidden; background: #0a0f2e; }
+.ts { position: relative; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(120px, 1fr) auto;
+  padding: calc(12px + var(--safe-t)) calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l)); box-sizing: border-box; text-align: center; }
+.ts-scene { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; image-rendering: pixelated; }
+.ts > .ts-head, .ts > .ts-stage, .ts > .ts-panel { position: relative; z-index: 1; }
+.ts-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 1.5vh; min-width: 0; }
+.ts-logo { display: block; image-rendering: pixelated; }
+.ts-tag { font-family: var(--pixel); font-size: 8px; line-height: 1.6; color: #ffe6b8; letter-spacing: 0.5px; padding: 0 6px;
+  text-shadow: 1px 1px 0 #1b0f22, -1px 0 0 #1b0f22, 0 -1px 0 #1b0f22, 1px 0 0 #1b0f22, 0 0 8px rgba(10, 6, 30, 0.9); }
+.ts-panel { justify-self: center; width: min(100%, 380px); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 6px; container-type: inline-size;
+  background: rgba(10, 10, 26, 0.84); border: 2px solid #4b3a63; box-shadow: 0 0 0 2px #07060f, 0 10px 30px rgba(0, 0, 0, 0.55); }
+.ts-panel > .btn, .ts-panel > .btn-google { width: 100%; box-sizing: border-box; }
+.ts-play { font-size: 13px; padding: 14px 10px; background: linear-gradient(#ffd75e, #f0a023); border-color: #fff1b8; color: #2a1404; text-shadow: 0 1px 0 rgba(255, 240, 190, 0.6);
+  box-shadow: 0 4px 0 #8a4a10, 0 0 18px rgba(255, 196, 80, 0.45); animation: ts-glow 2.4s ease-in-out infinite; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.ts-play .px-icon { flex: none; }
+.ts-play:active:not(:disabled) { box-shadow: 0 1px 0 #8a4a10; }
+@media (hover: hover) { .ts-play:hover:not(:disabled) { background: linear-gradient(#ffe27a, #f6ad35); } }
+@keyframes ts-glow { 50% { box-shadow: 0 4px 0 #8a4a10, 0 0 28px rgba(255, 210, 100, 0.75); } }
+@media (prefers-reduced-motion: reduce) { .ts-play { animation: none; } }
+/* o "Jogar como convidado" numa linha só, até no painel estreito */
+/* (.ts-panel .btn.ts-play: mais forte que .btn.big e que a quebra de linha dos botões no celular) */
+.ts-panel .btn.ts-play { font-size: 13px; white-space: nowrap; }
+@container (max-width: 340px) { .ts-panel .btn.ts-play { font-size: 11px; padding-left: 6px; padding-right: 6px; } }
+@container (max-width: 290px) { .ts-panel .btn.ts-play { font-size: 10px; } }
+.ts-hint { margin: -3px 0 1px; font-size: 15px; line-height: 1.15; color: #bdb5da; }
+.ts-row { display: flex; gap: 8px; }
+.ts-row .btn { flex: 1 1 0; min-width: 0; min-height: 44px; font-size: 9px; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.ts-row .ts-sound { flex: 0 0 44px; padding: 0; }
+.ts-dev { align-self: center; }
+.ts-note { margin: 0; font-size: 14px; line-height: 1.2; color: #9d96bc; }
+.ts-note a { color: var(--teal); }
+.ts-panel .legal-links { margin: -2px 0 0; font-size: 14px; color: #7f7aa0; }
+.ts-panel .legal-links a { color: var(--teal); display: inline-block; padding: 6px 2px; }
+.ts-ver { margin-top: -6px; font-size: 13px; color: #6f6a92; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* deitado (celular, tablet, computador): logotipo e monstros à esquerda; o painel à direita, de cima a baixo */
+@media (orientation: landscape) and (min-width: 600px) {
+  .ts { grid-template-columns: minmax(0, 1fr) clamp(260px, 42vw, 360px); grid-template-rows: auto minmax(0, 1fr); column-gap: clamp(12px, 3vw, 48px); }
+  .ts-head { grid-column: 1; grid-row: 1; }
+  .ts-stage { grid-column: 1; grid-row: 2; }
+  .ts-panel { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 100%; }
+}
+@media (max-height: 680px) and (orientation: portrait) { .ts { grid-template-rows: auto minmax(96px, 1fr) auto; } .ts-panel { gap: 7px; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .ts { padding-top: calc(6px + var(--safe-t)); padding-bottom: calc(6px + var(--safe-b)); }
+  .ts-head { padding-top: 0; gap: 3px; }
+  .ts-panel { gap: 6px; padding: 8px 10px 4px; }
+  .ts-play { padding: 11px 10px; }
+  .ts-hint, .ts-note { font-size: 13px; }
+  .ts-panel .legal-links a { padding: 3px 2px; }
+}
 /* botão do Google (v0.40), nas regras de marca da Google: o "G" oficial em cores, tema escuro
    (fundo #131314, borda #8E918F, texto #E3E3E3), Roboto Medium 14px (Arial se não houver) */
 .btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 12px;
@@ -405,6 +458,7 @@ p { margin: 0 0 8px; }
 
 /* ---------- Diversos ---------- */
 .potion-opt { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; }
+.potion-opt.potion-tutorial { border-color: #8dffb0; box-shadow: 0 0 0 1px rgba(141,255,176,0.35) inset; }
 .result-row { display: flex; gap: 10px; align-items: center; padding: 6px; background: var(--bg2); border: 1px solid var(--border); margin-bottom: 6px; }
 .part-opt { padding: 6px 8px; background: var(--bg2); border: 2px solid var(--border); cursor: pointer; font-size: 17px; user-select: none; -webkit-user-select: none; }
 .part-opt.current { border-color: var(--gold); }
@@ -502,8 +556,6 @@ body.busy::after {
   #topbar nav { display: none; }
   #topbar .res { margin-left: auto; gap: 10px; font-size: 17px; }
   #topbar .res > span { gap: 4px; }
-  #topbar .res .pots-detail { display: none; }
-  #topbar .res .pots-total { display: inline; }
   #tabbar:not(.hidden) {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     min-height: calc(var(--tabbar-h) + var(--safe-b));
@@ -1091,6 +1143,7 @@ details.panel[open] > summary { margin-bottom: 8px; }
 .fg-hint { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); font-family: var(--pixel); font-size: 10px; color: #fff6d8; background: rgba(10, 16, 24, 0.82);
   border: 2px solid #43d6d0; padding: 8px 12px; pointer-events: none; animation: hint-pulse 1s ease-in-out infinite; white-space: nowrap; }
 .fg-hint.gone { display: none; }
+.fg-hint.hook { color: #10202a; background: #ffd43b; border-color: #fff6d8; font-size: 12px; }
 @keyframes hint-pulse { 50% { transform: translateX(-50%) scale(1.06); } }
 .fg-result { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto;
   background: #14202c; border: 3px solid #43d6d0; box-shadow: 0 6px 0 #0a111a, 0 0 30px rgba(67, 214, 208, 0.35); padding: 12px; display: flex; flex-direction: column; gap: 8px; animation: fg-pop 0.25s ease-out; }

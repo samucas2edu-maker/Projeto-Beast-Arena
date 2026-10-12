@@ -46,7 +46,7 @@ const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe
 const PACK_CHANCE = 0.25;         // chance de nascer um bando (3 a 6) no lugar de um monstro sozinho (área: "packs")
 const CHALLENGE_GAP = 3000;       // Ilha dos Desafios: folga depois da luta do grupo antes da próxima (ms)
 
-function createWorld({ db, auth, G, version, clientIp, connLimit }) {
+function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldown }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
   const sessions = new Map();         // accountId -> sessão
   const channels = new Map();         // mapId -> [instância]
@@ -59,6 +59,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
   const commandHooks = [];        // fala começando com "/": true = tratado
   const helloHooks = [];          // sessão entrou no jogo (antes de entrar no mapa)
   const byName = new Map();       // chave do nome -> sessão
+  // troca de canal (v0.41): uma a cada CHANNEL_COOLDOWN segundos por conta (vale também depois de reconectar)
+  let chanCool = (channelCooldown != null ? channelCooldown : G.CHANNEL_COOLDOWN) * 1000;
+  const chanAt = new Map();       // accountId -> quando trocou de canal pela última vez (ms)
   let tickTimer = null, pingTimer = null;
   let wss = null;
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;
@@ -982,9 +985,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
     const list = channelsOf(s.inst.mapId);
     if (!Number.isInteger(a.n) || a.n < 1 || a.n > list.length + 1 || a.n === s.inst.n) return;
     if (s.status === 'fight') { send(s, { t: 'err', text: 'Termine o combate antes de trocar de canal.' }); return; }
+    const now = Date.now();
+    const wait = Math.ceil(((chanAt.get(s.accountId) || 0) + chanCool - now) / 1000);
+    if (wait > 0) { send(s, { t: 'err', text: 'Espere ' + wait + ' s para trocar de canal de novo.', chanWait: wait }); return; }
     const target = list.find((i) => i.n === a.n);
     if (target && target.players.size >= C.world.instanceCapacity) { send(s, { t: 'err', text: 'Esse canal está cheio.' }); return; }
-    const c = cellAt(s.ent, Date.now());
+    if (chanAt.size > 5000) for (const [id, at] of chanAt) if (now - at > chanCool) chanAt.delete(id);
+    chanAt.set(s.accountId, now);
+    const c = cellAt(s.ent, now);
     const mapId = s.inst.mapId;
     leaveMap(s);
     const inst = target || newInstance(mapId);
@@ -1133,6 +1141,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit }) {
 
   // ---------------- API para o resto do servidor ----------------
   const api = {
+    // espera entre trocas de canal, em segundos (testes)
+    setChannelCooldown(sec) { chanCool = Math.max(0, sec) * 1000; },
     // liga o WebSocket no servidor HTTP (caminho /ws)
     attach(server) {
       wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false, clientTracking: true });

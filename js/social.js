@@ -264,7 +264,7 @@ const Social = {
       for (const m of all) grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: true, onclick: () => { if (pick.has(m.id)) pick.delete(m.id); else if (pick.size < 6) pick.add(m.id); renderGrid(); } }));
     };
     renderGrid();
-    const pots = POTION_IDS.filter((id) => s.potions[id] > 0).map((id) => stepper('potions', id, s.potions[id], POTIONS[id].name));
+    const pots = POTION_IDS.filter((id) => s.potions[id] > 0 && !POTIONS[id].bound).map((id) => stepper('potions', id, s.potions[id], POTIONS[id].name));
     // os presos à conta (o Barco de Madeira e a receita da missão) não se trocam: nem aparecem (o servidor confere)
     const items = Object.entries(s.items || {}).filter(([id]) => ITEMS[id] && !ITEMS[id].bound).map(([id, n]) => stepper('items', id, n, ITEMS[id].name));
     const body = el('div', null, [

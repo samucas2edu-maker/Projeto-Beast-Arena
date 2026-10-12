@@ -238,7 +238,7 @@ Object.assign(Screens, {
       if (Screens.current !== 'bag') return;
       list.innerHTML = '';
       const s = Game.s;
-      list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.map((id) => el('div', { class: 'item-row' }, [
+      list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.filter((id) => !POTIONS[id].bound || s.potions[id] > 0).map((id) => el('div', { class: 'item-row' }, [
         UI.itemIcon('p:' + id, 32),
         el('div', { class: 'it-info' }, UI.fold(el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), () => el('span', { class: 'small muted' }, POTIONS[id].desc))),
       ])))));
@@ -954,7 +954,7 @@ Object.assign(Screens, {
   goodsMine() {
     const s = Game.s, out = [];
     for (const id of Object.keys(s.items || {})) if (s.items[id] > 0 && ITEMS[id] && ITEMS[id].job && !ITEMS[id].bound) out.push(id);
-    for (const p of POTION_IDS) if ((s.potions[p] || 0) > 0) out.push('p:' + p);
+    for (const p of POTION_IDS) if ((s.potions[p] || 0) > 0 && !POTIONS[p].bound) out.push('p:' + p);
     return out.sort((a, b) => (Screens.goodsName(a) < Screens.goodsName(b) ? -1 : 1));
   },
   async marketItems(body) {

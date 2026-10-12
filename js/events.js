@@ -429,7 +429,7 @@ Object.assign(Screens, {
     return el('div', { class: 'panel ev-how' }, [
       el('h3', null, 'O mini game'),
       el('ol', { class: 'small' }, [
-        el('li', null, 'Toque em PESCAR (gasta 1 Minhoca Dourada). A boia afunda: fisgou!'),
+        el('li', null, 'Toque em PESCAR (gasta 1 Minhoca Dourada). A boia afunda: toque na tela para fisgar! Sem tocar, o peixe solta a isca.'),
         el('li', null, 'Segure o dedo na tela para a barra verde subir; solte para ela cair. Ela tem peso: quica no fundo e no alto.'),
         el('li', null, 'Mantenha o peixe dentro da barra: a medida da direita enche. Fora dela, a medida esvazia e o peixe perde tamanho.'),
         el('li', null, 'Encheu: pescou! Esvaziou: ele escapou. Às vezes aparece um baú do tesouro: deixe-o dentro da barra até abrir.'),
@@ -442,7 +442,7 @@ Object.assign(Screens, {
       el('div', { class: 'ev-qual' }, JOB_RARITY_IDS.map((r) => el('span', { class: 'chip', style: { color: JOB_RARITY[r].color } }, JOB_RARITY[r].name + ' ' + pct((ev.worm && ev.worm[r]) || 0)))),
       el('p', { class: 'small muted' }, 'A trilha também dá minhocas, e o premium dá muitas.'),
       el('h3', null, 'A barra'),
-      el('p', { class: 'small' }, 'Tamanho da barra = 96 + 8 por nível de Pescador (a sua: ' + ev.bar + '). Suba Pescador para pescar os difíceis com mais folga.'),
+      el('p', { class: 'small' }, 'Tamanho da barra = ' + FISH_GAME.barBase + ' + ' + FISH_GAME.barPerLv + ' por nível de Pescador (a sua: ' + ev.bar + '). Suba Pescador para pescar os difíceis com mais folga.'),
     ]);
   },
   // compra de um produto (premium de evento) pelo mesmo caminho da Loja de Cristais
@@ -467,7 +467,7 @@ Object.assign(Screens, {
 const FishingGame = {
   W: 112, H: 200, COL: { x: 32, y: 52, w: 20, h: 142 }, K: 142 / 568,
   active: false, root: null, ev: null, sess: null, g: null, prev: null, toggles: [], pressed: false, lastPressed: false,
-  phase: 'idle', phaseT: 0, acc: 0, last: 0, raf: 0, fx: [], bubbles: [], reel: 0, touched: false, sent: false, result: null,
+  phase: 'idle', phaseT: 0, acc: 0, last: 0, raf: 0, fx: [], bubbles: [], reel: 0, touched: false, tap: 0, sent: false, result: null,
 
   // pede a fisgada ao servidor (gasta a minhoca) e abre o mini game
   begin(ev) {
@@ -480,10 +480,12 @@ const FishingGame = {
   open(ev, sess) {
     this.close();
     this.active = true;
+    // dica do tutorial aberta: sai da frente e volta depois (Tips.busy espera o mini game fechar)
+    if (typeof Tips !== 'undefined') Tips.onModal(true);
     this.ev = ev; this.sess = sess;
     this.g = fishGame(sess);
     this.snap();
-    this.toggles = []; this.pressed = false; this.lastPressed = false; this.touched = false; this.sent = false; this.result = null;
+    this.toggles = []; this.pressed = false; this.lastPressed = false; this.touched = false; this.tap = 0; this.sent = false; this.result = null;
     this.phase = 'cast'; this.phaseT = 0; this.acc = 0; this.fx = []; this.bubbles = []; this.reel = 0; this.biteAt = 0.9 + Math.random() * 0.9;
     // peixes nadando ao longe, no fundo do lago (só enfeite)
     this.amb = FISH_IDS.filter(() => Math.random() < 0.4).slice(0, 4).map((id, i) => ({ ref: 'fish:' + id, x: Math.random() * 112, y: 70 + i * 30 + Math.random() * 12, v: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 7) }));
@@ -567,7 +569,12 @@ const FishingGame = {
     const bob = [Math.round(this.L.sw * 0.56), Math.round(this.L.sh * 0.5) + 7];
     if (this.phase === 'cast' && this.phaseT > 0.7) { this.phase = 'wait'; this.phaseT = 0; Sound.play('splash'); this.splash(bob[0], bob[1], 10); }
     else if (this.phase === 'wait' && this.phaseT > this.biteAt) { this.phase = 'bite'; this.phaseT = 0; Sound.play('bite'); Sound.vibrate(40); this.splash(bob[0], bob[1], 14); }
-    else if (this.phase === 'bite' && (this.phaseT > 0.9 || (this.touched && this.phaseT > 0.25))) { this.phase = 'play'; this.phaseT = 0; this.acc = 0; this.touched = false; }
+    else if (this.phase === 'bite' && (this.phaseT > 0.9 || (this.touched && this.phaseT > 0.25))) {
+      // tocou quando a boia afundou: esse toque já fisga (vira 2 quadros apertados no começo do jogo, que vão nos
+      // toques como qualquer outro e o servidor repete igual); quem continua segurando fisga do mesmo jeito
+      this.tap = this.touched && !this.pressed ? 2 : 0;
+      this.phase = 'play'; this.phaseT = 0; this.acc = 0; this.touched = false;
+    }
     else if (this.phase === 'play') {
       // o jogo anda em quadros fixos de 1/60 s (o mesmo que o servidor repete); os toques são anotados por quadro
       this.acc += dt;
@@ -575,9 +582,11 @@ const FishingGame = {
       while (this.acc >= 1 / FISH_TPS && !g.done && n < 8) {
         this.acc -= 1 / FISH_TPS;
         this.snap();
-        if (this.pressed !== this.lastPressed) { this.toggles.push(g.t); this.lastPressed = this.pressed; }
+        const press = this.pressed || this.tap > 0;
+        if (this.tap > 0) this.tap--;
+        if (press !== this.lastPressed) { this.toggles.push(g.t); this.lastPressed = press; }
         const trShown = g.tr && g.tr.shown, trCaught = g.tr && g.tr.caught;
-        g.step(this.pressed);
+        g.step(press);
         n++;
         if (g.inBar) { this.reel += 0.4; if (g.t % 4 === 0) Sound.play('reel'); } else { this.reel -= 0.15; if (g.t % 7 === 0) Sound.play('unreel'); }
         if (g.bounced) Sound.play('bobBounce');
@@ -593,7 +602,13 @@ const FishingGame = {
         this.finish();
       }
     }
-    if (this.touched && this.hint && !this.hint.classList.contains('gone')) this.hint.classList.add('gone');
+    if (this.hint) {
+      // v0.41: o primeiro toque fisga; até lá o aviso pede o toque (sem tocar, o peixe solta a isca)
+      if (this.phase === 'play' && !g.hooked) {
+        if (!this.hint.classList.contains('hook')) { this.hint.textContent = 'Toque para fisgar!'; this.hint.classList.add('hook'); }
+        this.hint.classList.remove('gone');
+      } else if ((this.touched || g.hooked) && !this.hint.classList.contains('gone')) this.hint.classList.add('gone');
+    }
     this.draw(now / 1000, this.phase === 'play' ? Math.min(1, this.acc * FISH_TPS) : 1);
   },
   // manda os toques; o servidor joga de novo e devolve o resultado oficial

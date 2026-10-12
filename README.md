@@ -1,7 +1,9 @@
-# Beast Arena — v0.40.0 · convidado ou conta Google, no ar em www.beast-arena.com
+# Beast Arena — v0.41.0 · tela inicial nova e ajustes antes dos testes, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.41 vêm os primeiros ajustes pedidos antes dos testes na Google Play.** A **tela inicial é nova**: uma cena animada de pixel art cobre a tela inteira (o amanhecer, o sol nascendo atrás do **Coliseu**, a Beast Arena, com a luz passando pelos arcos, bandeiras, tochas, nuvens, pássaros, vaga-lumes) e, no penhasco da frente, monstros de verdade: para quem já joga, **a própria equipe com o personagem no meio**; com o logotipo novo, um painel de entrar compacto e o botão da música. **Não há mais a tela "Escolher Pedregulho"**: criado o personagem, os **três monstros iniciais vêm juntos** e o jogo já começa na vila, com a **Poção do Aprendiz** de presente (docila com certeza, uma só, para a primeira docilização do tutorial). **Andar na diagonal ficou tão rápido quanto andar reto** (antes cada passo na diagonal levava 1,41 vezes mais), **trocar de canal tem espera de 60 s**, a **barra de cima mostra só quantas poções** você tem, **as telas não pulam mais** ao escolher uma opção (o que você tocou fica no mesmo lugar, como as partes no Laboratório) e o **Festival da Pesca ficou bem mais fácil** (barra maior, peixe mais calmo, medida que enche o dobro e o primeiro toque fisga). Detalhes em [Ajustes antes dos testes (v0.41)](#ajustes-antes-dos-testes-v041).
 
 **Na v0.40 o login passou a ser só com a conta Google** (pedido do dono do jogo): sem nome de usuário e senha, sem código de recuperação. Na tela inicial, **Fazer login com o Google** leva à página da Google para escolher a conta e volta para o jogo; na primeira vez a conta nasce e o jogo pede o personagem, como antes. O jogo pede à Google **só o identificador da conta** (escopo `openid`): nada de e-mail, nome ou foto. O login é feito todo pelo servidor (fluxo de autorização do OAuth 2.0 com PKCE, `server/google.js`), sem script da Google nas páginas. A conta se apaga pelo jogo (digitando o nome do personagem) ou pela página `excluir-conta.html` (entrando com a conta Google e confirmando). No servidor: as variáveis `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` (passo a passo no `PLAY_STORE.md`, passo 1). Para testar sem Google, o `npm run dev` tem **Entrar sem Google (teste)**, que não existe em produção.
 
@@ -369,6 +371,22 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Ajustes antes dos testes (v0.41)
+
+Primeira leva dos pedidos do dono do jogo antes de abrir os testes na Google Play.
+
+| O que | Como ficou |
+|---|---|
+| **Tela inicial** (`js/titleart.js`) | Uma cena de pixel art cobre a tela inteira, ampliada por número inteiro: o céu do amanhecer em faixas pontilhadas com as últimas estrelas (e uma estrela cadente de vez em quando), nuvens com a barriga acesa pelo sol, raios de luz, montanhas com neve, o **Coliseu** num morro do vale com a luz do sol passando pelos arcos, bandeiras tremulando e tochas no portão, pinheiros e o penhasco com o capim ao vento. Em cima do penhasco, monstros animados como no mapa (os que voam batem as asas): quem já joga vê **a própria equipe e o próprio personagem**; quem chega, a vitrine gerada pelo servidor. O **logotipo** tem letras próprias (grossas, com contorno, degradê dourado, um brilho que passa e faíscas), em duas linhas no celular em pé. Embaixo (ou à direita, com o celular deitado e no computador), o painel: **Jogar como convidado** em destaque, o botão do Google, Como jogar, Instalar, o botão da música, o aviso dos termos e os links das páginas legais, tudo sem rolar a tela, do celular pequeno (360x640) ao computador |
+| **Começo do jogo** | Sem a tela "Escolher Pedregulho": criado o personagem, os três monstros iniciais (Pedregulho, o Tanque; Faísca, o Atacante; Nascente, a Suporte) vêm juntos e o jogo já começa na vila. De presente: 5 Poções Dócil, 1 Serena, ouro e a **Poção do Aprendiz**, que docila com certeza (uma só, presa à conta: não se vende, não se troca e não vai ao Mercado). O Guia Elias explica a equipe e pede a primeira docilização com ela; a Curandeira Amara se apresenta e cura a equipe na primeira visita |
+| **Andar na diagonal** | Cada passo leva o mesmo tempo, reto ou na diagonal (antes o passo na diagonal levava 1,41 vezes mais e parecia andar dois quadrados). O servidor e o aparelho fazem a mesma conta |
+| **Trocar de canal** | Uma vez a cada 60 s (por conta, também entre reconexões): a lista de canais mostra quanto falta |
+| **Barra de cima** | Só o total de poções de docilização (tocar abre a Bolsa, com cada uma) |
+| **Telas que pulavam** | Depois de escolher uma opção (uma parte no Laboratório, um item, uma aba), a tela redesenhada deixa o que você tocou no mesmo lugar; a confirmação da mutação aparece dentro da linha da parte |
+| **Festival da Pesca** | Bem mais fácil: o peixe nada com metade da dificuldade, a barra é bem maior (160 + 10 por nível de Pescador, antes 96 + 8), a medida começa em 35% e enche o dobro com o peixe na barra, esvazia menos fora dela, o baú abre mais rápido e o peixe encolhe mais devagar. O primeiro toque fisga ("Toque para fisgar!"): sem tocar, o peixe solta a isca. Medido com um piloto que reage com o atraso de um celular: com Pescador 1, comuns e incomuns quase sempre e a maioria dos raros; com Pescador 4, até os lendários |
+
+Testes novos: a cena e o logotipo da tela inicial em 5 tamanhos (com o Coliseu entre o logotipo e os monstros), o passo na diagonal, a espera do canal (recusa e volta), o começo com os três iniciais e a Poção do Aprendiz (garantida, fora da loja, do Mercado e das trocas) e a pesca pelo piloto de celular.
 
 ## Lançamento na Google Play (v0.39)
 

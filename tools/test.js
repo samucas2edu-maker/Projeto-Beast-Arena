@@ -882,7 +882,7 @@ section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ri
     !/flap \* 1\.6|flap \* 1\.5/.test(src('js/models/bosses.js')) && /js\/models\.js/.test(src('tools/montarias.html')));
   check('a luta, o mapa e a vitrine do título desenham o voador pelos quadros da batida (MonsterSprites.flapPose)',
     /out\.pose = MonsterSprites\.flapPose\(st\.flapPh\)/.test(src('js/render.js')) && /flapPose\(t, hz, ph\) \{ return MonsterSprites\.flapPose/.test(src('js/worldview.js')) &&
-    /Models\.flies\(m\.mon\) \? MonsterSprites\.flapPose/.test(src('js/game.js')));
+    /m\.fly \? MonsterSprites\.flapPose/.test(src('js/titleart.js')) && /fly = Models\.flies\(mon\)/.test(src('js/titleart.js')));   // a vitrine da tela inicial (v0.41)
 }
 
 section('Golpe com as mãos e visual das raças (v0.28)');
@@ -2166,7 +2166,7 @@ section('Mundo: caminhos (A*) e grade de passagem');
   const g = buildWalkGrid(m);
   check('água e objetos bloqueiam; flores não; tenda (3x2) bloqueia a área dela', g[1 * 4 + 1] === 0 && g[0 * 4 + 3] === 0 && g[2 * 4 + 3] === 1 && g[2 * 4 + 0] === 0 && g[1 * 4 + 2] === 0 && g[1 * 4 + 3] === 1 && g[0 * 4 + 0] === 1);
   const t = pathTimes([[0, 0], [1, 0], [2, 1]], 2);
-  check('tempo do caminho: passo reto 1/v, diagonal raiz(2)/v', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - (0.5 + Math.SQRT2 / 2)) < 1e-9);
+  check('tempo do caminho: passo reto e passo na diagonal levam o mesmo tempo, 1/v (v0.41)', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - 1) < 1e-9);
 }
 
 section('Arenas desenhadas: mesma luta no servidor e no aparelho');
@@ -2384,10 +2384,11 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
   check('o mini game só usa matemática determinística (sem Math.sin/cos/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
   const F = FISH_GAME;
-  check('números do original: barra 96 + 8 por nível, gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568',
-    fishBarSize(0) === 96 && fishBarSize(1) === 104 && fishBarSize(10) === 176 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
-  check('... medida começa em 0,3, +0,002 com o peixe na barra e -0,003 fora; baú +0,0135/-0,01; 800 ms fora = -1 cm', F.catchStart === 0.3 && F.catchIn === 0.002 && F.catchOut === 0.003
-    && F.treasureIn === 0.0135 && F.treasureOut === 0.01 && F.sizeTicks === 48 && FISH_TPS === 60);
+  // v0.41 (pedido do dono do jogo): bem mais fácil que o original (barra maior, peixe mais calmo, medida mais generosa)
+  check('física do original (gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568) e a barra maior da v0.41: 160 + 10 por nível',
+    fishBarSize(0) === 160 && fishBarSize(1) === 170 && fishBarSize(10) === 260 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
+  check('... peixe com metade da dificuldade; medida começa em 0,35, +0,004 com o peixe na barra e -0,002 fora; baú +0,02/-0,008; 1,2 s fora = -1 cm', F.diffMult === 0.5 && F.catchStart === 0.35 && F.catchIn === 0.004 && F.catchOut === 0.002
+    && F.treasureIn === 0.02 && F.treasureOut === 0.008 && F.sizeTicks === 72 && FISH_TPS === 60);
   // piloto que joga bem (segura quando o peixe está acima do meio da barra) e o que não toca nunca
   const play = (sess, ctl) => {
     const g = fishGame(sess), toggles = [];
@@ -2395,7 +2396,8 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
     while (!g.done) { const want = ctl(g); if (want !== last) { toggles.push(g.t); last = want; } g.step(want); }
     return { g, toggles };
   };
-  const auto = (g) => { const c = g.pos + 24, mid = g.bar + g.barH / 2; return c < mid - 4 || (c < mid + 10 && g.barSpeed > 1.2); };
+  // (v0.41: o primeiro toque fisga; o piloto toca logo no começo)
+  const auto = (g) => { const c = g.pos + 24, mid = g.bar + g.barH / 2; return g.t < 4 || c < mid - 4 || (c < mid + 10 && g.barSpeed > 1.2); };
   const sessOf = (fish, seed, lv = 4, treasure = false) => ({ seed, fish, frac: (seed % 1000) / 1000, treasure, lv });
   // o servidor joga de novo com os toques: mesmo resultado; e um "aparelho" com o arquivo carregado à parte também
   const dev = vm.createContext({ console });
@@ -2426,15 +2428,32 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   };
   const easy = FISH_IDS.filter((id) => FISH_SPECIES[id].rar === 'comum'), hard = FISH_IDS.filter((id) => FISH_SPECIES[id].diff >= 70);
   const easyAuto = rate(easy, auto, 4), hardNone = rate(hard, () => false, 4);
-  check('jogando bem, os comuns quase sempre saem (' + Math.round(easyAuto * 100) + '%)', easyAuto >= 0.85);
-  check('sem tocar na tela, os difíceis escapam (' + Math.round(hardNone * 100) + '% pegos)', hardNone <= 0.2);
+  check('jogando bem, os comuns quase sempre saem (' + Math.round(easyAuto * 100) + '%)', easyAuto >= 0.95);
+  check('sem tocar na tela nenhum peixe sai: o primeiro toque fisga (' + Math.round(hardNone * 100) + '% dos difíceis pegos)', hardNone === 0 && rate(easy, () => false, 10) === 0);
+  // v0.41: um piloto "de celular", que vê o peixe com 1/3 de segundo de atraso e erra a altura (como uma pessoa
+  // tocando), pega quase tudo com Pescador 1 e a maior parte dos raros e épicos; antes, nem os comuns
+  const phone = (seed) => {
+    const rng = makeRng(seed), hist = [];
+    return (g) => {
+      hist.push({ pos: g.pos, bar: g.bar, barH: g.barH, sp: g.barSpeed });
+      const s = hist[Math.max(0, hist.length - 21)], c = s.pos + 24 + (rng() - 0.5) * 80, mid = s.bar + s.barH / 2;
+      return g.t < 4 || c < mid - 4 || (c < mid + 10 && s.sp > 1.2);
+    };
+  };
+  const rateRar = (rar, lv) => {
+    let ok = 0, n = 0;
+    for (const id of FISH_IDS.filter((x) => FISH_SPECIES[x].rar === rar)) for (let k = 0; k < 10; k++) { n++; if (play(sessOf(id, 333 + k * 977, lv), phone(k + 1)).g.caught) ok++; }
+    return ok / n;
+  };
+  const ph = { comum: rateRar('comum', 1), incomum: rateRar('incomum', 1), raro: rateRar('raro', 1), lendario4: rateRar('lendario', 4) };
+  check('jogando no celular (com atraso), Pescador 1: comuns e incomuns quase sempre, a maioria dos raros; Pescador 4: até o lendário', ph.comum >= 0.9 && ph.incomum >= 0.85 && ph.raro >= 0.6 && ph.lendario4 >= 0.8, JSON.stringify(ph));
   const fast = play(sessOf('lambari', 99), () => false);
-  check('pegar leva pelo menos (1 - 0,3) / 0,002 = 350 quadros (~6 s)', !fast.g.caught || fast.g.t >= 350);
+  check('pegar leva pelo menos (1 - 0,35) / 0,004 = 163 quadros (~2,7 s)', !fast.g.caught || fast.g.t >= 163);
   // fora da barra o peixe perde tamanho; perfeito sobe a qualidade; pontos pela espécie x qualidade + tesouro
   const g0 = fishGame(sessOf('espada', 7, 0)), size0 = g0.size;
   let outTicks = 0;
   while (!g0.done && outTicks < 100) { g0.step(true); if (!g0.inBar) outTicks++; }
-  check('fora da barra o peixe encolhe 1 cm a cada 48 quadros', outTicks < 100 || g0.size < size0);
+  check('fora da barra o peixe encolhe 1 cm a cada ' + FISH_GAME.sizeTicks + ' quadros', outTicks < 100 || g0.size < size0);
   const pts = (q, tr) => fishPoints('koi', { caught: true, quality: q, treasure: tr });
   check('pontos: base da espécie x Normal 1 / Prata 1,25 / Ouro 1,5 / Irídio 2, +25 do tesouro', pts(0).total === 80 && pts(1).total === 100 && pts(2).total === 120 && pts(3).total === 160 && pts(0, true).total === 105
     && fishPoints('koi', { caught: false, quality: 3, treasure: true }).total === 0);
@@ -2644,6 +2663,76 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   const evs = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8'), sys = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
   check('a aba Eventos mostra a caçada com o banner (e abre o painel da caçada), o painel também tem o banner', /kind === 'cacada' \? Screens\.huntCard\(ev\)/.test(evs) && /HuntArt\.banner/.test(evs) && /Screens\.huntPanel\(\)/.test(evs) && /HuntArt\.banner/.test(sys));
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
+}
+
+section('Tela inicial (v0.41): a cena do amanhecer com o Coliseu e o logotipo');
+{
+  // js/titleart.js é só da tela: roda aqui com canvas de mentira (com getImageData/putImageData)
+  let bad = 0;
+  const mkCtx2 = () => {
+    const c = { fillStyle: '', globalAlpha: 1, imageSmoothingEnabled: false };
+    const num = (a) => { if (a.some((v) => typeof v === 'number' && !Number.isFinite(v))) bad++; };
+    c.fillRect = c.clearRect = (...a) => num(a);
+    c.drawImage = (img, ...a) => num(a);
+    c.moveTo = c.lineTo = (...a) => num(a);
+    c.beginPath = c.closePath = c.fill = c.save = c.restore = () => {};
+    c.createImageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h * 4)) });
+    c.getImageData = (x, y, w, h) => c.createImageData(w, h);
+    c.putImageData = (img, ...a) => num(a);
+    return c;
+  };
+  const box2 = vm.createContext({ console, Math, Uint8Array, Uint8ClampedArray, document: { createElement: () => { const cv = { width: 0, height: 0 }; const g = mkCtx2(); cv.getContext = () => g; return cv; } } });
+  vm.runInContext(`
+    var FR = { canvas: document.createElement('canvas'), w: 40, h: 40, ax: 20, ay: 36, top: 4, bottom: 36, left: 4, right: 36 };
+    var MonsterSprites = { frame: () => FR, get: () => FR, pump: () => 0, flapPose: () => 'fly0' };
+    var Models = { flies: (m) => !!m.fly, hovers: () => false };
+    var Avatar = { get: () => FR, idlePose: () => 'idle', pump: () => 0 };
+    function pxEllipse(ctx, cx, cy, rx) { ctx.fillRect(cx - rx, cy, rx * 2 + 1, 1); }
+  `, box2);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/titleart.js'), 'utf8'), box2, { filename: 'js/titleart.js' });
+  const TA = vm.runInContext('TitleArt', box2);
+  const glyphOk = [...'BEASTRN'].every((ch) => { const g = TA.GLYPHS[ch]; return g && g.length === 10 && g.every((r) => r.length === g[0].length && /^[#.]+$/.test(r)); });
+  check('logotipo com letras próprias: todas as de BEAST ARENA, 10 pixels de altura e largura igual em cada linha', glyphOk);
+  const lg2 = TA.buildLogo(['BEAST', 'ARENA']), lg1 = TA.buildLogo(['BEAST ARENA']);
+  check('... em duas linhas (celular em pé) e em uma (tela larga), com o brilho e as faíscas só em cima das letras',
+    lg2.h > lg1.h && lg1.w > lg2.w && lg2.fill.length > 300 && lg1.fill.length === lg2.fill.length && lg2.fill.every(([x, y]) => x >= 0 && y >= 0 && x < lg2.w && y < lg2.h) && lg2.edge.length > 50);
+  // a cena em vários tamanhos: celular em pé (pequeno e grande), deitado, tablet e computador; o palco é onde os
+  // monstros ficam de pé (o pé do palco é o alto do painel, ou o pé da tela quando o painel fica do lado)
+  const screens = [
+    { n: '360x640', vw: 360, vh: 640, st: { x0: 14, x1: 346, y: 300, top: 150 } },
+    { n: '390x844', vw: 390, vh: 844, st: { x0: 14, x1: 376, y: 490, top: 210 } },
+    { n: '844x390', vw: 844, vh: 390, st: { x0: 14, x1: 450, y: 384, top: 90 } },
+    { n: '768x1024', vw: 768, vh: 1024, st: { x0: 14, x1: 754, y: 650, top: 170 } },
+    { n: '1366x768', vw: 1366, vh: 768, st: { x0: 14, x1: 930, y: 760, top: 150 } },
+  ];
+  const sceneFails = [];
+  const mons = [{ fly: false }, { fly: true }, { fly: false }, { fly: false }, { fly: false }, { fly: true }];
+  for (const sc of screens) {
+    const L = TA.plan(sc.vw, sc.vh, sc.st);
+    const why = [];
+    if (!(Number.isInteger(L.s) && L.s >= 2)) why.push('ampliação ' + L.s);
+    if (L.W * L.s < sc.vw || L.H * L.s < sc.vh) why.push('não cobre a tela');
+    if (!(L.hz < L.by && L.by < L.gy && L.gy <= L.H - 8)) why.push('horizonte/Coliseu/penhasco fora de ordem');
+    if (L.by - L.ch < Math.round(sc.st.top / L.s)) why.push('o Coliseu sobe atrás do logotipo');
+    if (L.gy - L.by < 36) why.push('o Coliseu fica atrás dos monstros');
+    try {
+      const b0 = bad;
+      TA.buildBack(L); TA.buildFront(L); TA.makeDyn(L);
+      if (bad > b0) why.push('número ruim no desenho');
+      if (!L.flags.length || L.torches.length !== 2 || !L.tufts.length) why.push('sem bandeiras, tochas ou capim');
+      const list = TA.place(L, mons, { body: 1 });
+      const out = list.filter((m) => !m.avatar && (m.x - 16 < L.x0 - 6 || m.x + 16 > L.x1 + 6));
+      if (out.length) why.push(out.length + ' monstro(s) fora do palco');
+      if (!list.some((m) => m.avatar)) why.push('sem o personagem');
+      if (list.some((m, i) => i && list[i - 1].y > m.y)) why.push('ordem de desenho');
+    } catch (e) { why.push(e.message); }
+    if (why.length) sceneFails.push(sc.n + ': ' + why.join(', '));
+  }
+  check('a cena cobre a tela em ' + screens.length + ' tamanhos (ampliação inteira), com o Coliseu entre o logotipo e a cabeça dos monstros e todos no palco', !sceneFails.length, sceneFails.join(' | '));
+  const idx2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm2 = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('index.html carrega js/titleart.js antes de js/game.js', idx2.indexOf('js/titleart.js') > 0 && idx2.indexOf('js/game.js') > idx2.indexOf('js/titleart.js'));
+  check('a tela inicial monta a cena (TitleArt.mount) com a equipe de quem joga ou a vitrine do servidor, e tem o botão da música',
+    /TitleArt\.mount\(box, scene, logo, stage/.test(gm2) && /Game\.teamMons\(\)/.test(gm2) && /Net\.showcase\(\)/.test(gm2) && /'Desligar a música'/.test(gm2));
 }
 
 section('Recompensas pelo nível e docilização até o 90 (v0.36)');
