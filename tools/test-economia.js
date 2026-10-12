@@ -831,7 +831,9 @@ const { check, section } = sb;
         // XP pela diferença de nível: cada inimigo comparado ao mais fraco que lutou (aqui o de nível 3)
         const tmin = Math.min(...setup.teamA.map((m) => m.level));
         const lvSum = setup.teamB.reduce((s, m) => s + G.xpForEnemy(m.level) * G.levelXpMult(tmin, m.level), 0) / packN;
-        const share = G.xpShare(lvSum * E.wildAlphaMult, rw.xp.length) * 2;
+        // o bando rende ECONOMY.packMult Alfa (v0.42; sem isto o teste falhava quando o encontro sorteado era um bando)
+        const packMult = setup.mode === 'pack' ? E.packMult : 1;
+        const share = G.xpShare(lvSum * E.wildAlphaMult * packMult, rw.xp.length) * 2;
         check('vitória com passe premium + assinatura: o dobro de XP para cada monstro', tmin === 3 && share > 0 && rw.xp.length > 0 && rw.xp.every((x) => x.amount === Math.round(share) || x.amount === Math.round(share * E.xpKoMult)), JSON.stringify({ xp: rw.xp.map((x) => x.amount), share }));
         check('o resultado diz quais bônus de XP valeram', rw.xpBonus && rw.xpBonus.pass === G.PAID_XP.pass && rw.xpBonus.sub === G.PAID_XP.sub && rw.xpBonus.boost === 0, JSON.stringify(rw.xpBonus));
       } else check('vitória na natureza para conferir o XP de quem paga', false, JSON.stringify(r && r.json && r.json.result && r.json.result.winner));
