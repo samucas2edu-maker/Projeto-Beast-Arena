@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.40.1';
+const GAME_VERSION = '0.41.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -633,9 +633,9 @@ const Screens = {
       el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, fmtAmount(s.dna || 0))]),
       el('span', { class: 'res-crystal', title: 'Cristais', onclick: () => { if (Screens.current !== 'battle' && Screens.crystalShop) Screens.crystalShop(); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0))]),
       el('span', { class: 'res-energy', title: 'Energia: chefes e Coliseu', onclick: () => { if (Screens.current !== 'battle' && Screens.energyInfo) Screens.energyInfo(); } }, [UI.icon('bolt', 15), el('b', null, String(energyInfo(s, Date.now()).v))]),
-      el('span', { title: POTION_IDS.map((p) => POTIONS[p].name + ': ' + (s.potions[p] || 0)).join(' · ') }, [UI.icon('potion', 16),
-        el('span', { class: 'pots-detail' }, POTION_IDS.filter((p) => (!POTIONS[p].boss && !POTIONS[p].crystalOnly) || s.potions[p] > 0).map((p) => POTIONS[p].name.replace('Poção ', '') + ' ' + (s.potions[p] || 0)).join(' · ')),
-        el('b', { class: 'pots-total' }, String(Game.potionCount()))]),
+      // poções: só quantas o jogador tem (v0.41, pedido do dono do jogo); quais são, na Bolsa (um toque leva até lá)
+      el('span', { class: 'res-pots', title: 'Poções de docilização (veja quais na Bolsa)', onclick: () => { if (Screens.current !== 'battle') Screens.bag(); } }, [UI.icon('potion', 16),
+        el('b', null, String(POTION_IDS.reduce((n, p) => n + (s.potions[p] || 0), 0)))]),
     ]));
     tb.appendChild(el('nav', null, nav.filter(Boolean).map(([id, label, fn]) => el('button', { class: 'btn small' + (isActive(id) ? ' active' : ''), onclick: fn }, [label, badge(id)]))));
     if (cur === 'world') {
@@ -676,44 +676,69 @@ const Screens = {
   },
 
   // ---------------- Título ----------------
+  // v0.41 (pedido do dono do jogo: "uma tela inicial melhor"): a cena animada cobre a tela toda (js/titleart.js: o
+  // amanhecer, o Coliseu, os monstros no penhasco), com o logotipo em cima e o painel de entrar embaixo (no celular
+  // deitado, à direita). Quem já joga vê a própria equipe e o personagem; quem chega, a vitrine gerada pelo servidor.
   title() {
     Screens.current = 'title';
     UI.hideChrome();
     Sound.music('title');
-    const box = el('div', { class: 'title-screen' });
-    box.appendChild(UI.logoCanvas(window.innerWidth < 600 ? 4 : 7));
-    box.appendChild(el('div', { class: 'tiny muted' }, 'AUTO BATTLER · GERENCIADOR DE EQUIPES · TÁTICO'));
-    box.appendChild(Screens.titleStage());
-    const menu = el('div', { class: 'menu' });
-    const install = el('button', { class: 'btn gold' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, 'Instalar app');
+    const scene = el('canvas', { class: 'ts-scene', 'aria-hidden': 'true' });
+    const logo = el('canvas', { class: 'ts-logo', role: 'img', 'aria-label': 'Beast Arena' });
+    const head = el('div', { class: 'ts-head' }, [el('h1', { class: 'sr-only' }, 'Beast Arena'), logo, el('div', { class: 'ts-tag' }, 'Monstros únicos · Batalhas táticas')]);
+    const stage = el('div', { class: 'ts-stage' });
+    const panel = el('div', { class: 'ts-panel' });
+    // som: liga e desliga a música (o volume fica nas Configurações)
+    const soundBtn = el('button', { class: 'btn ts-sound', type: 'button' });
+    const install = el('button', { class: 'btn' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, [UI.icon('install', 14), ' Instalar']);
+    const help = el('button', { class: 'btn', onclick: () => Screens.help() }, [UI.icon('help', 14), ' Como jogar']);
     if (Game.account) {
-      menu.appendChild(el('button', { class: 'btn primary', onclick: () => Game.continueGame() }, Game.s ? 'Jogar' : 'Começar'));
-      if (Game.isGuest()) menu.appendChild(Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google'));
-      if (Game.config.dev) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
-      menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
-      menu.appendChild(install);
-      menu.appendChild(el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, 'Sair da conta'));
+      const who = Game.character ? Game.character.name : null;
+      panel.appendChild(el('button', { class: 'btn big ts-play', onclick: () => Game.continueGame() }, [UI.icon('play', 16), Game.s ? ' Jogar' : ' Começar']));
+      panel.appendChild(el('p', { class: 'ts-hint' }, who ? 'Conectado como ' + who + (Game.isGuest() ? ' (convidado)' : '') + '.' : Game.isGuest() ? 'Conta de convidado: crie o seu personagem.' : 'Conectado: crie o seu personagem.'));
+      if (Game.isGuest()) {
+        panel.appendChild(Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google'));
+        panel.appendChild(el('p', { class: 'ts-hint' }, 'Vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'));
+      }
+      if (Game.config.dev) panel.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
+      panel.appendChild(el('div', { class: 'ts-row' }, [help, install, el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, [UI.icon('door', 14), ' Sair']), soundBtn]));
     } else {
       // v0.40: começa como convidado (sem a conta Google) ou entra com a conta Google (quem já vinculou, em
       // qualquer aparelho; na primeira vez com a conta Google a conta nasce e o jogo pede o personagem)
-      menu.appendChild(el('button', { class: 'btn primary', onclick: () => Game.act(() => Game.playAsGuest()) }, 'Jogar como convidado'));
-      menu.appendChild(Screens.googleButton(() => Game.googleLogin()));
-      if (Game.config.devLogin) menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.devLogin() }, 'Entrar sem Google (teste)'));
-      menu.appendChild(el('button', { class: 'btn', onclick: () => Screens.help() }, 'Como jogar'));
-      menu.appendChild(install);
+      panel.appendChild(el('button', { class: 'btn big ts-play', onclick: () => Game.act(() => Game.playAsGuest()) }, [UI.icon('play', 16), ' ', 'Jogar como convidado']));
+      panel.appendChild(el('p', { class: 'ts-hint' }, 'Sem cadastro: o progresso fica neste aparelho até você vincular uma conta Google.'));
+      panel.appendChild(Screens.googleButton(() => Game.googleLogin()));
+      if (Game.config.devLogin) panel.appendChild(el('button', { class: 'btn small ts-dev', onclick: () => Screens.devLogin() }, 'Entrar sem Google (teste)'));
+      panel.appendChild(el('div', { class: 'ts-row' }, [help, install, soundBtn]));
+      panel.appendChild(el('p', { class: 'ts-note' }, ['Ao jogar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
+        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto). Indicado para maiores de 13 anos.']));
     }
-    box.appendChild(menu);
-    if (!Game.account) {
-      box.appendChild(el('p', { class: 'small muted login-note' }, ['Ao jogar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
-        ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. Como convidado, o progresso fica só neste aparelho até você vincular uma conta Google (para comprar, conversar e negociar também). '
-        + 'O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto) e é indicado para maiores de 13 anos.']));
-    } else if (Game.isGuest()) {
-      box.appendChild(el('p', { class: 'small muted login-note' }, 'Você está jogando como convidado: vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'));
+    panel.appendChild(Screens.legalLinks());
+    panel.appendChild(el('div', { class: 'ts-ver' }, 'Versão ' + GAME_VERSION + (Game.config.dev ? ' · servidor de testes' : '')));
+    const paintSound = () => {
+      const on = Settings.v.music > 0;
+      soundBtn.innerHTML = '';
+      soundBtn.appendChild(UI.icon(on ? 'sound' : 'mute', 18));
+      soundBtn.setAttribute('aria-label', on ? 'Desligar a música' : 'Ligar a música');
+      soundBtn.title = on ? 'Desligar a música' : 'Ligar a música';
+    };
+    soundBtn.onclick = () => {
+      if (Settings.v.music > 0) { Screens._musicWas = Settings.v.music; Settings.set('music', 0); }
+      else Settings.set('music', Screens._musicWas || 0.35);
+      Sound.ensure();
+      Sound.music('title', true);
+      paintSound();
+    };
+    paintSound();
+    const box = el('div', { class: 'ts' }, [scene, head, stage, panel]);
+    UI.setScreen(box, { title: true });
+    // no penhasco: a equipe e o personagem de quem já joga; senão, a vitrine (também gerada pelo servidor)
+    const team = Game.s ? Game.teamMons().slice(0, 4) : [];
+    const avatar = Game.character && Game.character.look ? Game.character.look : null;
+    const art = TitleArt.mount(box, scene, logo, stage, { logoBox: head, mons: team.length ? team : (Screens._showcase || []), avatar });
+    if (!team.length && !Screens._showcase) {
+      Net.showcase().then((r) => { Screens._showcase = r.monsters; if (box.isConnected) art.setActors(r.monsters); }).catch(() => { /* só enfeite */ });
     }
-    box.appendChild(el('p', { class: 'foot' }, (Game.account ? 'Conectado' + (Game.character ? ' como ' + Game.character.name : '') + '. ' : '')
-      + 'Versão ' + GAME_VERSION + (Game.config.dev ? ' (servidor de testes)' : '') + '. Jogo online: os monstros, as lutas e o progresso ficam no servidor.'));
-    box.appendChild(Screens.legalLinks());
-    UI.setScreen(box);
   },
 
   // botão "Fazer login com o Google" nas regras de marca da Google: o "G" oficial em cores, fundo escuro
@@ -782,98 +807,18 @@ const Screens = {
     ])]));
   },
 
-  // Palco da tela inicial: uma clareira com a mesma arte das batalhas e monstros aleatórios
-  titleStage() {
-    clearInterval(Screens._stageTimer);
-    const W = 216, H = 72;
-    const c = el('canvas', { class: 'title-stage' });
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    const seed = randomSeed();
-    const rng = makeRng(seed);
-    const bg = Scenery.background('forest', seed);
-    const sx = Math.floor((RW - W) / 2), sy = 84;
-    const mons = [];
-    // os monstros da vitrine também são gerados pelo servidor
-    const place = (list) => {
-      list.slice(0, 6).forEach((mon, i) => mons.push({ mon, x: 22 + i * 34, y: 52 + (i % 2) * 9, view: i < 3 ? 'fr' : 'fl', ph: i }));
-      mons.sort((a, b) => a.y - b.y);
-    };
-    if (Screens._showcase) place(Screens._showcase);
-    else Net.showcase().then((r) => { Screens._showcase = r.monsters; place(r.monsters); draw(t); }).catch(() => { /* só enfeite */ });
-    void rng;
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const draw = (t) => {
-      ctx.drawImage(bg, sx, sy, W, H, 0, 0, W, H);
-      for (const m of mons) {
-        // respira (quadro achatado) e pisca de vez em quando
-        let pose = 'idle';
-        if (!reduce) pose = Models.flies(m.mon) ? MonsterSprites.flapPose((t + m.ph) / MonsterSprites.FLY.length)   // voador: bate as asas
-          : (t + m.ph * 7) % 19 === 0 ? 'blink' : (t + m.ph) % 4 < 2 ? 'idle' : 'breath';
-        const fr = MonsterSprites.frame(m.mon, m.view, pose);
-        const base = MonsterSprites.frame(m.mon, m.view, 'idle');
-        ctx.fillStyle = 'rgba(18,40,20,0.36)';
-        pxEllipse(ctx, m.x, m.y + 1, Math.max(5, (base.right - base.left) * (Models.hovers(m.mon) ? 0.27 : 0.36)), 2.2);
-        ctx.drawImage(fr.canvas, m.x - fr.ax, m.y - fr.ay);
-      }
-    };
-    let t = 0;
-    draw(0);
-    if (!reduce) {
-      Screens._stageTimer = setInterval(() => {
-        if (!c.isConnected) { clearInterval(Screens._stageTimer); return; }
-        draw(++t);
-      }, 250);
-    }
-    return c;
-  },
-
   // ---------------- Monstros iniciais (os mesmos para todos) ----------------
+  // Desde a v0.41 (pedido do dono do jogo) não há tela de escolha: os três iniciais (Tanque, Atacante e Suporte) vêm
+  // juntos ao começar e o jogador já cai na vila, com o Guia esperando
   starter() {
     Screens.current = 'starter';
     UI.hideChrome();
     Game.load(async () => {
-      const r = await Game.cmd('starter.options', {});
-      if (Screens.current !== 'starter') return;
-      Screens.starterView(r.options);
+      const r = await Game.cmd('starter.choose', {});
+      UI.toast('Sua equipe: ' + (r.team || []).join(', ') + '. De presente: 5 Poções Dócil, 1 Poção Serena, a Poção do Aprendiz e ' + ECONOMY.startGold + ' de ouro.', 'ok', 6500);
+      Screens.world();
+      Game.notes(r.notes);
     });
-  },
-  starterView(options) {
-    const first = options[0];
-    const box = el('div', null, [
-      el('h1', null, 'Sua equipe inicial'),
-      el('p', { class: 'muted' }, 'Todo treinador começa com os mesmos três parceiros, um de cada função: juntos eles lutam em Formação Completa. ' + (first ? first.name : 'O primeiro') + ' já é seu; o Guia Elias e a Curandeira Amara entregam os outros dois no tutorial. Toque num card para ver a ficha completa.'),
-    ]);
-    const grid = el('div', { class: 'grid cols-3' });
-    options.forEach((m, i) => {
-      const ab = monsterAbilities(m);
-      const role = monsterRole(m);
-      grid.appendChild(el('div', { class: 'panel', style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, [
-        UI.monsterCard(m, { hideHp: true }),
-        role ? el('div', { class: 'small' }, ROLES[role].desc) : null,
-        el('div', { class: 'small' }, [
-          el('div', null, 'Básico: ' + abilityName(ab.basic, m.element)),
-          el('div', null, 'Passiva: ' + ab.passive.name),
-          el('div', null, 'Especiais: ' + abilityName(ab.special1, m.element) + ', ' + abilityName(ab.special2, m.element)),
-        ]),
-        el('div', { class: 'tiny', style: { color: i === 0 ? '#6dff8b' : '#8aa3b5' } }, i === 0 ? 'SEU PRIMEIRO PARCEIRO' : i === 1 ? 'COM O GUIA ELIAS' : 'COM A CURANDEIRA AMARA'),
-      ]));
-    });
-    box.appendChild(grid);
-    box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [
-      first ? el('button', { class: 'btn primary', onclick: async () => {
-        const nm = await UI.prompt('Dê um nome ao seu primeiro monstro (ou mantenha o sugerido):', first.name);
-        Game.act(async () => {
-          const r = await Game.cmd('starter.choose', { name: nm && nm !== first.name ? nm : undefined });
-          UI.toast('Você recebeu 5 Poções Dócil, 1 Poção Serena e ' + ECONOMY.startGold + ' de ouro.');
-          Screens.world();
-          Game.notes(r.notes);
-        });
-      } }, 'Começar com ' + first.name) : null,
-      el('button', { class: 'btn', onclick: () => Screens.title() }, 'Voltar'),
-    ]));
-    UI.setScreen(box);
   },
 
   // ---------------- Mundo ----------------
@@ -1190,14 +1135,17 @@ const Screens = {
     if (treat) body.appendChild(el('div', { class: 'rw-line small ok-text' }, [UI.itemIcon(treat.id, 16), (ITEMS[treat.id] ? ITEMS[treat.id].name : 'Petisco') + ': +' + Math.round(treat.bonus * 100) + '% (vale nesta e em mais ' + (treat.tries - 1) + ' tentativa' + (treat.tries - 1 === 1 ? '' : 's') + ').']));
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
+      // a do Aprendiz (tutorial, v0.41) só aparece enquanto o jogador tem uma, em primeiro e marcada
+      if (POTIONS[p].bound && n <= 0) continue;
       // a garantida (v0.40) não passa pelo sorteio: 100%, com as mesmas regras (o nível máximo de docilização vale igual)
       const sure = !!POTIONS[p].sure;
       const chance = sure ? 1 : tameChance(wild, top, POTIONS[p].efficacy, extra);
-      body.appendChild(el('div', { class: 'potion-opt' }, [
+      body.appendChild(el('div', { class: 'potion-opt' + (POTIONS[p].bound ? ' potion-tutorial' : '') }, [
         UI.itemIcon('p:' + p, 32),
-        el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, sure
-          ? 'Garantida: chance 100%' + (n <= 0 ? ' · só na Loja de Cristais' : '')
-          : 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
+        el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, POTIONS[p].bound
+          ? 'Do tutorial: chance 100%, para você ver como a docilização funciona'
+          : sure ? 'Garantida: chance 100%' + (n <= 0 ? ' · só na Loja de Cristais' : '')
+            : 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
         el('button', { class: 'btn primary small', disabled: n <= 0 || null, onclick: () => { m.close(); Game.tryDocilize(ctx, p); } }, 'Usar'),
       ]));
     }
@@ -1373,7 +1321,12 @@ const Screens = {
     // fileira do celular: o monstro escolhido fica visível; a confirmação aparece na tela
     const sel = picker.querySelector('.mcard.selected');
     if (sel && picker.scrollWidth > picker.clientWidth) picker.scrollLeft = sel.offsetLeft - picker.offsetLeft - (picker.clientWidth - sel.offsetWidth) / 2;
-    if (focus.el && focus.el.scrollIntoView) (focus.el.scrollTarget || focus.el).scrollIntoView({ block: focus.el.scrollTarget ? 'center' : 'nearest' });
+    // a opção tocada fica no mesmo lugar (UI.setScreen); só se a confirmação ficou embaixo da barra de baixo, sobe o mínimo
+    const conf = box.querySelector('.lab-confirm .btn-row');
+    if (conf) {
+      const r = conf.getBoundingClientRect(), bottom = window.innerHeight - (document.body.classList.contains('has-tabbar') ? 64 : 0);
+      if (r.bottom > bottom) window.scrollBy(0, Math.min(r.bottom - bottom + 8, r.top - 80));
+    }
   },
   // botão de gastar DNA: desabilitado sem saldo; ao terminar, volta para a mesma aba
   labButton(label, cost, cmd, args, done, tab) {
@@ -1412,6 +1365,37 @@ const Screens = {
       el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(mon, 3, 'sprite-big'), el('div', { class: 'tiny muted' }, 'ATUAL')]),
       preview && pending.idx !== cur(pending.slot) ? el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(preview, 3, 'sprite-big'), el('div', { class: 'tiny gold-text' }, 'PRÉVIA')]) : null,
     ]));
+    // a confirmação abre logo embaixo da parte escolhida (v0.41: sem rolar a tela até o fim do painel)
+    let confirmBox = null;
+    const makeConfirm = () => {
+      const slot = pending.slot, abSlot = SLOT_ABILITY[slot];
+      const mutation = pending.idx !== cur(slot);
+      const p = fam.parts[slot][pending.idx];
+      const kids = [];
+      if (slot === 'special') kids.push(el('p', null, 'Trocar a parte especial por "' + p.name + '": o elemento vira ' + ELEMENTS[p.element].name + ' e as habilidades elementais passam a usá-lo.'));
+      else {
+        kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
+          : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
+        if (pending.ability) {
+          // a habilidade em ação antes de pagar: o próprio monstro (com a parte nova) usando
+          if (typeof AbilityDemo !== 'undefined') kids.push(UI.abilityDemo(ABILITIES[pending.ability], { mon: preview, el: preview.element, star: partLv(mon, slot) }));
+          kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon), mon: preview, demo: false }));
+        }
+        else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
+        if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
+      }
+      const cost = mutation ? mutationCost(mon, slot) : skillCost(mon);
+      const done = () => mon.name + (mutation ? ' sofreu uma mutação!' : ' aprendeu a usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '!');
+      const buttons = el('div', { class: 'btn-row' }, [
+        ready ? Screens.labButton(mutation ? 'Aplicar mutação' : 'Trocar habilidade', cost, mutation ? 'lab.mutate' : 'lab.skill',
+          mutation ? { id: mon.id, slot, idx: pending.idx, ability: pending.ability || undefined } : { id: mon.id, slot, ability: pending.ability }, done, 'mutate')
+          : el('button', { class: 'btn small', disabled: true }, 'Escolha a habilidade'),
+        el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
+      ]);
+      kids.push(buttons);
+      confirmBox = el('div', { class: 'panel lab-confirm', style: { marginTop: '10px', background: '#16263a' } }, kids);
+      return confirmBox;
+    };
     const SLOT_TXT = { basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' };
     for (const slot of PART_SLOTS) {
       const opts = fam.parts[slot];
@@ -1446,43 +1430,12 @@ const Screens = {
         }, abSlot ? p.name : p.name + ' (' + ELEMENTS[p.element].name + ')'));
       });
       row.appendChild(list);
+      if (pending && pending.slot === slot) row.appendChild(makeConfirm());
       panel.appendChild(row);
-    }
-    let confirmBox = null;
-    if (pending) {
-      const slot = pending.slot, abSlot = SLOT_ABILITY[slot];
-      const mutation = pending.idx !== cur(slot);
-      const p = fam.parts[slot][pending.idx];
-      const kids = [];
-      if (slot === 'special') kids.push(el('p', null, 'Trocar a parte especial por "' + p.name + '": o elemento vira ' + ELEMENTS[p.element].name + ' e as habilidades elementais passam a usá-lo.'));
-      else {
-        kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
-          : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
-        if (pending.ability) {
-          // a habilidade em ação antes de pagar: o próprio monstro (com a parte nova) usando
-          if (typeof AbilityDemo !== 'undefined') kids.push(UI.abilityDemo(ABILITIES[pending.ability], { mon: preview, el: preview.element, star: partLv(mon, slot) }));
-          kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon), mon: preview, demo: false }));
-        }
-        else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
-        if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
-      }
-      const cost = mutation ? mutationCost(mon, slot) : skillCost(mon);
-      const done = () => mon.name + (mutation ? ' sofreu uma mutação!' : ' aprendeu a usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '!');
-      const buttons = el('div', { class: 'btn-row' }, [
-        ready ? Screens.labButton(mutation ? 'Aplicar mutação' : 'Trocar habilidade', cost, mutation ? 'lab.mutate' : 'lab.skill',
-          mutation ? { id: mon.id, slot, idx: pending.idx, ability: pending.ability || undefined } : { id: mon.id, slot, ability: pending.ability }, done, 'mutate')
-          : el('button', { class: 'btn small', disabled: true }, 'Escolha a habilidade'),
-        el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
-      ]);
-      kids.push(buttons);
-      confirmBox = el('div', { class: 'panel lab-confirm', style: { marginTop: '12px', background: '#16263a' } }, kids);
-      panel.appendChild(confirmBox);
-      // no celular a confirmação é alta: a tela rola até os botões (fora da barra de baixo)
-      confirmBox.scrollTarget = buttons;
     }
     panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
     panel.appendChild(UI.abilityList(mon));
-    return confirmBox;
+    return null;
   },
   // selo pequeno com a função para a qual a habilidade mais puxa
   abRoleTag(id) {

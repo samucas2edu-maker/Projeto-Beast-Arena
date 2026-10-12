@@ -20,6 +20,7 @@ const ENGAGE_RANGE = 2;         // distância para enfrentar um monstro do mapa 
 const BOSS_RANGE = 4;           // distância para entrar na sala do chefe (e continuar nela)
 const BOSS_ROAM = 5;            // o chefe passeia até 5 células de onde ele mora
 const MAX_PATH = 90;            // passos por pedido de movimento
+const CHANNEL_COOLDOWN = 60;    // segundos entre duas trocas de canal (v0.41, pedido do dono do jogo; o servidor confere)
 // Músicas (v0.37, js/songs.js): cada área tem a do mapa, a da luta e a do chefe. As áreas são as regiões (os biomas,
 // a música que o mapa toca sem o campo "music") e estas, que um mapa escolhe pelo campo "music"
 const MUSIC_AREAS = ['vila', 'desafios'];
@@ -211,13 +212,13 @@ function buildWalkGrid(map) {
 // distância em células (8 direções)
 const cellDist = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 
-// duração de cada passo de um caminho (diagonal = raiz de 2)
+// duração de cada passo de um caminho: reto ou na diagonal, um passo leva o mesmo tempo (v0.41, pedido do dono do
+// jogo: com a diagonal em raiz de 2, andar na diagonal parecia gastar dois passos). A tela anda igual (js/world.js, update)
 function pathTimes(path, speed) {
   const out = [0];
   let t = 0;
   for (let i = 1; i < path.length; i++) {
-    const diag = path[i][0] !== path[i - 1][0] && path[i][1] !== path[i - 1][1];
-    t += (diag ? Math.SQRT2 : 1) / speed;
+    t += 1 / speed;
     out.push(t);
   }
   return out;

@@ -28,15 +28,16 @@ const Tips = {
     if (!t) return;
     // já vista, ou a pessoa mudou de tela antes de a dica abrir: fica para a próxima vez
     if (this.seen(t.id) || t.screen !== Screens.current) { this.next(); return; }
-    // o destaque está embaixo de uma janela aberta (ex.: a Recompensa diária por cima do mapa): espera ela fechar
-    if (this.covered(t)) { this.queue.unshift(t); clearTimeout(this.waitT); this.waitT = setTimeout(() => this.next(), 800); return; }
+    // o destaque está embaixo de uma janela aberta (ex.: a Recompensa diária por cima do mapa) ou o mini game da pesca
+    // cobre a tela (v0.41): espera fechar
+    if (this.covered(t) || this.busy()) { this.queue.unshift(t); clearTimeout(this.waitT); this.waitT = setTimeout(() => this.next(), 800); return; }
     this.show(t);
   },
   // uma janela abriu por cima do destaque da dica aberta (UI.modal avisa): a dica sai sem contar como vista e volta
   // para a fila, esperando a janela fechar
-  onModal() {
+  onModal(force) {
     const t = this.open;
-    if (!t || !this.layer || !this.covered(t)) return;
+    if (!t || !this.layer || (!force && !this.covered(t))) return;
     this.layer.remove();
     this.layer = null;
     this.open = null;
@@ -45,6 +46,8 @@ const Tips = {
     clearTimeout(this.waitT);
     this.waitT = setTimeout(() => this.next(), 800);
   },
+  // algo em tela cheia por cima de tudo (o mini game da pesca): a dica espera
+  busy() { return typeof FishingGame !== 'undefined' && FishingGame.active; },
   covered(t) {
     if (typeof t.target !== 'string' || !document.querySelector('#modal-root .overlay')) return false;
     const node = document.querySelector(t.target);

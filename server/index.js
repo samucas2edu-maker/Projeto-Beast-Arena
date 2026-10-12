@@ -137,7 +137,7 @@ function createServer(opts = {}) {
     if (cfg.trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
     return req.socket.remoteAddress || '?';
   };
-  const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws });
+  const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
   world.setContent(content);
   const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs });
   // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas

@@ -12,12 +12,12 @@
   "primeiros_passos": {
     "name": "Primeiros passos",
     "level": 3,
-    "desc": "Monte sua equipe e mostre ao Guia que ela luta bem junta no Bosque Verdejante, a leste da vila.",
+    "desc": "Mostre ao Guia que a sua equipe luta bem junta no Bosque Verdejante, a leste da vila.",
     "main": true,
     "steps": [
       { "desc": "Fale com a Curandeira Amara (Casa de Cura: a casa branca com o coração na fachada, a noroeste da praça)", "goal": { "type": "talk", "npc": "curandeira" } },
       { "desc": "Vença 2 monstros selvagens no Bosque Verdejante", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
-      { "desc": "Docilize 1 monstro", "goal": { "type": "docilize", "count": 1 } },
+      { "desc": "Docilize 1 monstro (use a Poção do Aprendiz: ela nunca falha)", "goal": { "type": "docilize", "count": 1 } },
       { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "potions": { "docile": 2 } }

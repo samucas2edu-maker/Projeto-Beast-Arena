@@ -103,7 +103,7 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
     - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id}`;
-    - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}`, `idle`, `ping`;
+    - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}` (desde a v0.41, uma troca a cada `CHANNEL_COOLDOWN` = 60 s por conta; antes disso a resposta é `err` com `chanWait`, os segundos que faltam), `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
     - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`;

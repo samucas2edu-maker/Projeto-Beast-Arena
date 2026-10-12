@@ -1279,7 +1279,7 @@ const ItemIcons = (() => {
   // ---------------- que ícone cada coisa tem ----------------
   const S = (t, a, d, g, rar) => ({ t: Array.isArray(t) ? t : [t], a: a || '#8aa3b5', d: d || a || '#8aa3b5', g: g || '#ffd43b', rar: rar || null });
   const POTION_ICON = {
-    docile: 'vial', serene: 'flask', harmony: 'bottle', radiant: ['flask', 'sparkle'], primordial: ['bottle', 'sparkle'],
+    apprentice: ['vial', 'star'], docile: 'vial', serene: 'flask', harmony: 'bottle', radiant: ['flask', 'sparkle'], primordial: ['bottle', 'sparkle'],
     sovereign: 'crownFlask', celestial: ['crownFlask', 'sparkle'],
     // as garantidas (Loja de Cristais): a estrela marca o 100%
     harmonySure: ['bottle', 'star'], sovereignSure: ['crownFlask', 'star'], celestialSure: ['crownFlask', 'star'],

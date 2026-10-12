@@ -2,6 +2,7 @@
   "id": "curandeira",
   "start": [
     { "if": { "notFlag": "inicial_suporte" }, "node": "suporte" },
+    { "if": { "quest": "primeiros_passos", "state": "active", "notFlag": "amara_conhecida" }, "node": "boas_vindas" },
     { "if": { "quest": "carta_curandeira", "state": "done", "notFlag": "carta_entregue" }, "node": "carta" },
     { "node": "oi" }
   ],
@@ -25,6 +26,16 @@
     },
     "coleira": {
       "text": "Já cuidei de monstros com marcas de coleira no pescoço. Eles chegam tremendo. Quem prende um monstro pelo medo não entende nada de monstros.",
+      "next": "oi"
+    },
+    "boas_vindas": {
+      "text": [
+        "Então você é o novo treinador de quem o Elias falou! Seja bem-vindo, {player}.",
+        "Quando seus monstros se ferirem ou forem nocauteados, venha aqui: eu cuido deles de graça.",
+        "Na luta, quem cura é a sua Nascente: ela ajuda quem está mais ferido. Com o Pedregulho segurando os golpes e o Faísca batendo, a equipe se completa.",
+        "E repare nos elementos: a água da Nascente petrifica quem está sujo de terra do Pedregulho e dá um choque em quem o Faísca eletrizou. Cuide bem deles!"
+      ],
+      "do": [{ "flag": "amara_conhecida" }, { "heal": true }],
       "next": "oi"
     },
     "suporte": {

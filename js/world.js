@@ -141,7 +141,12 @@ const World = {
       case 'enc': this.emit('encounter', m); break;
       case 'note': this.emit('note', m); break;
       // need 'link': conta de convidado tentando falar ou trocar (v0.40): a tela oferece vincular a conta Google
-      case 'err': this.pendingTalk = null; this.pendingBoss = null; this.pendingGather = null; this.emit(m.need === 'link' ? 'needLink' : 'err', m.text); break;
+      case 'err':
+        this.pendingTalk = null; this.pendingBoss = null; this.pendingGather = null;
+        // troca de canal recusada pela espera (v0.41): a tela passa a saber quanto falta
+        if (typeof m.chanWait === 'number') this.chanAt = Date.now() - Math.max(0, CHANNEL_COOLDOWN - m.chanWait) * 1000;
+        this.emit(m.need === 'link' ? 'needLink' : 'err', m.text);
+        break;
       case 'info': this.emit('info', m.text); break;
       case 'sys': this.pushChat({ kind: 'sys', name: 'Aviso', text: m.text }); this.emit('sys', m.text); break;
       // notícia para todo mundo (vitória num duelo): só no chat, sem alerta
@@ -216,6 +221,7 @@ const World = {
   },
   loadMap(m) {
     const first = !this.map || this.map.id !== m.map.id;
+    if (!first && m.channel !== this.channel) this.chanAt = Date.now();   // trocou de canal: espera para a próxima (v0.41)
     this.map = m.map;
     this.channel = m.channel;
     this.channels = m.channels;
@@ -367,6 +373,8 @@ const World = {
   // recurso: anda até ele e coleta (ferramenta, nível, energia e distância conferidos no servidor)
   gatherAt(id) { this.pendingTalk = null; this.pendingGather = id; this.seqAck = this.seq; return this.send({ t: 'gather', id }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
+  // segundos até poder trocar de canal de novo (v0.41; o servidor confere)
+  chanWait() { return Math.max(0, Math.ceil(((this.chanAt || 0) + CHANNEL_COOLDOWN * 1000 - Date.now()) / 1000)); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"
   idle() { return this.send({ t: 'idle' }); },
 
@@ -374,11 +382,13 @@ const World = {
   update(dt) {
     for (const e of this.ents.values()) {
       if (!e.path) continue;
+      // em passos (v0.41): reto ou na diagonal, uma célula é um passo, no mesmo tempo (o mesmo de pathTimes no servidor);
+      // a distância que falta até a célula é a maior das duas (x ou y)
       let rem = e.speed * dt;
       let moved = 0;
       while (rem > 1e-6 && e.path) {
         const tx = e.path[e.k][0], ty = e.path[e.k][1];
-        const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+        const dx = tx - e.x, dy = ty - e.y, d = Math.max(Math.abs(dx), Math.abs(dy));
         if (d > 0.02) { const nd = Avatar.dirOf(Math.sign(Math.round(dx * 10)), Math.sign(Math.round(dy * 10))); if (nd) e.dir = nd; }
         if (d <= rem) {
           e.x = tx; e.y = ty; rem -= d; moved += d;

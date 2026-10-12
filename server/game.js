@@ -225,7 +225,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (starter.starter) { p.given['starter:' + starter.starter] = true; p.flags['inicial_' + starter.starter] = true; }
     return p;
   }
-  // os monstros iniciais (os mesmos para todos): o primeiro vem agora, os outros no tutorial
+  // os monstros iniciais (os mesmos para todos): desde a v0.41 os três vêm juntos ao começar (starter.choose)
   const starterList = () => (C().world.starters || []).map((s) => C().world.starterMons[s.id]).filter(Boolean);
   const character = (ctx) => (ctx.char !== undefined ? ctx.char : (ctx.char = db.characterByAccount(ctx.account.id)));
   // presença no mundo (mapa/célula atuais); sem o mundo aberto não dá para interagir com ele
@@ -450,8 +450,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     return { character: ctx.char };
   };
 
-  // os monstros iniciais: iguais para todos (tanque, dano e suporte); o primeiro vem ao começar,
-  // os outros o Guia e a Curandeira entregam no tutorial
+  // os monstros iniciais: iguais para todos (tanque, dano e suporte). Desde a v0.41 (pedido do dono do jogo) os três vêm
+  // juntos ao começar, sem tela de escolha: o aparelho chama starter.choose logo depois de criar o personagem
+  // (starter.options fica para quem quiser ver a lista antes). O Guia e a Curandeira ainda entregam o que faltar a quem
+  // começou antes da v0.41 (giveStarter não entrega duas vezes)
   Cmd['starter.options'] = (ctx) => {
     if (!character(ctx)) fail(409, 'Crie seu personagem primeiro.');
     if (ctx.p && ctx.p.phase === 'playing') fail(409, 'Você já tem um jogo em andamento.');
@@ -459,17 +461,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     return { options: starterList(), first: 0 };
   };
   Cmd['starter.choose'] = (ctx, a) => {
-    if (!ctx.p || ctx.p.phase !== 'starter') fail(409, 'Não há escolha de monstro inicial pendente.');
+    if (!character(ctx)) fail(409, 'Crie seu personagem primeiro.');
+    if (ctx.p && ctx.p.phase !== 'starter') fail(409, 'Você já tem um jogo em andamento.');
     const list = starterList();
     if (!list.length) fail(500, 'Monstros iniciais não configurados.');
     const m = clone(list[0]);
     m.id = newId('m');
     if (a.name != null && a.name !== '') m.name = cleanName(a.name);
     ctx.p = newPlayer(m);
+    // os outros dois iniciais já vêm juntos (v0.41)
+    for (const s of (C().world.starters || []).slice(1)) giveStarter(ctx.p, s.id, null);
     const notes = [];
     if (C().world.startQuest) story.startQuest(ctx.p, C().world.startQuest, notes);
     ctx.dirty = true;
-    return { monster: m, notes };
+    return { monster: m, team: ctx.p.team.map((id) => ctx.p.monsters[id].name), notes };
   };
   Cmd['account.reset'] = (ctx) => {
     db.deletePlayer(ctx.account.id);
@@ -531,7 +536,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   // o que um vendedor vende: a lista "shop" do NPC ou, sem ela, todas as poções e consumíveis (menos as que só o
   // Fabricante faz e as garantidas, que são só da Loja de Cristais)
   const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
-    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft && !G.POTIONS[id].crystalOnly).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+    : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft && !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
   Cmd['shop.list'] = (ctx) => {
     need(ctx);
     const npc = needRole(ctx, 'shop', 'um vendedor');

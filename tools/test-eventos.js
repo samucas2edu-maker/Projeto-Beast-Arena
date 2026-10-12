@@ -105,7 +105,7 @@ const today = (d = 0) => new Date(Date.now() + d * DAY).toISOString().slice(0, 1
     r = await T.cmd(Bp.token, 'event.fish.start', { id: EV });
     check('toque duplo: a segunda fisgada logo em seguida é recusada (e não gasta minhoca)', r.status === 409 && (await T.state(Bp)).items.minhoca_dourada === 5);
     // o "aparelho" joga com o piloto (segura quando o peixe está acima do meio da barra)
-    const auto = (g) => { const cc = g.pos + 24, mid = g.bar + g.barH / 2; return cc < mid - 4 || (cc < mid + 10 && g.barSpeed > 1.2); };
+    const auto = (g) => { const cc = g.pos + 24, mid = g.bar + g.barH / 2; return g.t < 4 || cc < mid - 4 || (cc < mid + 10 && g.barSpeed > 1.2); };
     const playToggles = (s, ctl) => {
       const g = G.fishGame(s), toggles = [];
       let last = false;

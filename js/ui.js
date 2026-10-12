@@ -51,6 +51,9 @@ const PIXEL_ICONS = {
   door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
   calendar: ['.#.....#.', '#########', '#########', '#.......#', '#.#.#.#.#', '#.......#', '#.#.#.#.#', '#.......#', '#########'],
   install: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '.........', '#.......#', '#########'],
+  // som ligado e desligado (o botão da música na tela inicial, v0.41)
+  sound: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....', '.........'],
+  mute: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '..##.....', '...#.....', '.........'],
   shield: ['#########', '#.......#', '#.......#', '#.......#', '.#.....#.', '.#.....#.', '..#...#..', '...#.#...', '....#....'],
   arena: ['.#######.', '#.......#', '#.##.##.#', '#.......#', '#.#####.#', '#.......#', '#.##.##.#', '#.......#', '.#######.'],
   coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
@@ -119,6 +122,34 @@ const UI = {
     this._mqLand = window.matchMedia ? window.matchMedia(MOBILE_LANDSCAPE_QUERY) : null;
     this._coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
     this.initBack();
+    // v0.41 (pedido do dono do jogo): ao escolher uma opção numa tela que se redesenha (o Laboratório, ao tocar numa
+    // parte), a tela "pulava" para cima ou para baixo. Guarda o que foi tocado e onde ele estava; o desenho seguinte da
+    // mesma tela deixa essa mesma opção no mesmo lugar (setScreen)
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest(this.ANCHOR_SEL) : null;
+      if (!t || !this.screenEl.contains(t)) { this._anchor = null; return; }
+      this._anchor = { sig: this.anchorSig(t), top: t.getBoundingClientRect().top, at: Date.now(), screen: typeof Screens !== 'undefined' ? Screens.current : null };
+    }, true);
+  },
+  // o que conta como opção tocada e como reconhecê-la de novo depois do redesenho (sem os estados de seleção)
+  ANCHOR_SEL: 'button, .part-opt, .mcard, .trait-opt, [data-anchor], .item-row, .sub-tabs .btn',
+  anchorSig(t) {
+    const cls = String(t.className || '').split(/\s+/).filter((c) => c && !/^(active|selected|chosen|current|on)$/.test(c)).sort().join('.');
+    return t.tagName + '|' + cls + '|' + (t.getAttribute('data-anchor') || (t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80));
+  },
+  // depois de redesenhar: a mesma opção volta para a mesma altura da tela (a mais perto de onde estava, se houver várias)
+  restoreAnchor(y) {
+    const a = this._anchor;
+    this._anchor = null;
+    if (!a || Date.now() - a.at > 2000 || (typeof Screens !== 'undefined' && a.screen !== Screens.current)) return null;
+    let best = null, bestD = Infinity;
+    for (const n of this.screenEl.querySelectorAll(this.ANCHOR_SEL)) {
+      if (this.anchorSig(n) !== a.sig) continue;
+      const top = n.getBoundingClientRect().top + (window.scrollY || 0);
+      const d = Math.abs(top - (y + a.top));
+      if (d < bestD) { bestD = d; best = top; }
+    }
+    return best == null ? null : Math.max(0, Math.round(best - a.top));
   },
 
   // layout de celular (tela estreita ou celular deitado)?
@@ -142,10 +173,15 @@ const UI = {
     this.screenEl.appendChild(node);
     document.body.classList.toggle('in-battle', !!opts.battle);
     document.body.classList.toggle('in-world', !!opts.world);
+    document.body.classList.toggle('in-title', !!opts.title);   // a tela inicial (v0.41): a cena cobre a tela toda
     if (!opts.world && typeof WorldView !== 'undefined') WorldView.unmount();
     document.body.classList.toggle('has-tabbar', !opts.battle && !!this.tabbarEl && !this.tabbarEl.classList.contains('hidden'));
-    window.scrollTo(0, keep ? y : 0);
-    if (keep && y > 0) this.holdScroll(y);
+    // mesma tela redesenhada: a opção tocada fica no mesmo lugar (v0.41); sem ela, a mesma altura de antes
+    const ay = keep ? this.restoreAnchor(y) : null;
+    if (!keep) this._anchor = null;
+    const to = ay != null ? ay : keep ? y : 0;
+    window.scrollTo(0, to);
+    if (keep && to > 0) this.holdScroll(to);
     this.armBack();
   },
   // a tela que acabou de ser marcada por uma ação (Game.act): o próximo desenho dela mantém a rolagem
@@ -939,6 +975,16 @@ const UI = {
   },
 
   logoCanvas(scale = 6) {
+    // v0.41: o mesmo logotipo da tela inicial (js/titleart.js), parado
+    if (typeof TitleArt !== 'undefined') {
+      const lg = TitleArt.buildLogo(['BEAST ARENA']);
+      const s = Math.max(1, Math.round(scale * 0.62));
+      const c = el('canvas', { class: 'logo-canvas', role: 'img', 'aria-label': 'Beast Arena' });
+      c.width = lg.w; c.height = lg.h;
+      c.getContext('2d').drawImage(lg.c, 0, 0);
+      c.style.width = lg.w * s + 'px'; c.style.height = lg.h * s + 'px';
+      return c;
+    }
     const text = 'BEAST ARENA';
     const w = PixelFont.measure(text) + 4;
     const c = el('canvas', { class: 'logo-canvas' });

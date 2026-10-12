@@ -165,8 +165,8 @@ async function startServer(opts = {}, prepare) {
   T.login = (username) => T.req('POST', '/api/auth/dev', { username });
   // liga uma conta a uma conta Google (preparação de teste, direto no banco)
   T.linkGoogle = (username, sub) => T.db.raw.prepare('UPDATE accounts SET google_sub = ? WHERE id = ?').run(sub, T.accId(username));
-  // conta pronta para jogar: conta, personagem e a equipe inicial (o primeiro monstro vem ao
-  // começar; os outros dois, pelo tutorial — aqui já entregues; opts.solo: só o primeiro).
+  // conta pronta para jogar: conta, personagem e a equipe inicial (desde a v0.41 os três vêm juntos ao
+  // começar; T.fullTeam só completa contas antigas; opts.solo ficou sem efeito).
   // (o terceiro parâmetro era a senha, de antes da v0.40: não é mais usado)
   T.newPlayer = async (username, charName, _password, opts) => {
     const r = await T.login(username);

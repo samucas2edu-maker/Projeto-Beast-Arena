@@ -10,7 +10,12 @@
 // ela cair (o mesmo peso, a mesma inércia e o mesmo quique); com o peixe dentro da barra a
 // medida enche, fora dela esvazia e o peixe "perde tamanho". Encheu, pescou; esvaziou, ele
 // fugiu. Às vezes aparece um baú do tesouro, que também precisa ficar dentro da barra. A
-// barra cresce com o nível de Pescador (96 + 8 por nível, como no original).
+// barra cresce com o nível de Pescador.
+// v0.41 (pedido do dono do jogo: "muito difícil"): bem mais fácil que o original, que no celular (com o atraso de
+// quem toca) quase não dava para pescar: o peixe nada com metade da dificuldade (diffMult), a barra é maior (160 + 10
+// por nível), a medida começa em 0,35, enche o dobro (0,004) e esvazia menos (0,002), o baú enche mais rápido e o
+// peixe encolhe mais devagar fora da barra. O primeiro toque fisga: sem tocar, o peixe solta a isca. Medido com um
+// piloto que reage com atraso de celular (tools/test.js).
 //
 // Determinístico: a mesma sessão (semente sorteada no servidor) e os mesmos toques dão o
 // mesmo resultado bit a bit (só + - * / e min/max/abs/floor: nada de seno nem sorteio fora da semente).
@@ -23,13 +28,14 @@ const FISH_GAME = {
   height: 568,          // altura da coluna de água (unidades do original; a tela reduz)
   fishMax: 532,         // posição mais baixa do peixe
   targetMax: 548,       // alvo mais baixo
-  barBase: 96, barPerLv: 8,     // barra = 96 + 8 x nível de Pescador
+  barBase: 160, barPerLv: 10,   // barra = 160 + 10 x nível de Pescador (o original: 96 + 8)
+  diffMult: 0.5,        // o peixe nada com metade da dificuldade da espécie (v0.41)
   gravity: 0.25,        // solto cai, apertado sobe (por quadro)
   inBarDamp: 0.6,       // com o peixe dentro, a barra fica mais "pesada" (mais controle)
   bounce: 2 / 3,        // quique nas pontas
-  catchStart: 0.3, catchIn: 0.002, catchOut: 0.003,
-  treasureChance: 0.15, treasureAt: [60, 180], treasureIn: 0.0135, treasureOut: 0.01, treasurePts: 25,
-  sizeTicks: 48,        // 800 ms fora da barra: o peixe perde 1 cm (como o original)
+  catchStart: 0.35, catchIn: 0.004, catchOut: 0.002,   // o original: 0,3 / 0,002 / 0,003
+  treasureChance: 0.15, treasureAt: [60, 180], treasureIn: 0.02, treasureOut: 0.008, treasurePts: 25,
+  sizeTicks: 72,        // 1,2 s fora da barra: o peixe perde 1 cm (o original: 800 ms)
   maxTicks: 90 * FISH_TPS,      // 90 s sem decidir: a linha arrebenta
   maxToggles: 4000,
   sessionMs: 15 * 60e3,         // a sessão vale 15 min (depois, o peixe foi embora)
@@ -96,11 +102,11 @@ function fishGame(sess) {
   const sp = FISH_SPECIES[sess.fish];
   const rng = makeRng(sess.seed >>> 0);
   const ri = (a, b) => (b <= a ? a : a + Math.floor(rng() * (b - a)));   // inteiro em [a, b), como o Random.Next do original
-  const diff = sp.diff, motion = FISH_MOTIONS.indexOf(sp.motion);
+  const diff = sp.diff * (F.diffMult == null ? 1 : F.diffMult), motion = FISH_MOTIONS.indexOf(sp.motion);
   const barH = F.barBase + F.barPerLv * clamp(sess.lv | 0, 0, 10);
   const minS = sp.size[0], maxS = sp.size[1];
   const g = {
-    t: 0, done: false, caught: false, snapped: false, perfect: true,
+    t: 0, done: false, caught: false, snapped: false, perfect: true, hooked: false,
     pos: F.targetMax, speed: 0, target: (100 - diff) / 100 * F.targetMax, fsa: 0,
     bar: F.height - barH, barH, barSpeed: 0, inBar: true, pressed: false, bounced: 0,
     catch: F.catchStart,
@@ -110,6 +116,7 @@ function fishGame(sess) {
   g.step = (pressed) => {
     if (g.done) return;
     g.pressed = !!pressed;
+    if (g.pressed) g.hooked = true;   // o primeiro toque fisga (v0.41)
     g.bounced = 0;
     // 1) de vez em quando o peixe escolhe um alvo novo (o suave só depois de chegar ao anterior)
     if (rng() < diff * (motion !== 2 ? 1 : 20) / 4000 && (motion !== 2 || g.target === -1)) {
@@ -153,8 +160,10 @@ function fishGame(sess) {
         else tr.level = Math.max(0, tr.level - F.treasureOut);
       }
     }
-    // 8) a medida: enche com o peixe na barra; fora, esvazia e ele encolhe
-    if (g.inBar) g.catch += F.catchIn;
+    // 8) a medida: enche com o peixe na barra; fora, esvazia e ele encolhe. Antes do primeiro toque (v0.41) só esvazia:
+    // sem tocar nenhuma vez o peixe solta a isca (com a pesca mais fácil, a barra parada no fundo pegava os que afundam)
+    if (!g.hooked) g.catch -= F.catchOut;
+    else if (g.inBar) g.catch += F.catchIn;
     else {
       g.perfect = false;
       if (--g.sizeT <= 0) { g.size = Math.max(minS, g.size - 1); g.sizeT = F.sizeTicks; }
