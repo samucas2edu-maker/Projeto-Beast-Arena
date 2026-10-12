@@ -8,8 +8,8 @@
     "y": 4,
     "arena": "ninho_do_rei",
     "monster": { "family": "canine", "element": "earth", "level": 7 },
-    "hp": 9.09,
-    "dmg": 0.923,
+    "hp": 8.64,
+    "dmg": 0.877,
     "cc": 0.3,
     "mechanics": [
       {
