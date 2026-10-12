@@ -88,7 +88,8 @@
 // novas, sem traços de batalha; 40 lutas por caso, a mesma rodada no código da v0.41): a planejada no mesmo nível ficou
 // em média uns 2 pontos abaixo, dentro da variação; sem recalibrar (a Quimera, com 100 lutas: 78% na v0.42, 71% na v0.43).
 // Medido na v0.45 (cada parte com 2 habilidades só dela; 80 lutas por caso, a mesma rodada no código da v0.44): o planejador
-// não larga mais a cura ao montar outra função sem mudar a função do monstro (keepHeal); mesmo assim a planejada no mesmo
+// não larga mais a cura e a proteção ao montar outra função sem mudar a função do monstro (keepHeal; trocar cura por escudo
+// continua valendo, o que A Verdade pede: olhando só a cura, ela caía para 33%); mesmo assim a planejada no mesmo
 // nível caiu na Dama (76% → 66%) e na Rainha (43% → 28%), que foram recalibradas (vida e dano) e voltaram a 71% e 40%;
 // Hidra (8% → 3%), Dragão (90% → 84%) e Baleia (61% → 54%) dentro da margem (tabela em HISTORIA.md).
 //
@@ -253,11 +254,12 @@ function builtAs(m, want) {
   return best;
 }
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-// (v0.45) a build de outra função não larga a cura que o monstro já tem se ele continua na mesma função (a mesma regra
-// do labCounters): com os leques de 2 por parte, o suporte que "virava dano" continuava suporte e só perdia a cura
-// (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía)
-const heals = (m) => { const p = profile(m); return p.sustain + p.passiveSustain; };
-const keepHeal = (orig, built) => (G.monsterRole(built) === G.monsterRole(orig) && heals(built) < heals(orig) - 1e-9 ? orig : built);
+// (v0.45) a build de outra função não larga a cura e a proteção que o monstro já tem se ele continua na mesma função (a
+// mesma ideia do labCounters): com os leques de 2 por parte, o suporte que "virava dano" continuava suporte e só perdia a
+// cura (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía). Trocar cura por escudo
+// continua valendo (contra A Verdade, a Barreira no lugar da Luz Curativa)
+const guards = (m) => { const p = profile(m); return p.sustain + p.passiveSustain + p.shield + p.protect; };
+const keepHeal = (orig, built) => (G.monsterRole(built) === G.monsterRole(orig) && guards(built) < guards(orig) - 1e-9 ? orig : built);
 // ajuste de build da equipe escolhida: tanque/suporte/dano em cada um (6 jeitos), se melhorar a nota
 function tuneBuilds(team, need, fixed) {
   if (team.length !== 3) return team;
