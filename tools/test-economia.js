@@ -679,13 +679,13 @@ const { check, section } = sb;
       r = await fight();
       stT = await T.state(A);
       check('espaços cheios: o novo entra no lugar do mais antigo destrancado; o trancado fica', fought.length > 0
-        && fought.every((id) => { const b = stT.monsters[id].btraits.map((x) => x.id).sort().join(); return b === 'medic,veteran'; }));
+        && fought.every((id) => { const b = stT.monsters[id].btraits.map((x) => x.id).sort().join(); return b === 'medic,veteran'; }), JSON.stringify([r && r.status, fought.map((id) => stT.monsters[id].btraits.map((x) => x.id) + '|' + stT.monsters[id].learned)]));
       // os dois trancados: fica só aprendido
       prep((m) => { m.learned = ['executioner', 'medic']; m.btraits = [{ id: 'executioner', at: 1, lock: true }, { id: 'medic', at: 2, lock: true }]; });
       r = await fight();
       stT = await T.state(A);
       check('os dois espaços trancados: o traço novo fica só aprendido', fought.length > 0
-        && fought.every((id) => stT.monsters[id].learned.includes('veteran') && stT.monsters[id].btraits.map((x) => x.id).sort().join() === 'executioner,medic'));
+        && fought.every((id) => stT.monsters[id].learned.includes('veteran') && stT.monsters[id].btraits.map((x) => x.id).sort().join() === 'executioner,medic'), JSON.stringify([r && r.status, fought.map((id) => stT.monsters[id].btraits.map((x) => x.id) + '|' + stT.monsters[id].learned)]));
       // cada traço se aprende uma vez só (trocado no Laboratório, não volta sozinho)
       prep((m) => { m.learned = ['veteran']; m.btraits = []; });
       r = await fight();

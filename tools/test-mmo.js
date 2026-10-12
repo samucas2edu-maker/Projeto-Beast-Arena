@@ -121,6 +121,18 @@ const CL = clientCode();
     r = await cmd(A.token, 'pvp.fight', { index: bot.i, monsters: [A.mon] });
     check('luta contra Gladiador vale menos pontos', r.status === 200 && Math.abs(r.json.result.pvp.delta) <= 16 && r.json.result.pvp.opponent.bot);
     check('o aparelho reproduz a luta contra Gladiador', replayOk(r.json.battle.setup, r.json.result));
+    // v0.45: contra jogador (e chefe), a luta passa inteira na tela e o servidor espera o tempo dela antes da próxima
+    {
+      T.game.setFightWatch(null);
+      await sleep(3100);
+      r = await cmd(A.token, 'pvp.search');
+      const [o1, o2] = r.json.offers.filter((o) => o);
+      r = await cmd(A.token, 'pvp.fight', { index: o1.i, monsters: [A.mon] });
+      const secs = r.status === 200 ? CL.replay(r.json.battle.setup).time : 0;
+      const r2 = await cmd(A.token, 'pvp.fight', { index: o2.i, monsters: [A.mon] });
+      check('Coliseu: a próxima luta só depois de a de agora terminar na tela (' + secs.toFixed(0) + ' s; sem pular nem acelerar)', r.status === 200 && secs > 2 && r2.status === 409 && /ainda está acontecendo/.test(r2.json.error), r2.json && r2.json.error);
+      T.game.setFightWatch(0);
+    }
     { const row = db.ratingOf(A.id); row.rating = 1300; db.saveRating(row, Date.now()); }
     await sleep(3100);
     r = await cmd(A.token, 'pvp.search');
@@ -278,8 +290,12 @@ const CL = clientCode();
     grant('ana', (p) => { p.items.t_trapper_10 = 1; p.jobs.trapper = { lv: 10, xp: 0 }; });   // Caçador: extrai do chefe
     await sleep(100);
     A.c.drain(); B.c.drain();
+    T.game.setFightWatch(null);   // v0.45: a espera de verdade (o tempo da luta) só nesta luta
     A.c.send({ t: 'boss.join', id: 'rei_do_bosque', monsters: teamA });
     const fa = await A.c.waitFor((x) => x.t === 'boss.fight', 20000);
+    r = await cmd(A.token, 'boss.docilize', { potion: 'sovereign' });
+    check('docilizar o chefe antes de a luta terminar na tela: recusado (sem pular, v0.45)', r.status === 409 && /ainda está acontecendo/.test(r.json.error), r.json && r.json.error);
+    T.game.setFightWatch(0);
     const posA = T.world.presence(A.id);
     check('longe do chefe: anda até ele e a luta começa na hora (sem sala)', fa && posA && Math.max(Math.abs(posA.x - bossDef.x), Math.abs(posA.y - bossDef.y)) <= 4 && !B.c.got((x) => x.t === 'boss' && x.st !== 'idle'));
     const bossF = fa && fa.battle.setup.teamB[0];

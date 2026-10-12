@@ -153,6 +153,7 @@ function createBosses(H) {
       for (const x of list) {
         const r = settle(def, mapId, x, b, won, bossMon, null);
         db.savePlayer(x.accountId, x.p, Date.now());
+        H.watchFight(x.accountId, b.time);   // a luta passa inteira na tela (v0.45)
         out[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, newTraits: r.newTraits, monsterIds: x.mons.map((mm) => mm.copy.id) };
       }
       return { setup, result, won, duration: b.time, members: out };
@@ -380,6 +381,7 @@ function createBosses(H) {
   // a luta da caçada (comando: o jogador está no mapa do chefe, e o painel da caçada chama)
   function huntFight(ctx, a) {
     const p = H.need(ctx);
+    H.needFightOver(ctx);   // a tentativa de antes ainda está na tela (v0.45: sem pular)
     const c = huntCfg();
     if (!c) fail(404, 'A caçada não está aberta neste mundo.');
     const unlock = C().bosses[c.unlock];
@@ -405,6 +407,7 @@ function createBosses(H) {
     const { b, setup } = simulateFight(def, def.map, [x], bossMon, huntBossSpec(G, C().bosses, def, t.level), uids);
     const won = b.winner === 0;
     const r = settle(def, def.map, x, b, won, bossMon, { day: t.day, level: t.level });
+    H.watchFight(ctx.account.id, b.time);
     ctx.dirty = true;
     ctx.after = () => H.world.battleStarted(ctx.account.id);   // "em combate" no mapa enquanto a luta passa na tela
     return { battle: { id: H.newId('hunt'), setup }, result: H.outcome(b), won, boss: def.name, bossId: def.id, type: def.type, hunt: { level: t.level },
@@ -446,6 +449,7 @@ function createBosses(H) {
     // garantida da Loja de Cristais, que docila sempre)
     Cmd['boss.docilize'] = (ctx, a) => {
       const p = H.need(ctx);
+      H.needFightOver(ctx);   // a luta contra o chefe ainda está na tela (v0.45: sem pular)
       const cap = p.capture;
       if (!cap || !(cap.until > Date.now())) { if (cap) { p.capture = null; ctx.dirty = true; ctx.keepOnFail = true; } fail(409, 'Não há chefe para docilizar agora.'); }
       const def = has(C().bosses, cap.boss) ? C().bosses[cap.boss] : null;

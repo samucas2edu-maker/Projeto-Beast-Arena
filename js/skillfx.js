@@ -1845,3 +1845,207 @@ sfxDef('quake', { life: 0.9,
 sfxDef('totem', { charge(f) { return sfxRamp(f.element); }, start(e, r) { SFX.elBurst(r, e.x + (e.tx - e.x) * 0.65, e.y + (e.ty - e.y) * 0.65 - 4, e.el, 10, 0.8); } });
 sfxDef('elementalTrail', { charge(f) { return sfxRamp(f.element); }, start(e, r) { SFX.elBurst(r, e.x, e.y - 3, e.el, 8, 0.6); } });
 sfxDef('duplicate', { replaces: ['flash'], start(e, r) { SFX.emit(r, 16, { x: e.x, y: e.y - 8, rx: 10, ry: 6, spread: Math.PI, v0: 10, v1: 30, drag: 3, life: 0.5, c: SFX_RAMP.frost, shape: 'star' }); } });
+
+// ---------------- v0.45: as habilidades novas de cada parte ----------------
+// golpes corpo a corpo
+sfxDef('suckerFin', { replaces: SFX_MELEE, hit(h, r) {
+  SFX.shape(r, 0.3, (ctx, k) => { ctx.fillStyle = '#e6fbff'; pxRing(ctx, h.x, h.y - 2, 2 + k * 4, (2 + k * 4) * 0.8, true); ctx.fillStyle = '#4aa8ff'; ctx.fillRect(h.x - 1, h.y - 3, 2, 2); });
+  if (h.sb) SFX.emit(r, 4, { x: h.x, y: h.y - 2, rx: 3, ry: 2, spread: Math.PI, v0: 10, v1: 25, life: 0.8, c: SFX_RAMP.energy, shape: 'spark', tx: h.sx, ty: h.sy - 4, home: 320 });
+} });
+sfxDef('numbingFin', { replaces: SFX_MELEE, hit(h, r) {
+  const [a0, a1] = sfxSpan(h.dir, 1.1);
+  SFX.shape(r, 0.25, (ctx, k) => sfxCrescent(ctx, h.x - h.dir * 4, h.y - 2, 7, a0, a1, k, '#e6fbff', '#7fa8c8', 2));
+  SFX.emit(r, 4, { x: h.x, y: h.tb.top - 1, ang: -Math.PI / 2, spread: 0.6, v0: 6, v1: 12, life: 0.9, c: ['#e8e2ff', '#b0a8d8', '#8a80b0'], shape: 'plus', wob: 4 });
+} });
+sfxDef('stingrayBarb', { replaces: SFX_MELEE, hit(h, r) {
+  SFX.shape(r, 0.24, (ctx, k) => {
+    const L = 14 * Math.min(1, k / 0.3);
+    ctx.fillStyle = '#3a3048'; sfxLine(ctx, h.x - h.dir * 14, h.y - 2, h.x - h.dir * 14 + h.dir * L, h.y - 2, 2);
+    ctx.fillStyle = '#d8d0ff'; sfxLine(ctx, h.x - h.dir * 14, h.y - 3, h.x - h.dir * 14 + h.dir * L, h.y - 3);
+    if (k > 0.3) sfxStar(ctx, h.x, h.y - 3, k, '#ffae5c', 4, 4);
+  });
+  SFX.emit(r, 4, { x: h.x, y: h.y - 2, ang: h.dir > 0 ? 0 : Math.PI, spread: 0.6, v0: 20, v1: 45, g: 120, life: 0.35, c: ['#ffd0a0', '#ffae5c', '#8a6a3a'] });
+} });
+sfxDef('dazzleFin', { replaces: SFX_MELEE, hit(h, r) {
+  SFX.flashAt(r, h.x, h.y - 3, 0.12, '#fffbe0', 4);
+  SFX.emit(r, 8, { x: h.x, y: h.y - 3, spread: Math.PI, v0: 20, v1: 50, drag: 5, life: 0.4, c: ['#ffffff', '#ffe8f8', '#c8e8ff', '#ffd8a0'], shape: 'star' });
+} });
+sfxDef('exposeCut', { replaces: SFX_MELEE, hit(h, r) {
+  const [a0, a1] = sfxSpan(h.dir, 1.3);
+  SFX.shape(r, 0.28, (ctx, k) => sfxCrescent(ctx, h.x - h.dir * 3, h.y - 3, 9, a0, a1, k, '#ffffff', '#ff9ad5', 2));
+  SFX.emit(r, 5, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 15, v1: 35, g: 80, life: 0.5, c: ['#ffffff', '#c8f2ff', '#9ad8ff'], shape: 'drop' });
+} });
+sfxDef('updraft wardWing', { replaces: SFX_MELEE, hit(h, r) {
+  const holy = h.base === 'wardWing';
+  SFX.shape(r, 0.35, (ctx, k) => {
+    ctx.fillStyle = holy ? '#fff1a8' : '#eaf6f2';
+    for (let i = 0; i < 3; i++) { const off = k * 10 + i * 3; sfxArc(ctx, h.x - h.dir * 9 + h.dir * off, h.y - 3 - k * 8 + (i - 1) * 3, 4, 3, -Math.PI + 0.4, -0.4); }
+  });
+  SFX.emit(r, 4, { x: h.x, y: h.y - 2, ang: -Math.PI / 2, spread: 0.5, v0: 25, v1: 45, drag: 2, life: 0.6, c: holy ? SFX_RAMP.holy : SFX_RAMP.wind, shape: holy ? 'star' : 'line', sz: 2 });
+} });
+sfxDef('raptorTalons royalTalon', { replaces: SFX_MELEE, hit(h, r) {
+  const royal = h.base === 'royalTalon';
+  SFX.shape(r, 0.32, (ctx, k) => sfxClaws(ctx, h.x, h.y - 2, k, h.dir, 3, '#ffffff', royal ? '#ffcc3a' : '#c8a070', 11));
+  SFX.emit(r, royal ? 5 : 3, { x: h.x, y: h.y - 3, spread: Math.PI, v0: 20, v1: 45, drag: 4, life: 0.35, c: royal ? SFX_RAMP.gold : SFX_RAMP.spark, shape: 'spark' });
+} });
+sfxDef('venomClaw rendClaws thirstyClaw corrodeClaw', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base, col = B === 'venomClaw' ? '#a8e05a' : B === 'corrodeClaw' ? '#d8ec5a' : '#ff7a7a';
+  SFX.shape(r, 0.3, (ctx, k) => sfxClaws(ctx, h.x, h.y - 2, k, h.dir, 3, '#ffffff', col, 10));
+  if (B === 'venomClaw') SFX.emit(r, 4, { x: h.x, y: h.y, ang: Math.PI / 2, spread: 0.4, v0: 5, v1: 12, g: 110, life: 0.5, c: SFX_RAMP.venom, shape: 'drop' });
+  else if (B === 'corrodeClaw') SFX.emit(r, 5, { x: h.x, y: h.y - 2, rx: 4, ry: 3, ang: -Math.PI / 2, spread: 0.4, v0: 6, v1: 14, life: 0.7, c: SFX_RAMP.acid, shape: 'bubble', wob: 6 });
+  else { SFX.emit(r, 4, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.2, v0: 20, v1: 45, g: 140, life: 0.4, c: SFX_RAMP.blood }); SFX.lifeDrain(r, h, 3); }
+} });
+sfxDef('armoredBlow heavyPaw warHammer hoofKick seismicFist lopsidedBlow crusherClaw', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base, big = B === 'warHammer' || B === 'heavyPaw' || B === 'lopsidedBlow';
+  SFX.shape(r, 0.3, (ctx, k) => sfxStar(ctx, h.x - h.dir * 3, h.y - 3, k, B === 'armoredBlow' ? '#c8e0a0' : B === 'crusherClaw' ? '#ffae5c' : '#fff1c8', big ? 9 : 7));
+  if (B === 'seismicFist') { SFX.elBurst(r, h.x, h.y - 2, h.el, 8, 0.7); SFX.emit(r, 6, { x: h.x, y: h.tb.foot, jx: 5, spread: Math.PI, v0: 8, v1: 22, drag: 3, g: -8, life: 0.5, c: SFX_RAMP.dust, sz: 2 }); }
+  else SFX.emit(r, big ? 8 : 5, { x: h.x, y: h.tb.foot - 1, jx: 5, spread: Math.PI, v0: 8, v1: 26, drag: 3, g: -10, life: 0.5, c: SFX_RAMP.dust, sz: 2 });
+  if (B === 'lopsidedBlow') SFX.shape(r, 0.3, (ctx, k) => sfxRings(ctx, h.x, h.y, 22 * RS, k, 1, '#ffe0c0', 0.62));
+} });
+sfxDef('spineRake spurKick weakSpot', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base;
+  SFX.shape(r, 0.24, (ctx, k) => {
+    const L = 9 * Math.min(1, k / 0.3), col = B === 'weakSpot' ? '#ffe066' : '#efe8d6';
+    ctx.fillStyle = col;
+    for (const o of [-3, 0, 3]) { if (B === 'spurKick' && o) continue; sfxLine(ctx, h.x - h.dir * 9, h.y - 3 + o, h.x - h.dir * 9 + h.dir * L, h.y - 3 + o * 0.5); }
+    if (k > 0.3) sfxStar(ctx, h.x, h.y - 3, k, col, 4, 4);
+  });
+  if (B === 'spineRake') SFX.emit(r, 4, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 12, v1: 30, g: 120, life: 0.4, c: SFX_RAMP.blood });
+  else SFX.emit(r, 3, { x: h.x, y: h.y - 3, spread: Math.PI, v0: 25, v1: 55, drag: 6, life: 0.2, c: SFX_RAMP.spark, shape: 'spark' });
+} });
+sfxDef('stickyTongue sapLash shackles', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base, col = B === 'stickyTongue' ? '#ff7aa8' : B === 'shackles' ? '#b8b8c8' : sfxElCol(h.el, 'light'), sx = h.sx + h.dir * 4, sy = h.sy - 2;
+  SFX.shape(r, 0.3, (ctx, k) => {
+    const g = Math.min(1, k / 0.25), ex = sx + (h.x - sx) * g, ey = sy + (h.y - 2 - sy) * g;
+    ctx.fillStyle = col;
+    for (let i = 0; i <= 16; i++) { if (B === 'shackles' && i % 3 === 2) continue; const t = i / 16; ctx.fillRect(Math.round(sx + (ex - sx) * t), Math.round(sy + (ey - sy) * t + Math.sin(t * Math.PI) * -3), 2, B === 'stickyTongue' ? 2 : 1); }
+    if (B === 'stickyTongue') { ctx.fillStyle = '#ffb8d0'; ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 3, 3); }
+  });
+  if (B === 'sapLash') SFX.elBurst(r, h.x, h.y - 2, h.el, 6, 0.6);
+  else if (B === 'shackles') SFX.emit(r, 6, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 8, v1: 20, drag: 3, life: 0.6, c: SFX_RAMP.ghost, wob: 8 });
+  else SFX.emit(r, 4, { x: h.x, y: h.y, ang: Math.PI / 2, spread: 0.5, v0: 5, v1: 12, g: 100, life: 0.5, c: ['#ffd0e0', '#ff9ac0', '#d86a90'], shape: 'drop' });
+} });
+sfxDef('throatStrike pinDown trip challengeStrike', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base;
+  SFX.shape(r, 0.25, (ctx, k) => sfxStar(ctx, h.x - h.dir * 2, h.y - (B === 'trip' ? 0 : 4), k, B === 'challengeStrike' ? '#ff7a3d' : '#fff1c8', 6));
+  if (B === 'throatStrike') SFX.emit(r, 1, { x: h.x, y: h.tb.top - 3, ang: -Math.PI / 2, spread: 0.1, v0: 6, v1: 9, life: 0.8, c: SFX_RAMP.psy, shape: 'mute' });
+  else if (B === 'challengeStrike') SFX.emit(r, 3, { x: h.x, y: h.tb.top - 2, ang: -Math.PI / 2, spread: 0.6, v0: 10, v1: 18, life: 0.6, c: SFX_RAMP.rage, shape: 'chev' });
+  else SFX.emit(r, 6, { x: h.x, y: h.tb.foot - 1, jx: 5, spread: Math.PI, v0: 8, v1: 22, drag: 3, g: -8, life: 0.5, c: SFX_RAMP.dust, sz: 2 });
+} });
+sfxDef('preciseSwipe finishingSwipe mesmerClaw deepCut', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base, edge = B === 'mesmerClaw' ? '#c08bff' : B === 'finishingSwipe' ? '#ff5050' : B === 'deepCut' ? '#c01a2a' : '#ffe066';
+  SFX.shape(r, 0.3, (ctx, k) => sfxClaws(ctx, h.x, h.y - 2, k, h.dir, 3, '#ffffff', edge, 12));
+  if (B === 'mesmerClaw') SFX.emit(r, 3, { x: h.x, y: h.y - 4, spread: Math.PI, v0: 8, v1: 16, drag: 2, life: 0.7, c: SFX_RAMP.psy, shape: 'star' });
+  else if (B === 'deepCut') SFX.emit(r, 5, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.3, v0: 20, v1: 50, g: 140, life: 0.45, c: SFX_RAMP.blood });
+  else SFX.emit(r, 3, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 25, v1: 55, drag: 6, life: 0.2, c: SFX_RAMP.spark, shape: 'spark' });
+} });
+sfxDef('twinClaws rhythmClaws thousandHands', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base, fl = Math.random() < 0.5 ? 1 : -1;
+  if (B === 'thousandHands') SFX.shape(r, 0.18, (ctx, k) => { sfxStar(ctx, h.x + fl * 3, h.y - 3, k, '#fff1a8', 4); sfxStar(ctx, h.x - fl * 2, h.y - 6, k, '#ffffff', 3); });
+  else SFX.shape(r, 0.18, (ctx, k) => sfxClaws(ctx, h.x + fl * 2, h.y - 3, k, h.dir * fl, 2, '#ffffff', B === 'rhythmClaws' ? '#ffe066' : '#ffc0c0', 7));
+  SFX.emit(r, 2, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 30, v1: 60, drag: 6, life: 0.16, c: B === 'thousandHands' ? SFX_RAMP.holy : SFX_RAMP.spark, shape: 'spark' });
+} });
+sfxDef('witherTouch reaperTouch shadowRake', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base;
+  if (B === 'shadowRake') SFX.shape(r, 0.3, (ctx, k) => sfxClaws(ctx, h.x, h.y - 2, k, h.dir, 3, '#d8c8ff', '#3a2c50', 11));
+  else SFX.shape(r, 0.3, (ctx, k) => sfxStar(ctx, h.x, h.y - 3, k, B === 'reaperTouch' ? '#efe6ff' : '#b89cf0', 6, 6));
+  SFX.emit(r, 6, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 8, v1: 22, drag: 3, g: -10, life: 0.7, c: B === 'shadowRake' ? SFX_RAMP.shadow : SFX_RAMP.wither, wob: 6 });
+} });
+sfxDef('holyTouch energyTouch cleansingTouch erodeTouch slimeSlap', { replaces: SFX_MELEE, hit(h, r) {
+  const B = h.base;
+  if (B === 'slimeSlap') {
+    SFX.emit(r, 8, { x: h.x, y: h.y - 2, ang: -Math.PI / 2, spread: 1.3, v0: 20, v1: 45, g: 160, life: 0.5, c: ['#d8ffb0', '#9ad84f', '#6a9a2a'], shape: 'drop' });
+    return;
+  }
+  const ramp = B === 'holyTouch' ? SFX_RAMP.holy : B === 'energyTouch' ? SFX_RAMP.energy : B === 'cleansingTouch' ? SFX_RAMP.foam : sfxRamp(h.el);
+  SFX.shape(r, 0.25, (ctx, k) => sfxStar(ctx, h.x, h.y - 2, k, ramp[1], 5, 6));
+  if (B === 'erodeTouch') SFX.elBurst(r, h.x, h.y - 2, h.el, 9, 0.8);
+  else SFX.emit(r, 6, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 10, v1: 28, drag: 3, life: 0.6, c: ramp, shape: B === 'holyTouch' ? 'plus' : B === 'cleansingTouch' ? 'bubble' : 'spark' });
+} });
+
+// projéteis
+sfxDef('swiftFeather razorFeather windFeather prismFeather', {
+  proj(ctx, p, x, y, dt, r, el) {
+    const B = SFX.baseOf(p.ab), ang = Math.atan2(p.dy, p.dx), cx = Math.cos(ang), cy = Math.sin(ang), L = B === 'swiftFeather' ? 3 : 5;
+    ctx.fillStyle = B === 'prismFeather' ? sfxElCol(el, 'light') : B === 'razorFeather' ? '#d8e8ff' : '#f4f0e6';
+    sfxLine(ctx, x - cx * L, y - cy * L, x, y);
+    if (B === 'razorFeather') { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); }
+    ctx.fillStyle = B === 'prismFeather' ? sfxElCol(el) : '#ffe066'; ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    SFX.emit(r, (B === 'windFeather' ? 25 : 10) * dt, { x, y, ang: ang + Math.PI, spread: 0.3, v0: 4, v1: 10, life: 0.3, c: B === 'prismFeather' ? sfxRamp(el) : SFX_RAMP.wind, shape: B === 'windFeather' ? 'line' : null });
+  },
+  hit(h, r) {
+    if (SFX.baseOf(h.ab) === 'prismFeather') SFX.elBurst(r, h.x, h.y - 2, h.el, 6, 0.6);
+    else SFX.emit(r, 2, { x: h.x, y: h.y - 3, spread: Math.PI, v0: 12, v1: 30, g: 30, drag: 2, life: 0.8, c: SFX_RAMP.bone, shape: 'feather', wob: 8 });
+  },
+});
+sfxDef('drainSpark crystalShard dragonSpark', {
+  proj(ctx, p, x, y, dt, r, el) {
+    const B = SFX.baseOf(p.ab), R = sfxRamp(el), back = Math.atan2(-p.dy, -p.dx);
+    if (B === 'crystalShard') {
+      const ang = Math.atan2(p.dy, p.dx), cx = Math.cos(ang), cy = Math.sin(ang);
+      ctx.fillStyle = R[3] || R[2]; sfxLine(ctx, x - cx * 5, y - cy * 5, x, y, 2);
+      ctx.fillStyle = '#ffffff'; sfxLine(ctx, x - cx * 4, y - cy * 4, x, y);
+    } else sfxOrb(ctx, x, y, B === 'dragonSpark' ? 3 : 2, R[3] || R[2], R[1], '#ffffff');
+    SFX.emit(r, (B === 'dragonSpark' ? 40 : 20) * dt, { x, y, ang: back, spread: 0.5, v0: 5, v1: 14, life: 0.3, c: B === 'drainSpark' ? SFX_RAMP.energy : R, shape: B === 'drainSpark' ? 'spark' : null });
+  },
+  hit(h, r) { SFX.elBurst(r, h.x, h.y - 2, h.el, SFX.baseOf(h.ab) === 'dragonSpark' ? 10 : 6, 0.7); },
+});
+sfxDef('chillMist wailBolt', {
+  proj(ctx, p, x, y, dt, r) {
+    const wail = SFX.baseOf(p.ab) === 'wailBolt';
+    SFX.emit(r, 30 * dt, { x, y, ang: Math.atan2(-p.dy, -p.dx), spread: 0.8, v0: 3, v1: 10, life: 0.5, c: wail ? SFX_RAMP.ghost : SFX_RAMP.frost, wob: 10, sz: 2 });
+    sfxOrb(ctx, x, y, 2, wail ? '#8a7ae0' : '#7fc4f0', wail ? '#d4dcff' : '#e6f8ff', '#ffffff');
+    if (wail) { ctx.fillStyle = '#3a2860'; ctx.fillRect(x - 1, y, 3, 1); }
+  },
+  hit(h, r) { SFX.emit(r, 8, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 10, v1: 30, drag: 3, life: 0.6, c: SFX.baseOf(h.ab) === 'wailBolt' ? SFX_RAMP.ghost : SFX_RAMP.frost, shape: SFX.baseOf(h.ab) === 'wailBolt' ? null : 'plus', wob: 6 }); },
+});
+sfxDef('bolas', {
+  proj(ctx, p, x, y) {
+    const a = performance.now() / 60, ox = Math.round(Math.cos(a) * 3), oy = Math.round(Math.sin(a) * 2);
+    ctx.fillStyle = '#c8a878'; sfxLine(ctx, x - ox, y - oy, x + ox, y + oy);
+    ctx.fillStyle = '#5a4a30'; ctx.fillRect(x - ox - 1, y - oy - 1, 2, 2); ctx.fillRect(x + ox - 1, y + oy - 1, 2, 2);
+  },
+  hit(h, r) { SFX.emit(r, 5, { x: h.x, y: h.tb.foot - 2, jx: 4, spread: Math.PI, v0: 8, v1: 20, drag: 3, life: 0.4, c: SFX_RAMP.dust, sz: 2 }); },
+});
+
+// especiais
+sfxDef('deathRoll saberThrust', { replaces: SFX_MELEE, hit(h, r) {
+  const roll = h.base === 'deathRoll';
+  SFX.shape(r, 0.35, (ctx, k) => sfxJaws(ctx, h.x, h.y - 1, k, roll ? '#ffffff' : '#fff6c2', roll ? 6 : 7));
+  if (roll) SFX.shape(r, 0.45, (ctx, k) => { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 6; i++) { const a = k * 9 + i * 1.05; ctx.fillRect(Math.round(h.x + Math.cos(a) * 9), Math.round(h.y - 3 + Math.sin(a) * 5), 1, 1); } });
+  SFX.emit(r, 7, { x: h.x, y: h.y, ang: -Math.PI / 2, spread: 1.4, v0: 20, v1: 50, g: 140, life: 0.45, c: SFX_RAMP.blood });
+} });
+sfxDef('sprintStrike', { life: 0.8,
+  tick(e, r, dt) {
+    const a = e.f && e.f.action;
+    if (!(a && a.type === 'dash')) { if (e.t > 0.05) e.t = Math.max(e.t, e.life - 0.01); return; }
+    const bb = sfxSrc(e, r);
+    SFX.emit(r, 40 * dt, { x: bb.x - e.dir * bb.rx, y: bb.y, jy: bb.ry * 0.8, ang: e.dir > 0 ? Math.PI : 0, spread: 0.1, v0: 40, v1: 60, life: 0.15, c: SFX_RAMP.gold, shape: 'line', sz: 2 });
+  },
+  hit(h, r) { SFX.shape(r, 0.32, (ctx, k) => sfxClaws(ctx, h.x, h.y - 2, k, h.dir, 3, '#ffffff', '#ffe066', 13)); SFX.emit(r, 6, { x: h.x, y: h.y - 2, spread: Math.PI, v0: 30, v1: 70, drag: 5, life: 0.3, c: SFX_RAMP.gold, shape: 'spark' }); } });
+sfxDef('acroLeap', { life: 0.6,
+  start(e, r) { SFX.emit(r, 6, { x: e.x, y: e.y - 1, jx: 3, spread: Math.PI, v0: 6, v1: 18, drag: 3, g: -6, life: 0.5, c: SFX_RAMP.dust, sz: 2 }); },
+  tick(e, r, dt) {
+    const a = e.f && e.f.action; if (!(a && a.type === 'retreat')) return;
+    const bb = sfxSrc(e, r);
+    SFX.emit(r, 50 * dt, { x: bb.x, y: bb.y, jy: bb.ry * 0.6, spread: Math.PI, v0: 1, v1: 3, life: 0.2, c: SFX_RAMP.gold, shape: 'line', sz: 2 });
+    if (Math.random() < 10 * dt) SFX.emit(r, 1, { x: bb.x, y: bb.top, spread: Math.PI, v0: 6, v1: 12, life: 0.5, c: SFX_RAMP.gold, shape: 'star' });
+  } });
+sfxDef('dreadLaugh', {
+  life: 0.7, replaces: ['ring'],
+  start(e) { e.R = ((e.ab.radius || 65) + 10) * RS; },
+  draw(e, ctx, k) {
+    sfxRings(ctx, e.x, e.y - 3, e.R, k, 3, '#a98ae0', 0.62);
+    ctx.fillStyle = '#efe6ff';
+    for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.6, d = 6 + k * 12; sfxGlyph(ctx, 'note', Math.round(e.mx + Math.cos(a) * d), Math.round(e.my + Math.sin(a) * d * 0.8)); }
+  },
+  hit(h, r) { SFX.emit(r, 2, { x: h.x, y: h.tb.top - 2, ang: -Math.PI / 2, spread: 0.4, v0: 8, v1: 14, life: 0.8, c: SFX_RAMP.wither, shape: 'chev' }); } });
+sfxDef('graceHalo', {
+  start(e, r, b) {
+    for (const a of sfxAllies(e, b, 9999)) {
+      if (!b.hasStatus(a, 'regen')) continue;
+      const bb = SFX.body(r, a, px(a.x), px(a.y));
+      SFX.emit(r, 1, { x: bb.x, y: bb.top - 3, spread: 0, v0: 0, v1: 0, life: 0.8, c: SFX_RAMP.holy, shape: 'ring', sz: 2, grow: 5 });
+      SFX.emit(r, 5, { x: bb.x, y: bb.top, rx: bb.rx, ry: 2, ang: Math.PI / 2, spread: 0.3, v0: 6, v1: 12, life: 0.9, c: SFX_RAMP.holy, shape: 'star' });
+    }
+  } });

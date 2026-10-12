@@ -330,6 +330,19 @@ Depois de recalibrar: 50 lutas por caso. A Baleia sem plano ficou mais fácil (d
 
 Média dos 17 na v0.43: sem plano 0% / 14% / 72%; planejada 10% / 71% / 99%; só os iniciais 20%.
 
+**Medição da v0.45** (cada parte do corpo com 2 habilidades só dela, sem repetir na raça, e 61 habilidades novas; `npm run sim-chefes`, 80 lutas por caso, a mesma rodada no código da v0.44 e no da v0.45). Com 2 habilidades por parte em vez de até 3, cada raça tem menos combinações em cada parte (o Humanoide perdeu o Grito de Guerra, a Doação de Vida e o Condutor nos leques; o Réptil, as Escamas Endurecidas em duas cabeças), e o planejador do simulador passou a errar uma escolha: ao montar outra função para um monstro que continuava na mesma função, largava a cura (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía). Corrigido o planejador (a build não larga a cura e a proteção sem mudar a função, a mesma ideia que ele já usava no Laboratório; trocar cura por escudo continua valendo, que é o que pede A Verdade), três chefes do começo continuaram mais difíceis para a equipe planejada no mesmo nível e foram recalibrados para voltar ao que eram (vida e dano em `bosses.json`); a Hidra do Brejo (já muito abaixo da meta desde a v0.18), o Dragão da Tormenta (acima da meta) e a Baleia Celeste ficaram dentro da margem e não mudaram:
+
+| Chefe | Planejada no mesmo nível: v0.44 → v0.45 | Vida e dano | Depois de recalibrar (−10 / igual / +10) | Sem plano (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Rei do Bosque | 78% → 68% (60 lutas; na v0.43, 78%) | 9,09 / 0,923 → 8,64 / 0,877 | 28% / 80% / 100% (60 lutas) | 0% / 13% / 97% | 30% (era 27%) |
+| Dama das Águas | 76% → 66% | 3,4 / 3,36 → 3,16 / 3,12 | 5% / 71% / 100% | 0% / 20% / 81% | 35% (era 21%) |
+| Rainha do Lodo | 43% → 28% | 8,92 / 0,968 → 7,85 / 0,852 | 1% / 40% / 100% | 0% / 3% / 88% | 3% (era 0%) |
+| Hidra do Brejo | 8% → 3% | — | — | 0% / 10% / 85% | 0% |
+| Dragão da Tormenta | 90% → 84% | — | — | 0% / 16% / 80% | 9% |
+| Baleia Celeste | 61% → 54% | — | — | 0% / 34% / 96% | 61% |
+
+Antes de recalibrar, com −10% de vida e dano a Rainha ia a 40% e com −18% a 51%; com −7%, a Dama ia a 74%. Conferidos de novo com a regra final do planejador (60 lutas por caso): Dama 68%, Rainha 45% e A Verdade 70% (a primeira versão da regra, que olhava só a cura, não deixava trocar a Luz Curativa pela Barreira e derrubava A Verdade para 33%). Na rodada completa (30 lutas por caso) a média da planejada no mesmo nível ficou em 65% (71% na v0.44, na mesma rodada); os que mais caíram foram medidos de novo com 60 lutas: o Colosso de Pedra foi de 100% para 78% (agora na meta), a Guardiã da Alvorada ficou igual (72%), o Titã de Basalto foi a 80% e o Rei do Bosque a 68%, recalibrado acima. A Tartaruga-Mundo subiu (80% → 93%). Média dos 17 na v0.45 (30 lutas por caso, antes da recalibração do Rei do Bosque): sem plano 0% / 15% / 72%; planejada 10% / 65% / 98%; só os iniciais 23%. Os iniciais ficam melhores contra a Dama recalibrada (35%), o chefe do capítulo 2, que muita gente enfrenta com eles.
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |

@@ -75,6 +75,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
   const F = await fakeGoogle();
   const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, authLimit: 60, cmdLimit: 100000, contentDir: CONTENT, wsLimit: 1000 }, F.opts));
   const { server, db, world, G } = srv;
+  const FREE_E = 0, FREE_S = G.FREE_DIR_N / 4, FREE_W = G.FREE_DIR_N / 2;
   const content = () => srv.content();
   const VERSION = require('../package.json').version;
   // preparação de teste direto no banco (o aparelho não tem como fazer isso)
@@ -391,6 +392,152 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     await sleep(C.pathTimes(m.p, C.WORLD_SPEED).pop() * 1000 + 200);
     const pos2 = world.presence(db.accountByName('ana_teste').id);
     check('o servidor termina onde o último pedido mandou', pos2 && pos2.x === near3[2][0] && pos2.y === near3[2][1]);
+
+    section('Versão do jogo (v0.45): o aparelho com outra versão não joga até atualizar');
+    r = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA, { 'X-Game-Version': '0.0.1' });
+    check('comando de um aparelho com outra versão: recusado (426, a tela inicial atualiza)', r.status === 426 && /atualizado/.test(r.json.error));
+    r = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA, { 'X-Game-Version': VERSION });
+    const r2 = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA);
+    check('com a versão do servidor (ou sem dizer a versão): passa', r.status === 200 && r2.status === 200);
+
+    section('Analógico livre (v0.45): o servidor dá os mesmos passos e confere o relógio');
+    {
+      const accA = db.accountByName('ana_teste').id, pA = { token: tokA };
+      const inPortal = (x, y) => vila.portals.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
+      // um campo aberto de 8x3 (sem portal) para andar
+      let box = null;
+      for (let y = 1; y < vila.height - 4 && !box; y++) for (let x = 1; x < vila.width - 9; x++) {
+        let ok = true;
+        for (let dy = 0; dy < 3 && ok; dy++) for (let dx = 0; dx < 8 && ok; dx++) if (!freeAt(x + dx, y + dy) || inPortal(x + dx, y + dy)) ok = false;
+        if (ok) { box = [x, y]; break; }
+      }
+      const run = (x, y, k, walk) => { for (const [d, n] of k) for (let i = 0; i < n; i++) [x, y] = G.freeMove(x, y, d, G.WORLD_SPEED, walk || freeAt); return [x, y]; };
+      const sx = box[0], sy = box[1] + 1;
+      check('teleporte para o campo aberto', await teleport(pA, ca, 'vila', sx, sy));
+      await sleep(700);
+      ca.drain(); cb.drain();
+      let k = [[0, 10]], end = run(sx, sy, k);
+      ca.send({ t: 'stk', n: 21, k, x: end[0], y: end[1], x0: sx, y0: sy });
+      m = await cb.waitFor((x) => x.t === 'mv' && x.id === ca.me);
+      check('quem vê de fora recebe a posição e a direção (x, y, a), não um caminho', m && !m.p && Math.abs(m.x - end[0]) < 0.001 && m.y === sy && m.a === 0, JSON.stringify(m));
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me, 300);
+      check('passos certos: o servidor chega ao mesmo lugar e não corrige', !m, JSON.stringify(m));
+      let pz = world.presence(accA);
+      check('o servidor tem o personagem na célula arredondada', pz && pz.x === Math.round(end[0]) && pz.y === sy, JSON.stringify(pz));
+      // 60 passos (1,2 s) logo depois: o relógio só deixa o que deu tempo de andar
+      ca.drain();
+      const end2 = run(end[0], end[1], [[0, 60]]);
+      ca.send({ t: 'stk', n: 22, k: [[0, 60]], x: end2[0], y: end2[1] });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.fix === 22);
+      check('passos demais de uma vez (mais rápido do que pode): corta e manda onde o personagem está de verdade', m && m.x > end[0] + 1.5 && m.x < end2[0] - 0.8, m && m.x.toFixed(2) + ' de ' + end2[0].toFixed(2));
+      let here = m ? [m.x, m.y] : end;
+      // no ritmo de verdade (5 passos a cada 100 ms), nenhuma correção
+      await sleep(700);
+      ca.drain();
+      let n = 23;
+      for (let i = 0; i < 10; i++) {
+        const kk = [[i < 5 ? FREE_W : FREE_E, 5]];
+        here = run(here[0], here[1], kk);
+        ca.send({ t: 'stk', n: n++, k: kk, x: here[0], y: here[1] });
+        await sleep(100);
+      }
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me, 300);
+      check('andando no ritmo de verdade (um envio a cada 100 ms): nenhuma correção', !m, JSON.stringify(m));
+      // parede: quem diz que passou por ela é corrigido (o servidor para antes dela)
+      let wall = null;
+      for (let y = 1; y < vila.height - 1 && !wall; y++) for (let x = 4; x < vila.width - 1; x++) {
+        if (freeAt(x, y) && !freeAt(x + 1, y) && freeAt(x - 1, y) && freeAt(x - 2, y) && freeAt(x - 3, y) && ![0, 1, 2, 3].some((d) => inPortal(x - d, y))) { wall = [x, y]; break; }
+      }
+      check('teleporte para perto de uma parede', await teleport(pA, ca, 'vila', wall[0] - 3, wall[1]));
+      await sleep(700);
+      ca.drain();
+      const ghost = run(wall[0] - 3, wall[1], [[0, 55]], () => true);
+      ca.send({ t: 'stk', n: 40, k: [[0, 55]], x: ghost[0], y: ghost[1], x0: wall[0] - 3, y0: wall[1] });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.fix === 40);
+      pz = world.presence(accA);
+      check('atravessar a parede: o servidor para antes dela e corrige', m && Math.round(m.x) === wall[0] && pz.x === wall[0], m && m.x.toFixed(2));
+      // um caminho (toque) a partir daí sai da célula arredondada, quando o relógio deixar
+      ca.drain();
+      ca.send({ t: 'go', x: wall[0] - 3, y: wall[1], n: 41 });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.n === 41);
+      check('pedido de caminho depois do analógico: sai da célula arredondada', m && m.p[0][0] === wall[0] && m.p[0][1] === wall[1]);
+      await sleep(C.pathTimes(m.p, C.WORLD_SPEED).pop() * 1000 + 250);
+      // envio sem o ponto de partida (de antes do caminho): fica de lado
+      cb.drain();
+      ca.send({ t: 'stk', n: 42, k: [[0, 5]], x: wall[0] - 2.58, y: wall[1] });
+      m = await cb.waitFor((x) => x.t === 'mv' && x.id === ca.me, 300);
+      pz = world.presence(accA);
+      check('passos sem o ponto de partida depois de um caminho (de antes dele): ficam de lado', !m && pz.x === wall[0] - 3);
+      // saindo de um caminho pelo analógico: começa de onde o caminho passou (o aparelho anda um pouco na frente)
+      check('teleporte para o campo aberto de novo', await teleport(pA, ca, 'vila', sx, sy));
+      await sleep(400);
+      ca.drain();
+      ca.send({ t: 'go', x: sx + 7, y: sy, n: 50 });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.n === 50);
+      const t0 = Date.now();
+      await sleep(400);
+      const along = (Date.now() - t0 - 60) / 1000 * G.WORLD_SPEED;   // onde o caminho estava há 60 ms
+      const x0 = sx + along, kk = [[FREE_S, 3]], e2 = run(x0, sy, kk);
+      ca.send({ t: 'stk', n: 51, k: kk, x: e2[0], y: e2[1], x0, y0: sy });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me, 300);
+      check('saindo de um caminho pelo analógico (de um ponto dele): segue dali, sem correção', !m, JSON.stringify(m));
+      await sleep(300);
+      ca.drain();
+      ca.send({ t: 'go', x: sx + 7, y: sy, n: 52 });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.n === 52);
+      await sleep(80);
+      const far = m.p[m.p.length - 1];
+      const e3 = run(far[0], far[1], kk);
+      ca.send({ t: 'stk', n: 53, k: kk, x: e3[0], y: e3[1], x0: far[0], y0: far[1] });
+      m = await ca.waitFor((x) => x.t === 'mv' && x.id === ca.me && x.fix === 53);
+      check('dizendo que já está no fim do caminho (pulou o caminho): corrige para onde o servidor o tem', m && Math.abs(m.x - far[0]) > 2, m && m.x.toFixed(2));
+      await sleep(600);
+      // portal: andar até ele pelo analógico passa para o outro mapa
+      let gate = null;
+      for (const p of vila.portals) {
+        if (p.requires || content().maps[p.to].challenge) continue;
+        for (let px = p.x; px < p.x + p.w && !gate; px++) for (let py = p.y; py < p.y + p.h && !gate; py++) {
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const ax = px - dx, ay = py - dy;
+            if (freeAt(ax, ay) && !inPortal(ax, ay) && freeAt(px, py)) { gate = { p, ax, ay, d: G.freeDirOf(dx, dy) }; break; }
+          }
+        }
+        if (gate) break;
+      }
+      check('teleporte para o lado de um portal', await teleport(pA, ca, 'vila', gate.ax, gate.ay));
+      await sleep(700);
+      ca.drain();
+      const ge = run(gate.ax, gate.ay, [[gate.d, 15]]);
+      ca.send({ t: 'stk', n: 60, k: [[gate.d, 15]], x: ge[0], y: ge[1], x0: gate.ax, y0: gate.ay });
+      m = await ca.waitFor((x) => x.t === 'map');
+      check('andar pelo analógico até um portal passa para o outro mapa (' + gate.p.to + ')', m && m.map.id === gate.p.to);
+      // conversa: chegar ao lado de um NPC pelo analógico vale (o servidor confere a posição dele)
+      const npcs = vila.npcs.filter((q) => !q.if);
+      let talk = null;
+      for (const q of npcs) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const c1 = [q.x + dx, q.y + dy], c3 = [q.x + 3 * dx, q.y + 3 * dy];
+          if (freeAt(...c1) && freeAt(q.x + 2 * dx, q.y + 2 * dy) && freeAt(...c3) && ![1, 2, 3].some((i) => inPortal(q.x + i * dx, q.y + i * dy))) { talk = { id: q.id, c3, d: G.freeDirOf(-dx, -dy) }; break; }
+        }
+        if (talk) break;
+      }
+      check('teleporte para 3 células de um NPC', await teleport(pA, ca, 'vila', talk.c3[0], talk.c3[1]));
+      r = await cmd(tokA, 'npc.talk', { npc: talk.id });
+      check('de longe, a conversa é recusada', r.status === 409);
+      await sleep(700);
+      const te = run(talk.c3[0], talk.c3[1], [[talk.d, 30]]);
+      ca.send({ t: 'stk', n: 70, k: [[talk.d, 30]], x: te[0], y: te[1], x0: talk.c3[0], y0: talk.c3[1], end: 1 });
+      await sleep(150);
+      r = await cmd(tokA, 'npc.talk', { npc: talk.id });
+      check('chegando ao lado pelo analógico (o NPC segura o passo), a conversa abre', r.status === 200, r.json && r.json.error);
+      const before = JSON.stringify(world.presence(accA));
+      ca.send({ t: 'stk', n: 71, k: [[G.FREE_DIR_N, 5]], x: 1, y: 1 });
+      ca.send({ t: 'stk', n: 72, k: [[0, 61]], x: 1, y: 1 });
+      ca.send({ t: 'stk', n: 73, k: 'x', x: 1, y: 1 });
+      ca.send({ t: 'stk', n: 74, k: [[0, 2.5]], x: 1, y: 1 });
+      await sleep(150);
+      check('envio mal formado (direção fora da lista, passos demais ou quebrados, sem lista): fica de lado', JSON.stringify(world.presence(accA)) === before && !ca.closed);
+    }
 
     section('Chat e emotes');
     ca.drain(); cb.drain();

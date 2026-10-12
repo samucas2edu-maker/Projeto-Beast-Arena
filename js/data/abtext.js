@@ -189,6 +189,80 @@ const AB_TEXT = {
   piercingStinger: 'Ferroada que causa [D] ignorando {armorPen:%} da [K:defesa:Defesa] do alvo: feita para furar tanques.',
   chitinPlates: 'Placas duras tiram {mods.flatReduce} de cada golpe recebido no nível 1 (cresce com o nível, como a vida; nunca mais que 75% do golpe) e dão +{mods.defAdd:%} de [K:defesa:Defesa]. Quem bate muitas vezes e fraco sofre mais.',
   erosion: 'Desgasta a área do alvo (raio de {radius} px) após {delay} s: os inimigos ali ficam com [S:armorBreak] (defesas {ST.armorBreak.def:-%} menores) por {apply.dur} s e [S:weakened] (causam {ST.weakened.dmg:-%} menos dano) por {apply.dur2} s.',
+
+  // ---------------- v0.45: cada parte com 2 habilidades só dela ----------------
+  // Peixe
+  suckerFin: 'Gruda a ventosa da nadadeira no alvo, causando [D] e roubando {drain} de [K:energia:energia] dele a cada acerto (a energia vem para este monstro). No crítico, o alvo fica [S:tired] por {crit.dur} s.',
+  numbingFin: 'Golpe de nadadeira que causa [D]. A cada {hit.every} acertos, o alvo fica [S:tired] por {hit.dur} s (recupera {ST.tired.mult:-%} menos [K:energia:energia]).',
+  stingrayBarb: 'Ferroa com a farpa a até {range} px, causando [D]. A cada {hit.every} acertos, o alvo fica com [S:armorBreak] por {hit.dur} s (defesas {ST.armorBreak.def:-%} menores e +{ST.armorBreak.taken:+%} de dano recebido). No crítico, aplica uma dose de [S:toxin].',
+  dazzleFin: 'As nadadeiras-véu brilham no golpe, a até {range} px, causando [D]. A cada {hit.every} acertos, o alvo fica [S:blinded] por {hit.dur} s (erra {ST.blinded.miss:%} dos ataques básicos e golpes corpo a corpo).',
+  exposeCut: 'Corta as escamas do alvo, causando [D] (ataca {atkSpdMult:-%} mais devagar). A cada {hit.every} acertos, o alvo fica [S:exposed] por {hit.dur} s e recebe {ST.exposed.taken:+%} mais dano de todos.',
+  // Ave
+  swiftFeather: 'Dispara penas leves muito depressa ({atkSpdMult:+%} de velocidade de ataque), cada uma causando [D] ao primeiro inimigo no caminho. No [K:critico:crítico], a pena acerta duas vezes.',
+  updraft: 'Bate as asas e levanta o vento, causando [D] e empurrando o alvo. A cada {hit.every} acertos, dá {hit.allyEnergy} de [K:energia:energia] ao aliado com menos energia.',
+  razorFeather: 'Atira uma pena afiada que atravessa os inimigos, causando [D] a todos na linha.',
+  windFeather: 'Atira uma pena levada pelo vento que causa [D]. A cada {hit.every} acertos, o aliado mais perto fica [S:hasted] por {hit.allyDur} s (+{ST.hasted.atk:+%} de velocidade de ataque e +{ST.hasted.move:+%} de movimento).',
+  raptorTalons: 'Rasga com garras de ave de rapina, causando [D] com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes; o crítico deixa o alvo [S:bleeding].',
+  // Réptil
+  venomClaw: 'Arranha com garras peçonhentas, causando [D]. A cada {hit.every} acertos, injeta {hit.poison} dose de [S:poisoned] (tira {ST.poisoned.pct:%} da vida ATUAL por segundo) e deixa o alvo [S:slowed] por {hit.dur} s.',
+  armoredBlow: 'Golpe com o corpo couraçado que causa [D] e empurra o alvo. A cada {hit.every} acertos, o monstro fica [S:fortified] por {hit.selfDur} s (recebe {ST.fortified.taken:-%} menos dano e não pode ser empurrado).',
+  spineRake: 'Rasga com os espinhos do braço, causando [D]. A cada {hit.every} acertos, o alvo fica com [S:grievous] por {hit.dur} s (recebe {ST.grievous.heal:-%} menos cura). O crítico faz o alvo Sangrar.',
+  stickyTongue: 'Estica a língua grudenta a até {range} px, causando [D]. A cada {hit.every} acertos, o alvo fica [S:rooted] por {hit.dur} s; no crítico, é puxado para perto.',
+  heavyPaw: 'Patadas lentas e pesadas ({atkSpdMult:-%} mais devagar) que causam [D] e jogam o alvo para longe. O crítico atordoa.',
+  deathRoll: 'Morde o alvo e gira com ele, como um crocodilo: causa [D], o deixa [S:stunned] por {apply.stun} s e [S:bleeding] por {apply.dur} s.',
+  // Canino
+  thirstyClaw: 'Garra que causa [D] e recupera {lifesteal:%} do dano como [K:cura:vida]. Em alvo [S:bleeding], causa {bleedBonus:%} a mais e recupera mais 20% do dano.',
+  throatStrike: 'Golpe certeiro na garganta que causa [D]. A cada {hit.every} acertos, o alvo fica [S:silenced] por {hit.dur} s (sem especiais; perde a conjuração).',
+  pinDown: 'Prende o alvo com as patas largas, causando [D] (ataca {atkSpdMult:-%} mais devagar). A cada {hit.every} acertos, o alvo fica [S:rooted] por {hit.dur} s.',
+  spurKick: 'Golpe com os esporões que causa [D] ignorando {armorPen:%} da [K:defesa:Defesa] do alvo. O crítico atordoa.',
+  trip: 'Golpe nas pernas que causa [D] e empurra um pouco. A cada {hit.every} acertos, derruba o alvo: [S:slowed] por {hit.dur} s e [S:tired] por {hit.dur2} s.',
+  rendClaws: 'Garras que dilaceram, causando [D] e recuperando {lifesteal:%} do dano como [K:cura:vida]. A cada {hit.every} acertos, o alvo fica com [S:grievous] por {hit.dur} s (recebe {ST.grievous.heal:-%} menos cura).',
+  // Felino
+  preciseSwipe: 'Patada certeira que causa [D], com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  weakSpot: 'Procura o ponto fraco do alvo e causa [D], com +{critAdd:%} de chance de [K:critico:crítico]. O crítico deixa o alvo [S:exposed] por {crit.dur} s (recebe {ST.exposed.taken:+%} mais dano de todos).',
+  twinClaws: 'Golpeia com as duas patas, {atkSpdMult:+%} mais rápido que o normal, causando [D] com +{critAdd:%} de chance de [K:critico:crítico]. No crítico, acerta duas vezes.',
+  deepCut: 'Corte fundo que causa [D] (ataca {atkSpdMult:-%} mais devagar). Em alvo [S:bleeding], causa {bleedBonus:%} a mais e recupera 20% do dano como [K:cura:vida]; o crítico faz o alvo Sangrar.',
+  rhythmClaws: 'Arranha em ritmo, {atkSpdMult:+%} mais rápido que o normal, causando [D]. A cada {hit.every} acertos, o monstro fica [S:hasted] por {hit.selfDur} s.',
+  finishingSwipe: 'Patada feita para acabar a caçada: causa [D] e, em alvos com menos de {execute.below:%} da vida, {execute.bonus:%} a mais.',
+  mesmerClaw: 'As garras místicas confundem o alvo: causa [D] com +{critAdd:%} de chance de [K:critico:crítico], e o crítico deixa o alvo [S:stunned] por {crit.stun} s.',
+  saberThrust: 'Crava as presas de sabre no alvo, causando [D] que ignora {armorPen:%} da [K:defesa:Defesa], com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes. O alvo fica [S:bleeding] por {apply.dur} s.',
+  sprintStrike: 'Dispara até o alvo e golpeia, causando [D] e empurrando-o, com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes; o crítico faz o alvo Sangrar.',
+  acroLeap: 'Salta {dashDist} px para longe do inimigo, e o próximo ataque deste monstro é [K:critico:crítico] com +50% de dano. Também serve de reação para escapar de um ataque anunciado.',
+  // Fantasma
+  witherTouch: 'Toque frio que causa [D] ignorando {armorPen:%} da [K:defesa:Defesa Elemental]. A cada {hit.every} acertos, o alvo fica [S:withering] por {hit.dur} s (perde vida cada vez mais depressa).',
+  shackles: 'Grilhões fantasmas que alcançam {range} px e causam [D]. A cada {hit.every} acertos, o alvo fica [S:rooted] por {hit.dur} s; o crítico o deixa [S:slowed].',
+  shadowRake: 'Garras de sombra que causam [D] ignorando {armorPen:%} da [K:defesa:Defesa Elemental]. A cada {hit.every} acertos, o alvo fica [S:bleeding] por {hit.dur} s.',
+  chillMist: 'Sopra uma névoa gélida à distância que causa [D] ao primeiro inimigo no caminho. A cada {hit.every} acertos, o alvo fica [S:slowed] por {hit.dur} s.',
+  reaperTouch: 'Toque de mãos de osso que causa [D]; em alvos com menos de {execute.below:%} da vida, causa {execute.bonus:%} a mais.',
+  wailBolt: 'Um lamento que voa até o alvo e causa [D]. A cada {hit.every} acertos, o alvo fica [S:feared] por {hit.dur} s (foge deste monstro sem agir).',
+  dreadLaugh: 'Solta uma gargalhada de gelar o sangue: os inimigos a até {radius} px ficam [S:feared] por {apply.dur} s, fugindo sem conseguir agir.',
+  // Deus
+  thousandHands: 'Muitos braços golpeiam {atkSpdMult:+%} mais rápido que o normal, causando [D]. A cada {hit.every} acertos, [K:cura:cura] o aliado mais ferido em {hit.healAlly:%} do dano daquele golpe.',
+  holyTouch: 'Golpe de luz que causa [D]. A cada {hit.every} acertos, o aliado mais ferido (ou ele mesmo) fica [S:regen] por {hit.allyDur} s, recuperando {hit.allyPct:%} da vida por segundo.',
+  wardWing: 'Bate as asas sagradas, causando [D] e empurrando o alvo. A cada {hit.every} acertos, o aliado mais ferido (ou ele mesmo) ganha um [K:escudo:escudo] de {hit.allyShield:%} da vida por 3 s.',
+  challengeStrike: 'Golpe que desafia o alvo, causando [D]. A cada {hit.every} acertos, o alvo fica [S:taunted] por {hit.dur} s e só ataca este monstro.',
+  energyTouch: 'Toque que causa [D]. A cada {hit.every} acertos, dá {hit.allyEnergy} de [K:energia:energia] ao aliado com menos energia.',
+  cleansingTouch: 'Toque que causa [D]. A cada {hit.every} acertos, tira {hit.cleanseAlly} efeito negativo do aliado (ou de si mesmo) que tem mais, começando pelo que ia durar mais.',
+  graceHalo: 'O halo se abre sobre a equipe: todos os aliados feridos ficam [S:regen] e [K:cura:recuperam vida] ao longo de {duration} s (cada um, cerca de 45% de uma cura de alvo único).',
+  // Aberração
+  crusherClaw: 'Esmaga com a pinça, causando [D] que ignora {armorPen:%} da [K:defesa:Defesa] (ataca {atkSpdMult:-%} mais devagar). A cada {hit.every} acertos, o alvo fica com [S:armorBreak] por {hit.dur} s.',
+  lopsidedBlow: 'O braço maior acerta com força, causando [D] que ignora {armorPen:%} da [K:defesa:Defesa] e empurrando o alvo; metade do dano respinga em quem estiver a até {hit.splash} px dele.',
+  slimeSlap: 'Tapa de gosma que causa [D] ignorando {armorPen:%} da [K:defesa:Defesa]. A cada {hit.every} acertos, o alvo fica [S:slowed] por {hit.dur} s; o crítico o deixa [S:rooted].',
+  corrodeClaw: 'Garras tortas cheias de ácido que causam [D] ignorando {armorPen:%} da [K:defesa:Defesa]. A cada {hit.every} acertos, o alvo fica com [S:grievous] por {hit.dur} s.',
+  // Elemental
+  erodeTouch: 'Golpe do elemento que causa [D] e desgasta o alvo: a cada {hit.every} acertos, ele fica com [S:armorBreak] por {hit.dur} s.',
+  drainSpark: 'Disparo do elemento que causa [D] ao primeiro inimigo no caminho e rouba {drain} de [K:energia:energia] dele a cada acerto.',
+  crystalShard: 'Estilhaço do elemento que atravessa os inimigos, causando [D] a todos na linha.',
+  seismicFist: 'Socos lentos e pesados do elemento ({atkSpdMult:-%} mais devagar) que causam [D] e empurram o alvo. A cada {hit.every} acertos, o alvo fica [S:slowed] por {hit.dur} s.',
+  sapLash: 'Tentáculo do elemento que alcança {range} px e causa [D]. A cada {hit.every} acertos, o alvo fica [S:weakened] por {hit.dur} s (causa {ST.weakened.dmg:-%} menos dano).',
+  // Humanoide
+  bolas: 'Arremessa a boleadeira, causando [D] ao primeiro inimigo no caminho. A cada {hit.every} acertos, ela enrola as pernas do alvo: [S:slowed] por {hit.dur} s; no crítico, [S:rooted].',
+  warHammer: 'Marteladas lentas e pesadas ({atkSpdMult:-%} mais devagar) que causam [D] e jogam o alvo longe. A cada {hit.every} acertos, o alvo fica [S:stunned] por {hit.stun} s.',
+  // Criatura Mítica
+  dragonSpark: 'Disparo do elemento com o fogo de um dragão: causa [D] ao primeiro inimigo no caminho, com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  prismFeather: 'Atira uma pena do elemento que causa [D] e ricocheteia no inimigo mais perto (a até {hit.ricochet} px), causando metade do dano.',
+  royalTalon: 'Garras majestosas que causam [D] ignorando {armorPen:%} da [K:defesa:Defesa], com +{critAdd:%} de chance de [K:critico:crítico] e críticos +{critDmg:%} mais fortes.',
+  hoofKick: 'Coice que causa [D] e joga o alvo longe. A cada {hit.every} acertos, o alvo fica [S:stunned] por {hit.stun} s.',
 };
 
 // cores das palavras-chave (as de status vêm de STATUS_DEFS)
@@ -452,9 +526,17 @@ function abSheet(ab, element) {
     if (hit.pull) row('PUXÃO' + cada, abPx(pullDistance(hit.pull)) + ' na direção de quem usa', { note: 'Não depende de peso nem de Força; não puxa chefes nem quem é escorregadio.' });
     if (hit.ricochet) row('RICOCHETE', '50% do dano, a até ' + abNum(hit.ricochet) + ' px');
     if (hit.splash) row('RESPINGO', '50% do dano, a até ' + abNum(hit.splash) + ' px');
-    if (hit.healAlly) row('CURA NO ALIADO MAIS FERIDO', pc(hit.healAlly, ' do dano'), { c: AB_KW.cura });
+    if (hit.healAlly) row('CURA NO ALIADO MAIS FERIDO' + cada, pc(hit.healAlly, ' do dano'), { c: AB_KW.cura });
     if (hit.shieldPct) row('ESCUDO POR ACERTO', pc(hit.shieldPct, ' da vida (até 15%)'), { c: AB_KW.escudo });
+    // (v0.45) efeitos em quem bate e nos aliados
+    if (hit.selfStatus) row(stName(hit.selfStatus) + ' EM SI' + cada, s(hit.selfDur), { c: stColor(hit.selfStatus) });
+    if (hit.allyStatus) row(stName(hit.allyStatus) + (hit.allyStatus === 'regen' ? ' NO ALIADO MAIS FERIDO' : ' NO ALIADO MAIS PERTO') + cada, s(hit.allyDur), { c: stColor(hit.allyStatus) });
+    if (hit.allyPct) row('CURA DO ALIADO (REGENERANDO)', pc(hit.allyPct, ' da vida por s'), { c: AB_KW.cura });
+    if (hit.allyShield) row('ESCUDO NO ALIADO MAIS FERIDO' + cada, pc(hit.allyShield, ' da vida dele, por 3 s'), { c: AB_KW.escudo });
+    if (hit.allyEnergy) row('ENERGIA PARA O ALIADO COM MENOS' + cada, nu(abNum(hit.allyEnergy)), { c: AB_KW.energia });
+    if (hit.cleanseAlly) row('EFEITOS NEGATIVOS TIRADOS' + cada, nu(String(hit.cleanseAlly), ' do aliado com mais'));
   }
+  if (ab.nextCrit) row('PRÓXIMO ATAQUE', 'crítico com +50% de dano', { c: AB_KW.critico });
   if (ab.elemFx) {
     const E = ab.elemFx, parts = [];
     if (E.water) parts.push('Água: empurra ' + abPx(knockDistance(E.water.knock, AB_REF.str, AB_REF.weight)) + (ab.kind === 'channel' ? ' por pulso' : ''));

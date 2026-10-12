@@ -87,6 +87,12 @@
 // Medido na v0.43 (1 traço natural e 2 de batalha; o segundo traço de personalidade saiu; as equipes do simulador são
 // novas, sem traços de batalha; 40 lutas por caso, a mesma rodada no código da v0.41): a planejada no mesmo nível ficou
 // em média uns 2 pontos abaixo, dentro da variação; sem recalibrar (a Quimera, com 100 lutas: 78% na v0.42, 71% na v0.43).
+// Medido na v0.45 (cada parte com 2 habilidades só dela; 80 lutas por caso, a mesma rodada no código da v0.44): o planejador
+// não larga mais a cura e a proteção ao montar outra função sem mudar a função do monstro (keepHeal; trocar cura por escudo
+// continua valendo, o que A Verdade pede: olhando só a cura, ela caía para 33%); mesmo assim a planejada no mesmo
+// nível caiu na Dama (76% → 66%), na Rainha (43% → 28%) e no Rei do Bosque (78% → 68%, 60 lutas), que foram recalibrados
+// (vida e dano) e voltaram a 71%, 40% e 80%; Hidra (8% → 3%), Dragão (90% → 84%) e Baleia (61% → 54%) dentro da margem;
+// média dos 17 com 30 lutas: planejada 10% · 65% · 98% (71% no mesmo nível na v0.44; tabela em HISTORIA.md).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras] [--cacada]
 // =============================================================
@@ -114,20 +120,24 @@ const STORY_MAPS = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao'
 // (controle, sangramento, Defesa Reduzida e enfraquecer só contam para quem leva a função-chave: ver profile)
 // (agarrar, puxar e o "interromper" do Rugido não mexem com chefe; o Rugido só conta pelo silêncio do crítico)
 const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, confusion: 1, dive: 0.8, headbutt: 0.6, sonicScream: 0.7, roar: 0.15, telekinesis: 0.5, rockfall: 0.5, crushingLeap: 0.4, charge: 0.3,
-  punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15, quake: 0.1 };
+  punch: 0.25, meteor: 0.3, breath: 0.2, stomp: 0.1, mindBeam: 0.1, pebbleToss: 0.15, spectralOrb: 0.15, quake: 0.1,
+  // (v0.45) as habilidades novas de cada parte
+  deathRoll: 0.6, dreadLaugh: 0.8, throatStrike: 0.25, warHammer: 0.25, hoofKick: 0.25, wailBolt: 0.15, mesmerClaw: 0.1 };
 // quanto cada cura/proteção segura de verdade numa luta de chefe (medido: suporte com cada uma no lugar da Luz Curativa)
 const SUSTAIN = { healingLight: 1, rejuvenate: 0.85, blessing: 0.8, soothingSong: 0.8, barrier: 0.75, healRain: 0.7, sanctuary: 0.45, cocoon: 0.5, lifeGift: 0.45, lifePulse: 0.4, healingAura: 0.5, drain: 0.5,
   fortify: 0.5, generousHeart: 0.5, garden: 0.3, guardAlly: 0.3, vampBite: 0.4, bloodPact: 0.4, swap: 0.25, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3,
-  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1, dome: 0.6, purify: 0.2 };
-const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
-const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3 };
-const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
+  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1, dome: 0.6, purify: 0.2,
+  graceHalo: 0.7, holyTouch: 0.35, thousandHands: 0.2, wardWing: 0.2, thirstyClaw: 0.2, rendClaws: 0.15 };
+const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3,
+  venomClaw: 0.6, shadowRake: 0.6, witherTouch: 0.6, deathRoll: 0.5, saberThrust: 0.5, deepCut: 0.3, raptorTalons: 0.2, sprintStrike: 0.2 };
+const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3, stingrayBarb: 0.5, crusherClaw: 0.5, erodeTouch: 0.5 };
+const CALM = { roar: 1, curse: 1, tentacleLash: 0.6, sapLash: 0.6 };
 // provas novas (v0.16): purificar (Miasma), escudo/proteção (Imparável, Caçada), cura que não depende de especial (Silêncio)
 // (v0.42) a Canção Serena só cura; quem purifica é o Purificar (peixe) e a Chuva Curativa
-const CLEANSE = { purify: 1, healRain: 1, warCry: 0.2 };
-const SHIELD = { barrier: 1, dome: 0.8, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2 };
-const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5, dome: 0.5 };
-const PASSIVE_SUSTAIN = { lifePulse: 1, healingAura: 0.8, generousHeart: 0.6, regeneration: 0.5, vampTouch: 0.4, bloodthirst: 0.3 };
+const CLEANSE = { purify: 1, healRain: 1, warCry: 0.2, cleansingTouch: 0.5 };
+const SHIELD = { barrier: 1, dome: 0.8, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2, wardWing: 0.3, armoredBlow: 0.2 };
+const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5, dome: 0.5, wardWing: 0.3 };
+const PASSIVE_SUSTAIN = { lifePulse: 1, healingAura: 0.8, generousHeart: 0.6, regeneration: 0.5, vampTouch: 0.4, bloodthirst: 0.3, holyTouch: 0.7, thousandHands: 0.4, wardWing: 0.3, thirstyClaw: 0.3, rendClaws: 0.25 };
 // as tabelas usam o id da habilidade base: a versão de cada raça (v0.17, js/data/racial.js) vale como a base
 const BASE = (a) => G.abilityBaseId(a);
 const MELEE_KINDS = new Set(['melee', 'flurry', 'grab', 'blink', 'dash', 'leap', 'dive', 'swoop', 'spin']);
@@ -245,13 +255,19 @@ function builtAs(m, want) {
   return best;
 }
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+// (v0.45) a build de outra função não larga a cura e a proteção que o monstro já tem se ele continua na mesma função (a
+// mesma ideia do labCounters): com os leques de 2 por parte, o suporte que "virava dano" continuava suporte e só perdia a
+// cura (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía). Trocar cura por escudo
+// continua valendo (contra A Verdade, a Barreira no lugar da Luz Curativa)
+const guards = (m) => { const p = profile(m); return p.sustain + p.passiveSustain + p.shield + p.protect; };
+const keepHeal = (orig, built) => (G.monsterRole(built) === G.monsterRole(orig) && guards(built) < guards(orig) - 1e-9 ? orig : built);
 // ajuste de build da equipe escolhida: tanque/suporte/dano em cada um (6 jeitos), se melhorar a nota
 function tuneBuilds(team, need, fixed) {
   if (team.length !== 3) return team;
   let best = team, bs = teamScore(fixed.concat(team), need);
   const roles = ['tank', 'support', 'damage'];
   for (const pm of PERMS) {
-    const t = team.map((m, i) => builtAs(m, roles[pm[i]]));
+    const t = team.map((m, i) => keepHeal(m, builtAs(m, roles[pm[i]])));
     const sc = teamScore(fixed.concat(t), need);
     if (sc > bs) { bs = sc; best = t; }
   }

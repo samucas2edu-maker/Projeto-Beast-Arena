@@ -212,14 +212,52 @@ function buildWalkGrid(map) {
 // distância em células (8 direções)
 const cellDist = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 
-// duração de cada passo de um caminho: reto ou na diagonal, um passo leva o mesmo tempo (v0.41, pedido do dono do
-// jogo: com a diagonal em raiz de 2, andar na diagonal parecia gastar dois passos). A tela anda igual (js/world.js, update)
+// duração de cada passo de um caminho (o toque no chão e a ida até NPCs, monstros e recursos): a diagonal leva raiz de
+// 2, para a velocidade na tela ser a mesma em qualquer direção (v0.45, pedido do dono do jogo: "o personagem parece
+// acelerar quando andamos na diagonal"; na v0.41 o passo diagonal tinha passado a levar o tempo do reto, e andava
+// 41% mais rápido). A tela anda igual (js/world.js, update)
 function pathTimes(path, speed) {
   const out = [0];
   let t = 0;
   for (let i = 1; i < path.length; i++) {
-    t += 1 / speed;
+    const diag = path[i][0] !== path[i - 1][0] && path[i][1] !== path[i - 1][1];
+    t += (diag ? Math.SQRT2 : 1) / speed;
     out.push(t);
   }
   return out;
+}
+
+// ---------- Movimento livre (v0.45: o analógico e as setas/WASD) ----------
+// Pedido do dono do jogo: "girando o analógico para fazer um círculo, o personagem nunca completa uma movimentação
+// circular". O analógico pedia trechos de casa em casa em 8 direções e só virava ao terminar o passo; agora anda na
+// direção do dedo (FREE_DIR_N direções), na mesma velocidade em qualquer uma, e para na hora ao soltar. O aparelho anda
+// na hora e manda ao servidor, a cada FREE_SEND ms, os passos que deu (FREE_TICK ms cada, com a direção de cada um); o
+// servidor dá os mesmos passos com esta mesma conta (freeMove: só + e *, igual em qualquer navegador), confere o
+// relógio (ninguém anda mais do que o tempo deixa) e, se o fim não bater, corrige o aparelho (server/world.js, onStick).
+// A posição é em células, com fração (o meio da célula é o número inteiro); a célula ocupada é a arredondada.
+const FREE_TICK = 20;             // ms por passo da simulação (o aparelho e o servidor dão os mesmos passos)
+const FREE_DIR_N = 64;            // direções do analógico
+const FREE_SEND = 100;            // ms entre dois envios ao servidor enquanto anda
+const FREE_DIRS = Array.from({ length: FREE_DIR_N }, (_, i) => {
+  const a = i * 2 * Math.PI / FREE_DIR_N, c = dcos(a), s = dsin(a);
+  return [Math.abs(c) < 1e-12 ? 0 : c, Math.abs(s) < 1e-12 ? 0 : s];
+});
+// a direção (0 a FREE_DIR_N - 1) de um vetor de tela (x para a direita, y para baixo)
+const freeDirOf = (vx, vy) => ((Math.round(datan2(vy, vx) / (2 * Math.PI / FREE_DIR_N)) % FREE_DIR_N) + FREE_DIR_N) % FREE_DIR_N;
+// pode passar de (x, y) para (nx, ny)? A célula nova (arredondada) tem que dar para pisar e, entrando nela na diagonal,
+// as duas do lado também (não corta quina, como o A*)
+function freeOk(x, y, nx, ny, walk) {
+  const cx = Math.round(x), cy = Math.round(y), tx = Math.round(nx), ty = Math.round(ny);
+  if (tx === cx && ty === cy) return true;
+  if (!walk(tx, ty)) return false;
+  return tx === cx || ty === cy || (walk(tx, cy) && walk(cx, ty));
+}
+// um passo (FREE_TICK ms) na direção d, a `speed` células por segundo; encostando numa parede, desliza por ela
+function freeMove(x, y, d, speed, walk) {
+  const v = FREE_DIRS[d], step = speed * FREE_TICK / 1000;
+  const nx = x + v[0] * step, ny = y + v[1] * step;
+  if (freeOk(x, y, nx, ny, walk)) return [nx, ny];
+  if (v[0] !== 0 && freeOk(x, y, nx, y, walk)) return [nx, y];
+  if (v[1] !== 0 && freeOk(x, y, x, ny, walk)) return [x, ny];
+  return [x, y];
 }

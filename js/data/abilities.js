@@ -386,6 +386,148 @@ const ABILITIES = {
   // Elemental: suporte de debuffs
   erosion:      { slot: 'special', name: 'Erosão', kind: 'aoeTarget', dmg: null, power: 0, cost: 28, cast: 0.5, range: 170, radius: 44, delay: 0.5, vfx: 'erosion',
                   apply: { status: 'armorBreak', dur: 4, status2: 'weakened', dur2: 4 }, tags: ['debuff', 'aoe', 'ranged'], desc: 'Desgasta uma área: os inimigos ali ficam com Defesa Reduzida e Enfraquecidos por 4 s.' },
+
+  // ---------------- v0.45: cada parte com 2 habilidades só dela ----------------
+  // (pedido do dono do jogo: "cada parte da biologia de cada raça tenha 2 magias diferentes umas das outras e jamais
+  //  repetir"). Cada raça tem 40 habilidades diferentes (10 básicos, 10 passivas e 20 especiais), e estas nasceram para
+  //  as partes que repetiam. Efeitos novos do golpe (hit): selfStatus/selfDur (em quem bate), allyStatus/allyDur/allyPct
+  //  (num aliado: Regenerando no mais ferido, o resto no mais perto), allyShield (escudo de % da vida no aliado mais
+  //  ferido), allyEnergy (energia no aliado com menos) e cleanseAlly (tira efeitos negativos de quem tem mais).
+  // Peixe: debuffs nos básicos (o suporte enfraquece e o dano é a Toxina)
+  suckerFin:    { slot: 'basic', name: 'Nadadeira Ventosa', kind: 'melee', dmg: 'physical', power: 5, cost: 4, range: 14, drain: 4, vfx: 'bite',
+                  crit: { status: 'tired', dur: 2 }, desc: 'Gruda a ventosa no alvo: cada acerto rouba 4 de energia dele para este monstro.' },
+  numbingFin:   { slot: 'basic', name: 'Nadadeira Entorpecente', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 16, vfx: 'impact',
+                  hit: { every: 3, status: 'tired', dur: 3 }, crit: { status: 'tired', dur: 3 }, desc: 'A cada 3 acertos, o alvo fica Cansado por 3 s (recupera menos energia).' },
+  stingrayBarb: { slot: 'basic', name: 'Farpa de Arraia', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 20, vfx: 'pierce',
+                  hit: { every: 3, status: 'armorBreak', dur: 2.5 }, crit: { toxin: 1 }, desc: 'Farpa de longo alcance; a cada 3 acertos, o alvo fica com Defesa Reduzida por 2,5 s.' },
+  dazzleFin:    { slot: 'basic', name: 'Véu Ofuscante', kind: 'melee', dmg: 'physical', power: 5, cost: 4, range: 22, vfx: 'whip',
+                  hit: { every: 3, status: 'blinded', dur: 2 }, crit: { status: 'blinded', dur: 2 }, desc: 'As nadadeiras-véu brilham no golpe; a cada 3 acertos, o alvo fica Cego por 2 s.' },
+  exposeCut:    { slot: 'basic', name: 'Corte Revelador', kind: 'melee', dmg: 'physical', power: 8, cost: 5, range: 14, atkSpdMult: 0.9, vfx: 'slash',
+                  hit: { every: 3, status: 'exposed', dur: 3 }, crit: { status: 'bleeding', dur: 2 }, desc: 'Corta as escamas do alvo; a cada 3 acertos, ele fica Exposto por 3 s (recebe mais dano de todos).' },
+  // Ave: tiros rápidos e críticos; o suporte de velocidade ajuda a equipe pelo ataque básico
+  swiftFeather: { slot: 'basic', name: 'Pena Veloz', kind: 'projectile', dmg: 'physical', power: 4, cost: 3, range: 125, speed: 340, atkSpdMult: 1.35, vfx: 'feather',
+                  crit: { doubleHit: true }, desc: 'Penas leves disparadas muito depressa (+35% de velocidade de ataque); no crítico, acerta duas vezes.' },
+  updraft:      { slot: 'basic', name: 'Corrente Ascendente', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 20, knock: 30, vfx: 'wind',
+                  hit: { every: 3, allyEnergy: 12 }, desc: 'Bate as asas e levanta o vento; a cada 3 acertos, dá 12 de energia ao aliado com menos energia.' },
+  razorFeather: { slot: 'basic', name: 'Pena Cortante', kind: 'projectile', dmg: 'physical', power: 6, cost: 5, range: 130, speed: 300, pierce: true, vfx: 'feather',
+                  crit: { status: 'bleeding', dur: 2 }, desc: 'Pena afiada que atravessa e acerta todos os inimigos na linha.' },
+  windFeather:  { slot: 'basic', name: 'Pena do Vento', kind: 'projectile', dmg: 'physical', power: 5, cost: 4, range: 130, speed: 300, vfx: 'feather',
+                  hit: { every: 3, allyStatus: 'hasted', allyDur: 2 }, desc: 'Pena levada pelo vento; a cada 3 acertos, o aliado mais perto fica Acelerado por 2 s.' },
+  raptorTalons: { slot: 'basic', name: 'Garras de Rapina', kind: 'melee', dmg: 'physical', power: 8, cost: 5, range: 14, critAdd: 0.1, critDmg: 0.3, vfx: 'slash',
+                  crit: { status: 'bleeding', dur: 3 }, desc: 'Garras de ave de rapina: mais chance de crítico, críticos mais fortes, e o crítico faz Sangrar.' },
+  // Réptil: lutador que se protege e envenena
+  venomClaw:    { slot: 'basic', name: 'Garra Entorpecente', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, vfx: 'slash',
+                  hit: { every: 3, poison: 1, status: 'slowed', dur: 2 }, crit: { poison: 1 }, desc: 'A cada 3 acertos, injeta uma dose de veneno e deixa o alvo Lento por 2 s.' },
+  armoredBlow:  { slot: 'basic', name: 'Golpe Couraçado', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 13, knock: 25, vfx: 'impact',
+                  hit: { every: 4, selfStatus: 'fortified', selfDur: 1.2 }, crit: { stun: 0.4 }, desc: 'A cada 4 acertos, fica Enraizado por 1,2 s (metade do dano e imune a empurrões).' },
+  spineRake:    { slot: 'basic', name: 'Rasgo Espinhoso', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 16, vfx: 'pierce',
+                  hit: { every: 3, status: 'grievous', dur: 3 }, crit: { status: 'bleeding', dur: 2.5 }, desc: 'A cada 3 acertos, o alvo fica com Ferida Profunda por 3 s (recebe menos cura).' },
+  stickyTongue: { slot: 'basic', name: 'Língua Grudenta', kind: 'melee', dmg: 'physical', power: 6, cost: 5, range: 36, vfx: 'whip',
+                  hit: { every: 3, status: 'rooted', dur: 1 }, crit: { pull: 26 }, desc: 'Língua comprida que alcança longe; a cada 3 acertos, gruda o alvo no lugar (Preso por 1 s).' },
+  heavyPaw:     { slot: 'basic', name: 'Patada Pesada', kind: 'melee', dmg: 'physical', power: 10, cost: 6, range: 12, atkSpdMult: 0.8, knock: 55, vfx: 'impact',
+                  crit: { stun: 0.5 }, desc: 'Patadas lentas e pesadas que jogam o alvo longe.' },
+  // Canino: lutador que rouba vida e controla
+  thirstyClaw:  { slot: 'basic', name: 'Garra Sedenta', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, lifesteal: 0.12, bleedBonus: 0.4, vfx: 'slash',
+                  desc: 'Recupera 12% do dano como vida; em alvo Sangrando causa +40% e recupera mais.' },
+  throatStrike: { slot: 'basic', name: 'Golpe na Garganta', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 13, vfx: 'impact',
+                  hit: { every: 4, status: 'silenced', dur: 1.2 }, crit: { status: 'silenced', dur: 1 }, desc: 'A cada 4 acertos, o alvo fica Silenciado por 1,2 s.' },
+  pinDown:      { slot: 'basic', name: 'Prender no Chão', kind: 'melee', dmg: 'physical', power: 8, cost: 5, range: 13, atkSpdMult: 0.9, vfx: 'impact',
+                  hit: { every: 4, status: 'rooted', dur: 1.2 }, crit: { stun: 0.4 }, desc: 'A cada 4 acertos, prende o alvo no chão (Preso por 1,2 s).' },
+  spurKick:     { slot: 'basic', name: 'Esporão', kind: 'melee', dmg: 'physical', power: 8, cost: 5, range: 14, armorPen: 0.25, vfx: 'pierce',
+                  crit: { stun: 0.6 }, desc: 'Golpe com os esporões que ignora 25% da Defesa; o crítico atordoa.' },
+  trip:         { slot: 'basic', name: 'Rasteira', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, knock: 20, vfx: 'impact',
+                  hit: { every: 3, status: 'slowed', dur: 2, status2: 'tired', dur2: 2 }, desc: 'A cada 3 acertos, derruba o alvo: Lento e Cansado por 2 s.' },
+  rendClaws:    { slot: 'basic', name: 'Garras Dilacerantes', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, lifesteal: 0.1, vfx: 'slash',
+                  hit: { every: 3, status: 'grievous', dur: 3 }, desc: 'Recupera 10% do dano como vida; a cada 3 acertos, deixa Ferida Profunda por 3 s.' },
+  // Felino: assassino crítico e de velocidade de ataque
+  preciseSwipe: { slot: 'basic', name: 'Patada Precisa', kind: 'melee', dmg: 'physical', power: 7, cost: 4, range: 14, critAdd: 0.12, critDmg: 0.35, vfx: 'slash',
+                  desc: 'Patada certeira: mais chance de crítico e críticos mais fortes.' },
+  weakSpot:     { slot: 'basic', name: 'Ponto Fraco', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 14, critAdd: 0.08, vfx: 'pierce',
+                  crit: { status: 'exposed', dur: 4 }, desc: 'Procura o ponto fraco: mais chance de crítico, e o crítico deixa o alvo Exposto por 4 s.' },
+  twinClaws:    { slot: 'basic', name: 'Garras Gêmeas', kind: 'melee', dmg: 'physical', power: 4.5, cost: 3, range: 13, atkSpdMult: 1.15, critAdd: 0.06, vfx: 'claws',
+                  crit: { doubleHit: true }, desc: 'Golpes rápidos com as duas patas; no crítico, acerta duas vezes.' },
+  deepCut:      { slot: 'basic', name: 'Corte Profundo', kind: 'melee', dmg: 'physical', power: 8, cost: 5, range: 14, atkSpdMult: 0.9, bleedBonus: 0.35, vfx: 'slash',
+                  crit: { status: 'bleeding', dur: 3 }, desc: 'Corte fundo: em alvo Sangrando causa +35%; o crítico faz Sangrar.' },
+  rhythmClaws:  { slot: 'basic', name: 'Garras Ritmadas', kind: 'melee', dmg: 'physical', power: 5, cost: 3, range: 13, atkSpdMult: 1.2, vfx: 'claws',
+                  hit: { every: 5, selfStatus: 'hasted', selfDur: 1.2 }, desc: 'Golpes rápidos (+20%); a cada 5 acertos, fica Acelerado por 1,2 s.' },
+  finishingSwipe:{ slot: 'basic', name: 'Patada Final', kind: 'melee', dmg: 'physical', power: 6.5, cost: 4, range: 14, execute: { below: 0.3, bonus: 0.6, quiet: true }, vfx: 'slash',
+                  desc: 'Feita para acabar a caçada: +60% de dano em alvos com menos de 30% da vida.' },
+  mesmerClaw:   { slot: 'basic', name: 'Garra Hipnótica', kind: 'melee', dmg: 'physical', power: 6, cost: 4, range: 14, critAdd: 0.08, vfx: 'slash',
+                  crit: { stun: 0.6 }, desc: 'As garras místicas confundem o alvo: mais chance de crítico, e o crítico atordoa por 0,6 s.' },
+  saberThrust:  { slot: 'special', name: 'Estocada de Sabre', kind: 'melee', dmg: 'physical', power: 24, cost: 27, cast: 0.35, range: 16, armorPen: 0.3, critAdd: 0.2, critDmg: 0.4, vfx: 'bite',
+                  apply: { status: 'bleeding', dur: 3 }, tags: ['damage', 'melee'], desc: 'Crava as presas de sabre: ignora 30% da Defesa, tem muito mais chance de crítico e faz o alvo Sangrar.' },
+  sprintStrike: { slot: 'special', name: 'Arrancada', kind: 'dash', dmg: 'physical', power: 20, cost: 24, cast: 0.2, range: 160, knock: 40, critAdd: 0.25, critDmg: 0.3, vfx: 'impact',
+                  crit: { status: 'bleeding', dur: 3 }, tags: ['damage', 'mobility', 'melee'], desc: 'Dispara até o alvo e golpeia com muito mais chance de crítico.' },
+  acroLeap:     { slot: 'special', name: 'Salto Acrobático', kind: 'retreat', dmg: null, power: 0, cost: 20, cast: 0.1, dashDist: 90, nextCrit: true, reactive: true, vfx: 'dash',
+                  tags: ['mobility', 'evasive', 'trick'], desc: 'Salta para longe do inimigo, e o próximo ataque é crítico com +50% de dano. Também serve para escapar de um ataque anunciado.' },
+  // Réptil (cabeça): o giro do crocodilo
+  deathRoll:    { slot: 'special', name: 'Giro Mortal', kind: 'melee', dmg: 'physical', power: 22, cost: 28, cast: 0.4, range: 14, vfx: 'bite',
+                  apply: { stun: 0.8, status: 'bleeding', dur: 3 }, crit: { stun: 1.1 }, tags: ['damage', 'melee', 'control', 'cc'], desc: 'Morde e gira com o alvo: ele fica atordoado por 0,8 s e Sangrando.' },
+  // Fantasma: o dano ao longo do tempo e o medo também no ataque básico
+  witherTouch:  { slot: 'basic', name: 'Toque Definhante', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 16, armorPen: 0.15, vfx: 'burst',
+                  hit: { every: 3, status: 'withering', dur: 2.5 }, desc: 'Toque frio; a cada 3 acertos, o alvo fica Definhando por 2,5 s.' },
+  shackles:     { slot: 'basic', name: 'Grilhões', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 30, armorPen: 0.15, vfx: 'whip',
+                  hit: { every: 3, status: 'rooted', dur: 1 }, crit: { status: 'slowed', dur: 2 }, desc: 'Correntes fantasmas de longo alcance; a cada 3 acertos, prendem o alvo (Preso por 1 s).' },
+  shadowRake:   { slot: 'basic', name: 'Garra Sombria', kind: 'melee', dmg: 'elemental', power: 7, cost: 5, range: 14, armorPen: 0.15, vfx: 'slash',
+                  hit: { every: 3, status: 'bleeding', dur: 2.5 }, desc: 'Garras de sombra (dano elemental); a cada 3 acertos, o alvo Sangra.' },
+  chillMist:    { slot: 'basic', name: 'Névoa Gélida', kind: 'projectile', dmg: 'elemental', power: 5, cost: 5, range: 115, speed: 180, armorPen: 0.15, vfx: 'orb',
+                  hit: { every: 2, status: 'slowed', dur: 1.5 }, desc: 'Sopro de névoa fria à distância; a cada 2 acertos, deixa o alvo Lento.' },
+  reaperTouch:  { slot: 'basic', name: 'Toque Ceifador', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 14, armorPen: 0.15, execute: { below: 0.3, bonus: 0.7, quiet: true }, vfx: 'burst',
+                  desc: 'Toque de mãos de osso: +70% de dano em alvos com menos de 30% da vida.' },
+  wailBolt:     { slot: 'basic', name: 'Lamento', kind: 'projectile', dmg: 'elemental', power: 6, cost: 6, range: 120, speed: 200, armorPen: 0.15, vfx: 'orb',
+                  hit: { every: 4, status: 'feared', dur: 0.8 }, desc: 'Um lamento que voa até o alvo; a cada 4 acertos, ele fica Apavorado por 0,8 s.' },
+  dreadLaugh:   { slot: 'special', name: 'Riso Macabro', kind: 'aoeSelf', dmg: null, power: 0, cost: 30, cast: 0.4, radius: 65, vfx: 'roar',
+                  apply: { status: 'feared', dur: 1.1 }, tags: ['control', 'cc', 'aoe'], desc: 'Uma gargalhada de gelar o sangue: os inimigos por perto ficam Apavorados por 1,1 s.' },
+  // Deus: o ataque básico cura, protege, dá energia e purifica a equipe
+  thousandHands:{ slot: 'basic', name: 'Mil Mãos', kind: 'melee', dmg: 'physical', power: 4.5, cost: 3, range: 14, atkSpdMult: 1.35, vfx: 'impact',
+                  hit: { every: 4, healAlly: 1 }, desc: 'Muitos braços golpeiam depressa (+35% de velocidade de ataque); a cada 4 acertos, cura o aliado mais ferido no dano do golpe.' },
+  holyTouch:    { slot: 'basic', name: 'Toque Sagrado', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 14, vfx: 'burst',
+                  hit: { every: 4, allyStatus: 'regen', allyDur: 2.5, allyPct: 0.012 }, desc: 'Golpe de luz; a cada 4 acertos, o aliado mais ferido fica Regenerando por 2,5 s.' },
+  wardWing:     { slot: 'basic', name: 'Asa Protetora', kind: 'melee', dmg: 'physical', power: 6, cost: 5, range: 20, knock: 30, vfx: 'wind',
+                  hit: { every: 3, allyShield: 0.05 }, desc: 'Bate as asas sagradas; a cada 3 acertos, o aliado mais ferido ganha um escudo de 5% da vida.' },
+  challengeStrike:{ slot: 'basic', name: 'Golpe do Desafio', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 13, knock: 20, vfx: 'impact',
+                  hit: { every: 3, status: 'taunted', dur: 1.5 }, desc: 'Golpe que desafia o alvo; a cada 3 acertos, ele fica Provocado por 1,5 s (só ataca este monstro).' },
+  energyTouch:  { slot: 'basic', name: 'Toque Energizante', kind: 'melee', dmg: 'elemental', power: 6, cost: 4, range: 14, vfx: 'burst',
+                  hit: { every: 2, allyEnergy: 8 }, desc: 'A cada 2 acertos, dá 8 de energia ao aliado com menos energia.' },
+  cleansingTouch:{ slot: 'basic', name: 'Toque Purificador', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 14, vfx: 'burst',
+                  hit: { every: 4, cleanseAlly: 1 }, desc: 'A cada 4 acertos, tira um efeito negativo do aliado (ou de si mesmo) que tem mais.' },
+  graceHalo:    { slot: 'special', name: 'Halo da Graça', kind: 'hot', dmg: null, power: 11, cost: 36, cast: 0.6, range: 150, duration: 5, count: 6, vfx: 'heal',
+                  tags: ['heal', 'hot'], desc: 'Todos os aliados feridos regeneram ao longo de 5 s (cada um, cerca de 45% de uma cura de alvo único).' },
+  // Aberração: tanque que fura tanques
+  crusherClaw:  { slot: 'basic', name: 'Pinça Esmagadora', kind: 'melee', dmg: 'physical', power: 9, cost: 6, range: 14, atkSpdMult: 0.85, armorPen: 0.5, vfx: 'impact',
+                  hit: { every: 3, status: 'armorBreak', dur: 2.5 }, desc: 'Esmaga com a pinça, ignorando metade da Defesa; a cada 3 acertos, deixa Defesa Reduzida por 2,5 s.' },
+  lopsidedBlow: { slot: 'basic', name: 'Golpe Desigual', kind: 'melee', dmg: 'physical', power: 9, cost: 6, range: 14, atkSpdMult: 0.85, armorPen: 0.3, knock: 45, vfx: 'impact',
+                  hit: { splash: 22 }, desc: 'O braço maior acerta o alvo e quem estiver colado nele (metade do dano a até 22 px).' },
+  slimeSlap:    { slot: 'basic', name: 'Tapa Gosmento', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 16, armorPen: 0.3, vfx: 'burst',
+                  hit: { every: 2, status: 'slowed', dur: 1.5 }, crit: { status: 'rooted', dur: 1 }, desc: 'Gosma grudenta: a cada 2 acertos, deixa o alvo Lento.' },
+  corrodeClaw:  { slot: 'basic', name: 'Garra Corrosiva', kind: 'melee', dmg: 'physical', power: 7, cost: 5, range: 14, armorPen: 0.5, vfx: 'slash',
+                  hit: { every: 3, status: 'grievous', dur: 2.5 }, desc: 'Garras tortas com ácido: ignoram metade da Defesa; a cada 3 acertos, deixam Ferida Profunda.' },
+  // Elemental: magia e debuffs no ataque básico
+  erodeTouch:   { slot: 'basic', name: 'Toque Erosivo', kind: 'melee', dmg: 'elemental', power: 7, cost: 5, range: 14, vfx: 'burst',
+                  hit: { every: 3, status: 'armorBreak', dur: 2.5 }, desc: 'Golpe elemental que desgasta: a cada 3 acertos, Defesa Reduzida por 2,5 s.' },
+  drainSpark:   { slot: 'basic', name: 'Faísca Drenante', kind: 'projectile', dmg: 'elemental', power: 6, cost: 5, range: 120, speed: 260, drain: 3, vfx: 'orb',
+                  desc: 'Disparo elemental que rouba 3 de energia do alvo a cada acerto.' },
+  crystalShard: { slot: 'basic', name: 'Estilhaço Cristalino', kind: 'projectile', dmg: 'elemental', power: 6, cost: 6, range: 125, speed: 280, pierce: true, vfx: 'orb',
+                  desc: 'Estilhaço do elemento que atravessa e acerta todos os inimigos na linha.' },
+  seismicFist:  { slot: 'basic', name: 'Punho Sísmico', kind: 'melee', dmg: 'elemental', power: 9, cost: 6, range: 14, atkSpdMult: 0.85, knock: 40, vfx: 'impact',
+                  hit: { every: 3, status: 'slowed', dur: 2 }, desc: 'Socos lentos e pesados do elemento; a cada 3 acertos, deixam o alvo Lento.' },
+  sapLash:      { slot: 'basic', name: 'Açoite Sugador', kind: 'melee', dmg: 'elemental', power: 6, cost: 5, range: 30, vfx: 'whip',
+                  hit: { every: 3, status: 'weakened', dur: 2.5 }, desc: 'Tentáculo do elemento de longo alcance; a cada 3 acertos, deixa o alvo Enfraquecido.' },
+  // Humanoide: arremesso e martelo
+  bolas:        { slot: 'basic', name: 'Boleadeira', kind: 'projectile', dmg: 'physical', power: 5, cost: 5, range: 120, speed: 240, vfx: 'pebble',
+                  hit: { every: 2, status: 'slowed', dur: 1.5 }, crit: { status: 'rooted', dur: 1 }, desc: 'Arremessa a boleadeira: a cada 2 acertos, enrola as pernas do alvo (Lento).' },
+  warHammer:    { slot: 'basic', name: 'Martelo de Guerra', kind: 'melee', dmg: 'physical', power: 11, cost: 6, range: 14, atkSpdMult: 0.75, knock: 60, vfx: 'impact',
+                  hit: { every: 3, stun: 0.4 }, crit: { stun: 0.6 }, desc: 'Marteladas lentas e pesadas; a cada 3 acertos, atordoa por 0,4 s.' },
+  // Criatura Mítica: tiros críticos e magia
+  dragonSpark:  { slot: 'basic', name: 'Faísca de Dragão', kind: 'projectile', dmg: 'elemental', power: 7, cost: 5, range: 130, speed: 280, critAdd: 0.1, critDmg: 0.3, vfx: 'orb',
+                  names: ELEM_NAMES('Gota de Dragão', 'Faísca de Dragão', 'Brasa de Dragão', 'Seixo de Dragão'),
+                  desc: 'Disparo elemental de dragão: mais chance de crítico e críticos mais fortes.' },
+  prismFeather: { slot: 'basic', name: 'Pena Prismática', kind: 'projectile', dmg: 'elemental', power: 6, cost: 5, range: 130, speed: 290, vfx: 'feather',
+                  hit: { ricochet: 70 }, desc: 'Pena do elemento que ricocheteia num segundo inimigo por perto (metade do dano).' },
+  royalTalon:   { slot: 'basic', name: 'Garra Real', kind: 'melee', dmg: 'physical', power: 9, cost: 5, range: 15, armorPen: 0.2, critAdd: 0.1, critDmg: 0.4, vfx: 'slash',
+                  desc: 'Garras majestosas: ignoram 20% da Defesa, com mais chance de crítico e críticos mais fortes.' },
+  hoofKick:     { slot: 'basic', name: 'Coice', kind: 'melee', dmg: 'physical', power: 9, cost: 5, range: 14, knock: 70, vfx: 'impact',
+                  hit: { every: 3, stun: 0.4 }, desc: 'Coice que joga o alvo longe; a cada 3 acertos, atordoa por 0,4 s.' },
 };
 
 for (const id in ABILITIES) ABILITIES[id].id = id;
@@ -455,12 +597,33 @@ const BUILD_ROLE = {
   wither: { controller: 0.8, striker: 0.5 }, soulHarvest: { striker: 0.8, ranged: 0.5 }, direPresence: { controller: 0.8, striker: 0.4 }, chillTouch: { controller: 0.7, striker: 0.3 },
   corrosiveBite: { striker: 1.1 }, piercingStinger: { striker: 1 }, chitinPlates: { tank: 1.3 },
   erosion: { controller: 1, support: 0.3 },
+  // (v0.45: cada parte com 2 habilidades só dela)
+  suckerFin: { controller: 0.6, support: 0.4 }, numbingFin: { controller: 0.8, support: 0.2 }, stingrayBarb: { controller: 0.6, striker: 0.4 },
+  dazzleFin: { controller: 0.8, support: 0.2 }, exposeCut: { striker: 0.6, controller: 0.5 },
+  swiftFeather: { ranged: 1.1 }, updraft: { support: 0.9, controller: 0.3 }, razorFeather: { ranged: 1 }, windFeather: { support: 0.8, ranged: 0.5 },
+  raptorTalons: { striker: 1 },
+  venomClaw: { striker: 0.6, controller: 0.5 }, armoredBlow: { tank: 1, striker: 0.3 }, spineRake: { striker: 0.6, controller: 0.5 },
+  stickyTongue: { controller: 0.9 }, heavyPaw: { tank: 0.6, striker: 0.5 }, deathRoll: { striker: 0.7, controller: 0.6 },
+  thirstyClaw: { striker: 0.9, tank: 0.2 }, throatStrike: { controller: 0.9, striker: 0.3 }, pinDown: { controller: 0.8, tank: 0.3 },
+  spurKick: { striker: 0.9 }, trip: { controller: 0.8, striker: 0.2 }, rendClaws: { striker: 0.8, controller: 0.3 },
+  preciseSwipe: { striker: 1.1 }, weakSpot: { striker: 0.8, controller: 0.3 }, twinClaws: { striker: 1.1 }, deepCut: { striker: 1.1 },
+  rhythmClaws: { striker: 1.1 }, finishingSwipe: { striker: 1.1 }, mesmerClaw: { striker: 0.8, controller: 0.3 },
+  saberThrust: { striker: 1.2 }, sprintStrike: { striker: 1 }, acroLeap: { striker: 0.6 },
+  witherTouch: { controller: 0.6, striker: 0.5 }, shackles: { controller: 0.9 }, shadowRake: { striker: 0.8, controller: 0.2 },
+  chillMist: { ranged: 0.7, controller: 0.5 }, reaperTouch: { striker: 0.9 }, wailBolt: { ranged: 0.6, controller: 0.6 }, dreadLaugh: { controller: 1.2 },
+  thousandHands: { striker: 0.6, support: 0.5 }, holyTouch: { support: 1.1 }, wardWing: { support: 0.8, tank: 0.4 }, challengeStrike: { tank: 1.2 },
+  energyTouch: { support: 1.1 }, cleansingTouch: { support: 1.1 }, graceHalo: { support: 1.2 },
+  crusherClaw: { striker: 0.8, controller: 0.3 }, lopsidedBlow: { striker: 0.8, tank: 0.3 }, slimeSlap: { controller: 0.7, tank: 0.3 }, corrodeClaw: { striker: 0.9 },
+  erodeTouch: { controller: 0.7, striker: 0.3 }, drainSpark: { ranged: 0.8, controller: 0.4 }, crystalShard: { ranged: 1 },
+  seismicFist: { controller: 0.6, striker: 0.4 }, sapLash: { controller: 0.8 },
+  bolas: { ranged: 0.7, controller: 0.4 }, warHammer: { striker: 0.7, tank: 0.4 },
+  dragonSpark: { ranged: 1.1 }, prismFeather: { ranged: 1 }, royalTalon: { striker: 1.1 }, hoofKick: { striker: 0.6, controller: 0.4 },
 };
 
 // Fontes de ESQUIVA: esquivar não é de todo monstro. Só esquiva quem tem biologia,
 // traço ou habilidade para isso (e a velocidade de movimento ainda pesa: lento quase
 // não esquiva). Habilidades que dão esquiva (passivas ágeis e especiais evasivas):
-const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agileRetreat', 'phantomStep', 'reflexes', 'smokeScreen', 'duplicate', 'ambush', 'shadowStep', 'counterStance'];
+const DODGE_ABILITIES = ['agility', 'lightFrame', 'sixthSense', 'slippery', 'agileRetreat', 'phantomStep', 'reflexes', 'smokeScreen', 'duplicate', 'ambush', 'shadowStep', 'counterStance', 'acroLeap'];
 
 // FUNÇÕES-CHAVE: a resposta que cada habilidade dá às provas dos chefes (uma por comportamento). As forças de cada
 // raça (FAMILIES[f].keys em js/data/families.js) são as que os leques dela oferecem e as outras são as fraquezas:
@@ -513,6 +676,18 @@ const ABILITY_KEYS = {
   airCurrents: ['velocidade'], agility: ['velocidade'], wingBuffet: ['velocidade'],
   // Provocação: Provocar e chamar a atenção dos inimigos
   taunt: ['provocacao'], imposing: ['provocacao'],
+  // (v0.45) as habilidades novas de cada parte
+  stingrayBarb: ['quebra'], swiftFeather: ['tiro', 'rajada'], razorFeather: ['tiro'], windFeather: ['tiro', 'velocidade'],
+  venomClaw: ['ferimentos', 'velocidade'], deathRoll: ['paralisia', 'ferimentos'], throatStrike: ['paralisia'], trip: ['velocidade'],
+  rhythmClaws: ['rajada', 'velocidade'], saberThrust: ['ferimentos'], sprintStrike: ['velocidade'],
+  witherTouch: ['ferimentos', 'magia'], shackles: ['magia'], shadowRake: ['ferimentos', 'magia'], chillMist: ['tiro', 'magia', 'velocidade'],
+  reaperTouch: ['magia'], wailBolt: ['tiro', 'magia', 'paralisia'], dreadLaugh: ['paralisia'],
+  thousandHands: ['rajada'], holyTouch: ['curaContinua', 'magia'], wardWing: ['protecao'], challengeStrike: ['provocacao'],
+  energyTouch: ['magia'], cleansingTouch: ['purificacao', 'magia'], graceHalo: ['cura'],
+  crusherClaw: ['quebra'], slimeSlap: ['velocidade'],
+  erodeTouch: ['quebra', 'magia'], drainSpark: ['tiro', 'magia'], crystalShard: ['tiro', 'magia'], seismicFist: ['magia', 'velocidade'], sapLash: ['enfraquecimento', 'magia'],
+  bolas: ['tiro', 'velocidade'], warHammer: ['paralisia'],
+  dragonSpark: ['tiro', 'magia'], prismFeather: ['tiro', 'magia'], hoofKick: ['paralisia'],
 };
 const abilityKeys = (id) => ABILITY_KEYS[id] || [];
 

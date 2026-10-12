@@ -19,6 +19,8 @@ function check(name, cond, info) {
   else { fail++; console.log('  FALHA ' + name + (info ? '  -> ' + info : '')); }
 }
 function section(t) { console.log('\n' + t); }
+// testes que esperam (promessas): rodam depois das outras seções e o resultado só sai quando terminam
+const later = [];
 
 // Monta uma batalha "limpa" (sem objetos/zonas) para testar mecânicas isoladas
 function arena(A, B, extra = {}) {
@@ -621,6 +623,72 @@ section('Raças: função primária e secundária; as forças e as fraquezas sae
   check('monstro salvo com habilidade fora do leque troca por uma do leque', fitPools(old) === 1 && partPool(old, 'arms').includes(old.abilities.basic) && fitPools(old) === 0);
 }
 
+section('Cada parte com 2 habilidades só dela (v0.45): nenhuma se repete na mesma raça');
+{
+  const SLOTS4 = ['body', 'head', 'arms', 'legs'];
+  const bad = [], counts = [];
+  for (const f of FAMILY_IDS) {
+    const seen = new Map(), slots = { basic: 0, passive: 0, special: 0 };
+    for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) {
+      if (p.pool.length !== 2 || p.pool[0] === p.pool[1]) bad.push(f + '/' + p.name + ': ' + p.pool.join('+'));
+      for (const a of p.pool) {
+        const b = abilityBaseId(a);
+        if (seen.has(b)) bad.push(f + ': ' + b + ' em ' + seen.get(b) + ' e ' + p.name);
+        seen.set(b, p.name);
+        slots[ABILITIES[a].slot]++;
+      }
+    }
+    counts.push(f + ':' + seen.size);
+    if (seen.size !== 40 || slots.basic !== 10 || slots.passive !== 10 || slots.special !== 20) bad.push(f + ': ' + JSON.stringify(slots));
+  }
+  check('toda parte tem exatamente 2 habilidades diferentes e nenhuma se repete na raça (40 por raça: 10 básicos, 10 passivas, 20 especiais)', !bad.length, bad.slice(0, 6).join(' | ') || counts.join(' '));
+  // o exemplo do dono do jogo: Cabeça Chifruda e Gola de Babados tinham as Escamas Endurecidas
+  const rh = (name) => FAMILIES.reptile.parts.head.find((p) => p.name === name).pool.map(abilityBaseId);
+  check('Cabeça Chifruda e Gola de Babados (Réptil) não dividem mais nenhuma habilidade', !rh('Cabeça Chifruda').some((a) => rh('Gola de Babados').includes(a)), rh('Cabeça Chifruda').join() + ' x ' + rh('Gola de Babados').join());
+  // efeitos novos do golpe: em quem bate e nos aliados
+  const A = mon({ family: 'god', seed: 4501 }), B = mon({ family: 'canine', seed: 4502 }), C = mon({ family: 'reptile', seed: 4503 });
+  const bt = arena([A, B], [C]);
+  const [fa, fb, fc] = bt.fighters;
+  for (const f of [fa, fb, fc]) quiet(f);
+  fa.x = 100; fa.y = 200; fb.x = 160; fb.y = 200; fc.x = 130; fc.y = 220;
+  fb.hp = fb.maxHp * 0.4;
+  const hit = (h) => { fa.hitN = 0; bt.applyHitFx(fa, fc, { hit: h }, {}, 10); };
+  hit({ selfStatus: 'fortified', selfDur: 1.2 });
+  check('selfStatus: quem bate fica com o efeito (Golpe Couraçado: Enraizado)', !!bt.hasStatus(fa, 'fortified') && !bt.hasStatus(fc, 'fortified'));
+  hit({ allyStatus: 'regen', allyDur: 2.5, allyPct: 0.012 });
+  const rg = bt.hasStatus(fb, 'regen');
+  check('allyStatus Regenerando: no aliado mais ferido, com a cura por segundo pela vida dele', !!rg && Math.abs(rg.hps - fb.pctHp * 0.012 * bt.healPower(fa)) < 1e-9);
+  fb.statuses = []; fa.statuses = [];
+  hit({ allyStatus: 'hasted', allyDur: 2 });
+  check('allyStatus Acelerado: no aliado mais perto (não em quem bate)', !!bt.hasStatus(fb, 'hasted') && !bt.hasStatus(fa, 'hasted'));
+  fb.shield = 0;
+  hit({ allyShield: 0.05 });
+  check('allyShield: escudo de 5% da vida no aliado mais ferido', Math.abs(fb.shield - fb.pctHp * 0.05 * bt.healPower(fa)) < 1e-9 && fb.shield > 0);
+  fb.energy = 10; fa.energy = 5;
+  hit({ allyEnergy: 12 });
+  check('allyEnergy: energia para o aliado com menos (não para quem bate)', fb.energy === 22 && fa.energy === 5);
+  fb.statuses = []; fa.statuses = [];
+  bt.addStatus(fb, 'weakened', 2, null, fc); bt.addStatus(fb, 'slowed', 6, null, fc); bt.addStatus(fa, 'slowed', 1, null, fc);
+  hit({ cleanseAlly: 1 });
+  check('cleanseAlly: tira 1 efeito negativo de quem tem mais, o que ia durar mais', !bt.hasStatus(fb, 'slowed') && !!bt.hasStatus(fb, 'weakened') && !!bt.hasStatus(fa, 'slowed'));
+  fa.nextCrit = false; fa.shield = 0; fa.energy = 100;
+  bt.executeAbility(fa, ABILITIES.acroLeap, fa, null);
+  check('Salto Acrobático: salta para longe e o próximo ataque sai crítico (sem escudo)', fa.nextCrit === true && fa.shield === 0 && fa.action && fa.action.type === 'retreat');
+  fc.energy = 50; fa.energy = 10;
+  bt.applyAbilityHit(fa, fc, ABILITIES.suckerFin, { melee: true, isBasic: true, noCrit: true });
+  check('Nadadeira Ventosa: cada acerto rouba energia do alvo para quem bate', fc.energy === 46 && fa.energy === 14);
+  // as novas têm texto, função na build e visual; e as que só uma raça tem não ganham versão
+  const NEW = ['suckerFin', 'numbingFin', 'stingrayBarb', 'dazzleFin', 'exposeCut', 'swiftFeather', 'updraft', 'razorFeather', 'windFeather', 'raptorTalons',
+    'venomClaw', 'armoredBlow', 'spineRake', 'stickyTongue', 'heavyPaw', 'deathRoll', 'thirstyClaw', 'throatStrike', 'pinDown', 'spurKick', 'trip', 'rendClaws',
+    'preciseSwipe', 'weakSpot', 'twinClaws', 'deepCut', 'rhythmClaws', 'finishingSwipe', 'mesmerClaw', 'saberThrust', 'sprintStrike', 'acroLeap',
+    'witherTouch', 'shackles', 'shadowRake', 'chillMist', 'reaperTouch', 'wailBolt', 'dreadLaugh', 'thousandHands', 'holyTouch', 'wardWing', 'challengeStrike',
+    'energyTouch', 'cleansingTouch', 'graceHalo', 'crusherClaw', 'lopsidedBlow', 'slimeSlap', 'corrodeClaw', 'erodeTouch', 'drainSpark', 'crystalShard',
+    'seismicFist', 'sapLash', 'bolas', 'warHammer', 'dragonSpark', 'prismFeather', 'royalTalon', 'hoofKick'];
+  const owners = (a) => FAMILY_IDS.filter((f) => SLOTS4.some((s) => FAMILIES[f].parts[s].some((p) => p.pool.includes(a))));
+  const lost = NEW.filter((a) => !ABILITIES[a] || !AB_TEXT[a] || !BUILD_ROLE[a] || owners(a).length !== 1);
+  check(NEW.length + ' habilidades novas, cada uma de uma raça só, com ficha e função na build', !lost.length, lost.join(', '));
+}
+
 section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
 {
   // (cada raça tem a sua versão da habilidade: raceAbility troca a base pela versão da raça)
@@ -980,11 +1048,11 @@ section('Raízes Elementais e Lótus Sagrada (v0.28.2)');
       default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
     }
   };
-  // as partes trocaram de nome e de desenho, mas as habilidades são as mesmas (nada muda nas lutas)
+  // as partes trocaram de nome e de desenho (v0.28.2); desde a v0.45 cada parte tem 2 habilidades só dela
   const legsOf = (f) => FAMILIES[f].parts.legs;
-  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada, com as mesmas habilidades',
-    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'quake,stoneWall,rootSnare' &&
-    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall,dome' &&
+  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada (com as habilidades da v0.45)',
+    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'rootSnare,quake' &&
+    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall' &&
     !Object.values(FAMILIES).some((F) => F.parts.legs.some((p) => p.name === 'Pernas de Pedra' || p.name === 'Pedestal')));
   // as raízes são do próprio elemento (lava, água, raio, pedra)
   const roots = (element) => new Set(Models.build(mon({ family: 'elemental', seed: 880, parts: { body: 1, head: 0, arms: 0, legs: 1 }, element }), {}).prims.filter((p) => p.g === G.tail).map((p) => p.mat));
@@ -2296,7 +2364,7 @@ section('Mundo: caminhos (A*) e grade de passagem');
   const g = buildWalkGrid(m);
   check('água e objetos bloqueiam; flores não; tenda (3x2) bloqueia a área dela', g[1 * 4 + 1] === 0 && g[0 * 4 + 3] === 0 && g[2 * 4 + 3] === 1 && g[2 * 4 + 0] === 0 && g[1 * 4 + 2] === 0 && g[1 * 4 + 3] === 1 && g[0 * 4 + 0] === 1);
   const t = pathTimes([[0, 0], [1, 0], [2, 1]], 2);
-  check('tempo do caminho: passo reto e passo na diagonal levam o mesmo tempo, 1/v (v0.41)', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - 1) < 1e-9);
+  check('tempo do caminho: na mesma velocidade reto e na diagonal (o passo na diagonal leva √2/v; v0.45)', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - (0.5 + Math.SQRT2 / 2)) < 1e-9);
 }
 
 section('Arenas desenhadas: mesma luta no servidor e no aparelho');
@@ -2458,7 +2526,8 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
       && /botão da montaria/.test(oficina) && /botão da montaria/.test(G.ITEMS.sl_barco.desc));
     const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), bag = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
     check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.menuBtn, h\.mountBtn/.test(wv));
-    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle' \? el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
+    // (v0.45: a Bolsa em grade; o botão Montar fica no cartão da sela)
+    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle'\) return el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
   }
 }
 
@@ -2629,7 +2698,7 @@ section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador esco
 {
   const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
   const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
-  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /joyTick\(t\)/.test(wv));
+  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /this\.joyTick\(\);\s+\/\/ antes de andar/.test(wv));
   check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
   check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
     && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
@@ -2658,9 +2727,9 @@ section('Cliente do mundo só pede (não decide)');
   // caminhos: só a previsão do próprio passo (v0.33, World.predict), que o caminho do servidor substitui (World.syncMe)
   const fp = src.match(/\bfindPath\s*\(/g) || [];
   check('o cliente só calcula caminho para prever o próprio passo (World.predict; o do servidor substitui: syncMe)',
-    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /case 'mv': if \(m\.id === this\.meId\) this\.syncMe\(m\.p, m\.n\)/.test(read('js/world.js')), fp.length + ' chamadas');
-  const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
-  const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
+    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /if \(m\.id === this\.meId\) \{ if \(m\.p\) this\.syncMe\(m\.p, m\.n\); else this\.freeFix\(m\); \}/.test(read('js/world.js')), fp.length + ' chamadas');
+  const REQ = ['go', 'stk', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
+  const sent = [...src.matchAll(/send(?:Path)?\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
   check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
   const html = read('index.html');
   check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
@@ -2717,6 +2786,127 @@ section('Previsão do próprio passo (v0.33): anda na hora e segue o caminho do 
   const SP = require('../server/path');
   const walk = (x, y) => x >= 0 && y >= 0 && x < 12 && y < 8 && !(x === 5 && y === 3) && !(x === 2 && y === 6);
   check('o servidor usa o mesmo A* do aparelho (js/path.js)', JSON.stringify(SP.findPath(12, 8, walk, 1, 3, 9, 3)) === JSON.stringify(p1));
+}
+
+section('Analógico livre (v0.45): na direção exata do dedo, na mesma velocidade em qualquer direção');
+{
+  // a conta compartilhada (js/data/world.js): o servidor dá os mesmos passos
+  const open = () => true;
+  const step = WORLD_SPEED * FREE_TICK / 1000;
+  const lens = FREE_DIRS.map((v, d) => { const q = freeMove(10, 10, d, WORLD_SPEED, open); return Math.hypot(q[0] - 10, q[1] - 10); });
+  check(FREE_DIR_N + ' direções, todas na mesma velocidade (reto e diagonal iguais)', FREE_DIR_N >= 32 && lens.every((l) => Math.abs(l - step) < 1e-12));
+  check('a direção do dedo: leste 0, sul ' + FREE_DIR_N / 4 + ', oeste ' + FREE_DIR_N / 2 + ', norte ' + FREE_DIR_N * 3 / 4 + ' (y para baixo)', freeDirOf(1, 0) === 0 && freeDirOf(0, 1) === FREE_DIR_N / 4
+    && freeDirOf(-1, 0) === FREE_DIR_N / 2 && freeDirOf(0, -1) === FREE_DIR_N * 3 / 4 && freeDirOf(1, 1) === FREE_DIR_N / 8);
+  const src = fs.readFileSync(path.join(ROOT, 'js/data/world.js'), 'utf8');
+  const fm = src.slice(src.indexOf('const FREE_DIRS'), src.indexOf('function freeMove') + 600);
+  check('a conta não usa Math.sin/cos/atan2 (igual em qualquer navegador e no servidor)', !/Math\.(sin|cos|atan2|hypot|exp)\(/.test(fm));
+  // parede em x = 5: andando para o leste para antes dela; na diagonal, desliza ao longo dela
+  const wallX = (x, y) => x < 5;
+  let q = [3, 3];
+  for (let i = 0; i < 100; i++) q = freeMove(q[0], q[1], 0, WORLD_SPEED, wallX);
+  check('encostando na parede, para antes dela (a célula arredondada nunca é a da parede)', Math.round(q[0]) === 4 && q[0] < 4.5 && q[1] === 3);
+  let r = [3, 3];
+  for (let i = 0; i < 100; i++) r = freeMove(r[0], r[1], 4, WORLD_SPEED, wallX);
+  check('na diagonal contra a parede: desliza ao longo dela', Math.round(r[0]) === 4 && r[1] > 5);
+  // quina: não passa pelo canto entre duas células bloqueadas
+  const corner = (x, y) => !((x === 6 && y === 5) || (x === 5 && y === 6));
+  let c = [5, 5];
+  for (let i = 0; i < 60; i++) c = freeMove(c[0], c[1], FREE_DIR_N / 8, WORLD_SPEED, corner);
+  check('não corta a quina de dois obstáculos na diagonal', Math.round(c[0]) === 5 && Math.round(c[1]) === 5);
+
+  // o aparelho: o mundo (js/world.js) num contexto próprio, sem rede; o relógio e o envio são do teste
+  let clock = 1000;
+  const sent = [];
+  const ctx = vm.createContext({ console, Math, performance: { now: () => clock }, WorldArt: { objectsOf: () => [] }, Avatar: { dirOf: () => 's' } });
+  for (const f of ['js/util.js', 'js/data/world.js', 'js/path.js', 'js/world.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('var JOB_MAX = 10;', ctx);
+  const W = vm.runInContext('World', ctx);
+  W.send = (m) => { sent.push(JSON.parse(JSON.stringify(m))); return true; };
+  W.status = 'online';
+  const map = { id: 't', name: 'Teste', width: 30, height: 30, ground: Array(30).fill('g'.repeat(30)), objects: [['rock', 20, 10]], npcs: [], portals: [] };
+  W.handle({ t: 'map', map, channel: 1, channels: 1, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 10, y: 10 }, players: [{ id: 'p2', name: 'Outro', look: {}, x: 4, y: 4 }], monsters: [], bosses: [], nodes: [], chat: [] });
+  const me = () => W.me();
+  // anda 1 s numa direção (quadros de 16 ms) e devolve quanto andou
+  const hold = (d, ms) => {
+    const x0 = me().x, y0 = me().y;
+    for (let t = 0; t < ms; t += 16) { W.stick(d); clock += 16; W.update(0.016); }
+    return Math.hypot(me().x - x0, me().y - y0);
+  };
+  const east = hold(0, 1000);
+  check('anda na hora (sem esperar o servidor), na velocidade de sempre', Math.abs(east - WORLD_SPEED) < 0.15, east.toFixed(3));
+  const first = sent.find((m) => m.t === 'stk');
+  check('manda os passos ao servidor ({ t: stk, n, k: [[direção, passos]], x, y }; de onde começou só no primeiro)', !!first && first.x0 === 10 && first.y0 === 10 && first.k[0][0] === 0 && first.n === 1
+    && sent.filter((m) => m.t === 'stk').slice(1).every((m) => m.x0 === undefined));
+  const stks = sent.filter((m) => m.t === 'stk');
+  check('a cada ' + FREE_SEND + ' ms (sem inundar o servidor)', stks.length >= 8 && stks.length <= 12, stks.length + ' envios em 1 s');
+  // o servidor dá os mesmos passos: refazendo a partir de onde começou, chega ao mesmo lugar
+  let sx = first.x0, sy = first.y0;
+  for (const m of stks) for (const [d, n] of m.k) for (let i = 0; i < n; i++) [sx, sy] = freeMove(sx, sy, d, WORLD_SPEED, () => true);
+  check('o fim que o aparelho manda é o que o servidor calcula com os mesmos passos', Math.abs(sx - stks[stks.length - 1].x) < 1e-9 && Math.abs(sy - stks[stks.length - 1].y) < 1e-9);
+  sent.length = 0;
+  W.stick(-1);
+  const stop = sent.find((m) => m.t === 'stk');
+  const xs = me().x;
+  clock += 200; W.update(0.2);
+  check('soltar: manda na hora (end) e para onde está', !!stop && stop.end === 1 && Math.abs(me().x - xs) < step);
+  // diagonal: a mesma velocidade (antes, 41% mais rápido)
+  const diag = hold(FREE_DIR_N / 8, 1000);
+  W.stick(-1);
+  check('na diagonal, a mesma velocidade que reto', Math.abs(diag - east) < 0.12, diag.toFixed(3) + ' x ' + east.toFixed(3));
+  // girando o dedo em círculo (uma volta a cada 2 s): o personagem faz o círculo e volta ao começo
+  me().x = 12; me().y = 18;
+  W.stick(-1); W.freeEnd();
+  const cx0 = me().x, cy0 = me().y, pts = [];
+  for (let t = 0; t < 2000; t += 16) {
+    const a = 2 * Math.PI * t / 2000;
+    W.stick(freeDirOf(Math.cos(a), Math.sin(a))); clock += 16; W.update(0.016);
+    pts.push([me().x, me().y]);
+  }
+  W.stick(-1);
+  const R = WORLD_SPEED * 2 / (2 * Math.PI), mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const rads = pts.map((p) => Math.hypot(p[0] - mx, p[1] - my));
+  check('girando o dedo em círculo: fecha o círculo (volta ao começo)', Math.hypot(me().x - cx0, me().y - cy0) < 0.25, Math.hypot(me().x - cx0, me().y - cy0).toFixed(3) + ' células');
+  check('... e é um círculo (raio de ' + R.toFixed(2) + ', sem cantos de octógono)', rads.every((d) => Math.abs(d - R) < 0.12), Math.min(...rads).toFixed(2) + ' a ' + Math.max(...rads).toFixed(2));
+  // correção do servidor (cortou passos): refaz dali os passos mandados depois
+  sent.length = 0;
+  hold(0, 300);
+  const ss = sent.filter((m) => m.t === 'stk');
+  const before = me().x, simBefore = W.stk.sx;
+  W.handle({ t: 'mv', id: 'p1', x: ss[0].x - 0.5, y: ss[0].y, a: 0, fix: ss[0].n });
+  check('correção: refaz a partir de onde o servidor diz (a tela vai para lá aos poucos, sem pular)', Math.abs(W.stk.sx - (simBefore - 0.5)) < 1e-9 && Math.abs(me().x - before) < 0.05);
+  W.handle({ t: 'mv', id: 'p1', x: 3, y: 3, a: 0, fix: ss[0].n - 50 });
+  check('correção de um envio de antes destes passos: fica de lado', Math.abs(W.stk.sx - (simBefore - 0.5)) < 1e-9);
+  // tocar para ir a um lugar (ou num NPC, monstro, recurso): primeiro manda o que faltava e para
+  sent.length = 0;
+  W.stick(0); clock += 50; W.update(0.05);
+  W.go(25, 25);
+  const iEnd = sent.findIndex((m) => m.t === 'stk' && m.end), iGo = sent.findIndex((m) => m.t === 'go');
+  check('um pedido de caminho termina o analógico (manda os passos que faltavam antes do pedido)', iEnd >= 0 && iGo > iEnd && !W.stk && sent[iGo].n > sent[iEnd].n);
+  check('... e o caminho previsto sai da célula em que o servidor o tem (a arredondada)', me().path && me().path[0][0] === Math.round(sent[iEnd].x) && me().path[0][1] === Math.round(sent[iEnd].y));
+  W.handle({ t: 'mv', id: 'p1', p: [[1, 1], [2, 2]], n: sent[iEnd].n });
+  check('a resposta ao último envio do analógico (mais velho que o pedido) fica de lado', me().path[me().path.length - 1].join() === '25,25');
+  // segurando o dedo no meio de um caminho: começa de onde está (o resto do caminho fica para trás)
+  clock += 300; W.update(0.3);
+  const mid = [me().x, me().y];
+  sent.length = 0;
+  hold(FREE_DIR_N / 2, 100);
+  const st0 = sent.find((m) => m.t === 'stk');
+  check('no meio de um caminho: o analógico começa de onde o personagem está', !!st0 && Math.abs(st0.x0 - mid[0]) < 1e-9 && Math.abs(st0.y0 - mid[1]) < 1e-9 && !me().path);
+  W.stick(-1);
+  // outro jogador andando livre: continua na direção dele até o próximo envio e para onde o servidor diz
+  W.handle({ t: 'mv', id: 'p2', x: 5, y: 5, a: -1 });
+  const o = W.ents.get('p2');
+  for (let i = 0; i < 60; i++) { clock += 16; W.update(0.016); }
+  W.handle({ t: 'mv', id: 'p2', x: 5, y: 5, a: 0 });
+  for (let i = 0; i < 6; i++) { clock += 16; W.update(0.016); }
+  check('outro jogador andando livre: a tela continua o movimento (na direção dele) entre um envio e outro', o.x > 5.1 && o.x < 5.6 && Math.abs(o.y - 5) < 1e-6 && W.moving(o));
+  W.handle({ t: 'mv', id: 'p2', x: 5.5, y: 5, a: -1 });
+  for (let i = 0; i < 40; i++) { clock += 16; W.update(0.016); }
+  check('... e quando ele para, fica onde o servidor diz', Math.abs(o.x - 5.5) < 0.01 && !o.fr);
+  // as setas e o joystick usam a mesma direção (WorldView.joyTick a cada quadro, antes de andar)
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8');
+  check('joystick e setas: a direção exata vai para World.stick a cada quadro (zona morta no meio; janela aberta para)', /World\.stick\(j && !this\.joyEditing && !UI\._modals\.length \? freeDirOf\(j\.vx, j\.vy\) : -1\)/.test(wv)
+    && !/JOY_AHEAD|joyTarget|joyStop/.test(wv) && /JOY_DEAD/.test(wv));
 }
 
 section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
@@ -2797,6 +2987,111 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   const evs = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8'), sys = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
   check('a aba Eventos mostra a caçada com o banner (e abre o painel da caçada), o painel também tem o banner', /kind === 'cacada' \? Screens\.huntCard\(ev\)/.test(evs) && /HuntArt\.banner/.test(evs) && /Screens\.huntPanel\(\)/.test(evs) && /HuntArt\.banner/.test(sys));
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
+}
+
+section('Perfeição dos monstros (v0.45): o quão perto do máximo da raça cada um nasceu');
+{
+  // a conta: de 0 a 100, a mesma em qualquer nível, e as notas com a raridade que o texto promete
+  const rng = makeRng(2024), n = 20000, by = {};
+  let lo = 100, hi = 0, sameAtLevels = true;
+  for (let i = 0; i < n; i++) {
+    const m = generateMonster({ level: 1 + (i % 90), rng });
+    const p = monsterPerfection(m);
+    lo = Math.min(lo, p.pct); hi = Math.max(hi, p.pct);
+    by[p.grade.id] = (by[p.grade.id] || 0) + 1;
+    if (i < 200 && monsterPerfection(Object.assign({}, m, { level: 90, xp: 0 })).pct !== p.pct) sameAtLevels = false;
+  }
+  const share = (id) => (by[id] || 0) / n;
+  check('perfeição de 0 a 100, igual em qualquer nível (vem do nascimento)', lo >= 0 && hi <= 100 && sameAtLevels, lo + ' a ' + hi);
+  check('as notas têm a raridade que o texto diz: S ~2 em 100, A ~1 em 10, B ~1 em 4, C quase a metade, D ~1 em 5',
+    share('S') > 0.01 && share('S') < 0.035 && share('A') > 0.07 && share('A') < 0.14 && share('B') > 0.2 && share('B') < 0.3
+      && share('C') > 0.38 && share('C') < 0.52 && share('D') > 0.13 && share('D') < 0.25, Object.keys(by).sort().map((k) => k + ' ' + (share(k) * 100).toFixed(1) + '%').join(' · '));
+  // o máximo e o mínimo de verdade: todos os sorteios no topo dão 100; todos no fundo, 0
+  const top = generateMonster({ family: 'canine', level: 5, rng }), bot = JSON.parse(JSON.stringify(top));
+  for (const k of STAT_KEYS) { const d = familyStatDef('canine', k); top.baseStats[k] = d.hi; bot.baseStats[k] = d.lo; }
+  top.growthMult = GROWTH_RANGE[1]; bot.growthMult = GROWTH_RANGE[0];
+  check('nascido com tudo no máximo da raça: 100% (S); com tudo no mínimo: 0% (D)', monsterPerfection(top).pct === 100 && monsterPerfection(top).grade.id === 'S' && monsterPerfection(bot).pct === 0 && monsterPerfection(bot).grade.id === 'D');
+  check('o reforço de DNA não conta (é melhoria, não nascimento)', monsterPerfection(Object.assign({}, bot, { genes: { hp: 5, str: 5 } })).pct === 0);
+  // a tela: o selo em toda lista de monstros, o quadro na ficha e na docilização, a reserva por perfeição e o aviso ao libertar
+  const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o selo da perfeição (nota e %) no canto do retrato de todo cartão de monstro', /const pb = this\.perfectionBadge\(mon\);\s*if \(pb\) sb\.appendChild\(pb\);/.test(ui));
+  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(this\.perfectionBlock\(mon\)\)/.test(ui)
+    && (gm.match(/UI\.perfectionBlock\(wild\)/g) || []).length >= 2);
+  check('a reserva em ordem de perfeição e o aviso da perfeição antes de libertar', /sortBtn\('perfect', 'Perfeição'\)/.test(gm) && /perfeição ' \+ pf\.pct \+ '%, nota ' \+ pf\.grade\.id/.test(gm));
+  check('o el() aplica variáveis do CSS (a cor da nota)', /if \(p\.startsWith\('--'\)\) node\.style\.setProperty\(p, v\[p\]\)/.test(ui));
+}
+
+section('Lutas contra chefes e jogadores (v0.45): sem pular nem acelerar');
+{
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8'), sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
+  const so = fs.readFileSync(path.join(ROOT, 'js/social.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  const call = (src, fn) => { const i = src.indexOf(fn); const j = src.indexOf('BattleView.start(battle, {', i); return src.slice(j, j + 600); };
+  check('Soberanos, Bosses Globais e a Caçada: sem pular nem acelerar', /locked: true/.test(call(sy, 'onBossFight(m) {')));
+  check('Coliseu e duelo (contra jogador): sem pular nem acelerar', /locked: true/.test(call(sy, 'async pvpFight(offer) {')) && /locked: true/.test(call(so, 'playDuel(msg) {')));
+  check('natureza, treinadores, a Ilha dos Desafios e os replays continuam com Pular e 2x/4x', !/locked/.test(call(gm, '  fight(ctx, ids) {')) && !/locked/.test(call(sy, 'onChallengeFight(m) {')) && !/locked/.test(call(sy, 'pvpReplay(id) {')));
+  check('travada: sem os botões de velocidade e de Pular, sem as teclas 1/2/3, e anda só na velocidade normal', /this\.locked\s*\?\s*\[this\.pauseBtn, this\.detailBtn/.test(bv)
+    && /setSpeed\(s\) \{\s*if \(this\.locked\) return;/.test(bv) && /b\.state === 'ended' \|\| this\.locked\) return;/.test(bv) && /this\.acc \+= dt \* \(this\.locked \? 1 : this\.speed\)/.test(bv));
+  check('o botão voltar do celular explica que a luta vai até o fim', /BattleView\.locked \? 'A luta está acontecendo! Lutas contra chefes e contra jogadores vão até o fim\.'/.test(gm));
+}
+
+section('Atualização na tela inicial (v0.45): confere a versão e atualiza sozinho antes de deixar jogar');
+{
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o atualizador (js/updater.js) carrega antes do jogo', html.indexOf('js/updater.js') > 0 && html.indexOf('js/updater.js') < html.indexOf('js/game.js'));
+  // o atualizador num contexto próprio: a rede, o relógio, a aba e o recarregar são do teste
+  let clock = 1e6, reloads = 0, cfgVersion = null, cfgFail = false, fetched = [], store = {};
+  const ctx = vm.createContext({
+    console, Math, JSON, Promise, Set, String, Error, setInterval: () => 0, clearTimeout: () => {},
+    setTimeout: (fn, ms) => { if (ms < 1000) fn(); return 0; },
+    Date: { now: () => clock },
+    location: { reload: () => { reloads++; } },
+    sessionStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: { visibilityState: 'visible', addEventListener: () => {} },
+    navigator: {},
+    Net: { config: async () => { if (cfgFail) throw new Error('offline'); return { version: cfgVersion }; } },
+    fetch: async (f) => { fetched.push(f); return { ok: true, status: 200, text: async () => html, arrayBuffer: async () => new ArrayBuffer(1) }; },
+    Screens: { current: 'title' },
+  });
+  vm.runInContext('const GAME_VERSION = "1.0.0";', ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/updater.js'), 'utf8'), ctx, { filename: 'js/updater.js' });
+  const U = vm.runInContext('Updater', ctx);
+  const files = U.filesOf(html);
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+  check('baixa o jogo inteiro pela lista do index.html novo (a página, os ' + scripts.length + ' scripts e os estilos)', files.includes('index.html') && scripts.every((f) => files.includes(f)) && files.includes('css/style.css'));
+  check('... só caminhos deste site (nada de endereço de fora nem "..")', U.filesOf('<script src="https://x.com/a.js"></script><script src="../a.js"></script><script src="//x/a.js"></script><script src="js/ok.js"></script>').join() === 'index.html,js/ok.js');
+  later.push((async () => {
+    await null;            // depois das outras seções (o título sai junto com os resultados)
+    section('Atualização na tela inicial (v0.45): conferir, baixar, recarregar e travar');
+    cfgVersion = '1.0.0';
+    let ran = 0;
+    await U.gate(() => { ran++; });
+    check('versão igual à do servidor: pode jogar', U.state === 'ok' && ran === 1 && reloads === 0);
+    // o servidor foi atualizado
+    cfgVersion = '1.1.0'; clock += 60e3; fetched = [];
+    await U.gate(() => { ran++; });
+    await new Promise((r) => setImmediate(r));
+    check('versão diferente: os botões de jogar não entram (o jogo atualiza antes)', ran === 1);
+    check('... baixa todos os arquivos do jogo novo e recarrega', files.every((f) => fetched.includes(f)) && reloads === 1 && U.state === 'reloading');
+    // recarregou, mas a versão não bateu (de novo e de novo): para e pede ajuda, sem recarregar sem fim
+    for (let i = 0; i < 4; i++) { U.state = 'idle'; await U.check(true); await new Promise((r) => setImmediate(r)); }
+    check('recarregou ' + U.MAX_TRIES + ' vezes sem a versão bater: para e mostra "Tentar de novo"', reloads === U.MAX_TRIES && U.state === 'failed' && U.stuck);
+    cfgVersion = '1.0.0';
+    U.retry();
+    await new Promise((r) => setImmediate(r));
+    check('"Tentar de novo" com a versão certa: libera', U.state === 'ok' && !U.stuck);
+    // sem internet: não deixa jogar (e tenta de novo sozinho); a conferência de cada minuto, sem conexão, não trava quem já conferiu
+    cfgFail = true; clock += 60e3;
+    await U.check(true, true);
+    const quietOk = U.state === 'ok';
+    await U.gate(() => { ran++; });
+    check('sem conexão: a conferência de cada minuto não trava, mas para entrar é preciso conferir', quietOk && U.state === 'failed' && ran === 1);
+  })().catch((e) => check('atualizador: ' + e.message, false)));
+  check('o começo do jogo confere a versão antes de tudo (a volta do login fica para depois da atualização)', /if \(!Updater\.note\(this\.config\.version\)\) \{ Screens\.title\(\); return; \}/.test(gm) && gm.indexOf('Updater.note(') < gm.indexOf('this.authReturn()'));
+  const net = fs.readFileSync(path.join(ROOT, 'js/net.js'), 'utf8');
+  check('o servidor atualizado (o mundo recusa: bye version; um comando recusa: 426) leva à tela inicial, que atualiza o jogo', /b\.reason === 'version'\) \{ Updater\.outdated\(\); return; \}/.test(gm)
+    && /headers\['X-Game-Version'\] = GAME_VERSION/.test(net) && /r\.status === 426\) \{\s*if \(typeof Updater !== 'undefined'\) Updater\.outdated\(\)/.test(net));
+  const title = gm.slice(gm.indexOf('  title() {'), gm.indexOf('  googleButton('));
+  check('na tela inicial, todo botão que entra no jogo passa pelo atualizador e fica travado até a versão bater', (title.match(/lock\(/g) || []).length >= 6 && (title.match(/gate\(/g) || []).length >= 6 && /Updater\.panel\(locks\)/.test(title) && !/onclick: \(\) => Game\.continueGame\(\)/.test(title));
 }
 
 section('Tela inicial (v0.41): a cena do amanhecer com o Coliseu e o logotipo');
@@ -3138,5 +3433,7 @@ section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas
   check('o botão do Google usa o "G" oficial em cores (icons/google-g.svg)', ['#4285F4', '#EA4335', '#FBBC05', '#34A853'].every((c) => gLogo.includes(c)) && /icons\/google-g\.svg/.test(rd('excluir-conta.html')));
 }
 
-console.log(`\n${pass} passaram, ${fail} falharam`);
-process.exitCode = fail ? 1 : 0;
+Promise.all(later).then(() => {
+  console.log(`\n${pass} passaram, ${fail} falharam`);
+  process.exitCode = fail ? 1 : 0;
+});

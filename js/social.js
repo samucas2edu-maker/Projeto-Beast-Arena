@@ -299,7 +299,7 @@ const Social = {
     const battle = new Battle(JSON.parse(JSON.stringify(msg.battle.setup)));
     Screens.current = 'battle';
     BattleView.start(battle, {
-      title: 'Duelo amistoso · ' + names[0] + ' x ' + names[1],
+      title: 'Duelo amistoso · ' + names[0] + ' x ' + names[1], locked: true,   // contra jogador: sem pular nem acelerar (v0.45)
       rightLabel: () => 'DUELO AMISTOSO',
       side, sideNames: names,
       playerLook: side === 0 ? me.look : msg.opponent.look,
@@ -333,8 +333,8 @@ Object.assign(Screens, {
     Screens.topbar();
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Social'),
-      Screens.subTabs([['friends', 'Amigos'], ['map', 'Neste mapa'], ['party', 'Grupo'], ['mail', 'Correio' + (Game.badges.mail ? ' (' + Game.badges.mail + ')' : '')]], tab, (t) => Screens.social(t)),
+      UI.screenHead('Social'),
+      Screens.subTabs([['friends', 'Amigos', 'social', Game.badges.friends || null], ['map', 'Neste mapa', 'map'], ['party', 'Grupo', 'team'], ['mail', 'Correio', 'gift', Game.badges.mail || null]], tab, (t) => Screens.social(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));

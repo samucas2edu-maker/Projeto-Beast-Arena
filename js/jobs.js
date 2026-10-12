@@ -11,7 +11,7 @@
 // =============================================================
 
 Object.assign(Screens, {
-  JOB_TABS: [['jobs', 'Níveis'], ['craft', 'Fabricar'], ['oficina', 'Oficina']],
+  JOB_TABS: [['jobs', 'Níveis', 'star'], ['craft', 'Fabricar', 'craft'], ['oficina', 'Oficina', 'shop']],
   jobs(tab) {
     if (!Game.s) return Game.continueGame();
     // o equipamento mudou para a Bolsa (v0.37)
@@ -23,7 +23,7 @@ Object.assign(Screens, {
     Screens.topbar();
     const body = el('div');
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Equipe'),
+      UI.screenHead('Equipe'),
       Screens.subTabs(Screens.TEAM_TABS, 'jobs', () => Screens.team()),
       Screens.subTabs(Screens.JOB_TABS, tab, (t) => Screens.jobs(t)),
       body,
@@ -50,10 +50,11 @@ Object.assign(Screens, {
   jobsLevels(body) {
     const s = Game.s;
     for (const kind of ['gather', 'craft']) {
-      const panel = el('div', { class: 'panel' }, [el('h2', null, kind === 'gather' ? 'Profissões de coleta' : 'Profissões de fabricação'),
-        el('p', { class: 'small muted' }, kind === 'gather'
+      // v0.45: a explicação no "?" do título e o que cada profissão faz ao tocar no nome (telas mais simples)
+      const panel = el('div', { class: 'panel' }, [el('div', { class: 'row panel-head' }, [el('h2', null, kind === 'gather' ? 'Profissões de coleta' : 'Profissões de fabricação'),
+        UI.hint(kind === 'gather'
           ? 'Ganhe XP coletando: toque num recurso do mapa com a ferramenta da profissão (uma ferramenta nível N coleta recursos até o nível N, e só se usa até o nível da profissão). Cada recurso gasta um pouco de energia. O Caçador extrai couro, lã e mais de cada selvagem vencido.'
-          : 'Ganhe XP fabricando: aprenda a receita (na bolsa) e faça na bancada da Oficina das Profissões, na vila. Receitas só até o nível da profissão.')]);
+          : 'Ganhe XP fabricando: aprenda a receita (na bolsa) e faça na bancada da Oficina das Profissões, na vila. Receitas só até o nível da profissão.')])]);
       for (const id of JOB_IDS.filter((j) => JOBS[j].kind === kind)) {
         const j = JOBS[id], st = (s.jobs && s.jobs[id]) || { lv: 1, xp: 0 };
         const need = jobXpToNext(st.lv);
@@ -68,10 +69,9 @@ Object.assign(Screens, {
         panel.appendChild(el('div', { class: 'job-row' }, [
           UI.itemIcon('job:' + id, 32),
           el('div', { class: 'it-info' }, [
-            el('b', null, j.name + ' · nível ' + st.lv + (st.lv >= JOB_MAX ? ' (máximo)' : '')),
+            UI.fold(el('b', null, j.name + ' · nível ' + st.lv + (st.lv >= JOB_MAX ? ' (máximo)' : '')), () => el('span', { class: 'small' }, j.desc)),
             el('div', { class: 'bar xp' }, el('i', { style: { width: (need ? clamp(st.xp / need, 0, 1) * 100 : 100) + '%' } })),
             el('span', { class: 'small muted' }, (need ? st.xp + ' / ' + need + ' XP · ' : '') + info),
-            el('span', { class: 'small' }, j.desc),
           ]),
         ]));
       }
