@@ -461,8 +461,8 @@ section('Provas dos chefes da v0.32 (pedidas pelo dono do jogo): Couraça de gol
     for (let t = 0; t < 1.02; t += SIM_DT) { D.bb.time += SIM_DT; D.bb.updateStatuses(pa, SIM_DT); }
     const lost = (h0 - pa.hp) / pa.pctHp / (s.paidT - p0);
     check('... cada dose tira a sua parte da vida por segundo (4 doses: 1,6%/s)', Math.abs(lost - 0.016) < 1e-6, (lost * 100).toFixed(3) + '%/s');
-    D.bb.executeAbility(pa, ABILITIES.soothingSong, pa, null);
-    check('... e purificar (Canção Serena) zera as doses', !D.bb.hasStatus(pa, 'toxic'));
+    D.bb.executeAbility(pa, ABILITIES.purify, pa, null);
+    check('... e purificar (Purificar, v0.42) zera as doses', !D.bb.hasStatus(pa, 'toxic'));
     const F = duel([{ type: 'flee', speed: 1.6 }]);
     F.bb.state = 'running';
     for (const f of F.mine) { f.x = 240; f.y = 300; }
@@ -581,7 +581,7 @@ section('Raças: função primária e secundária; as forças e as fraquezas sae
   const abs = (f) => { const c = new Set(); for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) for (const a of p.pool) c.add(abilityBaseId(a)); return c; };
   // as habilidades que marcam cada função da raça (a primária e a secundária) estão nos leques dela
   const SIGN = {
-    fish: [['currentHymn', 'inkSpray', 'soothingSong'], ['jellySting', 'urchinVolley', 'toxinGlands']],
+    fish: [['currentHymn', 'inkSpray', 'purify'], ['jellySting', 'urchinVolley', 'toxinGlands']],
     bird: [['featherDart', 'featherStorm', 'snipe'], ['tailwind', 'dawnSong', 'airCurrents']],
     reptile: [['scaleArmor', 'reactiveScales', 'shieldBash'], ['venomFang', 'poisonSpit', 'venomCloud']],
     canine: [['vampBite', 'vampTouch', 'bloodthirst'], ['silencingHowl', 'silenceSeal', 'headbutt']],
@@ -1226,7 +1226,8 @@ section('Docilização pela diferença de nível (v0.34)');
   // o servidor e a tela fazem a mesma conta, a partir do mais forte de quem lutou
   const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), csrc = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
   check('o servidor sorteia com tameChance e o mais forte da equipe da luta', /G\.tameChance\(wild, top,/.test(gsrc) && /const top = Math\.max\(1, \.\.\.rec\.setup\.teamA\.map/.test(gsrc));
-  check('a tela mostra a mesma conta (tameChance, o mais forte da luta)', /tameChance\(wild, top, POTIONS\[p\]\.efficacy, extra\)/.test(csrc) && /ctx\.teamTop = Math\.max\(1, \.\.\.r\.battle\.setup\.teamA\.map/.test(csrc));
+  check('a tela mostra a mesma conta (tameChance com potionEfficacy, o mais forte da luta)', /const eff = potionEfficacy\(p, wild, \{ pack: !!ctx\.pack \}\)/.test(csrc) && /tameChance\(wild, top, eff, extra\)/.test(csrc)
+    && /G\.potionEfficacy\(potion, wild, \{ pack: rec\.setup\.mode === 'pack' \}\)/.test(gsrc) && /ctx\.teamTop = Math\.max\(1, \.\.\.r\.battle\.setup\.teamA\.map/.test(csrc));
 }
 
 section('Poções garantidas (v0.40): nada comprado depende de sorte');
@@ -1238,6 +1239,80 @@ section('Poções garantidas (v0.40): nada comprado depende de sorte');
     && !Object.values(JOB_RECIPES).some((r) => r.out && r.out.potion && POTIONS[r.out.potion].crystalOnly));
   const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), bsrc = fs.readFileSync(path.join(ROOT, 'server/bosses.js'), 'utf8');
   check('o servidor decide com tameSucceeds nas duas docilizações (selvagem e chefe)', /G\.tameSucceeds\(pot, chance, rand\(\)\)/.test(gsrc) && /G\.tameSucceeds\(pot, def\.capture \* pot\.efficacy, H\.rand\(\)\)/.test(bsrc));
+}
+
+section('Poções por estágio, curas mais caras e bandos mais difíceis (v0.42)');
+{
+  // poções: uma escada (cada estágio, uma poção mais forte e mais cara), cada uma boa até um nível
+  const LADDER = ['docile', 'serene', 'harmony', 'ethereal', 'astral'];
+  check('escada da loja: cada poção abre num nível mais alto, custa mais e é mais forte que a anterior',
+    LADDER.every((id, i) => !i || (POTIONS[id].level > POTIONS[LADDER[i - 1]].level && POTIONS[id].price > POTIONS[LADDER[i - 1]].price && POTIONS[id].efficacy > POTIONS[LADDER[i - 1]].efficacy)),
+    LADDER.map((id) => id + ' nv ' + POTIONS[id].level + ' · ' + POTIONS[id].price + ' · ' + POTIONS[id].efficacy).join(' | '));
+  check('cada uma vale inteira até depois de a seguinte abrir na loja (estágios que se cruzam) e a última vale em qualquer nível',
+    LADDER.every((id, i) => i === LADDER.length - 1 ? !POTIONS[id].upTo : POTIONS[id].upTo >= POTIONS[LADDER[i + 1]].level));
+  check('o preço sobe junto com o ouro das lutas do estágio (Dócil ~1 vitória, Astral ~4 vitórias de um Alfa do nível em que abre)',
+    POTIONS.docile.price <= battleGold(POTIONS.docile.level + 5, 'wild') * ECONOMY.wildAlphaMult * 1.5 && POTIONS.astral.price >= battleGold(POTIONS.astral.level, 'wild') * ECONOMY.wildAlphaMult * 2);
+  const W = (family, level) => ({ family, level });
+  check('até o nível dela a eficácia é a cheia', potionEfficacy('docile', W('canine', POTIONS.docile.upTo)) === POTIONS.docile.efficacy && potionStageMult('serene', 1) === 1);
+  check('acima dele, ' + Math.round(POTION_STAGE.perLevel * 100) + '% a menos por nível', Math.abs(potionEfficacy('docile', W('canine', POTIONS.docile.upTo + 5)) - POTIONS.docile.efficacy * (1 - 5 * POTION_STAGE.perLevel)) < 1e-12
+    && POTION_STAGE.perLevel >= 0.05);
+  check('... até no mínimo ' + Math.round(POTION_STAGE.min * 100) + '% dela', Math.abs(potionStageMult('docile', 100) - POTION_STAGE.min) < 1e-12 && potionStageMult('harmony', 90) === POTION_STAGE.min);
+  check('a Astral, a Divina e as do Fabricante valem inteiras em qualquer nível', ['astral', 'divine', 'radiant', 'primordial'].every((id) => potionStageMult(id, 100) === 1));
+  check('as do Fabricante continuam as melhores (mais que a Astral da loja)', POTIONS.radiant.efficacy > POTIONS.astral.efficacy && POTIONS.primordial.efficacy > POTIONS.radiant.efficacy && POTIONS.radiant.craft && POTIONS.primordial.craft);
+  check('Poção do Bando: fraca no geral, a melhor da loja do estágio dela contra bando', potionEfficacy('pack', W('canine', 20), { pack: true }) === POTIONS.pack.efficacy * POTIONS.pack.vsPack
+    && potionEfficacy('pack', W('canine', 20)) === POTIONS.pack.efficacy && potionEfficacy('pack', W('canine', 20), { pack: true }) > potionEfficacy('harmony', W('canine', 20)));
+  check('Poção Divina: fraca no geral, fortíssima em Deuses e Criaturas Míticas (raças raras)', isRareWild(W('god', 40)) && isRareWild(W('mythic', 40)) && !isRareWild(W('canine', 40))
+    && Math.abs(potionEfficacy('divine', W('mythic', 40)) - POTIONS.divine.efficacy * POTIONS.divine.vsRare) < 1e-12 && potionEfficacy('divine', W('fish', 40)) === POTIONS.divine.efficacy
+    && potionEfficacy('divine', W('god', 40)) > potionEfficacy('astral', W('god', 40)));
+  // a poção de um estágio passado não compensa: 12 níveis acima do estágio dela, precisa de 5 vezes mais tentativas que a do estágio
+  check('a poção de um estágio passado não compensa (12 níveis acima do estágio, menos de 1/5 da eficácia da poção do estágio)',
+    LADDER.slice(0, -1).every((id, i) => potionEfficacy(id, W('canine', POTIONS[id].upTo + 12)) < potionEfficacy(LADDER[i + 1], W('canine', POTIONS[id].upTo + 12)) / 5));
+  check('todo nível tem a poção dele na loja (vale inteira desde que abre até o 100)', (() => { for (let L = 1; L <= 100; L++) if (!LADDER.some((id) => potionShopLevel(id) <= L && potionStageMult(id, L) === 1)) return false; return true; })());
+  // os achados: a poção que cai é a que ainda vale inteira no nível do monstro
+  const ids = DROP_RATES.potion.ids;
+  check('a poção que cai de um selvagem é a do estágio dele (inteira no nível em que começa a cair; a anterior já perde força)',
+    ids.every(([from, id], i) => potionStageMult(id, from) === 1 && (!i || potionStageMult(ids[i - 1][1], from) < 1)) && dropRates(100).potionId === 'astral',
+    ids.map(([from, id]) => from + ':' + id).join(' '));
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8');
+  check('a loja confere o nível no servidor (o monstro mais forte do jogador) e diz o nível e o que ainda está fechado',
+    /topMonsterLevel\(p\) < G\.potionShopLevel\(id\)/.test(gsrc) && /level: G\.potionShopLevel\(id\), locked:/.test(gsrc));
+
+  // curas: mais caras e cada uma com o seu papel (a Canção Serena só cura; o Purificar purifica)
+  const A = ABILITIES;
+  const HEALS = ['healingLight', 'soothingSong', 'lifeGift', 'rejuvenate', 'healRain', 'sanctuary', 'garden', 'cocoon', 'blessing'];
+  check('toda cura custa 30 de energia ou mais (Luz Curativa 36, Canção Serena 38)', HEALS.every((id) => A[id].cost >= 30) && A.healingLight.cost >= 34 && A.soothingSong.cost > A.healingLight.cost,
+    HEALS.map((id) => id + ' ' + A[id].cost).join(' · '));
+  check('quem purifica cura pouco (Purificar: menos de 1/4 da Luz Curativa; Chuva Curativa: menos que a Canção Serena)',
+    A.purify.power < A.healingLight.power / 4 && A.healRain.tickHeal * A.healRain.duration / 0.5 < A.soothingSong.power && (A.purify.tags || []).includes('cleanse') && !(A.soothingSong.tags || []).includes('cleanse'));
+  {
+    const bt = arena([mon({ family: 'fish', seed: 931 }), mon({ family: 'reptile', seed: 932 })], [mon({ family: 'canine', seed: 933 })]);
+    const [h, a] = bt.realFighters(0).map((f) => quiet(f));
+    h.x = 100; h.y = 200; a.x = 140; a.y = 200; bt.fighters[2].x = ARENA_W - 20;
+    a.hp = a.maxHp * 0.5;
+    bt.addStatus(a, 'weakened', 6, {}, bt.fighters[2]);
+    const hp0 = a.hp;
+    bt.executeAbility(h, A.soothingSong, h, null);
+    check('Canção Serena: cura, mas não tira mais os efeitos negativos', a.hp > hp0 && !!bt.hasStatus(a, 'weakened'));
+    const hp1 = a.hp;
+    bt.executeAbility(h, A.purify, h, null);
+    check('Purificar: tira os efeitos negativos de quem está perto e cura pouco', !bt.hasStatus(a, 'weakened') && a.hp > hp1 && a.hp - hp1 < (hp1 - hp0) / 2);
+  }
+  {
+    const head = FAMILIES.fish.parts.head.findIndex((p) => p.pool.includes('purify'));
+    const old = generateMonster({ family: 'fish', level: 10, rng: makeRng(5), parts: { body: 0, head, arms: 0, legs: 0 } });
+    old.abilities.special1 = 'soothingSong_fish';
+    check('peixe salvo com a Canção Serena na Cabeça Martelo fica com o Purificar, a sucessora (fitPools)', head >= 0 && fitPools(old) === 1 && old.abilities.special1 === 'purify');
+  }
+  check('a Purificação continua respondendo às provas (Miasma, Ar Tóxico) em pelo menos 2 raças: Peixe (Purificar) e Deus (Chuva Curativa)',
+    (ABILITY_KEYS.purify || []).includes('purificacao') && (ABILITY_KEYS.healRain || []).includes('purificacao') && !(ABILITY_KEYS.soothingSong || []).includes('purificacao')
+    && ['fish', 'god'].every((fid) => FAMILIES[fid].keys.includes('purificacao')));
+
+  // bandos: caçam uma região acima, mais fortes, e rendem mais que um Alfa
+  check('bandos caçam com a tática e os comportamentos de uma região acima (até o 3)', packTierOf(0) === 1 && packTierOf(1) === 2 && packTierOf(2) === 3 && packTierOf(3) === 3);
+  check('bandos com 20% mais vida e 10% mais dano que antes (bando de 4: ' + PACK.hp[4] + ' / ' + PACK.dmg[4] + ')', Math.abs(PACK.hp[4] - 0.715 * 1.2) < 1e-9 && Math.abs(PACK.dmg[4] - 0.63 * 1.1) < 1e-9);
+  check('a Ilha dos Desafios fica igual (o extra da ilha desceu na mesma proporção)', Math.abs(PACK.hp[4] * CHALLENGE.hp - 0.715 * 3.5) < 1e-9 && Math.abs(PACK.dmg[4] * CHALLENGE.dmg - 0.63 * 2.8) < 1e-9);
+  check('vencer um bando rende mais que um Alfa (ECONOMY.packMult) e o servidor usa packTierOf', ECONOMY.packMult > 1
+    && /enc\.pack \? G\.packTierOf\(tier\)/.test(gsrc) && /pack: enc\.pack \? G\.packTierOf\(tier\) : undefined/.test(gsrc) && /rec\.setup\.mode === 'pack' \? E\.packMult : 1/.test(gsrc));
 }
 
 section('Níveis de 1 a 100 e experiência');
@@ -1981,6 +2056,9 @@ section('Mundo: conteúdo (conteudo/) conferido');
     check('compra com dinheiro não traz poção (pacotes e trilhas premium do passe e dos eventos)',
       Object.values(c.packs).every((k) => !(k.rewards && k.rewards.potions)) && (!c.pass || c.pass.tiers.every((t) => !(t.premium && t.premium.potions)))
       && Object.values(c.events).every((e) => e.tiers.every((t) => !(t.premium && t.premium.potions))));
+    // v0.42: as missões dão a poção do estágio delas (nenhuma já fraca no nível da missão)
+    const weakPot = Object.entries(c.quests).filter(([, q]) => q.rewards && q.rewards.potions && Object.keys(q.rewards.potions).some((id) => G.potionStageMult(id, q.level) < 1)).map(([id]) => id);
+    check('as missões dão a poção do estágio delas (nenhuma já fraca no nível da missão)', !weakPot.length, weakPot.join(', '));
     check('o mapa inicial é seguro', c.maps[c.world.startMap].safe === true);
     const npcRoles = new Set(Object.values(c.npcs).map((n) => n.role));
     check('há NPCs de cura, loja e laboratório (o jogo depende deles)', npcRoles.has('healer') && npcRoles.has('shop') && npcRoles.has('lab'));
@@ -2752,8 +2830,9 @@ section('Recompensas pelo nível e docilização até o 90 (v0.36)');
   const share = (l, id) => { const w = dr(l).consumables; return w[id] / Object.values(w).reduce((a, b) => a + b, 0); };
   check('drops pelo nível: essências e consumíveis mais frequentes; Tônico dá lugar a Elixir e Semente da Vida',
     up((l) => dr(l).essence) && up((l) => dr(l).consumable) && share(90, 'tonic') < share(5, 'tonic') && share(90, 'elixir') > share(5, 'elixir') && share(90, 'revive') > 3 * share(5, 'revive'));
-  check('poções que caem: nenhuma abaixo do nível ' + DROP_RATES.potion.from + '; a Serena e, do 50 em diante, a Harmonia',
-    dr(DROP_RATES.potion.from).potion === 0 && dr(30).potion > 0 && dr(30).potionId === 'serene' && dr(60).potionId === 'harmony' && up((l) => dr(l).potion) && POTIONS[dr(90).potionId] && !POTIONS[dr(90).potionId].boss);
+  check('poções que caem: nenhuma abaixo do nível ' + DROP_RATES.potion.from + '; a Serena e, mais alto, a Harmonia (40), a Etérea (60) e a Astral (80) (v0.42)',
+    dr(DROP_RATES.potion.from).potion === 0 && dr(30).potion > 0 && dr(30).potionId === 'serene' && dr(50).potionId === 'harmony' && dr(70).potionId === 'ethereal' && dr(90).potionId === 'astral'
+    && up((l) => dr(l).potion) && POTIONS[dr(90).potionId] && !POTIONS[dr(90).potionId].boss);
   // missões: o prêmio sai do nível delas
   const qr = (l, m) => questLevelRewards(l, m);
   check('missões: XP, ouro, DNA e cristais sobem com o nível da missão (a principal rende mais que a secundária)',

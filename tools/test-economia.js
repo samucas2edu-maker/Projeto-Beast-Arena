@@ -290,10 +290,11 @@ const { check, section } = sb;
     r = null;
     for (let i = 0; i < 5 && !(r && r.json && r.json.result && r.json.result.winner === 0); i++) r = await T.fightNearest(A);
     const rb = r && r.json && r.json.result ? r.json.result.rewards : null;
-    // (pode ser um bando: o ouro usa a média de nível de todos os inimigos, como no servidor)
+    // (pode ser um bando: o ouro usa a média de nível de todos os inimigos, como no servidor, e rende ECONOMY.packMult, v0.42)
     const enemies = r && r.json && r.json.battle ? r.json.battle.setup.teamB : null;
     const avgLv = enemies ? enemies.reduce((s, m) => s + m.level, 0) / enemies.length : 0;
-    const goldBase = enemies ? G.battleGold(avgLv, 'wild') * G.ECONOMY.wildAlphaMult : 0;
+    const packMult = r && r.json && r.json.battle && r.json.battle.setup.mode === 'pack' ? G.ECONOMY.packMult : 1;
+    const goldBase = enemies ? G.battleGold(avgLv, 'wild') * G.ECONOMY.wildAlphaMult * packMult : 0;
     check('bônus de ouro aplicado na vitória (+50%)', rb && rb.won && rb.gold === Math.round(goldBase * 1.5) && rb.boosts.includes('gold'), JSON.stringify(rb && { gold: rb.gold, base: goldBase }));
     check('bônus desconta uma vitória', r && r.json.state.boosts.gold.wins === 39);
     // cura imediata
@@ -536,13 +537,13 @@ const { check, section } = sb;
     const stP = await T.state(B);
     r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
     // v0.40: compra com dinheiro não traz poção (docilizar depende de sorte): as 5 Serenas e a Soberana viraram o ouro
-    // do preço delas na loja da vila (5 × 100 + 600 = 1.100, somados aos 1.000 de antes)
+    // do preço delas na loja da vila (5 × 100 + 600 = 1.100 pelos preços da v0.40, somados aos 1.000 de antes; o pacote vendido fica igual)
     const pk = T.content().packs.pacote_inicial;
     // (uma conquista que abra no mesmo comando também dá prêmio: entra na conta)
     const stP1 = r.json.state || {};
     const achP = Object.keys(stP1.achievements || {}).filter((id) => !(stP.achievements || {})[id]).map((id) => T.content().achievements[id].rewards || {});
     const achSum = (k) => achP.reduce((a, x) => a + (x[k] || 0), 0);
-    check('pacote inicial: cristais, ouro (2.100, com o das poções de antes) e DNA, sem poção', r.status === 200 && pk.rewards.gold === 1000 + 5 * G.POTIONS.serene.price + G.POTIONS.sovereign.price && !pk.rewards.potions
+    check('pacote inicial: cristais, ouro (2.100, com o das poções de antes) e DNA, sem poção', r.status === 200 && pk.rewards.gold === 2100 && !pk.rewards.potions
       && stP1.crystals === stP.crystals + 200 + achSum('crystals') && stP1.gold === stP.gold + 2100 + achSum('gold') && stP1.dna === stP.dna + 200 + achSum('dna')
       && G.POTION_IDS.every((id) => (stP1.potions[id] || 0) === (stP.potions[id] || 0) + achP.reduce((a, x) => a + ((x.potions || {})[id] || 0), 0)),
       JSON.stringify(r.json.state ? { gold: stP1.gold - stP.gold, dna: stP1.dna - stP.dna, crystals: stP1.crystals - stP.crystals, ach: achP } : r.json));
@@ -650,9 +651,10 @@ const { check, section } = sb;
       const vz = T.content().maps.vazio;
       await T.teleport(A, 'vazio', vz.spawn[0], vz.spawn[1]);
       const inst = () => T.world._debug.channels.get('vazio').find((i) => i.n === T.world.presence(A.id).channel);
-      // o selvagem de nível mais alto (acima do 90) que não mora na água
+      // o selvagem de nível mais baixo acima do 90 que não mora na água (a equipe do 100 fica uns níveis acima: vence quase
+      // sempre, mesmo com os bandos e as curas da v0.42)
       const pick = () => [...inst().monsters.values()].filter((x) => x.state !== 'fight' && !x.lockedBy && x.mon.level > G.CAPTURE_MAX_LEVEL && !G.familyAquatic(x.mon.family))
-        .sort((a, b) => b.mon.level - a.mon.level)[0];
+        .sort((a, b) => a.mon.level - b.mon.level)[0];
       let tamed = null, wildLevel = 0, wins = 0, crOk = true, potOk = true, battles = [], nearZero = 1, sure = null, appr = null;
       for (let k = 0; k < 10 && !tamed; k++) {
         T.grant('ana_eco', (p) => { for (const id in p.monsters) { p.monsters[id].hpFrac = 1; p.monsters[id].ko = false; } });

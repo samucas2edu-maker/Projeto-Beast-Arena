@@ -290,8 +290,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds };
     if (!won) return out;
     const enemies = rec.setup.teamB;
-    // bando: rende como um Alfa do nível médio do bando (mesma dificuldade, mesma recompensa)
+    // bando: rende como um Alfa do nível médio do bando vezes ECONOMY.packMult (v0.42: bem mais difícil que o Alfa)
     const packN = rec.setup.mode === 'pack' ? enemies.length : 1;
+    const packMult = rec.setup.mode === 'pack' ? E.packMult : 1;
     // XP pela diferença de nível (v0.24): cada inimigo comparado ao monstro mais fraco que lutou (levelXpMult)
     const teamMin = Math.min(...parts.map((m) => m.level));
     const rawSum = enemies.reduce((s, m) => s + G.xpForEnemy(m.level), 0);
@@ -301,7 +302,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // bônus de XP (Loja de Cristais, passe premium e assinatura, somados) e os de ouro e DNA da Loja de Cristais
     const xpB = progress.xpBonus(p), goldMult = progress.boostMult(p, 'gold'), dnaMult = progress.boostMult(p, 'dna');
     // o selvagem é um Alfa (vale por 3): rende mais; revanche contra treinador rende metade
-    const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult * (beatenBefore ? E.rematchXpMult : 1) : rec.kind === 'wild' ? E.wildAlphaMult : 1;
+    const kindMult = rec.kind === 'trainer' ? E.xpTrainerMult * (beatenBefore ? E.rematchXpMult : 1) : rec.kind === 'wild' ? E.wildAlphaMult * packMult : 1;
     const share = G.xpShare(lvSum * kindMult, parts.length) * xpB.mult;
     out.xpBonus = xpB.parts;
     if (gapMult < 1) out.xpLevel = { min: teamMin, mult: gapMult };   // a tela explica a XP menor
@@ -315,9 +316,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     });
     // ouro e DNA pelo nível dos inimigos (v0.36: crescem mais rápido que o nível; G.battleGold, G.battleDna)
     const avgLv = enemies.reduce((s, m) => s + m.level, 0) / enemies.length;
-    let gold = rec.kind === 'trainer' ? G.battleGold(avgLv, 'trainer') * enemies.length : G.battleGold(avgLv, 'wild') * E.wildAlphaMult;
+    let gold = rec.kind === 'trainer' ? G.battleGold(avgLv, 'trainer') * enemies.length : G.battleGold(avgLv, 'wild') * E.wildAlphaMult * packMult;
     if (beatenBefore) gold *= E.rematchGoldMult;
-    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) / packN * (rec.kind === 'wild' ? E.wildAlphaMult : 1);
+    let dna = enemies.reduce((s, m) => s + G.battleDna(m.level, rec.kind), 0) / packN * (rec.kind === 'wild' ? E.wildAlphaMult * packMult : 1);
     if (beatenBefore) dna *= E.rematchGoldMult;
     out.gold = Math.round(gold * goldMult);
     out.dna = Math.round(dna * dnaMult);
@@ -537,11 +538,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   // Fabricante faz e as garantidas, que são só da Loja de Cristais)
   const shopCatalog = (npc) => (npc && Array.isArray(npc.shop) ? npc.shop
     : G.POTION_IDS.filter((id) => !G.POTIONS[id].craft && !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound).concat(G.ITEM_IDS.filter((id) => G.ITEMS[id].kind === 'consumable' && G.ITEMS[id].price > 0)));
+  // o nível do monstro mais forte do jogador (a loja de poções abre cada uma a partir do nível dela, v0.42)
+  const topMonsterLevel = (p) => Math.max(1, ...Object.values(p.monsters || {}).map((m) => m.level || 1));
   Cmd['shop.list'] = (ctx) => {
-    need(ctx);
+    const p = need(ctx);
     const npc = needRole(ctx, 'shop', 'um vendedor');
-    return { catalog: shopCatalog(npc).map((id) => (G.POTIONS[id]
-      ? { id, type: 'potion', name: G.POTIONS[id].name, price: G.POTIONS[id].price, desc: G.POTIONS[id].desc, color: G.POTIONS[id].color }
+    const top = topMonsterLevel(p);
+    return { top, catalog: shopCatalog(npc).map((id) => (G.POTIONS[id]
+      ? { id, type: 'potion', name: G.POTIONS[id].name, price: G.POTIONS[id].price, desc: G.POTIONS[id].desc, color: G.POTIONS[id].color, level: G.potionShopLevel(id), locked: top < G.potionShopLevel(id) || undefined }
       : { id, type: 'item', name: G.ITEMS[id].name, price: G.ITEMS[id].price, desc: G.ITEMS[id].desc, color: G.ITEMS[id].color })) };
   };
   Cmd['shop.buy'] = (ctx, a) => {
@@ -551,6 +555,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (typeof id !== 'string' || !shopCatalog(npc).includes(id)) fail(400, 'Esse vendedor não tem isso.');
     const isPotion = has(G.POTIONS, id);
     const def = isPotion ? G.POTIONS[id] : G.ITEMS[id];
+    if (isPotion && topMonsterLevel(p) < G.potionShopLevel(id)) fail(409, def.name + ' só sai na loja quando um monstro seu chegar ao nível ' + G.potionShopLevel(id) + '.');
     const n = int(a.qty, 'Quantidade', 1, 10);
     const cost = def.price * n;
     if (p.gold < cost) fail(409, 'Ouro insuficiente.');
@@ -830,9 +835,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       teamA: ids.map((id) => p.monsters[id]), teamB: enemies, biome: arena ? arena.biome : enc.biome, mode: enc.pack ? 'pack' : enc.kind,
       bonds: battleBonds(p, ids), seed: newSeed(), trainerName: enc.kind === 'trainer' ? enc.name : null,
       arena, arenaSeed: arena ? arena.bgSeed : undefined,
-      tactics: [3, enc.kind === 'trainer' ? Math.min(3, tier + (enc.leader ? 1 : 0)) : tier],
+      tactics: [3, enc.kind === 'trainer' ? Math.min(3, tier + (enc.leader ? 1 : 0)) : enc.pack ? G.packTierOf(tier) : tier],
       alpha: enc.kind === 'wild' && !enc.pack ? tier : undefined,
-      pack: enc.pack ? tier : undefined,
+      pack: enc.pack ? G.packTierOf(tier) : undefined,   // v0.42: o bando caça junto (uma região acima)
       auras: H.auraMap([[p, ids]]),
     });
     // comida com bônus do Cozinheiro: vale nesta luta (gasta uma das lutas dela)
@@ -903,7 +908,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // diferença de nível (v0.34): o selvagem comparado ao monstro mais forte de quem lutou (o nível de quando a luta começou)
     const top = Math.max(1, ...rec.setup.teamA.map((m) => m.level || 1));
     // a Harmonia Garantida (Loja de Cristais, v0.40) docila sem sorteio; o resto das regras (nível máximo) vale igual
-    const chance = pot.sure ? 1 : G.tameChance(wild, top, pot.efficacy, (G.trainerFx(p).docility || 0) + treat);
+    // v0.42: as especiais valem mais no caso delas (a do Bando contra bando, a Divina contra raça rara: potionEfficacy)
+    const eff = G.potionEfficacy(potion, wild, { pack: rec.setup.mode === 'pack' });
+    const chance = pot.sure ? 1 : G.tameChance(wild, top, eff, (G.trainerFx(p).docility || 0) + treat);
     if (G.tameSucceeds(pot, chance, rand())) {
       // nível máximo de docilização (v0.36): acima do 90, vem no 90 (com os atributos do 90; o resto, só com XP)
       const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });

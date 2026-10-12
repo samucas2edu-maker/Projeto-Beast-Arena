@@ -348,9 +348,19 @@ Object.assign(Screens, {
         const r = await Game.cmd('shop.list');
         if (Screens.current !== 'shop') return;
         body.innerHTML = '';
-        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização (chance final = docilidade do monstro × eficácia da poção) e remédios para usar fora da luta.'));
+        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização e remédios para usar fora da luta. Cada poção é feita para um estágio da jornada: '
+          + 'a seguinte é mais forte e mais cara, e cada uma perde força contra monstros acima do nível em que é boa. '
+          + 'As mais fortes chegam à loja quando o seu monstro mais forte chega ao nível delas.'));
         const grid = el('div', { class: 'grid cols-3' });
         for (const it of r.catalog) {
+          // poção ainda fechada (o monstro mais forte abaixo do nível dela): aparece apagada, com o nível em que abre
+          if (it.locked) {
+            grid.appendChild(el('div', { class: 'panel shop-locked' }, [
+              el('div', { class: 'row shop-head' }, [UI.itemIcon('p:' + it.id, 32), el('h3', { style: { margin: 0 } }, it.name)]),
+              el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Abre quando um monstro seu chegar ao nível ' + it.level + ' (o seu mais forte: ' + r.top + ') · ' + it.price + ' ouro'),
+            ]));
+            continue;
+          }
           const have = it.type === 'potion' ? (s.potions[it.id] || 0) : ((s.items || {})[it.id] || 0);
           const buy = (n) => Game.act(async () => {
             await Game.cmd('shop.buy', it.type === 'potion' ? { potion: it.id, qty: n } : { item: it.id, qty: n });

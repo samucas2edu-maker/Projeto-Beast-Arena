@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.41.0';
+const GAME_VERSION = '0.42.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1016,12 +1016,14 @@ const Screens = {
     if (tier >= 1) alphaLines.push('fica furioso abaixo de metade da vida');
     if (tier >= 2) alphaLines.push('ganha um escudo de tempos em tempos (quebre com dano rápido)');
     if (tier >= 3) alphaLines.push('solta ondas de choque em quem está perto');
-    // bando: cada um vale menos, mas são muitos; o líder segura o bando
-    const packLines = ['são ' + ctx.enemies.length + ' (cada um vale menos): golpes em área, controle em grupo e quem protege os aliados rendem mais',
+    // bando: cada um vale menos, mas são muitos e caçam juntos (v0.42: uma região acima, packTierOf); o líder segura o bando
+    const pt = packTierOf(tier);
+    const packLines = ['caçam juntos: bem mais difíceis que um Alfa, mas a vitória rende ' + String(ECONOMY.packMult).replace('.', ',') + ' vez o prêmio de um Alfa',
+      'são ' + ctx.enemies.length + ' (cada um vale menos): golpes em área, controle em grupo e quem protege os aliados rendem mais',
       'enquanto o líder está de pé o bando causa mais dano; se ele cair, o bando fica abalado'];
-    if (tier >= 1) packLines.push('o líder uiva de tempos em tempos: cura e acelera o bando');
-    if (tier >= 2) packLines.push('cercam: vários no mesmo alvo causam mais dano');
-    if (tier >= 3) packLines.push('alguns começam escondidos nos flancos, perto da sua retaguarda');
+    if (pt >= 1) packLines.push('o líder uiva de tempos em tempos: cura e acelera o bando');
+    if (pt >= 2) packLines.push('cercam: vários no mesmo alvo causam mais dano');
+    if (pt >= 3) packLines.push('alguns começam escondidos nos flancos, perto da sua retaguarda');
     const enemyNote = ctx.mode === 'wild' && ctx.pack
       ? el('div', { class: 'small', style: { marginTop: '6px' } }, [el('b', { style: { color: '#ffcc4d', fontWeight: 'normal' } }, packName + ': '), packLines.join('; ') + '. Depois da vitória, escolha qual docilizar.'])
       : ctx.mode === 'wild'
@@ -1133,22 +1135,36 @@ const Screens = {
     body.appendChild(el('p', { class: 'small', style: { marginTop: '8px' } }, 'Chance final = docilidade do monstro × nível (×' + fmtNum(lvMult) + ') × eficácia da poção' + (extra ? ' × ' + fmtPct(1 + extra) + ' (' + [jewel ? 'suas joias' : '', treat ? 'o petisco' : ''].filter(Boolean).join(' e ') + ')' : '') + ', até 99% (a Harmonia Garantida, da Loja de Cristais, docila com certeza). Se ele recusar, a luta recomeça com ele a 15% da vida.'));
     body.appendChild(el('p', { class: 'small muted' }, UI.TAME_RULE));
     if (treat) body.appendChild(el('div', { class: 'rw-line small ok-text' }, [UI.itemIcon(treat.id, 16), (ITEMS[treat.id] ? ITEMS[treat.id].name : 'Petisco') + ': +' + Math.round(treat.bonus * 100) + '% (vale nesta e em mais ' + (treat.tries - 1) + ' tentativa' + (treat.tries - 1 === 1 ? '' : 's') + ').']));
+    // por que a eficácia mudou neste monstro (v0.42): o bônus das especiais e a queda acima do estágio da poção
+    const potionWhy = (p) => {
+      const P = POTIONS[p], why = [];
+      if (P.vsPack && ctx.pack) why.push('bando');
+      if (P.vsRare && isRareWild(wild)) why.push('raça rara');
+      if (potionStageMult(p, wild.level) < 1) why.push('fraca neste nível: boa até o ' + P.upTo);
+      return why.length ? ' (' + why.join(', ') + ')' : '';
+    };
+    let hidden = 0;
     for (const p of WILD_POTION_IDS) {
       const n = Game.s.potions[p] || 0;
       // a do Aprendiz (tutorial, v0.41) só aparece enquanto o jogador tem uma, em primeiro e marcada
       if (POTIONS[p].bound && n <= 0) continue;
       // a garantida (v0.40) não passa pelo sorteio: 100%, com as mesmas regras (o nível máximo de docilização vale igual)
       const sure = !!POTIONS[p].sure;
-      const chance = sure ? 1 : tameChance(wild, top, POTIONS[p].efficacy, extra);
+      // v0.42: só as que o jogador tem (são muitas; a garantida aparece sempre, para lembrar da Loja de Cristais)
+      if (n <= 0 && !sure) { hidden++; continue; }
+      // as especiais valem mais no caso delas (bando, raça rara): a mesma conta do servidor
+      const eff = potionEfficacy(p, wild, { pack: !!ctx.pack });
+      const chance = sure ? 1 : tameChance(wild, top, eff, extra);
       body.appendChild(el('div', { class: 'potion-opt' + (POTIONS[p].bound ? ' potion-tutorial' : '') }, [
         UI.itemIcon('p:' + p, 32),
         el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny' }, POTIONS[p].name + ' ×' + n), el('div', { class: 'small muted' }, POTIONS[p].bound
           ? 'Do tutorial: chance 100%, para você ver como a docilização funciona'
           : sure ? 'Garantida: chance 100%' + (n <= 0 ? ' · só na Loja de Cristais' : '')
-            : 'Eficácia ' + fmtPct(POTIONS[p].efficacy) + ' · chance final ' + fmtPct(chance, 1))]),
+            : 'Eficácia ' + fmtPct(eff) + potionWhy(p) + ' · chance final ' + fmtPct(chance, 1))]),
         el('button', { class: 'btn primary small', disabled: n <= 0 || null, onclick: () => { m.close(); Game.tryDocilize(ctx, p); } }, 'Usar'),
       ]));
     }
+    if (hidden) body.appendChild(el('p', { class: 'small muted' }, 'Outras poções: no Empório da vila (as mais fortes abrem conforme o nível dos seus monstros).'));
     body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '8px' } }, [
       el('button', { class: 'btn', onclick: () => {
         m.close();

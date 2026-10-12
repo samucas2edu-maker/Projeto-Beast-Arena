@@ -12,7 +12,7 @@ const AbilityDemo = (() => {
   // parte do corpo que dá a habilidade (as estrelas valem para o tipo de parte; PART_LV em js/data/items.js)
   const PART_OF_SLOT = { basic: 'arms', special: 'head', passive: 'body' };
   // habilidade que mira um aliado (ou quem usa) e as que ficam em quem usa
-  const ALLY_KINDS = ['heal', 'healAoe', 'hot', 'healRain', 'lifeGift', 'revive', 'shieldAlly', 'shieldAoe', 'cocoon', 'guard', 'energyGift', 'sanctuary', 'garden', 'swap', 'buffAllies'];
+  const ALLY_KINDS = ['heal', 'healAoe', 'purify', 'hot', 'healRain', 'lifeGift', 'revive', 'shieldAlly', 'shieldAoe', 'cocoon', 'guard', 'energyGift', 'sanctuary', 'garden', 'swap', 'buffAllies'];
   const SELF_KINDS = ['selfBuff', 'aoeSelf', 'taunt', 'counter', 'smoke', 'stealth', 'clones', 'trail', 'retreat', 'phase', 'spin', 'quake'];
   const NEAR_KINDS = ['melee', 'grab', 'flurry', 'counter', 'aoeSelf', 'spin', 'taunt', 'quake', 'selfBuff'];
   // recorte da arena em volta da ação (px do render; ampliado por número inteiro na tela)
@@ -132,7 +132,7 @@ const AbilityDemo = (() => {
       return;
     }
     let tgt = d.e0;
-    if (ALLY_KINDS.includes(kind)) tgt = kind === 'shieldAoe' || kind === 'buffAllies' || kind === 'healAoe' ? f : d.fa;
+    if (ALLY_KINDS.includes(kind)) tgt = kind === 'shieldAoe' || kind === 'buffAllies' || kind === 'healAoe' || kind === 'purify' ? f : d.fa;
     else if (SELF_KINDS.includes(kind)) tgt = f;
     if (kind === 'revive') d.fa.hp = d.fa.maxHp * 0.3;
     if (kind === 'garden' || kind === 'hot') d.fa.hp = d.fa.maxHp * 0.4;

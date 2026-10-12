@@ -65,7 +65,7 @@ const AB_CATS = {
 function abilityCat(ab) {
   const k = ab.kind, t = ab.tags || [];
   if (k === 'shieldAlly' || k === 'cocoon' || t.includes('shield')) return 'shield';
-  if (k === 'heal' || k === 'healAoe' || k === 'hot' || t.includes('heal') || t.includes('revive')) return 'heal';
+  if (k === 'heal' || k === 'healAoe' || k === 'purify' || k === 'hot' || t.includes('heal') || t.includes('revive')) return 'heal';
   if (t.includes('cc') || (t.includes('control') && !t.includes('damage') && !t.includes('debuff'))) return 'control';
   if (t.includes('debuff') || t.includes('mark')) return 'debuff';
   if (k === 'buffAllies' || k === 'selfBuff' || k === 'energyGift' || t.includes('buff')) return 'buff';

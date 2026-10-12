@@ -261,6 +261,8 @@ function regionTier(biomeId) {
   const o = BIOMES[biomeId] ? BIOMES[biomeId].order : 1;
   return o <= 2 ? 0 : o <= 4 ? 1 : o <= 6 ? 2 : 3;   // (do Santuário em diante: 3, a tática mais esperta)
 }
+// o bando caça junto (v0.42): tática e comportamentos (uivo, cerco, emboscada) de uma região acima, até 3
+function packTierOf(tier) { return Math.min(3, (tier | 0) + 1); }
 
 // Nomes de treinadores NPC
 // [nome, gênero] — o título concorda com o gênero do nome

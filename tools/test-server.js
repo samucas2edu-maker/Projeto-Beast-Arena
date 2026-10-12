@@ -479,10 +479,32 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     st = (await cmd(tokA, 'state')).json.state;
     r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: -5 });
     check('quantidade negativa recusada', r.status === 400);
-    r = await cmd(tokA, 'shop.buy', { potion: 'harmony', qty: 10 });
-    check('sem ouro suficiente: recusado', r.status === 409);
+    r = await cmd(tokA, 'shop.buy', { potion: 'sovereign', qty: 10 });
+    check('sem ouro suficiente: recusado', r.status === 409 && /Ouro/.test(r.json.error || ''));
+    // v0.42: cada poção da escada só sai na loja quando o monstro mais forte do jogador chega ao nível dela
+    r = await cmd(tokA, 'shop.buy', { potion: 'harmony', qty: 1 });
+    check('poção de um estágio acima do monstro mais forte: recusada (v0.42)', r.status === 409 && /nível 26/.test(r.json.error || ''));
+    r = await cmd(tokA, 'shop.list');
+    {
+      const cat = (r.json && r.json.catalog) || [];
+      const of = (id) => cat.find((x) => x.id === id) || {};
+      check('a lista da loja diz o nível de cada poção e quais ainda estão fechadas',
+        r.status === 200 && of('harmony').level === 26 && of('harmony').locked === true && of('docile').level === 1 && !of('docile').locked && r.json.top >= 1
+        && ['ethereal', 'astral', 'pack', 'divine'].every((id) => of(id).locked === true) && !cat.some((x) => /Sure$|^apprentice$|^radiant$|^primordial$/.test(x.id)));
+    }
     r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: 1 });
-    check('compra perto do vendedor desconta o ouro', r.status === 200 && r.json.state.gold === st.gold - 40 && r.json.state.potions.docile === st.potions.docile + 1);
+    check('compra perto do vendedor desconta o ouro', r.status === 200 && r.json.state.gold === st.gold - 50 && r.json.state.potions.docile === st.potions.docile + 1);
+    {
+      // com um monstro no nível da poção, a loja vende (e o preço é o da escada)
+      let keepLv = null;
+      grant('ana_teste', (p) => { keepLv = p.monsters[starterId].level; p.monsters[starterId].level = 26; p.gold += 400; });
+      const g0 = (await cmd(tokA, 'state')).json.state.gold;
+      r = await cmd(tokA, 'shop.buy', { potion: 'harmony', qty: 1 });
+      check('monstro no nível 26: a Poção Harmonia sai na loja por 400 de ouro', r.status === 200 && r.json.state.gold === g0 - 400);
+      r = await cmd(tokA, 'shop.buy', { potion: 'ethereal', qty: 1 });
+      check('e a Etérea (nível 38) continua fechada', r.status === 409 && /nível 38/.test(r.json.error || ''));
+      grant('ana_teste', (p) => { p.monsters[starterId].level = keepLv; });
+    }
     r = await cmd(tokA, 'lab.mutate', { id: starterId, slot: 'head', idx: 0 });
     check('mutação longe do laboratório: recusada', r.status === 409);
     spot = npcSpot('cientista');
@@ -638,7 +660,8 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       check('bando: luta no modo bando, todos contra a equipe (sem Alfa)', r.status === 200 && su.mode === 'pack' && su.teamB.length === 4 && su.alpha === undefined && su.pack != null);
       verify(su, r.json.result, 0);
       const E = C.ECONOMY;
-      check('bando: rende como um Alfa do nível do bando (não 4 vezes mais)', r.json.result.rewards.gold <= Math.round(C.battleGold(Math.max(...su.teamB.map((m) => m.level)), 'wild') * E.wildAlphaMult) + 1, String(r.json.result.rewards.gold));
+      check('bando: rende ' + E.packMult + ' Alfa do nível do bando (v0.42; não 4 vezes mais)', r.json.result.rewards.gold <= Math.round(C.battleGold(Math.max(...su.teamB.map((m) => m.level)), 'wild') * E.wildAlphaMult * E.packMult) + 1
+        && r.json.result.rewards.gold >= Math.floor(C.battleGold(Math.min(...su.teamB.map((m) => m.level)), 'wild') * E.wildAlphaMult * E.packMult) - 1, String(r.json.result.rewards.gold));
       const prw = r.json.result.rewards;
       check('vitória: pontos do Passe de Temporada e onde o jogador está no passe (a tela mostra quanto falta, v0.30)', prw.passXp > 0 && !!prw.pass && prw.pass.per > 0 && prw.pass.tiers === 30 && prw.pass.xp >= prw.passXp && prw.pass.tier === Math.floor(prw.pass.xp / prw.pass.per),
         JSON.stringify({ passXp: prw.passXp, pass: prw.pass }));

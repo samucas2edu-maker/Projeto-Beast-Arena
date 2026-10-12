@@ -413,6 +413,9 @@ function monsterKeys(mon) {
 }
 // habilidade fora do leque da parte (monstro salvo antes dos leques da v0.16): troca pela do leque que mais puxa para
 // a função atual do monstro (criatura única de chefe não muda). Devolve quantas trocou.
+// habilidade que saiu de um leque e deixou uma sucessora no lugar (v0.42: a Canção Serena da Cabeça Martelo dos peixes
+// virou o Purificar): o monstro salvo fica com a sucessora
+const ABILITY_SUCCESSOR = { soothingSong: 'purify' };
 function fitPools(mon) {
   if (!mon || !mon.abilities || !mon.parts || mon.model) return 0;
   const role = monsterRole(mon);
@@ -421,8 +424,11 @@ function fitPools(mon) {
     const key = SLOT_ABILITY[slot], pool = partPool(mon, slot);
     if (!pool.length || pool.includes(mon.abilities[key])) continue;
     // habilidade que virou versão de raça (v0.17): fica a versão da mesma habilidade
-    const own = typeof raceAbility === 'function' ? raceAbility(abilityBaseId(mon.abilities[key]), mon.family) : null;
+    const base = abilityBaseId(mon.abilities[key]);
+    const own = typeof raceAbility === 'function' ? raceAbility(base, mon.family) : null;
     if (own && pool.includes(own)) { mon.abilities[key] = own; n++; continue; }
+    const succ = ABILITY_SUCCESSOR[base] && (typeof raceAbility === 'function' ? raceAbility(ABILITY_SUCCESSOR[base], mon.family) : ABILITY_SUCCESSOR[base]);
+    if (succ && pool.includes(succ)) { mon.abilities[key] = succ; n++; continue; }
     let best = pool[0], bv = -1;
     for (const a of pool) { const v = (BUILD_ROLE[a] || {})[role] || 0; if (v > bv) { bv = v; best = a; } }
     mon.abilities[key] = best;

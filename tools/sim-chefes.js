@@ -112,12 +112,13 @@ const INTERRUPT = { hypnoGaze: 1, terror: 1, silenceSeal: 1, confusion: 1, dive:
 // quanto cada cura/proteção segura de verdade numa luta de chefe (medido: suporte com cada uma no lugar da Luz Curativa)
 const SUSTAIN = { healingLight: 1, rejuvenate: 0.85, blessing: 0.8, soothingSong: 0.8, barrier: 0.75, healRain: 0.7, sanctuary: 0.45, cocoon: 0.5, lifeGift: 0.45, lifePulse: 0.4, healingAura: 0.5, drain: 0.5,
   fortify: 0.5, generousHeart: 0.5, garden: 0.3, guardAlly: 0.3, vampBite: 0.4, bloodPact: 0.4, swap: 0.25, agileRetreat: 0.35, regeneration: 0.5, guardian: 0.3, taunt: 0.3, divinePresence: 0.3, bloodthirst: 0.3,
-  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1, dome: 0.6 };
+  reap: 0.3, heavyBody: 0.25, thickHide: 0.15, warCry: 0.1, dome: 0.6, purify: 0.2 };
 const BLEED = { claw: 0.8, bladeArm: 0.8, sting: 0.6, quillVolley: 0.6, caltrops: 0.6, fierceBite: 0.5, vampBite: 0.5, whirl: 0.5, shadowStep: 0.4, mercyStrike: 0.3 };
 const ARMOR = { curse: 1, drillPeck: 0.8, acidSpit: 0.5, sting: 0.3 };
 const CALM = { roar: 1, curse: 1, tentacleLash: 0.6 };
 // provas novas (v0.16): purificar (Miasma), escudo/proteção (Imparável, Caçada), cura que não depende de especial (Silêncio)
-const CLEANSE = { soothingSong: 1, healRain: 1, warCry: 0.2 };
+// (v0.42) a Canção Serena só cura; quem purifica é o Purificar (peixe) e a Chuva Curativa
+const CLEANSE = { purify: 1, healRain: 1, warCry: 0.2 };
 const SHIELD = { barrier: 1, dome: 0.8, cocoon: 1, sanctuary: 0.7, guardAlly: 0.6, fortify: 0.5, stoneWall: 0.3, mirror: 0.3, shell: 0.3, thickHide: 0.2, heavyBody: 0.2 };
 const PROTECT = { guardAlly: 1, swap: 0.8, cocoon: 0.8, guardian: 0.6, barrier: 0.5, dome: 0.5 };
 const PASSIVE_SUSTAIN = { lifePulse: 1, healingAura: 0.8, generousHeart: 0.6, regeneration: 0.5, vampTouch: 0.4, bloodthirst: 0.3 };
