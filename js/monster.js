@@ -156,7 +156,7 @@ function leveledAbility(ab, lv) {
   for (const k of ['duration', 'shieldPct', 'healPct', 'lifesteal']) if (ab[k]) o[k] = ab[k] * ke;
   const scaleIn = (obj, keys, k) => { const c = Object.assign({}, obj); for (const x of keys) if (typeof c[x] === 'number') c[x] *= k; return c; };
   if (ab.apply) o.apply = scaleIn(ab.apply, ['dur', 'dur2', 'stun', 'healPct'], ke);
-  if (ab.hit) o.hit = scaleIn(ab.hit, ['dur', 'dur2', 'stun', 'shieldPct', 'healAlly'], ke);
+  if (ab.hit) o.hit = scaleIn(ab.hit, ['dur', 'dur2', 'stun', 'shieldPct', 'healAlly', 'selfDur', 'allyDur', 'allyShield', 'allyEnergy'], ke);
   if (ab.plague) o.plague = Object.assign({}, ab.plague, { dur: ab.plague.dur * ke, pct: ab.plague.pct * kp });
   if (ab.ground) o.ground = Object.assign({}, ab.ground, { dur: ab.ground.dur * ke });
   if (ab.webZone) o.webZone = Object.assign({}, ab.webZone, { dur: ab.webZone.dur * ke });

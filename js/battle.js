@@ -2947,7 +2947,9 @@ class Battle {
         let ddx = f.x - (e ? e.x : f.x), ddy = f.y - (e ? e.y : f.y + 1);
         const ll = dhypot(ddx, ddy) || 1;
         f.action = { type: 'retreat', dx: ddx / ll, dy: ddy / ll, t: 0, dur: 0.3, speed: (ab.dashDist || 80) / 0.3 };
-        this.addShield(f, ab.shield ? this.healBase(f, ab.shield) * this.healPower(f) : f.pctHp * (ab.shieldPct || 0.15), 4, f);
+        // (v0.45) Salto Acrobático: no lugar do escudo, o próximo ataque sai crítico
+        if (ab.nextCrit) { f.nextCrit = true; this.addText(f.x, f.y - 26, 'PRONTO!', '#ffe066'); }
+        else this.addShield(f, ab.shield ? this.healBase(f, ab.shield) * this.healPower(f) : f.pctHp * (ab.shieldPct || 0.15), 4, f);
         this.ghost(f);
         break;
       }
@@ -3365,6 +3367,41 @@ class Battle {
       src.shield = Math.min(cap, src.shield + src.pctHp * h.shieldPct);
       src.shieldT = 4;
     }
+    // (v0.45) o golpe também ajuda quem bate e a equipe: buff em si, buff num aliado (Regenerando no mais ferido, o resto
+    // no mais perto), escudo no mais ferido, energia no que tem menos e purificar quem tem mais efeitos negativos
+    if (h.selfStatus && this.alive(src)) this.addStatus(src, h.selfStatus, h.selfDur || 1, { quiet: true }, src);
+    if (h.allyStatus) {
+      const a = h.allyStatus === 'regen' ? this.weakestAlly(src, true) : this.nearestAlly(src);
+      if (a) this.addStatus(a, h.allyStatus, h.allyDur || 1, h.allyStatus === 'regen' ? { src, hps: a.pctHp * (h.allyPct || 0.01) * this.healPower(src) } : { quiet: true }, src);
+    }
+    if (h.allyShield) {
+      const a = this.weakestAlly(src, true);
+      if (a) { this.addShield(a, a.pctHp * h.allyShield * this.healPower(src), 3, src); this.addFx({ type: 'shieldForm', f: a, x: a.x, y: a.y, dur: 0.5 }); }
+    }
+    if (h.allyEnergy) {
+      let a = null, low = 2;
+      for (const o of this.alliesOf(src, false)) { const fr = o.energy / o.energyMax; if (fr < low - 1e-9) { low = fr; a = o; } }
+      if (a && a.energy < a.energyMax) {
+        a.energy = Math.min(a.energyMax, a.energy + h.allyEnergy);
+        this.addText(a.x, a.y - 22, '+' + Math.round(h.allyEnergy) + ' EN', '#f4d35e');
+      }
+    }
+    if (h.cleanseAlly) {
+      let a = null, most = 0;
+      for (const o of this.alliesOf(src, true)) { const n = o.statuses.filter((s) => STATUS_DEFS[s.id].kind !== 'buff').length; if (n > most) { most = n; a = o; } }
+      if (a) {
+        // tira primeiro o que ainda ia durar mais
+        const bad = a.statuses.filter((s) => STATUS_DEFS[s.id].kind !== 'buff').sort((x, y) => (y.dur - y.t) - (x.dur - x.t)).slice(0, h.cleanseAlly);
+        a.statuses = a.statuses.filter((s) => !bad.includes(s));
+        this.addText(a.x, a.y - 24, 'PURIFICOU', '#8fe0ff');
+      }
+    }
+  }
+  // o aliado mais perto (não ele mesmo)
+  nearestAlly(f) {
+    let best = null, bd = Infinity;
+    for (const a of this.alliesOf(f, false)) { const d = dist2(a.x, a.y, f.x, f.y); if (d < bd) { bd = d; best = a; } }
+    return best;
   }
 
   applyCritEffect(src, tgt, ab, o) {

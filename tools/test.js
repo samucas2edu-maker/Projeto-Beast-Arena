@@ -623,6 +623,72 @@ section('Raças: função primária e secundária; as forças e as fraquezas sae
   check('monstro salvo com habilidade fora do leque troca por uma do leque', fitPools(old) === 1 && partPool(old, 'arms').includes(old.abilities.basic) && fitPools(old) === 0);
 }
 
+section('Cada parte com 2 habilidades só dela (v0.45): nenhuma se repete na mesma raça');
+{
+  const SLOTS4 = ['body', 'head', 'arms', 'legs'];
+  const bad = [], counts = [];
+  for (const f of FAMILY_IDS) {
+    const seen = new Map(), slots = { basic: 0, passive: 0, special: 0 };
+    for (const slot of SLOTS4) for (const p of FAMILIES[f].parts[slot]) {
+      if (p.pool.length !== 2 || p.pool[0] === p.pool[1]) bad.push(f + '/' + p.name + ': ' + p.pool.join('+'));
+      for (const a of p.pool) {
+        const b = abilityBaseId(a);
+        if (seen.has(b)) bad.push(f + ': ' + b + ' em ' + seen.get(b) + ' e ' + p.name);
+        seen.set(b, p.name);
+        slots[ABILITIES[a].slot]++;
+      }
+    }
+    counts.push(f + ':' + seen.size);
+    if (seen.size !== 40 || slots.basic !== 10 || slots.passive !== 10 || slots.special !== 20) bad.push(f + ': ' + JSON.stringify(slots));
+  }
+  check('toda parte tem exatamente 2 habilidades diferentes e nenhuma se repete na raça (40 por raça: 10 básicos, 10 passivas, 20 especiais)', !bad.length, bad.slice(0, 6).join(' | ') || counts.join(' '));
+  // o exemplo do dono do jogo: Cabeça Chifruda e Gola de Babados tinham as Escamas Endurecidas
+  const rh = (name) => FAMILIES.reptile.parts.head.find((p) => p.name === name).pool.map(abilityBaseId);
+  check('Cabeça Chifruda e Gola de Babados (Réptil) não dividem mais nenhuma habilidade', !rh('Cabeça Chifruda').some((a) => rh('Gola de Babados').includes(a)), rh('Cabeça Chifruda').join() + ' x ' + rh('Gola de Babados').join());
+  // efeitos novos do golpe: em quem bate e nos aliados
+  const A = mon({ family: 'god', seed: 4501 }), B = mon({ family: 'canine', seed: 4502 }), C = mon({ family: 'reptile', seed: 4503 });
+  const bt = arena([A, B], [C]);
+  const [fa, fb, fc] = bt.fighters;
+  for (const f of [fa, fb, fc]) quiet(f);
+  fa.x = 100; fa.y = 200; fb.x = 160; fb.y = 200; fc.x = 130; fc.y = 220;
+  fb.hp = fb.maxHp * 0.4;
+  const hit = (h) => { fa.hitN = 0; bt.applyHitFx(fa, fc, { hit: h }, {}, 10); };
+  hit({ selfStatus: 'fortified', selfDur: 1.2 });
+  check('selfStatus: quem bate fica com o efeito (Golpe Couraçado: Enraizado)', !!bt.hasStatus(fa, 'fortified') && !bt.hasStatus(fc, 'fortified'));
+  hit({ allyStatus: 'regen', allyDur: 2.5, allyPct: 0.012 });
+  const rg = bt.hasStatus(fb, 'regen');
+  check('allyStatus Regenerando: no aliado mais ferido, com a cura por segundo pela vida dele', !!rg && Math.abs(rg.hps - fb.pctHp * 0.012 * bt.healPower(fa)) < 1e-9);
+  fb.statuses = []; fa.statuses = [];
+  hit({ allyStatus: 'hasted', allyDur: 2 });
+  check('allyStatus Acelerado: no aliado mais perto (não em quem bate)', !!bt.hasStatus(fb, 'hasted') && !bt.hasStatus(fa, 'hasted'));
+  fb.shield = 0;
+  hit({ allyShield: 0.05 });
+  check('allyShield: escudo de 5% da vida no aliado mais ferido', Math.abs(fb.shield - fb.pctHp * 0.05 * bt.healPower(fa)) < 1e-9 && fb.shield > 0);
+  fb.energy = 10; fa.energy = 5;
+  hit({ allyEnergy: 12 });
+  check('allyEnergy: energia para o aliado com menos (não para quem bate)', fb.energy === 22 && fa.energy === 5);
+  fb.statuses = []; fa.statuses = [];
+  bt.addStatus(fb, 'weakened', 2, null, fc); bt.addStatus(fb, 'slowed', 6, null, fc); bt.addStatus(fa, 'slowed', 1, null, fc);
+  hit({ cleanseAlly: 1 });
+  check('cleanseAlly: tira 1 efeito negativo de quem tem mais, o que ia durar mais', !bt.hasStatus(fb, 'slowed') && !!bt.hasStatus(fb, 'weakened') && !!bt.hasStatus(fa, 'slowed'));
+  fa.nextCrit = false; fa.shield = 0; fa.energy = 100;
+  bt.executeAbility(fa, ABILITIES.acroLeap, fa, null);
+  check('Salto Acrobático: salta para longe e o próximo ataque sai crítico (sem escudo)', fa.nextCrit === true && fa.shield === 0 && fa.action && fa.action.type === 'retreat');
+  fc.energy = 50; fa.energy = 10;
+  bt.applyAbilityHit(fa, fc, ABILITIES.suckerFin, { melee: true, isBasic: true, noCrit: true });
+  check('Nadadeira Ventosa: cada acerto rouba energia do alvo para quem bate', fc.energy === 46 && fa.energy === 14);
+  // as novas têm texto, função na build e visual; e as que só uma raça tem não ganham versão
+  const NEW = ['suckerFin', 'numbingFin', 'stingrayBarb', 'dazzleFin', 'exposeCut', 'swiftFeather', 'updraft', 'razorFeather', 'windFeather', 'raptorTalons',
+    'venomClaw', 'armoredBlow', 'spineRake', 'stickyTongue', 'heavyPaw', 'deathRoll', 'thirstyClaw', 'throatStrike', 'pinDown', 'spurKick', 'trip', 'rendClaws',
+    'preciseSwipe', 'weakSpot', 'twinClaws', 'deepCut', 'rhythmClaws', 'finishingSwipe', 'mesmerClaw', 'saberThrust', 'sprintStrike', 'acroLeap',
+    'witherTouch', 'shackles', 'shadowRake', 'chillMist', 'reaperTouch', 'wailBolt', 'dreadLaugh', 'thousandHands', 'holyTouch', 'wardWing', 'challengeStrike',
+    'energyTouch', 'cleansingTouch', 'graceHalo', 'crusherClaw', 'lopsidedBlow', 'slimeSlap', 'corrodeClaw', 'erodeTouch', 'drainSpark', 'crystalShard',
+    'seismicFist', 'sapLash', 'bolas', 'warHammer', 'dragonSpark', 'prismFeather', 'royalTalon', 'hoofKick'];
+  const owners = (a) => FAMILY_IDS.filter((f) => SLOTS4.some((s) => FAMILIES[f].parts[s].some((p) => p.pool.includes(a))));
+  const lost = NEW.filter((a) => !ABILITIES[a] || !AB_TEXT[a] || !BUILD_ROLE[a] || owners(a).length !== 1);
+  check(NEW.length + ' habilidades novas, cada uma de uma raça só, com ficha e função na build', !lost.length, lost.join(', '));
+}
+
 section('Funções saem da build: tanque protege, provocação, formação, ressonância e afinidade');
 {
   // (cada raça tem a sua versão da habilidade: raceAbility troca a base pela versão da raça)
@@ -982,11 +1048,11 @@ section('Raízes Elementais e Lótus Sagrada (v0.28.2)');
       default: return p.cy - p.R * Math.sqrt(Math.max(0, 1 - ey(1) * ey(1))) - p.r;
     }
   };
-  // as partes trocaram de nome e de desenho, mas as habilidades são as mesmas (nada muda nas lutas)
+  // as partes trocaram de nome e de desenho (v0.28.2); desde a v0.45 cada parte tem 2 habilidades só dela
   const legsOf = (f) => FAMILIES[f].parts.legs;
-  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada, com as mesmas habilidades',
-    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'quake,stoneWall,rootSnare' &&
-    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall,dome' &&
+  check('Pernas de Pedra viraram Raízes Elementais e o Pedestal virou a Lótus Sagrada (com as habilidades da v0.45)',
+    legsOf('elemental')[1].name === 'Raízes Elementais' && legsOf('elemental')[1].pool.map(abilityBaseId).join() === 'rootSnare,quake' &&
+    legsOf('god')[1].name === 'Lótus Sagrada' && legsOf('god')[1].pool.map(abilityBaseId).join() === 'fortify,stoneWall' &&
     !Object.values(FAMILIES).some((F) => F.parts.legs.some((p) => p.name === 'Pernas de Pedra' || p.name === 'Pedestal')));
   // as raízes são do próprio elemento (lava, água, raio, pedra)
   const roots = (element) => new Set(Models.build(mon({ family: 'elemental', seed: 880, parts: { body: 1, head: 0, arms: 0, legs: 1 }, element }), {}).prims.filter((p) => p.g === G.tail).map((p) => p.mat));
