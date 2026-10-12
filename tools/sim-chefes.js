@@ -81,6 +81,9 @@
 // 75,1% · 98%; só os iniciais 26,7%. Só encolher vida e dano dos Bosses Globais deixava as lutas curtas demais (20 a 30 s)
 // para as provas aparecerem e a equipe sorteada vencia quase tanto quanto a planejada: o Dragão, a Hidra e o Arauto
 // ficaram com mais vida e menos dano (lutas de 40 a 90 s). A Baleia, que só chama ecos, não pede uma equipe certa.
+// Medido na v0.42 (curas mais caras; a Canção Serena não purifica mais, o Purificar é novo; a mesma rodada no código
+// da v0.41 e no da v0.42): a planejada no mesmo nível caiu na Quimera (80% → 68%), na Tartaruga (67% → 55%) e na Baleia
+// (68% → 38%), que foram recalibradas (vida e dano) e voltaram a 74%, 66% e 62–73% (50 lutas; tabela em HISTORIA.md).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras] [--cacada]
 // =============================================================

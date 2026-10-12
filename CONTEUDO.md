@@ -438,7 +438,7 @@ Docilizado, o chefe continua sendo a criatura única: o Laboratório não troca 
 | `enrage` | `after`, `every`, `step`, `max` | depois de `after` s, +`step` de dano a cada `every` s, até `max` | **Enfraquecimento**: enfraquecido ou cansado, a fúria diminui |
 | `thorns` | `power` | quem acerta o chefe corpo a corpo leva de volta `power` do dano (0,05 a 1) | **Tiro**: ataque básico de longe |
 | `ethereal` | `power` | o dano físico cai essa fração (0,1 a 0,9); o elemental entra inteiro | **Magia**: ataque básico elemental |
-| `noheal` | `every`, `dur`, `power`, `first` | a cada `every` s, Ferida Profunda na equipe por `dur` s, cortando `power` da cura (0,3 a 1; padrão 0,5) | **Purificação** (Chuva Curativa, Canção Serena) |
+| `noheal` | `every`, `dur`, `power`, `first` | a cada `every` s, Ferida Profunda na equipe por `dur` s, cortando `power` da cura (0,3 a 1; padrão 0,5) | **Purificação** (Purificar, Chuva Curativa) |
 | `silence` | `every`, `dur`, `first` | a cada `every` s, a equipe fica silenciada (sem especiais) por `dur` s | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
 | `unstoppable` | — | controles não pegam no chefe (nem para quebrar o golpe carregado) | **Proteção**: escudos, Proteger e Casulo seguram o golpe carregado |
 | `hunt` | `every`, `cast`, `power`, `first` | a cada `every` s mira o monstro com menos vida (Provocar não segura; quase nunca é o tanque), salta até ele e golpeia (`power` × a vida de um monstro do nível do chefe) | **Proteção**: Proteger, Troca de Lugar, Casulo, escudos (quem esquiva escapa) |

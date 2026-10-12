@@ -174,12 +174,12 @@ Todo chefe tem **comportamentos** (`"mechanics"` em `conteudo/bosses.json`) que 
 | Fúria (`enrage`) | fica mais forte com o tempo | **Enfraquecimento**: enfraquecido (Rugido, Açoite) ou cansado, a fúria diminui |
 | Espinhos (`thorns`) | quem bate corpo a corpo leva de volta parte do dano | **Tiro**: ataque básico de longe |
 | Forma Etérea (`ethereal`) | o dano físico quase não entra | **Magia**: ataque básico elemental |
-| Miasma (`noheal`) | de tempos em tempos a cura da equipe cai muito por alguns segundos | **Purificação**: Chuva Curativa e Canção Serena tiram |
+| Miasma (`noheal`) | de tempos em tempos a cura da equipe cai muito por alguns segundos | **Purificação**: o Purificar e a Chuva Curativa tiram (a Canção Serena não purifica desde a v0.42) |
 | Silêncio (`silence`) | de tempos em tempos a equipe fica sem especiais | **Cura contínua**: cura no ataque básico ou na passiva (Pulso Vital, Aura Curativa) |
 | Imparável (`unstoppable`) | nem o golpe carregado se interrompe com controle | **Proteção**: escudos, Proteger e Casulo seguram o golpe |
 | Caçada (`hunt`) | salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força (Provocar não segura) | **Proteção**: Proteger, Troca de Lugar, Casulo e escudos (quem esquiva escapa) |
 | Couraça de golpes (`hitshield`, v0.32) | ergue uma couraça que segura todo o dano e só quebra com um número de golpes em poucos segundos (conta os acertos, não o dano; danos ao longo do tempo e reflexos não contam); se não quebrar, a Nevasca Absoluta tira 99% da vida de cada um (atravessa escudos); quebrada, ele fica atordoado um instante | **Golpes rápidos**: ataques muito rápidos ou que acertam várias vezes, e Acelerar a equipe |
-| Ar tóxico (`toxic`, v0.32) | a arena envenena sem parar: a cada poucos segundos cada um ganha uma dose de Intoxicado (uma fração da vida por segundo por dose); as doses acumulam e nunca acabam sozinhas | **Purificação**: zera as doses (Chuva Curativa, Canção Serena) |
+| Ar tóxico (`toxic`, v0.32) | a arena envenena sem parar: a cada poucos segundos cada um ganha uma dose de Intoxicado (uma fração da vida por segundo por dose); as doses acumulam e nunca acabam sozinhas | **Purificação**: zera as doses (Purificar, Chuva Curativa) |
 | Fuga (`flee`, v0.32) | foge o tempo todo, mais rápido que a maioria, para o canto mais longe de todos, e só bate em quem chega perto | **Velocidade**: investidas, saltos, Acelerar e deixar Lento (e dano alto, para derrubá-lo antes do veneno) |
 | Golpe em cadeia (`crush`, v0.32) | conjura um golpe altíssimo num alvo só (mira o de menos vida); se derrubar, golpeia de novo na hora o próximo | **Provocação**: Provocar (e quem chama a atenção: Guardião, Presença Imponente) leva o golpe para um tanque de muita vida |
 | Canto dos Ecos (`summon`, v0.32) | o chefe tem muita vida e pouco dano, mas chama a versão fraca de outro chefe para lutar com ele (um eco de cada vez, com os comportamentos dele; some quando quem chamou cai) | as provas de quem vier: uma equipe que responde a muitas provas |
@@ -294,6 +294,16 @@ Média dos 12: sem plano 0,3% / 12,1% / 76,2%; planejada 11,6% / 70,8% / 99,8%; 
 | A Verdade | global | 90 | 0% / 20% / 87% | 0% / 73% / 100% | 57% |
 
 Média dos 5: sem plano 0,6% / 15,4% / 74%; planejada 12,8% / 73,2% / 97,4%; só os iniciais 55,4%. No mesmo nível a equipe planejada fica perto da meta (~75%) em todos. Sem a função-chave, a Tartaruga-Mundo não perdoa (sem plano, 0% no mesmo nível: o golpe em cadeia derruba um atrás do outro). Os iniciais vão bem contra os chefes novos porque respondem às provas novas: o Pedregulho provoca (a Tartaruga) e as Escamas Reativas dele erguem escudo a cada golpe recebido (o triplo contra A Verdade), a Faísca investe (Velocidade) e a Nascente cura. A Verdade foi refeita depois da primeira medição: com os escudos valendo o mesmo de sempre, a equipe sem escudo vencia 41% e a cheia de escudos 67% (o sorteio decidia mais que o plano); agora cada escudo segura o triplo contra ela, a IA ergue escudos quando ela anuncia um golpe forte e o golpe imenso tem o tamanho que um escudo segura, e ela ficou mais forte (vida 14, dano 0,65): as equipes planejadas, com 2 ou 3 monstros de escudo, vencem ~73% e as sorteadas, com nenhum ou um, ~20%.
+
+**Medição da v0.42** (curas mais caras e cada uma com o seu papel: a Canção Serena não purifica mais e o Purificar é novo; `npm run sim-chefes`, a mesma rodada no código da v0.41 e no da v0.42). As curas mais fracas deixaram três chefes da segunda parte mais difíceis para a equipe planejada no mesmo nível, e eles foram recalibrados para voltar ao que eram (vida e dano em `bosses.json`); a Dama das Águas (81% → 73%) e a Rainha do Lodo (44% → 40%, já abaixo da meta antes; 80 lutas por caso) ficaram dentro da margem e não mudaram:
+
+| Chefe | Planejada no mesmo nível: v0.41 → v0.42 | Vida e dano | Depois de recalibrar (−10 / igual / +10) | Sem plano (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Quimera Ômega | 80% → 68% (60 lutas) | 5 / 1 → 4,7 / 0,97 | 8% / 74% / 100% | 2% / 18% / 96% | 36% |
+| Tartaruga-Mundo | 67% → 55% (60 lutas) | 9,5 / 0,9 → 8,6 / 0,83 | 0% / 66% / 100% | 0% / 0% / 32% | 74% |
+| Baleia Celeste | 68% → 38% (40 lutas) | 16 / 0,7 → 12,5 / 0,58 | 2% / 62% / 100% (73% noutra rodada de 40) | 0% / 34% / 94% | 56% |
+
+Depois de recalibrar: 50 lutas por caso. A Baleia sem plano ficou mais fácil (de ~18% para ~34% no mesmo nível): as equipes sem plano curam pouco e sentiram menos as curas novas do que a planejada, que vive delas contra o Canto dos Ecos. Os bandos também mudaram na v0.42 (mais difíceis: ~25% sem plano e ~60% planejada no mesmo nível; `npm run sim-estrategia`), mas nenhum chefe usa as regras de bando.
 
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
