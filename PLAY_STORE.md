@@ -45,7 +45,7 @@ O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redirecio
    GOOGLE_REDIRECT_URI=https://www.beast-arena.com/api/auth/google/callback
    ADMIN_USERS=seu_usuario
    ```
-   O `ADMIN_USERS` é o nome de usuário que o jogo cria para a sua conta (algo como `jogador_k3m9x2`): entre uma vez com a sua conta Google (ou vincule-a ao seu convidado), veja em **Mais › Conta** e ponha aqui. O cargo de administrador vale depois que o servidor reiniciar com a variável nova.
+   O `ADMIN_USERS` é o nome de usuário que o jogo cria para a sua conta (algo como `jogador_k3m9x2`): entre uma vez com a sua conta Google (ou vincule-a ao seu convidado), veja em **Menu › Ajustes › Conta** e ponha aqui. O cargo de administrador vale depois que o servidor reiniciar com a variável nova.
 4. **Settings › Networking › Custom Domain**: `www.beast-arena.com`, porta **8080**. A Railway mostra o **CNAME** que a HostGator precisa (algo como `xxxx.up.railway.app`) e, às vezes, um registro **TXT** de verificação.
 5. Um serviço só, com uma réplica só (o banco é um arquivo SQLite no volume). O plano Hobby da Railway basta para começar.
 
@@ -61,7 +61,7 @@ O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redirecio
 4. Em **Público-alvo**, **publique o app** (status "Em produção"). Enquanto ele estiver "Em teste", só entram os usuários de teste da lista.
 5. Em **Clientes › Criar cliente**: tipo **Aplicativo da Web**, nome "Beast Arena (servidor)" e, em **URIs de redirecionamento autorizados**, `https://www.beast-arena.com/api/auth/google/callback` (para testar no computador com `npm start`, acrescente `http://localhost:8080/api/auth/google/callback`). Origens JavaScript não são necessárias: o login é todo feito pelo servidor.
 6. Copie o **ID do cliente** e a **chave secreta do cliente** na hora (o painel pode não mostrar a chave de novo) e ponha na Railway: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI=https://www.beast-arena.com/api/auth/google/callback`. A chave secreta nunca entra no repositório.
-7. Confira: na tela inicial, **Fazer login com o Google** leva à página da Google e volta para o jogo; na primeira vez, o jogo pede o personagem. E **Jogar como convidado** › Mais › Conta › **Continuar com o Google** vincula o convidado (volta com "Conta Google vinculada").
+7. Confira: na tela inicial, **Fazer login com o Google** leva à página da Google e volta para o jogo; na primeira vez, o jogo pede o personagem. E **Jogar como convidado** › Menu › Ajustes › Conta › **Continuar com o Google** vincula o convidado (volta com "Conta Google vinculada").
 
 **Conferir**: `https://www.beast-arena.com/api/health` responde com a versão; o login com o Google funciona; as páginas `/privacidade.html`, `/termos.html` e `/excluir-conta.html` mostram o seu nome e e-mail; e o registro da Railway mostra `Beast Arena v... no ar` com o aviso `[lançamento] falta configurar: ...` listando o que ainda falta (as variáveis do login e as dos passos 5, 7 e 8). O GitHub confere a mesma imagem a cada mudança no servidor (`.github/workflows/servidor.yml`: liga o contêiner com um volume, como na Railway). Por fim, no GitHub, crie a variável `BEAST_HOST=www.beast-arena.com` (passo 3).
 
@@ -199,7 +199,7 @@ Em **Produção**, escolha os países (Brasil, e outros se quiser: o jogo é só
 | `RESPONSAVEL`, `CONTATO_EMAIL` | quem responde pelo jogo e o e-mail de contato, nas páginas legais |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | o cliente OAuth "Aplicativo da Web" do login com a conta Google (passo 1); a chave secreta nunca no repositório |
 | `GOOGLE_REDIRECT_URI` | o endereço de volta do login, igual ao cadastrado no cliente (`https://SEU-DOMINIO/api/auth/google/callback`); sem ela, vale o endereço com que o aparelho chegou |
-| `ADMIN_USERS` | nomes de usuário que viram administradores (o de cada conta aparece em Mais › Conta) |
+| `ADMIN_USERS` | nomes de usuário que viram administradores (o de cada conta aparece em Menu › Ajustes › Conta) |
 | `STORE_TEST=1` | compras simuladas (sem dinheiro) num servidor que não é o de desenvolvimento |
 
 No GitHub (Actions): variáveis `BEAST_HOST`, `ANDROID_PACKAGE` e, se a chave tiver outro apelido, `ANDROID_KEY_ALIAS`; segredos `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEYSTORE_BASE64`.

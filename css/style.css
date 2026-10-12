@@ -1271,3 +1271,102 @@ details.fold.how > summary { color: var(--muted); font-size: 17px; }
 .ab-row .ab-slot { margin-left: auto; color: var(--muted); font-size: 15px; white-space: nowrap; }
 .ab-row > .fold-body { padding: 6px 0 8px; }
 .detail-actions { margin: 8px 0 4px; }
+
+/* =============================================================
+   v0.45 (pedido do dono do jogo: "interface bem mais bonita, intuitiva e polida, separando os menus e deixando bem
+   simples para o jogador"): cabeçalho das telas com ícone e seta de voltar, abas internas em segmentos, o Menu em três
+   menus separados, a Bolsa em grade, listas vazias com ícone e um acabamento mais cuidado nos painéis e nas barras
+   ============================================================= */
+/* fileira que ficou sem botões (o "Voltar ao mundo" do pé das telas saiu): some */
+.btn-row:empty { display: none; }
+
+/* ---------- cabeçalho das telas (UI.screenHead) ---------- */
+.screen-head { position: relative; display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 2px solid rgba(93, 122, 140, 0.35); }
+.screen-head::after { content: ''; position: absolute; left: 0; bottom: -2px; width: 72px; height: 2px; background: var(--gold); }
+.screen-head h1 { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.screen-head .sh-text { flex: 1; min-width: 0; }
+.screen-head .sh-sub { color: var(--muted); font-size: 17px; margin-top: 2px; }
+.screen-head .sh-ico { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: linear-gradient(180deg, #2c4660, #1c2b3a); border: 2px solid var(--border2); color: var(--gold); box-shadow: 0 3px 0 #0a111a; }
+.screen-head .sh-back { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0;
+  background: var(--panel2); border: 2px solid var(--border2); color: var(--text); cursor: pointer; box-shadow: 0 3px 0 #0a111a; }
+.screen-head .sh-back:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
+.screen-head .hint-btn { flex-shrink: 0; }
+.screen-head .lab-dna { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--border2); font-size: 19px; }
+@media (hover: hover) { .screen-head .sh-back:hover { border-color: var(--teal); background: #2d4660; } }
+
+/* ---------- abas internas em segmentos (Screens.subTabs) ---------- */
+.subtabs { gap: 3px; margin: 0 0 12px; padding: 3px; background: var(--bg2); border: 2px solid var(--border); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.3); }
+.subtabs .btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 8px;
+  background: transparent; border: 2px solid transparent; box-shadow: none; color: var(--muted); }
+.subtabs .btn.active { background: linear-gradient(180deg, #33506b, #22364a); border-color: var(--gold); color: var(--gold); box-shadow: 0 2px 0 #0a111a; }
+.subtabs .btn .px-icon { width: 14px; height: 14px; }
+.subtabs .btn .badge { margin-left: 0; }
+.subtabs .btn:active:not(:disabled) { transform: none; box-shadow: none; }
+@media (hover: hover) { .subtabs .btn:hover:not(:disabled):not(.active) { background: rgba(255, 255, 255, 0.05); border-color: transparent; color: var(--text); } }
+/* celular em pé: o ícone em cima do rótulo (cabem 4 abas numa linha) */
+@media (max-width: 480px) {
+  .subtabs .btn { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 7px; white-space: nowrap; }
+  .subtabs .btn > span:not(.badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .subtabs .btn .badge { position: absolute; margin: 0; transform: translate(14px, -16px); }
+  .subtabs .btn { position: relative; }
+}
+
+/* ---------- Menu: três menus separados (Atividades, Loja, Ajustes) ---------- */
+.menu-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.menu-list .menu-tile { flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; min-height: 68px; padding: 10px 34px 10px 10px;
+  text-align: left; font-family: var(--body); font-size: inherit; background: linear-gradient(180deg, #26394d, var(--panel2)); border: 2px solid var(--border); box-shadow: 0 3px 0 #0a111a; }
+.menu-list .menu-tile::after { content: ''; position: absolute; right: 12px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left-color: var(--muted); }
+.menu-list .menu-tile:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
+.menu-tile .mt-ico { width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--bg2); border: 2px solid var(--border2); color: var(--gold); }
+.menu-tile .mt-ico .px-icon { width: 26px; height: 26px; }
+.menu-tile .mt-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.menu-tile .mt-text b { font-family: var(--pixel); font-size: 10px; font-weight: normal; line-height: 1.35; color: var(--text); }
+.menu-tile .mt-text small { font-size: 17px; line-height: 1.05; color: var(--muted); }
+.menu-list .menu-tile.gold { border-color: #8a6a24; }
+.menu-list .menu-tile.gold .mt-ico { border-color: var(--gold); }
+.menu-list .menu-tile.primary { border-color: var(--teal); background: linear-gradient(90deg, rgba(95, 212, 196, 0.16), var(--panel2) 70%); }
+.menu-list .menu-tile .badge { top: 8px; right: 10px; }
+@media (hover: hover) { .menu-list .menu-tile:hover { border-color: var(--teal); } }
+
+/* ---------- Bolsa em grade (Screens.bagTile / itemCard) ---------- */
+.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.bag-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: 92px; padding: 10px 4px 6px;
+  background: linear-gradient(180deg, #1a2a3b, var(--bg2)); border: 2px solid var(--border); color: var(--text); font-family: var(--body); cursor: pointer; box-shadow: 0 2px 0 #0a111a; }
+.bag-tile:active { transform: translateY(2px); box-shadow: none; }
+.bag-tile .bt-ico { position: relative; display: inline-flex; }
+.bag-tile .bt-qty { position: absolute; right: -12px; bottom: -6px; padding: 2px 3px; background: #0b121b; border: 1px solid var(--border2); color: var(--gold); font-family: var(--pixel); font-size: 7px; line-height: 1.2; }
+.bag-tile .bt-name { max-width: 100%; font-size: 15px; line-height: 1; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bag-tile.known { opacity: 0.6; }
+.item-row.in-use { border-color: var(--teal); margin-bottom: 10px; }
+.item-card .ic-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+.item-card .ic-head b { font-family: var(--pixel); font-size: 11px; font-weight: normal; line-height: 1.4; }
+@media (hover: hover) { .bag-tile:hover { border-color: var(--teal); } }
+/* o Empório na mesma grade (v0.45): o preço embaixo do nome; a poção fechada apagada, com o nível em que abre */
+.shop-tile { min-height: 104px; }
+.shop-tile .bt-price { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--gold); font-family: var(--pixel); font-size: 8px; line-height: 1; }
+.shop-tile .bt-price.short { color: var(--muted); }
+.shop-tile.locked { opacity: 0.5; border-style: dashed; }
+.shop-tile.locked .bt-qty { color: var(--muted); }
+
+/* o placar do Coliseu (v0.45): pontos, faixa e vitórias lado a lado */
+.pvp-score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 10px; }
+.pvp-score > div { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: rgba(10, 17, 26, 0.45); border: 1px solid rgba(93, 122, 140, 0.4); text-align: center; }
+.pvp-score b { font-family: var(--pixel); font-size: 12px; font-weight: normal; }
+
+/* ---------- lista vazia (UI.emptyState) ---------- */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 12px; text-align: center; color: var(--muted); background: rgba(20, 33, 49, 0.6); border: 2px dashed var(--border); }
+.empty-state .es-ico { color: var(--border2); }
+.empty-state p { margin: 0; max-width: 36ch; }
+
+/* ---------- acabamento ---------- */
+.panel { background: linear-gradient(180deg, #213347 0, var(--panel) 56px); }
+.panel > h2:first-child, .panel > .panel-head:first-child { padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid rgba(93, 122, 140, 0.35); }
+#topbar .res > span { padding: 2px 6px; background: rgba(10, 17, 26, 0.55); border: 1px solid rgba(93, 122, 140, 0.4); }
+#tabbar button.active { background: linear-gradient(180deg, rgba(255, 204, 77, 0.14), rgba(255, 204, 77, 0)); }
+#tabbar button.active .tab-ico { filter: drop-shadow(0 0 5px rgba(255, 204, 77, 0.5)); }
+@media (max-width: 480px) {
+  #topbar .res > span { padding: 2px 4px; }
+  .screen-head .sh-ico { width: 34px; height: 34px; }
+  .menu-list { grid-template-columns: 1fr; }
+}

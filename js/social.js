@@ -333,8 +333,8 @@ Object.assign(Screens, {
     Screens.topbar();
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Social'),
-      Screens.subTabs([['friends', 'Amigos'], ['map', 'Neste mapa'], ['party', 'Grupo'], ['mail', 'Correio' + (Game.badges.mail ? ' (' + Game.badges.mail + ')' : '')]], tab, (t) => Screens.social(t)),
+      UI.screenHead('Social'),
+      Screens.subTabs([['friends', 'Amigos', 'social', Game.badges.friends || null], ['map', 'Neste mapa', 'map'], ['party', 'Grupo', 'team'], ['mail', 'Correio', 'gift', Game.badges.mail || null]], tab, (t) => Screens.social(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));

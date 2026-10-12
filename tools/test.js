@@ -2526,7 +2526,8 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
       && /botão da montaria/.test(oficina) && /botão da montaria/.test(G.ITEMS.sl_barco.desc));
     const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), bag = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
     check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.menuBtn, h\.mountBtn/.test(wv));
-    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle' \? el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
+    // (v0.45: a Bolsa em grade; o botão Montar fica no cartão da sela)
+    check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle'\) return el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
   }
 }
 

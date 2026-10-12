@@ -153,8 +153,10 @@ function rewardText(r) {
 
 Object.assign(Screens, {
   // abas dentro de uma tela (Equipe › Monstros/Bolsa, Diário › ...)
+  // v0.45: em segmentos, com ícone e aviso ([id, rótulo, ícone?, aviso?])
   subTabs(list, cur, go) {
-    return el('div', { class: 'subtabs', role: 'tablist' }, list.map(([id, label]) => el('button', { class: 'btn small' + (id === cur ? ' active' : ''), role: 'tab', 'aria-selected': id === cur ? 'true' : 'false', onclick: () => { if (id !== cur) go(id); } }, label)));
+    return el('div', { class: 'subtabs', role: 'tablist' }, list.map(([id, label, icon, badge]) => el('button', { class: 'btn small' + (id === cur ? ' active' : ''), role: 'tab', 'aria-selected': id === cur ? 'true' : 'false', onclick: () => { if (id !== cur) go(id); } },
+      [icon ? UI.icon(icon, 14) : null, el('span', null, label), badge ? el('span', { class: 'badge' }, String(badge)) : null])));
   },
   // formulário rápido numa janela: fields [{ key, label, type, value, max, options }] => valores ou null
   form(title, fields, okLabel, danger) {
@@ -229,7 +231,7 @@ Object.assign(Screens, {
     Screens.topbar();
     const list = el('div', null, el('p', { class: 'muted' }, 'Carregando a bolsa...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Bolsa'),
+      UI.screenHead('Bolsa'),
       Screens.subTabs(Screens.BAG_TABS, tab, (t) => Screens.bag(t)),
       list,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
@@ -240,10 +242,15 @@ Object.assign(Screens, {
       if (Screens.current !== 'bag') return;
       list.innerHTML = '';
       const s = Game.s;
-      list.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Poções de docilização')].concat(POTION_IDS.filter((id) => !POTIONS[id].bound || s.potions[id] > 0).map((id) => el('div', { class: 'item-row' }, [
-        UI.itemIcon('p:' + id, 32),
-        el('div', { class: 'it-info' }, UI.fold(el('b', null, POTIONS[id].name + ' ×' + (s.potions[id] || 0)), () => el('span', { class: 'small muted' }, POTIONS[id].desc))),
-      ])))));
+      // v0.45 (pedido do dono do jogo: "interface bem mais bonita, intuitiva e polida"): a Bolsa em grade, como nos
+      // jogos: o ícone e a quantidade de cada item; tocar abre o cartão do item com o que dá para fazer com ele.
+      // Só aparece o que o jogador tem (as poções que faltam ficam no Empório)
+      const pots = POTION_IDS.filter((id) => (s.potions[id] || 0) > 0);
+      list.appendChild(el('div', { class: 'panel' }, [
+        el('div', { class: 'row panel-head' }, [el('h2', null, 'Poções de docilização'), UI.hint('Para trazer os monstros vencidos para a equipe. Cada poção é boa até um estágio do jogo: acima dele, perde força. O Vendedor Kenji, no Empório, vende as do seu estágio.')]),
+        pots.length ? el('div', { class: 'bag-grid' }, pots.map((id) => Screens.bagTile('p:' + id, POTIONS[id].name, s.potions[id], () => Screens.itemCard({ icon: 'p:' + id, name: POTIONS[id].name, qty: s.potions[id], desc: POTIONS[id].desc }))))
+          : UI.emptyState('potion', 'Nenhuma poção. O Vendedor Kenji, no Empório da vila, vende as do seu estágio.'),
+      ]));
       const groups = [['consumable', 'Consumíveis', 'Use fora da luta: toque em Usar. Comidas para a equipe, de bônus, frascos de energia, elixires e petiscos não pedem monstro; remédios e tintas pedem.'],
         ['resource', 'Recursos das profissões', 'Coletados no mapa e extraídos pelo Caçador: ingredientes das receitas. Vendem no Vendedor e no Mercado de Jogadores.'],
         ['tool', 'Ferramentas', 'A melhor que você pode usar (até o nível da profissão) entra sozinha na coleta.'],
@@ -253,10 +260,20 @@ Object.assign(Screens, {
         ['material', 'Materiais', 'Caem dos monstros selvagens. Venda no Vendedor ou guarde para missões.'], ['token', 'Insígnias', 'Provas de vitórias especiais.'], ['quest', 'Itens de história', 'Importantes para as missões; não podem ser vendidos nem trocados.']];
       const RAR = (x) => (x.rarity ? JOB_RARITY_IDS.indexOf(x.rarity) : 0);
       const g = gearOf(s);
+      // o que dá para fazer com cada tipo de item (o botão do cartão)
+      const actionOf = (kind, it, close) => {
+        const go = (fn) => () => { close(); fn(); };
+        if (kind === 'consumable') return el('button', { class: 'btn primary', onclick: go(() => Screens.useItem(it)) }, 'Usar');
+        if (kind === 'recipe') return it.known ? el('span', { class: 'small muted' }, 'Você já conhece esta receita.') : el('button', { class: 'btn primary', onclick: go(() => Screens.learnRecipe(it.id, () => Screens.bag())) }, 'Aprender');
+        if (kind === 'saddle') return el('button', { class: 'btn primary', onclick: go(() => Screens.rideSaddle(it.id, () => Screens.bag())) }, 'Montar');
+        if (kind === 'jewel' || kind === 'skin') return el('button', { class: 'btn primary', onclick: go(() => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); })) }, 'Equipar');
+        if (kind === 'event') return el('button', { class: 'btn primary', onclick: go(() => Screens.events()) }, 'Eventos');
+        return null;
+      };
       for (const [kind, title, note] of groups) {
         const items = r.items.filter((x) => x.kind === kind);
         // a sela em uso (equipada) fica no topo das Selas, com Descer/Montar (v0.32.1)
-        const inUse = kind === 'saddle' && g.sela ? el('div', { class: 'item-row' }, [
+        const inUse = kind === 'saddle' && g.sela ? el('div', { class: 'item-row in-use' }, [
           Screens.itemIcon(g.sela),
           el('div', { class: 'it-info' }, UI.fold(el('b', null, ITEMS[g.sela].name + (g.mounted ? ' · montado' : ' · em uso, a pé')), () => el('span', { class: 'small muted' }, Screens.itemDesc(ITEMS[g.sela])))),
           el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.mount', { on: !g.mounted }); Sound.play('ui'); Screens.bag(); }) }, g.mounted ? 'Descer' : 'Montar'),
@@ -264,21 +281,39 @@ Object.assign(Screens, {
         if (!items.length && !inUse) continue;
         // profissões: por profissão, nível e raridade
         if (items.length && items[0].job) items.sort((a, b) => (a.job < b.job ? -1 : a.job > b.job ? 1 : (a.lv || 0) - (b.lv || 0) || RAR(a) - RAR(b) || (a.name < b.name ? -1 : 1)));
-        list.appendChild(el('div', { class: 'panel' }, [el('div', { class: 'row panel-head' }, [el('h2', null, title + (items.length > 6 ? ' (' + items.length + ')' : '')), UI.hint(note)]), inUse].concat(items.map((it) => el('div', { class: 'item-row' }, [
-          Screens.itemIcon(ITEMS[it.id] ? it.id : it),
-          el('div', { class: 'it-info' }, UI.fold(el('b', null, it.name + ' ×' + it.qty), () => [
-            el('span', { class: 'small muted' }, (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : '')),
-            ITEMS[it.id] && kind === 'skin' ? Screens.outPreview(it.id) : null,
-          ])),
-          kind === 'consumable' ? el('button', { class: 'btn small primary', onclick: () => Screens.useItem(it) }, 'Usar')
-            : kind === 'recipe' ? (it.known ? el('span', { class: 'small muted' }, 'Já conhece') : el('button', { class: 'btn small primary', onclick: () => Screens.learnRecipe(it.id, () => Screens.bag()) }, 'Aprender'))
-              : kind === 'saddle' ? el('button', { class: 'btn small primary', onclick: () => Screens.rideSaddle(it.id, () => Screens.bag()) }, 'Montar')
-              : ['jewel', 'skin'].includes(kind) ? el('button', { class: 'btn small primary', onclick: () => Game.act(async () => { await Game.cmd('jobs.equip', { item: it.id }); UI.toast(it.name + ' equipado.', 'ok'); Screens.bag(); }) }, 'Equipar')
-                : kind === 'event' ? el('button', { class: 'btn small primary', onclick: () => Screens.events() }, 'Eventos') : null,
-        ])))));
+        list.appendChild(el('div', { class: 'panel' }, [
+          el('div', { class: 'row panel-head' }, [el('h2', null, title + ' (' + items.length + ')'), UI.hint(note)]),
+          inUse,
+          items.length ? el('div', { class: 'bag-grid' }, items.map((it) => Screens.bagTile(ITEMS[it.id] ? it.id : it, it.name, it.qty, () => Screens.itemCard({
+            icon: ITEMS[it.id] ? it.id : it, name: it.name, qty: it.qty,
+            desc: (ITEMS[it.id] ? Screens.itemDesc(Object.assign({}, ITEMS[it.id], { desc: it.desc })) : it.desc) + (it.sell ? ' Vende por ' + it.sell + ' ouro.' : ''),
+            preview: ITEMS[it.id] && kind === 'skin' ? () => Screens.outPreview(it.id) : null,
+            action: (close) => actionOf(kind, it, close),
+          }), { known: kind === 'recipe' && it.known }))) : null,
+        ]));
       }
-      if (!r.items.length) list.appendChild(el('p', { class: 'panel muted' }, 'Nenhum item ainda. Monstros selvagens vencidos deixam materiais; o Vendedor vende Tônicos, Elixires e Sementes da Vida.'));
+      if (!r.items.length) list.appendChild(UI.emptyState('bag', 'Nenhum item ainda. Monstros selvagens vencidos deixam materiais; o Vendedor vende Tônicos, Elixires e Sementes da Vida.'));
     });
+  },
+  // v0.45: um item da Bolsa (o ícone, a quantidade e o nome embaixo)
+  bagTile(icon, name, qty, onclick, o = {}) {
+    return el('button', { class: 'bag-tile' + (o.known ? ' known' : ''), type: 'button', title: name, onclick }, [
+      el('span', { class: 'bt-ico' }, [Screens.itemIcon(icon, 32), qty > 1 ? el('span', { class: 'bt-qty' }, '×' + fmtAmount(qty)) : null]),
+      el('span', { class: 'bt-name' }, name),
+    ]);
+  },
+  // o cartão do item: o nome no alto, o ícone grande, o que ele faz e o botão do que dá para fazer com ele (sub: uma
+  // linha embaixo do nome, como o preço no Empório)
+  itemCard(c) {
+    const body = el('div', { class: 'item-card' }, [
+      el('div', { class: 'ic-head' }, [Screens.itemIcon(c.icon, 48), el('div', null, [c.sub ? el('b', null, c.sub) : null, el('div', { class: 'small muted' }, 'Na bolsa: ' + fmtAmount(c.qty))])]),
+      c.desc ? el('p', { class: 'small' }, c.desc) : null,
+      c.preview ? c.preview() : null,
+    ]);
+    const md = UI.modal(body, { title: c.name, narrow: true });
+    const act = c.action ? c.action(() => md.close()) : null;
+    if (act) body.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [act]));
+    return md;
   },
   async useItem(it) {
     const use = it.use || {};
@@ -333,6 +368,9 @@ Object.assign(Screens, {
   },
 
   // ---------------- Loja (comprar e vender, perto do Vendedor) ----------------
+  // v0.45 (pedido do dono do jogo: "interface bem mais bonita, intuitiva e polida"): o Empório em grade, como a Bolsa;
+  // tocar num item abre o cartão com o que ele faz, o preço e Comprar. Poção ainda fechada aparece apagada, com o cadeado
+  // e o nível em que abre (o servidor confere tudo de novo no shop.buy)
   shop(tab) {
     tab = tab || 'buy';
     Screens.current = 'shop';
@@ -340,55 +378,62 @@ Object.assign(Screens, {
     Tips.maybe('loja');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Loja'),
-      Screens.subTabs([['buy', 'Comprar'], ['sell', 'Vender']], tab, (t) => Screens.shop(t)),
+      UI.screenHead('Empório', { hint: 'Poções de docilização e remédios para usar fora da luta. Cada poção é feita para um estágio da jornada: '
+        + 'a seguinte é mais forte e mais cara, e cada uma perde força contra monstros acima do nível em que é boa. '
+        + 'As mais fortes chegam à loja quando o seu monstro mais forte chega ao nível delas.' }),
+      Screens.subTabs([['buy', 'Comprar', 'shop'], ['sell', 'Vender', 'coin']], tab, (t) => Screens.shop(t)),
       body,
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
+    const failed = () => { if (Screens.current === 'shop' && body.textContent === 'Carregando...') { body.innerHTML = ''; body.appendChild(UI.emptyState('shop', 'O Empório só abre perto do Vendedor Kenji, a leste da praça da vila.')); } };
     Game.load(async () => {
       const s = Game.s;
       if (tab === 'buy') {
         const r = await Game.cmd('shop.list');
         if (Screens.current !== 'shop') return;
         body.innerHTML = '';
-        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização e remédios para usar fora da luta. Cada poção é feita para um estágio da jornada: '
-          + 'a seguinte é mais forte e mais cara, e cada uma perde força contra monstros acima do nível em que é boa. '
-          + 'As mais fortes chegam à loja quando o seu monstro mais forte chega ao nível delas.'));
-        const grid = el('div', { class: 'grid cols-3' });
-        for (const it of r.catalog) {
-          // poção ainda fechada (o monstro mais forte abaixo do nível dela): aparece apagada, com o nível em que abre
-          if (it.locked) {
-            grid.appendChild(el('div', { class: 'panel shop-locked' }, [
-              el('div', { class: 'row shop-head' }, [UI.itemIcon('p:' + it.id, 32), el('h3', { style: { margin: 0 } }, it.name)]),
-              el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Abre quando um monstro seu chegar ao nível ' + it.level + ' (o seu mais forte: ' + r.top + ') · ' + it.price + ' ouro'),
-            ]));
-            continue;
-          }
+        const card = (it) => {
+          const icon = it.type === 'potion' ? 'p:' + it.id : it.id;
           const have = it.type === 'potion' ? (s.potions[it.id] || 0) : ((s.items || {})[it.id] || 0);
-          const buy = (n) => Game.act(async () => {
+          const buy = (n, close) => Game.act(async () => {
             await Game.cmd('shop.buy', it.type === 'potion' ? { potion: it.id, qty: n } : { item: it.id, qty: n });
+            close();
             UI.toast('Comprou ' + n + 'x ' + it.name + '.', 'ok');
             Sound.play('coin');
             Screens.shop('buy');
           });
-          grid.appendChild(el('div', { class: 'panel' }, [
-            el('div', { class: 'row shop-head' }, [UI.itemIcon(it.type === 'potion' ? 'p:' + it.id : it.id, 48), el('h2', { style: { margin: 0 } }, it.name)]),
-            el('p', { class: 'small', style: { marginTop: '8px' } }, it.desc),
-            el('p', { class: 'small' }, ['Preço: ', el('span', { class: 'gold-text' }, it.price + ' ouro'), ' · Você tem: ' + have]),
-            el('div', { class: 'btn-row' }, [
-              el('button', { class: 'btn primary', disabled: s.gold < it.price || null, onclick: () => buy(1) }, 'Comprar 1'),
-              el('button', { class: 'btn', disabled: s.gold < it.price * 5 || null, onclick: () => buy(5) }, 'Comprar 5'),
-            ]),
+          const md = Screens.itemCard({
+            icon, name: it.name, qty: have, sub: fmtAmount(it.price) + ' ouro cada',
+            desc: it.locked ? 'Abre quando um monstro seu chegar ao nível ' + it.level + ' (o seu mais forte: ' + r.top + ').' : it.desc,
+            action: (close) => (it.locked ? el('span', { class: 'small muted' }, it.price + ' ouro') : el('div', { class: 'btn-row' }, [
+              el('button', { class: 'btn primary', disabled: s.gold < it.price || null, onclick: () => buy(1, close) }, ['Comprar 1 · ', el('span', { class: 'gold-text' }, fmtAmount(it.price))]),
+              el('button', { class: 'btn', disabled: s.gold < it.price * 5 || null, onclick: () => buy(5, close) }, ['Comprar 5 · ', el('span', { class: 'gold-text' }, fmtAmount(it.price * 5))]),
+            ])),
+          });
+          return md;
+        };
+        const tile = (it) => el('button', { class: 'bag-tile shop-tile' + (it.locked ? ' locked' : ''), type: 'button', title: it.name, onclick: () => card(it) }, [
+          el('span', { class: 'bt-ico' }, [Screens.itemIcon(it.type === 'potion' ? 'p:' + it.id : it.id, 32), it.locked ? el('span', { class: 'bt-qty' }, 'Nv ' + it.level) : null]),
+          el('span', { class: 'bt-name' }, it.name),
+          el('span', { class: 'bt-price' + (s.gold < it.price && !it.locked ? ' short' : '') }, [UI.icon('coin', 8), ' ' + fmtAmount(it.price)]),
+        ]);
+        const pots = r.catalog.filter((it) => it.type === 'potion' && !POTIONS[it.id].boss);
+        const boss = r.catalog.filter((it) => it.type === 'potion' && POTIONS[it.id].boss);
+        const rest = r.catalog.filter((it) => it.type !== 'potion');
+        for (const [title, list, note] of [['Poções de docilização', pots, 'Uma escada: a seguinte é mais forte e mais cara. As especiais (Bando, Divina) são feitas para um tipo de monstro. Apagada = abre quando o seu monstro mais forte chegar ao nível dela.'],
+          ['Poções de chefe', boss, 'As únicas que docilizam chefes: uma tentativa por vitória.'], ['Remédios', rest, 'Para usar fora da luta, na Bolsa.']]) {
+          if (!list.length) continue;
+          body.appendChild(el('div', { class: 'panel' }, [
+            el('div', { class: 'row panel-head' }, [el('h2', null, title), UI.hint(note)]),
+            el('div', { class: 'bag-grid' }, list.map(tile)),
           ]));
         }
-        body.appendChild(grid);
         return;
       }
       const r = await Game.cmd('bag.list');
       if (Screens.current !== 'shop') return;
       body.innerHTML = '';
       const sellable = r.items.filter((x) => x.sell > 0 && x.kind !== 'quest' && !x.bound);
-      if (!sellable.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nada para vender. Materiais caem dos monstros selvagens que você vence.')); return; }
+      if (!sellable.length) { body.appendChild(UI.emptyState('coin', 'Nada para vender. Materiais caem dos monstros selvagens que você vence.')); return; }
       body.appendChild(el('div', { class: 'panel' }, sellable.map((it) => {
         const sell = (n) => Game.act(async () => {
           const res = await Game.cmd('shop.sell', { item: it.id, qty: n });
@@ -404,12 +449,13 @@ Object.assign(Screens, {
           it.qty > 1 ? el('button', { class: 'btn small gold', onclick: () => sell(it.qty) }, 'Todos (' + it.sell * it.qty + ')') : null,
         ]);
       })));
-    });
+    }).then(failed);
   },
 
   // ---------------- Diário: missões, bestiário, conquistas ----------------
   diaryTabs(cur) {
-    return Screens.subTabs([['quests', 'Missões'], ['daily', 'Diárias'], ['dex', 'Bestiário'], ['ach', 'Conquistas']], cur,
+    const dl = Game.s ? dailyMissionView(Game.s, Date.now()).filter((m) => !m.got && m.n >= m.count).length : 0;
+    return Screens.subTabs([['quests', 'Missões', 'quest'], ['daily', 'Diárias', 'calendar', dl || null], ['dex', 'Bestiário', 'team'], ['ach', 'Conquistas', 'trophy']], cur,
       (t) => (t === 'quests' ? Screens.quests() : t === 'daily' ? Screens.dailyMissions() : t === 'dex' ? Screens.dex() : Screens.achievements()));
   },
   // missões diárias: cada uma dá energia; somadas, mais um dia inteiro de energia (o dobro da base do dia)
@@ -421,7 +467,7 @@ Object.assign(Screens, {
     const list = dailyMissionView(Game.s, Date.now());
     const total = list.reduce((a, m) => a + m.energy, 0), got = list.filter((m) => m.got).reduce((a, m) => a + m.energy, 0);
     const box = el('div', null, [
-      el('h1', null, 'Diário'), Screens.diaryTabs('daily'),
+      UI.screenHead('Diário'), Screens.diaryTabs('daily'),
       el('p', { class: 'small' }, ['Hoje: ', el('b', { class: 'energy-text' }, '+' + got), ' de ' + total + ' de energia das missões diárias (a energia recupera ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia sozinha; as missões dão mais um dia inteiro). Zeram à meia-noite (UTC).']),
     ]);
     const grid = el('div', { class: 'grid cols-2' });
@@ -452,7 +498,7 @@ Object.assign(Screens, {
     Screens.current = 'dex';
     Screens.topbar();
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
-    UI.setScreen(el('div', null, [el('h1', null, 'Diário'), Screens.diaryTabs('dex'), body, el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()])]));
+    UI.setScreen(el('div', null, [UI.screenHead('Diário'), Screens.diaryTabs('dex'), body]));
     Game.load(async () => {
       const r = await Net.cmd('dex.list');
       if (Screens.current !== 'dex') return;
@@ -487,7 +533,7 @@ Object.assign(Screens, {
     Screens.current = 'ach';
     Screens.topbar();
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
-    UI.setScreen(el('div', null, [el('h1', null, 'Diário'), Screens.diaryTabs('ach'), body, el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()])]));
+    UI.setScreen(el('div', null, [UI.screenHead('Diário'), Screens.diaryTabs('ach'), body]));
     Game.load(async () => {
       const r = await Net.cmd('achievements.list');
       if (Screens.current !== 'ach') return;
@@ -532,7 +578,7 @@ Object.assign(Screens, {
     Screens.current = 'pass';
     Screens.topbar();
     Tips.maybe('passe');
-    const box = el('div', null, [el('h1', null, 'Passe de Temporada'), el('p', { class: 'muted' }, 'Carregando...')]);
+    const box = el('div', null, [UI.screenHead('Passe de Temporada'), el('p', { class: 'muted' }, 'Carregando...')]);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
     Game.load(async () => {
@@ -657,7 +703,7 @@ Object.assign(Screens, {
       list.appendChild(row);
     });
     box.innerHTML = '';
-    box.appendChild(el('h1', null, 'Passe de Temporada'));
+    box.appendChild(UI.screenHead('Passe de Temporada'));
     box.appendChild(hero);
     if (feat) box.appendChild(feat);
     if (next) box.appendChild(next);
@@ -708,20 +754,19 @@ Object.assign(Screens, {
     const boosts = Object.entries(s.boosts || {}).filter(([, b]) => b && b.wins > 0);
     const BOOST_NAME = { xp: 'XP', gold: 'Ouro', dna: 'DNA' };
     const box = el('div', null, [
-      el('h1', null, 'Loja de Cristais'),
+      UI.screenHead('Loja de Cristais', { hint: 'Atalhos: bônus que contam por vitória (lutas contra selvagens, treinadores e chefes) e se somam se você comprar de novo. '
+        + 'Poções: as garantidas e itens que também se conseguem jogando (Vendedor, chefes e prêmios). Visual: deixa seus monstros com a sua cara, sem mudar a força deles. '
+        + 'Comprar: pacotes de cristais.' }),
       el('div', { class: 'crystal-balance' }, [UI.icon('crystal', 20), el('b', { class: 'crystal-text' }, fmtInt(s.crystals || 0)), el('span', { class: 'muted' }, ' cristais'),
         el('button', { class: 'btn small', onclick: () => Screens.crystalLog() }, 'Extrato')]),
       boosts.length ? el('p', { class: 'small ok-text' }, 'Bônus ativos: ' + boosts.map(([k, b]) => BOOST_NAME[k] + ' +' + Math.round((b.mult - 1) * 100) + '% (' + b.wins + ' vitórias)').join(' · ')) : null,
-      Screens.subTabs([['boost', 'Atalhos'], ['goods', 'Poções'], ['look', 'Visual'], ['buy', 'Comprar']], tab, (t) => Screens.crystalShop(t)),
+      Screens.subTabs([['boost', 'Atalhos', 'bolt'], ['goods', 'Poções', 'potion'], ['look', 'Visual', 'person'], ['buy', 'Comprar', 'crystal']], tab, (t) => Screens.crystalShop(t)),
     ]);
     const body = el('div', null);
     box.appendChild(body);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
     if (tab === 'buy') { Screens.crystalPacks(body); return; }
-    body.appendChild(el('p', { class: 'small muted' }, tab === 'boost' ? 'Atalhos para ir mais rápido. Os bônus contam por vitória (lutas contra selvagens, treinadores e chefes) e se somam se você comprar de novo.'
-      : tab === 'goods' ? 'Poções e itens que também se conseguem jogando (Vendedor, chefes e prêmios).'
-        : 'Deixe seus monstros com a sua cara. Não muda a força deles.'));
     const grid = el('div', { class: 'grid cols-3' });
     for (const id of CRYSTAL_SHOP_IDS) {
       const o = CRYSTAL_SHOP[id];
@@ -867,9 +912,8 @@ Object.assign(Screens, {
     Tips.maybe('mercado');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Mercado de Jogadores'),
-      el('p', { class: 'small muted' }, 'Quem vende escolhe o preço em cristais e quem compra escolhe a melhor oferta. O que está à venda fica guardado no mercado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa.'),
-      Screens.subTabs([['gold', 'Ouro'], ['dna', 'DNA'], ['items', 'Itens'], ['monsters', 'Monstros'], ['mine', 'Minhas']], tab, (t) => Screens.market(t)),
+      UI.screenHead('Mercado', { sub: 'de jogadores, em cristais', hint: 'Quem vende escolhe o preço em cristais e quem compra escolhe a melhor oferta. O que está à venda fica guardado no mercado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa.' }),
+      Screens.subTabs([['gold', 'Ouro', 'coin'], ['dna', 'DNA', 'dna'], ['items', 'Itens', 'bag'], ['monsters', 'Monstros', 'team'], ['mine', 'Minhas', 'person']], tab, (t) => Screens.market(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
@@ -911,9 +955,9 @@ Object.assign(Screens, {
         o.mine ? el('span', { class: 'small muted' }, 'sua') : el('button', { class: 'btn small primary', disabled: !r.open || !can || null, onclick: () => Screens.marketFill(o, side === 'sell' ? 'Comprar ' + t.what + ' por ' + o.price + ' cristais?' : 'Entregar ' + t.what + ' e receber ' + (o.price - Math.max(1, Math.ceil(o.price * MARKET_FEE))) + ' cristais (' + o.price + ' menos a taxa)?') }, side === 'sell' ? 'Comprar' : 'Vender'),
       ]);
     };
-    body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'À venda'), el('p', { class: 'small muted' }, 'Mais baratos primeiro. Você paga os cristais e leva o lote inteiro.')]
+    body.appendChild(el('div', { class: 'panel' }, [el('div', { class: 'row panel-head' }, [el('h2', null, 'À venda'), UI.hint('Mais baratos primeiro. Você paga os cristais e leva o lote inteiro.')])]
       .concat(r.sells.length ? r.sells.map((o) => row(o, 'sell')) : [el('p', { class: 'muted' }, 'Ninguém está vendendo ' + name + ' agora.')])));
-    body.appendChild(el('div', { class: 'panel' }, [el('h2', null, 'Pedidos de compra'), el('p', { class: 'small muted' }, 'Quem paga mais primeiro. Você entrega o ' + name + ' e recebe os cristais (menos a taxa).')]
+    body.appendChild(el('div', { class: 'panel' }, [el('div', { class: 'row panel-head' }, [el('h2', null, 'Pedidos de compra'), UI.hint('Quem paga mais primeiro. Você entrega o ' + name + ' e recebe os cristais (menos a taxa).')])]
       .concat(r.buys.length ? r.buys.map((o) => row(o, 'buy')) : [el('p', { class: 'muted' }, 'Ninguém está pedindo ' + name + ' agora.')])));
   },
   // nova oferta de ouro/DNA (venda ou pedido de compra), com o preço por unidade na hora
@@ -1138,8 +1182,7 @@ Object.assign(Screens, {
     Tips.maybe('energia');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando o Coliseu...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Coliseu'),
-      el('p', { class: 'muted' }, 'Enfrente a equipe de defesa de outros domadores e suba no ranking da temporada. As lutas são simuladas no servidor com as duas equipes de vida cheia (a vida dos seus monstros não muda).'),
+      UI.screenHead('Coliseu', { hint: 'Enfrente a equipe de defesa de outros domadores e suba no ranking da temporada. As lutas são simuladas no servidor com as duas equipes de vida cheia (a vida dos seus monstros não muda).' }),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
@@ -1150,9 +1193,14 @@ Object.assign(Screens, {
       body.innerHTML = '';
       const days = Math.max(0, Math.ceil((P.season.end - Date.now()) / 86400e3));
       body.appendChild(el('div', { class: 'panel' }, [
-        el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Temporada ' + P.season.n), el('span', { class: 'chip' }, 'termina em ' + days + ' dia(s)')]),
-        el('p', { style: { marginTop: '8px' } }, ['Pontuação: ', el('b', { class: 'gold-text' }, String(P.rating)), ' · Faixa ', el('b', null, P.tier), P.rank ? ' · ' + P.rank + 'º lugar' : '', ' · ' + P.wins + ' vitórias, ' + P.losses + ' derrotas']),
-        el('p', { class: 'small muted' }, ['Cada luta gasta ' + P.energy.cost + ' de energia (você tem ', el('b', { class: 'energy-text' }, String(P.energy.v)), '). Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).']),
+        el('div', { class: 'row panel-head' }, [el('h2', null, 'Temporada ' + P.season.n),
+          UI.hint('Cada luta gasta ' + P.energy.cost + ' de energia. Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).')]),
+        el('div', { class: 'pvp-score' }, [
+          el('div', null, [el('b', { class: 'gold-text' }, String(P.rating)), el('span', { class: 'small muted' }, 'pontos')]),
+          el('div', null, [el('b', null, P.tier), el('span', { class: 'small muted' }, P.rank ? P.rank + 'º lugar' : 'faixa')]),
+          el('div', null, [el('b', null, P.wins + ' / ' + P.losses), el('span', { class: 'small muted' }, 'vitórias / derrotas')]),
+        ]),
+        el('p', { class: 'small muted' }, 'A temporada termina em ' + days + ' dia(s).'),
         el('div', { class: 'btn-row' }, [
           el('button', { class: 'btn', onclick: () => Screens.pvpRanking() }, 'Ranking'),
           el('button', { class: 'btn', onclick: () => Screens.pvpLog(P.log) }, 'Histórico'),
@@ -1160,8 +1208,7 @@ Object.assign(Screens, {
       ]));
       const def = P.defense.map((id) => Game.mon(id)).filter(Boolean);
       body.appendChild(el('div', { class: 'panel' }, [
-        el('h2', null, 'Sua defesa'),
-        el('p', { class: 'small muted' }, 'Outros domadores enfrentam esta equipe quando quiserem (mesmo com você fora do jogo). Sem defesa, você não aparece como oponente.'),
+        el('div', { class: 'row panel-head' }, [el('h2', null, 'Sua defesa'), UI.hint('Outros domadores enfrentam esta equipe quando quiserem (mesmo com você fora do jogo). Sem defesa, você não aparece como oponente.')]),
         def.length ? el('div', { class: 'grid mgrid compact' }, def.map((m) => UI.monsterCard(m, { hideHp: true, ignoreKo: true }))) : el('p', { class: 'danger-text small' }, 'Nenhuma equipe de defesa escolhida.'),
         el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', onclick: async () => {
           const ids = await Screens.pickMonsters({ title: 'Equipe de defesa', list: Object.values(Game.s.monsters), max: 3, min: 0, selected: P.defense, allowKo: true, note: 'Até 3 monstros (lutam de vida cheia).', okLabel: 'Salvar defesa' });
@@ -1171,8 +1218,7 @@ Object.assign(Screens, {
       ]));
       const offersBox = el('div', null);
       body.appendChild(el('div', { class: 'panel' }, [
-        el('h2', null, 'Oponentes'),
-        el('p', { class: 'small muted' }, 'O Coliseu escolhe 3 oponentes perto da sua pontuação. Para lutar, esteja perto da Mestra do Coliseu (na vila).'),
+        el('div', { class: 'row panel-head' }, [el('h2', null, 'Oponentes'), UI.hint('O Coliseu escolhe 3 oponentes perto da sua pontuação. Para lutar, esteja perto da Mestra do Coliseu (na vila). Cada luta gasta ' + P.energy.cost + ' de energia.')]),
         el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', disabled: P.energy.v < P.energy.cost || null, onclick: () => Game.act(async () => {
           const res = await Game.cmd('pvp.search');
           Screens.pvpOffers = { at: Date.now(), list: res.offers };
@@ -1655,7 +1701,7 @@ Object.assign(Screens, {
       el('button', { class: 'btn small', onclick: () => Screens.joyPlace() }, 'Mudar posição'),
     ]);
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
-      el('h1', null, 'Configurações'),
+      UI.screenHead('Configurações'),
       el('div', { class: 'panel' }, [
         el('h2', null, 'Som'),
         range('sfx', 'Efeitos'),
@@ -1689,7 +1735,6 @@ Object.assign(Screens, {
         el('p', { class: 'small muted' }, 'As dicas aparecem uma vez, na hora certa. Quer ver todas de novo?'),
         el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => Game.act(() => Tips.reset()) }, 'Rever as dicas')]),
       ]) : null,
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
     ]));
   },
 
@@ -1710,7 +1755,7 @@ Object.assign(Screens, {
     const who = el('p', { class: 'small muted' }, 'Usuário (para falar com a equipe do jogo): ' + Game.account.username + (Game.isStaff() ? ' · equipe (' + (Game.isAdmin() ? 'administrador' : 'moderador') + ')' : ''));
     const guest = Game.isGuest();
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
-      el('h1', null, 'Conta'),
+      UI.screenHead('Conta'),
       guest ? el('div', { class: 'panel' }, [
         el('h2', null, 'Conta de convidado'),
         el('p', { class: 'small' }, 'Vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'),
@@ -1742,7 +1787,15 @@ Object.assign(Screens, {
           });
         } }, 'Apagar minha conta'),
       ]),
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
+      // v0.45: o "Apagar progresso" saiu do menu (fica aqui, junto do que apaga dados)
+      Game.s ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Recomeçar do zero'),
+        el('p', { class: 'small' }, 'Apaga o progresso desta conta e você volta ao começo, com a equipe inicial. A conta continua. Não dá para desfazer.'),
+        el('button', { class: 'btn danger', onclick: async () => {
+          if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta ao começo, com a equipe inicial. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
+          Game.act(async () => { await Game.cmd('account.reset'); Screens.starter(); });
+        } }, 'Apagar progresso'),
+      ]) : null,
     ]));
   },
 
@@ -1756,7 +1809,7 @@ Object.assign(Screens, {
     if (Game.s) Screens.topbar(); else UI.hideChrome();
     const body = el('div', null);
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Moderação'),
+      UI.screenHead('Moderação'),
       Screens.subTabs([['reports', 'Denúncias'], ['player', 'Jogador'], ['log', 'Registro']].concat(Game.isAdmin() ? [['admin', 'Admin']] : []), tab, (t) => Screens.moderation(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),

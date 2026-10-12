@@ -66,7 +66,7 @@ const Game = {
     google: 'A Google não confirmou o login. Tente de novo.',
     limite: 'Muitas tentativas. Espere alguns minutos.',
     config: 'O login com o Google ainda não está configurado neste servidor.',
-    vinculo: 'O vínculo com a conta Google expirou. Tente de novo em Mais › Conta.',
+    vinculo: 'O vínculo com a conta Google expirou. Tente de novo em Menu › Ajustes › Conta.',
   },
   // lê e tira do endereço a volta do login (o código vale uma vez só e por 2 minutos); mode: 'vincular' na volta do vínculo
   authReturn() {
@@ -88,7 +88,7 @@ const Game = {
   async playAsGuest() {
     await Net.guest();
     await this.loadMe();
-    UI.toast('Bem-vindo! Você está jogando como convidado: vincule sua conta Google em Mais › Conta para não perder o progresso.', 'ok', 6000);
+    UI.toast('Bem-vindo! Você está jogando como convidado: vincule sua conta Google em Menu › Ajustes › Conta para não perder o progresso.', 'ok', 6000);
     this.continueGame();
   },
   // vincular a conta Google (convidado): vai à página da Google e volta (Game.boot -> finishLink)
@@ -201,7 +201,7 @@ const Game = {
 
   async logout() {
     // convidado: sem a conta Google vinculada, sair perde o caminho de volta para este progresso
-    if (this.isGuest() && !(await UI.confirm('Você está jogando como convidado. Ao sair, só dá para voltar a este progresso se vincular uma conta Google antes (Mais › Conta). Sair mesmo assim?', 'Sair mesmo assim', true))) return;
+    if (this.isGuest() && !(await UI.confirm('Você está jogando como convidado. Ao sair, só dá para voltar a este progresso se vincular uma conta Google antes (Menu › Ajustes › Conta). Sair mesmo assim?', 'Sair mesmo assim', true))) return;
     World.stop();
     await Net.logout();
     this.account = null;
@@ -573,9 +573,30 @@ const Game = {
 const Screens = {
   // abas da navegação do celular: [id, rótulo, ícone]
   // v0.37 (pedido do dono do jogo: a Bolsa ficava escondida dentro de Equipe): a Bolsa tem a sua aba
-  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['bag', 'Bolsa', 'bag'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Mais', 'more']],
+  // v0.45: a aba Mais virou Menu (uma tela com três menus separados: Atividades, Loja e Ajustes)
+  NAV_TABS: [['world', 'Mundo', 'map'], ['team', 'Equipe', 'team'], ['bag', 'Bolsa', 'bag'], ['diary', 'Diário', 'quest'], ['social', 'Social', 'social'], ['more', 'Menu', 'more']],
+  // a aba de baixo de cada tela das abas (e das abas internas delas)
+  TAB_OF: { world: 'world', prebattle: 'world', team: 'team', jobs: 'team', bag: 'bag', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social', more: 'more' },
   tabOf(screen) {
-    return ({ world: 'world', prebattle: 'world', shop: 'world', lab: 'world', pvp: 'world', market: 'world', team: 'team', bag: 'bag', jobs: 'team', quests: 'diary', daily: 'diary', dex: 'diary', ach: 'diary', social: 'social' })[screen] || 'more';
+    if (Object.prototype.hasOwnProperty.call(Screens.TAB_OF, screen)) return Screens.TAB_OF[screen];
+    // v0.45: as telas de dentro (lojas, Coliseu, Mercado, Configurações...) ficam na aba de onde o jogador veio: o
+    // Coliseu aberto pela Mestra, no mapa, volta ao mapa; aberto pelo Menu, volta ao Menu (topbar guarda a aba)
+    return Screens._origin || (screen === 'shop' || screen === 'lab' ? 'world' : 'more');
+  },
+  // as telas das abas de baixo (e as abas internas delas): no cabeçalho, sem a seta de voltar
+  ROOTS: ['world', 'team', 'jobs', 'bag', 'quests', 'daily', 'dex', 'ach', 'social', 'more'],
+  // o ícone do cabeçalho de cada tela (UI.screenHead)
+  ICON_OF: { team: 'team', jobs: 'team', bag: 'bag', quests: 'quest', daily: 'quest', dex: 'quest', ach: 'quest', social: 'social', more: 'more',
+    shop: 'shop', lab: 'lab', pvp: 'sword', market: 'shop', crystals: 'crystal', pass: 'star', events: 'calendar', event: 'calendar', settings: 'gear',
+    account: 'key', help: 'help', moderation: 'shield', sandbox: 'arena', character: 'person' },
+  // a seta de voltar do cabeçalho: das telas de dentro para a aba de onde vieram (a vila, para as lojas e o Laboratório;
+  // o Menu, para Configurações, Conta, Eventos...); antes de entrar no jogo, para a tela inicial
+  parentOf(cur) {
+    if (cur === 'world' || cur === 'title') return null;
+    if (!Game.s) return () => Screens.title();
+    if (Screens.ROOTS.includes(cur)) return null;
+    const tab = Screens.tabOf(cur);
+    return () => Screens.go(tab);
   },
   go(tab) {
     if (tab === 'world') Screens.world();
@@ -586,9 +607,9 @@ const Screens = {
     else Screens.more();
   },
   // Equipe: os monstros e as profissões (a Bolsa saiu daqui: tem a sua aba)
-  TEAM_TABS: [['team', 'Monstros'], ['jobs', 'Profissões']],
+  TEAM_TABS: [['team', 'Monstros', 'team'], ['jobs', 'Profissões', 'craft']],
   // Bolsa: os itens e o equipamento do treinador (antes em Profissões › Equipamento)
-  BAG_TABS: [['items', 'Itens'], ['gear', 'Equipamento']],
+  BAG_TABS: [['items', 'Itens', 'bag'], ['gear', 'Equipamento', 'person']],
   // atalhos de teclado (computador; v0.37): B Bolsa, E Equipe, P Profissões, J Diário, M mapa, O Social. Não valem
   // escrevendo, com uma janela aberta, na luta nem antes de entrar no jogo
   KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social() },
@@ -612,8 +633,9 @@ const Screens = {
     if (id === 'diary' && Game.s) return dailyMissionView(Game.s, Date.now()).filter((m) => !m.got && m.n >= m.count).length;
     return 0;
   },
-  // saídas das telas de loja/laboratório/equipe: de volta ao mundo
-  backToWorld() { return el('button', { class: 'btn', onclick: () => Screens.world() }, 'Voltar ao mundo'); },
+  // v0.45: o "Voltar ao mundo" do pé das telas saiu (a barra de abas e a seta do cabeçalho já levam de volta); as
+  // fileiras que o tinham sozinho ficam vazias e somem (.btn-row:empty)
+  backToWorld() { return null; },
 
   // Cabeçalho (logo, ouro e poções) + navegação: botões no topo no computador,
   // barra de abas embaixo no celular (o CSS escolhe qual aparece)
@@ -626,6 +648,8 @@ const Screens = {
     tb.innerHTML = '';
     bar.innerHTML = '';
     if (!Game.s) { UI.hideChrome(); return; }
+    // a aba de onde as telas de dentro foram abertas (tabOf)
+    if (Object.prototype.hasOwnProperty.call(Screens.TAB_OF, Screens.current)) Screens._origin = Screens.TAB_OF[Screens.current];
     tb.classList.remove('hidden');
     bar.classList.remove('hidden');
     const s = Game.s, cur = Screens.current;
@@ -683,9 +707,12 @@ const Screens = {
       case 'prebattle':
         UI.toast('Escolha quem vai lutar ou toque em Fugir.', 'warn');
         return true;
-      default:
-        if (Game.s) Screens.world(); else Screens.title();
+      default: {
+        if (!Game.s) { Screens.title(); return true; }
+        const up = Screens.parentOf(Screens.current);
+        if (up) up(); else Screens.world();
         return true;
+      }
     }
   },
 
@@ -978,9 +1005,8 @@ const Screens = {
     Screens.topbar();
     const list = el('div', null, el('p', { class: 'muted' }, 'Carregando missões...'));
     UI.setScreen(el('div', null, [
-      el('h1', null, 'Diário'),
+      UI.screenHead('Diário', { hint: 'A história e as tarefas dos moradores. O progresso é conferido pelo servidor: vencer monstros e chefes, docilizar, visitar lugares, juntar itens e conversar com NPCs.' }),
       Screens.diaryTabs('quests'),
-      el('p', { class: 'muted' }, 'A história e as tarefas dos moradores. O progresso é conferido pelo servidor: vencer monstros e chefes, docilizar, visitar lugares, juntar itens e conversar com NPCs.'),
       list,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
@@ -989,7 +1015,7 @@ const Screens = {
       if (Screens.current !== 'quests') return;
       list.innerHTML = '';
       const active = Game.quests.filter((q) => !q.done), done = Game.quests.filter((q) => q.done);
-      if (!Game.quests.length) list.appendChild(el('p', { class: 'panel' }, 'Nenhuma missão ainda. Converse com os moradores da vila!'));
+      if (!Game.quests.length) list.appendChild(UI.emptyState('quest', 'Nenhuma missão ainda. Converse com os moradores da vila!'));
       for (const q of active) {
         // (v0.33) a Caçada aos Soberanos do dia: painel próprio, com o chefe de hoje
         if (q.daily && q.hunt) { list.insertBefore(Screens.huntQuestPanel(q), list.firstChild); continue; }
@@ -1280,7 +1306,7 @@ const Screens = {
     Screens.current = 'team';
     Screens.topbar();
     const s = Game.s;
-    const box = el('div', null, [el('h1', null, 'Equipe'), Screens.subTabs(Screens.TEAM_TABS, 'team', (t) => Screens.jobs())]);
+    const box = el('div', null, [UI.screenHead('Equipe'), Screens.subTabs(Screens.TEAM_TABS, 'team', (t) => Screens.jobs())]);
     const act = (name, args, done) => Game.act(async () => { await Game.cmd(name, args); if (done) done(); Screens.team(); });
     const actionsFor = (m) => {
       const inTeam = s.team.includes(m.id);
@@ -1318,7 +1344,8 @@ const Screens = {
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, 'Reserva (' + res.length + ')'),
       res.length > 1 ? el('div', { class: 'btn-row res-order' }, [el('span', { class: 'small muted' }, 'Ordem:'), sortBtn('new', 'Chegada'), sortBtn('perfect', 'Perfeição'), sortBtn('level', 'Nível')]) : null,
-      res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva.'),
+      // (v0.45: no celular, a reserva em cartas pequenas, 3 por linha; tocar abre a ficha)
+      res.length ? el('div', { class: 'grid cols-3 mgrid compact' }, res.map(card)) : UI.emptyState('team', 'Nenhum monstro na reserva. Vença selvagens e docilize os que quiser.'),
     ]));
     const st = s.stats;
     box.appendChild(el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Batalhas ' + st.battles + ' · Vitórias ' + st.wins + ' · Derrotas ' + st.losses + ' · Docilizados ' + st.docilized));
@@ -1348,8 +1375,7 @@ const Screens = {
     const all = Game.teamMons().concat(Game.reserveMons());
     const mon = Game.mon(selId) || all[0];
     const box = el('div', null, [
-      el('h1', null, 'Laboratório'),
-      el('p', { class: 'lab-dna' }, [UI.icon('dna', 16), ' DNA: ', el('b', { class: 'dna-text' }, fmtInt(s.dna || 0))]),
+      UI.screenHead('Laboratório', { right: el('span', { class: 'lab-dna' }, [UI.icon('dna', 16), ' ', el('b', { class: 'dna-text' }, fmtInt(s.dna || 0))]) }),
       UI.howTo('Use DNA para mudar e melhorar seus monstros. Você ganha DNA vencendo lutas e libertando monstros (Equipe › ficha › Libertar).', 'Como funciona o Laboratório'),
     ]);
     // no celular a escolha vira uma fileira que rola para o lado
@@ -1634,51 +1660,62 @@ const Screens = {
     panel.appendChild(list);
   },
 
-  // ---------------- Menu ("Mais" no celular) ----------------
-  // Menu Mais (v0.37: em grade de ícones, agrupado; antes era uma lista comprida com explicações)
-  more() {
-    const s = Game.s;
-    const body = el('div', null);
-    let grid = null;
-    const group = (title) => { body.appendChild(el('div', { class: 'menu-group' }, title)); grid = el('div', { class: 'menu-grid' }); body.appendChild(grid); };
-    const tile = (icon, label, fn, o = {}) => grid.appendChild(el('button', { class: 'menu-tile' + (o.cls ? ' ' + o.cls : ''), title: o.title || label,
-      onclick: () => { m.close(); fn(); } }, [UI.icon(icon, 24), el('span', null, label), o.badge ? el('span', { class: 'badge' }, String(o.badge)) : null]));
-    if (s) {
-      group('Jogo');
-      tile('home', 'Voltar à vila', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' });
-      tile('map', 'Viagem rápida', () => Screens.travel());
-      tile('gift', 'Recompensa diária', () => Screens.daily(), { cls: Game.dailyReady() ? 'primary' : '', badge: Game.dailyReady() ? '!' : null });
-      tile('calendar', 'Eventos', () => Screens.events(), { badge: Game.eventsAlert && Game.eventsAlert() ? '!' : null });
-      tile('star', 'Passe de Temporada', () => Screens.seasonPass());
-      tile('crystal', 'Loja de Cristais', () => Screens.crystalShop());
-      tile('shop', 'Mercado', () => Screens.market(), { title: 'Mercado de Jogadores' });
-      tile('sword', 'Coliseu', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' });
-      if (Game.character) tile('person', 'Meu visual', () => Screens.character(true));
+  // ---------------- Menu (a última aba) ----------------
+  // Menu (v0.37: em grade de ícones, agrupado; antes era uma lista comprida com explicações)
+  // v0.45, pedido do dono do jogo: "separando os menus e deixando bem simples para o jogador"): a antiga janela
+  // Mais virou uma tela com três menus separados, cada um com poucas opções grandes, com o que cada uma faz:
+  // Atividades (o que fazer hoje), Loja (comprar e o visual) e Ajustes (configurações, conta, ajuda e o app). O que
+  // apaga dados fica dentro de Conta.
+  MENU_TABS: [['play', 'Atividades', 'sword'], ['store', 'Loja', 'shop'], ['opts', 'Ajustes', 'gear']],
+  more(tab) {
+    if (!Game.s) return Screens.title();
+    tab = ['play', 'store', 'opts'].includes(tab) ? tab : Screens._menuTab || 'play';
+    Screens._menuTab = tab;
+    Screens.current = 'more';
+    Screens.topbar();
+    const daily = Game.dailyReady(), ev = !!(Game.eventsAlert && Game.eventsAlert());
+    const tile = (icon, label, desc, fn, o = {}) => el('button', { class: 'menu-tile' + (o.cls ? ' ' + o.cls : ''), type: 'button', title: o.title || label, onclick: fn }, [
+      el('span', { class: 'mt-ico', 'aria-hidden': 'true' }, UI.icon(icon, 26)),
+      el('span', { class: 'mt-text' }, [el('b', null, label), desc ? el('small', null, desc) : null]),
+      o.badge ? el('span', { class: 'badge' }, String(o.badge)) : null,
+    ]);
+    let list;
+    if (tab === 'play') {
+      list = [
+        tile('gift', 'Recompensa diária', daily ? 'O prêmio de hoje está esperando' : 'Volte amanhã para o próximo', () => Screens.daily(), { cls: daily ? 'primary' : '', badge: daily ? '!' : null }),
+        tile('calendar', 'Eventos', 'Festivais com trilha de prêmios', () => Screens.events(), { badge: ev ? '!' : null }),
+        tile('sword', 'Coliseu', 'A defesa de outros jogadores e o ranking', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' }),
+        tile('map', 'Viagem rápida', 'Vá a um lugar que você já conhece', () => Screens.travel()),
+        tile('home', 'Voltar à vila', 'De qualquer lugar, fora de combate', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' }),
+      ];
+    } else if (tab === 'store') {
+      list = [
+        tile('crystal', 'Loja de Cristais', 'Bônus, poções garantidas e cristais', () => Screens.crystalShop()),
+        tile('star', 'Passe de Temporada', 'Um prêmio a cada nível do passe', () => Screens.seasonPass()),
+        tile('shop', 'Mercado de Jogadores', 'Compre e venda com outros jogadores', () => Screens.market(), { title: 'Mercado de Jogadores' }),
+        Game.character ? tile('person', 'Meu visual', 'Roupa, cabelo e cores do personagem', () => Screens.character(true)) : null,
+      ];
+    } else {
+      list = [
+        tile('gear', 'Configurações', 'Som, música, joystick e vibração', () => Screens.settings()),
+        Game.account ? tile('key', 'Conta', 'Conta Google, sair e apagar', () => Screens.account(), { title: 'Conta Google, sair e apagar a conta' }) : null,
+        tile('help', 'Como jogar', 'Tudo sobre o jogo, em abas', () => Screens.help()),
+        Game.isStaff() ? tile('shield', 'Moderação', 'Denúncias e jogadores', () => Screens.moderation()) : null,
+        Game.config.dev ? tile('arena', 'Arena de Testes', 'Lutas de teste (só no modo dev)', () => Screens.sandbox()) : null,
+        Game.config.dev ? tile('map', 'Teleportar (dev)', 'Ir a qualquer mapa (só no modo dev)', () => Screens.devTeleport()) : null,
+        PWA.canInstall() ? tile('install', 'Instalar app', 'O jogo na tela inicial do aparelho', () => PWA.install(), { cls: 'primary' }) : null,
+        PWA.canFullscreen() ? tile('play', PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', 'Esconde as barras do navegador', () => { PWA.toggleFullscreen(); setTimeout(() => { if (Screens.current === 'more') Screens.more('opts'); }, 400); }) : null,
+        tile('door', 'Tela inicial', 'Volta para a abertura do jogo', () => Screens.title()),
+      ];
     }
-    group('Conta e ajuda');
-    tile('gear', 'Configurações', () => Screens.settings());
-    if (Game.account) tile('key', 'Conta', () => Screens.account(), { title: 'Conta Google e apagar a conta' });
-    tile('help', 'Como jogar', () => Screens.help());
-    if (Game.isStaff()) tile('shield', 'Moderação', () => Screens.moderation());
-    if (Game.config.dev) {
-      tile('arena', 'Arena de Testes', () => Screens.sandbox());
-      if (s) tile('map', 'Teleportar (dev)', () => Screens.devTeleport());
-    }
-    group('App');
-    if (PWA.canInstall()) tile('install', 'Instalar app', () => PWA.install(), { cls: 'primary' });
-    if (PWA.canFullscreen()) tile('play', PWA.isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia', () => PWA.toggleFullscreen());
-    tile('door', 'Tela inicial', () => Screens.title());
-    if (Game.account) tile('door', 'Sair da conta', () => Game.act(() => Game.logout()));
-    if (s) {
-      tile('door', 'Apagar progresso', async () => {
-        if (!(await UI.confirm('Apagar todo o progresso desta conta no servidor? Você volta ao começo, com a equipe inicial. Esta ação não pode ser desfeita.', 'Apagar', true))) return;
-        Game.act(async () => { await Game.cmd('account.reset'); Screens.starter(); });
-      }, { cls: 'danger' });
-    }
-    body.appendChild(el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
-      + (Game.account ? ' (' + (Game.character ? Game.character.name : Game.account.username) + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
-      + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')));
-    const m = UI.modal(body, { title: 'Menu', narrow: true });
+    UI.setScreen(el('div', { class: 'menu-screen' }, [
+      UI.screenHead('Menu'),
+      Screens.subTabs(Screens.MENU_TABS.map(([id, label, icon]) => [id, label, icon, id === 'play' && (daily || ev) ? '!' : null]), tab, (t) => Screens.more(t)),
+      el('div', { class: 'menu-list' }, list.filter(Boolean)),
+      el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
+        + (Game.account ? ' (' + (Game.character ? Game.character.name : Game.account.username) + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
+        + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')),
+    ]));
   },
 
   // ---------------- Viagem rápida (lugares já visitados) ----------------
@@ -1732,7 +1769,7 @@ const Screens = {
           li('Fale com o Guia Elias na praça da vila: quem tem "!" em cima tem algo para você. A missão atual aparece no alto do mapa; o Diário guarda todas.'),
           li('Ande com o joystick (no pé do mapa; em Configurações você muda o lugar dele ou volta a andar tocando no chão) e toque nas pessoas para conversar. As saídas ficam nas bordas do mapa (setas brilhando); as vermelhas com cadeado abrem com a história.'),
           li('Saia da vila para o Bosque, vença monstros selvagens e docilize os que quiser na equipe.'),
-          li('Mais › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
+          li('Menu › Atividades › Voltar à vila leva você de volta de qualquer lugar (fora de combate).'),
           li('Montaria: toque em Montar numa sela da Bolsa e você já sai montado. Depois, o botão da montaria, no canto do mapa (ao lado do menu), monta e desce com um toque. As que voam (Grifo, Fênix e Grande Fênix) passam por cima de árvores, pedras, casas e da água.'),
         ]),
         el('h3', null, 'Na vila'),
@@ -1829,7 +1866,7 @@ const Screens = {
         el('h3', null, 'Energia (do domador)'),
         el('p', null, 'Limita só as atividades especiais: cada luta contra um Soberano gasta ' + ENERGY.cost.regional + ', contra um Boss Global ' + ENERGY.cost.global + ' e cada luta no Coliseu ' + ENERGY.cost.pvp + ' e cada recurso coletado pelas profissões de ' + gatherEnergy(1, 'comum') + ' a ' + gatherEnergy(JOB_MAX, 'lendario') + '. Explorar, lutar na natureza e contra treinadores e seguir a história nunca gastam. Ela volta sozinha (1 a cada ' + ENERGY.regenMinutes + ' min, ' + Math.round(24 * 60 / ENERGY.regenMinutes) + ' por dia, até o teto de ' + ENERGY.max + '). As missões diárias (Diário › Diárias) dão, somadas, mais um dia inteiro de energia, e dá para comprar recargas de +' + ENERGY.buy.amount + ' com cristais (o preço sobe a cada compra no dia e volta ao começo à meia-noite UTC). Missões, recargas e prêmios passam do teto, até ' + ENERGY.cap + '. Não é a mesma coisa que a energia dos monstros durante a luta.'),
         el('h3', null, 'Mercado de Jogadores'),
-        el('p', null, 'Os preços são dos jogadores: venda ouro, DNA, monstros e os itens das profissões (recursos, ferramentas, receitas, comidas, joias, selas, skins e poções) por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Mais › Mercado de Jogadores.'),
+        el('p', null, 'Os preços são dos jogadores: venda ouro, DNA, monstros e os itens das profissões (recursos, ferramentas, receitas, comidas, joias, selas, skins e poções) por cristais, ou crie pedidos de compra. O que está à venda fica guardado até alguém aceitar, você cancelar ou passar 7 dias. Quem recebe cristais paga ' + Math.round(MARKET_FEE * 100) + '% de taxa. Menu › Loja › Mercado de Jogadores.'),
       ],
       chefes: [
         el('p', null, 'Chefes não têm fraqueza de elemento: têm provas, e cada prova tem uma resposta, a função-chave. Cada raça tem só algumas funções-chave (veja na ficha do monstro), então cada chefe pede uma mistura diferente de raças. Leia o painel do chefe (toque nele no mapa): ele mostra a resposta de cada prova e o que falta na sua equipe.'),
@@ -1907,7 +1944,7 @@ const Screens = {
       ],
     };
     const box = el('div', { class: 'panel help' }, [
-      el('h1', null, 'Como jogar'),
+      UI.screenHead('Como jogar'),
       Screens.subTabs([['comeco', 'Começo'], ['lutas', 'Lutas'], ['monstros', 'Monstros'], ['economia', 'Economia'], ['profissoes', 'Profissões'], ['chefes', 'Chefes'], ['social', 'Social']], tab, (t) => Screens.help(t)),
     ].concat(TABS[tab] || TABS.comeco, [
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [el('button', { class: 'btn', onclick: () => (Game.s ? Screens.world() : Screens.title()) }, 'Voltar')]),
@@ -1940,7 +1977,7 @@ const Screens = {
     });
     if (!st.arenas) Net.cmd('dev.arenas').then((r) => { st.arenas = r.arenas; if (Screens.current === 'sandbox') Screens.sandbox(); }).catch(() => { st.arenas = []; });
     const box = el('div', null, [
-      el('h1', null, 'Arena de Testes'),
+      UI.screenHead('Arena de Testes'),
       el('p', { class: 'muted' }, 'Ferramenta de desenvolvimento (servidor em modo dev). Monte duas equipes (aleatórias ou filtradas), assista à luta ou simule muitas batalhas no servidor para testar o balanceamento. Nada aqui afeta o seu progresso.'),
     ]);
     const sel = (value, options, onchange) => {

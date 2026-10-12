@@ -181,7 +181,7 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS accounts_guest ON accounts(guest, last_seen);`,
   // 10: contas de antes da v0.40 (usuário e senha) não têm conta Google e, pela 9, ficaram como contas
   //    completas: sem login nenhum, a sessão acabava e a conta se perdia, e o vínculo (só de convidado) era
-  //    recusado. Viram convidadas: vinculam a conta Google em Mais › Conta e seguem as regras de convidado
+  //    recusado. Viram convidadas: vinculam a conta Google em Menu › Ajustes › Conta e seguem as regras de convidado
   //    (os 90 dias contam a partir de agora). Num banco de desenvolvimento, as contas do login de teste
   //    que já existiam também viram convidadas (as novas continuam completas)
   `UPDATE accounts SET guest = 1, last_seen = COALESCE(last_seen, CAST(strftime('%s', 'now') AS INTEGER) * 1000)

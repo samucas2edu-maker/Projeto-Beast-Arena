@@ -42,7 +42,7 @@ const PIXEL_ICONS = {
   more: ['.........', '#########', '#########', '.........', '#########', '#########', '.........', '#########', '#########'],
   quest: ['.#######.', '#.......#', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.##..#.', '#.......#', '.#######.'],
   social: ['.##...##.', '####.####', '####.####', '.##...##.', '.........', '###...###', '####.####', '####.####', '####.####'],
-  // v0.37: a Bolsa na barra de baixo e os ícones do menu Mais
+  // v0.37: a Bolsa na barra de baixo e os ícones do Menu
   bag: ['..#####..', '.#.....#.', '#########', '##.....##', '###.#.###', '#########', '#########', '#########', '.#######.'],
   home: ['....#....', '...###...', '..#####..', '.#######.', '#########', '.##...##.', '.##.#.##.', '.##.#.##.', '.#######.'],
   gift: ['.##...##.', '..#.#.#..', '#########', '#########', '....#....', '###.#.###', '###.#.###', '###.#.###', '#########'],
@@ -57,6 +57,10 @@ const PIXEL_ICONS = {
   door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
   calendar: ['.#.....#.', '#########', '#########', '#.......#', '#.#.#.#.#', '#.......#', '#.#.#.#.#', '#.......#', '#########'],
   install: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '.........', '#.......#', '#########'],
+  // v0.45: a seta de voltar do cabeçalho das telas, o martelo (fabricar) e o troféu (conquistas) das abas internas
+  craft: ['.#####...', '.######..', '.#####...', '...##....', '...##....', '...##....', '...##....', '...##....', '...##....'],
+  trophy: ['#########', '#.#####.#', '#.#####.#', '.#######.', '..#####..', '...###...', '....#....', '...###...', '..#####..'],
+  back: ['....#....', '...##....', '..###....', '.########', '#########', '.########', '..###....', '...##....', '....#....'],
   // som ligado e desligado (o botão da música na tela inicial, v0.41)
   sound: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....', '.........'],
   mute: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '..##.....', '...#.....', '.........'],
@@ -431,6 +435,27 @@ const UI = {
       if (open && p.parentNode !== row.parentNode) row.parentNode.insertBefore(p, row.nextSibling);
     } }, '?');
     return b;
+  },
+  // Cabeçalho das telas (v0.45, pedido do dono do jogo: "interface bem mais bonita, intuitiva e polida, separando os
+  // menus"): o ícone da tela, o título e, nas telas de dentro (loja, laboratório, configurações...), a seta de voltar
+  // para a aba de onde ela veio (Screens.parentOf). As abas de baixo não têm seta: a barra leva a qualquer lugar.
+  // opts: { icon, sub (linha embaixo do título), hint (o "?" com a explicação), back (false: sem seta; função: o que a
+  // seta faz), right (nós à direita) }
+  screenHead(title, opts = {}) {
+    const S = typeof Screens !== 'undefined' ? Screens : null;
+    const icon = opts.icon || (S && S.ICON_OF && S.ICON_OF[S.current]) || null;
+    const back = opts.back === false ? null : typeof opts.back === 'function' ? opts.back : S && S.parentOf ? S.parentOf(S.current) : null;
+    return el('header', { class: 'screen-head' }, [
+      back ? el('button', { class: 'sh-back', type: 'button', 'aria-label': 'Voltar', title: 'Voltar', onclick: back }, this.icon('back', 16)) : null,
+      icon ? el('span', { class: 'sh-ico', 'aria-hidden': 'true' }, this.icon(icon, 20)) : null,
+      el('div', { class: 'sh-text' }, [el('h1', null, title), opts.sub ? el('div', { class: 'sh-sub' }, opts.sub) : null]),
+      opts.hint ? this.hint(opts.hint) : null,
+      opts.right || null,
+    ]);
+  },
+  // lista vazia: um ícone, uma frase e, se houver, o que fazer (v0.45)
+  emptyState(icon, text, action) {
+    return el('div', { class: 'empty-state' }, [icon ? el('span', { class: 'es-ico', 'aria-hidden': 'true' }, this.icon(icon, 28)) : null, el('p', null, text), action || null]);
   },
   // "Como funciona": a explicação de uma tela, fechada até o jogador tocar
   howTo(text, label) {
