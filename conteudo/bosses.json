@@ -39,8 +39,8 @@
     "water": true,
     "arena": "lago_da_dama",
     "monster": { "family": "fish", "element": "water", "level": 13 },
-    "hp": 3.4,
-    "dmg": 3.36,
+    "hp": 3.16,
+    "dmg": 3.12,
     "cc": 0.3,
     "mechanics": [
       { "type": "regen", "name": "Águas Curativas", "power": 0.05 },
@@ -61,8 +61,8 @@
     "y": 6,
     "arena": "trono_do_lodo",
     "monster": { "family": "aberration", "element": "earth", "level": 19 },
-    "hp": 8.92,
-    "dmg": 0.968,
+    "hp": 7.85,
+    "dmg": 0.852,
     "cc": 0.3,
     "mechanics": [
       { "type": "pulse", "name": "Gás do Lodo", "every": 5, "power": 0.18 },

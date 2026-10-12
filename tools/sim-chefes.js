@@ -249,13 +249,18 @@ function builtAs(m, want) {
   return best;
 }
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+// (v0.45) a build de outra função não larga a cura que o monstro já tem se ele continua na mesma função (a mesma regra
+// do labCounters): com os leques de 2 por parte, o suporte que "virava dano" continuava suporte e só perdia a cura
+// (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía)
+const heals = (m) => { const p = profile(m); return p.sustain + p.passiveSustain; };
+const keepHeal = (orig, built) => (G.monsterRole(built) === G.monsterRole(orig) && heals(built) < heals(orig) - 1e-9 ? orig : built);
 // ajuste de build da equipe escolhida: tanque/suporte/dano em cada um (6 jeitos), se melhorar a nota
 function tuneBuilds(team, need, fixed) {
   if (team.length !== 3) return team;
   let best = team, bs = teamScore(fixed.concat(team), need);
   const roles = ['tank', 'support', 'damage'];
   for (const pm of PERMS) {
-    const t = team.map((m, i) => builtAs(m, roles[pm[i]]));
+    const t = team.map((m, i) => keepHeal(m, builtAs(m, roles[pm[i]])));
     const sc = teamScore(fixed.concat(t), need);
     if (sc > bs) { bs = sc; best = t; }
   }
