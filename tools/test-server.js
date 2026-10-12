@@ -393,6 +393,13 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     const pos2 = world.presence(db.accountByName('ana_teste').id);
     check('o servidor termina onde o último pedido mandou', pos2 && pos2.x === near3[2][0] && pos2.y === near3[2][1]);
 
+    section('Versão do jogo (v0.45): o aparelho com outra versão não joga até atualizar');
+    r = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA, { 'X-Game-Version': '0.0.1' });
+    check('comando de um aparelho com outra versão: recusado (426, a tela inicial atualiza)', r.status === 426 && /atualizado/.test(r.json.error));
+    r = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA, { 'X-Game-Version': VERSION });
+    const r2 = await req('POST', '/api/cmd', { cmd: 'state', args: {} }, tokA);
+    check('com a versão do servidor (ou sem dizer a versão): passa', r.status === 200 && r2.status === 200);
+
     section('Analógico livre (v0.45): o servidor dá os mesmos passos e confere o relógio');
     {
       const accA = db.accountByName('ana_teste').id, pA = { token: tokA };

@@ -431,7 +431,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Pedido de caminho no máximo a cada 80 ms (o que chega antes espera a vez e só o último roda, v0.33); caminho de até 90 passos e busca limitada.
   - Passos do analógico (v0.45): até 60 por envio, em até 40 trechos, direção e quantidade conferidas; o relógio do servidor corta o que passar do tempo de verdade (ninguém anda mais rápido do que pode, nem trocando entre o analógico e os caminhos) e paredes, água e portais são os do servidor.
   - Batimento (ping/pong) derruba conexões mortas.
-  - A versão do aparelho precisa ser a do servidor (senão ele recarrega).
+  - A versão do aparelho precisa ser a do servidor: o mundo recusa outra (`bye version`) e, desde a v0.45, os comandos também (426, pelo cabeçalho `X-Game-Version`); o aparelho volta à tela inicial, que baixa a versão nova e recarrega antes de deixar jogar (`js/updater.js`).
 - **Chat, sussurros e grupo.**
   - Até 140 caracteres, sem caracteres de controle ou invisíveis.
   - Até 5 mensagens a cada 10 s (somando mapa, grupo e sussurros) e sem repetir a mesma mensagem em seguida.

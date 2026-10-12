@@ -19,6 +19,8 @@ function check(name, cond, info) {
   else { fail++; console.log('  FALHA ' + name + (info ? '  -> ' + info : '')); }
 }
 function section(t) { console.log('\n' + t); }
+// testes que esperam (promessas): rodam depois das outras seções e o resultado só sai quando terminam
+const later = [];
 
 // Monta uma batalha "limpa" (sem objetos/zonas) para testar mecânicas isoladas
 function arena(A, B, extra = {}) {
@@ -2920,6 +2922,66 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
 }
 
+section('Atualização na tela inicial (v0.45): confere a versão e atualiza sozinho antes de deixar jogar');
+{
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o atualizador (js/updater.js) carrega antes do jogo', html.indexOf('js/updater.js') > 0 && html.indexOf('js/updater.js') < html.indexOf('js/game.js'));
+  // o atualizador num contexto próprio: a rede, o relógio, a aba e o recarregar são do teste
+  let clock = 1e6, reloads = 0, cfgVersion = null, cfgFail = false, fetched = [], store = {};
+  const ctx = vm.createContext({
+    console, Math, JSON, Promise, Set, String, Error, setInterval: () => 0, clearTimeout: () => {},
+    setTimeout: (fn, ms) => { if (ms < 1000) fn(); return 0; },
+    Date: { now: () => clock },
+    location: { reload: () => { reloads++; } },
+    sessionStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: { visibilityState: 'visible', addEventListener: () => {} },
+    navigator: {},
+    Net: { config: async () => { if (cfgFail) throw new Error('offline'); return { version: cfgVersion }; } },
+    fetch: async (f) => { fetched.push(f); return { ok: true, status: 200, text: async () => html, arrayBuffer: async () => new ArrayBuffer(1) }; },
+    Screens: { current: 'title' },
+  });
+  vm.runInContext('const GAME_VERSION = "1.0.0";', ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/updater.js'), 'utf8'), ctx, { filename: 'js/updater.js' });
+  const U = vm.runInContext('Updater', ctx);
+  const files = U.filesOf(html);
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+  check('baixa o jogo inteiro pela lista do index.html novo (a página, os ' + scripts.length + ' scripts e os estilos)', files.includes('index.html') && scripts.every((f) => files.includes(f)) && files.includes('css/style.css'));
+  check('... só caminhos deste site (nada de endereço de fora nem "..")', U.filesOf('<script src="https://x.com/a.js"></script><script src="../a.js"></script><script src="//x/a.js"></script><script src="js/ok.js"></script>').join() === 'index.html,js/ok.js');
+  later.push((async () => {
+    await null;            // depois das outras seções (o título sai junto com os resultados)
+    section('Atualização na tela inicial (v0.45): conferir, baixar, recarregar e travar');
+    cfgVersion = '1.0.0';
+    let ran = 0;
+    await U.gate(() => { ran++; });
+    check('versão igual à do servidor: pode jogar', U.state === 'ok' && ran === 1 && reloads === 0);
+    // o servidor foi atualizado
+    cfgVersion = '1.1.0'; clock += 60e3; fetched = [];
+    await U.gate(() => { ran++; });
+    await new Promise((r) => setImmediate(r));
+    check('versão diferente: os botões de jogar não entram (o jogo atualiza antes)', ran === 1);
+    check('... baixa todos os arquivos do jogo novo e recarrega', files.every((f) => fetched.includes(f)) && reloads === 1 && U.state === 'reloading');
+    // recarregou, mas a versão não bateu (de novo e de novo): para e pede ajuda, sem recarregar sem fim
+    for (let i = 0; i < 4; i++) { U.state = 'idle'; await U.check(true); await new Promise((r) => setImmediate(r)); }
+    check('recarregou ' + U.MAX_TRIES + ' vezes sem a versão bater: para e mostra "Tentar de novo"', reloads === U.MAX_TRIES && U.state === 'failed' && U.stuck);
+    cfgVersion = '1.0.0';
+    U.retry();
+    await new Promise((r) => setImmediate(r));
+    check('"Tentar de novo" com a versão certa: libera', U.state === 'ok' && !U.stuck);
+    // sem internet: não deixa jogar (e tenta de novo sozinho); a conferência de cada minuto, sem conexão, não trava quem já conferiu
+    cfgFail = true; clock += 60e3;
+    await U.check(true, true);
+    const quietOk = U.state === 'ok';
+    await U.gate(() => { ran++; });
+    check('sem conexão: a conferência de cada minuto não trava, mas para entrar é preciso conferir', quietOk && U.state === 'failed' && ran === 1);
+  })().catch((e) => check('atualizador: ' + e.message, false)));
+  check('o começo do jogo confere a versão antes de tudo (a volta do login fica para depois da atualização)', /if \(!Updater\.note\(this\.config\.version\)\) \{ Screens\.title\(\); return; \}/.test(gm) && gm.indexOf('Updater.note(') < gm.indexOf('this.authReturn()'));
+  const net = fs.readFileSync(path.join(ROOT, 'js/net.js'), 'utf8');
+  check('o servidor atualizado (o mundo recusa: bye version; um comando recusa: 426) leva à tela inicial, que atualiza o jogo', /b\.reason === 'version'\) \{ Updater\.outdated\(\); return; \}/.test(gm)
+    && /headers\['X-Game-Version'\] = GAME_VERSION/.test(net) && /r\.status === 426\) \{\s*if \(typeof Updater !== 'undefined'\) Updater\.outdated\(\)/.test(net));
+  const title = gm.slice(gm.indexOf('  title() {'), gm.indexOf('  googleButton('));
+  check('na tela inicial, todo botão que entra no jogo passa pelo atualizador e fica travado até a versão bater', (title.match(/lock\(/g) || []).length >= 6 && (title.match(/gate\(/g) || []).length >= 6 && /Updater\.panel\(locks\)/.test(title) && !/onclick: \(\) => Game\.continueGame\(\)/.test(title));
+}
+
 section('Tela inicial (v0.41): a cena do amanhecer com o Coliseu e o logotipo');
 {
   // js/titleart.js é só da tela: roda aqui com canvas de mentira (com getImageData/putImageData)
@@ -3259,5 +3321,7 @@ section('App Android e Google Play (v0.39): o app (TWA), as compras, as páginas
   check('o botão do Google usa o "G" oficial em cores (icons/google-g.svg)', ['#4285F4', '#EA4335', '#FBBC05', '#34A853'].every((c) => gLogo.includes(c)) && /icons\/google-g\.svg/.test(rd('excluir-conta.html')));
 }
 
-console.log(`\n${pass} passaram, ${fail} falharam`);
-process.exitCode = fail ? 1 : 0;
+Promise.all(later).then(() => {
+  console.log(`\n${pass} passaram, ${fail} falharam`);
+  process.exitCode = fail ? 1 : 0;
+});

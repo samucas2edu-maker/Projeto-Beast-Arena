@@ -25,12 +25,9 @@ const Game = {
     if (location.protocol === 'file:') { Screens.needServer(); return; }
     try {
       this.config = await Net.config();
-      if (this.config.version && this.config.version !== GAME_VERSION) {
-        // o jogo no aparelho ficou para trás: recarrega uma vez para pegar a versão do servidor
-        let tried = false;
-        try { tried = sessionStorage.getItem('beastArena.reload') === this.config.version; sessionStorage.setItem('beastArena.reload', this.config.version); } catch (e) { tried = true; }
-        if (!tried) { location.reload(); return; }
-      }
+      // o jogo no aparelho ficou para trás (v0.45): a tela inicial baixa a versão do servidor e recarrega, com os
+      // botões de jogar travados até lá (js/updater.js). A volta do login com o Google fica no endereço para depois
+      if (!Updater.note(this.config.version)) { Screens.title(); return; }
       // volta do login com o Google: troca o código de uso único pela sessão (a conta nasce na primeira vez);
       // a volta do vínculo (convidado, modo=vincular) entrega o código com a sessão do convidado
       const back = this.authReturn();
@@ -353,7 +350,8 @@ const Game = {
     World.on('nodeGone', (n) => WorldView.poof(n));
     Social.bind();
     World.on('bye', (b) => {
-      if (b.reason === 'version') { location.reload(); return; }
+      // o servidor foi atualizado: a tela inicial atualiza o jogo antes de deixar voltar (js/updater.js)
+      if (b.reason === 'version') { Updater.outdated(); return; }
       if (b.reason === 'auth' || b.reason === 'ban' || b.reason === 'deleted') { World.stop(); this.account = null; this.s = null; Net.setToken(null); UI.toast(b.text, 'warn', 6000); Screens.login(); return; }
       if (b.reason === 'setup' || b.reason === 'reset') { this.continueGame(); return; }
       if (b.reason === 'rename') {
@@ -708,27 +706,33 @@ const Screens = {
     const soundBtn = el('button', { class: 'btn ts-sound', type: 'button' });
     const install = el('button', { class: 'btn' + (PWA.canInstall() ? '' : ' hidden'), 'data-install': '', onclick: () => PWA.install() }, [UI.icon('install', 14), ' Instalar']);
     const help = el('button', { class: 'btn', onclick: () => Screens.help() }, [UI.icon('help', 14), ' Como jogar']);
+    // v0.45: a versão do jogo é conferida (e o jogo atualizado sozinho) antes de deixar entrar: os botões de jogar
+    // passam por Updater.gate e ficam travados enquanto isso (Updater.panel mostra o progresso)
+    const locks = [];
+    const lock = (b) => { locks.push(b); return b; };
+    const gate = (fn) => () => Updater.gate(fn);
     if (Game.account) {
       const who = Game.character ? Game.character.name : null;
-      panel.appendChild(el('button', { class: 'btn big ts-play', onclick: () => Game.continueGame() }, [UI.icon('play', 16), Game.s ? ' Jogar' : ' Começar']));
+      panel.appendChild(lock(el('button', { class: 'btn big ts-play', onclick: gate(() => Game.continueGame()) }, [UI.icon('play', 16), Game.s ? ' Jogar' : ' Começar'])));
       panel.appendChild(el('p', { class: 'ts-hint' }, who ? 'Conectado como ' + who + (Game.isGuest() ? ' (convidado)' : '') + '.' : Game.isGuest() ? 'Conta de convidado: crie o seu personagem.' : 'Conectado: crie o seu personagem.'));
       if (Game.isGuest()) {
-        panel.appendChild(Screens.googleButton(() => Game.linkGoogle(), 'Continuar com o Google'));
+        panel.appendChild(lock(Screens.googleButton(gate(() => Game.linkGoogle()), 'Continuar com o Google')));
         panel.appendChild(el('p', { class: 'ts-hint' }, 'Vincule sua conta Google para não perder o progresso e para comprar, conversar e negociar.'));
       }
-      if (Game.config.dev) panel.appendChild(el('button', { class: 'btn', onclick: () => Screens.sandbox() }, 'Arena de Testes'));
+      if (Game.config.dev) panel.appendChild(lock(el('button', { class: 'btn', onclick: gate(() => Screens.sandbox()) }, 'Arena de Testes')));
       panel.appendChild(el('div', { class: 'ts-row' }, [help, install, el('button', { class: 'btn', onclick: () => Game.act(() => Game.logout()) }, [UI.icon('door', 14), ' Sair']), soundBtn]));
     } else {
       // v0.40: começa como convidado (sem a conta Google) ou entra com a conta Google (quem já vinculou, em
       // qualquer aparelho; na primeira vez com a conta Google a conta nasce e o jogo pede o personagem)
-      panel.appendChild(el('button', { class: 'btn big ts-play', onclick: () => Game.act(() => Game.playAsGuest()) }, [UI.icon('play', 16), ' ', 'Jogar como convidado']));
+      panel.appendChild(lock(el('button', { class: 'btn big ts-play', onclick: gate(() => Game.act(() => Game.playAsGuest())) }, [UI.icon('play', 16), ' ', 'Jogar como convidado'])));
       panel.appendChild(el('p', { class: 'ts-hint' }, 'Sem cadastro: o progresso fica neste aparelho até você vincular uma conta Google.'));
-      panel.appendChild(Screens.googleButton(() => Game.googleLogin()));
-      if (Game.config.devLogin) panel.appendChild(el('button', { class: 'btn small ts-dev', onclick: () => Screens.devLogin() }, 'Entrar sem Google (teste)'));
+      panel.appendChild(lock(Screens.googleButton(gate(() => Game.googleLogin()))));
+      if (Game.config.devLogin) panel.appendChild(lock(el('button', { class: 'btn small ts-dev', onclick: gate(() => Screens.devLogin()) }, 'Entrar sem Google (teste)')));
       panel.appendChild(el('div', { class: 'ts-row' }, [help, install, soundBtn]));
       panel.appendChild(el('p', { class: 'ts-note' }, ['Ao jogar, você concorda com os ', el('a', { href: 'termos.html' }, 'Termos de Uso'),
         ' e com a ', el('a', { href: 'privacidade.html' }, 'Política de privacidade'), '. O jogo pede à Google só o identificador da conta (nada de e-mail, nome ou foto). Indicado para maiores de 13 anos.']));
     }
+    panel.insertBefore(Updater.panel(locks), panel.firstChild);
     panel.appendChild(Screens.legalLinks());
     panel.appendChild(el('div', { class: 'ts-ver' }, 'Versão ' + GAME_VERSION + (Game.config.dev ? ' · servidor de testes' : '')));
     const paintSound = () => {

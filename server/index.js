@@ -468,6 +468,9 @@ function createServer(opts = {}) {
     }
     if (route === 'POST /api/cmd') {
       if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      // aparelho com outra versão do jogo (v0.45): não joga até atualizar (a tela inicial baixa a versão nova)
+      const gv = req.headers['x-game-version'];
+      if (typeof gv === 'string' && gv !== VERSION) throw new HttpError(426, 'O jogo foi atualizado. Atualizando...');
       const body = await readJson(req);
       if (typeof body.cmd !== 'string' || body.cmd.length > 40) throw new HttpError(400, 'Comando inválido.');
       return sendJson(res, 200, Object.assign({ ok: true }, game.run(account, body.cmd, body.args)));

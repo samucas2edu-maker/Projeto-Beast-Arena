@@ -37,6 +37,7 @@ const Net = {
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
+    if (typeof GAME_VERSION !== 'undefined') headers['X-Game-Version'] = GAME_VERSION;   // o servidor recusa outra versão (v0.45)
     let r;
     try {
       r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', credentials: 'omit' });
@@ -49,6 +50,11 @@ const Net = {
     if (r.status === 401 && (!path.startsWith('api/auth/') || path.startsWith('api/auth/google/link'))) {
       this.setToken(null);
       throw new NetError('auth', (json && json.error) || 'Sessão expirada. Entre de novo.', 401);
+    }
+    // 426 = o jogo foi atualizado (v0.45): a tela inicial baixa a versão nova antes de deixar jogar
+    if (r.status === 426) {
+      if (typeof Updater !== 'undefined') Updater.outdated();
+      throw new NetError('update', (json && json.error) || 'O jogo foi atualizado.', 426);
     }
     if (!r.ok) {
       if (!json && r.status >= 500) throw new NetError('offline', 'O servidor não respondeu. Tente de novo em instantes.', r.status);
