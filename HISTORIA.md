@@ -330,6 +330,18 @@ Depois de recalibrar: 50 lutas por caso. A Baleia sem plano ficou mais fácil (d
 
 Média dos 17 na v0.43: sem plano 0% / 14% / 72%; planejada 10% / 71% / 99%; só os iniciais 20%.
 
+**Medição da v0.45** (cada parte do corpo com 2 habilidades só dela, sem repetir na raça, e 61 habilidades novas; `npm run sim-chefes`, 80 lutas por caso, a mesma rodada no código da v0.44 e no da v0.45). Com 2 habilidades por parte em vez de até 3, cada raça tem menos combinações em cada parte (o Humanoide perdeu o Grito de Guerra, a Doação de Vida e o Condutor nos leques; o Réptil, as Escamas Endurecidas em duas cabeças), e o planejador do simulador passou a errar uma escolha: ao montar outra função para um monstro que continuava na mesma função, largava a cura (contra os Espinhos da Dama, a Nascente trocava o Pulso Vital pela Rajada e a equipe caía). Corrigido o planejador (a build não larga a cura sem mudar a função, a mesma regra que ele já usava no Laboratório), dois chefes do começo continuaram mais difíceis para a equipe planejada no mesmo nível e foram recalibrados para voltar ao que eram (vida e dano em `bosses.json`); a Hidra do Brejo (já muito abaixo da meta desde a v0.18), o Dragão da Tormenta (acima da meta) e a Baleia Celeste ficaram dentro da margem e não mudaram:
+
+| Chefe | Planejada no mesmo nível: v0.44 → v0.45 | Vida e dano | Depois de recalibrar (−10 / igual / +10) | Sem plano (−10 / igual / +10) | Só os iniciais |
+|---|---|---|---|---|---|
+| Dama das Águas | 76% → 66% | 3,4 / 3,36 → 3,16 / 3,12 | 5% / 71% / 100% | 0% / 20% / 81% | 35% (era 21%) |
+| Rainha do Lodo | 43% → 28% | 8,92 / 0,968 → 7,85 / 0,852 | 1% / 40% / 100% | 0% / 3% / 88% | 3% (era 0%) |
+| Hidra do Brejo | 8% → 3% | — | — | 0% / 10% / 85% | 0% |
+| Dragão da Tormenta | 90% → 84% | — | — | 0% / 16% / 80% | 9% |
+| Baleia Celeste | 61% → 54% | — | — | 0% / 34% / 96% | 61% |
+
+Antes de recalibrar, com −10% de vida e dano a Rainha ia a 40% e com −18% a 51%; com −7%, a Dama ia a 74%. Os iniciais ficam melhores contra a Dama recalibrada (35%), o chefe do capítulo 2, que muita gente enfrenta com eles.
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |

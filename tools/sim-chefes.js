@@ -87,6 +87,10 @@
 // Medido na v0.43 (1 traço natural e 2 de batalha; o segundo traço de personalidade saiu; as equipes do simulador são
 // novas, sem traços de batalha; 40 lutas por caso, a mesma rodada no código da v0.41): a planejada no mesmo nível ficou
 // em média uns 2 pontos abaixo, dentro da variação; sem recalibrar (a Quimera, com 100 lutas: 78% na v0.42, 71% na v0.43).
+// Medido na v0.45 (cada parte com 2 habilidades só dela; 80 lutas por caso, a mesma rodada no código da v0.44): o planejador
+// não larga mais a cura ao montar outra função sem mudar a função do monstro (keepHeal); mesmo assim a planejada no mesmo
+// nível caiu na Dama (76% → 66%) e na Rainha (43% → 28%), que foram recalibradas (vida e dano) e voltaram a 71% e 40%;
+// Hidra (8% → 3%), Dragão (90% → 84%) e Baleia (61% → 54%) dentro da margem (tabela em HISTORIA.md).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras] [--cacada]
 // =============================================================
