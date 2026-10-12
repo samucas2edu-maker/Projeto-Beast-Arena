@@ -59,7 +59,7 @@ const EXPORTS = [
   'ITEMS', 'ITEM_IDS', 'FAMILY_DROP', 'ELEMENT_DROP', 'DROP_RATES',
   'KEY_FUNCTIONS', 'KEY_IDS', 'ABILITY_KEYS', 'abilityKeys', 'monsterKeys', 'fitPools', 'familyWeaknesses', 'familiesWithKey', 'mechKeys',
   'ROLES', 'ROLE_IDS', 'ROLE_ORDER', 'GENE_ROLE', 'BUILD_ROLE', 'DODGE_ABILITIES', 'FORMATION', 'formationOf', 'DAMAGE_ROLES', 'RESONANCE', 'COMBOS', 'comboKey', 'DR_TUNING', 'STATUS_DEFS',
-  'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'LEVEL_CAP', 'levelGapMult', 'levelCapIssue', 'teamSynergy', 'monsterRating', 'regionTier', 'packTierOf',
+  'traitFx', 'hasAffinity', 'TRAIT_AFFINITY', 'monsterRole', 'roleScores', 'dodgeSources', 'LEVEL_GAP', 'LEVEL_CAP', 'levelGapMult', 'levelCapIssue', 'teamSynergy', 'monsterRating', 'PERFECTION_GRADES', 'statPotential', 'monsterPerfection', 'regionTier', 'packTierOf',
   'PACK', 'PACK_NAMES', 'PACK_SIZES', 'packSize', 'generatePack', 'ALPHA', 'TACTICS',
   'AB_TEXT', 'abilityDetail', 'abilityTextSegments',
   'PathFind',

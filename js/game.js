@@ -1145,6 +1145,8 @@ const Screens = {
       el('div', { class: 'small' }, 'Docilidade do monstro: ' + fmtPct(base)),
       el('div', { class: 'small', style: { color: (wild.level || 1) > top ? '#ff8a7a' : '#7dffb0' } }, 'Nível: ' + UI.tameLevelText(wild.level, top)),
     ])]));
+    // a perfeição (v0.45): o quanto ele nasceu perto do máximo da raça (para saber se vale a poção)
+    body.appendChild(UI.perfectionBlock(wild));
     // os atributos dele (com que ele viria) e a faixa que a raça pode ter em cada um (para saber se vale a poção)
     if (capped) body.appendChild(el('p', { class: 'small', style: { color: '#ffcf7a' } }, UI.CAPTURE_RULE));
     body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(comes, { ranges: true })));
@@ -1211,6 +1213,7 @@ const Screens = {
         el('div', { class: 'tiny ok-text' }, 'DOCILIZADO!'),
         el('div', { class: 'small' }, wild.name + ' juntou-se a você ' + (ctx.docilWhere === 'team' ? '(na equipe).' : '(na reserva — a equipe já tem 3).')),
       ])]));
+      body.appendChild(UI.perfectionBlock(wild));
       body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
     } else if (ctx.mode === 'wild' && won && ctx.released) {
       body.appendChild(el('p', { class: 'small' }, ctx.pack && ctx.pick == null ? 'O bando foi deixado em paz.' : ctx.enemies[ctx.pick || 0].name + ' foi deixado em paz.'));
@@ -1290,7 +1293,8 @@ const Screens = {
         if (nm && nm !== m.name) act('monster.rename', { id: m.id, name: nm });
       } });
       acts.push({ label: 'Libertar (+' + releaseDna(m) + ' DNA)', cls: 'danger', disabled: Object.keys(s.monsters).length <= 1, fn: async () => {
-        if (!(await UI.confirm('Libertar ' + m.name + '? Ele volta para a natureza e não pode ser recuperado. Você recebe ' + releaseDna(m) + ' DNA'
+        const pf = monsterPerfection(m);
+        if (!(await UI.confirm('Libertar ' + m.name + ' (perfeição ' + pf.pct + '%, nota ' + pf.grade.id + ': ' + pf.grade.name.toLowerCase() + ')? Ele volta para a natureza e não pode ser recuperado. Você recebe ' + releaseDna(m) + ' DNA'
           + (m.dnaSpent ? ' (inclui metade do DNA investido nele)' : '') + '.', 'Libertar', true))) return;
         Game.act(async () => {
           const r = await Game.cmd('monster.release', { id: m.id });
@@ -1305,9 +1309,15 @@ const Screens = {
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, 'Equipe ativa (' + s.team.length + '/' + MAX_TEAM + ')')]),
       el('div', { class: 'grid cols-3 mgrid', style: { marginTop: '10px' } }, Game.teamMons().map(card)),
     ]));
-    const res = Game.reserveMons();
+    // a reserva em ordem de chegada, de perfeição (v0.45: os que valem guardar primeiro) ou de nível
+    const order = Screens._resOrder || 'new';
+    const res = Game.reserveMons().slice();
+    if (order === 'perfect') res.sort((a, b) => monsterPerfection(b).pct - monsterPerfection(a).pct);
+    else if (order === 'level') res.sort((a, b) => (b.level || 1) - (a.level || 1));
+    const sortBtn = (id, label) => el('button', { class: 'btn small' + (order === id ? ' primary' : ''), 'aria-pressed': order === id ? 'true' : 'false', onclick: () => { Screens._resOrder = id; Screens.team(); } }, label);
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, 'Reserva (' + res.length + ')'),
+      res.length > 1 ? el('div', { class: 'btn-row res-order' }, [el('span', { class: 'small muted' }, 'Ordem:'), sortBtn('new', 'Chegada'), sortBtn('perfect', 'Perfeição'), sortBtn('level', 'Nível')]) : null,
       res.length ? el('div', { class: 'grid cols-3 mgrid' }, res.map(card)) : el('p', { class: 'muted' }, 'Nenhum monstro na reserva.'),
     ]));
     const st = s.stats;

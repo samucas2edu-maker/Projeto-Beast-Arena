@@ -257,6 +257,26 @@ body.in-title { overflow-x: hidden; background: #0a0f2e; }
 .mcard.ko { opacity: 0.55; }
 .mcard.ko::after { content: 'K.O.'; position: absolute; top: 6px; right: 8px; font-family: var(--pixel); font-size: 8px; color: var(--danger); }
 .mcard .sprite-box { width: 84px; height: 84px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* perfeição (v0.45): o selo no canto do retrato (nota e %) e o quadro da ficha e da docilização */
+.mcard .sprite-box { position: relative; }
+.pf-badge { position: absolute; left: 1px; top: 1px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px 1px 2px; font-family: var(--pixel); font-size: 7px; line-height: 1.4;
+  color: #10131a; background: var(--pf, #9aa3ad); border: 1px solid #07060f; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); pointer-events: none; }
+.pf-badge b { font-weight: normal; padding-right: 2px; border-right: 1px solid rgba(16, 19, 26, 0.45); }
+.pf-block { width: 100%; box-sizing: border-box; padding: 6px 8px; background: #11182a; border: 2px solid var(--pf, #9aa3ad); text-align: left; }
+.pf-head { display: flex; align-items: center; gap: 8px; }
+.pf-grade { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-family: var(--pixel); font-size: 15px; color: #10131a; background: var(--pf, #9aa3ad); border: 2px solid #07060f; }
+.pf-main { min-width: 0; }
+.pf-title { font-family: var(--pixel); font-size: 9px; line-height: 1.5; color: #e8f1f2; }
+.pf-sub { font-size: 15px; line-height: 1.1; color: var(--pf, #9aa3ad); }
+.pf-bar { margin-top: 6px; height: 7px; }
+.pf-bar > i { background: var(--pf, #9aa3ad); }
+.pf-more { margin-top: 4px; }
+.pf-stats { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 4px 0; }
+.pf-stat { display: grid; grid-template-columns: 44px 1fr 34px; align-items: center; gap: 6px; font-size: 14px; }
+.pf-stat .pf-k { font-family: var(--pixel); font-size: 7px; color: var(--muted); }
+.pf-stat .pf-v { text-align: right; color: #c9d6e2; }
+.pf-stat .bar > i { background: linear-gradient(90deg, #4f6f8a, var(--pf, #9aa3ad)); }
+.res-order { align-items: center; gap: 6px; margin: 4px 0 8px; flex-wrap: wrap; }
 .portrait { display: block; box-shadow: 0 0 0 2px #081014; }
 .mcard .info { flex: 1; min-width: 0; }
 .mcard .name { font-family: var(--pixel); font-size: 10px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

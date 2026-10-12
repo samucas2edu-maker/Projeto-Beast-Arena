@@ -497,6 +497,36 @@ function generateTrainerTeam(biomeId, idx) {
   });
 }
 
+// ---------- Perfeição (v0.45) ----------
+// Pedido do dono do jogo: "um indicador de perfeição para mostrar o quão próximo dos atributos máximos um monstro é",
+// para decidir se vale docilizar o monstro que acabou de ser vencido ou libertar um da reserva. É a média de quão
+// perto do máximo da raça cada atributo chega no nível 100, sem DNA: o sorteio de nascença (a base de cada atributo,
+// de lo a hi, e o crescimento, ×0,9 a ×1,1). Não muda com o nível nem com o Laboratório. A maioria nasce perto de 50%
+// (cada atributo sorteado por igual); a nota (S a D) diz o quanto ela é rara (o teste confere as proporções).
+const PERFECTION_GRADES = [
+  { id: 'S', min: 70, name: 'Excepcional', color: '#ffd34d', rarity: 'só 2 em cada 100 nascem assim' },
+  { id: 'A', min: 62, name: 'Excelente', color: '#c58cff', rarity: '1 em cada 10 nasce assim' },
+  { id: 'B', min: 54, name: 'Bom', color: '#59b8ff', rarity: '1 em cada 4 nasce assim' },
+  { id: 'C', min: 42, name: 'Comum', color: '#7fd67f', rarity: 'quase a metade nasce assim' },
+  { id: 'D', min: 0, name: 'Fraco', color: '#9aa3ad', rarity: '1 em cada 5 nasce assim' },
+];
+// de 0 a 1: onde o atributo k deste monstro fica, no nível 100 e sem DNA, entre o mínimo e o máximo da raça
+function statPotential(mon, k) {
+  const d = familyStatDef(mon.family, k), L = MAX_LEVEL;
+  const lo = Math.min(d.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap);
+  const hi = Math.min(d.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap);
+  const v = Math.min(((mon.baseStats && mon.baseStats[k]) || 0) + d.growth * (mon.growthMult || 1) * (L - 1), d.cap);
+  return hi > lo ? clamp((v - lo) / (hi - lo), 0, 1) : 1;
+}
+// { pct: 0 a 100, grade: um de PERFECTION_GRADES, stats: { atributo: 0 a 1 } }
+function monsterPerfection(mon) {
+  const stats = {};
+  let sum = 0;
+  for (const k of STAT_KEYS) { stats[k] = statPotential(mon, k); sum += stats[k]; }
+  const pct = Math.round(sum / STAT_KEYS.length * 100);
+  return { pct, grade: PERFECTION_GRADES.find((g) => pct >= g.min), stats };
+}
+
 // Poder aproximado (só para exibição)
 function monsterRating(mon) {
   const s = computeStats(mon);

@@ -2922,6 +2922,38 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
 }
 
+section('Perfeição dos monstros (v0.45): o quão perto do máximo da raça cada um nasceu');
+{
+  // a conta: de 0 a 100, a mesma em qualquer nível, e as notas com a raridade que o texto promete
+  const rng = makeRng(2024), n = 20000, by = {};
+  let lo = 100, hi = 0, sameAtLevels = true;
+  for (let i = 0; i < n; i++) {
+    const m = generateMonster({ level: 1 + (i % 90), rng });
+    const p = monsterPerfection(m);
+    lo = Math.min(lo, p.pct); hi = Math.max(hi, p.pct);
+    by[p.grade.id] = (by[p.grade.id] || 0) + 1;
+    if (i < 200 && monsterPerfection(Object.assign({}, m, { level: 90, xp: 0 })).pct !== p.pct) sameAtLevels = false;
+  }
+  const share = (id) => (by[id] || 0) / n;
+  check('perfeição de 0 a 100, igual em qualquer nível (vem do nascimento)', lo >= 0 && hi <= 100 && sameAtLevels, lo + ' a ' + hi);
+  check('as notas têm a raridade que o texto diz: S ~2 em 100, A ~1 em 10, B ~1 em 4, C quase a metade, D ~1 em 5',
+    share('S') > 0.01 && share('S') < 0.035 && share('A') > 0.07 && share('A') < 0.14 && share('B') > 0.2 && share('B') < 0.3
+      && share('C') > 0.38 && share('C') < 0.52 && share('D') > 0.13 && share('D') < 0.25, Object.keys(by).sort().map((k) => k + ' ' + (share(k) * 100).toFixed(1) + '%').join(' · '));
+  // o máximo e o mínimo de verdade: todos os sorteios no topo dão 100; todos no fundo, 0
+  const top = generateMonster({ family: 'canine', level: 5, rng }), bot = JSON.parse(JSON.stringify(top));
+  for (const k of STAT_KEYS) { const d = familyStatDef('canine', k); top.baseStats[k] = d.hi; bot.baseStats[k] = d.lo; }
+  top.growthMult = GROWTH_RANGE[1]; bot.growthMult = GROWTH_RANGE[0];
+  check('nascido com tudo no máximo da raça: 100% (S); com tudo no mínimo: 0% (D)', monsterPerfection(top).pct === 100 && monsterPerfection(top).grade.id === 'S' && monsterPerfection(bot).pct === 0 && monsterPerfection(bot).grade.id === 'D');
+  check('o reforço de DNA não conta (é melhoria, não nascimento)', monsterPerfection(Object.assign({}, bot, { genes: { hp: 5, str: 5 } })).pct === 0);
+  // a tela: o selo em toda lista de monstros, o quadro na ficha e na docilização, a reserva por perfeição e o aviso ao libertar
+  const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  check('o selo da perfeição (nota e %) no canto do retrato de todo cartão de monstro', /const pb = this\.perfectionBadge\(mon\);\s*if \(pb\) sb\.appendChild\(pb\);/.test(ui));
+  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(this\.perfectionBlock\(mon\)\)/.test(ui)
+    && (gm.match(/UI\.perfectionBlock\(wild\)/g) || []).length >= 2);
+  check('a reserva em ordem de perfeição e o aviso da perfeição antes de libertar', /sortBtn\('perfect', 'Perfeição'\)/.test(gm) && /perfeição ' \+ pf\.pct \+ '%, nota ' \+ pf\.grade\.id/.test(gm));
+  check('o el() aplica variáveis do CSS (a cor da nota)', /if \(p\.startsWith\('--'\)\) node\.style\.setProperty\(p, v\[p\]\)/.test(ui));
+}
+
 section('Atualização na tela inicial (v0.45): confere a versão e atualiza sozinho antes de deixar jogar');
 {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');

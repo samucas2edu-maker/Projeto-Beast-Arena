@@ -12,7 +12,10 @@ function el(tag, attrs, children) {
       const v = attrs[k];
       if (v == null || v === false) continue;
       if (k === 'class') node.className = v;
-      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      else if (k === 'style' && typeof v === 'object') {
+        // variáveis do CSS (--cor) só entram por setProperty
+        for (const p in v) if (p.startsWith('--')) node.style.setProperty(p, v[p]); else node.style[p] = v[p];
+      }
       else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
       else if (k === 'text') node.textContent = v;   // (sem opção de HTML: textos de jogadores nunca viram HTML)
       else node.setAttribute(k, v === true ? '' : v);
@@ -634,7 +637,10 @@ const UI = {
       title: opts.title || '',
     });
     const scale = mon.size > 1.25 ? 1.5 : 2;
-    card.appendChild(this.spriteBox(mon, scale));
+    const sb = this.spriteBox(mon, scale);
+    const pb = this.perfectionBadge(mon);
+    if (pb) sb.appendChild(pb);
+    card.appendChild(sb);
     const info = el('div', { class: 'info' }, [
       el('div', { class: 'name' }, [mon.name + ' ', el('span', { class: 'lv' }, 'Nv ' + mon.level)]),
       el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name, ' ', this.roleBadge(mon)]),
@@ -644,6 +650,33 @@ const UI = {
     ]);
     card.appendChild(info);
     return card;
+  },
+
+  // ---------- Perfeição (v0.45, monsterPerfection em js/monster.js) ----------
+  // o selo no canto do retrato (nota e %), em toda lista de monstros (equipe, reserva, bando vencido, inimigos, troca,
+  // Mercado), e o quadro da ficha e da docilização (com cada atributo ao tocar)
+  PERFECTION_TEXT: 'A perfeição é a média de quão perto do máximo da raça cada atributo deste monstro chega no nível 100 (sem DNA). Vem do nascimento (a base de cada atributo e o crescimento) e não muda com o nível nem no Laboratório: serve para decidir se vale docilizar ou guardar um monstro.',
+  perfectionBadge(mon) {
+    if (!mon || !mon.baseStats || mon.boss) return null;
+    const p = monsterPerfection(mon);
+    return el('span', { class: 'pf-badge', style: { '--pf': p.grade.color }, title: 'Perfeição ' + p.pct + '% · ' + p.grade.name, 'aria-label': 'Perfeição ' + p.pct + '%, nota ' + p.grade.id }, [el('b', null, p.grade.id), p.pct + '%']);
+  },
+  perfectionBlock(mon) {
+    if (!mon || !mon.baseStats) return null;
+    const p = monsterPerfection(mon), fam = FAMILIES[mon.family];
+    const last = PERFECTION_GRADES[PERFECTION_GRADES.length - 2];
+    return el('div', { class: 'pf-block', style: { '--pf': p.grade.color } }, [
+      el('div', { class: 'pf-head' }, [
+        el('span', { class: 'pf-grade' }, p.grade.id),
+        el('div', { class: 'pf-main' }, [el('div', { class: 'pf-title' }, 'Perfeição ' + p.pct + '%'), el('div', { class: 'pf-sub' }, p.grade.name + ': ' + p.grade.rarity)]),
+      ]),
+      el('div', { class: 'bar pf-bar' }, el('i', { style: { width: p.pct + '%' } })),
+      this.fold(el('b', null, 'Atributos no nível 100'), () => [
+        el('p', { class: 'small muted' }, this.PERFECTION_TEXT + ' Cada atributo entre o mínimo (0%) e o máximo (100%) que ' + fam.plural.toLowerCase() + ' podem ter no nível 100:'),
+        el('div', { class: 'pf-stats' }, STAT_KEYS.map((k) => el('div', { class: 'pf-stat' }, [el('span', { class: 'pf-k' }, STAT_DEFS[k].short), el('span', { class: 'bar' }, el('i', { style: { width: Math.round(p.stats[k] * 100) + '%' } })), el('span', { class: 'pf-v' }, Math.round(p.stats[k] * 100) + '%')]))),
+        el('p', { class: 'small muted' }, 'Notas: ' + PERFECTION_GRADES.map((g) => g.id + ' ' + (g.min ? 'de ' + g.min + '%' : 'abaixo de ' + last.min + '%') + ' (' + g.name.toLowerCase() + ')').join(' · ') + '.'),
+      ], { cls: 'detail-more pf-more' }),
+    ]);
   },
 
   // Painel de atributos (como o painel de atributos dos MOBAs): ícone e número em duas colunas, os secundários
@@ -989,6 +1022,7 @@ const UI = {
       el('div', { class: 'small' }, 'Nível ' + mon.level + (mon.level < MAX_LEVEL ? ' · XP ' + mon.xp + '/' + xpNeed : ' (máximo)')),
       el('div', { class: 'bar xp' }, el('i', { style: { width: (mon.level < MAX_LEVEL ? clamp(mon.xp / xpNeed, 0, 1) * 100 : 100) + '%' } })),
     ]));
+    if (!mon.boss) left.appendChild(this.perfectionBlock(mon));
     if (opts.owned) {
       left.appendChild(el('div', { style: { width: '100%' } }, [el('div', { class: 'small' }, mon.ko ? 'Nocauteado' : 'Vida ' + Math.round(mon.hpFrac * 100) + '%'), this.hpBar(mon.hpFrac, mon.ko)]));
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
