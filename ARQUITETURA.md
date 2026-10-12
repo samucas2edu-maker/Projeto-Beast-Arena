@@ -19,7 +19,7 @@ Assim, um cliente adulterado não consegue se teletransportar, pegar o monstro d
 | Assunto | Servidor (decide e grava) | Aparelho (mostra e pede) |
 |---|---|---|
 | Contas e personagem | login com a conta Google (v0.40: fluxo do OAuth com PKCE no servidor, só o identificador da conta; a conta nasce na primeira vez) ou conta de convidado (sem login, até vincular a conta Google; o que o convidado não pode fazer é conferido aqui), sessões (token, renovadas com o uso); nome do personagem único (sem diferenciar acento/maiúscula) e aparência dentro das opções | guarda só o token; desenha o personagem a partir da aparência |
-| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega) e a tela treme com as passadas de um chefe por perto |
+| Mundo | mapas, canais (cópias de cada mapa com lotação), **estabelecimentos** (uma cópia por grupo: lá dentro só o grupo se vê), **posição de cada jogador**, caminhos (A*), portais, chat e emotes; os chefes passeiam perto de casa | pede "quero ir para x,y" e anima o caminho que o servidor mandou; desde a v0.33 prevê o próprio passo com o mesmo A* (só para desenhar: anda na hora e segue o caminho do servidor quando ele chega); desde a v0.45 o analógico anda livre, na direção exata do dedo, e manda os passos que deu (o servidor dá os mesmos passos e confere o relógio); a tela treme com as passadas de um chefe por perto |
 | Monstros no mapa | população por área, passeio, reaparecimento, trava "em combate" para quem tocou | mostra; tocar num monstro vira um pedido de encontro |
 | NPCs e história | quem está perto de quem, qual fala mostrar, condições das opções, efeitos (presentes, missões, cura, teleporte, desafio), progresso das missões | mostra a fala atual e as opções válidas; envia "escolhi a opção i" |
 | Batalhas | escolhe a semente e a arena, **simula a luta inteira**, aplica vida/nocaute, XP, ouro, vínculos e os feitos de cada monstro (que ensinam os traços de batalha, v0.43), grava tudo | **reproduz** a mesma luta (mesmo motor e semente) e confere a impressão digital |
@@ -102,16 +102,17 @@ Todo comando HTTP roda numa transação; depois de qualquer comando que muda o p
 - **Páginas legais** (v0.39): `privacidade.html`, `termos.html` e `excluir-conta.html` são servidas com `{{RESPONSAVEL}}` e `{{CONTATO}}` trocados pelas variáveis `RESPONSAVEL` e `CONTATO_EMAIL` (escapadas), para o contato ficar fora do repositório.
 - **WebSocket `/ws`** (tempo real): o que acontece no mapa.
   - O aparelho envia:
-    - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id}`;
+    - `hello` (token e versão), `go {x, y, n}` (n: número do pedido, que volta no `mv`, v0.33), `engage {id, n}`;
+    - `stk {n, k, x, y, x0?, y0?, end?}` (v0.45, o analógico e as setas: os passos dados, `k` = `[[direção, passos]...]` com `FREE_DIR_N` = 64 direções e `FREE_TICK` = 20 ms por passo; `x, y` onde o aparelho terminou; `x0, y0` de onde começou, só no primeiro envio de cada vez que começa a andar assim; `end` = soltou);
     - `say {text}` (também comandos `/w`, `/r`, `/g`, `/ajuda` e `/mod`), `emote {e}`, `channel {n}` (desde a v0.41, uma troca a cada `CHANNEL_COOLDOWN` = 60 s por conta; antes disso a resposta é `err` com `chanWait`, os segundos que faltam), `idle`, `ping`;
     - `whisper {to, text}`; `party.invite {name}`, `party.accept/decline/leave`, `party.kick {name}`, `party.say {text}`;
     - `trade.request {id}`, `trade.accept/decline`, `trade.offer {monsters, gold, crystals, dna, potions, items}`, `trade.ready/confirm/cancel`;
-    - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids]}`, `boss.leave`;
-    - `gather {id}` (anda até o recurso e coleta), `gather.stop`.
+    - `duel.invite {id}` (qualquer jogador do mesmo mapa), `duel.accept/decline`; `boss.join {id, monsters: [até 3 ids], n}`, `boss.leave`;
+    - `gather {id, n}` (anda até o recurso e coleta), `gather.stop`.
   - O servidor envia:
     - `welcome` e `map` (mapa público com portais fechados marcados, jogadores, monstros, chefes, recursos das profissões com `done` para os que este jogador já coletou, chat recente);
     - recursos: `n+` (nasceu), `n-` (sumiu), `nst` (vagas que sobram); a coleta deste jogador: `gather.start {id, ms, energy}`, `gather.done` (item, XP, nível e o estado novo), `gather.stop` (interrompida, com o motivo);
-    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = anda na água funda, `fl` = voa por cima dos obstáculos (v0.33), `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`, com o `n` do pedido que ele responde; pedido recusado: `err` e, só para quem pediu, o `mv` com onde ele está de verdade);
+    - chegadas e saídas de jogadores (`+`/`-`, com `spd` = velocidade, `mt` = a montaria (id do modelo em `js/models/mounts.js`), `sw` = anda na água funda, `fl` = voa por cima dos obstáculos (v0.33), `job`/`gn` = profissão e recurso `[x, y, nível da ferramenta]` de quem está coletando, e a aparência já com a skin) e caminhos (`mv`, com o `n` do pedido que ele responde; pedido recusado: `err` e, só para quem pediu, o `mv` com onde ele está de verdade); andando pelo analógico (v0.45), `mv {x, y, a}` (a posição e a direção, `a` = -1 parado) e, só para quem anda, `mv {x, y, a, fix}` quando o servidor corrige (`fix` = o número do envio);
     - estado "em combate" ou "coletando" (`st`, com `job` = profissão de quem coleta);
     - monstros: surgiu, sumiu, andou, estado (`m+`, `m-`, `mmv`, `mst`); chefes: `boss` (estado, sala do grupo, posição), `bmv` (o chefe andou), `boss.fight` (a luta; `yours` = os monstros deste jogador, `rewards.capture` = chance de docilizar);
     - Ilha dos Desafios (v0.37): `challenge.fight` (a luta do grupo, para cada um que lutou: a montagem, o resultado, `yours`, `rewards` deste jogador, `pack` e `leader`); quem do grupo ficou de fora recebe um `note` com o motivo;
@@ -139,6 +140,26 @@ joystick)           começa a andar na hora (só desenho)
 ```
 
 A posição que vale é a do servidor (conversa, coleta, encontros, chefes, portais). A conversa com NPC olha 300 ms à frente no caminho do servidor (`NEAR_AHEAD`), porque a tela chega um pouco antes.
+
+O passo na diagonal leva √2 do tempo do passo reto (`pathTimes`): a mesma velocidade em qualquer direção (na v0.41 todo passo levava o mesmo tempo e a diagonal ficava 41% mais rápida; voltou na v0.45).
+
+### Andar pelo analógico (v0.45: movimento livre)
+
+```
+aparelho                                     servidor
+--------                                     --------
+dedo no joystick    anda na hora, na direção exata do dedo (64 direções), em passos de 20 ms
+(ou setas)          (freeMove, js/data/world.js: a mesma conta dos dois lados, desliza nas paredes)
+                   -> stk {n, k, x, y, x0, y0}   dá os mesmos passos a partir de x0, y0 (se for no caminho
+                                             que ele tinha ou onde o tem parado) e confere o relógio
+                   <- (outros) mv {x, y, a}  quem vê de fora continua o movimento na direção a
+a cada 100 ms      -> stk {n, k, x, y}       ...
+solta              -> stk {n, k, x, y, end}  para
+                   <- mv {x, y, a, fix: n}   só se cortou passos ou o fim não bate: o aparelho volta para
+                                             lá e refaz os passos que mandou depois do envio n
+```
+
+O relógio do movimento (`e.clk`, `server/world.js`) é até quando o personagem já andou: cada passo o avança 20 ms e ele não pode passar de agora + `FREE_LEAD` (200 ms, a folga da rede); parado, guarda no máximo `FREE_BUDGET` (600 ms). Andar por um caminho também conta: quem sai de um caminho pelo analógico começa de onde o caminho passou, na hora em que passou (`pathNear`), e o caminho de quem andava pelo analógico começa quando o relógio deixa, depois de ir ao meio da célula (`nextStart`). Envio sem `x0, y0` com o personagem fora do movimento livre (o servidor o levou para outro lugar: outro mapa, desceu da montaria na água) fica de lado; o aparelho recomeça com o lugar novo. Portais valem ao entrar na célula, como no fim de um caminho. A conversa com NPC continua 300 ms na direção do analógico. Tocar no chão, num NPC, monstro, recurso ou chefe termina o analógico antes do pedido.
 
 ### Um encontro com monstro do mapa
 
@@ -408,6 +429,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
   - Uma conexão por conta: entrar em outro aparelho derruba a anterior.
   - Mensagens de até 4 KB, só texto JSON; limite de mensagens por conexão (balde: 20/s, rajada de 40) e de conexões por IP.
   - Pedido de caminho no máximo a cada 80 ms (o que chega antes espera a vez e só o último roda, v0.33); caminho de até 90 passos e busca limitada.
+  - Passos do analógico (v0.45): até 60 por envio, em até 40 trechos, direção e quantidade conferidas; o relógio do servidor corta o que passar do tempo de verdade (ninguém anda mais rápido do que pode, nem trocando entre o analógico e os caminhos) e paredes, água e portais são os do servidor.
   - Batimento (ping/pong) derruba conexões mortas.
   - A versão do aparelho precisa ser a do servidor (senão ele recarrega).
 - **Chat, sussurros e grupo.**

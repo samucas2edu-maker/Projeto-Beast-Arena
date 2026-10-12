@@ -69,16 +69,21 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   const randInt = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
 
   // ---------------- movimento (servidor manda) ----------------
-  // entidade: { x, y, path, times, t0, speed } — path[0] é onde ela está em t0 (ms)
+  // entidade: { x, y, path, times, t0, speed } — path[0] é onde ela está em t0 (ms). Jogador andando pelo analógico
+  // (movimento livre, v0.45): free, com a posição de verdade em fx, fy (com fração), a direção em fa (-1: parado) e
+  // x, y = a célula arredondada (a que o resto do servidor confere)
   function setPath(e, path, at) {
+    e.free = false;
     e.path = path.length > 1 ? path : null;
     e.times = e.path ? G.pathTimes(path, e.speed) : null;
     e.t0 = at;
     e.x = path[0][0]; e.y = path[0][1];
   }
   const elapsed = (e, t) => (t - e.t0) / 1000;
-  // de onde sai um caminho novo: se está no meio de um passo, termina o passo primeiro
+  // de onde sai um caminho novo: se está no meio de um passo, termina o passo primeiro; andando pelo analógico, da
+  // célula em que está, quando o relógio do movimento deixar e depois de chegar ao meio dela (onStick)
   function nextStart(e, t) {
+    if (e.free) return { x: e.x, y: e.y, at: Math.max(t, e.clk || 0) + Math.hypot(e.fx - e.x, e.fy - e.y) / e.speed * 1000 };
     if (!e.path) return { x: e.x, y: e.y, at: t };
     const el = elapsed(e, t), T = e.times, n = e.path.length;
     if (el >= T[n - 1]) { const l = e.path[n - 1]; return { x: l[0], y: l[1], at: t }; }
@@ -104,8 +109,22 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     e.x = l[0]; e.y = l[1]; e.path = null; e.times = null;
     return true;
   }
-  // o que o aparelho recebe: posição de partida + resto do caminho
+  // posição agora, com fração (no meio de um passo de caminho, inclusive)
+  function posOf(e, t) {
+    if (e.free) return [e.fx, e.fy];
+    if (!e.path) return [e.x, e.y];
+    const el = elapsed(e, t), T = e.times, n = e.path.length;
+    if (el >= T[n - 1]) return e.path[n - 1].slice();
+    if (el <= 0) return e.path[0].slice();
+    let i = 0;
+    while (i + 1 < n && T[i + 1] <= el) i++;
+    const f = (el - T[i]) / (T[i + 1] - T[i]), A = e.path[i], B = e.path[i + 1];
+    return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+  }
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  // o que o aparelho recebe: posição de partida + resto do caminho (ou, andando pelo analógico, a posição e a direção)
   function motionOut(e, t) {
+    if (e.free) return { x: r3(e.fx), y: r3(e.fy), a: e.fa };
     const s = nextStart(e, t);
     if (!e.path || elapsed(e, t) >= e.times[e.times.length - 1]) return { x: s.x, y: s.y };
     const el = elapsed(e, t);
@@ -378,13 +397,13 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     s.pendingBoss = null;
     try { hooks.gatherCheck(s.account, nodeInfo(n)); }
     catch (e) { send(s, { t: 'err', text: e.status ? e.message : 'Não foi possível coletar.' }); if (!e.status) console.error('[mundo] coleta', e); return; }
-    if (nearNode(s, n, t)) { startGather(s, n, t); resync(s, t); return; }   // resync: a tela pode ter previsto outro passo
+    if (nearNode(s, n, t)) { startGather(s, n, t); resync(s, t, reqNo(a)); return; }   // resync: a tela pode ter previsto outro passo
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
     const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, n.x, n.y, { near: 1, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, n.x, n.y, 1) ? waterText('até esse recurso') : 'Não dá para chegar até esse recurso.' }); return; }
     setPath(s.ent, path, from.at);
-    broadcast(s.inst, { t: 'mv', id: s.id, p: path });
+    broadcast(s.inst, { t: 'mv', id: s.id, p: path, n: reqNo(a) });
     s.pendingGather = n.id;
     if (!s.ent.path) tryGather(s, t);
   }
@@ -533,14 +552,14 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     s.pendingGather = null;
     if (s.gather) stopGather(s, null);
     stopBoss(s.inst, bs, t, BOSS_HOLD);     // o chefe espera quem vem enfrentá-lo
-    if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); resync(s, t); return; }
+    if (nearBoss(s, bs, t)) { bossJoin(s, bs, monsters); resync(s, t, reqNo(a)); return; }
     // longe: anda até o chefe e entra quando chegar
     const map = mapOf(s.inst);
     const from = nextStart(s.ent, t);
     const path = findPath(map.width, map.height, walkerFor(s, map), from.x, from.y, bs.ent.x, bs.ent.y, { near: 1, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, bs.ent.x, bs.ent.y, 1) ? waterText('até ' + bs.def.name) : 'Não dá para chegar até o chefe.' }); return; }
     setPath(s.ent, path, from.at);
-    broadcast(s.inst, { t: 'mv', id: s.id, p: path });
+    broadcast(s.inst, { t: 'mv', id: s.id, p: path, n: reqNo(a) });
     s.pendingBoss = { id: bs.def.id, monsters };
     if (!s.ent.path) tryBossJoin(s, t);
   }
@@ -814,7 +833,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   const reqNo = (a) => (Number.isInteger(a.n) && a.n >= 0 && a.n <= 2147483647 ? a.n : undefined);
   // pedido recusado: o aparelho já tinha começado a andar pelo que previu; manda onde o personagem está de verdade
   function resync(s, t, n) {
-    const o = motionOut(s.ent, t);
+    const e = s.ent;
+    if (e.free) { send(s, { t: 'mv', id: s.id, x: e.fx, y: e.fy, a: e.fa, fix: n }); return; }
+    const o = motionOut(e, t);
     send(s, { t: 'mv', id: s.id, p: o.p || [[o.x, o.y]], n });
   }
   function onGo(s, a) {
@@ -836,6 +857,132 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     setPath(s.ent, path, from.at);
     broadcast(s.inst, { t: 'mv', id: s.id, p: path, n: reqNo(a) });
   }
+  // chegou num portal (no fim de um caminho ou andando pelo analógico): passa para o outro mapa, se puder (true: passou)
+  function enterPortal(s, map, portal) {
+    // portal com requisito: confere o progresso de agora (não o que o aparelho acha)
+    if (portal.requires) {
+      const v = visibilityFor(s, map, null);
+      s.vis = v;
+      if (v.locked[map.portals.indexOf(portal)]) { send(s, { t: 'err', text: portal.lockedText || 'O caminho está fechado por enquanto.' }); return false; }
+    }
+    if (C.maps[portal.to].challenge && partySize(s) < G.CHALLENGE_PLAYERS) { send(s, { t: 'err', text: challengeOnlyText(C.maps[portal.to]) }); return false; }
+    transfer(s, portal.to, portal.tx, portal.ty);
+    return true;
+  }
+
+  // ---------------- movimento livre (v0.45: o analógico e as setas) ----------------
+  // O aparelho anda na hora, na direção do dedo, e manda os passos que deu ({ t: 'stk', n, k: [[direção, passos]...],
+  // x, y }: FREE_TICK ms cada passo; x, y onde ele terminou; x0, y0 de onde começou, só no primeiro envio de cada vez
+  // que começa a andar assim). O servidor dá os mesmos passos com a mesma conta (G.freeMove) e confere o relógio: o
+  // relógio do movimento (e.clk) é até quando o personagem já andou; cada passo o avança FREE_TICK ms e ele não pode
+  // passar de agora + FREE_LEAD (a folga para a rede), e parado ele espera no máximo FREE_BUDGET ms (o que dá para
+  // andar de uma vez depois de parar). Andar por um caminho (toque, monstro, recurso, chefe) também gasta o relógio:
+  // quem sai de um caminho pelo analógico começa de onde o caminho passou na hora em que passou, e o caminho de quem
+  // estava andando pelo analógico começa quando o relógio deixa. Então ninguém anda mais rápido do que pode, de um
+  // jeito ou de outro. Se cortou passos ou o fim não bate com o do aparelho, manda onde o personagem está de verdade
+  // ('mv' com fix: o número do envio). Quem vê de fora recebe a posição e a direção a cada envio (o aparelho dele
+  // continua o movimento entre um e outro)
+  const FREE_BUDGET = 600;     // ms
+  const FREE_LEAD = 200;       // ms
+  const FREE_SNAP = 0.75;      // células: o aparelho (que anda na frente) diz de onde saiu do caminho; até isso fora dele
+  const FREE_TOL = 0.05;       // diferença tolerada entre onde o aparelho e o servidor terminaram (células)
+  // dá para ir de um ponto ao outro em linha reta? (cada quarto de célula do caminho tem que dar para pisar)
+  function lineOk(walk, x0, y0, x1, y1) {
+    const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 4);
+    for (let i = 1; i <= n; i++) {
+      const f = i / n;
+      if (!walk(Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f))) return false;
+    }
+    return walk(Math.round(x1), Math.round(y1));
+  }
+  // o ponto do caminho (ou da célula parada) mais perto de (x, y): { x, y, d (distância), at (quando passou por ali, ms) }
+  function pathNear(e, x, y) {
+    if (!e.path) return { x: e.x, y: e.y, d: Math.hypot(x - e.x, y - e.y), at: e.t0 };
+    const P = e.path, T = e.times;
+    let best = null;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const ax = P[i][0], ay = P[i][1], vx = P[i + 1][0] - ax, vy = P[i + 1][1] - ay;
+      const f = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)));
+      const px = ax + vx * f, py = ay + vy * f, d = Math.hypot(x - px, y - py);
+      if (!best || d < best.d - 1e-9) best = { x: px, y: py, d, at: e.t0 + (T[i] + (T[i + 1] - T[i]) * f) * 1000 };
+    }
+    return best;
+  }
+  // onde estará daqui a `ahead` ms (só para conferir alcance de conversa): pelo caminho ou, andando pelo analógico,
+  // seguindo na direção de agora
+  function cellAhead(s, ahead) {
+    const e = s.ent, t = Date.now();
+    if (!e.free) return cellAt(e, t + ahead);
+    if (!(ahead > 0) || e.fa < 0) return [e.x, e.y];
+    const walk = walkerFor(s, mapOf(s.inst));
+    let x = e.fx, y = e.fy;
+    for (let i = Math.floor(ahead / G.FREE_TICK); i > 0; i--) { const q = G.freeMove(x, y, e.fa, e.speed, walk); x = q[0]; y = q[1]; }
+    return [Math.round(x), Math.round(y)];
+  }
+  function onStick(s, a) {
+    const t = Date.now();
+    const k = Array.isArray(a.k) ? a.k : null;
+    if (!k || k.length > 40) return;
+    let total = 0;
+    for (const seg of k) {
+      if (!Array.isArray(seg) || seg.length !== 2 || !Number.isInteger(seg[0]) || seg[0] < 0 || seg[0] >= G.FREE_DIR_N || !Number.isInteger(seg[1]) || seg[1] < 1 || seg[1] > 60) return;
+      total += seg[1];
+    }
+    if (total > 60) return;
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    const map = mapOf(s.inst), e = s.ent, walk = walkerFor(s, map);
+    let fix = false;
+    const wasFree = e.free;
+    if (!e.free) {
+      // sem o ponto de partida, o envio é de uma vez de antes (o servidor levou o personagem para outro lugar depois:
+      // outro mapa, um caminho, desceu da montaria na água): fica de lado; o aparelho recomeça com o lugar novo
+      if (!num(a.x0) || !num(a.y0)) return;
+      // começa a andar pelo analógico: de onde o aparelho diz que saiu, se for no caminho do servidor (ou perto, em
+      // linha reta), contando o relógio a partir de quando o caminho passou ali; senão, de onde o servidor o tem agora
+      const near = pathNear(e, a.x0, a.y0);
+      let sx, sy, at;
+      if (near.d <= FREE_SNAP && near.at <= t + FREE_LEAD && lineOk(walk, near.x, near.y, a.x0, a.y0)) {
+        sx = a.x0; sy = a.y0; at = near.at + near.d / e.speed * 1000;
+      } else {
+        const cur = posOf(e, t);
+        sx = cur[0]; sy = cur[1]; at = Math.min(t, e.path ? e.t0 + e.times[e.times.length - 1] * 1000 : e.t0);
+        fix = true;
+      }
+      e.clk = Math.max(e.clk || 0, at);
+      e.path = null; e.times = null; e.t0 = t;
+      e.free = true; e.fx = sx; e.fy = sy; e.fa = -1;
+      e.x = Math.round(sx); e.y = Math.round(sy);
+    }
+    // o pedido mais novo vale: o caminho que havia (e o que ia fazer no fim dele) e um pedido de caminho esperando a
+    // vez ficam para trás
+    if (total || !wasFree) { s.pendingEngage = null; s.pendingBoss = null; s.pendingGather = null; s.pathLater = null; }
+    if (total) {
+      if (s.status === 'fight') setStatus(s, '');
+      if (s.gather) stopGather(s, null);       // andar interrompe a coleta
+    }
+    const start = Math.max(e.clk || 0, t - FREE_BUDGET);
+    const allowed = Math.max(0, Math.floor((t + FREE_LEAD - start) / G.FREE_TICK));
+    let used = 0;
+    run: for (const [d, c] of k) {
+      for (let i = 0; i < c; i++) {
+        if (used >= allowed) { fix = true; break run; }
+        const p = G.freeMove(e.fx, e.fy, d, e.speed, walk);
+        e.fx = p[0]; e.fy = p[1];
+        used++;
+        const cx = Math.round(e.fx), cy = Math.round(e.fy);
+        if (cx === e.x && cy === e.y) continue;
+        e.x = cx; e.y = cy;
+        const portal = inPortal(map, cx, cy);
+        if (portal && enterPortal(s, map, portal)) return;     // passou para o outro mapa
+      }
+    }
+    e.clk = start + used * G.FREE_TICK;
+    e.fa = a.end ? -1 : k.length ? k[k.length - 1][0] : e.fa;
+    if (num(a.x) && num(a.y) && Math.max(Math.abs(a.x - e.fx), Math.abs(a.y - e.fy)) > FREE_TOL) fix = true;
+    if (fix) send(s, { t: 'mv', id: s.id, x: e.fx, y: e.fy, a: e.fa, fix: reqNo(a) });
+    broadcast(s.inst, { t: 'mv', id: s.id, x: r3(e.fx), y: r3(e.fy), a: e.fa }, s);
+  }
+
   function onEngage(s, a) {
     const t = Date.now();
     if (!pathBudget(s, t, onEngage, a)) return;
@@ -860,7 +1007,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       || findPath(map.width, map.height, walk, from.x, from.y, mc[0], mc[1], { near: G.ENGAGE_RANGE, maxLen: G.MAX_PATH });
     if (!path) { send(s, { t: 'err', text: viaWater(s, map, from, mc[0], mc[1], 1) ? waterText('até esse monstro') : 'Não dá para chegar até esse monstro.' }); return; }
     setPath(s.ent, path, from.at);
-    broadcast(inst, { t: 'mv', id: s.id, p: path });
+    broadcast(inst, { t: 'mv', id: s.id, p: path, n: reqNo(a) });
     const dur = s.ent.times ? s.ent.times[s.ent.times.length - 1] * 1000 : 0;
     m.reservedBy = s.accountId;
     m.reserveUntil = from.at + dur + RESERVE_MS;
@@ -1020,6 +1167,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
         if (!s.inst) return;
         switch (a.t) {
           case 'go': onGo(s, a); break;
+          case 'stk': onStick(s, a); break;
           case 'engage': onEngage(s, a); break;
           case 'say': onSay(s, a); break;
           case 'emote': onEmote(s, a); break;
@@ -1108,16 +1256,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
           if (s.pendingBoss) { tryBossJoin(s, t); continue; }
           if (s.pendingGather) { tryGather(s, t); continue; }
           const portal = inPortal(map, s.ent.x, s.ent.y);
-          if (portal) {
-            // portal com requisito: confere o progresso de agora (não o que o aparelho acha)
-            if (portal.requires) {
-              const v = visibilityFor(s, map, null);
-              s.vis = v;
-              if (v.locked[map.portals.indexOf(portal)]) { send(s, { t: 'err', text: portal.lockedText || 'O caminho está fechado por enquanto.' }); continue; }
-            }
-            if (C.maps[portal.to].challenge && partySize(s) < G.CHALLENGE_PLAYERS) { send(s, { t: 'err', text: challengeOnlyText(C.maps[portal.to]) }); continue; }
-            transfer(s, portal.to, portal.tx, portal.ty);
-          }
+          if (portal) enterPortal(s, map, portal);
         }
         bossTick(inst, t);
         // recursos: o que ninguém terminou vence e dá lugar a outro (mesmo sem ninguém vendo)
@@ -1194,11 +1333,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     // tamanho do grupo de uma conta (quem está online); sem grupo ou fora do jogo, 1
     partySize(accountId) { const s = sessions.get(accountId); return s ? partySize(s) : 1; },
     // onde o jogador está agora (só com o mundo aberto)
-    // ahead: onde estará daqui a tantos ms, pelo caminho que o servidor já deu (só para conferir alcance de conversa)
+    // ahead: onde estará daqui a tantos ms, pelo caminho que o servidor já deu ou na direção do analógico (só para
+    // conferir alcance de conversa)
     presence(accountId, ahead) {
       const s = sessions.get(accountId);
       if (!s || !s.inst) return null;
-      const c = cellAt(s.ent, Date.now() + (ahead > 0 ? Math.min(ahead, 1000) : 0));
+      const c = cellAhead(s, ahead > 0 ? Math.min(ahead, 1000) : 0);
       return { map: s.inst.mapId, x: c[0], y: c[1], channel: s.inst.n };
     },
     // NPC ao alcance (mesmo mapa, até TALK_RANGE células). O aparelho anda pela previsão dele e chega um pouco antes

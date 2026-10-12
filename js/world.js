@@ -7,6 +7,9 @@
 // Desde a v0.33 o próprio passo é previsto: o aparelho roda o mesmo A*
 // do servidor (js/path.js) e começa a andar na hora; quando o caminho
 // do servidor chega, continua dele a partir de onde já está.
+// Desde a v0.45 o analógico (e as setas) anda livre, na direção exata
+// do dedo: o aparelho dá os passos na hora e manda ao servidor, que dá
+// os mesmos passos com a mesma conta (freeMove) e confere o relógio.
 // =============================================================
 
 const World = {
@@ -21,8 +24,9 @@ const World = {
   walk: null,             // grade de passagem (dicas na tela e previsão do próprio passo; quem decide é o servidor)
   water: null,            // água funda (barco ou montaria que nada ou voa)
   fly: null,              // por onde voa quem monta uma sela que voa (v0.33)
-  seq: 0,                 // número do último pedido de caminho previsto (go); o servidor devolve no "mv"
+  seq: 0,                 // número do último pedido de movimento (go ou passos do analógico); o servidor devolve no "mv"
   seqAck: 0,              // o último que o servidor já respondeu
+  stk: null,              // andando pelo analógico (v0.45): ver freeStart
   predAt: 0,
   meId: null,
   channel: 1,
@@ -114,7 +118,12 @@ const World = {
       case 'map': this.loadMap(m); if (typeof Screens !== 'undefined' && Screens.current === 'world') this.idle(); break;
       case '+': this.upsertPlayer(m); break;
       case '-': this.ents.delete(m.id); break;
-      case 'mv': if (m.id === this.meId) this.syncMe(m.p, m.n); else this.setPath(m.id, m.p); break;
+      // caminho (p) ou, andando pelo analógico, a posição e a direção (x, y, a); para este jogador, só quando o
+      // servidor corrige onde ele está (fix: o número do envio)
+      case 'mv':
+        if (m.id === this.meId) { if (m.p) this.syncMe(m.p, m.n); else this.freeFix(m); }
+        else if (m.p) this.setPath(m.id, m.p); else this.setFree(m.id, m.x, m.y, m.a);
+        break;
       case 'mmv': this.setPath(m.id, m.p); break;
       case 'st': case 'mst': { const e = this.ents.get(m.id); if (e) { e.st = m.st || ''; e.job = m.job || null; this.setGather(e, m.st === 'gather' && Number.isInteger(m.nx) ? [m.nx, m.ny, m.tl] : null); } break; }
       // ---------- recursos das profissões (cada canal tem os seus) ----------
@@ -230,6 +239,7 @@ const World = {
     // grades de passagem (dica visual e previsão do passo; o servidor confere de novo)
     this.buildGrids();
     this.seqAck = this.seq;            // mapa novo: nenhum pedido de antes vale mais
+    this.stk = null;                   // nem os passos do analógico (recomeça do lugar novo)
     this.ents.clear();
     for (const n of m.map.npcs) this.addNpc(n);
     this.upsertPlayer(m.me);
@@ -268,8 +278,10 @@ const World = {
     e.st = p.st || '';
     e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
     e.me = p.id === this.meId;
-    if (e.me) { if (p.p) this.syncMe(p.p); else if (!e.path && !this.predicting()) { e.x = p.x; e.y = p.y; } }
-    else if (p.p) this.setPath(p.id, p.p); else if (!e.path) { e.x = p.x; e.y = p.y; }
+    if (e.me) { if (p.p) this.syncMe(p.p); else if (!e.path && !this.predicting() && !this.stk) { e.x = p.x; e.y = p.y; } }
+    else if (p.p) this.setPath(p.id, p.p);
+    else if (typeof p.a === 'number') this.setFree(p.id, p.x, p.y, p.a);
+    else if (!e.path && !e.fr) { e.x = p.x; e.y = p.y; }
   },
   // coleta de um jogador (o recurso [x, y, nível da ferramenta]): marca o começo do golpe e de que lado ele fica
   // (west: recurso bem ao norte ou ao sul é golpeado na diagonal do lado para onde o personagem já olhava;
@@ -292,6 +304,16 @@ const World = {
     if (Math.abs(e.x - p[0][0]) + Math.abs(e.y - p[0][1]) > 3) { e.x = p[0][0]; e.y = p[0][1]; }
     e.path = p;
     e.k = 0;
+    e.fr = null;
+  },
+  // outro jogador andando pelo analógico (v0.45): onde o servidor o tem e para onde vai (a: direção, -1 parado); a
+  // tela continua o movimento até o próximo envio (freeFollow)
+  setFree(id, x, y, a) {
+    const e = this.ents.get(id);
+    if (!e || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    e.path = null;
+    e.fr = { x, y, a: Number.isInteger(a) && a >= 0 && a < FREE_DIR_N ? a : -1, at: performance.now() };
+    if (Math.hypot(e.x - x, e.y - y) > 3) { e.x = x; e.y = y; }
   },
 
   // ---------------- previsão do próprio passo (v0.33) ----------------
@@ -303,9 +325,9 @@ const World = {
   // servidor recusa, ele manda onde o personagem está de verdade e a tela vai para lá. Quem decide continua sendo
   // o servidor (conversa, coleta, encontros e portais conferem a posição dele).
   predicting() { return this.seqAck < this.seq && performance.now() - this.predAt < 1500; },
-  // a grade com que o servidor anda com este jogador (a pé, na água ou voando)
-  walkFn() {
-    const m = this.map, me = this.me();
+  // a grade com que o servidor anda com este jogador (a pé, na água ou voando); e: outro jogador
+  walkFn(e) {
+    const m = this.map, me = e || this.me();
     const g = me && me.fl ? this.fly : this.walk, wet = !!(me && me.sw && !me.fl);
     return (x, y) => x >= 0 && y >= 0 && x < m.width && y < m.height && (g[y * m.width + x] === 1 || (wet && this.water[y * m.width + x] === 1));
   },
@@ -327,6 +349,9 @@ const World = {
       if (n < this.seq) return;                       // resposta a um pedido que já foi trocado por outro
       this.seqAck = n;
     } else if (this.predicting()) return;             // o servidor ainda vai responder ao último pedido
+    // o servidor levou o personagem por conta própria (desceu da montaria na água...): os passos do analógico que
+    // ainda não chegaram lá ficam de lado (ele os recusa) e, segurando o dedo, recomeça daqui
+    if (this.stk) { const st = this.stk; this.stk = null; e.x = st.sx; e.y = st.sy; }
     // a célula para onde o personagem já está indo, se está no caminho; senão, a célula do caminho mais perto dele
     // (empate: a mais adiante); longe demais (teletransporte), vai direto
     const q = e.path ? e.path[Math.min(e.k, e.path.length - 1)] : null;
@@ -345,6 +370,7 @@ const World = {
   // ---------------- pedidos ----------------
   // anda até x,y: o aparelho já começa a andar pelo caminho previsto e o servidor responde com o dele
   go(x, y) {
+    this.freeEnd();
     this.pendingTalk = null;
     const n = this.seq + 1;
     if (!this.send({ t: 'go', x, y, n })) return false;
@@ -354,13 +380,23 @@ const World = {
     return true;
   },
   // pedidos que o aparelho não prevê (o servidor leva o personagem): o caminho que vier deles vale, mesmo com uma
-  // previsão de antes sem resposta
-  engage(id) { this.pendingTalk = null; this.seqAck = this.seq; return this.send({ t: 'engage', id }); },
+  // previsão de antes sem resposta; levam um número, como o go, para a resposta de um pedido já trocado por outro
+  // (o analógico, um toque...) ficar de lado
+  sendPath(msg) {
+    this.freeEnd();
+    this.pendingTalk = null;
+    msg.n = this.seq + 1;
+    if (!this.send(msg)) return false;
+    this.seq = this.seqAck = msg.n;
+    return true;
+  },
+  engage(id) { return this.sendPath({ t: 'engage', id }); },
   talkTo(npc) {
-    // anda até o lado do NPC; ao chegar, a tela abre a conversa
+    // anda até o lado do NPC; ao chegar, a tela abre a conversa (perto: pela célula em que o servidor o tem)
+    this.freeEnd();
     this.pendingTalk = npc.npcId;
     const me = this.me();
-    if (me && !me.path && Math.max(Math.abs(me.x - npc.x), Math.abs(me.y - npc.y)) <= TALK_RANGE) { this.emit('arrived', this.pendingTalk); this.pendingTalk = null; return; }
+    if (me && !me.path && Math.max(Math.abs(Math.round(me.x) - npc.x), Math.abs(Math.round(me.y) - npc.y)) <= TALK_RANGE) { this.emit('arrived', this.pendingTalk); this.pendingTalk = null; return; }
     this.go(npc.x, npc.y);
     this.pendingTalk = npc.npcId;
   },
@@ -368,27 +404,158 @@ const World = {
   whisper(to, text) { return this.send({ t: 'whisper', to, text }); },
   emote(id) { return this.send({ t: 'emote', e: id }); },
   // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)
-  bossJoin(id, monsters) { this.pendingTalk = null; this.pendingBoss = id; this.seqAck = this.seq; return this.send({ t: 'boss.join', id, monsters }); },
+  bossJoin(id, monsters) { this.pendingBoss = id; return this.sendPath({ t: 'boss.join', id, monsters }); },
   bossLeave() { this.pendingBoss = null; return this.send({ t: 'boss.leave' }); },
   // recurso: anda até ele e coleta (ferramenta, nível, energia e distância conferidos no servidor)
-  gatherAt(id) { this.pendingTalk = null; this.pendingGather = id; this.seqAck = this.seq; return this.send({ t: 'gather', id }); },
+  gatherAt(id) { this.pendingGather = id; return this.sendPath({ t: 'gather', id }); },
   setChannel(n) { return this.send({ t: 'channel', n }); },
   // segundos até poder trocar de canal de novo (v0.41; o servidor confere)
   chanWait() { return Math.max(0, Math.ceil(((this.chanAt || 0) + CHANNEL_COOLDOWN * 1000 - Date.now()) / 1000)); },
   // voltou para a tela do mundo (depois de uma luta, loja...): tira a marca "em combate"
   idle() { return this.send({ t: 'idle' }); },
 
+  // ---------------- analógico e setas: movimento livre (v0.45) ----------------
+  // Antes o joystick pedia trechos de 3 células numa de 8 direções: virar esperava o passo de agora acabar, girar o
+  // dedo em círculo dava um octógono torto e a diagonal (passo inteiro no tempo de um reto) andava 41% mais rápido.
+  // Agora o personagem anda na direção exata do dedo (FREE_DIR_N direções), sempre na mesma velocidade, e para na
+  // hora ao soltar. Os passos são de FREE_TICK ms (freeMove, a mesma conta do servidor); a cada FREE_SEND ms (e ao
+  // soltar) vão ao servidor ({ t: 'stk', n, k: [[direção, passos]...], x, y }), que dá os mesmos passos e confere o
+  // relógio; se ele corrigir (fix: o número do envio), a tela refaz dali os passos mandados depois (freeFix).
+  // stk: { d (direção de agora, -1 parado), sx, sy (onde está), px, py (antes do último passo: a tela desenha entre os
+  // dois), acc, last (relógio dos passos), k (passos ainda não mandados), ticks, log ([{ n, k }] mandados), n0 (número
+  // do primeiro envio), start ([x, y] de onde começou: vai no primeiro envio), ended, sentAt, ox, oy (resto de uma
+  // correção, que some aos poucos) }
+  // a direção deste quadro (0 a FREE_DIR_N - 1; -1: soltou ou nenhuma)
+  stick(d) {
+    const me = this.me();
+    if (!me || !this.map || this.status !== 'online') { if (d < 0) this.freeEnd(); return; }
+    if (d < 0) {
+      const st = this.stk;
+      if (st && st.d >= 0) { st.d = -1; this.freeFlush(true); }
+      return;
+    }
+    if (!this.stk) this.freeStart(me);
+    this.stk.d = d;
+  },
+  // começa de onde o personagem está (no meio de um caminho, inclusive: o resto dele fica para trás)
+  freeStart(me) {
+    const x = me.x, y = me.y, now = performance.now();
+    me.path = null;
+    this.pendingTalk = null;
+    this.stk = { d: -1, sx: x, sy: y, px: x, py: y, acc: 0, last: now, k: [], ticks: 0, log: [], n0: this.seq + 1, start: [x, y], ended: false, sentAt: now, ox: 0, oy: 0 };
+  },
+  // manda os passos dados desde o último envio (end: parou)
+  freeFlush(end) {
+    const st = this.stk;
+    if (!st || (!st.k.length && (!end || st.ended) && !st.start)) return;
+    const n = this.seq + 1;
+    const msg = { t: 'stk', n, k: st.k, x: st.sx, y: st.sy };
+    if (st.start) { msg.x0 = st.start[0]; msg.y0 = st.start[1]; }
+    if (end) msg.end = 1;
+    const k = st.k;
+    st.k = []; st.ticks = 0; st.sentAt = performance.now();
+    if (!this.send(msg)) return;       // sem conexão: a volta manda o mapa de novo e tudo recomeça de lá
+    this.seq = n; this.seqAck = n;
+    st.start = null;
+    st.ended = !!end;
+    st.log.push({ n, k });
+    if (st.log.length > 60) st.log.shift();
+  },
+  // sai do movimento livre (um caminho vai começar: toque, monstro, recurso, chefe, NPC): manda o que faltava
+  freeEnd() {
+    const st = this.stk;
+    if (!st) return;
+    this.freeFlush(true);
+    this.stk = null;
+    const me = this.me();
+    if (me) { me.x = st.sx; me.y = st.sy; }
+  },
+  // os passos deste quadro (no relógio do aparelho, não no dt da tela, que tem teto)
+  freeUpdate(e, dt) {
+    const st = this.stk, now = performance.now();
+    st.acc = Math.min(st.acc + (now - st.last), 250);
+    st.last = now;
+    if (st.acc >= FREE_TICK) {
+      const walk = this.walkFn();
+      while (st.acc >= FREE_TICK) {
+        st.acc -= FREE_TICK;
+        st.px = st.sx; st.py = st.sy;
+        if (st.d < 0) continue;
+        const q = freeMove(st.sx, st.sy, st.d, e.speed, walk);
+        if (q[0] === st.sx && q[1] === st.sy) continue;      // encostado na parede: não anda nem conta
+        st.sx = q[0]; st.sy = q[1];
+        const last = st.k[st.k.length - 1];
+        if (last && last[0] === st.d && last[1] < 60) last[1]++; else st.k.push([st.d, 1]);
+        st.ended = false;
+        if (++st.ticks >= 50 || st.k.length >= 40) this.freeFlush(false);
+      }
+    }
+    if (st.k.length && now - st.sentAt >= FREE_SEND) this.freeFlush(false);
+    // desenha entre os dois últimos passos (anda liso em qualquer taxa de quadros) mais o resto de uma correção
+    const f = st.acc / FREE_TICK, keep = Math.exp(-dt / 0.08);
+    st.ox *= keep; st.oy *= keep;
+    const x = st.px + (st.sx - st.px) * f + st.ox, y = st.py + (st.sy - st.py) * f + st.oy;
+    const moved = Math.hypot(x - e.x, y - e.y);
+    e.x = x; e.y = y;
+    if (st.d >= 0) { const v = FREE_DIRS[st.d], nd = Avatar.dirOf(v[0], v[1]); if (nd) e.dir = nd; }
+    if (moved > 1e-4) { e.walkPh += moved * 2; e.mvT = now; }
+  },
+  // o servidor diz onde o personagem está de verdade (fix: depois de qual envio). Andando pelo analógico, refaz dali
+  // os passos mandados depois e os ainda não mandados (a tela vai para lá aos poucos); parado, vai para lá
+  freeFix(m) {
+    const e = this.me(), st = this.stk;
+    if (!e || typeof m.x !== 'number' || typeof m.y !== 'number' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    const n = typeof m.fix === 'number' ? m.fix : null;
+    if (st) {
+      if (n == null || n < st.n0) return;            // é de antes destes passos (ou o servidor ainda não os viu)
+      const walk = this.walkFn();
+      let x = m.x, y = m.y;
+      const steps = (k) => { for (const [d, c] of k) for (let i = 0; i < c; i++) { const q = freeMove(x, y, d, e.speed, walk); x = q[0]; y = q[1]; } };
+      for (const L of st.log) if (L.n > n) steps(L.k);
+      steps(st.k);
+      const dx = x - st.sx, dy = y - st.sy;
+      st.sx = x; st.sy = y; st.px += dx; st.py += dy;
+      if (Math.hypot(dx, dy) < 2) { st.ox -= dx; st.oy -= dy; } else { st.ox = 0; st.oy = 0; st.px = x; st.py = y; }
+      return;
+    }
+    if (n == null ? this.predicting() : n !== this.seq) return;   // um pedido mais novo vai responder
+    if (n != null) this.seqAck = n;
+    e.path = null;
+    e.x = m.x; e.y = m.y;
+  },
+  // outro jogador andando pelo analógico: continua na direção dele a partir do que o servidor mandou (até o próximo
+  // envio; no máximo 2,5 envios sem notícia) e chega lá aos poucos
+  freeFollow(e, dt) {
+    const f = e.fr, now = performance.now();
+    let tx = f.x, ty = f.y;
+    if (f.a >= 0) {
+      const walk = this.walkFn(e);
+      for (let i = Math.floor(Math.min(now - f.at, FREE_SEND * 2.5) / FREE_TICK); i > 0; i--) { const q = freeMove(tx, ty, f.a, e.speed, walk); tx = q[0]; ty = q[1]; }
+    }
+    const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+    if (d > 3) { e.x = tx; e.y = ty; return; }
+    const k = 1 - Math.exp(-dt * 14);
+    e.x += dx * k; e.y += dy * k;
+    if (f.a >= 0) { const v = FREE_DIRS[f.a], nd = Avatar.dirOf(v[0], v[1]); if (nd) e.dir = nd; }
+    if (d * k > 1e-4) { e.walkPh += d * k * 2; e.mvT = now; }
+    if (f.a < 0 && d < 0.01) { e.x = tx; e.y = ty; e.fr = null; }   // parou e chegou: fica
+  },
+  // andando agora (caminho, analógico ou outro jogador andando livre): a tela anima as passadas
+  moving(e) { return !!e.path || (!!e.mvT && performance.now() - e.mvT < 120); },
+
   // ---------------- animação ----------------
   update(dt) {
     for (const e of this.ents.values()) {
+      if (e.me && this.stk) { this.freeUpdate(e, dt); continue; }
+      if (e.fr) { this.freeFollow(e, dt); continue; }
       if (!e.path) continue;
-      // em passos (v0.41): reto ou na diagonal, uma célula é um passo, no mesmo tempo (o mesmo de pathTimes no servidor);
-      // a distância que falta até a célula é a maior das duas (x ou y)
+      // reto ou na diagonal, na mesma velocidade (v0.45; o passo na diagonal leva √2 do tempo do reto, como no
+      // servidor, pathTimes): a distância que falta até a célula é a de verdade
       let rem = e.speed * dt;
       let moved = 0;
       while (rem > 1e-6 && e.path) {
         const tx = e.path[e.k][0], ty = e.path[e.k][1];
-        const dx = tx - e.x, dy = ty - e.y, d = Math.max(Math.abs(dx), Math.abs(dy));
+        const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
         if (d > 0.02) { const nd = Avatar.dirOf(Math.sign(Math.round(dx * 10)), Math.sign(Math.round(dy * 10))); if (nd) e.dir = nd; }
         if (d <= rem) {
           e.x = tx; e.y = ty; rem -= d; moved += d;

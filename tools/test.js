@@ -2296,7 +2296,7 @@ section('Mundo: caminhos (A*) e grade de passagem');
   const g = buildWalkGrid(m);
   check('água e objetos bloqueiam; flores não; tenda (3x2) bloqueia a área dela', g[1 * 4 + 1] === 0 && g[0 * 4 + 3] === 0 && g[2 * 4 + 3] === 1 && g[2 * 4 + 0] === 0 && g[1 * 4 + 2] === 0 && g[1 * 4 + 3] === 1 && g[0 * 4 + 0] === 1);
   const t = pathTimes([[0, 0], [1, 0], [2, 1]], 2);
-  check('tempo do caminho: passo reto e passo na diagonal levam o mesmo tempo, 1/v (v0.41)', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - 1) < 1e-9);
+  check('tempo do caminho: na mesma velocidade reto e na diagonal (o passo na diagonal leva √2/v; v0.45)', Math.abs(t[1] - 0.5) < 1e-9 && Math.abs(t[2] - (0.5 + Math.SQRT2 / 2)) < 1e-9);
 }
 
 section('Arenas desenhadas: mesma luta no servidor e no aparelho');
@@ -2629,7 +2629,7 @@ section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador esco
 {
   const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
   const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
-  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /joyTick\(t\)/.test(wv));
+  check('ligado por padrão, também para quem guardou as preferências antes (com ele desligado)', /joystick: true, joyPos: null, joyV: 1/.test(au) && /saved\.joyV !== 1/.test(au) && /this\.joyTick\(\);\s+\/\/ antes de andar/.test(wv));
   check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
   check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
     && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
@@ -2658,9 +2658,9 @@ section('Cliente do mundo só pede (não decide)');
   // caminhos: só a previsão do próprio passo (v0.33, World.predict), que o caminho do servidor substitui (World.syncMe)
   const fp = src.match(/\bfindPath\s*\(/g) || [];
   check('o cliente só calcula caminho para prever o próprio passo (World.predict; o do servidor substitui: syncMe)',
-    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /case 'mv': if \(m\.id === this\.meId\) this\.syncMe\(m\.p, m\.n\)/.test(read('js/world.js')), fp.length + ' chamadas');
-  const REQ = ['go', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
-  const sent = [...src.matchAll(/send\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
+    fp.length === 1 && /predict\(tx, ty\) \{[^}]*PathFind\.findPath\(/.test(read('js/world.js')) && /if \(m\.id === this\.meId\) \{ if \(m\.p\) this\.syncMe\(m\.p, m\.n\); else this\.freeFix\(m\); \}/.test(read('js/world.js')), fp.length + ' chamadas');
+  const REQ = ['go', 'stk', 'engage', 'say', 'emote', 'channel', 'idle', 'ping', 'hello', 'whisper', 'boss', 'party', 'trade', 'duel', 'gather'];
+  const sent = [...src.matchAll(/send(?:Path)?\(\{\s*t:\s*'([a-z]+)/g)].map((m) => m[1]);
   check('o cliente só envia pedidos ao mundo (' + REQ.join(', ') + ')', sent.length > 0 && sent.every((t) => REQ.includes(t)), [...new Set(sent)].join(', '));
   const html = read('index.html');
   check('conteúdo do mundo não é carregado pela página (vem do servidor)', !/conteudo\//.test(html));
@@ -2717,6 +2717,127 @@ section('Previsão do próprio passo (v0.33): anda na hora e segue o caminho do 
   const SP = require('../server/path');
   const walk = (x, y) => x >= 0 && y >= 0 && x < 12 && y < 8 && !(x === 5 && y === 3) && !(x === 2 && y === 6);
   check('o servidor usa o mesmo A* do aparelho (js/path.js)', JSON.stringify(SP.findPath(12, 8, walk, 1, 3, 9, 3)) === JSON.stringify(p1));
+}
+
+section('Analógico livre (v0.45): na direção exata do dedo, na mesma velocidade em qualquer direção');
+{
+  // a conta compartilhada (js/data/world.js): o servidor dá os mesmos passos
+  const open = () => true;
+  const step = WORLD_SPEED * FREE_TICK / 1000;
+  const lens = FREE_DIRS.map((v, d) => { const q = freeMove(10, 10, d, WORLD_SPEED, open); return Math.hypot(q[0] - 10, q[1] - 10); });
+  check(FREE_DIR_N + ' direções, todas na mesma velocidade (reto e diagonal iguais)', FREE_DIR_N >= 32 && lens.every((l) => Math.abs(l - step) < 1e-12));
+  check('a direção do dedo: leste 0, sul ' + FREE_DIR_N / 4 + ', oeste ' + FREE_DIR_N / 2 + ', norte ' + FREE_DIR_N * 3 / 4 + ' (y para baixo)', freeDirOf(1, 0) === 0 && freeDirOf(0, 1) === FREE_DIR_N / 4
+    && freeDirOf(-1, 0) === FREE_DIR_N / 2 && freeDirOf(0, -1) === FREE_DIR_N * 3 / 4 && freeDirOf(1, 1) === FREE_DIR_N / 8);
+  const src = fs.readFileSync(path.join(ROOT, 'js/data/world.js'), 'utf8');
+  const fm = src.slice(src.indexOf('const FREE_DIRS'), src.indexOf('function freeMove') + 600);
+  check('a conta não usa Math.sin/cos/atan2 (igual em qualquer navegador e no servidor)', !/Math\.(sin|cos|atan2|hypot|exp)\(/.test(fm));
+  // parede em x = 5: andando para o leste para antes dela; na diagonal, desliza ao longo dela
+  const wallX = (x, y) => x < 5;
+  let q = [3, 3];
+  for (let i = 0; i < 100; i++) q = freeMove(q[0], q[1], 0, WORLD_SPEED, wallX);
+  check('encostando na parede, para antes dela (a célula arredondada nunca é a da parede)', Math.round(q[0]) === 4 && q[0] < 4.5 && q[1] === 3);
+  let r = [3, 3];
+  for (let i = 0; i < 100; i++) r = freeMove(r[0], r[1], 4, WORLD_SPEED, wallX);
+  check('na diagonal contra a parede: desliza ao longo dela', Math.round(r[0]) === 4 && r[1] > 5);
+  // quina: não passa pelo canto entre duas células bloqueadas
+  const corner = (x, y) => !((x === 6 && y === 5) || (x === 5 && y === 6));
+  let c = [5, 5];
+  for (let i = 0; i < 60; i++) c = freeMove(c[0], c[1], FREE_DIR_N / 8, WORLD_SPEED, corner);
+  check('não corta a quina de dois obstáculos na diagonal', Math.round(c[0]) === 5 && Math.round(c[1]) === 5);
+
+  // o aparelho: o mundo (js/world.js) num contexto próprio, sem rede; o relógio e o envio são do teste
+  let clock = 1000;
+  const sent = [];
+  const ctx = vm.createContext({ console, Math, performance: { now: () => clock }, WorldArt: { objectsOf: () => [] }, Avatar: { dirOf: () => 's' } });
+  for (const f of ['js/util.js', 'js/data/world.js', 'js/path.js', 'js/world.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('var JOB_MAX = 10;', ctx);
+  const W = vm.runInContext('World', ctx);
+  W.send = (m) => { sent.push(JSON.parse(JSON.stringify(m))); return true; };
+  W.status = 'online';
+  const map = { id: 't', name: 'Teste', width: 30, height: 30, ground: Array(30).fill('g'.repeat(30)), objects: [['rock', 20, 10]], npcs: [], portals: [] };
+  W.handle({ t: 'map', map, channel: 1, channels: 1, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 10, y: 10 }, players: [{ id: 'p2', name: 'Outro', look: {}, x: 4, y: 4 }], monsters: [], bosses: [], nodes: [], chat: [] });
+  const me = () => W.me();
+  // anda 1 s numa direção (quadros de 16 ms) e devolve quanto andou
+  const hold = (d, ms) => {
+    const x0 = me().x, y0 = me().y;
+    for (let t = 0; t < ms; t += 16) { W.stick(d); clock += 16; W.update(0.016); }
+    return Math.hypot(me().x - x0, me().y - y0);
+  };
+  const east = hold(0, 1000);
+  check('anda na hora (sem esperar o servidor), na velocidade de sempre', Math.abs(east - WORLD_SPEED) < 0.15, east.toFixed(3));
+  const first = sent.find((m) => m.t === 'stk');
+  check('manda os passos ao servidor ({ t: stk, n, k: [[direção, passos]], x, y }; de onde começou só no primeiro)', !!first && first.x0 === 10 && first.y0 === 10 && first.k[0][0] === 0 && first.n === 1
+    && sent.filter((m) => m.t === 'stk').slice(1).every((m) => m.x0 === undefined));
+  const stks = sent.filter((m) => m.t === 'stk');
+  check('a cada ' + FREE_SEND + ' ms (sem inundar o servidor)', stks.length >= 8 && stks.length <= 12, stks.length + ' envios em 1 s');
+  // o servidor dá os mesmos passos: refazendo a partir de onde começou, chega ao mesmo lugar
+  let sx = first.x0, sy = first.y0;
+  for (const m of stks) for (const [d, n] of m.k) for (let i = 0; i < n; i++) [sx, sy] = freeMove(sx, sy, d, WORLD_SPEED, () => true);
+  check('o fim que o aparelho manda é o que o servidor calcula com os mesmos passos', Math.abs(sx - stks[stks.length - 1].x) < 1e-9 && Math.abs(sy - stks[stks.length - 1].y) < 1e-9);
+  sent.length = 0;
+  W.stick(-1);
+  const stop = sent.find((m) => m.t === 'stk');
+  const xs = me().x;
+  clock += 200; W.update(0.2);
+  check('soltar: manda na hora (end) e para onde está', !!stop && stop.end === 1 && Math.abs(me().x - xs) < step);
+  // diagonal: a mesma velocidade (antes, 41% mais rápido)
+  const diag = hold(FREE_DIR_N / 8, 1000);
+  W.stick(-1);
+  check('na diagonal, a mesma velocidade que reto', Math.abs(diag - east) < 0.12, diag.toFixed(3) + ' x ' + east.toFixed(3));
+  // girando o dedo em círculo (uma volta a cada 2 s): o personagem faz o círculo e volta ao começo
+  me().x = 12; me().y = 18;
+  W.stick(-1); W.freeEnd();
+  const cx0 = me().x, cy0 = me().y, pts = [];
+  for (let t = 0; t < 2000; t += 16) {
+    const a = 2 * Math.PI * t / 2000;
+    W.stick(freeDirOf(Math.cos(a), Math.sin(a))); clock += 16; W.update(0.016);
+    pts.push([me().x, me().y]);
+  }
+  W.stick(-1);
+  const R = WORLD_SPEED * 2 / (2 * Math.PI), mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const rads = pts.map((p) => Math.hypot(p[0] - mx, p[1] - my));
+  check('girando o dedo em círculo: fecha o círculo (volta ao começo)', Math.hypot(me().x - cx0, me().y - cy0) < 0.25, Math.hypot(me().x - cx0, me().y - cy0).toFixed(3) + ' células');
+  check('... e é um círculo (raio de ' + R.toFixed(2) + ', sem cantos de octógono)', rads.every((d) => Math.abs(d - R) < 0.12), Math.min(...rads).toFixed(2) + ' a ' + Math.max(...rads).toFixed(2));
+  // correção do servidor (cortou passos): refaz dali os passos mandados depois
+  sent.length = 0;
+  hold(0, 300);
+  const ss = sent.filter((m) => m.t === 'stk');
+  const before = me().x, simBefore = W.stk.sx;
+  W.handle({ t: 'mv', id: 'p1', x: ss[0].x - 0.5, y: ss[0].y, a: 0, fix: ss[0].n });
+  check('correção: refaz a partir de onde o servidor diz (a tela vai para lá aos poucos, sem pular)', Math.abs(W.stk.sx - (simBefore - 0.5)) < 1e-9 && Math.abs(me().x - before) < 0.05);
+  W.handle({ t: 'mv', id: 'p1', x: 3, y: 3, a: 0, fix: ss[0].n - 50 });
+  check('correção de um envio de antes destes passos: fica de lado', Math.abs(W.stk.sx - (simBefore - 0.5)) < 1e-9);
+  // tocar para ir a um lugar (ou num NPC, monstro, recurso): primeiro manda o que faltava e para
+  sent.length = 0;
+  W.stick(0); clock += 50; W.update(0.05);
+  W.go(25, 25);
+  const iEnd = sent.findIndex((m) => m.t === 'stk' && m.end), iGo = sent.findIndex((m) => m.t === 'go');
+  check('um pedido de caminho termina o analógico (manda os passos que faltavam antes do pedido)', iEnd >= 0 && iGo > iEnd && !W.stk && sent[iGo].n > sent[iEnd].n);
+  check('... e o caminho previsto sai da célula em que o servidor o tem (a arredondada)', me().path && me().path[0][0] === Math.round(sent[iEnd].x) && me().path[0][1] === Math.round(sent[iEnd].y));
+  W.handle({ t: 'mv', id: 'p1', p: [[1, 1], [2, 2]], n: sent[iEnd].n });
+  check('a resposta ao último envio do analógico (mais velho que o pedido) fica de lado', me().path[me().path.length - 1].join() === '25,25');
+  // segurando o dedo no meio de um caminho: começa de onde está (o resto do caminho fica para trás)
+  clock += 300; W.update(0.3);
+  const mid = [me().x, me().y];
+  sent.length = 0;
+  hold(FREE_DIR_N / 2, 100);
+  const st0 = sent.find((m) => m.t === 'stk');
+  check('no meio de um caminho: o analógico começa de onde o personagem está', !!st0 && Math.abs(st0.x0 - mid[0]) < 1e-9 && Math.abs(st0.y0 - mid[1]) < 1e-9 && !me().path);
+  W.stick(-1);
+  // outro jogador andando livre: continua na direção dele até o próximo envio e para onde o servidor diz
+  W.handle({ t: 'mv', id: 'p2', x: 5, y: 5, a: -1 });
+  const o = W.ents.get('p2');
+  for (let i = 0; i < 60; i++) { clock += 16; W.update(0.016); }
+  W.handle({ t: 'mv', id: 'p2', x: 5, y: 5, a: 0 });
+  for (let i = 0; i < 6; i++) { clock += 16; W.update(0.016); }
+  check('outro jogador andando livre: a tela continua o movimento (na direção dele) entre um envio e outro', o.x > 5.1 && o.x < 5.6 && Math.abs(o.y - 5) < 1e-6 && W.moving(o));
+  W.handle({ t: 'mv', id: 'p2', x: 5.5, y: 5, a: -1 });
+  for (let i = 0; i < 40; i++) { clock += 16; W.update(0.016); }
+  check('... e quando ele para, fica onde o servidor diz', Math.abs(o.x - 5.5) < 0.01 && !o.fr);
+  // as setas e o joystick usam a mesma direção (WorldView.joyTick a cada quadro, antes de andar)
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8');
+  check('joystick e setas: a direção exata vai para World.stick a cada quadro (zona morta no meio; janela aberta para)', /World\.stick\(j && !this\.joyEditing && !UI\._modals\.length \? freeDirOf\(j\.vx, j\.vy\) : -1\)/.test(wv)
+    && !/JOY_AHEAD|joyTarget|joyStop/.test(wv) && /JOY_DEAD/.test(wv));
 }
 
 section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
