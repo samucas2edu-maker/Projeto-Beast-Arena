@@ -2232,7 +2232,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   dlg.nodes.cura.do = [{ gold: 10 }, { voar: true }];
   W('dialogos/guia.json', dlg);
   const quests = J('missoes.json');
-  quests.primeiros_passos.steps[3].goal.npc = 'npc_fantasma';
+  quests.primeiros_passos.steps[5].goal.npc = 'npc_fantasma';   // (v0.44) a etapa 5 é a do Guia
   W('missoes.json', quests);
   const res = J('recursos.json');
   res.bosque.areas = { fisher: [[0, 0, 999, 1]], ladrao: [[0, 0, 1, 1]] };
@@ -2265,7 +2265,7 @@ section('Mundo: conteúdo (conteudo/) conferido');
   check('aponta NPC colocado em dois mapas', has(/npc treinador_rio_0: já colocado em bosque/));
   check('aponta opção de diálogo para nó inexistente', has(/dialogos\/guia\.json: nó "boas_vindas": opção 0: next: nó desconhecido no_que_nao_existe/));
   check('aponta efeito de diálogo desconhecido', has(/efeito desconhecido: "voar"/));
-  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 3: NPC desconhecido: npc_fantasma/));
+  check('aponta missão com NPC inexistente', has(/primeiros_passos: etapa 5: NPC desconhecido: npc_fantasma/));
   check('aponta objeto de arena na entrada das equipes e tipo inválido', has(/clareira_do_bosque\.json: objeto \d+ \(rock\): em cima da entrada/) && has(/tipo inválido \(dragao\)/));
   check('aponta área de coleta fora do mapa ou de profissão que não existe', has(/recursos\.json › bosque: "areas"/));
   check('aponta música de mapa que não existe', has(/mapas\/bosque\.json: "music" desconhecida: discoteca/));
@@ -2441,8 +2441,12 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
     const types = q ? q.steps.map((st) => st.goal.type).join() : '';
     check('missão-tutorial O Barco de Madeira: coletar com machado e picareta, aprender a receita, fabricar na bancada e entregar o casco', types === 'collect,collect,learn,craft,talk' && q.rewards.items.sl_barco === 1
       && q.steps[0].goal.item === 'r_galhos_1' && q.steps[1].goal.item === 'r_minerio_1' && q.steps[3].goal.recipe === 'casco_barco');
+    // (v0.44, pedido do dono do jogo: "a missão do barco deveria ser obrigatória logo no segundo mapa") o capítulo 2
+    // pede o barco logo depois do Mateo, antes dos peixes presos na água funda; e de novo antes da Dama (passa sozinha)
     const iq = cap2.steps.findIndex((st) => st.goal.type === 'quest'), ib = cap2.steps.findIndex((st) => st.goal.boss === 'dama_das_aguas');
-    check('... e o capítulo 2 pede o barco antes da Dama das Águas', iq >= 0 && cap2.steps[iq].goal.quest === 'oficina_barco' && ib === iq + 1);
+    const ifish = cap2.steps.findIndex((st) => st.goal.type === 'docilize' && st.goal.family === 'fish');
+    check('... e o capítulo 2 começa pelo barco (logo depois do Mateo), antes do peixe e da Dama das Águas', iq === 1 && cap2.steps[0].goal.npc === 'jonas' && cap2.steps[iq].goal.quest === 'oficina_barco'
+      && ifish === iq + 1 && ib > ifish && cap2.steps[ib - 1].goal.type === 'quest' && cap2.steps[ib - 1].goal.quest === 'oficina_barco');
     check('dica do barco no tutorial', !!G.TIPS.barco);
     // montar é um toque só (v0.32.1): o botão da montaria no mapa e Montar numa sela da Bolsa (equipar já monta)
     const ids = Object.keys(G.TIPS), tipMount = G.TIPS.montaria;

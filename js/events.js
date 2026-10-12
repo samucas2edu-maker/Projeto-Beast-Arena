@@ -182,6 +182,7 @@ Object.assign(Screens, {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'events';
     Screens.topbar();
+    Tips.maybe('eventos');
     Sound.music('festival');
     const list = el('div', { class: 'ev-list' }, el('p', { class: 'muted' }, 'Carregando os eventos...'));
     const sub = el('p', { class: 'small muted' }, 'Eventos com data marcada: cada um tem a sua trilha de prêmios (grátis e premium) e algo especial para fazer.');

@@ -2,7 +2,7 @@
   "id": "vera",
   "start": [
     { "if": { "selfBeaten": true }, "node": "vencida" },
-    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "desafio" },
+    { "if": { "quest": "cap2_rio", "step": 4 }, "node": "desafio" },
     { "node": "fechado" }
   ],
   "nodes": {

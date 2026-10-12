@@ -27,7 +27,7 @@ const client = vm.createContext({ console });
 for (const f of ['js/util.js', 'js/data/elements.js', 'js/data/traits.js', 'js/data/abilities.js', 'js/data/families.js', 'js/data/racial.js', 'js/data/biomes.js', 'js/data/items.js', 'js/data/world.js', 'js/monster.js', 'js/battle.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), client, { filename: f });
 }
-const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole, battleGold, questLevelRewards, CAPTURE_MAX_LEVEL, computeStats })', client);
+const C = vm.runInContext('({ Battle, runToEnd, battleChecksum, SIM_DT, ECONOMY, WORLD_SPEED, pathTimes, monsterRole, battleGold, questLevelRewards, CAPTURE_MAX_LEVEL, computeStats, FAMILIES })', client);
 // reproduz como o aparelho: com visual e alguns quadros extras depois do fim
 // (bando: na revanche só volta o escolhido para docilizar — pick)
 function replay(setup, refights, pick) {
@@ -446,6 +446,14 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     await cmd(tokA, 'npc.leave');
     r = await cmd(tokA, 'quests.log');
     pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    // (v0.44) o tutorial passa pelo Empório: comprar uma poção é a etapa seguinte
+    check('diário: depois da Curandeira, comprar no Empório (o "!" no Kenji)', pp && !pp.done && pp.target.type === 'do' && pp.target.act === 'shop.buy' && pp.target.npc === 'vendedor', JSON.stringify(pp && pp.target));
+    spot = npcSpot('vendedor');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'shop.buy', { potion: 'docile', qty: 1 });
+    check('comprar a poção cumpre a etapa', r.status === 200 && (r.json.notes || []).some((n) => /Primeiros passos/.test(n)), JSON.stringify(r.json.notes || r.json.error));
+    r = await cmd(tokA, 'quests.log');
+    pp = r.json.quests.find((q) => q.id === 'primeiros_passos');
     check('diário: etapa atual, contagem e NPC/mapa alvo', pp && !pp.done && pp.count === 2 && pp.target.map === 'bosque');
     // presente de diálogo só uma vez
     spot = npcSpot('teste_presente');
@@ -585,9 +593,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('docilizou (ou o monstro fugiu na revanche)', docilized || !res.canDocilize);
     m = await ca.waitFor((x) => x.t === 'm+', 3000);
     check('um monstro novo reaparece na área depois de um tempo', !!m);
-    // mais lutas até a missão pedir "falar com o Guia" (as etapas contam uma de cada vez, em ordem)
+    // mais lutas até a missão pedir a lição do Laboratório (as etapas contam uma de cada vez, em ordem)
     const questStep = async () => (await cmd(tokA, 'quests.log')).json.quests.find((q) => q.id === 'primeiros_passos');
-    for (let i = 0; i < 14 && (await questStep()).target.type !== 'talk'; i++) {
+    for (let i = 0; i < 14 && ['defeat', 'docilize'].includes((await questStep()).target.type); i++) {
       const me2 = world.presence(db.accountByName('ana_teste').id);
       const list = [...world._debug.channels.get('bosque')[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me2.x, a.y - me2.y) - Math.hypot(b.x - me2.x, b.y - me2.y));
       ca.drain();
@@ -611,15 +619,37 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       if (res.canDocilize && !ok) await cmd(tokA, 'battle.release', { battleId: battle.id });
     }
     r = await cmd(tokA, 'quests.log');
+    const ppLab = r.json.quests.find((q) => q.id === 'primeiros_passos');
+    check('missão avançou até a lição do Laboratório (v0.44, com o "!" na Cientista)', ppLab && ppLab.target && ppLab.target.type === 'quest' && ppLab.target.npc === 'cientista', JSON.stringify(ppLab && ppLab.target));
+    // a lição: a Nadia dá o DNA, troca de habilidade, uma estrela, um cadeado e volta a ela
+    spot = npcSpot('cientista');
+    await teleport(A, ca, spot.map, spot.x, spot.y);
+    r = await cmd(tokA, 'npc.talk', { npc: 'cientista' });
+    const labMon = r.json.state.monsters[r.json.state.team[0]];
+    check('a Cientista começa a lição do Laboratório', r.status === 200 && r.json.state.quests.lab_tutorial && !r.json.state.quests.lab_tutorial.done);
+    await cmd(tokA, 'npc.leave');
+    const labPool = C.FAMILIES[labMon.family].parts.head[labMon.parts.head].pool;
+    const labSteps = [
+      await cmd(tokA, 'lab.skill', { id: labMon.id, slot: 'head', ability: labPool.find((a) => a !== labMon.abilities.special1) }),
+      await cmd(tokA, 'lab.part', { id: labMon.id, slot: 'head' }),
+      await cmd(tokA, 'trait.lock', { id: labMon.id, slot: 'n', lock: true }),
+    ];
+    r = await cmd(tokA, 'npc.talk', { npc: 'cientista' });
+    await cmd(tokA, 'npc.leave');
+    check('lição feita: trocar a habilidade, subir uma estrela, trancar um traço e falar com ela', labSteps.every((x) => x.status === 200) && r.json.state.quests.lab_tutorial.done, labSteps.map((x) => x.status).join(','));
+    r = await cmd(tokA, 'quests.log');
     const pp2 = r.json.quests.find((q) => q.id === 'primeiros_passos');
     check('missão avançou até "falar com o Guia"', pp2 && pp2.target && pp2.target.type === 'talk' && pp2.target.npc === 'guia', JSON.stringify(pp2));
     spot = npcSpot('guia');
     await teleport(A, ca, spot.map, spot.x, spot.y);
-    const gold0 = (await cmd(tokA, 'state')).json.state.gold;
+    const st0 = (await cmd(tokA, 'state')).json.state;
+    const gold0 = st0.gold;
     r = await cmd(tokA, 'npc.talk', { npc: 'guia' });
     // o prêmio sai do nível da missão (v0.36: questLevelRewards; primeiros_passos é de nível 3), com XP para a equipe
     const ppLv = C.questLevelRewards(3, true);
-    check('missão concluída ao falar com o Guia, com recompensa (pelo nível da missão)', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + ppLv.gold, JSON.stringify({ gold: r.json.state && r.json.state.gold - gold0, want: ppLv.gold }));
+    // (v0.44) com a lição do Laboratório antes, os Primeiros passos podem ser a 3ª missão concluída: a conquista que vier junto soma o ouro dela
+    const achGold = Object.keys((r.json.state && r.json.state.achievements) || {}).filter((id) => !(st0.achievements || {})[id]).reduce((s, id) => s + ((content().achievements[id].rewards || {}).gold || 0), 0);
+    check('missão concluída ao falar com o Guia, com recompensa (pelo nível da missão)', r.status === 200 && r.json.notes.some((n) => /Primeiros passos/.test(n) && /concluída/.test(n)) && r.json.state.gold === gold0 + ppLv.gold + achGold, JSON.stringify({ gold: r.json.state && r.json.state.gold - gold0, want: ppLv.gold, achGold }));
     check('... e XP para cada monstro da equipe, pelo nível da missão', ppLv.xp > 0 && r.json.notes.some((n) => n.includes('+' + ppLv.xp + ' XP para cada monstro da equipe')), JSON.stringify(r.json.notes));
     check('o Guia oferece a próxima missão (capítulo 1)', r.json.dialog && r.json.dialog.node === 'cap1_oferta');
     await cmd(tokA, 'npc.choose', { i: 0 });

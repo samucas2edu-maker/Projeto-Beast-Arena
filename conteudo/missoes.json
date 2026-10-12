@@ -12,15 +12,30 @@
   "primeiros_passos": {
     "name": "Primeiros passos",
     "level": 3,
-    "desc": "Mostre ao Guia que a sua equipe luta bem junta no Bosque Verdejante, a leste da vila.",
+    "desc": "Mostre ao Guia que você já sabe se virar: a Casa de Cura, o Empório, o Bosque Verdejante (a leste da vila) e o Laboratório.",
     "main": true,
     "steps": [
       { "desc": "Fale com a Curandeira Amara (Casa de Cura: a casa branca com o coração na fachada, a noroeste da praça)", "goal": { "type": "talk", "npc": "curandeira" } },
+      { "desc": "Compre uma poção no Empório do Kenji (o do toldo listrado, a leste da praça)", "goal": { "type": "do", "act": "shop.buy", "npc": "vendedor" } },
       { "desc": "Vença 2 monstros selvagens no Bosque Verdejante", "goal": { "type": "defeat", "count": 2, "map": "bosque", "kind": "wild" } },
       { "desc": "Docilize 1 monstro (use a Poção do Aprendiz: ela nunca falha)", "goal": { "type": "docilize", "count": 1 } },
+      { "desc": "Mostre o monstro novo à Cientista Nadia, no Laboratório (o da cúpula de vidro, logo acima do Empório)", "goal": { "type": "quest", "quest": "lab_tutorial", "npc": "cientista" } },
       { "desc": "Volte e fale com o Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
     "rewards": { "potions": { "docile": 2 } }
+  },
+  "lab_tutorial": {
+    "name": "Laboratório: o primeiro DNA",
+    "level": 3,
+    "desc": "A Cientista Nadia ensina a usar o DNA no Laboratório: escolher a habilidade de cada parte do corpo, subir uma parte de estrela e trancar um traço.",
+    "main": true,
+    "steps": [
+      { "desc": "Troque a habilidade de uma parte do corpo (Laboratório › Build › Trocar habilidade)", "goal": { "type": "do", "act": "lab.skill", "npc": "cientista" } },
+      { "desc": "Suba uma parte do corpo para 2 estrelas (Laboratório › Níveis)", "goal": { "type": "do", "act": "lab.part", "npc": "cientista" } },
+      { "desc": "Tranque um traço no cadeado (Laboratório › Traços, ou na ficha do monstro): trancado, ele não muda", "goal": { "type": "do", "act": "trait.lock" } },
+      { "desc": "Conte à Cientista Nadia o que aprendeu", "goal": { "type": "talk", "npc": "cientista" } }
+    ],
+    "rewards": { "items": { "tonic": 1 } }
   },
   "cap1_bosque": {
     "name": "Cap. 1: O Bosque Inquieto",
@@ -59,10 +74,11 @@
     "main": true,
     "steps": [
       { "desc": "Fale com o Mateo na margem leste do rio", "goal": { "type": "talk", "npc": "jonas" } },
-      { "desc": "Resgate um peixe preso no que sobrou do rio: docilize 1 peixe no rio", "goal": { "type": "docilize", "count": 1, "map": "rio", "family": "fish" } },
+      { "desc": "Os peixes ficaram presos longe da margem e o barco do Mateo encalhou: faça um Barco de Madeira com a Artesã Iolanda, na vila", "goal": { "type": "quest", "quest": "oficina_barco", "npc": "oficina" } },
+      { "desc": "Monte no barco (o botão da montaria, no canto do mapa) e resgate um peixe preso: docilize 1 peixe no rio", "goal": { "type": "docilize", "count": 1, "map": "rio", "family": "fish" } },
       { "desc": "Uma treinadora espera na ponte: vença a Kira", "goal": { "type": "trainer", "npc": "nina_rio" } },
       { "desc": "Vença a Engenheira Greta na represa, ao norte", "goal": { "type": "trainer", "npc": "vera" } },
-      { "desc": "A Dama das Águas vive no meio do Lago Cristalino: faça um Barco de Madeira com a Artesã Iolanda, na vila", "goal": { "type": "quest", "quest": "oficina_barco", "npc": "oficina" } },
+      { "desc": "A Dama das Águas vive no meio do Lago Cristalino: para chegar lá, tenha o seu Barco de Madeira (a Artesã Iolanda ensina a fazer)", "goal": { "type": "quest", "quest": "oficina_barco", "npc": "oficina" } },
       { "desc": "Monte no barco, navegue até o meio do lago e acalme a Dama das Águas (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "dama_das_aguas" } },
       { "desc": "Volte ao Mateo", "goal": { "type": "talk", "npc": "jonas" } },
       { "desc": "Leve o fragmento ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }

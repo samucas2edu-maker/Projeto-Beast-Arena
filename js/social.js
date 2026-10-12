@@ -326,6 +326,7 @@ Object.assign(Screens, {
   socialTab: 'friends',
   social(tab) {
     if (!Game.s) return Game.continueGame();
+    Tips.maybe('grupo');
     tab = tab || Screens.socialTab || 'friends';
     Screens.socialTab = tab;
     Screens.current = 'social';

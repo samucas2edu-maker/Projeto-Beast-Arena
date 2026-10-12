@@ -628,6 +628,59 @@ const CL = clientCode();
     check('conta antiga: dicas do começo já vistas (também em /api/me)', meTips.mundo === 1 && meTips.luta === 1 && meTips.cura === 1 && !meTips.dna && !meTips.mercado, JSON.stringify(meTips));
 
     // ---------------------------------------------------------
+    section('Tutorial de todas as mecânicas: etapas "faça X" (v0.44)');
+    {
+      const D = await T.newPlayer('dani', 'Dani');
+      await T.online(D);
+      const q = async (id) => (await cmd(D.token, 'quests.log')).json.quests.find((x) => x.id === id) || null;
+      const stepOf = async (id) => { const x = await q(id); return x ? (x.done ? 'feita' : x.step) : null; };
+      const talkTo = async (id) => { await T.goToNpc(D, id); return cmd(D.token, 'npc.talk', { npc: id }); };
+      grant('dani', (p) => { p.quests.primeiros_passos = { step: 1, n: 0, started: Date.now() }; p.gold = 500; });
+      // comprar no Empório: longe do Kenji, recusado e nada conta
+      r = await cmd(D.token, 'shop.buy', { potion: 'docile', qty: 1 });
+      check('Primeiros passos: comprar longe do Empório é recusado e a etapa não anda', r.status !== 200 && (await stepOf('primeiros_passos')) === 1);
+      const pp = await q('primeiros_passos');
+      check('... a seta da etapa leva ao Empório (o Kenji ou o portal do caminho)', !!(pp && pp.guide && !pp.guide.here), JSON.stringify(pp && pp.guide));
+      await T.goToNpc(D, 'vendedor');
+      r = await cmd(D.token, 'shop.buy', { potion: 'docile', qty: 1 });
+      check('comprar no Empório cumpre a etapa (o servidor conta o comando que deu certo)', r.status === 200 && (await stepOf('primeiros_passos')) === 2 && (r.json.notes || []).some((n) => /Vença 2/.test(n)), JSON.stringify(r.json.notes));
+      // a lição do Laboratório
+      grant('dani', (p) => { p.quests.primeiros_passos.step = 4; p.dna = 0; });
+      r = await talkTo('cientista');
+      let st = await T.state(D);
+      check('a Cientista Nadia começa a lição e dá o DNA da primeira troca', r.status === 200 && (await stepOf('lab_tutorial')) === 0 && st.dna === 80, 'dna ' + st.dna);
+      r = await talkTo('cientista');
+      st = await T.state(D);
+      check('... falar de novo não dá o DNA outra vez', r.status === 200 && st.dna === 80, 'dna ' + st.dna);
+      const mon = st.monsters[st.team[0]];
+      r = await cmd(D.token, 'shop.buy', { potion: 'docile', qty: 1 });
+      check('ação que não é a da etapa não conta', (await stepOf('lab_tutorial')) === 0);
+      const pool = T.G.FAMILIES[mon.family].parts.head[mon.parts.head].pool;
+      r = await cmd(D.token, 'lab.skill', { id: mon.id, slot: 'head', ability: pool.find((a) => a !== mon.abilities.special1) });
+      check('trocar a habilidade de uma parte cumpre a 1ª etapa', r.status === 200 && (await stepOf('lab_tutorial')) === 1, JSON.stringify(r.json.error || r.json.notes));
+      r = await cmd(D.token, 'lab.part', { id: mon.id, slot: 'head' });
+      check('subir uma parte para 2 estrelas cumpre a 2ª', r.status === 200 && (await stepOf('lab_tutorial')) === 2, JSON.stringify(r.json.error || r.json.notes));
+      await T.goToNpc(D, 'vendedor');
+      r = await cmd(D.token, 'trait.lock', { id: mon.id, slot: 'n', lock: true });
+      check('trancar um traço (em qualquer lugar) cumpre a 3ª', r.status === 200 && (await stepOf('lab_tutorial')) === 3);
+      r = await talkTo('cientista');
+      check('contar à Nadia termina a lição e os Primeiros passos seguem para o Guia', r.status === 200 && (await stepOf('lab_tutorial')) === 'feita' && (await stepOf('primeiros_passos')) === 5, (await stepOf('lab_tutorial')) + ' / ' + (await stepOf('primeiros_passos')));
+      // contas salvas antes da v0.44: as etapas antigas no lugar novo
+      grant('dani', (p) => { p.v = 3; p.quests.primeiros_passos = { step: 3, n: 0, started: 1 }; p.quests.cap2_rio = { step: 2, n: 0, started: 1 }; });
+      st = await T.state(D);
+      check('conta antiga: "fale com o Guia" continua sendo a etapa (5) e a Kira do capítulo 2 também (3)', st.quests.primeiros_passos.step === 5 && st.quests.cap2_rio.step === 3, st.quests.primeiros_passos.step + ' / ' + st.quests.cap2_rio.step);
+      grant('dani', (p) => { p.v = 3; p.quests.cap2_rio = { step: 1, n: 0, started: 1 }; });
+      st = await T.state(D);
+      check('conta antiga no "docilize um peixe" fica nele (2); o barco ainda vem antes da Dama', st.quests.cap2_rio.step === 2 && T.content().quests.cap2_rio.steps[5].goal.quest === 'oficina_barco');
+      // toda ação que uma etapa pode pedir é um comando de verdade
+      const { QUEST_ACTS } = require('../server/story');
+      const unknown = [];
+      for (const act of Object.keys(QUEST_ACTS)) { const rr = await cmd(D.token, act, {}); if (rr.status === 404 && /^Comando desconhecido/.test(rr.json && rr.json.error)) unknown.push(act); }
+      check('toda ação das etapas "faça X" é um comando do servidor', unknown.length === 0, unknown.join(', '));
+      D.c.ws.close();
+    }
+
+    // ---------------------------------------------------------
     section('Saída do jogo');
     A.c.send({ t: 'party.invite', name: 'Bia Luz' });
     await B.c.waitFor((x) => x.t === 'party.invite');

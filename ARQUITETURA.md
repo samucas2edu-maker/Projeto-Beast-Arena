@@ -197,6 +197,8 @@ Equipamento do treinador (`p.gear`): os efeitos (docilidade, regeneração, cole
 
 **Missões do tutorial (v0.29).** A coleta (`jobs.gather`), aprender (`jobs.learn`) e fabricar (`jobs.craft`) chamam `story.event` (`items`, `gather`, `learn`, `craft`) dentro da mesma transação; missão concluída dispara `quest` para as etapas que esperam por ela (fila por jogador). Receita de missão (`JOB_RECIPES[id].quest`) só se fabrica com a missão ativa, uma de cada vez; itens `bound` não se vendem, não se trocam e não vão ao Mercado.
 
+**Etapas "faça" (v0.44).** Uma etapa `{ "type": "do", "act": "<comando>" }` conta quando o jogador roda aquele comando e ele dá certo: no fim de `run` (`server/game.js`), dentro da mesma transação e só se o comando mudou o progresso, o núcleo chama `story.event(p, { type: "do", act: cmd })` para os comandos de `QUEST_ACTS` (`server/story.js`). Quem confere a ação é o próprio comando (proximidade do NPC, custo, nível), então a missão nunca conta o que o aparelho diz. `QUEST_ACTS` também diz qual NPC é o lugar da ação (o papel: `shop`, `lab`, `jobs`, `pvp`), para o "!" e a seta das missões; com `npc` na etapa, vale o NPC dela.
+
 ### Mercado de Jogadores
 
 ```
@@ -491,6 +493,7 @@ Feito até a v0.11:
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 - lançamento na Google Play (v0.39): app Android em `android/` (TWA do android-browser-helper com o módulo de cobrança 1.2.0, Play Billing Library 8; abre de preferência no Chrome, o único com a cobrança da Play dentro do app), compilado pelo GitHub Actions (`.github/workflows/android.yml`: APK de teste, AAB e APK assinados com a chave de upload dos segredos do repositório); pagamentos pendentes, confirmação com nova tentativa e avisos em tempo real (migração 7: `purchases.acked` e o índice por situação); o jogo sabe que está no app (`?origem=app`, `PWA.inApp`) e a página sem internet responde 200; termos de uso e páginas legais com o contato vindo do servidor; ficha da loja em `android/loja/`.
+- o tutorial de todas as mecânicas (v0.44): os Primeiros passos com o Empório e a lição do Laboratório (`lab_tutorial`, da Cientista Nadia), o Barco de Madeira logo no começo do capítulo 2, etapas "faça" (`do`, contadas no servidor depois do comando que deu certo: `QUEST_ACTS`), o efeito de diálogo `dna`, uma dica para cada sistema na primeira vez que ele aparece e as contas salvas convertidas (`STATE_VERSION` 4).
 - traços de batalha e Laboratório novo (v0.43): 1 traço natural e 2 de batalha por monstro (13 aprendidos pelos feitos nas lutas, `BATTLE_TRAITS`/`DEED_KEYS` em `js/data/traits.js`, mais os vínculos de par), trancar e trocar no Laboratório (`lab.btrait`, `trait.lock`; `fitTraits`, `recordDeeds`, `learnFromDeeds` e `autoEquip` em `server/progress.js`), contas salvas convertidas (`STATE_VERSION` 3: o segundo traço de personalidade sai e os vínculos viram traços em uso) e o Laboratório com um cartão por parte, a ficha de cada habilidade a um toque e as escolhas em janelas.
 
 ### Próxima fase

@@ -1,12 +1,13 @@
 {
   "id": "jonas",
   "start": [
-    { "if": { "quest": "cap2_rio", "step": 7 }, "node": "fragmento" },
+    { "if": { "quest": "cap2_rio", "step": 8 }, "node": "fragmento" },
     { "if": { "quest": "cap2_rio", "step": 1 }, "node": "pedido" },
-    { "if": { "quest": "cap2_rio", "step": 2 }, "node": "nina" },
-    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "represa" },
-    { "if": { "quest": "cap2_rio", "step": 4 }, "node": "dama" },
-    { "if": { "quest": "cap2_rio", "step": 5 }, "node": "dama_barco" },
+    { "if": { "quest": "cap2_rio", "step": 2 }, "node": "pedido_barco" },
+    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "nina" },
+    { "if": { "quest": "cap2_rio", "step": 4 }, "node": "represa" },
+    { "if": { "quest": "cap2_rio", "step": 5 }, "node": "dama" },
+    { "if": { "quest": "cap2_rio", "step": 6 }, "node": "dama_barco" },
     { "if": { "quest": "escamas_do_jonas", "state": "done", "notFlag": "jonas_redes" }, "node": "redes" },
     { "if": { "quest": "escamas_do_jonas", "state": "active" }, "node": "escamas_andamento" },
     { "if": { "quest": "cap2_rio", "state": "done" }, "node": "depois" },
@@ -17,8 +18,14 @@
     "pedido": {
       "text": [
         "O Guia mandou você? Graças! Olhe o rio, {player}: virou um fiozinho d'água. Meu barco encalhou na areia!",
-        "Lá no norte, a Ferrolho construiu uma represa. A água ficou presa no lago, e os peixes daqui ficaram presos no fiozinho d'água que sobrou.",
-        "Primeiro, salve um peixe: docilize um deles aqui no rio. Com você ele vai ficar bem."
+        "Lá no norte, a Ferrolho construiu uma represa. A água ficou presa no lago, e os peixes ficaram presos na parte funda, longe da margem.",
+        "Sem barco, ninguém chega até eles. A Artesã Iolanda, da Oficina das Profissões na vila, ensina a fazer um Barco de Madeira. Peça a ela e volte!"
+      ]
+    },
+    "pedido_barco": {
+      "text": [
+        "Que barco bonito, {player}! Monte nele (o botão da montaria, no canto do mapa) e entre na água funda: lá você chega aos peixes presos.",
+        "Salve um peixe: docilize um deles aqui no rio. Com você ele vai ficar bem."
       ]
     },
     "nina": {
@@ -38,8 +45,9 @@
     },
     "dama_barco": {
       "text": [
-        "Que barco bonito, {player}! Monte nele (o botão da montaria, no canto do mapa), entre no lago e navegue até o meio. A Dama vive lá.",
-        "Lembre: a água do lago cura a Dama sem parar. Só enquanto ela sangra ou está envenenada a cura para."
+        "Ouvi um barulho enorme de água! A represa abriu? O Lago Cristalino está enchendo de novo!",
+        "Então a Dama das Águas acordou. Ela é a peixa mais velha do lago e mora bem no meio dele: monte no seu barco, entre no lago e navegue até o meio.",
+        "Cuidado: a água do lago cura a Dama sem parar. Só enquanto ela sangra ou está envenenada a cura para."
       ]
     },
     "fragmento": {

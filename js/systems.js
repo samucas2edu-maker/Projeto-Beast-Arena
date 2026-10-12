@@ -337,6 +337,7 @@ Object.assign(Screens, {
     tab = tab || 'buy';
     Screens.current = 'shop';
     Screens.topbar();
+    Tips.maybe('loja');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
       el('h1', null, 'Loja'),
@@ -416,6 +417,7 @@ Object.assign(Screens, {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'daily';
     Screens.topbar();
+    Tips.maybe('diarias');
     const list = dailyMissionView(Game.s, Date.now());
     const total = list.reduce((a, m) => a + m.energy, 0), got = list.filter((m) => m.got).reduce((a, m) => a + m.energy, 0);
     const box = el('div', null, [
@@ -529,6 +531,7 @@ Object.assign(Screens, {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'pass';
     Screens.topbar();
+    Tips.maybe('passe');
     const box = el('div', null, [el('h1', null, 'Passe de Temporada'), el('p', { class: 'muted' }, 'Carregando...')]);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
@@ -1131,6 +1134,8 @@ Object.assign(Screens, {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'pvp';
     Screens.topbar();
+    Tips.maybe('coliseu');
+    Tips.maybe('energia');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando o Coliseu...'));
     UI.setScreen(el('div', null, [
       el('h1', null, 'Coliseu'),
@@ -1320,6 +1325,7 @@ Object.assign(Screens, {
     const st = Screens._bossModal;
     if (!st) return;
     Tips.maybe('chefe');
+    Tips.maybe('energia');
     const e = World.ents.get('boss:' + st.id);
     const b = st.body;
     b.innerHTML = '';

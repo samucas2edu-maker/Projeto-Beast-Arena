@@ -1,7 +1,9 @@
-# Beast Arena — v0.43.0 · traços de batalha e Laboratório novo, no ar em www.beast-arena.com
+# Beast Arena — v0.44.0 · o tutorial de todas as mecânicas, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.44 vem a quarta leva de ajustes antes dos testes: o tutorial passa por todas as mecânicas.** Os **Primeiros passos** agora levam ao **Empório** (comprar uma poção; o Kenji explica que cada poção é boa até um estágio do jogo) e terminam com uma missão nova, **Laboratório: o primeiro DNA**: a **Cientista Nadia** dá 80 de DNA e ensina a **trocar a habilidade de uma parte** (vendo cada uma em ação antes de pagar), **subir uma parte para 2 estrelas** e **trancar um traço**; só depois dela o Guia Elias abre o capítulo 1. No **segundo mapa**, o Rio Cristalino, o **Barco de Madeira é obrigatório logo no começo do capítulo 2**: o Mateo conta que os peixes ficaram presos longe da margem e manda o jogador à Artesã Iolanda, que ensina a coletar, aprender a receita e fabricar; o peixe do capítulo já se docila de barco. E cada sistema ganha a sua **dica na primeira vez que aparece** (Empório, traços de batalha, energia, missões diárias, Coliseu, eventos, Passe de Temporada, viagem rápida, amigos e grupo). Detalhes em [O tutorial de todas as mecânicas (v0.44)](#o-tutorial-de-todas-as-mecânicas-v044).
 
 **Na v0.43 vem a terceira leva de ajustes antes dos testes: traços e Laboratório.** Cada monstro tem agora **3 traços: 1 natural** (a personalidade, que vem com ele e decide o jeito de lutar) **e 2 de batalha, aprendidos pelo que ele faz nas lutas**: derrubar inimigos (**Carrasco**), curar (**Socorrista**), aguentar dano (**Baluarte**), dar escudos (**Escudeiro**), interromper (**Interceptador**), controlar (**Mestre do Controle**), vencer por um fio (**Sobrevivente**), vencer chefes (**Matador de Gigantes**) e bandos (**Caçador de Bandos**), lutas longas (**Incansável**), esquivar (**Ligeiro**), reações de elemento (**Elementalista**) ou só lutar muito (**Veterano**), além dos vínculos de antes (**Companheiros** e **Apaixonados**), que agora ocupam um dos espaços. O traço aprendido entra sozinho num espaço livre ou no lugar do mais antigo; **qualquer traço pode ser trancado** (de graça, na ficha ou no Laboratório) e o Laboratório troca o natural por outro da raça e escolhe quais traços aprendidos usar. E o **Laboratório ficou mais claro**: um cartão por parte do corpo com a habilidade em uso (toque para ler a ficha e vê-la em ação); **Trocar habilidade** e **Mutação** abrem uma janela com cada opção para ler, ver em ação e só então pagar. Detalhes em [Traços de batalha e Laboratório novo (v0.43)](#traços-de-batalha-e-laboratório-novo-v043).
 
@@ -375,6 +377,21 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## O tutorial de todas as mecânicas (v0.44)
+
+Quarta leva dos pedidos do dono do jogo antes dos testes na Google Play: "Precisamos que o tutorial englobe todas as mecânicas do jogo, por exemplo, a missão do barco deveria ser obrigatória logo no segundo mapa e também deveríamos ter uma missão logo no começo do jogo de tutorial de como funciona o laboratório".
+
+| O que | Como ficou |
+|---|---|
+| **Primeiros passos** | Curandeira Amara · **comprar uma poção no Empório do Kenji** (ele explica as poções por estágio e abre a loja) · vencer 2 selvagens no bosque · docilizar 1 com a Poção do Aprendiz · **a lição do Laboratório** · voltar ao Guia Elias, que só então oferece o capítulo 1 |
+| **Laboratório: o primeiro DNA** (missão nova, `lab_tutorial`) | A Cientista Nadia vê o monstro novo, dá **80 de DNA** (uma vez só) e ensina, uma etapa por vez: **trocar a habilidade de uma parte** (Build › Trocar habilidade, com Ver em ação), **subir uma parte para 2 estrelas** (Níveis) e **trancar um traço** no cadeado (Traços, ou na ficha do monstro, de graça). Volta-se a ela para terminar: um Tônico e o Elias esperando. Quem já tinha passado dessa etapa (contas antigas) pode pedir a lição a ela quando quiser |
+| **O barco no segundo mapa** | O capítulo 2 começa pelo **Barco de Madeira**: o Mateo conta que a represa deixou os peixes presos longe da margem e que o barco dele encalhou, e manda o jogador à Artesã Iolanda (o "!" e a seta apontam para ela, que oferece a missão do barco). Com o barco, o peixe do capítulo se docila na água funda e, no fim, a Dama das Águas se enfrenta no meio do lago. A etapa do barco de antes da Dama passa sozinha (fica para as contas antigas) |
+| **Etapas "faça"** (`do`) | Uma etapa de missão agora pode pedir uma ação de verdade: comprar na loja, trocar uma habilidade, subir uma estrela, trancar um traço, usar um item, pegar a recompensa diária... O servidor conta só quando o comando dá certo (perto do NPC certo, com o custo pago), nunca pelo que o aparelho diz; o "!" e a seta das missões apontam o NPC do lugar (Kenji, Nadia, Iolanda) |
+| **Dicas novas** (`TIPS`) | Na primeira vez que cada sistema aparece: **Empório** (poções por estágio), **traços de batalha** (quando um monstro aprende um), **energia** (o que gasta e como volta), **missões diárias**, **Coliseu** (a defesa), **eventos**, **Passe de Temporada**, **viagem rápida** e **amigos e grupo**. Somam-se às de antes (mapa, missões, selvagens, bandos, luta, docilizar, equipe, cura, DNA, cristais, Laboratório, chefes, Mercado, profissões, montaria, barco e coleta) |
+| **Contas salvas** | Quem estava no meio dos Primeiros passos ou do capítulo 2 continua na mesma etapa, com o número novo (`STATE_VERSION` 4): quem já tinha vencido os 2 selvagens não volta ao Empório, quem estava no "fale com o Guia" não precisa da lição e quem já tinha passado do Mateo no capítulo 2 faz o barco antes da Dama, como antes |
+
+Testes novos: a história inteira com as etapas novas (comprar perto do Kenji, a lição da Nadia, o barco no começo do capítulo 2), a etapa "faça" (longe do NPC é recusada, ação errada não conta, o DNA da Nadia uma vez só, trancar em qualquer lugar), toda ação que uma missão pode pedir é um comando do servidor, a conversão das contas salvas e o conteúdo (o capítulo 2 começa pelo barco).
 
 ## Traços de batalha e Laboratório novo (v0.43)
 

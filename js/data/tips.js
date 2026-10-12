@@ -30,6 +30,17 @@ const TIPS = {
   // a montaria (v0.32.1): o botão do canto do mapa monta e desce com um toque (aparece com a primeira sela)
   montaria:    { title: 'Sua montaria', target: '.wh-mount-btn:not(.hidden)', text: 'Este botão monta e desce da sua montaria com um toque. Montado, você anda mais rápido (e algumas montarias nadam, voam ou navegam). Para trocar de montaria, toque em Montar em outra sela, na Bolsa: ela já entra no lugar e você sai montado.' },
   barco:       { title: 'Barco de Madeira', after: 'montaria', text: 'Com o barco você navega na água funda: peixes longe da margem, pesca em água funda, ilhas e a Dama das Águas no meio do Lago Cristalino. Para entrar na água, toque no botão da montaria e ande até ela; em terra você anda a pé. Na água não dá para descer: volte à margem antes. Selas que nadam ou voam também atravessam a água.' },
+  // v0.44 (pedido do dono do jogo: "o tutorial deve englobar todas as mecânicas"): uma dica para cada sistema na
+  // primeira vez que ele aparece
+  loja:        { title: 'Empório', text: 'Cada poção de docilização é boa até um estágio do jogo: acima dele, perde força. As mais fortes chegam à loja quando o seu monstro mais forte chega ao nível delas. Aqui você também vende o que não usa.' },
+  tracos:      { title: 'Traços de batalha', text: 'Seu monstro aprendeu um traço de batalha! Cada monstro tem um traço natural (o jeito de lutar) e dois de batalha, aprendidos pelo que ele faz nas lutas: derrubar, curar, aguentar dano, esquivar... O novo entra no lugar do mais antigo; tranque no cadeado (na ficha ou no Laboratório) o que você quer manter.' },
+  energia:     { title: 'Energia', target: '#topbar .res-energy', text: 'A energia (o raio, em cima) paga as atividades especiais: chefes, Coliseu, eventos e a coleta das profissões. Explorar, lutar com selvagens e treinadores e a história nunca gastam. Ela volta sozinha (1 a cada 6 minutos) e as missões diárias dão mais.' },
+  diarias:     { title: 'Missões diárias', text: 'Todo dia há missões rápidas (vencer lutas, coletar, usar o Laboratório...). Cada uma dá energia e outros prêmios, e elas recomeçam no dia seguinte.' },
+  coliseu:     { title: 'Coliseu', text: 'No Coliseu você enfrenta a defesa de outros jogadores e sobe no ranking da temporada. Monte a sua defesa: é ela que os outros enfrentam quando você não está.' },
+  eventos:     { title: 'Eventos', text: 'Eventos voltam de tempos em tempos, cada um com a sua trilha de prêmios (como o Festival da Pesca). Os pontos de uma edição não passam para a próxima: aproveite enquanto dura.' },
+  passe:       { title: 'Passe de Temporada', text: 'Vitórias, chefes, Coliseu, missões e a recompensa diária dão pontos no passe, e cada nível tem um prêmio. "Pegar tudo" pega de uma vez os que você já alcançou.' },
+  viagem:      { title: 'Viagem rápida', text: 'Leva você num instante a um lugar que você já visitou (fora de combate).' },
+  grupo:       { title: 'Amigos e grupo', text: 'Adicione amigos, converse e forme um grupo: no grupo vocês se veem dentro dos estabelecimentos e enfrentam juntos os Bosses Globais e a Ilha dos Desafios.' },
   coleta:      { title: 'Coletando', after: 'profissoes', text: 'Espere a barra encher (de 1 a 60 segundos, conforme a raridade e o nível). Andar interrompe. Cada recurso gasta um pouco de energia e cada jogador coleta um recurso uma vez; quando todos coletaram, outro nasce no lugar 30 segundos depois.' },
 };
 const TIP_IDS = Object.keys(TIPS);

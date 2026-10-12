@@ -13,7 +13,7 @@
 
 const crypto = require('crypto');
 const { HttpError, linkNeeded } = require('./auth');
-const { createStory } = require('./story');
+const { createStory, QUEST_ACTS } = require('./story');
 const { createProgress } = require('./progress');
 const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
@@ -29,7 +29,7 @@ const { createEvents } = require('./events');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
-const STATE_VERSION = 3;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par)
+const STATE_VERSION = 4;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par); v0.44: etapas novas do tutorial
 // nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
 // nome do personagem (público, único): 3 a 16 letras, números, espaço, _ ou -
@@ -153,6 +153,17 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
         const bd = p.bonds[key], [a, b] = key.split('|');
         if (bd && bd.type && has(G.BATTLE_TRAITS, bd.type) && has(p.monsters, a) && has(p.monsters, b)) progress.learnBond(p, p.monsters[a], p.monsters[b], bd.type, skip);
       }
+    }
+    // v0.44 (tutorial de todas as mecânicas): etapas novas nos Primeiros passos (comprar no Empório, a lição do
+    // Laboratório) e no capítulo 2 (o barco logo depois do Mateo); quem estava no meio delas fica na mesma etapa de
+    // antes (as novas que ficaram para trás não voltam; o barco ainda é pedido antes da Dama das Águas)
+    if ((p.v || 0) < 4 && p.quests) {
+      const shift = (id, map) => {
+        const st = p.quests[id];
+        if (st && !st.done && Number.isInteger(st.step) && st.step >= 0 && st.step < map.length) st.step = map[st.step];
+      };
+      shift('primeiros_passos', [0, 2, 3, 5]);
+      shift('cap2_rio', [0, 2, 3, 4, 5, 6, 7, 8]);
     }
     p.v = STATE_VERSION;
     return p;
@@ -1115,6 +1126,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
         // conquistas conferidas depois de toda ação que mudou o progresso
         if (ctx.dirty && ctx.p && ctx.p.phase === 'playing') {
           const notes = [];
+          // etapas "faça X" do tutorial (v0.44): o comando deu certo, a história conta
+          if (Object.prototype.hasOwnProperty.call(QUEST_ACTS, cmd)) story.event(ctx.p, { type: 'do', act: cmd }, notes, here(ctx));
           story.event(ctx.p, { type: 'items' }, notes, null);   // missões de juntar itens
           notes.push(...progress.check(ctx.p));
           if (notes.length) out.notes = (out.notes || []).concat(notes);

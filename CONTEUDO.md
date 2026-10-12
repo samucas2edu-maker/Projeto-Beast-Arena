@@ -314,7 +314,7 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 |---|---|
 | `{ "flag": "x" }` / `{ "flag": "x", "value": false }` | liga / desliga um marcador da história |
 | `{ "quest": "id" }` | começa a missão (se ainda não começou) |
-| `{ "gold": 50 }`, `{ "potion": "docile", "qty": 3 }`, `{ "item": "carta_do_guia", "qty": 1 }` | presente. **Cada presente de diálogo é dado uma vez só por jogador**; para recompensas repetidas, use missões |
+| `{ "gold": 50 }`, `{ "dna": 80 }`, `{ "potion": "docile", "qty": 3 }`, `{ "item": "carta_do_guia", "qty": 1 }` | presente (o `dna` desde a v0.44: a Cientista dá o da primeira lição do Laboratório). **Cada presente de diálogo é dado uma vez só por jogador**; para recompensas repetidas, use missões |
 | `{ "take": "carta_do_guia", "qty": 1 }` | o jogador entrega o item ao NPC (use na opção com a condição `item`, para ela só aparecer com o item) |
 | `{ "title": "Amigo da Vila" }` | dá um título |
 | `{ "heal": true }` | cura toda a equipe |
@@ -355,11 +355,12 @@ O servidor confere de novo a condição na hora da escolha. O aparelho não cons
 | `learn` | `recipe` (id em `JOB_RECIPES`): aprender a receita (usar o pergaminho na bolsa). Se já souber, conta na hora |
 | `craft` | `recipe` e `count`: fabricar a receita na bancada (cada fabricação conta) |
 | `gather` | `job` (`miner`, `lumberjack`, `farmer`, `fisher`) e `count`: coletar recursos com a profissão (qualquer um) |
-| `quest` | `quest`: terminar outra missão (se já estiver terminada, conta na hora). Serve para a história pedir um tutorial, como o capítulo 2 pede `oficina_barco` |
+| `quest` | `quest`: terminar outra missão (se já estiver terminada, conta na hora). Serve para a história pedir um tutorial, como o capítulo 2 pede `oficina_barco` e os Primeiros passos pedem `lab_tutorial` |
+| `do` | `act` e `count` (opcional, 1 por padrão): fazer uma ação do jogo (v0.44, o tutorial de todas as mecânicas). O servidor conta o comando que deu certo, nunca o que o aparelho diz: `shop.buy` (comprar no Empório), `lab.skill`, `lab.mutate`, `lab.gene`, `lab.part`, `lab.trait`, `lab.btrait` (Laboratório), `trait.lock` (trancar um traço), `item.use`, `team.swap`, `team.move`, `daily.claim`, `daily.mission`, `jobs.buy`, `jobs.equip`, `jobs.mount`, `world.travel`, `pvp.defense`, `pvp.fight`, `monster.release` (a lista é `QUEST_ACTS` em `server/story.js`; ação nova entra lá) |
 
-Em `learn`, `craft`, `gather` e `quest`, `npc` (opcional) diz quem ganha o "!" no mapa enquanto a etapa está valendo (a bancada da Oficina, por exemplo). Qualquer etapa que já vem cumprida passa na hora, inclusive a primeira, ao começar a missão.
+Em `learn`, `craft`, `gather`, `quest` e `do`, `npc` (opcional) diz quem ganha o "!" no mapa enquanto a etapa está valendo (a bancada da Oficina, o Kenji do Empório, a Cientista do Laboratório). Qualquer etapa que já vem cumprida passa na hora, inclusive a primeira, ao começar a missão.
 
-**A seta da missão** (v0.30) sai sozinha do objetivo, sem nada a escrever: `talk`/`trainer` apontam para o NPC, `defeat` com `boss` para o chefe, `craft` para a bancada da Oficina, `collect` de recurso e `gather` para a área da profissão (`areas` em `recursos.json`) ou para o mapa mais perto onde o recurso nasce, `visit`/`defeat`/`docilize` com `map` para o mapa e `quest` para o alvo da outra missão. Se o alvo é em outro mapa, a seta aponta para o portal do caminho, só pelos portais que a história já abriu para o jogador (um portal com `requires` ainda fechado fica de fora). `learn` (é na bolsa) não tem seta.
+**A seta da missão** (v0.30) sai sozinha do objetivo, sem nada a escrever: `talk`/`trainer` apontam para o NPC, `defeat` com `boss` para o chefe, `craft` para a bancada da Oficina, `collect` de recurso e `gather` para a área da profissão (`areas` em `recursos.json`) ou para o mapa mais perto onde o recurso nasce, `visit`/`defeat`/`docilize` com `map` para o mapa e `quest` para o alvo da outra missão e `do` para o `npc` da etapa ou para o NPC do papel em que a ação se faz (o Empório, o Laboratório, a Oficina, o Coliseu; as ações de qualquer lugar, como trancar um traço, não têm seta). Se o alvo é em outro mapa, a seta aponta para o portal do caminho, só pelos portais que a história já abriu para o jogador (um portal com `requires` ainda fechado fica de fora). `learn` (é na bolsa) não tem seta.
 
 **O tutorial das profissões** (v0.29) é a missão `oficina_barco` ("Ofícios: O Barco de Madeira"), da Artesã Iolanda: o diálogo dá um machado, uma picareta e a Receita: Casco de Barco e começa a missão; as etapas são coletar 2 Galhos de Pinho e 1 Minério de Cobre na vila, aprender a receita, fabricar o casco e entregá-lo a ela (o diálogo de entrega tira o casco), e o prêmio é o Barco de Madeira. Uma receita de missão é marcada com `quest` em `js/data/jobs.js` (não cai de monstros, não está na Oficina e só se fabrica com a missão ativa).
 
