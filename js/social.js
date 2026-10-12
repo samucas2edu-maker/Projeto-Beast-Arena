@@ -299,7 +299,7 @@ const Social = {
     const battle = new Battle(JSON.parse(JSON.stringify(msg.battle.setup)));
     Screens.current = 'battle';
     BattleView.start(battle, {
-      title: 'Duelo amistoso · ' + names[0] + ' x ' + names[1],
+      title: 'Duelo amistoso · ' + names[0] + ' x ' + names[1], locked: true,   // contra jogador: sem pular nem acelerar (v0.45)
       rightLabel: () => 'DUELO AMISTOSO',
       side, sideNames: names,
       playerLook: side === 0 ? me.look : msg.opponent.look,

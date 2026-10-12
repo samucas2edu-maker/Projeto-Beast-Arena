@@ -124,7 +124,7 @@ async function startServer(opts = {}, prepare) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beast-conteudo-'));
   fs.cpSync(path.join(ROOT, 'conteudo'), dir, { recursive: true });
   if (prepare) prepare(dir);
-  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, devLogin: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir, duelWatchMs: 30 }, opts));
+  const srv = createServer(Object.assign({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: true, devLogin: true, authLimit: 1000, cmdLimit: 100000, wsLimit: 1000, contentDir: dir, duelWatchMs: 30, fightWatchMs: 0 }, opts));
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + srv.server.address().port;
   const T = { srv, db: srv.db, world: srv.world, G: srv.G, game: srv.game, base, dir, content: () => srv.content() };
@@ -249,15 +249,22 @@ async function startServer(opts = {}, prepare) {
     return out;
   };
   // luta contra o monstro do mapa mais perto (vence com certeza se a equipe for forte)
+  // enfrenta o monstro mais perto; se ele não der (na água longe da margem, reservado, sumiu), o próximo mais perto
+  // (os testes não podem depender de onde os monstros nasceram)
   T.fightNearest = async (pl, monsterIds) => {
-    await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
-    const pos = T.world.presence(pl.id);
-    const list = [...T.world._debug.channels.get(pos.map).find((i) => i.n === pos.channel).monsters.values()]
-      .filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y));
-    if (!list.length) return null;
-    pl.c.drain();
-    pl.c.send({ t: 'engage', id: list[0].id });
-    const e = await pl.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+    let e = null;
+    const tried = new Set();
+    for (let k = 0; k < 4 && !(e && e.t === 'enc'); k++) {
+      await sleep(100);   // o servidor ignora pedidos de caminho a menos de 80 ms um do outro
+      const pos = T.world.presence(pl.id);
+      const list = [...T.world._debug.channels.get(pos.map).find((i) => i.n === pos.channel).monsters.values()]
+        .filter((x) => x.state !== 'fight' && !tried.has(x.id)).sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y));
+      if (!list.length) return null;
+      tried.add(list[0].id);
+      pl.c.drain();
+      pl.c.send({ t: 'engage', id: list[0].id });
+      e = await pl.c.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+    }
     if (!e || e.t !== 'enc') return null;
     // sem escolher: a equipe ativa de pé (o selvagem é um Alfa, vale por 3)
     const team = monsterIds || (await T.state(pl)).team.filter((id, i, arr) => arr.indexOf(id) === i);

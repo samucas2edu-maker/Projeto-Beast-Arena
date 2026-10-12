@@ -669,7 +669,7 @@ const Screens = {
   back() {
     switch (Screens.current) {
       case 'battle':
-        UI.toast('A luta está acontecendo! Use PULAR para ver o resultado agora.', 'warn');
+        UI.toast(BattleView.locked ? 'A luta está acontecendo! Lutas contra chefes e contra jogadores vão até o fim.' : 'A luta está acontecendo! Use PULAR para ver o resultado agora.', 'warn');
         return true;
       case 'world':
       case 'title':
@@ -1752,7 +1752,7 @@ const Screens = {
       lutas: [
         el('h3', null, 'A luta'),
         el('ul', null, [
-          li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora).'),
+          li('A luta é automática. Abaixo da arena: Pausar, velocidade (1x, 2x, 4x), Detalhes (próxima habilidade e energia de cada monstro) e Pular (resolve na hora). Lutas contra chefes (Soberanos, Bosses Globais e a Caçada) e contra jogadores (Coliseu e duelo) vão até o fim na velocidade normal, sem pular.'),
           li('Aba Lutadores: sua equipe e os inimigos lado a lado, com o que cada um está fazendo (conjurando ou a próxima especial) e os status em ícones, os mesmos da arena. Toque num monstro para ver o nome e o tempo de cada status.'),
           li('Vitórias dão experiência (dividida entre quem lutou: ' + UI.XP_SPLIT_TEXT + '; nocauteados ganham metade), ouro e DNA, e às vezes cristais e itens raros: quanto maior o nível do monstro vencido, maiores e mais raras as recompensas (cristais, essências, Elixires, Sementes da Vida e, do nível 20 em diante, poções). Revanche contra um treinador já vencido dá metade da experiência, do ouro e do DNA.'),
           li('Subir de nível: os primeiros níveis passam em poucas vitórias (do 1 ao 20, umas 2 horas de luta) e cada faixa pede mais (do 20 ao 40, umas 4 h; do 40 ao 60, umas 6 h; do 60 ao 80, umas 10 h; do 80 ao 90, umas 15 h). Do 90 ao 100 é muito farm: umas 30 h. As missões também dão experiência, pelo nível delas.'),

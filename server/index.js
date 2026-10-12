@@ -139,7 +139,7 @@ function createServer(opts = {}) {
   };
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
   world.setContent(content);
-  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs });
+  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs });
   // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
   const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
   for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }

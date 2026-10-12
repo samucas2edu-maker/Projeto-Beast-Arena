@@ -39,7 +39,7 @@ Object.assign(Game, {
     BattleView.start(battle, {
       title: kind + ' · ' + m.boss + (m.hunt ? ' (nível ' + m.hunt.level + ')' : ''),
       rightLabel: () => (m.hunt ? 'CAÇADA' : m.type === 'global' ? 'BOSS GLOBAL' : 'BOSS REGIONAL'),
-      sideNames: [group ? 'Seu grupo' : 'Sua equipe', m.boss], side: 0, music: 'boss',
+      sideNames: [group ? 'Seu grupo' : 'Sua equipe', m.boss], side: 0, music: 'boss', locked: true,   // sem pular nem acelerar (v0.45)
       playerLook: Game.character ? Game.character.look : null,
       extract: m.rewards ? m.rewards.extract : null,   // Caçador: o bumerangue no fim da vitória
       onEnd: (b) => {
@@ -1212,7 +1212,7 @@ Object.assign(Screens, {
       Screens.current = 'battle';
       const pv = r.result.pvp;
       BattleView.start(battle, {
-        title: 'Coliseu · ' + pv.opponent.name, area: 'vila',
+        title: 'Coliseu · ' + pv.opponent.name, area: 'vila', locked: true,   // contra jogador: sem pular nem acelerar (v0.45)
         rightLabel: () => pv.opponent.name.toUpperCase(),
         sideNames: [Game.character ? Game.character.name : 'Você', pv.opponent.name],
         playerLook: Game.character ? Game.character.look : null, enemyLook: pv.opponent.look,

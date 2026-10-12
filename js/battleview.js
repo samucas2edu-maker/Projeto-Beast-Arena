@@ -97,10 +97,15 @@ const BattleView = {
   tab: 'list',   // aba aberta no celular: 'list' (Lutadores), 'log' (Registro) ou 'stats' (Estatísticas)
   statsT: 0,
 
+  // opts.locked (v0.45, pedido do dono do jogo: "não seja possível pular nem acelerar lutas contra chefes ou contra
+  // jogadores para tornar o jogo mais imersivo"): Soberanos, Bosses Globais, a Caçada, o Coliseu e o duelo rodam só na
+  // velocidade normal e sem Pular (pausar e Detalhes continuam). Natureza, treinadores, a Ilha e os replays, como antes
+  locked: false,
   start(battle, opts = {}) {
     this.stop();
     this.battle = battle;
     this.opts = opts;
+    this.locked = !!opts.locked;
     this.notified = false;
     this.paused = false;
     this.lastSeq = 0;
@@ -118,7 +123,9 @@ const BattleView = {
     this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
     this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D: próxima habilidade e energia de cada monstro' }, 'Detalhes');
     this.skipBtn = el('button', { class: 'btn small', onclick: () => this.skip(), title: 'Resolve a luta na hora' }, 'Pular');
-    this.controlsEl = el('div', { class: 'battle-controls' }, [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
+    this.controlsEl = el('div', { class: 'battle-controls' + (this.locked ? ' locked' : '') }, this.locked
+      ? [this.pauseBtn, this.detailBtn, el('span', { class: 'battle-locked small' }, 'Luta épica: sem pular nem acelerar')]
+      : [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
     this.titleEl = el('div', { class: 'battle-title tiny gold-text' }, opts.title || '');
     // painel: no computador mostra Registro e Lutadores juntos; no celular vira duas abas
     this.tabBtns = {
@@ -155,6 +162,7 @@ const BattleView = {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
       if (document.querySelector('#modal-root .overlay')) return;
       if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
+      else if (this.locked) { if (e.key === 'd' || e.key === 'D') this.toggleDetails(); }
       else if (e.key === '1') this.setSpeed(1);
       else if (e.key === '2') this.setSpeed(2);
       else if (e.key === '3') this.setSpeed(4);
@@ -246,6 +254,7 @@ const BattleView = {
   },
 
   setSpeed(s) {
+    if (this.locked) return;
     this.speed = s;
     this.speedBtns.forEach((b, i) => b.classList.toggle('active', [1, 2, 4][i] === s));
   },
@@ -264,7 +273,7 @@ const BattleView = {
 
   skip() {
     const b = this.battle;
-    if (!b || b.state === 'ended') return;
+    if (!b || b.state === 'ended' || this.locked) return;
     let n = 0;
     while (b.state !== 'ended' && n < 30000) { b.update(SIM_DT); n++; }
   },
@@ -281,7 +290,7 @@ const BattleView = {
     this.last = now;
     const b = this.battle;
     if (!this.paused) {
-      this.acc += dt * this.speed;
+      this.acc += dt * (this.locked ? 1 : this.speed);
       let steps = 0;
       while (this.acc >= SIM_DT && steps < 400) { b.update(SIM_DT); this.acc -= SIM_DT; steps++; }
       if (steps >= 400) this.acc = 0;

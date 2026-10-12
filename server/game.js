@@ -39,7 +39,7 @@ const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sis
 const { nameKey } = require('./names');
 const { asCreature } = require('./content');
 
-function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs }) {
+function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs, fightWatchMs }) {
   const E = G.ECONOMY;
   const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
@@ -49,6 +49,21 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   const fail = (status, msg) => { throw new HttpError(status, msg); };
   // H: ferramentas compartilhadas com os módulos (progresso, social, PvP, bosses, moderação)
   const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM, duelWatchMs };
+  // lutas contra chefes e contra jogadores (v0.45, pedido do dono do jogo: sem pular nem acelerar): a tela mostra a
+  // luta inteira na velocidade normal e o servidor espera o tempo dela antes da próxima ação dessa luta (outra luta no
+  // Coliseu, outra tentativa da Caçada, docilizar o chefe vencido): nem um aparelho modificado pula. fightWatchMs: o
+  // tempo fixo nos testes (0 = sem espera)
+  const fightUntil = new Map();     // conta -> quando a luta de agora termina na tela (ms)
+  let fightWatch = fightWatchMs;
+  H.watchFight = (accountId, secs) => {
+    const ms = typeof fightWatch === 'number' ? fightWatch : Math.ceil((secs || 0) * 1000);
+    if (fightUntil.size > 5000) { const t = Date.now(); for (const [id, at] of fightUntil) if (at <= t) fightUntil.delete(id); }
+    if (ms > 0) fightUntil.set(accountId, Date.now() + ms);
+  };
+  H.needFightOver = (ctx) => {
+    const left = (fightUntil.get(ctx.account.id) || 0) - Date.now();
+    if (left > 0) fail(409, 'A luta ainda está acontecendo: espere ela terminar (' + Math.ceil(left / 1000) + ' s).');
+  };
   // auras (cosmético) dos monstros de uma luta: [[progresso, [ids dos monstros na luta]], ...] -> { id: aura }
   // (só a tela usa; o motor ignora)
   H.auraMap = (pairs) => {
@@ -1113,6 +1128,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   };
 
   return {
+    // testes: o tempo de espera depois de uma luta contra chefe ou jogador (null = o da luta; 0 = sem espera)
+    setFightWatch(ms) { fightWatch = ms == null ? undefined : ms; fightUntil.clear(); },
     // executa um comando para a conta; devolve { ...resposta, state }
     run(account, cmd, args) {
       const h = Object.prototype.hasOwnProperty.call(Cmd, cmd) ? Cmd[cmd] : null;

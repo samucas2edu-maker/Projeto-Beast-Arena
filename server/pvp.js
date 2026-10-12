@@ -208,6 +208,7 @@ function createPvp(H) {
     };
     Cmd['pvp.fight'] = (ctx, a) => {
       const p = H.need(ctx);
+      H.needFightOver(ctx);   // a luta de antes ainda está na tela (v0.45: contra jogador, sem pular nem acelerar)
       H.needRole(ctx, 'pvp', 'o Mestre do Coliseu');
       H.progress.needEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
       const i = H.int(a.index, 'Oponente', 0, OFFERS - 1);
@@ -245,6 +246,7 @@ function createPvp(H) {
         arena, arenaSeed: arena ? arena.bgSeed : undefined, auras: H.auraMap([[p, ids], [defP, (teamB || []).map((m) => m.id)]]),
       });
       const b = H.simulate(setup);
+      H.watchFight(me, b.time);
       const won = b.winner === 0;
       // pontuação
       const mine = ratingRow(me, true);

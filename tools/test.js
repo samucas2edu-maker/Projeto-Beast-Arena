@@ -2954,6 +2954,19 @@ section('Perfeição dos monstros (v0.45): o quão perto do máximo da raça cad
   check('o el() aplica variáveis do CSS (a cor da nota)', /if \(p\.startsWith\('--'\)\) node\.style\.setProperty\(p, v\[p\]\)/.test(ui));
 }
 
+section('Lutas contra chefes e jogadores (v0.45): sem pular nem acelerar');
+{
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8'), sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
+  const so = fs.readFileSync(path.join(ROOT, 'js/social.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  const call = (src, fn) => { const i = src.indexOf(fn); const j = src.indexOf('BattleView.start(battle, {', i); return src.slice(j, j + 600); };
+  check('Soberanos, Bosses Globais e a Caçada: sem pular nem acelerar', /locked: true/.test(call(sy, 'onBossFight(m) {')));
+  check('Coliseu e duelo (contra jogador): sem pular nem acelerar', /locked: true/.test(call(sy, 'async pvpFight(offer) {')) && /locked: true/.test(call(so, 'playDuel(msg) {')));
+  check('natureza, treinadores, a Ilha dos Desafios e os replays continuam com Pular e 2x/4x', !/locked/.test(call(gm, '  fight(ctx, ids) {')) && !/locked/.test(call(sy, 'onChallengeFight(m) {')) && !/locked/.test(call(sy, 'pvpReplay(id) {')));
+  check('travada: sem os botões de velocidade e de Pular, sem as teclas 1/2/3, e anda só na velocidade normal', /this\.locked\s*\?\s*\[this\.pauseBtn, this\.detailBtn/.test(bv)
+    && /setSpeed\(s\) \{\s*if \(this\.locked\) return;/.test(bv) && /b\.state === 'ended' \|\| this\.locked\) return;/.test(bv) && /this\.acc \+= dt \* \(this\.locked \? 1 : this\.speed\)/.test(bv));
+  check('o botão voltar do celular explica que a luta vai até o fim', /BattleView\.locked \? 'A luta está acontecendo! Lutas contra chefes e contra jogadores vão até o fim\.'/.test(gm));
+}
+
 section('Atualização na tela inicial (v0.45): confere a versão e atualiza sozinho antes de deixar jogar');
 {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
