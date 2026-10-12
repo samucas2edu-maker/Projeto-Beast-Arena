@@ -2,7 +2,7 @@
   "id": "nina_rio",
   "start": [
     { "if": { "selfBeaten": true }, "node": "vencida" },
-    { "if": { "quest": "cap2_rio", "step": 2 }, "node": "desafio" },
+    { "if": { "quest": "cap2_rio", "step": 3 }, "node": "desafio" },
     { "node": "antes" }
   ],
   "nodes": {

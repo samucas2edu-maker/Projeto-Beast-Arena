@@ -57,7 +57,7 @@ Desde a v0.32 a escada vai **até o 100**: Colina Nevada 51–58, Laboratório D
 - **Guia Elias:** o mentor. Cuida de quem está começando e junta as notícias das regiões. Sabe mais do Sino do que conta no começo: foi aprendiz da antiga Ordem da Alvorada.
 - **Curandeira Amara:** cura a equipe de graça. É doce, mas brava quando alguém maltrata monstros.
 - **Vendedor Kenji:** vende poções e consumíveis e compra materiais. Piadista e sempre de olho numa promoção.
-- **Cientista Nadia:** faz as mutações. Estuda as coleiras, com certa inveja da tecnologia da Ferrolho.
+- **Cientista Nadia:** faz as mutações e ensina cada treinador novo a usar o DNA (a lição do Laboratório, v0.44). Estuda as coleiras, com certa inveja da tecnologia da Ferrolho.
 - **Capitã Marisol** (v0.37): a barqueira do píer do lago. Leva grupos de treinadores à Ilha dos Desafios, mas nunca um sozinho ("ninguém enfrenta aquilo sozinho!"). Fala alto, ri mais alto ainda e conhece o mar como ninguém.
 - **Mestra Soraya:** comanda o Coliseu (PvP e ranking).
 - **Artesã Iolanda:** cuida da Oficina das Profissões, a bancada ao ar livre perto da estrada do bosque. Sabe um pouco de cada ofício e acha que todo treinador deveria aprender pelo menos um ("ou onze"). Vende as ferramentas de começo e as receitas comuns; as receitas raras, diz ela, "o vale guarda para quem anda por ele" (caem de monstros e chefes).
@@ -70,7 +70,7 @@ Desde a v0.32 a escada vai **até o 100**: Colina Nevada 51–58, Laboratório D
 - **Ruínas:** aceita uma revanche amigável.
 - **Santuário:** está ao lado do jogador no fim.
 
-**Artesã Iolanda e o tutorial das profissões (v0.29):** quem quer aprender um ofício, ela ensina construindo uma coisa de verdade: um Barco de Madeira. Dá um machado, uma picareta e a receita do casco; o jogador corta galhos na clareira das toras, tira minério na pedreira, aprende a receita, faz o casco na bancada e entrega a ela, que termina o barco ("um banco, dois remos, uma demão de piche"). O Mateo manda os treinadores até ela quando a Dama das Águas acorda no meio do lago: o barco dele ainda está atolado na areia.
+**Artesã Iolanda e o tutorial das profissões (v0.29):** quem quer aprender um ofício, ela ensina construindo uma coisa de verdade: um Barco de Madeira. Dá um machado, uma picareta e a receita do casco; o jogador corta galhos na clareira das toras, tira minério na pedreira, aprende a receita, faz o casco na bancada e entrega a ela, que termina o barco ("um banco, dois remos, uma demão de piche"). O Mateo manda os treinadores até ela logo que chegam ao rio (desde a v0.44; antes, só quando a Dama das Águas acordava): com a represa, os peixes ficaram presos longe da margem e o barco dele encalhou na areia.
 
 **Aliados das regiões:** Guarda-florestal Tamsin (bosque), Mateo (rio), Vovó Ingrid (pântano), Monja Mei (montanha), Rancheira Maeve (planície), Ferreiro Olaf (vulcão), Arqueóloga Farah (ruínas) e Irmã Seraphine (santuário). Espíritos dos antigos guardiões aparecem nas ruínas.
 
@@ -97,10 +97,11 @@ Cada capítulo é uma missão `main` com etapas em ordem (`conteudo/missoes.json
 | id | Capítulo | Etapas (resumo) | Fragmento | Título |
 |---|---|---|---|---|
 | `boas_vindas` | Prólogo: Bem-vindo à Vila Alvorada | falar com o Guia | — | — |
-| `primeiros_passos` | Prólogo: Primeiros passos | vencer 2 selvagens no bosque, docilizar 1, voltar ao Guia | — | — |
+| `primeiros_passos` | Prólogo: Primeiros passos | Curandeira Amara · comprar uma poção no Empório do Kenji · vencer 2 selvagens no bosque · docilizar 1 (a Poção do Aprendiz) · a lição do Laboratório com a Cientista Nadia · voltar ao Guia | — | — |
+| `lab_tutorial` | Laboratório: o primeiro DNA (tutorial do Laboratório, v0.44) | a Nadia dá 80 de DNA · trocar a habilidade de uma parte · subir uma parte para 2 estrelas · trancar um traço · contar a ela | — | — (o prêmio é um Tônico) |
 | `cap1_bosque` | 1. O Bosque Inquieto | Tamsin · vencer 3 selvagens · Operário · Capataz Dragan · Rei do Bosque · Tamsin · Guia | Fragmento da Folha | Guarda do Bosque |
 | `oficina_barco` | Ofícios: O Barco de Madeira (tutorial das profissões, v0.29) | Artesã Iolanda dá machado, picareta e a receita · 2 Galhos de Pinho · 1 Minério de Cobre · aprender a receita · fabricar o Casco de Barco na bancada · entregar o casco | — | — (o prêmio é o Barco de Madeira) |
-| `cap2_rio` | 2. Águas Paradas | Mateo · docilizar 1 peixe no rio · Kira · Engenheira Greta · fazer o Barco de Madeira com a Iolanda · Dama das Águas, de barco, no meio do lago · Mateo · Guia | Fragmento da Onda | Sentinela do Rio |
+| `cap2_rio` | 2. Águas Paradas | Mateo · fazer o Barco de Madeira com a Iolanda (desde a v0.44, logo no começo: os peixes ficaram presos longe da margem e o barco do Mateo encalhou) · de barco, docilizar 1 peixe no rio · Kira · Engenheira Greta · Dama das Águas, de barco, no meio do lago · Mateo · Guia | Fragmento da Onda | Sentinela do Rio |
 | `cap3_pantano` | 3. A Névoa Verde | Vovó Ingrid · juntar 3 Ectoplasmas · Assistente · Doutor Mortimer · Rainha do Lodo · Vovó Ingrid · Guia | Fragmento da Névoa | Alquimista do Pântano |
 | `cap4_montanha` | 4. O Coração da Montanha | Monja Mei · vencer 4 selvagens na montanha · Kira · Gunnar · Colosso de Pedra · Monja · Guia | Fragmento da Rocha | Pilar da Montanha |
 | `cap5_planicie` | 5. Tempestade Presa | Maeve · docilizar 1 monstro na planície · vencer 3 monstros elétricos · Tenente Kaito · Fúria dos Céus · Maeve · Guia | Fragmento do Trovão | Raio da Planície |

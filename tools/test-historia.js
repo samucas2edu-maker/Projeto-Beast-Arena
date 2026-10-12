@@ -11,6 +11,7 @@
 // =============================================================
 'use strict';
 const { startServer, clientCode, scoreboard, sleep } = require('./test-lib');
+const { QUEST_ACTS } = require('../server/story');
 
 const S = scoreboard();
 const { check, section } = S;
@@ -202,6 +203,25 @@ const STORY = ['boas_vindas', 'primeiros_passos', 'cap1_bosque', 'cap2_rio', 'ca
           await T.goToNpc(P, bench.id);
           const r = await cmd(P.token, 'jobs.craft', { recipe: goal.recipe, qty: 1 });
           if (r.status !== 200) problems.push('fabricar ' + goal.recipe + ': ' + (r.json && r.json.error));
+          return;
+        }
+        case 'do': {
+          // uma ação do jogo (v0.44, o tutorial de todas as mecânicas): a mesma que o jogador faria, perto de quem a oferece
+          const role = QUEST_ACTS[goal.act];
+          const at = goal.npc || (role && Object.keys(C.npcs).find((id) => C.npcs[id].role === role));
+          if (at) await T.goToNpc(P, at);
+          const st = await T.state(P);
+          const mon = st.monsters[st.team[0]];
+          let r = null;
+          if (goal.act === 'shop.buy') r = await cmd(P.token, 'shop.buy', { potion: 'docile', qty: 1 });
+          else if (goal.act === 'lab.skill') {
+            const pool = T.G.FAMILIES[mon.family].parts.head[mon.parts.head].pool;
+            r = await cmd(P.token, 'lab.skill', { id: mon.id, slot: 'head', ability: pool.find((a) => a !== mon.abilities.special1) });
+          }
+          else if (goal.act === 'lab.part') r = await cmd(P.token, 'lab.part', { id: mon.id, slot: 'head' });
+          else if (goal.act === 'trait.lock') r = await cmd(P.token, 'trait.lock', { id: mon.id, slot: 'n', lock: true });
+          else { problems.push('ação sem receita no teste: ' + goal.act); return; }
+          if (r.status !== 200) problems.push(goal.act + ': ' + (r.json && r.json.error));
           return;
         }
         case 'quest': {

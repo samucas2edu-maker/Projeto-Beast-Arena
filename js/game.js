@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.43.0';
+const GAME_VERSION = '0.44.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -267,6 +267,7 @@ const Game = {
   },
   traitNews(list) {
     for (const nt of list || []) if (!(BATTLE_TRAITS[nt.trait] || {}).bond || nt.partner) UI.toast(this.traitNewsText(nt), 'ok');
+    if ((list || []).length) Tips.maybe('tracos');
   },
 
   // ---------- eventos (v0.31) ----------
@@ -1255,6 +1256,7 @@ const Screens = {
     }
     // traços de batalha aprendidos nesta luta (v0.43; os vínculos já aparecem acima)
     for (const nt of (rw.newTraits || []).filter((x) => !(BATTLE_TRAITS[x.trait] || {}).bond)) body.appendChild(Game.traitNewsRow(nt));
+    if ((rw.newTraits || []).length) Tips.maybe('tracos');
     const summary = b.summary();
     const reacts = Object.entries(summary.stats.reactions).map(([k, v]) => REACTIONS.find((r) => r.id === k).name + ' ×' + v).join(', ');
     body.appendChild(el('p', { class: 'small muted' }, 'Duração ' + fmtTime(summary.time) + ' · Críticos ' + summary.stats.crits + ' · Esquivas ' + summary.stats.dodges + (summary.stats.joint ? ' · Ataques conjuntos ' + summary.stats.joint : '') + (reacts ? ' · Reações: ' + reacts : '')));
@@ -1667,6 +1669,7 @@ const Screens = {
 
   // ---------------- Viagem rápida (lugares já visitados) ----------------
   travel() {
+    Tips.maybe('viagem');
     Game.load(async () => {
       const r = await Game.cmd('world.places');
       const rows = r.places.length ? r.places.map((pl) => el('div', { class: 'item-row' }, [

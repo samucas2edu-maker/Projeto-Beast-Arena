@@ -6,6 +6,7 @@
     { "if": { "quest": "oficina_barco", "step": 1 }, "node": "barco_minerio" },
     { "if": { "quest": "oficina_barco", "step": 2 }, "node": "barco_receita" },
     { "if": { "quest": "oficina_barco", "step": 3 }, "node": "barco_bancada" },
+    { "if": { "quest": "cap2_rio", "step": 1 }, "node": "barco_mateo" },
     { "node": "oi" }
   ],
   "nodes": {
@@ -41,6 +42,17 @@
         "Receitas: algumas eu vendo; as outras caem de monstros e chefes, vêm de missões e eventos, ou do Mercado. Use a receita na bolsa para aprender, e ela fica com você para sempre."
       ],
       "next": "oi"
+    },
+    "barco_mateo": {
+      "text": [
+        "O Mateo mandou você? O barco dele encalhou de novo, aposto! E os peixes presos lá no fundo do rio...",
+        "Sem problema: eu ensino você a fazer o seu próprio Barco de Madeira. Coletar, aprender a receita, fabricar na bancada: é assim que toda profissão funciona."
+      ],
+      "choices": [
+        { "text": "Vamos fazer o barco!", "if": { "quest": "oficina_barco", "state": "none" }, "next": "barco_oferta" },
+        { "text": "Abrir a Oficina", "do": [{ "open": "jobs" }] },
+        { "text": "Daqui a pouco." }
+      ]
     },
     "barco_oferta": {
       "text": [

@@ -8,6 +8,15 @@
 // aplicados aqui. O conteúdo fica em conteudo/ (ver CONTEUDO.md).
 // =============================================================
 
+// Etapa "faça X" (v0.44, pedido do dono do jogo: "o tutorial deve englobar todas as mecânicas do jogo"): o comando
+// que conta e o papel do NPC onde ele se faz (a seta da missão vai até ele; null: em qualquer lugar). O servidor avisa
+// a história depois que o comando deu certo (server/game.js); o conteúdo só aceita estes (server/content.js)
+const QUEST_ACTS = {
+  'shop.buy': 'shop', 'lab.skill': 'lab', 'lab.mutate': 'lab', 'lab.gene': 'lab', 'lab.part': 'lab', 'lab.trait': 'lab', 'lab.btrait': 'lab',
+  'jobs.buy': 'jobs', 'pvp.defense': 'pvp', 'pvp.fight': 'pvp', 'trait.lock': null, 'item.use': null, 'team.swap': null, 'team.move': null,
+  'daily.claim': null, 'daily.mission': null, 'jobs.equip': null, 'jobs.mount': null, 'world.travel': null, 'monster.release': null,
+};
+
 function createStory({ G, content, fail, progress }) {
   const C = () => content();
   const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
@@ -102,8 +111,8 @@ function createStory({ G, content, fail, progress }) {
   }
   const matches = (g, ev) => (g.map == null || g.map === ev.map) && (g.family == null || g.family === ev.family)
     && (g.element == null || g.element === ev.element) && (g.kind == null || g.kind === ev.kind) && (g.boss == null || g.boss === ev.boss);
-  // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer'|'items'|'gather'|'learn'|'craft'|'quest', npc, map,
-  //       family, element, kind, count, job, recipe, quest }
+  // ev: { type: 'talk'|'defeat'|'docilize'|'visit'|'trainer'|'items'|'gather'|'learn'|'craft'|'quest'|'do', npc, map,
+  //       family, element, kind, count, job, recipe, quest, act }
   function event(p, ev, notes, here) {
     let changed = false;
     for (const id of Object.keys(p.quests)) {
@@ -119,13 +128,15 @@ function createStory({ G, content, fail, progress }) {
       else if (g.type === 'visit') hit = g.map === ev.map;
       else if (g.type === 'learn') hit = g.recipe === ev.recipe;
       else if (g.type === 'quest') hit = g.quest === ev.quest;
-      else if (g.type === 'gather' || g.type === 'craft') {
-        // coletar com a profissão / fabricar a receita: conta cada vez (v0.29, tutorial das profissões)
-        if (g.type === 'gather' ? g.job !== ev.job : g.recipe !== ev.recipe) continue;
-        st.n = Math.min(g.count, st.n + (ev.count || 1));
+      else if (g.type === 'gather' || g.type === 'craft' || g.type === 'do') {
+        // coletar com a profissão / fabricar a receita (v0.29, tutorial das profissões) / fazer uma ação do jogo (v0.44:
+        // comprar, Laboratório, trancar um traço...): conta cada vez
+        if (g.type === 'gather' ? g.job !== ev.job : g.type === 'craft' ? g.recipe !== ev.recipe : g.act !== ev.act) continue;
+        const need = g.count || 1;
+        st.n = Math.min(need, st.n + (ev.count || 1));
         changed = true;
-        hit = st.n >= g.count;
-        if (!hit) notes.push(q.name + ': ' + step.desc + ' (' + st.n + '/' + g.count + ')');
+        hit = st.n >= need;
+        if (!hit) notes.push(q.name + ': ' + step.desc + ' (' + st.n + '/' + need + ')');
       }
       else if (g.type === 'collect') {
         // juntar itens na bolsa: conta o que o jogador tem agora ("consume" tira os itens ao cumprir)
@@ -181,6 +192,13 @@ function createStory({ G, content, fail, progress }) {
       }
       case 'docilize': case 'visit': return g.map ? { map: g.map, label: c.maps[g.map] ? c.maps[g.map].name : g.map } : null;
       case 'gather': return resourcePlace(g.job, 0);
+      case 'do': {
+        // a ação do jogo (v0.44): o NPC da etapa ou o do papel em que ela se faz (Laboratório, Empório...); sem papel,
+        // em qualquer lugar (sem seta)
+        if (g.npc) return npcAt(g.npc);
+        const role = QUEST_ACTS[g.act];
+        return role ? npcAt(Object.keys(c.npcs).find((id) => c.npcs[id].role === role)) : null;
+      }
       case 'collect': {
         const d = g.item && G.ITEMS[g.item];
         if (d && d.kind === 'resource') return resourcePlace(d.job, d.lv);
@@ -257,7 +275,7 @@ function createStory({ G, content, fail, progress }) {
         step: st.done ? q.steps.length : st.step, steps: q.steps.length,
         stepDesc: step ? step.desc : null, n: st.n, count: step && step.goal.count ? step.goal.count : null,
         // para a interface marcar o NPC/mapa da etapa atual
-        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null, recipe: step.goal.recipe || null, job: step.goal.job || null } : null,
+        target: step ? { type: step.goal.type, npc: step.goal.npc || null, map: step.goal.map || null, item: step.goal.item || null, recipe: step.goal.recipe || null, job: step.goal.job || null, act: step.goal.act || null } : null,
         // v0.30: para onde ir agora a partir do mapa em que o jogador está (a tela desenha a seta)
         guide: step ? guideFor(p, step.goal, here) : null,
         started: st.started || 0, finished: st.finished || 0,
@@ -299,13 +317,14 @@ function createStory({ G, content, fail, progress }) {
         case 'flag': if (fx.value === false) delete p.flags[v]; else p.flags[v] = true; break;
         case 'quest': startQuest(p, v, out.notes, ctx.here); break;
         case 'gold':
+        case 'dna':   // (v0.44: a Cientista dá o DNA da primeira lição do Laboratório)
         case 'potion':
         case 'item': {
-          const key = onceKey + ':' + k + ':' + (k === 'gold' ? '' : v);
+          const key = onceKey + ':' + k + ':' + (k === 'gold' || k === 'dna' ? '' : v);
           if (p.given[key]) break;
           p.given[key] = true;
           const n = fx.qty || 1;
-          const r = k === 'gold' ? { gold: v } : k === 'potion' ? { potions: { [v]: n } } : { items: { [v]: n } };
+          const r = k === 'gold' ? { gold: v } : k === 'dna' ? { dna: v } : k === 'potion' ? { potions: { [v]: n } } : { items: { [v]: n } };
           out.notes.push(...progress.applyRewards(p, r));
           break;
         }
@@ -377,4 +396,4 @@ function createStory({ G, content, fail, progress }) {
   return { test, talk, choose, event, log, startQuest, questState, guideFor };
 }
 
-module.exports = { createStory };
+module.exports = { createStory, QUEST_ACTS };

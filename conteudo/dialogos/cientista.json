@@ -2,18 +2,71 @@
   "id": "cientista",
   "start": [
     { "if": { "quest": "coleira_misteriosa", "state": "done", "notFlag": "ivo_coleira" }, "node": "coleira" },
+    { "if": { "quest": "lab_tutorial", "state": "done", "notFlag": "nadia_licao" }, "node": "licao_fim" },
+    { "if": { "quest": "lab_tutorial", "step": 0 }, "node": "licao_habilidade" },
+    { "if": { "quest": "lab_tutorial", "step": 1 }, "node": "licao_estrela" },
+    { "if": { "quest": "lab_tutorial", "step": 2 }, "node": "licao_traco" },
+    { "if": { "quest": "primeiros_passos", "step": 4 }, "node": "licao_oferta" },
     { "node": "oi" }
   ],
   "nodes": {
     "oi": {
       "text": [
         "Bem-vindo ao meu laboratório!",
-        "Aqui eu troco partes do corpo dos seus monstros. Cada parte muda uma habilidade, e a parte especial muda o elemento."
+        "Aqui o DNA muda e melhora os seus monstros: a habilidade de cada parte do corpo, as estrelas das partes, os atributos e os traços. E a mutação troca uma parte inteira (a parte especial muda o elemento)."
       ],
       "choices": [
-        { "text": "Quero fazer uma mutação", "do": [{ "open": "lab" }] },
+        { "text": "Abrir o Laboratório", "do": [{ "open": "lab" }] },
+        { "text": "Me ensina a usar? (missão)", "if": { "quest": "lab_tutorial", "state": "none" }, "next": "licao_oferta" },
         { "text": "Talvez depois." }
       ]
+    },
+    "licao_oferta": {
+      "text": [
+        "Um monstro novo! Deixa eu ver... que belezinha. Quer aprender a mexer nele? Então vamos!",
+        "O DNA vem das vitórias e dos monstros que você liberta. Tome um pouco para a primeira lição.",
+        "Cada parte do corpo tem algumas habilidades para escolher. Abra o Laboratório, toque em Trocar habilidade numa parte e escolha outra: dá para ver cada uma em ação antes de pagar."
+      ],
+      "do": [{ "dna": 80 }, { "quest": "lab_tutorial" }],
+      "choices": [
+        { "text": "Abrir o Laboratório", "do": [{ "open": "lab" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "licao_habilidade": {
+      "text": "Abra o Laboratório e, na aba Build, toque em Trocar habilidade numa das partes. Escolha outra habilidade do leque: antes de pagar, toque em Ver em ação.",
+      "choices": [
+        { "text": "Abrir o Laboratório", "do": [{ "open": "lab" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "licao_estrela": {
+      "text": [
+        "Isso! Viu como a função do monstro muda com as habilidades que você escolhe? Tanque, suporte, atacante: quem decide é você.",
+        "Agora as estrelas: cada parte do corpo sobe de 1 a 5 estrelas, e as habilidades dela ficam mais fortes. Na aba Níveis, suba uma parte para 2 estrelas."
+      ],
+      "choices": [
+        { "text": "Abrir o Laboratório", "do": [{ "open": "lab" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "licao_traco": {
+      "text": [
+        "Ótimo! Por último, os traços. Cada monstro tem um traço natural, que decide o jeito de lutar, e dois de batalha, que ele aprende lutando.",
+        "Quando ele aprende um novo, o novo entra no lugar do mais antigo. Gostou de um? Tranque no cadeado, na aba Traços ou na ficha do monstro: trancado, ele não sai nem muda. Trancar é de graça."
+      ],
+      "choices": [
+        { "text": "Abrir o Laboratório", "do": [{ "open": "lab" }] },
+        { "text": "Já vou!" }
+      ]
+    },
+    "licao_fim": {
+      "text": [
+        "Você aprende rápido, {player}! Volte sempre que juntar DNA: a mutação troca uma parte inteira do corpo e os Atributos reforçam o que o monstro tem de melhor.",
+        "Agora vá contar ao Elias. Ele vai gostar de saber."
+      ],
+      "do": [{ "flag": "nadia_licao" }],
+      "next": "oi"
     },
     "coleira": {
       "text": [

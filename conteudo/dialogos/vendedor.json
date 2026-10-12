@@ -1,7 +1,21 @@
 {
   "id": "vendedor",
-  "start": "oi",
+  "start": [
+    { "if": { "quest": "primeiros_passos", "step": 1 }, "node": "primeira_compra" },
+    { "node": "oi" }
+  ],
   "nodes": {
+    "primeira_compra": {
+      "text": [
+        "Você é o treinador novo de quem o Elias falou! Seja bem-vindo ao Empório, {player}.",
+        "Poção é o que convida um monstro selvagem vencido para a sua equipe. A Dócil é a mais barata e serve bem aqui no começo; as mais fortes chegam à loja quando o seu monstro mais forte cresce.",
+        "Leve uma para ver como é!"
+      ],
+      "choices": [
+        { "text": "Ver as poções", "do": [{ "open": "shop" }] },
+        { "text": "Até mais!" }
+      ]
+    },
     "oi": {
       "text": "Bem-vindo à loja, {player}! Tenho poções de docilização fresquinhas.",
       "choices": [

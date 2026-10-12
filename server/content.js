@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { QUEST_ACTS } = require('./story');
 
 const DIR = path.join(__dirname, '..', 'conteudo');
 const ID_RE = /^[a-z0-9_]{1,40}$/;
@@ -29,7 +30,7 @@ const ROLES = ['healer', 'shop', 'lab', 'trainer', 'pvp', 'jobs'];
 const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs', 'craft'];
 // learn: aprender a receita; craft: fabricar a receita (count vezes); gather: coletar count recursos com a profissão;
 // quest: terminar outra missão (v0.29, tutorial das profissões). "npc" (opcional) nessas: quem fica com o "!"
-const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'learn', 'craft', 'gather', 'quest'];
+const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'learn', 'craft', 'gather', 'quest', 'do'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
 const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
@@ -353,6 +354,7 @@ function loadContent(G, dir = DIR) {
         case 'flag': if (!ID_RE.test(String(v))) E('flag: nome inválido'); if (fx.value != null && typeof fx.value !== 'boolean') E('flag.value: true/false'); break;
         case 'quest': if (!questIds.has(v)) E('missão desconhecida: ' + v); break;
         case 'gold': if (!isInt(v, 1, 100000)) E('gold: de 1 a 100000'); break;
+        case 'dna': if (!isInt(v, 1, 10000)) E('dna: de 1 a 10000'); break;
         case 'potion': if (!G.POTION_IDS.includes(v) || G.POTIONS[v].crystalOnly || G.POTIONS[v].bound || !isInt(fx.qty == null ? 1 : fx.qty, 1, 50)) E('potion: ' + G.POTION_IDS.filter((id) => !G.POTIONS[id].crystalOnly && !G.POTIONS[id].bound).join('/') + ' e "qty" de 1 a 50 (as garantidas são só da Loja de Cristais)'); break;
         case 'item': case 'take': if (!itemExists(v) || !isInt(fx.qty == null ? 1 : fx.qty, 1, 999)) E(k + ': item existente e "qty" de 1 a 999'); break;
         case 'title': if (!isStr(v, 30)) E('title: nome do título (até 30 letras)'); break;
@@ -442,7 +444,12 @@ function loadContent(G, dir = DIR) {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
       }
       if (g.type === 'quest' && (!own(questsRaw, g.quest) || g.quest === id)) ES('missão desconhecida: ' + g.quest);
-      if (['learn', 'craft', 'gather', 'quest'].includes(g.type) && g.npc != null && !own(npcs, g.npc)) ES('NPC desconhecido: ' + g.npc);
+      if (g.type === 'do') {
+        // faça uma ação do jogo (v0.44, tutorial): só os comandos que a história conta (QUEST_ACTS em server/story.js)
+        if (!own(QUEST_ACTS, g.act)) ES('"act": ' + Object.keys(QUEST_ACTS).join(' | '));
+        if (g.count != null && !isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
+      }
+      if (['learn', 'craft', 'gather', 'quest', 'do'].includes(g.type) && g.npc != null && !own(npcs, g.npc)) ES('NPC desconhecido: ' + g.npc);
       if (g.type === 'defeat' || g.type === 'docilize') {
         if (!isInt(g.count, 1, 999)) ES('"count" de 1 a 999');
         if (g.map != null && !own(maps, g.map)) ES('mapa desconhecido: ' + g.map);
