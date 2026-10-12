@@ -348,9 +348,19 @@ Object.assign(Screens, {
         const r = await Game.cmd('shop.list');
         if (Screens.current !== 'shop') return;
         body.innerHTML = '';
-        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização (chance final = docilidade do monstro × eficácia da poção) e remédios para usar fora da luta.'));
+        body.appendChild(el('p', { class: 'muted' }, 'Poções de docilização e remédios para usar fora da luta. Cada poção é feita para um estágio da jornada: '
+          + 'a seguinte é mais forte e mais cara, e cada uma perde força contra monstros acima do nível em que é boa. '
+          + 'As mais fortes chegam à loja quando o seu monstro mais forte chega ao nível delas.'));
         const grid = el('div', { class: 'grid cols-3' });
         for (const it of r.catalog) {
+          // poção ainda fechada (o monstro mais forte abaixo do nível dela): aparece apagada, com o nível em que abre
+          if (it.locked) {
+            grid.appendChild(el('div', { class: 'panel shop-locked' }, [
+              el('div', { class: 'row shop-head' }, [UI.itemIcon('p:' + it.id, 32), el('h3', { style: { margin: 0 } }, it.name)]),
+              el('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Abre quando um monstro seu chegar ao nível ' + it.level + ' (o seu mais forte: ' + r.top + ') · ' + it.price + ' ouro'),
+            ]));
+            continue;
+          }
           const have = it.type === 'potion' ? (s.potions[it.id] || 0) : ((s.items || {})[it.id] || 0);
           const buy = (n) => Game.act(async () => {
             await Game.cmd('shop.buy', it.type === 'potion' ? { potion: it.id, qty: n } : { item: it.id, qty: n });
@@ -1272,13 +1282,13 @@ Object.assign(Screens, {
     enrage: ['Fúria', 'Fica mais forte com o tempo. Enfraquecido ou Cansado, a fúria diminui.'],
     thorns: ['Espinhos', 'Quem bate corpo a corpo leva de volta parte do dano. Ataque básico de longe não sofre.'],
     ethereal: ['Forma Etérea', 'O dano físico quase não entra. Ataque básico elemental entra inteiro.'],
-    noheal: ['Miasma', 'De tempos em tempos a cura da sua equipe cai muito por alguns segundos. Purificar (Chuva Curativa, Canção Serena) tira.'],
+    noheal: ['Miasma', 'De tempos em tempos a cura da sua equipe cai muito por alguns segundos. A Purificação (Purificar, Chuva Curativa) tira.'],
     silence: ['Silêncio', 'De tempos em tempos sua equipe fica sem habilidades especiais. Cura que vem do ataque básico ou da passiva continua.'],
     unstoppable: ['Imparável', 'Nem durante o golpe carregado os controles pegam: escudos, Proteger e Casulo seguram o golpe.'],
     hunt: ['Caçada', 'Salta no monstro com menos vida (quase nunca o tanque) e o golpeia com força; Provocar não segura. Proteger, Troca de Lugar, Casulo e escudos salvam a presa; quem esquiva escapa.'],
     // (v0.32)
     hitshield: ['Couraça', 'De tempos em tempos ergue uma couraça que segura todo o dano e só quebra com muitos golpes (conta cada acerto, não o dano). Se não quebrar a tempo, a nevasca leva quase toda a vida da equipe. Ataques muito rápidos e que acertam várias vezes quebram.'],
-    toxic: ['Ar Tóxico', 'A arena envenena sem parar: as doses acumulam e matam com o tempo. Purificar (Chuva Curativa, Canção Serena) zera as doses.'],
+    toxic: ['Ar Tóxico', 'A arena envenena sem parar: as doses acumulam e matam com o tempo. A Purificação (Purificar, Chuva Curativa) zera as doses.'],
     flee: ['Fuga', 'Foge o tempo todo, mais rápido que a maioria. Investidas, saltos, Acelerar e deixá-lo Lento ajudam a alcançar; ataque de longe e dano alto acabam antes do veneno.'],
     crush: ['Golpe Devastador', 'Golpe enorme em um monstro só; se derruba, golpeia o próximo na hora. Provocar (ou quem chama a atenção: Presença Imponente, Guardião) leva o golpe para um tanque de muita vida.'],
     summon: ['Canto dos Ecos', 'Tem muita vida e pouco dano, mas chama a versão mais fraca de outro chefe (um de cada vez), que luta com os comportamentos dele. Leve uma equipe que responde a provas diferentes.'],

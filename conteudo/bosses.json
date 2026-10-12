@@ -68,7 +68,7 @@
       { "type": "pulse", "name": "Gás do Lodo", "every": 5, "power": 0.18 },
       { "type": "noheal", "name": "Miasma", "every": 9, "dur": 6, "first": 2, "power": 0.9 }
     ],
-    "hint": "Ondas de gás ferem a equipe toda e o Miasma corta quase toda a cura. Leve Cura e Purificação (Canção Serena, Chuva Curativa).",
+    "hint": "Ondas de gás ferem a equipe toda e o Miasma corta quase toda a cura. Leve Cura e Purificação (Purificar, Chuva Curativa).",
     "capture": 0.08,
     "cooldown": 600,
     "rewards": { "gold": 260, "items": { "bossToken": 1, "oddEye": 3 } },
@@ -406,8 +406,8 @@
     "y": 16,
     "arena": "camara_omega",
     "monster": { "family": "aberration", "element": "electric", "level": 66 },
-    "hp": 5,
-    "dmg": 1,
+    "hp": 4.7,
+    "dmg": 0.97,
     "cc": 0.3,
     "mechanics": [
       { "type": "toxic", "name": "Ar Tóxico", "every": 1.8, "power": 0.0025, "max": 40, "first": 1 },
@@ -437,8 +437,8 @@
     "y": 23,
     "arena": "coracao_do_mundo",
     "monster": { "family": "reptile", "element": "fire", "level": 74 },
-    "hp": 9.5,
-    "dmg": 0.9,
+    "hp": 8.6,
+    "dmg": 0.83,
     "cc": 0.3,
     "mechanics": [
       { "type": "crush", "name": "Erupção do Casco", "every": 9, "cast": 1.8, "power": 1.8, "first": 5 }
@@ -466,8 +466,8 @@
     "y": 6,
     "arena": "mar_de_nuvens",
     "monster": { "family": "god", "element": "water", "level": 84, "traits": ["patient"] },
-    "hp": 16,
-    "dmg": 0.7,
+    "hp": 12.5,
+    "dmg": 0.58,
     "cc": 0.4,
     "cacada": { "hp": 1.95, "dmg": 0.208 },
     "mechanics": [

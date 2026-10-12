@@ -162,7 +162,7 @@
       { "desc": "Leve os 8 fragmentos à Irmã Seraphine", "goal": { "type": "talk", "npc": "aurora" } },
       { "desc": "Volte à vila e conte tudo ao Guia Elias", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "potions": { "harmony": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
+    "rewards": { "potions": { "ethereal": 3 }, "items": { "revive": 2, "elixir": 3 }, "titles": ["Luz da Alvorada"] }
   },
   "cap9_colina": {
     "name": "Cap. 9: A Canção Invertida",
@@ -177,7 +177,7 @@
       { "desc": "Acalme o Tigre da Nevasca no covil a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tigre_da_nevasca" } },
       { "desc": "Volte ao Mestre Halvard no observatório", "goal": { "type": "talk", "npc": "halvard" } }
     ],
-    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Estrela da Colina"] }
+    "rewards": { "potions": { "ethereal": 3 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Estrela da Colina"] }
   },
   "cap10_laboratorio": {
     "name": "Cap. 10: O Laboratório Destruído",
@@ -193,7 +193,7 @@
       { "desc": "Acalme a Quimera Ômega na câmara a leste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "quimera_omega" } },
       { "desc": "Volte à Doutora Yara", "goal": { "type": "talk", "npc": "yara" } }
     ],
-    "rewards": { "potions": { "harmony": 3, "sovereign": 1 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Antídoto Ômega"] }
+    "rewards": { "potions": { "ethereal": 3, "sovereign": 1 }, "items": { "elixir": 3, "revive": 1 }, "titles": ["Antídoto Ômega"] }
   },
   "cap11_nucleo": {
     "name": "Cap. 11: O Coração do Mundo",
@@ -208,7 +208,7 @@
       { "desc": "Acalme a Tartaruga-Mundo no coração do mundo, a oeste (chefe)", "goal": { "type": "defeat", "count": 1, "kind": "boss", "boss": "tartaruga_mundo" } },
       { "desc": "Encontre a Kira na Coluna de Luz, ao sul", "goal": { "type": "talk", "npc": "nina_nucleo" } }
     ],
-    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Coração do Mundo"] }
+    "rewards": { "potions": { "astral": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Coração do Mundo"] }
   },
   "cap12_paraiso": {
     "name": "Cap. 12: O Canto da Baleia",
@@ -224,7 +224,7 @@
       { "desc": "Volte à Oráculo Nayeli", "goal": { "type": "talk", "npc": "nayeli" } },
       { "desc": "Conte tudo ao Guia Elias, perto da Coluna de Luz", "goal": { "type": "talk", "npc": "elias_paraiso" } }
     ],
-    "rewards": { "potions": { "harmony": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Voz do Paraíso"] }
+    "rewards": { "potions": { "astral": 3 }, "items": { "elixir": 3, "revive": 2 }, "titles": ["Voz do Paraíso"] }
   },
   "cap13_vazio": {
     "name": "Cap. 13: A Verdade",
@@ -242,7 +242,7 @@
       { "desc": "Fale com o Guia Elias, na entrada do Vazio", "goal": { "type": "talk", "npc": "elias_vazio" } },
       { "desc": "Volte à Vila Alvorada: o Guia Elias espera você na praça", "goal": { "type": "talk", "npc": "guia" } }
     ],
-    "rewards": { "potions": { "harmony": 5, "celestial": 1 }, "items": { "elixir": 5, "revive": 3 }, "titles": ["Testemunha da Verdade"] }
+    "rewards": { "potions": { "astral": 5, "celestial": 1 }, "items": { "elixir": 5, "revive": 3 }, "titles": ["Testemunha da Verdade"] }
   },
   "carta_curandeira": {
     "name": "Carta para a Curandeira",

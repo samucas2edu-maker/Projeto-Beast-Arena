@@ -89,7 +89,8 @@ const AB_TEXT = {
   telekinesis: 'Ergue com a mente o objeto do cenário mais perto e o arremessa no alvo, causando [D] (escala com o [K:elemento:Elemento]) e deixando-o [S:stunned] por {apply.stun} s. Sem objeto por perto, dispara um orbe psíquico.',
   mindBeam: 'Raio mental instantâneo, a até {range} px, que causa [D] e rouba {drain} de [K:energia:energia] do alvo.',
   healingLight: 'Cura de alvo único: [K:cura:cura] forte no aliado com menos vida (ou no próprio monstro). Em quem está abaixo de 30% da vida, cura {emergency:+%} a mais.',
-  soothingSong: 'Cura em área: os aliados a até {radius} px recuperam [K:cura:vida] (cada um, cerca de 70% de uma cura de alvo único) e se livram de todos os efeitos negativos.',
+  soothingSong: 'Cura em área: os aliados a até {radius} px recuperam [K:cura:vida] (cada um, cerca de 70% de uma cura de alvo único).',
+  purify: 'Purifica os aliados a até {radius} px: perdem todos os efeitos negativos (inclusive a [S:grievous] e as doses do ar tóxico) e recuperam um pouco de [K:cura:vida].',
   meteor: 'Marca uma área de raio {radius} px no alvo; após {delay} s, ela é atingida com força, causando [D] a todos dentro (dá para sair a tempo) e deixando o [K:chao:chão] com o efeito do elemento. Efeito extra: Água empurra, Eletricidade e Terra atordoam, Fogo queima.',
   elementalStorm: 'Cria por {duration} s uma zona do elemento de raio {radius} que causa [D] a cada 0,5 s aos inimigos dentro dela e os deixa com a [K:marca:marca do elemento].',
   blessing: 'Revive um aliado nocauteado com 35% da vida. Sem ninguém nocauteado, [K:cura:cura] o aliado mais ferido e lhe dá um [K:escudo:escudo] por 4 s.',
@@ -306,7 +307,7 @@ function abGeo(ab) {
       g.rows.push(['OBJETOS ARREMESSADOS', 'até ' + (ab.props || 3) + ', a até ' + abPx(ab.propRange || 110) + ' de si']);
       break;
     case 'taunt': self(); g.area = 'inimigos a até ' + abPx(r || 90) + ' (de borda a borda)'; break;
-    case 'buffAllies': case 'healAoe': case 'shieldAoe': self(); g.area = 'aliados a até ' + abPx(r) + ' de si (de centro a centro), inclusive ele mesmo'; break;
+    case 'buffAllies': case 'healAoe': case 'purify': case 'shieldAoe': self(); g.area = 'aliados a até ' + abPx(r) + ' de si (de centro a centro), inclusive ele mesmo'; break;
     case 'smoke': self(); g.area = 'nuvem de ~' + abPx(r || 55) + ' de raio em volta de si'; break;
     case 'aoeTarget':
       g.range = abPx(R); g.area = 'círculo de ' + abPx(r) + ' de raio no alvo (acerta quem encostar nele)';
@@ -418,7 +419,7 @@ function abSheet(ab, element) {
     scaled(tipo + per, ab.power, stat, { c: ab.dmg === 'elemental' ? (element && ELEMENTS[element] ? ELEMENTS[element].color : AB_KW.ele) : AB_KW.fis });
   }
   if ((ab.kind === 'heal' || ab.kind === 'lifeGift') && ab.power > 0) scaled('CURA (ALVO ÚNICO)', ab.power, 'elem', { c: AB_KW.cura });
-  if (ab.kind === 'healAoe' && ab.power > 0) scaled('CURA EM CADA ALIADO', ab.power, 'elem', { c: AB_KW.cura });
+  if ((ab.kind === 'healAoe' || ab.kind === 'purify') && ab.power > 0) scaled('CURA EM CADA ALIADO', ab.power, 'elem', { c: AB_KW.cura });
   if (ab.kind === 'hot' && ab.power > 0) scaled('CURA EM CADA UM (AO LONGO DO TEMPO)', ab.power, 'elem', { c: AB_KW.cura });
   if (ab.kind === 'cocoon' && ab.power > 0) scaled('CURA AO SAIR', ab.power, 'elem', { c: AB_KW.cura });
   if (ab.tickHeal) scaled('CURA A CADA 0,5 S', ab.tickHeal, 'elem', { c: AB_KW.cura });
@@ -552,7 +553,7 @@ function abilityDetail(abIn, opts = {}) {
     return out;
   });
   const crit = base.slot !== 'passive' && typeof critText === 'function' ? critText(base) : '';
-  const heals = base.kind === 'heal' || base.kind === 'healAoe' || base.kind === 'revive';
+  const heals = base.kind === 'heal' || base.kind === 'healAoe' || base.kind === 'purify' || base.kind === 'revive';
   return {
     name: abilityName(base, opts.element), slot: base.slot, lv, head, rows,
     text: abilityTextSegments(lvAb(lv), opts.element),

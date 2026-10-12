@@ -11,7 +11,7 @@
 //    da região (o Soberano do capítulo fica mais ou menos nesse nível), nas
 //    áreas que ainda rendem XP (v0.24: XP pela diferença de nível, levelXpMult;
 //    pickZone fica com as áreas de pelo menos 70% da XP da melhor);
-//  - dociliza 2 monstros (Poções Serenas) e liberta 2 que sobraram;
+//  - dociliza 2 monstros (v0.42: com a poção do estágio, a mais forte da loja que já abriu) e liberta 2 que sobraram;
 //  - faz a missão principal e as secundárias da região;
 //  - joga 1 hora por dia (recompensa diária).
 // Tempo: selvagem 1,8 min por vitória (o Alfa vale por 3: luta mais longa e algumas derrotas
@@ -38,6 +38,10 @@
 //   v0.37 (o dono do jogo pediu o dobro do tempo para subir de nível): a história tem o dobro de lutas, então o DNA de
 //   cada luta caiu pela metade (dnaWild) e os cristais das missões principais um pouco, para os mesmos alvos no fim da
 //   história (DNA ~90–130%, cristais ~1100–1600); o ouro por luta não mudou (não tem teto)
+//   v0.42 (poções por estágio, pedido do dono do jogo): cada poção da loja abre num nível e vale inteira até o estágio dela
+//   (upTo; acima, cai rápido). Alvo: docilizar com a poção do estágio custa de ~1,5 a ~6 vitórias de ouro (a coluna
+//   "poções": o ouro por docilização e quantas vitórias de um Alfa do nível do capítulo ele vale), subindo com a jornada;
+//   no Vazio, mais (os monstros de lá passam do nível da equipe e a docilização pela diferença de nível pesa)
 //
 // Uso: node tools/sim-economia.js [sementes]
 // =============================================================
@@ -52,6 +56,8 @@ const SEEDS = +(process.argv[2] || 20);
 const STORY = ['bosque', 'rio', 'pantano', 'montanha', 'planicie', 'vulcao', 'ruinas', 'santuario', 'colina', 'laboratorio_destruido', 'nucleo', 'paraiso', 'vazio'];
 const MIN = { wild: 1.8, trainer: 1.5, boss: 2.5, potion: 0.5, chapter: 10, group: 10 };   // group: juntar o grupo do Boss Global
 const DAY_MIN = 60;   // 1 hora de jogo por dia
+// as poções de docilização da loja de ouro (v0.42: a escada por estágio; nem as do Fabricante, nem as da Loja de Cristais)
+const SHOP_POTIONS = ['docile', 'serene', 'harmony', 'ethereal', 'astral'];
 
 // XP pela diferença de nível (v0.24): a XP média de um Alfa da área para uma equipe de nível L, e a escolha da área
 // (as de pelo menos 70% da melhor, pesadas pelo número de monstros; dentro do teto das lutas)
@@ -79,7 +85,7 @@ function maxUpgradeCost(level) {
 
 function run(seed) {
   const rng = G.makeRng(seed);
-  const st = { L: 5, xp: [0, 0, 0], gold: E.startGold, dna: 0, crystals: 0, battleCrystals: 0, minutes: 0, wins: 0, docilized: 0, trainerWins: 0, bossWins: 0, questsDone: 0, trainers: 0, released: 0, goldSpent: 0 };
+  const st = { L: 5, xp: [0, 0, 0], gold: E.startGold, dna: 0, crystals: 0, battleCrystals: 0, minutes: 0, wins: 0, docilized: 0, trainerWins: 0, bossWins: 0, questsDone: 0, trainers: 0, released: 0, goldSpent: 0, potionTries: {} };
   const achDone = new Set();
   const rows = [];
   const giveRewards = (r) => { if (!r) return; st.gold += r.gold || 0; st.dna += r.dna || 0; st.crystals += r.crystals || 0; if (r.xp) gainXp(r.xp); };
@@ -112,7 +118,7 @@ function run(seed) {
     const zones = boss && boss.type === 'global' ? all.filter(([l]) => l[1] <= boss.mon.level) : all;
     const lo = Math.min(...zones.map(([l]) => l[0])), hi = Math.max(...zones.map(([l]) => l[1]));
     const target = !boss ? hi : boss.type === 'regional' ? Math.max(hi, boss.mon.level) : Math.min(hi, boss.mon.level - 2);
-    const c0 = { gold: st.gold, dna: st.dna, crystals: st.crystals, minutes: st.minutes, wild: 0 };
+    const c0 = { gold: st.gold, dna: st.dna, crystals: st.crystals, minutes: st.minutes, wild: 0, spent: st.goldSpent };
     st.minutes += MIN.chapter;
     // treinadores do mapa (uma vez cada)
     for (const n of Object.values(C.npcs)) {
@@ -140,13 +146,18 @@ function run(seed) {
       st.wins++; c0.wild++;
       st.minutes += MIN.wild;
     }
-    // docilizar 2 (Poção Serena) e libertar 2
+    // docilizar 2 e libertar 2 (v0.42: com a poção do estágio, a mais forte da loja no nível dele entre as que já abriram
+    // para a equipe; a chance é a do servidor, tameChance com potionEfficacy)
     for (let i = 0; i < 2; i++) {
       const lv = rng.int(lo, hi);
-      const chance = G.docilityChance({ docility: 0.45, level: lv }) * G.POTIONS.serene.efficacy;
+      const wild = { family: 'canine', docility: 0.45, level: lv };
+      const chanceOf = (id) => G.tameChance(wild, st.L, G.potionEfficacy(id, wild), 0);
+      const pot = SHOP_POTIONS.filter((id) => G.potionShopLevel(id) <= st.L).sort((a, b) => chanceOf(b) - chanceOf(a) || G.POTIONS[a].price - G.POTIONS[b].price)[0];
+      const chance = chanceOf(pot), price = G.POTIONS[pot].price;
       let tries = 0;
       do { tries++; } while (rng() >= chance && tries < 30);
-      st.gold -= tries * G.POTIONS.serene.price; st.goldSpent += tries * G.POTIONS.serene.price;
+      st.potionTries[pot] = (st.potionTries[pot] || 0) + tries;
+      st.gold -= tries * price; st.goldSpent += tries * price;
       st.minutes += tries * MIN.potion + MIN.wild;
       st.docilized++;
       st.dna += G.releaseDna({ level: lv });
@@ -173,7 +184,8 @@ function run(seed) {
     const days = Math.floor(st.minutes / DAY_MIN);
     while (dailyGiven < days && daily.length) { giveRewards(daily[dailyGiven % daily.length]); dailyGiven++; }
     checkAch();
-    rows.push({ id: mapId, level: st.L, target, wild: c0.wild, min: st.minutes - c0.minutes, total: st.minutes, gold: st.gold - c0.gold, goldBal: st.gold, dna: st.dna - c0.dna, dnaTotal: st.dna, crystals: st.crystals });
+    rows.push({ id: mapId, level: st.L, target, wild: c0.wild, min: st.minutes - c0.minutes, total: st.minutes, gold: st.gold - c0.gold, goldBal: st.gold, dna: st.dna - c0.dna, dnaTotal: st.dna, crystals: st.crystals,
+      spent: st.goldSpent - c0.spent, perWin: G.battleGold(target, 'wild') * E.wildAlphaMult });
     prevMinutes = st.minutes;
   });
   return { rows, st };
@@ -186,20 +198,22 @@ const avg = (f) => all.reduce((s, r) => s + f(r), 0) / all.length;
 const n = all[0].rows.length;
 const pad = (x, w) => String(x).padStart(w);
 console.log('Economia da história (' + SEEDS + ' jogadores simulados, equipe de 3, 1 h por dia)\n');
-console.log('capítulo   nível  selvagens   tempo   acumulado    ouro (+cap / saldo)    DNA (+cap / total)   cristais');
+console.log('capítulo   nível  selvagens   tempo   acumulado    ouro (+cap / saldo)    DNA (+cap / total)   cristais   poções (ouro por docilização / vitórias)');
 for (let i = 0; i < n; i++) {
   const r = (f) => avg((x) => f(x.rows[i]));
   const row = all[0].rows[i];
   console.log(row.id.padEnd(10) + pad(Math.round(r((x) => x.level)), 5) + pad(Math.round(r((x) => x.wild)), 10) + pad((r((x) => x.min) / 60).toFixed(1) + ' h', 9)
     + pad((r((x) => x.total) / 60).toFixed(1) + ' h', 11) + pad(Math.round(r((x) => x.gold)), 11) + ' /' + pad(Math.round(r((x) => x.goldBal)), 7)
-    + pad(Math.round(r((x) => x.dna)), 13) + ' /' + pad(Math.round(r((x) => x.dnaTotal)), 6) + pad(Math.round(r((x) => x.crystals)), 11));
+    + pad(Math.round(r((x) => x.dna)), 13) + ' /' + pad(Math.round(r((x) => x.dnaTotal)), 6) + pad(Math.round(r((x) => x.crystals)), 11)
+    + pad(Math.round(r((x) => x.spent) / 2), 10) + ' / ' + (r((x) => x.spent) / 2 / r((x) => x.perWin)).toFixed(1));
 }
 const lastL = Math.round(avg((x) => x.st.L));
 const teamMax = 3 * maxUpgradeCost(lastL);
 const dnaPct = avg((x) => x.st.dna) / teamMax * 100, crFree = avg((x) => x.st.crystals);
 console.log('\nNo fim da história: nível ' + lastL + ', ' + Math.round(avg((x) => x.st.dna)) + ' DNA ganhos; melhorar TUDO numa equipe de 3 custa ' + teamMax + ' DNA ('
   + Math.round(dnaPct) + '%; alvo 90–130%: ' + (dnaPct >= 90 && dnaPct <= 130 ? 'ok' : 'FORA') + '). Cristais grátis: ' + Math.round(crFree) + ' (alvo 1100–1600: ' + (crFree >= 1100 && crFree <= 1600 ? 'ok' : 'FORA') + '; '
-  + Math.round(avg((x) => x.st.battleCrystals)) + ' das lutas). Ouro gasto em poções: ' + Math.round(avg((x) => x.st.goldSpent)) + '.');
+  + Math.round(avg((x) => x.st.battleCrystals)) + ' das lutas). Ouro gasto em poções: ' + Math.round(avg((x) => x.st.goldSpent)) + ' ('
+  + SHOP_POTIONS.map((id) => G.POTIONS[id].name + ' ' + Math.round(avg((x) => x.st.potionTries[id] || 0))).join(', ') + ' tentativas).');
 // farmando do 90 ao 100 (1 vitória por minuto no abismo do Vazio, 91 a 100): cristais, ouro e DNA por hora
 {
   let cr = 0, gold = 0, dna = 0;

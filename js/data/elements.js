@@ -92,7 +92,7 @@ const STATUS_DEFS = {
   vampiric:   { name: 'Pacto de Sangue',kind: 'buff',   color: '#d0304a', icon: 'fang',   desc: 'Recupera ' + Math.round(STATUS_TUNING.vampiric.steal * 100) + '% do dano que causa.' },
   cocooned:   { name: 'Casulo',         kind: 'buff',   color: '#efe2bf', icon: 'cocoon', desc: 'Dentro de um casulo: não recebe dano nem age; ao sair, recupera vida.' },
   // (v0.32) o ar da arena da Quimera Ômega
-  toxic:      { name: 'Intoxicado',     kind: 'debuff', color: '#9cf06a', icon: 'poison', desc: 'O ar da arena envenena: perde vida por segundo por dose, as doses não param de acumular e só acabam purificando (Chuva Curativa, Canção Serena).' },
+  toxic:      { name: 'Intoxicado',     kind: 'debuff', color: '#9cf06a', icon: 'poison', desc: 'O ar da arena envenena: perde vida por segundo por dose, as doses não param de acumular e só acabam purificando (Purificar, Chuva Curativa).' },
 };
 
 const NEGATIVE_STATUS = Object.keys(STATUS_DEFS).filter((k) => ['mark', 'debuff', 'cc'].includes(STATUS_DEFS[k].kind));

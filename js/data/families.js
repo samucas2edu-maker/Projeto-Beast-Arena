@@ -172,7 +172,7 @@ const FAMILIES = {
                 P('Corpo de Baleia', ['heavyBody', 'conduit', 'regeneration'])],
       head:    [P('Cabeça Bocuda', ['inkSpray', 'jet']), P('Cabeça Lanterna', ['blindingFlash', 'currentHymn', 'mindBeam']),
                 P('Cabeça Serrilhada', ['urchinVolley', 'markPrey']), P('Cabeça Bigoduda', ['curse', 'vortex', 'urchinVolley']),
-                P('Cabeça Martelo', ['markPrey', 'currentHymn', 'soothingSong'])],
+                P('Cabeça Martelo', ['markPrey', 'currentHymn', 'purify'])],
       arms:    [P('Nadadeiras Curtas', ['finSlap', 'jellySting']), P('Nadadeiras-Asa', ['wingBuffet', 'jellySting']),
                 P('Nadadeiras Espinhosas', ['jellySting', 'tentacleLash']), P('Nadadeiras Véu', ['tentacleLash', 'jellySting', 'finSlap']),
                 P('Nadadeiras-Lâmina', ['finSlap', 'tentacleLash'])],

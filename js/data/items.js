@@ -10,12 +10,22 @@ const POTIONS = {
   // primeiro monstro. Docila com certeza (sure) e é presa à conta (bound: não se vende, não se troca, não vai ao Mercado,
   // não está em loja nenhuma e não é prêmio do conteúdo)
   apprentice: { name: 'Poção do Aprendiz', efficacy: 1.00, price: 0, sure: true, bound: true, color: '#8dffb0', desc: 'Presente do tutorial: docila com certeza (100%) um monstro selvagem vencido, para você ver como a docilização funciona.' },
-  docile:  { name: 'Poção Dócil',    efficacy: 0.65, price: 40,  color: '#7dd3fc', desc: 'Poção básica de docilização (eficácia 65%).' },
-  serene:  { name: 'Poção Serena',   efficacy: 0.85, price: 100, color: '#a78bfa', desc: 'Poção refinada (eficácia 85%).' },
-  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 250, color: '#fcd34d', desc: 'A melhor poção da loja (eficácia 100%).' },
-  // só o Fabricante de Poções faz (craft: não estão à venda nas lojas; js/data/jobs.js)
-  radiant: { name: 'Poção Radiante', efficacy: 1.15, price: 0, craft: true, color: '#ffe08a', desc: 'Só o Fabricante de Poções faz (nível 6): eficácia 115%, melhor que a Harmonia.' },
-  primordial: { name: 'Poção Primordial', efficacy: 1.30, price: 0, craft: true, color: '#ff8af0', desc: 'Só o Fabricante de Poções faz (nível 9): eficácia 130%, a melhor para monstros selvagens.' },
+  // v0.42 (pedido do dono do jogo: "mais variedade de poções de captura e preços condizentes com cada estágio do jogo"):
+  // uma escada de poções, cada uma mais forte e mais cara que a anterior. A loja só oferece cada uma quando o monstro mais
+  // forte do jogador chega ao nível dela (level) e cada uma é feita para um estágio: até o nível upTo a eficácia é a cheia
+  // e, contra selvagens acima dele, cai POTION_STAGE.perLevel por nível (até POTION_STAGE.min dela). Mais as especiais,
+  // fracas no geral e fortes no caso delas (vsPack: monstro de bando; vsRare: raças raras, Míticos e Deuses). Tudo pela
+  // mesma conta no servidor e na tela (potionEfficacy)
+  docile:  { name: 'Poção Dócil',    efficacy: 0.65, price: 50,   level: 1,  upTo: 19, color: '#7dd3fc', desc: 'Poção básica de docilização (eficácia 65%), boa até o nível 19.' },
+  serene:  { name: 'Poção Serena',   efficacy: 0.85, price: 150,  level: 12, upTo: 31, color: '#a78bfa', desc: 'Poção refinada (eficácia 85%), boa até o nível 31.' },
+  harmony: { name: 'Poção Harmonia', efficacy: 1.00, price: 400,  level: 26, upTo: 50, color: '#fcd34d', desc: 'Poção forte (eficácia 100%), boa até o nível 50.' },
+  ethereal: { name: 'Poção Etérea',  efficacy: 1.10, price: 900,  level: 38, upTo: 74, color: '#b8f1ff', desc: 'Destilada nas Ruínas (eficácia 110%), boa até o nível 74.' },
+  astral:  { name: 'Poção Astral',   efficacy: 1.20, price: 2000, level: 51, color: '#c9a7ff', desc: 'A mais forte da loja (eficácia 120%), boa em qualquer nível.' },
+  pack:    { name: 'Poção do Bando', efficacy: 0.80, vsPack: 1.5, price: 350, level: 14, upTo: 50, color: '#ffb36b', desc: 'Feita para bandos: eficácia 80% e, num monstro de bando, 120% (×1,5). Boa até o nível 50.' },
+  divine:  { name: 'Poção Divina',   efficacy: 0.80, vsRare: 1.8, price: 1200, level: 30, color: '#fff2b0', desc: 'Para os raros: eficácia 80% e, em Deuses e Criaturas Míticas, 144% (×1,8). Boa em qualquer nível.' },
+  // só o Fabricante de Poções faz (craft: não estão à venda nas lojas; js/data/jobs.js): continuam as melhores (v0.42)
+  radiant: { name: 'Poção Radiante', efficacy: 1.25, price: 0, craft: true, color: '#ffe08a', desc: 'Só o Fabricante de Poções faz (nível 6): eficácia 125%, melhor que a Astral da loja.' },
+  primordial: { name: 'Poção Primordial', efficacy: 1.40, price: 0, craft: true, color: '#ff8af0', desc: 'Só o Fabricante de Poções faz (nível 9): eficácia 140%, a melhor para monstros selvagens.' },
   // v0.40 (pedido do dono do jogo): as poções que se compram com cristais (dinheiro de verdade) não dependem de sorte:
   // docilizam com certeza (sure), com as regras de sempre (selvagem vencido, nível máximo de docilização; chefe só com
   // a dele). crystalOnly: só na Loja de Cristais (nunca na loja de ouro da vila, nas missões nem no Fabricante)
@@ -27,8 +37,28 @@ const POTIONS = {
   sovereignSure: { name: 'Poção Soberana Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#ffc46b', boss: 'regional', desc: 'Docilização garantida (100%) de um Soberano (Boss Regional) logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
   celestialSure: { name: 'Poção Celeste Garantida', efficacy: 1.00, price: 0, sure: true, crystalOnly: true, color: '#d6fbff', boss: 'global', desc: 'Docilização garantida (100%) de um Boss Global logo depois de vencê-lo. Uma por vitória. Só na Loja de Cristais.' },
 };
-const POTION_IDS = ['apprentice', 'docile', 'serene', 'harmony', 'radiant', 'primordial', 'harmonySure', 'sovereign', 'celestial', 'sovereignSure', 'celestialSure'];
+const POTION_IDS = ['apprentice', 'docile', 'serene', 'harmony', 'ethereal', 'astral', 'pack', 'divine', 'radiant', 'primordial', 'harmonySure', 'sovereign', 'celestial', 'sovereignSure', 'celestialSure'];
 const WILD_POTION_IDS = POTION_IDS.filter((id) => !POTIONS[id].boss);   // as que servem para monstros selvagens
+// eficácia da poção neste selvagem (v0.42): a base; nas especiais, o bônus do caso delas (opts.pack: luta contra bando);
+// e, acima do estágio da poção (upTo), a queda por nível (potionStageMult)
+const RARE_RARITIES = ['rare', 'legendary'];
+const POTION_STAGE = { perLevel: 0.08, min: 0.1 };
+function potionStageMult(id, level) {
+  const P = POTIONS[id];
+  if (!P || !P.upTo || !((level || 1) > P.upTo)) return 1;
+  return Math.max(POTION_STAGE.min, 1 - POTION_STAGE.perLevel * ((level || 1) - P.upTo));
+}
+const isRareWild = (wild) => !!(wild && FAMILIES[wild.family] && RARE_RARITIES.includes(FAMILIES[wild.family].rarity));
+function potionEfficacy(id, wild, opts) {
+  const P = POTIONS[id];
+  if (!P) return 0;
+  let e = P.efficacy;
+  if (P.vsPack && opts && opts.pack) e *= P.vsPack;
+  if (P.vsRare && isRareWild(wild)) e *= P.vsRare;
+  return e * potionStageMult(id, wild && wild.level);
+}
+// a loja só oferece a poção quando o monstro mais forte do jogador chega ao nível dela (v0.42)
+const potionShopLevel = (id) => (POTIONS[id] && POTIONS[id].level) || 1;
 // as poções de um tipo de chefe ('regional' ou 'global'): a comum (chance) e a garantida (Loja de Cristais)
 function bossPotions(type) {
   return {
@@ -56,6 +86,7 @@ const ECONOMY = {
   xpSplit: 0.625,         // XP dividida (xpShare): cada monstro além do primeiro soma 62,5% (sozinho 100%, 2: 81% cada, 3: 75% cada)
   xpTrainerMult: 1.3,
   wildAlphaMult: 2,       // selvagem (Alfa, vale por 3): XP, ouro e DNA da vitória x2
+  packMult: 1.4,          // bando (v0.42, bem mais difícil que o Alfa): XP, ouro e DNA de 1,4 Alfa (cada vitória leva ~1,5 vez o tempo)
   // Ilha dos Desafios (v0.37, pedido do dono do jogo: "dão cristais e bastante DNA"): cada jogador que vence leva a XP,
   // o ouro e os achados de um bando, o DNA dele vezes dnaMult e cristais garantidos (server/challenge.js)
   challenge: { dnaMult: 8, crystals: 6 },
@@ -366,11 +397,12 @@ const FAMILY_DROP = { fish: 'scale', bird: 'feather', reptile: 'scale', canine: 
 const ELEMENT_DROP = { water: 'essWater', electric: 'essElectric', fire: 'essFire', earth: 'essEarth' };
 // v0.36: pelo nível do monstro vencido, mais raros quanto mais alto (dropRates): essência e consumível com chance que sobe
 // com o nível ([base, por nível]); entre os consumíveis, o Tônico pesa menos e o Elixir e a Semente da Vida mais
-// ([base, por nível, mínimo]); e, do nível "from" em diante, a chance de uma poção (a Serena; a Harmonia do 50 em diante)
+// ([base, por nível, mínimo]); e, do nível "from" em diante, a chance de uma poção (v0.42: a do estágio do monstro, a que
+// ainda vale inteira nele: a Serena; a Harmonia do 32, a Etérea do 51 e a Astral do 75 em diante)
 const DROP_RATES = {
   material: 0.75, essence: [0.08, 0.002], consumable: [0.04, 0.0012],
   consumables: { tonic: [70, -0.7, 10], elixir: [25, 0.25, 0], revive: [5, 0.25, 0] },
-  potion: { from: 20, perLevel: 0.0007, max: 0.06, ids: [[1, 'serene'], [50, 'harmony']] },
+  potion: { from: 20, perLevel: 0.0007, max: 0.06, ids: [[1, 'serene'], [32, 'harmony'], [51, 'ethereal'], [75, 'astral']] },   // v0.42: a do estágio (upTo)
 };
 // as chances de drop de um selvagem deste nível (o servidor sorteia: progress.drops)
 function dropRates(level) {

@@ -1097,6 +1097,19 @@ const ItemIcons = (() => {
       '.yz.',
       'yz..',
     ] },
+    // poções especiais (v0.42): a pegada da Poção do Bando e a auréola da Poção Divina, no canto
+    pawSm: { at: [10, 0], rows: [
+      '.g.g.',
+      'g...g',
+      '.....',
+      '.ggg.',
+      '.ggg.',
+    ] },
+    haloSm: { at: [9, 0], rows: [
+      '.gggg.',
+      'g....g',
+      '.gggg.',
+    ] },
     arrowUp: { at: [9, 0], rows: [
       '...g...',
       '..ggg..',
@@ -1280,6 +1293,7 @@ const ItemIcons = (() => {
   const S = (t, a, d, g, rar) => ({ t: Array.isArray(t) ? t : [t], a: a || '#8aa3b5', d: d || a || '#8aa3b5', g: g || '#ffd43b', rar: rar || null });
   const POTION_ICON = {
     apprentice: ['vial', 'star'], docile: 'vial', serene: 'flask', harmony: 'bottle', radiant: ['flask', 'sparkle'], primordial: ['bottle', 'sparkle'],
+    ethereal: ['vial', 'sparkle'], astral: ['flask', 'star'], pack: ['flask', 'pawSm'], divine: ['bottle', 'haloSm'],   // v0.42
     sovereign: 'crownFlask', celestial: ['crownFlask', 'sparkle'],
     // as garantidas (Loja de Cristais): a estrela marca o 100%
     harmonySure: ['bottle', 'star'], sovereignSure: ['crownFlask', 'star'], celestialSure: ['crownFlask', 'star'],

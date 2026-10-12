@@ -182,23 +182,26 @@ const ALPHA = {
   shellEvery: 12, shellPct: 0.05, shellDur: 4,  // nível 2+: escudo de tempos em tempos (quebre com dano rápido)
   quakeEvery: 10, quakePct: 0.03, quakeRadius: 85,  // nível 3: onda de choque em quem está perto (fique longe)
 };
-// Bando (modo 'pack'): de 3 a 6 selvagens contra a equipe, com a mesma dificuldade do Alfa (mesmas metas; 30% mais forte
-// desde a v0.34, como o Alfa). Cada um vale menos quanto maior o bando (hp e dmg por tamanho); o primeiro é o Líder.
+// Bando (modo 'pack'): de 3 a 6 selvagens contra a equipe. Desde a v0.42 (pedido do dono do jogo: "batalhas contra
+// grupos de monstros estão muito fáceis") é bem mais difícil que o Alfa: caça junto (o servidor dá ao bando a tática e
+// os comportamentos de uma região acima, `packTierOf`), com 20% mais vida e 10% mais dano, e rende 1,4 Alfa
+// (ECONOMY.packMult). Cada um vale menos quanto maior o bando (hp e dmg por tamanho); o primeiro é o Líder.
 //  todos os níveis: Liderança (+dano do bando enquanto o líder está de pé); o líder caído abala o bando (Enfraquecido)
 //  nível 1+: Uivo do líder de tempos em tempos (cura o bando e acelera)
 //  nível 2+: Cerco (cada outro membro no mesmo alvo dá +dano)
 //  nível 3: Emboscada (1 ou 2 começam escondidos nos flancos, perto da retaguarda)
 // Metas e medições em tools/sim-estrategia.js.
 const PACK = {
-  hp: { 3: 0.99, 4: 0.715, 5: 0.54, 6: 0.43 }, dmg: { 3: 0.87, 4: 0.63, 5: 0.475, 6: 0.375 },
+  hp: { 3: 1.188, 4: 0.858, 5: 0.648, 6: 0.516 }, dmg: { 3: 0.957, 4: 0.693, 5: 0.5225, 6: 0.4125 },   // v0.42: ×1,2 e ×1,1
   leaderHp: 1.5, lead: 0.1, moraleDur: 5,
   howlEvery: 14, howlHeal: 0.08, howlHaste: 3,
   gang: 0.06, gangMax: 3, ambushDur: 2.5,
 };
 // Ilha dos Desafios (v0.37, pedido do dono do jogo): os bandos de lá (setup.challenge, só no modo 'pack') enfrentam
 // grupos de 2 a 4 jogadores (até 6 monstros) e são muito mais difíceis: cada membro com mais vida e mais dano, por
-// cima do PACK. Metas e medições em tools/sim-estrategia.js (a seção da ilha)
-const CHALLENGE = { hp: 3.5, dmg: 2.8 };
+// cima do PACK. Metas e medições em tools/sim-estrategia.js (a seção da ilha). Na v0.42 o PACK subiu ×1,2 na vida e ×1,1
+// no dano; aqui desceu na mesma proporção (era 3,5 e 2,8) para a ilha continuar igual
+const CHALLENGE = { hp: 3.5 / 1.2, dmg: 2.8 / 1.1 };
 // Tática da IA (0 a 3): o quanto o monstro acerta na execução (o jeito de lutar é do traço principal, o cérebro:
 // ver js/data/traits.js). Os jogadores lutam sempre com 3; os selvagens e treinadores, conforme a região.
 //  exec: chance de o cérebro fazer o que quer na hora certa (interromper, erguer a defesa, segurar energia...)
@@ -1217,7 +1220,8 @@ class Battle {
     if (!members.length) return;
     const fam = members[0].family;
     this.addLog('Um bando de ' + members.length + ' ' + (FAMILIES[fam] ? FAMILIES[fam].plural.toLowerCase() : 'monstros') + '! O líder é ' + (this.packLeader ? this.packLeader.name : '?') + '.', 'sys', 1);
-    // nível 3: emboscada — os últimos começam escondidos nos flancos, perto da retaguarda
+    // nível 3: emboscada — os últimos começam escondidos nos flancos, perto da retaguarda (desde a v0.42 o bando caça
+    // uma região acima: a emboscada vem a partir das regiões de nível 2)
     if (this.packTier >= 3 && members.length >= 3) {
       const B = ARENA, flank = members.slice(members.length >= 5 ? -2 : -1);
       flank.forEach((f, i) => {
@@ -1764,8 +1768,11 @@ class Battle {
         return a && a.hp / a.maxHp < 0.85 ? a : null;
       }
       case 'healAoe': {
-        const need = this.alliesOf(f, true).some((a) => dhypot(a.x - f.x, a.y - f.y) < ab.radius &&
-          (a.hp / a.maxHp < 0.8 || a.statuses.some((s) => STATUS_DEFS[s.id].kind !== 'buff')));
+        const need = this.alliesOf(f, true).some((a) => dhypot(a.x - f.x, a.y - f.y) < ab.radius && a.hp / a.maxHp < 0.8);
+        return need ? f : null;
+      }
+      case 'purify': {   // v0.42: a Purificar tira os efeitos negativos (cura quase nada)
+        const need = this.alliesOf(f, true).some((a) => dhypot(a.x - f.x, a.y - f.y) < ab.radius && a.statuses.some((s) => STATUS_DEFS[s.id].kind !== 'buff'));
         return need ? f : null;
       }
       case 'revive': {
@@ -2597,7 +2604,7 @@ class Battle {
     const ab = c.ab;
     let tgt = c.tgt;
     // alvo sumiu? tenta outro no alcance
-    const needsEnemy = !['heal', 'healAoe', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt', 'bossCrush', 'bossChaos',
+    const needsEnemy = !['heal', 'healAoe', 'purify', 'revive', 'buffAllies', 'selfBuff', 'retreat', 'clones', 'stealth', 'trail', 'aoeSelf', 'spin', 'bossCharge', 'bossHunt', 'bossCrush', 'bossChaos',
       'hot', 'shieldAlly', 'shieldAoe', 'guard', 'energyGift', 'sanctuary', 'taunt', 'counter', 'smoke', 'phase'].includes(ab.kind);
     if (needsEnemy && !this.targetable(tgt)) {
       const alt = this.enemiesOf(f, true).filter((e) => this.inAbilityRange(f, ab, e))[0];
@@ -2781,10 +2788,26 @@ class Battle {
         for (const a of this.alliesOf(f, true)) {
           if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
           this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit, ability: true });
-          a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
           if (crit) this.critShield(f, a, ab.crit);
           this.addFx({ type: 'heal', x: a.x, y: a.y, dur: 0.6 });
         }
+        break;
+      }
+      // Purificar (v0.42): tira todos os efeitos negativos dos aliados por perto e cura um pouco (a Canção Serena, que
+      // cura muito, não purifica mais)
+      case 'purify': {
+        const crit = this.rng() < this.critChance(f, null);
+        this.addFx({ type: 'healWave', x: f.x, y: f.y, r: ab.radius, dur: 0.6 });
+        let n = 0;
+        for (const a of this.alliesOf(f, true)) {
+          if (dhypot(a.x - f.x, a.y - f.y) > ab.radius) continue;
+          const before = a.statuses.length;
+          a.statuses = a.statuses.filter((s) => STATUS_DEFS[s.id].kind === 'buff');
+          n += before - a.statuses.length;
+          if (ab.power > 0) this.heal(f, a, ab.power * dmgMult(this.elemPower(f)) * (crit ? 1.25 : 1), { crit, ability: true });
+          if (crit) this.critShield(f, a, ab.crit);
+        }
+        if (n) this.addLog(f.name + ' purificou a equipe (' + n + ' efeito' + (n > 1 ? 's' : '') + ' negativo' + (n > 1 ? 's' : '') + ').', 'heal', f.side);
         break;
       }
       case 'revive': {

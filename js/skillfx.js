@@ -1730,6 +1730,15 @@ sfxDef('taunt', { life: 0.8, replaces: ['ring'],
   } });
 sfxDef('healingLight', { start(e, r) { const t = e.tb; SFX.emit(r, 10, { x: t.x, y: t.y, rx: t.rx, ry: t.ry, ang: -Math.PI / 2, spread: 0.3, v0: 10, v1: 22, life: 0.9, c: SFX_RAMP.holy, shape: 'star' }); } });
 sfxDef('soothingSong', { life: 0.9, tick(e, r, dt) { if (e.t > 0.6) return; const s = sfxSrc(e, r); SFX.emit(r, 14 * dt, { x: s.x, y: s.y - 4, jx: 6, ang: -Math.PI / 2, spread: 0.6, v0: 10, v1: 18, life: 1, c: SFX_RAMP.heal, shape: Math.random() < 0.5 ? 'note' : 'note2', wob: 6 }); } });
+// Purificar (v0.42): bolhas de água limpa sobem de cada aliado por perto e uma faísca clara some no alto
+sfxDef('purify', {
+  start(e, r, b) {
+    for (const a of sfxAllies(e, b, (e.ab && e.ab.radius) || 120)) {
+      const bb = SFX.body(r, a, px(a.x), px(a.y));
+      SFX.emit(r, 6, { x: bb.x, y: bb.foot - 2, rx: bb.rx, ry: 2, ang: -Math.PI / 2, spread: 0.3, v0: 10, v1: 22, life: 0.9, c: SFX_RAMP.foam, shape: 'bubble', wob: 5 });
+      SFX.emit(r, 3, { x: bb.x, y: bb.top + 2, rx: bb.rx * 0.6, ry: 2, ang: -Math.PI / 2, spread: 0.4, v0: 8, v1: 14, life: 0.7, c: SFX_RAMP.water, shape: 'star' });
+    }
+  } });
 sfxDef('rejuvenate', {
   start(e, r, b) {
     for (const a of sfxAllies(e, b, 9999)) {

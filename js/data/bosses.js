@@ -123,7 +123,7 @@ const BOSS_ABILITY_DEFS = [
   ['whaleStarSkin', 'divinePresence', { name: 'Pele Estrelada', mods: { auraEnergy: 2.5, auraHeal: 0.15, edefAdd: 0.08 }, desc: '' },
     'Pele coberta de constelações: aliados a até 95 px ganham +{mods.auraEnergy} de [K:energia:energia] por segundo e recebem {mods.auraHeal:%} mais [K:cura:cura]; ela tem +{mods.edefAdd:%} de [K:defesa:Defesa Elemental].'],
   ['whaleTide', 'wave', { name: 'Maré Celeste', names: null, bossVer: { width: 26, range: 260, knock: 110 } }],
-  ['whaleBlessing', 'healingLight', { name: 'Bênção das Estrelas', bossVer: { range: 260 } }],
+  ['whaleBlessing', 'healingLight', { name: 'Bênção das Estrelas', cost: 28, bossVer: { range: 260 } }],   // (v0.42: o custo de antes da Luz Curativa)
   // A Verdade: um olho gigante cercado de anéis que giram em direções diferentes, longe dele
   ['truthGlimpse', 'elementalBolt', { name: 'Lampejo da Verdade', names: null, bossVer: { range: 170 } }],
   ['truthRings', 'elementalAura', { name: 'Anéis da Verdade', mods: { elemMult: 1.15, statusDurMult: 1.3, edefAdd: 0.06 }, desc: '' },

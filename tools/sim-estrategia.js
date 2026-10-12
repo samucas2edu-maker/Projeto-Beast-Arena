@@ -69,6 +69,17 @@
 //   91,5% / 98% · 99,5%. Equipe contra equipe não muda (planejada x sem plano 78%; tática 59%). Com um só ajuste (vida
 //   e dano juntos) a planejada fica uns 5 pontos abaixo da meta quando a sem plano chega nela: contra o Alfa o plano
 //   rende um pouco menos que contra outra equipe.
+// Bandos na v0.42 (pedido do dono do jogo: "batalhas contra grupos de monstros estão muito fáceis"): bem mais difíceis que
+//   o Alfa. Metas no mesmo nível (regiões 1 e 2, média): sem plano ~25%, planejada ~60% (o Alfa: ~50% e ~80%); com 10
+//   níveis a mais, ~90% e ~98%; a região 0 um pouco mais fácil. O bando caça junto: tática e comportamentos de uma região
+//   acima (G.packTierOf no servidor), vida ×1,2 e dano ×1,1 (PACK), e rende 1,4 Alfa (ECONOMY.packMult: com a luta mais
+//   longa e mais derrotas, cada vitória leva ~1,5 vez o tempo e a XP por minuto fica perto da do Alfa).
+//   Medido (100 lutas por caso, no mesmo nível, sem plano / planejada): região 0 40% / 77%, região 1 29% / 64%, região 2
+//   21% / 58%, região 3 30% / 61%; +5 níveis 83–72% / 97–91%; +10 níveis 93–98% / 98–99%; −5 níveis 1–3% / 15%. Cada
+//   tamanho (3 a 6) fica na mesma faixa. Antes (v0.41, os mesmos casos): região 0 60% / 83%, região 1 53% / 82%, região 2
+//   48% / 82%, região 3 48% / 72%. Com as curas mais caras da v0.42 (e o Purificar separado da Canção Serena), o Alfa
+//   ficou onde estava: 55/87, 63/72, 48/76, 39/76 (v0.41: 57/88, 58/72, 53/73, 37/75); equipe contra equipe 76% e
+//   tática 60%; a Ilha dos Desafios 24% / 52% (o CHALLENGE desceu na mesma proporção que o PACK subiu)
 // O nível pesa pela diferença de nível no dano (LEVEL_GAP/levelGapMult em js/battle.js): universal desde a v0.19.
 // Ilha dos Desafios (v0.37, pedido do dono do jogo: "os monstros são muito mais difíceis"): bandos de 5 ou 6 do nível 100
 //   com CHALLENGE (js/battle.js: vida e dano de cada membro multiplicados) contra um grupo de 2 jogadores (3+3 monstros do
@@ -197,15 +208,19 @@ const alfa = (tier, mode, dl) => rate('Alfa ' + tier + ' x 3 ' + (mode === 'p' ?
 }, TARGET[mode][dl]);
 for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, -5, 0, 5, 10]) alfa(tier, mode, dl);
 for (const tier of [0, 3]) for (const mode of ['u', 'p']) alfa(tier, mode, 0);
-// Bandos: a mesma meta do Alfa (PACK em js/battle.js); tamanho sorteado como no mundo
+// Bandos (v0.42): bem mais difíceis que o Alfa (PACK em js/battle.js; caçam com a tática e os comportamentos de uma
+// região acima, G.packTierOf, como o servidor); tamanho sorteado como no mundo. "Bando 1" = bando da região de nível 1
+const PACK_TARGET = { u: { '-10': '(o nível decide)', '-5': '(referência)', 0: '~25%', 5: '(referência)', 10: '~90%' }, p: { '-10': '(o nível decide)', '-5': '(referência)', 0: '~60%', 5: '(referência)', 10: '~98%' } };
 const bando = (tier, mode, dl) => rate('Bando ' + tier + ' x 3 ' + (mode === 'p' ? 'planejados' : 'sem plano') + ' (' + (dl > 0 ? '+' + dl : dl) + ' níveis)', (i) => {
   const r = G.makeRng((mode === 'p' ? 29 : 23) + i * 7 + tier + dl * 3 + 1000);
   const team = mode === 'p' ? plannedTeam(r, LEVEL + dl) : randomTeam(r, LEVEL + dl);
   const B = G.generatePack({ family: r.pick(Object.keys(G.PACK_NAMES)), level: LEVEL, rng: r });
   B.forEach((m) => { m.id = 'p' + Math.floor(r() * 1e9); });
-  return fight(team, B, (mode === 'p' ? 5900 : 4900) + i, { mode: 'pack', pack: tier, tactics: [3, tier] });
-}, TARGET[mode][dl]);
+  const pt = G.packTierOf(tier);
+  return fight(team, B, (mode === 'p' ? 5900 : 4900) + i, { mode: 'pack', pack: pt, tactics: [3, pt] });
+}, PACK_TARGET[mode][dl]);
 for (const tier of [1, 2]) for (const mode of ['u', 'p']) for (const dl of [-10, -5, 0, 5, 10]) bando(tier, mode, dl);
+for (const tier of [0, 3]) for (const mode of ['u', 'p']) bando(tier, mode, 0);
 // Ilha dos Desafios (v0.37): o grupo de 2 jogadores (6 monstros do 100) contra um bando de 5 ou 6 do 100 da ilha
 const ILHA_FAMS = ['bird', 'reptile', 'canine', 'feline', 'ghost', 'aberration', 'elemental', 'humanoid'];
 const ilha = (mode) => rate('Ilha: bando 5–6 x 6 ' + (mode === 'p' ? 'planejados (2 equipes)' : 'sem plano') + ' (nível 100)', (i) => {
