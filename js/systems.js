@@ -79,6 +79,7 @@ Object.assign(Game, {
         const md = UI.modal(body, { title: won ? 'Chefe derrotado!' : 'Derrota', narrow: true, closable: false });
         if (won) Sound.play('coin');
         Game.notes(m.notes);
+        Game.traitNews(m.newTraits);   // (v0.43) traços de batalha aprendidos nesta luta
       },
     });
   },
@@ -128,6 +129,7 @@ Object.assign(Game, {
         const md = UI.modal(body, { title: won ? 'Bando vencido!' : 'Derrota', narrow: true, closable: false });
         if (won) Sound.play('coin');
         Game.notes(m.notes);
+        Game.traitNews(m.newTraits);   // (v0.43) traços de batalha aprendidos nesta luta
       },
     });
   },

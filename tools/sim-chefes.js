@@ -84,6 +84,9 @@
 // Medido na v0.42 (curas mais caras; a Canção Serena não purifica mais, o Purificar é novo; a mesma rodada no código
 // da v0.41 e no da v0.42): a planejada no mesmo nível caiu na Quimera (80% → 68%), na Tartaruga (67% → 55%) e na Baleia
 // (68% → 38%), que foram recalibradas (vida e dano) e voltaram a 74%, 66% e 62–73% (50 lutas; tabela em HISTORIA.md).
+// Medido na v0.43 (1 traço natural e 2 de batalha; o segundo traço de personalidade saiu; as equipes do simulador são
+// novas, sem traços de batalha; 40 lutas por caso, a mesma rodada no código da v0.41): a planejada no mesmo nível ficou
+// em média uns 2 pontos abaixo, dentro da variação; sem recalibrar (a Quimera, com 100 lutas: 78% na v0.42, 71% na v0.43).
 //
 // Uso:  node tools/sim-chefes.js [lutas por caso] [id,id,...] [--jogadores=2] [--cruzada] [--regras] [--cacada]
 // =============================================================
@@ -232,7 +235,7 @@ function buildFor(m, role) {
   const r = G.monsterRole(m);
   const fam = G.FAMILIES[m.family].traitWeights || {};
   const pick = (TRAIT_PREF[r] || []).find((t) => fam[t] != null && G.TRAITS[t] && G.TRAITS[t].roles.includes(r));
-  if (pick && m.traits[0] !== pick) m.traits = [pick].concat(m.traits.filter((t) => t !== pick).slice(0, 1));
+  if (pick && m.traits[0] !== pick) m.traits = [pick];   // (v0.43: um traço natural só)
   return m;
 }
 function builtAs(m, want) {

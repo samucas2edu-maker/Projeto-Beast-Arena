@@ -29,7 +29,7 @@ const { createEvents } = require('./events');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par)
 // nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
 // nome do personagem (público, único): 3 a 16 letras, números, espaço, _ ou -
@@ -135,6 +135,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       const m = p.monsters[id];
       G.migratePartLv(m);
       G.fitPools(m);
+      progress.fitTraits(p, m);   // (v0.43) um traço natural, os de batalha aprendidos, os em uso e os feitos
       // Soberano docilizado antes da v0.17: ganha as suas cores (fixas, tiradas do id), como os sorteados agora
       if (m.model && m.origin && m.origin.type === 'regional' && !G.bossTintOk(m.tint)) m.tint = G.rollBossTint(G.makeRng(G.hashString(m.id)));
       const def = m.origin && m.origin.boss && has(C().bosses, m.origin.boss) ? C().bosses[m.origin.boss] : null;
@@ -143,6 +144,14 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
         const size = G.BOSS_PORTES[G.BOSS_MODELS[def.model].porte].tamed;
         m.weight = G.round1(m.weight * (size / m.size) * (size / m.size));
         m.size = size;
+      }
+    }
+    // v0.43: os vínculos de antes (Companheiros, Apaixonados) viram traços de batalha do par, em uso se houver espaço
+    if ((p.v || 0) < 3 && p.bonds && p.monsters) {
+      const skip = [];
+      for (const key of Object.keys(p.bonds)) {
+        const bd = p.bonds[key], [a, b] = key.split('|');
+        if (bd && bd.type && has(G.BATTLE_TRAITS, bd.type) && has(p.monsters, a) && has(p.monsters, b)) progress.learnBond(p, p.monsters[a], p.monsters[b], bd.type, skip);
       }
     }
     p.v = STATE_VERSION;
@@ -179,6 +188,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (m.hpFrac == null) m.hpFrac = 1;
     G.migratePartLv(m);
     G.fitPools(m);
+    // (v0.43) traços no formato de hoje; numa troca, os aprendidos e os feitos vêm junto, os vínculos com a equipe
+    // de antes não (o parceiro não está aqui)
+    progress.fitTraits(p, m);
     p.monsters[m.id] = m;
     if (p.team.length < MAX_TEAM) { p.team.push(m.id); return 'team'; }
     p.reserve.push(m.id);
@@ -190,7 +202,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     for (let i = 0; i < ids.length; i++) {
       for (let j = i + 1; j < ids.length; j++) {
         const bd = p.bonds[bondKey(ids[i], ids[j])];
-        if (bd && bd.type) out[bondKey(ids[i], ids[j])] = bd.type;
+        // (v0.43) o vínculo é um traço de batalha do par: vale se pelo menos um dos dois o usa
+        if (bd && bd.type && progress.bondInUse(p, ids[i], ids[j], bd.type)) out[bondKey(ids[i], ids[j])] = bd.type;
       }
     }
     return out;
@@ -274,8 +287,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (won) p.stats.wins++; else p.stats.losses++;
     const parts = rec.participants.map((id) => p.monsters[id]).filter(Boolean);
     for (const m of parts) { m.battles = (m.battles || 0) + 1; if (won) m.wins = (m.wins || 0) + 1; }
-    // vínculos: lutar junto muitas vezes
-    const newBonds = [];
+    // vínculos: lutar junto muitas vezes (v0.43: o par aprende o traço de batalha do vínculo)
+    const newBonds = [], newTraits = [];
     for (let i = 0; i < parts.length; i++) {
       for (let j = i + 1; j < parts.length; j++) {
         const key = bondKey(parts[i].id, parts[j].id);
@@ -284,10 +297,18 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
         if (!bd.type && bd.count >= G.BOND_TUNING.battlesToBond && rand() < G.BOND_TUNING.bondChancePerBattle) {
           bd.type = rand() < 0.5 ? 'companions' : 'lovers';
           newBonds.push({ a: parts[i].name, b: parts[j].name, type: bd.type });
+          progress.learnBond(p, parts[i], parts[j], bd.type, newTraits);
         }
       }
     }
-    const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds };
+    // traços de batalha (v0.43): os feitos de cada um nesta luta (a do servidor) e o que aprendeu com eles
+    const ctxDeeds = { won, boss: false, pack: rec.setup.mode === 'pack', time: b.fightTime || 0 };
+    for (const m of parts) {
+      progress.fitTraits(p, m);
+      progress.recordDeeds(m, b.fighters.find((f) => f.uid === m.id && f.side === 0 && !f.isClone), ctxDeeds);
+      progress.learnFromDeeds(p, m, newTraits);
+    }
+    const out = { won, gold: 0, dna: 0, xp: null, firstWin: false, newBonds, newTraits };
     if (!won) return out;
     const enemies = rec.setup.teamB;
     // bando: rende como um Alfa do nível médio do bando vezes ECONOMY.packMult (v0.42: bem mais difícil que o Alfa)
@@ -627,26 +648,69 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     return { monster: m, cost };
   };
   // reprogramar traço: escolhe o traço principal (slot 0) ou o segundo (slot 1; null tira o segundo)
+  // o traço natural (v0.43: um só, o cérebro): outro da família, com DNA; trancado, não muda
   Cmd['lab.trait'] = (ctx, a) => {
     const p = need(ctx);
     needRole(ctx, 'lab', 'um laboratório de mutação');
     const m = own(p, a.id);
-    const slot = int(a.slot, 'Traço', 0, 1);
+    progress.fitTraits(p, m);
+    if (m.natLock) fail(409, 'O traço natural de ' + m.name + ' está trancado: destranque antes de trocar.');
     const allowed = Object.keys(G.FAMILIES[m.family].traitWeights || {}).filter((t) => G.TRAITS[t]);
-    const trait = a.trait == null && slot === 1 ? null : oneOf(a.trait, allowed, 'Traço');
-    const next = m.traits.slice(0, 2);
-    if (slot === 0) next[0] = trait;
-    else if (trait == null) next.length = 1;
-    else next[1] = trait;
-    if (next[1] && next[1] === next[0]) fail(409, 'Os dois traços precisam ser diferentes.');
-    if (next.length === m.traits.length && next.every((t, i) => t === m.traits[i])) fail(409, 'O monstro já tem esses traços.');
+    const trait = oneOf(a.trait, allowed, 'Traço');
+    if (m.traits[0] === trait) fail(409, 'O monstro já tem esse traço.');
     const cost = G.traitCost(m);
     spendOn(p, m, cost);
-    m.traits = next;
+    m.traits = [trait];
     p.stats.upgrades++;
     progress.dailyTask(p, 'lab');
     ctx.dirty = true;
     return { monster: m, cost };
+  };
+  // traço de batalha em uso (v0.43): num dos espaços, um traço que o monstro já aprendeu (ou nenhum), com DNA; o espaço
+  // trancado não muda. Nunca aceite um traço que o monstro não aprendeu
+  Cmd['lab.btrait'] = (ctx, a) => {
+    const p = need(ctx);
+    needRole(ctx, 'lab', 'um laboratório de mutação');
+    const m = own(p, a.id);
+    progress.fitTraits(p, m);
+    const slot = int(a.slot, 'Espaço', 0, G.BTRAIT_SLOTS - 1);
+    const cur = m.btraits[slot] || null;
+    if (cur && cur.lock) fail(409, 'Esse traço de batalha está trancado: destranque antes de trocar.');
+    let entry = null;
+    if (a.trait != null) {
+      if (typeof a.trait !== 'string' || !m.learned.includes(a.trait)) fail(400, m.name + ' ainda não aprendeu esse traço.');
+      if (m.btraits.some((bt, i) => i !== slot && G.btraitKey(bt) === a.trait)) fail(409, 'Esse traço já está no outro espaço.');
+      const [id, partner] = a.trait.split(':');
+      entry = Object.assign({ id }, partner ? { partner } : null);
+    }
+    if (G.btraitKey(cur) === G.btraitKey(entry)) fail(409, 'O espaço já tem esse traço.');
+    if (!entry && !cur) fail(409, 'O espaço já está vazio.');
+    const cost = G.traitCost(m);
+    spendOn(p, m, cost);
+    if (entry) {
+      entry.at = Date.now();
+      if (slot < m.btraits.length) m.btraits[slot] = entry; else m.btraits.push(entry);
+    } else m.btraits.splice(slot, 1);
+    p.stats.upgrades++;
+    progress.dailyTask(p, 'lab');
+    ctx.dirty = true;
+    return { monster: m, cost };
+  };
+  // trancar e destrancar um traço (v0.43; de graça e em qualquer lugar): trancado, o de batalha nunca sai sozinho
+  // quando o monstro aprende outro, e nenhum muda no Laboratório até destrancar. slot: 'n' (natural), 0 ou 1
+  Cmd['trait.lock'] = (ctx, a) => {
+    const p = need(ctx);
+    const m = own(p, a.id);
+    progress.fitTraits(p, m);
+    const lock = !!a.lock;
+    if (a.slot === 'n') m.natLock = lock;
+    else {
+      const slot = int(a.slot, 'Espaço', 0, G.BTRAIT_SLOTS - 1);
+      if (!m.btraits[slot]) fail(409, 'Esse espaço está vazio.');
+      if (lock) m.btraits[slot].lock = true; else delete m.btraits[slot].lock;
+    }
+    ctx.dirty = true;
+    return { monster: m };
   };
   // nível da parte (1 a 5 estrelas): vale para o tipo de parte (cabeça, braços, pernas/cauda, corpo, parte especial),
   // então trocar a parte mantém as estrelas. Efeitos em PART_LV (js/data/items.js)

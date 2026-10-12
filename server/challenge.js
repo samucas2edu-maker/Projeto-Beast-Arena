@@ -98,7 +98,7 @@ function createChallenge(H) {
       for (const x of list) {
         const r = settle(x, b, won, setup, wm.map);
         db.savePlayer(x.accountId, x.p, Date.now());
-        members[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, monsterIds: x.mons.map((mm) => mm.copy.id) };
+        members[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, newTraits: r.newTraits, monsterIds: x.mons.map((mm) => mm.copy.id) };
       }
       return { setup, result, won, duration: b.time, members, out };
     });
@@ -112,16 +112,21 @@ function createChallenge(H) {
     const enemies = setup.teamB;
     p.stats.battles++;
     const fighterOf = (mm) => b.realFighters(0).find((f) => f.uid === mm.copy.id);
+    const newTraits = [];
     for (const mm of x.mons) {
       const f = fighterOf(mm);
       mm.m.ko = f.ko;
       mm.m.hpFrac = f.ko ? 0 : G.clamp(f.hp / f.maxHp, 0.01, 1);
       mm.m.battles = (mm.m.battles || 0) + 1;
+      // traços de batalha (v0.43): os feitos desta luta contra o bando da ilha e o que aprendeu com eles
+      H.progress.fitTraits(p, mm.m);
+      H.progress.recordDeeds(mm.m, f, { won, boss: false, pack: true, time: b.fightTime || 0 });
+      H.progress.learnFromDeeds(p, mm.m, newTraits);
     }
     if (!won) {
       p.stats.losses++;
       notes.push(...H.progress.check(p));
-      return { rewards: null, notes };
+      return { rewards: null, notes, newTraits };
     }
     p.stats.wins++;
     p.stats.challengeWins = (p.stats.challengeWins || 0) + 1;
@@ -174,6 +179,7 @@ function createChallenge(H) {
         xpLevel: gapMult < 1 ? { min: teamMin, mult: gapMult } : undefined,
       },
       notes,
+      newTraits,
     };
   }
 

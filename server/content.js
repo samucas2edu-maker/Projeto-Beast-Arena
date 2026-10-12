@@ -1005,7 +1005,7 @@ function checkBossMonster(G, mon, E, model) {
   // criatura única: sem partes, habilidades nem cores (vêm do modelo e do kit dela)
   if (model) {
     const tr0 = mon.traits;
-    if (!Array.isArray(tr0) || tr0.length < 1 || tr0.length > 2 || !tr0.every((t) => own(G.TRAITS, t)) || new Set(tr0).size !== tr0.length) bad('traits: 1 ou 2 de ' + G.TRAIT_IDS.join(', '));
+    if (!Array.isArray(tr0) || tr0.length !== 1 || !tr0.every((t) => own(G.TRAITS, t))) bad('traits: o traço natural, 1 de ' + G.TRAIT_IDS.join(', ') + ' (v0.43: os de batalha se aprendem lutando)');
     const extra = Object.keys(mon).filter((k) => !['family', 'element', 'level', 'size', 'traits'].includes(k));
     if (extra.length) bad('criatura única ("model"): só "family", "element", "level", "size" e "traits" (' + extra.join(', ') + ' vêm do modelo)');
     return ok ? mon : null;
@@ -1021,7 +1021,7 @@ function checkBossMonster(G, mon, E, model) {
     if (!pool.includes(ab)) bad('abilities.' + SLOT[slot] + ': ' + fam.parts[slot][i].name + ' dá ' + pool.join(' ou '));
   }
   const tr = mon.traits;
-  if (!Array.isArray(tr) || tr.length < 1 || tr.length > 2 || !tr.every((t) => own(G.TRAITS, t)) || new Set(tr).size !== tr.length) bad('traits: 1 ou 2 de ' + G.TRAIT_IDS.join(', '));
+  if (!Array.isArray(tr) || tr.length !== 1 || !tr.every((t) => own(G.TRAITS, t))) bad('traits: o traço natural, 1 de ' + G.TRAIT_IDS.join(', ') + ' (v0.43: os de batalha se aprendem lutando)');
   const c = mon.colors || {};
   if (!['h', 'h2', 'h3'].every((k) => num(c[k], 0, 360)) || !['s', 'l', 's2', 'l2'].every((k) => num(c[k], 0, 1))) bad('colors: { h, h2, h3 (0–360), s, l, s2, l2 (0–1) }');
   return ok ? mon : null;

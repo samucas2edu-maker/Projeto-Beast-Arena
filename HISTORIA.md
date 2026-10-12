@@ -305,6 +305,30 @@ Média dos 5: sem plano 0,6% / 15,4% / 74%; planejada 12,8% / 73,2% / 97,4%; só
 
 Depois de recalibrar: 50 lutas por caso. A Baleia sem plano ficou mais fácil (de ~18% para ~34% no mesmo nível): as equipes sem plano curam pouco e sentiram menos as curas novas do que a planejada, que vive delas contra o Canto dos Ecos. Os bandos também mudaram na v0.42 (mais difíceis: ~25% sem plano e ~60% planejada no mesmo nível; `npm run sim-estrategia`), mas nenhum chefe usa as regras de bando.
 
+**Medição da v0.43** (traços: 1 natural e 2 de batalha; **sem recalibrar**; `npm run sim-chefes`, 40 lutas por caso, a mesma rodada no código da v0.41 e no da v0.43, que soma as mudanças da v0.42 e da v0.43). O segundo traço de personalidade, que valia a metade, saiu de todos os monstros, também dos chefes (o jeito de lutar deles, `traitAi`, só usa o traço natural), e o simulador monta equipes novas, sem traços de batalha (que só vêm lutando): mede o pior caso para o jogador. A planejada no mesmo nível ficou em média uns 2 pontos abaixo (73% → 71% nos 15 medidos nas duas versões), dentro da variação de uma rodada para outra (uns 8 pontos com 40 lutas), e nenhum chefe saiu da faixa em que já estava; o Rei Espectral (63% → 53%) continua acima do que foi medido na v0.23 (43%). Medidos de novo na mesma rodada no código da v0.42 e no da v0.43, só com a mudança dos traços: a Dama das Águas, 73% → 78% (40 lutas); o Rei Espectral, 55% → 53%; e a Quimera Ômega, a que mais caiu na tabela, 78% → 71% (100 lutas), perto da meta. Os iniciais também mudam um pouco, porque os chefes perderam o segundo traço (na Dama, 30% → 23% na mesma rodada). Na prática, quem chega a um chefe já aprendeu traços de batalha (o Veterano dá +6% de vida e +3% de Defesa; o Matador de Gigantes, +10% de dano em chefes), que mais do que devolvem esses 2 pontos:
+
+| Chefe | Planejada no mesmo nível (v0.41 → v0.43) | Sem plano no mesmo nível | Só os iniciais |
+|---|---|---|---|
+| Rei do Bosque | 80% → 78% | 8% → 8% | 20% → 23% |
+| Dama das Águas | 88% → 78% | 10% → 13% | 50% → 23% |
+| Rainha do Lodo | 43% → 43% | 0% → 0% | 0% → 0% |
+| Colosso de Pedra | 100% → 100% | 13% → 10% | 8% → 3% |
+| Fúria dos Céus | 73% → 75% | 3% → 0% | 0% → 0% |
+| Senhor das Brasas | 80% → 80% | 23% → 20% | 8% → 3% |
+| Rei Espectral | 63% → 53% | 0% → 0% | 5% → 0% |
+| Guardiã da Alvorada | 70% → 73% | 23% → 20% | 43% → 35% |
+| Hidra do Brejo | 10% → 13% | 10% → 8% | 0% → 0% |
+| Titã de Basalto | 90% → 88% | 33% → 30% | 0% → 0% |
+| Dragão da Tormenta | 83% → 90% | 15% → 15% | 5% → 8% |
+| Arauto do Eclipse | 90% → 85% | 28% → 30% | 0% → 0% |
+| Tigre da Nevasca | 78% → 73% | 18% → 15% | 38% → 33% |
+| Quimera Ômega | 80% → 63% (com 100 lutas, v0.42 → v0.43: 78% → 71%) | 28% → 25% | 28% → 33% |
+| Tartaruga-Mundo | 68% → 78% | 0% → 0% | 75% → 75% |
+| Baleia Celeste | — → 63% (na v0.42: 62–73%) | — → 35% | — → 60% |
+| A Verdade | — → 73% (na v0.32: 73%) | — → 15% | — → 40% |
+
+Média dos 17 na v0.43: sem plano 0% / 14% / 72%; planejada 10% / 71% / 99%; só os iniciais 20%.
+
 **Cada chefe, uma equipe** (medição da v0.16, 10 equipes planejadas por chefe): quanto os iniciais aparecem nas equipes planejadas, quanto vence contra este chefe a equipe planejada para *outro* chefe do mesmo tipo (a própria vence ~77%) e as raças que mais aparecem.
 
 | Chefe | Iniciais nas planejadas | Equipe planejada para outro chefe | Raças que mais aparecem |

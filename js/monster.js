@@ -90,14 +90,14 @@ function generateMonster(opts = {}) {
   // "O tamanho influencia diretamente no peso"
   const weight = fam.baseWeight * size * size * rng.range(0.85, 1.15);
 
+  // o traço natural (v0.43: um só; os outros dois espaços são dos traços de batalha, que se aprendem lutando)
   let traits;
-  if (opts.traits && opts.traits.length) traits = opts.traits.slice(0, 2);
+  if (opts.traits && opts.traits.length) traits = opts.traits.slice(0, 1);
   else {
     traits = [rng.weighted(fam.traitWeights)];
-    if (rng.chance(0.3)) {
-      const t2 = rng.weighted(fam.traitWeights);
-      if (t2 && t2 !== traits[0]) traits.push(t2);
-    }
+    // (antes da v0.43 aqui se sorteava um segundo traço de personalidade: o sorteio continua, sem uso, para os monstros
+    // gerados com a mesma semente continuarem iguais)
+    if (rng.chance(0.3)) rng.weighted(fam.traitWeights);
   }
 
   const level = clamp(Math.round(opts.level || 1), 1, MAX_LEVEL);
@@ -199,7 +199,7 @@ function monsterAbilities(mon) {
 
 // Função na equipe: sai da BUILD (as 4 habilidades, os traços e os reforços de DNA), não do corpo.
 // Cada peça puxa para uma ou mais funções (BUILD_ROLE, TRAITS[].roles, GENE_ROLE); vale a maior soma.
-// Pesos: habilidades 1 (ataque básico 0,8), traço principal 0,8 e segundo 0,4 (divididos entre as funções dele).
+// Pesos: habilidades 1 (ataque básico 0,8) e o traço natural 0,8 (dividido entre as funções dele).
 const BUILD_SLOT_WEIGHT = { basic: 0.8, passive: 1, special1: 1, special2: 1 };
 function roleScores(mon) {
   const sc = { tank: 0, support: 0, striker: 0, ranged: 0, controller: 0 };
@@ -208,12 +208,10 @@ function roleScores(mon) {
     const r = BUILD_ROLE[mon.abilities[slot]];
     if (r) for (const k in r) sc[k] += r[k] * BUILD_SLOT_WEIGHT[slot];
   }
-  (mon.traits || []).forEach((tid, i) => {
-    const t = TRAITS[tid];
-    if (!t || !t.roles.length) return;
-    const w = (i === 0 ? 0.8 : 0.4) / t.roles.length;
-    for (const r of t.roles) sc[r] += w;
-  });
+  {
+    const t = TRAITS[(mon.traits || [])[0]];
+    if (t && t.roles.length) for (const r of t.roles) sc[r] += 0.8 / t.roles.length;
+  }
   if (mon.genes) for (const k in mon.genes) {
     const g = GENE_ROLE[k];
     if (g && mon.genes[k] > 0) for (const r in g) sc[r] += g[r] * Math.min(mon.genes[k], GENE_MAX);
@@ -279,7 +277,7 @@ function withAffinityTrait(mon) {
   if (!role || !fam || hasAffinity(mon.traits, role)) return mon;
   const opts = Object.keys(fam.traitWeights).filter((t) => TRAITS[t] && TRAITS[t].roles.includes(role))
     .sort((a, b) => fam.traitWeights[b] - fam.traitWeights[a]);
-  if (opts.length) mon.traits = [opts[0]].concat(mon.traits.filter((t) => t !== opts[0]).slice(0, 1));
+  if (opts.length) mon.traits = [opts[0]];
   return mon;
 }
 

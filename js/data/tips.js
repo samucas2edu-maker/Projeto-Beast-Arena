@@ -23,7 +23,7 @@ const TIPS = {
   cura:        { title: 'Nocauteados', text: 'Monstros nocauteados não lutam. A Curandeira Amara, na vila, cura todos de graça (Mais › Voltar à vila).' },
   dna:         { title: 'DNA', target: '.res-dna', text: 'Vitórias e monstros libertados dão DNA. No Laboratório da Cientista Nadia, o DNA faz mutações e melhora atributos, traços e habilidades.' },
   cristais:    { title: 'Cristais', target: '.res-crystal', text: 'Cristais são a moeda especial: compram atalhos na Loja de Cristais e valem no Mercado de Jogadores. Toque aqui para abrir a loja.' },
-  laboratorio: { title: 'Laboratório', target: '.subtabs', text: 'Mutação troca partes do corpo; Atributos, Traços e Habilidades melhoram o monstro. Tudo com DNA.' },
+  laboratorio: { title: 'Laboratório', target: '.subtabs', text: 'Na Build, toque numa habilidade para ver o que ela faz; Trocar habilidade e Mutação mudam a build. Atributos, Traços e Níveis melhoram o monstro. Tudo com DNA.' },
   chefe:       { title: 'Chefes', text: 'Chefes têm comportamentos especiais (golpe carregado, ondas, cura...). Leia o painel e monte a equipe certa: vence quem tem estratégia, não só força.' },
   mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA, monstros e itens das profissões por cristais, ou compre de quem está vendendo.' },
   profissoes:  { title: 'Profissões', text: 'Todo treinador pode aprender as 11 profissões (do nível 1 ao 10). Coleta: compre uma ferramenta de nível 1 na Oficina das Profissões, na vila, e toque nos recursos do mapa. Fabricação: aprenda receitas e faça na bancada da Oficina.' },
