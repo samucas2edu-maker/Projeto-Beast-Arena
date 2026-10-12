@@ -177,27 +177,45 @@ const { check, section } = sb;
     for (let i = 0; i < 4; i++) r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
     r = await T.cmd(A.token, 'lab.gene', { id: monId, stat: 'hp' });
     check('reforço além do máximo: recusado', r.status === 409 && (await T.state(A)).monsters[monId].genes.hp === G.GENE_MAX);
-    // traço
+    // traços (v0.43): um natural (o cérebro) e até 2 de batalha (aprendidos lutando); cadeado de graça
     st = await T.state(A);
     const fam = T.content && G.FAMILIES[st.monsters[monId].family];
     const allowed = Object.keys(fam.traitWeights);
     const t0 = st.monsters[monId].traits[0];
-    const newT = allowed.find((t) => !st.monsters[monId].traits.includes(t));
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: 'voador' });
+    const newT = allowed.find((t) => t !== t0);
+    check('o monstro tem um traço natural só (v0.43)', st.monsters[monId].traits.length === 1);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, trait: 'voador' });
     check('traço inventado: recusado', r.status === 400);
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: t0 });
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, trait: t0 });
     check('mesmo traço: recusado', r.status === 409);
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 0, trait: newT });
-    check('troca do traço principal', r.status === 200 && r.json.state.monsters[monId].traits[0] === newT);
-    // (o monstro é sorteado: o segundo traço novo não pode ser o que ele já tem, senão o servidor recusa com razão)
-    const curSecond = r.status === 200 ? r.json.state.monsters[monId].traits[1] : null;
-    const second = allowed.find((t) => t !== newT && t !== curSecond);
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: second });
-    check('segundo traço escolhido', r.status === 200 && r.json.state.monsters[monId].traits[1] === second);
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: newT });
-    check('dois traços iguais: recusado', r.status === 409);
-    r = await T.cmd(A.token, 'lab.trait', { id: monId, slot: 1, trait: null });
-    check('tirar o segundo traço', r.status === 200 && r.json.state.monsters[monId].traits.length === 1);
+    r = await T.cmd(A.token, 'trait.lock', { id: monId, slot: 'n', lock: true });
+    check('trancar o natural é de graça', r.status === 200 && r.json.state.monsters[monId].natLock === true && r.json.state.dna === st.dna);
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, trait: newT });
+    check('natural trancado: não muda no Laboratório', r.status === 409 && /trancado/.test(r.json.error || ''));
+    await T.cmd(A.token, 'trait.lock', { id: monId, slot: 'n', lock: false });
+    r = await T.cmd(A.token, 'lab.trait', { id: monId, trait: newT });
+    check('troca do traço natural (cobra DNA)', r.status === 200 && r.json.state.monsters[monId].traits.length === 1 && r.json.state.monsters[monId].traits[0] === newT && r.json.state.dna < st.dna);
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 0, trait: 'veteran' });
+    check('traço de batalha que o monstro não aprendeu: recusado', r.status === 400);
+    T.grant('ana_eco', (p) => { const m = p.monsters[monId]; m.learned = ['veteran', 'executioner', 'medic']; m.btraits = [{ id: 'veteran', at: 1 }, { id: 'executioner', at: 2 }]; });
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 0, trait: 'executioner' });
+    check('o mesmo traço nos dois espaços: recusado', r.status === 409);
+    st = await T.state(A);
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 0, trait: 'medic' });
+    check('pôr um traço aprendido num espaço cobra DNA', r.status === 200 && r.json.state.monsters[monId].btraits[0].id === 'medic' && r.json.state.dna === st.dna - G.traitCost(st.monsters[monId]));
+    r = await T.cmd(A.token, 'trait.lock', { id: monId, slot: 1, lock: true });
+    check('trancar um traço de batalha', r.status === 200 && r.json.state.monsters[monId].btraits[1].lock === true);
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 1, trait: 'veteran' });
+    check('espaço trancado: não muda', r.status === 409);
+    await T.cmd(A.token, 'trait.lock', { id: monId, slot: 1, lock: false });
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 1, trait: null });
+    check('esvaziar um espaço', r.status === 200 && r.json.state.monsters[monId].btraits.length === 1);
+    r = await T.cmd(A.token, 'trait.lock', { id: monId, slot: 1, lock: true });
+    check('trancar um espaço vazio: recusado', r.status === 409);
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 5, trait: 'veteran' });
+    check('espaço inventado: recusado', r.status === 400);
+    r = await T.cmd(A.token, 'lab.btrait', { id: monId, slot: 1, trait: '__proto__' });
+    check('traço com nome estranho: recusado', r.status === 400);
     // níveis das partes (1 a 5 estrelas, por tipo de parte)
     r = await T.cmd(A.token, 'lab.part', { id: monId, slot: 'wings' });
     check('parte que não existe: recusada', r.status === 400);
@@ -638,6 +656,56 @@ const { check, section } = sb;
       check('assinatura vencida: benefícios acabam', G.energyInfo(st2, Date.now()).max === G.ENERGY.max && !G.cosmeticOn(st2, 'nameColor', Date.now()));
       r = await T.cmd(B.token, 'cosmetic.equip', { kind: 'nameColor', id: 'nomeAssinante' });
       check('sem assinatura, o Nome de Assinante não pode ser usado', r.status === 409);
+    }
+
+    section('Traços de batalha aprendidos lutando (v0.43)');
+    {
+      const bosque = T.content().maps.bosque;
+      await T.teleport(A, 'bosque', bosque.spawn[0], bosque.spawn[1]);
+      const goal = G.BATTLE_TRAITS.veteran.goal.n;
+      const prep = (fn) => T.grant('ana_eco', (p) => { for (const id of p.team) { const m = p.monsters[id]; m.hpFrac = 1; m.ko = false; m.deeds = { battles: goal - 1 }; fn(m); } });
+      const fight = async () => { let rr = null; for (let i = 0; i < 6 && !(rr && rr.status === 200 && rr.json.result); i++) rr = await T.fightNearest(A); return rr; };
+      // espaço vazio: o traço entra nele
+      prep((m) => { m.learned = []; m.btraits = []; });
+      r = await fight();
+      let stT = await T.state(A);
+      const nt = r && r.json && r.json.result && r.json.result.rewards ? r.json.result.rewards.newTraits || [] : [];
+      const fought = r && r.json && r.json.battle ? r.json.battle.setup.teamA.map((m) => m.id).filter((id) => stT.monsters[id]) : [];
+      check('a luta soma os feitos e ensina o traço da meta cumprida (Veterano), que entra no espaço vazio', fought.length > 0
+        && fought.every((id) => stT.monsters[id].learned.includes('veteran') && stT.monsters[id].btraits.some((bt) => bt.id === 'veteran') && stT.monsters[id].deeds.battles >= goal)
+        && nt.some((x) => x.trait === 'veteran' && x.equipped), JSON.stringify(nt));
+      // espaços cheios: entra no lugar do mais antigo destrancado (o trancado fica)
+      prep((m) => { m.learned = ['executioner', 'medic']; m.btraits = [{ id: 'executioner', at: 1 }, { id: 'medic', at: 2, lock: true }]; });
+      r = await fight();
+      stT = await T.state(A);
+      check('espaços cheios: o novo entra no lugar do mais antigo destrancado; o trancado fica', fought.length > 0
+        && fought.every((id) => { const b = stT.monsters[id].btraits.map((x) => x.id).sort().join(); return b === 'medic,veteran'; }));
+      // os dois trancados: fica só aprendido
+      prep((m) => { m.learned = ['executioner', 'medic']; m.btraits = [{ id: 'executioner', at: 1, lock: true }, { id: 'medic', at: 2, lock: true }]; });
+      r = await fight();
+      stT = await T.state(A);
+      check('os dois espaços trancados: o traço novo fica só aprendido', fought.length > 0
+        && fought.every((id) => stT.monsters[id].learned.includes('veteran') && stT.monsters[id].btraits.map((x) => x.id).sort().join() === 'executioner,medic'));
+      // cada traço se aprende uma vez só (trocado no Laboratório, não volta sozinho)
+      prep((m) => { m.learned = ['veteran']; m.btraits = []; });
+      r = await fight();
+      stT = await T.state(A);
+      // (um vínculo pode surgir nessa luta: os do par entram no espaço vazio; o Veterano, não)
+      check('traço já aprendido não volta sozinho (fica para o Laboratório)', fought.length > 0 && fought.every((id) => !stT.monsters[id].btraits.some((bt) => bt.id === 'veteran')));
+      // jogo salvo antes da v0.43: 2 traços de personalidade e vínculos viram 1 natural e traços de batalha do par
+      const [a1, b1] = stT.team;
+      T.grant('ana_eco', (p) => {
+        p.v = 2;
+        p.monsters[a1].traits = ['aggressive', 'protector'];
+        for (const id of [a1, b1]) { delete p.monsters[id].learned; delete p.monsters[id].btraits; delete p.monsters[id].deeds; }
+        const key = a1 < b1 ? a1 + '|' + b1 : b1 + '|' + a1;
+        p.bonds[key] = { count: 9, type: 'companions' };
+      });
+      stT = await T.state(A);
+      const ma = stT.monsters[a1], mb = stT.monsters[b1];
+      check('jogo de antes da v0.43: fica só o traço natural e o vínculo vira traço de batalha dos dois, em uso',
+        ma.traits.length === 1 && ma.traits[0] === 'aggressive' && ma.learned.includes('companions:' + b1) && mb.learned.includes('companions:' + a1)
+        && ma.btraits.some((bt) => bt.id === 'companions' && bt.partner === b1) && mb.btraits.some((bt) => bt.id === 'companions' && bt.partner === a1), JSON.stringify({ ma: ma.btraits, mb: mb.btraits }));
     }
 
     section('Recompensas pelo nível e docilização até o nível 90 (v0.36)');

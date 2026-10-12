@@ -305,6 +305,97 @@ function createProgress(H) {
     if (!e.seen[m.element]) e.seen[m.element] = 1;
     if (!m.model) e.look = lookOf(m);
   }
+  // ---------- traços de batalha (v0.43; dados em js/data/traits.js: BATTLE_TRAITS) ----------
+  // o par de um vínculo (Companheiros, Apaixonados) é guardado em p.bonds; a chave do aprendido é "id" ou "id:parceiro"
+  const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  function learnedOk(p, m, key) {
+    if (typeof key !== 'string') return false;
+    const [id, partner, extra] = key.split(':');
+    if (extra != null || !has(G.BATTLE_TRAITS, id)) return false;
+    const t = G.BATTLE_TRAITS[id];
+    if (!t.bond) return partner == null;
+    const bd = partner && partner !== m.id && has(p.monsters, partner) && p.bonds ? p.bonds[pairKey(m.id, partner)] : null;
+    return !!(bd && bd.type === id);
+  }
+  // deixa o monstro no formato da v0.43: um traço natural, os traços de batalha aprendidos (m.learned), os em uso
+  // (m.btraits: até BTRAIT_SLOTS, cada um aprendido, sem repetir) e os feitos (m.deeds); tira o que vier estranho
+  function fitTraits(p, m) {
+    if (!m) return m;
+    m.traits = (Array.isArray(m.traits) ? m.traits : []).filter((t) => has(G.TRAITS, t)).slice(0, 1);
+    const d = m.deeds && typeof m.deeds === 'object' && !Array.isArray(m.deeds) ? m.deeds : {};
+    m.deeds = {};
+    for (const k of G.DEED_KEYS) m.deeds[k] = Number.isFinite(d[k]) && d[k] > 0 ? d[k] : 0;
+    if (!(d.battles >= 0)) m.deeds.battles = m.battles || 0;   // (as lutas de antes da v0.43 contam para o Veterano)
+    m.learned = [...new Set((Array.isArray(m.learned) ? m.learned : []).filter((k) => learnedOk(p, m, k)))];
+    const seen = new Set();
+    m.btraits = (Array.isArray(m.btraits) ? m.btraits : []).filter((bt) => {
+      if (!bt || typeof bt !== 'object') return false;
+      const key = G.btraitKey(bt);
+      if (seen.has(key) || !m.learned.includes(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, G.BTRAIT_SLOTS).map((bt) => Object.assign({ id: bt.id }, bt.partner ? { partner: bt.partner } : null, bt.lock ? { lock: true } : null, { at: +bt.at || 0 }));
+    m.natLock = !!m.natLock;
+    return m;
+  }
+  // soma os feitos da luta (f: o lutador do monstro na luta do servidor; ctx: { won, boss, pack, time })
+  function recordDeeds(m, f, ctx) {
+    const d = m.deeds || (m.deeds = {});
+    const add = (k, v) => { if (v > 0) d[k] = r2((d[k] || 0) + v); };
+    add('battles', 1);
+    if (f && f.stats) {
+      const st = f.stats, hp = Math.max(1, f.maxHp || 1);
+      add('kos', st.kos || 0);
+      add('healed', (st.healed || 0) / hp);
+      add('tanked', (st.dmgTaken || 0) / hp);
+      add('shielded', (st.shieldGiven || 0) / hp);
+      add('interrupts', st.interrupts || 0);
+      add('ccTime', st.ccTime || 0);
+      add('dodges', st.dodges || 0);
+      add('reactions', st.reactions || 0);
+      if (ctx.won && !f.ko && f.hp > 0 && f.hp < f.maxHp * 0.2) add('clutch', 1);
+    }
+    if (ctx.won && ctx.boss) add('bosses', 1);
+    if (ctx.won && ctx.pack) add('packs', 1);
+    if ((ctx.time || 0) >= 60) add('long', 1);
+  }
+  // põe o traço aprendido em uso: no espaço vazio ou no lugar do mais antigo destrancado; os dois trancados: fica só
+  // aprendido. Devolve o que saiu (ou null) e se entrou
+  function autoEquip(m, entry) {
+    const key = G.btraitKey(entry);
+    if (m.btraits.some((bt) => G.btraitKey(bt) === key)) return { equipped: true, replaced: null };
+    const add = Object.assign({}, entry, { at: Date.now() });
+    if (m.btraits.length < G.BTRAIT_SLOTS) { m.btraits.push(add); return { equipped: true, replaced: null }; }
+    let i = -1;
+    m.btraits.forEach((bt, k) => { if (!bt.lock && (i < 0 || (bt.at || 0) < (m.btraits[i].at || 0))) i = k; });
+    if (i < 0) return { equipped: false, replaced: null };
+    const old = m.btraits[i];
+    m.btraits[i] = add;
+    return { equipped: true, replaced: old };
+  }
+  function learn(p, m, entry, notes, partnerName) {
+    const key = G.btraitKey(entry);
+    if (m.learned.includes(key)) return;
+    m.learned.push(key);
+    const r = autoEquip(m, entry);
+    notes.push({ mon: m.name, monId: m.id, trait: entry.id, partner: partnerName || null, equipped: r.equipped, replaced: r.replaced ? r.replaced.id : null });
+  }
+  // depois dos feitos: aprende os traços cuja meta chegou
+  function learnFromDeeds(p, m, notes) {
+    for (const id of G.BATTLE_TRAIT_IDS) {
+      const t = G.BATTLE_TRAITS[id];
+      if (t.goal && !m.learned.includes(id) && (m.deeds[t.goal.deed] || 0) >= t.goal.n) learn(p, m, { id }, notes);
+    }
+  }
+  // o vínculo novo (o par lutou junto): os dois aprendem juntos, cada um com o outro de parceiro
+  function learnBond(p, a, b, type, notes) {
+    learn(p, a, { id: type, partner: b.id }, notes, b.name);
+    learn(p, b, { id: type, partner: a.id }, notes, a.name);
+  }
+  // o vínculo vale na luta se pelo menos um dos dois o usa (v0.43)
+  const bondInUse = (p, a, b, type) => [[a, b], [b, a]].some(([x, y]) => has(p.monsters, x) && (p.monsters[x].btraits || []).some((bt) => bt.id === type && bt.partner === y));
+
   const dexTamedCount = (p) => Object.values(p.dex).reduce((s, e) => s + Object.keys(e.tamed).length, 0);
   const dexFamilies = (p) => Object.values(p.dex).filter((e) => Object.keys(e.tamed).length > 0).length;
   const familyComplete = (p, fam) => has(p.dex, fam) && G.ELEMENT_IDS.every((el) => p.dex[fam].tamed[el] > 0);
@@ -589,6 +680,7 @@ function createProgress(H) {
     energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
     boostMult, boostWin, paidXp, xpBonus, applyRewards, drops, dyeMonster,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
+    fitTraits, recordDeeds, learnFromDeeds, learnBond, bondInUse, autoEquip,
     describe,
     READ_ONLY: ['bag.list', 'dex.list', 'achievements.list', 'mail.list', 'daily.info', 'daily.missions'],
   };

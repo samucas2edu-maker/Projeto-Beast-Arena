@@ -457,7 +457,7 @@ class Battle {
     // função (sai da build: só conta para Formação, afinidade do traço e IA) e traços com efeitos;
     // chefes lutam só com os comportamentos deles
     const role = boss ? null : monsterRole(mon);
-    const tfx = boss ? {} : traitFx(mon.traits, role);
+    const tfx = boss ? {} : traitFx(mon.traits, role, mon.btraits);   // o natural e os traços de batalha (v0.43)
     const ai = traitAi(mon.traits);
     if (tfx.noFlee) ai.flee = 0;
     // ataque básico à distância: mantém distância (vem da build, não de um rótulo)
@@ -1189,6 +1189,9 @@ class Battle {
       m *= this.levelGap(src, tgt);
       const hpf = tgt.hp / tgt.maxHp;
       if (tf.execute && hpf < 0.4) m *= 1 + tf.execute;
+      // traços de batalha (v0.43): Matador de Gigantes e Caçador de Bandos
+      if (tf.vsBoss && tgt.boss) m *= 1 + tf.vsBoss;
+      if (tf.vsPack && tgt.pack) m *= 1 + tf.vsPack;
       if (src.mods.execute && hpf < 0.35) m *= 1 + src.mods.execute;
       if (src.mods.farDmg && dist2(src.x, src.y, tgt.x, tgt.y) > 90 * 90) m *= 1 + src.mods.farDmg;
     }

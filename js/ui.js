@@ -48,6 +48,9 @@ const PIXEL_ICONS = {
   help: ['..#####..', '.##...##.', '.......##', '.....###.', '....##...', '....##...', '.........', '....##...', '....##...'],
   person: ['...###...', '..#####..', '..#####..', '...###...', '.........', '.#######.', '#########', '#########', '#########'],
   key: ['..###....', '.#...#...', '.#...#...', '..###....', '...#.....', '...#.....', '...###...', '...#.....', '...##....'],
+  // cadeado (v0.43: traço trancado) e cadeado aberto
+  lock: ['..#####..', '.#.....#.', '.#.....#.', '#########', '#########', '####.####', '####.####', '#########', '#########'],
+  unlock: ['..#####..', '.#.....#.', '.#.......', '#########', '#########', '####.####', '####.####', '#########', '#########'],
   door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
   calendar: ['.#.....#.', '#########', '#########', '#.......#', '#.#.#.#.#', '#.......#', '#.#.#.#.#', '#.......#', '#########'],
   install: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '.........', '#.......#', '#########'],
@@ -535,20 +538,58 @@ const UI = {
     return box;
   },
 
-  traitBadges(mon, bonds) {
+  // os 3 traços (v0.43): o natural (o jeito de lutar) e os de batalha em uso
+  traitBadges(mon) {
     const box = el('div', { class: 'traits' });
     const role = monsterRole(mon);
-    mon.traits.forEach((t, i) => {
-      const tr = TRAITS[t];
-      if (!tr) return;
-      const aff = i === 0 && hasAffinity(mon.traits, role);
-      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: traitText(t) + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : '')));
-    });
-    if (bonds) {
-      for (const b of bonds) {
-        const bt = BOND_TRAITS[b.type];
-        box.appendChild(el('span', { class: 'trait', style: { color: bt.color }, title: bt.desc + ' Parceiro: ' + b.partnerName }, bt.name));
-      }
+    const t0 = (mon.traits || [])[0], tr = TRAITS[t0];
+    if (tr) {
+      const aff = hasAffinity(mon.traits, role);
+      box.appendChild(el('span', { class: 'trait' + (aff ? ' aff' : ''), style: { color: tr.color }, title: traitText(t0) + (aff ? ' (Afinidade com a função: efeitos x1,5.)' : '') }, tr.name + (aff ? ' +' : '')));
+    }
+    for (const bt of mon.btraits || []) {
+      const d = BATTLE_TRAITS[bt.id];
+      if (d) box.appendChild(el('span', { class: 'trait btrait', style: { color: d.color }, title: this.btraitLabel(bt) + ': ' + d.desc }, d.name));
+    }
+    return box;
+  },
+  // nome do traço de batalha com o parceiro, nos vínculos
+  btraitLabel(bt) {
+    const d = BATTLE_TRAITS[bt.id];
+    if (!d) return '';
+    const partner = bt.partner && typeof Game !== 'undefined' ? Game.mon(bt.partner) : null;
+    return d.name + (bt.partner ? ' (com ' + (partner ? partner.name : 'outro monstro') + ')' : '');
+  },
+  // o quanto falta para os traços de batalha que o monstro ainda não aprendeu
+  traitGoals(mon) {
+    const unit = { battles: 'lutas', kos: 'abates', healed: 'vezes a vida curada', tanked: 'vezes a vida em dano recebido', shielded: 'vezes a vida em escudos',
+      interrupts: 'interrupções', ccTime: 's de controle', clutch: 'vitórias com pouca vida', bosses: 'chefes vencidos', packs: 'bandos vencidos', long: 'lutas longas',
+      dodges: 'esquivas', reactions: 'reações' };
+    const list = el('div', { class: 'trait-goals' });
+    for (const g of deedProgress(mon)) {
+      const d = BATTLE_TRAITS[g.id];
+      list.appendChild(el('div', { class: 'trait-goal' + (g.done ? ' done' : '') }, [
+        el('span', { class: 'trait', style: { color: d.color } }, d.name),
+        el('span', { class: 'small muted' }, g.done ? 'aprendido' : g.have + '/' + g.need + ' ' + unit[d.goal.deed]),
+        el('div', { class: 'bar xp' }, el('i', { style: { width: Math.round((g.done ? 1 : g.have / g.need) * 100) + '%' } })),
+      ]));
+    }
+    return list;
+  },
+  // os 3 espaços de traço com o cadeado (v0.43): trancar e destrancar é de graça e vale em qualquer lugar (onLock)
+  traitSlots(mon, opts = {}) {
+    const box = el('div', { class: 'trait-slots' });
+    const lockBtn = (slot, locked) => (opts.onLock ? el('button', { class: 'btn small trait-lock' + (locked ? ' on' : ''), title: locked ? 'Destrancar' : 'Trancar',
+      'aria-label': locked ? 'Destrancar' : 'Trancar', onclick: () => opts.onLock(slot, !locked) }, [this.icon(locked ? 'lock' : 'unlock', 14)]) : (locked ? this.icon('lock', 14) : null));
+    const row = (label, name, color, text, slot, locked) => el('div', { class: 'trait-slot' }, [
+      el('div', { style: { flex: 1 } }, [el('div', { class: 'tiny muted' }, label), name ? this.fold(el('span', { class: 'trait', style: { color } }, name), () => el('p', { class: 'small' }, text)) : el('span', { class: 'small muted' }, 'vazio')]),
+      slot != null ? lockBtn(slot, locked) : null,
+    ]);
+    const t0 = (mon.traits || [])[0], tr = TRAITS[t0];
+    box.appendChild(row('Natural (o jeito de lutar)', tr ? tr.name : null, tr ? tr.color : null, tr ? traitText(t0) : '', tr ? 'n' : null, !!mon.natLock));
+    for (let i = 0; i < BTRAIT_SLOTS; i++) {
+      const bt = (mon.btraits || [])[i], d = bt && BATTLE_TRAITS[bt.id];
+      box.appendChild(row('De batalha ' + (i + 1), d ? this.btraitLabel(bt) : null, d ? d.color : null, d ? battleTraitText(bt.id) : '', d ? i : null, !!(bt && bt.lock)));
     }
     return box;
   },
@@ -598,7 +639,7 @@ const UI = {
       el('div', { class: 'name' }, [mon.name + ' ', el('span', { class: 'lv' }, 'Nv ' + mon.level)]),
       el('div', { class: 'sub' }, [this.elementBadge(mon.element), ' ' + fam.name, ' ', this.roleBadge(mon)]),
       opts.hideHp ? null : this.hpBar(mon.hpFrac, mon.ko),
-      this.traitBadges(mon, opts.bonds),
+      this.traitBadges(mon),
       opts.extra || null,
     ]);
     card.appendChild(info);
@@ -913,16 +954,16 @@ const UI = {
         mon.model ? 'Criatura única: as habilidades não mudam, mas traços e reforços do Laboratório mexem na função.' : 'Troque habilidades, traços e reforços no Laboratório para mudar a função.'] });
     items.push(src.length ? { label: 'Esquiva', color: '#9fe0ff', text: 'Esquiva: ' + src.join(', ') + '. Quanto mais rápido, mais esquiva (monstro lento quase não esquiva).' }
       : { label: 'Sem esquiva', off: true, text: 'Não esquiva: não tem biologia, traço nem habilidade de esquiva (ex.: Agilidade, Sexto Sentido, Covarde, Defensivo, Recuo Ágil, Passo Fantasma).' });
-    mon.traits.forEach((t, i) => {
-      const tr = TRAITS[t];
-      if (!tr) return;
-      const aff = i === 0 && hasAffinity(mon.traits, role);
-      items.push({ label: tr.name + (i > 0 ? ' (2º)' : '') + (aff ? ' +' : ''), color: tr.color, text: () => [el('b', null, tr.name + ': '), tr.desc,
-        aff ? ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.' : '', ' ' + (i > 0 ? 'Ajusta o jeito de lutar (vale metade): ' : 'Jeito de lutar: ') + tr.brain] });
-    });
-    for (const b of opts.bonds || []) {
-      const bt = BOND_TRAITS[b.type];
-      items.push({ label: bt.name, color: bt.color, text: bt.name + ' com ' + b.partnerName + ': ' + bt.desc });
+    {
+      const t0 = (mon.traits || [])[0], tr = TRAITS[t0];
+      const aff = !!tr && hasAffinity(mon.traits, role);
+      if (tr) items.push({ label: tr.name + (aff ? ' +' : ''), color: tr.color, text: () => [el('b', null, tr.name + ' (natural): '), tr.desc,
+        aff ? ' Afinidade com ' + ROLES[role].name + ': efeitos x1,5.' : '', ' Jeito de lutar: ' + tr.brain] });
+    }
+    // traços de batalha (v0.43): aprendidos lutando
+    for (const bt of mon.btraits || []) {
+      const d = BATTLE_TRAITS[bt.id];
+      if (d) items.push({ label: d.name, color: d.color, text: () => [el('b', null, this.btraitLabel(bt) + ': '), battleTraitText(bt.id) + (bt.lock ? ' (trancado)' : '')] });
     }
     if ((opts.bondProgress || []).length) items.push({ label: 'Vínculos', off: true, text: opts.bondProgress.map((b) => 'Lutou ' + b.count + 'x ao lado de ' + b.partnerName
       + (b.count < BOND_TUNING.battlesToBond ? ' (vínculo possível a partir de ' + BOND_TUNING.battlesToBond + ')' : ' (vínculo pode surgir a qualquer momento)')).join(' · ') });
@@ -959,6 +1000,19 @@ const UI = {
     }
     const right = el('div', null);
     right.appendChild(this.summaryChips(mon, opts));
+    // os 3 traços com o cadeado e as metas dos de batalha (v0.43)
+    if (opts.owned && !mon.boss) {
+      right.appendChild(el('h3', null, 'Traços'));
+      right.appendChild(this.traitSlots(mon, { onLock: typeof Game !== 'undefined' ? (slot, lock) => Game.act(async () => {
+        await Game.cmd('trait.lock', { id: mon.id, slot, lock });
+        UI.toast(lock ? 'Traço trancado: não sai sozinho nem muda no Laboratório.' : 'Traço destrancado.', 'ok');
+        m.close();
+        this.monsterDetail(Game.mon(mon.id) || mon, opts);
+      }) : null }));
+      right.appendChild(this.fold(el('b', null, 'Metas dos traços de batalha'), () => [
+        el('p', { class: 'small muted' }, 'Os traços de batalha se aprendem lutando: cada um tem uma meta. Aprendido, entra num espaço vazio ou no lugar do mais antigo destrancado (o trancado nunca sai sozinho). No Laboratório você escolhe qual usar.'),
+        this.traitGoals(mon)], { cls: 'detail-more' }));
+    }
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
     right.appendChild(this.statPanel(mon, { ranges: true }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));

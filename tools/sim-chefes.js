@@ -232,7 +232,7 @@ function buildFor(m, role) {
   const r = G.monsterRole(m);
   const fam = G.FAMILIES[m.family].traitWeights || {};
   const pick = (TRAIT_PREF[r] || []).find((t) => fam[t] != null && G.TRAITS[t] && G.TRAITS[t].roles.includes(r));
-  if (pick && m.traits[0] !== pick) m.traits = [pick].concat(m.traits.filter((t) => t !== pick).slice(0, 1));
+  if (pick && m.traits[0] !== pick) m.traits = [pick];   // (v0.43: um traço natural só)
   return m;
 }
 function builtAs(m, want) {

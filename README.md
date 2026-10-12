@@ -1,7 +1,9 @@
-# Beast Arena — v0.42.0 · bandos mais difíceis, curas mais caras e poções por estágio, no ar em www.beast-arena.com
+# Beast Arena — v0.43.0 · traços de batalha e Laboratório novo, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.43 vem a terceira leva de ajustes antes dos testes: traços e Laboratório.** Cada monstro tem agora **3 traços: 1 natural** (a personalidade, que vem com ele e decide o jeito de lutar) **e 2 de batalha, aprendidos pelo que ele faz nas lutas**: derrubar inimigos (**Carrasco**), curar (**Socorrista**), aguentar dano (**Baluarte**), dar escudos (**Escudeiro**), interromper (**Interceptador**), controlar (**Mestre do Controle**), vencer por um fio (**Sobrevivente**), vencer chefes (**Matador de Gigantes**) e bandos (**Caçador de Bandos**), lutas longas (**Incansável**), esquivar (**Ligeiro**), reações de elemento (**Elementalista**) ou só lutar muito (**Veterano**), além dos vínculos de antes (**Companheiros** e **Apaixonados**), que agora ocupam um dos espaços. O traço aprendido entra sozinho num espaço livre ou no lugar do mais antigo; **qualquer traço pode ser trancado** (de graça, na ficha ou no Laboratório) e o Laboratório troca o natural por outro da raça e escolhe quais traços aprendidos usar. E o **Laboratório ficou mais claro**: um cartão por parte do corpo com a habilidade em uso (toque para ler a ficha e vê-la em ação); **Trocar habilidade** e **Mutação** abrem uma janela com cada opção para ler, ver em ação e só então pagar. Detalhes em [Traços de batalha e Laboratório novo (v0.43)](#traços-de-batalha-e-laboratório-novo-v043).
 
 **Na v0.42 vem a segunda leva de ajustes antes dos testes.** Os **bandos ficaram bem mais difíceis** (caçam juntos, com a tática e os comportamentos de uma região acima, 20% mais vida e 10% mais dano: no mesmo nível, uma equipe sem plano vence ~25% e uma planejada ~60%, contra ~50% e ~80% do Alfa) e **rendem 1,4 vez um Alfa**. As **curas custam mais energia e cada uma tem o seu papel**: a **Canção Serena só cura** (não purifica mais) e quem tira os efeitos negativos é o **Purificar** (novo, na Cabeça Martelo dos Peixes: purifica os aliados por perto e cura pouco) e a **Chuva Curativa** (que agora cura menos). E as **poções de docilização viraram uma escada**: cinco na loja, cada uma mais forte e mais cara que a anterior (**Dócil** 50, **Serena** 150, **Harmonia** 400, **Etérea** 900 e **Astral** 2.000 de ouro), que **chegam à loja quando o seu monstro mais forte chega ao nível delas** e **perdem força contra monstros acima do estágio em que são boas**, mais duas especiais: a **Poção do Bando** (forte contra bandos) e a **Poção Divina** (fortíssima em Deuses e Criaturas Míticas). As do Fabricante de Poções continuam as melhores. Detalhes em [Ajustes antes dos testes (v0.42)](#ajustes-antes-dos-testes-v042).
 
@@ -373,6 +375,40 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Traços de batalha e Laboratório novo (v0.43)
+
+Terceira leva dos pedidos do dono do jogo antes dos testes na Google Play: "cada monstro só pode ter 3 traços, 2 obtidos através de comportamentos e 1 que já vem com ele de natureza (todos podem ser trancados e modificados no laboratório)", "mais variedade de traços de batalha (Apaixonado e Companheiro não são o suficiente)" e "não conseguimos clicar para ver as habilidades das partes da biologia que já temos; a visualização do laboratório está péssima e pouco intuitiva".
+
+| O que | Como ficou |
+|---|---|
+| **3 traços por monstro** | **1 natural**, o traço de personalidade de sempre (Agressivo, Protetor, Estrategista...): vem com o monstro, dá os efeitos dele (com a afinidade da função) e é o cérebro da IA. O segundo traço de personalidade saiu (valia a metade). E **2 espaços de traços de batalha**, aprendidos lutando |
+| **Aprender lutando** | O servidor soma o que cada monstro fez em cada luta (`m.deeds`, das estatísticas da luta que ele mesmo simulou: abates, cura, dano recebido, escudos, interrupções, tempo de controle, esquivas, reações; e vitórias contra chefes e bandos, vitórias com pouca vida e lutas longas). Na meta, o monstro aprende o traço (para sempre) e ele entra num espaço vazio ou no lugar do traço mais antigo que não está trancado; com os dois trancados, fica só aprendido. O resultado da luta avisa ("Fulano aprendeu Carrasco!"). Um traço que saiu não volta sozinho: só pelo Laboratório |
+| **Trancar** | Cada traço (o natural e os dois de batalha) tem um cadeado, na ficha do monstro e no Laboratório, de graça e em qualquer lugar. Trancado, o de batalha nunca é trocado por um aprendido depois e nenhum muda no Laboratório até destrancar |
+| **Laboratório › Traços** | Troca o traço natural por outro da raça (150 de DNA, como antes) e põe em cada espaço de batalha qualquer traço já aprendido, ou esvazia (150 de DNA). Nada é sorteado. Mostra também os aprendidos e quanto falta para cada meta |
+| **Vínculos** | Companheiros e Apaixonados viraram traços de batalha de um par: os dois aprendem juntos ao lutar muitas vezes lado a lado, e o vínculo vale na luta se pelo menos um dos dois o usa. Os vínculos que já existiam entram em uso nos dois monstros |
+| **Laboratório › Build** | Um cartão por parte do corpo (cabeça, pernas, braços, corpo e a parte especial), com as estrelas e a habilidade em uso: toque para ler a ficha e "Ver em ação". **Trocar habilidade** abre o leque da parte numa janela e **Mutação** as outras partes da raça, cada uma com as habilidades dela; cada opção já mostra a ficha, a demonstração e o que muda na função, e só então se paga. A tela de baixo não se mexe |
+| **Contas salvas** | O segundo traço de personalidade sai, as lutas de antes contam para o Veterano e os vínculos existentes entram em uso (`STATE_VERSION` 3) |
+
+| Traço de batalha | Como se aprende | Efeito |
+|---|---|---|
+| **Veterano** | lutar 50 batalhas | +6% de vida máxima e +3% de Defesa |
+| **Carrasco** | derrubar 30 inimigos | +15% de dano em alvos com menos de 40% de vida |
+| **Socorrista** | curar 15 vezes a própria vida | curas e escudos 12% mais fortes |
+| **Baluarte** | receber 25 vezes a própria vida em dano | −6% de dano recebido |
+| **Escudeiro** | dar escudos que somam 10 vezes a própria vida | recebe 8% do dano dos aliados ao lado dele no lugar deles e tem +2% de Defesa |
+| **Interceptador** | interromper 20 conjurações | começa a luta com +12 de energia |
+| **Mestre do Controle** | somar 120 s de controle nos inimigos | 8% de chance, ao acertar, de deixar o alvo Lento, Enfraquecido ou Cego por 2 s |
+| **Sobrevivente** | vencer 5 lutas de pé com menos de 20% da vida | com menos de 30% de vida recebe 15% menos dano; uma vez por luta, um golpe fatal o deixa com 1 de vida |
+| **Matador de Gigantes** | vencer 3 lutas contra chefes | +10% de dano em chefes |
+| **Caçador de Bandos** | vencer 15 bandos | +10% de dano em monstros de bando |
+| **Incansável** | lutar 15 batalhas de mais de 60 s | +6% de energia por segundo |
+| **Ligeiro** | esquivar 40 golpes | +6% de velocidade de movimento e +4% de velocidade de ataque |
+| **Elementalista** | causar 40 reações de elemento | reações 18% mais fortes |
+| **Companheiros** | lutar muitas vezes ao lado do mesmo monstro | com o parceiro, 5 vezes mais Ataques Conjuntos |
+| **Apaixonados** | lutar muitas vezes ao lado do mesmo monstro | se o parceiro cai, se enfurece |
+
+Os efeitos usam o mesmo motor dos traços de personalidade (`traitFx`), sem afinidade; o dano em chefes e em bandos (`vsBoss`, `vsPack`) é só deles. Testes novos: aprender pela meta, entrar no espaço livre e no lugar do mais antigo, trancado não sai, os dois trancados (só aprendido), não reaprender o que saiu, o Laboratório recusando traço não aprendido e espaço trancado, trancar de graça, os feitos somados pelo servidor e a conversão das contas salvas.
 
 ## Ajustes antes dos testes (v0.42)
 

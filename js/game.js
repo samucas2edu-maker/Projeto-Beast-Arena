@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.42.0';
+const GAME_VERSION = '0.43.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -252,6 +252,21 @@ const Game = {
   detailOpts(mon) {
     const owned = !!this.mon(mon.id);
     return { owned, bonds: owned ? this.bondsOf(mon) : [], bondProgress: owned ? this.bondProgress(mon) : [] };
+  },
+  // traço de batalha aprendido (v0.43): a linha do resultado da luta e o aviso das outras lutas (chefe, caçada, ilha)
+  traitNewsText(nt) {
+    const d = BATTLE_TRAITS[nt.trait];
+    if (!d) return '';
+    return nt.mon + ' aprendeu o traço de batalha ' + d.name + (nt.partner ? ' (com ' + nt.partner + ')' : '') + '! '
+      + (nt.equipped ? (nt.replaced && BATTLE_TRAITS[nt.replaced] ? 'Entrou no lugar de ' + BATTLE_TRAITS[nt.replaced].name + '.' : 'Já está em uso.')
+        : 'Os dois espaços estão trancados: ficou guardado (troque no Laboratório).');
+  },
+  traitNewsRow(nt) {
+    const d = BATTLE_TRAITS[nt.trait] || { name: nt.trait, color: '#fff', desc: '' };
+    return el('div', { class: 'result-row' }, [el('span', { class: 'trait', style: { color: d.color } }, d.name), el('span', { class: 'small' }, this.traitNewsText(nt) + ' ' + d.desc)]);
+  },
+  traitNews(list) {
+    for (const nt of list || []) if (!(BATTLE_TRAITS[nt.trait] || {}).bond || nt.partner) UI.toast(this.traitNewsText(nt), 'ok');
   },
 
   // ---------- eventos (v0.31) ----------
@@ -1238,6 +1253,8 @@ const Screens = {
       const bt = BOND_TRAITS[nb.type];
       body.appendChild(el('div', { class: 'result-row' }, [el('span', { class: 'trait', style: { color: bt.color } }, bt.name), el('span', { class: 'small' }, nb.a + ' e ' + nb.b + ' lutaram juntos tantas vezes que se tornaram ' + bt.name + '! ' + bt.desc)]));
     }
+    // traços de batalha aprendidos nesta luta (v0.43; os vínculos já aparecem acima)
+    for (const nt of (rw.newTraits || []).filter((x) => !(BATTLE_TRAITS[x.trait] || {}).bond)) body.appendChild(Game.traitNewsRow(nt));
     const summary = b.summary();
     const reacts = Object.entries(summary.stats.reactions).map(([k, v]) => REACTIONS.find((r) => r.id === k).name + ' ×' + v).join(', ');
     body.appendChild(el('p', { class: 'small muted' }, 'Duração ' + fmtTime(summary.time) + ' · Críticos ' + summary.stats.crits + ' · Esquivas ' + summary.stats.dodges + (summary.stats.joint ? ' · Ataques conjuntos ' + summary.stats.joint : '') + (reacts ? ' · Reações: ' + reacts : '')));
@@ -1329,7 +1346,7 @@ const Screens = {
     if (tab === 'genes') Screens.labGenes(panel, mon);
     else if (tab === 'traits') Screens.labTraits(panel, mon, pending);
     else if (tab === 'abilities') Screens.labAbilities(panel, mon);
-    else focus.el = Screens.labMutate(panel, mon, pending);
+    else focus.el = Screens.labMutate(panel, mon);
     box.appendChild(panel);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box, { keepScroll: again });
@@ -1355,103 +1372,108 @@ const Screens = {
       Screens.lab(args.id, tab);
     }) }, [label + ' · ' + cost + ' ', UI.icon('dna', 12)]);
   },
-  // Build: em cada parte, a habilidade escolhida do leque (lab.skill) ou outra parte com a habilidade do novo leque (lab.mutate)
-  labMutate(panel, mon, pending) {
-    const fam = FAMILIES[mon.family];
-    panel.appendChild(UI.howTo('Monte a build: cada parte do corpo oferece um leque de habilidades e você escolhe qual usar (' + skillCost(mon) + ' DNA). '
-      + 'Também dá para trocar a parte por outra da família e escolher a habilidade do novo leque (mutação, ' + mutationCost(mon, 'head') + ' DNA). '
-      + 'A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível. '
-      + 'Toque numa habilidade do leque para ver o que ela faz (e vê-la em ação) antes de pagar.'));
+  // Build (v0.43, pedido do dono do jogo: "não conseguimos clicar para ver as habilidades das partes da biologia que já
+  // temos; a visualização do laboratório está péssima e pouco intuitiva"): um cartão por parte do corpo, com a habilidade
+  // em uso (toque para ver a ficha e vê-la em ação) e os botões Trocar habilidade e Mutação, que abrem uma janela com
+  // cada opção já aberta para ler e ver em ação antes de pagar (a tela de baixo não se mexe)
+  labMutate(panel, mon) {
+    panel.appendChild(UI.howTo('Monte a build: cada parte do corpo tem um leque de habilidades e você escolhe qual usar (Trocar habilidade, ' + skillCost(mon) + ' DNA). '
+      + 'Também dá para trocar a parte por outra da raça e usar uma habilidade do leque dela (Mutação). A função do monstro sai das suas escolhas. Trocar a parte especial muda o elemento. '
+      + 'As estrelas são do tipo de parte (cabeça, braços...): trocar a parte mantém o nível. Toque em qualquer habilidade para ver o que ela faz e vê-la em ação.'));
     if (mon.model || (mon.origin && mon.origin.type === 'global')) {
       panel.appendChild(el('p', { class: 'small gold-text' }, mon.name + ' é uma criatura única: as partes e as habilidades dele não mudam. Atributos, traços e as estrelas das partes podem ser melhorados.'));
       panel.appendChild(UI.abilityList(mon));
       return null;
     }
-    const cur = (slot) => mon.parts[slot];
-    let preview = null;
-    if (pending) {
-      preview = JSON.parse(JSON.stringify(mon));
-      preview.parts[pending.slot] = pending.idx;
-      if (pending.slot === 'special') preview.element = fam.parts.special[pending.idx].element;
-      else if (pending.ability) preview.abilities[SLOT_ABILITY[pending.slot]] = pending.ability;
+    panel.appendChild(Screens.labRoleLine(mon, null));
+    const ab = monsterAbilities(mon), stats = UI.abilityStats(mon);
+    const list = el('div', { class: 'lab-parts' });
+    for (const [slot, abSlot, label] of Screens.LAB_SLOTS) {
+      list.appendChild(el('div', { class: 'lab-part-card' }, [
+        el('div', { class: 'lab-part-head' }, [el('b', null, PART_SLOT_NAMES[slot]), el('span', { class: 'small muted' }, partName(mon, slot)), UI.stars(partLv(mon, slot), 12)]),
+        abSlot ? UI.abilityRow(ab[abSlot], label, mon.element, partName(mon, slot), { lv: partLv(mon, slot), stats, mon }) : UI.elementPartRow(mon, partName(mon, slot)),
+        el('div', { class: 'btn-row lab-part-btns' }, [
+          abSlot ? el('button', { class: 'btn small', onclick: () => Screens.labSkillPicker(mon, slot) }, 'Trocar habilidade') : null,
+          el('button', { class: 'btn small', onclick: () => Screens.labPartPicker(mon, slot) }, abSlot ? 'Mutação' : 'Trocar elemento'),
+        ]),
+      ]));
     }
-    const ready = pending && (pending.slot === 'special' || pending.ability);
-    panel.appendChild(Screens.labRoleLine(mon, ready ? preview : null));
-    panel.appendChild(el('div', { class: 'row lab-preview' }, [
-      el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(mon, 3, 'sprite-big'), el('div', { class: 'tiny muted' }, 'ATUAL')]),
-      preview && pending.idx !== cur(pending.slot) ? el('div', { style: { textAlign: 'center' } }, [UI.spriteBox(preview, 3, 'sprite-big'), el('div', { class: 'tiny gold-text' }, 'PRÉVIA')]) : null,
-    ]));
-    // a confirmação abre logo embaixo da parte escolhida (v0.41: sem rolar a tela até o fim do painel)
-    let confirmBox = null;
-    const makeConfirm = () => {
-      const slot = pending.slot, abSlot = SLOT_ABILITY[slot];
-      const mutation = pending.idx !== cur(slot);
-      const p = fam.parts[slot][pending.idx];
-      const kids = [];
-      if (slot === 'special') kids.push(el('p', null, 'Trocar a parte especial por "' + p.name + '": o elemento vira ' + ELEMENTS[p.element].name + ' e as habilidades elementais passam a usá-lo.'));
-      else {
-        kids.push(el('p', null, mutation ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por "' + p.name + '"' + (pending.ability ? ' e usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '.' : '.')
-          : 'Trocar ' + abilityName(ABILITIES[mon.abilities[abSlot]], mon.element) + ' por ' + abilityName(ABILITIES[pending.ability], mon.element) + '.'));
-        if (pending.ability) {
-          // a habilidade em ação antes de pagar: o próprio monstro (com a parte nova) usando
-          if (typeof AbilityDemo !== 'undefined') kids.push(UI.abilityDemo(ABILITIES[pending.ability], { mon: preview, el: preview.element, star: partLv(mon, slot) }));
-          kids.push(UI.abilityBlock(ABILITIES[pending.ability], SLOT_TXT[abSlot].toUpperCase(), mon.element, p.name, { lv: partLv(mon, slot), stats: UI.abilityStats(mon), mon: preview, demo: false }));
-        }
-        else kids.push(el('p', { class: 'small gold-text' }, 'Escolha acima a habilidade do novo leque.'));
-        if (partLv(mon, slot) > 1) kids.push(el('p', { class: 'small muted' }, 'O nível da parte continua: ' + partLv(mon, slot) + ' estrelas.'));
-      }
-      const cost = mutation ? mutationCost(mon, slot) : skillCost(mon);
-      const done = () => mon.name + (mutation ? ' sofreu uma mutação!' : ' aprendeu a usar ' + abilityName(ABILITIES[pending.ability], mon.element) + '!');
-      const buttons = el('div', { class: 'btn-row' }, [
-        ready ? Screens.labButton(mutation ? 'Aplicar mutação' : 'Trocar habilidade', cost, mutation ? 'lab.mutate' : 'lab.skill',
-          mutation ? { id: mon.id, slot, idx: pending.idx, ability: pending.ability || undefined } : { id: mon.id, slot, ability: pending.ability }, done, 'mutate')
-          : el('button', { class: 'btn small', disabled: true }, 'Escolha a habilidade'),
-        el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'mutate') }, 'Cancelar'),
-      ]);
-      kids.push(buttons);
-      confirmBox = el('div', { class: 'panel lab-confirm', style: { marginTop: '10px', background: '#16263a' } }, kids);
-      return confirmBox;
-    };
-    const SLOT_TXT = { basic: 'ataque básico', passive: 'passiva', special1: 'especial', special2: 'especial' };
-    for (const slot of PART_SLOTS) {
-      const opts = fam.parts[slot];
-      const abSlot = SLOT_ABILITY[slot];
-      const row = el('div', { class: 'lab-part' }, [el('h3', { style: { marginBottom: '6px' } }, PART_SLOT_NAMES[slot] + (abSlot ? ' » ' + SLOT_TXT[abSlot] : ' » elemento'))]);
-      if (abSlot) {
-        // leque da parte atual (ou da parte escolhida para a mutação)
-        const shownIdx = pending && pending.slot === slot ? pending.idx : cur(slot);
-        const part = opts[shownIdx];
-        row.appendChild(el('div', { class: 'small muted' }, (shownIdx === cur(slot) ? 'Leque de ' : 'Leque da nova parte, ') + part.name + ':'));
-        const leque = el('div', { class: 'row', style: { gap: '6px' } });
-        for (const a of part.pool) {
-          const inUse = shownIdx === cur(slot) && mon.abilities[abSlot] === a;
-          const chosen = pending && pending.slot === slot && pending.ability === a;
-          leque.appendChild(el('div', {
-            class: 'part-opt ab-opt' + (inUse ? ' current' : '') + (chosen ? ' chosen' : ''),
-            title: ABILITIES[a].desc || '',
-            onclick: () => { if (!inUse) Screens.lab(mon.id, 'mutate', { slot, idx: shownIdx, ability: a }); },
-          }, [abilityName(ABILITIES[a], mon.element), ' ', Screens.abRoleTag(a), inUse ? el('span', { class: 'tiny muted' }, ' em uso') : null]));
-        }
-        row.appendChild(leque);
-      }
-      row.appendChild(el('div', { class: 'small muted', style: { marginTop: '6px' } }, abSlot ? 'Trocar a parte (mutação):' : 'Parte (define o elemento):'));
-      const list = el('div', { class: 'row', style: { gap: '6px' } });
-      opts.forEach((p, idx) => {
-        const current = cur(slot) === idx;
-        const chosen = pending && pending.slot === slot && pending.idx === idx && !current;
-        list.appendChild(el('div', {
-          class: 'part-opt' + (current ? ' current' : '') + (chosen ? ' chosen' : ''),
-          title: abSlot ? 'Leque: ' + p.pool.map((a) => abilityName(ABILITIES[a], mon.element)).join(', ') : 'Define o elemento',
-          onclick: () => { if (!current) Screens.lab(mon.id, 'mutate', { slot, idx }); },
-        }, abSlot ? p.name : p.name + ' (' + ELEMENTS[p.element].name + ')'));
-      });
-      row.appendChild(list);
-      if (pending && pending.slot === slot) row.appendChild(makeConfirm());
-      panel.appendChild(row);
-    }
-    panel.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades atuais'));
-    panel.appendChild(UI.abilityList(mon));
+    panel.appendChild(list);
     return null;
+  },
+  // as partes na ordem da ficha: [parte, espaço da habilidade, rótulo]
+  LAB_SLOTS: [['head', 'special1', 'ESPECIAL'], ['legs', 'special2', 'ESPECIAL'], ['arms', 'basic', 'ATAQUE BÁSICO'], ['body', 'passive', 'PASSIVA'], ['special', null, 'ELEMENTO']],
+  // botão de pagar dentro de uma janela do Laboratório: fecha a janela, pede ao servidor e volta para a mesma aba
+  labPay(modal, label, cost, cmd, args, done) {
+    return el('button', { class: 'btn small primary', disabled: (Game.s.dna || 0) < cost || null, onclick: () => {
+      modal.close();
+      Game.act(async () => {
+        const r = await Game.cmd(cmd, args);
+        Sound.play('level');
+        UI.toast(done(r), 'ok');
+        Screens.lab(args.id, 'mutate');
+      });
+    } }, [label + ' · ' + cost + ' ', UI.icon('dna', 12)]);
+  },
+  // o que a troca faz com a função do monstro (para mostrar antes de pagar)
+  labRoleChange(mon, preview) {
+    const a = monsterRole(mon), b = monsterRole(preview);
+    if (a === b || !b) return null;
+    return el('div', { class: 'tiny', style: { color: ROLES[b].color } }, 'Função: ' + (a ? ROLES[a].name : '—') + ' → ' + ROLES[b].name);
+  },
+  // Trocar habilidade: o leque da parte, cada uma aberta para ler (e ver em ação com o próprio monstro)
+  labSkillPicker(mon, slot) {
+    const abSlot = SLOT_ABILITY[slot];
+    const part = FAMILIES[mon.family].parts[slot][mon.parts[slot]];
+    const stats = UI.abilityStats(mon);
+    const cost = skillCost(mon);
+    const body = el('div', null, el('p', { class: 'small muted' }, 'Leque de ' + part.name + ' (' + PART_SLOT_NAMES[slot].toLowerCase() + '). Toque numa habilidade para ler o que ela faz e vê-la em ação. Trocar custa ' + cost + ' DNA (você tem ' + fmtInt(Game.s.dna || 0) + ').'));
+    const m = UI.modal(body, { title: PART_SLOT_NAMES[slot] + ': trocar habilidade' });
+    for (const a of part.pool) {
+      const inUse = mon.abilities[abSlot] === a;
+      const preview = JSON.parse(JSON.stringify(mon));
+      preview.abilities[abSlot] = a;
+      body.appendChild(el('div', { class: 'lab-pick' + (inUse ? ' current' : '') }, [
+        UI.abilityRow(ABILITIES[a], inUse ? 'EM USO' : Screens.LAB_SLOTS.find((x) => x[0] === slot)[2], mon.element, part.name, { lv: partLv(mon, slot), stats, mon: preview, open: part.pool.length <= 2 }),
+        el('div', { class: 'row lab-pick-foot' }, [Screens.labRoleChange(mon, preview), el('span', { style: { flex: 1 } }),
+          inUse ? el('span', { class: 'tiny muted' }, 'em uso') : Screens.labPay(m, 'Usar esta', cost, 'lab.skill', { id: mon.id, slot, ability: a }, () => mon.name + ' aprendeu a usar ' + abilityName(ABILITIES[a], mon.element) + '!')]),
+      ]));
+    }
+  },
+  // Mutação: as outras partes da raça para este espaço, cada uma com o leque dela (toque para ler e ver em ação) e o
+  // botão de trocar já com a habilidade escolhida; na parte especial, o elemento
+  labPartPicker(mon, slot) {
+    const fam = FAMILIES[mon.family];
+    const abSlot = SLOT_ABILITY[slot];
+    const cost = mutationCost(mon, slot);
+    const body = el('div', null, el('p', { class: 'small muted' }, (abSlot ? 'Trocar ' + PART_SLOT_NAMES[slot].toLowerCase() + ' por outra parte da raça e usar uma habilidade do leque dela. ' : 'Trocar a parte especial muda o elemento do monstro (e das habilidades elementais). ')
+      + 'Custa ' + cost + ' DNA (você tem ' + fmtInt(Game.s.dna || 0) + '). As estrelas continuam: ' + partLv(mon, slot) + '.'));
+    const m = UI.modal(body, { title: PART_SLOT_NAMES[slot] + ': mutação' });
+    const stats = UI.abilityStats(mon);
+    fam.parts[slot].forEach((p, idx) => {
+      const cur = mon.parts[slot] === idx;
+      const preview = JSON.parse(JSON.stringify(mon));
+      preview.parts[slot] = idx;
+      if (slot === 'special') preview.element = p.element;
+      const head = el('div', { class: 'row lab-pick-head' }, [UI.spriteBox(preview, 1), el('div', { style: { flex: 1 } }, [
+        el('b', null, p.name), cur ? el('span', { class: 'tiny muted' }, '  (a atual)') : null,
+        slot === 'special' ? el('div', { class: 'small', style: { color: ELEMENTS[p.element].color } }, ELEMENTS[p.element].name) : null])]);
+      const box = el('div', { class: 'lab-pick' + (cur ? ' current' : '') }, head);
+      if (!abSlot) {
+        if (!cur) box.appendChild(el('div', { class: 'row lab-pick-foot' }, [el('span', { style: { flex: 1 } }), Screens.labPay(m, 'Trocar', cost, 'lab.mutate', { id: mon.id, slot, idx }, () => mon.name + ' agora é de ' + ELEMENTS[p.element].name + '!')]));
+      } else {
+        for (const a of p.pool) {
+          const pv = JSON.parse(JSON.stringify(preview));
+          pv.abilities[abSlot] = a;
+          const using = cur && mon.abilities[abSlot] === a;
+          box.appendChild(UI.abilityRow(ABILITIES[a], using ? 'EM USO' : Screens.LAB_SLOTS.find((x) => x[0] === slot)[2], mon.element, p.name, { lv: partLv(mon, slot), stats, mon: pv }));
+          if (!cur) box.appendChild(el('div', { class: 'row lab-pick-foot' }, [Screens.labRoleChange(mon, pv), el('span', { style: { flex: 1 } }),
+            Screens.labPay(m, 'Trocar com esta', cost, 'lab.mutate', { id: mon.id, slot, idx, ability: a }, () => mon.name + ' sofreu uma mutação!')]));
+        }
+        if (cur) box.appendChild(el('p', { class: 'tiny muted' }, 'Para trocar só a habilidade desta parte, use Trocar habilidade.'));
+      }
+      body.appendChild(box);
+    });
   },
   // selo pequeno com a função para a qual a habilidade mais puxa
   abRoleTag(id) {
@@ -1500,41 +1522,75 @@ const Screens = {
     }
     panel.appendChild(list);
   },
+  // Traços (v0.43): 1 natural (o cérebro, da raça) e 2 espaços de batalha (os aprendidos lutando), cada um com cadeado
   labTraits(panel, mon, pending) {
     const fam = FAMILIES[mon.family];
     const cost = traitCost(mon);
     const role = monsterRole(mon);
-    panel.appendChild(UI.howTo('Os traços decidem como o monstro luta (o principal é o cérebro dele) e têm efeitos reais. Escolha um traço novo para o principal ou para o segundo (o segundo conta pela metade). '
-      + (role ? 'Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço principal que combina com ela vale 50% a mais (marcado com +). ' : '') + 'Cada troca custa ' + cost + ' DNA.'));
-    const allowed = Object.keys(fam.traitWeights || {}).filter((t) => TRAITS[t]);
-    const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
-    for (const slot of [0, 1]) {
-      const cur = mon.traits[slot] || null;
-      const row = el('div', { class: 'lab-trait' }, [el('h3', null, slot === 0 ? 'Traço principal' : 'Segundo traço'),
-        cur ? UI.fold(el('span', { class: 'trait', style: { color: TRAITS[cur].color } }, TRAITS[cur].name), () => el('p', { class: 'small' }, traitText(cur))) : el('p', { class: 'small' }, 'Nenhum.')]);
-      const opts = el('div', { class: 'row', style: { gap: '6px' } });
-      for (const t of allowed) {
-        if (t === cur || (slot === 1 && t === mon.traits[0]) || (slot === 0 && t === mon.traits[1])) continue;
-        const chosen = pending && pending.slot === slot && pending.trait === t;
-        opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: TRAITS[t].color }, title: slot === 0 && fits(t) ? 'Combina com a função' : '', onclick: () => Screens.lab(mon.id, 'traits', { slot, trait: t }) }, TRAITS[t].name + (slot === 0 && fits(t) ? ' +' : '')));
-      }
-      if (slot === 1 && cur) {
-        const chosen = pending && pending.slot === 1 && pending.trait === null;
-        opts.appendChild(el('button', { class: 'btn small' + (chosen ? ' active' : ''), onclick: () => Screens.lab(mon.id, 'traits', { slot: 1, trait: null }) }, 'Tirar'));
-      }
-      row.appendChild(opts);
-      if (pending && pending.slot === slot) {
-        const t = pending.trait;
-        row.appendChild(el('div', { class: 'panel', style: { marginTop: '8px', background: '#16263a' } }, [
-          el('p', { class: 'small' }, t ? [el('span', { class: 'trait', style: { color: TRAITS[t].color } }, TRAITS[t].name), ' ' + traitText(t)] : 'Tirar o segundo traço.'),
-          el('div', { class: 'btn-row' }, [
-            Screens.labButton('Confirmar', cost, 'lab.trait', { id: mon.id, slot, trait: t }, () => mon.name + ' mudou de jeito!', 'traits'),
-            el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'traits') }, 'Cancelar'),
-          ]),
-        ]));
+    panel.appendChild(UI.howTo('Cada monstro tem 3 traços: 1 natural, que vem com ele e decide o jeito de lutar (o cérebro), e 2 de batalha, que ele aprende lutando (cada um com uma meta: veja embaixo). '
+      + 'Aqui você troca o natural por outro da raça e escolhe qual traço aprendido usar em cada espaço de batalha (' + cost + ' DNA por troca). '
+      + 'Trancado (cadeado), o traço não muda: o de batalha nunca sai sozinho quando o monstro aprende outro. Trancar e destrancar é de graça (também na ficha do monstro).'
+      + (role ? ' Função de ' + mon.name + ': ' + ROLES[role].name + ' — traço natural que combina com ela vale 50% a mais (marcado com +).' : '')));
+    const lock = (slot, locked) => el('button', { class: 'btn small trait-lock' + (locked ? ' on' : ''), title: locked ? 'Destrancar' : 'Trancar', 'aria-label': locked ? 'Destrancar' : 'Trancar',
+      onclick: () => Game.act(async () => { await Game.cmd('trait.lock', { id: mon.id, slot, lock: !locked }); Screens.lab(mon.id, 'traits'); }) }, [UI.icon(locked ? 'lock' : 'unlock', 14), locked ? ' Trancado' : ' Trancar']);
+    const confirm = (text, label, cmd, args) => el('div', { class: 'panel lab-confirm', style: { marginTop: '8px', background: '#16263a' } }, [
+      el('p', { class: 'small' }, text),
+      el('div', { class: 'btn-row' }, [
+        Screens.labButton(label, cost, cmd, args, () => mon.name + ' mudou de traço!', 'traits'),
+        el('button', { class: 'btn small', onclick: () => Screens.lab(mon.id, 'traits') }, 'Cancelar'),
+      ]),
+    ]);
+    // o natural
+    {
+      const t0 = mon.traits[0] || null, tr = TRAITS[t0];
+      const fits = (t) => !!(role && TRAITS[t].roles.includes(role));
+      const row = el('div', { class: 'lab-trait' }, [el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, [el('h3', { style: { margin: 0 } }, 'Natural (o cérebro)'), tr ? lock('n', !!mon.natLock) : null]),
+        tr ? UI.fold(el('span', { class: 'trait', style: { color: tr.color } }, tr.name + (fits(t0) ? ' +' : '')), () => el('p', { class: 'small' }, traitText(t0))) : el('p', { class: 'small' }, 'Nenhum.')]);
+      if (mon.natLock) row.appendChild(el('p', { class: 'small muted' }, 'Trancado: destranque para trocar.'));
+      else {
+        const opts = el('div', { class: 'row', style: { gap: '6px' } });
+        for (const t of Object.keys(fam.traitWeights || {}).filter((x) => TRAITS[x] && x !== t0)) {
+          const chosen = pending && pending.slot === 'n' && pending.trait === t;
+          opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: TRAITS[t].color }, title: fits(t) ? 'Combina com a função' : '', onclick: () => Screens.lab(mon.id, 'traits', { slot: 'n', trait: t }) }, TRAITS[t].name + (fits(t) ? ' +' : '')));
+        }
+        row.appendChild(opts);
+        if (pending && pending.slot === 'n' && TRAITS[pending.trait]) row.appendChild(confirm([el('span', { class: 'trait', style: { color: TRAITS[pending.trait].color } }, TRAITS[pending.trait].name), ' ' + traitText(pending.trait)], 'Confirmar', 'lab.trait', { id: mon.id, trait: pending.trait }));
       }
       panel.appendChild(row);
     }
+    // os de batalha
+    const learnedLabel = (key) => { const [id, partner] = key.split(':'); return UI.btraitLabel(Object.assign({ id }, partner ? { partner } : null)); };
+    for (let i = 0; i < BTRAIT_SLOTS; i++) {
+      const bt = mon.btraits && mon.btraits[i] || null, d = bt && BATTLE_TRAITS[bt.id];
+      const row = el('div', { class: 'lab-trait' }, [el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, [el('h3', { style: { margin: 0 } }, 'De batalha ' + (i + 1)), d ? lock(i, !!bt.lock) : null]),
+        d ? UI.fold(el('span', { class: 'trait', style: { color: d.color } }, UI.btraitLabel(bt)), () => el('p', { class: 'small' }, battleTraitText(bt.id))) : el('p', { class: 'small muted' }, 'Vazio: o próximo traço que ele aprender entra aqui.')]);
+      if (bt && bt.lock) row.appendChild(el('p', { class: 'small muted' }, 'Trancado: destranque para trocar.'));
+      else {
+        const curKey = bt ? btraitKey(bt) : null;
+        const others = (mon.btraits || []).filter((x, k) => k !== i).map(btraitKey);
+        const choices = (mon.learned || []).filter((k) => k !== curKey && !others.includes(k));
+        const opts = el('div', { class: 'row', style: { gap: '6px' } });
+        for (const k of choices) {
+          const d2 = BATTLE_TRAITS[k.split(':')[0]];
+          const chosen = pending && pending.slot === i && pending.trait === k;
+          opts.appendChild(el('button', { class: 'btn small trait-opt' + (chosen ? ' active' : ''), style: { color: d2.color }, onclick: () => Screens.lab(mon.id, 'traits', { slot: i, trait: k }) }, learnedLabel(k)));
+        }
+        if (bt) opts.appendChild(el('button', { class: 'btn small' + (pending && pending.slot === i && pending.trait === null ? ' active' : ''), onclick: () => Screens.lab(mon.id, 'traits', { slot: i, trait: null }) }, 'Esvaziar'));
+        if (!choices.length && !bt) row.appendChild(el('p', { class: 'small muted' }, 'Nenhum traço aprendido para pôr aqui ainda.'));
+        row.appendChild(opts);
+        if (pending && pending.slot === i) {
+          const k = pending.trait;
+          row.appendChild(confirm(k ? [el('span', { class: 'trait', style: { color: BATTLE_TRAITS[k.split(':')[0]].color } }, learnedLabel(k)), ' ' + battleTraitText(k.split(':')[0])] : 'Esvaziar o espaço.', 'Confirmar', 'lab.btrait', { id: mon.id, slot: i, trait: k }));
+        }
+      }
+      panel.appendChild(row);
+    }
+    // aprendidos e metas
+    panel.appendChild(el('h3', { style: { marginTop: '10px' } }, 'Aprendidos'));
+    panel.appendChild((mon.learned || []).length
+      ? el('div', { class: 'traits' }, mon.learned.map((k) => { const d = BATTLE_TRAITS[k.split(':')[0]]; return el('span', { class: 'trait', style: { color: d.color }, title: battleTraitText(k.split(':')[0]) }, learnedLabel(k)); }))
+      : el('p', { class: 'small muted' }, 'Ainda nenhum: lute para aprender (as metas estão abaixo).'));
+    panel.appendChild(UI.fold(el('b', null, 'Metas dos traços de batalha'), () => UI.traitGoals(mon), { cls: 'detail-more', open: true }));
   },
   // Níveis das partes: cada TIPO de parte (cabeça, braços, pernas/cauda, corpo, parte especial) sobe de 1 a 5
   // estrelas com DNA; trocar a parte mantém o nível. A ficha mostra o que cada estrela dá (a atual em destaque).
@@ -1701,7 +1757,7 @@ const Screens = {
         el('p', null, 'Subir de nível ajuda, em toda luta e para os dois lados: cada nível acima do alvo dá +' + Math.round(LEVEL_GAP.above * 100) + '% de dano e cada nível abaixo, −' + Math.round(LEVEL_GAP.below * 100) + '% (até ' + LEVEL_GAP.max + ' níveis de diferença). E cada monstro só enfrenta inimigos até ' + LEVEL_CAP + ' níveis acima dele: quem está mais abaixo fica de fora da luta. Mas planejar vale mais que alguns níveis, e contra chefes a Formação Completa vale ainda mais (+' + Math.round(FORMATION.full.dmg * FORMATION.bossMult * 100) + '%). O que mais pesa:'),
         el('ul', null, [
           li('Funções (saem da build): Tanque segura e protege, Suporte cura, Atacante, Atirador e Controlador causam o estrago. Não é o corpo que decide: um monstro de corpo pesado pode virar suporte ou atacante, conforme as habilidades, traços e reforços que você escolher. A função não dá atributos; o que conta são as peças. Tanque + Suporte + dano formam a Formação Completa (+' + Math.round(FORMATION.full.dmg * 100) + '% de dano e -' + Math.round(FORMATION.full.dmg * 100) + '% de dano recebido para todos).'),
-          li('Traços: cada um muda a luta de verdade. O traço principal é o cérebro do monstro: decide o jeito de lutar (o Estrategista guarda o controle para interromper quem conjura, o Protetor fica colado no aliado mais frágil, o Caçador persegue o mais ferido...). O traço principal que combina com a função vale 50% a mais (Afinidade); o segundo traço vale metade (efeitos e jeito de lutar). Troque traços no Laboratório.'),
+          li('Traços: cada monstro tem 3. O natural vem com ele e é o cérebro: decide o jeito de lutar (o Estrategista guarda o controle para interromper quem conjura, o Protetor fica colado no aliado mais frágil, o Caçador persegue o mais ferido...); se combina com a função, vale 50% a mais (Afinidade). Os 2 de batalha ele aprende lutando (cada um com uma meta: derrubar inimigos, curar, aguentar golpes, vencer chefes...). Tranque os que quiser manter e troque no Laboratório.'),
           li('Elementos: reações entre elementos diferentes, Ressonância entre iguais e Ataques Combinados quando dois monstros de elementos diferentes atacam juntos.'),
         ]),
         el('h3', null, 'Controle, esquiva e tamanho'),
@@ -1729,13 +1785,15 @@ const Screens = {
         el('h3', null, 'Atributos'),
         el('ul', null, statItems.concat([li('Tamanho: quanto maior, mais lento e mais fácil causar e receber críticos; também aumenta o peso e aparece no visual.'), li('Peso: dificulta ser empurrado, puxado ou arremessado.')])),
         el('h3', null, 'Funções (saem da build)'),
-        el('p', { class: 'small' }, 'A função é calculada pelas habilidades escolhidas, pelos traços e pelos reforços de DNA. Ela não dá atributos: conta para a Formação, para a afinidade do traço principal e para o jeito de o monstro lutar.'),
+        el('p', { class: 'small' }, 'A função é calculada pelas habilidades escolhidas, pelo traço natural e pelos reforços de DNA. Ela não dá atributos: conta para a Formação, para a afinidade do traço natural e para o jeito de o monstro lutar.'),
         el('ul', null, roleItems),
-        el('h3', null, 'Traços de personalidade'),
-        el('p', { class: 'small' }, 'Cada traço tem efeitos reais na luta e um jeito de lutar. O traço principal que combina com a função do monstro vale 50% a mais; o segundo traço vale metade.'),
+        el('h3', null, 'Traço natural (personalidade)'),
+        el('p', { class: 'small' }, 'Vem com o monstro: tem efeitos reais na luta e decide o jeito de lutar. Se combina com a função do monstro, vale 50% a mais.'),
         el('ul', null, traitItems),
-        el('h3', null, 'Vínculos'),
-        el('p', null, 'Monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos) ou Apaixonados (se um cair, o outro se enfurece).'),
+        el('h3', null, 'Traços de batalha'),
+        el('p', { class: 'small' }, 'Cada monstro tem 2 espaços para traços de batalha, que ele aprende lutando: cada um tem uma meta (veja na ficha do monstro, em Metas). Aprendido, entra num espaço vazio ou no lugar do mais antigo destrancado. Trancado (cadeado, de graça), nunca sai sozinho. No Laboratório você escolhe qual aprendido usar em cada espaço.'),
+        el('ul', null, BATTLE_TRAIT_IDS.map((id) => li(BATTLE_TRAITS[id].name + ': ' + battleTraitText(id)))),
+        el('p', null, 'Vínculos: monstros que lutam juntos muitas vezes (a partir de ' + BOND_TUNING.battlesToBond + ' batalhas) podem virar Companheiros (5x mais ataques conjuntos) ou Apaixonados (se um cair, o outro se enfurece): é um traço de batalha do par.'),
       ],
       economia: [
         el('h3', null, 'Ouro'),
@@ -1746,7 +1804,7 @@ const Screens = {
           li('Habilidades da build: escolha outra habilidade do leque da parte (' + skillCost({ level: 1 }) + ' DNA).'),
           li('Mutação: troca uma parte do corpo e você escolhe a habilidade do novo leque (' + mutationCost({ level: 1 }, 'head') + ' DNA; a parte especial, que muda o elemento, ' + mutationCost({ level: 1 }, 'special') + ').'),
           li('Atributos: +' + Math.round(GENE_STEP * 100) + '% por reforço, até ' + GENE_MAX + ' em cada atributo, sem passar do teto da família.'),
-          li('Traços: troca o traço principal ou o segundo (' + traitCost({ level: 1 }) + ' DNA).'),
+          li('Traços: troca o traço natural por outro da raça e escolhe qual traço de batalha aprendido usar em cada espaço (' + traitCost({ level: 1 }) + ' DNA); trancado, o traço não muda.'),
           li('Níveis das partes (1 a ' + PART_LV_MAX + ' estrelas): cabeça, braços, pernas/cauda, corpo e parte especial. O nível é do tipo de parte, então trocar a parte não perde as estrelas. Por estrela: +' + Math.round(PART_LV.power * 100) + '% de poder, +' + Math.round(PART_LV.effect * 100) + '% na duração dos efeitos e -' + Math.round(PART_LV.cost * 100) + '% de energia nas habilidades; +' + Math.round(PART_LV.passive * 100) + '% na passiva; marcas e reações mais fortes na parte especial.'),
         ]),
         el('h3', null, 'Cristais'),

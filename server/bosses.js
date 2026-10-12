@@ -153,7 +153,7 @@ function createBosses(H) {
       for (const x of list) {
         const r = settle(def, mapId, x, b, won, bossMon, null);
         db.savePlayer(x.accountId, x.p, Date.now());
-        out[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, monsterIds: x.mons.map((mm) => mm.copy.id) };
+        out[x.accountId] = { state: x.p, rewards: r.rewards, notes: r.notes, newTraits: r.newTraits, monsterIds: x.mons.map((mm) => mm.copy.id) };
       }
       return { setup, result, won, duration: b.time, members: out };
     });
@@ -209,12 +209,17 @@ function createBosses(H) {
     // XP pela diferença de nível (v0.24): o chefe comparado ao monstro mais fraco que este jogador levou
     const teamMin = Math.min(...x.mons.map((mm) => mm.m.level));
     const gapMult = G.levelXpMult(teamMin, bossMon.level);
+    const newTraits = [];
     for (const mm of x.mons) {
       const f = b.realFighters(0).find((ff) => ff.uid === mm.copy.id);
       const m = mm.m;
       m.ko = f.ko;
       m.hpFrac = f.ko ? 0 : G.clamp(f.hp / f.maxHp, 0.01, 1);
       m.battles = (m.battles || 0) + 1;
+      // traços de batalha (v0.43): os feitos desta luta contra o chefe e o que aprendeu com eles
+      H.progress.fitTraits(p, m);
+      H.progress.recordDeeds(m, f, { won, boss: true, pack: false, time: b.fightTime || 0 });
+      H.progress.learnFromDeeds(p, m, newTraits);
       if (!won) continue;
       m.wins = (m.wins || 0) + 1;
       const amount = Math.round(G.xpShare(xpTotal, x.mons.length) * (f.ko ? E.xpKoMult : 1) * xpMult * gapMult);
@@ -287,7 +292,7 @@ function createBosses(H) {
     } else p.stats.losses++;
     H.story.event(p, { type: 'items' }, notes, null);   // missões de juntar itens
     notes.push(...H.progress.check(p));
-    return { rewards, notes };
+    return { rewards, notes, newTraits };
   }
 
   // ---------------- Caçada aos Soberanos (v0.33) ----------------
@@ -403,7 +408,7 @@ function createBosses(H) {
     ctx.dirty = true;
     ctx.after = () => H.world.battleStarted(ctx.account.id);   // "em combate" no mapa enquanto a luta passa na tela
     return { battle: { id: H.newId('hunt'), setup }, result: H.outcome(b), won, boss: def.name, bossId: def.id, type: def.type, hunt: { level: t.level },
-      yours: x.mons.map((mm) => mm.copy.id), rewards: r.rewards, notes: r.notes };
+      yours: x.mons.map((mm) => mm.copy.id), rewards: r.rewards, notes: r.notes, newTraits: r.newTraits };
   }
 
   // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção e, se ele é o chefe da

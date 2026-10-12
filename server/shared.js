@@ -37,7 +37,7 @@ const FILES = [
 // o que o servidor usa do código compartilhado
 const EXPORTS = [
   'makeRng', 'hashString', 'clamp', 'round2',
-  'ELEMENTS', 'ELEMENT_IDS', 'TRAITS', 'TRAIT_IDS', 'BOND_TUNING', 'ABILITIES',
+  'ELEMENTS', 'ELEMENT_IDS', 'TRAITS', 'TRAIT_IDS', 'BOND_TUNING', 'BATTLE_TRAITS', 'BATTLE_TRAIT_IDS', 'BTRAIT_SLOTS', 'DEED_KEYS', 'btraitKey', 'battleTraitFx', 'battleTraitText', 'deedProgress', 'ABILITIES',
   'FAMILIES', 'FAMILY_IDS', 'PART_SLOTS', 'SLOT_ABILITY', 'STAT_KEYS', 'MAX_LEVEL',
   'BIOMES', 'BIOME_IDS', 'REACTIONS', 'POTIONS', 'POTION_IDS', 'WILD_POTION_IDS', 'potionEfficacy', 'potionShopLevel', 'potionStageMult', 'POTION_STAGE', 'isRareWild', 'RARE_RARITIES', 'bossPotions', 'ECONOMY', 'mutationCost',
   'GENE_STEP', 'GENE_MAX', 'PART_LV_MAX', 'PART_LV_SLOTS', 'PART_LV', 'geneLevel', 'partLv', 'migratePartLv', 'geneCost', 'partLvCost', 'traitCost', 'skillCost', 'partPool',

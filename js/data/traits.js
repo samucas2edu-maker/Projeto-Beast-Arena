@@ -6,14 +6,14 @@
 //  - um jeito de lutar (ai), somado a AI_BASE;
 //  - funções com que combina (roles): no traço PRINCIPAL de um monstro
 //    dessa função, os efeitos valem 50% a mais (Afinidade).
-// O segundo traço vale metade (efeitos e jeito de lutar).
-// Os traços de vínculo surgem de lutar junto muitas vezes.
+// Desde a v0.43 cada monstro tem um traço natural (este) e até 2 traços de batalha (BATTLE_TRAITS, mais abaixo).
+// Os traços de vínculo surgem de lutar junto muitas vezes (desde a v0.43, traços de batalha de um par).
 // =============================================================
 
 // CÉREBRO (v0.18): o traço principal decide o jeito de lutar (brain: o comportamento marcante de cada um, lido pelo
-// motor em js/battle.js com this.tw(f, traço)); o segundo traço vale metade. A tática da região (TACTICS) é só o quanto
+// motor em js/battle.js com this.tw(f, traço)); desde a v0.43 é o único traço de personalidade (o natural). A tática da região (TACTICS) é só o quanto
 // o monstro acerta na execução. Chefes lutam só com os comportamentos deles (sem cérebro).
-// Parâmetros de IA (valores somados a AI_BASE; o traço secundário conta 50%):
+// Parâmetros de IA (valores somados a AI_BASE):
 //  approach   : vontade de ir para cima do alvo (0..1+)
 //  keepDist   : distância extra que tenta manter do alvo (px)
 //  hold       : chance de segurar energia em vez de usar ataque básico
@@ -167,7 +167,84 @@ const TRAIT_IDS = Object.keys(TRAITS);
 // traço principal que combina com a função do monstro: efeitos x1,5
 const TRAIT_AFFINITY = 1.5;
 
-// Traços de vínculo (entre dois monstros da mesma equipe)
+// =============================================================
+// Traços de batalha (v0.43, pedido do dono do jogo: "cada monstro só pode ter 3 traços, 2 obtidos através de
+// comportamentos e 1 que já vem com ele de natureza; todos podem ser trancados e modificados no laboratório" e "mais
+// variedade de traços de batalha: Apaixonado e Companheiro não são o suficiente").
+//  - o traço NATURAL é o de personalidade (m.traits[0], o cérebro): vem com o monstro e só muda no Laboratório;
+//  - os DE BATALHA (BTRAIT_SLOTS espaços, m.btraits) nascem do que o monstro faz nas lutas: o servidor soma os feitos
+//    de cada um (m.deeds: DEED_KEYS, de f.stats e do tipo da luta) e, quando um feito chega à meta (goal), o monstro
+//    aprende o traço (m.learned, para sempre) e ele entra num espaço vazio ou no lugar do mais antigo destrancado;
+//    trancado (lock) nunca sai sozinho. No Laboratório o jogador tranca e destranca (de graça) e escolhe qual aprendido
+//    usar em cada espaço (DNA). Os vínculos (Companheiros, Apaixonados) são de um par (p.bonds): o par aprende junto
+//    e o vínculo vale na luta se pelo menos um dos dois o usa.
+// Efeitos pelo mesmo vocabulário (fx) dos traços de personalidade, sem afinidade e sem mexer no cérebro; vsBoss e
+// vsPack (dano em chefes e em bandos) só existem aqui. Monstro sem traço de batalha luta como sempre.
+// =============================================================
+const BTRAIT_SLOTS = 2;
+// os feitos que o servidor soma por monstro (healed, tanked e shielded em vezes a vida máxima dele; ccTime em segundos)
+const DEED_KEYS = ['battles', 'kos', 'healed', 'tanked', 'shielded', 'interrupts', 'ccTime', 'clutch', 'bosses', 'packs', 'long', 'dodges', 'reactions'];
+const BATTLE_TRAITS = {
+  veteran:     { name: 'Veterano', color: '#c9a66b', goal: { deed: 'battles', n: 50 }, how: 'lutar 50 batalhas',
+    desc: '+6% de vida máxima e +3% de Defesa.', fx: { hp: 0.06, def: 0.03 } },
+  executioner: { name: 'Carrasco', color: '#ff5d5d', goal: { deed: 'kos', n: 30 }, how: 'derrubar 30 inimigos',
+    desc: '+15% de dano em alvos com menos de 40% de vida.', fx: { execute: 0.15 } },
+  medic:       { name: 'Socorrista', color: '#7dffb0', goal: { deed: 'healed', n: 15 }, how: 'curar o equivalente a 15 vezes a própria vida',
+    desc: 'Curas e escudos que faz 12% mais fortes.', fx: { heal: 0.12 } },
+  bulwark:     { name: 'Baluarte', color: '#8fb3ff', goal: { deed: 'tanked', n: 25 }, how: 'receber o equivalente a 25 vezes a própria vida em dano',
+    desc: '-6% de dano recebido.', fx: { dmgTaken: -0.06 } },
+  shieldbearer: { name: 'Escudeiro', color: '#9fe0ff', goal: { deed: 'shielded', n: 10 }, how: 'dar escudos que somam 10 vezes a própria vida',
+    desc: 'Recebe 8% do dano dos aliados ao lado dele no lugar deles e tem +2% de Defesa.', fx: { guard: 0.08, def: 0.02 } },
+  interceptor: { name: 'Interceptador', color: '#ffd166', goal: { deed: 'interrupts', n: 20 }, how: 'interromper 20 conjurações',
+    desc: 'Começa a luta com +12 de energia.', fx: { startEnergy: 12 } },
+  controller:  { name: 'Mestre do Controle', color: '#c49bff', goal: { deed: 'ccTime', n: 120 }, how: 'somar 120 s de controle nos inimigos',
+    desc: '8% de chance, ao acertar, de deixar o alvo Lento, Enfraquecido ou Cego por 2 s.', fx: { trick: 0.08 } },
+  survivor:    { name: 'Sobrevivente', color: '#9be15d', goal: { deed: 'clutch', n: 5 }, how: 'vencer 5 lutas de pé com menos de 20% da vida',
+    desc: 'Com menos de 30% de vida recebe 15% menos dano; uma vez por luta, um golpe fatal o deixa com 1 de vida.', fx: { lastStand: 0.15 } },
+  giantSlayer: { name: 'Matador de Gigantes', color: '#ff9d5c', goal: { deed: 'bosses', n: 3 }, how: 'vencer 3 lutas contra chefes',
+    desc: '+10% de dano em chefes.', fx: { vsBoss: 0.1 } },
+  packHunter:  { name: 'Caçador de Bandos', color: '#ffb36b', goal: { deed: 'packs', n: 15 }, how: 'vencer 15 bandos',
+    desc: '+10% de dano em monstros de bando.', fx: { vsPack: 0.1 } },
+  tireless:    { name: 'Incansável', color: '#5fd4c4', goal: { deed: 'long', n: 15 }, how: 'lutar 15 batalhas de mais de 60 s',
+    desc: '+6% de energia por segundo.', fx: { regen: 0.06 } },
+  swift:       { name: 'Ligeiro', color: '#b8f1ff', goal: { deed: 'dodges', n: 40 }, how: 'esquivar 40 golpes',
+    desc: '+6% de velocidade de movimento e +4% de velocidade de ataque.', fx: { move: 0.06, atkSpd: 0.04 } },
+  elementalist: { name: 'Elementalista', color: '#ff8af0', goal: { deed: 'reactions', n: 40 }, how: 'causar 40 reações de elemento',
+    desc: 'Reações elementais que causa são 18% mais fortes.', fx: { reaction: 0.18 } },
+  // vínculos (de um par): o par aprende junto depois de lutar junto (BOND_TUNING)
+  companions:  { name: 'Companheiros', color: '#5fd4c4', bond: true, how: 'lutar muitas vezes ao lado do mesmo monstro',
+    desc: 'Com o parceiro: 5x mais costume de usar habilidades em conjunto (Ataque Conjunto).' },
+  lovers:      { name: 'Apaixonados', color: '#ff7eb6', bond: true, how: 'lutar muitas vezes ao lado do mesmo monstro',
+    desc: 'Se o parceiro for nocauteado, se enfurece.' },
+};
+const BATTLE_TRAIT_IDS = Object.keys(BATTLE_TRAITS);
+// o traço de batalha que um espaço guarda: { id } ou, num vínculo, { id, partner } (o id do outro monstro do par)
+const btraitKey = (bt) => (bt ? bt.id + (bt.partner ? ':' + bt.partner : '') : '');
+// efeitos somados dos traços de batalha em uso (sem afinidade; os vínculos agem pelo par, não por fx)
+function battleTraitFx(btraits) {
+  const fx = {};
+  for (const bt of (btraits || []).slice(0, BTRAIT_SLOTS)) {
+    const t = bt && BATTLE_TRAITS[bt.id];
+    if (!t || !t.fx) continue;
+    for (const k in t.fx) fx[k] = (fx[k] || 0) + t.fx[k];
+  }
+  return fx;
+}
+// texto do traço de batalha (efeito e como se aprende)
+function battleTraitText(id) { const t = BATTLE_TRAITS[id]; return t ? t.desc + ' Aprende ao ' + t.how + '.' : ''; }
+// o quanto falta para cada traço de batalha que o monstro ainda não aprendeu (para a ficha e o Laboratório)
+function deedProgress(mon) {
+  const d = (mon && mon.deeds) || {}, learned = new Set(((mon && mon.learned) || []).map((k) => String(k).split(':')[0]));
+  const out = [];
+  for (const id of BATTLE_TRAIT_IDS) {
+    const t = BATTLE_TRAITS[id];
+    if (!t.goal) continue;
+    out.push({ id, have: Math.min(t.goal.n, Math.floor(d[t.goal.deed] || 0)), need: t.goal.n, done: learned.has(id) });
+  }
+  return out;
+}
+
+// Traços de vínculo (entre dois monstros da mesma equipe): desde a v0.43 são traços de batalha de par (acima)
 const BOND_TRAITS = {
   companions: {
     name: 'Companheiros', color: '#5fd4c4',
@@ -194,21 +271,19 @@ const BOND_TUNING = {
 // texto do traço: os efeitos e o jeito de lutar
 function traitText(id) { const t = TRAITS[id]; return t ? t.desc + ' Na luta: ' + t.brain : ''; }
 
-// peso de cada traço no cérebro do monstro: o principal 1, o segundo 0,5
+// o cérebro do monstro: o traço natural (v0.43: um só; antes da v0.43 havia um segundo traço de personalidade, que
+// valia a metade e saiu com os traços de batalha)
 function brainOf(traits) {
   const w = {};
-  (traits || []).slice(0, 2).forEach((tid, i) => { if (TRAITS[tid] && w[tid] == null) w[tid] = i === 0 ? 1 : 0.5; });
+  const tid = (traits || [])[0];
+  if (TRAITS[tid]) w[tid] = 1;
   return w;
 }
 
 function traitAi(traits) {
   const ai = Object.assign({}, AI_BASE);
-  traits.forEach((tid, i) => {
-    const t = TRAITS[tid];
-    if (!t) return;
-    const w = i === 0 ? 1 : 0.5;
-    for (const k in t.ai) ai[k] = (ai[k] || 0) + t.ai[k] * w;
-  });
+  const t = TRAITS[(traits || [])[0]];
+  if (t) for (const k in t.ai) ai[k] = (ai[k] || 0) + t.ai[k];
   ai.hold = clamp(ai.hold, 0, 0.95);
   ai.dodge = clamp(ai.dodge, 0, 0.95);
   ai.evade = clamp(ai.evade, 0, 0.3);
@@ -220,15 +295,16 @@ function traitAi(traits) {
   return ai;
 }
 
-// Efeitos somados dos traços (principal x1, ou x1,5 com afinidade; segundo x0,5)
-function traitFx(traits, role) {
+// Efeitos do traço natural (x1, ou x1,5 com afinidade) somados aos dos traços de batalha em uso (v0.43)
+function traitFx(traits, role, btraits) {
   const fx = {};
-  (traits || []).forEach((tid, i) => {
-    const t = TRAITS[tid];
-    if (!t || !t.fx) return;
-    const w = i === 0 ? (role && t.roles.includes(role) ? TRAIT_AFFINITY : 1) : 0.5;
+  const t = TRAITS[(traits || [])[0]];
+  if (t && t.fx) {
+    const w = role && t.roles.includes(role) ? TRAIT_AFFINITY : 1;
     for (const k in t.fx) fx[k] = (fx[k] || 0) + t.fx[k] * w;
-  });
+  }
+  const b = battleTraitFx(btraits);
+  for (const k in b) fx[k] = (fx[k] || 0) + b[k];
   return fx;
 }
 const hasAffinity = (traits, role) => !!(traits && traits[0] && TRAITS[traits[0]] && role && TRAITS[traits[0]].roles.includes(role));

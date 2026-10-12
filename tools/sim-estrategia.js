@@ -120,7 +120,7 @@ function withAffinity(m) {
   const allowed = Object.keys(G.FAMILIES[m.family].traitWeights).filter((t) => G.TRAITS[t] && G.TRAITS[t].roles.includes(role));
   if (allowed.length && !G.hasAffinity(m.traits, role)) {
     allowed.sort((a, b) => (G.FAMILIES[m.family].traitWeights[b] || 0) - (G.FAMILIES[m.family].traitWeights[a] || 0));
-    m.traits = [allowed[0]].concat(m.traits.filter((t) => t !== allowed[0]).slice(0, 1));
+    m.traits = [allowed[0]];   // (v0.43: um traço natural só)
   }
   return m;
 }

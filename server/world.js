@@ -578,7 +578,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     if (!mine) { send(s, { t: 'err', text: 'A luta contra o chefe não pôde começar.' }); return; }
     s.bossBusyUntil = Date.now() + BOSS_MIN_GAP;
     setStatus(s, 'fight');
-    send(s, { t: 'boss.fight', battle: { id: newId('boss'), setup: r.setup }, result: r.result, won: r.won, boss: bs.def.name, bossId: bs.def.id, type: bs.def.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+    send(s, { t: 'boss.fight', battle: { id: newId('boss'), setup: r.setup }, result: r.result, won: r.won, boss: bs.def.name, bossId: bs.def.id, type: bs.def.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, newTraits: mine.newTraits, state: mine.state });
     api.refreshVisibility(s.accountId, mine.state);
     // vencido, o Soberano dá lugar a outro (sorteado agora): o mapa deste jogador passa a mostrar o próximo
     if (r.won) {
@@ -631,7 +631,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       if (!o || !mine) continue;
       o.bossBusyUntil = t + BOSS_MIN_GAP;
       setStatus(o, 'fight');
-      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, bossId: d.id, type: d.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, bossId: d.id, type: d.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, newTraits: mine.newTraits, state: mine.state });
       api.refreshVisibility(m.accountId, mine.state);
     }
   }
@@ -930,7 +930,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
         continue;
       }
       setStatus(o, 'fight');
-      send(o, { t: 'challenge.fight', battle, result: r.result, won: r.won, pack, leader: s.char.name, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, state: mine.state });
+      send(o, { t: 'challenge.fight', battle, result: r.result, won: r.won, pack, leader: s.char.name, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, newTraits: mine.newTraits, state: mine.state });
       api.refreshVisibility(o.accountId, mine.state);
     }
   }

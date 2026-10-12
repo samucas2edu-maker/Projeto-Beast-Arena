@@ -658,8 +658,8 @@ section('Funções saem da build: tanque protege, provocação, formação, ress
   check('quem protege recebe a parte dele (80% dela)', Math.abs((hpT - ft.hp) - far * 0.3 * 0.8) < 1e-6);
   bt.addStatus(fe, 'taunted', 3, { src: ft }, ft);
   check('provocado: só mira quem provocou', bt.chooseTarget(fe, bt.enemiesOf(fe, true)) === ft);
-  check('traço principal com afinidade vale 50% a mais; o segundo, metade',
-    Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && Math.abs(traitFx(['aggressive', 'protector'], 'striker').guard - 0.075) < 1e-9);
+  check('traço natural com afinidade vale 50% a mais; desde a v0.43 não há segundo traço de personalidade (o que vier depois não conta)',
+    Math.abs(traitFx(['protector'], 'tank').guard - 0.225) < 1e-9 && Math.abs(traitFx(['protector'], 'striker').guard - 0.15) < 1e-9 && !traitFx(['aggressive', 'protector'], 'striker').guard);
 }
 
 section('Descrições: toda habilidade tem ficha detalhada, com os números tirados dos próprios dados');
@@ -1017,12 +1017,12 @@ section('Traços com efeito real');
   check('... só uma vez por luta', fb.ko);
 }
 
-section('Traços ditam a IA (v0.18): o traço principal é o cérebro, o segundo vale metade');
+section('Traços ditam a IA (v0.18): o traço natural é o cérebro (v0.43: um só)');
 {
   check('todo traço tem o seu comportamento (brain) e o motor usa cada um', TRAIT_IDS.every((id) => TRAITS[id].brain && TRAITS[id].brain.length > 20)
     && TRAIT_IDS.every((id) => new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))),
     TRAIT_IDS.filter((id) => !new RegExp('W\\.' + id + '\\b|tw\\(f, \'' + id + '\'\\)|brain\\.' + id + '\\b').test(fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8'))).join());
-  check('o principal vale 1 e o segundo 0,5; chefe não tem cérebro', JSON.stringify(brainOf(['strategist', 'caretaker'])) === '{"strategist":1,"caretaker":0.5}'
+  check('o natural vale 1 (o que vier depois não conta); chefe não tem cérebro', JSON.stringify(brainOf(['strategist', 'caretaker'])) === '{"strategist":1}'
     && Object.keys(arena([mon({ family: 'canine', seed: 1201 })], [Object.assign(mon({ family: 'canine', seed: 1202 }), { boss: { hp: 2 } })]).fighters[1].brain).length === 0);
   const A = ABILITIES, setup = (brain, n) => {
     const bt = arena([mon({ family: 'canine', seed: 1203 }), mon({ family: 'fish', seed: 1204 })], Array.from({ length: n || 2 }, (_, i) => mon({ family: 'reptile', seed: 1210 + i })));
@@ -1313,6 +1313,56 @@ section('Poções por estágio, curas mais caras e bandos mais difíceis (v0.42)
   check('a Ilha dos Desafios fica igual (o extra da ilha desceu na mesma proporção)', Math.abs(PACK.hp[4] * CHALLENGE.hp - 0.715 * 3.5) < 1e-9 && Math.abs(PACK.dmg[4] * CHALLENGE.dmg - 0.63 * 2.8) < 1e-9);
   check('vencer um bando rende mais que um Alfa (ECONOMY.packMult) e o servidor usa packTierOf', ECONOMY.packMult > 1
     && /enc\.pack \? G\.packTierOf\(tier\)/.test(gsrc) && /pack: enc\.pack \? G\.packTierOf\(tier\) : undefined/.test(gsrc) && /rec\.setup\.mode === 'pack' \? E\.packMult : 1/.test(gsrc));
+}
+
+section('Traços: 1 natural e 2 de batalha, aprendidos lutando (v0.43)');
+{
+  check('15 traços de batalha (com os vínculos), cada um com nome, cor, texto e, os de feito, uma meta e efeitos', BATTLE_TRAIT_IDS.length >= 15
+    && BATTLE_TRAIT_IDS.every((id) => { const t = BATTLE_TRAITS[id]; return t.name && t.color && t.desc && t.how && (t.bond || (t.goal && DEED_KEYS.includes(t.goal.deed) && t.goal.n > 0 && t.fx && Object.keys(t.fx).length)); })
+    && BATTLE_TRAIT_IDS.filter((id) => BATTLE_TRAITS[id].bond).sort().join() === 'companions,lovers');
+  check('nenhum traço de batalha repete o nome de um traço de personalidade ou de outro de batalha', new Set(BATTLE_TRAIT_IDS.map((id) => BATTLE_TRAITS[id].name).concat(TRAIT_IDS.map((id) => TRAITS[id].name))).size === BATTLE_TRAIT_IDS.length + TRAIT_IDS.length);
+  // todo efeito dos traços de batalha é lido pelo motor (o mesmo vocabulário dos traços de personalidade, mais vsBoss e vsPack)
+  const bsrc = fs.readFileSync(path.join(ROOT, 'js/battle.js'), 'utf8');
+  const keys = [...new Set(BATTLE_TRAIT_IDS.flatMap((id) => Object.keys(BATTLE_TRAITS[id].fx || {})))];
+  check('todo efeito dos traços de batalha é lido pelo motor', keys.every((k) => new RegExp('(tfx|tf|t)\\.' + k + '\\b').test(bsrc)), keys.filter((k) => !new RegExp('(tfx|tf|t)\\.' + k + '\\b').test(bsrc)).join());
+  check('2 espaços de batalha; os efeitos somam com o do natural (sem afinidade)', BTRAIT_SLOTS === 2
+    && Math.abs(traitFx(['hunter'], 'striker', [{ id: 'executioner' }]).execute - (0.3 * TRAIT_AFFINITY + BATTLE_TRAITS.executioner.fx.execute)) < 1e-9
+    && !traitFx(['hunter'], null, [{ id: 'companions', partner: 'x' }]).dmg);
+  const gen = generateMonster({ family: 'canine', level: 10, rng: makeRng(77) });
+  check('monstro gerado tem só o traço natural', gen.traits.length === 1 && TRAITS[gen.traits[0]]);
+  // mesma semente, o mesmo monstro de antes (o sorteio do antigo segundo traço continua, sem uso)
+  const g1 = generateMonster({ family: 'feline', level: 20, rng: makeRng(5150) }), g2 = generateMonster({ family: 'feline', level: 20, rng: makeRng(5150) });
+  const noId = (m) => JSON.stringify(Object.assign({}, m, { id: null }));
+  check('a geração continua determinística', noId(g1) === noId(g2));
+  // Matador de Gigantes e Caçador de Bandos: dano a mais só no alvo certo
+  const A1 = mon({ family: 'canine', seed: 4301 }), B1 = mon({ family: 'reptile', seed: 4302 });
+  A1.btraits = [{ id: 'giantSlayer' }, { id: 'packHunter' }];
+  const bt = arena([A1], [B1]);
+  const [fa, fb] = bt.fighters;
+  const base = bt.dmgDealtMult(fa, fb);
+  fb.boss = { dmg: 1 };
+  const vsBoss = bt.dmgDealtMult(fa, fb);
+  fb.boss = null; fb.pack = { n: 3, lead: false, tier: 0 };
+  const vsPack = bt.dmgDealtMult(fa, fb) / bt.packDmg(fb, fa) * (bt.packDmg(fb, fa) || 1);
+  check('Matador de Gigantes: +' + Math.round(BATTLE_TRAITS.giantSlayer.fx.vsBoss * 100) + '% de dano em chefe', Math.abs(vsBoss / base - (1 + BATTLE_TRAITS.giantSlayer.fx.vsBoss)) < 1e-9, (vsBoss / base).toFixed(3));
+  check('Caçador de Bandos: +' + Math.round(BATTLE_TRAITS.packHunter.fx.vsPack * 100) + '% de dano em monstro de bando', Math.abs(vsPack / base - (1 + BATTLE_TRAITS.packHunter.fx.vsPack)) < 1e-6, (vsPack / base).toFixed(3));
+  // sem traço de batalha, a luta é a mesma de sempre (lutas iguais no servidor e no aparelho)
+  const viaJson = (x) => JSON.parse(JSON.stringify(x));
+  const sA = [mon({ family: 'bird', seed: 4310 }), mon({ family: 'ghost', seed: 4311 })], sB = [mon({ family: 'feline', seed: 4312 })];
+  const c1 = battleChecksum(runToEnd(new Battle({ teamA: viaJson(sA), teamB: viaJson(sB), biome: 'forest', seed: 99, headless: true, mode: 'trainer' })));
+  const c2 = battleChecksum(runToEnd(new Battle({ teamA: viaJson(sA).map((m) => Object.assign(m, { btraits: [] })), teamB: viaJson(sB), biome: 'forest', seed: 99, headless: true, mode: 'trainer' })));
+  check('espaços de batalha vazios não mudam a luta', c1 === c2);
+  // o andamento das metas
+  const pm = { deeds: { kos: 12, battles: 60 }, learned: ['veteran'] };
+  const prog = deedProgress(pm);
+  check('metas: quanto falta para cada traço de feito (o aprendido aparece como aprendido)', prog.find((x) => x.id === 'executioner').have === 12 && prog.find((x) => x.id === 'executioner').need === BATTLE_TRAITS.executioner.goal.n
+    && prog.find((x) => x.id === 'veteran').done && !prog.some((x) => x.id === 'companions'));
+  // a tela e o servidor
+  const gsrc = fs.readFileSync(path.join(ROOT, 'server/game.js'), 'utf8'), psrc = fs.readFileSync(path.join(ROOT, 'server/progress.js'), 'utf8');
+  check('o servidor soma os feitos e ensina os traços nas lutas da natureza, de chefe e da ilha',
+    /progress\.recordDeeds\(m, b\.fighters\.find/.test(gsrc) && /H\.progress\.recordDeeds\(m, f, \{ won, boss: true/.test(fs.readFileSync(path.join(ROOT, 'server/bosses.js'), 'utf8'))
+    && /H\.progress\.recordDeeds\(mm\.m, f, \{ won, boss: false, pack: true/.test(fs.readFileSync(path.join(ROOT, 'server/challenge.js'), 'utf8')) && /function learnFromDeeds/.test(psrc));
+  check('o Laboratório só põe em uso traço que o monstro aprendeu e respeita o cadeado', /m\.learned\.includes\(a\.trait\)/.test(gsrc) && /cur && cur\.lock/.test(gsrc) && /m\.natLock\) fail/.test(gsrc));
 }
 
 section('Níveis de 1 a 100 e experiência');
@@ -1965,7 +2015,9 @@ section('Demonstração das habilidades (v0.18): ver em ação antes de escolher
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('index.html carrega js/abdemo.js depois de js/skillfx.js', idx.indexOf('js/abdemo.js') > idx.indexOf('js/skillfx.js') && idx.indexOf('js/skillfx.js') > 0);
   const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), game = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
-  check('a ficha de cada habilidade tem "Ver em ação" e o Laboratório mostra a habilidade em ação antes de trocar', /Ver em ação/.test(ui) && /UI\.abilityDemo\(/.test(game));
+  // (v0.43) no Laboratório cada opção do leque e de mutação é uma ficha com "Ver em ação" usando o próprio monstro já com ela
+  check('a ficha de cada habilidade tem "Ver em ação" e o Laboratório mostra a habilidade em ação antes de trocar', /Ver em ação/.test(ui)
+    && /labSkillPicker[\s\S]*UI\.abilityRow\(ABILITIES\[a\][^;]*mon: preview/.test(game) && /labPartPicker[\s\S]*UI\.abilityRow\(ABILITIES\[a\][^;]*mon: pv/.test(game));
 }
 
 section('Determinismo: o aparelho reproduz exatamente a luta decidida pelo servidor');
