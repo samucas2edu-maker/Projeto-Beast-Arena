@@ -3310,9 +3310,10 @@ section('Ajustes da v0.47.1: a tela inicial, a barra de cima e o "liberar tudo" 
   check('o "liberar tudo" é só de administrador, pede confirmação e fica no histórico da moderação',
     /Cmd\['mod\.unlockAll'\] = \(ctx, a\) => \{\s*staffCtx\(ctx, true\);\s*if \(a\.confirm !== true\)/.test(mod) && /log\(ctx\.account\.id, 'liberar tudo'/.test(mod)
     && /Game\.cmd\('mod\.unlockAll', \{ confirm: true \}\)/.test(sy) && /'Liberar tudo nesta conta'/.test(sy));
-  check('os monstros da conta de teste não aparecem para vender no Mercado e ficam apagados na troca (o servidor também recusa)',
-    /!\(m\.origin && m\.origin\.type === 'global'\) && !m\.admin && m\.level <= lvMax/.test(sy) && /const off = high \|\| !!m\.admin;/.test(so)
-    && /if \(m\.admin\) fail\(409/.test(read('server/market.js')) && /if \(m\.admin\) fail\(409/.test(read('server/social.js')));
+  check('os monstros da conta de teste e os presentes da equipe (v0.51) não aparecem para vender no Mercado e ficam apagados na troca (o servidor também recusa)',
+    /!\(m\.origin && m\.origin\.type === 'global'\) && !m\.admin && !m\.gift && m\.level <= lvMax/.test(sy) && /const off = high \|\| !!m\.admin \|\| !!m\.gift;/.test(so)
+    && /if \(m\.admin\) fail\(409/.test(read('server/market.js')) && /if \(m\.admin\) fail\(409/.test(read('server/social.js'))
+    && /if \(m\.gift\) fail\(409/.test(read('server/market.js')) && /if \(m\.gift\) fail\(409/.test(read('server/social.js')));
 }
 
 section('Código da tela sem nome solto (v0.47.2): o "sub is not defined" da lista de Eventos com a Caçada aos Soberanos');

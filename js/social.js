@@ -283,11 +283,13 @@ const Social = {
       grid.innerHTML = '';
       for (const m of all) {
         const high = m.level > lvMax;
-        // (v0.47.1) os monstros da conta de teste da administração não se trocam (o servidor também recusa)
-        const off = high || !!m.admin;
-        grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: true, locked: off, extra: m.admin ? el('div', { class: 'tiny danger-text' }, 'Conta de teste') : high ? el('div', { class: 'tiny danger-text' }, 'Acima do nível ' + lvMax) : null,
+        // (v0.47.1) os monstros da conta de teste da administração não se trocam (o servidor também recusa); (v0.51) nem
+        // os presentes da equipe, presos à conta
+        const off = high || !!m.admin || !!m.gift;
+        grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: true, locked: off, extra: m.admin ? el('div', { class: 'tiny danger-text' }, 'Conta de teste') : m.gift ? el('div', { class: 'tiny danger-text' }, 'Presente da equipe') : high ? el('div', { class: 'tiny danger-text' }, 'Acima do nível ' + lvMax) : null,
           onclick: () => {
             if (m.admin) { UI.toast(m.name + ' é da conta de teste da administração: não pode ser trocado.', 'warn', 4000); return; }
+            if (m.gift) { UI.toast(m.name + ' foi um presente da equipe e é preso à conta: não pode ser trocado.', 'warn', 4000); return; }
             if (high) { UI.toast(UI.tradeRule(s), 'warn', 5000); return; }
             if (pick.has(m.id)) pick.delete(m.id); else if (pick.size < 6) pick.add(m.id);
             renderGrid();

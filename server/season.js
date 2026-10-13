@@ -104,7 +104,10 @@ function createSeason(H) {
       if (track === 'premium' && !p.seasonPass.premium) fail(409, 'Prêmio do passe premium.');
       if (p.seasonPass.claimed[track].includes(i)) fail(409, 'Você já pegou esse prêmio.');
       p.seasonPass.claimed[track].push(i);
-      const got = H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1));
+      const given = {};
+      const got = H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1), given);
+      // (v0.51) o que a trilha premium deu fica anotado: o estorno da compra do passe tira também isso
+      if (track === 'premium') H.progress.logPaid(p, 'pass:' + p.seasonPass.season, given);
       ctx.dirty = true;
       ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);   // cosmético ganho já aparece no mundo
       return { got, notes: ['Passe, nível ' + (i + 1) + ': ' + got.join(', ')], pass: view(p) };
@@ -126,7 +129,9 @@ function createSeason(H) {
       for (const [i, track] of list) {
         const reward = c.tiers[i][track];
         p.seasonPass.claimed[track].push(i);
-        got.push(...H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1)));
+        const given = {};
+        got.push(...H.progress.applyRewards(p, reward, null, 'passe de temporada: nível ' + (i + 1), given));
+        if (track === 'premium') H.progress.logPaid(p, 'pass:' + p.seasonPass.season, given);
         add(reward);
       }
       ctx.dirty = true;

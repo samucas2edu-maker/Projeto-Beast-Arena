@@ -192,13 +192,19 @@ function createProgress(H) {
     if (G.GEAR_SLOTS.some((k) => g[k] === id)) return true;
     return d.kind === 'recipe' && !!p.recipes && Object.prototype.hasOwnProperty.call(p.recipes, d.recipe);
   }
-  function applyRewards(p, r, got, reason) {
+  // given (v0.51, opcional): anota o que entrou de fato ({ gold, crystals, dna, energy, potions, items, titles, cosmetics }),
+  // para o estorno de uma compra tirar exatamente isso (um item único repetido, por exemplo, entra como cristais)
+  function applyRewards(p, r, got, reason, given) {
     if (!r) return got || [];
     got = got || [];
-    if (r.gold) { gainGold(p, r.gold); got.push('+' + r.gold + ' ouro'); }
-    if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); got.push('+' + r.crystals + ' cristais'); }
-    if (r.dna) { gainDna(p, r.dna); got.push('+' + r.dna + ' DNA'); }
-    if (r.energy) { gainEnergy(p, r.energy); got.push('+' + r.energy + ' de energia'); }
+    const g = given || null;
+    const add = (k, n) => { if (g && n > 0) g[k] = (g[k] || 0) + n; };
+    const addIn = (k, id, n) => { if (g && n > 0) { g[k] = g[k] || {}; g[k][id] = (g[k][id] || 0) + n; } };
+    const push = (k, x) => { if (g) { g[k] = g[k] || []; if (!g[k].includes(x)) g[k].push(x); } };
+    if (r.gold) { gainGold(p, r.gold); add('gold', r.gold); got.push('+' + r.gold + ' ouro'); }
+    if (r.crystals) { gainCrystals(p, r.crystals, reason || 'recompensa'); add('crystals', r.crystals); got.push('+' + r.crystals + ' cristais'); }
+    if (r.dna) { gainDna(p, r.dna); add('dna', r.dna); got.push('+' + r.dna + ' DNA'); }
+    if (r.energy) { const e0 = energySync(p).v; gainEnergy(p, r.energy); add('energy', p.energy.v - e0); got.push('+' + r.energy + ' de energia'); }
     // XP (v0.36, das missões): para cada monstro da equipe ativa, com os bônus de quem paga (passe premium e assinatura)
     if (r.xp > 0) {
       const paid = paidXp(p), n = Math.round(r.xp * (1 + paid.pass + paid.sub));
@@ -212,20 +218,23 @@ function createProgress(H) {
         if (m.level > before) got.push(m.name + ' subiu para o nível ' + m.level);
       }
     }
-    for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; got.push('+' + n + ' ' + G.POTIONS[id].name); }
+    for (const [id, n] of Object.entries(r.potions || {})) { if (!G.POTIONS[id]) continue; p.potions[id] = (p.potions[id] || 0) + n; addIn('potions', id, n); got.push('+' + n + ' ' + G.POTIONS[id].name); }
     for (const [id, n] of Object.entries(r.items || {})) {
       if (!itemDef(id)) continue;
       // prêmio único (sela ou traje exclusivo, receita de evento) que o jogador já tem: vira cristais (v0.31)
-      if (uniqueOwned(p, id)) { gainCrystals(p, UNIQUE_SWAP, (reason || 'recompensa') + ': ' + itemName(id) + ' repetido'); got.push('+' + UNIQUE_SWAP + ' cristais (no lugar de ' + itemName(id) + ', que você já tem)'); continue; }
+      if (uniqueOwned(p, id)) { gainCrystals(p, UNIQUE_SWAP, (reason || 'recompensa') + ': ' + itemName(id) + ' repetido'); add('crystals', UNIQUE_SWAP); got.push('+' + UNIQUE_SWAP + ' cristais (no lugar de ' + itemName(id) + ', que você já tem)'); continue; }
+      const before = count(p, id);
       addItem(p, id, n);
+      addIn('items', id, count(p, id) - before);
       got.push('+' + n + ' ' + itemName(id));
     }
-    for (const t of r.titles || []) if (grantTitle(p, t)) got.push('título "' + t + '"');
+    for (const t of r.titles || []) if (grantTitle(p, t)) { push('titles', t); got.push('título "' + t + '"'); }
     for (const c of r.cosmetics || []) {
       if (!G.COSMETICS[c]) continue;
       if (!p.cosmetics) p.cosmetics = { owned: {} };
       if (!p.cosmetics.owned[c]) {
         p.cosmetics.owned[c] = Date.now();
+        push('cosmetics', c);
         got.push(G.COSMETICS[c].name);
         // ganhou e não usava nada desse tipo: já entra em uso (o mundo atualiza quando o jogador entrar de novo)
         if (!G.cosmeticOn(p, G.COSMETICS[c].kind, Date.now())) p.cosmetics[G.COSMETICS[c].kind] = c;
@@ -233,6 +242,83 @@ function createProgress(H) {
     }
     return got;
   }
+  // ---------------- estorno (v0.51, pedido do dono do jogo: o reembolso tira "tudo o que a compra deu") ----------------
+  // soma prêmios já entregues (o formato de given em applyRewards)
+  function mergeGiven(acc, g) {
+    if (!g) return acc;
+    for (const k of ['gold', 'crystals', 'dna', 'energy']) if (g[k] > 0) acc[k] = (acc[k] || 0) + g[k];
+    for (const k of ['potions', 'items']) for (const [id, n] of Object.entries(g[k] || {})) if (n > 0) { acc[k] = acc[k] || {}; acc[k][id] = (acc[k][id] || 0) + n; }
+    for (const k of ['titles', 'cosmetics']) for (const x of g[k] || []) { acc[k] = acc[k] || []; if (!acc[k].includes(x)) acc[k].push(x); }
+    return acc;
+  }
+  // o que a trilha premium (do passe ou de um evento) entregou: guardado por edição em p.paidClaims, para o estorno da
+  // compra do premium tirar também os prêmios já pegos. k: 'pass:<temporada>' ou 'event:<id>:<edição>'
+  const PAID_KEEP = 400 * 86400e3;
+  function logPaid(p, k, given) {
+    const t = Date.now();
+    p.paidClaims = (Array.isArray(p.paidClaims) ? p.paidClaims : []).filter((x) => x && t - x.at < PAID_KEEP);
+    let e = p.paidClaims.find((x) => x.k === k);
+    if (!e) { e = { k, at: t, g: {} }; p.paidClaims.push(e); }
+    mergeGiven(e.g, given);
+  }
+  function takePaid(p, k) {
+    const list = Array.isArray(p.paidClaims) ? p.paidClaims : [];
+    const e = list.find((x) => x && x.k === k);
+    p.paidClaims = list.filter((x) => x !== e);
+    return e ? e.g : null;
+  }
+  // tira de volta o que foi entregue: cristais, ouro e DNA mesmo que o saldo fique negativo (como os cristais sempre
+  // ficaram: gastar volta a valer só depois de chegar a zero); energia, poções e itens até onde há (o que já foi usado
+  // fica); itens equipados saem do equipamento; títulos e visuais deixam de ser do jogador (e de estar em uso).
+  // Devolve o que saiu (para a carta) e o que mudou no mundo (title, cosmetics, gear)
+  function revokeRewards(p, g, reason, accountId) {
+    const out = { lines: [], title: false, cosmetics: false, gear: false };
+    if (!g) return out;
+    if (g.crystals > 0) { revokeCrystals(p, g.crystals, reason); out.lines.push(g.crystals + ' cristais'); }
+    if (g.gold > 0) { p.gold -= g.gold; out.lines.push(g.gold + ' de ouro'); }
+    if (g.dna > 0) { p.dna -= g.dna; out.lines.push(g.dna + ' de DNA'); }
+    if (g.energy > 0) { const i = energySync(p); const n = Math.min(g.energy, i.v); if (n > 0) { p.energy.v = i.v - n; out.lines.push(n + ' de energia'); } }
+    for (const [id, n] of Object.entries(g.potions || {})) {
+      const have = (p.potions && p.potions[id]) || 0, k = Math.min(n, have);
+      if (k > 0) { p.potions[id] = have - k; out.lines.push(k + ' ' + (G.POTIONS[id] ? G.POTIONS[id].name : id)); }
+    }
+    for (const [id, n] of Object.entries(g.items || {})) {
+      let left = n;
+      const inBag = Math.min(left, count(p, id));
+      if (inBag > 0) { takeItem(p, id, inBag); left -= inBag; }
+      // o que sobra pode estar equipado (a sela, o traje, uma joia)
+      if (left > 0 && p.gear) {
+        for (const s of G.GEAR_SLOTS) {
+          if (left > 0 && p.gear[s] === id) {
+            p.gear[s] = null;
+            if (s === 'sela') p.gear.mounted = false;
+            left--;
+            out.gear = true;
+          }
+        }
+      }
+      const taken = n - left;
+      if (taken > 0) out.lines.push(taken + ' ' + itemName(id));
+    }
+    const ch = accountId ? db.characterByAccount(accountId) : null;
+    for (const t of g.titles || []) {
+      const i = p.titles.indexOf(t);
+      if (i < 0) continue;
+      p.titles.splice(i, 1);
+      out.lines.push('o título "' + t + '"');
+      if (ch && ch.title === t) { db.setCharacterTitle(accountId, null); out.title = true; }
+    }
+    for (const c of g.cosmetics || []) {
+      if (!p.cosmetics || !p.cosmetics.owned || !p.cosmetics.owned[c]) continue;
+      delete p.cosmetics.owned[c];
+      const kind = G.COSMETICS[c] ? G.COSMETICS[c].kind : null;
+      if (kind && p.cosmetics[kind] === c) p.cosmetics[kind] = null;
+      out.cosmetics = true;
+      out.lines.push(G.COSMETICS[c] ? G.COSMETICS[c].name : c);
+    }
+    return out;
+  }
+
   // pontos do Passe de Temporada por jogar (server/season.js)
   function passXp(p, kind, n) { return H.season ? H.season.addXp(p, kind, n) : 0; }
   // pinta a cor principal de um monstro (Tinta de Monstro da Loja de Cristais e Tintas do Domador); a secundária acompanha
@@ -439,9 +525,12 @@ function createProgress(H) {
   const cleanAttach = (a) => {
     if (!a) return null;
     const out = {};
-    for (const k of ['gold', 'crystals', 'dna']) if (a[k] > 0) out[k] = Math.floor(a[k]);
+    for (const k of ['gold', 'crystals', 'dna', 'energy']) if (a[k] > 0) out[k] = Math.floor(a[k]);
     for (const k of ['potions', 'items']) if (a[k] && Object.keys(a[k]).length) out[k] = Object.assign({}, a[k]);
     if (a.titles && a.titles.length) out.titles = a.titles.slice();
+    // (v0.51, presentes da equipe) visuais e monstros já prontos (feitos pelo servidor ao mandar a carta)
+    if (a.cosmetics && a.cosmetics.length) out.cosmetics = a.cosmetics.slice();
+    if (a.monsters && a.monsters.length) out.monsters = a.monsters.map((m) => JSON.parse(JSON.stringify(m)));
     return Object.keys(out).length ? out : null;
   };
   // carta para uma conta (com ou sem anexos); avisa se ela estiver no mundo
@@ -663,6 +752,15 @@ function createProgress(H) {
       if (!m.attach) fail(409, 'Essa carta não tem anexos.');
       if (m.claimed) fail(409, 'Você já pegou os anexos dessa carta.');
       const got = applyRewards(p, m.attach, null, 'correio: ' + m.subject);
+      // (v0.51) monstros de presente da equipe (m.gift: presos à conta), cada um com um id novo
+      for (const mon of m.attach.monsters || []) {
+        const x = JSON.parse(JSON.stringify(mon));
+        x.id = H.newId('m');
+        const where = H.addMonster(p, x);
+        seen(p, x);
+        got.push(x.name + ' (nível ' + x.level + ', ' + (where === 'team' ? 'na equipe' : 'na reserva') + ')');
+      }
+      if ((m.attach.cosmetics || []).length) ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);
       db.markMailClaimed(m.id);
       ctx.dirty = true;
       return { got, unread: db.unreadMail(ctx.account.id) };
@@ -678,7 +776,7 @@ function createProgress(H) {
   return {
     init, leveled, register, itemDef, itemName, count, addItem, takeItem, gainGold, gainCrystals, spendCrystals, revokeCrystals, gainDna, spendDna,
     energySync, energyOf, needEnergy, spendEnergy, gainEnergy, passXp, dailyTask, dailyMissionsOf,
-    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops, dyeMonster,
+    boostMult, boostWin, paidXp, xpBonus, applyRewards, drops, dyeMonster, mergeGiven, logPaid, takePaid, revokeRewards,
     seen, tamed, check, grantTitle, sendMail, dayOf, familyComplete, dexTamedCount,
     fitTraits, recordDeeds, learnFromDeeds, learnBond, bondInUse, autoEquip,
     describe,

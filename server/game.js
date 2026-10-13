@@ -31,16 +31,25 @@ const { createEvents } = require('./events');
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
 const STATE_VERSION = 5;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par); v0.44: etapas novas do tutorial; v0.46: marca de docilizado (trava das trocas)
-// nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
-const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
+// nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo. Desde a v0.51 só as letras do alfabeto
+// latino e os algarismos de 0 a 9: letras de outros alfabetos imitam as nossas (o "а" cirílico faz um "Samu" igual ao
+// de outro jogador) e os caracteres de preenchimento (Hangul Filler) deixavam o nome em branco
+const NAME_RE = /^[\p{Script=Latin}0-9][\p{Script=Latin}0-9 '-]{0,13}$/u;
 // nome do personagem (público, único): 3 a 16 letras, números, espaço, _ ou -
-const CHAR_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{2,15}$/u;
-const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sistema', 'servidor', 'suporte', 'beastarena', 'staff'];
+const CHAR_NAME_RE = /^[\p{Script=Latin}0-9][\p{Script=Latin}0-9 _-]{2,15}$/u;
+// nomes que imitam a equipe: no começo do nome (desde sempre) e, desde a v0.51, em qualquer palavra dele ("Oficial
+// Admin"); as palavras longas também dentro de outra ("OSistema")
+const RESERVED_NAMES = ['admin', 'administrador', 'administracao', 'moderador', 'moderacao', 'mod', 'gm', 'sistema', 'servidor', 'suporte', 'beastarena', 'staff', 'equipe'];
+function reservedName(name, key) {
+  const words = String(name).split(/[\s_-]+/).map(nameKey).filter(Boolean);
+  return RESERVED_NAMES.some((r) => key.startsWith(r) || (r.length >= 7 && key.includes(r))
+    || words.some((w) => w === r || (r.length >= 4 && w.startsWith(r))));
+}
 
 const { nameKey } = require('./names');
 const { asCreature } = require('./content');
 
-function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs, fightWatchMs, rankedTimes }) {
+function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs, fightWatchMs, rankedTimes, serverLog }) {
   const E = G.ECONOMY;
   const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
@@ -49,7 +58,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const fail = (status, msg) => { throw new HttpError(status, msg); };
   // H: ferramentas compartilhadas com os módulos (progresso, social, PvP, bosses, moderação)
-  const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM, duelWatchMs };
+  const H = { db, G, dev, world, C, fail, clone, rand, newSeed, newId, E, MAX_TEAM, duelWatchMs, serverLog: serverLog || (() => []) };
   // lutas contra chefes e contra jogadores (v0.45, pedido do dono do jogo: sem pular nem acelerar): a tela mostra a
   // luta inteira na velocidade normal e o servidor espera o tempo dela antes da próxima ação dessa luta (outra luta no
   // Coliseu, outra tentativa da Caçada, docilizar o chefe vencido): nem um aparelho modificado pula. fightWatchMs: o
@@ -116,7 +125,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     if (!CHAR_NAME_RE.test(n)) fail(400, 'Nome do personagem: de 3 a 16 letras, números, espaço, _ ou -.');
     const key = nameKey(n);
     if (key.length < 3) fail(400, 'Nome curto demais.');
-    if (RESERVED_NAMES.some((r) => key === r || key.startsWith(r))) fail(400, 'Esse nome é reservado. Escolha outro.');
+    if (reservedName(n, key)) fail(400, 'Esse nome é reservado. Escolha outro.');
     if (!moderation.nameOk(n)) fail(400, 'Esse nome não é permitido. Escolha outro.');
     return { name: n, key };
   };
@@ -307,6 +316,21 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const b = simulate(rec.setup);
     for (let i = 0; i < rec.refights; i++) { b.refight(E.refightHpFrac, rec.pick); G.runToEnd(b); }
     return b;
+  }
+  // revanches da docilização (v0.51): a luta de cada batalha fica guardada depois de cada tentativa e a próxima continua
+  // dali, em vez de refazer do zero a luta e todas as revanches (o custo crescia a cada tentativa: com ~120, um pedido
+  // travava o servidor por quase um segundo). Sem a guardada (o servidor reiniciou), refaz uma vez; e cada selvagem
+  // aceita até REFIGHT_MAX tentativas (depois da última revanche ele foge), para refazer nunca custar muito
+  const REFIGHT_MAX = 50, REFIGHT_KEEP = 200;
+  const refightCache = new Map();   // id da batalha -> { n: revanches já lutadas, b: a luta nesse ponto }
+  function battleAt(rec) {
+    const c = refightCache.get(rec.id);
+    refightCache.delete(rec.id);
+    return c && c.n === rec.refights ? c.b : replay(rec);
+  }
+  function keepBattle(rec, b) {
+    refightCache.set(rec.id, { n: rec.refights, b });
+    if (refightCache.size > REFIGHT_KEEP) refightCache.delete(refightCache.keys().next().value);
   }
   const outcome = (b) => ({
     winner: b.winner, endReason: b.endReason, checksum: G.battleChecksum(b),
@@ -1030,14 +1054,17 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       return { success: true, monster: mon, where, notes, chance };
     }
     // recusou: volta a lutar com 15% da vida (mesma arena, mesmo estado)
-    const b = replay(rec);
+    const b = battleAt(rec);
     b.refight(E.refightHpFrac, rec.pick);
     G.runToEnd(b);
     rec.refights++;
     persistHp(p, b);
-    rec.status = b.winner === 0 ? 'docilize' : 'escaped';
+    // na tentativa REFIGHT_MAX, mesmo vencido ele foge (fled: a tela mostra a fuga)
+    const fled = b.winner === 0 && rec.refights >= REFIGHT_MAX;
+    rec.status = b.winner === 0 && !fled ? 'docilize' : 'escaped';
     db.saveBattle(rec);
-    return { success: false, chance, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize' }) };
+    if (rec.status === 'docilize') keepBattle(rec, b);
+    return { success: false, chance, refight: Object.assign(outcome(b), { canDocilize: rec.status === 'docilize', fled: fled || undefined }) };
   };
   Cmd['battle.release'] = (ctx, a) => {
     need(ctx);
@@ -1225,6 +1252,17 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     gather: (account, node) => jobs.gather(account, node),
     // compra feita no app da Google Play: confere o token e entrega o pacote (assíncrono)
     verifyPlay: (account, body) => payments.verifyPlay(account, body),
+    // reembolso pelo painel da equipe (v0.51): só administrador; fora dos comandos porque espera a resposta da Google
+    async modRefund(account, a) {
+      if (moderation.roleOf(account.id) !== 'admin') fail(404, 'Comando desconhecido.');
+      const id = int(a.purchase, 'Compra', 1, 1e12);
+      const reason = a.reason == null || a.reason === '' ? '' : str(a.reason, 'Motivo', 200);
+      const pur = db.purchaseById(id);
+      if (!pur) fail(404, 'Compra não encontrada.');
+      const row = await payments.refundPurchase(id, reason);
+      db.insertModLog(account.id, 'reembolso', pur.account_id || null, moderation.packName(pur.product_id) + ' · compra ' + id + (pur.order_id ? ' · ' + pur.order_id : '') + (reason ? ' · ' + reason : ''), Date.now());
+      return { purchase: { id: row.id, status: row.status, voided: row.voided } };
+    },
     checkVoided: () => payments.checkVoided(),
     refreshSubs: () => payments.refreshSubs(),
     // lançamento (v0.39): pagamentos pendentes (Pix, boleto), confirmação na Play de novo e os avisos

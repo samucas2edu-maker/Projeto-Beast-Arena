@@ -1128,7 +1128,7 @@ Object.assign(Screens, {
     const s = Game.s;
     // (v0.46) só os que cabem na trava das trocas
     const lvMax = tradeLevelMax(s);
-    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global') && !m.admin && m.level <= lvMax);
+    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global') && !m.admin && !m.gift && m.level <= lvMax);
     if (Object.keys(s.monsters).length <= 1) { UI.toast('Você precisa ficar com pelo menos 1 monstro.', 'warn'); return; }
     if (!list.length) { UI.toast(UI.tradeRule(s), 'warn', 5000); return; }
     const ids = await Screens.pickMonsters({ title: 'Qual monstro vender?', list, max: 1, min: 1, allowKo: true, note: 'O monstro fica guardado no mercado até ser vendido, você cancelar ou passar 7 dias. Só aparecem os monstros até o nível ' + lvMax + ' (trava das trocas).', okLabel: 'Escolher preço' });
@@ -1303,7 +1303,8 @@ Object.assign(Screens, {
           el('span', { class: 'co-stake gold' }, [UI.itemIcon('gold', 16), ' +' + fmtInt(x.gold) + ' ouro']),
           el('span', { class: 'co-stake loss' }, [el('b', null, 'Derrota'), ' ' + x.loss + (x.loss === -1 ? ' ponto' : ' pontos')]),
         ]),
-        x.bot ? el('p', { class: 'small muted co-note' }, 'Gladiador do Coliseu: vale metade dos pontos, e as vitórias contra Gladiadores só levam até a faixa ' + Screens.pvpBotCap() + (x.win ? '.' : ' (você já chegou lá).')) : null,
+        x.bot ? el('p', { class: 'small muted co-note' }, 'Gladiador do Coliseu: vale metade dos pontos, e as vitórias contra Gladiadores só levam até a faixa ' + Screens.pvpBotCap() + (x.win ? '.' : ' (você já chegou lá).')
+          + ' Ele luta pelo menos no nível do seu monstro mais forte na luta.') : null,
       ]));
     }
   },
@@ -2023,7 +2024,21 @@ Object.assign(Screens, {
     const out = el('div', null);
     const search = () => { if (inp.value.trim()) Game.act(async () => Screens.modPlayerInfo(out, (await Net.cmd('mod.player', { name: inp.value.trim() })).player)); };
     if (name) setTimeout(search, 0);
-    return [el('div', { class: 'panel' }, el('div', { class: 'row' }, [inp, el('button', { class: 'btn primary', onclick: search }, 'Buscar')])), out];
+    // (v0.51) quem está no mundo agora (embaixo da busca; tocar no nome abre a ficha dele)
+    const online = el('div', { class: 'panel' }, el('p', { class: 'small muted' }, 'Carregando quem está no mundo...'));
+    Net.cmd('mod.online').then((r) => {
+      online.innerHTML = '';
+      online.appendChild(el('h2', null, r.online.length + (r.online.length === 1 ? ' jogador no mundo agora' : ' jogadores no mundo agora')));
+      if (!r.online.length) online.appendChild(el('p', { class: 'muted small' }, 'Ninguém no mundo agora.'));
+      for (const o of r.online.slice(0, 60)) {
+        online.appendChild(el('div', { class: 'mod-log' }, [
+          el('button', { class: 'btn small', onclick: () => Screens.moderation('player', o.name) }, o.name),
+          el('span', { class: 'small muted' }, ' ' + (o.map || '?') + (o.channel ? ' · canal ' + o.channel : '') + (o.party ? ' · em grupo' : '') + (o.since ? ' · desde ' + fmtDateShort(o.since) : '')),
+        ]));
+      }
+      if (r.online.length > 60) online.appendChild(el('p', { class: 'small muted' }, 'E mais ' + (r.online.length - 60) + '. Busque pelo nome.'));
+    }).catch(() => { online.innerHTML = ''; });
+    return [el('div', { class: 'panel' }, el('div', { class: 'row' }, [inp, el('button', { class: 'btn primary', onclick: search }, 'Buscar')])), out, online];
   },
   modPlayerInfo(box, p) {
     box.innerHTML = '';
@@ -2036,10 +2051,16 @@ Object.assign(Screens, {
       p.bannedUntil ? el('button', { class: 'btn small', onclick: () => doIt('mod.unban', {}, 'Suspensão retirada.') }, 'Tirar suspensão') : null,
       el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Avisar ' + p.name, [{ key: 'text', label: 'Aviso (vai também pelo correio)', type: 'textarea', max: 300 }], 'Enviar'); if (f && f.text) doIt('mod.warn', { text: f.text }, 'Aviso enviado.'); } }, 'Avisar'),
       el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Renomear ' + p.name, [{ key: 'to', label: 'Nome novo', max: 16 }], 'Renomear'); if (f && f.to) doIt('mod.rename', { to: f.to }, 'Personagem renomeado.'); } }, 'Renomear'),
+      // (v0.51) os registros (cristais, compras, trocas, Mercado, moderação), a ficha e levar de volta à vila
+      el('button', { class: 'btn small', onclick: () => Screens.modRecords(p.name, 'cristais') }, 'Registros'),
+      el('button', { class: 'btn small', onclick: () => Screens.modInspect(p.name) }, 'Ficha'),
+      el('button', { class: 'btn small', onclick: async () => { if (await UI.confirm('Levar ' + p.name + ' de volta à chegada da vila? Se estiver fora do jogo, vale na próxima vez que entrar.', 'Levar')) doIt('mod.unstuck', {}, p.name + ' vai para a vila.'); } }, 'Levar à vila'),
     ];
     if (Game.isAdmin()) {
       acts.push(el('button', { class: 'btn small', onclick: async () => { const f = await Screens.form('Cargo de ' + p.name, [{ key: 'role', label: 'Cargo', type: 'select', value: p.role, options: [['player', 'Jogador'], ['mod', 'Moderador'], ['admin', 'Administrador']] }], 'Salvar'); if (f) doIt('mod.role', { role: f.role }, 'Cargo atualizado.'); } }, 'Cargo'));
-      acts.push(el('button', { class: 'btn small gold', onclick: async () => { const f = await Screens.form('Presente para ' + p.name, [{ key: 'subject', label: 'Assunto', max: 80, value: 'Presente da equipe' }, { key: 'body', label: 'Texto', type: 'textarea', max: 2000 }, { key: 'gold', label: 'Ouro', type: 'number', value: 100 }], 'Enviar'); if (f) doIt('mod.mail', { subject: f.subject, body: f.body || undefined, gold: f.gold > 0 ? Math.round(f.gold) : undefined }, 'Presente enviado.'); } }, 'Presente'));
+      acts.push(el('button', { class: 'btn small gold', onclick: () => Screens.modGift(p.name) }, 'Presente'));
+      acts.push(el('button', { class: 'btn small gold', onclick: () => Screens.modMonster(p.name) }, 'Monstro'));
+      acts.push(el('button', { class: 'btn small danger', onclick: () => Screens.modTake(p.name) }, 'Retirar'));
     }
     box.appendChild(el('div', { class: 'panel' }, [
       el('h2', null, p.name + (p.title ? ' · ' + p.title : '')),
@@ -2061,6 +2082,20 @@ Object.assign(Screens, {
         el('div', { class: 'row' }, [text, el('button', { class: 'btn gold', onclick: () => { if (text.value.trim()) Game.act(async () => { await Net.cmd('mod.announce', { text: text.value.trim() }); text.value = ''; UI.toast('Anúncio enviado.', 'ok'); }); } }, 'Anunciar')]),
         el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'No chat do mapa, a equipe também pode usar /mod para ver os comandos rápidos.'),
       ]),
+      // (v0.51) os erros e avisos recentes do servidor (os últimos 200, do mais novo para o mais velho)
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Erros do servidor'),
+        (() => {
+          const out = el('div', { class: 'mod-errors small' });
+          const btn = el('button', { class: 'btn small', onclick: () => Game.act(async () => {
+            const r = await Net.cmd('mod.errors');
+            out.innerHTML = '';
+            if (!r.log.length) out.appendChild(el('p', { class: 'muted' }, 'Nenhum erro desde que o servidor ligou.'));
+            for (const x of r.log) out.appendChild(el('div', { class: 'mod-log' }, [el('span', { class: 'muted' }, fmtDateShort(x.at) + ' '), el('b', { class: x.level === 'error' ? 'danger-text' : 'gold-text' }, x.level === 'error' ? 'erro ' : 'aviso '), el('span', { class: 'mod-err-text' }, x.text)]));
+          }) }, 'Ver os erros recentes');
+          return el('div', null, [btn, out]);
+        })(),
+      ]),
       // (v0.47.1, pedido do dono do jogo) a conta de teste: tudo liberado nesta conta, de uma vez (o servidor confere o cargo)
       Game.s ? el('div', { class: 'panel' }, [
         el('h2', null, 'Liberar tudo nesta conta'),
@@ -2078,6 +2113,154 @@ Object.assign(Screens, {
       const r = await Game.cmd('mod.unlockAll', { confirm: true });
       Screens.topbar();
       UI.modal(el('ul', { class: 'small unlock-list' }, (r.notes || []).map((n) => el('li', null, n))), { title: 'Tudo liberado', narrow: true });
+    });
+  },
+
+  // ---------------- registros, ficha, presentes e ajustes (v0.51, pedido do dono do jogo) ----------------
+  // (o servidor confere o cargo em cada comando: moderador vê registros e a ficha e leva à vila; administrador dá,
+  // gera monstros, retira e reembolsa)
+  MOD_RECORDS: [['cristais', 'Cristais'], ['compras', 'Compras'], ['trocas', 'Trocas'], ['mercado', 'Mercado'], ['moderacao', 'Equipe']],   // Equipe: o que a equipe fez com ele
+  modRecords(name, kind) {
+    const box = el('div', null);
+    let m = null;
+    const load = (k) => Game.act(async () => {
+      const r = await Net.cmd('mod.records', { name, kind: k });
+      box.innerHTML = '';
+      box.appendChild(Screens.subTabs(Screens.MOD_RECORDS, k, (t) => load(t)));
+      const rows = r.records.map((x) => Screens.modRecordRow(name, k, x, () => load(k)));
+      box.appendChild(el('div', { class: 'mod-records' }, rows.length ? rows : [el('p', { class: 'muted small' }, 'Nada registrado.')]));
+    });
+    m = UI.modal(box, { title: 'Registros de ' + name });
+    load(kind);
+    return m;
+  },
+  modRecordRow(name, kind, x, reload) {
+    const when = el('span', { class: 'small muted' }, fmtDateShort(x.created) + ' ');
+    if (kind === 'cristais') return el('div', { class: 'mod-log' }, [when, el('b', { class: x.delta < 0 ? 'danger-text' : 'gold-text' }, (x.delta > 0 ? '+' : '') + fmtInt(x.delta)), ' · ' + x.reason + ' · saldo ' + fmtInt(x.balance)]);
+    if (kind === 'compras') {
+      const st = { credited: 'entregue', pending: 'pendente', canceled: 'cancelada', voided: 'estornada' }[x.status] || x.status;
+      return el('div', { class: 'mod-log' }, [when, el('b', null, x.name), ' · ' + st + (x.crystals ? ' · ' + x.crystals + ' cristais' : '') + (x.provider === 'teste' ? ' · compra de teste' : '') + (x.order ? ' · ' + x.order : ''),
+        Game.isAdmin() && x.status === 'credited' ? el('button', { class: 'btn small danger', style: { marginLeft: '6px' }, onclick: () => Screens.modRefund(name, x, reload) }, 'Reembolsar') : null]);
+    }
+    if (kind === 'trocas') return el('div', { class: 'mod-log' }, [when, 'com ', el('b', null, x.with), ' · deu: ' + x.gave + ' · recebeu: ' + x.got]);
+    if (kind === 'mercado') return el('div', { class: 'mod-log' }, [when, el('b', null, x.sold ? 'vendeu' : 'comprou'), ' ' + x.what + ' por ' + fmtInt(x.price) + ' cristais ' + (x.sold ? 'para ' : 'de ') + x.with]);
+    return el('div', { class: 'mod-log' }, [when, el('b', null, (x.actor_name || 'terminal') + ' '), x.action + (x.detail ? ' · ' + x.detail : '')]);
+  },
+  // reembolso de verdade (só administrador): a Google devolve o dinheiro e o jogo tira o que a compra deu
+  async modRefund(name, x, reload) {
+    const f = await Screens.form('Reembolsar "' + x.name + '" de ' + name, [{ key: 'reason', label: 'Motivo (vai para o histórico)', max: 200 }], 'Reembolsar', true);
+    if (!f) return;
+    const ok = await UI.confirm((x.provider === 'teste' ? 'Compra de teste: só sai do jogo o que ela deu.' : 'A Google Play devolve o dinheiro desta compra a ' + name + ' e o jogo tira o que ela deu (o que já foi gasto deixa o saldo negativo).') + ' Não dá para desfazer. Reembolsar?', 'Reembolsar', true);
+    if (!ok) return;
+    Game.act(async () => {
+      await Net.call('POST', 'api/mod/refund', { purchase: x.id, reason: f.reason || undefined });
+      UI.toast('Compra reembolsada.', 'ok');
+      reload();
+    });
+  },
+  // a ficha: moedas, energia, monstros (com a nota de perfeição), Bolsa, títulos e visuais
+  modInspect(name) {
+    Game.act(async () => {
+      const p = (await Net.cmd('mod.inspect', { name })).player;
+      const fmtTime = (t) => (t ? 'até ' + fmtDateShort(t) : 'não');
+      const items = Object.entries(p.items || {}).filter(([, n]) => n > 0).map(([id, n]) => n + 'x ' + (ITEMS[id] ? ITEMS[id].name : id));
+      const potions = Object.entries(p.potions || {}).filter(([, n]) => n > 0).map(([id, n]) => n + 'x ' + (POTIONS[id] ? POTIONS[id].name : id));
+      const gear = ['colar', 'anel1', 'anel2', 'sela', 'skin'].filter((s) => p.gear && p.gear[s]).map((s) => (ITEMS[p.gear[s]] ? ITEMS[p.gear[s]].name : p.gear[s]));
+      let m = null;
+      const monRow = (x) => el('div', { class: 'mod-log' }, [
+        el('b', null, x.name), ' · ' + (FAMILIES[x.family] ? FAMILIES[x.family].name : x.family) + ' de ' + (ELEMENTS[x.element] ? ELEMENTS[x.element].name : x.element) + ' · nível ' + x.level + ' · ' + x.grade + ' (' + x.pct + '%)'
+          + (x.team ? ' · equipe' : '') + (x.gift ? ' · presente' : '') + (x.admin ? ' · teste' : '') + (x.caught ? ' · docilizado por ele' : ''),
+        Game.isAdmin() ? el('button', { class: 'btn small danger', style: { marginLeft: '6px' }, onclick: async () => {
+          if (!(await UI.confirm('Tirar ' + x.name + ' (nível ' + x.level + ') de ' + name + '? Ele recebe uma carta. Não dá para desfazer.', 'Tirar', true))) return;
+          Game.act(async () => { await Net.cmd('mod.take', { name, monsters: [x.id] }); UI.toast(x.name + ' foi tirado.', 'ok'); if (m) m.close(); Screens.modInspect(name); });
+        } }, 'Tirar') : null,
+      ]);
+      m = UI.modal(el('div', null, [
+        el('p', { class: 'small' }, 'Ouro ' + fmtInt(p.gold) + ' · cristais ' + fmtInt(p.crystals) + ' · DNA ' + fmtInt(p.dna) + ' · energia ' + p.energy),
+        el('p', { class: 'small' }, 'Assinatura: ' + fmtTime(p.sub) + ' · Passe de 30 Dias: ' + fmtTime(p.pass) + ' · Passe de Temporada premium: ' + (p.seasonPremium ? 'sim' : 'não')),
+        el('p', { class: 'small muted' }, 'Vitórias ' + p.stats.wins + ' · docilizados ' + p.stats.docilized + ' · trocas ' + p.stats.trades + ' · maior nível ' + p.stats.maxLevel),
+        el('h3', null, 'Monstros (' + p.monsters.length + ')'), el('div', null, p.monsters.map(monRow)),
+        el('h3', null, 'Equipamento'), el('p', { class: 'small' }, gear.join(', ') || 'nada'),
+        el('h3', null, 'Bolsa'), el('p', { class: 'small' }, items.join(', ') || 'vazia'),
+        el('h3', null, 'Poções'), el('p', { class: 'small' }, potions.join(', ') || 'nenhuma'),
+        el('h3', null, 'Títulos'), el('p', { class: 'small' }, (p.titles || []).join(', ') || 'nenhum'),
+        el('h3', null, 'Visuais'), el('p', { class: 'small' }, (p.cosmetics || []).map((c) => (COSMETICS[c] ? COSMETICS[c].name : c)).join(', ') || 'nenhum'),
+      ]), { title: 'Ficha de ' + p.name });
+    });
+  },
+  // listas das escolhas dos formulários (pelo nome)
+  modOptions(ids, nameOf, none) {
+    return [['', none || '— nenhum —']].concat(ids.map((id) => [id, nameOf(id)]).sort((a, b) => a[1].localeCompare(b[1])));
+  },
+  // presente pelo correio (só administrador): moedas, energia, um item, uma poção, um título e um visual por carta
+  async modGift(name) {
+    const f = await Screens.form('Presente para ' + name, [
+      { key: 'subject', label: 'Assunto', max: 80, value: 'Presente da equipe' },
+      { key: 'body', label: 'Texto', type: 'textarea', max: 2000 },
+      { key: 'gold', label: 'Ouro', type: 'number', value: 0 },
+      { key: 'crystals', label: 'Cristais', type: 'number', value: 0 },
+      { key: 'dna', label: 'DNA', type: 'number', value: 0 },
+      { key: 'energy', label: 'Energia', type: 'number', value: 0 },
+      { key: 'item', label: 'Item', type: 'select', value: '', options: Screens.modOptions(ITEM_IDS, (id) => ITEMS[id].name) },
+      { key: 'itemN', label: 'Quantos do item', type: 'number', value: 1 },
+      { key: 'potion', label: 'Poção', type: 'select', value: '', options: Screens.modOptions(POTION_IDS, (id) => POTIONS[id].name, '— nenhuma —') },
+      { key: 'potionN', label: 'Quantas poções', type: 'number', value: 1 },
+      { key: 'title', label: 'Título (texto)', max: 40 },
+      { key: 'cosmetic', label: 'Visual', type: 'select', value: '', options: Screens.modOptions(COSMETIC_IDS, (id) => COSMETICS[id].name) },
+    ], 'Enviar');
+    if (!f) return;
+    const n = (v) => (v > 0 ? Math.round(v) : undefined);
+    const args = { name, subject: f.subject || 'Presente da equipe', body: f.body || undefined, gold: n(f.gold), crystals: n(f.crystals), dna: n(f.dna), energy: n(f.energy) };
+    if (f.item) args.items = { [f.item]: Math.max(1, Math.round(f.itemN) || 1) };
+    if (f.potion) args.potions = { [f.potion]: Math.max(1, Math.round(f.potionN) || 1) };
+    if (f.title) args.titles = [f.title];
+    if (f.cosmetic) args.cosmetics = [f.cosmetic];
+    Game.act(async () => { await Net.cmd('mod.mail', args); UI.toast('Presente enviado para ' + name + '.', 'ok'); });
+  },
+  // monstro gerado pelo servidor (só administrador): raça, nível, elemento e a nota de perfeição; chega pelo correio,
+  // preso à conta
+  async modMonster(name) {
+    const f = await Screens.form('Monstro para ' + name, [
+      { key: 'family', label: 'Raça', type: 'select', value: FAMILY_IDS[0], options: FAMILY_IDS.map((id) => [id, FAMILIES[id].name]) },
+      { key: 'level', label: 'Nível (1 a 100)', type: 'number', value: 10 },
+      { key: 'element', label: 'Elemento', type: 'select', value: '', options: [['', 'Sorteado']].concat(ELEMENT_IDS.map((id) => [id, ELEMENTS[id].name])) },
+      { key: 'grade', label: 'Perfeição', type: 'select', value: '', options: [['', 'Sorteada (as chances de nascença)']].concat(PERFECTION_GRADES.map((g) => [g.id, g.id + ' · ' + g.name])) },
+      { key: 'mname', label: 'Nome (opcional)', max: 14 },
+      { key: 'subject', label: 'Assunto da carta', max: 80, value: 'Um monstro da equipe' },
+    ], 'Enviar');
+    if (!f) return;
+    const mon = { family: f.family, level: Math.round(f.level) || 1, element: f.element || undefined, grade: f.grade || undefined, name: f.mname || undefined };
+    Game.act(async () => {
+      const r = await Net.cmd('mod.mail', { name, subject: f.subject || 'Um monstro da equipe', monsters: [mon] });
+      const sent = r.attach && r.attach.monsters && r.attach.monsters[0];
+      UI.toast((sent ? sent.name + ' (nível ' + sent.level + ')' : 'Monstro') + ' enviado para ' + name + ' pelo correio.', 'ok');
+    });
+  },
+  // retirar da conta (só administrador): moedas, energia, um item, uma poção, um título e um visual (monstros, pela Ficha)
+  async modTake(name) {
+    const f = await Screens.form('Retirar de ' + name, [
+      { key: 'gold', label: 'Ouro', type: 'number', value: 0 },
+      { key: 'crystals', label: 'Cristais', type: 'number', value: 0 },
+      { key: 'dna', label: 'DNA', type: 'number', value: 0 },
+      { key: 'energy', label: 'Energia', type: 'number', value: 0 },
+      { key: 'item', label: 'Item', type: 'select', value: '', options: Screens.modOptions(ITEM_IDS, (id) => ITEMS[id].name) },
+      { key: 'itemN', label: 'Quantos do item', type: 'number', value: 1 },
+      { key: 'potion', label: 'Poção', type: 'select', value: '', options: Screens.modOptions(POTION_IDS, (id) => POTIONS[id].name, '— nenhuma —') },
+      { key: 'potionN', label: 'Quantas poções', type: 'number', value: 1 },
+      { key: 'title', label: 'Título (texto exato)', max: 40 },
+      { key: 'cosmetic', label: 'Visual', type: 'select', value: '', options: Screens.modOptions(COSMETIC_IDS, (id) => COSMETICS[id].name) },
+      { key: 'reason', label: 'Motivo (vai na carta e no histórico)', max: 200 },
+    ], 'Retirar', true);
+    if (!f) return;
+    const n = (v) => (v > 0 ? Math.round(v) : undefined);
+    const args = { name, gold: n(f.gold), crystals: n(f.crystals), dna: n(f.dna), energy: n(f.energy), reason: f.reason || undefined };
+    if (f.item) args.items = { [f.item]: Math.max(1, Math.round(f.itemN) || 1) };
+    if (f.potion) args.potions = { [f.potion]: Math.max(1, Math.round(f.potionN) || 1) };
+    if (f.title) args.titles = [f.title];
+    if (f.cosmetic) args.cosmetics = [f.cosmetic];
+    Game.act(async () => {
+      const r = await Net.cmd('mod.take', args);
+      UI.toast('Retirado de ' + name + ': ' + r.taken.join(', ') + '.', 'ok', 5000);
     });
   },
 });

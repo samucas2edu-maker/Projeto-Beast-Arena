@@ -287,6 +287,8 @@ const UI = {
     for (const [id, n] of Object.entries(r.items || {})) out.push({ ref: id, n, name: ITEMS[id] ? ITEMS[id].name : id, x: true });
     for (const t of r.titles || []) out.push({ ref: 'title', name: 'título "' + t + '"' });
     for (const c of r.cosmetics || []) out.push({ ref: 'cos:' + c, name: COSMETICS[c] ? COSMETICS[c].name : c });
+    // (v0.51) monstros de presente da equipe, pelo correio
+    for (const m of r.monsters || []) out.push({ ref: 'monster', name: m.name + ' (nível ' + m.level + ')' });
     return out;
   },
   // prêmio em fichinhas com ícone ("[ícone] 3x Elixir"); size 16 (no texto) ou 32
@@ -1093,6 +1095,8 @@ const UI = {
     if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, (mon.model ? 'Criatura única · ' : mon.origin.type === 'global' ? 'Único · ' : '') + (mon.origin.type === 'global' ? 'Boss Global docilizado' : 'Soberano docilizado')));
     // (v0.47.1) dado pelo "Liberar tudo" da administração: não se troca nem vai ao Mercado
     if (mon.admin) left.appendChild(el('div', { class: 'tiny gold-text' }, 'Conta de teste da administração'));
+    // (v0.51) presente da equipe pelo correio: preso à conta
+    if (mon.gift) left.appendChild(el('div', { class: 'tiny gold-text' }, 'Presente da equipe · preso à conta'));
     left.appendChild(this.elementBadge(mon.element));
     if (opts.showDocility) left.appendChild(el('div', { class: 'small' }, 'Docilidade: ' + fmtPct(docilityChance(mon))));
     const xpNeed = xpToNext(mon.level);

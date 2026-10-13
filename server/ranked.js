@@ -68,6 +68,9 @@ const expected = (a, b) => 1 / (1 + Math.pow(10, (b - a) / 400));
 // a escada (ladder) e a MMR andam juntas: Bronze III ~ 800, Ouro III ~ 1000, Diamante III ~ 1200, Mestre ~ 1400
 const mmrOfLadder = (L) => 800 + L / 3;
 const ladderOfMmr = (mmr) => (mmr - 800) * 3;
+// (v0.51) contra o Gladiador a MMR também para no Ouro I, como os PdL: antes ela subia sem teto e a colocação da
+// temporada seguinte (que sai da MMR) chegava ao Diamante III sem enfrentar ninguém
+const BOT_MMR_CAP = mmrOfLadder(BOT_CAP);
 // o ranque de uma posição da escada: { idx (0 Bronze ... 7 Besta), tier, name, div, pdl, label }
 function rankOf(ladder) {
   const L = Math.max(0, Math.round(ladder || 0));
@@ -130,16 +133,18 @@ function createRanked(H, opts) {
     const E = expected(r.mmr, oppMmr);
     const placing = r.placed < PLACEMENTS;
     const mmrDelta = (bot ? K_BOT : placing ? K_PLACE : K) * ((won ? 1 : 0) - E);
+    // contra o Gladiador, a MMR só sobe até a do Ouro I (BOT_MMR_CAP); perder baixa como sempre
+    const addMmr = () => { r.mmr = bot && mmrDelta > 0 ? Math.max(r.mmr, Math.min(r.mmr + mmrDelta, BOT_MMR_CAP)) : r.mmr + mmrDelta; };
     let delta = 0, event = null;
     if (placing) {
-      r.mmr += mmrDelta;
+      addMmr();
       r.placed++;
       if (r.placed >= PLACEMENTS) { r.ladder = placement(r.mmr); r.peak = Math.max(r.peak, r.ladder); event = 'placed'; }
     } else {
       let d = pdlChange(r, oppMmr, won);
       if (bot) d = Math.round(d / 2);
       if (bot && d > 0) d = Math.max(0, Math.min(d, BOT_CAP - r.ladder));
-      r.mmr += mmrDelta;
+      addMmr();
       const old = rankOf(r.ladder);
       let L = Math.max(0, r.ladder + d);
       // proteção: nas partidas depois de subir de ranque, não cai dele (a Besta não tem: cai para o Mestre)

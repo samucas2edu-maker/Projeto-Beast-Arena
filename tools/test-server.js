@@ -273,6 +273,13 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('nome com símbolos recusado', r.status === 400);
     r = await cmd(tokA, 'char.create', { name: 'Admin Master', look: LOOK });
     check('nome reservado recusado', r.status === 400);
+    // (v0.51) as palavras da equipe em qualquer parte do nome, letras de outros alfabetos e o preenchimento em branco
+    let rs = [];
+    for (const n of ['Oficial Admin', 'Eu Sou Sistema', 'Mod Ana', 'Equipe Beast Arena', 'OSuporte']) rs.push((await cmd(tokA, 'char.create', { name: n, look: LOOK })).status);
+    check('nome com palavra da equipe no meio ou no fim: recusado', rs.every((x) => x === 400), rs.join(','));
+    rs = [];
+    for (const n of ['S\u0430mu', 'Ana \u0399ris', '\u3164\u3164\u3164', 'Ana\u3164\u3164', 'Ana \u0663']) rs.push((await cmd(tokA, 'char.create', { name: n, look: LOOK })).status);
+    check('letras de outros alfabetos (cirílico, grego), preenchimento em branco e algarismos de outra escrita: recusados', rs.every((x) => x === 400), rs.join(','));
     r = await cmd(tokA, 'char.create', { name: 'Ana Clara', look: Object.assign({}, LOOK, { hat: 99 }) });
     check('aparência fora das opções recusada', r.status === 400);
     r = await cmd(tokA, 'char.create', { name: 'Ana Clara', look: Object.assign({}, LOOK, { extra: 1 }) });
@@ -541,9 +548,9 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
 
     section('Chat e emotes');
     ca.drain(); cb.drain();
-    ca.send({ t: 'say', text: '  Olá\u0000 mundo​!  ' + 'x'.repeat(300) });
+    ca.send({ t: 'say', text: '  Olá\u0000 mundo​\u3164\u2800\u115f!  ' + 'x'.repeat(300) });
     m = await cb.waitFor((x) => x.t === 'say');
-    check('mensagem chega limpa (sem caracteres de controle, até 140)', m && m.text.startsWith('Olá mundo!') && m.text.length <= 140 && m.name === 'Ana Clara');
+    check('mensagem chega limpa (sem caracteres de controle nem preenchimento em branco, até 140)', m && m.text.startsWith('Olá mundo!') && m.text.length <= 140 && m.name === 'Ana Clara');
     ca.send({ t: 'say', text: 'repetida' }); ca.send({ t: 'say', text: 'repetida' });
     await sleep(200);
     check('mensagem repetida em seguida é ignorada', cb.msgs.filter((x) => x.t === 'say' && x.text === 'repetida').length === 1);
@@ -769,6 +776,63 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     r = await cmd(tokA, 'quests.log');
     const ppLab = r.json.quests.find((q) => q.id === 'primeiros_passos');
     check('missão avançou até a lição do Laboratório (v0.44, com o "!" na Cientista)', ppLab && ppLab.target && ppLab.target.type === 'quest' && ppLab.target.npc === 'cientista', JSON.stringify(ppLab && ppLab.target));
+    // (v0.51) docilizar muitas vezes o mesmo selvagem: cada tentativa continua a luta guardada no servidor (antes refazia a
+    // luta e todas as revanches do zero e o custo crescia a cada tentativa); o resultado tem de ser o mesmo da luta
+    // refeita inteira no aparelho. Na tentativa 50, mesmo vencido, ele foge. O sorteio é do servidor: a docilidade do
+    // selvagem vai ao mínimo no registro (o motor da luta não a usa) e repete até as tentativas falharem
+    {
+      const accA = db.accountByName('ana_teste').id;
+      const give = (f) => { const pl = db.loadPlayer(accA); f(pl); db.savePlayer(accA, pl, Date.now()); };
+      give((pl) => { pl.potions.docile = 200; });
+      const sameAsClient = (setup, out, n) => { const b = replay(setup, n, 0); return C.battleChecksum(b) === out.checksum && b.winner === out.winner; };
+      const fightWild = async () => {
+        const me2 = world.presence(accA);
+        const list = [...world._debug.channels.get(me2.map)[0].monsters.values()].filter((x) => x.state !== 'fight').sort((a, b) => Math.hypot(a.x - me2.x, a.y - me2.y) - Math.hypot(b.x - me2.x, b.y - me2.y));
+        if (!list.length) return null;
+        ca.drain();
+        await sleep(100);
+        ca.send({ t: 'engage', id: list[0].id });
+        const e2 = await ca.waitFor((x) => x.t === 'enc' || x.t === 'err', 20000);
+        if (!e2 || e2.t !== 'enc') return null;
+        const rr = await cmd(tokA, 'battle.start', { encounterId: e2.encounter.id, monsterIds: myTeam });
+        if (rr.status !== 200 || !rr.json.result.canDocilize) return null;
+        const rec = db.loadBattle(rr.json.battle.id);
+        for (const w of rec.setup.teamB) w.docility = 0;
+        db.saveBattle(rec);
+        return rr.json.battle;
+      };
+      let twoOk = false, fledOk = null, tries = 0;
+      while ((!twoOk || fledOk === null) && tries++ < 15) {
+        const bt = await fightWild();
+        if (!bt) continue;
+        if (!twoOk) {
+          // duas tentativas seguidas que falham: a segunda continua a luta guardada (n = revanches até aqui)
+          let n = 0, same = true, out = null;
+          while (n < 2) {
+            r = await cmd(tokA, 'battle.docilize', { battleId: bt.id, potion: 'docile' });
+            if (r.status !== 200 || r.json.success) break;
+            out = r.json.refight;
+            n++;
+            same = same && sameAsClient(bt.setup, out, n);
+            if (!out.canDocilize) break;
+          }
+          if (n === 2) twoOk = same ? true : 'diferente';
+          if (out && out.canDocilize) await cmd(tokA, 'battle.release', { battleId: bt.id });
+          if (twoOk === 'diferente') break;
+          continue;
+        }
+        // 49 tentativas já feitas (o servidor refaz a luta uma vez) e a 50ª falha com o selvagem vencido: ele foge
+        const rec = db.loadBattle(bt.id);
+        rec.refights = 49;
+        db.saveBattle(rec);
+        r = await cmd(tokA, 'battle.docilize', { battleId: bt.id, potion: 'docile' });
+        if (r.status !== 200 || r.json.success || r.json.refight.winner !== 0) continue;
+        const again = await cmd(tokA, 'battle.docilize', { battleId: bt.id, potion: 'docile' });
+        fledOk = r.json.refight.fled === true && r.json.refight.canDocilize === false && db.loadBattle(bt.id).status === 'escaped' && sameAsClient(bt.setup, r.json.refight, 50) && again.status === 409;
+      }
+      check('docilizar de novo continua a luta guardada no servidor, com o mesmo resultado da luta refeita inteira', twoOk === true, String(twoOk) + ' em ' + tries + ' lutas');
+      check('na 50ª tentativa no mesmo selvagem, mesmo vencido ele foge (e não aceita mais poções)', fledOk === true, String(fledOk));
+    }
     // a lição: a Nadia dá o DNA, troca de habilidade, uma estrela, um cadeado e volta a ela
     spot = npcSpot('cientista');
     await teleport(A, ca, spot.map, spot.x, spot.y);
@@ -1141,6 +1205,11 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('renomear (limpa espaços)', r.status === 200 && r.json.state.monsters[starterId].name === 'Brasa Viva');
     r = await cmd(tokA, 'monster.rename', { id: starterId, name: 'x'.repeat(15) });
     check('nome longo demais recusado', r.status === 400);
+    r = await cmd(tokA, 'monster.rename', { id: starterId, name: 'Br\u0430sa' });
+    check('(v0.51) nome de monstro com letra de outro alfabeto recusado', r.status === 400);
+    r = await cmd(tokA, 'monster.rename', { id: starterId, name: 'Brasa Viçosa' });
+    check('... e com acento, como sempre, aceito', r.status === 200 && r.json.state.monsters[starterId].name === 'Brasa Viçosa');
+    r = await cmd(tokA, 'monster.rename', { id: starterId, name: 'Brasa Viva' });
     // desde a v0.41 a conta começa com os três iniciais: liberta os outros e o último fica
     const stB = (await cmd(tokB, 'state')).json.state;
     let freed = 0;
@@ -1242,7 +1311,51 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
     check('no endereço certo, por HTTPS: volta para GOOGLE_REDIRECT_URI e o cookie é Secure', toGoogle(hres), hres.headers.location);
     hres = await viaProxy('nome-interno.proxy', undefined, { 'X-Forwarded-Host': 'jogo.exemplo' });
     check('atrás do proxy, vale o endereço do X-Forwarded-Host', toGoogle(hres), hres.headers.location);
+    hres = await viaProxy('nome-interno.proxy', undefined, { 'X-Forwarded-Host': 'site-de-fora.exemplo, jogo.exemplo' });
+    check('(v0.51) com dois valores no X-Forwarded-Host, vale o último (o que o proxy pôs)', toGoogle(hres), hres.headers.location);
     prox.server.close();
+
+    // (v0.51) atrás do proxy, os limites por IP usam o IP que o proxy viu (o X-Real-IP, que a Railway põe, ou o último
+    // endereço do X-Forwarded-For); o primeiro endereço do X-Forwarded-For quem escreve é quem pede
+    section('Atrás do proxy (v0.51): limites por IP, HSTS, JSON e a origem do mundo');
+    const lim = createServer({ port: 0, host: '127.0.0.1', dbPath: ':memory:', dev: false, trustProxy: true, authLimit: 3, contentDir: CONTENT });
+    await new Promise((res) => lim.server.listen(0, '127.0.0.1', res));
+    const lbase = 'http://127.0.0.1:' + lim.server.address().port;
+    const guestVia = async (headers) => (await fetch(lbase + '/api/auth/guest', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' })).status;
+    let st5 = [];
+    for (let i = 0; i < 5; i++) st5.push(await guestVia({ 'X-Forwarded-For': '10.9.' + i + '.1, 198.51.100.7', 'X-Real-IP': '198.51.100.7' }));
+    check('trocar o primeiro endereço do X-Forwarded-For não fura o limite de criar convidados (vale o X-Real-IP)', st5.join() === '200,200,200,429,429', st5.join());
+    st5 = [];
+    for (let i = 0; i < 5; i++) st5.push(await guestVia({ 'X-Forwarded-For': '10.8.' + i + '.1, 198.51.100.8' }));
+    check('... nem sem o X-Real-IP (vale o último endereço do X-Forwarded-For)', st5.join() === '200,200,200,429,429', st5.join());
+    st5 = [];
+    for (let i = 0; i < 2; i++) st5.push(await guestVia({ 'X-Real-IP': '198.51.100.' + (20 + i) }));
+    check('... e quem vem de outro IP continua entrando', st5.join() === '200,200', st5.join());
+    r = await fetch(lbase + '/');
+    check('atrás do proxy HTTPS, o navegador fica no HTTPS (HSTS de um ano)', /max-age=31536000/.test(r.headers.get('strict-transport-security') || ''));
+    r = await fetch(base + '/');
+    check('... e sem o proxy (npm run dev), sem HSTS', !r.headers.get('strict-transport-security'));
+    r = await fetch(lbase + '/api/auth/google/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' });
+    check('corpo JSON que não é objeto ("null"): 400, não erro do servidor', r.status === 400);
+    r = await fetch(lbase + '/api/auth/google/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '[1]' });
+    check('... nem lista', r.status === 400);
+    r = await fetch(lbase + '/js/nao-existe.js');
+    check('arquivo que não existe: 404 com os cabeçalhos de segurança', r.status === 404 && r.headers.get('x-content-type-options') === 'nosniff' && /frame-ancestors 'none'/.test(r.headers.get('content-security-policy') || ''));
+    const wsOpen = (origin, extra) => new Promise((resolve) => {
+      const w = new (require('ws'))(lbase.replace('http', 'ws') + '/ws', { headers: Object.assign(origin ? { Origin: origin } : {}, extra || {}) });
+      w.on('open', () => { w.close(); resolve('aberta'); });
+      w.on('unexpected-response', (q, res) => { res.resume(); resolve(res.statusCode); });
+      w.on('error', () => resolve('erro'));
+    });
+    let wo = await wsOpen('https://site-de-fora.example');
+    check('conexão do mundo vinda de um site de fora (Origin de outro endereço): recusada (403)', wo === 403, wo);
+    wo = await wsOpen(lbase);
+    check('... da página do próprio jogo: aceita', wo === 'aberta', wo);
+    wo = await wsOpen('https://jogo.exemplo', { 'X-Forwarded-Host': 'jogo.exemplo' });
+    check('... atrás do proxy, comparando com o endereço do X-Forwarded-Host: aceita', wo === 'aberta', wo);
+    wo = await wsOpen(null);
+    check('... e sem Origin (programas): aceita', wo === 'aberta', wo);
+    lim.server.close();
     let badCfg = null;
     try { createServer({ port: 0, dbPath: ':memory:', contentDir: CONTENT, googleRedirect: 'https://jogo.exemplo/outra-coisa' }); } catch (e) { badCfg = e; }
     check('GOOGLE_REDIRECT_URI fora do padrão: o servidor nem liga (e diz qual é o certo)', !!badCfg && /GOOGLE_REDIRECT_URI/.test(badCfg.message) && /\/api\/auth\/google\/callback/.test(badCfg.message));
