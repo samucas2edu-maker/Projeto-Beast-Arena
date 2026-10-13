@@ -517,7 +517,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
   "pacotes": {
     "cristais_330": { "name": "Bolsa de Cristais", "desc": "300 cristais + 30 de bônus.", "crystals": 300, "bonus": 30, "price": "R$ 24,99" },
     "pacote_inicial": { "name": "Pacote Inicial", "desc": "...", "crystals": 200, "rewards": { "gold": 2100, "dna": 200 }, "once": true, "price": "R$ 9,99" },
-    "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 19,99" }
+    "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 26,99" }
   }
 }
 ```

@@ -35,13 +35,13 @@
       "name": "Passe de Temporada Premium",
       "desc": "Libera a trilha premium da temporada atual (cristais, energia, DNA, ouro e a Aura da Temporada) e dá +50% de XP aos monstros e às profissões até o fim dela.",
       "seasonPass": true,
-      "price": "R$ 14,99"
+      "price": "R$ 34,99"
     },
     "passe_pesca": {
       "name": "Festival da Pesca Premium",
       "desc": "Libera a trilha premium do Festival da Pesca desta edição: 33 Minhocas Douradas, 130 cristais, energia, DNA, ouro, o Nome das Marés e a Aura das Profundezas.",
       "eventPass": "festival_pesca",
-      "price": "R$ 9,99"
+      "price": "R$ 13,99"
     },
     "assinatura_mensal": {
       "name": "Assinatura Beast Arena",
@@ -61,7 +61,7 @@
       "desc": "300 cristais na hora e mais 30 por dia, por 30 dias (pegue na Loja de Cristais).",
       "crystals": 300,
       "pass": { "days": 30, "daily": 30 },
-      "price": "R$ 19,99"
+      "price": "R$ 26,99"
     }
   }
 }
