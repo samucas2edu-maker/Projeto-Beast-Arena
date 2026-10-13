@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.50.0';
+const GAME_VERSION = '0.50.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -735,6 +735,9 @@ const Screens = {
         UI.toast(BattleView.locked ? 'A luta está acontecendo! Lutas contra chefes e contra jogadores vão até o fim.' : 'A luta está acontecendo! Use PULAR para ver o resultado agora.', 'warn');
         return true;
       case 'world':
+        // com o chat aberto, o "voltar" do celular fecha o chat (v0.50.1)
+        if (Chat.view) { Chat.close(); return true; }
+        return false;
       case 'title':
       case 'offline':
         return false;

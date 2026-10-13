@@ -719,7 +719,7 @@ body.busy::after {
 }
 
 /* celular deitado: barras mais baixas; na luta a arena ocupa a altura e controles e painel ficam à direita */
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   :root { --header-h: 38px; --tabbar-h: 44px; }
   #topbar { padding-top: calc(4px + var(--safe-t)); padding-bottom: 4px; }
   #tabbar button { flex-direction: row; gap: 8px; font-size: 8px; padding: 2px; }
@@ -773,21 +773,25 @@ body.in-world #screen { padding: 0; }
   padding: 12px 16px; font-size: 20px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 86vw; }
 .wh-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; z-index: 3;
   padding: 0 calc(8px + var(--safe-r)) 8px calc(8px + var(--safe-l)); pointer-events: none !important; }
-/* o chat no mapa (v0.50): o botão no canto de baixo à esquerda e, em cima dele, as últimas falas numa caixa que abre o chat.
-   A caixa não fica embaixo do joystick: mais estreita à esquerda dele (--joy-chat-w) ou mais alta (--joy-lift); WorldView.placeJoy */
-.wh-chat { position: relative; display: flex; align-items: flex-end; flex: none; }
-.wh-chatlog { position: absolute; left: 0; bottom: calc(100% + 6px + var(--joy-lift, 0px)); width: max-content; min-width: 0; max-width: var(--joy-chat-w, min(420px, 64vw));
+/* as últimas falas do chat (v0.50.1, no canto de baixo à esquerda como até a v0.49; tocar abre o chat). Não ficam embaixo
+   do joystick: mais estreitas à esquerda dele (--joy-chat-w) ou mais altas (--joy-lift); WorldView.placeJoy */
+.wh-chatlog { min-width: 0; max-width: var(--joy-chat-w, min(420px, 64vw)); margin-bottom: var(--joy-lift, 0px);
   display: flex; flex-direction: column; gap: 3px; padding: 5px 8px 6px; background: rgba(8, 14, 22, 0.7); border: 1px solid rgba(93, 122, 140, 0.6); cursor: pointer; pointer-events: auto; }
 .wh-chatlog.hidden { display: none; }
-.wh-chat-btn { min-width: 52px; min-height: 52px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; }
-.wh-chat-btn .px-icon { width: 22px; height: 22px; color: #9ff5e8; }
+/* canto de baixo à direita: o botão da montaria (v0.32.1: um toque monta, outro desce) e, no canto, o do chat (v0.50.1:
+   o balão de sempre; um toque abre o chat, outro fecha). Sem as últimas falas, o canto continua à direita */
+.wh-corner { display: flex; align-items: flex-end; gap: 6px; flex: none; margin-left: auto; }
+.wh-chat-btn { min-width: 62px; min-height: 52px; padding: 4px 4px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; }
+.wh-chat-btn .wh-mi { width: 27px; height: 27px; }
 .wh-chat-lbl { font-family: var(--pixel); font-size: 7px; line-height: 1; }
+.wh-chat-btn.on { border-color: var(--gold); background: rgba(44, 40, 22, 0.95); }
+.wh-chat-btn.on .wh-chat-lbl { color: var(--gold); }
 .wh-count { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; padding: 0 4px; background: #ff5d5d; color: #fff; font-family: var(--pixel); font-size: 8px; font-style: normal;
   line-height: 16px; text-align: center; border: 2px solid #0b1118; }
 .wh-count.dot { min-width: 0; width: 12px; height: 12px; padding: 0; top: -5px; right: -5px; background: var(--teal); }
 .wh-count.hidden { display: none; }
-/* canto de baixo à direita: o botão da montaria (v0.32.1: um toque monta, outro desce) ao lado do botão do menu */
-.wh-corner { display: flex; align-items: flex-end; gap: 6px; flex: none; }
+/* com o chat aberto o joystick sai do caminho (o painel fica por cima de onde ele estaria) */
+.world.chat-open .wh-joy { visibility: hidden; }
 /* Caçada aos Soberanos (v0.33): o chefe do dia no diário, no painel do chefe e no painel da caçada */
 .panel.hunt-today { border-color: #ff9a5a; background: #2a1f1a; margin-top: 8px; }
 .panel.hunt-today h3 { color: #ffb37a; margin-top: 0; }
@@ -798,31 +802,14 @@ body.in-world #screen { padding: 0; }
 .wh-mount-pic canvas { image-rendering: pixelated; display: block; flex: none; }
 .wh-mount-lbl { font-family: var(--pixel); font-size: 7px; line-height: 1; color: var(--text); }
 .wh-mount-btn.on .wh-mount-lbl { color: var(--gold); }
-/* com o menu aberto, a lista passa por cima: o botão da montaria espera */
-.wh-corner.menu-open .wh-mount-btn { visibility: hidden; }
-/* menu do canto (v0.31): um botão que abre Eventos, Chat, Emotes e Log */
-.wh-menu { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
-/* a lista abre por cima do botão sem ocupar lugar no canto (o botão da montaria fica colado no do menu) */
-.wh-menu-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; position: absolute; right: 0; bottom: calc(100% + 6px); }
-.wh-mbtn { display: flex; align-items: center; gap: 8px; font-family: var(--pixel); font-size: 9px; color: var(--text); background: rgba(22, 34, 48, 0.94);
-  border: 2px solid var(--border2); min-height: 44px; min-width: 116px; padding: 6px 12px 6px 8px; box-shadow: 0 3px 0 #0a111a; cursor: pointer; position: relative;
-  opacity: 0; transform: translateY(14px) scale(0.92); transition: opacity 0.14s ease-out, transform 0.18s ease-out; transition-delay: calc(var(--i) * 35ms); }
-.world-hud .wh-mbtn { pointer-events: none; }
-.world-hud .wh-menu.open .wh-mbtn { opacity: 1; transform: none; pointer-events: auto; }
-.wh-mbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
+/* ícones de 9x9 do canto (o balão do chat, o X e os Eventos), ampliados por 3 */
 .wh-mi { width: 27px; height: 27px; image-rendering: pixelated; flex: none; }
-.wh-menu-btn { min-width: 52px; min-height: 52px; display: flex; align-items: center; justify-content: center; position: relative; padding: 4px; }
-.wh-menu.open .wh-menu-btn { border-color: var(--gold); }
 .wh-badge { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; background: #ff5d5d; border: 2px solid #0b1118; animation: badge-pop 1.2s ease-in-out infinite; }
+.wh-badge.hidden { display: none; }
 @keyframes badge-pop { 50% { transform: scale(1.25); } }
-@media (max-height: 520px) and (orientation: landscape) {
-  .wh-menu { flex-direction: row; align-items: flex-end; }
-  .wh-menu-list { flex-direction: row; align-items: flex-end; right: calc(100% + 6px); bottom: 0; }
-  .wh-mbtn { min-width: 0; transform: translateX(14px) scale(0.92); }
-}
 /* joystick (v0.31; ligado por padrão desde a v0.31.1): no centro do pé do mapa (acima da aba Diário) ou onde o
    jogador escolheu; a posição vem de WorldView.placeJoy (left/top), o CSS só dá o lugar antes do primeiro cálculo.
-   O menu do canto fica por cima dele (z-index) */
+   Os botões do canto ficam por cima dele (z-index) */
 .wh-joy { position: absolute; left: calc(50% - 60px); bottom: 8px; width: 120px; height: 120px; z-index: 2; touch-action: none; user-select: none; -webkit-user-select: none; }
 .wh-joy-base { display: block; width: 120px; height: 120px; image-rendering: pixelated; }
 .wh-joy-knob { position: absolute; left: 33px; top: 33px; width: 54px; height: 54px; image-rendering: pixelated; pointer-events: none; }
@@ -838,7 +825,7 @@ body.in-world #screen { padding: 0; }
 .wh-joy-card .btn-row { justify-content: center; gap: 6px; margin: 0; flex-wrap: nowrap; }
 .wh-joy-card .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
 /* celular deitado (pouca altura): o quadro fica baixo, com os 5 botões numa linha, para não cobrir o joystick */
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   .wh-joy-card { top: 6px; width: min(680px, calc(100% - 20px)); padding: 8px 10px 10px; gap: 6px; }
   .wh-joy-card p { font-size: 17px; }
   .wh-joy-btns { flex-direction: row; }
@@ -890,7 +877,7 @@ body.in-world #screen { padding: 0; }
   .modal.npc-dialog { padding-top: 0; }
   .dlg-text { font-size: 21px; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   .wh-quest { max-width: 44vw; }
   .dlg-text { min-height: 2.3em; }
 }
@@ -899,7 +886,7 @@ body.in-world #toast-root { top: calc(var(--header-h) + var(--safe-t) + 92px); b
 @media (max-width: 820px), (max-height: 520px) {
   body.in-world.has-tabbar #toast-root { top: calc(var(--header-h) + var(--safe-t) + 92px); bottom: auto; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   body.in-world #toast-root, body.in-world.has-tabbar #toast-root { top: calc(var(--header-h) + var(--safe-t) + 52px); }
 }
 
@@ -992,7 +979,7 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
   .dex-fam span { font-size: 15px; }
   .set-row { grid-template-columns: 76px minmax(0, 1fr) 48px; }
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   .wh-party { max-width: 40vw; }
   .tab-ico .badge { top: -3px; right: -10px; }
 }
@@ -1239,7 +1226,7 @@ details.panel[open] > summary { margin-bottom: 8px; }
 .fg-points b { font-family: var(--pixel); font-size: 12px; font-weight: normal; margin-top: 2px; }
 .fg-prize { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fg-retry { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #14202c; border: 2px solid #ff7a7a; padding: 10px; text-align: center; }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   .fg-result { width: min(680px, calc(100vw - 24px)); gap: 6px; padding: 10px; }
   .fg-result .btn.big { min-height: 44px; }
 }
@@ -1312,6 +1299,23 @@ details.fold.how > summary { color: var(--muted); font-size: 17px; }
 .screen-head .hint-btn { flex-shrink: 0; }
 .screen-head .lab-dna { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--border2); font-size: 19px; }
 @media (hover: hover) { .screen-head .sh-back:hover { border-color: var(--teal); background: #2d4660; } }
+/* abas no lugar do título, ao lado da seta (v0.50.1: Coliseu e Ranqueado, Screens.arenaHead): dividem a largura do
+   cabeçalho, para a outra aba ficar à vista e fácil de tocar */
+.screen-head .sh-tabs { flex: 1; min-width: 0; max-width: 460px; display: flex; gap: 6px; }
+.sh-tab { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 8px; cursor: pointer; white-space: nowrap;
+  font-family: var(--pixel); font-size: 10px; color: var(--muted); background: var(--bg2); border: 2px solid var(--border); box-shadow: 0 3px 0 #0a111a; }
+.sh-tab .px-icon { width: 16px; height: 16px; flex: none; }
+.sh-tab span { overflow: hidden; text-overflow: ellipsis; }
+.sh-tab.on { color: var(--gold); border-color: var(--gold); background: linear-gradient(180deg, #33506b, #22364a); cursor: default; }
+.sh-tab:not(.on):active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
+@media (hover: hover) { .sh-tab:not(.on):hover { color: var(--text); border-color: var(--teal); } }
+@media (min-width: 481px) { .sh-tab { font-size: 11px; } }
+@media (max-width: 380px) {
+  .screen-head.with-tabs { gap: 6px; }
+  .sh-tab { font-size: 9px; padding: 6px 5px; gap: 5px; }
+  .sh-tab .px-icon { width: 14px; height: 14px; }
+}
+@media (max-width: 340px) { .sh-tab .px-icon { display: none; } }
 
 /* ---------- abas internas em segmentos (Screens.subTabs) ---------- */
 .subtabs { gap: 3px; margin: 0 0 12px; padding: 3px; background: var(--bg2); border: 2px solid var(--border); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.3); }
@@ -1395,6 +1399,13 @@ details.fold.how > summary { color: var(--muted); font-size: 17px; }
 .wh-shop-ico img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
 .wh-shop-lbl { font-family: var(--pixel); font-size: 8px; line-height: 1; color: #ffe08a; text-shadow: 0 1px 0 #000; }
 @keyframes shop-glow { 50% { box-shadow: 0 3px 0 #0a111a, 0 0 14px rgba(255, 204, 77, 0.65); } }
+/* Eventos (v0.50.1, antes no menu do canto): embaixo da Loja e das ofertas, com o aviso de prêmio para pegar; deitado,
+   ao lado da Loja (a coluna não desce até os botões do canto de baixo) */
+.wh-events-btn { width: 62px; min-height: 50px; padding: 3px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; }
+.wh-events-lbl { font-family: var(--pixel); font-size: 7px; line-height: 1; color: #ffd43b; }
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .wh-events-btn { position: absolute; top: 0; right: calc(100% + 8px); }
+}
 .wh-offer { width: 62px; min-height: 66px; padding: 5px 3px 5px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; position: relative;
   font-family: var(--pixel); color: var(--text); border: 2px solid var(--teal); box-shadow: 0 3px 0 #0a111a;
   background: radial-gradient(ellipse at 50% 28%, rgba(95, 212, 196, 0.32), rgba(14, 22, 33, 0.94) 72%); }
@@ -1631,12 +1642,6 @@ details.fold.how > summary { color: var(--muted); font-size: 17px; }
 .co-log-tag { flex-shrink: 0; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; font-family: var(--pixel); font-size: 10px; border: 2px solid; }
 .co-log-tag.win { color: var(--ok); border-color: #2f7a4a; background: rgba(47, 122, 74, 0.18); }
 .co-log-tag.loss { color: var(--danger); border-color: #7a2f35; background: rgba(122, 47, 53, 0.18); }
-.co-ranked { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; color: inherit; font: inherit; background: linear-gradient(160deg, #2a1418 0%, #1a1016 60%, #120a10 100%); border-color: #7a3040; }
-.co-ranked .rank-emblem { flex-shrink: 0; }
-.co-ranked-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.co-ranked-txt b { font-family: var(--pixel); font-size: 10px; font-weight: normal; color: #ff8a7a; }
-.co-ranked-go { font-family: var(--pixel); font-size: 18px; color: var(--gold); }
-@media (hover: hover) { .co-ranked:hover { border-color: #c0303a; } }
 .co-result .rk-result { margin: 0 0 8px; }
 .co-result .pass-gain { justify-content: center; }
 
@@ -1663,11 +1668,7 @@ b.chat-name { cursor: inherit; text-decoration: none; }
 .chat-msg.compact .chat-name { text-decoration: none; }
 .chat-place { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; color: var(--muted); font-size: 13px; }
 .chat-place::before, .chat-place::after { content: ''; flex: 1; border-top: 1px dashed var(--border2); }
-/* a janela: uma folha alta com a lista no meio (o campo de escrever fica sempre embaixo) */
-.modal.chat-sheet { display: flex; flex-direction: column; height: min(680px, calc(100vh - 32px)); overflow: hidden; padding-bottom: 12px; }
-.modal.chat-sheet > .chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.chat-tabs .subtabs { margin: 0; }
-.chat-tabs .subtabs .btn { padding: 4px 6px; min-height: 36px; gap: 4px; }
+/* as partes do chat: quem lê, a lista, para onde vai e o campo de escrever */
 .chat-ctx { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .chat-list-box { position: relative; flex: 1; min-height: 120px; display: flex; }
 .chat-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; background: #0b121b; border: 2px solid var(--border); }
@@ -1690,14 +1691,64 @@ b.chat-name { cursor: inherit; text-decoration: none; }
 .chat-send { min-width: 76px; }
 .chat-emote { min-width: 46px; padding: 0 8px; font-family: var(--body); font-size: 18px; }
 .chat-open-btn { margin: 0 0 12px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.chat-guest { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 2px dashed var(--border2); }
-@media (max-width: 820px), (max-height: 520px) {
-  /* no celular a folha sobe do pé da tela e ocupa quase tudo (com o teclado aberto, o espaço que sobra) */
-  .modal.chat-sheet { height: calc(100% - 4px); max-height: 760px; }
+.chat-guest { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 2px dashed var(--border2); }
+/* ---------- o painel do chat (v0.50.1): sai do botão do canto de baixo à direita, por cima de tudo no mapa ----------
+   Em pé: a largura toda, em cima dos botões do canto (a ponta aponta o botão do chat). Deitado: ao lado da coluna da
+   Loja, da altura do mapa (a ponta aponta o botão, à direita). Computador e tablet: no canto, com 460 px. Escrevendo
+   (.typing; com o teclado do celular aberto a página encolhe, interactive-widget=resizes-content), usa todo o espaço
+   que sobra e esconde o que não cabe. O mesmo botão do canto abre e fecha; o X do painel e tocar no mapa também fecham */
+.chat-panel { position: absolute; z-index: 8; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: 70px;
+  height: min(560px, 64%); max-height: calc(100% - 80px); display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px;
+  background: #16222f; border: 2px solid var(--border2); box-shadow: 0 4px 0 #05090f, 0 0 0 1px #05090f; font-family: var(--body);
+  container: chatpanel / inline-size; pointer-events: auto; animation: chat-in 0.14s ease-out; }
+@keyframes chat-in { from { opacity: 0; transform: translateY(10px); } }
+.chat-panel.typing { height: calc(100% - 80px); }
+/* a ponta do balão: aponta o botão do chat (o centro dele fica a 31 px da borda direita do painel) */
+.chat-panel::before, .chat-panel::after { content: ''; position: absolute; width: 0; height: 0; border-style: solid; pointer-events: none; }
+.chat-panel::before { right: 22px; bottom: -11px; border-width: 9px 9px 0; border-color: var(--border2) transparent transparent; }
+.chat-panel::after { right: 24px; bottom: -8px; border-width: 7px 7px 0; border-color: #16222f transparent transparent; }
+.chat-head { display: flex; align-items: stretch; gap: 6px; flex: none; }
+.chat-head .chat-tabs { flex: 1; min-width: 0; }
+.chat-x { flex: none; width: 42px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  color: var(--text); background: var(--bg2); border: 2px solid var(--border2); box-shadow: 0 3px 0 #0a111a; }
+.chat-x .px-icon { width: 14px; height: 14px; }
+.chat-x:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a111a; }
+@media (hover: hover) { .chat-x:hover { border-color: var(--teal); } }
+/* as abas: numa linha só, do tamanho do nome; o ícone e a letra maior quando o painel é largo */
+.chat-panel .chat-tabs .subtabs { margin: 0; flex-wrap: nowrap; padding: 2px; }
+.chat-panel .chat-tabs .subtabs .btn { position: relative; flex: 1 1 auto; min-width: 0; flex-direction: row; gap: 4px; min-height: 34px; padding: 4px 3px; font-size: 7px; white-space: nowrap; }
+.chat-panel .chat-tabs .subtabs .btn .px-icon { display: none; }
+.chat-panel .chat-tabs .subtabs .btn .badge { position: absolute; top: -7px; right: -3px; margin: 0; transform: none; z-index: 1; }
+@container chatpanel (min-width: 430px) {
+  .chat-panel .chat-tabs .subtabs .btn { padding: 4px 8px; font-size: 8px; }
+  .chat-panel .chat-tabs .subtabs .btn .px-icon { display: inline-block; }
 }
-/* celular em pé: as 5 abas numa linha, cada uma da largura do nome ("Sussurros" é a maior), sem os ícones no estreito */
-@media (max-width: 480px) { .chat-tabs .subtabs .btn { flex: 1 1 auto; } }
-@media (max-width: 400px) {
-  .chat-tabs .subtabs .btn { padding: 4px 3px; font-size: 7px; }
-  .chat-tabs .subtabs .btn .px-icon { display: none; }
+.chat-panel .chat-list-box { min-height: 60px; }
+.chat-panel .chat-chips, .chat-panel .chat-compose { flex: none; }
+/* pouca altura (celular pequeno, ou o teclado aberto): a linha de quem lê sai antes de a lista ficar apertada */
+@media (max-height: 600px) { .chat-panel.typing .chat-ctx { display: none; } }
+/* escrevendo com muito pouca altura (o teclado de um celular pequeno aberto): as barras de cima e de baixo saem da frente
+   (body.chat-typing; WorldView.fit dá ao mapa a altura toda) e o painel fica com a lista e o campo; as abas e o "para"
+   voltam quando o teclado fecha (o botão do canto continua fechando o chat) */
+@media (max-height: 420px) {
+  body.chat-typing #topbar, body.chat-typing #tabbar { display: none !important; }
+  .chat-panel.typing .chat-head, .chat-panel.typing .chat-chips { display: none; }
+  .chat-panel.typing .chat-list-box { min-height: 40px; }
+}
+/* deitado: ao lado da coluna da Loja, da altura do mapa; a montaria, que ficaria embaixo do painel, espera */
+@media (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  .chat-panel { left: auto; right: calc(78px + var(--safe-r)); top: 6px; bottom: 6px; height: auto; max-height: none;
+    width: min(480px, calc(100% - 96px - var(--safe-l) - var(--safe-r))); }
+  .chat-panel.typing { height: auto; }
+  .chat-panel::before { right: -11px; bottom: 19px; border-width: 9px 0 9px 9px; border-color: transparent transparent transparent var(--border2); }
+  .chat-panel::after { right: -8px; bottom: 21px; border-width: 7px 0 7px 7px; border-color: transparent transparent transparent #16222f; }
+  .chat-panel .chat-ctx { display: none; }
+  .chat-panel.typing .chat-head, .chat-panel.typing .chat-chips { display: none; }
+  .chat-panel.typing .chat-list-box { min-height: 40px; }
+  .world.chat-open .wh-mount-btn { visibility: hidden; }
+}
+/* computador e tablet: no canto de baixo à direita, em cima dos botões */
+@media (min-width: 821px) and (min-height: 521px) {
+  .chat-panel { left: auto; width: 460px; height: min(600px, calc(100% - 90px)); }
+  .chat-panel.typing { height: min(600px, calc(100% - 90px)); }
 }

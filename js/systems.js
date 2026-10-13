@@ -1208,7 +1208,7 @@ Object.assign(Screens, {
     Tips.maybe('coliseu');
     Tips.maybe('energia');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando o Coliseu...'));
-    UI.setScreen(el('div', { class: 'co-screen' }, [UI.screenHead('Coliseu', { hint: Screens.PVP_RULES }), body]));
+    UI.setScreen(el('div', { class: 'co-screen' }, [Screens.arenaHead('pvp'), body]));
     Game.load(async () => {
       const r = await Game.cmd('pvp.info');
       if (Screens.current !== 'pvp') return;
@@ -1221,7 +1221,6 @@ Object.assign(Screens, {
       body.appendChild(Screens.pvpRewards(P));
       body.appendChild(Screens.pvpDefensePanel(P));
       body.appendChild(Screens.pvpHistory(P));
-      body.appendChild(Screens.pvpRankedCard());
     });
   },
   // a barra da pontuação até a próxima faixa
@@ -1374,13 +1373,16 @@ Object.assign(Screens, {
       P.log.length > show.length ? el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => Screens.pvpLog(P.log) }, 'Ver todas (' + P.log.length + ')')]) : null,
     ]);
   },
-  // o caminho para o Ranqueado (ao vivo, 6 monstros no nível 100)
-  pvpRankedCard() {
-    return el('button', { class: 'panel co-ranked', onclick: () => Screens.ranked() }, [
-      RankArt.emblem('besta', 48),
-      el('div', { class: 'co-ranked-txt' }, [el('b', null, 'Ranqueado ao vivo'), el('span', { class: 'small muted' }, 'Partidas contra outro domador: 6 monstros no nível 100, do Bronze à Besta.')]),
-      el('span', { class: 'co-ranked-go' }, '›'),
-    ]);
+  // Coliseu e Ranqueado em abas no alto da tela, ao lado da seta de voltar, nas duas telas (v0.50.1, pedido do dono do
+  // jogo: "o lugar aonde ficam as ranqueadas ficou muito contra intuitivo, você tem que ir no coliseu e abaixar todo o
+  // leque do coliseu até o final para encontrar as ranqueadas, era muito mais fácil fazer outra aba situada na parte ao
+  // lado dos ícones"). A seta continua voltando para onde o jogador estava (o mapa ou o Menu)
+  ARENA_TABS: [['pvp', 'Coliseu', 'sword'], ['ranked', 'Ranqueado', 'crest']],
+  arenaHead(cur) {
+    return UI.screenHead(cur === 'ranked' ? 'Ranqueado' : 'Coliseu', {
+      tabs: Screens.ARENA_TABS, tab: cur, onTab: (id) => (id === 'ranked' ? Screens.ranked() : Screens.pvp()),
+      hint: cur === 'ranked' ? Ranked.RULES : Screens.PVP_RULES,
+    });
   },
   async pvpFight(offer) {
     const team = Game.teamMons();

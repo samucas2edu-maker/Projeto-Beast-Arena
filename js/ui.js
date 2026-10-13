@@ -66,6 +66,7 @@ const PIXEL_ICONS = {
   craft: ['.#####...', '.######..', '.#####...', '...##....', '...##....', '...##....', '...##....', '...##....', '...##....'],
   trophy: ['#########', '#.#####.#', '#.#####.#', '.#######.', '..#####..', '...###...', '....#....', '...###...', '..#####..'],
   back: ['....#....', '...##....', '..###....', '.########', '#########', '.########', '..###....', '...##....', '....#....'],
+  close: ['##.....##', '###...###', '.###.###.', '..#####..', '...###...', '..#####..', '.###.###.', '###...###', '##.....##'],
   // som ligado e desligado (o botão da música na tela inicial, v0.41)
   sound: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....', '.........'],
   mute: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '..##.....', '...#.....', '.........'],
@@ -124,7 +125,9 @@ const PIXEL_ICONS = {
 
 // Consultas do layout de celular (as mesmas do CSS)
 const MOBILE_QUERY = '(max-width: 820px), (max-height: 520px)';
-const MOBILE_LANDSCAPE_QUERY = '(max-height: 520px) and (orientation: landscape)';
+// celular deitado: pouca altura e bem mais largo que alto (v0.50.1: "orientation: landscape" também valia para o celular
+// em pé com o teclado aberto, que deixa a página mais larga que alta, e a barra de abas ficava espremida)
+const MOBILE_LANDSCAPE_QUERY = '(max-height: 520px) and (min-aspect-ratio: 4/3)';
 
 const UI = {
   screenEl: null,
@@ -453,10 +456,18 @@ const UI = {
     const S = typeof Screens !== 'undefined' ? Screens : null;
     const icon = opts.icon || (S && S.ICON_OF && S.ICON_OF[S.current]) || null;
     const back = opts.back === false ? null : typeof opts.back === 'function' ? opts.back : S && S.parentOf ? S.parentOf(S.current) : null;
-    return el('header', { class: 'screen-head' }, [
+    // abas no lugar do título, ao lado da seta (v0.50.1: Coliseu e Ranqueado, Screens.arenaHead): opts.tabs =
+    // [[id, rótulo, ícone]], opts.tab = a de agora e opts.onTab(id); o título continua para quem lê a tela em voz alta
+    const tabs = Array.isArray(opts.tabs) && opts.tabs.length ? el('div', { class: 'sh-tabs', role: 'tablist' }, opts.tabs.map(([id, label, ic]) => {
+      const on = id === opts.tab;
+      return el('button', { class: 'sh-tab' + (on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', onclick: () => { if (!on) opts.onTab(id); } },
+        [ic ? this.icon(ic, 16) : null, el('span', null, label)]);
+    })) : null;
+    return el('header', { class: 'screen-head' + (tabs ? ' with-tabs' : '') }, [
       back ? el('button', { class: 'sh-back', type: 'button', 'aria-label': 'Voltar', title: 'Voltar', onclick: back }, this.icon('back', 16)) : null,
-      icon ? el('span', { class: 'sh-ico', 'aria-hidden': 'true' }, this.icon(icon, 20)) : null,
-      el('div', { class: 'sh-text' }, [el('h1', null, title), opts.sub ? el('div', { class: 'sh-sub' }, opts.sub) : null]),
+      icon && !tabs ? el('span', { class: 'sh-ico', 'aria-hidden': 'true' }, this.icon(icon, 20)) : null,
+      tabs ? el('h1', { class: 'sr-only' }, title) : null,
+      tabs || el('div', { class: 'sh-text' }, [el('h1', null, title), opts.sub ? el('div', { class: 'sh-sub' }, opts.sub) : null]),
       opts.hint ? this.hint(opts.hint) : null,
       opts.right || null,
     ]);

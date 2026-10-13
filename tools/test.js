@@ -2704,7 +2704,7 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
     check('tutorial, falas e a ficha do barco sem o caminho antigo (equipar numa tela e montar em outra)', !old.test(tipMount.text + G.TIPS.barco.text + G.ITEMS.sl_barco.desc) && !old.test(oficina)
       && /botão da montaria/.test(oficina) && /botão da montaria/.test(G.ITEMS.sl_barco.desc));
     const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), bag = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8');
-    check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.menuBtn, h\.mountBtn/.test(wv));
+    check('o mapa tem o botão da montaria (monta e desce) e o joystick não fica em cima dele', /wh-mount-btn/.test(wv) && /mountTap\(\)/.test(wv) && /h\.chatBtn, h\.mountBtn/.test(wv));
     // (v0.45: a Bolsa em grade; o botão Montar fica no cartão da sela)
     check('na Bolsa, a sela tem Montar (equipa e monta) e a sela em uso tem Descer/Montar', /kind === 'saddle'\) return el\('button'[^\n]*rideSaddle/.test(bag) && /jobs\.mount', \{ on: !g\.mounted \}/.test(bag));
   }
@@ -2875,7 +2875,8 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   check('o prêmio premium do nível 1 do passe é a Grande Fênix', pass.tiers[0].premium.items && pass.tiers[0].premium.items.sl_grande_fenix === 1);
   // a tela: o menu do canto (4 botões), o joystick nas configurações e a música do festival
   const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
-  check('menu do canto do mapa: um botão que abre Eventos e Emotes (v0.50: o chat ganhou o botão dele)', /\['events', 'Eventos'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && !/\['chat', 'Chat'/.test(wv) && !/\['log', 'Log'/.test(wv));
+  check('no mapa, os Eventos têm o botão deles (v0.50.1: o menu do canto saiu, o balão do canto virou o do chat, que tem os emotes e as conversas)',
+    /class: 'wh-btn wh-events-btn', 'aria-label': 'Eventos', onclick: \(\) => Screens\.events\(\)/.test(wv) && !/\['emote', 'Emotes'/.test(wv) && !/\['log', 'Log'/.test(wv) && /emotePicker\(\)/.test(fs.readFileSync(path.join(ROOT, 'js/chat.js'), 'utf8')));
   check('música animada do festival', /festival: \{ bpm: \d+/.test(au));
 }
 
@@ -2887,9 +2888,9 @@ section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador esco
   check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
   check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
     && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
-  check('nunca sai do mapa nem cobre os botões do canto (menu e montaria), o alto da tela e a Loja (v0.47)', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net, h\.shopBtn, h\.offerBtn\]/.test(wv));
+  check('nunca sai do mapa nem cobre os botões do canto (chat e montaria), o alto da tela, a Loja (v0.47) e os Eventos (v0.50.1)', /joyFit\(area, x, y\)/.test(wv) && /\[h\.chatBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net, h\.shopBtn, h\.offerBtn, h\.eventsBtn\]/.test(wv));
   check('Configurações: ligar o joystick já abre o editor, e "Mudar posição" também', /if \(on\) Screens\.joyPlace\(\)/.test(sy) && /'Mudar posição'/.test(sy) && /WorldView\.pendingJoyEdit = true/.test(sy));
-  check('o chat do canto não fica embaixo do joystick (mais estreito ou mais alto) e o menu fica por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
+  check('as últimas falas do chat não ficam embaixo do joystick (mais estreitas ou mais altas) e os botões do canto ficam por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
   const T = require('../server/shared').loadShared().TIPS.mundo;
   check('a primeira dica do mapa mostra o joystick', T.target === '.wh-joy:not(.hidden)' && /joystick/.test(T.text) && /Configurações/.test(T.text));
 }
@@ -3257,7 +3258,7 @@ section('Loja em destaque (v0.47): o botão no mapa, as ofertas do canto e os se
   const wv = read('js/worldview.js'), st = read('js/store.js'), gm = read('js/game.js'), sy = read('js/systems.js'), css = read('css/style.css');
   // pedido do dono do jogo: a loja num lugar chamativo e as ofertas num canto da tela, que levam à tela dos itens com o comprar
   check('o mapa tem o botão da Loja e a oferta do momento à direita, embaixo do canal (o joystick desvia deles)',
-    /wh-shop-btn/.test(wv) && /class: 'wh-side'/.test(wv) && /this\.hud\.offerBtn = el\('button', \{ class: 'wh-offer hidden'/.test(wv) && /\.wh-side \{[^}]*position: absolute/.test(css) && /h\.shopBtn, h\.offerBtn\]/.test(wv));
+    /wh-shop-btn/.test(wv) && /class: 'wh-side'/.test(wv) && /this\.hud\.offerBtn = el\('button', \{ class: 'wh-offer hidden'/.test(wv) && /\.wh-side \{[^}]*position: absolute/.test(css) && /h\.shopBtn, h\.offerBtn, h\.eventsBtn\]/.test(wv));
   check('a oferta do canto troca a cada 6 s e só aparece onde dá para comprar (no navegador fica só o botão da Loja)',
     /OFFER_MS: 6000/.test(wv) && /Store\.mode\(r\) !== 'none' \? \(r\.featured/.test(wv) && /this\.offerT = performance\.now\(\);/.test(wv));
   check('tocar na oferta abre a janela dela (os itens e o comprar), com as outras do canto para passar', /Screens\.offer\(id, this\.offerIds\)/.test(wv)
@@ -3518,8 +3519,27 @@ section('Chat (v0.50): o botão no mapa, a janela com abas e o Mundo');
   // a tela: o botão, a caixa do canto, a janela e os textos de jogador só como texto
   const ch = fs.readFileSync(path.join(ROOT, 'js/chat.js'), 'utf8'), wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8');
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'), so = fs.readFileSync(path.join(ROOT, 'js/social.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
   check('index.html carrega js/chat.js (depois de js/social.js) e o mundo manda as mensagens para ele', idx.indexOf('js/chat.js') > idx.indexOf('js/social.js') && /World\.on\('chat', \(c\) => Chat\.onMessage\(c\)\)/.test(gm));
-  check('o mapa tem o botão do chat com o aviso das novas e a caixa das últimas falas abre o chat', /this\.hud\.chatBtn = el\('button', \{ class: 'wh-btn wh-chat-btn'[^]*?onclick: \(\) => Chat\.open\(\)/.test(wv) && /this\.hud\.chatlog\.addEventListener\('click', \(\) => Chat\.open\(\)\)/.test(wv) && /Chat\.badge\(\)/.test(wv));
+  // v0.50.1 (pedido do dono do jogo: "o botão do chat deveria permanecer naquele local no canto inferior direito do
+  // aparelho igual estava antes" e "antes era necessário clicar duas vezes no chat para tirar ele de funcionamento, ele
+  // ficava atrás de algumas outras informações")
+  check('o botão do chat é o balão do canto de baixo à direita (no canto, depois da montaria), com o aviso das novas; as últimas falas abrem o chat',
+    /this\.hud\.chatBtn = el\('button', \{ class: 'wh-btn wh-chat-btn'[^]*?onclick: \(\) => Chat\.toggle\(\)/.test(wv) && /this\.hud\.corner = el\('div', \{ class: 'wh-corner' \}, \[this\.hud\.mountBtn, this\.hud\.chatBtn\]\)/.test(wv)
+    && /this\.hud\.chatlog\.addEventListener\('click', \(\) => Chat\.open\(\)\)/.test(wv) && /Chat\.badge\(\)/.test(wv) && /\.wh-corner \{[^}]*margin-left: auto/.test(css));
+  check('o menu do canto saiu (o chat tem o botão dele no mesmo lugar) e os Eventos ganharam um botão na coluna da Loja, com o aviso',
+    !/menuEl\(|toggleMenu\(|wh-menu-btn/.test(wv) && /this\.hud\.eventsBtn = el\('button', \{ class: 'wh-btn wh-events-btn'[^]*?Screens\.events\(\)/.test(wv)
+    && /el\('div', \{ class: 'wh-side' \}, \[this\.hud\.shopBtn, this\.hud\.offerBtn, this\.hud\.eventsBtn\]\)/.test(wv) && /this\.hud\.eventsBadge\.classList\.toggle\('hidden', !on\)/.test(wv));
+  check('o painel mora no mapa (não é uma janela por cima de tudo): o mesmo botão abre e fecha, o X, tocar no mapa e o voltar do celular também fecham',
+    /toggle\(\) \{ if \(this\.view\) this\.close\(\); else this\.open\(\); \}/.test(ch) && /WorldView\.chatHost\(\)\.appendChild\(v\.el\)/.test(ch) && !/UI\.modal\(body/.test(ch)
+    && /class: 'chat-x'[^]*?onclick: \(\) => this\.close\(\)/.test(ch) && /if \(Chat\.view\) \{ Chat\.close\(\); down = null; return; \}/.test(wv) && /if \(Chat\.view\) \{ Chat\.close\(\); return true; \}/.test(gm));
+  {
+    // o painel fica por cima de tudo no mapa (nada do mapa com z-index maior) e o joystick sai do caminho com ele aberto
+    const zOf = (sel) => { const m = css.match(new RegExp('(^|\\n)' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{[^}]*?z-index: (\\d+)')); return m ? +m[2] : null; };
+    const panelZ = zOf('.chat-panel');
+    const hudZ = ['.wh-bottom', '.wh-side', '.wh-joy', '.wh-top', '.wh-joy-edit'].map(zOf).filter((z) => z != null);
+    check('o painel do chat fica na frente de todas as informações do mapa e o joystick some com ele aberto', panelZ != null && hudZ.length >= 3 && hudZ.every((z) => z < panelZ) && /\.world\.chat-open \.wh-joy \{ visibility: hidden; \}/.test(css));
+  }
   check('o campo escondido de antes saiu (sumia a cada mensagem) e o Enter do mapa abre o chat', !/wh-input/.test(wv) && /if \(k === 'enter'\) \{ Chat\.open\(\);/.test(wv));
   check('a janela: as 5 abas, para onde vai a mensagem (Mapa, Mundo, Grupo e os sussurros) e o campo continua aberto', /\['all', 'Tudo'[^]*\['map', 'Mapa'[^]*\['world', 'Mundo'[^]*\['party', 'Grupo'[^]*\['whisper', 'Sussurros'/.test(ch)
     && /const out = \[\['map', 'Mapa'\], \['world', 'Mundo'\]\];\s*if \(World\.party\) out\.push\(\['party', 'Grupo'\]\);/.test(ch) && /v\.input\.value = '';\s*this\.updateSend\(\);\s*this\.focus\(true\);/.test(ch));
@@ -3528,6 +3548,89 @@ section('Chat (v0.50): o botão no mapa, a janela com abas e o Mundo');
   check('o convidado lê e o campo oferece vincular a conta (o servidor confere)', /if \(Game\.isGuest\(\)\) \{[^]*Game\.linkPrompt\(\)/.test(ch));
   check('texto de jogador vai para a tela só como texto (sem innerHTML com dado de jogador)', !/innerHTML\s*=\s*[^'"]/.test(ch.replace(/innerHTML = ''/g, '')));
   check('o teclado não cobre o chat (a página encolhe com o teclado: interactive-widget)', /interactive-widget=resizes-content/.test(idx));
+  check('responsivo: em pé em cima dos botões do canto, deitado ao lado da coluna da Loja, computador no canto; escrevendo com pouca altura, as barras de cima e de baixo saem',
+    /\.chat-panel \{ position: absolute; z-index: \d+; left: [^;]+; right: [^;]+; bottom: 70px;/.test(css) && /@media \(max-height: 520px\) and \(min-aspect-ratio: 4\/3\) \{\s*\.chat-panel \{ left: auto; right: calc\(78px/.test(css)
+    && /@media \(min-width: 821px\) and \(min-height: 521px\) \{\s*\.chat-panel \{ left: auto; width: 460px;/.test(css) && /body\.chat-typing #topbar, body\.chat-typing #tabbar \{ display: none !important; \}/.test(css));
+  check('o celular em pé com o teclado aberto não vira "deitado" (a página fica mais larga que alta: a regra pede bem mais larga)',
+    !/\(max-height: 520px\) and \(orientation: landscape\)/.test(css) && /MOBILE_LANDSCAPE_QUERY = '\(max-height: 520px\) and \(min-aspect-ratio: 4\/3\)'/.test(fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8')));
+  // o painel de verdade (js/chat.js) num DOM de mentira: abre e fecha com um toque, volta para o mapa de outra tela, não abre
+  // na luta, sai junto com o mapa e conta as novas
+  {
+    let doc = null;
+    class N {
+      constructor(tag) { this.tagName = String(tag).toUpperCase(); this.children = []; this.parentNode = null; this.attrs = {}; this.listeners = {}; this._cls = new Set(); this._text = ''; this.style = { setProperty() {} }; this.scrollTop = 0; }
+      get className() { return [...this._cls].join(' '); }
+      set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+      get classList() { const c = this._cls; return { add: (...a) => a.forEach((x) => c.add(x)), remove: (...a) => a.forEach((x) => c.delete(x)), contains: (x) => c.has(x), toggle: (x, on) => { const v = on === undefined ? !c.has(x) : !!on; if (v) c.add(x); else c.delete(x); return v; } }; }
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+      getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }
+      addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+      fire(t) { for (const fn of this.listeners[t] || []) fn({ preventDefault() {}, stopPropagation() {}, target: this }); }
+      appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.children.push(c); return c; }
+      replaceChild(n, o) { const i = this.children.indexOf(o); if (i >= 0) { this.children[i] = n; n.parentNode = this; o.parentNode = null; } return o; }
+      remove() { const p = this.parentNode; if (p) { p.children.splice(p.children.indexOf(this), 1); this.parentNode = null; } }
+      get firstChild() { return this.children[0] || null; }
+      set innerHTML(v) { for (const c of this.children) c.parentNode = null; this.children = []; }
+      get textContent() { return this.tagName === '#TEXT' ? this._text : this.children.map((c) => c.textContent).join(''); }
+      set textContent(v) { this.innerHTML = ''; if (v !== '') { const t = new N('#text'); t._text = String(v); this.appendChild(t); } }
+      get scrollHeight() { return 0; }
+      get clientHeight() { return 0; }
+      all() { const out = []; const walk = (n) => { for (const c of n.children) { out.push(c); walk(c); } }; walk(this); return out; }
+      querySelector(sel) { return this.all().find((n) => sel.slice(1).split('.').every((c) => n._cls.has(c))) || null; }
+      focus() { doc.activeElement = this; this.fire('focus'); }
+      blur() { if (doc.activeElement === this) { doc.activeElement = null; this.fire('blur'); } }
+    }
+    doc = { createElement: (t) => new N(t), createTextNode: (t) => { const n = new N('#text'); n._text = String(t); return n; }, activeElement: null, body: new N('body') };
+    const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+    const elSrc = ui.slice(ui.indexOf('function el('), ui.indexOf('\n}\n', ui.indexOf('function el(')) + 3);
+    const host = new N('div');
+    const calls = [];
+    let mounted = true, guest = false;
+    const timers = [];
+    const sb = vm.createContext({
+      console, Date, Math, document: doc, window: { matchMedia: () => ({ matches: true }) },
+      setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: () => {},
+      World: { chat: [], party: null, ents: new Map(), map: { name: 'Vila', private: false }, channels: 1, channel: 1, worldSlow: 8000, lastWhisper: null, say() {}, partySay() {}, whisper() {} },
+      Game: { s: {}, isGuest: () => guest, linkPrompt() {} },
+      UI: { icon: () => doc.createElement('i'), modal: () => ({ close() {} }), toast() {} },
+      Tips: { maybe() {} }, Social: {},
+      WorldView: { isMounted: () => mounted, chatHost: () => host, refreshChat() { calls.push('refresh'); }, fit() { calls.push('fit'); }, emotePicker() { calls.push('emote'); } },
+    });
+    vm.runInContext(elSrc + '\nvar Screens = { current: "world", subTabs: (list, cur, go) => el("div", { class: "subtabs" }, list.map(([id, label]) => el("button", { class: "btn" + (id === cur ? " active" : ""), onclick: () => go(id) }, label))), form: async () => null, social() {} };', sb);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/chat.js'), 'utf8') + '\nthis.Chat = Chat;', sb, { filename: 'js/chat.js' });
+    const C = sb.Chat, S = vm.runInContext('Screens', sb);
+    S.world = () => { calls.push('world'); mounted = true; S.current = 'world'; };
+    const panels = () => host.children.filter((n) => n._cls.has('chat-panel')).length;
+    C.toggle();
+    const opened = !!C.view && panels() === 1 && calls.includes('refresh');
+    C.toggle();
+    check('o mesmo botão: um toque abre o painel no mapa e outro fecha (antes eram dois toques para fechar)', opened && !C.view && panels() === 0);
+    C.open();
+    C.view.input.focus();
+    const typingOn = doc.body._cls.has('chat-typing') && C.view.el._cls.has('typing') && calls.includes('fit');
+    C.close();
+    check('escrevendo, o painel cresce e a página sabe (para dar mais espaço com o teclado); fechar desfaz', typingOn && !doc.body._cls.has('chat-typing') && panels() === 0);
+    mounted = false; S.current = 'social'; calls.length = 0;
+    C.open('whisper', { to: 'Bia Lua' });
+    check('de outra tela (perfil, amigos), Sussurrar volta para o mapa e abre o chat pronto para a pessoa', calls[0] === 'world' && !!C.view && C.tab === 'whisper' && C.target === 'w:Bia Lua' && panels() === 1);
+    C.detach(); host.children = [];
+    mounted = false; S.current = 'battle'; calls.length = 0;
+    C.open();
+    check('na luta o chat não abre (nem tira a pessoa da luta)', !C.view && !calls.includes('world'));
+    mounted = true; S.current = 'world';
+    C.onMessage({ kind: 'whisper', name: 'Bia Lua', with: 'Bia Lua', text: 'psiu', at: Date.now() });
+    C.onMessage({ kind: 'world', name: 'Caio', text: 'oi', at: Date.now() });
+    const b1 = C.badge();
+    C.open('all');
+    const read = C.badge();
+    C.onMessage({ kind: 'party', name: 'Caio', text: 'grupo', at: Date.now() });
+    check('o botão conta as novas com o chat fechado (sussurro no número, Mundo no ponto) e abrir na aba Tudo lê tudo', b1.hot === 1 && b1.any === 1 && read.hot === 0 && read.any === 0 && C.badge().hot === 0);
+    C.close();
+    guest = true;
+    C.open();
+    check('o convidado lê, tem os emotes e o convite para vincular a conta no lugar do campo', !!C.view.compose.querySelector('.chat-emote') && !!C.view.compose.querySelector('.chat-guest') && !C.view.input);
+    C.close();
+  }
 }
 
 section('Ranqueado (v0.50): a tela e os emblemas dos ranques');
@@ -3570,7 +3673,18 @@ section('Coliseu (v0.50): a faixa em destaque e as recompensas à vista');
   check('as recompensas: as de cada vitória (ouro e passe) e as da temporada, faixa por faixa, com a sua em destaque e o pódio',
     /CADA VITÓRIA/.test(fn('pvpRewards')) && /pw\.pass/.test(fn('pvpRewards')) && /P\.tiers\.slice\(\)\.reverse\(\)/.test(fn('pvpRewards')) && /'você está aqui'/.test(fn('pvpRewards')) && /Campeão da Temporada/.test(fn('pvpRewards')));
   check('o resultado da luta mostra a faixa (subiu ou caiu), os pontos, a barra, o ouro e o passe', /'Subiu para a faixa '/.test(fn('pvpResult')) && /Screens\.pvpBar\(pv\.after, pv\.next, pv\.tierId\)/.test(fn('pvpResult')) && /UI\.passGain\(pv\.passXp, pv\.pass\)/.test(fn('pvpResult')));
-  check('a defesa com os 3 lugares (vazio tracejado) e o caminho para o Ranqueado', /class: 'co-slot'/.test(fn('pvpDefensePanel')) && /Screens\.ranked\(\)/.test(fn('pvpRankedCard')) && /Screens\.pvpRankedCard\(\)/.test(fn('pvp')));
+  check('a defesa com os 3 lugares (vazio tracejado)', /class: 'co-slot'/.test(fn('pvpDefensePanel')));
+  // v0.50.1, pedido do dono do jogo: "o lugar aonde ficam as ranqueadas ficou muito contra intuitivo, você tem que ir no
+  // coliseu e abaixar todo o leque do coliseu até o final para encontrar as ranqueadas, era muito mais fácil fazer outra
+  // aba situada na parte ao lado dos ícones"
+  {
+    const rk = fs.readFileSync(path.join(ROOT, 'js/ranked.js'), 'utf8'), ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8');
+    check('Coliseu e Ranqueado são abas no alto das duas telas, ao lado da seta (o cartão do fim do Coliseu saiu)',
+      /ARENA_TABS: \[\['pvp', 'Coliseu', 'sword'\], \['ranked', 'Ranqueado', 'crest'\]\]/.test(sy) && /\[Screens\.arenaHead\('pvp'\), body\]/.test(fn('pvp')) && /box\.appendChild\(Screens\.arenaHead\('ranked'\)\)/.test(rk)
+      && /onTab: \(id\) => \(id === 'ranked' \? Screens\.ranked\(\) : Screens\.pvp\(\)\)/.test(sy) && !/pvpRankedCard|co-ranked/.test(sy));
+    check('o cabeçalho com abas: uma por tela, a de agora marcada, o título para quem ouve a tela e a seta de voltar de sempre',
+      /const tabs = Array\.isArray\(opts\.tabs\)[^]*?class: 'sh-tab' \+ \(on \? ' on' : ''\)[^]*?if \(!on\) opts\.onTab\(id\)/.test(ui) && /tabs \? el\('h1', \{ class: 'sr-only' \}, title\) : null/.test(ui));
+  }
   check('nome de jogador vai para a tela só como texto (sem innerHTML com dado de jogador)', !/innerHTML\s*=\s*[^'"]/.test(['pvp', 'pvpOffersView', 'pvpHero', 'pvpLogRow', 'pvpRanking'].map(fn).join('\n').replace(/innerHTML = ''/g, '')));
 }
 

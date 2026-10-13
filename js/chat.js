@@ -4,11 +4,16 @@
 // está funcionando, está péssimo"). Antes, o campo de escrever ficava escondido no menu do canto e sumia a cada
 // mensagem; o histórico era só leitura, de trás para frente; falar com o grupo ou sussurrar pedia decorar /g e /w; e
 // trocar de mapa apagava os sussurros. Agora:
-//  - um botão de chat no canto de baixo do mapa, com o número de mensagens novas (sussurros e grupo) ou um ponto
-//    (mapa e Mundo); em cima dele, as últimas falas numa caixa legível, que abre o chat ao tocar;
-//  - o chat é uma janela com abas (Tudo, Mapa, Mundo, Grupo e Sussurros), as mensagens na ordem em que chegaram, com a
-//    hora, o nome de quem falou tocável (sussurrar, perfil, amigo, grupo, bloquear, denunciar), para onde vai a
-//    mensagem em botões (Mapa, Mundo, Grupo e as conversas de sussurro) e o campo continua aberto depois de enviar;
+//  - o botão do balão no canto de baixo à direita do mapa (v0.50.1, pedido do dono do jogo: "o botão do chat deveria
+//    permanecer naquele local no canto inferior direito do aparelho igual estava antes"; "antes era necessário clicar
+//    duas vezes no chat para tirar ele de funcionamento, ele ficava atrás de algumas outras informações"): um toque
+//    abre o chat, outro toque (no mesmo botão, que vira o X) fecha; o painel sai do botão, por cima de tudo no mapa,
+//    e se ajusta à tela (em pé, em cima dos botões do canto; deitado, ao lado deles, da altura do mapa; com o teclado
+//    aberto, no espaço que sobra). O número do botão conta as novas (sussurros e grupo; mapa e Mundo, um ponto) e as
+//    últimas falas aparecem no canto de baixo à esquerda (tocar nelas abre o chat);
+//  - o chat tem abas (Tudo, Mapa, Mundo, Grupo e Sussurros), as mensagens na ordem em que chegaram, com a hora, o
+//    nome de quem falou tocável (sussurrar, perfil, amigo, grupo, bloquear, denunciar), para onde vai a mensagem em
+//    botões (Mapa, Mundo, Grupo e as conversas de sussurro) e o campo continua aberto depois de enviar;
 //  - o Mundo: todos os jogadores do jogo (server/world.js: uma fala a cada 8 s, as últimas 30 na entrada).
 // Quem decide quem recebe, o silêncio, o filtro e o bloqueio continua sendo o servidor. Tudo o que vem de jogador vai
 // para a tela só como texto (el() cria nós de texto).
@@ -79,15 +84,21 @@ const Chat = {
     return el('div', { class: 'chat-msg k-' + c.kind + (mine ? ' me' : '') + (compact ? ' compact' : '') }, parts);
   },
 
-  // ---------------- a janela ----------------
-  // abre o chat numa aba (opts.to: já pronto para sussurrar para alguém)
+  // ---------------- o painel ----------------
+  // abre o chat numa aba (opts.to: já pronto para sussurrar para alguém). O chat mora no mapa: de outra tela, volta
+  // para o mapa e abre lá (na luta e na escolha da equipe, não abre)
   open(tab, opts) {
     opts = opts || {};
+    if (!WorldView.isMounted()) {
+      if (!Game.s || Screens.current === 'battle' || Screens.current === 'prebattle') return;
+      Screens.world();
+      if (!WorldView.isMounted()) return;
+    }
     if (opts.to) { this.notePartner(opts.to); this.target = 'w:' + opts.to; this.tab = tab || 'whisper'; }
     else if (tab) { this.tab = tab; if (tab !== 'all') this.target = this.defaultTarget(tab); }
     if (this.target === 'party' && !World.party) this.target = 'map';
     this.read();
-    if (this.view) { this.renderAll(); this.focus(!!opts.to); return; }
+    if (this.view) { this.renderAll(); this.focus(!!opts.to); WorldView.refreshChat(); return; }
     const v = this.view = { stuck: true };
     v.tabs = el('div', { class: 'chat-tabs' });
     v.ctx = el('div', { class: 'chat-ctx small muted' });
@@ -99,13 +110,37 @@ const Chat = {
     });
     v.chips = el('div', { class: 'chat-chips', role: 'radiogroup', 'aria-label': 'Para onde vai a mensagem' });
     v.compose = el('div', { class: 'chat-compose' });
-    const body = el('div', { class: 'chat-body' }, [v.tabs, v.ctx, el('div', { class: 'chat-list-box' }, [v.list, v.more]), v.chips, v.compose]);
-    v.md = UI.modal(body, { title: 'Chat', narrow: true, cls: 'chat-sheet', onClose: () => { this.view = null; if (WorldView.isMounted()) WorldView.refreshChat(); } });
+    v.el = el('section', { class: 'chat-panel', role: 'dialog', 'aria-label': 'Chat' }, [
+      el('div', { class: 'chat-head' }, [v.tabs,
+        el('button', { class: 'chat-x', type: 'button', 'aria-label': 'Fechar o chat', title: 'Fechar o chat', onclick: () => this.close() }, UI.icon('close', 14))]),
+      v.ctx, el('div', { class: 'chat-list-box' }, [v.list, v.more]), v.chips, v.compose,
+    ]);
+    WorldView.chatHost().appendChild(v.el);
     this.renderAll();
+    WorldView.refreshChat();
     this.focus(!!opts.to);
     Tips.maybe('chat');
   },
-  close() { if (this.view) this.view.md.close(); },
+  // o mesmo botão abre e fecha (o do canto de baixo à direita do mapa)
+  toggle() { if (this.view) this.close(); else this.open(); },
+  close() {
+    const v = this.view;
+    if (!v) return;
+    this.view = null;
+    if (v.waitTimer) clearTimeout(v.waitTimer);
+    if (v.input && document.activeElement === v.input) v.input.blur();
+    v.el.remove();
+    this.typing(false);
+    if (WorldView.isMounted()) WorldView.refreshChat();
+  },
+  // o mapa saiu (outra tela, luta): o painel saiu junto com ele
+  detach() {
+    const v = this.view;
+    if (!v) return;
+    if (v.waitTimer) clearTimeout(v.waitTimer);
+    this.view = null;
+    document.body.classList.remove('chat-typing');
+  },
   defaultTarget(tab) {
     if (tab === 'world') return 'world';
     if (tab === 'party') return World.party ? 'party' : 'map';
@@ -219,12 +254,17 @@ const Chat = {
     if (t.startsWith('w:')) return 'Sussurro para ' + t.slice(2);
     return 'Mensagem para quem está no mapa';
   },
-  // o campo de escrever (o convidado lê tudo, mas fala só depois de vincular a conta Google: o servidor confere)
+  // o campo de escrever (o convidado lê tudo, mas fala só depois de vincular a conta Google: o servidor confere; os
+  // emotes valem para todos)
+  emoteBtn() {
+    return el('button', { class: 'btn chat-emote', type: 'button', title: 'Emotes', 'aria-label': 'Emotes', onclick: () => WorldView.emotePicker() }, ':)');
+  },
   renderCompose() {
     const v = this.view;
     if (!v) return;
     v.compose.innerHTML = '';
     if (Game.isGuest()) {
+      v.compose.appendChild(this.emoteBtn());
       v.compose.appendChild(el('div', { class: 'chat-guest' }, [el('span', { class: 'small' }, 'Convidado: vincule sua conta Google para conversar.'),
         el('button', { class: 'btn small primary', onclick: () => { this.close(); Game.linkPrompt(); } }, 'Vincular')]));
       v.input = null;
@@ -237,13 +277,28 @@ const Chat = {
     v.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { e.preventDefault(); this.send(); }
+      else if (e.key === 'Escape') { e.preventDefault(); this.close(); }
     });
     v.input.addEventListener('input', () => this.updateSend());
-    v.sendBtn = el('button', { class: 'btn primary chat-send', onclick: () => this.send() }, 'Enviar');
-    v.compose.appendChild(el('button', { class: 'btn chat-emote', title: 'Emotes', 'aria-label': 'Emotes', onclick: () => WorldView.emotePicker() }, ':)'));
+    // escrevendo (com o teclado do celular aberto) o painel usa todo o espaço que sobra (o CSS esconde o que não cabe)
+    v.input.addEventListener('focus', () => this.typing(true));
+    v.input.addEventListener('blur', () => setTimeout(() => { if (this.view === v && (!v.input || document.activeElement !== v.input)) this.typing(false); }, 150));
+    v.sendBtn = el('button', { class: 'btn primary chat-send', type: 'button', onclick: () => this.send() }, 'Enviar');
+    // tocar em Enviar não tira o foco do campo: o teclado do celular continua aberto para a próxima mensagem
+    v.sendBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    v.compose.appendChild(this.emoteBtn());
     v.compose.appendChild(el('div', { class: 'chat-field' }, [v.input, v.count]));
     v.compose.appendChild(v.sendBtn);
     this.updateSend();
+  },
+  // escrevendo: o painel cresce e, com muito pouca altura (o teclado de um celular pequeno), as barras de cima e de baixo
+  // saem da frente (body.chat-typing no CSS; o mapa refaz o tamanho dele)
+  typing(on) {
+    const v = this.view;
+    if (v) v.el.classList.toggle('typing', on);
+    if (document.body.classList.contains('chat-typing') === on) return;
+    document.body.classList.toggle('chat-typing', on);
+    if (WorldView.isMounted()) WorldView.fit();
   },
   // a espera do Mundo no botão de enviar e quantas letras ainda cabem
   worldWait() { return Math.max(0, Math.ceil((this.worldAt + World.worldSlow - Date.now()) / 1000)); },
