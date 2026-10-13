@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.49.1';
+const GAME_VERSION = '0.50.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -365,7 +365,7 @@ const Game = {
         if (!World.map.safe) Tips.maybe('selvagem');
       }
     });
-    World.on('chat', () => WorldView.refreshChat());
+    World.on('chat', (c) => Chat.onMessage(c));   // (v0.50) o chat: a janela, os avisos e o canto do mapa (js/chat.js)
     World.on('poof', (e) => WorldView.poof(e));
     World.on('err', (text) => UI.toast(text, 'warn'));
     // convidado tentando conversar ou trocar: oferece vincular a conta Google
@@ -382,6 +382,7 @@ const Game = {
     World.on('gatherStop', (m) => UI.toast(m.text, 'warn'));
     World.on('nodeGone', (n) => WorldView.poof(n));
     Social.bind();
+    Ranked.bind();   // (v0.50) as partidas do Ranqueado (js/ranked.js)
     World.on('bye', (b) => {
       // o servidor foi atualizado: a tela inicial atualiza o jogo antes de deixar voltar (js/updater.js)
       if (b.reason === 'version') { Updater.outdated(); return; }
@@ -620,7 +621,7 @@ const Screens = {
   ROOTS: ['world', 'team', 'jobs', 'bag', 'quests', 'daily', 'dex', 'ach', 'social', 'more'],
   // o ícone do cabeçalho de cada tela (UI.screenHead)
   ICON_OF: { team: 'team', jobs: 'team', bag: 'bag', quests: 'quest', daily: 'quest', dex: 'quest', ach: 'quest', social: 'social', more: 'more',
-    shop: 'shop', lab: 'lab', pvp: 'sword', market: 'shop', crystals: 'crystal', store: 'offer', pass: 'star', events: 'calendar', event: 'calendar', settings: 'gear',
+    shop: 'shop', lab: 'lab', pvp: 'sword', ranked: 'crest', market: 'shop', crystals: 'crystal', store: 'offer', pass: 'star', events: 'calendar', event: 'calendar', settings: 'gear',
     account: 'key', help: 'help', moderation: 'shield', sandbox: 'arena', character: 'person' },
   // a seta de voltar do cabeçalho: das telas de dentro para a aba de onde vieram (a vila, para as lojas e o Laboratório;
   // o Menu, para Configurações, Conta, Eventos...); antes de entrar no jogo, para a tela inicial
@@ -647,7 +648,7 @@ const Screens = {
   // escrevendo, com uma janela aberta, na luta nem antes de entrar no jogo
   // (v0.47: L abre a Loja)
   KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social(), l: () => Screens.store() },
-  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'settings', 'events', 'store', 'crystals', 'pass'],
+  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'ranked', 'settings', 'events', 'store', 'crystals', 'pass'],
   onShortcut(e) {
     if (!Game.s || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
@@ -1732,7 +1733,9 @@ const Screens = {
       list = [
         tile('gift', 'Recompensa diária', daily ? 'O prêmio de hoje está esperando' : 'Volte amanhã para o próximo', () => Screens.daily(), { cls: daily ? 'primary' : '', badge: daily ? '!' : null }),
         tile('calendar', 'Eventos', 'Festivais com trilha de prêmios', () => Screens.events(), { badge: ev ? '!' : null }),
-        tile('sword', 'Coliseu', 'A defesa de outros jogadores e o ranking', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' }),
+        // v0.50: o Ranqueado (partidas ao vivo, 6 monstros no nível 100) em destaque, antes do Coliseu
+        tile('crest', 'Ranqueado', 'Ao vivo: 6 monstros no nível 100, do Bronze à Besta', () => Screens.ranked(), { cls: 'primary', title: 'Ranqueado: partidas ao vivo contra outros jogadores' }),
+        tile('sword', 'Coliseu', 'Enfrente a defesa de outros jogadores', () => Screens.pvp(), { title: 'Coliseu: ranking e defesa' }),
         tile('map', 'Viagem rápida', 'Vá a um lugar que você já conhece', () => Screens.travel()),
         tile('home', 'Voltar à vila', 'De qualquer lugar, fora de combate', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' }),
       ];

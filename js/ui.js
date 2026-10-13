@@ -56,6 +56,11 @@ const PIXEL_ICONS = {
   unlock: ['..#####..', '.#.....#.', '.#.......', '#########', '#########', '####.####', '####.####', '#########', '#########'],
   door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
   calendar: ['.#.....#.', '#########', '#########', '#.......#', '#.#.#.#.#', '#.......#', '#.#.#.#.#', '#.......#', '#########'],
+  // v0.50: o balão do chat e o globo do Mundo (o canal com todos os jogadores)
+  chat: ['.#######.', '#########', '#########', '##.#.#.##', '#########', '.#######.', '...##....', '..##.....', '.##......'],
+  globe: ['..#####..', '.#.#.#.#.', '#..#.#..#', '#########', '#..#.#..#', '#########', '#..#.#..#', '.#.#.#.#.', '..#####..'],
+  // v0.50: o brasão do Ranqueado (escudo com a coroa de pontas)
+  crest: ['#.#.#.#.#', '#########', '##.....##', '##.###.##', '##.###.##', '.##.#.##.', '.##...##.', '..##.##..', '....#....'],
   install: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '.........', '#.......#', '#########'],
   // v0.45: a seta de voltar do cabeçalho das telas, o martelo (fabricar) e o troféu (conquistas) das abas internas
   craft: ['.#####...', '.######..', '.#####...', '...##....', '...##....', '...##....', '...##....', '...##....', '...##....'],
@@ -669,7 +674,7 @@ const UI = {
     const scale = mon.size > 1.25 ? 1.5 : 2;
     const sb = this.spriteBox(mon, scale);
     // (v0.46) a perfeição de selvagem e de inimigo só aparece depois de vencer a luta (hidePf: um "?" no lugar)
-    const pb = opts.hidePf ? (mon.baseStats && !mon.boss ? el('span', { class: 'pf-badge pf-unknown', title: 'Perfeição: vença a luta para ver', 'aria-label': 'Perfeição escondida até vencer a luta' }, '?') : null) : this.perfectionBadge(mon);
+    const pb = opts.hidePf ? (mon.baseStats && !mon.boss ? el('span', { class: 'pf-badge pf-unknown', title: opts.pfBoss ? 'Perfeição: vença o chefe para ver' : 'Perfeição: vença a luta para ver', 'aria-label': 'Perfeição escondida até vencer a luta' }, '?') : null) : this.perfectionBadge(mon);
     if (pb) sb.appendChild(pb);
     card.appendChild(sb);
     const info = el('div', { class: 'info' }, [
@@ -707,11 +712,15 @@ const UI = {
     const p = monsterPerfection(mon);
     return el('span', { class: 'pf-badge' + (p.grade.id === 'SS' ? ' pf-ss' : ''), style: { '--pf': p.grade.color }, title: 'Perfeição ' + p.pct + '% · ' + p.grade.name, 'aria-label': 'Perfeição ' + p.pct + '%, nota ' + p.grade.id }, [el('b', null, p.grade.id), p.pct + '%']);
   },
-  // a perfeição escondida (v0.46, pedido do dono do jogo): de selvagem ou inimigo, só depois de vencer a luta
-  perfectionHidden() {
+  // a perfeição escondida (v0.46, pedido do dono do jogo): de selvagem ou inimigo, só depois de vencer a luta. De chefe
+  // (v0.50, pedido do dono do jogo: "o jogador não deve saber antes de derrotar o boss qual é seu nível de perfeição nem
+  // com itens nem por menus"): só no resultado da vitória, e nenhum item mostra
+  perfectionHidden(boss, text) {
     return el('div', { class: 'pf-block pf-unknown' }, [el('div', { class: 'pf-head' }, [
       el('span', { class: 'pf-grade' }, '?'),
-      el('div', { class: 'pf-main' }, [el('div', { class: 'pf-title' }, 'Perfeição escondida'), el('div', { class: 'pf-sub' }, 'Vença a luta para ver (o colar Visão do Outro Mundo e o Traje de Apoiador Oficial mostram no mapa).')]),
+      el('div', { class: 'pf-main' }, [el('div', { class: 'pf-title' }, 'Perfeição escondida'), el('div', { class: 'pf-sub' }, text || (boss
+        ? 'Vença o chefe para ver: a perfeição aparece no resultado da vitória (nenhum item mostra a de um chefe).'
+        : 'Vença a luta para ver (o colar Visão do Outro Mundo e o Traje de Apoiador Oficial mostram no mapa).'))]),
     ])]);
   },
   perfectionBlock(mon) {
@@ -996,14 +1005,16 @@ const UI = {
     const head = [el('span', { class: 'ab-cat', style: { background: E.color } }), el('span', { class: 'ab-name', style: { color: E.color } }, E.name), this.stars(partLv(mon, 'special'), 10), el('span', { class: 'ab-slot' }, 'ELEMENTO')];
     return this.fold(head, () => this.elementPartBlock(mon, partLabel), { cls: 'ab-row' });
   },
-  abilityList(mon) {
+  // o: { noStats } (v0.50, o monstro do oponente no Ranqueado, sem os atributos de nascença): as fichas sem os valores
+  // "neste monstro" e a demonstração com um monstro de treino
+  abilityList(mon, o = {}) {
     const ab = monsterAbilities(mon);
-    const stats = this.abilityStats(mon);
+    const stats = o.noStats ? null : this.abilityStats(mon), who = o.noStats ? null : mon;
     return el('div', { class: 'ab-list compact' }, [
-      this.abilityRow(ab.basic, 'BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon }),
-      this.abilityRow(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon }),
-      this.abilityRow(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon }),
-      this.abilityRow(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon }),
+      this.abilityRow(ab.basic, 'BÁSICO', mon.element, partName(mon, 'arms'), { lv: partLv(mon, 'arms'), stats, mon: who }),
+      this.abilityRow(ab.passive, 'PASSIVA', mon.element, partName(mon, 'body'), { lv: partLv(mon, 'body'), stats, mon: who }),
+      this.abilityRow(ab.special1, 'ESPECIAL', mon.element, partName(mon, 'head'), { lv: partLv(mon, 'head'), stats, mon: who }),
+      this.abilityRow(ab.special2, 'ESPECIAL', mon.element, partName(mon, 'legs'), { lv: partLv(mon, 'legs'), stats, mon: who }),
       this.elementPartRow(mon, partName(mon, 'special')),
     ]);
   },
@@ -1078,7 +1089,7 @@ const UI = {
       el('div', { class: 'small' }, 'Nível ' + mon.level + (mon.level < MAX_LEVEL ? ' · XP ' + mon.xp + '/' + xpNeed : ' (máximo)')),
       el('div', { class: 'bar xp' }, el('i', { style: { width: (mon.level < MAX_LEVEL ? clamp(mon.xp / xpNeed, 0, 1) * 100 : 100) + '%' } })),
     ]));
-    if (!mon.boss) left.appendChild(opts.hidePf ? this.perfectionHidden() : this.perfectionBlock(mon));
+    if (!mon.boss) left.appendChild(opts.hidePf ? this.perfectionHidden(opts.pfBoss, opts.pfText) : this.perfectionBlock(mon));
     if (opts.owned) {
       left.appendChild(el('div', { style: { width: '100%' } }, [el('div', { class: 'small' }, mon.ko ? 'Nocauteado' : 'Vida ' + Math.round(mon.hpFrac * 100) + '%'), this.hpBar(mon.hpFrac, mon.ko)]));
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
@@ -1104,10 +1115,11 @@ const UI = {
         this.traitGoals(mon)], { cls: 'detail-more' }));
     }
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
-    // (a faixa da raça mostra onde cada atributo está: com a perfeição escondida, só os números)
-    right.appendChild(this.statPanel(mon, { ranges: !opts.hidePf }));
+    // (a faixa da raça mostra onde cada atributo está: com a perfeição escondida, só os números). noStats (v0.50, o
+    // monstro do oponente no Ranqueado): só a build, os atributos aparecem na luta
+    right.appendChild(opts.noStats ? el('p', { class: 'small muted' }, opts.noStats) : this.statPanel(mon, { ranges: !opts.hidePf }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));
-    right.appendChild(this.abilityList(mon));
+    right.appendChild(this.abilityList(mon, { noStats: !!opts.noStats }));
     right.appendChild(this.fold(el('b', null, 'Funções-chave contra chefes'), () => this.keyBox(mon), { cls: 'detail-more' }));
     right.appendChild(this.fold(el('b', null, 'Biologia'), () => [
       el('div', { class: 'small' }, PART_SLOTS.map((sl) => PART_SLOT_NAMES[sl] + ': ' + partName(mon, sl)).join(' · ')),

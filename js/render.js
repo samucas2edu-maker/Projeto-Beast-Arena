@@ -176,6 +176,8 @@ class BattleRenderer {
     this.enemyTrainerSeed = opts.enemyTrainerSeed != null ? opts.enemyTrainerSeed : null;
     // aparência do personagem do jogador e do NPC treinador (js/avatar.js)
     this.playerLook = opts.playerLook || null;
+    // (v0.50) luta contra Boss Global: os treinadores de todo o grupo, lado a lado (antes só o de quem olhava)
+    this.playerLooks = Array.isArray(opts.playerLooks) && opts.playerLooks.length > 1 ? opts.playerLooks.slice(0, 6) : null;
     this.enemyLook = opts.enemyLook || null;
     // vista: vw = largura visível da arena (px do render); top/bot = faixas do HUD; camX = câmera
     this.vw = RW; this.top = 0; this.bot = 0; this.bands = false; this.camX = 0; this.camT = null;
@@ -738,8 +740,16 @@ class BattleRenderer {
   drawTrainers(ctx, b) {
     // os treinadores ficam nas bordas do que aparece (com a arena recortada, acompanham a câmera)
     const cam = Math.round(this.camX);
-    const tp = this.playerLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.playerLook, 38) : Scenery.trainer(this.playerTrainerSeed, true, 38);
-    ctx.drawImage(tp.canvas, cam + 9 - tp.ax, RH - 26 - tp.ay);
+    if (this.playerLooks && typeof Avatar !== 'undefined') {
+      // o grupo: um ao lado do outro no canto de baixo (o de trás um pouco acima), da esquerda para a direita
+      this.playerLooks.forEach((look, i) => {
+        const t = Avatar.frameYaw(look, 38);
+        ctx.drawImage(t.canvas, cam + 9 + i * 17 - t.ax, RH - 26 - (i % 2) * 5 - t.ay);
+      });
+    } else {
+      const tp = this.playerLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.playerLook, 38) : Scenery.trainer(this.playerTrainerSeed, true, 38);
+      ctx.drawImage(tp.canvas, cam + 9 - tp.ax, RH - 26 - tp.ay);
+    }
     if (this.enemyLook || (b.mode === 'trainer' && this.enemyTrainerSeed != null)) {
       const te = this.enemyLook && typeof Avatar !== 'undefined' ? Avatar.frameYaw(this.enemyLook, -38) : Scenery.trainer(this.enemyTrainerSeed, false, -38);
       ctx.drawImage(te.canvas, cam + this.vw - 10 - te.ax, 78 - te.ay);

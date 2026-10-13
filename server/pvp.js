@@ -35,7 +35,14 @@ const TIERS = [
 ];
 const BOT_NAMES = ['Gladiador Magnus', 'Gladiadora Ayla', 'Gladiador Darius', 'Gladiadora Keiko', 'Gladiador Nasser', 'Gladiadora Svetlana', 'Gladiador Bastian', 'Gladiadora Zahra'];
 const tierOf = (rating) => { let t = TIERS[0]; for (const x of TIERS) if (rating >= x.min) t = x; return t; };
+// ouro de uma vitória: contra jogador, 25 + 2 por nível médio da defesa vencida; contra Gladiador, 15 + 1 por nível
+const winGold = (player, avgLevel) => Math.round((player ? 25 : 15) + (avgLevel || 0) * (player ? 2 : 1));
 const expected = (ra, rb) => 1 / (1 + Math.pow(10, (rb - ra) / 400));
+// a faixa de uma pontuação e quanto falta para a próxima (v0.50: a tela desenha a barra até ela)
+function standing(rating) {
+  const tier = tierOf(rating), next = TIERS.find((t) => t.min > rating) || null;
+  return { tier: tier.name, tierId: tier.id, next: next ? { id: next.id, name: next.name, min: next.min, need: Math.max(1, Math.ceil(next.min - rating)), from: tier.min } : null };
+}
 
 function createPvp(H) {
   const { db, G, fail } = H;
@@ -136,21 +143,27 @@ function createPvp(H) {
       const r = ratingRow(ctx.account.id, false);
       const rating = r ? r.rating : START;
       const played = participates(r);
+      // (v0.50, pedido do dono do jogo: "as recompensas mais visíveis e intuitivas") o prêmio de cada faixa, quanto falta
+      // para a próxima, quantas lutas ainda faltam para o prêmio da temporada e quanto rende uma vitória
+      const avg = Math.round(H.teamMons(p).reduce((sum, m) => sum + m.level, 0) / Math.max(1, H.teamMons(p).length));
       return {
-        pvp: {
+        pvp: Object.assign({
           season: { n: s.n, end: s.end },
           rating: Math.round(rating), best: Math.round(r ? r.best : START), wins: r ? r.wins : 0, losses: r ? r.losses : 0,
-          rank: played ? db.rankAbove(s.n, rating) + 1 : null, tier: tierOf(rating).name,
+          rank: played ? db.rankAbove(s.n, rating) + 1 : null,
           energy: Object.assign({ cost: G.ENERGY.cost.pvp }, H.progress.energyOf(p)),
           defense: defenseOf(p).map((m) => m.id),
           log: logView(ctx.account.id, db.pvpLogOf(ctx.account.id, 15)),
-          tiers: TIERS.map((t) => ({ name: t.name, min: t.min })), minFights: MIN_FIGHTS,
-        },
+          tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: t.min, reward: t.reward, title: t.title || null })), minFights: MIN_FIGHTS,
+          fights: r ? r.wins + r.losses : 0,
+          perWin: { player: winGold(true, avg), bot: winGold(false, avg), level: avg, pass: (C().pass && C().pass.xp.pvp) || 0, botCap: tierOf(BOT_CAP).name },
+          offers: offersView(p, rating), offersLeft: offersLeft(p),
+        }, standing(rating)),
       };
     };
     Cmd['pvp.ranking'] = (ctx) => {
       const s = season();
-      const top = db.topRatings(s.n, 50).map((r, i) => ({ pos: i + 1, name: r.name, title: r.title, look: r.look, rating: Math.round(r.rating), wins: r.wins, losses: r.losses, tier: tierOf(r.rating).name, me: r.id === ctx.account.id }));
+      const top = db.topRatings(s.n, 50).map((r, i) => ({ pos: i + 1, name: r.name, title: r.title, look: r.look, rating: Math.round(r.rating), wins: r.wins, losses: r.losses, tier: tierOf(r.rating).name, tierId: tierOf(r.rating).id, me: r.id === ctx.account.id }));
       const mine = ratingRow(ctx.account.id, false);
       const played = participates(mine);
       return { ranking: top, season: { n: s.n, end: s.end }, me: played ? { pos: db.rankAbove(s.n, mine.rating) + 1, rating: Math.round(mine.rating) } : null };
@@ -170,7 +183,7 @@ function createPvp(H) {
     // oponentes escolhidos pelo servidor (perto da sua pontuação)
     Cmd['pvp.search'] = (ctx) => {
       const p = H.need(ctx);
-      H.needRole(ctx, 'pvp', 'o Mestre do Coliseu');
+      H.needRole(ctx, 'pvp', 'a Mestra do Coliseu, no Saguão do Coliseu (na vila),');
       const t = now();
       if (t - (p.pvp.searchAt || 0) < SEARCH_COOLDOWN) fail(429, 'Espere um pouco para procurar de novo.');
       p.pvp.searchAt = t;
@@ -204,12 +217,12 @@ function createPvp(H) {
       pick.sort((a, b) => b.rating - a.rating);
       p.pvp.offers = { at: t, list: pick };
       ctx.dirty = true;
-      return { offers: offersView(p) };
+      return { offers: offersView(p, rating), offersLeft: OFFER_TTL };
     };
     Cmd['pvp.fight'] = (ctx, a) => {
       const p = H.need(ctx);
       H.needFightOver(ctx);   // a luta de antes ainda está na tela (v0.45: contra jogador, sem pular nem acelerar)
-      H.needRole(ctx, 'pvp', 'o Mestre do Coliseu');
+      H.needRole(ctx, 'pvp', 'a Mestra do Coliseu, no Saguão do Coliseu (na vila),');
       H.progress.needEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
       const i = H.int(a.index, 'Oponente', 0, OFFERS - 1);
       const offers = p.pvp.offers;
@@ -272,13 +285,12 @@ function createPvp(H) {
       if (won) p.stats.pvpWins++; else p.stats.pvpLosses++;
       let gold = 0;
       if (won) {
-        const avg = teamB.reduce((s, m) => s + m.level, 0) / teamB.length;
-        gold = Math.round((defRow ? 25 : 15) + avg * (defRow ? 2 : 1));
+        gold = winGold(!!defRow, teamB.reduce((s, m) => s + m.level, 0) / teamB.length);
         H.progress.gainGold(p, gold);
       }
       H.progress.spendEnergy(p, G.ENERGY.cost.pvp, 'lutar no Coliseu');
       H.progress.dailyTask(p, 'pvp');   // missão diária
-      if (won) H.progress.passXp(p, 'pvp');
+      const passGot = won ? H.progress.passXp(p, 'pvp') : 0;
       offers.list[i] = null;
       const res = H.outcome(b);
       const rec = {
@@ -292,8 +304,10 @@ function createPvp(H) {
       if (defRow) ctx.after = () => world.pushTo(o.id, { t: 'pvp.defense', attacker: myName, won: !won, delta: dD });
       return {
         battle: { id: rec.id, setup },
-        result: Object.assign(res, { pvp: { won, before: Math.round(before), after: Math.round(mine.rating), delta: dA, gold, tier: tierOf(mine.rating).name, opponent: { name: defName, look: defLook, bot: !defRow } } }),
-        offers: offersView(p), energy: Object.assign({ cost: G.ENERGY.cost.pvp }, H.progress.energyOf(p)),
+        result: Object.assign(res, { pvp: Object.assign({ won, before: Math.round(before), after: Math.round(mine.rating), delta: dA, gold, opponent: { name: defName, look: defLook, bot: !defRow },
+          beforeTier: tierOf(before).id, wins: mine.wins, losses: mine.losses, fights: mine.wins + mine.losses, minFights: MIN_FIGHTS,
+          passXp: passGot || undefined, pass: passGot && H.season ? H.season.progressOf(p) : undefined }, standing(mine.rating)) }),
+        offers: offersView(p, mine.rating), offersLeft: offersLeft(p), energy: Object.assign({ cost: G.ENERGY.cost.pvp }, H.progress.energyOf(p)),
       };
     };
     // assistir de novo uma luta do Coliseu (quem atacou ou quem defendeu)
@@ -304,17 +318,29 @@ function createPvp(H) {
       return { battle: { id: rec.id, setup: rec.setup }, result: rec.result, names: rec.names, side: rec.accountId === ctx.account.id ? 0 : 1 };
     };
   }
-  function offersView(p) {
+  // quanto a lista de oponentes ainda vale (a tela a guarda esse tempo)
+  const offersLeft = (p) => (p.pvp.offers ? Math.max(0, OFFER_TTL - (now() - p.pvp.offers.at)) : 0);
+  // cada oponente com o que ele vale (v0.50): os pontos da vitória e da derrota (a mesma conta do pvp.fight) e o ouro
+  function offersView(p, rating) {
     const offers = p.pvp.offers;
     if (!offers || now() - offers.at > OFFER_TTL) return [];
+    const mine = rating != null ? rating : START;
+    const worth = (oppRating, bot, team) => {
+      const K = bot ? K_BOT : K_PLAYER, E = expected(mine, oppRating);
+      let win = Math.max(1, Math.round(K * (1 - E)));
+      if (bot) win = Math.max(0, Math.min(win, Math.floor(BOT_CAP - mine)));
+      return { win, loss: Math.min(-1, Math.round(-K * E)), gold: winGold(!bot, team.reduce((s, m) => s + m.level, 0) / Math.max(1, team.length)) };
+    };
     return offers.list.map((o, i) => {
       if (!o) return null;
       if (o.kind === 'bot') {
-        return { i, name: o.name, title: 'Gladiador do Coliseu', look: o.look, rating: o.rating, tier: tierOf(o.rating).name, bot: true, team: botTeam(o).map(publicMon) };
+        const team = botTeam(o);
+        return Object.assign({ i, name: o.name, title: 'Gladiador do Coliseu', look: o.look, rating: o.rating, tier: tierOf(o.rating).name, tierId: tierOf(o.rating).id, bot: true, team: team.map(publicMon) }, worth(o.rating, true, team));
       }
       const c = db.characterByAccount(o.id);
       const dp = db.loadPlayer(o.id);
-      return { i, name: c ? c.name : '?', title: c ? c.title : null, look: c ? c.look : null, rating: Math.round(o.rating), tier: tierOf(o.rating).name, bot: false, team: defenseOf(dp).map(publicMon) };
+      const team = defenseOf(dp);
+      return Object.assign({ i, name: c ? c.name : '?', title: c ? c.title : null, look: c ? c.look : null, rating: Math.round(o.rating), tier: tierOf(o.rating).name, tierId: tierOf(o.rating).id, bot: false, team: team.map(publicMon) }, worth(o.rating, false, team));
     });
   }
 

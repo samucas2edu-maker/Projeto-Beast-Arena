@@ -19,6 +19,7 @@ const { createSocial } = require('./social');
 const { createPvp } = require('./pvp');
 const { createBosses } = require('./bosses');
 const { createChallenge } = require('./challenge');
+const { createRanked } = require('./ranked');
 const { createModeration } = require('./moderation');
 const { createStore } = require('./store');
 const { createMarket } = require('./market');
@@ -39,7 +40,7 @@ const RESERVED_NAMES = ['admin', 'administrador', 'moderador', 'mod', 'gm', 'sis
 const { nameKey } = require('./names');
 const { asCreature } = require('./content');
 
-function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs, fightWatchMs }) {
+function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWatchMs, fightWatchMs, rankedTimes }) {
   const E = G.ECONOMY;
   const C = () => content();
   const rand = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;     // [0, 1)
@@ -1113,6 +1114,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   H.social = social;
   const challenge = createChallenge(H);   // Ilha dos Desafios (v0.37)
   H.challenge = challenge;
+  const ranked = createRanked(H, rankedTimes);   // Ranqueado (v0.50; rankedTimes: os tempos curtos dos testes)
+  H.ranked = ranked;
   const store = createStore(H);
   H.pushCosmetics = store.pushCosmetics;
   const market = createMarket(H);
@@ -1120,6 +1123,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   progress.register(Cmd);
   social.register(Cmd);
   pvp.register(Cmd);
+  ranked.register(Cmd);
   bosses.register(Cmd);
   moderation.register(Cmd);
   store.register(Cmd);
@@ -1132,9 +1136,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   jobs.attach();
   moderation.attach();
   store.attach();
+  ranked.attach();
   for (const k of Object.keys(Cmd)) if (k.startsWith('dev.')) Cmd[k].dev = true;
   // comandos que só leem (não precisam de transação de escrita)
-  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY, jobs.READ_ONLY));
+  const READ_ONLY = new Set(['state', 'quests.log', 'shop.list', 'world.places', 'dev.sandbox.teams', 'dev.sandbox.watch', 'dev.sandbox.simulate', 'dev.arenas'].concat(progress.READ_ONLY, social.READ_ONLY, pvp.READ_ONLY, ranked.READ_ONLY, bosses.READ_ONLY, moderation.READ_ONLY, store.READ_ONLY, market.READ_ONLY, payments.READ_ONLY, jobs.READ_ONLY));
   // conta de convidado (v0.40): o que só vale com a conta Google vinculada (o resto da lista fica no tempo real: chat,
   // sussurro e grupo em server/social.js; e a compra pela Play em server/index.js)
   const LINK_REQUIRED = {
@@ -1145,6 +1150,10 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
   return {
     // testes: o tempo de espera depois de uma luta contra chefe ou jogador (null = o da luta; 0 = sem espera)
     setFightWatch(ms) { fightWatch = ms == null ? undefined : ms; fightUntil.clear(); },
+    // o servidor desligou: para o relógio do Ranqueado
+    close() { ranked.stop(); },
+    // testes: a fila, as partidas e as contas do Ranqueado
+    _ranked: ranked,
     // executa um comando para a conta; devolve { ...resposta, state }
     run(account, cmd, args) {
       const h = Object.prototype.hasOwnProperty.call(Cmd, cmd) ? Cmd[cmd] : null;
@@ -1229,6 +1238,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // tarefas de hora em hora (fim de temporada do Coliseu...)
     hourly() {
       try { pvp.rollover(false); } catch (e) { console.error('[coliseu] temporada', e); }
+      try { ranked.rollover(false); } catch (e) { console.error('[ranqueado] temporada', e); }
       try { market.sweep(200); } catch (e) { console.error('[mercado] ofertas vencidas', e); }
       payments.checkVoided().catch((e) => console.error('[play] estornos', e.message));
       payments.refreshSubs().catch((e) => console.error('[play] assinaturas', e.message));
@@ -1238,6 +1248,7 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     // administração (tools/admin.js e testes)
     admin: {
       endSeason: () => pvp.rollover(true),
+      endRankedSeason: () => ranked.rollover(true),
     },
     // monstros da tela inicial (só enfeite, mas também gerados aqui)
     showcase() {

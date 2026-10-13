@@ -358,7 +358,7 @@ const { check, section } = sb;
     // poções especiais (v0.40): por cristais, só as garantidas; nada comprado com cristais depende de sorte
     check('Loja de Cristais: nenhuma poção na sorte (as de chefe são as garantidas, 100%)', ['harmony3', 'sovereign', 'celestial'].every((k) => !G.CRYSTAL_SHOP[k])
       && Object.values(G.CRYSTAL_SHOP).every((o) => !o.goods || !o.goods.potions || Object.keys(o.goods.potions).every((id) => G.POTIONS[id].sure)));
-    check('garantidas: o custo médio de antes (20 cristais com 8% e 80 com 3%)', G.CRYSTAL_SHOP.sovereignSure.price === 250 && G.CRYSTAL_SHOP.celestialSure.price === 2700
+    check('garantidas: a Soberana custa 1.000 cristais (v0.50, pedido do dono do jogo; era 250) e a Celeste, 2.700', G.CRYSTAL_SHOP.sovereignSure.price === 1000 && G.CRYSTAL_SHOP.celestialSure.price === 2700
       && G.POTIONS.sovereignSure.boss === 'regional' && G.POTIONS.celestialSure.boss === 'global' && !G.WILD_POTION_IDS.includes('sovereignSure') && !G.WILD_POTION_IDS.includes('celestialSure'));
     // Harmonia Garantida: o custo médio de antes (a Harmonia custava 8 cristais cada: 3 por 24) no selvagem mais difícil
     // em que ela vale: mesmo nível do seu monstro mais forte e docilidade no piso (refeito com as fórmulas do jogo)

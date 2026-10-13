@@ -452,7 +452,7 @@ function createSocial(H) {
 
   // ---------------- mensagens ----------------
   function attach() {
-    // toda fala de jogador passa por aqui (world.passSay: chat do mapa, do grupo e sussurro)
+    // toda fala de jogador passa por aqui (world.passSay: chat do mapa, do Mundo, do grupo e sussurro)
     world.onSay((s) => {
       if (!guest(s)) return undefined;
       needLink(s, 'conversar');
@@ -608,7 +608,7 @@ function createSocial(H) {
       if (o) info(o, s.char.name + ' recusou o duelo.');
     });
 
-    // comandos de chat: /w nome texto · /r texto · /g texto · /ajuda
+    // comandos de chat: /w nome texto · /r texto · /g texto · /m texto (o Mundo, v0.50) · /ajuda
     world.onCommand((s, text) => {
       const m = text.match(/^\/(\S+)\s*(.*)$/);
       if (!m) return false;
@@ -625,8 +625,9 @@ function createSocial(H) {
       }
       if (cmd === 'r') { if (s.lastWhisper) whisper(s, s.lastWhisper, rest); else err(s, 'Ninguém sussurrou para você ainda.'); return true; }
       if (cmd === 'g' || cmd === 'grupo') { partySay(s, rest); return true; }
+      if (cmd === 'm' || cmd === 'mundo') { world.say(s, rest, 'world'); return true; }
       if (cmd === 'ajuda' || cmd === 'help') {
-        info(s, '/w nome mensagem: sussurro · /r mensagem: responder · /g mensagem: chat do grupo' + (H.moderation && H.moderation.isStaffId(s.accountId) ? ' · /mod: comandos de moderação' : ''));
+        info(s, '/w nome mensagem: sussurro · /r mensagem: responder · /g mensagem: chat do grupo · /m mensagem: o Mundo (todos os jogadores)' + (H.moderation && H.moderation.isStaffId(s.accountId) ? ' · /mod: comandos de moderação' : ''));
         return true;
       }
       return false;

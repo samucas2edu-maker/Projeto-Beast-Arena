@@ -186,6 +186,22 @@ const MIGRATIONS = [
   //    que já existiam também viram convidadas (as novas continuam completas)
   `UPDATE accounts SET guest = 1, last_seen = COALESCE(last_seen, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
   WHERE google_sub IS NULL AND guest = 0;`,
+  // 11: Ranqueado (v0.50, server/ranked.js): a pontuação escondida (mmr), a posição na escada (ladder: 0 = Bronze III
+  //     com 0 PdL, 100 PdL por divisão, 1800 = Mestre), o maior ranque da temporada (peak), as partidas de colocação
+  //     jogadas (placed) e a proteção depois de subir de ranque (protect); e o histórico das partidas (b = 0: Gladiador)
+  `CREATE TABLE IF NOT EXISTS ranked (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    season INTEGER NOT NULL, mmr REAL NOT NULL, ladder INTEGER NOT NULL, peak INTEGER NOT NULL,
+    placed INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0,
+    protect INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ranked_season ON ranked(season, placed, ladder);
+  CREATE TABLE IF NOT EXISTS ranked_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, season INTEGER NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, winner INTEGER NOT NULL,
+    delta_a INTEGER NOT NULL, delta_b INTEGER NOT NULL, bot_name TEXT, data TEXT NOT NULL, created INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ranked_log_a ON ranked_log(a, created);
+  CREATE INDEX IF NOT EXISTS ranked_log_b ON ranked_log(b, created);`,
 ];
 
 // oferta do mercado: o monstro guardado volta a ser objeto
@@ -308,6 +324,22 @@ function openDb(file) {
       FROM pvp_log l LEFT JOIN characters ac ON ac.account_id = l.attacker LEFT JOIN characters dc ON dc.account_id = l.defender AND l.defender <> 0
       WHERE l.attacker = ? OR l.defender = ? ORDER BY l.id DESC LIMIT ?`),
     recentAttack: db.prepare('SELECT COUNT(*) AS n FROM pvp_log WHERE attacker = ? AND defender = ? AND created > ?'),
+    // Ranqueado (v0.50, server/ranked.js)
+    rankedOf: db.prepare('SELECT account_id, season, mmr, ladder, peak, placed, wins, losses, protect, updated FROM ranked WHERE account_id = ?'),
+    upsertRanked: db.prepare(`INSERT INTO ranked (account_id, season, mmr, ladder, peak, placed, wins, losses, protect, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET season = excluded.season, mmr = excluded.mmr, ladder = excluded.ladder, peak = excluded.peak,
+      placed = excluded.placed, wins = excluded.wins, losses = excluded.losses, protect = excluded.protect, updated = excluded.updated`),
+    rankedTop: db.prepare(`SELECT r.account_id AS id, r.ladder, r.wins, r.losses, c.name, c.title, c.look
+      FROM ranked r JOIN characters c ON c.account_id = r.account_id
+      WHERE r.season = ? AND r.placed >= ? ORDER BY r.ladder DESC, r.updated ASC LIMIT ?`),
+    rankedAbove: db.prepare('SELECT COUNT(*) AS n FROM ranked WHERE season = ? AND placed >= ? AND ladder > ?'),
+    rankedSeason: db.prepare('SELECT account_id, mmr, ladder, peak, placed, wins, losses FROM ranked WHERE season = ?'),
+    insertRankedLog: db.prepare('INSERT INTO ranked_log (season, a, b, winner, delta_a, delta_b, bot_name, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    rankedLogOf: db.prepare(`SELECT l.id, l.a, l.b, l.winner, l.delta_a, l.delta_b, l.data, l.created, ca.name AS a_name, COALESCE(cb.name, l.bot_name) AS b_name
+      FROM ranked_log l LEFT JOIN characters ca ON ca.account_id = l.a LEFT JOIN characters cb ON cb.account_id = l.b AND l.b <> 0
+      WHERE l.a = ? OR l.b = ? ORDER BY l.id DESC LIMIT ?`),
+    rankedPair: db.prepare('SELECT COUNT(*) AS n FROM ranked_log WHERE ((a = ? AND b = ?) OR (a = ? AND b = ?)) AND created > ?'),
+    purgeRankedLog: db.prepare('DELETE FROM ranked_log WHERE a = ? OR b = ?'),
     getKv: db.prepare('SELECT v FROM kv WHERE k = ?'),
     setKv: db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
     charByKey: db.prepare('SELECT account_id FROM characters WHERE name_key = ?'),
@@ -387,6 +419,7 @@ function openDb(file) {
       q.purgeTrades.run(id, id);
       q.purgePvpLog.run(id, id);
       q.purgeMarketLog.run(id, id);
+      q.purgeRankedLog.run(id, id);
     },
     deleteOldModeration(before) { q.deleteOldReports.run(before); q.deleteOldModLog.run(before); },
     staff: () => q.accountsByRole.all(),
@@ -493,6 +526,15 @@ function openDb(file) {
     insertPvpLog: (e, now) => q.insertPvpLog.run(e.attacker, e.defender, e.winner, e.deltaA, e.deltaD, e.battleId || null, now, e.defenderName || null),
     pvpLogOf: (id, limit) => q.pvpLogOf.all(id, id, limit || 20),
     recentAttack: (a, d, since) => q.recentAttack.get(a, d, since).n,
+    // Ranqueado (v0.50)
+    rankedOf: (id) => q.rankedOf.get(id) || null,
+    saveRanked: (r, now) => q.upsertRanked.run(r.account_id, r.season, r.mmr, Math.round(r.ladder), Math.round(r.peak), r.placed, r.wins, r.losses, r.protect, now),
+    rankedTop: (season, placed, limit) => q.rankedTop.all(season, placed, limit || 50).map((r) => Object.assign(r, { look: JSON.parse(r.look) })),
+    rankedAbove: (season, placed, ladder) => q.rankedAbove.get(season, placed, ladder).n,
+    rankedSeason: (season) => q.rankedSeason.all(season),
+    insertRankedLog: (e, now) => Number(q.insertRankedLog.run(e.season, e.a, e.b, e.winner, e.deltaA, e.deltaB, e.botName || null, JSON.stringify(e.data || {}), now).lastInsertRowid),
+    rankedLogOf: (id, limit) => q.rankedLogOf.all(id, id, limit || 20).map((r) => Object.assign(r, { data: JSON.parse(r.data) })),
+    rankedPair: (a, b, since) => q.rankedPair.get(a, b, b, a, since).n,
     getKv(k) { const r = q.getKv.get(k); return r ? JSON.parse(r.v) : null; },
     setKv: (k, v) => q.setKv.run(k, JSON.stringify(v)),
     characterNameTaken: (key) => !!q.charByKey.get(key),

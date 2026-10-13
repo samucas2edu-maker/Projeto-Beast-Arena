@@ -35,7 +35,10 @@ const World = {
   nodes: new Map(),       // id -> recurso das profissões { job, lv, rar, item, x, y, left, max, deep, done }
   gather: null,           // coleta em andamento deste jogador { id, ms, at, energy }
   pendingGather: null,    // indo até um recurso (o servidor começa a coleta ao chegar)
-  chat: [],               // últimas mensagens (mapa, grupo, sussurros e avisos)
+  chat: [],               // últimas mensagens, em ordem: { kind: map|world|party|whisper|sys|news|place, name, text, at, me, out, with }
+  myName: '',             // o nome do meu personagem (para marcar as minhas falas)
+  chatPlace: null,        // mapa e canal do chat do Mapa (ao mudar, as falas do lugar de antes saem)
+  worldSlow: 8000,        // no Mundo, uma fala a cada tanto (o servidor manda; js/chat.js mostra a espera)
   party: null,            // grupo atual { id, leader, members: [{ name, map, channel, leader }] }
   trade: null,            // troca em andamento (visão do servidor)
   lastWhisper: null,      // quem sussurrou por último (para responder)
@@ -110,6 +113,10 @@ const World = {
     switch (m.t) {
       case 'welcome':
         this.meId = m.you;
+        this.myName = m.name || '';
+        if (m.worldSlow) this.worldSlow = m.worldSlow;
+        // (v0.50) as últimas falas do Mundo: entram no lugar das que a tela tinha (sem repetir ao reconectar)
+        this.chatHistory('world', m.world, m.now);
         this.retries = 0;
         this.setStatus('online');
         clearInterval(this.pingTimer);
@@ -144,10 +151,13 @@ const World = {
         break;
       }
       case 'say': {
-        if (m.ch === 'party') { this.pushChat({ kind: 'party', name: m.name, text: m.text }); break; }
-        const e = this.ents.get(m.id);
-        if (e && Settings.v.bubbles) e.bubble = { text: m.text, until: performance.now() + 5000 + m.text.length * 60 };
-        this.pushChat({ name: m.name, text: m.text, me: m.id === this.meId });
+        // ch: 'party' (grupo), 'world' (o Mundo, v0.50) ou nenhum (o mapa: balão em cima de quem falou)
+        const kind = m.ch === 'party' || m.ch === 'world' ? m.ch : 'map';
+        if (kind === 'map') {
+          const e = this.ents.get(m.id);
+          if (e && Settings.v.bubbles) e.bubble = { text: m.text, until: performance.now() + 5000 + m.text.length * 60 };
+        }
+        this.pushChat({ kind, name: m.name, text: m.text, me: kind === 'map' ? m.id === this.meId : m.name === this.myName });
         break;
       }
       case 'emo': { const e = this.ents.get(m.id); if (e) e.emote = { id: m.e, until: performance.now() + 2600 }; break; }
@@ -169,7 +179,7 @@ const World = {
       // ---------- social ----------
       case 'whisper':
         if (m.from) this.lastWhisper = m.from;
-        this.pushChat({ kind: 'whisper', name: m.from || m.to, out: !m.from, text: m.text });
+        this.pushChat({ kind: 'whisper', name: m.from || m.to, with: m.from || m.to, out: !m.from, text: m.text });
         if (m.from) this.emit('whisper', m);
         break;
       case 'party': this.party = m.party; this.emit('party', m.party); break;
@@ -183,6 +193,7 @@ const World = {
       case 'mail': this.emit('mail', m); break;
       case 'market': this.emit('market', m); break;
       case 'pvp.defense': this.emit('pvpDefense', m); break;
+      case 'ranked': this.emit('ranked', m); break;   // (v0.50) a partida do Ranqueado (js/ranked.js)
       // ---------- chefes ----------
       case 'boss': this.upsertBoss(m); this.emit('boss', m); break;
       case 'bmv': this.setPath('boss:' + m.id, m.p); break;
@@ -226,11 +237,30 @@ const World = {
     this.ents.set('npc:' + n.id, { id: 'npc:' + n.id, npcId: n.id, kind: 'npc', name: n.name, look: n.look, role: n.role, x: n.x, y: n.y, path: null, k: 0, speed: 0, dir: n.dir || 's', walkPh: 0, st: '' });
   },
   bosses() { return [...this.ents.values()].filter((e) => e.kind === 'boss'); },
+  // (v0.50) a mensagem nova vai para o fim da lista; cada canal guarda até CHAT_KEEP (o Mundo cheio não apaga os sussurros)
+  CHAT_KEEP: 120,
   pushChat(entry) {
     entry.at = Date.now();
+    entry.kind = entry.kind || 'map';
     this.chat.push(entry);
-    if (this.chat.length > 40) this.chat.shift();
+    this.trimChat(entry.kind);
     this.emit('chat', entry);
+  },
+  trimChat(kind) {
+    let n = 0;
+    for (const c of this.chat) if (c.kind === kind) n++;
+    for (let i = 0; n > this.CHAT_KEEP && i < this.chat.length; i++) if (this.chat[i].kind === kind) { this.chat.splice(i--, 1); n--; }
+  },
+  // as falas que o servidor guardou (as do Mundo na entrada, as do mapa ao chegar): trocam as desse canal, nos
+  // horários da tela (now: o relógio do servidor), e ficam marcadas old (não aparecem no canto do mapa)
+  // (header: a linha de onde se está, antes das falas do lugar)
+  chatHistory(kind, list, now, header) {
+    const skew = typeof now === 'number' ? now - Date.now() : 0;
+    const old = (list || []).map((c) => ({ kind, name: c.name, text: c.text, at: (c.at || 0) - skew, old: true, me: c.name === this.myName }));
+    if (header) old.unshift({ kind: 'place', text: header, at: (old.length ? Math.min(...old.map((c) => c.at)) : Date.now()) - 1 });
+    this.chat = this.chat.filter((c) => c.kind !== kind && (!header || c.kind !== 'place')).concat(old).sort((a, b) => a.at - b.at);
+    this.trimChat(kind);
+    this.emit('chat', null);
   },
   loadMap(m) {
     const first = !this.map || this.map.id !== m.map.id;
@@ -259,7 +289,13 @@ const World = {
     this.nodes = new Map((m.nodes || []).map((n) => [n.id, this.nodeOf(n)]));
     this.gather = null;
     this.pendingGather = null;
-    if (first) this.chat = (m.chat || []).map((c) => ({ name: c.name, text: c.text, at: c.at, old: true }));
+    // (v0.50) o chat do Mapa é o do lugar: mudou de mapa ou de canal, saem as falas de antes e entram as de lá (os sussurros,
+    // o grupo e o Mundo continuam); a lista ganha a linha de onde se está
+    const place = m.map.id + ':' + m.channel;
+    if (place !== this.chatPlace) {
+      this.chatPlace = place;
+      this.chatHistory('map', m.chat, m.now, m.map.name + (m.map.private ? ' · só você e o seu grupo' : m.channels > 1 ? ' · canal ' + m.channel : ''));
+    }
     this.pendingTalk = null;
     this.emit('map', { first });
   },
@@ -416,7 +452,8 @@ const World = {
     this.go(npc.x, npc.y);
     this.pendingTalk = npc.npcId;
   },
-  say(text) { return this.send({ t: 'say', text }); },
+  say(text, ch) { return this.send(ch === 'world' ? { t: 'say', text, ch } : { t: 'say', text }); },
+  partySay(text) { return this.send({ t: 'party.say', text }); },
   whisper(to, text) { return this.send({ t: 'whisper', to, text }); },
   emote(id) { return this.send({ t: 'emote', e: id }); },
   // chefe: entra na sala de espera com um monstro (o servidor leva o personagem até lá)

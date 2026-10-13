@@ -22,7 +22,7 @@ const Social = {
       if (WorldView.isMounted()) WorldView.refreshChat();
       else UI.toast('Sussurro de ' + m.from + ': ' + m.text, undefined, 4000);
     });
-    World.on('party', () => { if (WorldView.isMounted()) WorldView.refreshParty(); if (Screens.current === 'social' && Screens.socialTab === 'party') Screens.social('party'); });
+    World.on('party', () => { Chat.onParty(); if (WorldView.isMounted()) WorldView.refreshParty(); if (Screens.current === 'social' && Screens.socialTab === 'party') Screens.social('party'); });
     World.on('invite', (inv) => this.showInvite(inv.kind, inv.from, inv.record));
     // vitória num duelo (de qualquer jogador): vai para o chat
     World.on('news', () => { if (WorldView.isMounted()) WorldView.refreshChat(); });
@@ -106,7 +106,7 @@ const Social = {
       ]),
       el('div', { class: 'menu-list', style: { marginTop: '10px' } }, [
         el('button', { class: 'btn block', onclick: act(() => this.profile(name)) }, 'Ver perfil'),
-        el('button', { class: 'btn block', onclick: act(() => WorldView.toggleChat(true, '/w ' + name + ' ')) }, 'Sussurrar'),
+        el('button', { class: 'btn block', onclick: act(() => Chat.open('whisper', { to: name })) }, 'Sussurrar'),
         el('button', { class: 'btn block', onclick: act(() => World.send({ t: 'party.invite', name })) }, 'Convidar para o grupo'),
         el('button', { class: 'btn block', onclick: act(() => World.send({ t: 'trade.request', id: e.id })) }, 'Pedir troca'),
         el('button', { class: 'btn block', onclick: act(() => World.send({ t: 'duel.invite', id: e.id })) }, 'Desafiar para duelo'),
@@ -153,7 +153,7 @@ const Social = {
       const top = el('div', { class: 'grid cols-3 mgrid compact' }, p.top.map((m) => UI.monsterCard(Object.assign({ hpFrac: 1 }, m), { hideHp: true, onclick: () => {} })));
       const actions = [];
       if (p.friend !== 'accepted') actions.push(el('button', { class: 'btn small primary', disabled: p.friend === 'pending' || null, onclick: () => { m.close(); this.addFriend(p.name); } }, p.friend === 'pending' ? 'Pedido enviado' : 'Adicionar amigo'));
-      if (p.online) actions.push(el('button', { class: 'btn small', onclick: () => { m.close(); if (Screens.current !== 'world') Screens.world(); WorldView.toggleChat(true, '/w ' + p.name + ' '); } }, 'Sussurrar'));
+      if (p.online) actions.push(el('button', { class: 'btn small', onclick: () => { m.close(); Chat.open('whisper', { to: p.name }); } }, 'Sussurrar'));
       // no mesmo mapa: dá para desafiar daqui (o servidor confere tudo de novo)
       const here = [...World.ents.values()].find((e) => e.kind === 'player' && !e.me && e.name === p.name);
       if (here) actions.push(el('button', { class: 'btn small', onclick: () => { m.close(); World.send({ t: 'duel.invite', id: here.id }); } }, 'Duelo'));
@@ -193,7 +193,7 @@ const Social = {
     const reason = el('select', null, this.REPORT_REASONS.map(([v, label]) => el('option', { value: v }, label)));
     const note = el('textarea', { maxlength: '300', rows: '3', placeholder: 'O que aconteceu? (opcional)', class: 'textarea' });
     const body = el('div', null, [
-      el('p', null, 'Denunciar ' + name + ' para a equipe de moderação. As últimas mensagens dessa pessoa no seu mapa vão junto, para análise.'),
+      el('p', null, 'Denunciar ' + name + ' para a equipe de moderação. As últimas mensagens dessa pessoa no seu mapa e no Mundo vão junto, para análise.'),
       el('div', { class: 'form-grid' }, [el('span', null, 'Motivo'), reason]),
       el('div', { style: { marginTop: '8px' } }, note),
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
@@ -412,6 +412,9 @@ Object.assign(Screens, {
     UI.setScreen(el('div', null, [
       UI.screenHead('Social'),
       Screens.meCard(),
+      // (v0.50) o chat também daqui: mapa, Mundo, grupo e sussurros, com o número das mensagens novas
+      el('button', { class: 'btn block chat-open-btn', onclick: () => Chat.open() }, [UI.icon('chat', 14), ' Abrir o chat',
+        (() => { const b = Chat.badge(); return b.hot ? el('span', { class: 'badge' }, String(b.hot)) : null; })()]),
       Screens.subTabs([['friends', 'Amigos', 'social', Game.badges.friends || null], ['map', 'Neste mapa', 'map'], ['party', 'Grupo', 'team'], ['mail', 'Correio', 'gift', Game.badges.mail || null]], tab, (t) => Screens.social(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
@@ -434,7 +437,7 @@ Object.assign(Screens, {
       el('div', { class: 'fr-info' }, [el('b', null, e.name), e.title ? el('span', { class: 'gold-text small' }, e.title) : null,
         el('span', { class: 'small muted' }, e.st === 'fight' ? 'Em combate agora' : 'Explorando o mapa')]),
       el('button', { class: 'btn small', onclick: () => Social.profile(e.name) }, 'Perfil'),
-      el('button', { class: 'btn small', onclick: () => { Screens.world(); WorldView.toggleChat(true, '/w ' + e.name + ' '); } }, 'Sussurrar'),
+      el('button', { class: 'btn small', onclick: () => Chat.open('whisper', { to: e.name }) }, 'Sussurrar'),
       el('button', { class: 'btn small primary', onclick: () => World.send({ t: 'duel.invite', id: e.id }) }, 'Duelo'),
     ])) : [el('p', { class: 'muted' }, 'Ninguém mais neste mapa agora.')]));
   },
@@ -461,7 +464,7 @@ Object.assign(Screens, {
       el('div', { class: 'fr-info' }, [el('b', null, f.name), f.title ? el('span', { class: 'gold-text small' }, f.title) : null,
         el('span', { class: 'small ' + (f.online ? 'ok-text' : 'muted') }, f.online ? 'Online · ' + (f.map || '') : 'Offline')]),
       el('button', { class: 'btn small', onclick: () => Social.profile(f.name) }, 'Perfil'),
-      f.online ? el('button', { class: 'btn small', onclick: () => { Screens.world(); WorldView.toggleChat(true, '/w ' + f.name + ' '); } }, 'Sussurrar') : null,
+      f.online ? el('button', { class: 'btn small', onclick: () => Chat.open('whisper', { to: f.name }) }, 'Sussurrar') : null,
       f.online ? el('button', { class: 'btn small', onclick: () => { World.send({ t: 'party.invite', name: f.name }); } }, 'Grupo') : null,
       el('button', { class: 'btn small danger', onclick: async () => {
         if (!(await UI.confirm('Desfazer a amizade com ' + f.name + '?', 'Desfazer', true))) return;

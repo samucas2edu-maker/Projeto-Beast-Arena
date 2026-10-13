@@ -67,7 +67,7 @@ const WorldView = {
       channel: el('button', { class: 'wh-chan', onclick: () => this.channelPicker(), title: 'Trocar de canal' }),
       net: el('span', { class: 'wh-net', title: 'Conexão' }),
       banner: el('div', { class: 'wh-banner hidden' }),
-      chatlog: el('div', { class: 'wh-chatlog' }),
+      chatlog: el('div', { class: 'wh-chatlog hidden', role: 'button', 'aria-label': 'Últimas mensagens: toque para abrir o chat' }),
       bubbles: el('div', { class: 'wh-bubbles' }),
     };
     hud.appendChild(this.hud.bubbles);
@@ -85,20 +85,17 @@ const WorldView = {
     this.hud.offerBtn = el('button', { class: 'wh-offer hidden', onclick: () => this.offerTap() });
     hud.appendChild(el('div', { class: 'wh-side' }, [this.hud.shopBtn, this.hud.offerBtn]));
     hud.appendChild(this.hud.banner);
-    // convidado (v0.40): lê o chat, mas só fala depois de vincular a conta Google (o servidor confere e a tela oferece o vínculo)
-    const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', enterkeyhint: 'send', autocomplete: 'off',
-      placeholder: Game.isGuest() ? 'Convidado: vincule sua conta Google para conversar' : 'Mensagem (/w nome: sussurro · /g: grupo · /r: responder)' });
-    chatInput.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') { const t = chatInput.value.trim(); if (t) World.say(t); chatInput.value = ''; this.toggleChat(false); }
-      else if (e.key === 'Escape') this.toggleChat(false);
-    });
-    this.hud.input = chatInput;
+    // o chat (v0.50, js/chat.js): o botão no canto de baixo à esquerda, com o aviso das mensagens novas, e em cima dele
+    // as últimas falas numa caixa que abre o chat ao tocar (o convidado lê; para falar, vincula a conta Google)
+    this.hud.chatBadge = el('i', { class: 'wh-count hidden' });
+    this.hud.chatBtn = el('button', { class: 'wh-btn wh-chat-btn', 'aria-label': 'Chat: mapa, Mundo, grupo e sussurros', onclick: () => Chat.open() },
+      [UI.icon('chat', 22), el('span', { class: 'wh-chat-lbl' }, 'CHAT'), this.hud.chatBadge]);
+    this.hud.chatlog.addEventListener('click', () => Chat.open());
     // botão da montaria (v0.32.1): um toque monta, outro desce; fica ao lado do botão do menu
     this.hud.mountBtn = el('button', { class: 'wh-btn wh-mount-btn hidden', onclick: () => this.mountTap() });
     this.mountKey = null;
     this.hud.corner = el('div', { class: 'wh-corner' }, [this.hud.mountBtn, this.menuEl()]);
-    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.hud.corner]));
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [el('div', { class: 'wh-chat' }, [this.hud.chatlog, this.hud.chatBtn]), this.hud.corner]));
     // joystick (ligado por padrão): no centro do pé do mapa ou onde o jogador escolheu (placeJoy)
     this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
     this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
@@ -109,7 +106,6 @@ const WorldView = {
     this.hud.joy.addEventListener('pointercancel', (e) => this.joyUp(e));
     this.hud.joy.addEventListener('contextmenu', (e) => e.preventDefault());
     hud.appendChild(this.hud.joy);
-    hud.appendChild(chatInput);
     root.appendChild(hud);
     this.root = root; this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -287,21 +283,6 @@ const WorldView = {
       h.appendChild(el('span', { class: m.map ? '' : 'off' }, (m.leader ? '★ ' : '') + m.name + (m.map ? ' · ' + m.map : ' · fora do jogo')));
     }
   },
-  chatLine(c) {
-    const cls = 'wh-line' + (c.me ? ' me' : '') + (c.kind ? ' ' + c.kind : '');
-    if (c.kind === 'whisper') return el('div', { class: cls }, [el('b', null, (c.out ? 'Para ' : 'De ') + c.name + ': '), c.text]);
-    if (c.kind === 'party') return el('div', { class: cls }, [el('b', null, '[Grupo] ' + c.name + ': '), c.text]);
-    if (c.kind === 'sys') return el('div', { class: cls }, [el('b', null, '[Aviso] '), c.text]);
-    if (c.kind === 'news') return el('div', { class: cls }, [el('b', null, '[Duelo] '), c.text]);
-    return el('div', { class: cls }, [el('b', null, c.name + ': '), c.text]);
-  },
-  chatHistory() {
-    const list = el('div', { class: 'chat-history' }, World.chat.length ? World.chat.slice().reverse().map((c) => this.chatLine(c)) : el('p', { class: 'muted' }, 'Nenhuma mensagem ainda.'));
-    const reply = World.lastWhisper ? el('button', { class: 'btn small', onclick: () => { m.close(); this.toggleChat(true, '/w ' + World.lastWhisper + ' '); } }, 'Responder a ' + World.lastWhisper) : null;
-    const m = UI.modal(el('div', null, [list, el('div', { class: 'btn-row', style: { marginTop: '10px' } }, [
-      el('button', { class: 'btn small primary', onclick: () => { m.close(); this.toggleChat(true); } }, 'Escrever'), reply,
-    ])]), { title: 'Conversas', narrow: true });
-  },
   refreshQuest() {
     const q = Game.trackedQuest();
     const h = this.hud.quest;
@@ -316,21 +297,26 @@ const WorldView = {
     if (g && (g.x != null || g.here)) h.appendChild(el('span', { class: 'quest-guide' }, g.here ? 'Aqui: ' + g.label : g.portal ? 'Siga a seta: ' + g.label.replace(/^Para /, 'para ') + (g.to ? ' (' + g.to + ')' : '') : 'Siga a seta: ' + g.label));
     Tips.maybe('missao');
   },
+  // o canto do chat (v0.50): as últimas falas (de até 30 s; sussurros, grupo e avisos, 60 s) e o aviso do botão
   refreshChat() {
     const box = this.hud.chatlog;
     if (!box) return;
     box.innerHTML = '';
     const now = Date.now();
-    const recent = World.chat.filter((c) => !c.old && now - c.at < (c.kind === 'whisper' || c.kind === 'sys' || c.kind === 'news' ? 40000 : 20000)).slice(-4);
-    for (const c of recent) box.appendChild(this.chatLine(c));
+    const recent = World.chat.filter((c) => !c.old && c.kind !== 'place' && now - c.at < (c.kind === 'map' || c.kind === 'world' ? 30000 : 60000)).slice(-3);
+    box.classList.toggle('hidden', !recent.length || !!Chat.view);
+    for (const c of recent) box.appendChild(Chat.line(c, true));
+    const b = Chat.badge(), n = this.hud.chatBadge;
+    if (!n) return;
+    n.textContent = b.hot ? (b.hot > 9 ? '9+' : String(b.hot)) : '';
+    n.classList.toggle('hidden', !b.hot && !b.any);
+    n.classList.toggle('dot', !b.hot && !!b.any);
   },
+  // compatível com quem pedia o campo antigo: abre o chat (com "/w nome " vira sussurro para a pessoa)
   toggleChat(on, prefill) {
-    const inp = this.hud.input;
-    if (!inp) return;
-    const show = on != null ? on : inp.classList.contains('hidden');
-    inp.classList.toggle('hidden', !show);
-    if (prefill != null) inp.value = prefill;
-    if (show) setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 20); else inp.blur();
+    if (on === false) { Chat.close(); return; }
+    const w = typeof prefill === 'string' && prefill.match(/^\/w (.+?) $/);
+    Chat.open(w ? 'whisper' : null, w ? { to: w[1] } : null);
   },
   emotePicker() {
     const body = el('div', { class: 'emote-grid' }, EMOTE_IDS.map((id) => el('button', { class: 'btn', onclick: () => { World.emote(id); m.close(); } }, EMOTES[id])));
@@ -418,7 +404,7 @@ const WorldView = {
     if (!this.isMounted() || UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
     if (this.joyEditing) { if (e.key === 'Escape') this.joyEditEnd(false); return; }
     const k = e.key.toLowerCase();
-    if (k === 'enter') { this.toggleChat(true); e.preventDefault(); return; }
+    if (k === 'enter') { Chat.open(); e.preventDefault(); return; }
     if (this.MOVE_KEYS.includes(k)) {
       e.preventDefault();
       if (this.keys.has(k)) return;
@@ -503,12 +489,15 @@ const WorldView = {
     j.style.left = Math.round(c.x - R) + 'px';
     j.style.top = Math.round(c.y - R) + 'px';
     let lift = 0, chatW = 0;
-    const cl = this.hud.chatlog;
-    if (this.joyOn() && cl) {
-      const left = cl.getBoundingClientRect().left - area.left, right = left + Math.min(420, window.innerWidth * 0.64);
-      if (c.x - R < right && c.x + R > left && c.y + R > area.height - 160) {
+    const cb = this.hud.chatBtn;
+    if (this.joyOn() && cb) {
+      // a caixa das falas fica em cima do botão do chat (v0.50): da altura "base" (contada do pé do mapa) até ~96 px acima
+      const b = cb.getBoundingClientRect();
+      const left = b.left - area.left, right = left + Math.min(420, window.innerWidth * 0.64);
+      const base = area.bottom - b.top + 6, jTop = area.height - (c.y - R), jBot = area.height - (c.y + R);
+      if (b.width > 0 && c.x - R < right && c.x + R > left && jTop > base && jBot < base + 96) {
         const room = Math.floor(c.x - R - 12 - left);
-        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(area.height - (c.y - R)));
+        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(jTop + 6 - base));
       }
     }
     this.root.style.setProperty('--joy-lift', lift + 'px');
@@ -729,16 +718,14 @@ const WorldView = {
     });
   },
 
-  // ---------------- menu do canto (v0.31): Eventos, Chat, Emotes e Log num botão só ----------------
+  // ---------------- menu do canto (v0.31): Eventos e Emotes num botão só (v0.50: o chat ganhou o botão dele) ----------------
   menuOpen: false,
   MENU_ICONS: {
     // 9x9: # = cor do ícone, o = contorno escuro
     menu: ['.ooooooo.', 'o#######o', 'o#.#.#.#o', 'o#######o', '.oo###oo.', '...o#o...', '....o....', '.........', '.........'],
     close: ['o.......o', '.o#...#o.', '..o#.#o..', '...o#o...', '..o#.#o..', '.o#...#o.', 'o.......o', '.........', '.........'],
     events: ['....o....', '...o#o...', 'oooo#oooo', 'o#######o', '.o#####o.', '..o###o..', '.o##o##o.', '.o#o.o#o.', '.oo...oo.'],
-    chat: ['ooooooooo', 'o#######o', 'o#ooooo#o', 'o#######o', 'o#ooo###o', 'o#######o', 'ooo#ooooo', '..o#o....', '..oo.....'],
     emote: ['..ooooo..', '.o#####o.', 'o##o#o##o', 'o#######o', 'o#o###o#o', 'o##ooo##o', '.o#####o.', '..ooooo..', '.........'],
-    log: ['ooooooo..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'o#ooo#o..', 'o#####o..', 'ooooooo..'],
   },
   menuIcon(name, color) {
     const rows = this.MENU_ICONS[name];
@@ -754,9 +741,7 @@ const WorldView = {
   menuEl() {
     const items = [
       ['events', 'Eventos', '#ffd43b', () => Screens.events()],
-      ['chat', 'Chat', '#9ff5e8', () => this.toggleChat()],
       ['emote', 'Emotes', '#ffe27a', () => this.emotePicker()],
-      ['log', 'Log', '#d6dde4', () => this.chatHistory()],
     ];
     const list = el('div', { class: 'wh-menu-list' }, items.map(([id, label, color, fn], i) => {
       const b = el('button', { class: 'wh-mbtn', style: { '--i': String(items.length - 1 - i) }, 'aria-label': label, onclick: () => { this.toggleMenu(false); fn(); } },
@@ -768,7 +753,7 @@ const WorldView = {
       return b;
     }));
     this.hud.menuBadge = el('i', { class: 'wh-badge hidden' });
-    this.hud.menuBtn = el('button', { class: 'wh-btn wh-menu-btn', 'aria-label': 'Menu: eventos, chat, emotes e histórico', 'aria-expanded': 'false', onclick: () => this.toggleMenu() },
+    this.hud.menuBtn = el('button', { class: 'wh-btn wh-menu-btn', 'aria-label': 'Menu: eventos e emotes', 'aria-expanded': 'false', onclick: () => this.toggleMenu() },
       [this.menuIcon('menu', '#fff6d8'), this.hud.menuBadge]);
     this.hud.menu = el('div', { class: 'wh-menu' }, [list, this.hud.menuBtn]);
     return this.hud.menu;

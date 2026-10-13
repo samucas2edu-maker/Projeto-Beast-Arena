@@ -4,7 +4,7 @@
 //  - a temporada vem do calendário (conteudo/passe.json: início e duração);
 //    na virada, o progresso do passe recomeça
 //  - pontos de passe por jogar: vitórias (natureza e treinadores), chefes,
-//    Coliseu, missões concluídas e a recompensa diária (progress.passXp)
+//    Coliseu, Ranqueado, missões concluídas e a recompensa diária (progress.passXp)
 //  - cada nível tem um prêmio grátis e um premium; o premium é liberado
 //    pela compra do produto "seasonPass" na Google Play (server/payments.js)
 //  - os prêmios usam o formato de recompensa de sempre (progress.applyRewards)
@@ -33,7 +33,7 @@ function createSeason(H) {
     return s;
   }
   const tierOf = (xp) => Math.floor(xp / conf().xpPerTier);   // quantos níveis completos
-  // pontos por jogar (kind: wild, trainer, boss, pvp, quest, daily)
+  // pontos por jogar (kind: wild, trainer, boss, pvp, ranked, quest, daily)
   function addXp(p, kind, n = 1) {
     const c = conf();
     if (!c || !c.xp[kind] || !sync(p)) return 0;
