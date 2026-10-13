@@ -48,10 +48,12 @@ function fakePlay() {
         const acked = (F.ackedState && F.ackedState[token]) || 0;
         const consumed = (F.consumed && F.consumed[token]) || 0;
         // o estado pode mudar no meio do teste (Pix ou boleto aprovado, pagamento cancelado)
+        // a hora da compra (v0.47: a promoção vale por ela); F.timeOf[token] troca
+        const bought = String((F.timeOf && F.timeOf[token]) || Date.now());
         if (F.productStateOf && F.productStateOf[token] != null) {
-          return send(200, { purchaseState: F.productStateOf[token], consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1 });
+          return send(200, { purchaseState: F.productStateOf[token], consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1, purchaseTimeMillis: bought });
         }
-        if (token.startsWith('ok-')) return send(200, { purchaseState: 0, consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1 });
+        if (token.startsWith('ok-')) return send(200, { purchaseState: 0, consumptionState: consumed, acknowledgementState: acked, orderId: 'GPA.' + token, quantity: 1, purchaseTimeMillis: bought });
         if (token.startsWith('pend-')) return send(200, { purchaseState: 2, orderId: 'GPA.' + token });
         if (token.startsWith('canc-')) return send(200, { purchaseState: 1 });
         return send(404, { error: { code: 404 } });
@@ -600,6 +602,52 @@ const { check, section } = sb;
     r = await T.req('POST', '/api/store/play', { productId: 'cristais_60', token: 'ok-token-9999' }, B.token);
     check('sem Play configurada: compra pela Play recusada', r.status === 503);
 
+    // v0.47 (pedido do dono do jogo: a loja mais à vista e os pacotes mais atraentes): os selos saem do servidor
+    section('Loja em destaque (v0.47): selos, o que vem e as ofertas do canto do mapa');
+    {
+      r = await T.cmd(B.token, 'store.products');
+      const K = Object.fromEntries(r.json.packs.map((k) => [k.id, k]));
+      const lojaC = T.content().packs;
+      check('bônus dos pacotes de cristais (o bônus sobre a base) e o melhor preço por cristal só no Tesouro',
+        K.cristais_330.bonusPct === 10 && K.cristais_700.bonusPct === 17 && K.cristais_1500.bonusPct === 25 && K.cristais_60.bonusPct == null
+        && r.json.packs.filter((k) => k.bestRate).map((k) => k.id).join() === 'cristais_1500', JSON.stringify(r.json.packs.map((k) => [k.id, k.bonusPct, k.bestRate])));
+      const pct = (k) => Math.floor(lojaC[k.id].value / lojaC[k.id].priceNum * 10) * 10;
+      const withValue = r.json.packs.filter((k) => lojaC[k.id].value != null);
+      check('"% de valor" = o valor em reais ÷ o preço, para baixo de 10 em 10 (só nos pacotes com "value")',
+        withValue.length >= 5 && withValue.every((k) => k.valuePct === pct(k) && k.valuePct > 100) && r.json.packs.filter((k) => lojaC[k.id].value == null).every((k) => k.valuePct == null)
+        && K.pacote_inicial.valuePct === 210 && K.passe_temporada.valuePct === 290, JSON.stringify(withValue.map((k) => [k.id, k.valuePct])));
+      check('seções da Loja: cristais, passes e especiais', ['cristais_60', 'cristais_330', 'cristais_700', 'cristais_1500'].every((id) => K[id].cat === 'crystals')
+        && ['passe_temporada', 'passe_pesca', 'assinatura_mensal', 'passe_30_dias'].every((id) => K[id].cat === 'passes') && K.pacote_inicial.cat === 'special' && K.pacote_apoiador.cat === 'special');
+      const pass = T.content().pass, premCrystals = pass.tiers.reduce((a, t) => a + ((t.premium && t.premium.crystals) || 0), 0);
+      check('o que vem no Passe de Temporada: a trilha premium inteira somada (com a Grande Fênix) e o +50% de XP',
+        K.passe_temporada.contents.rewards.crystals === premCrystals && K.passe_temporada.contents.rewards.items.sl_grande_fenix === 1 && K.passe_temporada.contents.perks.some((t) => /\+50% de XP/.test(t)));
+      check('o que vem na assinatura (o que não é prêmio vai em perks) e no Pacote do Apoiador (o traje e o título)',
+        K.assinatura_mensal.contents.perks.length >= 5 && K.pacote_apoiador.contents.rewards.items.sk_apoiador === 1 && K.pacote_apoiador.contents.rewards.titles.includes('Apoiador Oficial'));
+      check('o festival tem prazo (o fim da edição) e o passe também (o fim da temporada)', K.passe_pesca.limited === true && K.passe_pesca.until > Date.now() && K.passe_temporada.until > Date.now() && !K.passe_temporada.limited);
+      // as ofertas do canto: só o que este jogador pode comprar agora (B já comprou o inicial e o do apoiador e tem o passe de 30 dias)
+      const fB = r.json.featured;
+      check('ofertas do canto: no máximo 4, sem o que o jogador já comprou ou já tem ativo', fB.length <= 4 && fB.length >= 1 && !fB.includes('pacote_inicial') && !fB.includes('pacote_apoiador') && !fB.includes('passe_30_dias')
+        && fB.every((id) => lojaC[id].featured), JSON.stringify(fB));
+      const novo = await T.newPlayer('vitrine_nova', 'Vitrine Nova');
+      r = await T.cmd(novo.token, 'store.products');
+      check('jogador novo: o Pacote Inicial é a primeira oferta do canto (a ordem é a de "featured")', r.json.featured[0] === 'pacote_inicial'
+        && r.json.featured.every((id, i, a) => i === 0 || lojaC[a[i - 1]].featured <= lojaC[id].featured), JSON.stringify(r.json.featured));
+      // "Mais comprado": jogadores diferentes que compraram nos últimos 30 dias (pelo menos 3); a tela só recebe o selo
+      const buyers = () => Object.fromEntries(T.db.raw.prepare("SELECT product_id, COUNT(DISTINCT account_id) AS n FROM purchases WHERE status = 'credited' GROUP BY product_id").all().map((x) => [x.product_id, x.n]));
+      const bestNow = async (pl) => (await T.cmd(pl.token, 'store.products')).json.packs.filter((k) => k.best).map((k) => k.id).sort().join();
+      const expected = () => { const b = buyers(); const top = Math.max(0, ...Object.values(b)); return top >= 3 ? Object.keys(b).filter((id) => b[id] === top).sort().join() : ''; };
+      const comp = [];
+      for (let i = 0; i < 3; i++) {
+        comp.push(await T.newPlayer('comprador_' + i, 'Comprador ' + i));
+        await T.cmd(comp[i].token, 'store.test', { product: 'cristais_60' });
+        if (i === 1) check('com 2 compradores ainda não há "Mais comprado" (pelo menos 3)', buyers().cristais_60 === 2 && (await bestNow(novo)) === expected());
+      }
+      const b3 = await bestNow(novo);
+      check('com 3 compradores diferentes, "Mais comprado" no pacote que mais gente comprou (a conta é a do banco)', b3 === expected() && b3.split(',').includes('cristais_60'), b3 + ' x ' + expected());
+      r = await T.cmd(novo.token, 'store.products');
+      check('a tela não recebe quantos compraram (só o selo)', !JSON.stringify(r.json).includes('"sales"') && r.json.packs.every((k) => !('n' in k) && !('buyers' in k)));
+    }
+
     section('Passe de Temporada');
     {
       r = await T.cmd(B.token, 'pass.info');
@@ -896,9 +944,16 @@ const { check, section } = sb;
   const F = await fakePlay();
   const FG = await fakeGoogle();   // o login com o Google (a exclusão de conta pela web passa por ele)
   const RTDN = 'segredo-dos-avisos-0123456789';
+  // v0.47: duas promoções valendo desde ontem (o Tesouro de Cristais e o Passe de Temporada): a entrega é pela hora da compra
+  const promoStart = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
   const P = await startServer(Object.assign({ dev: false, androidPackage: 'com.teste.beast', androidCerts: ['AA:BB:CC'], rtdnToken: RTDN,
     legalName: 'Estúdio <Teste>', legalEmail: 'contato@teste.invalid',
-    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } }, FG.opts));
+    payments: { test: false, play: { packageName: 'com.teste.beast', serviceAccount: { client_email: 'loja@teste.iam', private_key: F.key, token_uri: F.base + '/token' }, apiBase: F.base } } }, FG.opts), (dir) => {
+    const f = path.join(dir, 'loja.json'), loja = JSON.parse(fs.readFileSync(f, 'utf8'));
+    loja.pacotes.cristais_1500.promo = { name: 'Semana do Tesouro', start: promoStart, days: 7, extra: { crystals: 150, gold: 500 } };
+    loja.pacotes.passe_temporada.promo = { name: 'Passe em festa', start: promoStart, days: 7, extra: { crystals: 40 } };
+    fs.writeFileSync(f, JSON.stringify(loja));
+  });
   try {
     section('Compras com dinheiro: Google Play');
     const C1 = await P.newPlayer('carla_play', 'Carla Play');
@@ -1106,6 +1161,35 @@ const { check, section } = sb;
       await new Promise((ok) => F.server.listen(Number(base.split(':').pop()), '127.0.0.1', ok));
       check('Google fora do ar: o aviso não se perde (fica pendente para a próxima conferência)', down.status === 200 && P.db.purchaseByToken('play', 'pend-token-0110').status === 'pending');
       check('na próxima conferência, entregue', (await P.game.checkPending()) === 1 && P.db.purchaseByToken('play', 'pend-token-0110').status === 'credited');
+    }
+
+    section('Promoção com data (v0.47): vale pela hora da compra na Google Play e o estorno tira tudo');
+    {
+      const H2 = await P.newPlayer('helo_promo', 'Helo Promo');
+      const play2 = (body) => P.req('POST', '/api/store/play', body, H2.token);
+      let rr = await P.cmd(H2.token, 'store.products');
+      const KP = Object.fromEntries(rr.json.packs.map((k) => [k.id, k]));
+      check('a loja mostra a promoção (nome, até quando, o prêmio a mais) e as promoções vêm primeiro nas ofertas do canto',
+        KP.cristais_1500.promo && KP.cristais_1500.promo.name === 'Semana do Tesouro' && KP.cristais_1500.promo.extra.crystals === 150 && KP.cristais_1500.limited === true
+        && rr.json.featured.slice(0, 2).every((id) => KP[id].promo) && !KP.cristais_60.promo, JSON.stringify(rr.json.featured));
+      rr = await play2({ productId: 'cristais_1500', token: 'ok-token-0201' });
+      const row1 = P.db.purchaseByToken('play', 'ok-token-0201');
+      check('comprou na data da promoção: os cristais a mais (contados na compra) e o ouro', rr.status === 200 && row1.crystals === 1650 && row1.grant.promo === 'Semana do Tesouro' && row1.grant.promoCrystals === 150
+        && (await P.cmd(H2.token, 'crystals.log')).json.log.some((e) => /promoção: Semana do Tesouro/.test(e.reason) && e.delta === 150), JSON.stringify(row1 && row1.grant));
+      F.timeOf = { 'ok-token-0202': Date.parse(promoStart + 'T00:00:00Z') - 3600e3 };
+      rr = await play2({ productId: 'cristais_1500', token: 'ok-token-0202' });
+      const row2 = P.db.purchaseByToken('play', 'ok-token-0202');
+      check('comprou antes da promoção começar (a hora da Google Play): sem o prêmio a mais', rr.status === 200 && row2.crystals === 1500 && !row2.grant.promo);
+      // o Passe de Temporada na promoção: liberado e com os cristais a mais; o estorno tira os dois (o premium sai mesmo com cristais na compra)
+      rr = await play2({ productId: 'passe_temporada', token: 'ok-token-0203' });
+      const row3 = P.db.purchaseByToken('play', 'ok-token-0203');
+      const st3 = await P.state(H2);
+      check('passe comprado na promoção: premium liberado e os cristais da promoção', rr.status === 200 && st3.seasonPass.premium === true && row3.crystals === 40 && row3.grant.promoCrystals === 40);
+      const cr3 = st3.crystals;
+      F.voided.push({ purchaseToken: 'ok-token-0203', orderId: 'GPA.ok-token-0203', voidedTimeMillis: String(Date.now()), voidedReason: 7 });
+      await P.game.checkVoided();
+      const st4 = await P.state(H2);
+      check('estorno do passe da promoção: o premium sai e os cristais da promoção também', st4.seasonPass.premium === false && st4.crystals === cr3 - 40 && P.db.purchaseByToken('play', 'ok-token-0203').status === 'voided');
     }
 
     section('Google Play: app, privacidade e exclusão de conta');

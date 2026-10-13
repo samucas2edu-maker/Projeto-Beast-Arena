@@ -330,6 +330,8 @@ function openDb(file) {
     setPurchaseAcked: db.prepare('UPDATE purchases SET acked = ? WHERE id = ?'),
     unackedPurchases: db.prepare("SELECT * FROM purchases WHERE provider = ? AND status = 'credited' AND acked IS NULL AND credited >= ? ORDER BY id LIMIT 500"),
     purchasesOfProduct: db.prepare("SELECT * FROM purchases WHERE provider = ? AND product_id = ? AND status = 'credited' ORDER BY id DESC LIMIT 5000"),
+    // quantos jogadores diferentes compraram cada pacote desde então (v0.47: o selo "Mais comprado" da Loja)
+    salesSince: db.prepare("SELECT product_id, COUNT(DISTINCT account_id) AS n FROM purchases WHERE status = 'credited' AND created >= ? AND (provider = ? OR provider = ?) GROUP BY product_id"),
     listPurchases: db.prepare('SELECT p.*, c.name AS char_name FROM purchases p LEFT JOIN characters c ON c.account_id = p.account_id ORDER BY p.id DESC LIMIT ?'),
     // Mercado de Jogadores
     insertOffer: db.prepare(`INSERT INTO market_offers (account_id, kind, side, qty, price, unit, monster, family, element, level, item, status, created, expires)
@@ -511,6 +513,7 @@ function openDb(file) {
     setPurchaseAcked: (id, now) => q.setPurchaseAcked.run(now, id),
     unackedPurchases: (provider, since) => q.unackedPurchases.all(provider, since).map((r) => Object.assign(r, { grant: JSON.parse(r.grant_data) })),
     purchasesOfProduct: (provider, productId) => q.purchasesOfProduct.all(provider, productId),
+    salesSince: (since, providers) => q.salesSince.all(since, providers[0], providers[1] || providers[0]),
     listPurchases: (limit) => q.listPurchases.all(limit || 50),
     // Mercado de Jogadores
     insertOffer: (o, now) => Number(q.insertOffer.run(o.accountId, o.kind, o.side, o.qty, o.price, o.unit, o.monster ? JSON.stringify(o.monster) : null,

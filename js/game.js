@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.46.0';
+const GAME_VERSION = '0.47.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -589,7 +589,7 @@ const Screens = {
   ROOTS: ['world', 'team', 'jobs', 'bag', 'quests', 'daily', 'dex', 'ach', 'social', 'more'],
   // o ícone do cabeçalho de cada tela (UI.screenHead)
   ICON_OF: { team: 'team', jobs: 'team', bag: 'bag', quests: 'quest', daily: 'quest', dex: 'quest', ach: 'quest', social: 'social', more: 'more',
-    shop: 'shop', lab: 'lab', pvp: 'sword', market: 'shop', crystals: 'crystal', pass: 'star', events: 'calendar', event: 'calendar', settings: 'gear',
+    shop: 'shop', lab: 'lab', pvp: 'sword', market: 'shop', crystals: 'crystal', store: 'offer', pass: 'star', events: 'calendar', event: 'calendar', settings: 'gear',
     account: 'key', help: 'help', moderation: 'shield', sandbox: 'arena', character: 'person' },
   // a seta de voltar do cabeçalho: das telas de dentro para a aba de onde vieram (a vila, para as lojas e o Laboratório;
   // o Menu, para Configurações, Conta, Eventos...); antes de entrar no jogo, para a tela inicial
@@ -614,8 +614,9 @@ const Screens = {
   BAG_TABS: [['items', 'Itens', 'bag'], ['gear', 'Equipamento', 'person']],
   // atalhos de teclado (computador; v0.37): B Bolsa, E Equipe, P Profissões, J Diário, M mapa, O Social. Não valem
   // escrevendo, com uma janela aberta, na luta nem antes de entrar no jogo
-  KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social() },
-  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'settings', 'events'],
+  // (v0.47: L abre a Loja)
+  KEYS: { b: () => Screens.bag(), e: () => Screens.team(), p: () => Screens.jobs(), j: () => Screens.quests(), m: () => Screens.world(), o: () => Screens.social(), l: () => Screens.store() },
+  KEY_SCREENS: ['world', 'team', 'bag', 'jobs', 'quests', 'daily', 'dex', 'ach', 'social', 'shop', 'lab', 'help', 'market', 'pvp', 'settings', 'events', 'store', 'crystals', 'pass'],
   onShortcut(e) {
     if (!Game.s || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (UI._modals.length || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
@@ -671,7 +672,8 @@ const Screens = {
     tb.appendChild(el('div', { class: 'res' }, [
       el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, fmtAmount(s.gold))]),
       el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, fmtAmount(s.dna || 0))]),
-      el('span', { class: 'res-crystal', title: 'Cristais', onclick: () => { if (Screens.current !== 'battle' && Screens.crystalShop) Screens.crystalShop(); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0))]),
+      // v0.47: o "+" dos cristais leva à Loja (os pacotes de cristais), como nos outros jogos
+      el('span', { class: 'res-crystal', title: 'Cristais: toque para comprar na Loja', onclick: () => { if (Screens.current !== 'battle' && Screens.store) Screens.store('crystals'); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0)), el('i', { class: 'res-plus', 'aria-hidden': 'true' }, '+')]),
       el('span', { class: 'res-energy', title: 'Energia: chefes e Coliseu', onclick: () => { if (Screens.current !== 'battle' && Screens.energyInfo) Screens.energyInfo(); } }, [UI.icon('bolt', 15), el('b', null, String(energyInfo(s, Date.now()).v))]),
       // poções: só quantas o jogador tem (v0.41, pedido do dono do jogo); quais são, na Bolsa (um toque leva até lá)
       el('span', { class: 'res-pots', title: 'Poções de docilização (veja quais na Bolsa)', onclick: () => { if (Screens.current !== 'battle') Screens.bag(); } }, [UI.icon('potion', 16),
@@ -1698,8 +1700,11 @@ const Screens = {
         tile('home', 'Voltar à vila', 'De qualquer lugar, fora de combate', () => Game.recall(), { cls: 'gold', title: 'Leva você de volta à vila (fora de combate): lá a Curandeira cura a equipe de graça' }),
       ];
     } else if (tab === 'store') {
+      // v0.47: a Loja (os pacotes, os passes e as ofertas) em primeiro, em destaque
+      const promo = Store.cache && Store.cache.r.packs.some((k) => k.promo);
       list = [
-        tile('crystal', 'Loja de Cristais', 'Bônus, poções garantidas e cristais', () => Screens.crystalShop()),
+        tile('offer', 'Loja', 'Ofertas, passes e pacotes de cristais', () => Screens.store(), { cls: 'gold', badge: promo ? '%' : null }),
+        tile('crystal', 'Loja de Cristais', 'Gaste cristais: bônus, poções garantidas e visual', () => Screens.crystalShop()),
         tile('star', 'Passe de Temporada', 'Um prêmio a cada nível do passe', () => Screens.seasonPass()),
         tile('shop', 'Mercado de Jogadores', 'Compre e venda com outros jogadores', () => Screens.market(), { title: 'Mercado de Jogadores' }),
         Game.character ? tile('person', 'Meu visual', 'Roupa, cabelo e cores do personagem', () => Screens.character(true)) : null,
@@ -1723,7 +1728,7 @@ const Screens = {
       el('div', { class: 'menu-list' }, list.filter(Boolean)),
       el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'
         + (Game.account ? ' (' + (Game.character ? Game.character.name : Game.account.username) + ')' : '') + '. Beast Arena v' + GAME_VERSION + '.'
-        + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · M mapa.')),
+        + (UI.isTouch() ? '' : ' Atalhos: B Bolsa · E Equipe · P Profissões · J Diário · O Social · L Loja · M mapa.')),
     ]));
   },
 

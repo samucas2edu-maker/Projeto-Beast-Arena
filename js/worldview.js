@@ -75,6 +75,15 @@ const WorldView = {
       el('div', { class: 'wh-left' }, [this.hud.mapName, this.hud.quest, this.hud.party]),
       el('div', { class: 'wh-right' }, [this.hud.channel, this.hud.net]),
     ]));
+    // a Loja (v0.47, pedido do dono do jogo: "deixar a loja em um lugar mais chamativo" e "que essas ofertas
+    // apareçam na tela do jogador e fiquem em um canto, para que ele apenas clique e seja levado para uma tela
+    // mostrando os itens e dando a ele a opção de comprar"): o botão da Loja à direita, embaixo do canal, e as ofertas
+    // do momento embaixo dele, uma de cada vez (as do servidor: store.products › featured)
+    this.hud.shopBadge = el('i', { class: 'wh-badge hidden', title: 'Promoção na Loja' });
+    this.hud.shopBtn = el('button', { class: 'wh-btn wh-shop-btn', 'aria-label': 'Loja: ofertas, passes e cristais', onclick: () => Screens.store() }, [
+      el('span', { class: 'wh-shop-ico', 'aria-hidden': 'true' }, UI.itemIcon('pack:cristais_1500', 32, { bare: true })), el('span', { class: 'wh-shop-lbl' }, 'LOJA'), this.hud.shopBadge]);
+    this.hud.offerBtn = el('button', { class: 'wh-offer hidden', onclick: () => this.offerTap() });
+    hud.appendChild(el('div', { class: 'wh-side' }, [this.hud.shopBtn, this.hud.offerBtn]));
     hud.appendChild(this.hud.banner);
     // convidado (v0.40): lê o chat, mas só fala depois de vincular a conta Google (o servidor confere e a tela oferece o vínculo)
     const chatInput = el('input', { type: 'text', class: 'wh-input hidden', maxlength: '140', enterkeyhint: 'send', autocomplete: 'off',
@@ -138,6 +147,9 @@ const WorldView = {
     }, 0);
     this.refreshHud();
     this.applyJoystick();
+    this.offerT = performance.now();   // a primeira oferta fica os 6 s dela
+    this.refreshShop();
+    if (typeof Store !== 'undefined' && Store.load) Store.load().catch(() => {});
     return root;
   },
   unmount() {
@@ -213,6 +225,52 @@ const WorldView = {
     this.refreshChat();
     this.refreshMount();
   },
+  // ---------------- a Loja no mapa (v0.47) ----------------
+  OFFER_MS: 6000,          // cada oferta fica 6 s no canto e dá lugar à próxima
+  // o selo (promoção, 1 por conta, selos da Loja) e as ofertas do momento: só as que dá para comprar aqui (no app da
+  // Google Play ou no servidor de teste; no navegador, só o botão da Loja)
+  refreshShop() {
+    const h = this.hud;
+    if (!this.root || !h || !h.offerBtn) return;
+    const r = typeof Store !== 'undefined' && Store.cache ? Store.cache.r : null;
+    h.shopBadge.classList.toggle('hidden', !(r && r.packs.some((k) => k.promo)));
+    this.offerIds = r && Store.mode(r) !== 'none' ? (r.featured || []).filter((id) => r.packs.some((k) => k.id === id)) : [];
+    this.offerIdx = this.offerIds.length ? (this.offerIdx || 0) % this.offerIds.length : 0;
+    this.renderOffer();
+  },
+  nextOffer() {
+    if (typeof Store !== 'undefined' && Store.cache && Date.now() - Store.cache.t > Store.CACHE_MS) Store.load().catch(() => {});
+    if (!this.offerIds || this.offerIds.length < 2) return;
+    this.offerIdx = (this.offerIdx + 1) % this.offerIds.length;
+    this.renderOffer(true);
+  },
+  // o cartão da oferta: a arte, o selo principal, quanto falta (se acaba) e os pontinhos das outras
+  renderOffer(swap) {
+    const b = this.hud && this.hud.offerBtn;
+    if (!b) return;
+    const r = typeof Store !== 'undefined' && Store.cache ? Store.cache.r : null;
+    const id = this.offerIds && this.offerIds[this.offerIdx];
+    const k = r && id ? r.packs.find((x) => x.id === id) : null;
+    b.innerHTML = '';
+    b.className = 'wh-offer' + (k ? '' : ' hidden') + (k && k.promo ? ' promo' : '') + (swap ? ' swap' : '');
+    if (!k) return;
+    const now = Date.now(), tag = Store.tags(k, now)[0];
+    b.setAttribute('aria-label', 'Oferta: ' + k.name + (tag ? ' (' + tag[1] + ')' : '') + '. Toque para ver e comprar.');
+    b.title = k.name;
+    b.appendChild(el('span', { class: 'wh-offer-art' }, Store.art(k, 32)));
+    const [main, sub] = tag ? Store.shortTag(k, tag) : ['OFERTA', null];
+    b.appendChild(el('span', { class: 'wh-offer-tag ' + (tag ? tag[0] : 'deal') }, [main, sub ? el('small', null, sub) : null]));
+    if (k.until && (k.limited || k.until - now < 7 * 86400e3)) b.appendChild(el('span', { class: 'wh-offer-time' }, fmtLeft(k.until - now)));
+    if (this.offerIds.length > 1) b.appendChild(el('span', { class: 'wh-offer-dots', 'aria-hidden': 'true' }, this.offerIds.map((_, j) => el('i', { class: j === this.offerIdx ? 'on' : '' }))));
+    if (swap) setTimeout(() => b.classList.remove('swap'), 400);
+  },
+  // tocar na oferta abre a janela dela, com as outras do canto para passar (‹ ›)
+  offerTap() {
+    const id = this.offerIds && this.offerIds[this.offerIdx];
+    if (id) Screens.offer(id, this.offerIds);
+    this.offerT = performance.now();   // enquanto o jogador olha, a do canto não troca
+  },
+
   // quadro do grupo: quem está junto e em qual mapa
   refreshParty() {
     const h = this.hud.party;
@@ -410,7 +468,7 @@ const WorldView = {
     const free = (o, cx, cy) => cx + R <= o.l || cx - R >= o.r || cy + R <= o.t || cy - R >= o.b;
     x = inX(x); y = inY(y);
     const h = this.hud;
-    const boxes = [h.menuBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net].map((n) => {
+    const boxes = [h.menuBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net, h.shopBtn, h.offerBtn].map((n) => {
       if (!n || n.classList.contains('hidden')) return null;
       const r = n.getBoundingClientRect();
       return r.width > 0 && r.height > 0 ? { l: r.left - area.left - g, t: r.top - area.top - g, r: r.right - area.left + g, b: r.bottom - area.top + g } : null;
@@ -742,6 +800,7 @@ const WorldView = {
     this.joyTick();            // antes de andar: o passo deste quadro já vai na direção de agora
     World.update(dt);
     if (!(t - (this.mountCheckT || 0) < 300)) { this.mountCheckT = t; this.refreshMount(); this.mountTips(); }
+    if (!(t - (this.offerT || 0) < this.OFFER_MS)) { this.offerT = t; this.nextOffer(); }
     Avatar.pump(4);
     MonsterSprites.pump(4);
     Mounts.pump(4);
@@ -1370,9 +1429,11 @@ const WorldView = {
   // ---------------- a fila de monstros da equipe atrás do treinador (v0.46) ----------------
   // distância (px) que dois da fila precisam para um não ficar por cima do outro, pela direção entre eles (ux, uy: de
   // quem vem atrás para quem vai na frente, na tela): de lado contam as larguras; para cima ou para baixo, a altura de
-  // quem fica mais embaixo na tela (o que aparece na frente)
+  // quem fica mais embaixo na tela (o que aparece na frente). FO_GAP: o espaço que sobra entre os dois (v0.47, pedido
+  // do dono do jogo, "estão ficando um pouco longe uns dos outros": era 4 px e a busca em passos largos somava até 2)
+  FO_GAP: 1,
   foNeed(a, b, ux, uy) {
-    const M = 4, w = a.hw + b.hw + M, H = (uy > 0 ? a.h : b.h) + M;
+    const M = this.FO_GAP, w = a.hw + b.hw + M, H = (uy > 0 ? a.h : b.h) + M;
     const ax = Math.abs(ux), ay = Math.abs(uy);
     return Math.min(ax > 1e-3 ? w / ax : Infinity, ay > 1e-3 ? H / ay : Infinity);
   },
@@ -1400,12 +1461,22 @@ const WorldView = {
     let S = 0, ax = e.x, ay = e.y, prev = this.foSize(e, null);
     for (let i = 0; i < e.fo.length; i++) {
       const look = e.fo[i], size = this.foSize(e, look);
-      let want = 4;
-      for (let g = 0.4; g <= 4; g += 0.12) {
+      // o primeiro ponto do rastro em que ele não fica por cima do da frente: passos de 0,12 célula e, achado, volta
+      // em passos de 0,03 (meio pixel) até o mais perto que ainda serve. Nenhum serve (o rastro dobrou sobre si, como
+      // quando o treinador chega num mapa e anda para o lado da fila): o ponto mais longe do da frente
+      const room = (g) => {
         const b = World.trailAt(e, S + g);
         const dx = (ax - b.x) * T, dy = (ay - b.y) * T, d = Math.hypot(dx, dy);
-        if (d > 1e-6 && d >= this.foNeed(prev, size, dx / d, dy / d)) { want = g; break; }
+        return d > 1e-6 ? d / this.foNeed(prev, size, dx / d, dy / d) : 0;
+      };
+      let want = -1, far = 0.4, farR = -1;
+      for (let g = 0.4; g <= 4; g += 0.12) {
+        const r = room(g);
+        if (r >= 1) { want = g; break; }
+        if (r > farR) { farR = r; far = g; }
       }
+      if (want < 0) want = far;
+      else while (want > 0.4 && room(want - 0.03) >= 1) want -= 0.03;
       e.fgap[i] = e.fgap[i] == null ? want : e.fgap[i] + (want - e.fgap[i]) * Math.min(1, dt * 10);
       S += e.fgap[i];
       const q = World.trailAt(e, S);

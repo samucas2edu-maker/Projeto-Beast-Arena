@@ -2312,6 +2312,11 @@ section('Mundo: conteúdo (conteudo/) conferido');
   // v0.40: compra com dinheiro não traz poção (docilizar depende de sorte) e as garantidas são só da Loja de Cristais
   const lojaRuim = J('loja.json');
   lojaRuim.pacotes.pacote_inicial.rewards.potions = { serene: 5 };
+  // v0.47: a promoção também não traz poção e precisa de data; "featured" e "value" conferidos
+  lojaRuim.pacotes.cristais_330.promo = { name: 'Promoção ruim', start: '2026-10-20', days: 7, extra: { potions: { serene: 2 } } };
+  lojaRuim.pacotes.cristais_700.promo = { name: 'Sem data', days: 7, extra: { crystals: 10 } };
+  lojaRuim.pacotes.cristais_60.featured = 0;
+  lojaRuim.pacotes.cristais_60.value = -3;
   W('loja.json', lojaRuim);
   const passeRuim = J('passe.json');
   passeRuim.tiers[6].premium.potions = { harmony: 1 };
@@ -2326,6 +2331,8 @@ section('Mundo: conteúdo (conteudo/) conferido');
   let bad = null;
   try { loadContent(G, dir); } catch (e) { bad = e; }
   const has = (re) => !!bad && bad.errors.some((m) => re.test(m));
+  check('loja (v0.47): promoção sem poção e com data; "featured" e "value" conferidos', has(/loja\.json › cristais_330: promo\.extra: poções não entram/)
+    && has(/loja\.json › cristais_700: "promo"/) && has(/loja\.json › cristais_60: "featured"/) && has(/loja\.json › cristais_60: "value"/));
   check('conteúdo com problemas não carrega', !!bad);
   check('aponta terreno desconhecido (com a posição)', has(/mapas\/vila\.json: ground 3,5: terreno desconhecido "Q"/));
   check('aponta portal para mapa inexistente', has(/lugar_nenhum/));
@@ -2702,7 +2709,7 @@ section('Joystick (v0.31.1): ligado desde o começo, no lugar que o jogador esco
   check('sem escolha: no centro do pé do mapa, alinhado com a aba Diário', /joyDefault\(area\)/.test(wv) && /button\[aria-label="Diário"\]/.test(wv) && /y: area\.height - this\.JOY_GAP - this\.JOY_SIZE \/ 2/.test(wv));
   check('editor no próprio mapa: arrastar ou tocar, Esquerda/Centro/Direita, Cancelar e Pronto (guarda no aparelho)', /joyEdit\(\) \{/.test(wv) && /preset\('left'\)/.test(wv) && /preset\('center'\)/.test(wv) && /preset\('right'\)/.test(wv)
     && /joyEditEnd\(false\)/.test(wv) && /Settings\.set\('joyPos', ed\.pos\)/.test(wv) && /e\.key === 'Escape'\) this\.joyEditEnd\(false\)/.test(wv));
-  check('nunca sai do mapa nem cobre os botões do canto (menu e montaria) e o alto da tela', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net\]/.test(wv));
+  check('nunca sai do mapa nem cobre os botões do canto (menu e montaria), o alto da tela e a Loja (v0.47)', /joyFit\(area, x, y\)/.test(wv) && /\[h\.menuBtn, h\.mountBtn, h\.mapName, h\.quest, h\.party, h\.channel, h\.net, h\.shopBtn, h\.offerBtn\]/.test(wv));
   check('Configurações: ligar o joystick já abre o editor, e "Mudar posição" também', /if \(on\) Screens\.joyPlace\(\)/.test(sy) && /'Mudar posição'/.test(sy) && /WorldView\.pendingJoyEdit = true/.test(sy));
   check('o chat do canto não fica embaixo do joystick (mais estreito ou mais alto) e o menu fica por cima dele', /--joy-lift/.test(css) && /--joy-chat-w/.test(css) && /\.wh-bottom \{[^}]*z-index: 3/.test(css) && /\.wh-joy \{[^}]*z-index: 2/.test(css));
   const T = require('../server/shared').loadShared().TIPS.mundo;
@@ -3005,13 +3012,64 @@ section('Mapa (v0.46): a câmera em frações de pixel e a equipe em fila atrás
   // a fila: o servidor manda a aparência (fo) e a tela anda pelo rastro do treinador, com espaço pelo tamanho e pela direção
   check('a fila vem do servidor (fo, no "+" e na mensagem "fo") e a tela confere a aparência', /e\.fo = this\.foOf\(p\.fo\)/.test(wo) && /case 'fo': \{ const e = this\.ents\.get\(m\.id\); if \(e && e\.kind === 'player'\) e\.fo = this\.foOf\(m\.fo\);/.test(wo));
   check('cada monstro da fila fica onde já não cobre o da frente (larguras de lado, altura de quem fica embaixo na tela)',
-    /foNeed\(a, b, ux, uy\)/.test(wv) && /const M = 4, w = a\.hw \+ b\.hw \+ M, H = \(uy > 0 \? a\.h : b\.h\) \+ M;/.test(wv) && /d >= this\.foNeed\(prev, size, dx \/ d, dy \/ d\)/.test(wv));
+    /foNeed\(a, b, ux, uy\)/.test(wv) && /const M = this\.FO_GAP, w = a\.hw \+ b\.hw \+ M, H = \(uy > 0 \? a\.h : b\.h\) \+ M;/.test(wv) && /d \/ this\.foNeed\(prev, size, dx \/ d, dy \/ d\)/.test(wv));
+  // v0.47 (pedido do dono do jogo: "estão ficando um pouco longe uns dos outros"): sobra 1 px entre eles (eram 4, e a
+  // busca em passos de 0,12 célula somava até 2), achado em passos de meio pixel; rastro dobrado: o ponto mais longe
+  const foGap = (wv.match(/FO_GAP: (\d+(?:\.\d+)?)/) || [])[1];
+  check('a fila mais junta (v0.47): sobra no máximo 1 px entre um e outro, achado em passos de meio pixel',
+    foGap != null && +foGap <= 1 && /while \(want > 0\.4 && room\(want - 0\.03\) >= 1\) want -= 0\.03;/.test(wv), 'FO_GAP = ' + foGap);
+  check('a fila não se empilha quando o rastro dobra sobre si (nenhum ponto serve: o mais longe do da frente)', /if \(want < 0\) want = far;/.test(wv));
   check('os monstros dos outros jogadores somem com "Ocultar os monstros de outros jogadores" (preferência do aparelho)',
     /e\.kind === 'player' && e\.fo && \(e\.me \|\| !Settings\.v\.hideOthersTeams\)/.test(wv) && /hideOthersTeams: false/.test(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8')));
   check('a fila começa atrás do treinador (ou do lado livre), já com espaço, e recomeça no teletransporte', /trailStart\(e\)/.test(wo) && /if \(d > 4\) \{ e\.ftr = this\.trailStart\(e\);/.test(wo));
   // o mapa mostra a perfeição em cima do nível só para quem tem o colar ou o traje (o servidor manda: pf, mpf)
   check('com o colar Visão do Outro Mundo ou o Traje de Apoiador: a perfeição em cima do nível dos selvagens (no bando, a do melhor)',
     /if \(e\.pf\) \{[\s\S]{0,200}PixelFont\.draw\(ctx, e\.pf\.g \+ ' ' \+ e\.pf\.p \+ '%'/.test(wv) && /case 'mpf':/.test(wo) && /pf: this\.pfOf\(m\.pf\)/.test(wo));
+}
+
+section('Loja em destaque (v0.47): o botão no mapa, as ofertas do canto e os selos que vêm do servidor');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const { loadShared } = require('../server/shared');
+  const wv = read('js/worldview.js'), st = read('js/store.js'), gm = read('js/game.js'), sy = read('js/systems.js'), css = read('css/style.css');
+  // pedido do dono do jogo: a loja num lugar chamativo e as ofertas num canto da tela, que levam à tela dos itens com o comprar
+  check('o mapa tem o botão da Loja e a oferta do momento à direita, embaixo do canal (o joystick desvia deles)',
+    /wh-shop-btn/.test(wv) && /class: 'wh-side'/.test(wv) && /this\.hud\.offerBtn = el\('button', \{ class: 'wh-offer hidden'/.test(wv) && /\.wh-side \{[^}]*position: absolute/.test(css) && /h\.shopBtn, h\.offerBtn\]/.test(wv));
+  check('a oferta do canto troca a cada 6 s e só aparece onde dá para comprar (no navegador fica só o botão da Loja)',
+    /OFFER_MS: 6000/.test(wv) && /Store\.mode\(r\) !== 'none' \? \(r\.featured/.test(wv) && /this\.offerT = performance\.now\(\);/.test(wv));
+  check('tocar na oferta abre a janela dela (os itens e o comprar), com as outras do canto para passar', /Screens\.offer\(id, this\.offerIds\)/.test(wv)
+    && /Screens\.offer = function offer\(id, ids, after\)/.test(st) && /UI\.rewardChips\(c\.rewards, 32\)/.test(st) && /Store\.purchase\(k, mode,/.test(st));
+  check('o botão de comprar fica preso embaixo da janela (oferta com muita coisa não o esconde)', /\.ofr-buy \{ position: sticky; bottom: 0/.test(css));
+  // os selos: só o que o servidor mandou (nada de selo inventado na tela)
+  const tagsFn = (st.match(/  tags\(k, now\) \{[\s\S]*?\n  \},/) || [''])[0];
+  check('os selos só leem o que o servidor mandou (promoção, mais comprado, melhor preço, % de valor, bônus, 1 por conta, prazo)',
+    ['k.promo', 'k.best', 'k.bestRate', 'k.valuePct', 'k.bonusPct', 'k.once', 'k.until'].every((f) => tagsFn.includes(f)) && !/Math\.random|Date\.parse/.test(tagsFn));
+  check('o "+" dos cristais, o Menu › Loja (em primeiro) e o atalho L levam à Loja',
+    /res-plus/.test(gm) && /Screens\.store\('crystals'\)/.test(gm) && /l: \(\) => Screens\.store\(\)/.test(gm) && /tile\('offer', 'Loja', 'Ofertas, passes e pacotes de cristais'/.test(gm) && /store: 'offer'/.test(gm));
+  check('a antiga aba "Comprar" da Loja de Cristais virou a Loja; o passe e o premium dos eventos abrem a janela da oferta',
+    /if \(tab === 'buy'\) return Screens\.store\('crystals'\)/.test(sy) && !/\['buy', 'Comprar', 'crystal'\]/.test(sy) && !/crystalPacks/.test(sy + st) && /Screens\.offer\('passe_temporada'\)/.test(sy)
+    && /Screens\.offer\(productId, null, after\)/.test(read('js/events.js')));
+  check('a Loja tem a sua dica na primeira vez (e a dos cristais aponta o +)', /Tips\.maybe\('loja'\)/.test(st) && !!loadShared().TIPS.loja && /O \+ leva à Loja/.test(loadShared().TIPS.cristais.text));
+  // a arte de cada pacote (js/itemicons.js: 'pack:<id>'), crescendo com o pacote
+  const loja = JSON.parse(read('conteudo/loja.json')).pacotes;
+  const noArt = Object.keys(loja).filter((id) => !ItemIcons.hasPack(id));
+  check('todo pacote da loja tem a sua arte (pack:<id>)', !noArt.length, noArt.join(', '));
+  const sp = (id) => ItemIcons.spec('pack:' + id);
+  check('os pacotes de cristais crescem na arte: gema, bolsa, baú e o tesouro com brilho (lendário)',
+    sp('cristais_60').t[0] === 'gem' && sp('cristais_330').t.includes('pouch') && sp('cristais_700').t.join() === 'chest,gemsTop' && sp('cristais_1500').t.includes('sparkle') && sp('cristais_1500').rar === 'lendario');
+  // "value" pela conta do PLAY_STORE.md (decisões, item 5): o cristal pelo preço do Tesouro de Cristais; o ouro e o DNA pelos
+  // Bônus da Loja de Cristais no nível 50 (o Alfa); os pacotes simples conferidos pela fórmula (os passes, pela conta do documento)
+  const S = loadShared(), E = S.ECONOMY, cs = S.CRYSTAL_SHOP;
+  const real = (t) => { const m = /R\$\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})/.exec(t); return Number(m[1].replace(/\./g, '') + '.' + m[2]); };
+  const tes = loja.cristais_1500, perCrystal = real(tes.price) / (tes.crystals + tes.bonus);
+  const goldPerCrystal = cs.boostGold.wins * (cs.boostGold.mult - 1) * S.battleGold(50) * E.wildAlphaMult / cs.boostGold.price;
+  const dnaPerCrystal = cs.boostDna.wins * (cs.boostDna.mult - 1) * S.battleDna(50) * E.wildAlphaMult / cs.boostDna.price;
+  const worth = (k) => perCrystal * ((k.crystals || 0) + (k.bonus || 0) + ((k.rewards && k.rewards.gold) || 0) / goldPerCrystal + ((k.rewards && k.rewards.dna) || 0) / dnaPerCrystal
+    + (k.pass ? k.pass.daily * k.pass.days : 0));
+  const off = ['pacote_inicial', 'passe_30_dias'].filter((id) => Math.abs(loja[id].value - worth(loja[id])) / worth(loja[id]) > 0.05);
+  check('"value" dos pacotes simples bate com a conta do PLAY_STORE.md (a 5%)', !off.length, off.map((id) => id + ': ' + loja[id].value + ' x ' + worth(loja[id]).toFixed(2)).join(', '));
+  check('todo pacote com "value" entrega mais do que custa (o "% de valor" é conferido na saída do servidor, tools/test-economia.js)',
+    Object.values(loja).filter((k) => k.value != null).every((k) => k.value > real(k.price)));
 }
 
 section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do máximo da raça cada um nasceu');

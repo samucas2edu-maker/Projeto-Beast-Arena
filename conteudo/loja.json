@@ -1,5 +1,5 @@
 {
-  "_info": "Pacotes comprados com dinheiro pela Google Play. O id de cada pacote é o id do produto no Play Console (produto gerenciado, consumível). O preço de verdade é o do Play Console; \"price\" aqui é só referência (e o que aparece no modo de teste).",
+  "_info": "Pacotes comprados com dinheiro pela Google Play. O id de cada pacote é o id do produto no Play Console (produto gerenciado, consumível). O preço de verdade é o do Play Console; \"price\" aqui é só referência (e o que aparece no modo de teste). Desde a v0.47: \"value\" = quanto o pacote entrega em reais pela conta do PLAY_STORE.md (decisões, item 5; a Loja mostra o % de valor), \"featured\" = a ordem nas ofertas do canto do mapa e \"promo\" = uma promoção com data ({ \"name\", \"start\": \"AAAA-MM-DD\", \"days\", \"extra\": o prêmio a mais, sem poção }).",
   "pacotes": {
     "cristais_60": { "name": "Punhado de Cristais", "desc": "60 cristais.", "crystals": 60, "price": "R$ 4,99" },
     "cristais_330": {
@@ -21,6 +21,7 @@
       "desc": "1.200 cristais + 300 de bônus.",
       "crystals": 1200,
       "bonus": 300,
+      "featured": 6,
       "price": "R$ 99,99"
     },
     "pacote_inicial": {
@@ -29,24 +30,32 @@
       "crystals": 200,
       "rewards": { "gold": 2100, "dna": 200 },
       "once": true,
+      "value": 21,
+      "featured": 1,
       "price": "R$ 9,99"
     },
     "passe_temporada": {
       "name": "Passe de Temporada Premium",
       "desc": "Libera a trilha premium da temporada atual (cristais, energia, DNA, ouro e a Aura da Temporada) e dá +50% de XP aos monstros e às profissões até o fim dela.",
       "seasonPass": true,
+      "value": 103,
+      "featured": 3,
       "price": "R$ 34,99"
     },
     "passe_pesca": {
       "name": "Festival da Pesca Premium",
       "desc": "Libera a trilha premium do Festival da Pesca desta edição: 33 Minhocas Douradas, 130 cristais, energia, DNA, ouro, o Nome das Marés e a Aura das Profundezas.",
       "eventPass": "festival_pesca",
+      "value": 42,
+      "featured": 2,
       "price": "R$ 13,99"
     },
     "assinatura_mensal": {
       "name": "Assinatura Beast Arena",
       "desc": "Por 30 dias (renova sozinha pela Google Play): +50% de XP aos monstros e às profissões, energia máxima 360 e mais rápida, viagem rápida grátis, +10 cristais na diária e o Nome de Assinante.",
       "subscription": { "days": 30 },
+      "value": 67,
+      "featured": 4,
       "price": "R$ 19,90 por mês"
     },
     "pacote_apoiador": {
@@ -54,6 +63,7 @@
       "desc": "O título Apoiador Oficial e o Traje de Apoiador Oficial, que mostra a perfeição dos monstros no mapa, em cima do nível. Uma vez por conta.",
       "rewards": { "items": { "sk_apoiador": 1 }, "titles": ["Apoiador Oficial"] },
       "once": true,
+      "featured": 7,
       "price": "R$ 90,00"
     },
     "passe_30_dias": {
@@ -61,6 +71,8 @@
       "desc": "300 cristais na hora e mais 30 por dia, por 30 dias (pegue na Loja de Cristais).",
       "crystals": 300,
       "pass": { "days": 30, "daily": 30 },
+      "value": 80,
+      "featured": 5,
       "price": "R$ 26,99"
     }
   }

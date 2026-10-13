@@ -673,7 +673,7 @@ Object.assign(Screens, {
       el('p', { class: 'small' }, (P.premium ? 'Até o fim da temporada: ' : '') + '+' + xpPct + '% de experiência para os monstros e as profissões (soma com a assinatura e os bônus) e os prêmios da trilha premium, que somam:'),
       UI.rewardChips(sum, 16),
       sum.cosmetics && sum.cosmetics.includes('auraTemporada') ? el('div', { class: 'pass-aura' }, [Screens.auraPreview('auraTemporada'), el('span', { class: 'small muted' }, 'A Aura da Temporada (nível ' + N + ' premium): brilha embaixo de você no mapa e dos seus monstros nas lutas.')]) : null,
-      P.premium ? null : el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.crystalShop('buy') }, 'Liberar o premium (Loja › Comprar)')]),
+      P.premium ? null : el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.offer('passe_temporada') }, [UI.icon('offer', 12), ' Liberar o premium'])]),
       P.premium ? null : el('p', { class: 'tiny muted' }, 'Comprou no meio da temporada? Os prêmios premium dos níveis que você já passou ficam esperando: é só pegar.'),
     ]);
     // ---- a trilha ----
@@ -747,6 +747,8 @@ Object.assign(Screens, {
   // ---------------- Loja de Cristais (atalhos, poções, visual e pacotes) ----------------
   crystalShop(tab) {
     if (!Game.s) return Game.continueGame();
+    // a antiga aba "Comprar" (os pacotes com dinheiro) agora é a Loja
+    if (tab === 'buy') return Screens.store('crystals');
     tab = tab || 'boost';
     Screens.current = 'crystals';
     Screens.topbar();
@@ -756,17 +758,18 @@ Object.assign(Screens, {
     const box = el('div', null, [
       UI.screenHead('Loja de Cristais', { hint: 'Atalhos: bônus que contam por vitória (lutas contra selvagens, treinadores e chefes) e se somam se você comprar de novo. '
         + 'Poções: as garantidas e itens que também se conseguem jogando (Vendedor, chefes e prêmios). Visual: deixa seus monstros com a sua cara, sem mudar a força deles. '
-        + 'Comprar: pacotes de cristais.' }),
+        + 'Para comprar cristais, passes e pacotes: a Loja (Comprar cristais).' }),
+      // v0.47: os pacotes com dinheiro saíram daqui (eram a aba "Comprar") e foram para a Loja, que tem botão no mapa
       el('div', { class: 'crystal-balance' }, [UI.icon('crystal', 20), el('b', { class: 'crystal-text' }, fmtInt(s.crystals || 0)), el('span', { class: 'muted' }, ' cristais'),
+        el('button', { class: 'btn small gold', onclick: () => Screens.store('crystals') }, [UI.icon('offer', 12), ' Comprar cristais']),
         el('button', { class: 'btn small', onclick: () => Screens.crystalLog() }, 'Extrato')]),
       boosts.length ? el('p', { class: 'small ok-text' }, 'Bônus ativos: ' + boosts.map(([k, b]) => BOOST_NAME[k] + ' +' + Math.round((b.mult - 1) * 100) + '% (' + b.wins + ' vitórias)').join(' · ')) : null,
-      Screens.subTabs([['boost', 'Atalhos', 'bolt'], ['goods', 'Poções', 'potion'], ['look', 'Visual', 'person'], ['buy', 'Comprar', 'crystal']], tab, (t) => Screens.crystalShop(t)),
+      Screens.subTabs([['boost', 'Atalhos', 'bolt'], ['goods', 'Poções', 'potion'], ['look', 'Visual', 'person']], tab, (t) => Screens.crystalShop(t)),
     ]);
     const body = el('div', null);
     box.appendChild(body);
     box.appendChild(el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]));
     UI.setScreen(box);
-    if (tab === 'buy') { Screens.crystalPacks(body); return; }
     const grid = el('div', { class: 'grid cols-3' });
     for (const id of CRYSTAL_SHOP_IDS) {
       const o = CRYSTAL_SHOP[id];
@@ -897,11 +900,6 @@ Object.assign(Screens, {
       UI.modal(el('div', null, rows), { title: 'Extrato de cristais', narrow: true });
     });
   },
-  // pacotes com dinheiro (Google Play): preenchido em js/store.js
-  crystalPacks(body) {
-    body.appendChild(el('p', { class: 'muted' }, 'Em breve: pacotes de cristais pela Google Play.'));
-  },
-
   // ---------------- Mercado de Jogadores (preços dos jogadores, tudo em cristais) ----------------
   market(tab) {
     if (!Game.s) return Game.continueGame();

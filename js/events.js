@@ -444,19 +444,9 @@ Object.assign(Screens, {
       el('p', { class: 'small' }, 'Tamanho da barra = ' + FISH_GAME.barBase + ' + ' + FISH_GAME.barPerLv + ' por nível de Pescador (a sua: ' + ev.bar + '). Suba Pescador para pescar os difíceis com mais folga.'),
     ]);
   },
-  // compra de um produto (premium de evento) pelo mesmo caminho da Loja de Cristais
+  // compra de um produto (premium de evento): a janela da oferta da Loja (v0.47: o que vem e o botão de comprar)
   buyProduct(productId, after) {
-    Game.act(async () => {
-      const r = await Game.cmd('store.products');
-      await Store.init();
-      if (Store.inApp()) await Store.prices([productId]);
-      const k = r.packs.find((x) => x.id === productId);
-      if (!k) { UI.toast('Produto indisponível.', 'warn'); return; }
-      const mode = Store.inApp() && r.play ? 'play' : r.test ? 'test' : 'none';
-      if (mode === 'none') { UI.toast(PWA.inApp() ? 'Não deu para abrir a Google Play agora. Confira se a Play Store e o Chrome estão atualizados.' : 'Compras com dinheiro só pelo app do Beast Arena na Google Play.', 'warn', 4500); return; }
-      if (k.bought) { UI.toast('Já liberado nesta edição.', 'ok'); return; }
-      await Store.purchase(k, mode, after);
-    });
+    Screens.offer(productId, null, after);
   },
 });
 
