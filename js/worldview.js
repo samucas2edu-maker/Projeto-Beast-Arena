@@ -810,6 +810,7 @@ const WorldView = {
     Avatar.pump(4);
     MonsterSprites.pump(4);
     Mounts.pump(4);
+    if (typeof Shadows !== 'undefined') Shadows.pump(3);   // as sombras (v0.49)
     this.draw(t);
   },
   // cada passada de um chefe andando por perto sacode a tela (mais forte quanto mais perto; até ~9 células)
@@ -1194,8 +1195,7 @@ const WorldView = {
       // chefe da água (a Dama das Águas): o corpo enrolado embaixo d'água, só o pescoço e a cabeça de fora
       if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, 0, Models.slithers(e.mon) ? 0.16 : 0.3, e.st === 'fight' ? 0.55 : 1);
       else {
-        ctx.fillStyle = 'rgba(12,24,12,0.4)';
-        pxEllipse(ctx, fx, fy + 1, rx, 2.6);
+        this.monShadow(ctx, e.mon, view, fx, fy, base);
         // (v0.32) os anéis de A Verdade em volta do olho, girando pelo tempo (iguais para qualquer lado que ele olhe)
         const ov = Models.overlay(e.mon), og = ov && Models.overlayGeo(e.mon, (MonsterSprites.POSES[pose] || {}).sq);
         const ovo = og ? { cx: fx, cy: fy + og.dy, r: og.r, t: t / 1000, alpha: ctx.globalAlpha } : null;
@@ -1219,8 +1219,7 @@ const WorldView = {
       // peixe (raça aquática) na água funda: nadando, com o corpo meio embaixo d'água
       if (this.onWater(e)) this.drawInWater(ctx, f, base, fx, fy, t, e.walkPh, 0.3, ctx.globalAlpha);
       else {
-        ctx.fillStyle = 'rgba(12,24,12,0.35)';
-        pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(e.mon) ? 0.26 : 0.34)), 2.2);
+        this.monShadow(ctx, e.mon, view, fx, fy, base);
         ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
       }
       ctx.globalAlpha = 1;
@@ -1240,8 +1239,7 @@ const WorldView = {
     if (ride) { this.drawMount(ctx, e, t, fx, fy, ws); if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front'); return; }
     const pose = moving ? ['walkA', 'passA', 'walkB', 'passB'][Math.floor(e.walkPh * 2) & 3] : ws ? this.workPose(e, ws) : Avatar.idlePose(t, e.idlePh);
     const f = Avatar.get(e.look, e.dir, pose);
-    ctx.fillStyle = 'rgba(12,24,12,0.35)';
-    pxEllipse(ctx, fx, fy + 1, 6, 2);
+    this.avatarShadow(ctx, e.look, e.dir, fx, fy);
     ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
     if (e.au) drawAuraRing(ctx, e.au, fx, fy + 1, auraR, 3, t / 1000, hashString(String(e.id)) % 97, 'front');
     if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, pose);
@@ -1377,27 +1375,29 @@ const WorldView = {
     const m = World.map, cx = Math.round(e.x), cy = Math.round(e.y);
     return !!(m && World.walk && cx >= 0 && cy >= 0 && cx < m.width && cy < m.height && World.walk[cy * m.width + cx] === 1);
   },
-  // montado numa sela que voa e no ar: andando, ou parado em cima de algo em que não dá para pisar (v0.33)
+  // montado numa sela que voa: no ar o tempo todo, andando ou parado (v0.33: por cima dos objetos; v0.49, pedido do dono
+  // do jogo: parada em chão firme ela pousava), menos a que também nada quando está na água funda (nadando)
   airborne(e) {
     if (e.kind !== 'player' || !e.fl || !e.mt || typeof Mounts === 'undefined') return false;
     const d = Mounts.def(e.mt);
-    return !!(d && d.fly && (World.moving(e) || !this.onGround(e)));
+    return !!(d && d.fly && !(d.swim && this.onWater(e)));
   },
   drawMount(ctx, e, t, fx, fy, ws) {
     const d = Mounts.def(e.mt), moving = World.moving(e);
     const water = this.onWater(e);
     const wet = !!(d.swim && water);
-    // as aladas (que voam ou flutuam) paradas em cima da água continuam no ar, batendo as asas (v0.29); as que voam,
-    // também em cima de qualquer obstáculo (árvore, pedra, casa, penhasco: v0.33)
+    // quem voa nunca pousa (v0.49, pedido do dono do jogo: "montarias que voam não devem andar no chão"): as aladas
+    // paradas batem as asas no lugar (Mounts.hoverPose), em chão firme, na água ou em cima de um obstáculo (árvore,
+    // pedra, casa, penhasco: aí sem sombra, que cairia por cima dele); as que flutuam pairam no quadro parado
     const overObstacle = !water && !!d.fly && !this.onGround(e);
-    const hoverWater = (water && !wet && !!(d.fly || d.hover)) || overObstacle;
+    const hovering = !wet && (Mounts.flaps(e.mt) || (water && !!(d.fly || d.hover)));
     const cells = e.walkPh / 2;
     let mpose, rpose;
     const idle = Avatar.idlePose(t, e.idlePh);
     // o barco parado rema devagar (swimI = os remos descansando, na metade do tempo)
     if (wet) mpose = !moving && d.boat && (t / 2600 + e.idlePh) % 2 < 1 ? 'swimI' : 'swim' + ((Math.floor((moving ? cells / d.gait.stride : t / 2600 + e.idlePh) * Mounts.SWIM) % Mounts.SWIM) + Mounts.SWIM) % Mounts.SWIM;
     else if (moving) mpose = 'run' + ((Math.floor(cells / d.gait.stride * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
-    else if (hoverWater) mpose = 'run' + ((Math.floor((t / 1000 + e.idlePh) * 1.4 * Mounts.RUN) % Mounts.RUN) + Mounts.RUN) % Mounts.RUN;
+    else if (hovering) mpose = Mounts.hoverPose(t, e.idlePh);
     else {
       const s2 = t / 1000 + e.idlePh * 1.7;
       mpose = s2 % 4.9 < 0.14 ? 'blink' : idle === 'breath' ? 'breath' : 'idle';
@@ -1411,7 +1411,7 @@ const WorldView = {
       else for (let i = 0; i < Mounts.RUN; i++) Mounts.get(e.mt, e.dir, 'run' + i);
     }
     const f = Mounts.ride(e.look, e.mt, e.dir, mpose, rpose);
-    const flying = (moving || hoverWater) && (d.fly || d.hover) && !wet;
+    const flying = !wet && !!(d.fly || d.hover);   // no ar (as que flutuam, também paradas)
     if (wet) {
       // linha da água: anéis em volta (mais largos andando: a esteira)
       ctx.globalAlpha = 0.75;
@@ -1421,13 +1421,18 @@ const WorldView = {
       if (moving) for (let i = 0; i < 4; i++) { const ph = ((t / 500 + i / 4) % 1); ctx.globalAlpha = 0.6 * (1 - ph); ctx.fillRect(Math.round(fx - Math.cos(i) * (r + ph * 6)), Math.round(fy + 1 + ph * 2), 2, 1); }
       ctx.globalAlpha = 1;
     } else if (!overObstacle) {
-      // a sombra fica no chão (em cima de um obstáculo, ela cairia por cima dele: sem sombra)
-      ctx.fillStyle = flying ? 'rgba(12,24,12,0.22)' : 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, flying || d.hover ? d.shadow * 0.75 : d.shadow, flying || d.hover ? 1.8 : 2.4);
+      // a sombra fica no chão (em cima de um obstáculo, ela cairia por cima dele: sem sombra). v0.49: a do modelo da
+      // montaria (js/shadows.js); quem voa bate as asas no ar, com a sombra do voo (mais clara)
+      const sh = typeof Shadows !== 'undefined' ? Shadows.mount(e.mt, e.dir, Mounts.flaps(e.mt) ? 'run0' : 'idle') : null;
+      if (sh !== null && sh !== undefined) Shadows.draw(ctx, sh, fx, fy);
+      else if (typeof Shadows !== 'undefined') Shadows.draw(ctx, Shadows.blob(flying ? d.shadow * 0.75 : d.shadow), fx, fy, flying ? 0.6 : 1);
+      else { ctx.fillStyle = flying ? 'rgba(12,24,12,0.22)' : 'rgba(12,24,12,0.35)'; pxEllipse(ctx, fx, fy + 1, flying ? d.shadow * 0.75 : d.shadow, flying ? 1.8 : 2.4); }
     }
     ctx.drawImage(Mounts.canvasOf(f), fx - f.ax, fy - f.ay);
-    const fa = Avatar.frame(e.look, 's', 'idle');
-    e.lift = Math.max(0, (f.ay - f.top) - (fa.ay - fa.top));
+    // o nome sobe para ficar em cima da cabeça de quem monta (pela cabeça do treinador, não pelo topo do quadro, que
+    // pula com as asas batendo: v0.49, quem voa bate as asas o tempo todo)
+    const fa = Avatar.frame(e.look, 's', 'idle'), rf = Avatar.getRaw(e.look, e.dir, rpose);
+    e.lift = Math.max(0, (f.ay - f.tipAt[1]) + (rf.ay - rf.top) - (fa.ay - fa.top));
     if (ws && ws.tool === 'rod') this.castLine(e, ws, t, fx, fy, rpose, [fx - f.ax + f.tipAt[0], fy - f.ay + f.tipAt[1]]);
   },
   // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro), quadros do ciclo de voo
@@ -1515,8 +1520,7 @@ const WorldView = {
     ctx.globalAlpha = alpha;
     if (this.onWater(q)) this.drawInWater(ctx, f, base, fx, fy, t, q.ph, 0.3, alpha);
     else {
-      ctx.fillStyle = 'rgba(12,24,12,0.35)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(look) ? 0.26 : 0.34)), 2.2);
+      this.monShadow(ctx, look, view, fx, fy, base);
       ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
     }
     ctx.globalAlpha = 1;
@@ -1537,11 +1541,25 @@ const WorldView = {
     ctx.globalAlpha = (e.st === 'fight' ? 0.45 : 0.9) * born;
     if (this.onWater(q)) this.drawInWater(ctx, f, base, fx, fy, t, ph, 0.3, ctx.globalAlpha);
     else {
-      ctx.fillStyle = 'rgba(12,24,12,0.3)';
-      pxEllipse(ctx, fx, fy + 1, Math.max(4, (base.right - base.left) * 0.3), 1.8);
+      this.monShadow(ctx, look, view, fx, fy, base);
       ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
     }
     ctx.globalAlpha = 1;
+  },
+  // ---------------- sombras (v0.49, js/shadows.js) ----------------
+  // a do próprio modelo (mais escura onde o corpo encosta no chão, clara onde ele passa alto ou voa), escurecendo o
+  // chão; enquanto ela não fica pronta, a mancha do tamanho do quadro parado (base). Páginas sem js/shadows.js: a elipse
+  monShadow(ctx, mon, view, fx, fy, base) {
+    const floats = Models.hovers(mon);
+    const rx = Math.max(5, (base.right - base.left) * (floats ? 0.26 : 0.34));
+    if (typeof Shadows === 'undefined') { ctx.fillStyle = 'rgba(12,24,12,0.35)'; pxEllipse(ctx, fx, fy + 1, rx, 2.2); return; }
+    const sh = Shadows.monster(mon, view);
+    Shadows.draw(ctx, sh === undefined ? Shadows.blob(rx, floats ? 0.36 : 0.42) : sh, fx, fy, sh === undefined && floats ? 0.6 : 1);
+  },
+  avatarShadow(ctx, look, dir, fx, fy) {
+    if (typeof Shadows === 'undefined') { ctx.fillStyle = 'rgba(12,24,12,0.35)'; pxEllipse(ctx, fx, fy + 1, 6, 2); return; }
+    const sh = Shadows.avatar(look, dir);
+    Shadows.draw(ctx, sh === undefined ? Shadows.blob(6) : sh, fx, fy);
   },
   // na água funda (v0.29: peixes, bandos de peixes e a Dama das Águas): quem flutua desce até a barriga encostar
   // na água; a parte de baixo (sink: fração da altura) fica embaixo da linha da água, apagada e azulada, com anéis
@@ -1654,17 +1672,22 @@ const WorldView = {
       return;
     }
     const f = Avatar.frame(e.look, 's', 'idle');
-    let top = fy - f.ay + f.top - 7 - (e.lift || 0);
-    // nomes vizinhos não se sobrepõem: o da frente sobe um pouco
-    const w = PixelFont.measure(e.name, 1, true) + 4;
+    // (v0.49, pedido do dono do jogo: "ao selecionar um título ele deve ser exibido globalmente abaixo do nome") o título
+    // em uso vai embaixo do nome, em dourado, para todos no mapa (o servidor manda a troca na hora: "+", char.title)
+    const title = e.kind === 'player' && e.title ? String(e.title) : null;
+    const LH = 8, lines = title ? 2 : 1;
+    let top = fy - f.ay + f.top - 7 - (e.lift || 0) - (lines - 1) * LH;
+    // placas vizinhas não se sobrepõem: a da frente sobe (o nome e o título juntos)
+    const nw = PixelFont.measure(e.name, 1, true) + 4, tw = title ? PixelFont.measure(title, 1, true) + 16 : 0, w = Math.max(nw, tw);
     for (let tries = 0; tries < 4; tries++) {
-      const hit = this.labels.find((l) => Math.abs(l.x - fx) < (l.w + w) / 2 && Math.abs(l.y - top) < 8);
+      const hit = this.labels.find((l) => Math.abs(l.x - fx) < (l.w + w) / 2 && l.y < top + lines * LH && l.y + LH > top);
       if (!hit) break;
-      top = hit.y - 8;
+      top = hit.y - lines * LH;
     }
-    this.labels.push({ x: fx, y: top, w });
+    this.labels.push({ x: fx, y: top, w: nw });
     const col = e.nc || (e.me ? '#ffe07a' : e.kind === 'npc' ? '#9ff5e8' : '#ffffff');
     PixelFont.draw(ctx, e.name, fx, top, col, { align: 'center', small: true, outline: '#0b1118', shadow: null });
+    if (title) { this.labels.push({ x: fx, y: top + LH, w: tw }); this.drawTitle(ctx, title, fx, top + LH); }
     let iy = top - 8;
     if (e.kind === 'npc') {
       const target = Game.questTargets();
@@ -1685,6 +1708,20 @@ const WorldView = {
       ctx.fillStyle = '#10141c'; ctx.fillRect(fx - w / 2 - 1, by - 1, w + 2, 9);
       ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - w / 2, by, w, 7);
       PixelFont.draw(ctx, txt, fx, by + 1, '#3a2a10', { align: 'center', small: true, shadow: null });
+    }
+  },
+  // o título embaixo do nome (v0.49): em dourado, entre dois losangos (5x5 com contorno escuro)
+  TITLE_COL: '#f6c453', TITLE_DARK: '#2a1a08',
+  drawTitle(ctx, title, x, y) {
+    const w = PixelFont.measure(title, 1, true);
+    PixelFont.draw(ctx, title, x, y, this.TITLE_COL, { align: 'center', small: true, outline: this.TITLE_DARK, shadow: null });
+    const dx = x - Math.round(w / 2);
+    for (const sx of [dx - 5, dx + w + 4]) {
+      const cx = PX.snap(sx), cy = PX.snap(y + 2);
+      ctx.fillStyle = this.TITLE_DARK;
+      for (const [a, b] of [[0, -2], [-1, -1], [1, -1], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, 2]]) ctx.fillRect(cx + a, cy + b, 1, 1);
+      ctx.fillStyle = this.TITLE_COL;
+      for (const [a, b] of [[0, -1], [-1, 0], [0, 0], [1, 0], [0, 1]]) ctx.fillRect(cx + a, cy + b, 1, 1);
     }
   },
   // balões de fala em HTML (texto legível, com acentos) posicionados sobre o canvas
@@ -1733,7 +1770,7 @@ const WorldView = {
   warm() {
     for (const e of World.ents.values()) {
       if (e.kind === 'monster' || e.kind === 'boss') MonsterSprites.frame(e.mon, 'fr', 'idle');
-      else { Avatar.frame(e.look, e.dir || 's', 'idle'); if (e.mt && Mounts.def(e.mt)) Mounts.get(e.mt, e.dir || 's', 'idle'); }
+      else { Avatar.frame(e.look, e.dir || 's', 'idle'); if (e.mt && Mounts.def(e.mt)) Mounts.get(e.mt, e.dir || 's', Mounts.flaps(e.mt) ? 'run0' : 'idle'); }
     }
   },
 };

@@ -644,6 +644,7 @@ const HuntArt = (() => {
   const TOP = 14;   // abaixo da faixa do título
   function drawBoss(ctx, s, th, cx, gy, t, H) {
     MonsterSprites.pump(4);
+    if (typeof Shadows !== 'undefined') Shadows.pump(2);
     const mon = s.mon, box = s.box, bw = box.r - box.l, bh = box.b - box.t;
     const fly = Models.flies(mon), hover = Models.hovers(mon);
     const pose = fly ? MonsterSprites.flapPose(t * 1.4) : (t % 1.6 < 0.8 ? 'idle' : 'breath');
@@ -662,8 +663,14 @@ const HuntArt = (() => {
     ctx.globalAlpha = 1;
     // sombra no chão (quem afunda na água não tem; a de quem voa é menor)
     if (!th.sink) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      pxEllipse(ctx, cx, gy + 1, Math.max(6, bw * (fly ? 0.22 : 0.36)), 2);
+      // (v0.49) a sombra do próprio modelo (js/shadows.js), embaixo da origem dele (x); até ficar pronta, a mancha
+      const rx = Math.max(6, bw * (fly ? 0.22 : 0.36));
+      if (typeof Shadows === 'undefined') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxEllipse(ctx, cx, gy + 1, rx, 2); }
+      else {
+        const sh = Shadows.monster(mon, 'fr');
+        if (sh) Shadows.draw(ctx, sh, x, gy);
+        else if (sh === undefined) Shadows.draw(ctx, Shadows.blob(rx), cx, gy, fly ? 0.6 : 1);
+      }
     }
     const ov = Models.overlay(mon), og = ov && Models.overlayGeo(mon, (MonsterSprites.POSES[pose] || {}).sq);
     const o = og ? { cx: x, cy: y + og.dy, r: og.r, t } : null;

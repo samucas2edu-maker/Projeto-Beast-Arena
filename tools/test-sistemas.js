@@ -138,8 +138,18 @@ const CL = clientCode();
     await T.teleport(A, 'vila', T.content().maps.vila.spawn[0] + 1, T.content().maps.vila.spawn[1]);
     const seenTitle = B.c.msgs.some((m) => (m.t === '+' && m.name === 'Ana' && m.title === 'Caçador') || (m.t === 'map' && m.players.some((p) => p.name === 'Ana' && p.title === 'Caçador')));
     check('os outros jogadores veem o título', seenTitle);
+    // (v0.49, pedido do dono do jogo: "ao selecionar um título ele deve ser exibido globalmente abaixo do nome do
+    // personagem") quem está no mesmo mapa recebe a troca na hora (a tela desenha o título embaixo do nome)
+    B.c.drain();
     r = await cmd(A.token, 'char.title', { title: null });
+    let liveTitle = await B.c.waitFor((m) => m.t === '+' && m.name === 'Ana', 2000);
     check('tirar o título', r.status === 200 && r.json.character.title === null);
+    check('... e quem está no mesmo mapa recebe na hora, sem o título', !!liveTitle && liveTitle.title === null, JSON.stringify(liveTitle));
+    B.c.drain();
+    r = await cmd(A.token, 'char.title', { title: 'Caçador' });
+    liveTitle = await B.c.waitFor((m) => m.t === '+' && m.name === 'Ana', 2000);
+    check('trocar o título: quem está no mesmo mapa vê na hora o título novo', r.status === 200 && !!liveTitle && liveTitle.title === 'Caçador', JSON.stringify(liveTitle));
+    r = await cmd(A.token, 'char.title', { title: null });
 
     // ---------------------------------------------------------
     section('Recompensa diária');
@@ -803,6 +813,12 @@ const CL = clientCode();
         && T.game.visibility({ id: A.id }, bosque, null).locked[lockedIdx] === true);
       r = await cmd(S.token, 'hunt.info');
       check('a Caçada aos Soberanos já abre', r.status === 200 && !!r.json.hunt, JSON.stringify(r.json && r.json.error));
+      // (v0.49) a seta da Caçada passa pelos portais que esta conta atravessa (a mesma regra do mapa, story.portalOpen):
+      // antes, o caminho só usava os portais que a história já tinha aberto e a seta sumia
+      await T.online(S);   // a seta sai de onde o personagem está no mundo
+      r = await cmd(S.token, 'quests.log');
+      const hq = r.status === 200 && r.json.quests.find((q) => q.id === 'cacada');
+      check('a seta da Caçada aponta o caminho até o chefe do dia, mesmo com a história no começo', !!hq && !!hq.guide && (hq.guide.portal || hq.guide.x != null || hq.guide.here), JSON.stringify(hq && hq.guide));
       r = await cmd(S.token, 'world.places');
       check('a viagem rápida mostra todos os lugares', r.status === 200 && r.json.places.length >= Object.values(CT.maps).filter((mp) => !mp.private).length - 1);
       check('fica registrado no histórico da moderação', db.listModLog(20).some((l) => l.action === 'liberar tudo'));

@@ -184,7 +184,7 @@ const MonsterSprites = (() => {
     return f.still;
   }
 
-  return { frame, get, still, pump, warm, warmBattle, prewarm, variant, flapPose, stepPose, posesOf, VIEWS, POSES, FLY, QUAD, pending: () => queue.length };
+  return { frame, get, still, pump, warm, warmBattle, prewarm, variant, flapPose, stepPose, posesOf, monKey, VIEWS, POSES, FLY, QUAD, pending: () => queue.length };
 })();
 
 // Canvas ampliado para a interface (cards, fichas, tela inicial)

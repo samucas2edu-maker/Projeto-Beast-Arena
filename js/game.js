@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.48.0';
+const GAME_VERSION = '0.49.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -297,6 +297,13 @@ const Game = {
   // missão acompanhada na tela do mundo: a escolhida (trackId: "Seguir a seta" da Caçada), senão a principal ativa,
   // senão a mais recente
   trackId: null,
+  // "Seguir a seta" (a Caçada): acompanha a missão no mapa e pede o diário de novo, porque a seta sai do servidor a
+  // partir do mapa em que se está agora (v0.49: com o diário velho, a seta continuava na missão de antes)
+  follow(id) {
+    this.trackId = id;
+    Screens.world();
+    this.refreshQuests();
+  },
   trackedQuest() {
     const active = this.quests.filter((q) => !q.done);
     const pick = this.trackId ? active.find((q) => q.id === this.trackId) : null;

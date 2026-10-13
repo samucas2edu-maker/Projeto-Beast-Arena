@@ -1,6 +1,6 @@
 {
   "name": "beast-arena",
-  "version": "0.48.0",
+  "version": "0.49.0",
   "private": true,
   "description": "Beast Arena — auto battler de monstros gerados por partes do corpo (servidor autoritativo + cliente web/celular)",
   "license": "UNLICENSED",
@@ -16,6 +16,7 @@
     "sim-chefes": "node tools/sim-chefes.js",
     "sim-economia": "node tools/sim-economia.js",
     "sim-estrategia": "node tools/sim-estrategia.js",
+    "sim-pesca": "node tools/sim-pesca.js",
     "sim-profissoes": "node tools/sim-profissoes.js",
     "sim-ritmo": "node tools/sim-ritmo.js"
   },

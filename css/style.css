@@ -417,7 +417,6 @@ body.in-title { overflow-x: hidden; background: #0a0f2e; }
 .battle-controls { grid-area: controls; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 /* luta contra chefe ou jogador (v0.45): sem velocidade nem Pular; um aviso no lugar */
 .battle-controls.locked { align-items: center; }
-.battle-locked { font-family: var(--pixel); font-size: 7px; line-height: 1.6; color: #ffcf7a; padding: 0 4px; }
 .battle-hint { grid-area: hint; justify-self: center; text-align: center; }
 .battle-side { grid-area: side; width: 300px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .bs-tabs { display: none; gap: 6px; }

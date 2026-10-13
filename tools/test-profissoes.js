@@ -386,6 +386,22 @@ const { check, section } = sb;
       const r2 = await T.cmd(A.token, 'jobs.equip', { item: 'sl_lobo' });
       const r3 = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
       check('longe do chão: descer, trocar por sela que não voa e guardar a sela são recusados', r.status === 409 && /voando/.test(r.json.error) && r2.status === 409 && /voando/.test(r2.json.error) && r3.status === 409, [r.json.error, r2.json.error, r3.json && r3.json.error].join(' | '));
+      // (v0.49, pedido do dono do jogo) o Dragão Celeste e o Peixe-Voador, que sempre apareceram no ar, voam de verdade
+      // por cima dos obstáculos (antes só nadavam e paravam no primeiro obstáculo) e continuam nadando na água funda
+      T.grant('ana_job', (p) => { p.items.sl_dragao = 1; p.items.sl_peixeVoador = 1; });
+      for (const [sela, mt] of [['sl_dragao', 'dragao'], ['sl_peixeVoador', 'peixeVoador']]) {
+        await T.teleport(A, 'vila', ob[1] - 1, ob[2]);
+        A.c.drain();
+        r = await T.cmd(A.token, 'jobs.equip', { item: sela });
+        const plus = await A.c.waitFor((x) => x.t === '+' && x.id === A.c.me && x.mt === mt, 2000);
+        await sleep(120);
+        A.c.drain();
+        A.c.send({ t: 'go', x: ob[1] + 1, y: ob[2], n: 8 });
+        m = await A.c.waitFor((x) => x.t === 'mv' && x.id === A.c.me, 2000);
+        check(G.ITEMS[sela].name + ': voa (fl), anda na água (sw) e passa por cima do obstáculo em linha reta (a pé daria a volta)', r.status === 200 && !!plus && plus.fl === true && plus.sw === true
+          && !!m && m.p.length === 3 && m.p[1][0] === ob[1] && m.p[1][1] === ob[2], JSON.stringify(m && m.p));
+        await sleep(G.pathTimes(m ? m.p : [[0, 0]], G.WORLD_SPEED).pop() * 1000 + 250);
+      }
       await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
       r = await T.cmd(A.token, 'jobs.unequip', { slot: 'sela' });
       check('em terra: guarda a sela', r.status === 200 && !r.json.state.gear.sela);

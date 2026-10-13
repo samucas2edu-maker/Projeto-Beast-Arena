@@ -123,8 +123,10 @@ const BattleView = {
     this.speedBtns = [1, 2, 4].map((s) => el('button', { class: 'btn small' + (this.speed === s ? ' active' : ''), onclick: () => this.setSpeed(s), title: 'Teclas 1, 2 e 3' }, s + 'x'));
     this.detailBtn = el('button', { class: 'btn small' + (this.showDetails ? ' active' : ''), onclick: () => this.toggleDetails(), title: 'Tecla D: próxima habilidade e energia de cada monstro' }, 'Detalhes');
     this.skipBtn = el('button', { class: 'btn small', onclick: () => this.skip(), title: 'Resolve a luta na hora' }, 'Pular');
+    // luta contra chefe ou jogador (locked): só pausar e os detalhes, sem aviso (v0.49, pedido do dono do jogo: saiu o
+    // "Luta épica: sem pular nem acelerar")
     this.controlsEl = el('div', { class: 'battle-controls' + (this.locked ? ' locked' : '') }, this.locked
-      ? [this.pauseBtn, this.detailBtn, el('span', { class: 'battle-locked small' }, 'Luta épica: sem pular nem acelerar')]
+      ? [this.pauseBtn, this.detailBtn]
       : [this.pauseBtn, ...this.speedBtns, this.detailBtn, this.skipBtn]);
     this.titleEl = el('div', { class: 'battle-title tiny gold-text' }, opts.title || '');
     // painel: no computador mostra Registro e Lutadores juntos; no celular vira duas abas
