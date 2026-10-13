@@ -536,18 +536,43 @@ const CL = clientCode();
       check('vencida a de hoje, a caçada volta no dia seguinte (o dia vira à meia-noite UTC)', T.game.huntToday({ hunt: { day: today, done: true } }, Date.now()).done && !T.game.huntToday({ hunt: { day: today, done: true } }, Date.now() + DAY).done);
       ql = await cmd(A.token, 'quests.log');
       const hq = ql.json.quests.find((q) => q.id === 'cacada');
-      check('no diário: a caçada do dia (diária), com o chefe, o mapa dele e o prêmio', !!hq && hq.daily && hq.hunt.boss.id === hv.boss.id && hq.target.map === hdef.map && hq.stepDesc.includes(hdef.name) && new RegExp('nível ' + HC.level).test(hq.stepDesc) && hq.rewards.gold === HC.rewards.gold);
-      // longe do mapa do chefe, não caça
+      const HA = T.content().maps[HC.map];
+      check('no diário: a caçada do dia (diária), com o chefe, a área da caçada e o prêmio', !!hq && hq.daily && hq.hunt.boss.id === hv.boss.id && hq.target.map === HC.map && hq.stepDesc.includes(hdef.name) && hq.stepDesc.includes(HA.name) && new RegExp('nível ' + HC.level).test(hq.stepDesc) && hq.rewards.gold === HC.rewards.gold);
+      // (v0.49.1, pedido do dono do jogo) a caçada tem a área própria: fora dela não se caça, nem no mapa do chefe, e o
+      // chefe de sempre, no mapa dele, fica só com a luta de sempre, no nível dele
       await T.teleport(A, 'vila', vila0[0], vila0[1]);
       r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
-      check('longe do mapa do chefe: recusado (e diz onde ele está)', r.status === 409 && r.json.error.includes(hdef.name));
+      check('fora da área da caçada: recusado (e diz qual é o chefe e onde se caça)', r.status === 409 && r.json.error.includes(hdef.name) && r.json.error.includes(HA.name));
       const hm = T.content().maps[hdef.map];
       await T.teleport(A, hdef.map, hm.spawn[0], hm.spawn[1]);
+      r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
+      check('... nem no mapa do chefe', r.status === 409);
       r = await cmd(A.token, 'boss.info', { id: hdef.id });
-      check('no mapa dele, o painel do chefe mostra a caçada de hoje', r.status === 200 && !!r.json.boss.hunt && r.json.boss.hunt.boss.id === hdef.id && r.json.boss.hunt.here);
+      check('no mapa dele, o painel do chefe é só o de sempre, no nível de sempre (sem a caçada)', r.status === 200 && !r.json.boss.hunt && r.json.boss.mon.level === (hdef.type === 'regional' ? hdef.spec.level : hdef.mon.level));
+      ql = await cmd(A.token, 'quests.log');
+      const hq2 = ql.json.quests.find((q) => q.id === 'cacada');
+      check('... e fora da área a caçada não tem seta (o botão "Ir para a Caçada" leva até lá)', !hq2.guide && !hq2.hunt.here && hq2.hunt.area.map === HC.map);
+      // "Ir para a Caçada" (hunt.go): de qualquer lugar até a área, guardando de onde veio
+      const from = T.world.presence(A.id);
+      A.c.drain();
+      r = await cmd(A.token, 'hunt.go');
+      const am = await A.c.waitFor((x) => x.t === 'map' && x.map.id === HC.map, 4000);
+      const pos = T.world.presence(A.id);
+      check('"Ir para a Caçada" leva até a área da caçada (a chegada dela)', r.status === 200 && !!am && pos.map === HC.map && pos.x === HA.spawn[0] && pos.y === HA.spawn[1], JSON.stringify(r.json));
+      const hbe = am && am.bosses.find((b) => b.id === 'cacada');
+      check('lá está o chefe do dia (e só ele), no nível da caçada, no lugar dele, com a aparência do painel', !!hbe && hbe.hunt && hbe.name === hdef.name && hbe.mon.level === HC.level && hbe.x === HC.x && hbe.y === HC.y && am.bosses.length === 1
+        && hbe.mon.family === hv.boss.mon.family && JSON.stringify(hbe.mon.tint || null) === JSON.stringify(hv.boss.mon.tint || null));
+      check('a área vem com o chão e a música da terra do chefe de hoje (uma cópia só do jogador)', !!am && am.map.hunt && am.map.biome === hm.biome && am.map.music === (hm.music || hm.biome) && am.map.private);
+      check('a volta fica guardada (de onde veio)', JSON.stringify((await T.state(A)).huntBack) === JSON.stringify({ map: from.map, x: from.x, y: from.y }));
+      r = await cmd(A.token, 'hunt.go');
+      check('já na área: "Ir para a Caçada" recusado', r.status === 409);
       ql = await cmd(A.token, 'quests.log');
       const hg = ql.json.quests.find((q) => q.id === 'cacada').guide;
-      check('... e a seta das missões aponta o chefe do dia', !!hg && hg.x === hdef.x && hg.y === hdef.y, JSON.stringify(hg));
+      check('na área, a seta das missões aponta o chefe do dia', !!hg && hg.x === HC.x && hg.y === HC.y, JSON.stringify(hg));
+      A.c.drain();
+      A.c.send({ t: 'boss.join', id: 'cacada', monsters: teamA });
+      const bje = await A.c.waitFor((x) => x.t === 'err', 3000);
+      check('o chefe da área não tem sala (a luta é pelo painel da caçada)', !!bje && /painel da caçada/.test(bje.text));
       // fracos demais e sem energia, não caça
       grant('ana', (p) => { for (const id of p.team) p.monsters[id].level = HC.level - T.G.LEVEL_CAP - 1; });
       r = await cmd(A.token, 'hunt.fight', { monsters: teamA });
@@ -589,7 +614,33 @@ const CL = clientCode();
       const hc = r.json && r.json.monster;
       check('docilizado na caçada: já vem no nível ' + HC.level, r.status === 200 && r.json.success && hc && hc.level === HC.level && hc.xp === 0 && hc.origin && hc.origin.boss === hdef.id && !hc.boss);
       A.c.send({ t: 'idle' });
+      // "Sair" (hunt.leave): de volta para onde estava quando foi caçar
+      A.c.drain();
+      r = await cmd(A.token, 'hunt.leave');
+      const bk = await A.c.waitFor((x) => x.t === 'map', 4000);
+      const back = T.world.presence(A.id);
+      check('"Sair": de volta para onde estava quando foi caçar', r.status === 200 && !!bk && back.map === from.map && back.x === from.x && back.y === from.y && !(await T.state(A)).huntBack);
+      r = await cmd(A.token, 'hunt.leave');
+      check('fora da área, sair é recusado', r.status === 409);
+      r = await cmd(A.token, 'hunt.go');
+      check('feita a de hoje, a área não abre mais hoje', r.status === 409 && /amanhã/i.test(r.json.error));
+      // a saída do mapa (o portal do sul) também leva de volta para onde se estava
+      grant('bia', (p) => { p.bosses = Object.assign({}, p.bosses, { a_verdade: 1 }); p.hunt = null; });
+      const rioCell = T.freeCells('rio', 1)[0];
+      await T.teleport(B, 'rio', rioCell[0], rioCell[1]);
+      B.c.drain();
+      r = await cmd(B.token, 'hunt.go');
+      const bArea = await B.c.waitFor((x) => x.t === 'map' && x.map.id === HC.map, 4000);
+      const ex = HA.portals[0];
+      await sleep(120);
+      B.c.drain();
+      B.c.send({ t: 'go', x: ex.x + Math.floor(ex.w / 2), y: ex.y, n: 1 });
+      const bOut = await B.c.waitFor((x) => x.t === 'map', 10000);
+      const bPos = T.world.presence(B.id);
+      check('a saída da área (o portal do sul) leva de volta para onde estava (e não para o destino escrito no portal)', r.status === 200 && !!bArea && !!bOut && bOut.map.id === 'rio' && bPos.map === 'rio' && bPos.x === rioCell[0] && bPos.y === rioCell[1] && !(await T.state(B)).huntBack, JSON.stringify(bPos));
+      grant('bia', (p) => { delete p.bosses.a_verdade; });
       await T.teleport(A, 'vila', vila0[0], vila0[1]);
+      await T.teleport(B, 'vila', vila0[0], vila0[1]);
     }
 
     // ---------------------------------------------------------

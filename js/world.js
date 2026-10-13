@@ -200,7 +200,7 @@ const World = {
     let e = this.ents.get(id);
     if (!e) { e = { id, kind: 'boss', path: null, k: 0, speed: BOSS_SPEED, dir: 's', walkPh: 0 }; this.ents.set(id, e); }
     const far = e.x == null || Math.abs(e.x - b.x) + Math.abs(e.y - b.y) > 2;
-    Object.assign(e, { bossId: b.id, name: b.name, type: b.type, mon: b.mon, level: b.mon.level, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players });
+    Object.assign(e, { bossId: b.id, name: b.name, type: b.type, mon: b.mon, level: b.mon.level, st: b.st, lobby: b.lobby, respawnAt: b.respawnAt, players: b.players, hunt: !!b.hunt });
     if (far || !e.path) { e.x = b.x; e.y = b.y; }
     if (b.p) this.setPath(id, b.p);
   },
@@ -250,6 +250,12 @@ const World = {
     for (const p of m.players) this.upsertPlayer(p);
     for (const mo of m.monsters) this.addMonster(mo);
     for (const b of m.bosses || []) this.upsertBoss(b);
+    // (v0.49.1) na área da Caçada aos Soberanos o treinador chega olhando para o chefe do dia: a fila da equipe começa
+    // atrás dele, no caminho, e não entre ele e o chefe
+    if (first && m.map.hunt) {
+      const me = this.me(), b = this.bosses()[0];
+      if (me && b) { const nd = Avatar.dirOf(Math.sign(b.x - me.x), Math.sign(b.y - me.y)); if (nd) me.dir = nd; }
+    }
     this.nodes = new Map((m.nodes || []).map((n) => [n.id, this.nodeOf(n)]));
     this.gather = null;
     this.pendingGather = null;

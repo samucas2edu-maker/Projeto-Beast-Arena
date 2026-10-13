@@ -1404,20 +1404,15 @@ Object.assign(Screens, {
     b.appendChild(kinfo);
     if (st.kf && st.kf[0] === 'm') kinfo.pick(st.kf[1]);
     if (info.hint) b.appendChild(el('p', { class: 'small', style: { marginTop: '6px' } }, info.hint));
-    // (v0.33) é o chefe da Caçada aos Soberanos de hoje: a caçada é no nível dela, sozinho (painel próprio)
-    if (info.hunt) b.appendChild(el('div', { class: 'panel hunt-today' }, [
-      el('h3', null, 'Caçada de hoje · nível ' + info.hunt.level),
-      el('p', { class: 'small' }, info.hunt.done ? 'Você já fez a caçada de hoje. Amanhã tem outro chefe.'
-        : 'Hoje este é o chefe da Caçada aos Soberanos (o mesmo para todos os jogadores): no nível ' + info.hunt.level + ', sozinho, com até ' + info.hunt.max + ' monstros (' + info.hunt.energy + ' de energia por tentativa).'),
-      info.hunt.done ? null : el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn gold', onclick: () => Screens.huntPanel() }, 'Caçar (nível ' + info.hunt.level + ')')]),
-    ]));
+    // (a Caçada aos Soberanos não aparece aqui desde a v0.49.1: ela tem a área própria, e o chefe de sempre é só o de
+    // sempre, no nível dele)
     if (info.rewards) b.appendChild(el('div', { class: 'small gold-text rw-line' }, ['Prêmio: ', UI.rewardChips(info.rewards)]));
     const pot = info.potion && POTIONS[info.potion];
     if (info.owned) b.appendChild(el('div', { class: 'small muted' }, 'Você já tem ' + e.name + ' (é único).'));
     else if (pot && info.capture > 0) b.appendChild(el('div', { class: 'small muted' }, Screens.bossPotionText(info.potion, info.sure, info.capture)));
-    // vitória recente ainda sem tentativa de docilizar
+    // vitória recente ainda sem tentativa de docilizar (a da caçada, que tem nível, fica no painel da caçada)
     const cap = Game.s.capture;
-    if (cap && cap.boss === e.bossId && cap.until > Date.now()) {
+    if (cap && cap.boss === e.bossId && cap.until > Date.now() && !cap.level) {
       const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } });
       Screens.bossCaptureBox(b, actions, e.name, { potion: info.potion, sure: info.sure, chance: info.capture * (pot ? pot.efficacy : 1), until: cap.until, level: cap.level }, () => Screens.renderBossPanel());
       b.appendChild(actions);
@@ -1496,9 +1491,10 @@ Object.assign(Screens, {
   },
   // ---------------- Caçada aos Soberanos (v0.33) ----------------
   // Depois de vencer A Verdade: todo dia um chefe do vale (Soberano ou Boss Global) no nível da caçada, o mesmo para
-  // todos (v0.35), e cada um o enfrenta sozinho no mapa do chefe. O painel mostra o banner do chefe do dia (HuntArt, o
-  // mesmo da aba Eventos; o servidor sorteia), as provas, a energia e a escolha da equipe; quem decide a luta é o
-  // servidor (hunt.info / hunt.fight).
+  // todos (v0.35), e cada um o enfrenta sozinho na área da caçada (v0.49.1: "Ir para a Caçada" leva até lá de qualquer
+  // lugar, e "Sair", ou a saída do mapa, traz de volta). O painel mostra o banner do chefe do dia (HuntArt, o mesmo da
+  // aba Eventos; o servidor sorteia), as provas, a energia e a escolha da equipe; quem decide a luta é o servidor
+  // (hunt.info / hunt.go / hunt.fight / hunt.leave).
   _huntModal: null,
   closeHuntPanel() {
     const h = Screens._huntModal;
@@ -1533,8 +1529,8 @@ Object.assign(Screens, {
     if (!st.banner) st.banner = festivalCanvas(160, 88, (ctx, t, W, H) => { if (st.info) HuntArt.banner(ctx, W, H, t, st.info); }, { maxScale: 4 });
     b.appendChild(el('div', { class: 'hunt-banner' }, st.banner));
     requestAnimationFrame(() => st.banner.fit && st.banner.fit());
-    b.appendChild(UI.monsterCard(boss.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, (global ? 'Boss Global' : 'Soberano') + ' · nível ' + h.level + ' · em ' + boss.mapName + ' · toque para ver as habilidades') }));
-    b.appendChild(el('p', { class: 'small' }, 'Todo dia um chefe do vale volta no nível ' + h.level + ', o mesmo para todos os jogadores: cada um o enfrenta sozinho, com até ' + h.max + ' monstros da equipe ativa. Cada tentativa gasta ' + h.energy + ' de energia. Um chefe por dia: vencendo, a caçada de hoje acaba.'));
+    b.appendChild(UI.monsterCard(boss.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, (global ? 'Boss Global' : 'Soberano') + ' · nível ' + h.level + ' · de ' + boss.mapName + ' · toque para ver as habilidades') }));
+    b.appendChild(el('p', { class: 'small' }, 'Todo dia um chefe do vale volta no nível ' + h.level + ', o mesmo para todos os jogadores: cada um o enfrenta sozinho, com até ' + h.max + ' monstros da equipe ativa, na área própria da caçada' + (h.area ? ' (o ' + h.area.name + ')' : '') + '. Cada tentativa gasta ' + h.energy + ' de energia. Um chefe por dia: vencendo, a caçada de hoje acaba.'));
     if (global) b.appendChild(el('p', { class: 'small muted' }, 'Bosses Globais na caçada lutam com menos vida e menos dano (são feitos para grupos; aqui é uma equipe só).'));
     const left = el('span');
     const tick = () => {
@@ -1573,10 +1569,15 @@ Object.assign(Screens, {
       b.appendChild(actions);
       return;
     }
-    if (h.done) return;
+    // (v0.49.1) na área da caçada, o botão de sair (de volta para onde você estava); fora dela, o de ir até lá
+    const leave = () => el('button', { class: 'btn', onclick: () => Game.huntLeave() }, 'Sair do ' + (h.area ? h.area.name : 'Campo'));
+    if (h.done) {
+      if (h.here) b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [leave()]));
+      return;
+    }
     if (!h.here) {
-      b.appendChild(el('p', { class: 'small' }, 'Vá até ' + boss.mapName + ' para caçar o chefe de hoje. A seta do mapa mostra o caminho.'));
-      b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { Screens.closeHuntPanel(); Game.follow('cacada'); } }, 'Seguir a seta')]));
+      b.appendChild(el('p', { class: 'small' }, 'A caçada é no ' + (h.area ? h.area.name : 'Campo da Caçada') + ', a área própria dela: o botão leva você até lá, de graça, e a saída traz de volta para onde você estava.'));
+      b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn gold', onclick: () => Game.huntGo() }, 'Ir para a Caçada')]));
       return;
     }
     // energia: a conta de agora (o que recuperou desde que o painel abriu)
@@ -1621,27 +1622,28 @@ Object.assign(Screens, {
       if (xm < 1) b.appendChild(el('p', { class: 'small', style: { color: xm <= 0 ? '#ff8a7a' : '#ffcf7a', marginTop: '6px' } }, UI.xpLevelText(xm, tmin)));
     }
     b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, [
+      leave(),
       el('button', { class: 'btn gold', disabled: st.choice.length ? null : true, onclick: () => Game.act(async () => {
         const r = await Net.cmd('hunt.fight', { monsters: st.choice });
         Game.onBossFight(r);
       }) }, 'Caçar!'),
     ]));
   },
-  // a caçada no Diário: o chefe de hoje, onde ele está e o botão do painel
+  // a caçada no Diário: o chefe de hoje, de onde ele vem, o botão de ir até a área da caçada (v0.49.1) e o do painel
   huntQuestPanel(q) {
     const h = q.hunt, boss = h.boss;
     return el('div', { class: 'panel quest hunt-quest' }, [
       el('div', { class: 'row' }, [el('h2', { style: { margin: 0 } }, q.name), el('span', { class: 'chip', style: { color: '#ff9a5a' } }, 'DIÁRIA')]),
       el('div', { class: 'row', style: { alignItems: 'center', gap: '10px', marginTop: '6px' } }, [UI.spriteBox(boss.mon, 1), el('div', null, [
         el('div', { class: 'tiny gold-text' }, boss.name + ' · nível ' + h.level),
-        el('div', { class: 'small muted' }, (boss.type === 'global' ? 'Boss Global' : 'Soberano') + ' · ' + boss.mapName),
+        el('div', { class: 'small muted' }, (boss.type === 'global' ? 'Boss Global' : 'Soberano') + ' · de ' + boss.mapName),
       ])]),
       el('p', { class: 'small muted' }, q.desc),
       el('p', null, h.done ? [el('b', { class: 'ok-text' }, 'Feita hoje!'), ' Amanhã tem outro chefe.'] : [el('b', { class: 'gold-text' }, q.stepDesc)]),
       el('div', { class: 'small muted rw-line' }, ['Prêmio: ', UI.rewardChips(h.rewards)]),
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '6px' } }, [
-        h.done || h.here ? null : el('button', { class: 'btn small', onclick: () => Game.follow('cacada') }, 'Seguir a seta'),
-        el('button', { class: 'btn small gold', onclick: () => Screens.huntPanel() }, h.done ? 'Ver a caçada' : 'Caçar'),
+        h.done || h.here ? null : el('button', { class: 'btn small gold', onclick: () => Game.huntGo() }, 'Ir para a Caçada'),
+        el('button', { class: 'btn small' + (h.done || h.here ? ' gold' : ''), onclick: () => Screens.huntPanel() }, h.done ? 'Ver a caçada' : h.here ? 'Caçar' : 'Ver o chefe'),
       ]),
     ]);
   },

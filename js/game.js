@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.49.0';
+const GAME_VERSION = '0.49.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -294,15 +294,38 @@ const Game = {
     if (WorldView.isMounted()) WorldView.refreshQuest();
     this.maybeLinkNudge();
   },
-  // missão acompanhada na tela do mundo: a escolhida (trackId: "Seguir a seta" da Caçada), senão a principal ativa,
-  // senão a mais recente
+  // missão acompanhada na tela do mundo: a escolhida (trackId: "Ir para a Caçada" acompanha a caçada), senão a
+  // principal ativa, senão a mais recente
   trackId: null,
-  // "Seguir a seta" (a Caçada): acompanha a missão no mapa e pede o diário de novo, porque a seta sai do servidor a
-  // partir do mapa em que se está agora (v0.49: com o diário velho, a seta continuava na missão de antes)
-  follow(id) {
-    this.trackId = id;
-    Screens.world();
-    this.refreshQuests();
+  // (v0.49.1, pedido do dono do jogo: "a caçada ao soberano deveria ser pela aba eventos, clicando em um botão e sendo
+  // teleportado para o lugar") "Ir para a Caçada": o servidor leva até a área da caçada, de qualquer lugar (hunt.go);
+  // a tela volta ao mapa acompanhando a caçada (lá, a seta aponta o chefe do dia). "Sair": de volta para onde se estava
+  async huntGo() {
+    await this.act(async () => {
+      await this.cmd('hunt.go');
+      Screens.closeHuntPanel();
+      this.trackId = 'cacada';
+      Screens.world();
+    });
+  },
+  async huntLeave() {
+    await this.act(async () => {
+      await this.cmd('hunt.leave');
+      Screens.closeHuntPanel();
+      if (this.trackId === 'cacada') this.trackId = null;   // fora da área, a seta volta para a missão de antes
+      Screens.world();
+    });
+  },
+  // os avisos de quem chega num mapa: o nome e, na Ilha dos Desafios e na área da caçada, como funcionam
+  _arrival: null,
+  arrived() {
+    const map = World.map;
+    this._arrival = null;
+    if (!map) return;
+    UI.toast(map.name + (map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
+    if (map.challenge) UI.toast('Ilha dos Desafios: só o líder do grupo começa as lutas, e quem estiver perto dele luta junto.', 'ok', 5500);
+    // (v0.49.1) a área da Caçada aos Soberanos: o chefe do dia está no círculo, e a saída leva de volta
+    if (map.hunt) UI.toast('Toque no chefe de hoje para caçar. A saída, ao sul, leva você de volta.', 'ok', 5500);
   },
   trackedQuest() {
     const active = this.quests.filter((q) => !q.done);
@@ -333,8 +356,9 @@ const Game = {
       // a seta da missão depende do mapa em que se está: o servidor refaz o caminho
       clearTimeout(this._questMapT);
       this._questMapT = setTimeout(() => this.refreshQuests(), 250);
-      if (m.first && World.map && Screens.current === 'world') UI.toast(World.map.name + (World.map.private ? ' · só você e o seu grupo aqui dentro' : World.channels > 1 ? ' · canal ' + World.channel : ''));
-      if (m.first && World.map && World.map.challenge && Screens.current === 'world') UI.toast('Ilha dos Desafios: só o líder do grupo começa as lutas, e quem estiver perto dele luta junto.', 'ok', 5500);
+      // chegou com outra tela aberta (v0.49.1: "Ir para a Caçada" sai da aba Eventos ou do Diário, e o mapa novo chega
+      // antes da tela do mapa): os avisos da chegada esperam por ela (Screens.world)
+      if (m.first && World.map) { if (Screens.current === 'world') this.arrived(); else this._arrival = World.map.id; }
       if (World.map && Screens.current === 'world') {
         Tips.maybe('mundo');
         if (Game.trackedQuest()) Tips.maybe('missao');
@@ -892,6 +916,8 @@ const Screens = {
     World.start();
     World.idle();
     WorldView.refreshHud();
+    // os avisos de um mapa que chegou com outra tela aberta (só se ainda é o mesmo mapa)
+    if (Game._arrival) { if (World.map && World.map.id === Game._arrival) Game.arrived(); else Game._arrival = null; }
     if (World.map) Sound.music(Music.mapSong(World.map));   // sem o mapa ainda, a do mapa vem quando ele chegar
     if (!Game.quests.length) Game.refreshQuests();
     Game.refreshEvents();

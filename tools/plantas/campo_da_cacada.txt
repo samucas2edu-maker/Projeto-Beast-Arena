@@ -1,0 +1,74 @@
+id: campo_da_cacada
+name: Campo da Caçada
+biome: ruins
+safe: true
+private: true
+fill: g
+
+# A área própria da Caçada aos Soberanos (v0.49.1, pedido do dono do jogo: "a caçada ao soberano deveria ser pela aba
+# eventos, clicando em um botão e sendo teleportado para o lugar e deveria ter uma área própria, não dividir a mesma
+# área do boss padrão"). Só se chega pelo botão "Ir para a Caçada" (aba Eventos, painel da caçada ou Diário): uma
+# cópia por jogador (ou por grupo), como os estabelecimentos. O chefe do dia fica no círculo de pedra, no lugar de
+# conteudo/mundo.json › cacada (x, y); o chão e a música são os da região dele (o servidor manda o mapa com o bioma
+# do chefe de hoje). A saída do sul leva de volta para onde o jogador estava quando veio (server/bosses.js: huntBack);
+# o caminho continua depois dela (3 linhas), para a saída não ficar na beira do mapa, embaixo do joystick. Quem chega
+# fica na boca do caminho, logo abaixo do círculo: com o celular deitado, o chefe já aparece na tela.
+
+== terreno ==
+ccccccccccccccccccccccc
+cccccccccgggggccccccccc
+ccccccggggg,gggggcccccc
+cccccgggIgggggIgggccccc
+cccggRgggggggggggRggccc
+cccgggggpppppppgggggccc
+cccgggIpppppppppIgggccc
+ccgRgggpppppppppgggRgcc
+ccgggggpppppppppgggggcc
+ccgg,gIpppppppppIggKgcc
+ccgKggggpppppppggg,ggcc
+ccggggggggdddggggggggcc
+cccgRgggIgdddgIgggRgccc
+ccccggggg|ddd|gggggcccc
+ccccgg,gggdddggg,ggcccc
+cccccgggg|ddd|ggggccccc
+ccccccccccdddcccccccccc
+ccccccccccdddcccccccccc
+ccccccccccdddcccccccccc
+ccccccccccdddcccccccccc
+ccccccccccdddcccccccccc
+ccccccccccdddcccccccccc
+
+== marcas ==
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+.......................
+...........@...........
+.......................
+.......................
+.......................
+.......................
+.......................
+..........VVV..........
+.......................
+.......................
+.......................
+
+== legenda ==
+{
+  "marcas": {
+    "V": {
+      "portal": "vila",
+      "chegada": [28, 25],
+      "label": "Voltar"
+    }
+  }
+}

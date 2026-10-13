@@ -81,7 +81,8 @@ const WorldArt = (() => {
   }
 
   // ---------------- chão ----------------
-  function mapKey(map) { return map.id + '|' + hashString(map.ground.join('') + '|' + JSON.stringify(map.objects)); }
+  // (v0.49.1: com o bioma, porque a área da Caçada aos Soberanos tem o chão da região do chefe de cada dia)
+  function mapKey(map) { return map.id + '|' + map.biome + '|' + hashString(map.ground.join('') + '|' + JSON.stringify(map.objects)); }
 
   function ground(map) {
     const key = mapKey(map);

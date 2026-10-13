@@ -813,12 +813,19 @@ const CL = clientCode();
         && T.game.visibility({ id: A.id }, bosque, null).locked[lockedIdx] === true);
       r = await cmd(S.token, 'hunt.info');
       check('a Caçada aos Soberanos já abre', r.status === 200 && !!r.json.hunt, JSON.stringify(r.json && r.json.error));
-      // (v0.49) a seta da Caçada passa pelos portais que esta conta atravessa (a mesma regra do mapa, story.portalOpen):
-      // antes, o caminho só usava os portais que a história já tinha aberto e a seta sumia
+      // (v0.49.1) a Caçada tem a área própria e se chega nela pelo botão "Ir para a Caçada" (hunt.go), de qualquer lugar:
+      // nesta conta, com a história no começo, também; lá, a seta aponta o chefe do dia
       await T.online(S);   // a seta sai de onde o personagem está no mundo
+      S.c.drain();
+      r = await cmd(S.token, 'hunt.go');
+      const HC = CT.world.cacada;
+      const am = await S.c.waitFor((x) => x.t === 'map' && x.map.id === HC.map, 4000);
+      check('"Ir para a Caçada" leva até a área da caçada, mesmo com a história no começo', r.status === 200 && !!am, JSON.stringify(r.json && r.json.error));
       r = await cmd(S.token, 'quests.log');
       const hq = r.status === 200 && r.json.quests.find((q) => q.id === 'cacada');
-      check('a seta da Caçada aponta o caminho até o chefe do dia, mesmo com a história no começo', !!hq && !!hq.guide && (hq.guide.portal || hq.guide.x != null || hq.guide.here), JSON.stringify(hq && hq.guide));
+      check('... e lá a seta da Caçada aponta o chefe do dia', !!hq && !!hq.guide && hq.guide.x === HC.x && hq.guide.y === HC.y, JSON.stringify(hq && hq.guide));
+      r = await cmd(S.token, 'hunt.leave');
+      check('... e "Sair" traz de volta', r.status === 200);
       r = await cmd(S.token, 'world.places');
       check('a viagem rápida mostra todos os lugares', r.status === 200 && r.json.places.length >= Object.values(CT.maps).filter((mp) => !mp.private).length - 1);
       check('fica registrado no histórico da moderação', db.listModLog(20).some((l) => l.action === 'liberar tudo'));

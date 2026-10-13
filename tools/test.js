@@ -2433,12 +2433,18 @@ section('Mundo: conteúdo (conteudo/) conferido');
   const conq0 = Object.keys(conqRuim).find((k) => k !== '_info' && conqRuim[k] && typeof conqRuim[k] === 'object');
   conqRuim[conq0].rewards = { potions: { harmonySure: 1 } };
   W('conquistas.json', conqRuim);
+  // (v0.49.1) a área da Caçada aos Soberanos: um mapa só dela, privado e seguro, com a saída e o lugar do chefe livre
+  const mundoRuim = J('mundo.json');
+  mundoRuim.cacada.map = 'bosque';
+  W('mundo.json', mundoRuim);
   let bad = null;
   try { loadContent(G, dir); } catch (e) { bad = e; }
   const has = (re) => !!bad && bad.errors.some((m) => re.test(m));
   check('loja (v0.47): promoção sem poção e com data; "featured" e "value" conferidos', has(/loja\.json › cristais_330: promo\.extra: poções não entram/)
     && has(/loja\.json › cristais_700: "promo"/) && has(/loja\.json › cristais_60: "featured"/) && has(/loja\.json › cristais_60: "value"/));
   check('conteúdo com problemas não carrega', !!bad);
+  check('a área da caçada (v0.49.1) tem que ser um mapa privado e seguro, sem chefe de bosses.json, com o lugar do chefe do dia livre',
+    has(/mundo\.json: cacada: "map": a área da caçada é "private" e "safe"/) && has(/mundo\.json: cacada: "map": nenhum chefe de bosses\.json mora na área da caçada/));
   check('aponta terreno desconhecido (com a posição)', has(/mapas\/vila\.json: ground 3,5: terreno desconhecido "Q"/));
   check('aponta portal para mapa inexistente', has(/lugar_nenhum/));
   check('aponta NPC em célula bloqueada', has(/npc morador_1: célula \d+,\d+ bloqueada/));
@@ -3166,6 +3172,33 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   const evs = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8'), sys = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
   check('a aba Eventos mostra a caçada com o banner (e abre o painel da caçada), o painel também tem o banner', /kind === 'cacada' \? Screens\.huntCard\(ev\)/.test(evs) && /HuntArt\.banner/.test(evs) && /Screens\.huntPanel\(\)/.test(evs) && /HuntArt\.banner/.test(sys));
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
+  // (v0.49.1, pedido do dono do jogo: "a caçada ao soberano deveria ser pela aba eventos, clicando em um botão e sendo
+  // teleportado para o lugar e deveria ter uma área própria, não dividir a mesma área do boss padrão")
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), wa = fs.readFileSync(path.join(ROOT, 'js/worldart.js'), 'utf8');
+  check('a aba Eventos tem o botão "Ir para a Caçada" (leva até a área própria, sem abrir o painel por baixo)',
+    /btn\('Ir para a Caçada', \(\) => Game\.huntGo\(\)\)/.test(evs) && /onclick: \(e\) => \{ e\.stopPropagation\(\); fn\(\); \}/.test(evs));
+  check('Game.huntGo e Game.huntLeave pedem ao servidor (hunt.go, hunt.leave): o teleporte é decidido lá',
+    /async huntGo\(\) \{[\s\S]*?this\.cmd\('hunt\.go'\)/.test(gm) && /async huntLeave\(\) \{[\s\S]*?this\.cmd\('hunt\.leave'\)/.test(gm));
+  check('o painel da caçada leva até a área (fora dela) e tem o "Sair" (dentro); o Diário também leva até lá',
+    /el\('button', \{ class: 'btn gold', onclick: \(\) => Game\.huntGo\(\) \}, 'Ir para a Caçada'\)/.test(sys) && /onclick: \(\) => Game\.huntLeave\(\)/.test(sys)
+    && /el\('button', \{ class: 'btn small gold', onclick: \(\) => Game\.huntGo\(\) \}, 'Ir para a Caçada'\)/.test(sys));
+  check('nada de "Seguir a seta" até o mapa do chefe, e o painel do chefe de sempre não mostra a caçada',
+    !/Seguir a seta/.test(sys + evs + gm) && !/Game\.follow\(/.test(sys + evs + gm) && !/info\.hunt/.test(sys));
+  check('no mapa, o chefe da área abre o painel da caçada e a placa diz CAÇADA', /if \(e\.hunt\) Screens\.huntPanel\(\); else Screens\.bossPanel\(e\.bossId\)/.test(wv) && /e\.hunt \? 'CAÇADA NV'/.test(wv));
+  check('o chão de cada mapa é guardado por bioma (a área da caçada tem o chão da terra do chefe de cada dia)', /function mapKey\(map\) \{ return map\.id \+ '\|' \+ map\.biome \+ '\|'/.test(wa));
+  // "Ir para a Caçada" sai da aba Eventos ou do Diário: o mapa novo chega antes da tela do mapa, e os avisos da chegada
+  // (o nome, "toque no chefe de hoje", a saída) esperam por ela
+  check('os avisos de quem chega num mapa com outra tela aberta esperam a tela do mapa (a área da caçada explica o chefe e a saída)',
+    /if \(m\.first && World\.map\) \{ if \(Screens\.current === 'world'\) this\.arrived\(\); else this\._arrival = World\.map\.id; \}/.test(gm)
+    && /if \(Game\._arrival\) \{ if \(World\.map && World\.map\.id === Game\._arrival\) Game\.arrived\(\); else Game\._arrival = null; \}/.test(gm)
+    && /arrived\(\) \{[\s\S]*?if \(map\.hunt\) UI\.toast\('Toque no chefe de hoje para caçar/.test(gm));
+  check('na área da caçada o treinador chega olhando para o chefe do dia (a fila começa atrás dele, no caminho)',
+    /if \(first && m\.map\.hunt\) \{[\s\S]*?Avatar\.dirOf\(Math\.sign\(b\.x - me\.x\), Math\.sign\(b\.y - me\.y\)\)/.test(fs.readFileSync(path.join(ROOT, 'js/world.js'), 'utf8')));
+  const cacCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/mundo.json'), 'utf8')).cacada;
+  const cacMapa = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/mapas/' + cacCfg.map + '.json'), 'utf8'));
+  const cacSaida = cacMapa.portals[0];
+  check('a saída da área da caçada fica longe da beira de baixo do mapa (o joystick, no pé da tela, não a cobre)',
+    cacMapa.portals.length === 1 && cacSaida.y + cacSaida.h <= cacMapa.height - 3, cacSaida && ('saída na linha ' + cacSaida.y + ' de ' + cacMapa.height));
 }
 
 section('Mapa (v0.46): a câmera em frações de pixel e a equipe em fila atrás do treinador');
@@ -3191,6 +3224,10 @@ section('Mapa (v0.46): a câmera em frações de pixel e a equipe em fila atrás
   check('a fila mais junta (v0.47): sobra no máximo 1 px entre um e outro, achado em passos de meio pixel',
     foGap != null && +foGap <= 1 && /while \(want > 0\.4 && room\(want - 0\.03\) >= 1\) want -= 0\.03;/.test(wv), 'FO_GAP = ' + foGap);
   check('a fila não se empilha quando o rastro dobra sobre si (nenhum ponto serve: o mais longe do da frente)', /if \(want < 0\) want = far;/.test(wv));
+  // v0.49.1 (pedido do dono do jogo: "estão andando em um ritmo acelerado demais, eles deveriam andar com a velocidade de
+  // animação padrão independente da velocidade do jogador"): as passadas no ritmo de um monstro andando no mapa
+  check('a fila dá as passadas no ritmo de um monstro andando no mapa, mesmo com o treinador mais rápido (a pé ou montado)',
+    /e\.fph\[i\] \+= Math\.min\(moved, dt \* MONSTER_SPEED\) \* 2;/.test(wv) && MONSTER_SPEED < WORLD_SPEED);
   check('os monstros dos outros jogadores somem com "Ocultar os monstros de outros jogadores" (preferência do aparelho)',
     /e\.kind === 'player' && e\.fo && \(e\.me \|\| !Settings\.v\.hideOthersTeams\)/.test(wv) && /hideOthersTeams: true, hideV: 1/.test(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8')));
   // v0.47.1 (pedido do dono do jogo): o "Ocultar os monstros de outros jogadores" vem ligado, também para quem já tinha

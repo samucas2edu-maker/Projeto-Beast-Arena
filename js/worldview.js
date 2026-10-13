@@ -205,7 +205,8 @@ const WorldView = {
     if (m) {
       h.mapName.appendChild(document.createTextNode(m.name));
       if (m.placeholder) h.mapName.appendChild(el('span', { class: 'tag-prov' }, 'PROVISÓRIO'));
-      if (m.private) h.mapName.appendChild(el('span', { class: 'tag-safe', title: 'Aqui dentro só você e o seu grupo se veem' }, 'SÓ O GRUPO'));
+      if (m.hunt) h.mapName.appendChild(el('span', { class: 'tag-safe tag-hunt', title: 'A área da Caçada aos Soberanos: só você e o seu grupo se veem aqui' }, 'CAÇADA'));
+      else if (m.private) h.mapName.appendChild(el('span', { class: 'tag-safe', title: 'Aqui dentro só você e o seu grupo se veem' }, 'SÓ O GRUPO'));
       else if (m.safe) h.mapName.appendChild(el('span', { class: 'tag-safe' }, 'SEGURO'));
     } else h.mapName.textContent = 'Conectando...';
     h.channel.textContent = 'Canal ' + World.channel;
@@ -395,7 +396,7 @@ const WorldView = {
     }
     if (best) {
       const e = best.e;
-      if (e.kind === 'boss') { Screens.bossPanel(e.bossId); return; }
+      if (e.kind === 'boss') { if (e.hunt) Screens.huntPanel(); else Screens.bossPanel(e.bossId); return; }   // (v0.49.1) o da caçada: o painel dela
       if (e.kind === 'monster') {
         if (e.st === 'fight') { UI.toast('Esse monstro já está em combate.', 'warn'); return; }
         if (World.map.safe) return;
@@ -1496,7 +1497,11 @@ const WorldView = {
       const q = World.trailAt(e, S);
       const pv = e.fprev[i], moved = pv ? Math.hypot(q.x - pv.x, q.y - pv.y) : 0;
       e.fprev[i] = { x: q.x, y: q.y };
-      e.fph[i] += moved * 2;
+      // as passadas (e a batida das asas) no ritmo de um monstro andando no mapa, MONSTER_SPEED (v0.49.1, pedido do dono
+      // do jogo: "estão andando em um ritmo acelerado demais, eles deveriam andar com a velocidade de animação padrão
+      // independente da velocidade do jogador"): a fila anda na velocidade do treinador (a pé, quase o dobro de um
+      // monstro; montado, mais ainda), mas as pernas não aceleram junto. Mais devagar que isso, pela distância andada
+      e.fph[i] += Math.min(moved, dt * MONSTER_SPEED) * 2;
       if (moved > 0.002 && (q.dx || q.dy)) {
         const nd = Avatar.dirOf(Math.sign(Math.round(q.dx * 10)), Math.sign(Math.round(q.dy * 10)));
         if (nd) e.fdir[i] = nd;
@@ -1636,7 +1641,7 @@ const WorldView = {
       const f = MonsterSprites.frame(e.mon, 'fr', 'idle');
       const top = fy - f.ay + f.top - 7;
       const left = e.st === 'lobby' && e.lobby ? Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000)) : 0;
-      const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : (e.type === 'global' ? 'GLOBAL NV' : 'CHEFE NV') + e.level;
+      const info = e.st === 'lobby' ? 'SALA ' + (e.lobby ? e.lobby.names.length : 0) + '/' + e.players[1] + ' - ' + left + 'S' : e.st === 'fight' ? 'EM COMBATE' : (e.hunt ? 'CAÇADA NV' : e.type === 'global' ? 'GLOBAL NV' : 'CHEFE NV') + e.level;
       PixelFont.draw(ctx, info, fx, top, e.st === 'lobby' ? '#9ff5ff' : this.levelColor(e.level, '#ffcc4d'), { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       PixelFont.draw(ctx, e.name, fx, top - 8, e.type === 'global' ? '#d9b8ff' : '#ffb09a', { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
       this.icon(ctx, e.st === 'fight' ? 'swords' : 'crown', fx - 2, top - (e.st === 'fight' ? 15 : 12), '#ffcc4d');

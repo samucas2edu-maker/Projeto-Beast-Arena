@@ -214,11 +214,15 @@ Object.assign(Screens, {
     });
   },
   // a Caçada aos Soberanos (v0.35): fica na lista para sempre depois de vencer A Verdade, em primeiro, com o banner do
-  // chefe de hoje (o mesmo para todos; quem sorteia é o servidor) e abre o painel da caçada
+  // chefe de hoje (o mesmo para todos; quem sorteia é o servidor) e abre o painel da caçada. Desde a v0.49.1 (pedido do
+  // dono do jogo: "a caçada ao soberano deveria ser pela aba eventos, clicando em um botão e sendo teleportado para o
+  // lugar") o botão "Ir para a Caçada" leva direto até a área da caçada
   huntCard(ev) {
     const h = ev.hunt, boss = h.boss, now = Date.now();
     const art = festivalCanvas(160, 88, (ctx, t, W, H) => HuntArt.banner(ctx, W, H, t, h), { maxScale: 4 });
     const open = () => Screens.huntPanel();
+    // o botão não abre o painel do cartão por baixo
+    const btn = (text, fn) => el('button', { class: 'btn small gold', onclick: (e) => { e.stopPropagation(); fn(); } }, text);
     const card = el('div', { class: 'ev-card hunt-card' + (h.done ? ' done' : ''), role: 'button', tabindex: '0', 'aria-label': ev.name + ': ' + boss.name, onclick: open,
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } }, [
       el('div', { class: 'ev-card-art' }, art),
@@ -230,10 +234,11 @@ Object.assign(Screens, {
         el('span', { class: 'small muted' }, ev.desc),
         el('div', { class: 'ev-card-stats' }, [
           el('span', { class: 'chip' }, 'Hoje: ' + boss.name),
-          el('span', { class: 'chip' }, (boss.type === 'global' ? 'Boss Global' : 'Soberano') + ' · ' + boss.mapName),
+          el('span', { class: 'chip' }, (boss.type === 'global' ? 'Boss Global' : 'Soberano') + ' · de ' + boss.mapName),
           h.done ? null : el('span', { class: 'chip' }, [UI.itemIcon('energy', 16), ' ' + h.energy + ' por tentativa']),
-          h.done ? null : el('span', { class: 'chip ev-claim' }, h.here ? 'Ele está neste mapa!' : 'Para caçar hoje'),
+          h.done ? null : el('span', { class: 'chip ev-claim' }, h.here ? 'Você está no ' + (h.area ? h.area.name : 'Campo da Caçada') : 'Para caçar hoje'),
         ]),
+        h.done ? null : el('div', { class: 'btn-row hunt-card-go' }, [h.here ? btn('Caçar', open) : btn('Ir para a Caçada', () => Game.huntGo())]),
       ]),
     ]);
     requestAnimationFrame(() => art.fit && art.fit());

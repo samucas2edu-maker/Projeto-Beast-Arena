@@ -155,7 +155,7 @@ function createServer(opts = {}) {
     db.setRole(a.id, 'admin');
   }
   world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, bossLook: game.bossLook, visibility: game.visibility, gatherCheck: game.gatherCheck, gather: game.gather,
-    challengeFight: game.challengeFight, partyLeader: game.partyLeader });
+    challengeFight: game.challengeFight, partyLeader: game.partyLeader, huntBoss: game.huntBoss, huntExit: game.huntExit });
   const started = Date.now();
   // cópias de segurança do banco (uma por dia; em memória, nenhuma)
   const backups = cfg.dbPath === ':memory:' ? null
