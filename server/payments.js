@@ -37,6 +37,9 @@ const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const SEASON_REFUND = 150;          // passe premium comprado de novo na mesma temporada: vira cristais
 const PENDING_DAYS = 14;            // pagamento pendente: conferido de hora em hora por até 14 dias
 const ACK_DAYS = 3;                 // a Google devolve o dinheiro de compra não confirmada em 3 dias
+// a Loja em destaque (v0.47): "Mais comprado" = o pacote com mais compradores diferentes nos últimos 30 dias (com pelo
+// menos 3; as contas ficam no servidor, a tela só recebe o selo); até 4 ofertas giram no canto do mapa
+const BEST_DAYS = 30, BEST_MIN = 3, SALES_MS = 10 * 60e3, FEATURED_MAX = 4;
 // estados em que a assinatura ainda vale (cancelada = não renova, mas vale até o fim do período pago)
 const SUB_OK = ['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED'];
 const SUB_PENDING = 'SUBSCRIPTION_STATE_PENDING';
@@ -107,14 +110,28 @@ function createPayments(H, opts = {}) {
   const packs = () => H.C().packs || {};
   const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+  let sales = null;   // { t, best: [ids] } (v0.47: "Mais comprado"; refeito a cada 10 min ou depois de uma compra)
 
-  // entrega um pacote (dentro da transação, no progresso p); qty > 1 só se a Play mandar
-  function grantPack(p, pack, qty, reason) {
+  // promoção do pacote valendo na hora t (v0.47: conteudo/loja.json › promo; null fora da data)
+  const promoAt = (pack, t) => (pack.promo && t >= pack.promo.startAt && t < pack.promo.endAt ? pack.promo : null);
+  // entrega um pacote (dentro da transação, no progresso p); qty > 1 só se a Play mandar. boughtAt: a hora da compra
+  // (a da Google Play; a promoção vale para quem comprou na data dela, mesmo com o Pix aprovado depois)
+  function grantPack(p, pack, qty, reason, boughtAt) {
     const got = [];
     const n = Math.max(1, Math.min(10, qty || 1));
-    const crystals = pack.crystals * n;
+    let crystals = pack.crystals * n;
     if (crystals) { H.progress.gainCrystals(p, crystals, reason, 'bought'); got.push('+' + crystals + ' cristais'); }
     for (let i = 0; i < n; i++) if (pack.rewards) H.progress.applyRewards(p, pack.rewards, got, reason);
+    // a promoção: os cristais a mais contam na compra (um estorno tira também); o resto, no formato de sempre
+    const promo = promoAt(pack, boughtAt || Date.now());
+    let promoCrystals = 0;
+    if (promo) {
+      const ex = promo.extra;
+      if (ex.crystals) { promoCrystals = ex.crystals * n; H.progress.gainCrystals(p, promoCrystals, 'promoção: ' + promo.name, 'bought'); crystals += promoCrystals; got.push('+' + promoCrystals + ' cristais da promoção'); }
+      const rest = Object.assign({}, ex);
+      delete rest.crystals;
+      if (Object.keys(rest).length) for (let i = 0; i < n; i++) H.progress.applyRewards(p, rest, got, 'promoção: ' + promo.name);
+    }
     if (pack.pass) {
       const now = Date.now();
       const from = p.pass && p.pass.until > now ? p.pass.until : now;
@@ -132,7 +149,7 @@ function createPayments(H, opts = {}) {
       if (H.events.unlockPremium(p, pack.eventPass)) got.push(pack.name + ' liberado');
       else { refund += SEASON_REFUND; H.progress.gainCrystals(p, SEASON_REFUND, 'premium do evento já liberado (ou fora da data): compensação', 'bought'); got.push('+' + SEASON_REFUND + ' cristais (o premium deste evento já estava liberado ou o evento acabou)'); }
     }
-    return { got, crystals: crystals + refund };
+    return { got, crystals: crystals + refund, refund, promo: promo ? promo.name : undefined, promoCrystals };
   }
   // assinatura: p.sub = { until, product, token } (conferida na Google; o modo de teste só simula)
   function setSub(p, pack, until, token) {
@@ -141,13 +158,15 @@ function createPayments(H, opts = {}) {
   }
   // registra e entrega (uma vez por token); p já carregado (e gravado por quem chamou). Compra que
   // estava pendente (Pix, boleto) é a mesma linha, que passa a entregue
-  function credit(p, accountId, provider, pack, token, orderId, qty) {
+  function credit(p, accountId, provider, pack, token, orderId, qty, boughtAt) {
     const dup = db.purchaseByToken(provider, token);
     if (dup && !(dup.status === 'pending' && dup.account_id === accountId && dup.product_id === pack.id)) return { already: true, status: dup.status };
-    const { got, crystals } = grantPack(p, pack, qty, 'compra: ' + pack.name);
+    const { got, crystals, refund, promo, promoCrystals } = grantPack(p, pack, qty, 'compra: ' + pack.name, boughtAt);
     const season = pack.seasonPass && p.seasonPass ? p.seasonPass.season : undefined;
-    const eventPass = pack.eventPass && !crystals ? { id: pack.eventPass, n: H.events.editionNow(pack.eventPass) } : undefined;
-    const grant = { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass };
+    const eventPass = pack.eventPass && !refund ? { id: pack.eventPass, n: H.events.editionNow(pack.eventPass) } : undefined;
+    // promoCrystals: os cristais da promoção (o estorno separa o que era compensação do passe já liberado)
+    const grant = { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass, promo, promoCrystals: promoCrystals || undefined };
+    sales = null;
     let id;
     if (dup) { db.creditPending(dup.id, { orderId, grant, crystals }, Date.now()); id = dup.id; }
     else id = db.insertPurchase({ accountId, provider, productId: pack.id, token, orderId, status: 'credited', grant, crystals }, Date.now());
@@ -175,23 +194,102 @@ function createPayments(H, opts = {}) {
   }
   const packOf = (id) => (typeof id === 'string' && has(packs(), id) ? packs()[id] : fail(404, 'Pacote desconhecido.'));
 
+  // ---------------- a vitrine (v0.47, pedido do dono do jogo: a loja mais à vista e as ofertas mais atraentes) ----------------
+  // Todo selo que a tela mostra sai daqui, das regras e das compras de verdade (nada de selo inventado): o bônus de
+  // cristais, o "% de valor" (conteudo/loja.json › value, pela conta do PLAY_STORE.md), o melhor preço por cristal, o
+  // "Mais comprado" (compradores diferentes), o prazo (o fim do evento, da temporada ou da promoção) e o que vem
+  const crystalOnly = (k) => k.crystals > 0 && !k.rewards && !k.pass && !k.seasonPass && !k.subscription && !k.eventPass && !k.once;
+  function bestSellers(now) {
+    if (sales && now - sales.t < SALES_MS) return sales.best;
+    // em produção só as compras da Google Play; no modo de teste, as de teste também
+    const rows = db.salesSince(now - BEST_DAYS * DAY, testMode ? ['play', 'teste'] : ['play']).filter((r) => has(packs(), r.product_id));
+    const top = rows.reduce((m, r) => Math.max(m, r.n), 0);
+    sales = { t: now, best: top >= BEST_MIN ? rows.filter((r) => r.n === top).map((r) => r.product_id) : [] };
+    return sales.best;
+  }
+  // soma prêmios no formato de sempre (o que vem num pacote ou numa trilha premium inteira)
+  function addRw(acc, r) {
+    if (!r) return acc;
+    for (const k of ['gold', 'crystals', 'dna', 'energy']) if (r[k]) acc[k] = (acc[k] || 0) + r[k];
+    for (const k of ['items', 'potions']) if (r[k]) { acc[k] = acc[k] || {}; for (const [id, n] of Object.entries(r[k])) acc[k][id] = (acc[k][id] || 0) + n; }
+    for (const k of ['titles', 'cosmetics']) if (r[k]) { acc[k] = acc[k] || []; for (const x of r[k]) if (!acc[k].includes(x)) acc[k].push(x); }
+    return acc;
+  }
+  // o que vem no pacote: os prêmios (somados, com as trilhas premium inteiras) e o que não é prêmio (perks)
+  function contentsOf(k) {
+    const rw = {}, perks = [];
+    if (k.crystals) rw.crystals = k.crystals;
+    addRw(rw, k.rewards);
+    if (k.pass) perks.push('+' + k.pass.daily + ' cristais por dia durante ' + k.pass.days + ' dias (' + (k.pass.daily * k.pass.days) + ' no total), pegos na Loja');
+    if (k.seasonPass) {
+      const c = H.C().pass, tiers = c ? c.tiers.filter((t) => t.premium) : [];
+      for (const t of tiers) addRw(rw, t.premium);
+      perks.push('A trilha premium do Passe de Temporada: ' + tiers.length + ' prêmios a mais, um por nível (somados aqui)');
+      perks.push('+' + Math.round(G.PAID_XP.pass * 100) + '% de XP para os monstros e as profissões até o fim da temporada');
+    }
+    if (k.eventPass && has(H.C().events, k.eventPass)) {
+      const ev = H.C().events[k.eventPass], tiers = ev.tiers.filter((t) => t.premium);
+      for (const t of tiers) addRw(rw, t.premium);
+      perks.push('A trilha premium do ' + ev.name + ': ' + tiers.length + ' prêmios a mais (somados aqui), nesta edição');
+    }
+    if (k.subscription) {
+      perks.push('+' + Math.round(G.PAID_XP.sub * 100) + '% de XP para os monstros e as profissões');
+      perks.push('Energia máxima ' + G.ENERGY.sub.max + ' (em vez de ' + G.ENERGY.max + '), recuperando ' + Math.round((G.ENERGY.sub.regenMult - 1) * 100) + '% mais rápido');
+      perks.push('Viagem rápida grátis');
+      perks.push('+' + G.SUBSCRIPTION.dailyCrystals + ' cristais na recompensa diária');
+      perks.push('O Nome de Assinante (a cor do seu nome no mundo)');
+      perks.push('Renova sozinha a cada ' + k.subscription.days + ' dias pela Google Play; cancele quando quiser');
+    }
+    return { rewards: rw, perks };
+  }
+
   function register(Cmd) {
     // catálogo para a tela (o preço de verdade vem da Play no aparelho)
     Cmd['store.products'] = (ctx) => {
       const p = H.need(ctx);
+      const now = Date.now();
       // pagamentos esperando a aprovação da Google (Pix, boleto): o pacote fica "pendente" (a Play também não
       // deixa comprar de novo o que está pendente; no pacote "uma vez por conta", evita pagar duas vezes)
-      const pend = db.pendingOf(ctx.account.id, Date.now() - PENDING_DAYS * DAY);
-      return {
-        play: !!play, test: testMode,
-        packs: Object.values(packs()).map((k) => ({ id: k.id, name: k.name, desc: k.desc, crystals: k.crystals, bonus: k.bonus, once: k.once, pass: k.pass, price: k.price,
+      const pend = db.pendingOf(ctx.account.id, now - PENDING_DAYS * DAY);
+      const all = Object.values(packs());
+      // o melhor preço por cristal entre os pacotes só de cristais (pelo preço de referência, em reais)
+      const crys = all.filter((k) => crystalOnly(k) && k.priceNum);
+      const rate = (k) => k.crystals / k.priceNum;
+      const bestRate = crys.length > 1 ? crys.reduce((a, b) => (rate(b) > rate(a) ? b : a)) : null;
+      const best = bestSellers(now), season = H.season.current(now);
+      const list = all.map((k) => {
+        const ed = k.eventPass && has(H.C().events, k.eventPass) ? H.events.edition(H.C().events[k.eventPass], now) : null;
+        const promo = promoAt(k, now);
+        const ends = [promo && promo.endAt, ed && ed.end, k.seasonPass && season && season.end].filter(Boolean);
+        return { id: k.id, name: k.name, desc: k.desc, crystals: k.crystals, bonus: k.bonus, once: k.once, pass: k.pass, price: k.price,
           seasonPass: k.seasonPass || undefined, subscription: k.subscription || undefined, eventPass: k.eventPass || undefined,
-          inactive: k.eventPass ? !H.events.isActive(k.eventPass) : undefined,
-          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && H.season.current() && p.seasonPass.season === H.season.current().n)
+          inactive: k.eventPass ? !ed : undefined,
+          bought: k.once ? db.countPurchases(ctx.account.id, k.id) > 0 : k.seasonPass ? !!(p.seasonPass && p.seasonPass.premium && season && p.seasonPass.season === season.n)
             : k.eventPass ? H.events.premiumOn(p, k.eventPass) : false,
-          waiting: pend.some((r) => r.product_id === k.id) || undefined })),
-        pass: p.pass && p.pass.until > Date.now() ? { until: p.pass.until, daily: p.pass.daily, ready: p.pass.last !== dayOf(Date.now()) } : null,
-        sub: G.subActive(p, Date.now()) ? { until: p.sub.until, product: p.sub.product } : null,
+          waiting: pend.some((r) => r.product_id === k.id) || undefined,
+          // v0.47: a seção da Loja e os selos
+          cat: crystalOnly(k) ? 'crystals' : k.seasonPass || k.eventPass || k.pass || k.subscription ? 'passes' : 'special',
+          bonusPct: crystalOnly(k) && k.base && k.bonus ? Math.round(k.bonus / k.base * 100) : undefined,
+          bestRate: (bestRate && bestRate.id === k.id) || undefined,
+          value: k.value || undefined,
+          valuePct: k.value && k.priceNum ? Math.floor(k.value / k.priceNum * 10) * 10 : undefined,
+          best: best.includes(k.id) || undefined,
+          until: ends.length ? Math.min(...ends) : undefined,
+          limited: !!(promo || ed) || undefined,
+          promo: promo ? { name: promo.name, until: promo.endAt, extra: promo.extra } : undefined,
+          contents: contentsOf(k) };
+      });
+      // as ofertas do canto do mapa: as promoções e as que o dono escolheu ("featured"), só as que este jogador pode
+      // comprar agora (nada já comprado, fora da data, pendente, nem assinatura ou passe que ele já tem)
+      const subOn = G.subActive(p, now), passOn = !!(p.pass && p.pass.until > now);
+      const can = (x) => !(((x.once || x.seasonPass || x.eventPass) && x.bought) || (x.subscription && subOn) || (x.pass && passOn) || x.inactive || x.waiting);
+      const featured = list.filter((x) => can(x) && (x.promo || packs()[x.id].featured))
+        .sort((a, b) => (b.promo ? 1 : 0) - (a.promo ? 1 : 0) || (packs()[a.id].featured || 99) - (packs()[b.id].featured || 99))
+        .slice(0, FEATURED_MAX).map((x) => x.id);
+      return {
+        play: !!play, test: testMode, packs: list, featured,
+        pass: p.pass && p.pass.until > now ? { until: p.pass.until, daily: p.pass.daily, ready: p.pass.last !== dayOf(now) } : null,
+        sub: subOn ? { until: p.sub.until, product: p.sub.product } : null,
         pending: pend.map((r) => ({ product: r.product_id, name: has(packs(), r.product_id) ? packs()[r.product_id].name : r.product_id, since: r.created })),
       };
     };
@@ -216,6 +314,7 @@ function createPayments(H, opts = {}) {
         const now = Date.now();
         const token = 'teste-' + H.newId('');
         db.insertPurchase({ accountId: ctx.account.id, provider: 'teste', productId: pack.id, token, status: 'credited', grant: { subscription: true } }, now);
+        sales = null;
         const note = setSub(p, pack, Math.max(now, (p.sub && p.sub.until) || 0) + pack.subscription.days * DAY, token);
         ctx.dirty = true;
         return { credited: pack.name, notes: ['Compra de teste: ' + pack.name + '. ' + note] };
@@ -256,7 +355,7 @@ function createPayments(H, opts = {}) {
     const out = db.tx(() => {
       const p = H.upgrade(db.loadPlayer(account.id));
       if (!p || p.phase !== 'playing') fail(409, 'Crie seu personagem antes de comprar.');
-      const res = credit(p, account.id, 'play', pack, token, pp.orderId || null, pp.quantity || 1);
+      const res = credit(p, account.id, 'play', pack, token, pp.orderId || null, pp.quantity || 1, Number(pp.purchaseTimeMillis) || Date.now());
       if (res.already) return res;
       const notes = H.progress.check(p);
       db.savePlayer(account.id, p, Date.now());
@@ -290,6 +389,7 @@ function createPayments(H, opts = {}) {
     const first = !row || row.status === 'pending';
     if (!row) db.insertPurchase({ accountId, provider: 'play', productId: pack.id, token, orderId: st.sp.latestOrderId || null, status: 'credited', grant: { subscription: true } }, Date.now());
     else if (row.status === 'pending') db.creditPending(row.id, { orderId: st.sp.latestOrderId || null, grant: { subscription: true }, crystals: 0 }, Date.now());
+    if (first) sales = null;
     // um token antigo não apaga outra assinatura que ainda vale por mais tempo
     const now = Date.now();
     if (!G.subActive(p, now) || p.sub.token === token || st.until >= p.sub.until) setSub(p, pack, st.until, token);
@@ -401,7 +501,7 @@ function createPayments(H, opts = {}) {
     const res = db.tx(() => {
       const p = H.upgrade(db.loadPlayer(pur.account_id));
       if (!p || p.phase !== 'playing') return null;
-      const c = credit(p, pur.account_id, 'play', pack, pur.token, pp.orderId || null, pp.quantity || 1);
+      const c = credit(p, pur.account_id, 'play', pack, pur.token, pp.orderId || null, pp.quantity || 1, Number(pp.purchaseTimeMillis) || pur.created);
       if (c.already) return null;
       H.progress.check(p);
       db.savePlayer(pur.account_id, p, Date.now());
@@ -462,7 +562,8 @@ function createPayments(H, opts = {}) {
       if (!p || p.phase !== 'playing') return 1;
       H.progress.revokeCrystals(p, cur.crystals, 'estorno: ' + cur.product_id);
       if (cur.grant && cur.grant.pass && p.pass) p.pass.until = Math.max(Date.now(), p.pass.until - cur.grant.pass.days * (cur.grant.qty || 1) * DAY);
-      if (cur.grant && cur.grant.seasonPass && p.seasonPass && p.seasonPass.season === cur.grant.seasonPass && !cur.crystals) p.seasonPass.premium = false;
+      const paidCrystals = cur.crystals - ((cur.grant && cur.grant.promoCrystals) || 0);
+      if (cur.grant && cur.grant.seasonPass && p.seasonPass && p.seasonPass.season === cur.grant.seasonPass && !paidCrystals) p.seasonPass.premium = false;
       const ep = cur.grant && cur.grant.eventPass;
       if (ep && p.events && p.events[ep.id] && p.events[ep.id].n === ep.n) p.events[ep.id].premium = false;
       db.savePlayer(cur.account_id, p, Date.now());

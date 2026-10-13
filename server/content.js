@@ -154,6 +154,11 @@ function loadContent(G, dir = DIR) {
   }
 
   // ---------------- loja: pacotes comprados com dinheiro (Google Play) ----------------
+  // o preço de referência em reais ("R$ 24,99", "R$ 1.234,56", "R$ 19,90 por mês") como número (null: sem preço em reais)
+  const priceOf = (t) => {
+    const m = typeof t === 'string' ? /R\$\s*(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})/.exec(t) : null;
+    return m ? Number(m[1].replace(/\./g, '') + '.' + m[2]) : null;
+  };
   // id = id do produto no Play Console (letras minúsculas, números, _ e .)
   const packs = {};
   const shopFile = path.join(dir, 'loja.json');
@@ -171,9 +176,29 @@ function loadContent(G, dir = DIR) {
     if (k.subscription != null && (!isObj(k.subscription) || !isInt(k.subscription.days, 1, 366))) E('"subscription": { "days": 1 a 366 } (assinatura da Google Play)');
     if (k.eventPass != null && !(typeof k.eventPass === 'string' && ID_RE.test(k.eventPass))) E('"eventPass": id do evento (conteudo/eventos.json) cujo premium o pacote libera');
     if (!((k.crystals || 0) + (k.bonus || 0)) && !k.rewards && !k.pass && !k.seasonPass && !k.subscription && !k.eventPass) E('pacote vazio');
+    // v0.47 (a Loja em destaque): "value" = quanto o pacote entrega em reais, pela conta do PLAY_STORE.md (decisões,
+    // item 5); a Loja mostra o "% de valor" (value ÷ preço). "featured": a ordem nas ofertas do canto do mapa (1 = a
+    // primeira). "promo": uma promoção de verdade, com data: quem compra entre "start" e "start" + "days" (pela hora da
+    // compra na Google Play) ganha também "extra" (prêmio no formato de sempre, sem poção)
+    const price = priceOf(k.price);
+    if (k.value != null && !(isNum(k.value, 0.01, 100000) && price)) E('"value": quanto o pacote entrega em reais (número, com "price" em reais)');
+    if (k.featured != null && !isInt(k.featured, 1, 99)) E('"featured": a ordem nas ofertas do canto do mapa, de 1 a 99');
+    let promo = null;
+    if (k.promo != null) {
+      const P = k.promo;
+      const startAt = isObj(P) && typeof P.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(P.start) ? Date.parse(P.start + 'T00:00:00Z') : NaN;
+      if (!isObj(P) || !isStr(P.name, 40) || !Number.isFinite(startAt) || !isInt(P.days, 1, 60) || !isObj(P.extra) || !Object.keys(P.extra).length) {
+        E('"promo": { "name": até 40 letras, "start": "AAAA-MM-DD" (UTC), "days": 1 a 60, "extra": o prêmio a mais }');
+      } else {
+        checkRewards(P.extra, (m) => E('promo.extra: ' + m), false);
+        checkPaid(P.extra, (m) => E('promo.extra: ' + m));
+        promo = { name: P.name, startAt, endAt: startAt + P.days * 86400e3, extra: Object.assign({}, P.extra) };
+      }
+    }
     packs[id] = { id, name: k.name, desc: k.desc, crystals: (k.crystals || 0) + (k.bonus || 0), base: k.crystals || 0, bonus: k.bonus || 0,
       rewards: k.rewards || null, once: !!k.once, pass: k.pass ? { days: k.pass.days, daily: k.pass.daily } : null, price: k.price || null,
-      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null, eventPass: k.eventPass || null };
+      seasonPass: k.seasonPass === true, subscription: k.subscription ? { days: k.subscription.days } : null, eventPass: k.eventPass || null,
+      priceNum: price, value: k.value != null ? k.value : null, featured: k.featured || null, promo };
   }
 
   // ---------------- passe de temporada (conteudo/passe.json) ----------------

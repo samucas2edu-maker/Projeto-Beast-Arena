@@ -910,6 +910,49 @@ const ItemIcons = (() => {
       'caaaagaaacc',
       'cccccgccccc',
     ],
+    // os pacotes da Loja (v0.47): a bolsa de couro, os cristais saindo do baú, a gema pequena no canto e o calendário
+    // (o Passe de 30 Dias). Cores: a = o cristal, d = o couro
+    pouch: [
+      '..e......e..',
+      '...e....e...',
+      '....zyyz....',
+      '....dddd....',
+      '...edddddf..',
+      '..eddddddff.',
+      '.eddddddddf.',
+      '.eddddddddf.',
+      '.eddddddddf.',
+      '.ddddddddff.',
+      '..ddddddff..',
+      '...ffffff...',
+    ],
+    gemsTop: { at: [3, 0], rows: [
+      '..bb...bb.',
+      '.bwac.bwac',
+      '.cccc.cccc',
+      '..ac...ac.',
+      '...c....c.',
+    ] },
+    gemSm: { at: [10, 10], rows: [
+      '.bbb.',
+      'bwbac',
+      'ccccc',
+      '.aac.',
+      '..c..',
+    ] },
+    cal: [
+      '.n.....n...',
+      'vnvvvvvnvvv',
+      'vvvvvvvvvvv',
+      'ppppppppppp',
+      'pkpkpkpkpkp',
+      'ppppppppppp',
+      'pkpkpkpkpkp',
+      'ppppppppppp',
+      'pkpkpkpkpkp',
+      'ppppppppppp',
+      'qqqqqqqqqqq',
+    ],
     // moedas e ofertas da loja
     coin: [
       '...zzzzz...',
@@ -1418,6 +1461,19 @@ const ItemIcons = (() => {
     boostDna: S(['dnaBig', 'arrowUp'], '#7ee07e', '#5fd4c4', '#6dff8b'), heal: S('heart', '#ff5a6e'),
     bossReset: S('hourglass', '#ffcf6b'), energy: S('bolt', '#ffd43b'), rescueKit: S('kit', '#e05050'), dye: S('paint', '#ff6b9d'),
   };
+  // os pacotes da Loja (v0.47, 'pack:<id>' de conteudo/loja.json): cada um com a sua arte, crescendo com o pacote
+  const PACK_ICON = {
+    cristais_60: () => S('gem', '#5fd4ff', null, null, 'raro'),
+    cristais_330: () => S(['pouch', 'gemSm'], '#5fd4ff', '#b07840', null, 'raro'),
+    cristais_700: () => S(['chest', 'gemsTop'], '#5fd4ff', null, null, 'epico'),
+    cristais_1500: () => S(['chest', 'gemsTop', 'sparkle'], '#5fd4ff', null, null, 'lendario'),
+    pacote_inicial: () => S(['box', 'sparkle'], '#5fd4c4', null, '#ffd43b', 'raro'),
+    passe_temporada: () => S(['star', 'sparkle'], '#5fd4c4', null, null, 'epico'),
+    passe_pesca: () => S(['worm', 'sparkle'], '#ffcc4d', null, null, 'epico'),
+    assinatura_mensal: () => S(['crown', 'sparkle'], '#ff9f43', null, null, 'epico'),
+    pacote_apoiador: () => spec('sk_apoiador'),
+    passe_30_dias: () => S(['cal', 'gemSm'], '#5fd4ff', null, null, 'raro'),
+  };
   const MONEY = {
     gold: S('coin', '#ffcc4d'), crystals: S('gem', '#5fd4ff', null, null, 'raro'), dna: S('dnaBig', '#7ee07e', '#5fd4c4'),
     energy: S('bolt', '#ffd43b'), xp: S('star', '#c08bff'), title: S('banner', '#ff9f43'), pass: S('star', '#5fd4c4'),
@@ -1453,6 +1509,7 @@ const ItemIcons = (() => {
       if (o && o.goods && o.goods.potions) return potionSpec(Object.keys(o.goods.potions)[0]);
       return S('box', '#5fd4ff');
     }
+    if (id.startsWith('pack:')) return has(PACK_ICON, id.slice(5)) ? PACK_ICON[id.slice(5)]() : S(['gem', 'sparkle'], '#5fd4ff', null, null, 'raro');
     if (id.startsWith('cos:')) {
       const c = typeof COSMETICS !== 'undefined' ? COSMETICS[id.slice(4)] : null;
       if (!c) return S('tag', '#ffffff');
@@ -1587,5 +1644,5 @@ const ItemIcons = (() => {
     return null;
   }
   const rarityOf = (ref) => spec(ref).rar;
-  return { TPL, FIXED, spec, pixels, url, icon, preview, rarityOf, layerPixels };
+  return { TPL, FIXED, spec, pixels, url, icon, preview, rarityOf, layerPixels, hasPack: (id) => has(PACK_ICON, id) };
 })();

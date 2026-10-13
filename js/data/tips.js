@@ -22,7 +22,9 @@ const TIPS = {
   equipe:      { title: 'Sua equipe', target: '#tabbar button:nth-child(2)', text: 'Até 3 monstros lutam; os outros ficam na reserva. Planejar vale mais que nível: funções diferentes, traços que combinam com a função e elementos que reagem entre si. Em Equipe você escolhe quem luta e vê a ficha de cada um.' },
   cura:        { title: 'Nocauteados', text: 'Monstros nocauteados não lutam. A Curandeira Amara, na vila, cura todos de graça (Menu › Atividades › Voltar à vila).' },
   dna:         { title: 'DNA', target: '.res-dna', text: 'Vitórias e monstros libertados dão DNA. No Laboratório da Cientista Nadia, o DNA faz mutações e melhora atributos, traços e habilidades.' },
-  cristais:    { title: 'Cristais', target: '.res-crystal', text: 'Cristais são a moeda especial: compram atalhos na Loja de Cristais e valem no Mercado de Jogadores. Toque aqui para abrir a loja.' },
+  cristais:    { title: 'Cristais', target: '.res-crystal', text: 'Cristais são a moeda especial: compram atalhos na Loja de Cristais e valem no Mercado de Jogadores. O + leva à Loja, onde estão os pacotes de cristais.' },
+  // a Loja (v0.47): na primeira vez que abre
+  loja:        { title: 'Loja', text: 'Toque num pacote para ver tudo o que vem nele e comprar pela Google Play. Os selos mostram a promoção (com data), o mais comprado pelos jogadores, quanto o pacote vale (% de valor) e quando a oferta acaba. A Loja tem o botão dela no mapa, à direita, com as ofertas do momento embaixo.' },
   laboratorio: { title: 'Laboratório', target: '.subtabs', text: 'Na Build, toque numa habilidade para ver o que ela faz; Trocar habilidade e Mutação mudam a build. Atributos, Traços e Níveis melhoram o monstro. Tudo com DNA.' },
   chefe:       { title: 'Chefes', text: 'Chefes têm comportamentos especiais (golpe carregado, ondas, cura...). Leia o painel e monte a equipe certa: vence quem tem estratégia, não só força.' },
   mercado:     { title: 'Mercado de Jogadores', target: '.subtabs', text: 'Aqui os preços são dos jogadores: venda ouro, DNA, monstros e itens das profissões por cristais, ou compre de quem está vendendo.' },

@@ -66,6 +66,9 @@ const PIXEL_ICONS = {
   mute: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '..##.....', '...#.....', '.........'],
   shield: ['#########', '#.......#', '#.......#', '#.......#', '.#.....#.', '.#.....#.', '..#...#..', '...#.#...', '....#....'],
   arena: ['.#######.', '#.......#', '#.##.##.#', '#.......#', '#.#####.#', '#.......#', '#.##.##.#', '#.......#', '.#######.'],
+  // a Loja (v0.47): o selo redondo de oferta, com o "%" (no Menu e no cabeçalho da Loja; o Mercado fica com a sacola)
+  offer: { pal: { o: '#7a1a3a', a: '#ff5d8f', w: '#ffffff' },
+    rows: ['..ooooo..', '.oaaaaao.', 'oawaaawao', 'oaaaawaao', 'oaaawaaao', 'oaawaaaao', 'oawaaawao', '.oaaaaao.', '..ooooo..'] },
   coin: { pal: { o: '#8a5a10', a: '#ffcc4d', b: '#fff1a8' },
     rows: ['..oooo..', '.oaaaao.', 'oaabbaao', 'oaabbaao', 'oaabbaao', 'oaabbaao', '.oaaaao.', '..oooo..'] },
   potion: { pal: { o: '#cfe7ee', a: '#a78bfa', b: '#ffffff' },

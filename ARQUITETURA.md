@@ -269,6 +269,23 @@ passe premium (passe_temporada): produto comum; libera a trilha premium da tempo
           temporada: vira cristais; estorno fecha a trilha)
 premium de evento (passe_pesca, "eventPass"): produto comum; libera a trilha premium da edição de agora do
           evento (de novo na mesma edição ou fora da data: vira cristais; estorno fecha a trilha da edição)
+
+vitrine (v0.47): store.products manda, em cada pacote, os selos já calculados no servidor (bonusPct: cristais de
+          bônus pelo preço do menor pacote; bestRate: o menor preço por cristal; value/valuePct: quanto ele entrega
+          em reais, de loja.json, sobre o preço; best: "Mais comprado"; until/limited: o fim de verdade da
+          promoção, da edição do evento ou da temporada; promo; contents: tudo o que vem, com a trilha premium
+          somada e os benefícios da assinatura) e featured, as ofertas do canto do mapa: as em promoção e depois a
+          ordem de loja.json › featured, só as que o jogador pode comprar agora, até 4. A tela só mostra
+"Mais comprado": db.salesSince conta compradores diferentes por produto nos últimos 30 dias (só compras
+          'credited'; em produção, só as da Play); ganha o selo o de mais compradores, com pelo menos 3 (empate:
+          todos). As contagens nunca vão ao aparelho; o resultado fica 10 min na memória e recomeça a cada entrega
+promoção com data (v0.47, "promo" num pacote de loja.json: nome, início, dias e o prêmio a mais): o prêmio a
+          mais vai junto do pacote só se a hora da compra que a Google informa (purchaseTimeMillis; no pendente
+          aprovado depois, a mesma, ou a hora em que a linha nasceu) cai dentro das datas, e nunca pela hora em que
+          o aparelho avisou; os cristais dela vão para o extrato como "promoção: <nome>" e entram no total da
+          compra (o estorno os retira junto); grant.promoCrystals separa os da promoção dos pagos, para o estorno
+          do passe saber se a compra liberou o premium. O prêmio a mais passa pelo conferidor dos pacotes pagos
+          (checkPaid: sem poção, sem sorte)
 ```
 
 ### Eventos e o mini game de pesca (v0.31)
@@ -451,7 +468,7 @@ Para o aparelho só vai o **mapa público** (terrenos, objetos, saídas, NPCs co
 - **Economia.**
   - Cristais e DNA só mudam no servidor; cada cristal que entra ou sai vai para o extrato (`ledger`) com o motivo.
   - Mercado: o que é oferecido sai do progresso na hora (não dá para vender a mesma coisa duas vezes); aceitar confere tudo de novo numa transação só; ninguém aceita a própria oferta; limites de ofertas abertas, de lote e de preço; Boss Global docilizado não é vendido nem trocado; a mesma trava de nível das trocas (v0.46) para quem vende e para quem compra um monstro.
-  - Compras com dinheiro: **nada é entregue pelo que o aparelho diz**; o servidor confere cada token na Google Play; o mesmo token não entrega duas vezes nem para outra conta; compra pendente não entrega; estorno retira os cristais. A chave da conta de serviço fica fora do repositório (arquivo ou variável de ambiente). Compras continuam registradas mesmo se a conta for apagada (registro financeiro, sem dono).
+  - Compras com dinheiro: **nada é entregue pelo que o aparelho diz**; o servidor confere cada token na Google Play; o mesmo token não entrega duas vezes nem para outra conta; compra pendente não entrega; estorno retira os cristais. Os selos da Loja (v0.47) saem do servidor, de regras e de compras de verdade (nada de selo escrito à mão nem de prazo inventado), e a promoção vale pela hora da compra que a Google informa. A chave da conta de serviço fica fora do repositório (arquivo ou variável de ambiente). Compras continuam registradas mesmo se a conta for apagada (registro financeiro, sem dono).
 - **Moderação e conta.**
   - Cargos lidos do banco a cada comando da equipe; moderador não pune a equipe e suspende no máximo 7 dias; tudo vai para o registro (`mod_log`).
   - Conta suspensa: não entra, as sessões são apagadas, a conexão do mundo cai com o motivo.
@@ -519,6 +536,7 @@ Feito até a v0.11:
 - build livre e dificuldade nova (v0.13): função pela build, leques ampliados e escolha de habilidade no Laboratório (`lab.skill`, `lab.mutate` com `ability`, conferidos no servidor), esquiva especial, diferença de nível, e selvagens e chefes calibrados para as metas do projeto (`npm run sim-estrategia` e `npm run sim-chefes`).
 
 - lançamento na Google Play (v0.39): app Android em `android/` (TWA do android-browser-helper com o módulo de cobrança 1.2.0, Play Billing Library 8; abre de preferência no Chrome, o único com a cobrança da Play dentro do app), compilado pelo GitHub Actions (`.github/workflows/android.yml`: APK de teste, AAB e APK assinados com a chave de upload dos segredos do repositório); pagamentos pendentes, confirmação com nova tentativa e avisos em tempo real (migração 7: `purchases.acked` e o índice por situação); o jogo sabe que está no app (`?origem=app`, `PWA.inApp`) e a página sem internet responde 200; termos de uso e páginas legais com o contato vindo do servidor; ficha da loja em `android/loja/`.
+- loja à vista (v0.47): a Loja (`Screens.store`, `js/store.js`) com botão no mapa e as ofertas do momento no canto (`featured` de `store.products`), a janela de cada oferta (`Screens.offer`), selos calculados no servidor (bônus, melhor preço, % de valor, "Mais comprado" por `db.salesSince`, prazos), promoção com data em `loja.json` entregue pela hora da compra na Google Play, arte de cada pacote (`pack:<id>` em `js/itemicons.js`); e a fila de monstros mais junta (`FO_GAP`).
 - o tutorial de todas as mecânicas (v0.44): os Primeiros passos com o Empório e a lição do Laboratório (`lab_tutorial`, da Cientista Nadia), o Barco de Madeira logo no começo do capítulo 2, etapas "faça" (`do`, contadas no servidor depois do comando que deu certo: `QUEST_ACTS`), o efeito de diálogo `dna`, uma dica para cada sistema na primeira vez que ele aparece e as contas salvas convertidas (`STATE_VERSION` 4).
 - traços de batalha e Laboratório novo (v0.43): 1 traço natural e 2 de batalha por monstro (13 aprendidos pelos feitos nas lutas, `BATTLE_TRAITS`/`DEED_KEYS` em `js/data/traits.js`, mais os vínculos de par), trancar e trocar no Laboratório (`lab.btrait`, `trait.lock`; `fitTraits`, `recordDeeds`, `learnFromDeeds` e `autoEquip` em `server/progress.js`), contas salvas convertidas (`STATE_VERSION` 3: o segundo traço de personalidade sai e os vínculos viram traços em uso) e o Laboratório com um cartão por parte, a ficha de cada habilidade a um toque e as escolhas em janelas.
 
