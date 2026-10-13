@@ -59,6 +59,7 @@ const WorldView = {
     const canvas = el('canvas', { class: 'world-canvas', 'aria-label': 'Mapa do mundo' });
     root.appendChild(canvas);
     const hud = el('div', { class: 'world-hud' });
+    this.hudEl = hud;
     this.hud = {
       mapName: el('div', { class: 'wh-map' }),
       // a missão acompanhada (a Caçada aos Soberanos abre o painel dela)
@@ -83,19 +84,28 @@ const WorldView = {
     this.hud.shopBtn = el('button', { class: 'wh-btn wh-shop-btn', 'aria-label': 'Loja: ofertas, passes e cristais', onclick: () => Screens.store() }, [
       el('span', { class: 'wh-shop-ico', 'aria-hidden': 'true' }, UI.itemIcon('pack:cristais_1500', 32, { bare: true })), el('span', { class: 'wh-shop-lbl' }, 'LOJA'), this.hud.shopBadge]);
     this.hud.offerBtn = el('button', { class: 'wh-offer hidden', onclick: () => this.offerTap() });
-    hud.appendChild(el('div', { class: 'wh-side' }, [this.hud.shopBtn, this.hud.offerBtn]));
+    // Eventos (v0.50.1; antes no menu do canto): embaixo da Loja e das ofertas (deitado, ao lado da Loja), com o aviso
+    // de prêmio para pegar, minhoca para pescar ou a Caçada de hoje por fazer
+    this.hud.eventsBadge = el('i', { class: 'wh-badge hidden' });
+    this.hud.eventsBtn = el('button', { class: 'wh-btn wh-events-btn', 'aria-label': 'Eventos', onclick: () => Screens.events() },
+      [this.menuIcon('events', '#ffd43b'), el('span', { class: 'wh-events-lbl' }, 'EVENTOS'), this.hud.eventsBadge]);
+    hud.appendChild(el('div', { class: 'wh-side' }, [this.hud.shopBtn, this.hud.offerBtn, this.hud.eventsBtn]));
     hud.appendChild(this.hud.banner);
-    // o chat (v0.50, js/chat.js): o botão no canto de baixo à esquerda, com o aviso das mensagens novas, e em cima dele
-    // as últimas falas numa caixa que abre o chat ao tocar (o convidado lê; para falar, vincula a conta Google)
+    // o chat (v0.50.1, pedido do dono do jogo: "o botão do chat deveria permanecer naquele local no canto inferior
+    // direito do aparelho igual estava antes" e "antes era necessário clicar duas vezes no chat para tirar ele de
+    // funcionamento, ele ficava atrás de algumas outras informações"): o botão do balão no canto de baixo à direita
+    // abre e fecha o chat com um toque (js/chat.js: o painel sai dele, por cima de tudo no mapa), com o número das
+    // mensagens novas; as últimas falas ficam no canto de baixo à esquerda e também abrem o chat
     this.hud.chatBadge = el('i', { class: 'wh-count hidden' });
-    this.hud.chatBtn = el('button', { class: 'wh-btn wh-chat-btn', 'aria-label': 'Chat: mapa, Mundo, grupo e sussurros', onclick: () => Chat.open() },
-      [UI.icon('chat', 22), el('span', { class: 'wh-chat-lbl' }, 'CHAT'), this.hud.chatBadge]);
+    this.hud.chatBtn = el('button', { class: 'wh-btn wh-chat-btn', 'aria-label': 'Abrir o chat', 'aria-expanded': 'false', onclick: () => Chat.toggle() },
+      [this.menuIcon('chat', '#fff6d8'), el('span', { class: 'wh-chat-lbl' }, 'CHAT'), this.hud.chatBadge]);
+    this.chatShown = false;
     this.hud.chatlog.addEventListener('click', () => Chat.open());
-    // botão da montaria (v0.32.1): um toque monta, outro desce; fica ao lado do botão do menu
+    // botão da montaria (v0.32.1): um toque monta, outro desce; fica ao lado do botão do chat
     this.hud.mountBtn = el('button', { class: 'wh-btn wh-mount-btn hidden', onclick: () => this.mountTap() });
     this.mountKey = null;
-    this.hud.corner = el('div', { class: 'wh-corner' }, [this.hud.mountBtn, this.menuEl()]);
-    hud.appendChild(el('div', { class: 'wh-bottom' }, [el('div', { class: 'wh-chat' }, [this.hud.chatlog, this.hud.chatBtn]), this.hud.corner]));
+    this.hud.corner = el('div', { class: 'wh-corner' }, [this.hud.mountBtn, this.hud.chatBtn]);
+    hud.appendChild(el('div', { class: 'wh-bottom' }, [this.hud.chatlog, this.hud.corner]));
     // joystick (ligado por padrão): no centro do pé do mapa ou onde o jogador escolheu (placeJoy)
     this.hud.joyKnob = el('canvas', { class: 'wh-joy-knob', width: '18', height: '18' });
     this.hud.joy = el('div', { class: 'wh-joy hidden', 'aria-label': 'Joystick: arraste para andar' }, [el('canvas', { class: 'wh-joy-base', width: '40', height: '40' }), this.hud.joyKnob]);
@@ -114,7 +124,11 @@ const WorldView = {
     this.lines = [];
     // toque / clique
     let down = null;
-    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.menuOpen) this.toggleMenu(false); });
+    canvas.addEventListener('pointerdown', (e) => {
+      // com o chat aberto, tocar no mapa fecha o chat (e não anda nem conversa: o toque foi só para fechar)
+      if (Chat.view) { Chat.close(); down = null; return; }
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
     canvas.addEventListener('pointerup', (e) => {
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
@@ -160,9 +174,12 @@ const WorldView = {
     this.keys.clear();
     this.joy = null; this.joyEditing = null;
     World.stick(-1);           // saiu do mapa: o personagem para (e o servidor fica sabendo)
-    this.menuOpen = false;
+    this.chatShown = false;
+    Chat.detach();             // o painel do chat saiu junto com o mapa
   },
   isMounted() { return !!this.root && this.root.isConnected; },
+  // onde o painel do chat entra (js/chat.js): por cima de tudo no mapa
+  chatHost() { return this.hudEl; },
 
   // canvas do tamanho da área livre, com ampliação inteira (pixels nítidos)
   fit() {
@@ -297,19 +314,32 @@ const WorldView = {
     if (g && (g.x != null || g.here)) h.appendChild(el('span', { class: 'quest-guide' }, g.here ? 'Aqui: ' + g.label : g.portal ? 'Siga a seta: ' + g.label.replace(/^Para /, 'para ') + (g.to ? ' (' + g.to + ')' : '') : 'Siga a seta: ' + g.label));
     Tips.maybe('missao');
   },
-  // o canto do chat (v0.50): as últimas falas (de até 30 s; sussurros, grupo e avisos, 60 s) e o aviso do botão
+  // o canto do chat (v0.50.1): as últimas falas (de até 30 s; sussurros, grupo e avisos, 60 s) no canto de baixo à
+  // esquerda e o botão do canto de baixo à direita, com o número das novas (sussurros e grupo) ou um ponto (mapa e
+  // Mundo); com o chat aberto, o botão vira o X que fecha, o joystick sai do caminho e as últimas falas somem
   refreshChat() {
-    const box = this.hud.chatlog;
-    if (!box) return;
+    const box = this.hud.chatlog, btn = this.hud.chatBtn;
+    if (!box || !btn) return;
+    const open = !!Chat.view;
+    if (open !== this.chatShown) {
+      this.chatShown = open;
+      btn.classList.toggle('on', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? 'Fechar o chat' : 'Abrir o chat');
+      btn.replaceChild(this.menuIcon(open ? 'close' : 'chat', open ? '#ffd43b' : '#fff6d8'), btn.firstChild);
+      btn.querySelector('.wh-chat-lbl').textContent = open ? 'FECHAR' : 'CHAT';
+      if (this.root) this.root.classList.toggle('chat-open', open);
+      // abriu: quem andava para (o joystick some enquanto o chat está aberto)
+      if (open) { this.keys.clear(); this.joyRelease(); }
+    }
     box.innerHTML = '';
     const now = Date.now();
-    const recent = World.chat.filter((c) => !c.old && c.kind !== 'place' && now - c.at < (c.kind === 'map' || c.kind === 'world' ? 30000 : 60000)).slice(-3);
-    box.classList.toggle('hidden', !recent.length || !!Chat.view);
+    const recent = open ? [] : World.chat.filter((c) => !c.old && c.kind !== 'place' && now - c.at < (c.kind === 'map' || c.kind === 'world' ? 30000 : 60000)).slice(-3);
+    box.classList.toggle('hidden', !recent.length);
     for (const c of recent) box.appendChild(Chat.line(c, true));
     const b = Chat.badge(), n = this.hud.chatBadge;
-    if (!n) return;
     n.textContent = b.hot ? (b.hot > 9 ? '9+' : String(b.hot)) : '';
-    n.classList.toggle('hidden', !b.hot && !b.any);
+    n.classList.toggle('hidden', open || (!b.hot && !b.any));
     n.classList.toggle('dot', !b.hot && !!b.any);
   },
   // compatível com quem pedia o campo antigo: abre o chat (com "/w nome " vira sussurro para a pessoa)
@@ -405,6 +435,7 @@ const WorldView = {
     if (this.joyEditing) { if (e.key === 'Escape') this.joyEditEnd(false); return; }
     const k = e.key.toLowerCase();
     if (k === 'enter') { Chat.open(); e.preventDefault(); return; }
+    if (k === 'escape' && Chat.view) { Chat.close(); e.preventDefault(); return; }
     if (this.MOVE_KEYS.includes(k)) {
       e.preventDefault();
       if (this.keys.has(k)) return;
@@ -461,7 +492,7 @@ const WorldView = {
     const free = (o, cx, cy) => cx + R <= o.l || cx - R >= o.r || cy + R <= o.t || cy - R >= o.b;
     x = inX(x); y = inY(y);
     const h = this.hud;
-    const boxes = [h.menuBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net, h.shopBtn, h.offerBtn].map((n) => {
+    const boxes = [h.chatBtn, h.mountBtn, h.mapName, h.quest, h.party, h.channel, h.net, h.shopBtn, h.offerBtn, h.eventsBtn].map((n) => {
       if (!n || n.classList.contains('hidden')) return null;
       const r = n.getBoundingClientRect();
       return r.width > 0 && r.height > 0 ? { l: r.left - area.left - g, t: r.top - area.top - g, r: r.right - area.left + g, b: r.bottom - area.top + g } : null;
@@ -477,8 +508,8 @@ const WorldView = {
     }
     return { x, y };
   },
-  // põe o joystick no lugar (o do editor, o escolhido ou o padrão). O chat do canto de baixo não fica embaixo dele:
-  // fica mais estreito, à esquerda do joystick, se sobra espaço (celular deitado), senão sobe para cima dele
+  // põe o joystick no lugar (o do editor, o escolhido ou o padrão). As últimas falas do chat (canto de baixo à esquerda)
+  // não ficam embaixo dele: ficam mais estreitas, à esquerda do joystick, se sobra espaço (celular deitado), senão sobem
   placeJoy(pos) {
     const j = this.hud.joy, area = this.joyArea();
     if (!j || !area) return;
@@ -489,15 +520,15 @@ const WorldView = {
     j.style.left = Math.round(c.x - R) + 'px';
     j.style.top = Math.round(c.y - R) + 'px';
     let lift = 0, chatW = 0;
-    const cb = this.hud.chatBtn;
-    if (this.joyOn() && cb) {
-      // a caixa das falas fica em cima do botão do chat (v0.50): da altura "base" (contada do pé do mapa) até ~96 px acima
-      const b = cb.getBoundingClientRect();
-      const left = b.left - area.left, right = left + Math.min(420, window.innerWidth * 0.64);
-      const base = area.bottom - b.top + 6, jTop = area.height - (c.y - R), jBot = area.height - (c.y + R);
-      if (b.width > 0 && c.x - R < right && c.x + R > left && jTop > base && jBot < base + 96) {
+    const cl = this.hud.chatlog;
+    if (this.joyOn() && cl) {
+      // as últimas falas ficam no canto de baixo à esquerda (v0.50.1, como até a v0.49): se o joystick está nesse
+      // pedaço, a caixa fica mais estreita, à esquerda dele (se sobra espaço: celular deitado), ou sobe para cima dele
+      const pad = parseFloat(getComputedStyle(cl.parentNode).paddingLeft) || 8;
+      const left = pad, right = left + Math.min(420, window.innerWidth * 0.64);
+      if (c.x - R < right && c.x + R > left && c.y + R > area.height - 160) {
         const room = Math.floor(c.x - R - 12 - left);
-        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(jTop + 6 - base));
+        if (room >= 200) chatW = room; else lift = Math.max(0, Math.round(area.height - (c.y - R)));
       }
     }
     this.root.style.setProperty('--joy-lift', lift + 'px');
@@ -507,7 +538,7 @@ const WorldView = {
   joyEdit() {
     if (!this.root || !this.hud.joy || this.joyEditing) return;
     if (!this.joyOn()) Settings.set('joystick', true);
-    this.toggleMenu(false);
+    Chat.close();
     this.joyRelease();
     this.joyEditing = { pos: Settings.v.joyPos, drag: null };
     const preset = (side) => {
@@ -702,7 +733,6 @@ const WorldView = {
   mountTap() {
     const st = this.mountState();
     if (!st) return;
-    if (this.menuOpen) this.toggleMenu(false);
     if (st.sela) return this.mountDo('jobs.mount', { on: !st.mounted });
     if (st.bag.length === 1) return this.mountDo('jobs.equip', { item: st.bag[0] });
     Screens.saddlePicker();
@@ -718,14 +748,14 @@ const WorldView = {
     });
   },
 
-  // ---------------- menu do canto (v0.31): Eventos e Emotes num botão só (v0.50: o chat ganhou o botão dele) ----------------
-  menuOpen: false,
+  // ---------------- ícones do canto (v0.31) ----------------
+  // O menu do canto (v0.31: Eventos, Chat, Emotes e Log num botão só) saiu na v0.50.1: o botão do balão, no mesmo
+  // lugar, é o do chat (os emotes e as conversas antigas estão nele) e os Eventos ganharam o botão deles, na coluna da Loja
   MENU_ICONS: {
     // 9x9: # = cor do ícone, o = contorno escuro
-    menu: ['.ooooooo.', 'o#######o', 'o#.#.#.#o', 'o#######o', '.oo###oo.', '...o#o...', '....o....', '.........', '.........'],
+    chat: ['.ooooooo.', 'o#######o', 'o#.#.#.#o', 'o#######o', '.oo###oo.', '...o#o...', '....o....', '.........', '.........'],
     close: ['o.......o', '.o#...#o.', '..o#.#o..', '...o#o...', '..o#.#o..', '.o#...#o.', 'o.......o', '.........', '.........'],
     events: ['....o....', '...o#o...', 'oooo#oooo', 'o#######o', '.o#####o.', '..o###o..', '.o##o##o.', '.o#o.o#o.', '.oo...oo.'],
-    emote: ['..ooooo..', '.o#####o.', 'o##o#o##o', 'o#######o', 'o#o###o#o', 'o##ooo##o', '.o#####o.', '..ooooo..', '.........'],
   },
   menuIcon(name, color) {
     const rows = this.MENU_ICONS[name];
@@ -738,39 +768,10 @@ const WorldView = {
     }));
     return c;
   },
-  menuEl() {
-    const items = [
-      ['events', 'Eventos', '#ffd43b', () => Screens.events()],
-      ['emote', 'Emotes', '#ffe27a', () => this.emotePicker()],
-    ];
-    const list = el('div', { class: 'wh-menu-list' }, items.map(([id, label, color, fn], i) => {
-      const b = el('button', { class: 'wh-mbtn', style: { '--i': String(items.length - 1 - i) }, 'aria-label': label, onclick: () => { this.toggleMenu(false); fn(); } },
-        [this.menuIcon(id, color), el('span', null, label)]);
-      if (id === 'events') {
-        this.hud.eventsBadge = el('i', { class: 'wh-badge hidden' });
-        b.appendChild(this.hud.eventsBadge);
-      }
-      return b;
-    }));
-    this.hud.menuBadge = el('i', { class: 'wh-badge hidden' });
-    this.hud.menuBtn = el('button', { class: 'wh-btn wh-menu-btn', 'aria-label': 'Menu: eventos e emotes', 'aria-expanded': 'false', onclick: () => this.toggleMenu() },
-      [this.menuIcon('menu', '#fff6d8'), this.hud.menuBadge]);
-    this.hud.menu = el('div', { class: 'wh-menu' }, [list, this.hud.menuBtn]);
-    return this.hud.menu;
-  },
-  toggleMenu(on) {
-    if (!this.hud.menu) return;
-    this.menuOpen = on != null ? on : !this.menuOpen;
-    this.hud.menu.classList.toggle('open', this.menuOpen);
-    this.hud.menuBtn.setAttribute('aria-expanded', this.menuOpen ? 'true' : 'false');
-    this.hud.menuBtn.replaceChild(this.menuIcon(this.menuOpen ? 'close' : 'menu', '#fff6d8'), this.hud.menuBtn.firstChild);
-    if (this.hud.corner) this.hud.corner.classList.toggle('menu-open', this.menuOpen);
-  },
-  // aviso no botão: algum evento com prêmio para pegar ou com o que fazer (o servidor manda em events.list)
+  // aviso no botão de Eventos: algum evento com prêmio para pegar ou com o que fazer (o servidor manda em events.list)
   refreshEventsBadge() {
-    if (!this.hud.menuBadge) return;
+    if (!this.hud || !this.hud.eventsBadge) return;
     const on = typeof Game !== 'undefined' && Game.eventsAlert && Game.eventsAlert();
-    this.hud.menuBadge.classList.toggle('hidden', !on);
     this.hud.eventsBadge.classList.toggle('hidden', !on);
   },
   // tocar em outro jogador: ações sociais (perfil, sussurro, grupo, troca, duelo...)

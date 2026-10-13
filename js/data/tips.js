@@ -43,7 +43,7 @@ const TIPS = {
   eventos:     { title: 'Eventos', text: 'Eventos voltam de tempos em tempos, cada um com a sua trilha de prêmios (como o Festival da Pesca). Os pontos de uma edição não passam para a próxima: aproveite enquanto dura.' },
   passe:       { title: 'Passe de Temporada', text: 'Vitórias, chefes, Coliseu, missões e a recompensa diária dão pontos no passe, e cada nível tem um prêmio. "Pegar tudo" pega de uma vez os que você já alcançou.' },
   viagem:      { title: 'Viagem rápida', text: 'Leva você num instante a um lugar que você já visitou (fora de combate).' },
-  chat:        { title: 'Chat', text: 'Escolha embaixo para onde vai a sua mensagem: Mapa (quem está aqui), Mundo (todos os jogadores), Grupo ou um sussurro. As abas separam as conversas e o número mostra as novas. Toque no nome de alguém para sussurrar, ver o perfil ou bloquear.' },
+  chat:        { title: 'Chat', text: 'O balão do canto de baixo à direita abre e fecha o chat. Embaixo, escolha para onde vai a sua mensagem: Mapa (quem está aqui), Mundo (todos os jogadores), Grupo ou um sussurro. As abas separam as conversas e o número mostra as novas. Toque no nome de alguém para sussurrar, ver o perfil ou bloquear.' },
   grupo:       { title: 'Amigos e grupo', text: 'Adicione amigos, converse e forme um grupo: no grupo vocês se veem dentro dos estabelecimentos e enfrentam juntos os Bosses Globais e a Ilha dos Desafios.' },
   coleta:      { title: 'Coletando', after: 'profissoes', text: 'Espere a barra encher (de 1 a 60 segundos, conforme a raridade e o nível). Andar interrompe. Cada recurso gasta um pouco de energia e cada jogador coleta um recurso uma vez; quando todos coletaram, outro nasce no lugar 30 segundos depois.' },
 };

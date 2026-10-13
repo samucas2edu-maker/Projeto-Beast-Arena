@@ -237,7 +237,7 @@ const Ranked = {
     this.renderLobby(box);
   },
   renderLobby(box) {
-    box.appendChild(UI.screenHead('Ranqueado', { hint: this.RULES }));
+    box.appendChild(Screens.arenaHead('ranked'));
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     box.appendChild(body);
     Game.load(async () => {
