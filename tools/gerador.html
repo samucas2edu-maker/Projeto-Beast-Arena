@@ -182,8 +182,8 @@ famSel.onchange = () => { fillFilters(); run(); };
 // ---------------- quadros ----------------
 // quadro do jogo (MonsterSprites guarda; mesma pose, mesmo estica-e-achata)
 const frame = (mon, view, pose) => MonsterSprites.frame(mon, view, pose);
-// sequências da vista de lado: [pose, quadros de 90 ms, dx, dy]. "walk" é o passo; quem voa troca pela batida de asa
-// e quem rasteja pela onda do corpo (como na luta, js/render.js)
+// sequências da vista de lado: [pose, quadros de 90 ms, dx, dy]. "walk" é o passo; quem voa troca pela batida de asa,
+// quem rasteja pela onda do corpo e quem anda em quatro patas pelo ciclo do passo (como na luta, js/render.js)
 const SEQ = {
   walk: [['walkA', 1], ['pass', 1, 0, -1], ['walkB', 1], ['pass', 1, 0, -1]],
   idle: [['idle', 7], ['breath', 7], ['idle', 7], ['breath', 3], ['blink', 1], ['breath', 3]],
@@ -373,6 +373,8 @@ function startAnim() {
       // passo: quem voa bate as asas (o corpo sobe e desce no próprio quadro) e quem rasteja faz a onda
       if (STEP.has(pose) && Models.flies(a.mon)) drawInto(a.canvas, a, MonsterSprites.flapPose(t / MonsterSprites.FLY.length), dx);
       else if (STEP.has(pose) && Models.slithers(a.mon)) drawInto(a.canvas, a, SLITHER[t % 4], dx);
+      // quem anda em quatro patas (v0.48): os quadros do ciclo do passo (o corpo sobe e desce dentro do próprio quadro)
+      else if (STEP.has(pose) && Models.quad(a.mon)) drawInto(a.canvas, a, MonsterSprites.stepPose(a.mon, (t % Models.STEP_FRAMES) / Models.STEP_FRAMES), dx);
       else drawInto(a.canvas, a, pose, dx, dy);
     }
   }, 90);

@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.47.2';
+const GAME_VERSION = '0.48.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -1728,6 +1728,7 @@ const Screens = {
     }
     UI.setScreen(el('div', { class: 'menu-screen' }, [
       UI.screenHead('Menu'),
+      Screens.meCard(),
       Screens.subTabs(Screens.MENU_TABS.map(([id, label, icon]) => [id, label, icon, id === 'play' && (daily || ev) ? '!' : null]), tab, (t) => Screens.more(t)),
       el('div', { class: 'menu-list' }, list.filter(Boolean)),
       el('p', { class: 'small muted menu-foot' }, 'O progresso fica salvo no servidor, na sua conta'

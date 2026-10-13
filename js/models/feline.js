@@ -5,8 +5,19 @@
 // dianteiras; pernas = patas traseiras e cauda.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, quadLegs,
+  const { M, G, eyePattern, mouthPattern, builder, flame, drop, spike, bolt, rockPlate, gaitState, bodyMotion, legChain, drawLeg,
     flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss, ik2, handTarget, shoulderAt, casting, clawsAlong } = Models.kit;
+
+  // o passo de cada corpo de quatro patas (v0.48, Models.kit.gaitState): o Gato e o Leão no passo em quatro tempos dos
+  // felinos (uma pata de cada vez, as costas paradas e as escápulas subindo e descendo), o Guepardo no trote de passada
+  // longa. A Esfinge fica sentada e o Gatuno anda de pé (sem passo de quatro patas)
+  const GAIT = [
+    { gait: 'walk', stride: 3.4, lift: 1.7, bob: 0.25, pitch: 0.8, roll: 1.2, nod: 0.5 },            // Gato
+    { gait: 'walk', stride: 3.8, lift: 1.9, bob: 0.35, pitch: 1.0, roll: 2.2, nod: 0.7 },            // Leão: pesado, o peso de lado
+    { gait: 'trot', stride: 4.4, lift: 2.0, bob: 0.4, pitch: 1.4, roll: 0.8 },                       // Guepardo: passada longa
+    null,                                                                                            // Esfinge
+    null,                                                                                            // Gatuno
+  ];
 
   const stripePat = (s, y0) => (x, y, z) => Math.sin(z * 1.35 / s) > 0.55 && y > y0 * s;
   const spotPat = (s) => (x, y, z) => Math.sin(x * 2.1 / s + 1.3) * Math.sin(z * 2.3 / s) * Math.sin(y * 1.9 / s + 0.7) > 0.3;
@@ -35,12 +46,15 @@
         break;
     }
   }
-  function frontLeg(B, P, g, hip, fz, fy, k, sd) {
-    const r = (P.arms === 1 ? 1.5 : 1.35) * k, [x, y, z] = hip;
-    B.C(x, y, z, x, 1.3 * k + fy, fz + 0.5 * k, r, r * 0.9, M.body, { k: 1.1, g });
-    if (P.arms === 3) for (const t of [0.35, 0.7]) B.T(x, lerp(y, 1.3 * k + fy, t), lerp(z, fz + 0.5 * k, t), r * 1.02, 0.45 * k, M.dark, { k: 0.2, g });
-    if (P.arms === 2) B.C(x, lerp(y, 1.3 * k + fy, 0.5), lerp(z, fz + 0.5 * k, 0.5), x, 1.3 * k + fy, fz + 0.5 * k, r * 1.06, r, M.dark, { k: 0.3, g });
-    paw(B, P, x, 0.9 * k + fy, fz + 1.0 * k, k, g, sd || 1);
+  // dianteira (v0.48): braço, antebraço e metacarpo (Models.kit.legChain: o cotovelo para trás e o punho que fecha no
+  // balanço), a pata inclinando com o osso; as listras e a pata escura das garras de sabre ficam nos ossos de baixo
+  const pt = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  function frontLeg(B, P, g, c, k, sd) {
+    const r = (P.arms === 1 ? 1.5 : 1.35) * k;
+    drawLeg(B, c, [r * 1.22, r, r * 0.84, r * 0.78], M.body, g, { k: 1.1, mat3: P.arms === 2 ? M.dark : M.body });
+    if (P.arms === 2) { const m = pt(c.knee, c.ank, 0.45); B.C(m[0], m[1], m[2], c.ank[0], c.ank[1], c.ank[2], r * 0.98, r * 0.88, M.dark, { k: 0.3, g }); }
+    if (P.arms === 3) for (const [a, b, t] of [[c.knee, c.ank, 0.4], [c.knee, c.ank, 0.85]]) { const m = pt(a, b, t); B.T(m[0], m[1], m[2], r * 0.98, 0.45 * k, M.dark, { k: 0.2, g }); }
+    B.at(c.foot, 0, c.tilt, 0, 1, () => paw(B, P, 0, 0, 0.5 * k, k, g, sd || 1));
   }
   function armLimb(B, P, g, sh, el, hd, k, sd) {
     const r = 1.2 * k;
@@ -62,13 +76,14 @@
     if (P.legs === 2) B.E(x, y + 0.2, z, 2.0 * k, 1.25 * k, 2.2 * k, M.white, { k: 0.8, g });
     else B.E(x, y, z, 1.4 * k, 0.9 * k, 1.7 * k, M.body, { k: 0.6, g });
   }
-  function hindLeg(B, P, g, hip, fz, fy, k) {
-    const th = legTh(P) * k, [x, y, z] = hip;
-    const hipUp = P.legs === 0 ? 1.0 : 0;
-    B.E(x, y + hipUp, z, 2.0 * th, 2.9 * th, 2.7 * th, M.body, { k: 1.5, g: G.body });
-    B.C(x, y - 2.2 * k, z + 0.6, x, 1.3 * k + fy, fz + 1 * k, 1.3 * th, 1.15 * k, M.body, { k: 1.0, g });
-    if (P.legs === 4) B.T(x, 2.4 * k + fy, fz + 0.9 * k, 1.35 * th, 0.5 * k, M.dark, { k: 0.2, g });
-    hindFoot(B, P, x, 0.9 * k + fy, fz + 1.5 * k, k, g);
+  // traseira (v0.48): a anca no corpo (alta nas saltadoras), coxa, canela e o metatarso comprido dos gatos (o jarrete
+  // alto, para trás), a faixa escura das pernas potentes no jarrete
+  function hindLeg(B, P, g, hip, c, k) {
+    const th = legTh(P) * k, hipUp = P.legs === 0 ? 1.0 : 0;
+    B.E(hip[0], hip[1] + hipUp, hip[2], 2.0 * th, 2.9 * th, 2.7 * th, M.body, { k: 1.5, g: G.body });     // anca
+    drawLeg(B, c, [1.45 * th, 1.12 * th, 0.84 * k, 0.78 * k], M.body, g, { k: 1.0 });
+    if (P.legs === 4) B.T(c.ank[0], c.ank[1] + 0.3 * k, c.ank[2], 1.15 * th, 0.5 * k, M.dark, { k: 0.2, g });
+    B.at(c.foot, 0, c.tilt, 0, 1, () => hindFoot(B, P, 0, 0, 0.6 * k, k, g));
   }
   function bipedLeg(B, P, sd, g, hip, sw) {
     const th = legTh(P), [x, y, z] = hip;
@@ -81,9 +96,9 @@
     if (P.legs === 4) B.T(ank[0], ank[1], ank[2], 1.2, 0.45, M.dark, { k: 0.2, g });
     hindFoot(B, P, ft[0], ft[1], ft[2], 1, g);
   }
-  // cauda relativa a T.o; a ponta recebe a parte especial
-  function tail(B, P, el, T, pose) {
-    const sway = (pose.walk || 0) * 1.0;
+  // cauda relativa a T.o; a ponta recebe a parte especial. sway = o balanço (no passo de quatro patas, a cauda atrasada
+  // de Models.kit.gaitState; de pé, o passo)
+  function tail(B, P, el, T, sway) {
     let tip;
     B.push(T.o, T.yaw || 0, T.pitch || 0, 0, T.k || 1);
     if (T.wrap) {                                                   // enrolada no chão (esfinge)
@@ -124,43 +139,59 @@
     tailSpecial(B, el, tip);
     B.pop();
   }
-  function quadrupede(B, P, pose, d) {
-    quadLegs({ fx: d.fx, fz: d.fz, hx: d.hx, hz: d.hz, stride: 2 * d.k }, pose, (x, z0, fz, fy, g, sd, front) => {
-      if (front) frontLeg(B, P, g, [x, d.by - 0.6, z0], fz, fy, d.k, sd);
-      else hindLeg(B, P, g, [x, d.by - 0.3, z0], fz, fy, d.k);
+  // as quatro patas (v0.48): o ombro e o quadril andam com o corpo (mo.at) e a pata fica no chão no apoio (st.legs)
+  function quadrupede(B, P, st, mo, d) {
+    const k = d.k, pawY = 0.9 * k;
+    [[d.fx, d.fz, G.fl, 1, true], [-d.fx, d.fz, G.fr, -1, true], [d.hx, d.hz, G.hl, 1, false], [-d.hx, d.hz, G.hr, -1, false]].forEach(([x, z, g, sd, front], i) => {
+      const L = st.legs[i], foot = [x * (front ? 1.03 : 1), pawY + L.dy, z + (front ? 0.5 : 0.9) * k + L.dz];
+      if (front) {
+        const sh = mo.at([x, d.by - 0.6, z]), h = sh[1] - pawY;
+        frontLeg(B, P, g, legChain(sh, foot, [h * 0.44, h * 0.4, h * 0.24], true, L), k, sd);
+      } else {
+        const hip = mo.at([x, d.by - 0.3, z]), top = [hip[0], hip[1] - k, hip[2]], h = top[1] - pawY;
+        hindLeg(B, P, g, hip, legChain(top, foot, [h * 0.44, h * 0.44, h * 0.42], false, L, { hock: 30 }), k);
+      }
     });
   }
+  // a cabeça fica mais parada que o corpo (sobe e desce menos, não inclina junto) e acena no passo
+  const headOf = (st, c, k) => ({ c: [c[0], c[1] + st.head, c[2]], k, pitch: st.nod * 6 - st.pitch * 0.8 });
   const bodyOpt = (P, s, by, extra) => Object.assign({ g: G.body }, P.arms === 3 ? { mat2: M.body2, pat: stripePat(s, by * 0.95) } : {}, extra || {});
 
   // ---------------- bases ----------------
   // Gato (v0.28): corpo de gato de verdade, esguio, de lombo comprido e pernas à mostra; a cabeça fica à frente do peito,
   // no alto do pescoço (não em cima do corpo) e a cauda sobe em curva
-  function baseGato(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 1.8, by = 6.2 + (-Math.abs(pose.walk || 0) * 0.3);
-    B.E(0, by + 0.3, 1.6 + lean * 0.3, 3.2, 3.5, 3.1, M.body, bodyOpt(P, s, by));                  // peito
-    B.E(0, by + 0.7, -1.7, 2.7, 2.9, 3.3, M.body, Object.assign(bodyOpt(P, s, by), { k: 2.0 }));     // lombo
-    B.E(0, by + 0.5, -3.9, 2.9, 3.0, 2.5, M.body, { k: 2.0, g: G.body });                            // quadril
-    B.E(0, by - 1.4, 0.8, 2.3, 1.8, 3.0, M.belly, { k: 1.2, g: G.body });                            // barriga
-    const hy = by + 5.3, hz = 5.4 + lean;
-    B.C(0, by + 1.6, 2.6, 0, hy - 2.6, hz - 1.8, 2.5, 2.3, M.body, { k: 1.4, g: G.body });
-    B.E(0, by + 1.2, 3.8 + lean * 0.3, 1.9, 2.2, 1.2, M.belly, { k: 1.0, g: G.body });              // peito claro
-    quadrupede(B, P, pose, { by, fx: 2.1, fz: 2.3, hx: 2.3, hz: -4.1, k: 1.0 });
-    return { head: { c: [0, hy, hz], k: 1.0 }, tail: { o: [0, by + 0.8, -5.9], k: 1.05 }, back: [0, by + 2.8, -1.4], spots: [[1.6, by + 2.4, 0.2], [-1.4, by + 2.4, -2.6]] };
+  function baseGato(B, mon, pose, P, st, parts) {
+    const s = B.s, lean = (pose.atk || 0) * 1.8, by = 7.5;   // v0.48: mais alto, as pernas à mostra
+    const mo = bodyMotion(st, [0, by, -1]);
+    mo.body(B, () => {
+      B.E(0, by + 0.3, 1.6 + lean * 0.3, 3.2, 3.5, 3.1, M.body, bodyOpt(P, s, by));                  // peito
+      B.E(0, by + 0.7, -1.7, 2.7, 2.9, 3.3, M.body, Object.assign(bodyOpt(P, s, by), { k: 2.0 }));     // lombo
+      B.E(0, by + 0.5, -3.9, 2.9, 3.0, 2.5, M.body, { k: 2.0, g: G.body });                            // quadril
+      B.E(0, by - 1.4, 0.8, 2.3, 1.8, 3.0, M.belly, { k: 1.2, g: G.body });                            // barriga
+      for (const sd of [1, -1]) B.E(sd * 1.9, by + 1.6, 1.8 + lean * 0.3, 1.4, 1.8, 1.7, M.body, { k: 1.2, g: G.body });   // escápulas
+      const hy = by + 5.3, hz = 5.4 + lean;
+      B.C(0, by + 1.6, 2.6, 0, hy - 2.6, hz - 1.8, 2.5, 2.3, M.body, { k: 1.4, g: G.body });
+      B.E(0, by + 1.2, 3.8 + lean * 0.3, 1.9, 2.2, 1.2, M.belly, { k: 1.0, g: G.body });              // peito claro
+      parts({ head: headOf(st, [0, hy, hz], 1.0), tail: { o: [0, by + 0.8, -5.9], k: 1.05 }, back: [0, by + 2.8, -1.4], spots: [[1.6, by + 2.4, 0.2], [-1.4, by + 2.4, -2.6]] });
+    });
+    quadrupede(B, P, st, mo, { by, fx: 2.1, fz: 2.3, hx: 2.3, hz: -4.1, k: 1.0 });
   }
 
-  function baseLeao(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 2, by = 6.2 + (-Math.abs(pose.walk || 0) * 0.3);
-    B.E(0, by, -1.0, 5.0, 4.6, 5.2, M.body, bodyOpt(P, s, by));
-    B.E(0, by + 0.9, 2.4 + lean * 0.4, 5.4, 5.2, 4.6, M.body, { k: 2.6, g: G.body });     // ombros largos
-    B.E(0, by - 1.1, 2.2, 3.4, 2.6, 2.8, M.belly, { k: 1.2, g: G.body });
-    const hy = by + 6.8, hz = 5.0 + lean;
-    B.C(0, by + 1.8, 3.4, 0, hy - 3.4, hz - 1.8, 3.8, 3.4, M.body, { k: 1.8, g: G.body });
-    for (let i = 0; i < 11; i++) {                                                      // juba emoldurando a cabeça
-      const a = (i / 10) * Math.PI * 1.4 - Math.PI * 0.7, ux = Math.sin(a), uy = Math.cos(a);
-      B.C(ux * 4.6, hy - 0.8 + uy * 4.4, hz - 2.8, ux * 8.2, hy - 1.0 + uy * 7.0, hz - 4.0, 2.4, 0.6, M.mark, { k: 0.8, g: G.ear });
-    }
-    quadrupede(B, P, pose, { by, fx: 3.0, fz: 2.8, hx: 3.2, hz: -4.0, k: 1.35 });
-    return { head: { c: [0, hy, hz], k: 1.35 }, tail: { o: [0, by + 0.4, -6.0], k: 1.05, tuft: true }, back: [0, by + 3.4, -1.0], spots: [[2.2, by + 3.0, 0], [-1.8, by + 2.6, -2.6]] };
+  // Leão (v0.48): mais alto e comprido, de ombros pesados que sobem e descem com o passo, o lombo reto e a barriga
+  // mais funda; a juba vai com a cabeça
+  function baseLeao(B, mon, pose, P, st, parts) {
+    const s = B.s, lean = (pose.atk || 0) * 2, by = 8.6;
+    const mo = bodyMotion(st, [0, by, -0.6]);
+    mo.body(B, () => {
+      B.E(0, by + 0.2, -2.2, 4.4, 4.2, 4.6, M.body, bodyOpt(P, s, by));                            // lombo e quadril
+      B.E(0, by + 0.8, 2.0 + lean * 0.4, 5.0, 5.0, 4.4, M.body, { k: 2.6, g: G.body });             // ombros largos
+      for (const sd of [1, -1]) B.E(sd * 3.0, by + 2.0, 2.4 + lean * 0.4, 2.2, 2.6, 2.4, M.body, { k: 1.6, g: G.body });   // escápulas
+      B.E(0, by - 1.4, 1.6, 3.4, 2.4, 3.4, M.belly, { k: 1.2, g: G.body });
+      const hy = by + 6.6, hz = 5.4 + lean;
+      B.C(0, by + 1.8, 3.4, 0, hy - 3.4, hz - 1.8, 3.8, 3.4, M.body, { k: 1.8, g: G.body });
+      parts({ head: headOf(st, [0, hy, hz], 1.35), mane: true, tail: { o: [0, by + 0.4, -6.4], k: 1.05, tuft: true }, back: [0, by + 3.4, -1.0], spots: [[2.2, by + 3.0, 0], [-1.8, by + 2.6, -2.6]] });
+    });
+    quadrupede(B, P, st, mo, { by, fx: 3.0, fz: 2.8, hx: 3.2, hz: -4.4, k: 1.35 });
   }
 
   // Guepardo (v0.28): o felino corredor, alto e magro, de peito fundo, cintura fina e pernas compridas, com manchas
@@ -169,22 +200,25 @@
     const u = x / s, v = y / s, w = z / s;
     return Math.sin(u * 1.25 + 0.6) * Math.sin(w * 1.15 + 0.3) * Math.sin(v * 1.2 + 1.1) > 0.42;
   };
-  function baseGuepardo(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 2.0, by = 7.6 + (-Math.abs(pose.walk || 0) * 0.3);
+  function baseGuepardo(B, mon, pose, P, st, parts) {
+    const s = B.s, lean = (pose.atk || 0) * 2.0, by = 8.8;
     const spot = { mat2: M.dark, pat: cheetahSpots(s) };
-    B.E(0, by + 0.2, 1.4 + lean * 0.3, 3.0, 3.6, 3.0, M.body, Object.assign({ g: G.body }, spot));           // peito fundo
-    B.E(0, by + 0.8, -2.2, 2.2, 2.4, 3.6, M.body, Object.assign({ k: 2.0, g: G.body }, spot));              // cintura fina
-    B.E(0, by + 0.6, -4.8, 2.6, 2.7, 2.3, M.body, Object.assign({ k: 2.0, g: G.body }, spot));              // quadril
-    B.E(0, by - 1.6, 0.8, 2.0, 1.6, 2.6, M.belly, { k: 1.0, g: G.body });
-    const hy = by + 5.0, hz = 5.6 + lean;
-    B.C(0, by + 1.6, 2.6, 0, hy - 2.4, hz - 1.6, 2.1, 1.9, M.body, { k: 1.3, g: G.body });
-    quadrupede(B, P, pose, { by, fx: 1.9, fz: 2.4, hx: 2.1, hz: -5.0, k: 0.92 });
-    return { head: { c: [0, hy, hz], k: 0.92 }, tail: { o: [0, by + 0.8, -6.8], pitch: 14, k: 1.0 }, back: [0, by + 2.8, -2.4], spots: [[1.3, by + 2.4, 0.4], [-1.2, by + 2.2, -3.8]] };
+    const mo = bodyMotion(st, [0, by, -1.4]);
+    mo.body(B, () => {
+      B.E(0, by + 0.2, 1.4 + lean * 0.3, 3.0, 3.6, 3.0, M.body, Object.assign({ g: G.body }, spot));           // peito fundo
+      B.E(0, by + 0.8, -2.2, 2.2, 2.4, 3.6, M.body, Object.assign({ k: 2.0, g: G.body }, spot));              // cintura fina
+      B.E(0, by + 0.6, -4.8, 2.6, 2.7, 2.3, M.body, Object.assign({ k: 2.0, g: G.body }, spot));              // quadril
+      B.E(0, by - 1.6, 0.8, 2.0, 1.6, 2.6, M.belly, { k: 1.0, g: G.body });
+      const hy = by + 5.0, hz = 5.6 + lean;
+      B.C(0, by + 1.6, 2.6, 0, hy - 2.4, hz - 1.6, 2.1, 1.9, M.body, { k: 1.3, g: G.body });
+      parts({ head: headOf(st, [0, hy, hz], 0.92), tail: { o: [0, by + 0.8, -6.8], pitch: 14, k: 1.0 }, back: [0, by + 2.8, -2.4], spots: [[1.3, by + 2.4, 0.4], [-1.2, by + 2.2, -3.8]] });
+    });
+    quadrupede(B, P, st, mo, { by, fx: 1.9, fz: 2.4, hx: 2.1, hz: -5.0, k: 0.92 });
   }
 
   // Esfinge (v0.28): sentada como as esfinges de pedra: o peito erguido, as patas da frente retas até o chão (com as
   // mãos à frente), as ancas dobradas dos lados, a cauda dando a volta pela frente e um colar largo de ouro no peito
-  function baseEsfinge(B, mon, pose, P) {
+  function baseEsfinge(B, mon, pose, P, st, parts) {
     const s = B.s, lean = (pose.atk || 0) * 1.4, w = pose.walk || 0;
     const th = legTh(P);
     B.E(0, 6.6, -1.2, 3.3, 4.4, 2.8, M.body, bodyOpt(P, s, 4, { rot: [0, -18, 0] }));               // tronco erguido
@@ -195,18 +229,19 @@
       B.E(sd * 3.0, 3.3, -2.4, 2.1 * th, 3.0 * th, 3.6 * th, M.body, { k: 1.0, g: G.body });           // ancas dobradas
       B.E(sd * 3.3, 0.9, 0.4, 1.4, 0.9, 2.2, M.body, { k: 0.6, g });                                 // pés traseiros
       // patas da frente retas, à frente do peito (o lugar onde as esfinges de pedra apoiam as mãos)
-      frontLeg(B, P, sd > 0 ? G.fl : G.fr, [sd * 1.9, 6.0, 2.4], 4.4 + w * sd * 0.7, Math.max(0, w * sd) * 0.8, 1.1, sd);
+      const fk = 1.1, sh = [sd * 1.9, 6.0, 2.4], foot = [sd * 1.9, 0.9 * fk + Math.max(0, w * sd) * 0.8, 4.4 + w * sd * 0.7 + 0.5 * fk], h = sh[1] - foot[1];
+      frontLeg(B, P, sd > 0 ? G.fl : G.fr, legChain(sh, foot, [h * 0.5, h * 0.36, h * 0.18], true, null, { carpus: 0 }), fk, sd);
     }
     // colar largo de ouro (usekh) caindo no peito, com uma pedra do elemento no meio
     B.T(0, 8.4, 0.4 + lean * 0.3, 2.5, 0.65, M.metal, { k: 0.2, g: G.deco, rot: [0, 28, 0] });
     B.E(0, 7.6, 2.6 + lean * 0.3, 0.7, 0.8, 0.5, M.core, { k: 0, g: G.deco });
     const hy = 12.2, hz = 2.4 + lean;
     B.C(0, 8.6, 0.4, 0, hy - 3.0, hz - 1.4, 2.5, 2.3, M.body, { k: 1.4, g: G.body });
-    return { head: { c: [0, hy, hz], k: 1.02 }, tail: { o: [0, 1.6, -5.2], wrap: true, k: 1 }, back: [0, 9.2, -2.6], spots: [[1.6, 7.8, -2.2], [-1.4, 6.0, -3.0]] };
+    parts({ head: { c: [0, hy, hz], k: 1.02 }, tail: { o: [0, 1.6, -5.2], wrap: true, k: 1 }, back: [0, 9.2, -2.6], spots: [[1.6, 7.8, -2.2], [-1.4, 6.0, -3.0]] });
   }
 
   // Gatuno: o felino de pé; golpeia com a mão (garras) e conjura com as duas mãos à frente (Models.kit.handTarget)
-  function baseGatuno(B, mon, pose, P) {
+  function baseGatuno(B, mon, pose, P, st, parts) {
     const s = B.s, lean = (pose.atk || 0) * 0.6, sw = pose.walk || 0;
     const hipY = 6.0 + (-Math.abs(pose.walk || 0) * 0.3);
     B.E(0, hipY + 2.4, 0, 2.9, 3.0, 2.5, M.body, bodyOpt(P, s, hipY + 1));
@@ -222,7 +257,7 @@
     if (casting(pose)) B.E(0, hipY + 4.0, 7.2, 1.1, 1.1, 1.1, M.glow, { k: 0, g: G.deco });
     const hy = hipY + 10.6, hz = 1.8 + lean;
     B.C(0, hipY + 7.2, 0.8, 0, hy - 3.0, hz - 1.2, 2.4, 2.2, M.body, { k: 1.4, g: G.body });
-    return { head: { c: [0, hy + 0.4, hz], k: 1.18 }, tail: { o: [0, hipY + 0.6, -2.2], k: 1.05 }, back: [0, hipY + 6.6, -2.4], spots: [[1.6, hipY + 6.0, 2.0], [-1.4, hipY + 2.8, 1.8]] };
+    parts({ head: { c: [0, hy + 0.4, hz], k: 1.18 }, sway: sw, tail: { o: [0, hipY + 0.6, -2.2], k: 1.05 }, back: [0, hipY + 6.6, -2.4], spots: [[1.6, hipY + 6.0, 2.0], [-1.4, hipY + 2.8, 1.8]] });
   }
 
   const BASES = [baseGato, baseLeao, baseGuepardo, baseEsfinge, baseGatuno];
@@ -232,7 +267,11 @@
   // 3 dentes de sabre (presas longas, sobrancelha pesada) · 4 olhos místicos (terceiro olho, marcas e orbes luminosos)
   function head(B, P, h, el, pal) {
     const s = B.s;
-    B.push(h.c, 0, 0, 0, h.k);
+    B.push(h.c, 0, h.pitch || 0, 0, h.k);
+    if (h.mane) for (let i = 0; i < 11; i++) {                                 // a juba do Leão emoldurando a cabeça
+      const a = (i / 10) * Math.PI * 1.4 - Math.PI * 0.7, ux = Math.sin(a), uy = Math.cos(a);
+      B.C(ux * 3.4, -0.6 + uy * 3.3, -2.1, ux * 6.1, -0.7 + uy * 5.2, -3.0, 1.8, 0.45, M.mark, { k: 0.6, g: G.ear });
+    }
     if (P.head === 1) for (let i = 0; i < 12; i++) {                         // juba em raios
       const a = (i / 12) * Math.PI * 2, ux = Math.sin(a), uy = Math.cos(a);
       B.C(ux * 3.6, uy * 3.4 - 0.4, -1.6, ux * 7.4, uy * 7.0 - 0.6, -2.8, 2.6, 0.7, M.mark, { k: 0.7, g: G.ear });
@@ -315,16 +354,21 @@
 
   function feline(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
-    const K = (BASES[P.body] || baseGato)(B, mon, pose, P);
-    tail(B, P, mon.element, K.tail, pose);
-    head(B, P, K.head, mon.element, pal);
-    bodySpecial(B, mon.element, K);
+    const st = gaitState(pose, GAIT[P.body] || {});
+    // a cauda, a cabeça e o enfeite do corpo entram com o corpo (no quadrúpede, dentro do corpo andando)
+    (BASES[P.body] || baseGato)(B, mon, pose, P, st, (K) => {
+      if (K.mane) K.head.mane = true;
+      tail(B, P, mon.element, K.tail, K.sway != null ? K.sway : st.tail * 0.9);
+      head(B, P, K.head, mon.element, pal);
+      bodySpecial(B, mon.element, K);
+    });
     return B;
   }
 
   const SCALE = [1, 0.95, 0.95, 0.98, 0.92];
   Models.register('feline', {
     build: feline,
+    gait: (mon) => GAIT[mon.parts.body] || null,
     scale: (mon) => SCALE[mon.parts.body] || 1,
     yaw: (mon) => (mon.parts.body === 4 ? { front: 22, side: 90, back: 158 } : mon.parts.body === 3 ? { front: 26, side: 90, back: 154 } : null),
     hovers: () => false,

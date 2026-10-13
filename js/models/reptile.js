@@ -5,24 +5,40 @@
 // braços = patas dianteiras; pernas = patas traseiras e cauda.
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, quadLegs, flame, bolt,
+  const { M, G, eyePattern, mouthPattern, pat, R, builder, spike, rockPlate, flame, bolt, gaitState, bodyMotion, legChain, drawLeg,
     flameFan, ember, bubble, waterSail, zigSpike, spark, rockCluster, moss, drawSpine, v3, ik2, handTarget, casting } = Models.kit;
   let EL = 'water';   // elemento do monstro em montagem (para a ponta da cauda)
+
+  // o passo de cada corpo de quatro patas (v0.48, Models.kit.gaitState): os de pernas abertas andam com as diagonais
+  // juntas e a coluna serpenteando de um lado para o outro (yaw), o cotovelo e o joelho para fora; a Tartaruga em quatro
+  // tempos, devagar. A Serpente rasteja e o Dinossauro anda de pé (sem passo de quatro patas)
+  const GAIT = [
+    { gait: 'trot', stride: 3.2, lift: 1.4, bob: 0.2, pitch: 0.4, roll: 1.0, yaw: 8, nod: 0.3 },     // Lagarto
+    { gait: 'walk', stride: 2.2, lift: 1.1, bob: 0.15, pitch: 0.4, roll: 1.4, nod: 0.6 },           // Tartaruga
+    null,                                                                                           // Serpente
+    { gait: 'walk', stride: 3.4, lift: 1.3, bob: 0.2, pitch: 0.4, roll: 1.4, yaw: 6, nod: 0.3 },     // Crocodilo
+    null,                                                                                           // Dinossauro
+  ];
+  const pt = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  // o cotovelo e o joelho das pernas abertas apontam para fora (e um pouco para trás e para a frente)
+  const sprawl = (front, sd) => ({ pole: front ? [sd, 0.25, -0.35] : [sd, 0.25, 0.35], hock: 14, carpus: 4, fold: front ? 70 : 30 });
 
   // ---------------- peças compartilhadas ----------------
   // braços: 0 garras curtas · 1 patas escamosas (placas) · 2 braços espinhosos · 3 garras largas · 4 membros atarracados
   const legRof = (P) => (P.arms === 4 ? 2.3 : P.arms === 1 ? 1.9 : 1.55);
-  function frontLeg(B, P, sd, g, hip, foot, lift, k, splay) {
+  // dianteira (v0.48): braço, antebraço e a mão (Models.kit.legChain), o cotovelo para fora nas pernas abertas; as
+  // placas, os espinhos e as garras seguem os ossos e a mão vira com o pulso
+  function frontLeg(B, P, sd, g, c, k) {
     const legR = legRof(P) * k;
-    const [x, y, z] = hip, fz = foot, xo = x * splay;
-    const footY = P.arms === 4 ? 1.3 * k : 1.2 * k;
-    B.C(x * 0.9, y, z, xo, footY + lift, fz + 0.6 * k, legR, legR * 0.9, M.body, { k: 1.0, g });
-    if (P.arms === 4) B.E(xo, 0.9 * k + lift, fz + 0.8 * k, legR * 1.15, 1.0 * k, legR * 1.15, M.dark, { k: 0.5, g });
-    else B.E(xo, 0.9 * k + lift, fz + 1 * k, legR * 1.15, 0.9 * k, legR * 1.3, M.body, { k: 0.6, g });
-    if (P.arms === 1) for (const t of [0.15, 0.55]) rockPlate(B, lerp(x * 0.9, xo, t) + sd * 1.0 * k, lerp(y, footY, t) + 0.8, lerp(z, fz, t), 1.8 * k, 1.1 * k, 1.8 * k, [0, 0, sd * 40], M.body2);
+    drawLeg(B, c, [legR, legR * 0.94, legR * 0.84, legR * 0.8], M.body, g, { k: 1.0 });
+    if (P.arms === 1) for (const [a, b, t] of [[c.hip, c.knee, 0.55], [c.knee, c.ank, 0.5]]) { const m = pt(a, b, t); rockPlate(B, m[0] + sd * 0.8 * k, m[1] + 0.7, m[2], 1.6 * k, 1.0 * k, 1.6 * k, [0, 0, sd * 40], M.body2); }
+    if (P.arms === 2) for (const [a, b, t] of [[c.hip, c.knee, 0.3], [c.hip, c.knee, 0.85], [c.knee, c.ank, 0.5]]) { const m = pt(a, b, t); spike(B, m[0], m[1] + 0.4, m[2] - 0.4, m[0] + sd * 3.4 * k, m[1] + 2.4 * k, m[2] - 2.2 * k, 0.95 * k, M.horn, { g }); }
     const cl = (P.arms === 3 ? 3.2 : P.arms === 4 ? 0.6 : 1) * k;
-    if (P.arms !== 4) for (const d of [-0.75, 0, 0.75]) B.C(xo + d * k, 0.7 * k + lift, fz + 2.1 * k, xo + d * 1.4 * k, 0.2 + lift, fz + 2.1 * k + cl, (P.arms === 3 ? 0.7 : 0.4) * k, 0.12, M.claw, { k: 0, g });
-    if (P.arms === 2) for (let i = 0; i < 3; i++) spike(B, lerp(x * 0.9, xo, 0.1 + i * 0.25), lerp(y, footY, 0.1 + i * 0.25) + 0.4, z - 0.4, lerp(x * 0.9, xo, 0.1 + i * 0.25) + sd * 3.8 * k, lerp(y, footY, 0.1 + i * 0.25) + 2.6 * k, z - 2.4 * k, 1.0 * k, M.horn, { g });
+    B.at(c.foot, 0, c.tilt, 0, 1, () => {
+      if (P.arms === 4) B.E(0, 0, 0.2 * k, legR * 1.15, 1.0 * k, legR * 1.15, M.dark, { k: 0.5, g });
+      else B.E(0, 0, 0.4 * k, legR * 1.15, 0.9 * k, legR * 1.3, M.body, { k: 0.6, g });
+      if (P.arms !== 4) for (const d of [-0.75, 0, 0.75]) B.C(d * k, -0.2 * k, 1.5 * k, d * 1.4 * k, 0.2 - 0.9 * k, 1.5 * k + cl, (P.arms === 3 ? 0.7 : 0.4) * k, 0.12, M.claw, { k: 0, g });
+    });
   }
   // braço que não toca o chão (dinossauro, serpente): golpeia e conjura com a mão (Models.kit.handTarget), o cotovelo dobra
   // para fora e para trás (ik2) e as garras apontam para onde o antebraço vai
@@ -45,13 +61,15 @@
     if (casting(pose) && sd < 0) B.E(tgt[0] * 0.2, tgt[1], tgt[2] + 0.8 * k, 1.0 * k, 1.0 * k, 1.0 * k, M.glow, { k: 0, g: G.deco });
   }
   const hindTh = (P) => (P.legs === 3 ? 1.4 : 1);
-  function hindLeg(B, P, sd, g, hip, foot, lift, k, splay) {
+  // traseira (v0.48): a anca no corpo, coxa, canela e o pé comprido (o joelho para fora e para a frente nas pernas abertas)
+  function hindLeg(B, P, sd, g, haunch, c, k) {
     const th = hindTh(P) * k;
-    const [x, y, z] = hip, xo = x * splay;
-    B.E(x * 0.95, y + 1.6 * k, z, 2.2 * th, 2.6 * th, 2.6 * th, M.body, { k: 1.4, g: G.body });
-    B.C(x, y, z + 0.3, xo, 1.2 * k + lift, foot + 0.8 * k, 1.5 * th, 1.3 * k, M.body, { k: 0.9, g });
-    B.E(xo, 0.9 * k + lift, foot + 1.4 * k, 1.6 * k * (P.legs === 3 ? 1.2 : 1), 0.9 * k, 1.8 * k, P.legs === 3 ? M.dark : M.body, { k: 0.6, g });
-    if (P.legs === 3) for (const d of [-0.7, 0, 0.7]) B.C(xo + d * k, 0.7 * k + lift, foot + 2.6 * k, xo + d * 1.3 * k, 0.2 + lift, foot + 4.0 * k, 0.5 * k, 0.12, M.claw, { k: 0, g });
+    B.E(haunch[0], haunch[1], haunch[2], 2.2 * th, 2.6 * th, 2.6 * th, M.body, { k: 1.4, g: G.body });
+    drawLeg(B, c, [1.5 * th, 1.35 * th, 1.2 * k, 1.1 * k], M.body, g, { k: 0.9 });
+    B.at(c.foot, 0, c.tilt, 0, 1, () => {
+      B.E(0, 0, 0.6 * k, 1.6 * k * (P.legs === 3 ? 1.2 : 1), 0.9 * k, 1.8 * k, P.legs === 3 ? M.dark : M.body, { k: 0.6, g });
+      if (P.legs === 3) for (const d of [-0.7, 0, 0.7]) B.C(d * k, -0.2 * k, 1.8 * k, d * 1.3 * k, 0.2 - 0.9 * k, 3.2 * k, 0.5 * k, 0.12, M.claw, { k: 0, g });
+    });
   }
   // cauda: pontos [x,y,z]; variantes da parte "pernas": 0 grossa com anéis · 1 clava · 2 espinhosa · 3 (pernas robustas) · 4 enrolada
   function tail(B, P, pts, r0, r1, k = 1) {
@@ -87,51 +105,68 @@
     return (r > 2.2 && Math.abs(Math.sin(a * 3)) < 0.14) || Math.abs(r - 2.4) < 0.3 || Math.abs(r - 5.6) < 0.32;
   };
 
-  // quadrúpede baixo (lagarto e crocodilo)
-  function quadBody(B, P, pose, d) {
-    const by = d.by, sw = (pose.walk || 0), sway = sw * 1.1;
-    if (P.legs === 4) B.T(0, 1.6 * d.k, d.hz + 2, 5.2 * d.k, 1.8 * d.k, M.body, { k: 1, g: G.tail });
-    quadLegs({ fx: d.fx, fz: d.fz, hx: d.hx, hz: d.hz, stride: 2 * d.k }, pose, (x, z0, fz, fy, g, sd, front) => {
-      if (front) frontLeg(B, P, sd, g, [x, by - 0.4, z0], fz, fy, d.k, d.splay);
-      else if (P.legs !== 4) hindLeg(B, P, sd, g, [x, by - 1.8, z0], fz, fy, d.k, d.splay);
+  // as quatro patas (v0.48): o ombro e o quadril andam com o corpo (mo.at) e a pata fica no chão no apoio (st.legs); nas
+  // pernas abertas (d.splay) a pata fica do lado de fora do ombro e o cotovelo aponta para fora. noHind: sem traseiras
+  // (a cauda enrolada do Lagarto e do Crocodilo); tuck: recolhidas no casco (a Tartaruga de corpo enrolado)
+  function quadPaws(B, P, st, mo, d) {
+    const k = d.k;
+    [[d.fx, d.fz, G.fl, 1, true], [-d.fx, d.fz, G.fr, -1, true], [d.hx, d.hz, G.hl, 1, false], [-d.hx, d.hz, G.hr, -1, false]].forEach(([x, z, g, sd, front], i) => {
+      const kk = front ? k : d.hk || k;
+      if (d.tuck) { const q = mo.at([x * 1.05, d.by - 1.8, z]); B.E(q[0], q[1], q[2], 1.4, 1.0, 1.4, M.body, { k: 0.6, g }); return; }
+      if (!front && d.noHind) return;
+      const L = st.legs[i], sp = front ? d.splay : d.hsplay || d.splay;
+      const foot = [x * sp, 0.9 * kk + L.dy, z + (front ? 0.6 : 0.8) * kk + L.dz];
+      if (front) {
+        const sh = mo.at([x * 0.9, d.by - (d.fy != null ? d.fy : 0.4), z]), h = sh[1] - foot[1];
+        frontLeg(B, P, sd, g, legChain(sh, foot, [Math.max(1.6, h * 0.62), Math.max(1.4, h * 0.56), 0.8 * kk], true, L, sprawl(true, sd)), kk);
+      } else {
+        const hip = mo.at([x, d.by - (d.hy != null ? d.hy : 1.8), z + 0.3]), h = hip[1] - foot[1];
+        const haunch = mo.at([x * 0.95, d.by - (d.hy != null ? d.hy : 1.8) + 1.6 * kk, z]);
+        hindLeg(B, P, sd, g, haunch, legChain(hip, foot, [Math.max(1.6, h * 0.62), Math.max(1.4, h * 0.56), 0.9 * kk], false, L, sprawl(false, sd)), kk);
+      }
     });
-    if (P.legs !== 4) {
-      const tz = d.tz;
-      tail(B, P, [[0, by, tz], [sway, by - 1.4, tz - d.tl * 0.5], [sway * 2, 1.6, tz - d.tl]], d.tr, 1.0, d.k);
-    }
   }
+  // quadrúpede baixo (lagarto e crocodilo): o corpo serpenteia (mo), a cauda vem com ele e balança atrasada
+  function quadBody(B, P, st, mo, d) {
+    const by = d.by, sway = st.tail * 1.2;
+    mo.body(B, () => {
+      if (P.legs === 4) B.T(0, 1.6 * d.k, d.hz + 2, 5.2 * d.k, 1.8 * d.k, M.body, { k: 1, g: G.tail });
+      else tail(B, P, [[0, by, d.tz], [sway * 0.6, by - 1.4, d.tz - d.tl * 0.5], [sway * 1.6, 1.6, d.tz - d.tl]], d.tr, 1.0, d.k);
+    });
+    quadPaws(B, P, st, mo, Object.assign({ noHind: P.legs === 4 }, d));
+  }
+  // a cabeça fica mais parada que o corpo (sobe e desce menos, não inclina junto) e acena no passo
+  const headOf = (st, h) => Object.assign(h, { c: [h.c[0], h.c[1] + st.head, h.c[2]], pitch: st.nod * 6 - st.pitch * 0.8 });
 
   // ---------------- bases ----------------
-  function baseLagarto(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 1.8, bob = -Math.abs(pose.walk || 0) * 0.25;
-    const bw = 5.4, bh = 3.8, bl = 5.6, by = 4.4 + bob;
-    B.E(0, by, -1, bw, bh, bl, M.body, { g: G.body, mat2: M.mark, pat: (x, y) => Math.abs(x / s) < 1.1 && y > (by + bh * 0.62) * s });
-    B.E(0, by - 1.2, 0.6, bw * 0.72, bh * 0.55, bl * 0.72, M.belly, { k: 1.1, g: G.body });
-    quadBody(B, P, pose, { by, fx: bw * 0.72, fz: 2.8, hx: bw * 0.74, hz: -3.6, splay: 1.25, k: 1.1, tz: -bl + 0.6, tl: 6.5, tr: 2.6 });
-    return {
-      head: { c: [0, by + 4.2, bl + 0.4 + lean], k: 1.35 },
-      back: { o: [0, by + bh, -1], k: 1 },
-    };
+  // Lagarto (v0.48): o corpo um pouco mais alto (as pernas abertas à mostra), serpenteando no passo
+  function baseLagarto(B, mon, pose, P, st, parts) {
+    const s = B.s, lean = (pose.atk || 0) * 1.8;
+    const bw = 5.4, bh = 3.8, bl = 5.6, by = 5.6;
+    const mo = bodyMotion(st, [0, by, -1]);
+    mo.body(B, () => {
+      B.E(0, by, -1, bw, bh, bl, M.body, { g: G.body, mat2: M.mark, pat: (x, y) => Math.abs(x / s) < 1.1 && y > (by + bh * 0.62) * s });
+      B.E(0, by - 1.2, 0.6, bw * 0.72, bh * 0.55, bl * 0.72, M.belly, { k: 1.1, g: G.body });
+      parts({ head: headOf(st, { c: [0, by + 4.2, bl + 0.4 + lean], k: 1.35 }), back: { o: [0, by + bh, -1], k: 1 } });
+    });
+    quadBody(B, P, st, mo, { by, fx: bw * 0.72, fz: 2.8, hx: bw * 0.74, hz: -3.6, splay: 1.3, k: 1.1, tz: -bl + 0.6, tl: 6.5, tr: 2.6 });
   }
 
-  function baseTartaruga(B, mon, pose, P) {
-    const s = B.s, lean = (pose.atk || 0) * 1.4, bob = pose.walk ? 0.2 : 0;
-    const by = 4.6 + bob, sw = pose.walk || 0;
-    B.E(0, by + 1.4, -0.6, 6.6, 4.8, 7.2, M.shell, { k: 0.5, g: G.deco, mat2: M.shellLine, pat: shellPat(s, -0.6) });
-    B.T(0, by - 1.0, -0.6, 6.5, 0.9, M.belly, { k: 0.4, g: G.deco });
-    B.E(0, by - 1.7, -0.4, 5.6, 1.5, 6.4, M.belly, { k: 0.8, g: G.body });
-    B.C(0, by - 0.6, 5.0, 0, by + 0.2, 6.6 + lean, 1.9, 1.7, M.body, { k: 1.0, g: G.body });   // pescoço
+  // Tartaruga (v0.48): o casco balança devagar de um lado para o outro e as patas curtas e abertas andam uma de cada vez
+  function baseTartaruga(B, mon, pose, P, st, parts) {
+    const s = B.s, lean = (pose.atk || 0) * 1.4;
+    const by = 4.8;
     const tuck = P.legs === 4;   // "Corpo Enrolado": recolhida no casco
-    quadLegs({ fx: 5.0, fz: 3.6, hx: 5.0, hz: -4.2, stride: 1.4 }, pose, (x, z0, fz, fy, g, sd, front) => {
-      if (tuck) { B.E(x * 1.05, by - 1.8, z0, 1.4, 1.0, 1.4, M.body, { k: 0.6, g }); return; }
-      if (front) frontLeg(B, P, sd, g, [x, by - 1.2, z0], fz, fy, 0.9, 1.12);
-      else hindLeg(B, P, sd, g, [x, by - 2.0, z0], fz, fy, 0.85, 1.1);
+    const mo = bodyMotion(st, [0, by, -0.6]);
+    mo.body(B, () => {
+      B.E(0, by + 1.4, -0.6, 6.6, 4.8, 7.2, M.shell, { k: 0.5, g: G.deco, mat2: M.shellLine, pat: shellPat(s, -0.6) });
+      B.T(0, by - 1.0, -0.6, 6.5, 0.9, M.belly, { k: 0.4, g: G.deco });
+      B.E(0, by - 1.7, -0.4, 5.6, 1.5, 6.4, M.belly, { k: 0.8, g: G.body });
+      B.C(0, by - 0.6, 5.0, 0, by + 0.2, 6.6 + lean, 1.9, 1.7, M.body, { k: 1.0, g: G.body });   // pescoço
+      if (!tuck) tail(B, P, [[0, by - 1.4, -6.6], [st.tail * 0.8, 1.6, -9.2]], 1.3, 0.5, 0.7);
+      parts({ head: headOf(st, { c: [0, by + 1.6, 8.0 + lean], k: 1.2 }), back: { o: [0, by + 6.1, -0.8], k: 0.9 } });
     });
-    if (!tuck) tail(B, P, [[0, by - 1.4, -6.6], [sw, 1.6, -9.2]], 1.3, 0.5, 0.7);
-    return {
-      head: { c: [0, by + 1.6, 8.0 + lean], k: 1.2 },
-      back: { o: [0, by + 6.1, -0.8], k: 0.9 },
-    };
+    quadPaws(B, P, st, mo, { by, fx: 5.0, fz: 3.6, hx: 5.0, hz: -4.2, k: 0.9, hk: 0.85, splay: 1.12, hsplay: 1.1, fy: 1.2, hy: 2.0, tuck });
   }
 
   // Serpente: rasteja como a Dama das Águas. O corpo longo fica todo no chão em S, com manchas escuras no lombo, e uma
@@ -139,7 +174,7 @@
   // em render.js); a frente se ergue como uma naja, de ventre claro, com a cabeça olhando para a frente. A cauda muda
   // com as pernas: anéis, clava, espinhos no lombo, perninhas ao longo do corpo ou a ponta enrolada no chão. Golpe: o
   // bote (o pescoço estica para a frente e para baixo); preparação: o pescoço recua e empina; desmaio: a frente tomba.
-  function baseSerpente(B, mon, pose, P) {
+  function baseSerpente(B, mon, pose, P, st, parts) {
     const s = B.s, a = pose.atk || 0, lunge = Math.max(0, a), rear = Math.max(0, -a), w = pose.walk || 0;
     const thick = P.legs === 0 ? 1.16 : 1, curl = P.legs === 4;
     // ---------- corpo deitado em S, da frente (onde o pescoço sobe) até a cauda ----------
@@ -208,27 +243,28 @@
     }
     tailTip(B, [te.x + (te.x - tp.x) * 0.3, te.y + 0.2, te.z + (te.z - tp.z) * 0.3], 0.75);
     const top = neck[3];
-    return {
+    parts({
       head: { c: [top[0], top[1] + lerp(1.4, 0.4, fall), top[2] + 1.5], k: 0.92 },
       arms: { at: (sd) => [neck[1][0] + sd * 1.7, neck[1][1] + 0.9, neck[1][2] + 1.5], k: 0.9 },
       back: { o: [neck[2][0], neck[2][1] - 0.2, neck[2][2] - 1.2], pitch: lerp(-74, 0, fall), k: 0.62 },
-    };
+    });
   }
 
-  function baseCrocodilo(B, mon, pose, P) {
-    const lean = (pose.atk || 0) * 2, bob = pose.walk ? 0.2 : 0;
-    const bw = 5.8, bh = 3.2, bl = 6.8, by = 3.6 + bob;
-    B.E(0, by, -1.2, bw, bh, bl, M.body, { g: G.body });
-    B.E(0, by - 1.0, 0, bw * 0.8, bh * 0.5, bl * 0.8, M.belly, { k: 1.0, g: G.body });
-    for (let i = 0; i < 5; i++) for (const sd of [1, -1]) B.E(sd * 1.7, by + bh * 0.9, 3.4 - i * 2.3, 0.9, 0.6, 0.9, M.mark, { k: 0.4, g: G.body });
-    quadBody(B, P, pose, { by: by + 0.6, fx: bw * 0.78, fz: 3.4, hx: bw * 0.8, hz: -4.2, splay: 1.35, k: 0.9, tz: -bl + 1, tl: 8, tr: 2.8 });
-    return {
-      head: { c: [0, by + 2.0, bl + 1.0 + lean], k: 1.25, snout: 1.15 },
-      back: { o: [0, by + bh + 0.3, -1.8], k: 1.05 },
-    };
+  // Crocodilo (v0.48): no "passo alto" dos crocodilos, a barriga fora do chão, as patas abertas e a coluna serpenteando
+  function baseCrocodilo(B, mon, pose, P, st, parts) {
+    const lean = (pose.atk || 0) * 2;
+    const bw = 5.8, bh = 3.2, bl = 6.8, by = 4.8;
+    const mo = bodyMotion(st, [0, by, -1.2]);
+    mo.body(B, () => {
+      B.E(0, by, -1.2, bw, bh, bl, M.body, { g: G.body });
+      B.E(0, by - 1.0, 0, bw * 0.8, bh * 0.5, bl * 0.8, M.belly, { k: 1.0, g: G.body });
+      for (let i = 0; i < 5; i++) for (const sd of [1, -1]) B.E(sd * 1.7, by + bh * 0.9, 3.4 - i * 2.3, 0.9, 0.6, 0.9, M.mark, { k: 0.4, g: G.body });
+      parts({ head: headOf(st, { c: [0, by + 2.0, bl + 1.0 + lean], k: 1.25, snout: 1.15 }), back: { o: [0, by + bh + 0.3, -1.8], k: 1.05 } });
+    });
+    quadBody(B, P, st, mo, { by: by + 0.6, fx: bw * 0.78, fz: 3.4, hx: bw * 0.8, hz: -4.2, splay: 1.4, k: 0.9, tz: -bl + 1, tl: 8, tr: 2.8 });
   }
 
-  function baseDinossauro(B, mon, pose, P) {
+  function baseDinossauro(B, mon, pose, P, st, parts) {
     const s = B.s, lean = (pose.atk || 0) * 1.8, sw = pose.walk || 0;
     const by = 7.4 + (-Math.abs(pose.walk || 0) * 0.4);
     B.E(0, by, -0.6, 4.8, 4.8, 5.0, M.body, { g: G.body, rot: [0, -20, 0], mat2: M.mark, pat: (x, y) => Math.abs(x / s) < 1.1 && y > (by + 3.2) * s });
@@ -248,11 +284,11 @@
     const tl = [[0, by + 0.2, -4.4], [sw, by - 0.8, -7.8], [sw * 2, by - 2.2, -10.6]];
     if (P.legs === 4) { tail(B, P, tl.slice(0, 2), 2.8, 1.8, 1); B.T(sw * 1.4, by - 2.2, -9.0, 2.4, 1.2, M.body, { k: 0.8, g: G.tail, rot: [90, 90, 0] }); }
     else tail(B, P, tl, 2.8, 0.9, 1);
-    return {
+    parts({
       head: { c: [0, by + 5.8, 5.4 + lean], k: 1.4 },
       arms: { at: (sd) => [sd * 3.0, by + 1.6, 3.6 + lean * 0.4], k: 0.85 },
       back: { o: [0, by + 4.0, -1.6], pitch: 15, k: 1 },
-    };
+    });
   }
 
   const BASES = [baseLagarto, baseTartaruga, baseSerpente, baseCrocodilo, baseDinossauro];
@@ -262,7 +298,7 @@
   // 3 chifruda (três chifres) · 4 capuz de naja (capuz com "óculos")
   function head(B, P, h, el, pal) {
     const s = B.s;
-    B.push(h.c, 0, 0, 0, h.k);
+    B.push(h.c, 0, h.pitch || 0, 0, h.k);
     const hw = P.head === 1 ? 4.8 : P.head === 4 ? 3.9 : 4.4;
     if (P.head === 2) {
       B.E(0, 0.8, -1.6, 7.6, 5.8, 1.2, M.mark, { k: 0.8, g: G.ear });
@@ -343,16 +379,20 @@
   function reptile(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     EL = mon.element;
-    const K = (BASES[P.body] || baseLagarto)(B, mon, pose, P);
-    if (K.arms) for (const sd of [1, -1]) arm(B, P, sd, sd > 0 ? G.armL : G.armR, K.arms.at(sd), K.arms.k, pose);
-    head(B, P, K.head, mon.element, pal);
-    back(B, mon.element, K.back);
+    const st = gaitState(pose, GAIT[P.body] || {});
+    // os braços, a cabeça e o enfeite das costas entram com o corpo (no quadrúpede, dentro do corpo andando)
+    (BASES[P.body] || baseLagarto)(B, mon, pose, P, st, (K) => {
+      if (K.arms) for (const sd of [1, -1]) arm(B, P, sd, sd > 0 ? G.armL : G.armR, K.arms.at(sd), K.arms.k, pose);
+      head(B, P, K.head, mon.element, pal);
+      back(B, mon.element, K.back);
+    });
     return B;
   }
 
   const SCALE = [0.98, 0.98, 0.95, 0.92, 0.92];
   Models.register('reptile', {
     build: reptile,
+    gait: (mon) => GAIT[mon.parts.body] || null,
     scale: (mon) => SCALE[mon.parts.body] || 0.98,
     yaw: (mon) => (mon.parts.body === 2 || mon.parts.body === 4 ? { front: 26, side: 90, back: 154 } : null),
     hovers: () => false,

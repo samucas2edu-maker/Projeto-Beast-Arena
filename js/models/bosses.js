@@ -12,10 +12,35 @@
 (() => {
   const { M, G, eyePattern, mouthPattern, builder, spike, zigSpike, spark, flame, flameFan, ember, bubble, bubbles,
     waterSail, rockPlate, rockCluster, crystal, crystalCluster, moss, spine, drawSpine, rampList,
-    membraneWing, featherWing, headSteady, tailLag, wingGlide, v3, ik2, rot3, mulv } = Models.kit;
+    membraneWing, featherWing, headSteady, tailLag, wingGlide, v3, ik2, rot3, mulv, gaitState, bodyMotion, legChain, drawLeg } = Models.kit;
   const DEG = Math.PI / 180;
   const { rampHex } = Forge;
   const K = packRgba(22, 16, 30, 255);
+  // o passo dos chefes de quatro patas (v0.48, Models.kit.gaitState): o passo em quatro tempos (três patas no chão quase
+  // o tempo todo), pesado, com o corpo balançando o peso; a passada (o quanto a pata anda no apoio) no tamanho de cada um
+  const TIGER_GAIT = { gait: 'walk', stride: 5.2, lift: 2.4, bob: 0.4, pitch: 1.0, roll: 1.8, nod: 0.6 };
+  const WOLF_GAIT = { gait: 'walk', stride: 4.6, lift: 2.2, bob: 0.4, pitch: 1.2, roll: 2.0, nod: 0.8 };
+  const CHIMERA_GAIT = { gait: 'walk', stride: 4.4, lift: 2.0, bob: 0.5, pitch: 1.4, roll: 3.0, nod: 0.9 };
+  const EMBER_GAIT = { gait: 'walk', stride: 4.6, lift: 1.6, bob: 0.3, pitch: 0.8, roll: 2.4, yaw: 6, nod: 0.5 };
+  const HYDRA_GAIT = { gait: 'walk', stride: 4.2, lift: 1.6, bob: 0.35, pitch: 0.8, roll: 3.0, yaw: 3, nod: 0.3 };
+  const TURTLE_GAIT = { gait: 'walk', stride: 3.8, lift: 1.4, bob: 0.25, pitch: 0.6, roll: 1.4, nod: 0.8 };
+  const GOLEM_GAIT = { gait: 'walk', stride: 4.4, lift: 1.8, bob: 0.5, pitch: 1.0, roll: 2.6, nod: 0.6 };
+  // as quatro patas de um chefe (v0.48): legs = [[x, z, grupo, dianteira], ...] na ordem fl, fr, hl, hr. O ombro e a anca
+  // andam com o corpo (mo.at, na altura o.hipY(dianteira)) e a pata fica no chão no apoio (st.legs); o.extra(dianteira)
+  // = um desvio da pata (o bote, a preparação), o.chain = as opções de Models.kit.legChain, o.draw(c, dianteira, grupo,
+  // lado) desenha a perna pelas juntas
+  function bossLegs(B, st, mo, legs, o) {
+    const pawY = o.pawY != null ? o.pawY : 1.0;
+    legs.forEach(([x, z, g, front], i) => {
+      const L = st.legs[i], sd = x > 0 ? 1 : -1, hip = mo.at([x, o.hipY(front), z]);
+      const ex = o.extra ? o.extra(front) : null;
+      const foot = [x * (o.splay || 1.03) + (ex ? ex[0] : 0), pawY + L.dy + (ex ? ex[1] : 0), z + (o.pawZ != null ? o.pawZ : 0.9) + L.dz + (ex ? ex[2] : 0)];
+      const top = front ? hip : [hip[0], hip[1] - (o.hipDrop != null ? o.hipDrop : 1.0), hip[2]], h = top[1] - pawY;
+      const ch = typeof o.chain === 'function' ? o.chain(front, sd) : o.chain;
+      const c = legChain(top, foot, front ? [h * 0.44, h * 0.4, h * 0.24] : [h * 0.46, h * 0.46, h * 0.38], front, L, ch);
+      o.draw(c, front, g, sd);
+    });
+  }
 
   // ---------------- cores do chefe ----------------
   // Cada chefe troca os materiais pelas cores dele (o resto fica como o da família): '#hex', { c: '#hex',
@@ -230,57 +255,66 @@
   // ============================================================
   function wolfKing(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.atk || 0;
+    const atk = pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 7.6 + rear * 0.9 - Math.abs(w) * 0.3;
-    // tronco: ombros altos e largos, quadril baixo
-    B.E(0, by - 0.8, -3.6, 4.0, 3.8, 5.8, M.body, { g: G.body });
-    B.E(0, by + 1.6 + rear * 0.6, 2.4 + lunge * 0.8, 5.2, 5.4, 4.8, M.body, { k: 2.4, g: G.body });
-    // juba clara em volta dos ombros e do pescoço
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 10 - 0.5) * 3.4, x = Math.sin(a) * 4.4, y = by + 2.2 + Math.cos(a) * 2.8;
-      spike(B, x, y, 5.6 + lunge, x * 1.3, y - 0.4, 3.4 + lunge * 0.6, 1.3, M.mark, { g: G.body });
-    }
-    B.E(0, by + 1.0 + rear * 0.6, 6.0 + lunge, 3.0, 3.2, 1.8, M.mark, { k: 1.4, g: G.body });           // peito da juba
-    for (let i = 0; i < 4; i++) moss(B, (i % 2 ? 1 : -1) * 1.1, by + 3.4 - i * 0.5, -1.6 - i * 2.2, 1.7 - i * 0.2, G.body);
-    // colar de pedra com runas acesas
-    B.T(0, by + 2.8 + rear * 0.6, 5.2 + lunge, 3.2, 0.8, M.stone, { k: 0.4, g: G.deco, rot: [0, 70, 0] });
-    for (const sd of [-1, 0, 1]) B.E(sd * 2.1, by + 1.4 + rear * 0.6, 7.3 + lunge - Math.abs(sd) * 0.9, 0.65, 0.65, 0.45, M.glow, { k: 0, g: G.deco });
-    // patas grossas com braçadeiras de casca e garras
-    const leg = (x, z, g, ph, front) => {
-      const lift = Math.max(0, ph) * 1.2, zf = z + ph * 2.2;
-      B.C(x, by - (front ? 0.2 : 1.6), z, x, 1.6 + lift, zf, front ? 1.9 : 1.7, 1.3, M.body, { k: 1.0, g });
-      B.C(x, by - 3.0, z + 0.1, x * 1.02, 2.6 + lift, zf + 0.2, 1.45, 1.2, M.wood, { k: 0.4, g });   // casca
-      B.E(x, 0.9 + lift, zf + 0.8, 1.4, 0.85, 1.7, M.dark, { k: 0.4, g });
-      for (const d of [-0.6, 0, 0.6]) B.C(x + d, 0.6 + lift, zf + 1.9, x + d * 1.2, 0.2 + lift, zf + 3.0, 0.36, 0.1, M.claw, { k: 0, g });
-    };
-    leg(3.1, 3.6 - rear, G.fl, w, true); leg(-3.1, 3.6 - rear, G.fr, -w, true);
-    leg(2.9, -7.0, G.hl, -w, false); leg(-2.9, -7.0, G.hr, w, false);
-    // cauda cheia, baixa (ondula)
-    B.limb([[0, by - 0.4, -8.8], [w * 1.2, by - 0.2, -11.8], [w * 2.0, by - 1.6, -14.4]], 2.0, 1.4, M.body, { k: 1.2, g: G.tail });
-    B.E(w * 2.4, by - 2.2, -15.4, 1.7, 1.5, 2.1, M.mark, { k: 1.0, g: G.tail });
-    // cabeça baixa, para a frente
-    const hy = by + 3.2 + rear * 3.0 - lunge * 1.4, hz = 8.6 + lunge * 3.4 - rear * 1.2;
-    const open = lunge * 1.4 + rear * 0.9;
-    B.C(0, by + 2.4, 5.2 + lunge, 0, hy - 0.4, hz - 1.6, 2.7, 2.3, M.body, { k: 1.4, g: G.head });
-    B.E(0, hy, hz, 3.0, 2.7, 3.0, M.body, { k: 1.3, g: G.head });
-    B.E(0, hy - 0.8, hz + 3.2, 1.8, 1.35, 2.9, M.body, { k: 1.0, g: G.head });                         // focinho longo
-    B.E(0, hy + 0.9, hz + 1.4, 2.6, 0.8, 1.9, M.body2, { k: 0.8, g: G.head });                         // cenho franzido
-    B.E(0, hy - 0.2, hz + 5.9, 0.8, 0.6, 0.6, M.dark, { k: 0, g: G.head });                           // nariz
-    B.E(0, hy - 2.1 - open, hz + 2.8, 1.5, 0.55, 2.4, M.belly, { k: 0.6, g: G.head });               // mandíbula
-    for (const sd of [1, -1]) {
-      for (const dz of [4.2, 5.2]) B.C(sd * 0.85, hy - 1.5, hz + dz, sd * 0.9, hy - 2.7 - open * 0.6, hz + dz + 0.2, 0.32, 0.1, M.claw, { k: 0, g: G.head });   // presas
-      B.C(sd * 2.0, hy + 1.8, hz - 1.0, sd * 3.0, hy + 3.8, hz - 2.4, 1.0, 0.25, M.body, { k: 0.6, g: G.ear });                    // orelhas para trás
-      // galhada de árvore, larga e alta, com folhas
-      const b0 = [sd * 1.5, hy + 2.4, hz - 1.4];
-      B.limb([b0, [sd * 3.0, hy + 5.4, hz - 2.8], [sd * 5.4, hy + 8.0, hz - 4.2], [sd * 8.2, hy + 9.6, hz - 5.0]], 0.8, 0.3, M.wood, { k: 0.3, g: G.ear });
-      B.C(sd * 3.0, hy + 5.4, hz - 2.8, sd * 5.8, hy + 6.2, hz - 1.2, 0.45, 0.15, M.wood, { k: 0.2, g: G.ear });
-      B.C(sd * 5.4, hy + 8.0, hz - 4.2, sd * 5.2, hy + 11.4, hz - 5.6, 0.4, 0.12, M.wood, { k: 0.2, g: G.ear });
-      B.C(sd * 3.8, hy + 6.6, hz - 3.4, sd * 3.2, hy + 9.4, hz - 3.2, 0.35, 0.12, M.wood, { k: 0.2, g: G.ear });
-      for (const [x, y, z] of [[8.0, 9.8, -5.0], [5.8, 6.4, -1.2], [5.2, 11.6, -5.6], [3.2, 9.6, -3.2]]) B.E(sd * x, hy + y, hz + z, 0.9, 0.65, 0.9, M.leaf, { k: 0.4, g: G.ear });
-    }
-    B.E(0, hy + 1.6, hz + 2.4, 0.4, 0.4, 0.3, M.glow, { k: 0, g: G.deco });                              // runa na testa
-    B.headEyes(0, hy + 0.3, hz + 0.3, 3.0, 2.7, 3.0, 34, 0.3, eyePattern('glow', 1.0, glowEye(WOLF.eye(mon))));
+    const by = 8.8 + rear * 0.9;   // v0.48: mais alto, as patas grossas à mostra
+    // o passo (v0.48): o andar pesado do lobo ancestral, a cabeça baixa balançando com os ombros
+    const st = gaitState(pose, WOLF_GAIT), mo = bodyMotion(st, [0, by, -1.6]);
+    mo.body(B, () => {
+      // tronco: ombros altos e largos, quadril baixo
+      B.E(0, by - 0.8, -3.6, 4.0, 3.8, 5.8, M.body, { g: G.body });
+      B.E(0, by + 1.6 + rear * 0.6, 2.4 + lunge * 0.8, 5.2, 5.4, 4.8, M.body, { k: 2.4, g: G.body });
+      for (const sd of [1, -1]) B.E(sd * 3.0, by - 0.6, -6.4, 2.4, 3.0, 2.8, M.body, { k: 1.6, g: G.body });   // ancas
+      // juba clara em volta dos ombros e do pescoço
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 10 - 0.5) * 3.4, x = Math.sin(a) * 4.4, y = by + 2.2 + Math.cos(a) * 2.8;
+        spike(B, x, y, 5.6 + lunge, x * 1.3, y - 0.4, 3.4 + lunge * 0.6, 1.3, M.mark, { g: G.body });
+      }
+      B.E(0, by + 1.0 + rear * 0.6, 6.0 + lunge, 3.0, 3.2, 1.8, M.mark, { k: 1.4, g: G.body });           // peito da juba
+      for (let i = 0; i < 4; i++) moss(B, (i % 2 ? 1 : -1) * 1.1, by + 3.4 - i * 0.5, -1.6 - i * 2.2, 1.7 - i * 0.2, G.body);
+      // colar de pedra com runas acesas
+      B.T(0, by + 2.8 + rear * 0.6, 5.2 + lunge, 3.2, 0.8, M.stone, { k: 0.4, g: G.deco, rot: [0, 70, 0] });
+      for (const sd of [-1, 0, 1]) B.E(sd * 2.1, by + 1.4 + rear * 0.6, 7.3 + lunge - Math.abs(sd) * 0.9, 0.65, 0.65, 0.45, M.glow, { k: 0, g: G.deco });
+      // cauda cheia, baixa (balança atrasada no passo)
+      const w = st.tail;
+      B.limb([[0, by - 0.4, -8.8], [w * 1.2, by - 0.2, -11.8], [w * 2.0, by - 1.6, -14.4]], 2.0, 1.4, M.body, { k: 1.2, g: G.tail });
+      B.E(w * 2.4, by - 2.2, -15.4, 1.7, 1.5, 2.1, M.mark, { k: 1.0, g: G.tail });
+      // cabeça baixa, para a frente (mais parada que o corpo; acena no passo)
+      const hy = by + 3.2 + rear * 3.0 - lunge * 1.4 + st.head - st.nod * 0.5, hz = 8.6 + lunge * 3.4 - rear * 1.2;
+      const open = lunge * 1.4 + rear * 0.9;
+      B.C(0, by + 2.4, 5.2 + lunge, 0, hy - 0.4, hz - 1.6, 2.7, 2.3, M.body, { k: 1.4, g: G.head });
+      B.E(0, hy, hz, 3.0, 2.7, 3.0, M.body, { k: 1.3, g: G.head });
+      B.E(0, hy - 0.8, hz + 3.2, 1.8, 1.35, 2.9, M.body, { k: 1.0, g: G.head });                         // focinho longo
+      B.E(0, hy + 0.9, hz + 1.4, 2.6, 0.8, 1.9, M.body2, { k: 0.8, g: G.head });                         // cenho franzido
+      B.E(0, hy - 0.2, hz + 5.9, 0.8, 0.6, 0.6, M.dark, { k: 0, g: G.head });                           // nariz
+      B.E(0, hy - 2.1 - open, hz + 2.8, 1.5, 0.55, 2.4, M.belly, { k: 0.6, g: G.head });               // mandíbula
+      for (const sd of [1, -1]) {
+        for (const dz of [4.2, 5.2]) B.C(sd * 0.85, hy - 1.5, hz + dz, sd * 0.9, hy - 2.7 - open * 0.6, hz + dz + 0.2, 0.32, 0.1, M.claw, { k: 0, g: G.head });   // presas
+        B.C(sd * 2.0, hy + 1.8, hz - 1.0, sd * 3.0, hy + 3.8, hz - 2.4, 1.0, 0.25, M.body, { k: 0.6, g: G.ear });                    // orelhas para trás
+        // galhada de árvore, larga e alta, com folhas
+        const b0 = [sd * 1.5, hy + 2.4, hz - 1.4];
+        B.limb([b0, [sd * 3.0, hy + 5.4, hz - 2.8], [sd * 5.4, hy + 8.0, hz - 4.2], [sd * 8.2, hy + 9.6, hz - 5.0]], 0.8, 0.3, M.wood, { k: 0.3, g: G.ear });
+        B.C(sd * 3.0, hy + 5.4, hz - 2.8, sd * 5.8, hy + 6.2, hz - 1.2, 0.45, 0.15, M.wood, { k: 0.2, g: G.ear });
+        B.C(sd * 5.4, hy + 8.0, hz - 4.2, sd * 5.2, hy + 11.4, hz - 5.6, 0.4, 0.12, M.wood, { k: 0.2, g: G.ear });
+        B.C(sd * 3.8, hy + 6.6, hz - 3.4, sd * 3.2, hy + 9.4, hz - 3.2, 0.35, 0.12, M.wood, { k: 0.2, g: G.ear });
+        for (const [x, y, z] of [[8.0, 9.8, -5.0], [5.8, 6.4, -1.2], [5.2, 11.6, -5.6], [3.2, 9.6, -3.2]]) B.E(sd * x, hy + y, hz + z, 0.9, 0.65, 0.9, M.leaf, { k: 0.4, g: G.ear });
+      }
+      B.E(0, hy + 1.6, hz + 2.4, 0.4, 0.4, 0.3, M.glow, { k: 0, g: G.deco });                              // runa na testa
+      B.headEyes(0, hy + 0.3, hz + 0.3, 3.0, 2.7, 3.0, 34, 0.3, eyePattern('glow', 1.0, glowEye(WOLF.eye(mon))));
+    });
+    // patas grossas (v0.48: cotovelo, punho e jarrete de verdade), com braçadeiras de casca e garras
+    bossLegs(B, st, mo, [[3.1, 3.6 - rear, G.fl, true], [-3.1, 3.6 - rear, G.fr, true], [3.0, -7.0, G.hl, false], [-3.0, -7.0, G.hr, false]], {
+      hipY: (front) => by - (front ? 0.4 : 1.2),
+      draw: (c, front, g) => {
+        drawLeg(B, c, front ? [2.3, 1.75, 1.4, 1.25] : [2.4, 1.6, 1.3, 1.2], M.body, g, { k: 1.0 });
+        // braçadeira de casca no antebraço (dianteira) ou na canela (traseira)
+        B.C(lerp(c.knee[0], c.ank[0], 0.2), lerp(c.knee[1], c.ank[1], 0.2), lerp(c.knee[2], c.ank[2], 0.2), lerp(c.knee[0], c.ank[0], 0.85), lerp(c.knee[1], c.ank[1], 0.85), lerp(c.knee[2], c.ank[2], 0.85), front ? 1.9 : 1.7, front ? 1.55 : 1.4, M.wood, { k: 0.3, g });
+        B.at(c.foot, 0, c.tilt, 0, 1, () => {
+          B.E(0, 0, 0.3, 1.5, 0.9, 1.8, M.dark, { k: 0.4, g });
+          for (const d of [-0.6, 0, 0.6]) B.C(d, -0.3, 1.4, d * 1.2, -0.7, 2.5, 0.36, 0.1, M.claw, { k: 0, g });
+        });
+      },
+    });
     B.hover = 0;
     return B;
   }
@@ -421,42 +455,68 @@
   // ============================================================
   function golem(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 12.6 + rear * 1.2 - Math.abs(w) * 0.4;
-    // pernas-pilar
-    for (const sd of [1, -1]) {
-      const g = sd > 0 ? G.hl : G.hr, ph = sd * w, lift = Math.max(0, ph) * 1.2;
-      B.X(sd * 3.6, 3.6 + lift, ph * 1.8, 2.6, 3.8, 2.8, 1.0, M.stone, { k: 0.6, g, rot: [0, sd * 8, 0] });
-      B.X(sd * 3.8, 1.0 + lift, ph * 1.8 + 0.8, 3.0, 1.2, 3.4, 0.8, M.rock, { k: 0.4, g });
+    const by = 12.6 + rear * 1.2;
+    // o passo (v0.48): anda apoiado nos punhos, como um gorila, em quatro tempos; o tronco balança o peso de um lado para
+    // o outro e a cabeça afundada acompanha o ombro. st.legs: [punho +x, punho -x, perna +x, perna -x]
+    const st = gaitState(pose, GOLEM_GAIT), mo = bodyMotion(st, [0, by, 0]);
+    // um bloco de pedra ao longo de um osso (a → b), da largura hx × hz e com a quina arredondada em r
+    const slab = (a, b, hx, hz, r, mat, o) => {
+      const d = v3.sub(b, a), len = v3.len(d) || 1;
+      B.at([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], 0, Math.atan2(-d[2], -d[1]) / DEG, Math.atan2(d[0], Math.hypot(d[1], d[2])) / DEG, 1,
+        () => B.X(0, 0, 0, hx, len / 2, hz, r, mat, o));
+    };
+    // pernas-pilar (v0.48): coxa e canela de pedra (o joelho dobra um pouco para a frente no balanço) e o pé de rocha
+    for (const [i, sd] of [[2, 1], [3, -1]]) {
+      const g = sd > 0 ? G.hl : G.hr, L = st.legs[i];
+      const hip = mo.at([sd * 3.6, 7.4, -0.4]), foot = [sd * 3.8, 1.3 + L.dy, 0.6 + L.dz];
+      const reach = v3.len(v3.sub(foot, hip)), l = Math.max(3.3, reach / 1.9);
+      const j = ik2(hip, foot, l, l, [0, 0, 1]);
+      slab(hip, j.el, 2.4, 2.6, 1.0, M.stone, { k: 0.6, g });
+      slab(j.el, foot, 2.2, 2.4, 0.9, M.stone, { k: 0.5, g });
+      B.E(j.el[0] * 1.08, j.el[1], j.el[2] + 0.6, 1.5, 1.4, 1.3, M.rock, { k: 0.4, g });              // a rótula de rocha
+      B.at(foot, 0, -L.flex * 14, 0, 1, () => B.X(0, -0.3, 0.4, 3.0, 1.2, 3.4, 0.8, M.rock, { k: 0.4, g }));
     }
-    // tronco de rocha
-    B.X(0, by - 2.4, -0.6, 5.4, 3.4, 4.2, 1.8, M.stone, { k: 1.4, g: G.body, rot: [0, 0, 0] });
-    B.E(0, by + 2.6 + rear * 0.6, 0.8 + lunge * 1.2, 7.8, 5.8, 5.6, M.stone, { k: 2.0, g: G.body });
-    for (const sd of [1, -1]) B.E(sd * 7.4, by + 5.0 + rear, 0 + lunge, 3.8, 3.2, 3.6, M.rock, { k: 1.2, g: G.body });   // ombros
-    // cristal no peito (pulsa) e rachaduras que brilham
-    B.E(0, by + 2.8 + rear * 0.6, 5.8 + lunge * 1.2, 1.9, 2.4, 1.2, M.glow, { k: 0, g: G.deco });
-    crystal(B, 0, by + 1.6 + rear * 0.6, 5.6 + lunge * 1.2, 0, by + 4.8 + rear * 0.6, 6.4 + lunge * 1.2, 1.2, M.crystal, G.deco);
-    for (const [x0, y0, x1, y1] of [[-1.8, 3.8, -4.2, 6.4], [1.8, 1.4, 4.6, -0.6], [-1.4, 0.8, -3.6, -1.8]]) B.C(x0, by + y0, 6.0 + lunge, x1, by + y1, 5.2 + lunge, 0.32, 0.18, M.glow, { k: 0, g: G.deco });
-    // musgo e cristais nas costas
-    for (const [x, z] of [[-4, -2], [3, -3], [0, -4.6]]) moss(B, x, by + 6.6 + rear, z, 2.0, G.body);
-    crystalCluster(B, 0, by + 5.4, -4.8, 1.2, 3, { back: 1.2, g: G.body });
-    // cabeça pequena, afundada entre os ombros
-    const hy = by + 8.4 + rear * 1.4 - lunge * 1.2, hz = 3.6 + lunge * 2.4;
-    B.X(0, hy, hz, 2.4, 2.0, 2.2, 0.9, M.stone, { k: 0.8, g: G.head });
-    B.X(0, hy + 1.2, hz + 0.6, 2.8, 0.7, 2.0, 0.5, M.rock, { k: 0.4, g: G.head });                          // sobrancelha
-    for (const sd of [1, -1]) B.eye(sd * 1.0, hy - 0.2, hz + 2.3, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye(GOLEM.eye(mon)) }), 0.2);
+    mo.body(B, () => {
+      // tronco de rocha
+      B.X(0, by - 2.4, -0.6, 5.4, 3.4, 4.2, 1.8, M.stone, { k: 1.4, g: G.body, rot: [0, 0, 0] });
+      B.E(0, by + 2.6 + rear * 0.6, 0.8 + lunge * 1.2, 7.8, 5.8, 5.6, M.stone, { k: 2.0, g: G.body });
+      for (const sd of [1, -1]) B.E(sd * 7.4, by + 5.0 + rear, 0 + lunge, 3.8, 3.2, 3.6, M.rock, { k: 1.2, g: G.body });   // ombros
+      // cristal no peito (pulsa) e rachaduras que brilham
+      B.E(0, by + 2.8 + rear * 0.6, 5.8 + lunge * 1.2, 1.9, 2.4, 1.2, M.glow, { k: 0, g: G.deco });
+      crystal(B, 0, by + 1.6 + rear * 0.6, 5.6 + lunge * 1.2, 0, by + 4.8 + rear * 0.6, 6.4 + lunge * 1.2, 1.2, M.crystal, G.deco);
+      for (const [x0, y0, x1, y1] of [[-1.8, 3.8, -4.2, 6.4], [1.8, 1.4, 4.6, -0.6], [-1.4, 0.8, -3.6, -1.8]]) B.C(x0, by + y0, 6.0 + lunge, x1, by + y1, 5.2 + lunge, 0.32, 0.18, M.glow, { k: 0, g: G.deco });
+      // musgo e cristais nas costas
+      for (const [x, z] of [[-4, -2], [3, -3], [0, -4.6]]) moss(B, x, by + 6.6 + rear, z, 2.0, G.body);
+      crystalCluster(B, 0, by + 5.4, -4.8, 1.2, 3, { back: 1.2, g: G.body });
+      // cabeça pequena, afundada entre os ombros (acena devagar com o passo)
+      const hy = by + 8.4 + rear * 1.4 - lunge * 1.2 + st.head - st.nod * 0.5, hz = 3.6 + lunge * 2.4;
+      B.X(0, hy, hz, 2.4, 2.0, 2.2, 0.9, M.stone, { k: 0.8, g: G.head });
+      B.X(0, hy + 1.2, hz + 0.6, 2.8, 0.7, 2.0, 0.5, M.rock, { k: 0.4, g: G.head });                          // sobrancelha
+      for (const sd of [1, -1]) B.eye(sd * 1.0, hy - 0.2, hz + 2.3, 0, 0, 1, () => Models.kit.pat(['GG'], { G: glowEye(GOLEM.eye(mon)) }), 0.2);
+    });
     // braços enormes apoiados nos punhos (golpe com a mão: o punho da frente, o de -x, sobe na preparação e desce
-    // esmagando à frente; o outro só acompanha)
-    for (const sd of [1, -1]) {
-      const g = sd > 0 ? G.armL : G.armR, lead = sd < 0;
+    // esmagando à frente; o outro só acompanha). No passo, cada punho fica parado no chão no apoio e vai à frente num arco;
+    // o cotovelo aponta para fora e para trás
+    for (const [i, sd] of [[0, 1], [1, -1]]) {
+      const g = sd > 0 ? G.armL : G.armR, lead = sd < 0, L = st.legs[i];
       const up = lead ? rear * 7 - lunge * 1.5 : rear * 2;
-      const sh = [sd * 8.2, by + 4.4 + rear, lunge], el = [sd * 10.4, by - 1.4 + up * 0.7, 2.6 + lunge * (lead ? 3.6 : 1.6)];
-      const fist = [sd * (lead ? 10.2 - lunge * 3.6 : 10.2), 3.2 + up + Math.max(0, sd * w) * 0.8, 5.0 + lunge * (lead ? 7.0 : 2.4) + sd * w * 1.6];
-      B.C(sh[0], sh[1], sh[2], el[0], el[1], el[2], 2.6, 2.2, M.stone, { k: 1.0, g });
-      B.C(el[0], el[1], el[2], fist[0], fist[1] + 1.6, fist[2], 2.2, 2.0, M.stone, { k: 1.0, g });
-      B.X(fist[0], fist[1], fist[2], 2.8, 2.6, 2.8, 1.2, M.rock, { k: 0.8, g, rot: [0, sd * 12, 0] });
-      crystal(B, sh[0], sh[1] + 2.4, sh[2] - 0.6, sh[0] * 1.1, sh[1] + 5.4, sh[2] - 1.8, 0.9, M.crystal, g);
+      const sh = mo.at([sd * 8.2, by + 4.4 + rear, lunge]);
+      const fist = [sd * (lead ? 10.2 - lunge * 3.6 : 10.2), 2.9 + up + L.dy, 5.0 + lunge * (lead ? 7.0 : 2.4) + L.dz];
+      const wrist = [fist[0], fist[1] + 1.8, fist[2] - 0.4];
+      const reach = v3.len(v3.sub(wrist, sh)), l = Math.max(7.2, reach / 1.94);
+      const j = ik2(sh, wrist, l, l, [sd * 0.9, -0.1, -0.6]);
+      B.C(sh[0], sh[1], sh[2], j.el[0], j.el[1], j.el[2], 2.6, 2.2, M.stone, { k: 1.0, g });
+      B.C(j.el[0], j.el[1], j.el[2], wrist[0], wrist[1], wrist[2], 2.2, 2.0, M.stone, { k: 1.0, g });
+      B.E(j.el[0] * 1.05, j.el[1], j.el[2] - 0.6, 1.9, 1.7, 1.7, M.rock, { k: 0.6, g });                       // o cotovelo de rocha
+      // o punho: os nós dos dedos no chão no apoio; no balanço vira um pouco para trás
+      B.at(fist, sd * 12, -L.flex * 22, 0, 1, () => {
+        B.X(0, 0, 0, 2.8, 2.6, 2.8, 1.2, M.rock, { k: 0.8, g });
+        for (const d of [-1.3, 0, 1.3]) B.X(d, -1.6, 2.2, 0.7, 0.8, 0.7, 0.3, M.stone, { k: 0.2, g });
+      });
+      const top = mo.at([sd * 8.2, by + 6.8 + rear, lunge - 0.6]);
+      crystal(B, top[0], top[1], top[2], top[0] * 1.1, top[1] + 3.0, top[2] - 1.2, 0.9, M.crystal, g);
     }
     B.hover = 0;
     return B;
@@ -537,10 +597,14 @@
   // ============================================================
   function emberLord(mon, pose) {
     const B = builder(mon.size), s = B.s;
-    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 6.2 + rear * 1.2 - Math.abs(w) * 0.3;
+    const by = 7.0 + rear * 1.2;   // v0.48: um pouco mais alto, os cotovelos abertos à mostra
+    // o passo (v0.48): o andar de salamandra, de pernas abertas para os lados, a coluna virando de um lado para o outro
+    // (yaw) e a cauda ondulando atrás
+    const st = gaitState(pose, EMBER_GAIT), mo = bodyMotion(st, [0, by, -2.4]), w = st.tail;
     const cracks = (x, y, z) => Math.abs(Math.sin(x * 0.7 / s + z * 0.35 / s) + Math.sin(z * 0.6 / s - y * 0.4 / s) * 0.8) < 0.12 && y > (by - 2.6) * s;
+    mo.body(B, () => {
     // tronco baixo e largo com o magma nas fendas; o peito sobe ao empinar
     B.E(0, by, -2.6, 7.0, 4.6, 9.4, M.body, { g: G.body, mat2: M.flameCore, pat: cracks });
     B.E(0, by + 0.8 + rear, 5.0 + lunge, 6.4, 5.0, 5.2, M.body, { k: 2.4, g: G.body, mat2: M.flameCore, pat: cracks });
@@ -551,14 +615,6 @@
       flameFan(B, 0, y, z, 1.25 - i * 0.1, 1, { h: 4.2 - i * 0.3, back: 0.7 });
       for (const sd of [1, -1]) spike(B, sd * 1.6, y - 0.6, z - 0.8, sd * 2.4, y + 2.0 - i * 0.2, z - 1.8, 0.7, M.horn, { g: G.body });
     }
-    // patas curtas e grossas, viradas para fora, com garras
-    const leg = (x, z, g, ph) => {
-      const lift = Math.max(0, ph) * 1.3, zf = z + ph * 2.2;
-      B.C(x, by - 1.0, z, x * 1.35, 1.8 + lift, zf + 0.8, 2.2, 1.6, M.body, { k: 1.2, g });
-      B.E(x * 1.4, 0.9 + lift, zf + 1.4, 2.0, 0.9, 2.2, M.dark, { k: 0.5, g });
-      for (const d of [-0.8, 0, 0.8]) B.C(x * 1.4 + d, 0.7 + lift, zf + 2.6, x * 1.4 + d * 1.3, 0.2 + lift, zf + 4.0, 0.46, 0.12, M.claw, { k: 0, g });
-    };
-    leg(4.8, 4.8 - rear, G.fl, w); leg(-4.8, 4.8 - rear, G.fr, -w); leg(5.2, -7.6, G.hl, -w); leg(-5.2, -7.6, G.hr, w);
     // cauda grossa com a labareda na ponta
     const tail = spine(8, { z0: -11, z1: -26, y0: by - 0.6, y1: 1.6, r0: 3.4, r1: 1.0, amp: 3.0 + Math.abs(w), waves: 0.7, phase: w * 1.2, lift: 1.0 });
     drawSpine(B, tail, M.body, { k: 1.1, g: G.tail });
@@ -567,7 +623,7 @@
     flameFan(B, te.x, te.y + 0.8, te.z - 0.6, 1.5, 3, { h: 3.8, back: 0.8, g: G.tail });
     // cabeça larga e pesada: sobrancelha, dois pares de chifres, mandíbula com lava; a boca acende na preparação e
     // cospe fogo no golpe
-    const hy = by + 3.6 + rear * 3.4 - lunge * 1.2, hz = 11.0 + lunge * 4.4 - rear * 1.6;
+    const hy = by + 3.6 + rear * 3.4 - lunge * 1.2 + st.head - st.nod * 0.4, hz = 11.0 + lunge * 4.4 - rear * 1.6;
     const open = lunge * 2.2 + rear * 1.0;
     B.C(0, by + 1.4, 7.0 + lunge, 0, hy - 0.4, hz - 2.6, 3.9, 3.3, M.body, { k: 1.4, g: G.head });
     B.E(0, hy, hz, 4.8, 3.3, 5.0, M.body, { k: 1.4, g: G.head });
@@ -587,6 +643,20 @@
       B.C(0, hy - 1.4 - open * 0.5, fz + 0.4, 0, hy - 2.0, fz + 5.0 * lunge, 0.9, 1.6 * lunge, M.flameCore, { k: 0, g: G.deco });
     }
     B.headEyes(0, hy + 1.0, hz + 0.8, 4.8, 3.3, 5.0, 42, 0.2, eyePattern('glow', 1.0, glowEye(EMBER.eye(mon))));
+    });
+    // patas curtas e grossas, abertas para os lados (v0.48: o cotovelo e o joelho para fora, como as salamandras), com o
+    // magma nas fendas e as garras; a pata fica parada no chão enquanto o corpo passa
+    bossLegs(B, st, mo, [[4.8, 4.8 - rear, G.fl, true], [-4.8, 4.8 - rear, G.fr, true], [5.2, -7.6, G.hl, false], [-5.2, -7.6, G.hr, false]], {
+      hipY: () => by - 1.0, hipDrop: 0.4, splay: 1.42, pawZ: 1.4,
+      chain: (front, sd) => ({ pole: front ? [sd, 0.25, -0.35] : [sd, 0.25, 0.35], hock: 14, carpus: 4, fold: front ? 70 : 30 }),
+      draw: (c, front, g) => {
+        drawLeg(B, c, [2.4, 2.0, 1.75, 1.6], M.body, g, { k: 1.1, skin: { mat2: M.flameCore, pat: cracks } });
+        B.at(c.foot, 0, c.tilt, 0, 1, () => {
+          B.E(0, 0, 0.5, 2.0, 0.9, 2.2, M.dark, { k: 0.5, g });
+          for (const d of [-0.8, 0, 0.8]) B.C(d, -0.2, 1.7, d * 1.3, -0.7, 3.1, 0.46, 0.12, M.claw, { k: 0, g });
+        });
+      },
+    });
     B.hover = 0;
     return B;
   }
@@ -708,24 +778,24 @@
   // ============================================================
   function hydra(mon, pose) {
     const B = builder(mon.size);
-    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 5.0 + rear * 0.6 - Math.abs(w) * 0.3;
+    const by = 6.2 + rear * 0.6;   // v0.48: um pouco mais alto, as patas de lagarto à mostra
+    // o passo (v0.48): pesado, em quatro tempos, o corpo rolando de um lado para o outro; os pescoços balançam cada um no
+    // seu ritmo enquanto ela anda
+    const st = gaitState(pose, HYDRA_GAIT), mo = bodyMotion(st, [0, by, -1.6]), w = st.tail;
+    mo.body(B, () => {
     B.E(0, by, -2.6, 7.0, 4.8, 7.4, M.body, { g: G.body });
     B.E(0, by + 0.8, 2.0 + lunge * 0.6, 6.0, 4.6, 4.2, M.body, { k: 2.2, g: G.body });
     B.E(0, by - 2.2, 2.6 + lunge * 0.6, 4.2, 1.6, 3.4, M.belly, { k: 1.0, g: G.body });
     for (const [x, z] of [[-3.6, -3.4], [3.2, -4.6], [0, -6.6], [4.6, 0.4]]) moss(B, x, by + 4.2 - Math.abs(x) * 0.15, z, 2.0, G.body);
     for (const [x, z] of [[-5.6, -1.0], [5.8, -2.6], [-4.4, -6.0]]) B.C(x, by + 1.6, z, x * 1.08, by - 1.8, z + 0.4, 0.8, 0.45, M.water, { k: 0.5, g: G.body });   // lama escorrendo
     for (let i = 0; i < 7; i++) B.C(-4.4 + i * 1.5, by + 3.4, -4 - (i % 3), -4.8 + i * 1.6, by + 6.8 + (i % 2), -4.6 - (i % 3), 0.3, 0.1, M.leaf, { k: 0, g: G.deco });   // juncos
-    for (const [x, z, g, ph] of [[5.2, 3.8, G.fl, w], [-5.2, 3.8, G.fr, -w], [5.4, -6.4, G.hl, -w], [-5.4, -6.4, G.hr, w]]) {
-      B.C(x, by - 1.4, z, x * 1.1, 1.0 + Math.max(0, ph), z + ph * 1.6 + 0.8, 2.0, 1.6, M.body, { k: 1.0, g });
-      for (const d of [-0.7, 0, 0.7]) B.C(x * 1.1 + d, 0.6 + Math.max(0, ph), z + ph * 1.6 + 1.8, x * 1.1 + d * 1.3, 0.2, z + ph * 1.6 + 3.0, 0.4, 0.1, M.horn, { k: 0, g });
-    }
-    B.limb([[0, by - 1, -9], [w * 2, 2.6, -13.2], [w * 3, 0.8, -16.2]], 2.6, 1.2, M.body, { k: 1.0, g: G.tail });
+    B.limb([[0, by - 1, -9], [w * 2, 2.6 + (by - 5.0) * 0.6, -13.2], [w * 3, 0.8 + (by - 5.0) * 0.4, -16.2]], 2.6, 1.2, M.body, { k: 1.0, g: G.tail });
     // cinco pescoços em S e as cabeças, cada uma com o seu jeito
     const NECKS = [[-11.0, 14.2, 6.4, G.neck2, 1.05, 'jaw'], [-6.0, 19.2, 8.2, G.neck3, 1.15, 'horn'], [0, 22.8, 9.4, G.head, 1.4, 'crest'], [6.0, 19.2, 8.2, G.seg, 1.15, 'horn'], [11.0, 14.2, 6.4, G.seg + 1, 1.05, 'jaw']];
     NECKS.forEach(([x, y, z, g, big, kind], i) => {
-      const ph = Math.sin(i * 1.9 + w * 2.2) * 0.9;
+      const ph = Math.sin(i * 1.9 + (st.on ? st.ph * Math.PI * 2 * (1 + (i % 2) * 0.5) : 0)) * 0.9;
       const hx = x + ph * 0.7, hy = y + rear * 2.6 - lunge * 4.0 + ph, hz = z + lunge * 4.8 - rear * 1.8;
       const base = [x * 0.26, by + 2.8, 2.4];
       const p1 = [x * 0.55 + ph * 0.2, by + (hy - by) * 0.4, 1.4], p2 = [x * 0.82 + ph * 0.4, by + (hy - by) * 0.72, 3.6 + (hz - 2.4) * 0.3];
@@ -749,6 +819,19 @@
         if (j < 4) B.C(hx + (t + 0.12) * 2.6 * big, hy + 1.6 * big, hz - 1.6 * big, hx + (t + 0.12) * 3.6 * big, hy + (2.8 - Math.abs(t + 0.12) * 1.4) * big, hz - 2.6 * big, 0.55 * big, 0.2, M.leaf, { k: 0.4, g });
       }
       B.headEyes(hx, hy + 0.2, hz, 2.1 * big, 1.7 * big, 2.5 * big, 40, 0.2, eyePattern('glow', 1.0, glowEye(HYDRA.eye(mon))));
+    });
+    });
+    // quatro patas curtas de lagarto (v0.48: cotovelo e joelho para fora, a pata parada no chão no apoio), garras de chifre
+    bossLegs(B, st, mo, [[5.2, 3.8, G.fl, true], [-5.2, 3.8, G.fr, true], [5.4, -6.4, G.hl, false], [-5.4, -6.4, G.hr, false]], {
+      hipY: () => by - 1.4, hipDrop: 0.4, splay: 1.16, pawZ: 1.2,
+      chain: (front, sd) => ({ pole: front ? [sd * 0.7, 0.2, -0.7] : [sd * 0.7, 0.2, 0.7], hock: 16, fold: front ? 70 : 32 }),
+      draw: (c, front, g) => {
+        drawLeg(B, c, [2.3, 1.9, 1.65, 1.5], M.body, g, { k: 1.0 });
+        B.at(c.foot, 0, c.tilt, 0, 1, () => {
+          B.E(0, 0, 0.4, 1.8, 0.85, 2.0, M.body, { k: 0.5, g });
+          for (const d of [-0.7, 0, 0.7]) B.C(d, -0.2, 1.4, d * 1.3, -0.7, 2.6, 0.4, 0.1, M.horn, { k: 0, g });
+        });
+      },
     });
     B.hover = 0;
     return B;
@@ -891,67 +974,78 @@
   // ============================================================
   function snowTiger(mon, pose) {
     const B = builder(mon.size), s = B.s;
-    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 7.6 + rear * 1.1 - Math.abs(w) * 0.3;
+    const by = 9.0 + rear * 1.1;   // v0.48: mais alto, as pernas fortes à mostra
+    // o passo (v0.48): o andar de caçador em quatro tempos, o corpo balançando o peso de um ombro para o outro
+    const st = gaitState(pose, TIGER_GAIT), mo = bodyMotion(st, [0, by, -2.4]);
     // listras de tigre: faixas finas e onduladas que descem pelo corpo (só em cima: a barriga é lisa)
     const stripes = (x, y, z) => {
       const u = z / s * 0.8 + Math.sin(y / s * 0.5 + Math.abs(x) / s * 0.3) * 1.2;
       return Math.abs(Math.sin(u)) < 0.3 && y / s > by - 2.2;
     };
-    // tronco longo: ombros altos e largos, quadril musculoso
-    B.E(0, by - 0.3, -3.6, 4.2, 3.8, 6.8, M.body, { g: G.body, mat2: M.mark, pat: stripes });
-    B.E(0, by + 1.2 + rear * 0.7, 2.6 + lunge * 0.8, 4.9, 4.9, 4.6, M.body, { k: 2.4, g: G.body, mat2: M.mark, pat: stripes });
-    B.E(0, by - 2.6, -0.6, 3.2, 1.4, 7.4, M.belly, { k: 1.4, g: G.body });                                      // barriga clara
-    for (const sd of [1, -1]) B.E(sd * 2.6, by - 0.2, -7.2, 2.6, 3.4, 3.2, M.body, { k: 1.6, g: G.body, mat2: M.mark, pat: stripes });   // ancas
-    // a couraça de gelo: cristais pontudos saindo dos ombros e das ancas, espinhos de gelo ao longo da espinha
-    for (const sd of [1, -1]) {
-      const sy = by + 3.0 + rear * 0.7, sz = 3.0 + lunge * 0.8;
-      for (const [dx, dy, dz, r] of [[1.6, 3.2, -1.2, 0.95], [2.6, 1.8, -0.4, 0.8], [0.8, 3.6, -2.4, 0.75], [2.2, 0.4, 1.2, 0.7]]) crystal(B, sd * 3.4, sy, sz, sd * (3.4 + dx), sy + dy, sz + dz, r, M.crystal, G.body);
-      for (const [dx, dy, dz, r] of [[1.4, 2.6, -1.6, 0.85], [2.2, 1.2, -0.6, 0.7]]) crystal(B, sd * 3.2, by + 1.8, -7.0, sd * (3.2 + dx), by + 1.8 + dy, -7.0 + dz, r, M.crystal, G.body);
-    }
-    for (let i = 0; i < 7; i++) {
-      const z = 4.2 - i * 2.05, y = by + 3.8 - i * 0.24 + (i < 3 ? rear * 0.7 : 0), h = 2.9 - Math.abs(i - 2) * 0.32;
-      crystal(B, 0, y - 0.7, z, 0, y + h, z - 1.5, 0.95, M.crystal, G.body);
-      if (i % 2) for (const sd of [1, -1]) crystal(B, sd * 1.2, y - 0.9, z, sd * 2.2, y + h * 0.6, z - 1.1, 0.6, M.crystal, G.body);
-    }
-    // patas: as da frente com braçadeiras de gelo; garras largas
-    const leg = (x, z, g, ph, front) => {
-      const lift = Math.max(0, ph) * 1.3 + (front ? lunge * 1.6 : 0), zf = z + ph * 2.4 + (front ? lunge * 2.2 : 0);
-      B.C(x, by - (front ? 0.6 : 1.4), z, x * 1.03, 2.0 + lift, zf, front ? 2.1 : 1.9, 1.45, M.body, { k: 1.0, g, mat2: M.mark, pat: stripes });
-      if (front) B.C(x * 1.02, by - 2.4, z + 0.3, x * 1.03, 3.0 + lift, zf + 0.2, 1.75, 1.5, M.crystal, { k: 0.3, g });
-      B.E(x * 1.03, 1.0 + lift, zf + 0.9, 1.7, 1.0, 2.0, M.body, { k: 0.5, g });
-      for (const d of [-0.7, 0, 0.7]) B.C(x * 1.03 + d, 0.7 + lift, zf + 2.3, x * 1.03 + d * 1.2, 0.2 + lift, zf + 3.5, 0.38, 0.1, M.claw, { k: 0, g });
-    };
-    leg(3.1, 3.6 - rear, G.fl, w, true); leg(-3.1, 3.6 - rear, G.fr, -w, true);
-    leg(3.3, -7.6, G.hl, -w, false); leg(-3.3, -7.6, G.hr, w, false);
-    // cauda longa erguida em curva, com o leque de cristais na ponta
-    const tail = spine(8, { z0: -9.6, z1: -21, y0: by - 0.2, y1: by + 2.6, r0: 1.5, r1: 0.95, amp: 2.2 + Math.abs(w), waves: 0.7, phase: w * 1.2, lift: 2.4 });
-    drawSpine(B, tail, M.body, { k: 1.0, g: G.tail, mat2: M.mark, pat: stripes });
-    const te = tail[tail.length - 1];
-    for (const [dx, dy, dz] of [[0, 3.2, -1.6], [1.4, 2.2, -1.9], [-1.4, 2.2, -1.9], [0, 1.0, -2.8]]) crystal(B, te.x, te.y, te.z, te.x + dx, te.y + dy, te.z + dz, 0.75, M.crystal, G.tail);
-    // cabeça grande: focinho claro, presas de sabre, juba de geada nas bochechas, coroa de gelo
-    const hy = by + 3.1 + rear * 3.2 - lunge * 1.2, hz = 8.6 + lunge * 3.6 - rear * 1.3;
-    const open = lunge * 1.5 + rear * 1.6;
-    const hstr = (x, y, z) => Math.abs(Math.sin(Math.abs(x) / s * 1.7 + y / s * 0.4)) < 0.16 && y / s > hy + 0.6;
-    B.C(0, by + 2.2, 5.2 + lunge, 0, hy - 0.6, hz - 1.8, 3.0, 2.7, M.body, { k: 1.4, g: G.head, mat2: M.mark, pat: stripes });
-    B.E(0, hy, hz, 3.9, 3.3, 3.5, M.body, { k: 1.3, g: G.head, mat2: M.mark, pat: hstr });
-    B.E(0, hy - 1.0, hz + 3.0, 2.7, 1.8, 2.5, M.belly, { k: 1.0, g: G.head });                                  // focinho
-    B.E(0, hy - 0.05, hz + 5.2, 0.95, 0.65, 0.55, M.dark, { k: 0, g: G.head });                                // nariz
-    B.E(0, hy - 2.5 - open, hz + 2.6, 2.1, 0.65, 2.4, M.belly, { k: 0.6, g: G.head });                         // mandíbula
-    if (open > 0.3) B.E(0, hy - 1.8 - open * 0.5, hz + 3.6, 1.7, 0.4 + open * 0.3, 1.8, M.dark, { k: 0, g: G.head });
-    for (const sd of [1, -1]) {
-      B.C(sd * 1.1, hy - 1.4, hz + 4.2, sd * 1.15, hy - 5.0 - open * 0.25, hz + 4.6, 0.52, 0.12, M.claw, { k: 0, g: G.head });   // sabres
-      for (let i = 0; i < 4; i++) spike(B, sd * 2.6, hy - 0.8 + i * 0.7, hz - 0.4 - i * 0.5, sd * 4.6, hy - 1.6 + i * 1.0, hz - 2.0 - i * 0.6, 1.0, M.foam, { g: G.head });   // geada
-      B.C(sd * 2.1, hy + 2.0, hz - 0.8, sd * 2.8, hy + 3.8, hz - 1.5, 0.95, 0.3, M.body, { k: 0.6, g: G.ear });
-      B.E(sd * 2.7, hy + 3.5, hz - 1.4, 0.45, 0.55, 0.3, M.dark, { k: 0, g: G.ear });
-      crystal(B, sd * 1.3, hy + 2.5, hz - 0.2, sd * 2.2, hy + 4.6, hz - 1.6, 0.6, M.crystal, G.ear);
-    }
-    crystal(B, 0, hy + 2.6, hz - 0.3, 0, hy + 6.0, hz - 2.2, 0.9, M.crystal, G.ear);                           // coroa de gelo
-    if (rear > 0.3) {                                                                                           // o rugido: nuvenzinhas de geada saindo da boca
-      for (let i = 0; i < 3; i++) B.E(Math.sin(i * 2.1) * 1.2, hy - 1.2 + i * 1.1, hz + 6.6 + i * 2.6, 0.7 + i * 0.3, 0.6 + i * 0.25, 0.7 + i * 0.3, M.foam, { k: 0, g: G.deco + 1 + i });
-    }
-    B.headEyes(0, hy + 0.5, hz + 0.6, 3.9, 3.3, 3.5, 32, 0.5, eyePattern('glow', 1.1, glowEye(TIGER.eye(mon))));
+    mo.body(B, () => {
+      // tronco longo: ombros altos e largos, quadril musculoso
+      B.E(0, by - 0.3, -3.6, 4.2, 3.8, 6.8, M.body, { g: G.body, mat2: M.mark, pat: stripes });
+      B.E(0, by + 1.2 + rear * 0.7, 2.6 + lunge * 0.8, 4.9, 4.9, 4.6, M.body, { k: 2.4, g: G.body, mat2: M.mark, pat: stripes });
+      B.E(0, by - 2.6, -0.6, 3.2, 1.4, 7.4, M.belly, { k: 1.4, g: G.body });                                      // barriga clara
+      for (const sd of [1, -1]) B.E(sd * 2.6, by - 0.2, -7.2, 2.6, 3.4, 3.2, M.body, { k: 1.6, g: G.body, mat2: M.mark, pat: stripes });   // ancas
+      for (const sd of [1, -1]) B.E(sd * 3.0, by + 0.6 + rear * 0.6, 3.0 + lunge * 0.8, 2.2, 3.0, 2.6, M.body, { k: 1.6, g: G.body, mat2: M.mark, pat: stripes });   // ombros
+      // a couraça de gelo: cristais pontudos saindo dos ombros e das ancas, espinhos de gelo ao longo da espinha
+      for (const sd of [1, -1]) {
+        const sy = by + 3.0 + rear * 0.7, sz = 3.0 + lunge * 0.8;
+        for (const [dx, dy, dz, r] of [[1.6, 3.2, -1.2, 0.95], [2.6, 1.8, -0.4, 0.8], [0.8, 3.6, -2.4, 0.75], [2.2, 0.4, 1.2, 0.7]]) crystal(B, sd * 3.4, sy, sz, sd * (3.4 + dx), sy + dy, sz + dz, r, M.crystal, G.body);
+        for (const [dx, dy, dz, r] of [[1.4, 2.6, -1.6, 0.85], [2.2, 1.2, -0.6, 0.7]]) crystal(B, sd * 3.2, by + 1.8, -7.0, sd * (3.2 + dx), by + 1.8 + dy, -7.0 + dz, r, M.crystal, G.body);
+      }
+      for (let i = 0; i < 7; i++) {
+        const z = 4.2 - i * 2.05, y = by + 3.8 - i * 0.24 + (i < 3 ? rear * 0.7 : 0), h = 2.9 - Math.abs(i - 2) * 0.32;
+        crystal(B, 0, y - 0.7, z, 0, y + h, z - 1.5, 0.95, M.crystal, G.body);
+        if (i % 2) for (const sd of [1, -1]) crystal(B, sd * 1.2, y - 0.9, z, sd * 2.2, y + h * 0.6, z - 1.1, 0.6, M.crystal, G.body);
+      }
+      // cauda longa erguida em curva, com o leque de cristais na ponta (balança atrasada no passo)
+      const w = st.tail;
+      const tail = spine(8, { z0: -9.6, z1: -21, y0: by - 0.2, y1: by + 2.6, r0: 1.5, r1: 0.95, amp: 2.2 + Math.abs(w) * 0.8, waves: 0.7, phase: w * 1.2, lift: 2.4 });
+      drawSpine(B, tail, M.body, { k: 1.0, g: G.tail, mat2: M.mark, pat: stripes });
+      const te = tail[tail.length - 1];
+      for (const [dx, dy, dz] of [[0, 3.2, -1.6], [1.4, 2.2, -1.9], [-1.4, 2.2, -1.9], [0, 1.0, -2.8]]) crystal(B, te.x, te.y, te.z, te.x + dx, te.y + dy, te.z + dz, 0.75, M.crystal, G.tail);
+      // cabeça grande: focinho claro, presas de sabre, juba de geada nas bochechas, coroa de gelo; fica mais parada que o
+      // corpo e acena no passo
+      const hy = by + 3.1 + rear * 3.2 - lunge * 1.2 + st.head - st.nod * 0.5, hz = 8.6 + lunge * 3.6 - rear * 1.3;
+      const open = lunge * 1.5 + rear * 1.6;
+      const hstr = (x, y, z) => Math.abs(Math.sin(Math.abs(x) / s * 1.7 + y / s * 0.4)) < 0.16 && y / s > hy + 0.6;
+      B.C(0, by + 2.2, 5.2 + lunge, 0, hy - 0.6, hz - 1.8, 3.0, 2.7, M.body, { k: 1.4, g: G.head, mat2: M.mark, pat: stripes });
+      B.E(0, hy, hz, 3.9, 3.3, 3.5, M.body, { k: 1.3, g: G.head, mat2: M.mark, pat: hstr });
+      B.E(0, hy - 1.0, hz + 3.0, 2.7, 1.8, 2.5, M.belly, { k: 1.0, g: G.head });                                  // focinho
+      B.E(0, hy - 0.05, hz + 5.2, 0.95, 0.65, 0.55, M.dark, { k: 0, g: G.head });                                // nariz
+      B.E(0, hy - 2.5 - open, hz + 2.6, 2.1, 0.65, 2.4, M.belly, { k: 0.6, g: G.head });                         // mandíbula
+      if (open > 0.3) B.E(0, hy - 1.8 - open * 0.5, hz + 3.6, 1.7, 0.4 + open * 0.3, 1.8, M.dark, { k: 0, g: G.head });
+      for (const sd of [1, -1]) {
+        B.C(sd * 1.1, hy - 1.4, hz + 4.2, sd * 1.15, hy - 5.0 - open * 0.25, hz + 4.6, 0.52, 0.12, M.claw, { k: 0, g: G.head });   // sabres
+        for (let i = 0; i < 4; i++) spike(B, sd * 2.6, hy - 0.8 + i * 0.7, hz - 0.4 - i * 0.5, sd * 4.6, hy - 1.6 + i * 1.0, hz - 2.0 - i * 0.6, 1.0, M.foam, { g: G.head });   // geada
+        B.C(sd * 2.1, hy + 2.0, hz - 0.8, sd * 2.8, hy + 3.8, hz - 1.5, 0.95, 0.3, M.body, { k: 0.6, g: G.ear });
+        B.E(sd * 2.7, hy + 3.5, hz - 1.4, 0.45, 0.55, 0.3, M.dark, { k: 0, g: G.ear });
+        crystal(B, sd * 1.3, hy + 2.5, hz - 0.2, sd * 2.2, hy + 4.6, hz - 1.6, 0.6, M.crystal, G.ear);
+      }
+      crystal(B, 0, hy + 2.6, hz - 0.3, 0, hy + 6.0, hz - 2.2, 0.9, M.crystal, G.ear);                           // coroa de gelo
+      if (rear > 0.3) {                                                                                           // o rugido: nuvenzinhas de geada saindo da boca
+        for (let i = 0; i < 3; i++) B.E(Math.sin(i * 2.1) * 1.2, hy - 1.2 + i * 1.1, hz + 6.6 + i * 2.6, 0.7 + i * 0.3, 0.6 + i * 0.25, 0.7 + i * 0.3, M.foam, { k: 0, g: G.deco + 1 + i });
+      }
+      B.headEyes(0, hy + 0.5, hz + 0.6, 3.9, 3.3, 3.5, 32, 0.5, eyePattern('glow', 1.1, glowEye(TIGER.eye(mon))));
+    });
+    // as quatro patas (v0.48): ombro e anca andando com o corpo, a pata parada no chão no apoio e, no balanço, o punho
+    // fechando (dianteira) e o jarrete dobrando (traseira); as da frente com a braçadeira de gelo; garras largas. No bote,
+    // as patas da frente vão esticadas para a frente
+    bossLegs(B, st, mo, [[3.1, 3.6 - rear, G.fl, true], [-3.1, 3.6 - rear, G.fr, true], [3.3, -7.6, G.hl, false], [-3.3, -7.6, G.hr, false]], {
+      hipY: (front) => by - (front ? 0.6 : 1.2), extra: (front) => (front ? [0, lunge * 1.6, lunge * 2.2] : null),
+      draw: (c, front, g) => {
+        drawLeg(B, c, front ? [2.4, 1.8, 1.45, 1.3] : [2.6, 1.65, 1.3, 1.2], M.body, g, { k: 1.0, skin: { mat2: M.mark, pat: stripes } });
+        if (front) B.C(lerp(c.knee[0], c.ank[0], 0.25), lerp(c.knee[1], c.ank[1], 0.25), lerp(c.knee[2], c.ank[2], 0.25), c.ank[0], c.ank[1], c.ank[2], 1.9, 1.6, M.crystal, { k: 0.3, g });   // braçadeira de gelo
+        B.at(c.foot, 0, c.tilt, 0, 1, () => {
+          B.E(0, 0, 0.3, 1.8, 1.0, 2.1, M.body, { k: 0.5, g });
+          for (const d of [-0.7, 0, 0.7]) B.C(d, -0.3, 1.6, d * 1.2, -0.8, 2.8, 0.38, 0.1, M.claw, { k: 0, g });
+        });
+      },
+    });
     B.hover = 0;
     return B;
   }
@@ -967,11 +1061,14 @@
   // ============================================================
   function chimera(mon, pose) {
     const B = builder(mon.size), s = B.s;
-    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 7.0 + rear * 0.5 - Math.abs(w) * 0.4;
+    const by = 8.4 + rear * 0.5;   // v0.48: mais alto, as patas trocadas à mostra
+    // o passo (v0.48): o andar torto de quem tem cada pata de um bicho (o punho de pedra pesa, a pata de felino é leve)
+    const st = gaitState(pose, CHIMERA_GAIT), mo = bodyMotion(st, [0, by, -1.6]), w = st.tail;
     // pontos de costura (atadura) atravessando a carne
     const seams = (x, y, z) => Math.abs(Math.sin(x / s * 0.9 + z / s * 0.42 + Math.sin(y / s * 0.5))) < 0.06;
+    mo.body(B, () => {
     // tronco corcunda, de carne cinza remendada; o peito afunda na preparação (encolhe para dar o bote)
     B.E(0, by + 0.4, -3.0, 4.6, 4.2, 6.2, M.body, { g: G.body, mat2: M.bandage, pat: seams });
     B.E(0, by + 1.4 - rear * 0.8, 2.8 + lunge, 4.4, 4.4, 4.2, M.body, { k: 2.2, g: G.body, mat2: M.bandage, pat: seams });
@@ -997,28 +1094,6 @@
       B.C(ex, by + 2.6, ez, ex * 1.25, by + 6.0, ez - 0.4, 0.35, 0.3, M.steel, { k: 0, g: G.deco });
       spark(B, ex * 1.28, by + 6.4, ez - 0.4, 1.0 + rear * 0.4, G.deco);
     }
-    // patas trocadas: punho de pedra do Colosso (frente esquerda), pata de felino (frente direita), patas de réptil atrás
-    const stone = (x, z, ph) => {
-      const lift = Math.max(0, ph) * 1.1, zf = z + ph * 2.0 + lunge * 1.6;
-      B.C(x, by + 0.6, z, x * 1.2, 2.8 + lift, zf + 0.6, 2.3, 2.0, M.stone, { k: 0.6, g: G.fl });
-      rockPlate(B, x * 1.22, 1.6 + lift, zf + 1.2, 2.0, 1.6, 2.0, [10, 20, 0], M.stone);
-      rockPlate(B, x * 1.1, by - 0.4, z - 0.2, 1.4, 1.2, 1.6, [25, 0, 30], M.rock);
-    };
-    const cat = (x, z, ph) => {
-      const lift = Math.max(0, ph) * 1.3, zf = z + ph * 2.4 + lunge * 2.0;
-      B.C(x, by - 0.2, z, x * 1.04, 1.8 + lift, zf, 1.6, 1.15, M.body2, { k: 0.9, g: G.fr });
-      B.E(x * 1.04, 0.9 + lift, zf + 0.8, 1.35, 0.85, 1.6, M.body2, { k: 0.4, g: G.fr });
-      for (const d of [-0.55, 0, 0.55]) B.C(x * 1.04 + d, 0.7 + lift, zf + 1.9, x * 1.04 + d * 1.2, 0.2 + lift, zf + 3.1, 0.34, 0.1, M.claw, { k: 0, g: G.fr });
-    };
-    const lizard = (x, z, g, ph) => {
-      const lift = Math.max(0, ph) * 1.2, zf = z + ph * 2.2;
-      B.E(x, by - 0.4, z, 2.0, 2.6, 2.6, M.body, { k: 1.4, g });
-      B.C(x, by - 1.6, z + 0.3, x * 1.3, 1.6 + lift, zf + 0.8, 1.7, 1.2, M.body, { k: 1.0, g });
-      B.E(x * 1.35, 0.8 + lift, zf + 1.3, 1.6, 0.8, 1.8, M.dark, { k: 0.4, g });
-      for (const d of [-0.6, 0, 0.6]) B.C(x * 1.35 + d, 0.6 + lift, zf + 2.3, x * 1.35 + d * 1.3, 0.2 + lift, zf + 3.5, 0.4, 0.1, M.horn, { k: 0, g });
-    };
-    stone(3.4, 3.6 - rear, w); cat(-3.1, 3.6 - rear, -w);
-    lizard(3.4, -7.0, G.hl, -w); lizard(-3.4, -7.0, G.hr, w);
     // as asas que não combinam, dobradas no lombo: penas (Fúria dos Céus) de um lado, ossos e membrana rasgada do outro
     const folded = { up: 30 + rear * 18, fold: 0.5 - rear * 0.3, sweep: -16, lag: 4, aoa: 8 };
     featherWing(B, 1, [3.0, by + 3.4, -0.6], folded, { g: G.wingL, L: [2.8, 3.6, 2.6], r: 0.9, mat: M.body2, feather: M.mark, feather2: M.belly, n2: 4, n1: 4, p1: 4.2, p2: 3.4, w: 1.0 });
@@ -1031,7 +1106,7 @@
     B.E(tt.x, tt.y - 0.2, tt.z - 2.2, 0.9, 0.5, 1.0, M.belly, { k: 0.4, g: G.tail });
     for (const sd of [1, -1]) B.eye(tt.x + sd * 0.9, tt.y + 0.8, tt.z - 1.6, sd, 0.2, -0.6, () => Models.kit.pat(['G'], { G: glowEye(CHIMERA.eye(mon)) }), 0.1);
     // cabeça: lobo remendado, chifres de obsidiana, olho de máquina, gosma escorrendo da boca
-    const hy = by + 3.0 + rear * 1.4 - lunge * 1.4, hz = 8.0 + lunge * 3.6 - rear * 1.6;
+    const hy = by + 3.0 + rear * 1.4 - lunge * 1.4 + st.head - st.nod * 0.5, hz = 8.0 + lunge * 3.6 - rear * 1.6;
     const open = lunge * 1.8 + rear * 0.6;
     B.C(0, by + 2.2 - rear * 0.8, 5.0 + lunge, 0, hy - 0.4, hz - 1.6, 2.6, 2.3, M.body, { k: 1.4, g: G.head, mat2: M.bandage, pat: seams });
     B.E(0, hy, hz, 3.0, 2.7, 3.0, M.body, { k: 1.3, g: G.head, mat2: M.bandage, pat: seams });
@@ -1046,6 +1121,33 @@
     }
     B.C(0.6, hy - 2.4 - open, hz + 4.4, 0.7, hy - 4.6 - open, hz + 4.6, 0.45, 0.28, M.goo, { k: 0.2, g: G.head });  // gosma escorrendo
     B.eye(1.2, hy + 0.6, hz + 2.6, 0.5, 0.2, 1, eyePattern('angry', 1.0), 0.2, false, 1);
+    });
+    // patas trocadas (v0.48, com cotovelo, punho e jarrete): o punho de pedra do Colosso na frente esquerda, a pata de
+    // felino na frente direita e patas de réptil atrás, cada uma com o seu peso; no bote as da frente avançam
+    bossLegs(B, st, mo, [[3.4, 3.6 - rear, G.fl, true], [-3.1, 3.6 - rear, G.fr, true], [3.4, -7.0, G.hl, false], [-3.4, -7.0, G.hr, false]], {
+      hipY: (front) => by - (front ? 0.2 : 1.0), extra: (front) => (front ? [0, lunge * 1.2, lunge * 1.8] : null),
+      chain: (front, sd) => (!front ? { hock: 34 } : sd > 0 ? { fold: 50 } : null),
+      draw: (c, front, g, sd) => {
+        if (front && sd > 0) {                                   // o punho de pedra: o braço de rocha e o punho fechado
+          drawLeg(B, c, [2.4, 2.1, 2.0, 1.9], M.stone, g, { k: 0.6 });
+          rockPlate(B, c.knee[0] * 1.08, c.knee[1], c.knee[2] - 0.2, 1.4, 1.2, 1.6, [25, 0, 30], M.rock);
+          B.at(c.foot, 0, c.tilt * 0.5, 0, 1, () => rockPlate(B, 0, 0.6, 0.4, 2.0, 1.6, 2.0, [10, 20, 0], M.stone));
+        } else if (front) {                                      // a pata de felino, mais fina e ágil
+          drawLeg(B, c, [1.7, 1.25, 1.05, 0.95], M.body2, g, { k: 0.9 });
+          B.at(c.foot, 0, c.tilt, 0, 1, () => {
+            B.E(0, 0, 0.3, 1.35, 0.85, 1.6, M.body2, { k: 0.4, g });
+            for (const d of [-0.55, 0, 0.55]) B.C(d, -0.2, 1.3, d * 1.2, -0.7, 2.4, 0.34, 0.1, M.claw, { k: 0, g });
+          });
+        } else {                                                 // as de réptil: coxa grossa, escamas escuras e garras de chifre
+          B.E(c.hip[0], c.hip[1] + 1.0, c.hip[2], 2.0, 2.6, 2.6, M.body, { k: 1.4, g });
+          drawLeg(B, c, [1.8, 1.3, 1.1, 1.0], M.body, g, { k: 1.0, mat3: M.dark });
+          B.at(c.foot, 0, c.tilt, 0, 1, () => {
+            B.E(0, 0, 0.4, 1.6, 0.8, 1.8, M.dark, { k: 0.4, g });
+            for (const d of [-0.6, 0, 0.6]) B.C(d, -0.2, 1.5, d * 1.3, -0.6, 2.7, 0.4, 0.1, M.horn, { k: 0, g });
+          });
+        }
+      },
+    });
     B.hover = 0;
     return B;
   }
@@ -1059,11 +1161,14 @@
   // ============================================================
   function worldTurtle(mon, pose) {
     const B = builder(mon.size), s = B.s;
-    const w = pose.walk || 0, atk = pose.ko > 0 ? 0 : pose.atk || 0;
+    const atk = pose.ko > 0 ? 0 : pose.atk || 0;
     const rear = Math.max(0, -atk), lunge = Math.max(0, atk);
-    const by = 6.0 + rear * 0.6 - Math.abs(w) * 0.25;
+    const by = 6.6 + rear * 0.6;   // v0.48: as patas-pilar à mostra
+    // o passo (v0.48): lento como um elefante, em quatro tempos, as patas-pilar quase retas, o casco balançando devagar
+    const st = gaitState(pose, TURTLE_GAIT), mo = bodyMotion(st, [0, by, 0]), w = st.tail;
     // placas do casco: linhas que se cruzam (o desenho dos escudos)
     const plates = (x, y, z) => { const a = Math.sin(x / s * 0.62 + z / s * 0.36), b = Math.sin(x / s * 0.62 - z / s * 0.36); return Math.abs(a) < 0.08 || Math.abs(b) < 0.08 || Math.abs(Math.sin(y / s * 0.9)) < 0.06; };
+    mo.body(B, () => {
     // corpo por baixo do casco e o plastrão
     B.E(0, by - 1.0, 0, 7.4, 2.6, 10.4, M.body, { k: 1.8, g: G.body });
     B.E(0, by - 2.4, 0.6, 6.4, 1.2, 9.0, M.belly, { k: 1.0, g: G.body, mat2: M.shellLine, pat: plates });
@@ -1095,21 +1200,11 @@
       B.E(0.6 + i * 1.1, y, z, r, r * 0.8, r, M.cloud, { k: 0.3, g: G.seg + 4 + i });
       B.E(0.6 + i * 1.1 + r * 0.7, y - r * 0.3, z - r * 0.3, r * 0.6, r * 0.5, r * 0.6, M.cloud, { k: 0.3, g: G.seg + 4 + i });
     }
-    // patas-pilar com placas de rocha e unhas
-    const leg = (x, z, g, ph, front) => {
-      const lift = Math.max(0, ph) * 1.0, zf = z + ph * 1.8;
-      B.C(x, by - 0.8, z, x * 1.08, 1.4 + lift, zf + 0.4, 2.6, 2.3, M.body, { k: 1.0, g });
-      rockPlate(B, x * 1.12, 3.2 + lift, zf + 0.6, 1.5, 1.2, 1.4, [0, 20, 15], M.rock);
-      B.E(x * 1.08, 0.9 + lift, zf + 0.6, 2.4, 1.0, 2.4, M.body2, { k: 0.5, g });
-      for (const d of [-0.9, 0, 0.9]) B.E(x * 1.08 + d, 0.7 + lift, zf + 2.6, 0.55, 0.5, 0.6, M.horn, { k: 0, g });
-      if (front) rockPlate(B, x * 1.1, by - 1.2, z + 1.0, 1.6, 1.0, 1.3, [10, 0, 25], M.shell);
-    };
-    leg(6.6, 6.2, G.fl, w, true); leg(-6.6, 6.2, G.fr, -w, true); leg(6.8, -6.6, G.hl, -w, false); leg(-6.8, -6.6, G.hr, w, false);
     // cauda curta com espinhos
     B.C(0, by - 0.6, -11.4, w * 0.8, by - 1.6, -15.0, 1.8, 0.6, M.body, { k: 0.8, g: G.tail });
     for (let i = 0; i < 3; i++) spike(B, w * 0.25 * i, by - 0.4 - i * 0.3, -12.2 - i * 1.1, w * 0.25 * i, by + 0.8 - i * 0.3, -12.8 - i * 1.1, 0.5, M.horn, { g: G.tail });
     // cabeça: bico de pedra, sobrancelha pesada, barba de pedras
-    const hy = by + 2.6 + rear * 2.8 - lunge * 0.8, hz = 15.0 + lunge * 4.4 - rear * 0.8;
+    const hy = by + 2.6 + rear * 2.8 - lunge * 0.8 + st.head - st.nod * 0.6, hz = 15.0 + lunge * 4.4 - rear * 0.8;
     const open = lunge * 1.6 + rear * 0.5;
     B.C(0, by - 0.4, 10.0, 0, hy - 0.4, hz - 2.4, 3.2, 3.0, M.body, { k: 1.2, g: G.head });
     B.E(0, hy, hz, 3.9, 3.4, 4.2, M.body, { k: 1.2, g: G.head });
@@ -1119,6 +1214,21 @@
     if (open > 0.3) B.E(0, hy - 1.3 - open * 0.5, hz + 3.4, 1.8, 0.35 + open * 0.3, 1.7, M.flameCore, { k: 0, g: G.head });
     for (let i = 0; i < 5; i++) rockPlate(B, (i - 2) * 0.95, hy - 3.2 - open - (i % 2) * 0.7, hz + 1.6, 0.7, 1.0, 0.7, [0, 0, (i - 2) * 16], M.stone);   // barba de pedras
     B.headEyes(0, hy + 0.6, hz + 0.8, 3.9, 3.4, 4.2, 46, 0.4, eyePattern('glow', 1.1, glowEye(TURTLE.eye(mon))));
+    });
+    // patas-pilar (v0.48): quase retas, como as de um elefante, com placas de rocha e unhas grossas; levantam pouco
+    bossLegs(B, st, mo, [[6.6, 6.2, G.fl, true], [-6.6, 6.2, G.fr, true], [6.8, -6.6, G.hl, false], [-6.8, -6.6, G.hr, false]], {
+      hipY: () => by - 0.8, hipDrop: 0.6, splay: 1.08, pawZ: 0.5,
+      chain: (front) => ({ carpus: 2, hock: 10, fold: front ? 46 : 22 }),
+      draw: (c, front, g) => {
+        drawLeg(B, c, [2.8, 2.5, 2.35, 2.3], M.body, g, { k: 1.0 });
+        rockPlate(B, lerp(c.knee[0], c.ank[0], 0.5) * 1.06, lerp(c.knee[1], c.ank[1], 0.5), lerp(c.knee[2], c.ank[2], 0.5) + 0.4, 1.5, 1.2, 1.4, [0, 20, 15], M.rock);
+        if (front) rockPlate(B, c.knee[0] * 1.06, c.knee[1] + 0.6, c.knee[2] + 0.8, 1.6, 1.0, 1.3, [10, 0, 25], M.shell);
+        B.at(c.foot, 0, c.tilt, 0, 1, () => {
+          B.E(0, -0.1, 0, 2.5, 1.0, 2.5, M.body2, { k: 0.5, g });
+          for (const d of [-0.9, 0, 0.9]) B.E(d, -0.3, 2.0, 0.55, 0.5, 0.6, M.horn, { k: 0, g });
+        });
+      },
+    });
     B.hover = 0;
     return B;
   }
@@ -1444,19 +1554,19 @@
   const bossScale = (base) => (mon) => base * clamp(0.45 + 0.125 * mon.size, 0.5, 1);
   Models.register('boss:dragao_da_tormenta', { build: dragon, palette: DRAGON.palette, scale: bossScale(1), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
   Models.register('boss:dama_das_aguas', { build: serpent, palette: SERPENT.palette, scale: bossScale(1.05), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false, slithers: () => true });
-  Models.register('boss:rei_do_bosque', { build: wolfKing, palette: WOLF.palette, scale: bossScale(1.45), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
+  Models.register('boss:rei_do_bosque', { build: wolfKing, palette: WOLF.palette, scale: bossScale(1.45), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false, gait: () => WOLF_GAIT });
   Models.register('boss:rei_espectral', { build: wraithKing, palette: WRAITH.palette, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
   Models.register('boss:rainha_do_lodo', { build: slimeQueen, palette: SLIME.palette, scale: bossScale(1.35), yaw: () => ({ front: 26, side: 90, back: 154 }), hovers: () => false });
-  Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM.palette, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
+  Models.register('boss:colosso_de_pedra', { build: golem, palette: GOLEM.palette, scale: bossScale(1.1), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false, gait: () => GOLEM_GAIT });
   Models.register('boss:furia_dos_ceus', { build: thunderbird, palette: BIRD.palette, scale: bossScale(1.1), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false, flies: () => true, flyAlt: () => 5 });
-  Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER.palette, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false });
+  Models.register('boss:senhor_das_brasas', { build: emberLord, palette: EMBER.palette, scale: bossScale(1.05), yaw: () => ({ front: 32, side: 90, back: 148 }), hovers: () => false, gait: () => EMBER_GAIT });
   Models.register('boss:guardia_da_alvorada', { build: dawnGuardian, palette: DAWN.palette, scale: bossScale(1.15), yaw: () => ({ front: 22, side: 90, back: 158 }), hovers: () => false, flies: () => true, flyAlt: () => 3 });
-  Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA.palette, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false });
+  Models.register('boss:hidra_do_brejo', { build: hydra, palette: HYDRA.palette, scale: bossScale(1.05), yaw: () => ({ front: 24, side: 90, back: 156 }), hovers: () => false, gait: () => HYDRA_GAIT });
   Models.register('boss:tita_de_basalto', { build: titan, palette: TITAN.palette, scale: bossScale(1.1), yaw: () => ({ front: 28, side: 90, back: 152 }), hovers: () => false });
   Models.register('boss:arauto_do_eclipse', { build: herald, palette: HERALD.palette, scale: bossScale(1.4), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true });
-  Models.register('boss:tigre_da_nevasca', { build: snowTiger, palette: TIGER.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
-  Models.register('boss:quimera_omega', { build: chimera, palette: CHIMERA.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false });
-  Models.register('boss:tartaruga_mundo', { build: worldTurtle, palette: TURTLE.palette, scale: bossScale(1.0), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false });
+  Models.register('boss:tigre_da_nevasca', { build: snowTiger, palette: TIGER.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false, gait: () => TIGER_GAIT });
+  Models.register('boss:quimera_omega', { build: chimera, palette: CHIMERA.palette, scale: bossScale(1.15), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => false, gait: () => CHIMERA_GAIT });
+  Models.register('boss:tartaruga_mundo', { build: worldTurtle, palette: TURTLE.palette, scale: bossScale(1.0), yaw: () => ({ front: 34, side: 90, back: 146 }), hovers: () => false, gait: () => TURTLE_GAIT });
   Models.register('boss:baleia_celeste', { build: skyWhale, palette: WHALE.palette, scale: bossScale(1.0), yaw: () => ({ front: 30, side: 90, back: 150 }), hovers: () => true });
   // A Verdade: os anéis são uma camada à parte (overlay), desenhada a cada quadro em volta do olho (Models.overlay)
   Models.register('boss:a_verdade', { build: truthEye, palette: TRUTH.palette, scale: bossScale(1.25), yaw: () => ({ front: 20, side: 90, back: 160 }), hovers: () => true,

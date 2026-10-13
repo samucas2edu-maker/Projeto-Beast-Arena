@@ -10,8 +10,6 @@
 // =============================================================
 
 const px = (v) => Math.round(v * RS);
-// quem rasteja (serpente): a onda corre pelo corpo em 4 quadros (fase 0, 90, 180 e 270 graus)
-const SLITHER = ['pass', 'walkA', 'walkC', 'walkB'];
 
 // Ícones de status 5x5
 const STATUS_ICONS = {
@@ -344,12 +342,16 @@ class BattleRenderer {
       out.pose = MonsterSprites.flapPose(st.flapPh);
       return out;
     }
-    // andando: o ciclo acompanha a distância percorrida (os pés não "patinam")
+    // andando: o ciclo acompanha a distância percorrida (os pés não "patinam"). v0.48: quem anda em quatro patas avança
+    // pela passada dele (Models.stepLength: a pata parada no chão acompanha o chão) nos 8 quadros do passo; out.land =
+    // uma pata da frente pousou agora (a tela treme com os chefes)
     if (Math.hypot(f.vx, f.vy) > 12 || (dt > 0 && moved / dt > 14)) {
-      const rate = clamp(moved / 22 / (dt || 1 / 60), 1.3, 3.2);   // ciclos de passo por segundo
+      const rate = Models.quad(f.mon) ? clamp(moved / Models.stepLength(f.mon) / (dt || 1 / 60), 0.5, 4)
+        : clamp(moved / 22 / (dt || 1 / 60), 1.3, 3.2);   // ciclos de passo por segundo
+      const ph0 = st.walkPh;
       st.walkPh += rate * dt;
-      const ph = Math.floor(st.walkPh * 4) % 4;
-      out.pose = Models.slithers(f.mon) ? SLITHER[ph] : ph === 0 ? 'walkA' : ph === 2 ? 'walkB' : 'pass';
+      out.land = Models.footfall(f.mon, ph0, st.walkPh);
+      out.pose = MonsterSprites.stepPose(f.mon, st.walkPh);
       return out;
     }
     // parado: respira e pisca de vez em quando
@@ -923,11 +925,10 @@ class BattleRenderer {
     st.koT = null;
     if (!st.koWarm && f.hp < f.maxHp * 0.45 && !f.isClone) { st.koWarm = true; for (const p of ['hurt', 'ko1', 'ko2', 'ko3']) MonsterSprites.get(f.mon, st.view, p); }
     const an = this.animate(f, b, st);
-    if (f.boss && (an.pose === 'walkA' || an.pose === 'walkB') && an.pose !== st.stepPose) {
+    if (f.boss && an.land) {
       const bm = typeof bossModelOf === 'function' ? bossModelOf(f.mon) : null;
       if (bm && bm.porte !== 'pequeno' && !Models.hovers(f.mon)) this.stepShake = Math.max(this.stepShake || 0, bm.porte === 'enorme' ? 1.6 : 0.9);
     }
-    st.stepPose = an.pose;
     const fr = MonsterSprites.get(f.mon, st.view, an.pose);
     const ox = an.ox, oy = an.oy;
     // quem flutua balança no ar; quem bate asas já sobe e desce no próprio quadro (no ritmo da batida)
@@ -1413,7 +1414,7 @@ class BattleRenderer {
           const f = fx.f;
           if (!f || f.dead) break;
           const st = this.state(f);
-          const fr = MonsterSprites.get(f.mon, st.view, 'pass');
+          const fr = MonsterSprites.get(f.mon, st.view, Models.quad(f.mon) ? MonsterSprites.stepPose(f.mon, 0.3) : 'pass');
           ctx.globalAlpha = a * 0.55;
           ctx.drawImage(this.tinted(fr, '#9fe0ff'), X - fr.ax, Y - fr.ay - px(fx.z || 0));
           break;

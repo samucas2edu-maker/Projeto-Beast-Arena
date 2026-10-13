@@ -387,6 +387,12 @@ const WorldView = {
     const tx = Math.floor(p.x / WORLD_TILE), ty = Math.floor(p.y / WORLD_TILE);
     const node = World.nodeAt(tx, ty) || World.nodeAt(tx, ty + 1);
     if (node && (!best || best.e.kind === 'player')) { this.tapNode(node); return; }
+    // o próprio personagem (v0.48): o cartão "Você", com a troca de título
+    const me = World.me();
+    if (!best && me) {
+      const r = this.entRect(me);
+      if (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) { Screens.selfMenu(); return; }
+    }
     if (best) {
       const e = best.e;
       if (e.kind === 'boss') { Screens.bossPanel(e.bossId); return; }
@@ -1176,7 +1182,7 @@ const WorldView = {
       const hx = e.hx || 1;
       const view = !moving ? 'fr' : e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
       const fly = Models.flies(e.mon);
-      const pose = fly ? this.flapPose(t, 1.5, 0) : moving ? (Models.slithers(e.mon) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(e.walkPh * 2) & 3] : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+      const pose = fly ? this.flapPose(t, 1.5, 0) : moving ? this.stepOf(e.mon, e.walkPh) : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
       const f = MonsterSprites.get(e.mon, view, pose);
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const rx = Math.max(8, (base.right - base.left) * (Models.hovers(e.mon) ? 0.34 : 0.45));
@@ -1205,7 +1211,7 @@ const WorldView = {
       const hx = e.hx || 1;
       const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
       const fly = Models.flies(e.mon);
-      const pose = fly ? this.flapPose(t, 2.4, e.walkPh) : moving ? (Models.slithers(e.mon) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(e.walkPh * 2) & 3] : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
+      const pose = fly ? this.flapPose(t, 2.4, e.walkPh) : moving ? this.stepOf(e.mon, e.walkPh) : ((t / 1000 + e.walkPh) % 1.4 < 0.7 ? 'idle' : 'breath');
       const f = MonsterSprites.get(e.mon, view, pose);
       const base = MonsterSprites.frame(e.mon, view, 'idle');
       const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
@@ -1426,6 +1432,9 @@ const WorldView = {
   },
   // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro), quadros do ciclo de voo
   flapPose(t, hz, ph) { return MonsterSprites.flapPose(t / 1000 * hz + (ph || 0)); },
+  // quadro do passo de um monstro andando no mapa (walkPh sobe 2 por célula andada): os de quatro patas pela passada de
+  // cada um (v0.48: Models.stepLength, a pata parada no chão acompanha o chão), os outros num ciclo por célula
+  stepOf(mon, walkPh) { return MonsterSprites.stepPose(mon, Models.quad(mon) ? walkPh * WORLD_TILE / 2 / Models.stepLength(mon) : walkPh / 2); },
   // ---------------- a fila de monstros da equipe atrás do treinador (v0.46) ----------------
   // distância (px) que dois da fila precisam para um não ficar por cima do outro, pela direção entre eles (ux, uy: de
   // quem vem atrás para quem vai na frente, na tela): de lado contam as larguras; para cima ou para baixo, a altura de
@@ -1499,7 +1508,7 @@ const WorldView = {
     if (fx < -48 || fy < -10 || fx > this.VW + 48 || fy > this.VH + 72) return;
     const hx = q.hx || 1;
     const view = q.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : q.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[q.dir] || 'fr';
-    const pose = Models.flies(look) ? this.flapPose(t, 2.4, q.ph) : q.moving ? (Models.slithers(look) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(q.ph * 2) & 3] : ((t / 1000 + q.ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const pose = Models.flies(look) ? this.flapPose(t, 2.4, q.ph) : q.moving ? this.stepOf(look, q.ph) : ((t / 1000 + q.ph) % 1.4 < 0.7 ? 'idle' : 'breath');
     const f = MonsterSprites.get(look, view, pose);
     const base = MonsterSprites.frame(look, view, 'idle');
     const alpha = q.e.st === 'fight' ? 0.55 : 1;
@@ -1521,7 +1530,7 @@ const WorldView = {
     const hx = e.hx || 1;
     const view = e.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : e.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[e.dir] || 'fr';
     const ph = e.walkPh + 0.7 + fl.i * 1.3;
-    const pose = Models.flies(look) ? this.flapPose(t, 2.4, ph) : e.path ? (Models.slithers(look) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(ph * 2) & 3] : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const pose = Models.flies(look) ? this.flapPose(t, 2.4, ph) : e.path ? this.stepOf(look, ph) : ((t / 1000 + ph) % 1.4 < 0.7 ? 'idle' : 'breath');
     const f = MonsterSprites.get(look, view, pose);
     const base = MonsterSprites.frame(look, view, 'idle');
     const born = e.born ? clamp((performance.now() - e.born) / 600, 0, 1) : 1;
