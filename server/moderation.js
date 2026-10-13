@@ -218,6 +218,115 @@ function createModeration(H) {
       log(ctx.account.id, 'correio', c.id, subject);
       return {};
     };
+    // a conta de teste do administrador (v0.47.1): tudo liberado na própria conta, de uma vez (unlockAll)
+    Cmd['mod.unlockAll'] = (ctx, a) => {
+      staffCtx(ctx, true);
+      if (a.confirm !== true) fail(400, 'Confirme para liberar tudo nesta conta.');
+      const p = H.need(ctx);
+      const notes = unlockAll(p);
+      ctx.dirty = true;
+      log(ctx.account.id, 'liberar tudo', ctx.account.id, 'conta de teste do administrador');
+      // a cor do nome e a aura que entraram em uso vão para o mundo
+      ctx.after = () => H.pushCosmetics(ctx.account.id, p);
+      return { notes };
+    };
+  }
+
+  // ---------------- liberar tudo na conta do administrador (v0.47.1) ----------------
+  // Pedido do dono do jogo: "torne a conta Samu admin, liberando todos os recursos do jogo, um monstro perfeito de cada
+  // raça level 90 e todos os itens do jogo". Só administrador e só na própria conta (painel de Moderação › Admin), com
+  // registro no mod_log. Repetir completa o que faltar: nada passa dos números de UNLOCK e os monstros não se repetem.
+  // A história fica onde está: os mapas abrem para esta conta (p.adminUnlock: portais abertos, viagem rápida para todo
+  // lugar e a Caçada aos Soberanos) sem concluir missão nenhuma, e ficam de fora o item e a receita da missão do barco.
+  // Os monstros dados aqui (m.admin) não se trocam nem vão ao Mercado (não vazam para os jogadores).
+  const UNLOCK = { gold: 1000000, crystals: 100000, dna: 100000, stack: 99, level: 90 };
+  const REASON = 'administração: liberar tudo';
+  const num = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  // todos os títulos que o conteúdo dá: os prêmios (missões, passe, eventos, loja, mundo, chefes) e as conquistas
+  function allTitles() {
+    const out = new Set();
+    const walk = (o, depth) => {
+      if (!o || typeof o !== 'object' || depth > 16) return;
+      if (Array.isArray(o)) { for (const x of o) walk(x, depth + 1); return; }
+      for (const [k, v] of Object.entries(o)) {
+        if (k === 'titles' && Array.isArray(v)) { for (const t of v) if (typeof t === 'string' && t) out.add(t); } else walk(v, depth + 1);
+      }
+    };
+    const c = C();
+    for (const k of ['quests', 'world', 'bosses', 'packs', 'pass', 'events', 'achievements', 'dialogues', 'npcs']) walk(c[k], 0);
+    for (const a of Object.values(c.achievements || {})) if (a && typeof a.title === 'string' && a.title) out.add(a.title);
+    return [...out];
+  }
+  // o que cada item recebe: os de pilha 99; os de equipar e as receitas 1 (os anéis 2, um para cada dedo)
+  const itemWant = (d) => (d.kind === 'jewel' ? (d.slot === 'anel' ? 2 : 1) : ['tool', 'saddle', 'skin', 'recipe'].includes(d.kind) ? 1 : UNLOCK.stack);
+  // item que só faz sentido na missão (o casco do barco e a receita dele): fica de fora para a história não pular
+  const questOnly = (d) => d.kind === 'quest' || (d.kind === 'recipe' && Object.prototype.hasOwnProperty.call(H.G.JOB_RECIPES, d.recipe) && !!H.G.JOB_RECIPES[d.recipe].quest);
+  function unlockAll(p) {
+    const G = H.G, prog = H.progress, c = C(), t = now(), notes = [];
+    // moedas e energia
+    if (p.gold < UNLOCK.gold) prog.gainGold(p, UNLOCK.gold - p.gold);
+    if (p.crystals < UNLOCK.crystals) prog.gainCrystals(p, UNLOCK.crystals - p.crystals, REASON, 'transfer');
+    if (p.dna < UNLOCK.dna) prog.gainDna(p, UNLOCK.dna - p.dna);
+    prog.gainEnergy(p, G.ENERGY.cap);
+    notes.push('Ouro, cristais e DNA no mínimo em ' + num(UNLOCK.gold) + ', ' + num(UNLOCK.crystals) + ' e ' + num(UNLOCK.dna) + '; energia em ' + p.energy.v + '.');
+    // todos os itens e todas as poções
+    let items = 0;
+    for (const id of G.ITEM_IDS) {
+      const d = G.ITEMS[id];
+      if (questOnly(d)) continue;
+      const want = itemWant(d), have = prog.count(p, id);
+      if (have < want) prog.addItem(p, id, want - have);
+      items++;
+    }
+    for (const id of G.POTION_IDS) if (!((p.potions[id] || 0) >= UNLOCK.stack)) p.potions[id] = UNLOCK.stack;
+    notes.push(items + ' itens na Bolsa (' + UNLOCK.stack + ' de cada um que empilha) e ' + UNLOCK.stack + ' de cada uma das ' + G.POTION_IDS.length + ' poções.');
+    // títulos e visuais (a cor de assinante continua só com a assinatura em dia)
+    const titles = allTitles();
+    for (const tt of titles) prog.grantTitle(p, tt);
+    if (!p.cosmetics || typeof p.cosmetics !== 'object') p.cosmetics = { owned: {} };
+    if (!p.cosmetics.owned) p.cosmetics.owned = {};
+    let looks = 0;
+    for (const id of G.COSMETIC_IDS) {
+      const cs = G.COSMETICS[id];
+      if (cs.exclusive === 'sub') continue;
+      if (!p.cosmetics.owned[id]) p.cosmetics.owned[id] = t;
+      if (!G.cosmeticOn(p, cs.kind, t)) p.cosmetics[cs.kind] = id;
+      looks++;
+    }
+    notes.push(titles.length + ' títulos e ' + looks + ' visuais (cores de nome e auras).');
+    // profissões no nível máximo e todas as receitas aprendidas
+    for (const j of G.JOB_IDS) p.jobs[j] = { lv: G.JOB_MAX, xp: 0 };
+    let recipes = 0;
+    for (const r of Object.values(G.JOB_RECIPES)) if (!r.quest) { if (!Object.prototype.hasOwnProperty.call(p.recipes, r.id)) p.recipes[r.id] = t; recipes++; }
+    notes.push('As ' + G.JOB_IDS.length + ' profissões no nível ' + G.JOB_MAX + ' e ' + recipes + ' receitas aprendidas.');
+    // Passe de Temporada premium e o premium dos eventos que estão acontecendo
+    const pass = H.season.unlockPremium(p) || !!(p.seasonPass && p.seasonPass.premium);
+    let evs = 0;
+    for (const id of Object.keys(c.events || {})) if (H.events.unlockPremium(p, id) || H.events.premiumOn(p, id)) evs++;
+    if (pass || evs) notes.push((pass ? 'Passe de Temporada premium' : '') + (pass && evs ? ' e ' : '') + (evs ? 'o premium de ' + evs + (evs > 1 ? ' eventos' : ' evento') + ' de agora' : '') + '.');
+    // um monstro perfeito (SS, 100%: todo atributo e o crescimento no máximo da raça) de cada raça, no nível 90
+    const given = new Set(Object.values(p.monsters).filter((m) => m && m.admin).map((m) => m.family));
+    const rng = G.makeRng(H.newSeed());
+    const made = [];
+    G.FAMILY_IDS.forEach((fam, i) => {
+      if (given.has(fam)) return;
+      const m = G.generateMonster({ family: fam, level: UNLOCK.level, element: G.ELEMENT_IDS[i % G.ELEMENT_IDS.length], rng });
+      for (const k of G.STAT_KEYS) m.baseStats[k] = G.birthRange(fam, k).hi;
+      m.growthMult = G.GROWTH_RANGE[1];
+      m.id = H.newId('m');
+      m.admin = t;
+      H.addMonster(p, m);
+      prog.tamed(p, m);
+      prog.leveled(p, m);
+      made.push(m);
+    });
+    if (made.length) notes.push(made.length + (made.length > 1 ? ' monstros perfeitos (SS, 100%) no nível ' : ' monstro perfeito (SS, 100%) no nível ') + UNLOCK.level + ', um de cada raça (na equipe e na reserva).');
+    // os mapas: todos conhecidos (viagem rápida) e os portais abertos para esta conta, sem mexer na história
+    if (!p.maps) p.maps = {};
+    for (const [id, mp] of Object.entries(c.maps)) if (!mp.private && !p.maps[id]) p.maps[id] = t;
+    p.adminUnlock = t;
+    notes.push('Todos os mapas abertos (portais e viagem rápida) e a Caçada aos Soberanos liberada; as missões continuam onde estavam.');
+    return notes;
   }
 
   // ---------------- mundo: fala, silêncio e comandos de chat ----------------

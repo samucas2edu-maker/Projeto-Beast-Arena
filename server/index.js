@@ -11,7 +11,8 @@
 //   --db=...     DB_PATH   arquivo SQLite (padrão data/beast-arena.db)
 //   --trust-proxy TRUST_PROXY=1  atrás de proxy HTTPS (usa X-Forwarded-For)
 //   --content=... CONTENT_DIR   pasta do conteúdo do mundo (padrão conteudo/)
-//   --admins=ana,bia ADMIN_USERS  contas (nome de usuário) que viram administradoras
+//   --admins=ana,bia ADMIN_USERS  contas que viram administradoras: o nome de usuário ou, desde a v0.47.1, o nome do
+//                                 personagem (o cargo fica gravado: depois do primeiro início, a variável pode sair)
 //   --backups=...  BACKUP_DIR  pasta das cópias de segurança do banco (padrão data/backups)
 //   Entrar com a conta Google (v0.40, server/google.js): GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (o
 //   cliente OAuth "Aplicativo da Web" do Google Cloud) e, opcional, GOOGLE_REDIRECT_URI (o endereço de
@@ -42,6 +43,7 @@ const { loadShared } = require('./shared');
 const { loadContent, stringifyContent, CONTENT_DIR, ID_RE } = require('./content');
 const { createWorld } = require('./world');
 const { createBackups } = require('./backup');
+const { nameKey } = require('./names');
 
 const ROOT = path.join(__dirname, '..');
 const VERSION = require('../package.json').version;
@@ -140,9 +142,18 @@ function createServer(opts = {}) {
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
   world.setContent(content);
   const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs });
-  // administradores iniciais (ADMIN_USERS): valem para contas que já existem e para as que forem criadas
+  // administradores iniciais (ADMIN_USERS): o nome de usuário vale para as contas que já existem e para as que forem
+  // criadas; o nome do personagem (v0.47.1, pedido do dono do jogo: "torne a conta Samu admin"), só para o personagem
+  // que já existe quando o servidor liga (o cargo fica gravado no banco: depois, a variável pode sair)
   const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
-  for (const u of cfg.admins) { const a = db.accountByName(u); if (a) db.setRole(a.id, 'admin'); }
+  for (const u of cfg.admins) {
+    const byName = db.accountByName(u), ch = byName ? null : db.characterByKey(nameKey(u));
+    const a = byName ? db.accountById(byName.id) : ch ? db.accountById(ch.id) : null;
+    if (!a) continue;
+    // o registro diz quem virou administrador (a conferir no painel do servidor: nome de usuário e personagem)
+    if (a.role !== 'admin') { const c = db.characterByAccount(a.id); console.log('[admin] conta ' + a.username + (c ? ' (personagem ' + c.name + ')' : '') + ' agora é administradora (ADMIN_USERS)'); }
+    db.setRole(a.id, 'admin');
+  }
   world.setHooks({ engage: game.engage, visit: game.visit, bossCheck: game.bossCheck, bossFight: game.bossFight, bossLook: game.bossLook, visibility: game.visibility, gatherCheck: game.gatherCheck, gather: game.gather,
     challengeFight: game.challengeFight, partyLeader: game.partyLeader });
   const started = Date.now();

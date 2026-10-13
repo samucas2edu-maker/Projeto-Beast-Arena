@@ -177,6 +177,7 @@ function createMarket(H) {
       } else if (kind === 'monster') {
         const m = H.own(p, a.monster);
         if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser vendido.');
+        if (m.admin) fail(409, m.name + ' é da conta de teste da administração: não pode ser vendido.');
         if (Object.keys(p.monsters).length <= 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
         // trava das trocas (v0.46): nada 5 ou mais níveis acima do seu maior monstro docilizado com poção
         const max = G.tradeLevelMax(p);

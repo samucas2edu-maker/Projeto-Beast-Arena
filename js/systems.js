@@ -1123,7 +1123,7 @@ Object.assign(Screens, {
     const s = Game.s;
     // (v0.46) só os que cabem na trava das trocas
     const lvMax = tradeLevelMax(s);
-    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global') && m.level <= lvMax);
+    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global') && !m.admin && m.level <= lvMax);
     if (Object.keys(s.monsters).length <= 1) { UI.toast('Você precisa ficar com pelo menos 1 monstro.', 'warn'); return; }
     if (!list.length) { UI.toast(UI.tradeRule(s), 'warn', 5000); return; }
     const ids = await Screens.pickMonsters({ title: 'Qual monstro vender?', list, max: 1, min: 1, allowKo: true, note: 'O monstro fica guardado no mercado até ser vendido, você cancelar ou passar 7 dias. Só aparecem os monstros até o nível ' + lvMax + ' (trava das trocas).', okLabel: 'Escolher preço' });
@@ -1905,10 +1905,29 @@ Object.assign(Screens, {
   },
   modAdmin() {
     const text = el('input', { type: 'text', maxlength: '200', placeholder: 'Texto do anúncio para todos os jogadores online' });
-    return el('div', { class: 'panel' }, [
-      el('h2', null, 'Anúncio'),
-      el('div', { class: 'row' }, [text, el('button', { class: 'btn gold', onclick: () => { if (text.value.trim()) Game.act(async () => { await Net.cmd('mod.announce', { text: text.value.trim() }); text.value = ''; UI.toast('Anúncio enviado.', 'ok'); }); } }, 'Anunciar')]),
-      el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'No chat do mapa, a equipe também pode usar /mod para ver os comandos rápidos.'),
-    ]);
+    return [
+      el('div', { class: 'panel' }, [
+        el('h2', null, 'Anúncio'),
+        el('div', { class: 'row' }, [text, el('button', { class: 'btn gold', onclick: () => { if (text.value.trim()) Game.act(async () => { await Net.cmd('mod.announce', { text: text.value.trim() }); text.value = ''; UI.toast('Anúncio enviado.', 'ok'); }); } }, 'Anunciar')]),
+        el('p', { class: 'small muted', style: { marginTop: '8px' } }, 'No chat do mapa, a equipe também pode usar /mod para ver os comandos rápidos.'),
+      ]),
+      // (v0.47.1, pedido do dono do jogo) a conta de teste: tudo liberado nesta conta, de uma vez (o servidor confere o cargo)
+      Game.s ? el('div', { class: 'panel' }, [
+        el('h2', null, 'Liberar tudo nesta conta'),
+        el('p', { class: 'small' }, 'Para testar o jogo: ouro, cristais, DNA e energia; todos os itens, poções, títulos e visuais; as profissões no nível 10 com todas as receitas; '
+          + 'o Passe de Temporada premium; um monstro perfeito (SS, 100%) nível 90 de cada raça; e todos os mapas abertos, com a Caçada aos Soberanos.'),
+        el('p', { class: 'small muted' }, 'As missões continuam onde estão. Os monstros dados aqui não se trocam nem vão ao Mercado. Dá para repetir: completa o que faltar, sem duplicar os monstros.'),
+        el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', onclick: () => Screens.modUnlockAll() }, 'Liberar tudo')]),
+      ]) : null,
+    ];
+  },
+  async modUnlockAll() {
+    const who = Game.character ? ' (' + Game.character.name + ')' : '';
+    if (!(await UI.confirm('Liberar tudo nesta conta' + who + '? Fica registrado no histórico da moderação.', 'Liberar tudo'))) return;
+    Game.act(async () => {
+      const r = await Game.cmd('mod.unlockAll', { confirm: true });
+      Screens.topbar();
+      UI.modal(el('ul', { class: 'small unlock-list' }, (r.notes || []).map((n) => el('li', null, n))), { title: 'Tudo liberado', narrow: true });
+    });
   },
 });

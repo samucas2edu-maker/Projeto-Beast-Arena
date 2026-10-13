@@ -3020,7 +3020,21 @@ section('Mapa (v0.46): a câmera em frações de pixel e a equipe em fila atrás
     foGap != null && +foGap <= 1 && /while \(want > 0\.4 && room\(want - 0\.03\) >= 1\) want -= 0\.03;/.test(wv), 'FO_GAP = ' + foGap);
   check('a fila não se empilha quando o rastro dobra sobre si (nenhum ponto serve: o mais longe do da frente)', /if \(want < 0\) want = far;/.test(wv));
   check('os monstros dos outros jogadores somem com "Ocultar os monstros de outros jogadores" (preferência do aparelho)',
-    /e\.kind === 'player' && e\.fo && \(e\.me \|\| !Settings\.v\.hideOthersTeams\)/.test(wv) && /hideOthersTeams: false/.test(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8')));
+    /e\.kind === 'player' && e\.fo && \(e\.me \|\| !Settings\.v\.hideOthersTeams\)/.test(wv) && /hideOthersTeams: true, hideV: 1/.test(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8')));
+  // v0.47.1 (pedido do dono do jogo): o "Ocultar os monstros de outros jogadores" vem ligado, também para quem já tinha
+  // as preferências guardadas (antes, o padrão era desligado); quem desligar depois da v0.47.1 continua com ele desligado
+  {
+    const settingsAfter = (stored) => {
+      const box = { 'beastArena.settings': stored == null ? null : JSON.stringify(stored) };
+      const sx = vm.createContext({ clamp, localStorage: { getItem: (k) => (k in box ? box[k] : null), setItem: (k, v) => { box[k] = v; } } });
+      vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8') + '\n;this.__S = Settings;', sx, { filename: 'js/audio.js' });
+      sx.__S.load();
+      return sx.__S.v;
+    };
+    const fresh = settingsAfter(null), old = settingsAfter({ sfx: 0.5, joyV: 1, hideOthersTeams: false }), chosen = settingsAfter({ joyV: 1, hideV: 1, hideOthersTeams: false });
+    check('"Ocultar os monstros de outros jogadores" vem ligado (v0.47.1), também nas preferências guardadas antes; quem desliga depois fica com ele desligado',
+      fresh.hideOthersTeams === true && old.hideOthersTeams === true && old.sfx === 0.5 && chosen.hideOthersTeams === false);
+  }
   check('a fila começa atrás do treinador (ou do lado livre), já com espaço, e recomeça no teletransporte', /trailStart\(e\)/.test(wo) && /if \(d > 4\) \{ e\.ftr = this\.trailStart\(e\);/.test(wo));
   // o mapa mostra a perfeição em cima do nível só para quem tem o colar ou o traje (o servidor manda: pf, mpf)
   check('com o colar Visão do Outro Mundo ou o Traje de Apoiador: a perfeição em cima do nível dos selvagens (no bando, a do melhor)',
@@ -3070,6 +3084,25 @@ section('Loja em destaque (v0.47): o botão no mapa, as ofertas do canto e os se
   check('"value" dos pacotes simples bate com a conta do PLAY_STORE.md (a 5%)', !off.length, off.map((id) => id + ': ' + loja[id].value + ' x ' + worth(loja[id]).toFixed(2)).join(', '));
   check('todo pacote com "value" entrega mais do que custa (o "% de valor" é conferido na saída do servidor, tools/test-economia.js)',
     Object.values(loja).filter((k) => k.value != null).every((k) => k.value > real(k.price)));
+}
+
+section('Ajustes da v0.47.1: a tela inicial, a barra de cima e o "liberar tudo" do administrador');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const gm = read('js/game.js'), sy = read('js/systems.js'), so = read('js/social.js'), css = read('css/style.css'), mod = read('server/moderation.js');
+  // pedido do dono do jogo: "vamos remover aquelas duas palavras na tela inicial"
+  check('a tela inicial não tem mais a frase embaixo do logotipo ("Monstros únicos · Batalhas táticas")',
+    /const head = el\('div', \{ class: 'ts-head' \}, \[el\('h1', \{ class: 'sr-only' \}, 'Beast Arena'\), logo\]\);/.test(gm) && !/class: 'ts-tag'/.test(gm) && !/\.ts-tag/.test(css));
+  // a barra de cima cabe com valores altos (a conta de teste passava da largura): sem o espaço e com a fonte que encolhe
+  check('a barra de cima cabe na tela estreita com valores altos ("100mil", "1,0mi" e a fonte que encolhe até 400 px)',
+    /const amt = \(n\) => fmtAmount\(n\)\.replace\(\/ \(mil\|mi\)\$\/, '\$1'\);/.test(gm) && /@media \(max-width: 400px\) \{[^}]*\{[^}]*\}\s*#topbar \.res \{ min-width: 0; gap: clamp\([^)]*\); font-size: clamp\(13px, 4\.2vw, 17px\); \}/.test(css));
+  // o "liberar tudo": só administrador (o servidor confere o cargo e a confirmação) e só na própria conta
+  check('o "liberar tudo" é só de administrador, pede confirmação e fica no histórico da moderação',
+    /Cmd\['mod\.unlockAll'\] = \(ctx, a\) => \{\s*staffCtx\(ctx, true\);\s*if \(a\.confirm !== true\)/.test(mod) && /log\(ctx\.account\.id, 'liberar tudo'/.test(mod)
+    && /Game\.cmd\('mod\.unlockAll', \{ confirm: true \}\)/.test(sy) && /'Liberar tudo nesta conta'/.test(sy));
+  check('os monstros da conta de teste não aparecem para vender no Mercado e ficam apagados na troca (o servidor também recusa)',
+    /!\(m\.origin && m\.origin\.type === 'global'\) && !m\.admin && m\.level <= lvMax/.test(sy) && /const off = high \|\| !!m\.admin;/.test(so)
+    && /if \(m\.admin\) fail\(409/.test(read('server/market.js')) && /if \(m\.admin\) fail\(409/.test(read('server/social.js')));
 }
 
 section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do máximo da raça cada um nasceu');

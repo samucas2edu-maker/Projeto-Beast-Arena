@@ -756,6 +756,86 @@ const CL = clientCode();
     }
 
     // ---------------------------------------------------------
+    section('A conta de teste do administrador: liberar tudo (v0.47.1)');
+    {
+      // pedido do dono do jogo: "torne a conta Samu admin, liberando todos os recursos do jogo, um monstro perfeito de
+      // cada raça level 90 e todos os itens do jogo" (mod.unlockAll: só administrador, só na própria conta)
+      const G = T.G, CT = T.content();
+      const S = await T.newPlayer('dono', 'Samu');
+      r = await cmd(S.token, 'mod.unlockAll', { confirm: true });
+      check('jogador comum não tem o "liberar tudo" (comando desconhecido)', r.status === 404);
+      db.setRole(S.id, 'mod');
+      r = await cmd(S.token, 'mod.unlockAll', { confirm: true });
+      check('... nem moderador: só administrador', r.status === 404);
+      db.setRole(S.id, 'admin');
+      r = await cmd(S.token, 'mod.unlockAll', {});
+      check('sem confirmar, nada acontece', r.status === 400);
+      const before = await T.state(S);
+      const bosque = CT.maps.bosque, lockedIdx = bosque.portals.findIndex((pt) => pt.requires);
+      const visBefore = T.game.visibility({ id: S.id }, bosque, null);
+      r = await cmd(S.token, 'mod.unlockAll', { confirm: true });
+      const st = r.json && r.json.state;
+      check('o administrador libera tudo na própria conta (com o resumo do que veio)', r.status === 200 && st && Array.isArray(r.json.notes) && r.json.notes.length >= 6, JSON.stringify(r.json && r.json.error));
+      check('ouro, cristais e DNA no mínimo em 1.000.000, 100.000 e 100.000; energia no teto (999)', st.gold >= 1000000 && st.crystals >= 100000 && st.dna >= 100000 && st.energy.v === G.ENERGY.cap);
+      const ledger = db.ledgerOf(S.id, 20);
+      check('os cristais entram no extrato com o motivo', ledger.some((e) => /liberar tudo/.test(e.reason)));
+      const want = (d) => (d.kind === 'jewel' ? (d.slot === 'anel' ? 2 : 1) : ['tool', 'saddle', 'skin', 'recipe'].includes(d.kind) ? 1 : 99);
+      const missing = G.ITEM_IDS.filter((id) => !['casco_barco', 'rc_casco_barco'].includes(id) && !((st.items[id] || 0) >= want(G.ITEMS[id])));
+      check('todos os itens do jogo na Bolsa (99 de cada um que empilha; os de equipar e as receitas, 1; os anéis, 2)', !missing.length && G.ITEM_IDS.length > 600, missing.slice(0, 5).join(', '));
+      check('... menos o casco e a receita da missão do barco (a história não pula)', !st.items.casco_barco && !st.items.rc_casco_barco && !st.recipes.casco_barco);
+      // (as conquistas que o "liberar tudo" destrava dão os prêmios delas por cima, como poções: por isso "pelo menos")
+      check('todas as poções, pelo menos 99 de cada', G.POTION_IDS.every((id) => st.potions[id] >= 99), G.POTION_IDS.filter((id) => !(st.potions[id] >= 99)).join(', '));
+      const achTitles = Object.values(CT.achievements).map((a) => a.title).filter(Boolean);
+      check('todos os títulos (das conquistas e dos prêmios, como o Apoiador Oficial e o Campeão da Temporada)', achTitles.every((tt) => st.titles.includes(tt)) && st.titles.includes('Apoiador Oficial') && st.titles.includes('Campeão da Temporada') && st.titles.length >= 50, st.titles.length);
+      check('todos os visuais, menos o de assinante (que vale só com a assinatura em dia), com uma cor de nome e uma aura em uso',
+        G.COSMETIC_IDS.every((id) => (G.COSMETICS[id].exclusive === 'sub') !== !!st.cosmetics.owned[id]) && !!st.cosmetics.nameColor && !!st.cosmetics.aura);
+      check('as profissões no nível 10 e todas as receitas aprendidas', G.JOB_IDS.every((j) => st.jobs[j].lv === G.JOB_MAX)
+        && Object.values(G.JOB_RECIPES).every((rc) => !!rc.quest !== !!st.recipes[rc.id]));
+      check('o Passe de Temporada premium da temporada de agora', !!(st.seasonPass && st.seasonPass.premium));
+      const admins = Object.values(st.monsters).filter((m) => m.admin);
+      check('um monstro perfeito (SS, 100%) de cada raça, no nível 90', admins.length === G.FAMILY_IDS.length && G.FAMILY_IDS.every((f) => admins.some((m) => m.family === f))
+        && admins.every((m) => m.level === 90 && G.monsterPerfection(m).pct === 100 && G.monsterPerfection(m).grade.id === 'SS' && m.hpFrac === 1 && !m.ko), admins.length);
+      check('... com atributos de verdade do nível 90 (a mesma conta das lutas)', admins.every((m) => { const s = G.computeStats(m); return G.STAT_KEYS.every((k) => s[k] > 0); }));
+      check('as missões continuam onde estavam', JSON.stringify(st.quests) === JSON.stringify(before.quests));
+      check('todos os mapas conhecidos (viagem rápida) e a conta marcada', !!st.adminUnlock && Object.values(CT.maps).filter((mp) => !mp.private).every((mp) => !!st.maps[mp.id]));
+      const visAfter = T.game.visibility({ id: S.id }, bosque, null);
+      check('os portais fechados pela história abrem para esta conta (os de um jogador comum continuam fechados)', lockedIdx >= 0 && visBefore.locked[lockedIdx] === true && visAfter.locked[lockedIdx] === false
+        && T.game.visibility({ id: A.id }, bosque, null).locked[lockedIdx] === true);
+      r = await cmd(S.token, 'hunt.info');
+      check('a Caçada aos Soberanos já abre', r.status === 200 && !!r.json.hunt, JSON.stringify(r.json && r.json.error));
+      r = await cmd(S.token, 'world.places');
+      check('a viagem rápida mostra todos os lugares', r.status === 200 && r.json.places.length >= Object.values(CT.maps).filter((mp) => !mp.private).length - 1);
+      check('fica registrado no histórico da moderação', db.listModLog(20).some((l) => l.action === 'liberar tudo'));
+      // repetir completa o que faltar: nada de monstros repetidos nem dinheiro a mais
+      grant('dono', (p) => { p.items.tonic = 1; p.potions.docile = 3; });
+      r = await cmd(S.token, 'mod.unlockAll', { confirm: true });
+      const st2 = r.json.state;
+      check('repetir só completa: os monstros não se repetem, o ouro não sobe e o que faltava volta', r.status === 200 && Object.values(st2.monsters).filter((m) => m.admin).length === G.FAMILY_IDS.length
+        && st2.gold === st.gold && st2.items.tonic === 99 && st2.potions.docile === 99);
+      // os monstros perfeitos da conta de teste não vão para os jogadores
+      grant('dono', (p) => { p.quests.primeiros_passos = Object.assign({}, p.quests.primeiros_passos || {}, { done: true }); });
+      const adminMon = Object.values(st2.monsters).find((m) => m.admin);
+      r = await cmd(S.token, 'market.create', { kind: 'monster', monster: adminMon.id, price: 10 });
+      check('... nem pelo Mercado', r.status === 409 && /conta de teste/.test(r.json.error), JSON.stringify(r.json && r.json.error));
+      db.setRole(S.id, 'player');
+    }
+    {
+      // ADMIN_USERS aceita o nome do personagem (só os que já existem quando o servidor liga) e o nome de usuário
+      const fsx = require('fs'), osx = require('os'), pathx = require('path');
+      const dbFile = pathx.join(fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'beast-admin-')), 'beast.db');
+      const T2 = await startServer({ dbPath: dbFile });
+      const P2 = await T2.newPlayer('jogador_x1', 'Samu Teste');
+      await T2.newPlayer('jogador_x2', 'Outra');
+      T2.close();
+      const T3 = await startServer({ dbPath: dbFile, admins: ['samu teste', 'jogador_x2', 'Ninguém'] });
+      const roleOf = (u) => T3.db.accountFull(T3.accId(u)).role;
+      check('ADMIN_USERS com o nome do personagem (sem diferenciar maiúscula) faz da conta dele administradora', roleOf('jogador_x1') === 'admin', roleOf('jogador_x1'));
+      check('... e com o nome de usuário, como antes; nome que não existe não muda nada', roleOf('jogador_x2') === 'admin' && P2.id === T3.accId('jogador_x1'));
+      T3.close();
+      fsx.rmSync(pathx.dirname(dbFile), { recursive: true, force: true });
+    }
+
+    // ---------------------------------------------------------
     section('Saída do jogo');
     A.c.send({ t: 'party.invite', name: 'Bia Luz' });
     await B.c.waitFor((x) => x.t === 'party.invite');

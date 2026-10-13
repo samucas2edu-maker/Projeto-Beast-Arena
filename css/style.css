@@ -177,8 +177,6 @@ body.in-title { overflow-x: hidden; background: #0a0f2e; }
 .ts > .ts-head, .ts > .ts-stage, .ts > .ts-panel { position: relative; z-index: 1; }
 .ts-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 1.5vh; min-width: 0; }
 .ts-logo { display: block; image-rendering: pixelated; }
-.ts-tag { font-family: var(--pixel); font-size: 8px; line-height: 1.6; color: #ffe6b8; letter-spacing: 0.5px; padding: 0 6px;
-  text-shadow: 1px 1px 0 #1b0f22, -1px 0 0 #1b0f22, 0 -1px 0 #1b0f22, 1px 0 0 #1b0f22, 0 0 8px rgba(10, 6, 30, 0.9); }
 .ts-panel { justify-self: center; width: min(100%, 380px); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 6px; container-type: inline-size;
   background: rgba(10, 10, 26, 0.84); border: 2px solid #4b3a63; box-shadow: 0 0 0 2px #07060f, 0 10px 30px rgba(0, 0, 0, 0.55); }
 .ts-panel > .btn, .ts-panel > .btn-google { width: 100%; box-sizing: border-box; }
@@ -712,6 +710,13 @@ body.busy::after {
 @media (max-width: 480px) {
   #topbar .logo { display: none; }
   #topbar .res { margin-left: 0; flex: 1; justify-content: space-between; gap: 6px; }
+}
+/* tela bem estreita: a fonte e os espaços dos contadores encolhem com a largura (com tudo alto, 5 contadores não
+   cabiam em 360 px; v0.47.1) */
+@media (max-width: 400px) {
+  #topbar { padding-left: calc(8px + var(--safe-l)); padding-right: calc(8px + var(--safe-r)); }
+  #topbar .res { min-width: 0; gap: clamp(2px, 1vw, 6px); font-size: clamp(13px, 4.2vw, 17px); }
+  #topbar .res > span { gap: 3px; }
 }
 
 /* celular deitado: barras mais baixas; na luta a arena ocupa a altura e controles e painel ficam à direita */

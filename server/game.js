@@ -1188,9 +1188,11 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     visibility(account, map, p) {
       const st = p || upgrade(db.loadPlayer(account.id));
       if (!st || st.phase !== 'playing') return { hidden: map.npcs.filter((n) => n.if).map((n) => n.id), locked: map.portals.map((pt) => !!pt.requires) };
+      // a conta de teste do administrador (v0.47.1, mod.unlockAll) passa por todos os portais; os NPCs seguem a história
+      const open = !!st.adminUnlock;
       return {
         hidden: map.npcs.filter((n) => n.if && !story.test(st, n.if)).map((n) => n.id),
-        locked: map.portals.map((pt) => !!pt.requires && !story.test(st, pt.requires)),
+        locked: map.portals.map((pt) => !!pt.requires && !open && !story.test(st, pt.requires)),
       };
     },
     character: (accountId) => db.characterByAccount(accountId),
