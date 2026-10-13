@@ -898,15 +898,18 @@ const CL = clientCode();
       // ADMIN_USERS aceita o nome do personagem (só os que já existem quando o servidor liga) e o nome de usuário
       const fsx = require('fs'), osx = require('os'), pathx = require('path');
       const dbFile = pathx.join(fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'beast-admin-')), 'beast.db');
+      // o banco só fecha no 'close' do servidor (que derruba as conexões que sobraram em até 3 s): espera por ele
+      // antes de abrir o mesmo arquivo de novo e de apagar a pasta (no Windows, apagar arquivo aberto dá EPERM)
+      const closeAndWait = (T) => { const closed = new Promise((r) => T.srv.server.once('close', r)); T.close(); return closed; };
       const T2 = await startServer({ dbPath: dbFile });
       const P2 = await T2.newPlayer('jogador_x1', 'Samu Teste');
       await T2.newPlayer('jogador_x2', 'Outra');
-      T2.close();
+      await closeAndWait(T2);
       const T3 = await startServer({ dbPath: dbFile, admins: ['samu teste', 'jogador_x2', 'Ninguém'] });
       const roleOf = (u) => T3.db.accountFull(T3.accId(u)).role;
       check('ADMIN_USERS com o nome do personagem (sem diferenciar maiúscula) faz da conta dele administradora', roleOf('jogador_x1') === 'admin', roleOf('jogador_x1'));
       check('... e com o nome de usuário, como antes; nome que não existe não muda nada', roleOf('jogador_x2') === 'admin' && P2.id === T3.accId('jogador_x1'));
-      T3.close();
+      await closeAndWait(T3);
       fsx.rmSync(pathx.dirname(dbFile), { recursive: true, force: true });
     }
 

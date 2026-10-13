@@ -259,7 +259,9 @@ confirmação (acknowledge): ao entregar, o servidor confirma e grava purchases.
           confirma de novo o que foi entregue nos últimos 3 dias e não ficou confirmado (consumida no aparelho
           já conta como confirmada). Sem confirmação em 3 dias, a Google devolve o dinheiro
 de hora em hora: o servidor lê as compras estornadas (voided purchases) e retira os cristais; o saldo pode
-          ficar negativo, e aí não dá para gastar cristais até voltar a zero
+          ficar negativo, e aí não dá para gastar cristais até voltar a zero. A leitura começa uma hora antes
+          da anterior e nunca pede mais de 30 dias menos uma hora para trás (VOIDED_BACK: a Google não aceita
+          mais de 30 dias; até a v0.50.1 a primeira leitura pedia 30 dias exatos e voltava com 400)
 avisos em tempo real (RTDN): POST /api/play/rtdn?token=... com o aviso do Pub/Sub em base64; produto aprovado ->
           checkPending daquele token; reembolso -> voidOne na hora; assinatura -> recheckSub (validade). Compra
           que o servidor ainda não conhece fica para o aparelho (sem a conta, não há a quem entregar)

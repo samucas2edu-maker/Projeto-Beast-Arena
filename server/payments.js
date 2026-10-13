@@ -37,6 +37,7 @@ const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const SEASON_REFUND = 150;          // passe premium comprado de novo na mesma temporada: vira cristais
 const PENDING_DAYS = 14;            // pagamento pendente: conferido de hora em hora por até 14 dias
 const ACK_DAYS = 3;                 // a Google devolve o dinheiro de compra não confirmada em 3 dias
+const VOIDED_BACK = 30 * DAY - 3600e3; // estornos: a Google não aceita startTime de mais de 30 dias atrás
 // a Loja em destaque (v0.47): "Mais comprado" = o pacote com mais compradores diferentes nos últimos 30 dias (com pelo
 // menos 3; as contas ficam no servidor, a tela só recebe o selo); até 4 ofertas giram no canto do mapa
 const BEST_DAYS = 30, BEST_MIN = 3, SALES_MS = 10 * 60e3, FEATURED_MAX = 4;
@@ -571,12 +572,18 @@ function createPayments(H, opts = {}) {
       return 1;
     });
   }
-  // estornos/reembolsos da Google Play: tira os cristais entregues (de hora em hora)
+  // estornos/reembolsos da Google Play: tira os cristais entregues (de hora em hora). Pede no máximo
+  // VOIDED_BACK para trás: 30 dias exatos já chegam à Google mais velhos que isso (até a v0.50.1 o registro
+  // mostrava "respondeu 400" de hora em hora, e a data guardada nunca andava); vale também depois de o
+  // servidor ficar parado mais de 30 dias. O motivo que a Google der vai junto no erro
   async function checkVoided() {
     if (!play) return 0;
-    const since = db.getKv('play.voidedSince') || Date.now() - 30 * DAY;
+    const since = Math.max(db.getKv('play.voidedSince') || 0, Date.now() - VOIDED_BACK);
     const r = await play.voided(since);
-    if (r.status !== 200 || !r.json) throw new Error('voidedpurchases respondeu ' + r.status);
+    if (r.status !== 200 || !r.json) {
+      const why = r.json && r.json.error && r.json.error.message;
+      throw new Error('voidedpurchases respondeu ' + r.status + (why ? ': ' + String(why).slice(0, 200) : ''));
+    }
     let n = 0;
     const seen = new Set();
     for (const v of r.json.voidedPurchases || []) {

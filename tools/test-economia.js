@@ -79,7 +79,12 @@ function fakePlay() {
         (F.ackedState = F.ackedState || {})[decodeURIComponent(ma[2])] = 1;
         return send(200, {});
       }
-      if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') return send(200, { voidedPurchases: F.voided });
+      if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') {
+        // como a de verdade: startTime não pode ser de mais de 30 dias atrás
+        F.voidedStart = Number(u.searchParams.get('startTime'));
+        if (!(F.voidedStart > Date.now() - 30 * 86400e3)) return send(400, { error: { code: 400, message: 'startTime fora dos últimos 30 dias' } });
+        return send(200, { voidedPurchases: F.voided });
+      }
       return send(404, {});
     });
   });
@@ -992,9 +997,16 @@ const { check, section } = sb;
     const nv = await P.game.checkVoided();
     const stC = await P.state(C1);
     check('estorno: compra marcada e cristais retirados (saldo pode ficar negativo)', nv === 1 && P.db.purchaseByToken('play', 'ok-token-0001').status === 'voided' && stC.crystals === -50);
+    check('a primeira leitura dos estornos não pede mais de 30 dias para trás (a Google recusa)', F.voidedStart > Date.now() - 30 * 86400e3 && F.voidedStart < Date.now() - 29 * 86400e3);
     r = await P.cmd(C1.token, 'crystals.buy', { offer: 'heal' });
     check('com saldo negativo não dá para gastar cristais', r.status === 409);
     check('segunda leitura dos estornos não tira de novo', (await P.game.checkVoided()) === 0 && (await P.state(C1)).crystals === -50);
+    check('a leitura seguinte começa de uma hora antes da anterior', F.voidedStart > Date.now() - 2 * 3600e3);
+    // servidor parado mais de 30 dias: a data guardada ficou velha demais para a Google
+    P.db.setKv('play.voidedSince', Date.now() - 40 * 86400e3);
+    let errVoided = null;
+    try { await P.game.checkVoided(); } catch (e) { errVoided = e; }
+    check('depois de mais de 30 dias parado, a leitura dos estornos continua funcionando', !errVoided && F.voidedStart > Date.now() - 30 * 86400e3 && P.db.getKv('play.voidedSince') > Date.now() - 2 * 3600e3, errVoided && errVoided.message);
     r = await P.cmd(C1.token, 'mail.list');
     check('carta explicando o estorno', r.json.mail.some((m) => /estornada/.test(m.subject)));
 
