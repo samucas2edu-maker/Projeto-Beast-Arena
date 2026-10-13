@@ -1047,6 +1047,15 @@ section('Troca de título à mão (v0.48)');
   check('tocar no próprio personagem no mapa abre o menu dele, com "Trocar título" em primeiro',
     /Screens\.selfMenu\(\)/.test(src('js/worldview.js')) && /selfMenu\(\) \{[\s\S]{0,700}Screens\.titlePicker\(\)/.test(src('js/social.js')));
   check('as opções da janela são alvos de toque grandes', /\.title-opt \{[^}]*min-height: 44px/.test(src('css/style.css')));
+  // (v0.49, pedido do dono do jogo: "ao selecionar um título ele deve ser exibido globalmente abaixo do nome do
+  // personagem") o mapa desenha o título de todo jogador (o meu também) embaixo do nome, e a troca chega na hora
+  const wv = src('js/worldview.js');
+  check('no mapa, o título de cada jogador fica embaixo do nome (o nome sobe uma linha) e a placa inteira não cobre a vizinha',
+    /const title = e\.kind === 'player' && e\.title \? String\(e\.title\) : null;/.test(wv) && /- \(lines - 1\) \* LH;/.test(wv)
+    && /if \(title\) \{ this\.labels\.push\(\{ x: fx, y: top \+ LH, w: tw \}\); this\.drawTitle\(ctx, title, fx, top \+ LH\); \}/.test(wv)
+    && /l\.y < top \+ lines \* LH && l\.y \+ LH > top/.test(wv));
+  check('... e a troca de título vale na hora para quem está no mapa (o "+" do servidor atualiza o título)', /e\.title = p\.title \|\| null;/.test(src('js/world.js'))
+    && /ctx\.after = \(\) => H\.world\.refreshCharacter\(ctx\.account\.id, ctx\.char\);/.test(src('server/progress.js')));
 }
 
 section('Golpe com as mãos e visual das raças (v0.28)');
@@ -2548,6 +2557,57 @@ section('Montarias únicas e animações de coleta (v0.22)');
   }
   const missing = [...asked].filter((n) => !new RegExp("case '" + n + "'").test(audio));
   check('todo som pedido pela tela existe em js/audio.js (golpes de coleta, pesca, bumerangue)', ['mine', 'chop', 'dig', 'cast', 'splash', 'whirl'].every((n) => asked.has(n)) && !missing.length, missing.join(', '));
+  // (v0.49, pedido do dono do jogo: "montarias que voam não devem andar no chão": a Fênix do passe, parada em chão
+  // firme, pousava) as aladas batem as asas no lugar; as que flutuam pairam no quadro parado; ninguém que voa pousa
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), mts = fs.readFileSync(path.join(ROOT, 'js/models/mounts.js'), 'utf8');
+  check('as aladas (Grifo, Fênix e Grande Fênix) batem as asas paradas; o Dragão Celeste e o Peixe-Voador pairam; as outras não voam',
+    ['grifo', 'fenix', 'grandeFenix'].every((id) => Mounts.flaps(id)) && ['dragao', 'peixeVoador', 'lobo', 'unicornio', 'barco'].every((id) => !Mounts.flaps(id))
+    && new Set(Array.from({ length: 60 }, (_, i) => Mounts.hoverPose(i * 1000 / 60, 0))).size === Mounts.RUN);
+  check('no mapa, a montaria que voa fica no ar parada (os quadros do voo no lugar), por cima de tudo, e só nada na água quem também nada',
+    /const hovering = !wet && \(Mounts\.flaps\(e\.mt\)/.test(wv) && /else if \(hovering\) mpose = Mounts\.hoverPose\(t, e\.idlePh\)/.test(wv)
+    && /return !!\(d && d\.fly && !\(d\.swim && this\.onWater\(e\)\)\);/.test(wv));
+  check('... enquanto o quadro do voo não fica pronto, ela aparece voando (nunca de pé no chão), e o retrato dela na bolsa também voa',
+    /pose\.startsWith\('run'\) && flaps\(id\) \? 'run0' : 'idle'/.test(mts) && /if \(!pose\) pose = flaps\(id\) \? 'run2' : 'idle';/.test(mts));
+  check('... e o nome fica em cima da cabeça de quem monta (não pula com as asas)', /e\.lift = Math\.max\(0, \(f\.ay - f\.tipAt\[1\]\) \+ \(rf\.ay - rf\.top\) - \(fa\.ay - fa\.top\)\)/.test(wv));
+}
+
+section('Sombras pelo modelo (v0.49): a pegada no chão, mais clara no ar, escurecendo o chão');
+{
+  // pedido do dono do jogo: "vamos trabalhar melhor nas sombras que ficam embaixo dos monstros, dos bosses e dos
+  // personagens" (js/shadows.js). Sem navegador: um canvas de mentira guarda os pixels pintados
+  global.document = { createElement: () => { const cv = { width: 0, height: 0 }; cv.getContext = () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (img) => { cv.data = img.data; } }); return cv; } };
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js/shadows.js'), 'utf8'), { filename: 'js/shadows.js' });
+  const wolf = mon({ family: 'canine', seed: 3 }), bird = mon({ family: 'bird', seed: 11 });
+  wolf.parts.body = 0; bird.parts.body = 0;   // o lobo e a ave que voa
+  const fpW = Forge.footprint(Models.build(wolf, {}), 1), fpB = Forge.footprint(Models.build(bird, {}), 1);
+  let touch = 0;
+  for (const y of fpW.low) if (y < 0.8) touch++;
+  check('a pegada sai do modelo 3D: quem anda encosta no chão (patas) e quem voa fica com o corpo no alto', !!fpW && fpW.lowest < 0.8 && touch > 0 && Models.flies(bird) && fpB.lowest > 5, fpW.lowest + ' / ' + fpB.lowest);
+  const occW = Shadows._occ(fpW), occB = Shadows._occ(fpB);
+  check('... a sombra de quem voa é mais clara (a força cai com a altura do voo)', occW.alt === 1 && occB.alt < 0.6 && occB.alt >= 0.3, occW.alt + ' / ' + occB.alt);
+  // pronta pela fila (pump): até lá, undefined (a tela desenha a mancha)
+  const ask = () => [Shadows.monster(wolf, 'fr'), Shadows.monster(bird, 'fr'), Shadows.monster(wolf, 'fr', true), Shadows.avatar(DEFAULT_LOOK, 's'), Shadows.mount('grifo', 'se', 'run0'), Shadows.mount('lobo', 'se', 'idle')];
+  const first = ask(), waiting = Shadows.pending();
+  Shadows.pump(1e9);
+  const [sw, sb, ko, av, mtA, mtL] = ask();
+  check('a sombra fica pronta aos poucos (fila, uma vez por modelo); até lá a tela usa a mancha', first.every((x) => x === undefined) && waiting === 6 && Shadows.pending() === 0
+    && [sw, sb, ko, av, mtA, mtL].every((x) => x && x.canvas));
+  const alphas = (sh) => { const out = new Set(); for (let k = 3; k < sh.canvas.data.length; k += 4) if (sh.canvas.data[k]) out.add(sh.canvas.data[k]); return [...out]; };
+  const tones = (sh) => Shadows.STEPS.map((t) => Math.round(t.a * sh.alt * 255));
+  check('pixel art: só os 3 tons (sem degradê), na cor fria que multiplica o chão', [sw, sb, av, mtA].every((sh) => alphas(sh).every((a) => tones(sh).includes(a)) && alphas(sh).length >= 2)
+    && Shadows.TONE[2] > Shadows.TONE[0], [sw, sb, av, mtA].map((sh) => alphas(sh).join('/')).join(' '));
+  check('o treinador tem sombra além dos pés (a mancha de contato) e a montaria que voa, uma sombra mais clara que a que pisa', av.half >= 4 && mtA.alt < mtL.alt, av.half + ' ' + mtA.alt + ' ' + mtL.alt);
+  check('nocaute: a sombra do corpo deitado é outra (mais larga) que a do corpo de pé', ko !== sw && ko.half >= sw.half - 1, ko.half + ' x ' + sw.half);
+  check('a mancha (enquanto a pegada não fica pronta) usa os mesmos 3 tons', alphas(Shadows.blob(8)).every((a) => Shadows.STEPS.some((t) => Math.round(t.a * 255) === a)) && Shadows.blob(8).half === 8);
+  delete global.document;
+  const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), rd = src('js/render.js'), wv = src('js/worldview.js'), sh = src('js/shadows.js'), html = src('index.html');
+  check('a sombra escurece o chão (multiply), sem pintar de verde por cima da neve ou da lava', /ctx\.globalCompositeOperation = 'multiply';/.test(sh));
+  check('na luta: a do próprio modelo, que passa para a do corpo caído no nocaute; a fila anda a cada quadro',
+    /Shadows\.monster\(f\.mon, view, ko\)/.test(rd) && /Shadows\.draw\(ctx, down, gx, gy, fall\)/.test(rd) && /Shadows\.pump\(3\)/.test(rd));
+  check('no mapa: monstros, chefes, a fila da equipe e o bando (monShadow), o treinador e os NPCs (avatarShadow) e as montarias (a do voo para quem voa)',
+    (wv.match(/this\.monShadow\(ctx, /g) || []).length >= 4 && /this\.avatarShadow\(ctx, e\.look, e\.dir, fx, fy\)/.test(wv)
+    && /Shadows\.mount\(e\.mt, e\.dir, Mounts\.flaps\(e\.mt\) \? 'run0' : 'idle'\)/.test(wv) && /Shadows\.pump\(3\)/.test(wv));
+  check('js/shadows.js carrega depois do treinador (js/avatar.js) e antes da luta e do mapa (js/render.js)', html.indexOf('js/shadows.js') > html.indexOf('js/avatar.js') && html.indexOf('js/shadows.js') < html.indexOf('js/render.js'));
 }
 
 section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das Águas na água');
@@ -2575,7 +2635,17 @@ section('Água (v0.29): barco, montarias que nadam ou voam, peixes e a Dama das 
   const fxWith = (sela, mounted) => G.trainerFx({ gear: { sela, mounted } });
   check('... e o treinador só anda na água montado nela (trainerFx.water)', fxWith('sl_barco', true).water && fxWith('sl_grifo', true).water && fxWith('sl_tartaruga', true).water
     && !fxWith('sl_barco', false).water && !fxWith('sl_lobo', true).water && fxWith('sl_grifo', true).fly && !fxWith('sl_grifo', true).swim && fxWith('sl_barco', true).boat);
-  check('... e a ficha da sela diz isso', /voa por cima da água funda/.test(G.ITEMS.sl_grifo.desc) && /voa por cima da água funda/.test(G.ITEMS.sl_fenix.desc) && /nadando/.test(G.ITEMS.sl_tartaruga.desc));
+  check('... e a ficha da sela diz isso', /voa por cima de árvores, casas, água funda/.test(G.ITEMS.sl_grifo.desc) && /voa por cima de árvores, casas, água funda/.test(G.ITEMS.sl_fenix.desc) && /nadando/.test(G.ITEMS.sl_tartaruga.desc)
+    && /voa por cima de árvores, casas e outros obstáculos e nada na água funda/.test(G.ITEMS.sl_dragao.desc));
+  // (v0.49, pedido do dono do jogo) toda montaria que aparece no ar voa de verdade: o Peixe-Voador e o Dragão Celeste,
+  // que flutuam, passavam a ser barrados pelo primeiro obstáculo; agora voam (e continuam nadando na água funda)
+  check('o Peixe-Voador e o Dragão Celeste voam de verdade (e nadam): toda sela de montaria que fica no ar voa', fxWith('sl_dragao', true).fly && fxWith('sl_dragao', true).swim
+    && fxWith('sl_peixeVoador', true).fly && fxWith('sl_peixeVoador', true).swim && Object.values(G.ITEMS).filter((d) => d.kind === 'saddle').every((d) => !Mounts.def(d.mount.model).hover || d.mount.fly));
+  check('dentro dos estabelecimentos ninguém voa, mas na Ilha dos Desafios (também "private", uma cópia por grupo) se voa', (() => {
+    const mk = (o) => Object.assign({ width: 2, height: 1, ground: ['gg'], objects: [['rock', 1, 0]] }, o);
+    const room = G.buildFlyGrid(mk({ private: true })), isle = G.buildFlyGrid(mk({ private: true, challenge: true })), open = G.buildFlyGrid(mk({}));
+    return room[0] === 1 && room[1] === 0 && isle[0] === 1 && isle[1] === 1 && open[1] === 1;
+  })());
   check('só os Peixes vivem na água (raça aquática)', G.FAMILY_IDS.filter((f) => G.familyAquatic(f)).join() === 'fish');
   // água navegável: água funda sem objeto que bloqueie (vitória-régia e junco não bloqueiam; tronco morto sim)
   const wmap = { width: 3, height: 1, ground: ['www'], objects: [['lilypad', 0, 0], ['deadTree', 2, 0]] };
@@ -2690,10 +2760,11 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   const bad = src.match(/Math\.(sin|cos|tan|asin|acos|atan|atan2|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|sinh|cosh|tanh|random)\b/g);
   check('o mini game só usa matemática determinística (sem Math.sin/cos/random...)', !bad, bad ? [...new Set(bad)].join(', ') : '');
   const F = FISH_GAME;
-  // v0.41 (pedido do dono do jogo): bem mais fácil que o original (barra maior, peixe mais calmo, medida mais generosa)
-  check('física do original (gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568) e a barra maior da v0.41: 160 + 10 por nível',
-    fishBarSize(0) === 160 && fishBarSize(1) === 170 && fishBarSize(10) === 260 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
-  check('... peixe com metade da dificuldade; medida começa em 0,35, +0,004 com o peixe na barra e -0,002 fora; baú +0,02/-0,008; 1,2 s fora = -1 cm', F.diffMult === 0.5 && F.catchStart === 0.35 && F.catchIn === 0.004 && F.catchOut === 0.002
+  // v0.41 (pedido do dono do jogo): bem mais fácil que o original (barra maior, peixe mais calmo, medida mais generosa);
+  // v0.49 ("ficou fácil demais"): a barra cresce devagar com o nível e a luta dura um pouco mais
+  check('física do original (gravidade 0,25, 0,6 com o peixe dentro, quique de 2/3, área 568) e a barra da v0.49: 150 + 3 por nível',
+    fishBarSize(0) === 150 && fishBarSize(1) === 153 && fishBarSize(10) === 180 && F.gravity === 0.25 && F.inBarDamp === 0.6 && Math.abs(F.bounce - 2 / 3) < 1e-12 && F.height === 568 && F.fishMax === 532);
+  check('... peixe com metade da dificuldade; medida começa em 0,3, +0,0035 com o peixe na barra e -0,002 fora; baú +0,02/-0,008; 1,2 s fora = -1 cm', F.diffMult === 0.5 && F.catchStart === 0.3 && F.catchIn === 0.0035 && F.catchOut === 0.002
     && F.treasureIn === 0.02 && F.treasureOut === 0.008 && F.sizeTicks === 72 && FISH_TPS === 60);
   // piloto que joga bem (segura quando o peixe está acima do meio da barra) e o que não toca nunca
   const play = (sess, ctl) => {
@@ -2737,7 +2808,7 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   check('jogando bem, os comuns quase sempre saem (' + Math.round(easyAuto * 100) + '%)', easyAuto >= 0.95);
   check('sem tocar na tela nenhum peixe sai: o primeiro toque fisga (' + Math.round(hardNone * 100) + '% dos difíceis pegos)', hardNone === 0 && rate(easy, () => false, 10) === 0);
   // v0.41: um piloto "de celular", que vê o peixe com 1/3 de segundo de atraso e erra a altura (como uma pessoa
-  // tocando), pega quase tudo com Pescador 1 e a maior parte dos raros e épicos; antes, nem os comuns
+  // tocando); antes da v0.41 não pegava nem os comuns e na v0.41 pegava 100% de tudo do Pescador 4 em diante
   const phone = (seed) => {
     const rng = makeRng(seed), hist = [];
     return (g) => {
@@ -2751,10 +2822,15 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
     for (const id of FISH_IDS.filter((x) => FISH_SPECIES[x].rar === rar)) for (let k = 0; k < 10; k++) { n++; if (play(sessOf(id, 333 + k * 977, lv), phone(k + 1)).g.caught) ok++; }
     return ok / n;
   };
-  const ph = { comum: rateRar('comum', 1), incomum: rateRar('incomum', 1), raro: rateRar('raro', 1), lendario4: rateRar('lendario', 4) };
-  check('jogando no celular (com atraso), Pescador 1: comuns e incomuns quase sempre, a maioria dos raros; Pescador 4: até o lendário', ph.comum >= 0.9 && ph.incomum >= 0.85 && ph.raro >= 0.6 && ph.lendario4 >= 0.8, JSON.stringify(ph));
+  // v0.49 (pedido do dono do jogo: "ficou fácil demais, temos que achar um equilíbrio melhor"): o meio-termo
+  const ph = { c1: rateRar('comum', 1), i1: rateRar('incomum', 1), r1: rateRar('raro', 1), l1: rateRar('lendario', 1), r4: rateRar('raro', 4), l4: rateRar('lendario', 4),
+    i10: rateRar('incomum', 10), r10: rateRar('raro', 10), l10: rateRar('lendario', 10) };
+  check('jogando no celular (com atraso), Pescador 1: comuns quase sempre, a maioria dos incomuns, cerca de metade dos raros e quase nenhum lendário',
+    ph.c1 >= 0.9 && ph.i1 >= 0.6 && ph.i1 <= 0.95 && ph.r1 >= 0.35 && ph.r1 <= 0.75 && ph.l1 <= 0.2, JSON.stringify(ph));
+  check('... nem fácil demais: no Pescador 4 ainda escapam raros e lendários (na v0.41, 100% de tudo)', ph.r4 < 0.9 && ph.l4 < 0.5, JSON.stringify(ph));
+  check('... e subir Pescador ajuda: no 10, a maioria dos raros e parte dos lendários', ph.i10 >= 0.85 && ph.r10 >= 0.6 && ph.l10 >= 0.3 && ph.l10 > ph.l1 && ph.r10 >= ph.r1, JSON.stringify(ph));
   const fast = play(sessOf('lambari', 99), () => false);
-  check('pegar leva pelo menos (1 - 0,35) / 0,004 = 163 quadros (~2,7 s)', !fast.g.caught || fast.g.t >= 163);
+  check('pegar leva pelo menos (1 - 0,3) / 0,0035 = 200 quadros (~3,3 s)', !fast.g.caught || fast.g.t >= 200);
   // fora da barra o peixe perde tamanho; perfeito sobe a qualidade; pontos pela espécie x qualidade + tesouro
   const g0 = fishGame(sessOf('espada', 7, 0)), size0 = g0.size;
   let outTicks = 0;
@@ -3366,6 +3442,7 @@ section('Lutas contra chefes e jogadores (v0.45): sem pular nem acelerar');
   check('natureza, treinadores, a Ilha dos Desafios e os replays continuam com Pular e 2x/4x', !/locked/.test(call(gm, '  fight(ctx, ids) {')) && !/locked/.test(call(sy, 'onChallengeFight(m) {')) && !/locked/.test(call(sy, 'pvpReplay(id) {')));
   check('travada: sem os botões de velocidade e de Pular, sem as teclas 1/2/3, e anda só na velocidade normal', /this\.locked\s*\?\s*\[this\.pauseBtn, this\.detailBtn/.test(bv)
     && /setSpeed\(s\) \{\s*if \(this\.locked\) return;/.test(bv) && /b\.state === 'ended' \|\| this\.locked\) return;/.test(bv) && /this\.acc \+= dt \* \(this\.locked \? 1 : this\.speed\)/.test(bv));
+  check('sem o aviso "Luta épica: sem pular nem acelerar" (v0.49, pedido do dono do jogo)', !/'Luta épica/.test(bv) && !/battle-locked/.test(fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8')));
   check('o botão voltar do celular explica que a luta vai até o fim', /BattleView\.locked \? 'A luta está acontecendo! Lutas contra chefes e contra jogadores vão até o fim\.'/.test(gm));
 }
 

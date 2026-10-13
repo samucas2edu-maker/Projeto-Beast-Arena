@@ -312,6 +312,49 @@ const Forge = (() => {
     if (keep) res.dep = dep;
     return res;
   }
+  // (v0.49) a pegada do modelo no chão, para a sombra (js/shadows.js): em cada célula (x, z) do chão (de step em step
+  // pixels), a altura da parte mais baixa do modelo em cima dela (Infinity: nada em cima). Um raio de baixo para cima,
+  // a mesma distância do desenho (sceneDist). top: a altura do modelo; low: o ponto mais baixo do corpo (quem voa ou
+  // flutua fica com ele acima do chão)
+  function footprint(model, step = 1) {
+    const prims = model.prims;
+    if (!prims || !prims.length) return null;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = 0;
+    const R = prims.map((p) => p.br + Math.max(0, p.k) + 0.6);
+    prims.forEach((p, q) => {
+      minX = Math.min(minX, p.bc[0] - R[q]); maxX = Math.max(maxX, p.bc[0] + R[q]);
+      minZ = Math.min(minZ, p.bc[2] - R[q]); maxZ = Math.max(maxZ, p.bc[2] + R[q]);
+      top = Math.max(top, p.bc[1] + p.br);
+    });
+    // (com folga em volta: a sombra se espalha um pouco além do corpo)
+    const x0 = Math.floor(minX) - 3 * step, z0 = Math.floor(minZ) - 3 * step;
+    const w = Math.max(1, Math.ceil((maxX - x0) / step) + 3), h = Math.max(1, Math.ceil((maxZ - z0) / step) + 3);
+    const out = new Float32Array(w * h).fill(Infinity);
+    const local = new Array(prims.length);
+    let lowest = Infinity;
+    for (let j = 0; j < h; j++) {
+      const z = z0 + (j + 0.5) * step;
+      for (let i = 0; i < w; i++) {
+        const x = x0 + (i + 0.5) * step;
+        let n = 0, y0 = Infinity, y1 = -Infinity;
+        for (let q = 0; q < prims.length; q++) {
+          const p = prims[q], dx = x - p.bc[0], dz = z - p.bc[2];
+          if (dx * dx + dz * dz > R[q] * R[q]) continue;
+          local[n++] = p;
+          if (p.bc[1] - R[q] < y0) y0 = p.bc[1] - R[q];
+          if (p.bc[1] + R[q] > y1) y1 = p.bc[1] + R[q];
+        }
+        if (!n) continue;
+        let y = Math.max(y0, -2);
+        for (let s = 0; s < 80 && y < y1; s++) {
+          const d = sceneDist(local, n, x, y, z);
+          if (d < 0.05) { const v = Math.max(0, y); out[j * w + i] = v; if (v < lowest) lowest = v; break; }
+          y += Math.max(d * 0.9, 0.05);
+        }
+      }
+    }
+    return { x0, z0, step, w, h, low: out, top, lowest: lowest === Infinity ? 0 : lowest };
+  }
   // profundidade (no desenho) de um ponto do modelo: a mesma conta do raio (para juntar desenhos)
   function depthOf(x, y, z, yawDeg, pitchDeg) {
     const cam = pitchDeg != null ? camera(pitchDeg) : CAM;
@@ -365,5 +408,5 @@ const Forge = (() => {
     return c;
   }
 
-  return { ramp, rampHex, ell, cone, box, torus, render, toCanvas, rotMat, depthOf, FAR };
+  return { ramp, rampHex, ell, cone, box, torus, render, footprint, toCanvas, rotMat, depthOf, FAR };
 })();

@@ -542,13 +542,17 @@ const TitleArt = (() => {
     out.sort((a, b) => a.y - b.y);
     return out;
   }
+  // a sombra do próprio modelo (v0.49, js/shadows.js); enquanto ela não fica pronta, a mancha de meia-largura rx
+  function shade(ctx, sh, x, y, rx, a) {
+    if (sh) Shadows.draw(ctx, sh, x, y);
+    else if (sh === undefined) Shadows.draw(ctx, Shadows.blob(rx), x, y, a);
+  }
   function drawActors(ctx, L, list, now, reduce) {
     const tick = Math.floor(now / 250);
     for (const m of list) {
       if (m.avatar) {
         const f = Avatar.get(m.avatar, 's', reduce ? 'idle' : Avatar.idlePose(now, m.ph));
-        ctx.fillStyle = 'rgba(10,22,14,0.4)';
-        pxEllipse(ctx, m.x, m.y + 1, 6, 2);
+        shade(ctx, Shadows.avatar(m.avatar, 's'), m.x, m.y, 6, 1);
         ctx.drawImage(f.canvas, m.x - f.ax, m.y - f.ay);
         continue;
       }
@@ -556,8 +560,7 @@ const TitleArt = (() => {
       if (!reduce) pose = m.fly ? MonsterSprites.flapPose(now / 620 + m.ph) : (tick + Math.round(m.ph * 7)) % 19 === 0 ? 'blink' : (tick + Math.round(m.ph)) % 4 < 2 ? 'idle' : 'breath';
       const f = MonsterSprites.get(m.mon, m.view, pose);
       const lift = m.fly ? 9 + (reduce ? 0 : Math.round(Math.sin(now / 520 + m.ph) * 1.5)) : m.hover ? 2 + (reduce ? 0 : Math.round(Math.sin(now / 700 + m.ph))) : 0;
-      ctx.fillStyle = 'rgba(10,22,14,' + (m.fly ? 0.26 : 0.4) + ')';
-      pxEllipse(ctx, m.x, m.y + 1, m.sw, 2.2);
+      shade(ctx, Shadows.monster(m.mon, m.view), m.x, m.y, m.sw, m.fly ? 0.6 : 1);
       ctx.drawImage(f.canvas, m.x - f.ax, m.y - lift - f.ay);
     }
   }
@@ -645,6 +648,7 @@ const TitleArt = (() => {
       st.t += dt;
       MonsterSprites.pump(4);
       Avatar.pump(2);
+      Shadows.pump(2);
       draw(now, dt);
     };
     st.resize = () => { clearTimeout(st.rt); st.rt = setTimeout(() => { if (root.isConnected) fit(); }, 120); };

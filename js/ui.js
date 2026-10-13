@@ -645,8 +645,10 @@ const UI = {
     const b = base.getContext('2d');
     b.drawImage(Scenery.groundTile(N, N, 1 + (hashString(mon.name || '') % 24)), 0, 0);
     const gx = Math.round(N / 2), gy = N - Math.max(4, Math.round(N * 0.1));
-    b.fillStyle = 'rgba(18,40,20,0.36)';
-    pxEllipse(b, gx, gy + 1, Math.max(5, (f.right - f.left) * 0.36), 2.2);
+    // a mancha da sombra nova (v0.49, js/shadows.js: os mesmos tons, escurecendo o chão) no retrato parado
+    const rx = Math.max(5, (f.right - f.left) * 0.36);
+    if (typeof Shadows !== 'undefined') Shadows.draw(b, Shadows.blob(rx), gx, gy);
+    else { b.fillStyle = 'rgba(18,40,20,0.36)'; pxEllipse(b, gx, gy + 1, rx, 2.2); }
     b.drawImage(f.canvas, gx - f.ax, gy - f.ay);
     const c = document.createElement('canvas');
     c.width = N * scale; c.height = N * scale;

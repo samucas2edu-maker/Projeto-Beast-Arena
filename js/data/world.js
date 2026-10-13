@@ -180,9 +180,11 @@ function buildWaterGrid(map) {
 }
 // por onde voa quem está montado numa sela que voa (v0.33): por cima de tudo (objetos, água, lava, penhascos, nuvens,
 // paredes em ruínas), sem sair do mapa; quem usa marca os NPCs (servidor: os que todos veem; aparelho: os visíveis).
-// Dentro dos estabelecimentos (mapas "private") ninguém voa: a grade é a de andar.
+// Dentro dos estabelecimentos (mapas "private") ninguém voa: a grade é a de andar. A Ilha dos Desafios também é
+// "private" (uma cópia por grupo), mas é ao ar livre: lá se voa (v0.49; antes as montarias que voam ficavam presas
+// nos obstáculos dela)
 function buildFlyGrid(map) {
-  if (map.private) return buildWalkGrid(map);
+  if (map.private && !map.challenge) return buildWalkGrid(map);
   return new Uint8Array(map.width * map.height).fill(1);
 }
 function buildWalkGrid(map) {

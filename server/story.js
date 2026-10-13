@@ -213,8 +213,13 @@ function createStory({ G, content, fail, progress }) {
       default: return null;   // aprender receita (na bolsa) e o resto: sem lugar no mapa
     }
   }
-  // caminho de mapas pelos portais abertos para o jogador (portais com requisito conferidos agora); devolve o
-  // primeiro portal a tomar no mapa de agora, ou null se não houver caminho
+  // portal aberto para o jogador: sem requisito, com o requisito cumprido agora ou na conta de teste do administrador
+  // (v0.47.1, p.adminUnlock: passa por todos os portais e a história fica onde está). A mesma regra no mapa
+  // (visibility, server/game.js) e na seta das missões (v0.49: a seta da Caçada sumia nessa conta, porque o caminho
+  // só passava pelos portais que a história já tinha aberto)
+  const portalOpen = (p, pt) => !pt.requires || !!p.adminUnlock || test(p, pt.requires);
+  // caminho de mapas pelos portais abertos para o jogador (portalOpen); devolve o primeiro portal a tomar no mapa de
+  // agora, ou null se não houver caminho
   function firstPortal(p, from, targets) {
     const c = C();
     const goal = new Set(targets);
@@ -231,7 +236,7 @@ function createStory({ G, content, fail, progress }) {
       if (!map) continue;
       for (const pt of map.portals) {
         if (seen.has(pt.to) || !c.maps[pt.to]) continue;
-        if (pt.requires && !test(p, pt.requires)) continue;
+        if (!portalOpen(p, pt)) continue;
         seen.set(pt.to, { map: m, portal: pt });
         queue.push(pt.to);
       }
@@ -393,7 +398,7 @@ function createStory({ G, content, fail, progress }) {
     return out;
   }
 
-  return { test, talk, choose, event, log, startQuest, questState, guideFor };
+  return { test, portalOpen, talk, choose, event, log, startQuest, questState, guideFor };
 }
 
 module.exports = { createStory, QUEST_ACTS };

@@ -234,10 +234,11 @@ function fxText(fx) {
     if (d.fmt === 'flag') { out.push('mostra a ' + d.name + ', em cima do nível'); continue; }
     out.push(d.fmt === 'perMin' ? '+' + String(Math.round(v * 1000) / 10).replace('.', ',') + '% da vida por minuto (' + d.name + ')' : '+' + Math.round(v * 100) + '% de ' + d.name);
   }
-  // água funda (v0.29): o barco navega, as que nadam atravessam nadando e as aladas voam por cima
+  // água funda (v0.29) e voo (v0.33): o barco navega, as que nadam atravessam nadando e as que voam passam por cima de
+  // tudo (as que nadam e voam, v0.49: o Peixe-Voador e o Dragão Celeste, nadam na água funda e voam no resto)
   if (fx && fx.boat) out.push('navega na água funda (em terra, você anda a pé)');
+  else if (fx && fx.fly) out.push(fx.swim ? 'voa por cima de árvores, casas e outros obstáculos e nada na água funda' : 'voa por cima de árvores, casas, água funda e outros obstáculos');
   else if (fx && fx.swim) out.push('atravessa a água funda nadando');
-  if (fx && fx.fly) out.push('voa por cima da água funda');
   return out.join(', ');
 }
 
@@ -383,7 +384,8 @@ for (let lv = 1; lv <= JOB_MAX; lv++) {
 
 // Domador: selas. Cada sela traz a sua montaria, uma criatura própria (modelo em js/models/mounts.js, nada do
 // gerador de monstros): speed = +velocidade no mapa; swim = atravessa a água funda nadando; fly = voa por
-// cima dela (v0.29: montaria que nada ou voa anda na água)
+// cima de tudo (v0.29: montaria que nada ou voa anda na água; v0.33: quem voa passa por cima dos obstáculos; v0.49:
+// o Peixe-Voador e o Dragão Celeste, que sempre apareceram no ar, voam de verdade e continuam nadando na água)
 const SADDLES = [
   { key: 'lobo', lv: 1, name: 'Sela de Lobo Cinzento', speed: 0.15 },
   { key: 'lagarto', lv: 2, name: 'Sela de Lagarto Corredor', speed: 0.2 },
@@ -392,9 +394,9 @@ const SADDLES = [
   { key: 'tartaruga', lv: 5, name: 'Sela de Tartaruga do Rio', speed: 0.15, swim: true },
   { key: 'loboAlfa', lv: 6, name: 'Sela de Lobo Alfa', speed: 0.35, fx: { docility: 0.03 } },
   { key: 'tigre', lv: 7, name: 'Sela de Tigre de Guerra', speed: 0.4, fx: { dropRate: 0.05 } },
-  { key: 'peixeVoador', lv: 8, name: 'Sela de Peixe-Voador', speed: 0.35, swim: true, fx: { gatherSpeed: 0.05 } },
+  { key: 'peixeVoador', lv: 8, name: 'Sela de Peixe-Voador', speed: 0.35, swim: true, fly: true, fx: { gatherSpeed: 0.05 } },
   { key: 'grifo', lv: 9, name: 'Sela de Grifo', speed: 0.5, fly: true, fx: { jobXp: 0.05 } },
-  { key: 'dragao', lv: 10, name: 'Sela de Dragão Celeste', speed: 0.6, swim: true, fx: { docility: 0.03, jobXp: 0.05 } },
+  { key: 'dragao', lv: 10, name: 'Sela de Dragão Celeste', speed: 0.6, swim: true, fly: true, fx: { docility: 0.03, jobXp: 0.05 } },
 ];
 for (const s of SADDLES) {
   const id = 'sl_' + s.key;

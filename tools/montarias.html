@@ -50,7 +50,8 @@
   }
   function mountPose(id, t) {
     const d = Mounts.def(id);
-    if (st.mode === 'idle') return (t / 1000) % 4.9 < 0.14 ? 'blink' : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
+    // parada: quem voa bate as asas no lugar (v0.49: não pousa), as outras respiram e piscam
+    if (st.mode === 'idle') return Mounts.flaps(id) ? Mounts.hoverPose(t, 0) : (t / 1000) % 4.9 < 0.14 ? 'blink' : (t / 1000) % 1.6 < 0.8 ? 'idle' : 'breath';
     if (st.mode === 'swim' && d.swim) return 'swim' + (Math.floor(t / 2600 * 4 * 1.6) % 4);
     // correndo a 3,6 células/s: o quadro anda com a distância (gait.stride células por ciclo de 6)
     const cellsRun = t / 1000 * 3.6;

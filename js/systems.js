@@ -1576,7 +1576,7 @@ Object.assign(Screens, {
     if (h.done) return;
     if (!h.here) {
       b.appendChild(el('p', { class: 'small' }, 'Vá até ' + boss.mapName + ' para caçar o chefe de hoje. A seta do mapa mostra o caminho.'));
-      b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { Game.trackId = 'cacada'; Screens.closeHuntPanel(); Screens.world(); } }, 'Seguir a seta')]));
+      b.appendChild(el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [el('button', { class: 'btn primary', onclick: () => { Screens.closeHuntPanel(); Game.follow('cacada'); } }, 'Seguir a seta')]));
       return;
     }
     // energia: a conta de agora (o que recuperou desde que o painel abriu)
@@ -1640,7 +1640,7 @@ Object.assign(Screens, {
       el('p', null, h.done ? [el('b', { class: 'ok-text' }, 'Feita hoje!'), ' Amanhã tem outro chefe.'] : [el('b', { class: 'gold-text' }, q.stepDesc)]),
       el('div', { class: 'small muted rw-line' }, ['Prêmio: ', UI.rewardChips(h.rewards)]),
       el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '6px' } }, [
-        h.done || h.here ? null : el('button', { class: 'btn small', onclick: () => { Game.trackId = 'cacada'; Screens.world(); } }, 'Seguir a seta'),
+        h.done || h.here ? null : el('button', { class: 'btn small', onclick: () => Game.follow('cacada') }, 'Seguir a seta'),
         el('button', { class: 'btn small gold', onclick: () => Screens.huntPanel() }, h.done ? 'Ver a caçada' : 'Caçar'),
       ]),
     ]);

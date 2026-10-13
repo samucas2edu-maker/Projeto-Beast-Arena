@@ -6,7 +6,8 @@
 //  - correndo: ciclo de RUN quadros (galope, trote, corrida de duas pernas, nado, voo...); o mapa avança
 //    o quadro pela distância andada (gait.stride = células por ciclo);
 //  - parada: respira e pisca; na água funda (as que nadam) rema com só o lombo e a cabeça de fora; as
-//    aladas voam baixo enquanto andam e pousam ao parar;
+//    que voam nunca pousam (v0.49): as aladas batem as asas no lugar (flaps/hoverPose) e as que flutuam
+//    (o Dragão Celeste e o Peixe-Voador) pairam no próprio quadro parado;
 //  - a sela é o assento do treinador: cada quadro sabe onde fica o assento (o treinador sobe e desce
 //    com o passo). Montaria e treinador são desenhados à parte (a montaria uma vez para todo mundo que
 //    tem a mesma sela) e juntados pela profundidade de cada pixel: o pescoço passa na frente das pernas
@@ -1173,12 +1174,14 @@ const Mounts = (() => {
   register('tigre', { name: 'Tigre de Guerra', build: tiger, gait: { stride: 1.8, kind: 'galope' }, shadow: 10,
     colors: { body: '#e8862e', body2: '#c8661e', belly: '#f6f0e4', dark: '#2a1a14', nose: '#c86a5a', accent: '#d4302a', plate: { c: '#c0c8d2', shiny: true },
       metal: { c: '#e8c060', shiny: true }, blanket: '#a8261e', trim: '#f0c040' } });
-  register('peixeVoador', { name: 'Peixe-Voador', build: flyingFish, gait: { stride: 2.0, kind: 'voo' }, swim: true, hover: true, shadow: 8,
+  // v0.49: o Peixe-Voador e o Dragão Celeste, que sempre apareceram no ar, voam de verdade (por cima dos obstáculos) e
+  // continuam nadando na água funda
+  register('peixeVoador', { name: 'Peixe-Voador', build: flyingFish, gait: { stride: 2.0, kind: 'voo' }, swim: true, fly: true, hover: true, shadow: 8,
     colors: { body: '#3f8fd8', body2: '#25578f', belly: '#eef6ff', fin: '#7fd4ff', water: { list: ['#123a5c', '#2a6aa0', '#4a9ad0', '#7ac4f0', '#b6e4ff', '#eaf8ff'] },
       dark: '#123050', blanket: '#f0c03a', trim: '#2a4a7a' } });
   register('grifo', { name: 'Grifo', build: griffin, gait: { stride: 2.2, kind: 'voo' }, fly: true, shadow: 10,
     colors: { body: '#c99a58', feather: '#7c4c2c', feather2: '#f4efe4', beak: '#f0b030', dark: '#4a2e1a', blanket: '#7a2a8a', trim: '#f0d060' } });
-  register('dragao', { name: 'Dragão Celeste', build: celestialDragon, gait: { stride: 2.0, kind: 'ondulação' }, swim: true, hover: true, shadow: 10,
+  register('dragao', { name: 'Dragão Celeste', build: celestialDragon, gait: { stride: 2.0, kind: 'ondulação' }, swim: true, fly: true, hover: true, shadow: 10,
     colors: { body: '#3f86d8', belly: '#e8f2ff', mane: '#f4fbff', horn: { c: '#ffd86a', shiny: true }, accent: '#7fe0ff', blanket: '#d03a3a', trim: '#ffd86a' } });
   register('unicornio', { name: 'Unicórnio', build: unicorn, gait: { stride: 2.1, kind: 'galope' }, shadow: 10,
     colors: { body: '#f7f5fc', body2: '#d8d2ea', mane: '#ffb0d8', mane2: '#a8d8ff', accent: '#cdb0ff', hoof: { c: '#e8c060', shiny: true },
@@ -1228,12 +1231,19 @@ const Mounts = (() => {
     if (cache.size > 900) cache.delete(cache.keys().next().value);
     return f;
   }
+  // as aladas que voam (Grifo, Fênix e Grande Fênix) não pousam (v0.49, pedido do dono do jogo: "montarias que voam
+  // não devem andar no chão"): paradas, batem as asas no lugar com os quadros do voo, num ritmo calmo (HOVER_HZ batidas
+  // por segundo; ph desencontra uma da outra); as que flutuam (hover) já pairam no quadro parado
+  const HOVER_HZ = 1.4;
+  const flaps = (id) => { const d = DEFS[id]; return !!(d && d.fly && !d.hover); };
+  const hoverPose = (t, ph) => 'run' + ((Math.floor((t / 1000 + (ph || 0)) * HOVER_HZ * RUN) % RUN) + RUN) % RUN;
   const queue = [];
+  // quadro pronto ou, enquanto ele não sai da fila, o mais parecido (quem voa: o primeiro do voo, nunca de pé no chão)
   function get(id, dir, pose) {
     const f = cache.get(keyOf(id, dir, pose));
     if (f) return f;
     if (!queue.some((q) => q.id === id && q.dir === dir && q.pose === pose)) queue.unshift({ id, dir, pose });
-    return frame(id, dir, pose.startsWith('swim') ? 'swimI' : 'idle');
+    return frame(id, dir, pose.startsWith('swim') ? 'swimI' : pose.startsWith('run') && flaps(id) ? 'run0' : 'idle');
   }
   function pump(ms) {
     const t0 = performance.now();
@@ -1299,11 +1309,12 @@ const Mounts = (() => {
     if (job) job();
     if (later.length) setTimeout(drainLater, 0);
   }
-  function portrait(id, scale = 1, dir = 'se', pose = 'idle') {
+  function portrait(id, scale = 1, dir = 'se', pose) {
     const c = document.createElement('canvas');
     c.className = 'mount-portrait';
     c.width = 1; c.height = 1;
     if (!DEFS[id]) return c;
+    if (!pose) pose = flaps(id) ? 'run2' : 'idle';   // quem voa aparece voando (v0.49)
     const paint = () => {
       const f = frame(id, dir, pose);
       const w = f.right - f.left + 1, h = f.bottom - f.top + 1;
@@ -1322,7 +1333,7 @@ const Mounts = (() => {
     if (!d) return '';
     // só o jeito de andar: o que a sela faz na água já está na ficha dela (fxText)
     const how = { galope: 'galopa', corrida: 'corre', passo: 'anda devagar e firme', voo: 'voa baixo', 'ondulação': 'serpenteia no ar', salto: 'corre aos saltos', remo: 'vai a remo', rastejo: 'rasteja serpenteando' }[d.gait.kind] || 'corre';
-    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : '') + '.';
+    return d.name + ': ' + how + (d.hover ? ' e flutua parada' : d.fly ? ' e fica no ar parada' : '') + '.';
   }
-  return { DEFS, DIRS, YAW, RUN, SWIM, PITCH, RIDER_SEAT, ids: () => Object.keys(DEFS), def: (id) => DEFS[id] || null, build, frame, get, pump, canvasOf, poseOf, ik, compose, ride, portrait, blurb, M };
+  return { DEFS, DIRS, YAW, RUN, SWIM, PITCH, RIDER_SEAT, HOVER_HZ, ids: () => Object.keys(DEFS), def: (id) => DEFS[id] || null, flaps, hoverPose, build, frame, get, pump, canvasOf, poseOf, ik, compose, ride, portrait, blurb, M };
 })();

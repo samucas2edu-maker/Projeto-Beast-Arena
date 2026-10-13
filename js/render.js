@@ -376,6 +376,7 @@ class BattleRenderer {
   render() {
     const ctx = this.ctx, b = this.battle;
     MonsterSprites.pump(4);   // poses restantes, alguns quadros por vez
+    if (typeof Shadows !== 'undefined') Shadows.pump(3);   // e as sombras (v0.49)
     const vt = this.vtime(b), fdt = this.lastVt != null ? clamp(vt - this.lastVt, 0, 0.1) : 0;
     this.lastVt = vt;
     this.stepVfx(fdt);
@@ -754,13 +755,29 @@ class BattleRenderer {
       pxEllipse(ctx, px(f.x), px(f.y), 5, 2);
       return;
     }
-    const fr = MonsterSprites.frame(f.mon, f.ko ? (st.koView || st.view) : st.view, 'idle');
+    const view = f.ko ? (st.koView || st.view) : st.view;
+    const fr = MonsterSprites.frame(f.mon, view, 'idle');
     const floats = Models.hovers(f.mon) && !f.ko;
     let w = Math.max(5, (fr.right - fr.left) * 0.36);
     if (floats) w *= 0.75;
-    if (f.z > 1) w *= clamp(1 - f.z / 60, 0.5, 1);
-    ctx.fillStyle = floats ? 'rgba(18,40,20,0.26)' : 'rgba(18,40,20,0.36)';
-    pxEllipse(ctx, px(f.x), px(f.y) + 1, w, 2.2);
+    if (typeof Shadows !== 'undefined') {
+      // (v0.49) a sombra do próprio modelo (js/shadows.js): mais escura onde o corpo encosta no chão, clara onde ele passa
+      // alto (asas, quem voa), escurecendo o chão em vez de pintá-lo; no nocaute, passa para a do corpo caído enquanto
+      // ele desaba. Até ficar pronta, a mancha do tamanho dele. No salto (z) clareia
+      const zk = f.z > 1 ? clamp(1 - f.z / 48, 0.3, 1) : 1, gx = px(f.x), gy = px(f.y);
+      const shade = (ko) => { const sh = Shadows.monster(f.mon, view, ko); return sh === undefined ? Shadows.blob(w, floats ? 0.36 : 0.42) : sh; };
+      let fall = 0;
+      if (f.ko && st.koT != null) { const T = this.koTiming(f); fall = clamp((this.vtime(b) - st.koT - T.stag) / T.fall, 0, 1); }
+      const up = f.ko && fall >= 1 ? null : shade(false), down = f.ko ? shade(true) : null;
+      if (up) Shadows.draw(ctx, up, gx, gy, zk * (1 - fall));
+      if (down) Shadows.draw(ctx, down, gx, gy, fall);
+      const ref = f.ko ? down || up : up;
+      if (ref && ref.half) w = Math.max(5, ref.half * 0.8);
+    } else {
+      if (f.z > 1) w *= clamp(1 - f.z / 60, 0.5, 1);
+      ctx.fillStyle = floats ? 'rgba(18,40,20,0.26)' : 'rgba(18,40,20,0.36)';
+      pxEllipse(ctx, px(f.x), px(f.y) + 1, w, 2.2);
+    }
     // aura (cosmético do dono do monstro): anel brilhando no chão e faíscas subindo; só visual
     const aid = !f.ko && !f.dead && !f.isClone && b.opts && b.opts.auras ? b.opts.auras[f.uid] : null;
     st.aura = aid ? { id: aid, rx: w + 4 } : null;
@@ -824,6 +841,8 @@ class BattleRenderer {
   // cabeça tomba), poeira e um quique no impacto, a cor apaga um pouco (nada de preto) e estrelinhas giram
   // por uns segundos. Chefe: cambaleia com estouros de luz, desaba devagar com tremor forte, poeira e onda
   // de choque, e a fúria sai do corpo em fumaça escura; a faixa de vitória espera a queda (endHold).
+  // os tempos do nocaute (o golpe e a queda), em segundos: o chefe cambaleia e desaba devagar
+  koTiming(f) { return f.boss ? { stag: 1.0, fall: 0.62 } : { stag: 0.09, fall: 0.27 }; }
   drawKo(ctx, f, b, st, gx, gy) {
     const t = this.vtime(b);
     const boss = !!f.boss;
@@ -833,7 +852,7 @@ class BattleRenderer {
       for (const p of ['hurt', 'ko1', 'ko2', 'ko3']) MonsterSprites.get(f.mon, st.koView, p);
     }
     const e = t - st.koT;
-    const T = boss ? { stag: 1.0, fall: 0.62 } : { stag: 0.09, fall: 0.27 };
+    const T = this.koTiming(f);
     let pose, flash = 0, ox = 0, oy = 0;
     if (e < T.stag) {
       pose = boss ? (Math.floor(e / 0.17) % 2 ? 'windup' : 'hurt') : 'hurt';

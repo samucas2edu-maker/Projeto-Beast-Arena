@@ -16,6 +16,11 @@
 // por nível), a medida começa em 0,35, enche o dobro (0,004) e esvazia menos (0,002), o baú enche mais rápido e o
 // peixe encolhe mais devagar fora da barra. O primeiro toque fisga: sem tocar, o peixe solta a isca. Medido com um
 // piloto que reage com atraso de celular (tools/test.js).
+// v0.49 (pedido do dono do jogo: "ficou fácil demais, temos que achar um equilíbrio melhor"): do Pescador 4 em diante
+// o piloto de celular pegava 100% de tudo, até o lendário. Agora a barra cresce devagar (150 + 3 por nível: no 10, 180,
+// antes 260) e a medida começa em 0,3 e enche 0,0035 (a luta dura ~3,3 s com o peixe na barra, antes ~2,7 s): o mesmo
+// piloto pega quase todos os comuns, a maioria dos incomuns, metade dos raros e poucos lendários no Pescador 1, e no 10
+// quatro de cada cinco raros e quase metade dos lendários; quem joga com atenção pega bem mais.
 //
 // Determinístico: a mesma sessão (semente sorteada no servidor) e os mesmos toques dão o
 // mesmo resultado bit a bit (só + - * / e min/max/abs/floor: nada de seno nem sorteio fora da semente).
@@ -28,12 +33,12 @@ const FISH_GAME = {
   height: 568,          // altura da coluna de água (unidades do original; a tela reduz)
   fishMax: 532,         // posição mais baixa do peixe
   targetMax: 548,       // alvo mais baixo
-  barBase: 160, barPerLv: 10,   // barra = 160 + 10 x nível de Pescador (o original: 96 + 8)
+  barBase: 150, barPerLv: 3,    // barra = 150 + 3 x nível de Pescador (o original: 96 + 8; v0.41: 160 + 10)
   diffMult: 0.5,        // o peixe nada com metade da dificuldade da espécie (v0.41)
   gravity: 0.25,        // solto cai, apertado sobe (por quadro)
   inBarDamp: 0.6,       // com o peixe dentro, a barra fica mais "pesada" (mais controle)
   bounce: 2 / 3,        // quique nas pontas
-  catchStart: 0.35, catchIn: 0.004, catchOut: 0.002,   // o original: 0,3 / 0,002 / 0,003
+  catchStart: 0.3, catchIn: 0.0035, catchOut: 0.002,   // o original: 0,3 / 0,002 / 0,003 (v0.41: 0,35 / 0,004 / 0,002)
   treasureChance: 0.15, treasureAt: [60, 180], treasureIn: 0.02, treasureOut: 0.008, treasurePts: 25,
   sizeTicks: 72,        // 1,2 s fora da barra: o peixe perde 1 cm (o original: 800 ms)
   maxTicks: 90 * FISH_TPS,      // 90 s sem decidir: a linha arrebenta
