@@ -15,7 +15,8 @@ const Settings = {
   KEY: 'beastArena.settings',
   // joystick: ligado desde o começo (v0.31.1); joyPos: onde ele fica no mapa (o centro, em frações da área do
   // mapa; null = no centro do pé da tela, logo acima da aba Diário), escolhido pelo jogador (WorldView.joyEdit)
-  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: true, joyPos: null, joyV: 1 },
+  // hideOthersTeams (v0.46): não desenhar os monstros que seguem os outros jogadores no mapa
+  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: true, joyPos: null, joyV: 1, hideOthersTeams: false },
   load() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) { /* padrão */ }

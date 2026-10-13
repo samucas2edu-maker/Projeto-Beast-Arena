@@ -15,6 +15,15 @@ const WorldView = {
   root: null, canvas: null, ctx: null, hud: {},
   VW: 240, VH: 160, scale: 3,
   camX: 0, camY: 0, camInit: false,
+  // câmera em frações de pixel (v0.46, pedido do dono do jogo: "ao andar na diagonal a tela está tremendo"): o canvas
+  // tem K pixels por pixel do mundo e a câmera anda em passos de 1/K (camFX/camFY); o desenho usa a parte inteira
+  // (camX/camY) e o quadro inteiro desliza a fração (subX/subY). O meu treinador e a fila dele ficam em frações de
+  // pixel (scr), sempre no mesmo lugar da tela; antes, a câmera andava 1 pixel do mundo por vez (6 pixels do celular)
+  // e, na diagonal, x e y andavam em quadros diferentes (zigue-zague)
+  K: 1, camFX: 0, camFY: 0, subX: 0, subY: 0,
+  K_MAX: 3,
+  // posição na tela (px do mundo): em frações de 1/K (sub: o meu treinador e a fila dele) ou em pixels inteiros
+  scr(v, sub) { return sub ? Math.round(v * this.K) / this.K : Math.round(v); },
   raf: 0, last: 0,
   marker: null,
   fx: [],
@@ -163,7 +172,11 @@ const WorldView = {
     this.scale = Math.max(1, Math.round(short / (cells * WORLD_TILE)));
     this.VW = Math.ceil(w * dpr / this.scale);
     this.VH = Math.ceil(h * dpr / this.scale);
-    this.canvas.width = this.VW; this.canvas.height = this.VH;
+    // K: quantas partes de cada pixel do mundo a câmera anda (o maior divisor da ampliação até K_MAX: cada parte é
+    // um número inteiro de pixels do aparelho, então os pixels continuam nítidos)
+    this.K = 1;
+    for (let k = Math.min(this.K_MAX, this.scale); k >= 1; k--) if (this.scale % k === 0) { this.K = k; break; }
+    this.canvas.width = this.VW * this.K; this.canvas.height = this.VH * this.K;
     this.canvas.style.width = (this.VW * this.scale / dpr) + 'px';
     this.canvas.style.height = (this.VH * this.scale / dpr) + 'px';
     this.ctx.imageSmoothingEnabled = false;
@@ -290,7 +303,7 @@ const WorldView = {
   // ---------------- entrada ----------------
   toWorld(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect();
-    return { x: (clientX - r.left) / r.width * this.VW + this.camX, y: (clientY - r.top) / r.height * this.VH + this.camY };
+    return { x: (clientX - r.left) / r.width * this.VW + this.camFX, y: (clientY - r.top) / r.height * this.VH + this.camFY };
   },
   entRect(e) {
     const T = WORLD_TILE;
@@ -756,32 +769,45 @@ const WorldView = {
     const m = World.map;
     if (!me || !m) return;
     const T = WORLD_TILE, MW = m.width * T, MH = m.height * T;
-    // alvo em pixels inteiros a partir da posição do jogador JÁ arredondada (a mesma do desenho): andando,
-    // o jogador fica parado na tela e só o mundo rola. Antes, câmera e jogador eram arredondados cada um
-    // por conta própria e o jogador ia e voltava 1 px (na diagonal, nos dois eixos: a tela "tremia").
-    let tx = Math.round(me.x * T + 8) - Math.round(this.VW / 2), ty = Math.round(me.y * T + 4) - Math.round(this.VH / 2);
+    // alvo a partir da posição do jogador já arredondada como no desenho (scr, em frações de 1/K): andando, o jogador
+    // fica parado na tela e só o mundo rola, em passos de 1/K pixel, x e y juntos (v0.46)
+    const sn = (v) => this.scr(v, true);
+    let tx = sn(me.x * T + 8) - sn(this.VW / 2), ty = sn(me.y * T + 4) - sn(this.VH / 2);
     tx = MW <= this.VW ? Math.round((MW - this.VW) / 2) : clamp(tx, 0, MW - this.VW);
     ty = MH <= this.VH ? Math.round((MH - this.VH) / 2) : clamp(ty, 0, MH - this.VH);
     if (!this.camInit) { this.cx = tx; this.cy = ty; this.camInit = true; }
     // longe (portal, teletransporte): desliza até lá; perto: acompanha exatamente
     if (Math.abs(tx - this.cx) > 24 || Math.abs(ty - this.cy) > 24) { this.cx += (tx - this.cx) * 0.2; this.cy += (ty - this.cy) * 0.2; }
     else { this.cx = tx; this.cy = ty; }
-    this.camX = Math.round(this.cx); this.camY = Math.round(this.cy);
+    let fx = sn(this.cx), fy = sn(this.cy);
     const k = t != null ? this.quakeLeft(t) : 0;
-    if (k > 0.35) { this.camX += Math.round((Math.random() - 0.5) * k); this.camY += Math.round((Math.random() - 0.5) * 2 * k); }
+    if (k > 0.35) { fx += Math.round((Math.random() - 0.5) * k); fy += Math.round((Math.random() - 0.5) * 2 * k); }
+    this.camFX = fx; this.camFY = fy;
+    this.camX = Math.floor(fx + 1e-9); this.camY = Math.floor(fy + 1e-9);
+    this.subX = Math.max(0, fx - this.camX); this.subY = Math.max(0, fy - this.camY);
   },
   draw(t) {
-    const ctx = this.ctx, VW = this.VW, VH = this.VH, T = WORLD_TILE;
+    const ctx = this.ctx, K = this.K || 1;
     const m = World.map;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = m && m.biome === 'sanctuary' ? '#b2cfea' : '#0b1118';
-    ctx.fillRect(0, 0, VW, VH);
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     if (!m) return;
     this.bossQuake(t);
     this.follow(t);
+    // o quadro inteiro na escala K, deslizado pela fração da câmera; letras e elipses arredondam para 1/K
+    ctx.setTransform(K, 0, 0, K, -Math.round(this.subX * K), -Math.round(this.subY * K));
+    PX.sub = K;
+    try { this.drawScene(t); } finally { PX.sub = 1; ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  },
+  drawScene(t) {
+    const ctx = this.ctx, VW = this.VW, VH = this.VH, T = WORLD_TILE;
+    const m = World.map;
     const cx = this.camX, cy = this.camY;
     const g = WorldArt.ground(m);
     const sx = Math.max(0, cx), sy = Math.max(0, cy);
-    const sw = Math.min(g.width - sx, VW - (sx - cx)), sh = Math.min(g.height - sy, VH - (sy - cy));
+    // (+1: a fração da câmera mostra mais uma coluna e uma linha)
+    const sw = Math.min(g.width - sx, VW + 1 - (sx - cx)), sh = Math.min(g.height - sy, VH + 1 - (sy - cy));
     if (sw > 0 && sh > 0) ctx.drawImage(g, sx, sy, sw, sh, sx - cx, sy - cy, sw, sh);
     this.drawWater(ctx, m, t);
     this.drawFishing(ctx, t);
@@ -803,12 +829,15 @@ const WorldView = {
       items.push({ s: this.airborne(e) ? 1e6 + e.y * T : e.y * T + 12, e });
       // bando: os companheiros (até 2) entram na ordem de desenho pela posição deles
       if (e.pack) for (let i = 0; i < e.pack.looks.length; i++) { const q = World.packFollower(e, i); items.push({ s: q.y * T + 12 - 0.1, fl: { e, i, q } }); }
+      // (v0.46) os monstros da equipe em fila atrás do treinador (os dos outros jogadores, se não estiverem ocultos)
+      if (e.kind === 'player' && e.fo && (e.me || !Settings.v.hideOthersTeams)) for (const q of this.followers(e)) items.push({ s: q.y * T + 12 - 0.05, tf: q });
     }
     items.sort((a, b) => a.s - b.s);
     for (const it of items) {
       if (it.o) ctx.drawImage(it.o.sp.canvas, it.o.px - cx, it.o.py - cy);
       else if (it.n) this.drawNode(ctx, it.n, t);
       else if (it.fl) this.drawFollower(ctx, it.fl, t);
+      else if (it.tf) this.drawTeamFollower(ctx, it.tf, t);
       else this.drawEnt(ctx, it.e, t);
     }
     this.drawLines(ctx, t);
@@ -980,7 +1009,7 @@ const WorldView = {
     const f = clamp((performance.now() - g.at) / g.ms, 0, 1);
     // acima do nome (o nome fica 7 px acima da cabeça; montado, mais alto)
     const fr = Avatar.frame(me.look, 's', 'idle');
-    const x = Math.round(me.x * T + 8 - this.camX), y = Math.round(me.y * T + 12 - this.camY) - fr.ay + fr.top - 13 - (me.lift || 0);
+    const x = this.scr(me.x * T + 8 - this.camX, true), y = this.scr(me.y * T + 12 - this.camY, true) - fr.ay + fr.top - 13 - (me.lift || 0);
     const w = 22;
     ctx.fillStyle = '#0b1118'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 5);
     ctx.fillStyle = '#2a3440'; ctx.fillRect(x - w / 2, y, w, 3);
@@ -1077,7 +1106,7 @@ const WorldView = {
   },
   drawEnt(ctx, e, t) {
     const T = WORLD_TILE;
-    const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
+    const fx = this.scr(e.x * T + 8 - this.camX, e.me), fy = this.scr(e.y * T + 12 - this.camY, e.me);
     if (fx < -40 || fy < -10 || fx > this.VW + 40 || fy > this.VH + 60) return;
     const moving = World.moving(e);
     if (e.kind === 'boss') {
@@ -1338,6 +1367,80 @@ const WorldView = {
   },
   // voadores: batida de asas contínua (hz batidas por segundo; ph desencontra um do outro), quadros do ciclo de voo
   flapPose(t, hz, ph) { return MonsterSprites.flapPose(t / 1000 * hz + (ph || 0)); },
+  // ---------------- a fila de monstros da equipe atrás do treinador (v0.46) ----------------
+  // distância (px) que dois da fila precisam para um não ficar por cima do outro, pela direção entre eles (ux, uy: de
+  // quem vem atrás para quem vai na frente, na tela): de lado contam as larguras; para cima ou para baixo, a altura de
+  // quem fica mais embaixo na tela (o que aparece na frente)
+  foNeed(a, b, ux, uy) {
+    const M = 4, w = a.hw + b.hw + M, H = (uy > 0 ? a.h : b.h) + M;
+    const ax = Math.abs(ux), ay = Math.abs(uy);
+    return Math.min(ax > 1e-3 ? w / ax : Infinity, ay > 1e-3 ? H / ay : Infinity);
+  },
+  // meia largura e altura (px) de quem anda na fila: o treinador (montado ou a pé) ou um monstro (de frente ou de lado)
+  foSize(e, look) {
+    if (!look) {
+      const md = e.mt && typeof Mounts !== 'undefined' ? Mounts.def(e.mt) : null;
+      const fa = Avatar.frame(e.look, 's', 'idle');
+      return { hw: md ? md.shadow + 2 : 7, h: (fa.ay - fa.top) + (md ? 8 : 0) };
+    }
+    const f1 = MonsterSprites.frame(look, 'fr', 'idle'), f2 = MonsterSprites.frame(look, 'sr', 'idle');
+    return { hw: Math.max(f1.right - f1.left, f2.right - f2.left) / 2 + 0.5, h: Math.max(f1.ay - f1.top, f2.ay - f2.top) };
+  },
+  // onde cada monstro da fila está agora: pelo rastro do treinador, no primeiro ponto em que ele já não fica por cima
+  // do da frente (o espaço muda devagar quando a fila vira, para ninguém dar pulos); andando, vira para onde anda
+  followers(e) {
+    const out = [];
+    if (!e.fo || !e.ftr) return out;
+    const T = WORLD_TILE, now = performance.now(), dt = clamp((now - (e.foT || now)) / 1000, 0, 0.1);
+    e.foT = now;
+    if (!e.fgap || e.fgap.length !== e.fo.length) {
+      e.fgap = e.fo.map(() => null); e.fprev = e.fo.map(() => null); e.fph = e.fo.map((_, i) => i * 1.3);
+      e.fdir = e.fo.map(() => e.dir || 's'); e.fhx = e.fo.map(() => 1);
+    }
+    let S = 0, ax = e.x, ay = e.y, prev = this.foSize(e, null);
+    for (let i = 0; i < e.fo.length; i++) {
+      const look = e.fo[i], size = this.foSize(e, look);
+      let want = 4;
+      for (let g = 0.4; g <= 4; g += 0.12) {
+        const b = World.trailAt(e, S + g);
+        const dx = (ax - b.x) * T, dy = (ay - b.y) * T, d = Math.hypot(dx, dy);
+        if (d > 1e-6 && d >= this.foNeed(prev, size, dx / d, dy / d)) { want = g; break; }
+      }
+      e.fgap[i] = e.fgap[i] == null ? want : e.fgap[i] + (want - e.fgap[i]) * Math.min(1, dt * 10);
+      S += e.fgap[i];
+      const q = World.trailAt(e, S);
+      const pv = e.fprev[i], moved = pv ? Math.hypot(q.x - pv.x, q.y - pv.y) : 0;
+      e.fprev[i] = { x: q.x, y: q.y };
+      e.fph[i] += moved * 2;
+      if (moved > 0.002 && (q.dx || q.dy)) {
+        const nd = Avatar.dirOf(Math.sign(Math.round(q.dx * 10)), Math.sign(Math.round(q.dy * 10)));
+        if (nd) e.fdir[i] = nd;
+        if (q.dx > 0.01) e.fhx[i] = 1; else if (q.dx < -0.01) e.fhx[i] = -1;
+      }
+      out.push({ e, i, look, x: q.x, y: q.y, dir: e.fdir[i], hx: e.fhx[i], moving: moved > 0.002, ph: e.fph[i] });
+      ax = q.x; ay = q.y; prev = size;
+    }
+    return out;
+  },
+  drawTeamFollower(ctx, q, t) {
+    const T = WORLD_TILE, look = q.look;
+    const fx = this.scr(q.x * T + 8 - this.camX, q.e.me), fy = this.scr(q.y * T + 12 - this.camY, q.e.me);
+    if (fx < -48 || fy < -10 || fx > this.VW + 48 || fy > this.VH + 72) return;
+    const hx = q.hx || 1;
+    const view = q.dir === 's' ? (hx > 0 ? 'fr' : 'fl') : q.dir === 'n' ? (hx > 0 ? 'br' : 'bl') : this.MON_VIEW[q.dir] || 'fr';
+    const pose = Models.flies(look) ? this.flapPose(t, 2.4, q.ph) : q.moving ? (Models.slithers(look) ? SLITHER : ['walkA', 'pass', 'walkB', 'pass'])[Math.floor(q.ph * 2) & 3] : ((t / 1000 + q.ph) % 1.4 < 0.7 ? 'idle' : 'breath');
+    const f = MonsterSprites.get(look, view, pose);
+    const base = MonsterSprites.frame(look, view, 'idle');
+    const alpha = q.e.st === 'fight' ? 0.55 : 1;
+    ctx.globalAlpha = alpha;
+    if (this.onWater(q)) this.drawInWater(ctx, f, base, fx, fy, t, q.ph, 0.3, alpha);
+    else {
+      ctx.fillStyle = 'rgba(12,24,12,0.35)';
+      pxEllipse(ctx, fx, fy + 1, Math.max(5, (base.right - base.left) * (Models.hovers(look) ? 0.26 : 0.34)), 2.2);
+      ctx.drawImage(f.canvas, fx - f.ax, fy - f.ay);
+    }
+    ctx.globalAlpha = 1;
+  },
   // companheiro do bando: mesmo passo e direção do líder, um pouco mais escuro (fica em segundo plano)
   drawFollower(ctx, fl, t) {
     const e = fl.e, look = e.pack.looks[fl.i], q = fl.q, T = WORLD_TILE;
@@ -1428,7 +1531,7 @@ const WorldView = {
   },
   drawTags(ctx, e, t) {
     const T = WORLD_TILE;
-    const fx = Math.round(e.x * T + 8 - this.camX), fy = Math.round(e.y * T + 12 - this.camY);
+    const fx = this.scr(e.x * T + 8 - this.camX, e.me), fy = this.scr(e.y * T + 12 - this.camY, e.me);
     if (fx < -60 || fy < -20 || fx > this.VW + 60 || fy > this.VH + 60) return;
     if (e.kind === 'boss') {
       if (e.st === 'dead') return;
@@ -1458,8 +1561,16 @@ const WorldView = {
         PixelFont.draw(ctx, n, x0 + 7, top, '#ffcc4d', { small: true, outline: '#2a0e0e', shadow: null });
         PixelFont.draw(ctx, lv, x0 + 7 + PixelFont.measure(n, 1, true) + 3, top, this.levelColor(e.level, '#ffd0c4'), { small: true, outline: '#2a0e0e', shadow: null });
       } else PixelFont.draw(ctx, 'NV' + e.level, fx, top, this.levelColor(e.level, rare ? rar.color : '#ffd0c4'), { align: 'center', small: true, outline: '#2a0e0e', shadow: null });
-      if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, top - 8, '#ffcc4d');
-      else if (rare) this.icon(ctx, 'star', fx - 2, top - 8 - (Math.floor(t / 400) % 2), rar.color);
+      // (v0.46) com o colar Visão do Outro Mundo ou o Traje de Apoiador: a perfeição em cima do nível (no bando, a do
+      // melhor); sem eles o servidor nem manda, e ela só aparece depois de vencer a luta
+      let iy = top - 8;
+      if (e.pf) {
+        const g = PERFECTION_GRADES.find((x) => x.id === e.pf.g);
+        PixelFont.draw(ctx, e.pf.g + ' ' + e.pf.p + '%', fx, iy, g ? g.color : '#ffffff', { align: 'center', small: true, outline: '#1a1030', shadow: null });
+        iy -= 8;
+      }
+      if (e.st === 'fight') this.icon(ctx, 'swords', fx - 2, iy, '#ffcc4d');
+      else if (rare) this.icon(ctx, 'star', fx - 2, iy - (Math.floor(t / 400) % 2), rar.color);
       return;
     }
     const f = Avatar.frame(e.look, 's', 'idle');
@@ -1516,7 +1627,7 @@ const WorldView = {
         this.bubbles.set(e.id, b);
       }
       const T = WORLD_TILE;
-      const x = (e.x * T + 8 - this.camX) * k, y = (e.y * T - 19 - this.camY) * k;
+      const x = (e.x * T + 8 - this.camFX) * k, y = (e.y * T - 19 - this.camFY) * k;
       b.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%, -100%)';
     }
     for (const [id, b] of this.bubbles) if (!seen.has(id)) { b.node.remove(); this.bubbles.delete(id); }

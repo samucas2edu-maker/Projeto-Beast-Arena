@@ -220,6 +220,9 @@ const TRAINER_FX = {
   jobXp:       { name: 'XP de profissão', max: 1, fmt: 'pct' },
   dropRate:    { name: 'chance de materiais dos monstros', max: 1, fmt: 'pct' },
   moveSpeed:   { name: 'velocidade no mapa', max: 1, fmt: 'pct' },
+  // (v0.46) o colar Visão do Outro Mundo e o Traje de Apoiador Oficial: a perfeição dos monstros no mapa, em cima do
+  // nível (o servidor manda só para quem tem; sem isso, a perfeição só aparece depois de vencer a luta)
+  sight:       { name: 'perfeição dos monstros no mapa', max: 1, fmt: 'flag' },
 };
 const TRAINER_FX_IDS = Object.keys(TRAINER_FX);
 function fxText(fx) {
@@ -228,6 +231,7 @@ function fxText(fx) {
     const v = fx && fx[k];
     if (!v) continue;
     const d = TRAINER_FX[k];
+    if (d.fmt === 'flag') { out.push('mostra a ' + d.name + ', em cima do nível'); continue; }
     out.push(d.fmt === 'perMin' ? '+' + String(Math.round(v * 1000) / 10).replace('.', ',') + '% da vida por minuto (' + d.name + ')' : '+' + Math.round(v * 100) + '% de ' + d.name);
   }
   // água funda (v0.29): o barco navega, as que nadam atravessam nadando e as aladas voam por cima
@@ -448,6 +452,9 @@ const MASTERPIECES = [
       look: { outfit: 'gibao', hat: 'capacete', color: 4, color2: 1, hatColor: 4 } } },
   { key: 'colar_vinculo', job: 'jeweler', lv: 10, cost: { minLend: 1, pesLend: 1, gemaRara: 1 },
     item: { id: 'j_colar_vinculo', name: 'Colar do Vínculo', kind: 'jewel', slot: 'colar', fx: { docility: 0.08, regen: 0.012 }, sell: 1500, color: '#ffb13b' } },
+  // (v0.46, pedido do dono do jogo) o colar do nível mais alto do Joalheiro: vê a perfeição dos monstros no mapa
+  { key: 'colar_visao', job: 'jeweler', lv: 10, cost: { minLend: 1, pesLend: 1, gemaRara: 2, perola: 1 },
+    item: { id: 'j_colar_visao', name: 'Visão do Outro Mundo', kind: 'jewel', slot: 'colar', fx: { sight: 1, docility: 0.03 }, sell: 1800, color: '#c58cff' } },
   { key: 'sela_fenix', job: 'tamer', lv: 10, cost: { madLend: 1, cacLend: 1, pelagem: 2, couro: 3 },
     item: { id: 'sl_fenix', name: 'Sela de Fênix', kind: 'saddle', fx: { moveSpeed: 0.7, jobXp: 0.08, dropRate: 0.08 }, sell: 1800, color: '#ffb13b',
       mount: { model: 'fenix', swim: false, fly: true } } },
@@ -602,10 +609,17 @@ JOB_ITEMS.sk_mestre_pescador = {
   name: 'Traje do Mestre Pescador', kind: 'skin', lv: 1, fx: { gatherSpeed: 0.06, jobXp: 0.05 }, sell: 0, bound: true, exclusive: 'event', color: '#7fd4ff',
   look: { outfit: avIdx('outfit', 'colete'), hat: avIdx('hat', 'pescador'), color: 1, color2: 3, hatColor: 1 },
 };
-for (const id of ['sl_grande_fenix', 'sl_dama', 'sk_mestre_pescador']) {
+// (v0.46, pedido do dono do jogo) o Traje de Apoiador Oficial: só no Pacote do Apoiador Oficial (conteudo/loja.json,
+// comprado com dinheiro e conferido na Google Play), com o título Apoiador Oficial. Mostra a perfeição dos monstros no
+// mapa, como o colar Visão do Outro Mundo. A roupa (casaca com capa e a estrela no peito) só existe nele.
+JOB_ITEMS.sk_apoiador = {
+  name: 'Traje de Apoiador Oficial', kind: 'skin', lv: 1, fx: { sight: 1 }, sell: 0, bound: true, exclusive: 'apoiador', color: '#ffd34d',
+  look: { outfit: avIdx('outfit', 'apoiador'), hat: avIdx('hat', 'nenhum'), color: 4, color2: 5, hatColor: 4 },
+};
+for (const id of ['sl_grande_fenix', 'sl_dama', 'sk_mestre_pescador', 'sk_apoiador']) {
   const d = JOB_ITEMS[id];
   const fx = d.kind === 'saddle' ? 'Montaria: ' + fxText(Object.assign({}, d.fx, { swim: d.mount.swim, fly: d.mount.fly })) : 'Skin do personagem: ' + fxText(d.fx);
-  d.desc = (d.exclusive === 'pass' ? 'Exclusiva do Passe de Temporada premium. ' : 'Prêmio do Festival da Pesca. ') + fx + '. Presa à conta: não se vende nem se troca.';
+  d.desc = (d.exclusive === 'pass' ? 'Exclusiva do Passe de Temporada premium. ' : d.exclusive === 'apoiador' ? 'Do Pacote do Apoiador Oficial: obrigado por apoiar o jogo! ' : 'Prêmio do Festival da Pesca. ') + fx + '. Presa à conta: não se vende nem se troca.';
 }
 
 // ---------------- recursos e receitas viram itens ----------------

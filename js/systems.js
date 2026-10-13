@@ -1106,19 +1106,29 @@ Object.assign(Screens, {
     body.appendChild(el('div', { class: 'panel market-filter' }, [fam, elm,
       el('button', { class: 'btn small', onclick: () => { Screens._marketFilter = { family: fam.value || undefined, element: elm.value || undefined }; Screens.market('monsters'); } }, 'Filtrar'),
       el('button', { class: 'btn small primary', onclick: () => Screens.marketSellMonster() }, 'Vender monstro')]));
+    // trava das trocas (v0.46): só monstros até o seu limite (o servidor confere na compra)
+    const lvMax = Number.isInteger(r.levelMax) ? r.levelMax : tradeLevelMax(s);
+    body.appendChild(UI.tradeLimit(s));
     if (!r.offers.length) { body.appendChild(el('p', { class: 'panel muted' }, 'Nenhum monstro à venda com esses filtros.')); return; }
-    body.appendChild(el('div', { class: 'grid cols-3 mgrid' }, r.offers.map((o) => UI.monsterCard(o.monster, {
-      hideHp: true,
-      extra: el('div', { class: 'small' }, [Screens.crystalPrice(o.price), ' · ' + (o.mine ? 'sua oferta' : o.seller)]),
-      onclick: () => UI.monsterDetail(o.monster, { actions: o.mine ? [] : [{ label: 'Comprar por ' + o.price + ' cristais', cls: 'primary', disabled: (s.crystals || 0) < o.price,
-        fn: () => Screens.marketFill(o, 'Comprar ' + o.monster.name + ' por ' + o.price + ' cristais?') }] }),
-    }))));
+    body.appendChild(el('div', { class: 'grid cols-3 mgrid' }, r.offers.map((o) => {
+      const high = !o.mine && o.monster.level > lvMax;
+      return UI.monsterCard(o.monster, {
+        hideHp: true, locked: high,
+        extra: el('div', { class: 'small' }, [Screens.crystalPrice(o.price), ' · ' + (o.mine ? 'sua oferta' : o.seller), high ? el('div', { class: 'tiny danger-text' }, 'Acima do nível ' + lvMax) : null]),
+        onclick: () => UI.monsterDetail(o.monster, { actions: o.mine ? [] : [high ? { label: 'Acima do seu limite (nível ' + lvMax + ')', disabled: true, fn: () => {} }
+          : { label: 'Comprar por ' + o.price + ' cristais', cls: 'primary', disabled: (s.crystals || 0) < o.price,
+            fn: () => Screens.marketFill(o, 'Comprar ' + o.monster.name + ' por ' + o.price + ' cristais?') }] }),
+      });
+    })));
   },
   async marketSellMonster() {
     const s = Game.s;
-    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global'));
+    // (v0.46) só os que cabem na trava das trocas
+    const lvMax = tradeLevelMax(s);
+    const list = Game.teamMons().concat(Game.reserveMons()).filter((m) => !(m.origin && m.origin.type === 'global') && m.level <= lvMax);
     if (Object.keys(s.monsters).length <= 1) { UI.toast('Você precisa ficar com pelo menos 1 monstro.', 'warn'); return; }
-    const ids = await Screens.pickMonsters({ title: 'Qual monstro vender?', list, max: 1, min: 1, allowKo: true, note: 'O monstro fica guardado no mercado até ser vendido, você cancelar ou passar 7 dias.', okLabel: 'Escolher preço' });
+    if (!list.length) { UI.toast(UI.tradeRule(s), 'warn', 5000); return; }
+    const ids = await Screens.pickMonsters({ title: 'Qual monstro vender?', list, max: 1, min: 1, allowKo: true, note: 'O monstro fica guardado no mercado até ser vendido, você cancelar ou passar 7 dias. Só aparecem os monstros até o nível ' + lvMax + ' (trava das trocas).', okLabel: 'Escolher preço' });
     if (!ids || !ids.length) return;
     const mon = Game.mon(ids[0]);
     const v = await Screens.form('Vender ' + mon.name, [{ key: 'price', label: 'Preço (cristais). Você recebe o preço menos ' + Math.round(MARKET_FEE * 100) + '% de taxa.', type: 'number', value: 50 }], 'Pôr à venda');
@@ -1714,6 +1724,7 @@ Object.assign(Screens, {
         toggle('bubbles', 'Balões de fala no mapa'),
         toggle('joystick', 'Andar com joystick', 'no mapa, em vez de tocar no chão para andar', (on) => { joyRow.classList.toggle('hidden', !on); if (on) Screens.joyPlace(); }),
         joyRow,
+        toggle('hideOthersTeams', 'Ocultar os monstros de outros jogadores', 'no mapa, só os seus seguem você'),
         el('p', { class: 'small muted' }, 'Estas preferências ficam só neste aparelho.'),
       ]),
       Game.s ? el('div', { class: 'panel' }, [
@@ -1727,6 +1738,17 @@ Object.assign(Screens, {
             }).then(() => { box.checked = !!(Game.s && Game.s.dnd); });
           } }),
           el('span', null, ['Não perturbe', el('span', { class: 'small muted' }, ' — sem convites de duelo nem sussurros')]),
+        ]),
+        // (v0.46) os monstros da equipe seguem o treinador no mapa; quem não quer mostrar a equipe aos outros, esconde
+        el('label', { class: 'set-row toggle' }, [
+          el('input', { type: 'checkbox', checked: Game.s.hideTeam ? true : null, onchange: (ev) => {
+            const on = ev.target.checked, box = ev.target;
+            Game.act(async () => {
+              const r = await Game.cmd('social.hideTeam', { on });
+              UI.toast(r.hideTeam ? 'Seus monstros não aparecem mais para os outros jogadores (você continua vendo).' : 'Os outros jogadores voltam a ver os seus monstros.', 'ok');
+            }).then(() => { box.checked = !!(Game.s && Game.s.hideTeam); });
+          } }),
+          el('span', null, ['Ocultar meus monstros para outros jogadores', el('span', { class: 'small muted' }, ' — a sua equipe segue você no mapa')]),
         ]),
         el('p', { class: 'small muted' }, 'Vale na sua conta, em qualquer aparelho. O chat do mapa e do grupo continuam.'),
       ]) : null,

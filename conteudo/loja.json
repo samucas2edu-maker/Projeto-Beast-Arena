@@ -49,6 +49,13 @@
       "subscription": { "days": 30 },
       "price": "R$ 19,90 por mês"
     },
+    "pacote_apoiador": {
+      "name": "Pacote do Apoiador Oficial",
+      "desc": "O título Apoiador Oficial e o Traje de Apoiador Oficial, que mostra a perfeição dos monstros no mapa, em cima do nível. Uma vez por conta.",
+      "rewards": { "items": { "sk_apoiador": 1 }, "titles": ["Apoiador Oficial"] },
+      "once": true,
+      "price": "R$ 90,00"
+    },
     "passe_30_dias": {
       "name": "Passe de 30 Dias",
       "desc": "300 cristais na hora e mais 30 por dia, por 30 dias (pegue na Loja de Cristais).",

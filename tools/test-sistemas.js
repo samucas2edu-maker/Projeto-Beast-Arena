@@ -388,6 +388,25 @@ const CL = clientCode();
     }
 
     // ---------------------------------------------------------
+    section('Trava das trocas (v0.46): a marca de docilizado nas contas de antes');
+    {
+      // conta salva antes da v0.46: o bestiário diz quantos de cada raça e elemento o jogador docilizou; a marca vai
+      // para os de nível mais baixo de cada um (o que veio de troca, de nível mais alto, fica sem); os iniciais, nunca
+      const Z = await T.newPlayer('zeca_mig', 'Zeca');
+      grant('zeca_mig', (p) => {
+        const base = p.monsters[p.team[0]];
+        const mk = (id, family, element, level) => { const m = JSON.parse(JSON.stringify(base)); delete m.starter; Object.assign(m, { id, family, element, level, xp: 0 }); delete m.caught; p.monsters[id] = m; p.reserve.push(id); };
+        mk('mMigA', 'canine', 'fire', 10); mk('mMigB', 'canine', 'fire', 30); mk('mMigC', 'bird', 'water', 20);
+        for (const id of Object.keys(p.monsters)) delete p.monsters[id].caught;
+        p.dex = { canine: { seen: { fire: 1 }, tamed: { fire: 1 }, look: null } };
+        p.v = 4;
+      });
+      const zs = await T.state(Z);
+      check('migração: de cada raça e elemento, só quantos o bestiário diz que docilizou, dos de nível mais baixo', zs.monsters.mMigA.caught === true && !zs.monsters.mMigB.caught && !zs.monsters.mMigC.caught);
+      check('... os iniciais nunca contam (e a conta fica na versão de agora)', Object.values(zs.monsters).filter((m) => m.starter).every((m) => !m.caught) && zs.v === 5 && T.G.tradeLevelMax(zs) === 14);
+    }
+
+    // ---------------------------------------------------------
     section('Troca entre jogadores (conferida no servidor)');
     const vila = T.content().maps.vila;
     const cells = T.freeCells('vila', 400);
@@ -424,6 +443,21 @@ const CL = clientCode();
     A.c.send({ t: 'trade.offer', items: { carta_do_guia: 1 } });
     m = await A.c.waitFor((x) => x.t === 'err');
     check('item de história não pode ser trocado', !!m);
+    // trava das trocas (v0.46): ninguém entrega nem recebe monstro 5 ou mais níveis acima do seu maior monstro
+    // docilizado com poção (m.caught); a Ana e a Bia ainda não docilizaram nenhum (o Trocado é do nível 100)
+    grant('ana', (p) => { for (const id of Object.keys(p.monsters)) delete p.monsters[id].caught; });
+    grant('bia', (p) => { for (const id of Object.keys(p.monsters)) delete p.monsters[id].caught; });
+    A.c.send({ t: 'trade.offer', monsters: [extra.id] });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('trava das trocas: quem entrega não troca monstro 5+ níveis acima do seu maior docilizado com poção', m && /não pode ser entregue/.test(m.text) && /até o nível 4,/.test(m.text), m && m.text);
+    grant('ana', (p) => { p.monsters[extra.id].caught = true; });
+    await sleep(50);
+    A.c.send({ t: 'trade.offer', monsters: [extra.id] });
+    m = await A.c.waitFor((x) => x.t === 'err');
+    check('... nem quem recebe (a Bia só recebe até o nível 4)', m && /acima do que Bia Luz pode receber: até o nível 4 /.test(m.text), m && m.text);
+    // a Bia docilizou um do nível 96: agora recebe até o 100
+    grant('bia', (p) => { const b = JSON.parse(JSON.stringify(p.monsters[p.team[0]])); b.id = 'mBiaDocil'; b.name = 'Docilizado'; b.level = 96; b.caught = true; p.monsters[b.id] = b; p.reserve.push(b.id); });
+    await sleep(50);
     A.c.send({ t: 'trade.offer', monsters: [extra.id], gold: 120, items: { scale: 2 } });
     m = await B.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.gold === 120);
     check('o outro vê a oferta (monstro completo para conferir)', m && m.trade.them.offer.monsters.length === 1 && m.trade.them.offer.monsters[0].name === 'Trocado' && m.trade.them.offer.items.scale.qty === 2);
@@ -467,6 +501,7 @@ const CL = clientCode();
     check('troca feita (os dois recebem o estado novo)', doneA && doneB);
     const sa = await T.state(A), sbb = await T.state(B);
     check('monstro mudou de dono', !sa.monsters[extra.id] && Object.values(sbb.monsters).some((x) => x.name === 'Trocado'));
+    check('quem recebe fica sem a marca de docilizado (não foi ele que docilizou)', Object.values(sbb.monsters).some((x) => x.name === 'Trocado' && !x.caught) && sbb.monsters.mBiaDocil.caught === true);
     check('ouro, itens e poções trocados', sa.gold === 380 && sbb.gold === 170 && sa.items.scale === 2 && sbb.items.scale === 2
       && sa.items.tonic === (a0.items.tonic || 0) + 3 && !sbb.items.tonic && sa.potions.serene === a0.potions.serene + 1 && sbb.potions.serene === b0.potions.serene - 1);
     check('monstro de nível alto recebido em troca não dá conquista de nível', sbb.stats.maxLevel < 100);
@@ -678,6 +713,46 @@ const CL = clientCode();
       for (const act of Object.keys(QUEST_ACTS)) { const rr = await cmd(D.token, act, {}); if (rr.status === 404 && /^Comando desconhecido/.test(rr.json && rr.json.error)) unknown.push(act); }
       check('toda ação das etapas "faça X" é um comando do servidor', unknown.length === 0, unknown.join(', '));
       D.c.ws.close();
+    }
+
+    // ---------------------------------------------------------
+    section('A equipe em fila atrás do treinador (v0.46)');
+    {
+      // a Ana e a Bia no mesmo mapa: cada uma vê a fila da outra (só a aparência, sem atributos e sem os nocauteados)
+      const vl = T.content().maps.vila;
+      grant('ana', (p) => { delete p.hideTeam; for (const id of p.team) { p.monsters[id].ko = false; p.monsters[id].hpFrac = 1; } });
+      await T.teleport(A, 'vila', vl.spawn[0], vl.spawn[1]);
+      B.c.drain();
+      await T.teleport(B, 'vila', vl.spawn[0], vl.spawn[1]);
+      const mapB = B.c.msgs.slice().reverse().find((x) => x.t === 'map' && x.map.id === 'vila');
+      const anaSeen = mapB && mapB.players.find((x) => x.name === 'Ana');
+      const stA = await T.state(A);
+      const teamA = stA.team.map((id) => stA.monsters[id]).filter((x) => !x.ko);
+      check('quem entra no mapa vê a fila dos outros: a aparência dos monstros da equipe, na ordem, sem atributos', anaSeen && Array.isArray(anaSeen.fo) && anaSeen.fo.length === Math.min(3, teamA.length)
+        && anaSeen.fo.every((f, i) => f.family === teamA[i].family && f.element === teamA[i].element && !f.baseStats && !f.abilities && !f.id && !f.level), JSON.stringify(anaSeen && anaSeen.fo && anaSeen.fo.length));
+      const mapA = A.c.msgs.slice().reverse().find((x) => x.t === 'map' && x.map.id === 'vila');
+      check('... e a própria fila vem no "eu" do mapa', mapA && Array.isArray(mapA.me.fo) && mapA.me.fo.length === anaSeen.fo.length);
+      // nocauteado que continua na equipe sai da fila (e a cura o traz de volta): depois de um comando que muda o progresso
+      grant('ana', (p) => { p.monsters[p.team[0]].ko = true; p.monsters[p.team[0]].hpFrac = 0; });
+      A.c.drain(); B.c.drain();
+      r = await cmd(A.token, 'monster.rename', { id: stA.team[0], name: stA.monsters[stA.team[0]].name });
+      m = await B.c.waitFor((x) => x.t === 'fo' && x.id === A.c.me, 3000);
+      check('monstro nocauteado na equipe sai da fila (todos recebem a fila nova)', r.status === 200 && m && m.fo.length === anaSeen.fo.length - 1 && m.fo[0].family === teamA[1].family, JSON.stringify(r.json.error || (m && m.fo.length)));
+      // "Ocultar meus monstros para outros jogadores": a Bia deixa de ver; a Ana continua vendo os dela
+      A.c.drain(); B.c.drain();
+      r = await cmd(A.token, 'social.hideTeam', { on: true });
+      const toB = await B.c.waitFor((x) => x.t === 'fo' && x.id === A.c.me, 3000);
+      const toA = await A.c.waitFor((x) => x.t === 'fo' && x.id === A.c.me, 3000);
+      check('ocultar meus monstros: os outros recebem a fila vazia e o dono continua com a dele', r.status === 200 && r.json.hideTeam === true && toB && toB.fo.length === 0 && toA && toA.fo.length === anaSeen.fo.length - 1);
+      r = await cmd(A.token, 'social.hideTeam', { on: 'sim' });
+      check('a opção só aceita sim ou não', r.status === 400);
+      B.c.drain();
+      await T.teleport(B, 'vila', vl.spawn[0], vl.spawn[1]);
+      const mapB2 = B.c.msgs.slice().reverse().find((x) => x.t === 'map' && x.map.id === 'vila');
+      const anaSeen2 = mapB2 && mapB2.players.find((x) => x.name === 'Ana');
+      check('... e quem entra depois também não recebe', anaSeen2 && !anaSeen2.fo);
+      await cmd(A.token, 'social.hideTeam', { on: false });
+      grant('ana', (p) => { p.monsters[p.team[0]].ko = false; p.monsters[p.team[0]].hpFrac = 1; });
     }
 
     // ---------------------------------------------------------

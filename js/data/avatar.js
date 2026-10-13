@@ -17,8 +17,8 @@ const AVATAR_OPTIONS = {
   hat: ['nenhum', 'bone', 'gorro', 'faixa', 'chapeu', 'touca', 'oculos', 'elmo', 'laco', 'capacete', 'palha', 'capuz', 'coroa', 'pescador'],
   hatColor: [[0, 0, 0.93], [4, 0.62, 0.45], [210, 0.6, 0.45], [140, 0.45, 0.4], [45, 0.7, 0.5], [0, 0, 0.18], [280, 0.4, 0.45], [25, 0.45, 0.35]],
   // roupa: estilo e cores
-  // (as 4 últimas só vêm de skins: do Alfaiate e, 'colete', do Festival da Pesca)
-  outfit: ['camiseta', 'jaqueta', 'vestido', 'tunica', 'jaleco', 'avental', 'armadura', 'manto', 'macacao', 'gibao', 'nobre', 'colete'],
+  // (as 5 últimas só vêm de skins: do Alfaiate, 'colete' do Festival da Pesca e 'apoiador' do Pacote do Apoiador, v0.46)
+  outfit: ['camiseta', 'jaqueta', 'vestido', 'tunica', 'jaleco', 'avental', 'armadura', 'manto', 'macacao', 'gibao', 'nobre', 'colete', 'apoiador'],
   color: [[4, 0.62, 0.45], [210, 0.6, 0.45], [140, 0.45, 0.4], [45, 0.7, 0.5], [280, 0.4, 0.45], [180, 0.5, 0.4], [20, 0.55, 0.35], [0, 0, 0.9], [0, 0, 0.2], [330, 0.55, 0.55]],
   color2: [[220, 0.25, 0.22], [30, 0.35, 0.3], [0, 0, 0.85], [210, 0.4, 0.35], [120, 0.25, 0.25], [0, 0, 0.12]],
   eyes: [[230, 0.2, 0.1], [200, 0.6, 0.35], [120, 0.45, 0.3], [30, 0.6, 0.25]],
@@ -30,11 +30,11 @@ const AVATAR_KEYS = Object.keys(AVATAR_OPTIONS);
 const AVATAR_NAMES = {
   hair: ['Curto', 'Espetado', 'Longo', 'Rabo de cavalo', 'Coque', 'Careca', 'Franja', 'Cacheado', 'Maria-chiquinha'],
   hat: ['Nenhum', 'Boné', 'Gorro', 'Faixa', 'Chapéu de aba', 'Touca', 'Óculos', 'Elmo', 'Laço', 'Capacete com lanterna', 'Chapéu de palha', 'Capuz', 'Coroa', 'Chapéu de pescador'],
-  outfit: ['Camiseta', 'Jaqueta com mochila', 'Vestido', 'Túnica', 'Jaleco', 'Avental', 'Armadura', 'Manto', 'Macacão', 'Gibão de couro', 'Traje nobre', 'Colete de pescador'],
+  outfit: ['Camiseta', 'Jaqueta com mochila', 'Vestido', 'Túnica', 'Jaleco', 'Avental', 'Armadura', 'Manto', 'Macacão', 'Gibão de couro', 'Traje nobre', 'Colete de pescador', 'Traje de Apoiador'],
 };
 
 // opções que só vêm de skins (Alfaiate e eventos): não aparecem na criação do personagem
-const AVATAR_SKIN_OPTS = { outfit: ['macacao', 'gibao', 'nobre', 'colete'], hat: ['capacete', 'palha', 'capuz', 'coroa', 'pescador'] };
+const AVATAR_SKIN_OPTS = { outfit: ['macacao', 'gibao', 'nobre', 'colete', 'apoiador'], hat: ['capacete', 'palha', 'capuz', 'coroa', 'pescador'] };
 const skinOnly = (k, v) => !!AVATAR_SKIN_OPTS[k] && AVATAR_SKIN_OPTS[k].includes(AVATAR_OPTIONS[k][v]);
 // quantas opções de cada campo o jogador escolhe (as de skin ficam no fim das listas)
 const avatarChoices = (k) => AVATAR_OPTIONS[k].length - (AVATAR_SKIN_OPTS[k] ? AVATAR_SKIN_OPTS[k].length : 0);

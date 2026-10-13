@@ -657,13 +657,14 @@ const UI = {
   monsterCard(mon, opts = {}) {
     const fam = FAMILIES[mon.family];
     const card = el('div', {
-      class: 'mcard' + (mon.ko && !opts.ignoreKo ? ' ko' : '') + (opts.selected ? ' selected' : ''),
+      class: 'mcard' + (mon.ko && !opts.ignoreKo ? ' ko' : '') + (opts.selected ? ' selected' : '') + (opts.locked ? ' locked' : ''),
       onclick: opts.onclick || (() => UI.monsterDetail(mon, opts.detailOpts || {})),
       title: opts.title || '',
     });
     const scale = mon.size > 1.25 ? 1.5 : 2;
     const sb = this.spriteBox(mon, scale);
-    const pb = this.perfectionBadge(mon);
+    // (v0.46) a perfeição de selvagem e de inimigo só aparece depois de vencer a luta (hidePf: um "?" no lugar)
+    const pb = opts.hidePf ? (mon.baseStats && !mon.boss ? el('span', { class: 'pf-badge pf-unknown', title: 'Perfeição: vença a luta para ver', 'aria-label': 'Perfeição escondida até vencer a luta' }, '?') : null) : this.perfectionBadge(mon);
     if (pb) sb.appendChild(pb);
     card.appendChild(sb);
     const info = el('div', { class: 'info' }, [
@@ -677,20 +678,41 @@ const UI = {
     return card;
   },
 
+  // ---------- Trava das trocas (v0.46, tradeLevelMax em js/monster.js) ----------
+  tradeRule(s) {
+    const top = caughtTop(s), max = tradeLevelMax(s);
+    return 'Trocas e Mercado: só monstros até o nível ' + max + ', ' + (TRADE_LEVEL_GAP - 1) + ' acima do seu maior monstro docilizado com poção (' + (top ? 'nível ' + top : 'nenhum ainda') + '). Quem recebe também precisa ter docilizado um monstro perto do nível dele; monstro que veio de troca ou do Mercado não conta.';
+  },
+
+  // a linha "Limite de troca: até o nível N" com o "?" que explica a trava
+  tradeLimit(s) {
+    return el('div', { class: 'trade-limit small' }, [el('span', null, 'Limite de troca: monstros até o nível ' + tradeLevelMax(s)), this.hint(this.tradeRule(s), 'A trava das trocas')]);
+  },
+
   // ---------- Perfeição (v0.45, monsterPerfection em js/monster.js) ----------
   // o selo no canto do retrato (nota e %), em toda lista de monstros (equipe, reserva, bando vencido, inimigos, troca,
   // Mercado), e o quadro da ficha e da docilização (com cada atributo ao tocar)
   PERFECTION_TEXT: 'A perfeição é a média de quão perto do máximo da raça cada atributo deste monstro chega no nível 100 (sem DNA). Vem do nascimento (a base de cada atributo e o crescimento) e não muda com o nível nem no Laboratório: serve para decidir se vale docilizar ou guardar um monstro.',
+  // as notas, cada uma com a faixa e a chance de nascer nela (v0.46)
+  perfectionGradesText() {
+    return PERFECTION_GRADES.map((g) => g.id + ' ' + (g.min === g.top ? g.min + '%' : g.min + ' a ' + g.top + '%') + ' (' + g.name.toLowerCase() + ', ' + g.rarity.split(' ')[0] + ')').join(' · ');
+  },
   perfectionBadge(mon) {
     if (!mon || !mon.baseStats || mon.boss) return null;
     const p = monsterPerfection(mon);
-    return el('span', { class: 'pf-badge', style: { '--pf': p.grade.color }, title: 'Perfeição ' + p.pct + '% · ' + p.grade.name, 'aria-label': 'Perfeição ' + p.pct + '%, nota ' + p.grade.id }, [el('b', null, p.grade.id), p.pct + '%']);
+    return el('span', { class: 'pf-badge' + (p.grade.id === 'SS' ? ' pf-ss' : ''), style: { '--pf': p.grade.color }, title: 'Perfeição ' + p.pct + '% · ' + p.grade.name, 'aria-label': 'Perfeição ' + p.pct + '%, nota ' + p.grade.id }, [el('b', null, p.grade.id), p.pct + '%']);
+  },
+  // a perfeição escondida (v0.46, pedido do dono do jogo): de selvagem ou inimigo, só depois de vencer a luta
+  perfectionHidden() {
+    return el('div', { class: 'pf-block pf-unknown' }, [el('div', { class: 'pf-head' }, [
+      el('span', { class: 'pf-grade' }, '?'),
+      el('div', { class: 'pf-main' }, [el('div', { class: 'pf-title' }, 'Perfeição escondida'), el('div', { class: 'pf-sub' }, 'Vença a luta para ver (o colar Visão do Outro Mundo e o Traje de Apoiador Oficial mostram no mapa).')]),
+    ])]);
   },
   perfectionBlock(mon) {
     if (!mon || !mon.baseStats) return null;
     const p = monsterPerfection(mon), fam = FAMILIES[mon.family];
-    const last = PERFECTION_GRADES[PERFECTION_GRADES.length - 2];
-    return el('div', { class: 'pf-block', style: { '--pf': p.grade.color } }, [
+    return el('div', { class: 'pf-block' + (p.grade.id === 'SS' ? ' pf-ss' : ''), style: { '--pf': p.grade.color } }, [
       el('div', { class: 'pf-head' }, [
         el('span', { class: 'pf-grade' }, p.grade.id),
         el('div', { class: 'pf-main' }, [el('div', { class: 'pf-title' }, 'Perfeição ' + p.pct + '%'), el('div', { class: 'pf-sub' }, p.grade.name + ': ' + p.grade.rarity)]),
@@ -699,7 +721,7 @@ const UI = {
       this.fold(el('b', null, 'Atributos no nível 100'), () => [
         el('p', { class: 'small muted' }, this.PERFECTION_TEXT + ' Cada atributo entre o mínimo (0%) e o máximo (100%) que ' + fam.plural.toLowerCase() + ' podem ter no nível 100:'),
         el('div', { class: 'pf-stats' }, STAT_KEYS.map((k) => el('div', { class: 'pf-stat' }, [el('span', { class: 'pf-k' }, STAT_DEFS[k].short), el('span', { class: 'bar' }, el('i', { style: { width: Math.round(p.stats[k] * 100) + '%' } })), el('span', { class: 'pf-v' }, Math.round(p.stats[k] * 100) + '%')]))),
-        el('p', { class: 'small muted' }, 'Notas: ' + PERFECTION_GRADES.map((g) => g.id + ' ' + (g.min ? 'de ' + g.min + '%' : 'abaixo de ' + last.min + '%') + ' (' + g.name.toLowerCase() + ')').join(' · ') + '.'),
+        el('p', { class: 'small muted' }, 'Notas: ' + this.perfectionGradesText() + '.'),
       ], { cls: 'detail-more pf-more' }),
     ]);
   },
@@ -1023,6 +1045,8 @@ const UI = {
       const d = BATTLE_TRAITS[bt.id];
       if (d) items.push({ label: d.name, color: d.color, text: () => [el('b', null, this.btraitLabel(bt) + ': '), battleTraitText(bt.id) + (bt.lock ? ' (trancado)' : '')] });
     }
+    // (v0.46) docilizado com poção pelo dono: é o que conta na trava das trocas
+    if (opts.owned && mon.caught) items.push({ label: 'Docilizado por você', color: '#8fe3a8', text: () => 'Você docilizou este monstro com poção: o nível dele conta para o seu limite de troca. ' + this.tradeRule(Game.s) });
     if ((opts.bondProgress || []).length) items.push({ label: 'Vínculos', off: true, text: opts.bondProgress.map((b) => 'Lutou ' + b.count + 'x ao lado de ' + b.partnerName
       + (b.count < BOND_TUNING.battlesToBond ? ' (vínculo possível a partir de ' + BOND_TUNING.battlesToBond + ')' : ' (vínculo pode surgir a qualquer momento)')).join(' · ') });
     return this.chipRow(items);
@@ -1047,7 +1071,7 @@ const UI = {
       el('div', { class: 'small' }, 'Nível ' + mon.level + (mon.level < MAX_LEVEL ? ' · XP ' + mon.xp + '/' + xpNeed : ' (máximo)')),
       el('div', { class: 'bar xp' }, el('i', { style: { width: (mon.level < MAX_LEVEL ? clamp(mon.xp / xpNeed, 0, 1) * 100 : 100) + '%' } })),
     ]));
-    if (!mon.boss) left.appendChild(this.perfectionBlock(mon));
+    if (!mon.boss) left.appendChild(opts.hidePf ? this.perfectionHidden() : this.perfectionBlock(mon));
     if (opts.owned) {
       left.appendChild(el('div', { style: { width: '100%' } }, [el('div', { class: 'small' }, mon.ko ? 'Nocauteado' : 'Vida ' + Math.round(mon.hpFrac * 100) + '%'), this.hpBar(mon.hpFrac, mon.ko)]));
       left.appendChild(el('div', { class: 'small muted' }, 'Batalhas: ' + (mon.battles || 0) + ' · Vitórias: ' + (mon.wins || 0)));
@@ -1073,7 +1097,8 @@ const UI = {
         this.traitGoals(mon)], { cls: 'detail-more' }));
     }
     right.appendChild(el('h3', null, 'Atributos (nível ' + mon.level + ')'));
-    right.appendChild(this.statPanel(mon, { ranges: true }));
+    // (a faixa da raça mostra onde cada atributo está: com a perfeição escondida, só os números)
+    right.appendChild(this.statPanel(mon, { ranges: !opts.hidePf }));
     right.appendChild(el('h3', { style: { marginTop: '12px' } }, 'Habilidades'));
     right.appendChild(this.abilityList(mon));
     right.appendChild(this.fold(el('b', null, 'Funções-chave contra chefes'), () => this.keyBox(mon), { cls: 'detail-more' }));

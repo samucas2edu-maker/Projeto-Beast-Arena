@@ -259,16 +259,22 @@ const Social = {
     };
     const all = Object.values(s.monsters);
     const grid = el('div', { class: 'grid mgrid compact' });
+    // trava das trocas (v0.46): acima do limite fica apagado e o toque explica (o servidor confere dos dois lados)
+    const lvMax = tradeLevelMax(s);
     const renderGrid = () => {
       grid.innerHTML = '';
-      for (const m of all) grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: true, onclick: () => { if (pick.has(m.id)) pick.delete(m.id); else if (pick.size < 6) pick.add(m.id); renderGrid(); } }));
+      for (const m of all) {
+        const high = m.level > lvMax;
+        grid.appendChild(UI.monsterCard(m, { selected: pick.has(m.id), ignoreKo: true, locked: high, extra: high ? el('div', { class: 'tiny danger-text' }, 'Acima do nível ' + lvMax) : null,
+          onclick: () => { if (high) { UI.toast(UI.tradeRule(s), 'warn', 5000); return; } if (pick.has(m.id)) pick.delete(m.id); else if (pick.size < 6) pick.add(m.id); renderGrid(); } }));
+      }
     };
     renderGrid();
     const pots = POTION_IDS.filter((id) => s.potions[id] > 0 && !POTIONS[id].bound).map((id) => stepper('potions', id, s.potions[id], POTIONS[id].name));
     // os presos à conta (o Barco de Madeira e a receita da missão) não se trocam: nem aparecem (o servidor confere)
     const items = Object.entries(s.items || {}).filter(([id]) => ITEMS[id] && !ITEMS[id].bound).map(([id, n]) => stepper('items', id, n, ITEMS[id].name));
     const body = el('div', null, [
-      el('h3', null, 'Monstros (toque para escolher, até 6)'), grid,
+      el('h3', null, 'Monstros (toque para escolher, até 6)'), UI.tradeLimit(s), grid,
       el('div', { class: 'form-grid', style: { marginTop: '10px' } }, [
         el('span', null, 'Ouro (tem ' + fmtInt(s.gold) + ')'), gold,
         el('span', null, 'Cristais (tem ' + fmtInt(Math.max(0, s.crystals || 0)) + ')'), crystals,

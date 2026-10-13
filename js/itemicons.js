@@ -1369,6 +1369,7 @@ const ItemIcons = (() => {
     }
     if (d.kind === 'jewel') {
       const t = d.slot === 'colar' ? 'necklace' : 'ring';
+      if (d.fx && d.fx.sight) return S([t, 'sparkle'], '#e8e0ff', '#c58cff', null, 'lendario');   // Visão do Outro Mundo (v0.46)
       if (d.masterpiece) return S([t, 'sparkle'], '#ffcc4d', d.slot === 'colar' ? '#7fe0e8' : '#2fbf6a', null, 'lendario');
       return S(t, d.slot === 'colar' ? '#ffcc4d' : METAL[lv], GEM[lv]);
     }
@@ -1380,7 +1381,7 @@ const ItemIcons = (() => {
     }
     if (d.kind === 'skin') {
       const look = d.look || {};
-      if (d.exclusive) return S(['shirt', 'sparkle'], outfitColor(look.color || 0), '#b9a66c', null, 'epico');
+      if (d.exclusive) return S(['shirt', 'sparkle'], outfitColor(look.color || 0), '#b9a66c', null, d.exclusive === 'apoiador' ? 'lendario' : 'epico');
       return S(d.masterpiece ? ['shirt', 'sparkle'] : 'shirt', outfitColor(look.color || 0), '#ffd43b', null, d.masterpiece ? 'lendario' : null);
     }
     if (d.kind === 'consumable' && d.use) {
