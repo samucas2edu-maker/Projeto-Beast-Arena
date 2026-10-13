@@ -45,12 +45,15 @@ const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esper
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
 const PACK_CHANCE = 0.25;         // chance de nascer um bando (3 a 6) no lugar de um monstro sozinho (área: "packs")
 const CHALLENGE_GAP = 3000;       // Ilha dos Desafios: folga depois da luta do grupo antes da próxima (ms)
+const HUNT_BOSS = 'cacada';       // (v0.49.1) o chefe do dia na área da Caçada aos Soberanos
+const HUNT_ROAM = 2;              // ... passeia pouco: fica no círculo de pedra
+const DAY_MS = 86400e3;
 
 function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldown }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
   const sessions = new Map();         // accountId -> sessão
   const channels = new Map();         // mapId -> [instância]
-  let hooks = { engage: null, visit: null, bossCheck: null, bossFight: null, visibility: null };
+  let hooks = { engage: null, visit: null, bossCheck: null, bossFight: null, visibility: null, huntBoss: null, huntExit: null };
   // extensões (social, bosses, moderação): mensagens novas e ganchos
   const handlers = {};            // tipo de mensagem -> fn(sessão, mensagem)
   const endHooks = [];            // sessão saiu do jogo
@@ -173,7 +176,28 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       inst.bosses.set(d.id, { def: d, state: 'idle', lobby: null, respawnAt: 0, until: 0, won: false,
         ent: { x: d.x, y: d.y, path: null, times: null, t0: Date.now(), speed: G.BOSS_SPEED }, nextWander: Date.now() + randInt(2000, 6000), holdUntil: 0 });
     }
+    const hb = isHuntArea(mapId) ? huntBossState(Date.now()) : null;
+    if (hb) inst.bosses.set(HUNT_BOSS, hb);
     return inst;
+  }
+  // ---------------- a área da Caçada aos Soberanos (v0.49.1) ----------------
+  // O mapa de mundo.json › cacada.map (privado: uma cópia por jogador ou grupo). O chefe do dia (o mesmo para todos,
+  // server/bosses.js: huntBoss) fica no lugar dele (cacada x, y) e passeia pouco; é só para ver e tocar (o painel da
+  // caçada; a luta é o comando hunt.fight): ninguém entra na "sala" dele. À meia-noite UTC vira o chefe do dia
+  // seguinte. O mapa vai para o aparelho com o chão e a música da terra do chefe de hoje (enterMap), e a saída leva de
+  // volta para onde o jogador estava quando veio (enterPortal → hooks.huntExit)
+  const isHuntArea = (mapId) => !!(C.world.cacada && C.world.cacada.map === mapId);
+  function huntBossOf(t) {
+    if (!hooks.huntBoss) return null;
+    try { return hooks.huntBoss(t); } catch (e) { console.error('[mundo] chefe da caçada', e); return null; }
+  }
+  function huntBossState(t) {
+    const h = huntBossOf(t);
+    if (!h) return null;
+    const c = C.world.cacada;
+    return { def: { id: HUNT_BOSS, name: h.name, type: h.type, map: c.map, x: c.x, y: c.y, hunt: true, roam: HUNT_ROAM, players: [1, 1] },
+      hunt: h, dayN: Math.floor(t / DAY_MS), state: 'idle', lobby: null, respawnAt: 0, until: 0, won: false,
+      ent: { x: c.x, y: c.y, path: null, times: null, t0: t, speed: G.BOSS_SPEED }, nextWander: t + randInt(2000, 6000), holdUntil: 0 };
   }
   // tamanho do grupo de um jogador (quem está online: quem sai do jogo sai do grupo, server/social.js); sem grupo, 1
   function partySize(s) {
@@ -502,10 +526,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   function bossPublic(bs, s) {
     const d = bs.def;
     return Object.assign({
-      id: d.id, name: d.name, type: d.type, mon: monLook(bossLookFor(s, d)), st: bs.state, players: d.players,
+      id: d.id, name: d.name, type: d.type, mon: monLook(d.hunt ? bs.hunt.mon : bossLookFor(s, d)), st: bs.state, players: d.players,
       lobby: bs.state === 'lobby' ? { names: bs.lobby.members.map((m) => m.name), endsAt: bs.lobby.endsAt } : null,
       respawnAt: bs.state === 'dead' ? bs.respawnAt : 0,
-    }, motionOut(bs.ent, Date.now()));
+    }, d.hunt ? { hunt: true } : null, motionOut(bs.ent, Date.now()));
   }
   // cada jogador recebe o chefe com a aparência dele (o Soberano de cada um é diferente)
   const bossUpdate = (inst, bs) => { for (const o of inst.players.values()) send(o, Object.assign({ t: 'boss' }, bossPublic(bs, o))); };
@@ -516,7 +540,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   function bossWander(inst, bs, t) {
     const map = mapOf(inst), d = bs.def, e = bs.ent;
     const walk = d.water ? (x, y) => !!(d.farWater && d.farWater[y * map.width + x]) : walker(map);
-    const ok = (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && walk(x, y) && Math.abs(x - d.x) <= G.BOSS_ROAM && Math.abs(y - d.y) <= G.BOSS_ROAM;
+    const roam = d.roam != null ? d.roam : G.BOSS_ROAM;   // (v0.49.1) o chefe da caçada passeia menos
+    const ok = (x, y) => x >= 0 && y >= 0 && x < map.width && y < map.height && walk(x, y) && Math.abs(x - d.x) <= roam && Math.abs(y - d.y) <= roam;
     for (let tries = 0; tries < 6; tries++) {
       const tx = e.x + randInt(-3, 3), ty = e.y + randInt(-2, 2);
       if ((tx === e.x && ty === e.y) || !ok(tx, ty)) continue;
@@ -557,6 +582,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     if (!pathBudget(s, t, onBossJoin, a)) return;
     const bs = typeof a.id === 'string' ? s.inst.bosses.get(a.id) : null;
     if (!bs) { send(s, { t: 'err', text: 'Esse chefe não está aqui.' }); return; }
+    // o chefe da área da caçada (v0.49.1) não tem sala: a luta é pelo painel da caçada (hunt.fight)
+    if (bs.def.hunt) { send(s, { t: 'err', text: 'Toque no chefe para abrir o painel da caçada.' }); return; }
     // cada luta de chefe é uma simulação inteira: no máximo uma a cada BOSS_MIN_GAP por jogador
     if (s.bossBusyUntil && t < s.bossBusyUntil) { send(s, { t: 'err', text: 'Espere um pouco antes de enfrentar outro chefe.' }); return; }
     const why = bossBlock(s, bs);
@@ -674,6 +701,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   }
   function bossTick(inst, t) {
     for (const bs of inst.bosses.values()) {
+      // (v0.49.1) o chefe da área da caçada: à meia-noite UTC vira o chefe do dia seguinte (todos no mapa recebem)
+      if (bs.def.hunt && Math.floor(t / DAY_MS) !== bs.dayN) {
+        const h = huntBossOf(t);
+        bs.dayN = Math.floor(t / DAY_MS);
+        if (h) { bs.hunt = h; bs.def.name = h.name; bs.def.type = h.type; bossUpdate(inst, bs); }
+      }
       if (bs.state === 'lobby' && t >= bs.lobby.endsAt) bossStart(inst, bs);
       else if (bs.state === 'fight' && t >= bs.until) {
         if (bs.won) { bs.state = 'dead'; bs.respawnAt = t + randInt(bs.def.respawn[0], bs.def.respawn[1]) * 1000; }
@@ -787,8 +820,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     inst.players.set(s.accountId, s);
     // o que este jogador vê (NPCs que dependem da história, portais fechados)
     s.vis = visibilityFor(s, map, null);
+    // a área da caçada (v0.49.1) vai com o chão e a música da terra do chefe de hoje
+    let pub = publicMap(map, C.npcs, s.vis);
+    const hunt = isHuntArea(mapId) ? inst.bosses.get(HUNT_BOSS) : null;
+    if (hunt) pub = Object.assign(pub, { biome: hunt.hunt.biome, music: hunt.hunt.music, hunt: true });
     send(s, {
-      t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: map.private ? 1 : channelsOf(mapId).filter((i) => !i.key).length, you: s.id,
+      t: 'map', map: pub, channel: inst.n, channels: map.private ? 1 : channelsOf(mapId).filter((i) => !i.key).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m, s), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map((bs) => bossPublic(bs, s)),
@@ -910,6 +947,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   }
   // chegou num portal (no fim de um caminho ou andando pelo analógico): passa para o outro mapa, se puder (true: passou)
   function enterPortal(s, map, portal) {
+    // a saída da área da caçada (v0.49.1): de volta para onde o jogador estava quando veio (server/bosses.js: huntExit)
+    if (isHuntArea(map.id) && hooks.huntExit) {
+      let to = null;
+      try { to = hooks.huntExit(s.accountId); } catch (e) { console.error('[mundo] saída da caçada', e); }
+      if (to && C.maps[to.map]) { transfer(s, to.map, to.x, to.y); return true; }
+    }
     // portal com requisito: confere o progresso de agora (não o que o aparelho acha)
     if (portal.requires) {
       const v = visibilityFor(s, map, null);

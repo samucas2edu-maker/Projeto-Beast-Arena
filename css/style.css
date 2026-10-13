@@ -759,6 +759,7 @@ body.in-world #screen { padding: 0; }
 .wh-map { font-family: var(--pixel); font-size: 9px; color: #fff6d8; background: rgba(10, 16, 24, 0.72); border: 2px solid rgba(90, 120, 140, 0.6); padding: 5px 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .tag-prov { font-family: var(--pixel); font-size: 7px; color: #ffcc4d; border: 1px solid #ffcc4d; padding: 1px 3px; }
 .tag-safe { font-family: var(--pixel); font-size: 7px; color: #6dff8b; border: 1px solid #6dff8b; padding: 1px 3px; }
+.tag-safe.tag-hunt { color: #ffb37a; border-color: #ff9a5a; }   /* (v0.49.1) a área da Caçada aos Soberanos */
 .wh-quest { font-family: var(--body); font-size: 17px; text-align: left; color: var(--text); background: rgba(10, 16, 24, 0.72); border: 2px solid rgba(255, 204, 77, 0.5);
   padding: 4px 8px; max-width: min(360px, 70vw); display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
 .wh-quest b { font-family: var(--pixel); font-size: 8px; font-weight: normal; color: var(--gold); }
@@ -1177,6 +1178,8 @@ details.panel[open] > summary { margin-bottom: 8px; }
 .ev-card.hunt-card .ev-card-art { background: #0b0812; }
 .ev-card.hunt-card .ev-card-top b { color: #ffb37a; }
 .ev-card.hunt-card.done { border-color: #4f8a5a; }
+/* (v0.49.1) "Ir para a Caçada": o botão do cartão leva direto à área da caçada */
+.ev-card.hunt-card .hunt-card-go { justify-content: flex-end; margin-top: 6px; }
 .chip.ev-done { border-color: #6dff8b; color: #b8ffc8; }
 .hunt-banner { line-height: 0; overflow: hidden; background: #0b0812; border: 2px solid #ff9a5a; margin: 0 0 8px; }
 .ev-screen h3 { margin: 4px 0 6px; }

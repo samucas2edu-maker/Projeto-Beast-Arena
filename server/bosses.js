@@ -22,9 +22,12 @@
 //  - Caçada aos Soberanos (v0.33, depois de vencer A Verdade): todo
 //    dia um chefe sorteado (qualquer Soberano ou Boss Global; desde a
 //    v0.35 o mesmo para todos os jogadores) volta no nível da caçada, e
-//    cada jogador o enfrenta sozinho (até 3 monstros) no mapa do chefe;
-//    um por dia, energia por tentativa, e o docilizado já vem nesse nível
+//    cada jogador o enfrenta sozinho (até 3 monstros); um por dia,
+//    energia por tentativa, e o docilizado já vem nesse nível
 //    (hunt.info/hunt.fight; a caçada também fica na lista de eventos).
+//    Desde a v0.49.1 a caçada tem a área própria (hunt.go leva até lá e
+//    hunt.leave, ou a saída do mapa, traz de volta): o chefe de sempre,
+//    no mapa dele, fica só com a luta de sempre, no nível dele.
 // =============================================================
 
 const { capturedRegional, asCreature, bossSummonSpecs, huntBossSpec } = require('./content');
@@ -299,18 +302,26 @@ function createBosses(H) {
   // ---------------- Caçada aos Soberanos (v0.33) ----------------
   // Depois de vencer A Verdade pela primeira vez (mundo.json › cacada.unlock), todo dia um chefe do vale (qualquer
   // Soberano ou Boss Global) volta no nível da caçada (90): cada jogador o enfrenta sozinho (até 3 monstros da equipe
-  // ativa), no mapa do chefe, por 60 de energia a tentativa. Vencendo, a caçada do dia acaba (um chefe por dia) e dá
-  // para tentar docilizar o chefe com a poção especial: ele já vem no nível da caçada. O chefe do dia é o MESMO PARA
-  // TODOS (v0.35, pedido do dono do jogo): sai de um sorteio por ciclo, igual em todo o servidor (a cada ciclo de N dias,
-  // N chefes, passam todos, numa ordem embaralhada); nada fica guardado (o mesmo dia tem sempre o mesmo chefe, e o
-  // Soberano do dia é o mesmo monstro, com as mesmas cores, para todo mundo).
+  // ativa), por 60 de energia a tentativa. Vencendo, a caçada do dia acaba (um chefe por dia) e dá para tentar
+  // docilizar o chefe com a poção especial: ele já vem no nível da caçada. O chefe do dia é o MESMO PARA TODOS (v0.35,
+  // pedido do dono do jogo): sai de um sorteio por ciclo, igual em todo o servidor (a cada ciclo de N dias, N chefes,
+  // passam todos, numa ordem embaralhada); nada fica guardado (o mesmo dia tem sempre o mesmo chefe, e o Soberano do
+  // dia é o mesmo monstro, com as mesmas cores, para todo mundo).
   // Os Bosses Globais (feitos para grupos) usam a vida e o dano de "cacada" (bosses.json): a versão para uma equipe solo.
+  // A área da caçada (v0.49.1, pedido do dono do jogo: "a caçada ao soberano deveria ser pela aba eventos, clicando em
+  // um botão e sendo teleportado para o lugar e deveria ter uma área própria, não dividir a mesma área do boss
+  // padrão"): até a v0.49 a caçada era no mapa do chefe, a pé, junto com o chefe de sempre. Agora é no mapa de
+  // mundo.json › cacada.map (privado: uma cópia por jogador ou grupo), com o chefe do dia em (x, y) e o chão e a música
+  // da região dele (server/world.js); hunt.go leva até lá (de qualquer lugar, guardando a volta em p.huntBack) e
+  // hunt.leave, ou a saída do mapa (huntExit), traz de volta. O chefe de sempre, no mapa dele, só tem a luta de sempre.
   const DAY_MS = 86400e3;
   const huntCfg = () => C().world.cacada || null;
+  const huntArea = () => { const c = huntCfg(); return c && c.map && C().maps[c.map] ? C().maps[c.map] : null; };
   // (v0.47.1) a conta de teste do administrador (p.adminUnlock, mod.unlockAll) já tem a caçada aberta
   const huntOpen = (p) => { const c = huntCfg(); return !!(c && (p.adminUnlock || (p.bosses && p.bosses[c.unlock] > 0))); };
   const lastHunt = new Map();   // conta -> hora da última luta da caçada (uma simulação a cada HUNT_GAP)
   const HUNT_GAP = 3000;
+  // p: o progresso de quem pergunta (null: só o chefe do dia, para o mundo)
   function huntToday(p, now) {
     const c = huntCfg();
     const ids = Object.keys(C().bosses).sort();
@@ -320,7 +331,37 @@ function createBosses(H) {
     const order = ids.slice();
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
     const day = H.progress.dayOf(now);
-    return { day, boss: order[dayN % ids.length], done: !!(p.hunt && p.hunt.day === day && p.hunt.done), resetsAt: (dayN + 1) * DAY_MS, level: c.level, energy: c.energy };
+    return { day, boss: order[dayN % ids.length], done: !!(p && p.hunt && p.hunt.day === day && p.hunt.done), resetsAt: (dayN + 1) * DAY_MS, level: c.level, energy: c.energy };
+  }
+  // o chefe do dia na área da caçada (server/world.js: hooks.huntBoss): a aparência, o nome e a região de onde ele
+  // vem (o chão e a música da área são os dela)
+  function huntBoss(now) {
+    const c = huntCfg();
+    if (!c || !huntArea()) return null;
+    const t = huntToday(null, now), def = C().bosses[t.boss], home = C().maps[def.map];
+    return { day: t.day, boss: def.id, name: def.name, type: def.type, level: t.level, mon: huntMon(t, def),
+      biome: home.biome, music: home.music || home.biome };
+  }
+  // está na área da caçada agora? (w: world.presence)
+  const inHuntArea = (w) => { const a = huntArea(); return !!(a && w && w.map === a.id); };
+  // para onde a saída da área leva: de volta para onde o jogador estava quando veio (p.huntBack), ou para a vila
+  function huntBackOf(p) {
+    const a = huntArea(), b = p && p.huntBack;
+    if (b && typeof b.map === 'string' && has(C().maps, b.map) && (!a || b.map !== a.id) && Number.isInteger(b.x) && Number.isInteger(b.y)) return { map: b.map, x: b.x, y: b.y };
+    const v = C().maps[C().world.recallMap];
+    return { map: v.id, x: v.spawn[0], y: v.spawn[1] };
+  }
+  // a saída do mapa da caçada (o portal do sul; server/world.js): grava a volta e diz para onde
+  function huntExit(accountId) {
+    return db.tx(() => {
+      const p = db.loadPlayer(accountId);
+      if (!p || p.phase !== 'playing') return null;
+      const to = huntBackOf(p);
+      delete p.huntBack;
+      p.world = { map: to.map, x: to.x, y: to.y, channel: 1 };
+      db.savePlayer(accountId, p, Date.now());
+      return to;
+    });
   }
   // prêmio da caçada: o de mundo.json › cacada e os materiais do próprio chefe (sem as insígnias, que já vêm na caçada)
   function huntRewards(def) {
@@ -349,37 +390,40 @@ function createBosses(H) {
     m.xp = 0;
     return m;
   }
-  // o que a tela mostra da caçada de hoje (painel e diário)
+  // o que a tela mostra da caçada de hoje (painel e diário). here: onde o jogador está (world.presence); boss.map é a
+  // terra do chefe (o chão, a música e a arena da luta são os dela) e area, a área da caçada (v0.49.1), onde se caça
   function huntView(p, here) {
     if (!huntOpen(p)) return null;
-    const t = huntToday(p, Date.now()), def = C().bosses[t.boss];
+    const t = huntToday(p, Date.now()), def = C().bosses[t.boss], area = huntArea();
     const { chance: potion, sure } = G.bossPotions(def.type);
     return {
       day: t.day, done: t.done, resetsAt: t.resetsAt, level: t.level, energy: t.energy, max: MAX_MONSTERS,
       boss: { id: def.id, name: def.name, type: def.type, map: def.map, mapName: C().maps[def.map].name, mon: huntMon(t, def), hint: def.hint, mechanics: mechanicList(def) },
-      here: !!(here && here.map === def.map), rewards: huntRewards(def),
+      area: area ? { map: area.id, name: area.name } : null,
+      here: inHuntArea(here), rewards: huntRewards(def),
       potion, have: potion ? p.potions[potion] || 0 : 0, capture: def.capture,
       sure, sureHave: sure ? p.potions[sure] || 0 : 0,   // a garantida (Loja de Cristais): 100%
       owned: def.type === 'global' && Object.values(p.monsters).some((m) => m.origin && m.origin.boss === def.id),
       hunts: (p.stats && p.stats.hunts) || 0,
     };
   }
-  // a caçada no Diário (com a seta das missões até o chefe do dia)
+  // a caçada no Diário: na área da caçada, a seta aponta o chefe do dia; fora dela não há seta (o botão "Ir para a
+  // Caçada" leva até lá)
   function huntLog(p, here) {
     const v = huntView(p, here);
     if (!v) return null;
-    const goal = { type: 'defeat', count: 1, kind: 'boss', boss: v.boss.id };
+    const c = huntCfg();
     return {
       id: 'cacada', name: 'Caçada aos Soberanos', daily: true, hunt: v,
       desc: 'Todo dia um chefe do vale volta no nível ' + v.level + ', o mesmo para todos os jogadores: enfrente-o sozinho (até ' + MAX_MONSTERS + ' monstros, ' + v.energy + ' de energia por tentativa) e tente docilizá-lo. Um chefe por dia.',
       main: false, done: false, step: 0, steps: 1, n: v.done ? 1 : 0, count: null,
-      stepDesc: v.done ? 'Feita hoje! Amanhã tem outro chefe.' : 'Chefe de hoje: ' + v.boss.name + ' (nível ' + v.level + '), em ' + v.boss.mapName,
-      target: v.done ? null : { type: 'defeat', npc: null, map: v.boss.map, item: null, recipe: null, job: null },
-      guide: v.done ? null : H.story.guideFor(p, goal, here),
+      stepDesc: v.done ? 'Feita hoje! Amanhã tem outro chefe.' : 'Chefe de hoje: ' + v.boss.name + ' (nível ' + v.level + ')' + (v.area ? ', no ' + v.area.name : ''),
+      target: v.done || !v.area ? null : { type: 'defeat', npc: null, map: v.area.map, item: null, recipe: null, job: null },
+      guide: v.done || !v.here ? null : { x: c.x, y: c.y, label: v.boss.name },
       started: 0, finished: 0, rewards: v.rewards || {},
     };
   }
-  // a luta da caçada (comando: o jogador está no mapa do chefe, e o painel da caçada chama)
+  // a luta da caçada (comando: o jogador está na área da caçada, e o painel da caçada chama)
   function huntFight(ctx, a) {
     const p = H.need(ctx);
     H.needFightOver(ctx);   // a tentativa de antes ainda está na tela (v0.45: sem pular)
@@ -392,7 +436,8 @@ function createBosses(H) {
     if (t.done) fail(409, 'Você já caçou hoje. Amanhã tem outro chefe.');
     const def = C().bosses[t.boss];
     const w = H.needWorld(ctx);
-    if (w.map !== def.map) fail(409, 'O chefe de hoje é ' + def.name + ', em ' + C().maps[def.map].name + ': vá até lá para caçá-lo.');
+    // (v0.49.1) só na área da caçada: o chefe de sempre, no mapa dele, não é o da caçada
+    if (!inHuntArea(w)) fail(409, 'O chefe de hoje é ' + def.name + ': a caçada é no ' + (huntArea() ? huntArea().name : 'Campo da Caçada') + '. Use "Ir para a Caçada" na aba Eventos.');
     if (p.encounter) fail(409, 'Termine ou saia do encontro atual antes.');
     if (now - (lastHunt.get(ctx.account.id) || 0) < HUNT_GAP) fail(429, 'Espere um pouco antes de caçar de novo.');
     const team = pickTeam(p, a.monsters);
@@ -415,14 +460,12 @@ function createBosses(H) {
       yours: x.mons.map((mm) => mm.copy.id), rewards: r.rewards, notes: r.notes, newTraits: r.newTraits };
   }
 
-  // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera, a poção e, se ele é o chefe da
-  // caçada de hoje, a caçada)
-  function info(p, def, here) {
+  // o que o painel do chefe mostra para este jogador (o Soberano dele, a espera e a poção). Desde a v0.49.1 a caçada
+  // não aparece aqui: ela tem a área própria, e o chefe de sempre, no mapa dele, é só o de sempre, no nível dele
+  function info(p, def) {
     const { chance: potion, sure } = G.bossPotions(def.type);
     const mon = def.type === 'regional' ? sovereign(p, def) : def.mon;
-    const hv = huntView(p, here);
     return {
-      hunt: hv && hv.boss.id === def.id ? hv : undefined,
       id: def.id, type: def.type, name: def.name, mon: H.clone(mon), hint: def.hint,
       mechanics: mechanicList(def), players: def.players, rewards: def.rewards,
       cooldown: Math.max(0, cooldownLeft(p, def)), wins: (p.bosses && p.bosses[def.id]) || 0,
@@ -442,7 +485,7 @@ function createBosses(H) {
       const w = H.needWorld(ctx);
       if (w.map !== def.map) fail(409, 'Esse chefe não está neste mapa.');
       const had = p.sovereigns && has(p.sovereigns, def.id);
-      const out = info(p, def, w);
+      const out = info(p, def);
       if (!had && def.type === 'regional') ctx.dirty = true;   // sorteou o Soberano agora: grava
       return { boss: out };
     };
@@ -493,11 +536,45 @@ function createBosses(H) {
       if (!v) { const c = huntCfg(), u = c && C().bosses[c.unlock]; fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (u ? u.name : 'o último chefe') + ' pela primeira vez.'); }
       return { hunt: v };
     };
-    // Caçada aos Soberanos: a luta (no mapa do chefe de hoje, sozinho, com até 3 monstros da equipe ativa)
+    // Caçada aos Soberanos: a luta (na área da caçada, sozinho, com até 3 monstros da equipe ativa)
     Cmd['hunt.fight'] = huntFight;
+    // (v0.49.1) "Ir para a Caçada" (aba Eventos, painel da caçada, Diário): leva de qualquer lugar até a área da
+    // caçada, de graça, e guarda de onde o jogador veio (a saída leva de volta para lá)
+    Cmd['hunt.go'] = (ctx) => {
+      const p = H.need(ctx);
+      const c = huntCfg(), area = huntArea();
+      if (!c || !area) fail(404, 'A caçada não está aberta neste mundo.');
+      const unlock = C().bosses[c.unlock];
+      if (!huntOpen(p)) fail(409, 'A Caçada aos Soberanos abre depois de vencer ' + (unlock ? unlock.name : 'o último chefe') + ' pela primeira vez.');
+      if (huntToday(p, Date.now()).done) fail(409, 'Você já caçou hoje. Amanhã tem outro chefe.');
+      if (p.encounter) fail(409, 'Termine ou saia do encontro antes.');
+      const w = H.needWorld(ctx);
+      if (inHuntArea(w)) fail(409, 'Você já está no ' + area.name + '.');
+      if (!H.world.canRecall(ctx.account.id)) fail(429, 'Espere um pouco para viajar de novo.');
+      p.huntBack = { map: w.map, x: w.x, y: w.y };
+      p.world = { map: area.id, x: area.spawn[0], y: area.spawn[1], channel: 1 };
+      p.talk = null;
+      ctx.dirty = true;
+      ctx.after = () => { H.world.markRecall(ctx.account.id); H.world.teleport(ctx.account.id, area.id, area.spawn[0], area.spawn[1]); };
+      return { map: area.id };
+    };
+    // (v0.49.1) sair da área da caçada: de volta para onde o jogador estava quando veio (o mesmo da saída do mapa)
+    Cmd['hunt.leave'] = (ctx) => {
+      const p = H.need(ctx);
+      const area = huntArea();
+      if (!inHuntArea(H.needWorld(ctx))) fail(409, 'Você não está no ' + (area ? area.name : 'Campo da Caçada') + '.');
+      if (p.encounter) fail(409, 'Termine ou saia do encontro antes.');
+      const to = huntBackOf(p);
+      delete p.huntBack;
+      p.world = { map: to.map, x: to.x, y: to.y, channel: 1 };
+      p.talk = null;
+      ctx.dirty = true;
+      ctx.after = () => H.world.teleport(ctx.account.id, to.map, to.x, to.y);
+      return { map: to.map };
+    };
   }
 
-  return { check, fight, info, lookFor, register, shares, huntLog, huntView, huntToday, READ_ONLY: ['hunt.info'] };
+  return { check, fight, info, lookFor, register, shares, huntLog, huntView, huntToday, huntBoss, huntExit, READ_ONLY: ['hunt.info'] };
 }
 
 // comportamentos do chefe para o painel (com a fase em que aparecem)

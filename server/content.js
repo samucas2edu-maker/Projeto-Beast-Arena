@@ -857,6 +857,17 @@ function loadContent(G, dir = DIR) {
       if (!isInt(v.energy, 1, 240)) EH('"energy": energia por tentativa (1 a 240)');
       if (!own(bosses, v.unlock)) EH('"unlock": chefe que abre a caçada ao ser vencido pela primeira vez');
       if (v.rewards != null) checkRewards(v.rewards, EH, false);
+      // (v0.49.1) a área própria da caçada: um mapa "private" e "safe" (uma cópia por jogador ou grupo, sem monstros),
+      // só dela, com a saída (um portal) e o lugar do chefe do dia (x, y) numa célula livre
+      const hm = okMaps[v.map];
+      if (!hm) EH('"map": a área da caçada (um mapa de conteudo/mapas, "private" e "safe")');
+      else {
+        if (!hm.private || !hm.safe || hm.challenge) EH('"map": a área da caçada é "private" e "safe" (uma cópia por jogador ou grupo, sem monstros)');
+        if (hm.id === world.startMap || hm.id === world.recallMap) EH('"map": a área da caçada não pode ser o mapa inicial nem o da volta');
+        if (!hm.portals.length) EH('"map": a área da caçada precisa de uma saída (um portal)');
+        if (Object.values(bosses).some((b) => b.map === hm.id)) EH('"map": nenhum chefe de bosses.json mora na área da caçada (lá só fica o chefe do dia)');
+        if (!isInt(v.x, 0, hm.width - 1) || !isInt(v.y, 0, hm.height - 1) || hm.grid[v.y * hm.width + v.x] !== 1) EH('"x", "y": o lugar do chefe do dia, numa célula livre de ' + hm.id);
+      }
     }
   }
   if (world.pvp != null) {

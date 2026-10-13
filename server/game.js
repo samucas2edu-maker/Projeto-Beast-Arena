@@ -1208,6 +1208,9 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     bossLook: (account, def) => bosses.lookFor(account.id, def),
     // Caçada aos Soberanos: o chefe do dia, o mesmo para todos (testes conferem o sorteio por ciclo)
     huntToday: (p, now) => bosses.huntToday(p, now),
+    // (v0.49.1, chamados pelo mundo) o chefe do dia na área da caçada e a saída dela (de volta para onde o jogador estava)
+    huntBoss: (now) => bosses.huntBoss(now),
+    huntExit: (accountId) => bosses.huntExit(accountId),
     // recursos das profissões (chamados pelo mundo): quem pode coletar e a coleta
     gatherCheck: (account, node) => jobs.gatherCheck(account, node),
     gather: (account, node) => jobs.gather(account, node),
