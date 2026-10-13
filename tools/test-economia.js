@@ -79,7 +79,19 @@ function fakePlay() {
         (F.ackedState = F.ackedState || {})[decodeURIComponent(ma[2])] = 1;
         return send(200, {});
       }
-      if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') return send(200, { voidedPurchases: F.voided });
+      // reembolso pedido pela equipe (v0.51): orders/<pedido>:refund?revoke=true; F.refundFail = status para recusar
+      const mr = /^\/androidpublisher\/v3\/applications\/com\.teste\.beast\/orders\/([^/:]+):refund$/.exec(u.pathname);
+      if (mr) {
+        if (F.refundFail) return send(F.refundFail, { error: { code: F.refundFail, message: 'The current user has insufficient permissions to perform the requested operation.' } });
+        (F.refunds = F.refunds || []).push({ orderId: decodeURIComponent(mr[1]), revoke: u.searchParams.get('revoke') === 'true' });
+        return send(200, {});
+      }
+      if (u.pathname === '/androidpublisher/v3/applications/com.teste.beast/purchases/voidedpurchases') {
+        // como a de verdade: startTime não pode ser de mais de 30 dias atrás
+        F.voidedStart = Number(u.searchParams.get('startTime'));
+        if (!(F.voidedStart > Date.now() - 30 * 86400e3)) return send(400, { error: { code: 400, message: 'startTime fora dos últimos 30 dias' } });
+        return send(200, { voidedPurchases: F.voided });
+      }
       return send(404, {});
     });
   });
@@ -992,9 +1004,16 @@ const { check, section } = sb;
     const nv = await P.game.checkVoided();
     const stC = await P.state(C1);
     check('estorno: compra marcada e cristais retirados (saldo pode ficar negativo)', nv === 1 && P.db.purchaseByToken('play', 'ok-token-0001').status === 'voided' && stC.crystals === -50);
+    check('a primeira leitura dos estornos não pede mais de 30 dias para trás (a Google recusa)', F.voidedStart > Date.now() - 30 * 86400e3 && F.voidedStart < Date.now() - 29 * 86400e3);
     r = await P.cmd(C1.token, 'crystals.buy', { offer: 'heal' });
     check('com saldo negativo não dá para gastar cristais', r.status === 409);
     check('segunda leitura dos estornos não tira de novo', (await P.game.checkVoided()) === 0 && (await P.state(C1)).crystals === -50);
+    check('a leitura seguinte começa de uma hora antes da anterior', F.voidedStart > Date.now() - 2 * 3600e3);
+    // servidor parado mais de 30 dias: a data guardada ficou velha demais para a Google
+    P.db.setKv('play.voidedSince', Date.now() - 40 * 86400e3);
+    let errVoided = null;
+    try { await P.game.checkVoided(); } catch (e) { errVoided = e; }
+    check('depois de mais de 30 dias parado, a leitura dos estornos continua funcionando', !errVoided && F.voidedStart > Date.now() - 30 * 86400e3 && P.db.getKv('play.voidedSince') > Date.now() - 2 * 3600e3, errVoided && errVoided.message);
     r = await P.cmd(C1.token, 'mail.list');
     check('carta explicando o estorno', r.json.mail.some((m) => /estornada/.test(m.subject)));
 
@@ -1045,6 +1064,93 @@ const { check, section } = sb;
       F.voided.push({ purchaseToken: 'sub-token-0002', voidedReason: 1 });
       const nv2 = await P.game.checkVoided();
       check('estorno da assinatura: deixa de valer na hora (sem esperar o fim do mês)', nv2 === 1 && !P.G.subActive(await P.state(E1), Date.now()) && P.db.purchaseByToken('play', 'sub-token-0002').status === 'credited');
+    }
+
+    // (v0.51, revisão de segurança) o estorno tira tudo o que a compra deu, a assinatura é de uma conta só e o pacote de
+    // uma compra por conta não é entregue duas vezes
+    section('Google Play (v0.51): estorno completo, assinatura de uma conta só e pacote de uma compra por conta');
+    {
+      const voidNow = async (token) => { F.voided.push({ purchaseToken: token, orderId: 'GPA.' + token, voidedTimeMillis: String(Date.now()), voidedReason: 1 }); return P.game.checkVoided(); };
+      // a mesma assinatura mandada de 4 contas ao mesmo tempo: antes, as 4 ganhavam
+      const S = [];
+      for (const nm of ['Sara', 'Sergio', 'Silvia', 'Saulo']) S.push(await P.newPlayer(nm.toLowerCase() + '_play', nm + ' Play'));
+      F.subExpiry = Object.assign(F.subExpiry || {}, { 'sub-token-0301': Date.now() + 30 * 86400e3 });
+      F.subStateOf = {};
+      const rs = await Promise.all(S.map((pl) => play(pl, { productId: 'assinatura_mensal', token: 'sub-token-0301' })));
+      const subsOn = (await Promise.all(S.map((pl) => P.state(pl)))).filter((st) => P.G.subActive(st, Date.now())).length;
+      check('a mesma assinatura mandada de 4 contas ao mesmo tempo: só uma ganha', rs.filter((x) => x.status === 200).length === 1 && rs.filter((x) => x.status === 409).length === 3 && subsOn === 1,
+        rs.map((x) => x.status).join(',') + ' · ativas: ' + subsOn);
+      // Pacote Inicial: cristais, ouro e DNA saem; o que já foi gasto deixa o saldo negativo
+      const H1 = await P.newPlayer('heitor_play', 'Heitor Play');
+      const h0 = await P.state(H1);
+      r = await play(H1, { productId: 'pacote_inicial', token: 'ok-token-0401' });
+      check('(o Pacote Inicial chegou)', r.status === 200 && r.json.credited, JSON.stringify(r.json).slice(0, 160));
+      P.grant('heitor_play', (p) => { p.gold = h0.gold + 100; });   // gastou 2000 de ouro
+      check('estorno do Pacote Inicial: a compra fica estornada', (await voidNow('ok-token-0401')) >= 1 && P.db.purchaseByToken('play', 'ok-token-0401').status === 'voided');
+      let hs = await P.state(H1);
+      check('... saem os cristais, o ouro e o DNA dele (o ouro já gasto deixa o saldo negativo)', hs.crystals === h0.crystals && hs.dna === h0.dna && hs.gold === h0.gold + 100 - 2100, JSON.stringify({ c: hs.crystals, g: hs.gold, d: hs.dna, g0: h0.gold }));
+      let mail = (await P.cmd(H1.token, 'mail.list')).json.mail.find((m) => m.subject === 'Compra estornada');
+      check('... e a carta diz o que saiu e que o saldo negativo volta a ser gasto quando chegar a zero', mail && /2100 de ouro/.test(mail.body) && /200 de DNA/.test(mail.body) && /saldo negativo/.test(mail.body), mail && mail.body);
+      r = await play(H1, { productId: 'pacote_inicial', token: 'ok-token-0402' });
+      check('estornado, o pacote de uma compra por conta pode ser comprado de novo', r.status === 200 && r.json.credited);
+      r = await play(H1, { productId: 'pacote_inicial', token: 'ok-token-0403' });
+      const hs2 = await P.state(H1);
+      check('o segundo pacote de uma compra por conta (outro comprovante): recusado e nada é entregue', r.status === 409 && /uma compra por conta/.test(r.json.error) && hs2.crystals === hs.crystals + 200 && !P.db.purchaseByToken('play', 'ok-token-0403'), r.json && r.json.error);
+      r = await play(H1, { productId: 'pacote_inicial', token: 'pend-token-0404' });
+      check('... nem fica pendente (Pix)', r.status === 409 && !P.db.purchaseByToken('play', 'pend-token-0404'));
+      // Pacote do Apoiador: o traje (equipado) e o título (em uso) saem
+      const I1 = await P.newPlayer('iris_play', 'Iris Play');
+      r = await play(I1, { productId: 'pacote_apoiador', token: 'ok-token-0405' });
+      r = await P.cmd(I1.token, 'jobs.equip', { item: 'sk_apoiador' });
+      r = await P.cmd(I1.token, 'char.title', { title: 'Apoiador Oficial' });
+      check('(traje do Apoiador equipado e o título em uso)', r.status === 200 && (await P.state(I1)).gear.skin === 'sk_apoiador' && P.db.characterByAccount(P.accId('iris_play')).title === 'Apoiador Oficial');
+      await voidNow('ok-token-0405');
+      let is = await P.state(I1);
+      check('estorno do Pacote do Apoiador: o traje sai do equipamento e o título sai (e deixa de estar em uso)', !is.gear.skin && !is.items.sk_apoiador && !is.titles.includes('Apoiador Oficial') && P.db.characterByAccount(P.accId('iris_play')).title === null);
+      // Passe de Temporada: o premium fecha e os prêmios premium já pegos saem (a Grande Fênix montada, as moedas, a aura)
+      const J1 = await P.newPlayer('joao_play', 'Joao Play');
+      const j0 = await P.state(J1);
+      r = await play(J1, { productId: 'passe_temporada', token: 'ok-token-0406' });
+      P.grant('joao_play', (p) => { p.seasonPass.xp = 1e6; });
+      r = await P.cmd(J1.token, 'pass.claimAll');
+      const tiers = P.content().pass.tiers;
+      const freeGold = tiers.reduce((s, t) => s + ((t.free && t.free.gold) || 0), 0);
+      const freeCrystals = tiers.reduce((s, t) => s + ((t.free && t.free.crystals) || 0), 0);
+      r = await P.cmd(J1.token, 'jobs.equip', { item: 'sl_grande_fenix' });
+      let js = await P.state(J1);
+      check('(o passe premium pego inteiro, com a Grande Fênix montada)', js.seasonPass.premium && js.seasonPass.claimed.premium.length > 0 && js.gear.sela === 'sl_grande_fenix' && js.gear.mounted === true);
+      await voidNow('ok-token-0406');
+      js = await P.state(J1);
+      check('estorno do Passe de Temporada: o premium fecha e a lista de prêmios premium pegos zera', js.seasonPass.premium === false && js.seasonPass.claimed.premium.length === 0 && js.seasonPass.claimed.free.length > 0);
+      check('... a Grande Fênix sai (desmontado) e o que a trilha premium deu também', !js.gear.sela && js.gear.mounted === false && !js.items.sl_grande_fenix
+        && js.gold === j0.gold + freeGold && js.crystals === j0.crystals + freeCrystals && !(js.paidClaims || []).length, JSON.stringify({ g: js.gold, c: js.crystals, g0: j0.gold + freeGold, c0: j0.crystals + freeCrystals }));
+      // Passe de 30 Dias: os dias que sobravam e os cristais do dia já pegos saem
+      const K1 = await P.newPlayer('kai_play', 'Kai Play');
+      const k0 = await P.state(K1);
+      r = await play(K1, { productId: 'passe_30_dias', token: 'ok-token-0407' });
+      r = await P.cmd(K1.token, 'store.pass');
+      check('(o passe de 30 dias e os cristais do dia)', r.status === 200 && (await P.state(K1)).crystals === k0.crystals + 300 + 30);
+      await voidNow('ok-token-0407');
+      const ks = await P.state(K1);
+      check('estorno do Passe de 30 Dias: saem os cristais da compra e os do dia já pegos, e o passe acaba', ks.crystals === k0.crystals && !(ks.pass && ks.pass.until > Date.now() + 1000), JSON.stringify({ c: ks.crystals, c0: k0.crystals }));
+      // reembolso pelo painel da equipe (v0.51): a Google devolve o dinheiro do pedido (e encerra o acesso) e o jogo tira o que ele deu
+      const ADM = await P.newPlayer('lia_play', 'Lia Play');
+      P.db.setRole(ADM.id, 'admin');
+      const L1 = await P.newPlayer('luca_play', 'Luca Play');
+      const l0 = await P.state(L1);
+      r = await play(L1, { productId: 'cristais_330', token: 'ok-token-0501' });
+      const pur = P.db.purchaseByToken('play', 'ok-token-0501');
+      F.refundFail = 403;
+      r = await P.req('POST', '/api/mod/refund', { purchase: pur.id, reason: 'compra repetida' }, ADM.token);
+      check('reembolso pelo painel com a Google recusando (sem permissão): avisa o que falta e nada muda', r.status === 502 && /Gerenciar pedidos e assinaturas/.test(r.json.error) && P.db.purchaseByToken('play', 'ok-token-0501').status === 'credited'
+        && (await P.state(L1)).crystals === l0.crystals + P.content().packs.cristais_330.crystals, JSON.stringify(r.json && r.json.error));
+      F.refundFail = 0;
+      r = await P.req('POST', '/api/mod/refund', { purchase: pur.id, reason: 'compra repetida' }, ADM.token);
+      check('reembolso pelo painel: a Google recebe o pedido (com o acesso encerrado) e o jogo tira os cristais', r.status === 200 && r.json.purchase.status === 'voided' && (F.refunds || []).some((x) => x.orderId === 'GPA.ok-token-0501' && x.revoke)
+        && (await P.state(L1)).crystals === l0.crystals, JSON.stringify(r.json && r.json.error));
+      r = await P.req('POST', '/api/mod/refund', { purchase: pur.id }, L1.token);
+      check('quem não é administrador não reembolsa (404)', r.status === 404);
+      check('a leitura dos estornos depois não tira de novo', (await voidNow('ok-token-0501')) >= 0 && (await P.state(L1)).crystals === l0.crystals);
     }
 
     section('Google Play: pagamentos pendentes (Pix, boleto), confirmação e avisos em tempo real (v0.39)');

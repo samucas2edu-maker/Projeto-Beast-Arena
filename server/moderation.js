@@ -148,6 +148,195 @@ function createModeration(H) {
     };
   }
 
+  // ---------------- presentes, registros, ficha e ajustes (v0.51) ----------------
+  // Pedido do dono do jogo: "comandos de administrador para os administradores e comandos de moderador para moderadores,
+  // como ver logs, dar conteúdos para os players, reembolsar compras para jogadores específicos, gerar monstros para
+  // jogadores específicos e afins". Moderador: registros, ficha, quem está online e levar à vila. Administrador: o resto
+  // (presentes, monstros, retirar, reembolsar e os erros do servidor). Tudo fica no histórico da moderação
+  const has = (o, k) => o != null && typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const RECORD_KINDS = ['cristais', 'compras', 'trocas', 'mercado', 'moderacao'];
+  const GIFT_MAX = { gold: 1e6, crystals: 100000, dna: 1e6 };
+  const potionName = (id) => (has(H.G.POTIONS, id) ? H.G.POTIONS[id].name : id);
+  // um anexo de presente vindo do painel, conferido peça por peça (nada vai para a carta sem existir no jogo)
+  function giftAttach(a) {
+    const G = H.G, attach = {};
+    const num = (v, what, max) => (v == null || v === '' || v === 0 ? 0 : H.int(v, what, 1, max));
+    for (const [k, what] of [['gold', 'Ouro'], ['crystals', 'Cristais'], ['dna', 'DNA']]) { const n = num(a[k], what, GIFT_MAX[k]); if (n) attach[k] = n; }
+    const en = num(a.energy, 'Energia', G.ENERGY.cap);
+    if (en) attach.energy = en;
+    for (const [k, what, ok] of [['items', 'Itens', (id) => !!H.progress.itemDef(id)], ['potions', 'Poções', (id) => has(G.POTIONS, id)]]) {
+      if (a[k] == null) continue;
+      if (typeof a[k] !== 'object' || Array.isArray(a[k]) || Object.keys(a[k]).length > 20) fail(400, what + ' inválidos.');
+      for (const [id, n] of Object.entries(a[k])) {
+        if (!ok(id)) fail(400, (k === 'items' ? 'Item desconhecido: ' : 'Poção desconhecida: ') + id);
+        (attach[k] = attach[k] || {})[id] = H.int(n, 'Quantidade', 1, 999);
+      }
+    }
+    if (a.titles != null) {
+      if (!Array.isArray(a.titles) || a.titles.length > 10) fail(400, 'Títulos inválidos.');
+      if (a.titles.length) attach.titles = a.titles.map((t) => H.str(t, 'Título', 40));
+    }
+    if (a.cosmetics != null) {
+      if (!Array.isArray(a.cosmetics) || a.cosmetics.length > 20) fail(400, 'Visuais inválidos.');
+      if (a.cosmetics.length) attach.cosmetics = a.cosmetics.map((id) => (has(G.COSMETICS, id) ? id : fail(400, 'Visual desconhecido: ' + id)));
+    }
+    if (a.monsters != null) {
+      if (!Array.isArray(a.monsters) || a.monsters.length > 6) fail(400, 'Até 6 monstros por carta.');
+      if (a.monsters.length) attach.monsters = a.monsters.map(giftMonster);
+    }
+    return attach;
+  }
+  // monstro de presente, feito aqui no servidor: raça, nível, elemento (ou sorteado) e a nota de perfeição (ou sorteada
+  // pelas chances de nascença). A nota escolhida usa o mesmo sorteio do nascimento (birthStats), com o primeiro número
+  // dentro da faixa dela: os atributos ficam como os de um monstro que nasceu com essa nota
+  function giftMonster(sp) {
+    const G = H.G;
+    if (!sp || typeof sp !== 'object' || Array.isArray(sp)) fail(400, 'Monstro inválido.');
+    const family = H.oneOf(sp.family, G.FAMILY_IDS, 'Raça');
+    const level = H.int(sp.level, 'Nível', 1, G.MAX_LEVEL);
+    const element = sp.element == null || sp.element === '' ? null : H.oneOf(sp.element, G.ELEMENT_IDS, 'Elemento');
+    const grade = sp.grade == null || sp.grade === '' ? null : H.oneOf(sp.grade, G.PERFECTION_GRADES.map((g) => g.id), 'Nota');
+    const name = sp.name == null || sp.name === '' ? null : H.cleanName(sp.name);
+    const m = G.generateMonster({ family, level, element: element || undefined, grade: grade || undefined, rng: G.makeRng(H.newSeed()) });
+    if (name) m.name = name;
+    delete m.caught;   // não foi docilizado pelo dono: não conta na trava das trocas
+    m.gift = Date.now();
+    return m;
+  }
+  // o anexo em texto curto (histórico da moderação)
+  function attachText(t) {
+    const out = [];
+    if (t.gold) out.push(t.gold + ' ouro');
+    if (t.crystals) out.push(t.crystals + ' cristais');
+    if (t.dna) out.push(t.dna + ' DNA');
+    if (t.energy) out.push(t.energy + ' energia');
+    for (const [id, n] of Object.entries(t.items || {})) out.push(n + 'x ' + H.progress.itemName(id));
+    for (const [id, n] of Object.entries(t.potions || {})) out.push(n + 'x ' + potionName(id));
+    for (const x of t.titles || []) out.push('título ' + x);
+    for (const x of t.cosmetics || []) out.push(H.G.COSMETICS[x] ? H.G.COSMETICS[x].name : x);
+    for (const m of t.monsters || []) out.push(m.name + ' nv ' + m.level + ' (' + H.G.monsterPerfection(m).grade.id + ')');
+    return out.join(', ').slice(0, 300);
+  }
+  // o que uma oferta de troca levava (o registro guarda os ids dos monstros, que mudam de dono)
+  function offerText(o) {
+    if (!o) return '';
+    const out = [];
+    if (o.monsters && o.monsters.length) out.push(o.monsters.length + (o.monsters.length > 1 ? ' monstros' : ' monstro'));
+    if (o.gold) out.push(o.gold + ' ouro');
+    if (o.crystals) out.push(o.crystals + ' cristais');
+    if (o.dna) out.push(o.dna + ' DNA');
+    for (const [id, n] of Object.entries(o.items || {})) out.push(n + 'x ' + H.progress.itemName(id));
+    for (const [id, n] of Object.entries(o.potions || {})) out.push(n + 'x ' + potionName(id));
+    return out.join(', ') || 'nada';
+  }
+  const packName = (id) => { const k = (H.C().packs || {})[id]; return k ? k.name : id; };
+  function records(c, kind, role) {
+    if (kind === 'cristais') return db.ledgerOf(c.id, 100);
+    if (kind === 'compras') {
+      // o número do pedido na Google (e o reembolso) só para administradores
+      return db.purchasesOf(c.id, 50).map((r) => ({ id: r.id, provider: r.provider, product: r.product_id, name: packName(r.product_id), status: r.status,
+        crystals: r.crystals, created: r.created, credited: r.credited, voided: r.voided, order: role === 'admin' ? r.order_id : undefined }));
+    }
+    if (kind === 'trocas') {
+      return db.tradesOf(c.id, 30).map((t) => {
+        const mine = t.a === c.id;
+        return { id: t.id, created: t.created, with: (mine ? t.b_name : t.a_name) || '?', gave: offerText(mine ? t.data.a : t.data.b), got: offerText(mine ? t.data.b : t.data.a) };
+      });
+    }
+    if (kind === 'mercado') {
+      return db.marketLogOf(c.id, 30).map((l) => {
+        const sold = l.seller === c.id;
+        const what = l.kind === 'monster' ? (l.monster ? l.monster.name + ' (nível ' + l.monster.level + ')' : 'monstro')
+          : (l.item && l.item.startsWith('p:') ? potionName(l.item.slice(2)) : l.item ? H.progress.itemName(l.item) : l.kind) + ' x' + l.qty;
+        return { id: l.id, created: l.created, sold, with: (sold ? l.buyer_name : l.seller_name) || '?', what, price: l.price, fee: l.fee };
+      });
+    }
+    return db.modLogFor(c.id, 50);
+  }
+  function inspect(c) {
+    const G = H.G;
+    const p = H.upgrade(db.loadPlayer(c.id));
+    if (!p || p.phase !== 'playing') fail(409, c.name + ' ainda não começou a jogar.');
+    const t = now();
+    const mon = (m) => {
+      const pf = G.monsterPerfection(m);
+      return { id: m.id, name: m.name, family: m.family, element: m.element, level: m.level, grade: pf.grade.id, pct: pf.pct,
+        team: p.team.includes(m.id), gift: !!m.gift, admin: !!m.admin, caught: !!m.caught };
+    };
+    return {
+      name: c.name, gold: p.gold, crystals: p.crystals, dna: p.dna, energy: H.progress.energyOf(p).v,
+      sub: G.subActive(p, t) ? p.sub.until : null, pass: p.pass && p.pass.until > t ? p.pass.until : null,
+      seasonPremium: !!(p.seasonPass && p.seasonPass.premium),
+      monsters: Object.values(p.monsters).map(mon).sort((x, y) => (y.team - x.team) || (y.level - x.level)),
+      items: p.items, potions: p.potions, titles: p.titles, cosmetics: Object.keys((p.cosmetics && p.cosmetics.owned) || {}), gear: G.gearOf(p),
+      stats: { wins: p.stats.wins || 0, docilized: p.stats.docilized || 0, trades: p.stats.trades || 0, maxLevel: p.stats.maxLevel || 0 },
+    };
+  }
+  // de volta à chegada do mapa inicial (a vila): grava a posição e, se está no jogo, leva na hora
+  function unstuck(actor, actorRole, c) {
+    const W = H.C().world, map = H.C().maps[W.startMap];
+    db.tx(() => {
+      const p = H.upgrade(db.loadPlayer(c.id));
+      if (!p || p.phase !== 'playing') fail(409, c.name + ' ainda não começou a jogar.');
+      p.world = { map: map.id, x: map.spawn[0], y: map.spawn[1], channel: 1 };
+      db.savePlayer(c.id, p, now());
+    });
+    const online = world.teleport(c.id, map.id, map.spawn[0], map.spawn[1]);
+    log(actor, 'levar à vila', c.id, online ? 'no jogo' : 'fora do jogo (vale na próxima vez)');
+    const s = world.sessionOf(c.id);
+    if (s) world.sendTo(s, { t: 'sys', text: 'A equipe levou você de volta para ' + map.name + '.' });
+    return { online, map: map.name };
+  }
+  // tira da conta (administrador): moedas, energia, itens, poções, títulos, visuais e monstros
+  function take(ctx, c, a) {
+    const G = H.G;
+    const reason = reasonOf(a.reason);
+    const g = {};
+    const num = (v, what, max) => (v == null || v === '' || v === 0 ? 0 : H.int(v, what, 1, max));
+    for (const [k, what, max] of [['gold', 'Ouro', 1e9], ['crystals', 'Cristais', 1e7], ['dna', 'DNA', 1e9], ['energy', 'Energia', 999]]) { const n = num(a[k], what, max); if (n) g[k] = n; }
+    for (const [k, what, ok] of [['items', 'Itens', (id) => !!H.progress.itemDef(id)], ['potions', 'Poções', (id) => has(G.POTIONS, id)]]) {
+      if (a[k] == null) continue;
+      if (typeof a[k] !== 'object' || Array.isArray(a[k]) || Object.keys(a[k]).length > 30) fail(400, what + ' inválidos.');
+      for (const [id, n] of Object.entries(a[k])) { if (!ok(id)) fail(400, what + ': ' + id + ' não existe.'); (g[k] = g[k] || {})[id] = H.int(n, 'Quantidade', 1, 99999); }
+    }
+    for (const k of ['titles', 'cosmetics']) {
+      if (a[k] == null) continue;
+      if (!Array.isArray(a[k]) || a[k].length > 30) fail(400, 'Lista inválida.');
+      if (a[k].length) g[k] = a[k].map((x) => H.str(x, k === 'titles' ? 'Título' : 'Visual', 40));
+    }
+    const monIds = a.monsters == null ? [] : Array.isArray(a.monsters) && a.monsters.length <= 30 && new Set(a.monsters).size === a.monsters.length ? a.monsters : fail(400, 'Monstros inválidos.');
+    let out = null;
+    db.tx(() => {
+      const p = H.upgrade(db.loadPlayer(c.id));
+      if (!p || p.phase !== 'playing') fail(409, c.name + ' ainda não começou a jogar.');
+      const gone = [];
+      for (const id of monIds) {
+        const m = typeof id === 'string' && has(p.monsters, id) ? p.monsters[id] : fail(404, 'Monstro não encontrado: ' + id);
+        if (Object.keys(p.monsters).length <= 1) fail(409, c.name + ' precisa ficar com pelo menos 1 monstro.');
+        delete p.monsters[id];
+        p.team = p.team.filter((x) => x !== id);
+        p.reserve = p.reserve.filter((x) => x !== id);
+        for (const k of Object.keys(p.bonds || {})) if (k.split('|').includes(id)) delete p.bonds[k];
+        if (!p.team.length && p.reserve.length) p.team.push(p.reserve.shift());
+        gone.push('o monstro ' + m.name + ' (nível ' + m.level + ')');
+      }
+      const r = H.progress.revokeRewards(p, g, 'retirado pela equipe' + (reason ? ': ' + reason : ''), c.id);
+      const lines = r.lines.concat(gone);
+      if (!lines.length) fail(409, 'Nada para tirar: ' + c.name + ' não tem o que foi pedido.');
+      db.savePlayer(c.id, p, now());
+      out = { lines, fx: r, p };
+    });
+    log(ctx.account.id, 'retirar', c.id, out.lines.join(', ').slice(0, 280) + (reason ? ' · ' + reason : ''));
+    H.progress.sendMail(c.id, { sender: 'Equipe Beast Arena', subject: 'Ajuste na sua conta', body: 'A equipe retirou da sua conta: ' + out.lines.join(', ') + '.' + (reason ? ' Motivo: ' + reason : '') });
+    // o que mudou no mundo: a cor do nome e a aura, a montaria e o traje, o título
+    ctx.after = () => {
+      if (out.fx.cosmetics && H.pushCosmetics) H.pushCosmetics(c.id, out.p);
+      if (out.fx.gear && H.jobs) H.jobs.pushGear(c.id, out.p);
+      if (out.fx.title) { const ch = db.characterByAccount(c.id); if (ch) world.refreshCharacter(c.id, ch); }
+    };
+    return out.lines;
+  }
+
   // ---------------- comandos HTTP (painel de moderação) ----------------
   function register(Cmd) {
     Cmd['mod.reports'] = (ctx, a) => {
@@ -201,23 +390,46 @@ function createModeration(H) {
       world.announce(text);
       return {};
     };
-    // presente/compensação pelo correio para um jogador (anexos no formato das recompensas)
+    // presente/compensação pelo correio para um jogador (anexos no formato das recompensas). Desde a v0.51 (pedido do dono
+    // do jogo: "dar conteúdos para os players, gerar monstros para jogadores específicos") vale de tudo: ouro, cristais,
+    // DNA, energia, itens, poções, títulos, visuais e monstros gerados aqui (raça, nível, elemento e nota de perfeição),
+    // que chegam presos à conta (m.gift: não se trocam nem vão ao Mercado)
     Cmd['mod.mail'] = (ctx, a) => {
       staffCtx(ctx, true);
       const c = target(a.name);
       const subject = H.str(a.subject, 'Assunto', 80);
       const body = a.body == null ? '' : H.str(a.body, 'Texto', 2000);
-      const attach = {};
-      if (a.gold != null) attach.gold = H.int(a.gold, 'Ouro', 1, 1e6);
-      if (a.items != null) {
-        if (typeof a.items !== 'object' || Array.isArray(a.items) || Object.keys(a.items).length > 10) fail(400, 'Itens inválidos.');
-        attach.items = {};
-        for (const [id, n] of Object.entries(a.items)) { if (!H.progress.itemDef(id)) fail(400, 'Item desconhecido: ' + id); attach.items[id] = H.int(n, 'Quantidade', 1, 999); }
-      }
+      const attach = giftAttach(a);
       H.progress.sendMail(c.id, { sender: 'Equipe Beast Arena', subject, body, attach });
-      log(ctx.account.id, 'correio', c.id, subject);
-      return {};
+      log(ctx.account.id, 'correio', c.id, subject + (Object.keys(attach).length ? ' · ' + attachText(attach) : ''));
+      return { attach };
     };
+    // ---------------- registros, ficha e ajustes (v0.51) ----------------
+    // os registros de um jogador: o extrato de cristais, as compras, as trocas, o Mercado e a moderação
+    Cmd['mod.records'] = (ctx, a) => {
+      const role = staffCtx(ctx);
+      const c = target(a.name);
+      const kind = H.oneOf(a.kind, RECORD_KINDS, 'Registro');
+      return { name: c.name, kind, records: records(c, kind, role) };
+    };
+    // a ficha: moedas, energia, monstros (com a nota de perfeição), Bolsa, títulos, visuais e equipamento
+    Cmd['mod.inspect'] = (ctx, a) => { staffCtx(ctx); return { player: inspect(target(a.name)) }; };
+    // quem está no mundo agora
+    Cmd['mod.online'] = (ctx) => {
+      staffCtx(ctx);
+      return { online: world.onlineList().map((o) => ({ name: o.name, map: o.map, channel: o.channel, since: o.since, party: o.party, status: o.status })).sort((x, y) => x.name.localeCompare(y.name)) };
+    };
+    // preso num lugar (num canto do mapa, num estabelecimento): de volta à chegada da vila, no jogo ou na próxima vez
+    Cmd['mod.unstuck'] = (ctx, a) => ({ moved: unstuck(ctx.account.id, staffCtx(ctx), target(a.name)) });
+    // só administrador: tirar o que foi dado por engano ou o que veio de trapaça (moedas podem ficar negativas, como num
+    // estorno; o que está equipado sai do equipamento)
+    Cmd['mod.take'] = (ctx, a) => {
+      staffCtx(ctx, true);
+      const c = target(a.name);
+      return { taken: take(ctx, c, a) };
+    };
+    // só administrador: os erros e avisos recentes do servidor
+    Cmd['mod.errors'] = (ctx) => { staffCtx(ctx, true); return { log: H.serverLog().slice(0, 200) }; };
     // a conta de teste do administrador (v0.47.1): tudo liberado na própria conta, de uma vez (unlockAll)
     Cmd['mod.unlockAll'] = (ctx, a) => {
       staffCtx(ctx, true);
@@ -338,7 +550,7 @@ function createModeration(H) {
       }
       return F().clean(text);
     });
-    const help = '/silenciar nome minutos [motivo] · /dessilenciar nome · /expulsar nome [motivo] · /banir nome horas [motivo] (0 = para sempre, só admin) · /desbanir nome · /aviso nome texto · /quem nome · /anuncio texto (admin)';
+    const help = '/silenciar nome minutos [motivo] · /dessilenciar nome · /expulsar nome [motivo] · /banir nome horas [motivo] (0 = para sempre, só admin) · /desbanir nome · /aviso nome texto · /quem nome · /vila nome (leva de volta à vila) · /online · /anuncio texto (admin)';
     // nomes podem ter espaço: tenta "Ana Clara", depois "Ana"
     function splitName(rest) {
       const words = rest.trim().split(/\s+/);
@@ -352,13 +564,19 @@ function createModeration(H) {
       const m = text.match(/^\/(\S+)\s*(.*)$/);
       if (!m) return false;
       const cmd = m[1].toLowerCase(), rest = m[2];
-      const known = ['mod', 'silenciar', 'dessilenciar', 'expulsar', 'banir', 'desbanir', 'aviso', 'quem', 'anuncio', 'anúncio'];
+      const known = ['mod', 'silenciar', 'dessilenciar', 'expulsar', 'banir', 'desbanir', 'aviso', 'quem', 'anuncio', 'anúncio', 'vila', 'online'];
       if (!known.includes(cmd)) return false;
       const role = roleOf(s.accountId);
       s.role = role;
       if (!isStaff(role)) return false;           // "Comando desconhecido" para quem não é da equipe
       const say = (t) => world.sendTo(s, { t: 'info', text: t });
       if (cmd === 'mod') { say(help); return true; }
+      // (v0.51) quem está no mundo agora
+      if (cmd === 'online') {
+        const list = world.onlineList();
+        say(list.length + ' no mundo: ' + list.slice(0, 40).map((o) => o.name + (o.map ? ' (' + o.map + ')' : '')).join(', ') + (list.length > 40 ? '...' : ''));
+        return true;
+      }
       if (cmd === 'anuncio' || cmd === 'anúncio') {
         if (role !== 'admin') { say('Só administradores fazem anúncios.'); return true; }
         const t = world.cleanText(rest);
@@ -387,6 +605,7 @@ function createModeration(H) {
             break;
           }
           case 'desbanir': unban(s.accountId, tg.c); say(tg.c.name + ' pode entrar de novo.'); break;
+          case 'vila': { const r = unstuck(s.accountId, role, tg.c); say(tg.c.name + (r.online ? ' foi levado para ' : ' vai entrar em ') + r.map + '.'); break; }
           case 'aviso': {
             const t = reason(tg.rest);
             if (!t) { say('Use /aviso nome texto'); break; }
@@ -408,11 +627,11 @@ function createModeration(H) {
   }
 
   return {
-    register, attach, notifyMods, isMod,
+    register, attach, notifyMods, isMod, roleOf, packName,
     isStaffId: (accountId) => isStaff(roleOf(accountId)),
     nameOk: (n) => F().nameOk(n),
     clean: (t) => F().clean(t),
-    READ_ONLY: ['mod.reports', 'mod.player', 'mod.log'],
+    READ_ONLY: ['mod.reports', 'mod.player', 'mod.log', 'mod.records', 'mod.inspect', 'mod.online', 'mod.errors'],
   };
 }
 

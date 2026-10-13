@@ -72,6 +72,17 @@ const TIMES = { pick6: 1.5, pick3: 1.5, swap: 1.5, watch: 0, pad: 0, grace: 0.6,
     r = row({ ladder: 950, mmr: 1300 });
     res = D.applyResult(r, 1000, true, true);
     check('acima do Ouro, vencer Gladiador não dá PdL', res.delta === 0 && r.ladder === 950);
+    // (v0.51) a MMR contra o Gladiador também para no Ouro I: antes subia sem teto e a colocação da temporada seguinte,
+    // que sai dela, chegava ao Diamante III sem enfrentar ninguém
+    r = row({ ladder: 600, mmr: 1000 });
+    for (let i = 0; i < 300; i++) D.applyResult(r, r.mmr, true, true);
+    check('vencer Gladiadores sem parar: a MMR não passa da do Ouro I', r.mmr <= 800 + 899 / 3 + 1e-9 && r.ladder <= 899, r.mmr);
+    const mmrTop = r.mmr;
+    D.applyResult(r, r.mmr, false, true);
+    check('... e perder para o Gladiador baixa a MMR como sempre', r.mmr < mmrTop);
+    r = row({ ladder: 0, mmr: 1090, placed: 0 });
+    for (let i = 0; i < 5; i++) D.applyResult(r, r.mmr, true, true);
+    check('colocação só contra Gladiadores: no máximo o Ouro', r.placed === 5 && /^(Bronze|Prata|Ouro)/.test(R.rankOf(r.ladder).label), R.rankOf(r.ladder).label + ' · ' + r.mmr);
     r = row({ ladder: 950, mmr: 1000 });
     res = D.applyResult(r, 1000, false, false);
     check('a MMR (escondida) mexe com o resultado; a tela nunca recebe a MMR', r.mmr < 1000 && !('mmr' in res.after) && !('mmr' in res.before));

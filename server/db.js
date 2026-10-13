@@ -231,7 +231,7 @@ function openDb(file) {
     purgeMarketLog: db.prepare('DELETE FROM market_log WHERE seller = ? OR buyer = ?'),
     deleteOldReports: db.prepare("DELETE FROM reports WHERE created < ? AND status <> 'open'"),
     deleteOldModLog: db.prepare('DELETE FROM mod_log WHERE created < ?'),
-    accountsByRole: db.prepare("SELECT id, username FROM accounts WHERE role <> 'player'"),
+    accountsByRole: db.prepare("SELECT id, username, role FROM accounts WHERE role <> 'player'"),
     insertAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created) VALUES (?, ?, ?)'),
     insertGoogleAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created, google_sub) VALUES (?, ?, ?, ?)'),
     insertGuestAccount: db.prepare('INSERT INTO accounts (username, pass_hash, created, guest, last_seen) VALUES (?, ?, ?, 1, ?)'),
@@ -293,6 +293,13 @@ function openDb(file) {
     updateReport: db.prepare('UPDATE reports SET status = ?, handled_by = ?, handled_at = ?, note = ? WHERE id = ?'),
     recentReport: db.prepare('SELECT COUNT(*) AS n FROM reports WHERE reporter = ? AND target = ? AND created > ?'),
     insertTrade: db.prepare('INSERT INTO trades (a, b, data, created) VALUES (?, ?, ?, ?)'),
+    // registros de um jogador para a equipe (v0.51): as trocas e as vendas no Mercado, com o nome de quem estava do outro lado
+    tradesOf: db.prepare(`SELECT t.id, t.a, t.b, t.data, t.created, ca.name AS a_name, cb.name AS b_name FROM trades t
+      LEFT JOIN characters ca ON ca.account_id = t.a LEFT JOIN characters cb ON cb.account_id = t.b
+      WHERE t.a = ? OR t.b = ? ORDER BY t.id DESC LIMIT ?`),
+    marketLogOf: db.prepare(`SELECT l.id, l.kind, l.side, l.qty, l.price, l.fee, l.seller, l.buyer, l.created, l.item, o.monster, cs.name AS seller_name, cbu.name AS buyer_name
+      FROM market_log l LEFT JOIN market_offers o ON o.id = l.offer LEFT JOIN characters cs ON cs.account_id = l.seller LEFT JOIN characters cbu ON cbu.account_id = l.buyer
+      WHERE l.seller = ? OR l.buyer = ? ORDER BY l.id DESC LIMIT ?`),
     insertModLog: db.prepare('INSERT INTO mod_log (actor, action, target, detail, created) VALUES (?, ?, ?, ?, ?)'),
     reportById: db.prepare('SELECT id, reporter, target, reason, status FROM reports WHERE id = ?'),
     reportsAgainst: db.prepare(`SELECT r.id, r.reason, r.status, r.created, rc.name AS reporter_name FROM reports r
@@ -349,8 +356,10 @@ function openDb(file) {
     // extrato de cristais
     insertLedger: db.prepare('INSERT INTO ledger (account_id, delta, balance, reason, created) VALUES (?, ?, ?, ?, ?)'),
     ledgerOf: db.prepare('SELECT delta, balance, reason, created FROM ledger WHERE account_id = ? ORDER BY id DESC LIMIT ?'),
+    ledgerGainSince: db.prepare('SELECT COALESCE(SUM(delta), 0) AS n FROM ledger WHERE account_id = ? AND reason = ? AND created >= ? AND delta > 0'),
     // compras com dinheiro
     purchaseByToken: db.prepare('SELECT * FROM purchases WHERE provider = ? AND token = ?'),
+    purchaseById: db.prepare('SELECT * FROM purchases WHERE id = ?'),
     insertPurchase: db.prepare(`INSERT INTO purchases (account_id, provider, product_id, token, order_id, status, grant_data, crystals, created, credited)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     setPurchaseStatus: db.prepare('UPDATE purchases SET status = ?, voided = ?, note = ? WHERE id = ?'),
@@ -510,6 +519,8 @@ function openDb(file) {
     updateReport: (id, status, handler, now, note) => q.updateReport.run(status, handler, now, note || null, id),
     recentReport: (reporter, target, since) => q.recentReport.get(reporter, target, since).n,
     insertTrade: (a, b, data, now) => q.insertTrade.run(a, b, JSON.stringify(data), now),
+    tradesOf: (id, limit) => q.tradesOf.all(id, id, limit || 30).map((r) => Object.assign(r, { data: JSON.parse(r.data) })),
+    marketLogOf: (id, limit) => q.marketLogOf.all(id, id, limit || 30).map((r) => Object.assign(r, { monster: r.monster ? JSON.parse(r.monster) : null })),
     insertModLog: (actor, action, target, detail, now) => q.insertModLog.run(actor, action, target, detail || null, now),
     reportById: (id) => q.reportById.get(id) || null,
     reportsAgainst: (id, limit) => q.reportsAgainst.all(id, limit || 20),
@@ -542,8 +553,11 @@ function openDb(file) {
     updateCharacterLook: (accountId, look) => q.updateCharLook.run(JSON.stringify(look), accountId),
     countAccounts: () => q.countAccounts.get().n,
     ledgerOf: (id, limit) => q.ledgerOf.all(id, limit || 30),
+    // cristais ganhos com um motivo desde uma hora (v0.51: os do Passe de 30 Dias já pegos, para o estorno)
+    ledgerGainSince: (id, reason, since) => q.ledgerGainSince.get(id, reason, since).n,
     // compras com dinheiro: grant_data = JSON do que foi entregue
     purchaseByToken(provider, token) { const r = q.purchaseByToken.get(provider, token); return r ? Object.assign(r, { grant: JSON.parse(r.grant_data) }) : null; },
+    purchaseById(id) { const r = q.purchaseById.get(id); return r ? Object.assign(r, { grant: JSON.parse(r.grant_data) }) : null; },
     insertPurchase: (e, now) => Number(q.insertPurchase.run(e.accountId, e.provider, e.productId, e.token, e.orderId || null, e.status, JSON.stringify(e.grant || {}), e.crystals || 0, now, e.status === 'credited' ? now : null).lastInsertRowid),
     setPurchaseStatus: (id, status, now, note) => q.setPurchaseStatus.run(status, status === 'voided' ? now : null, note || null, id),
     purchasesOf: (id, limit) => q.purchasesOf.all(id, limit || 30),

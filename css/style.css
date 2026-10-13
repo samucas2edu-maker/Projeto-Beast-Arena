@@ -967,6 +967,12 @@ body.has-tabbar .modal .sticky-actions, .modal .sticky-actions { bottom: 0; back
 .mod-chat { background: #0f1a26; border: 1px solid var(--border); padding: 6px 8px; margin: 4px 0 8px; max-height: 140px; overflow-y: auto; }
 .mod-log { padding: 4px 0; border-bottom: 1px solid rgba(60, 90, 115, 0.4); font-size: 17px; }
 .mod-log b { font-weight: normal; color: var(--teal); }
+/* (v0.51) registros e erros do servidor no painel da equipe: o texto longo quebra e a lista rola dentro da janela */
+.mod-records { max-height: 60vh; overflow-y: auto; }
+.mod-errors { max-height: 50vh; overflow-y: auto; margin-top: 8px; }
+.mod-err-text { white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+.mod-log b.danger-text { color: var(--danger, #ff6b6b); }
+.mod-log b.gold-text { color: var(--gold, #ffcc4d); }
 /* chat do mundo: sussurros, grupo e avisos */
 /* quadro do grupo no mapa */
 .wh-party { font-family: var(--body); font-size: 16px; text-align: left; color: var(--text); background: rgba(10, 16, 24, 0.72); border: 2px solid rgba(125, 255, 176, 0.45);

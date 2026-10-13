@@ -53,7 +53,7 @@ const HUNT_BOSS = 'cacada';       // (v0.49.1) o chefe do dia na área da Caçad
 const HUNT_ROAM = 2;              // ... passeia pouco: fica no círculo de pedra
 const DAY_MS = 86400e3;
 
-function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldown }) {
+function createWorld({ db, auth, G, version, clientIp, originOk, connLimit, channelCooldown }) {
   let C = null;                       // conteúdo (server/content.js); trocado em reload()
   const sessions = new Map();         // accountId -> sessão
   const channels = new Map();         // mapId -> [instância]
@@ -1190,7 +1190,9 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     }
   }
   const CTRL_RE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
-  const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '');
+  // caracteres de preenchimento que aparecem em branco (v0.51: o Hangul Filler e parecidos deixavam a fala vazia)
+  const BLANK_RE = /[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u2800\u3164\uffa0]/g;
+  const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFC').replace(CTRL_RE, '').replace(BLANK_RE, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '');
   // limite de fala (vale para chat do mapa, grupo e sussurro)
   function chatBudget(s) {
     const t = Date.now();
@@ -1351,6 +1353,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     }
     s.accountId = account.id;
     s.account = account;
+    s.since = Date.now();   // (v0.51) desde quando está no mundo (a lista de quem está online, no painel da equipe)
     s.char = { name: ch.name, look: ch.look, title: ch.title || null };
     s.blocked = new Set(db.blockedIds(account.id));
     s.dnd = !!p.dnd;   // "Não perturbe": sem convites de duelo nem sussurros (server/social.js)
@@ -1419,6 +1422,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
         let url;
         try { url = new URL(req.url, 'http://localhost'); } catch (e) { socket.destroy(); return; }
         if (url.pathname !== '/ws') { socket.destroy(); return; }
+        // só páginas do próprio jogo (v0.51: um site de fora não abre conexões no navegador de quem o visita)
+        if (originOk && !originOk(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
         if (connLimit && !connLimit(clientIp(req))) { socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return; }
         wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
       });
@@ -1566,6 +1571,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       return !!s;
     },
     isOnline: (accountId) => sessions.has(accountId),
+    // quem está no mundo agora (v0.51, painel da equipe): o personagem, o mapa, o canal e desde quando
+    onlineList: () => [...sessions.values()].filter((s) => s.char).map((s) => ({
+      accountId: s.accountId, name: s.char.name, map: s.inst && C.maps[s.inst.mapId] ? C.maps[s.inst.mapId].name : null, channel: s.inst ? s.inst.n : null,
+      since: s.since || null, party: !!s.partyId, status: s.status || '' })),
     notify(accountId, notes, refresh) {
       const s = sessions.get(accountId);
       if (s && notes && notes.length) send(s, { t: 'note', notes, refresh: !!refresh });

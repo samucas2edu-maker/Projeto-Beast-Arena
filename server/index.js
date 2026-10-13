@@ -49,6 +49,23 @@ const ROOT = path.join(__dirname, '..');
 const VERSION = require('../package.json').version;
 const MAX_BODY = 64 * 1024;
 
+// os erros e avisos recentes do servidor (v0.51, painel da equipe: só administradores veem), na memória: os últimos
+// LOG_KEEP, do mais novo para o mais velho. O servidor nunca escreve segredos no registro (chaves, senhas, sessões)
+const LOG_KEEP = 200;
+const recentLog = [];
+for (const level of ['error', 'warn']) {
+  const orig = console[level].bind(console);
+  console[level] = (...args) => {
+    try {
+      const text = args.map((a) => (a instanceof Error ? (a.stack || a.message) : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+      recentLog.push({ at: Date.now(), level, text: text.slice(0, 2000) });
+      if (recentLog.length > LOG_KEEP) recentLog.shift();
+    } catch (e) { /* o registro continua no console */ }
+    orig(...args);
+  };
+}
+const serverLog = () => recentLog.slice().reverse();
+
 // ---------------- arquivos do cliente (lista de permissão) ----------------
 const PUBLIC_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/privacidade.html', '/termos.html', '/excluir-conta.html']);
 // páginas legais (Google Play, v0.39): o responsável e o e-mail de contato vêm das variáveis RESPONSAVEL e
@@ -135,21 +152,45 @@ function createServer(opts = {}) {
     pub: limiter(60e3, cfg.pubLimit || 120),             // rotas públicas por IP
     ws: limiter(60e3, cfg.wsLimit || 30),                // conexões do mundo por IP
   };
+  // o IP de quem pediu (os limites por IP). Atrás do proxy (TRUST_PROXY), o que o próprio proxy viu: o X-Real-IP (a
+  // Railway põe nele o IP de quem se conectou a ela) ou o último endereço do X-Forwarded-For (o que o proxy acrescenta).
+  // O primeiro endereço do X-Forwarded-For quem escreve é quem pede: até a v0.50 era ele, e trocá-lo a cada pedido
+  // furava todos os limites (criar convidados, entrar, conexões do mundo)
+  const lastOf = (h) => String(h || '').split(',').map((x) => x.trim()).filter(Boolean).pop() || '';
   const clientIp = (req) => {
-    if (cfg.trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+    if (cfg.trustProxy) {
+      const ip = lastOf(req.headers['x-real-ip']) || lastOf(req.headers['x-forwarded-for']);
+      if (ip) return ip;
+    }
     return req.socket.remoteAddress || '?';
   };
-  const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
+  // a conexão do mundo só aceita páginas do próprio jogo (v0.51): com o cabeçalho Origin, o endereço dele tem de ser o
+  // do pedido (o aparelho, o app e o navegador mandam o do jogo); sem Origin (programas, os testes), vale
+  const originOk = (req) => {
+    const o = req.headers.origin;
+    if (!o) return true;
+    let u;
+    try { u = new URL(String(o)); } catch (e) { return false; }
+    const here = requestOrigin(req);
+    return !!here && u.host.toLowerCase() === here.host.toLowerCase();
+  };
+  const world = createWorld({ db, auth, G, version: VERSION, clientIp, originOk, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
   world.setContent(content);
-  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs, rankedTimes: cfg.rankedTimes });
+  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs, rankedTimes: cfg.rankedTimes, serverLog });
   // administradores iniciais (ADMIN_USERS): o nome de usuário vale para as contas que já existem e para as que forem
   // criadas; o nome do personagem (v0.47.1, pedido do dono do jogo: "torne a conta Samu admin"), só para o personagem
-  // que já existe quando o servidor liga (o cargo fica gravado no banco: depois, a variável pode sair)
+  // que já existe quando o servidor liga e só enquanto o servidor não tem nenhum administrador (v0.51: o primeiro;
+  // depois, um nome de personagem que deixou de existir e outro jogador escolheu não vira administrador num
+  // reinício). O cargo fica gravado no banco: depois, a variável pode sair
   const isAdminName = (u) => cfg.admins.some((x) => x.toLowerCase() === String(u).toLowerCase());
+  const firstAdmin = !db.staff().some((a) => a.role === 'admin');
   for (const u of cfg.admins) {
-    const byName = db.accountByName(u), ch = byName ? null : db.characterByKey(nameKey(u));
+    const byName = db.accountByName(u), ch = byName || !firstAdmin ? null : db.characterByKey(nameKey(u));
     const a = byName ? db.accountById(byName.id) : ch ? db.accountById(ch.id) : null;
-    if (!a) continue;
+    if (!a) {
+      if (!byName && !firstAdmin) console.log('[admin] ADMIN_USERS: "' + u + '" não é um nome de usuário; o nome do personagem só vale para o primeiro administrador (o cargo já fica no banco: a variável pode sair)');
+      continue;
+    }
     // o registro diz quem virou administrador (a conferir no painel do servidor: nome de usuário e personagem)
     if (a.role !== 'admin') { const c = db.characterByAccount(a.id); console.log('[admin] conta ' + a.username + (c ? ' (personagem ' + c.name + ')' : '') + ' agora é administradora (ADMIN_USERS)'); }
     db.setRole(a.id, 'admin');
@@ -197,6 +238,8 @@ function createServer(opts = {}) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    // atrás do proxy HTTPS (produção): o navegador só volta por HTTPS durante um ano (v0.51)
+    if (cfg.trustProxy) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   };
   const sendJson = (res, status, obj) => {
     const body = JSON.stringify(obj);
@@ -211,12 +254,11 @@ function createServer(opts = {}) {
     res.end();
   };
   // o endereço com que o aparelho chegou (atrás do proxy, o protocolo e o nome vêm do X-Forwarded-Proto e do
-  // X-Forwarded-Host, quando o proxy manda); null se o nome for estranho
+  // X-Forwarded-Host, quando o proxy manda: o último valor, o que o proxy pôs, v0.51); null se o nome for estranho
   const requestOrigin = (req) => {
-    const first = (h) => String(req.headers[h] || '').split(',')[0].trim();
-    const host = (cfg.trustProxy && first('x-forwarded-host')) || String(req.headers.host || '');
+    const host = (cfg.trustProxy && lastOf(req.headers['x-forwarded-host'])) || String(req.headers.host || '');
     if (!/^([a-z0-9-]+\.)*[a-z0-9-]+(:\d{1,5})?$/i.test(host) && !/^\[[0-9a-f:.]+\](:\d{1,5})?$/i.test(host)) return null;
-    const fwd = cfg.trustProxy ? first('x-forwarded-proto').toLowerCase() : '';
+    const fwd = cfg.trustProxy ? lastOf(req.headers['x-forwarded-proto']).toLowerCase() : '';
     try { return new URL((fwd === 'https' || fwd === 'http' ? fwd : 'http') + '://' + host); } catch (e) { return null; }
   };
   // editor de conteúdo: só pedidos feitos neste computador, direto (sem proxy) e para "localhost"
@@ -237,8 +279,12 @@ function createServer(opts = {}) {
     req.on('end', () => {
       if (!isJson) return reject(new HttpError(415, 'Envie JSON.'));
       if (size > max) return reject(new HttpError(413, 'Pedido grande demais.'));
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
-      catch (e) { reject(new HttpError(400, 'JSON inválido.')); }
+      let v;
+      try { v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
+      catch (e) { return reject(new HttpError(400, 'JSON inválido.')); }
+      // só objetos (v0.51: "null" passava e dava erro 500 dentro das rotas, com o registro cheio)
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return reject(new HttpError(400, 'JSON inválido.'));
+      resolve(v);
     });
     req.on('error', reject);
   });
@@ -477,6 +523,12 @@ function createServer(opts = {}) {
       if (account.guest) throw linkNeeded('comprar');
       return sendJson(res, 200, Object.assign({ ok: true }, await game.verifyPlay(account, body)));
     }
+    // reembolso pelo painel da equipe (v0.51, só administrador): a Google devolve o dinheiro e o jogo tira o que a compra deu
+    if (route === 'POST /api/mod/refund') {
+      if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
+      const body = await readJson(req);
+      return sendJson(res, 200, Object.assign({ ok: true }, await game.modRefund(account, body)));
+    }
     if (route === 'POST /api/cmd') {
       if (!limits.cmd(account.id)) throw new HttpError(429, 'Muitos pedidos. Espere um pouco.');
       // aparelho com outra versão do jogo (v0.45): não joga até atualizar (a tela inicial baixa a versão nova)
@@ -501,6 +553,7 @@ function createServer(opts = {}) {
     let st = null;
     if (file && file.startsWith(ROOT + path.sep)) { try { st = fs.statSync(file); } catch (e) { st = null; } }
     if (!st || !st.isFile() || !MIME[path.extname(file)]) {
+      security(res, false);
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Não encontrado');
       return;

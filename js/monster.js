@@ -116,6 +116,8 @@ function generateMonster(opts = {}) {
   // sorteios de antes (um por atributo e o do crescimento), então o resto do nascimento não muda com a mesma semente
   const u = [];
   for (let i = 0; i <= STAT_KEYS.length; i++) u.push(rng());
+  // (v0.51) a nota escolhida (presente da equipe): o primeiro número cai dentro da faixa dela; sem grade, nada muda
+  if (opts.grade) u[0] = gradeRoll(opts.grade, u[0]);
   const { baseStats, growthMult } = birthStats(familyId, u);
   const sizeR = familySizeRange(familyId);
   const size = clamp(rng.normal(fam.sizeBias, SIZE_SPREAD), sizeR.lo, sizeR.hi);
@@ -573,6 +575,17 @@ function monsterPerfection(mon) {
 }
 // quanto cada atributo pode nascer acima ou abaixo da perfeição do monstro (antes de apertar para caber de 0 a 1)
 const BIRTH_SPREAD = 0.2;
+// o primeiro número do sorteio de nascença (birthStats) que cai na nota pedida: r (de 0 a 1) diz onde, dentro da faixa
+// de chance dela (v0.51, os monstros de presente da equipe)
+function gradeRoll(gradeId, r) {
+  let acc = 0;
+  for (let i = PERFECTION_GRADES.length - 1; i >= 0; i--) {   // a mesma ordem de birthStats: da mais comum à mais rara
+    const g = PERFECTION_GRADES[i];
+    if (g.id === gradeId) return acc + g.odds * Math.min(Math.max(r, 0), 1) * 0.999;
+    acc += g.odds;
+  }
+  return r;
+}
 // Atributos de nascença (v0.46): a nota pelas chances de PERFECTION_GRADES, a perfeição dentro da faixa dela e a
 // base de cada atributo e o crescimento que dão exatamente essa perfeição. u: STAT_KEYS.length + 1 números de 0 a 1
 // (o primeiro escolhe a nota e a perfeição; os outros, quanto cada atributo fica acima ou abaixo dela).

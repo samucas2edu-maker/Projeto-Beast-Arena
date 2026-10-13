@@ -1477,6 +1477,7 @@ const ItemIcons = (() => {
   const MONEY = {
     gold: S('coin', '#ffcc4d'), crystals: S('gem', '#5fd4ff', null, null, 'raro'), dna: S('dnaBig', '#7ee07e', '#5fd4c4'),
     energy: S('bolt', '#ffd43b'), xp: S('star', '#c08bff'), title: S('banner', '#ff9f43'), pass: S('star', '#5fd4c4'),
+    monster: S('paw', '#ffcc4d'),   // (v0.51) monstro de presente da equipe, no correio
     // de onde vêm os pontos do Passe de Temporada
     'src:wild': S('paw', '#b08850'), 'src:trainer': S('medal', '#4aa8ff', '#3a6ad8', '#ffd43b'), 'src:boss': S('crown', '#ffcc4d'),
     'src:pvp': S('swords', '#c8d0d8', null, '#ffcc4d'), 'src:ranked': S(['swords', 'sparkle'], '#ffcc4d', null, '#c08bff'), 'src:quest': S('scroll', '#d2b07a', null, '#e05050'), 'src:daily': S('box', '#c08a52', null, '#e04040'),

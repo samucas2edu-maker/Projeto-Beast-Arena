@@ -23,6 +23,9 @@ const MAX_FRIENDS = 100;
 const MAX_PENDING = 30;
 const PARTY_MAX = 4;
 const INVITE_MS = 90e3;
+// convites (grupo, troca e duelo; v0.51): até INVITE_BURST a cada INVITE_WINDOW por quem convida (antes dava para mandar
+// uma rajada de janelas, ~20 por segundo)
+const INVITE_BURST = 12, INVITE_WINDOW = 30e3;
 const TRADE_RANGE = 3;
 const REPORT_REASONS = ['ofensa', 'spam', 'trapaca', 'nome', 'outro'];
 
@@ -41,6 +44,17 @@ function createSocial(H) {
     return c;
   }
   const blockedEither = (a, b) => db.isBlocked(a, b) || db.isBlocked(b, a);
+  // pode mandar mais um convite (v0.51)? Um de cada tipo por vez para a mesma pessoa, enquanto o anterior espera a
+  // resposta, e no máximo INVITE_BURST seguidos (pending: o convite que está com o outro, { from, at })
+  function inviteOk(s, o, pending, what) {
+    const t = now();
+    if (pending && pending.from === s.accountId && t - pending.at < INVITE_MS) { world.sendTo(s, { t: 'err', text: o.char.name + ' ainda não respondeu ao seu ' + what + '.' }); return false; }
+    const recent = (s.inviteTimes || []).filter((x) => t - x < INVITE_WINDOW);
+    if (recent.length >= INVITE_BURST) { s.inviteTimes = recent; world.sendTo(s, { t: 'err', text: 'Muitos convites seguidos: espere um pouco.' }); return false; }
+    recent.push(t);
+    s.inviteTimes = recent;
+    return true;
+  }
   const onlineInfo = (id) => {
     const s = world.sessionOf(id);
     const m = s && world.mapInfo(s);
@@ -281,6 +295,8 @@ function createSocial(H) {
       if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser trocado.');
       // (v0.47.1) os monstros perfeitos da conta de teste do administrador não vão para os jogadores
       if (m.admin) fail(409, m.name + ' é da conta de teste da administração: não pode ser trocado.');
+      // (v0.51) presente da equipe (painel da moderação): preso à conta
+      if (m.gift) fail(409, m.name + ' foi um presente da equipe e é preso à conta: não pode ser trocado.');
       off.monsters.push(id);
     }
     if (Object.keys(p.monsters).length - ids.length < 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
@@ -317,8 +333,11 @@ function createSocial(H) {
       }
     }
     const shown = { monsters: off.monsters.map((id) => H.clone(p.monsters[id])), gold: off.gold, crystals: off.crystals, dna: off.dna, fee: H.G.marketFee(off.crystals), potions: off.potions, items: Object.fromEntries(Object.entries(off.items).map(([id, n]) => [id, { qty: n, name: H.progress.itemName(id) }])) };
-    return { off, shown };
+    return { off, shown, print: off.monsters.map((id) => monsterPrint(p.monsters[id])).join('|') };
   }
+  // a impressão de um monstro oferecido (v0.51): na hora da troca ele tem de ser o mesmo que o outro conferiu (antes dava
+  // para pintar, renomear ou mudar no Laboratório depois da confirmação do outro). Só a vida e o nocaute mudam sozinhos
+  const monsterPrint = (m) => JSON.stringify(Object.assign({}, m, { hpFrac: undefined, ko: undefined }));
   function removeMonster(p, id) {
     delete p.monsters[id];
     p.team = p.team.filter((x) => x !== id);
@@ -333,7 +352,11 @@ function createSocial(H) {
       states = db.tx(() => {
         const pa = H.upgrade(db.loadPlayer(tr.a)), pb = H.upgrade(db.loadPlayer(tr.b));
         if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Troca cancelada.');
-        const oa = checkOffer(pa, tr.offer[tr.a]).off, ob = checkOffer(pb, tr.offer[tr.b]).off;
+        const ca = checkOffer(pa, tr.offer[tr.a]), cb = checkOffer(pb, tr.offer[tr.b]);
+        // (v0.51) os monstros têm de ser os que o outro conferiu: mudou algum, os dois conferem de novo (nada é gravado)
+        const changed = [[tr.a, ca], [tr.b, cb]].filter(([id, c]) => c.print !== (tr.print[id] || ''));
+        if (changed.length) throw Object.assign(new Error('a oferta mudou'), { tradeChanged: changed });
+        const oa = ca.off, ob = cb.off;
         const nameA = (db.characterByAccount(tr.a) || {}).name || '?', nameB = (db.characterByAccount(tr.b) || {}).name || '?';
         // (v0.46) quem recebe: nada 5 ou mais níveis acima do maior monstro que ele docilizou (antes de mexer em nada)
         for (const [from, to, off, toName] of [[pa, pb, oa, nameB], [pb, pa, ob, nameA]]) {
@@ -372,6 +395,14 @@ function createSocial(H) {
         return { [tr.a]: { state: pa, notes: notesA }, [tr.b]: { state: pb, notes: notesB } };
       });
     } catch (e) {
+      if (e.tradeChanged) {
+        for (const [id, c] of e.tradeChanged) { tr.offer[id] = c.off; tr.shown[id] = c.shown; tr.print[id] = c.print; }
+        for (const id of [tr.a, tr.b]) { tr.ready[id] = false; tr.confirm[id] = false; }
+        tradeSync(tr);
+        const who = e.tradeChanged.map(([id]) => (db.characterByAccount(id) || {}).name || '?').join(' e ');
+        for (const id of [tr.a, tr.b]) { const o = world.sessionOf(id); if (o) info(o, 'Um monstro oferecido por ' + who + ' mudou depois da conferência: confiram a troca de novo.'); }
+        return;
+      }
       tradeCancel(tr, e.status ? e.message : 'Troca cancelada por um erro.');
       if (!e.status) console.error('[troca]', e);
       return;
@@ -465,8 +496,11 @@ function createSocial(H) {
       if (!o || o === s) { err(s, 'Esse jogador não está online.'); return; }
       if (o.partyId) { err(s, o.char.name + ' já está em um grupo.'); return; }
       if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível convidar.'); return; }
+      // (v0.51) "Não perturbe" vale também para o convite de grupo (que chega de qualquer mapa)
+      if (o.dnd) { err(s, o.char.name + ' está em "Não perturbe" e não recebe convites agora.'); return; }
       const p = s.partyId && parties.get(s.partyId);
       if (p && p.members.length >= PARTY_MAX) { err(s, 'O grupo está cheio (máximo ' + PARTY_MAX + ').'); return; }
+      if (!inviteOk(s, o, o.partyInvite, 'convite de grupo')) return;
       // o convite é para o grupo de quem convidou; sem grupo ainda, ele nasce quando alguém aceitar
       o.partyInvite = { from: s.accountId, at: now() };
       send(o, { t: 'party.invite', from: s.char.name });
@@ -518,6 +552,7 @@ function createSocial(H) {
       if (world.distance(s, o) > TRADE_RANGE) { err(s, 'Chegue mais perto para trocar.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
       if ((o.blocked && o.blocked.has(s.accountId)) || (s.blocked && s.blocked.has(o.accountId))) { err(s, 'Não foi possível pedir a troca.'); return; }
+      if (!inviteOk(s, o, o.tradeInvite, 'pedido de troca')) return;
       o.tradeInvite = { from: s.accountId, at: now() };
       send(o, { t: 'trade.request', from: s.char.name });
       info(s, 'Pedido de troca enviado.');
@@ -531,8 +566,8 @@ function createSocial(H) {
       if (guest(o)) { err(s, o.char.name + ' ainda joga como convidado e só pode trocar depois de vincular a conta Google.'); return; }
       if (world.distance(s, o) > TRADE_RANGE + 1) { err(s, 'Vocês se afastaram.'); return; }
       if (busy(s) || busy(o)) { err(s, 'Não dá para trocar agora.'); return; }
-      const tr = { id: 't' + (seq++), a: o.accountId, b: s.accountId, offer: {}, shown: {}, ready: {}, confirm: {}, created: now() };
-      for (const id of [tr.a, tr.b]) { tr.offer[id] = emptyOffer(); tr.shown[id] = { monsters: [], gold: 0, crystals: 0, dna: 0, fee: 0, potions: {}, items: {} }; tr.ready[id] = false; tr.confirm[id] = false; }
+      const tr = { id: 't' + (seq++), a: o.accountId, b: s.accountId, offer: {}, shown: {}, print: {}, ready: {}, confirm: {}, created: now() };
+      for (const id of [tr.a, tr.b]) { tr.offer[id] = emptyOffer(); tr.shown[id] = { monsters: [], gold: 0, crystals: 0, dna: 0, fee: 0, potions: {}, items: {} }; tr.print[id] = ''; tr.ready[id] = false; tr.confirm[id] = false; }
       trades.set(tr.id, tr);
       s.tradeId = tr.id; o.tradeId = tr.id;
       tradeSync(tr);
@@ -557,6 +592,7 @@ function createSocial(H) {
       } catch (e) { err(s, e.status ? e.message : 'Oferta inválida.'); return; }
       tr.offer[s.accountId] = r.off;
       tr.shown[s.accountId] = r.shown;
+      tr.print[s.accountId] = r.print;
       for (const id of [tr.a, tr.b]) { tr.ready[id] = false; tr.confirm[id] = false; }   // mudou a oferta: todos conferem de novo
       tradeSync(tr);
     });
@@ -588,6 +624,7 @@ function createSocial(H) {
       if (!pMe || !pOther || pMe.phase !== 'playing' || pOther.phase !== 'playing') { err(s, 'Não foi possível desafiar.'); return; }
       const cap = duelCapIssue(pMe, pOther, o.char.name);
       if (cap) { err(s, cap); return; }
+      if (!inviteOk(s, o, o.duelInvite, 'desafio')) return;
       o.duelInvite = { from: s.accountId, at: now() };
       send(o, { t: 'duel.invite', from: s.char.name, record: db.duelRecord(o.accountId, s.accountId) });
       info(s, 'Desafio enviado para ' + o.char.name + '.');

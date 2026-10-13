@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.50.1';
+const GAME_VERSION = '0.51.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -567,7 +567,9 @@ const Game = {
     if (expected.canDocilize && this.potionCount() > 0) {
       Screens.docilize(ctx);
     } else {
-      if (!won && ctx.refights > 0) ctx.escaped = true;
+      // (v0.51) fled: na última tentativa que o servidor aceita, o selvagem foge mesmo vencido
+      if (expected.fled) ctx.fled = true;
+      if ((!won || ctx.fled) && ctx.refights > 0) ctx.escaped = true;
       if (expected.canDocilize) Net.cmd('battle.release', { battleId: ctx.battleId }).catch(() => {});
       Screens.results(ctx);
     }
@@ -1290,6 +1292,8 @@ const Screens = {
       body.appendChild(el('div', { class: 'docil-stats' }, UI.statPanel(wild, { ranges: true })));
     } else if (ctx.mode === 'wild' && won && ctx.released) {
       body.appendChild(el('p', { class: 'small' }, ctx.pack && ctx.pick == null ? 'O bando foi deixado em paz.' : ctx.enemies[ctx.pick || 0].name + ' foi deixado em paz.'));
+    } else if (ctx.fled) {
+      body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' recusou ' + ctx.refights + ' poções seguidas e fugiu.'));
     } else if (ctx.mode === 'wild' && won && Game.potionCount() === 0) {
       body.appendChild(el('p', { class: 'small' }, 'Você não tem poções de docilização. Compre na Loja.'));
     } else if (ctx.escaped) {

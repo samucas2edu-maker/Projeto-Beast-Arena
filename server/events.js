@@ -175,7 +175,10 @@ function createEvents(H) {
       if (track === 'premium' && !e.premium) fail(409, 'Prêmio da trilha premium do evento.');
       if (e.claimed[track].includes(i)) fail(409, 'Você já pegou esse prêmio.');
       e.claimed[track].push(i);
-      const got = progress().applyRewards(p, reward, null, ev.name + ': nível ' + (i + 1));
+      const given = {};
+      const got = progress().applyRewards(p, reward, null, ev.name + ': nível ' + (i + 1), given);
+      // (v0.51) o que a trilha premium deu fica anotado: o estorno da compra do premium tira também isso
+      if (track === 'premium') progress().logPaid(p, 'event:' + ev.id + ':' + e.n, given);
       ctx.dirty = true;
       ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);
       return { got, notes: [ev.name + ', nível ' + (i + 1) + ': ' + got.join(', ')], event: view(p, ev, ed) };
@@ -188,7 +191,9 @@ function createEvents(H) {
       const got = [];
       for (const [i, track] of list) {
         e.claimed[track].push(i);
-        got.push(...progress().applyRewards(p, ev.tiers[i][track], null, ev.name + ': nível ' + (i + 1)));
+        const given = {};
+        got.push(...progress().applyRewards(p, ev.tiers[i][track], null, ev.name + ': nível ' + (i + 1), given));
+        if (track === 'premium') progress().logPaid(p, 'event:' + ev.id + ':' + e.n, given);
       }
       ctx.dirty = true;
       ctx.after = () => H.pushCosmetics && H.pushCosmetics(ctx.account.id, p);

@@ -37,6 +37,9 @@ const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const SEASON_REFUND = 150;          // passe premium comprado de novo na mesma temporada: vira cristais
 const PENDING_DAYS = 14;            // pagamento pendente: conferido de hora em hora por até 14 dias
 const ACK_DAYS = 3;                 // a Google devolve o dinheiro de compra não confirmada em 3 dias
+const VOIDED_BACK = 30 * DAY - 3600e3; // estornos: a Google não aceita startTime de mais de 30 dias atrás
+// o segundo pacote de uma compra por conta (v0.51): não é entregue nem confirmado na Play, que devolve o dinheiro
+const ONCE_TEXT = (pack) => 'O "' + pack.name + '" é de uma compra por conta e você já tem o seu: esta compra não foi entregue, e a Google Play devolve o dinheiro em até 3 dias.';
 // a Loja em destaque (v0.47): "Mais comprado" = o pacote com mais compradores diferentes nos últimos 30 dias (com pelo
 // menos 3; as contas ficam no servidor, a tela só recebe o selo); até 4 ofertas giram no canto do mapa
 const BEST_DAYS = 30, BEST_MIN = 3, SALES_MS = 10 * 60e3, FEATURED_MAX = 4;
@@ -85,6 +88,9 @@ function createPlayApi({ packageName, serviceAccount, apiBase, tokenUrl }) {
     ackSubscription: (productId, token) => call('POST', '/purchases/subscriptions/' + encodeURIComponent(productId) + '/tokens/' + encodeURIComponent(token) + ':acknowledge'),
     // type=1: produtos e assinaturas
     voided: (startTime) => call('GET', '/purchases/voidedpurchases?type=1&maxResults=1000&startTime=' + Math.floor(startTime)),
+    // reembolso pedido pela equipe (v0.51): a Google devolve o dinheiro do pedido e, com revoke, encerra o acesso na hora
+    // (a assinatura para de renovar). Precisa da permissão "Gerenciar pedidos e assinaturas" da conta de serviço
+    refund: (orderId) => call('POST', '/orders/' + encodeURIComponent(orderId) + ':refund?revoke=true'),
   };
 }
 
@@ -119,9 +125,11 @@ function createPayments(H, opts = {}) {
   function grantPack(p, pack, qty, reason, boughtAt) {
     const got = [];
     const n = Math.max(1, Math.min(10, qty || 1));
+    // given (v0.51): o que os prêmios do pacote e da promoção entregaram de fato (o estorno tira exatamente isso)
+    const given = {};
     let crystals = pack.crystals * n;
     if (crystals) { H.progress.gainCrystals(p, crystals, reason, 'bought'); got.push('+' + crystals + ' cristais'); }
-    for (let i = 0; i < n; i++) if (pack.rewards) H.progress.applyRewards(p, pack.rewards, got, reason);
+    for (let i = 0; i < n; i++) if (pack.rewards) H.progress.applyRewards(p, pack.rewards, got, reason, given);
     // a promoção: os cristais a mais contam na compra (um estorno tira também); o resto, no formato de sempre
     const promo = promoAt(pack, boughtAt || Date.now());
     let promoCrystals = 0;
@@ -130,7 +138,7 @@ function createPayments(H, opts = {}) {
       if (ex.crystals) { promoCrystals = ex.crystals * n; H.progress.gainCrystals(p, promoCrystals, 'promoção: ' + promo.name, 'bought'); crystals += promoCrystals; got.push('+' + promoCrystals + ' cristais da promoção'); }
       const rest = Object.assign({}, ex);
       delete rest.crystals;
-      if (Object.keys(rest).length) for (let i = 0; i < n; i++) H.progress.applyRewards(p, rest, got, 'promoção: ' + promo.name);
+      if (Object.keys(rest).length) for (let i = 0; i < n; i++) H.progress.applyRewards(p, rest, got, 'promoção: ' + promo.name, given);
     }
     if (pack.pass) {
       const now = Date.now();
@@ -139,17 +147,17 @@ function createPayments(H, opts = {}) {
       got.push('passe até ' + dayOf(p.pass.until));
     }
     // Passe de Temporada premium: uma vez por temporada (comprou de novo: vira cristais)
-    let refund = 0;
+    let refund = 0, unlocked = false;
     if (pack.seasonPass) {
-      if (H.season.unlockPremium(p)) got.push('Passe de Temporada premium liberado');
+      if (H.season.unlockPremium(p)) { unlocked = true; got.push('Passe de Temporada premium liberado'); }
       else { refund = SEASON_REFUND; H.progress.gainCrystals(p, refund, 'passe já liberado: compensação', 'bought'); got.push('+' + refund + ' cristais (o passe desta temporada já estava liberado)'); }
     }
     // premium de um evento (v0.31): uma vez por edição; já liberado ou fora da data, vira cristais
     if (pack.eventPass) {
-      if (H.events.unlockPremium(p, pack.eventPass)) got.push(pack.name + ' liberado');
+      if (H.events.unlockPremium(p, pack.eventPass)) { unlocked = true; got.push(pack.name + ' liberado'); }
       else { refund += SEASON_REFUND; H.progress.gainCrystals(p, SEASON_REFUND, 'premium do evento já liberado (ou fora da data): compensação', 'bought'); got.push('+' + SEASON_REFUND + ' cristais (o premium deste evento já estava liberado ou o evento acabou)'); }
     }
-    return { got, crystals: crystals + refund, refund, promo: promo ? promo.name : undefined, promoCrystals };
+    return { got, crystals: crystals + refund, refund, promo: promo ? promo.name : undefined, promoCrystals, given, unlocked };
   }
   // assinatura: p.sub = { until, product, token } (conferida na Google; o modo de teste só simula)
   function setSub(p, pack, until, token) {
@@ -161,11 +169,15 @@ function createPayments(H, opts = {}) {
   function credit(p, accountId, provider, pack, token, orderId, qty, boughtAt) {
     const dup = db.purchaseByToken(provider, token);
     if (dup && !(dup.status === 'pending' && dup.account_id === accountId && dup.product_id === pack.id)) return { already: true, status: dup.status };
-    const { got, crystals, refund, promo, promoCrystals } = grantPack(p, pack, qty, 'compra: ' + pack.name, boughtAt);
+    // (v0.51) pacote de uma compra por conta: o segundo não é entregue (sem a confirmação, a Google devolve o dinheiro)
+    if (pack.once && db.countPurchases(accountId, pack.id) > 0) return { once: true };
+    const { got, crystals, refund, promo, promoCrystals, given, unlocked } = grantPack(p, pack, qty, 'compra: ' + pack.name, boughtAt);
     const season = pack.seasonPass && p.seasonPass ? p.seasonPass.season : undefined;
     const eventPass = pack.eventPass && !refund ? { id: pack.eventPass, n: H.events.editionNow(pack.eventPass) } : undefined;
     // promoCrystals: os cristais da promoção (o estorno separa o que era compensação do passe já liberado)
-    const grant = { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass, promo, promoCrystals: promoCrystals || undefined };
+    // given e unlocked (v0.51): o que os prêmios entregaram de fato e se esta compra liberou o premium (o estorno tira tudo)
+    const grant = { crystals, rewards: pack.rewards, pass: pack.pass, qty: qty || 1, seasonPass: season, eventPass, promo, promoCrystals: promoCrystals || undefined,
+      given: Object.keys(given).length ? given : undefined, unlocked: unlocked || undefined, at: Date.now() };
     sales = null;
     let id;
     if (dup) { db.creditPending(dup.id, { orderId, grant, crystals }, Date.now()); id = dup.id; }
@@ -340,6 +352,9 @@ function createPayments(H, opts = {}) {
     // já entregue? (o aparelho manda de novo quando não conseguiu consumir): responde sem consultar a Google.
     // Pendente: pergunta de novo (o Pix ou o boleto pode ter sido aprovado)
     if (known && known.status !== 'pending') return { already: true, status: known.status };
+    // (v0.51) pacote de uma compra por conta que ele já tem: não entrega nem guarda (a Play deixa comprar de novo porque o
+    // aparelho consome a compra); sem a confirmação, a Google devolve o dinheiro em até 3 dias
+    if (pack.once && !known && db.countPurchases(account.id, pack.id) > 0) fail(409, ONCE_TEXT(pack));
     const r = await play.product(pack.id, token);
     if (r.status === 404 || r.status === 400 || r.status === 410) fail(400, 'A Google Play não reconhece essa compra.');
     if (r.status !== 200 || !r.json) fail(502, 'Não deu para conferir a compra agora. Tente de novo em instantes.');
@@ -357,6 +372,7 @@ function createPayments(H, opts = {}) {
       if (!p || p.phase !== 'playing') fail(409, 'Crie seu personagem antes de comprar.');
       const res = credit(p, account.id, 'play', pack, token, pp.orderId || null, pp.quantity || 1, Number(pp.purchaseTimeMillis) || Date.now());
       if (res.already) return res;
+      if (res.once) fail(409, ONCE_TEXT(pack));
       const notes = H.progress.check(p);
       db.savePlayer(account.id, p, Date.now());
       return Object.assign(res, { state: p, notes: ['Compra concluída: ' + pack.name + ' (' + res.got.join(', ') + ')'].concat(notes) });
@@ -386,6 +402,10 @@ function createPayments(H, opts = {}) {
   // liga a assinatura na conta (dentro da transação de quem chama); a linha pendente passa a entregue
   function activateSub(p, accountId, pack, token, st) {
     const row = db.purchaseByToken('play', token);
+    // (v0.51) a assinatura é de uma conta só, conferido de novo aqui dentro da transação: antes, pedidos ao mesmo tempo
+    // de várias contas com o mesmo comprovante passavam todos pela conferência de antes da consulta à Google e cada
+    // conta ganhava a assinatura
+    if (row && row.account_id !== accountId) fail(409, 'Essa compra pertence a outra conta.');
     const first = !row || row.status === 'pending';
     if (!row) db.insertPurchase({ accountId, provider: 'play', productId: pack.id, token, orderId: st.sp.latestOrderId || null, status: 'credited', grant: { subscription: true } }, Date.now());
     else if (row.status === 'pending') db.creditPending(row.id, { orderId: st.sp.latestOrderId || null, grant: { subscription: true }, crystals: 0 }, Date.now());
@@ -503,11 +523,18 @@ function createPayments(H, opts = {}) {
       if (!p || p.phase !== 'playing') return null;
       const c = credit(p, pur.account_id, 'play', pack, pur.token, pp.orderId || null, pp.quantity || 1, Number(pp.purchaseTimeMillis) || pur.created);
       if (c.already) return null;
+      if (c.once) return c;
       H.progress.check(p);
       db.savePlayer(pur.account_id, p, Date.now());
       return c;
     });
     if (!res) return false;
+    // (v0.51) o segundo pacote de uma compra por conta (aprovado depois): não entrega e não confirma (a Google devolve)
+    if (res.once) {
+      db.setPurchaseStatus(pur.id, 'canceled', Date.now(), 'pacote de uma compra por conta: já entregue antes');
+      mail('Compra não entregue', ONCE_TEXT(pack));
+      return false;
+    }
     mail('Pagamento confirmado', 'O pagamento de "' + pack.name + '" foi aprovado pela Google Play e já está na sua conta: ' + res.got.join(', ') + '.');
     if (pp.acknowledgementState === 0) await ackProduct(pack, pur.token, res.id);
     else db.setPurchaseAcked(res.id, Date.now());
@@ -553,30 +580,116 @@ function createPayments(H, opts = {}) {
       if (pur.status === 'pending') db.setPurchaseStatus(pur.id, 'canceled', Date.now(), 'estornada antes de aprovada');
       return 0;
     }
-    return db.tx(() => {
-      const cur = db.purchaseByToken('play', v.purchaseToken);
+    return voidCredited(v.purchaseToken, note || 'estorno (motivo ' + (v.voidedReason != null ? v.voidedReason : '?') + ')', 'play');
+  }
+  // tira da conta o que uma compra entregue deu (v0.51, pedido do dono do jogo: o reembolso tira "tudo o que a compra
+  // deu"; até a v0.50 saíam só os cristais). Uma vez por compra (vira 'voided'); devolve 1 se mudou algo
+  function voidCredited(token, note, provider) {
+    let after = null;
+    const n = db.tx(() => {
+      const cur = db.purchaseByToken(provider, token);
       if (!cur || cur.status !== 'credited') return 0;
-      db.setPurchaseStatus(cur.id, 'voided', Date.now(), note || 'estorno (motivo ' + (v.voidedReason != null ? v.voidedReason : '?') + ')');
+      db.setPurchaseStatus(cur.id, 'voided', Date.now(), String(note).slice(0, 200));
       if (!cur.account_id) return 1;
       const p = H.upgrade(db.loadPlayer(cur.account_id));
       if (!p || p.phase !== 'playing') return 1;
-      H.progress.revokeCrystals(p, cur.crystals, 'estorno: ' + cur.product_id);
-      if (cur.grant && cur.grant.pass && p.pass) p.pass.until = Math.max(Date.now(), p.pass.until - cur.grant.pass.days * (cur.grant.qty || 1) * DAY);
-      const paidCrystals = cur.crystals - ((cur.grant && cur.grant.promoCrystals) || 0);
-      if (cur.grant && cur.grant.seasonPass && p.seasonPass && p.seasonPass.season === cur.grant.seasonPass && !paidCrystals) p.seasonPass.premium = false;
-      const ep = cur.grant && cur.grant.eventPass;
-      if (ep && p.events && p.events[ep.id] && p.events[ep.id].n === ep.n) p.events[ep.id].premium = false;
+      const r = takeBackPurchase(p, cur);
       db.savePlayer(cur.account_id, p, Date.now());
-      H.progress.sendMail(cur.account_id, { sender: 'Beast Arena', subject: 'Compra estornada', body: 'A compra "' + cur.product_id + '" foi estornada ou reembolsada pela Google Play, então os ' + cur.crystals + ' cristais dela foram retirados da sua conta.' });
+      const name = has(packs(), cur.product_id) ? packs()[cur.product_id].name : cur.product_id;
+      const negative = p.crystals < 0 || p.gold < 0 || p.dna < 0;
+      H.progress.sendMail(cur.account_id, { sender: 'Beast Arena', subject: 'Compra estornada',
+        body: 'A compra "' + name + '" foi estornada ou reembolsada, então saiu da sua conta o que ela deu' + (r.lines.length ? ': ' + r.lines.join(', ') : '') + '.'
+          + (negative ? ' O que já tinha sido gasto deixou o saldo negativo: cristais, ouro ou DNA voltam a ser gastos quando o saldo chegar a zero.' : '') });
+      after = { id: cur.account_id, p, fx: r.fx };
       return 1;
     });
+    // o que mudou no mundo: a cor do nome e a aura, a montaria e o traje, o título
+    if (after) {
+      try {
+        if (after.fx.cosmetics && H.pushCosmetics) H.pushCosmetics(after.id, after.p);
+        if (after.fx.gear && H.jobs) H.jobs.pushGear(after.id, after.p);
+        if (after.fx.title) { const ch = db.characterByAccount(after.id); if (ch) H.world.refreshCharacter(after.id, ch); }
+      } catch (e) { console.error('[estorno] avisar o mundo', e.message); }
+    }
+    return n;
   }
-  // estornos/reembolsos da Google Play: tira os cristais entregues (de hora em hora)
+  // reembolso pelo painel da equipe (v0.51, pedido do dono do jogo: "reembolsar compras para jogadores específicos"): pede
+  // à Google para devolver o dinheiro (e encerrar o acesso) e tira do jogo, na hora, o que a compra deu. A compra de teste
+  // (sem dinheiro) só sai do jogo. Quem chama confere o cargo (administrador) e registra no histórico da moderação
+  async function refundPurchase(id, why) {
+    const pur = db.purchaseById(id);
+    if (!pur) fail(404, 'Compra não encontrada.');
+    if (pur.status !== 'credited') fail(409, 'Só dá para reembolsar compra entregue (esta está "' + pur.status + '").');
+    if (pur.provider === 'play') {
+      if (!play) fail(503, 'As compras pela Google Play não estão configuradas neste servidor.');
+      if (!pur.order_id) fail(409, 'Essa compra não tem o número do pedido da Google: reembolse pelo Play Console (Gestão de pedidos).');
+      let r;
+      try { r = await play.refund(pur.order_id); } catch (e) { fail(502, 'Não deu para falar com a Google agora. Tente de novo em instantes.'); }
+      if (r.status < 200 || r.status >= 300) {
+        const msg = r.json && r.json.error && r.json.error.message;
+        fail(502, 'A Google recusou o reembolso (' + r.status + (msg ? ': ' + String(msg).slice(0, 160) : '') + ')'
+          + (r.status === 401 || r.status === 403 ? '. A conta de serviço precisa da permissão "Gerenciar pedidos e assinaturas" no Play Console.' : '.'));
+      }
+    }
+    const note = 'reembolso pela equipe' + (why ? ': ' + why : '');
+    // assinatura: acaba na hora (a Google, com revoke, também para de renovar)
+    if (pur.grant && pur.grant.subscription) {
+      db.tx(() => {
+        db.setPurchaseStatus(pur.id, 'voided', Date.now(), note.slice(0, 200));
+        const p = pur.account_id ? H.upgrade(db.loadPlayer(pur.account_id)) : null;
+        if (p && p.sub && p.sub.token === pur.token) { p.sub.until = Date.now(); db.savePlayer(pur.account_id, p, Date.now()); }
+        if (pur.account_id) H.progress.sendMail(pur.account_id, { sender: 'Beast Arena', subject: 'Assinatura reembolsada', body: 'A sua assinatura foi reembolsada e terminou agora.' });
+      });
+    } else voidCredited(pur.token, note, pur.provider);
+    sales = null;
+    return db.purchaseById(id);
+  }
+  // o que sai num estorno: os cristais da compra (os do pacote, da promoção e da compensação), os prêmios que ela entregou
+  // (grant.given; nas compras de antes da v0.51, os prêmios do pacote), os dias que sobravam do Passe de 30 Dias e os
+  // cristais do dia já pegos desde a compra e, se ela liberou um premium (do passe ou de um evento), o premium e os prêmios
+  // dele já pegos (p.paidClaims)
+  function takeBackPurchase(p, cur) {
+    const gr = cur.grant || {};
+    const reason = 'estorno: ' + cur.product_id;
+    const lines = [], fx = { title: false, cosmetics: false, gear: false };
+    const merge = (r) => { lines.push(...r.lines); fx.title = fx.title || r.title; fx.cosmetics = fx.cosmetics || r.cosmetics; fx.gear = fx.gear || r.gear; };
+    if (cur.crystals > 0) { H.progress.revokeCrystals(p, cur.crystals, reason); lines.push(cur.crystals + ' cristais'); }
+    let given = gr.given || null;
+    if (!given && gr.rewards) { given = {}; for (let i = 0; i < (gr.qty || 1); i++) H.progress.mergeGiven(given, gr.rewards); }
+    if (given) merge(H.progress.revokeRewards(p, given, reason, cur.account_id));
+    if (gr.pass && p.pass) {
+      const days = gr.pass.days * (gr.qty || 1);
+      p.pass.until = Math.max(Date.now(), p.pass.until - days * DAY);
+      const daily = Math.min(db.ledgerGainSince(cur.account_id, 'passe: cristais do dia', gr.at || cur.credited || cur.created), gr.pass.daily * days);
+      if (daily > 0) { H.progress.revokeCrystals(p, daily, reason + ' (cristais do dia)'); lines.push(daily + ' cristais do dia do passe'); }
+      lines.push('os dias que sobravam do passe');
+    }
+    const paidCrystals = cur.crystals - (gr.promoCrystals || 0);
+    if (gr.seasonPass && (gr.unlocked || !paidCrystals)) {
+      if (p.seasonPass && p.seasonPass.season === gr.seasonPass) { p.seasonPass.premium = false; p.seasonPass.claimed.premium = []; }
+      merge(H.progress.revokeRewards(p, H.progress.takePaid(p, 'pass:' + gr.seasonPass), reason, cur.account_id));
+      lines.push('o Passe de Temporada premium');
+    }
+    const ep = gr.eventPass;
+    if (ep) {
+      if (p.events && p.events[ep.id] && p.events[ep.id].n === ep.n) { p.events[ep.id].premium = false; p.events[ep.id].claimed.premium = []; }
+      merge(H.progress.revokeRewards(p, H.progress.takePaid(p, 'event:' + ep.id + ':' + ep.n), reason, cur.account_id));
+      lines.push('o premium do evento');
+    }
+    return { lines, fx };
+  }
+  // estornos/reembolsos da Google Play: tira os cristais entregues (de hora em hora). Pede no máximo
+  // VOIDED_BACK para trás: 30 dias exatos já chegam à Google mais velhos que isso (até a v0.50.1 o registro
+  // mostrava "respondeu 400" de hora em hora, e a data guardada nunca andava); vale também depois de o
+  // servidor ficar parado mais de 30 dias. O motivo que a Google der vai junto no erro
   async function checkVoided() {
     if (!play) return 0;
-    const since = db.getKv('play.voidedSince') || Date.now() - 30 * DAY;
+    const since = Math.max(db.getKv('play.voidedSince') || 0, Date.now() - VOIDED_BACK);
     const r = await play.voided(since);
-    if (r.status !== 200 || !r.json) throw new Error('voidedpurchases respondeu ' + r.status);
+    if (r.status !== 200 || !r.json) {
+      const why = r.json && r.json.error && r.json.error.message;
+      throw new Error('voidedpurchases respondeu ' + r.status + (why ? ': ' + String(why).slice(0, 200) : ''));
+    }
     let n = 0;
     const seen = new Set();
     for (const v of r.json.voidedPurchases || []) {
@@ -609,7 +722,7 @@ function createPayments(H, opts = {}) {
     return { ok: true };
   }
 
-  return { register, verifyPlay, checkVoided, refreshSubs, checkPending, retryAcks, rtdn, play: !!play, testMode, READ_ONLY: ['store.products', 'store.history'] };
+  return { register, verifyPlay, checkVoided, refreshSubs, checkPending, retryAcks, rtdn, refundPurchase, play: !!play, testMode, READ_ONLY: ['store.products', 'store.history'] };
 }
 
 module.exports = { createPayments, createPlayApi, playConfig };

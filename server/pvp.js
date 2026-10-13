@@ -248,7 +248,12 @@ function createPvp(H) {
         const c = db.characterByAccount(o.id);
         defName = c ? c.name : '?';
         defLook = c ? c.look : null;
-      } else teamB = botTeam(o);
+      } else {
+        // (v0.51) o Gladiador luta pelo menos no nível do monstro mais forte que entra na luta: antes era o nível da equipe
+        // ativa na hora de procurar, e com um monstro fraco na equipe os fortes da reserva venciam sempre
+        const top = Math.max(...ids.map((id) => p.monsters[id].level || 1));
+        teamB = botTeam(top > o.level ? Object.assign({}, o, { level: Math.min(G.MAX_LEVEL, top) }) : o);
+      }
       // teto das lutas: os monstros do oponente no máximo 10 níveis acima do seu monstro mais fraco (LEVEL_CAP)
       H.levelCapFail(ids.map((id) => p.monsters[id]), teamB);
       const pvpCfg = C().world.pvp || {};

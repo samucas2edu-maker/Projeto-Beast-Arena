@@ -382,6 +382,37 @@ const CL = clientCode();
     C.c.send({ t: 'party.decline' });
     m = await A.c.waitFor((x) => x.t === 'info' && /recusou/.test(x.text));
     check('convite recusado: nenhum grupo é criado', m && !A.c.got((x) => x.t === 'party' && x.party));
+    // (v0.51) convites: um de cada tipo por vez para a mesma pessoa, "Não perturbe" vale para o de grupo e há um limite
+    // de convites seguidos (antes dava para mandar uma rajada de janelas, de qualquer mapa)
+    C.c.drain(); B.c.drain();
+    C.c.send({ t: 'party.invite', name: 'Bia Luz' });
+    await B.c.waitFor((x) => x.t === 'party.invite');
+    C.c.send({ t: 'party.invite', name: 'Bia Luz' });
+    m = await C.c.waitFor((x) => x.t === 'err');
+    await sleep(100);
+    check('convidar de novo quem ainda não respondeu: espera a resposta (e nada chega)', m && /ainda não respondeu/.test(m.text) && B.c.msgs.slice(B.c.mark || 0).filter((x) => x.t === 'party.invite').length === 1, m && m.text);
+    B.c.send({ t: 'party.decline' });
+    await C.c.waitFor((x) => x.t === 'info' && /recusou/.test(x.text));
+    r = await cmd(B.token, 'social.dnd', { on: true });
+    await sleep(100);
+    C.c.drain(); B.c.drain();
+    C.c.send({ t: 'party.invite', name: 'Bia Luz' });
+    m = await C.c.waitFor((x) => x.t === 'err');
+    await sleep(100);
+    check('"Não perturbe" vale também para o convite de grupo', m && /Não perturbe/.test(m.text) && !B.c.got((x) => x.t === 'party.invite'), m && m.text);
+    await cmd(B.token, 'social.dnd', { on: false });
+    await sleep(100);
+    {
+      let sent = 1, refused = null;   // um convite do Caio já conta (o primeiro desta parte)
+      for (let i = 0; i < 16 && !refused; i++) {
+        C.c.drain(); B.c.drain();
+        C.c.send({ t: 'party.invite', name: 'Bia Luz' });
+        const got = await Promise.race([B.c.waitFor((x) => x.t === 'party.invite', 1500), C.c.waitFor((x) => x.t === 'err', 1500)]);
+        if (got && got.t === 'party.invite') { sent++; B.c.send({ t: 'party.decline' }); await C.c.waitFor((x) => x.t === 'info' && /recusou/.test(x.text)); }
+        else refused = got;
+      }
+      check('convites seguidos demais (convida, a pessoa recusa, convida de novo...): param no limite', refused && /Muitos convites/.test(refused.text) && sent === 12, sent + ' · ' + (refused && refused.text));
+    }
 
     // ---------------------------------------------------------
     section('Estabelecimentos: lá dentro, só o grupo se vê');
@@ -569,6 +600,39 @@ const CL = clientCode();
     check('monstro de nível alto recebido em troca não dá conquista de nível', sbb.stats.maxLevel < 100);
     check('monstro recebido entra no bestiário de quem recebeu', Object.values(sbb.dex).some((e) => Object.keys(e.seen).length));
     check('troca registrada no banco', db.raw.prepare('SELECT COUNT(*) AS n FROM trades').get().n === 1);
+    // (v0.51) o monstro oferecido não pode mudar depois que o outro conferiu (pintar, renomear, Laboratório)
+    {
+      const sx = await T.state(A);
+      const X = sx.reserve.find((id) => sx.monsters[id]) || sx.team.find((id) => id !== A.mon);
+      // a Ana entregou o único monstro docilizado por ela: este passa a ser (a trava das trocas deixa entregar)
+      grant('ana', (p) => { p.monsters[X].caught = true; });
+      await sleep(50);
+      A.c.drain(); B.c.drain();
+      A.c.send({ t: 'trade.request', id: bEnt() });
+      await B.c.waitFor((x) => x.t === 'trade.request');
+      B.c.send({ t: 'trade.accept' });
+      await A.c.waitFor((x) => x.t === 'trade' && x.trade);
+      A.c.send({ t: 'trade.offer', monsters: [X] });
+      const offered = await B.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.offer.monsters.length === 1);
+      check('(a Ana oferece um monstro)', !!offered, JSON.stringify(A.c.msgs.slice(-3)));
+      A.c.send({ t: 'trade.ready' }); B.c.send({ t: 'trade.ready' });
+      await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.phase === 'confirm');
+      B.c.send({ t: 'trade.confirm' });
+      await A.c.waitFor((x) => x.t === 'trade' && x.trade && x.trade.them.confirm);
+      r = await cmd(A.token, 'monster.rename', { id: X, name: 'Mudado' });
+      check('(o dono renomeia o monstro oferecido depois da confirmação do outro)', r.status === 200);
+      B.c.drain();
+      A.c.send({ t: 'trade.confirm' });
+      m = await B.c.waitFor((x) => x.t === 'info' && /mudou depois da conferência/.test(x.text));
+      await sleep(100);
+      const tv = [...B.c.msgs].reverse().find((x) => x.t === 'trade' && x.trade);
+      const stX = await T.state(A);
+      check('monstro mudado depois da conferência: a troca não acontece e os dois conferem de novo', !!m && tv && tv.trade.phase === 'offer' && !tv.trade.you.ready && !tv.trade.them.confirm
+        && tv.trade.them.offer.monsters[0].name === 'Mudado' && !B.c.got((x) => x.t === 'trade.done') && !!stX.monsters[X],
+        JSON.stringify({ info: m && m.text, phase: tv && tv.trade.phase, ready: tv && tv.trade.you.ready, conf: tv && tv.trade.them.confirm, nome: tv && tv.trade.them.offer.monsters[0] && tv.trade.them.offer.monsters[0].name, feita: B.c.got((x) => x.t === 'trade.done'), comA: !!stX.monsters[X], X }));
+      A.c.send({ t: 'trade.cancel' });
+      await A.c.waitFor((x) => x.t === 'trade' && x.trade === null);
+    }
     // troca cancelada ao mudar de mapa
     A.c.drain(); B.c.drain();
     A.c.send({ t: 'trade.request', id: bEnt() });
@@ -898,16 +962,135 @@ const CL = clientCode();
       // ADMIN_USERS aceita o nome do personagem (só os que já existem quando o servidor liga) e o nome de usuário
       const fsx = require('fs'), osx = require('os'), pathx = require('path');
       const dbFile = pathx.join(fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'beast-admin-')), 'beast.db');
+      // o banco só fecha no 'close' do servidor (que derruba as conexões que sobraram em até 3 s): espera por ele
+      // antes de abrir o mesmo arquivo de novo e de apagar a pasta (no Windows, apagar arquivo aberto dá EPERM)
+      const closeAndWait = (T) => { const closed = new Promise((r) => T.srv.server.once('close', r)); T.close(); return closed; };
       const T2 = await startServer({ dbPath: dbFile });
       const P2 = await T2.newPlayer('jogador_x1', 'Samu Teste');
       await T2.newPlayer('jogador_x2', 'Outra');
-      T2.close();
+      await closeAndWait(T2);
       const T3 = await startServer({ dbPath: dbFile, admins: ['samu teste', 'jogador_x2', 'Ninguém'] });
       const roleOf = (u) => T3.db.accountFull(T3.accId(u)).role;
       check('ADMIN_USERS com o nome do personagem (sem diferenciar maiúscula) faz da conta dele administradora', roleOf('jogador_x1') === 'admin', roleOf('jogador_x1'));
       check('... e com o nome de usuário, como antes; nome que não existe não muda nada', roleOf('jogador_x2') === 'admin' && P2.id === T3.accId('jogador_x1'));
-      T3.close();
+      // (v0.51) com administrador no banco, o nome de personagem da variável não dá cargo a mais ninguém (antes, um nome
+      // que deixou de existir e outro jogador escolheu virava administrador no reinício)
+      await T3.newPlayer('jogador_x3', 'Intrusa');
+      await closeAndWait(T3);
+      const T4 = await startServer({ dbPath: dbFile, admins: ['intrusa'] });
+      check('já há administrador: o nome de personagem em ADMIN_USERS não dá o cargo (só o nome de usuário)', T4.db.accountFull(T4.accId('jogador_x3')).role === 'player');
+      await closeAndWait(T4);
+      const T5 = await startServer({ dbPath: dbFile, admins: ['jogador_x3'] });
+      check('... e o nome de usuário continua dando', T5.db.accountFull(T5.accId('jogador_x3')).role === 'admin');
+      await closeAndWait(T5);
       fsx.rmSync(pathx.dirname(dbFile), { recursive: true, force: true });
+    }
+
+    // ---------------------------------------------------------
+    // (v0.51) pedido do dono do jogo: "comandos de administrador para os administradores e comandos de moderador para
+    // moderadores, como ver logs, dar conteúdos para os players, reembolsar compras para jogadores específicos, gerar
+    // monstros para jogadores específicos e afins"
+    section('Painel da equipe (v0.51): registros, ficha, online, levar à vila, presentes, monstros, retirar e reembolso');
+    {
+      const G = T.G;
+      const V = await T.newPlayer('vigia_m', 'Vigia');        // moderadora
+      const W = await T.newPlayer('guardia_a', 'Guardia');    // administradora
+      const X = await T.newPlayer('alvo_x', 'Alvo Teste');    // o jogador
+      db.setRole(V.id, 'mod');
+      db.setRole(W.id, 'admin');
+      await T.online(X);
+      // quem não é da equipe não vê nada
+      const rs = [];
+      for (const [c, a] of [['mod.records', { name: 'Alvo Teste', kind: 'cristais' }], ['mod.inspect', { name: 'Alvo Teste' }], ['mod.online', {}], ['mod.unstuck', { name: 'Alvo Teste' }], ['mod.mail', { name: 'Alvo Teste', subject: 'x', gold: 5 }], ['mod.take', { name: 'Alvo Teste', gold: 1 }], ['mod.errors', {}]]) rs.push((await cmd(X.token, c, a)).status);
+      check('jogador comum: nenhum comando do painel existe para ele (404)', rs.every((s) => s === 404), rs.join(','));
+      // moderador: registros, ficha, quem está online e levar à vila
+      r = await cmd(V.token, 'mod.records', { name: 'Alvo Teste', kind: 'cristais' });
+      check('moderador vê o extrato de cristais de um jogador', r.status === 200 && Array.isArray(r.json.records), JSON.stringify(r.json && r.json.error));
+      const kinds = [];
+      for (const k of ['compras', 'trocas', 'mercado', 'moderacao']) kinds.push((await cmd(V.token, 'mod.records', { name: 'Alvo Teste', kind: k })).status);
+      check('... e as compras, as trocas, o Mercado e o histórico da moderação', kinds.every((s) => s === 200), kinds.join(','));
+      r = await cmd(V.token, 'mod.records', { name: 'Alvo Teste', kind: 'senhas' });
+      check('registro que não existe: recusado', r.status === 400);
+      r = await cmd(V.token, 'mod.inspect', { name: 'Alvo Teste' });
+      const insp = r.json && r.json.player;
+      check('a ficha: moedas, energia e os monstros com a nota de perfeição', r.status === 200 && insp.monsters.length >= 1 && insp.monsters.every((m) => m.grade && m.pct >= 0) && typeof insp.gold === 'number' && typeof insp.energy === 'number');
+      r = await cmd(V.token, 'mod.online');
+      check('quem está no mundo agora (com o mapa)', r.status === 200 && r.json.online.some((o) => o.name === 'Alvo Teste' && o.map) && !r.json.online.some((o) => 'accountId' in o));
+      const start = T.content().maps[T.content().world.startMap];
+      X.c.drain();
+      r = await cmd(V.token, 'mod.unstuck', { name: 'Alvo Teste' });
+      const mapMsg = await X.c.waitFor((m) => m.t === 'map' && m.map.id === start.id);
+      const sx = await T.state(X);
+      check('levar à vila: no jogo vai na hora e a posição fica gravada', r.status === 200 && r.json.moved.online === true && !!mapMsg && sx.world.map === start.id && sx.world.x === start.spawn[0] && sx.world.y === start.spawn[1]);
+      const mrs = [];
+      for (const [c, a] of [['mod.mail', { name: 'Alvo Teste', subject: 'x', gold: 5 }], ['mod.take', { name: 'Alvo Teste', gold: 1 }], ['mod.errors', {}]]) mrs.push((await cmd(V.token, c, a)).status);
+      check('moderador não dá presentes, não retira e não vê os erros do servidor (404)', mrs.every((s) => s === 404), mrs.join(','));
+      // administrador: presente com de tudo, conferido peça por peça
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'x', items: { item_que_nao_existe: 1 } });
+      check('presente com item que não existe: recusado', r.status === 400);
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'x', monsters: [{ family: 'dragao_inventado', level: 10 }] });
+      check('monstro de raça que não existe: recusado', r.status === 400);
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'x', monsters: [{ family: 'fish', level: 0 }] });
+      check('monstro do nível 0: recusado', r.status === 400);
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'x', monsters: Array(7).fill({ family: 'fish', level: 5 }) });
+      check('mais de 6 monstros numa carta: recusado', r.status === 400);
+      const x0 = await T.state(X);
+      const cosId = G.COSMETIC_IDS.find((c) => !G.COSMETICS[c].exclusive);
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'Prêmio do torneio', body: 'Parabéns!', gold: 500, crystals: 40, dna: 30, energy: 20,
+        items: { tonic: 2 }, potions: { serene: 3 }, titles: ['Campeão do Torneio'], cosmetics: [cosId],
+        monsters: [{ family: 'fish', level: 30, element: 'fire', grade: 'S', name: 'Brasa' }] });
+      check('administrador manda um presente com de tudo (moedas, energia, item, poção, título, visual e um monstro)', r.status === 200 && r.json.attach.monsters.length === 1 && r.json.attach.monsters[0].gift > 0, JSON.stringify(r.json && r.json.error));
+      // os seis níveis de perfeição, um de cada
+      const grades = G.PERFECTION_GRADES.map((g) => g.id);
+      r = await cmd(W.token, 'mod.mail', { name: 'Alvo Teste', subject: 'As notas', monsters: grades.map((g) => ({ family: 'canine', level: 20, grade: g })) });
+      check('monstros com a nota escolhida (D, C, B, A, S e SS)', r.status === 200 && r.json.attach.monsters.every((m, i) => G.monsterPerfection(m).grade.id === grades[i]), JSON.stringify(r.json && (r.json.error || r.json.attach.monsters.map((m) => G.monsterPerfection(m).grade.id))));
+      r = await cmd(X.token, 'mail.list');
+      const gift = r.json.mail.find((m) => m.subject === 'Prêmio do torneio');
+      r = await cmd(X.token, 'mail.claim', { id: gift.id });
+      const xs = r.json.state;
+      const brasa = Object.values(xs.monsters).find((m) => m.name === 'Brasa');
+      check('o jogador pega a carta: chega tudo (o monstro com o nome, o nível, o elemento e a nota pedidos)', r.status === 200 && xs.gold === x0.gold + 500 && xs.crystals === x0.crystals + 40 && xs.dna === x0.dna + 30
+        && xs.items.tonic === (x0.items.tonic || 0) + 2 && xs.potions.serene === (x0.potions.serene || 0) + 3 && xs.titles.includes('Campeão do Torneio') && xs.cosmetics.owned[cosId]
+        && brasa && brasa.level === 30 && brasa.element === 'fire' && brasa.family === 'fish' && brasa.gift > 0 && !brasa.caught && G.monsterPerfection(brasa).grade.id === 'S', JSON.stringify(r.json && r.json.error));
+      grant('alvo_x', (p) => { p.quests.primeiros_passos = Object.assign({}, p.quests.primeiros_passos || {}, { done: true }); });
+      r = await cmd(X.token, 'market.create', { kind: 'monster', monster: brasa.id, price: 10 });
+      check('o monstro de presente é preso à conta: não vai ao Mercado', r.status === 409 && /presente da equipe/.test(r.json.error), JSON.stringify(r.json && r.json.error));
+      r = await cmd(W.token, 'mod.records', { name: 'Alvo Teste', kind: 'moderacao' });
+      check('o presente fica no histórico da moderação (com o que veio)', r.json.records.some((l) => l.action === 'correio' && /Prêmio do torneio/.test(l.detail) && /Brasa/.test(l.detail)));
+      // retirar
+      const x1 = await T.state(X);
+      r = await cmd(W.token, 'mod.take', { name: 'Alvo Teste', gold: 100, items: { tonic: 1 }, titles: ['Campeão do Torneio'], reason: 'presente em dobro' });
+      const x2 = await T.state(X);
+      check('administrador retira ouro, item e título (e o jogador recebe uma carta)', r.status === 200 && x2.gold === x1.gold - 100 && x2.items.tonic === x1.items.tonic - 1 && !x2.titles.includes('Campeão do Torneio')
+        && (await cmd(X.token, 'mail.list')).json.mail.some((m) => m.subject === 'Ajuste na sua conta' && /presente em dobro/.test(m.body)), JSON.stringify(r.json && r.json.error));
+      r = await cmd(W.token, 'mod.take', { name: 'Alvo Teste', monsters: [brasa.id] });
+      check('... e um monstro', r.status === 200 && !(await T.state(X)).monsters[brasa.id]);
+      r = await cmd(W.token, 'mod.take', { name: 'Alvo Teste', items: { item_que_nao_existe: 1 } });
+      check('retirar item que não existe: recusado', r.status === 400);
+      grant('alvo_x', (p) => { for (const id of Object.keys(p.monsters).slice(1)) delete p.monsters[id]; p.team = [Object.keys(p.monsters)[0]]; p.reserve = []; });
+      const last = Object.keys((await T.state(X)).monsters)[0];
+      r = await cmd(W.token, 'mod.take', { name: 'Alvo Teste', monsters: [last] });
+      check('... mas não o último monstro', r.status === 409);
+      // os erros do servidor
+      console.error('[teste] erro de propósito para o painel da equipe');
+      r = await cmd(W.token, 'mod.errors');
+      check('administrador vê os erros recentes do servidor (o mais novo primeiro)', r.status === 200 && r.json.log.length > 0 && /erro de propósito para o painel/.test(r.json.log[0].text));
+      // reembolso (modo de teste do servidor: compra de teste, sem Google)
+      r = await cmd(X.token, 'store.test', { product: 'cristais_60' });
+      const xr = await T.state(X);
+      const pur = (await cmd(W.token, 'mod.records', { name: 'Alvo Teste', kind: 'compras' })).json.records.find((x) => x.product === 'cristais_60' && x.status === 'credited');
+      r = await T.req('POST', '/api/mod/refund', { purchase: pur.id, reason: 'pediu' }, V.token);
+      check('reembolso: moderador não pode (404)', r.status === 404);
+      r = await T.req('POST', '/api/mod/refund', { purchase: pur.id, reason: 'pediu' }, W.token);
+      const xr2 = await T.state(X);
+      check('administrador reembolsa uma compra: ela fica estornada e o que ela deu sai', r.status === 200 && r.json.purchase.status === 'voided' && xr2.crystals === xr.crystals - 60, JSON.stringify(r.json && r.json.error));
+      r = await T.req('POST', '/api/mod/refund', { purchase: pur.id }, W.token);
+      check('... uma vez só (a segunda vez é recusada)', r.status === 409);
+      r = await cmd(W.token, 'mod.records', { name: 'Alvo Teste', kind: 'moderacao' });
+      check('o reembolso fica no histórico da moderação', r.json.records.some((l) => l.action === 'reembolso' && /pediu/.test(l.detail)));
+      db.setRole(V.id, 'player');
+      db.setRole(W.id, 'player');
+      X.c.ws.close();
     }
 
     // ---------------------------------------------------------

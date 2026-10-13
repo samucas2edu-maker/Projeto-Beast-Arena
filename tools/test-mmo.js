@@ -198,6 +198,25 @@ const CL = clientCode();
     check('teto das lutas no Coliseu: monstro mais de ' + T.G.LEVEL_CAP + ' níveis abaixo do oponente não luta', r.status === 409 && /Forte demais/.test(r.json.error), JSON.stringify(r.json));
     grant('ana', (p) => { for (const id of p.team) p.monsters[id].level = lvBefore[id]; });
     grant('caio', (p) => { p.monsters[Cc.mon].level = caioLv; });
+    // (v0.51) o Gladiador luta pelo menos no nível do monstro mais forte que entra na luta: antes vinha só da equipe
+    // ativa na hora de procurar, e com ela fraca os monstros fortes da reserva venciam sempre
+    {
+      const lvTeam = {};
+      grant('ana', (p) => {
+        for (const id of p.team) { lvTeam[id] = p.monsters[id].level; p.monsters[id].level = 1; }
+        const forte = JSON.parse(JSON.stringify(p.monsters[p.team[0]]));
+        forte.id = 'mForteReserva'; forte.name = 'Forte'; forte.level = 60;
+        p.monsters[forte.id] = forte; p.reserve.push(forte.id);
+      });
+      await sleep(3100);
+      r = await cmd(A.token, 'pvp.search');
+      const botLow = r.json.offers.find((o) => o && o.bot);
+      check('(com a equipe ativa no nível 1, o Gladiador oferecido é do nível 1)', !!botLow && botLow.team.every((x) => x.level === 1), JSON.stringify(botLow && botLow.team.map((x) => x.level)));
+      r = await cmd(A.token, 'pvp.fight', { index: botLow.i, monsters: ['mForteReserva'] });
+      check('atacar com o monstro forte da reserva: o Gladiador luta no nível dele (60)', r.status === 200 && r.json.battle.setup.teamB.every((x) => x.level === 60) && replayOk(r.json.battle.setup, r.json.result),
+        JSON.stringify(r.json && (r.json.error || r.json.battle.setup.teamB.map((x) => x.level))));
+      grant('ana', (p) => { for (const id of Object.keys(lvTeam)) p.monsters[id].level = lvTeam[id]; delete p.monsters.mForteReserva; p.reserve = p.reserve.filter((x) => x !== 'mForteReserva'); });
+    }
     await sleep(3100);
     r = await cmd(A.token, 'pvp.search');
     check('... e a mesma defesa, ao alcance, aparece', r.status === 200 && r.json.offers.some((o) => o && o.name === 'Caio'));

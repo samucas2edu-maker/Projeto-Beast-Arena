@@ -14,6 +14,8 @@
 //   correio <usuario|todos> <assunto> <texto> [ouro] [cristais] [dna]
 //   cristais <usuario>                      saldo de cristais e DNA e o extrato de cristais
 //   compras [usuario]                       últimas compras com dinheiro (Google Play e teste)
+//   registros <usuario> [trocas|mercado|moderacao]   trocas, vendas e compras no Mercado e o histórico da moderação
+//   monstro <usuario> <raça> <nível> [elemento|-] [nota|-]   monstro de presente pelo correio (preso à conta)
 //   denuncias                               denúncias abertas
 //   backup [arquivo]                        cópia do banco agora
 //
@@ -141,6 +143,46 @@ if (!cmd) usage();
         db.tx(() => { for (const id of ids) db.insertMail(id, { sender: 'Equipe Beast Arena', subject: subject.slice(0, 80), body: body.slice(0, 2000), attach: Object.keys(attach).length ? attach : null }, Date.now()); });
         log('correio', ids.length === 1 ? ids[0] : null, subject + ' → ' + ids.length + ' conta(s)');
         console.log('Carta enviada para ' + ids.length + ' conta(s).');
+        break;
+      }
+      // (v0.51) os registros de um jogador (o extrato de cristais e as compras têm os comandos deles)
+      case 'registros': {
+        const a = account(rest[0]);
+        const kind = rest[1] || 'trocas';
+        if (kind === 'trocas') {
+          const list = db.tradesOf(a.id, 30);
+          if (!list.length) console.log('Nenhuma troca.');
+          for (const t of list) console.log(fmtDate(t.created) + ' · ' + (t.a_name || '?') + ' deu ' + JSON.stringify(t.data.a) + ' · ' + (t.b_name || '?') + ' deu ' + JSON.stringify(t.data.b));
+        } else if (kind === 'mercado') {
+          const list = db.marketLogOf(a.id, 30);
+          if (!list.length) console.log('Nada no Mercado.');
+          for (const l of list) console.log(fmtDate(l.created) + ' · ' + (l.seller_name || '?') + ' vendeu para ' + (l.buyer_name || '?') + ' · ' + (l.kind === 'monster' && l.monster ? l.monster.name + ' nível ' + l.monster.level : (l.item || l.kind) + ' x' + l.qty) + ' · ' + l.price + ' cristais (taxa ' + l.fee + ')');
+        } else if (kind === 'moderacao') {
+          const list = db.modLogFor(a.id, 50);
+          if (!list.length) console.log('Nada no histórico da moderação.');
+          for (const m of list) console.log(fmtDate(m.created) + ' · ' + (m.actor_name || 'terminal') + ' · ' + m.action + (m.detail ? ' · ' + m.detail : ''));
+        } else usage('registros <usuario> [trocas|mercado|moderacao] (cristais e compras: os comandos cristais e compras)');
+        break;
+      }
+      // (v0.51) monstro de presente pelo correio, gerado como no painel da equipe (preso à conta)
+      case 'monstro': {
+        const [who, family, lv, element, grade] = rest;
+        const G = require('../server/shared').loadShared();
+        if (!who || !Object.prototype.hasOwnProperty.call(G.FAMILIES, family || '')) usage('monstro <usuario> <raça: ' + G.FAMILY_IDS.join('|') + '> <nível> [elemento|-] [nota|-]');
+        const level = parseInt(lv, 10);
+        if (!(level >= 1 && level <= G.MAX_LEVEL) || String(level) !== String(lv)) usage('nível: de 1 a ' + G.MAX_LEVEL);
+        const elem = element && element !== '-' ? element : null;
+        if (elem && !G.ELEMENT_IDS.includes(elem)) usage('elemento: ' + G.ELEMENT_IDS.join(', ') + ' (ou - para sortear)');
+        const gr = grade && grade !== '-' ? grade.toUpperCase() : null;
+        if (gr && !G.PERFECTION_GRADES.some((g) => g.id === gr)) usage('nota: ' + G.PERFECTION_GRADES.map((g) => g.id).join(', ') + ' (ou - para sortear)');
+        const a = account(who);
+        const m = G.generateMonster({ family, level, element: elem || undefined, grade: gr || undefined, rng: G.makeRng(require('crypto').randomBytes(4).readUInt32LE(0)) });
+        delete m.caught;
+        m.gift = Date.now();
+        db.insertMail(a.id, { sender: 'Equipe Beast Arena', subject: 'Um monstro da equipe', body: '', attach: { monsters: [m] } }, Date.now());
+        const pf = G.monsterPerfection(m);
+        log('monstro', a.id, m.name + ' nível ' + level + ' (' + pf.grade.id + ')');
+        console.log('Carta com ' + m.name + ' (' + G.FAMILIES[family].name + ', nível ' + level + ', ' + pf.grade.id + ' ' + pf.pct + '%) enviada para ' + a.username + '.');
         break;
       }
       case 'denuncias': {
