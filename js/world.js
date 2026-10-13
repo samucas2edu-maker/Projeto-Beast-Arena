@@ -134,6 +134,10 @@ const World = {
       case 'gather.done': { this.gather = null; const n = this.nodes.get(m.id); if (n) n.done = true; this.emit('gathered', m); break; }
       case 'gather.stop': this.gather = null; this.pendingGather = null; if (m.text) this.emit('gatherStop', m); break;
       case 'm+': this.addMonster(m); break;
+      // (v0.46) a fila de monstros da equipe de um jogador mudou (equipe, nocaute, cura ou "ocultar meus monstros")
+      case 'fo': { const e = this.ents.get(m.id); if (e && e.kind === 'player') e.fo = this.foOf(m.fo); break; }
+      // (v0.46) passou a ver (ou deixou de ver) a perfeição dos monstros no mapa: o colar ou o traje de apoiador
+      case 'mpf': for (const e of this.ents.values()) if (e.kind === 'monster') e.pf = this.pfOf(m.pf && m.pf[e.id]); break;
       case 'm-': {
         const e = this.ents.get(m.id);
         if (e) { this.ents.delete(m.id); this.emit('poof', e); }
@@ -277,6 +281,7 @@ const World = {
     e.title = p.title || null;
     e.st = p.st || '';
     e.nc = typeof p.nc === 'string' && /^#[0-9a-f]{6}$/i.test(p.nc) ? p.nc : null;   // cor do nome (cosmético)
+    e.fo = this.foOf(p.fo);   // (v0.46) os monstros da equipe que seguem o treinador
     e.me = p.id === this.meId;
     if (e.me) { if (p.p) this.syncMe(p.p); else if (!e.path && !this.predicting() && !this.stk) { e.x = p.x; e.y = p.y; } }
     else if (p.p) this.setPath(p.id, p.p);
@@ -291,11 +296,16 @@ const World = {
     e.gat = { x: gn[0], y: gn[1], tl: clamp(gn[2] | 0, 1, JOB_MAX), t0: performance.now(), hits: 0, west: e.dir === 'w' || e.dir === 'sw' || e.dir === 'nw' };
   },
   addMonster(m) {
-    const e = { id: m.id, kind: 'monster', mon: m.mon, name: m.mon.name, level: m.mon.level, x: m.x, y: m.y, path: null, k: 0, speed: MONSTER_SPEED, dir: 's', walkPh: Math.random() * 4, st: m.st || '', born: performance.now() };
+    const e = { id: m.id, kind: 'monster', mon: m.mon, name: m.mon.name, level: m.mon.level, x: m.x, y: m.y, path: null, k: 0, speed: MONSTER_SPEED, dir: 's', walkPh: Math.random() * 4, st: m.st || '', born: performance.now(),
+      pf: this.pfOf(m.pf) };
     // bando: o líder e até 2 companheiros seguindo o rastro dele (só visual; n = tamanho do bando)
     if (m.pack && Array.isArray(m.pack.looks)) { e.pack = { n: m.pack.n | 0, name: String(m.pack.name || ''), looks: m.pack.looks.slice(0, 2) }; e.trail = [{ x: m.x, y: m.y }]; }
     this.ents.set(m.id, e);
     if (m.p) this.setPath(m.id, m.p);
+  },
+  // a perfeição que o servidor mandou (só para quem vê: v0.46) { p: %, g: nota } ou null
+  pfOf(v) {
+    return v && Number.isInteger(v.p) && v.p >= 0 && v.p <= 100 && PERFECTION_GRADES.some((g) => g.id === v.g) ? { p: v.p, g: v.g } : null;
   },
   // caminho novo: começa na célula que o servidor diz; longe demais = teletransporta
   setPath(id, p) {
@@ -543,8 +553,73 @@ const World = {
   // andando agora (caminho, analógico ou outro jogador andando livre): a tela anima as passadas
   moving(e) { return !!e.path || (!!e.mvT && performance.now() - e.mvT < 120); },
 
+  // ---------------- a fila de monstros atrás do treinador (v0.46) ----------------
+  // Pedido do dono do jogo: os monstros da equipe ativa andam em fila atrás do treinador, com um espaço entre eles. O
+  // servidor manda só a aparência (fo, sem os nocauteados); a tela guarda o rastro do treinador (ftr, do ponto mais
+  // antigo ao mais novo) e cada monstro anda por ele a uma distância do da frente (WorldView.followers)
+  FO_MAX: 3,
+  FO_TRAIL: 7,         // células de rastro guardadas (a fila inteira cabe nelas)
+  foOf(list) {
+    if (!Array.isArray(list)) return null;
+    const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+    const out = [];
+    for (const x of list.slice(0, this.FO_MAX)) {
+      if (!x || typeof x !== 'object' || !own(FAMILIES, x.family) || !own(ELEMENTS, x.element) || !x.parts || typeof x.parts !== 'object' || !x.colors || typeof x.colors !== 'object') continue;
+      const look = { family: x.family, parts: x.parts, element: x.element, size: Number.isFinite(x.size) ? clamp(x.size, 0.5, 3) : 1, colors: x.colors };
+      if (typeof BOSS_MODELS !== 'undefined' && own(BOSS_MODELS, x.model)) look.model = x.model;
+      if (x.tint && typeof bossTintOk === 'function' && bossTintOk(x.tint)) look.tint = x.tint;
+      out.push(look);
+    }
+    return out.length ? out : null;
+  },
+  trailTick(e) {
+    if (!e.fo) { e.ftr = null; return; }
+    const tr = e.ftr;
+    if (!tr) { e.ftr = this.trailStart(e); return; }
+    const last = tr[tr.length - 1], d = Math.hypot(e.x - last.x, e.y - last.y);
+    if (d > 4) { e.ftr = this.trailStart(e); e.fgap = null; return; }   // teleporte: a fila recomeça atrás dele
+    if (d < 0.1) return;
+    tr.push({ x: e.x, y: e.y });
+    let len = 0;
+    for (let k = tr.length - 1; k > 0; k--) {
+      len += Math.hypot(tr[k].x - tr[k - 1].x, tr[k].y - tr[k - 1].y);
+      if (len > this.FO_TRAIL) { tr.splice(0, k - 1); break; }
+    }
+  },
+  // ao aparecer: a fila numa linha reta atrás do treinador (ou para o lado que estiver livre), já com espaço
+  trailStart(e) {
+    const V = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0], se: [1, 1], sw: [-1, 1], ne: [1, -1], nw: [-1, -1] };
+    const f = V[e.dir] || [0, 1];
+    const m = this.map;
+    const free = (x, y) => !!m && x >= 0 && y >= 0 && x < m.width && y < m.height && (this.walk[y * m.width + x] === 1 || this.water[y * m.width + x] === 1);
+    let best = null, bestRun = -1;
+    for (const [dx, dy] of [[-f[0], -f[1]], [f[1], -f[0]], [-f[1], f[0]], f]) {
+      const n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n;
+      let run = 0;
+      while (run < this.FO_TRAIL && free(Math.round(e.x + ux * (run + 1)), Math.round(e.y + uy * (run + 1)))) run++;
+      if (run > bestRun) { best = [ux, uy]; bestRun = run; }
+      if (run >= 5) break;   // (atrás dele, se couber a fila; senão, o lado mais livre)
+    }
+    const out = [];
+    for (let k = Math.max(0, bestRun); k > 0; k -= 0.5) out.push({ x: e.x + best[0] * k, y: e.y + best[1] * k });
+    out.push({ x: e.x, y: e.y });
+    return out;
+  },
+  // o ponto do rastro a S células do treinador (dx, dy: para onde se anda ali)
+  trailAt(e, S) {
+    const tr = e.ftr || [];
+    let acc = 0, px = e.x, py = e.y;
+    for (let k = tr.length - 1; k >= 0; k--) {
+      const q = tr[k], d = Math.hypot(q.x - px, q.y - py);
+      if (d > 1e-6 && acc + d >= S) { const f = (S - acc) / d; return { x: px + (q.x - px) * f, y: py + (q.y - py) * f, dx: px - q.x, dy: py - q.y }; }
+      acc += d; px = q.x; py = q.y;
+    }
+    return { x: px, y: py, dx: 0, dy: 0 };
+  },
+
   // ---------------- animação ----------------
   update(dt) {
+    for (const e of this.ents.values()) if (e.kind === 'player') this.trailTick(e);
     for (const e of this.ents.values()) {
       if (e.me && this.stk) { this.freeUpdate(e, dt); continue; }
       if (e.fr) { this.freeFollow(e, dt); continue; }

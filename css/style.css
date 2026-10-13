@@ -257,6 +257,9 @@ body.in-title { overflow-x: hidden; background: #0a0f2e; }
 .mcard.ko { opacity: 0.55; }
 .mcard.ko::after { content: 'K.O.'; position: absolute; top: 6px; right: 8px; font-family: var(--pixel); font-size: 8px; color: var(--danger); }
 .mcard .sprite-box { width: 84px; height: 84px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* trava das trocas (v0.46): monstro acima do limite fica apagado */
+.mcard.locked { opacity: 0.5; filter: grayscale(0.6); }
+.trade-limit { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; color: var(--muted); }
 /* perfeição (v0.45): o selo no canto do retrato (nota e %) e o quadro da ficha e da docilização */
 .mcard .sprite-box { position: relative; }
 .pf-badge { position: absolute; left: 1px; top: 1px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px 1px 2px; font-family: var(--pixel); font-size: 7px; line-height: 1.4;
@@ -276,6 +279,15 @@ body.in-title { overflow-x: hidden; background: #0a0f2e; }
 .pf-stat .pf-k { font-family: var(--pixel); font-size: 7px; color: var(--muted); }
 .pf-stat .pf-v { text-align: right; color: #c9d6e2; }
 .pf-stat .bar > i { background: linear-gradient(90deg, #4f6f8a, var(--pf, #9aa3ad)); }
+/* a perfeição escondida (v0.46): de selvagem ou inimigo, só depois de vencer a luta */
+.pf-badge.pf-unknown { background: #4a5260; color: #e8f1f2; padding: 1px 4px; }
+.pf-block.pf-unknown { border-color: #4a5260; }
+.pf-block.pf-unknown .pf-grade { background: #4a5260; color: #e8f1f2; }
+.pf-block.pf-unknown .pf-sub { color: #9aa3ad; font-size: 14px; }
+/* a nota SS (v0.46: 100%, 1 em 1.000) brilha nas cores do arco-íris */
+.pf-badge.pf-ss, .pf-block.pf-ss .pf-grade { background: linear-gradient(90deg, #ff7ad9, #ffd34d, #7fd67f, #59b8ff, #c58cff); }
+.pf-block.pf-ss { border-image: linear-gradient(90deg, #ff7ad9, #ffd34d, #7fd67f, #59b8ff, #c58cff) 1; }
+.pf-block.pf-ss .pf-bar > i { background: linear-gradient(90deg, #ff7ad9, #ffd34d, #7fd67f, #59b8ff, #c58cff); }
 .res-order { align-items: center; gap: 6px; margin: 4px 0 8px; flex-wrap: wrap; }
 .portrait { display: block; box-shadow: 0 0 0 2px #081014; }
 .mcard .info { flex: 1; min-width: 0; }

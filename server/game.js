@@ -29,7 +29,7 @@ const { createEvents } = require('./events');
 
 const MAX_TEAM = 3;
 const SANDBOX_MAX_SIMS = 200;
-const STATE_VERSION = 4;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par); v0.44: etapas novas do tutorial
+const STATE_VERSION = 5;   // v0.43: traço natural + traços de batalha (os vínculos de antes viram traços do par); v0.44: etapas novas do tutorial; v0.46: marca de docilizado (trava das trocas)
 // nomes de monstros: letras (com acento), números, espaço, hífen e apóstrofo
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} '-]{0,13}$/u;
 // nome do personagem (público, único): 3 a 16 letras, números, espaço, _ ou -
@@ -179,6 +179,20 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
       };
       shift('primeiros_passos', [0, 2, 3, 5]);
       shift('cap2_rio', [0, 2, 3, 4, 5, 6, 7, 8]);
+    }
+    // v0.46 (trava das trocas): os monstros de antes ganham a marca de docilizado com poção (m.caught) pelo bestiário:
+    // de cada raça e elemento, tantos quantos o jogador docilizou, dos de nível mais baixo para cima (os iniciais
+    // nunca; o que veio de troca ou do Mercado, quase sempre não)
+    if ((p.v || 0) < 5 && p.monsters) {
+      const left = {};
+      for (const fam of Object.keys(p.dex || {})) {
+        const t = (p.dex[fam] && p.dex[fam].tamed) || {};
+        for (const el of Object.keys(t)) left[fam + '|' + el] = t[el];
+      }
+      // (os iniciais entregues também contaram no bestiário)
+      for (const sp of C().world.starters || []) if (p.given && p.given['starter:' + sp.id]) left[sp.family + '|' + sp.element] = (left[sp.family + '|' + sp.element] || 0) - 1;
+      const list = Object.values(p.monsters).filter((m) => m && !m.starter).sort((a, b) => (a.level || 1) - (b.level || 1));
+      for (const m of list) { const k = m.family + '|' + m.element; if (left[k] > 0) { m.caught = true; left[k]--; } }
     }
     p.v = STATE_VERSION;
     return p;
@@ -1003,7 +1017,8 @@ function createGame({ db, G, dev, content, world, payments: paymentsOpts, duelWa
     const chance = pot.sure ? 1 : G.tameChance(wild, top, eff, (G.trainerFx(p).docility || 0) + treat);
     if (G.tameSucceeds(pot, chance, rand())) {
       // nível máximo de docilização (v0.36): acima do 90, vem no 90 (com os atributos do 90; o resto, só com XP)
-      const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0 });
+      // caught (v0.46): docilizado com poção pelo próprio dono, conta na trava das trocas (G.tradeLevelMax)
+      const mon = Object.assign(clone(wild), { level: G.capturedLevel(wild.level), hpFrac: E.refightHpFrac, ko: false, xp: 0, battles: 0, wins: 0, caught: true });
       if (p.monsters[mon.id]) mon.id = newId('m');
       const where = addMonster(p, mon);
       p.stats.docilized++;

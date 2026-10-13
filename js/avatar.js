@@ -191,7 +191,7 @@ const Avatar = (() => {
     const decal = (p, pattern, minFacing) => decals.push({ x: p.x, y: p.y + bob + up, z: p.z + lz, nx: p.nx, ny: p.ny, nz: p.nz, pattern, minFacing });
     const hair = pick('hair', look), hat = pick('hat', look), outfit = pick('outfit', look);
     const skirt = outfit === 'vestido', robe = outfit === 'manto';
-    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto', 'gibao', 'nobre', 'colete'].includes(outfit);
+    const longSleeve = ['jaqueta', 'tunica', 'jaleco', 'manto', 'gibao', 'nobre', 'colete', 'apoiador'].includes(outfit);
     const sleeveMat = outfit === 'jaleco' ? MT.white : MT.cloth;
 
     // ---- pernas: coxa + canela + sapato, separadas (vão entre as pernas) e sem se fundir ----
@@ -289,6 +289,18 @@ const Avatar = (() => {
         for (let i = 0; i < 3; i++) E(0.95, 12.2 - i * 1.3, 2.75, 0.4, 0.4, 0.3, MT.gold, { g: 0, k: 0 });   // botões
         T(0, 9.0, 0, 3.5, 0.5, MT.gold, { g: 0 });                                         // faixa
         break;
+      // Pacote do Apoiador Oficial (v0.46): casaca de gala com a capa longa nas costas, a faixa atravessada no peito e a
+      // estrela dourada de apoiador
+      case 'apoiador':
+        E(0, TY, 0, 3.5, 3.5, 2.6, MT.cloth, { g: 0 });
+        C(0, 9.4, 0, 0, 6.2 - up, -0.3, 3.5, 3.9, MT.cloth, { g: 9, k: 0.6 });            // casaca até o meio da coxa
+        E(0, 9.0, -3.1, 3.9, 6.6, 0.7, MT.detail, { g: 8, k: 0.5 });                       // capa longa
+        E(0, 13.4, -2.6, 3.4, 0.9, 0.9, MT.gold, { g: 0, k: 0.3 });                        // presilha da capa
+        C(-2.6, 13.4, 2.3, 2.5, 8.9, 2.6, 0.42, 0.42, MT.detail, { g: 0, k: 0 });         // faixa atravessada
+        E(1.05, 11.7, 2.95, 0.8, 0.8, 0.35, MT.gold, { g: 0, k: 0 });                      // a estrela de apoiador
+        E(0, 13.7, 0.4, 3.0, 1.0, 2.4, MT.white, { g: 0, k: 0.3 });                       // gola alta
+        T(0, 9.0, 0, 3.5, 0.5, MT.gold, { g: 0 });                                         // cinto dourado
+        break;
       // Festival da Pesca (v0.31): colete cáqui cheio de bolsos por cima da camisa, com uma isca presa no peito
       case 'colete':
         E(0, TY, 0, 3.4, 3.4, 2.5, MT.cloth, { g: 0 });                                   // camisa
@@ -324,7 +336,7 @@ const Avatar = (() => {
       if (robe) C(el[0], el[1], el[2], hd[0], hd[1] + 0.3, hd[2], 1.05, 1.7, MT.cloth, { g, k: 0.2 });   // manga larga
       else C(el[0], el[1], el[2], hd[0], hd[1], hd[2], 1.0, 0.9, fore, { g, k: 0.2 });
       if (outfit === 'armadura') E(sd * 4.0, 13.0, 0, 1.9, 1.3, 1.9, MT.metal, { g, k: 0.3 });   // ombreira
-      if (outfit === 'nobre') E(sd * 4.0, 13.1, 0, 1.6, 0.8, 1.6, MT.gold, { g, k: 0.3 });       // dragona
+      if (outfit === 'nobre' || outfit === 'apoiador') E(sd * 4.0, 13.1, 0, 1.6, 0.8, 1.6, MT.gold, { g, k: 0.3 });       // dragona
       E(hd[0], hd[1] - 0.25, hd[2], 1.15, 1.15, 1.15, MT.skin, { g, k: 0.2 });                  // mão
     }
     // ---- ferramenta (na mão direita, ou na esquerda com '.l'): cabo de madeira e a cabeça de metal do nível dela ----

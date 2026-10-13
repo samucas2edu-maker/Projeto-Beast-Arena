@@ -468,6 +468,7 @@ function createBosses(H) {
       const mon = def.type === 'regional' ? capturedRegional(G, def.id, cap.mon) : H.clone(def.captured);
       mon.id = H.newId('m');
       mon.name = def.name;
+      mon.caught = true;   // (v0.46) docilizado com poção: conta na trava das trocas
       // vencido na Caçada aos Soberanos: já vem no nível da caçada
       if (Number.isInteger(cap.level) && cap.level > 0 && cap.level <= G.MAX_LEVEL) { mon.level = cap.level; mon.xp = 0; }
       // nível máximo de docilização (v0.36): nenhum chefe vem acima do 90

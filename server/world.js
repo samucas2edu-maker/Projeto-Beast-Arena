@@ -206,11 +206,29 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
 
   // ---------------- monstros do mapa ----------------
   // bando: o líder anda no mapa com até 2 companheiros atrás (o resto fica subentendido no número)
-  function monsterPublic(m) {
+  // s: quem vai receber (v0.46: com o colar Visão do Outro Mundo ou o Traje de Apoiador, s.sight, vem a perfeição)
+  function monsterPublic(m, s) {
     const x = m.mon;
     const out = { id: m.id, mon: { family: x.family, parts: x.parts, element: x.element, size: x.size, colors: x.colors, level: x.level, name: x.name }, st: m.state === 'fight' ? 'fight' : '' };
     if (m.pack) out.pack = { n: m.pack.length + 1, name: G.PACK_NAMES[x.family] || 'Bando', looks: m.pack.slice(0, 2).map(monLook) };
+    if (s && s.sight) out.pf = perfOf(m);
     return out;
+  }
+  // a perfeição que o mapa mostra (v0.46): { p: %, g: nota }; no bando, a do melhor (n: quantos); calculada uma vez
+  function perfOf(m) {
+    if (!m.pf) {
+      let best = null;
+      for (const x of [m.mon].concat(m.pack || [])) { const q = G.monsterPerfection(x); if (!best || q.pct > best.p) best = { p: q.pct, g: q.grade.id }; }
+      m.pf = best;
+    }
+    return m.pf;
+  }
+  // monstro novo no mapa: quem vê a perfeição recebe a mensagem com ela
+  function broadcastMonster(inst, m, t) {
+    const base = Object.assign({ t: 'm+' }, monsterPublic(m), motionOut(m, t));
+    const plain = JSON.stringify(base);
+    let withPf = null;
+    for (const s of inst.players.values()) sendRaw(s, s.sight ? withPf || (withPf = JSON.stringify(Object.assign({}, base, { pf: perfOf(m) }))) : plain);
   }
   function spawnMonster(inst, area, t) {
     const map = mapOf(inst);
@@ -246,7 +264,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
           st.due.shift();
           const m = spawnMonster(inst, area, t);
           st.count++;
-          broadcast(inst, Object.assign({ t: 'm+' }, monsterPublic(m), motionOut(m, t)));
+          broadcastMonster(inst, m, t);
         }
       }
     }
@@ -680,7 +698,34 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   function playerPublic(s, t) {
     return Object.assign({ id: s.id, name: s.char.name, look: s.char.look, title: s.char.title || null, st: s.status || '', nc: s.nc || undefined,
       spd: s.spd && s.spd !== 1 ? s.spd : undefined, mt: s.mount || undefined, sw: s.water || undefined, fl: s.fly || undefined, au: s.aura || undefined, job: s.gather ? s.gather.job : undefined,
-      gn: s.gather ? [s.gather.x, s.gather.y, s.gather.tl] : undefined }, motionOut(s.ent, t));
+      gn: s.gather ? [s.gather.x, s.gather.y, s.gather.tl] : undefined, fo: !s.foHide && s.fo && s.fo.length ? s.fo : undefined }, motionOut(s.ent, t));
+  }
+  // ---------------- os monstros da equipe atrás do treinador (v0.46) ----------------
+  // Pedido do dono do jogo: os monstros da equipe ativa andam em fila atrás do treinador; o nocauteado que continua na
+  // equipe não aparece. Vai só a aparência (nada de atributos), na ordem da equipe, até MAX_FOLLOWERS. p.hideTeam
+  // ("Ocultar meus monstros para outros jogadores"): os outros não recebem; o dono sempre vê os dele.
+  const MAX_FOLLOWERS = 3;
+  function followersOf(p) {
+    const out = [];
+    const ms = (p && p.monsters) || {};
+    for (const id of (p && Array.isArray(p.team) ? p.team : [])) {
+      const m = typeof id === 'string' && Object.prototype.hasOwnProperty.call(ms, id) ? ms[id] : null;
+      if (!m || m.ko || !G.FAMILIES[m.family]) continue;
+      out.push(Object.assign({ family: m.family, parts: m.parts, element: m.element, size: m.size, colors: m.colors }, m.model ? { model: m.model } : null, m.tint ? { tint: m.tint } : null));
+      if (out.length >= MAX_FOLLOWERS) break;
+    }
+    return out;
+  }
+  // a equipe (ou a preferência) mudou: o dono recebe a fila dele e os outros, a fila (ou nada, se ele esconde)
+  function setFollowers(s, p) {
+    const fo = followersOf(p), hide = !!(p && p.hideTeam);
+    const key = JSON.stringify(fo) + (hide ? '|h' : '');
+    if (s.foKey === key) return;
+    const was = s.foKey !== undefined;
+    s.foKey = key; s.fo = fo; s.foHide = hide;
+    if (!was || !s.inst) return;
+    send(s, { t: 'fo', id: s.id, fo });
+    broadcast(s.inst, { t: 'fo', id: s.id, fo: hide ? [] : fo }, s);
   }
   // aparência e velocidade do equipamento do treinador (server/jobs.js: gearView)
   function applyGear(s, v) {
@@ -690,6 +735,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     s.fly = !!v.fly;
     s.mount = v.mount || null;
     s.skin = v.skin || null;
+    // (v0.46) passou a ver (ou deixou de ver) a perfeição dos monstros: a do mapa de agora vai (ou sai) de uma vez
+    const sight = !!v.sight;
+    if (sight !== !!s.sight) {
+      s.sight = sight;
+      if (s.inst) send(s, { t: 'mpf', pf: sight ? Object.fromEntries([...s.inst.monsters.values()].map((m) => [m.id, perfOf(m)])) : null });
+    }
     if (s.char) s.char.look = lookOf(s);
     if (!s.inst || !s.ent) return;
     // para no próximo passo (o resto do caminho tinha a velocidade antiga) e sai da água (ou pousa, se voava por cima
@@ -739,10 +790,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     send(s, {
       t: 'map', map: publicMap(map, C.npcs, s.vis), channel: inst.n, channels: map.private ? 1 : channelsOf(mapId).filter((i) => !i.key).length, you: s.id,
       players: [...inst.players.values()].filter((o) => o !== s).map((o) => playerPublic(o, t)),
-      monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m), motionOut(m, t))),
+      monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m, s), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map((bs) => bossPublic(bs, s)),
       nodes: [...inst.nodes.values()].map((n) => nodePublic(n, s)),
-      me: playerPublic(s, t), chat: publicChat(inst),
+      me: Object.assign(playerPublic(s, t), s.fo && s.fo.length ? { fo: s.fo } : null), chat: publicChat(inst),
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
     if (back) send(s, { t: 'note', notes: [back + ': só grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores ficam na ilha. O barco trouxe você de volta.'] });
@@ -1226,6 +1277,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     s.char = { name: ch.name, look: ch.look, title: ch.title || null };
     s.blocked = new Set(db.blockedIds(account.id));
     s.dnd = !!p.dnd;   // "Não perturbe": sem convites de duelo nem sussurros (server/social.js)
+    setFollowers(s, p);   // (v0.46) os monstros da equipe atrás dele
     for (const f of helloHooks) { try { f(s, account); } catch (e) { console.error('[mundo] entrada no jogo', e); } }
     sessions.set(account.id, s);
     byName.set(nameKey(ch.name), s);
@@ -1374,6 +1426,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     // o progresso mudou (missão, marcador...): NPCs e portais que dependem da história se atualizam
     refreshVisibility(accountId, p) {
       const s = sessions.get(accountId);
+      if (s && p) setFollowers(s, p);   // (v0.46) a fila de monstros atrás do treinador
       if (!s || !s.inst) return;
       const map = mapOf(s.inst);
       const v = visibilityFor(s, map, p);

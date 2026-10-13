@@ -738,6 +738,7 @@ fs.cpSync(path.join(__dirname, '..', 'conteudo'), CONTENT, { recursive: true });
       res = r.json.refight;
     }
     check('docilizou (ou o monstro fugiu na revanche)', docilized || !res.canDocilize);
+    if (docilized) check('o docilizado com poção ganha a marca da trava das trocas (m.caught); os iniciais não', r.json.monster.caught === true && Object.values(r.json.state.monsters).filter((x) => x.starter).every((x) => !x.caught), JSON.stringify({ c: r.json.monster.caught, st: Object.values(r.json.state.monsters).map((x) => [x.name, !!x.starter, !!x.caught]) }));
     m = await ca.waitFor((x) => x.t === 'm+', 3000);
     check('um monstro novo reaparece na área depois de um tempo', !!m);
     // mais lutas até a missão pedir a lição do Laboratório (as etapas contam uma de cada vez, em ordem)

@@ -2989,34 +2989,101 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
   check('o aviso do menu do canto acende com a caçada de hoje por fazer', /e\.kind === 'cacada' && e\.hunt && !e\.hunt\.done/.test(gm));
 }
 
-section('Perfeição dos monstros (v0.45): o quão perto do máximo da raça cada um nasceu');
+section('Mapa (v0.46): a câmera em frações de pixel e a equipe em fila atrás do treinador');
 {
-  // a conta: de 0 a 100, a mesma em qualquer nível, e as notas com a raridade que o texto promete
-  const rng = makeRng(2024), n = 20000, by = {};
-  let lo = 100, hi = 0, sameAtLevels = true;
+  const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), wo = fs.readFileSync(path.join(ROOT, 'js/world.js'), 'utf8');
+  const font = fs.readFileSync(path.join(ROOT, 'js/font.js'), 'utf8'), rnd = fs.readFileSync(path.join(ROOT, 'js/render.js'), 'utf8');
+  // a tela tremia na diagonal: a câmera andava 1 pixel do mundo por vez (6 do celular) e x e y em quadros diferentes
+  check('o canvas do mapa tem K pixels por pixel do mundo (um divisor da ampliação, até 3: os pixels continuam nítidos)',
+    /for \(let k = Math\.min\(this\.K_MAX, this\.scale\); k >= 1; k--\) if \(this\.scale % k === 0\)/.test(wv) && /this\.canvas\.width = this\.VW \* this\.K/.test(wv) && /K_MAX: 3/.test(wv));
+  check('a câmera anda em frações de 1/K (x e y juntos) e o quadro inteiro desliza a fração',
+    /ctx\.setTransform\(K, 0, 0, K, -Math\.round\(this\.subX \* K\), -Math\.round\(this\.subY \* K\)\)/.test(wv) && /this\.camFX = fx; this\.camFY = fy;/.test(wv));
+  check('o meu treinador, o nome, a barra de coleta e a fila dele em frações de pixel (parados na tela andando)',
+    /const fx = this\.scr\(e\.x \* T \+ 8 - this\.camX, e\.me\)/.test(wv) && /const fx = this\.scr\(q\.x \* T \+ 8 - this\.camX, q\.e\.me\)/.test(wv) && (wv.match(/this\.scr\(me\.x \* T \+ 8 - this\.camX, true\)/g) || []).length >= 1);
+  check('letras e elipses arredondam para as frações do mapa enquanto ele desenha (e voltam a pixels inteiros depois)',
+    /PX\.snap\(dx - pad\)/.test(font) && /PX\.snap\(cx\)/.test(rnd) && /PX\.sub = K;\s*try \{ this\.drawScene\(t\); \} finally \{ PX\.sub = 1;/.test(wv));
+  // a fila: o servidor manda a aparência (fo) e a tela anda pelo rastro do treinador, com espaço pelo tamanho e pela direção
+  check('a fila vem do servidor (fo, no "+" e na mensagem "fo") e a tela confere a aparência', /e\.fo = this\.foOf\(p\.fo\)/.test(wo) && /case 'fo': \{ const e = this\.ents\.get\(m\.id\); if \(e && e\.kind === 'player'\) e\.fo = this\.foOf\(m\.fo\);/.test(wo));
+  check('cada monstro da fila fica onde já não cobre o da frente (larguras de lado, altura de quem fica embaixo na tela)',
+    /foNeed\(a, b, ux, uy\)/.test(wv) && /const M = 4, w = a\.hw \+ b\.hw \+ M, H = \(uy > 0 \? a\.h : b\.h\) \+ M;/.test(wv) && /d >= this\.foNeed\(prev, size, dx \/ d, dy \/ d\)/.test(wv));
+  check('os monstros dos outros jogadores somem com "Ocultar os monstros de outros jogadores" (preferência do aparelho)',
+    /e\.kind === 'player' && e\.fo && \(e\.me \|\| !Settings\.v\.hideOthersTeams\)/.test(wv) && /hideOthersTeams: false/.test(fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8')));
+  check('a fila começa atrás do treinador (ou do lado livre), já com espaço, e recomeça no teletransporte', /trailStart\(e\)/.test(wo) && /if \(d > 4\) \{ e\.ftr = this\.trailStart\(e\);/.test(wo));
+  // o mapa mostra a perfeição em cima do nível só para quem tem o colar ou o traje (o servidor manda: pf, mpf)
+  check('com o colar Visão do Outro Mundo ou o Traje de Apoiador: a perfeição em cima do nível dos selvagens (no bando, a do melhor)',
+    /if \(e\.pf\) \{[\s\S]{0,200}PixelFont\.draw\(ctx, e\.pf\.g \+ ' ' \+ e\.pf\.p \+ '%'/.test(wv) && /case 'mpf':/.test(wo) && /pf: this\.pfOf\(m\.pf\)/.test(wo));
+}
+
+section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do máximo da raça cada um nasceu');
+{
+  // a conta: de 0 a 100, a mesma em qualquer nível, e as notas com as chances que o dono do jogo pediu (v0.46):
+  // D (0 a 19%) 30%, C (20 a 39%) 35%, B (40 a 59%) 30%, A (60 a 79%) 4,5%, S (80 a 99%) 0,4% e SS (100%) 0,1%
+  const rng = makeRng(2024), n = 40000, by = {}, sum = {};
+  let lo = 100, hi = 0, sameAtLevels = true, inBand = true, ssMax = true;
   for (let i = 0; i < n; i++) {
-    const m = generateMonster({ level: 1 + (i % 90), rng });
+    const m = generateMonster({ family: FAMILY_IDS[i % FAMILY_IDS.length], level: 1 + (i % 90), rng });
     const p = monsterPerfection(m);
     lo = Math.min(lo, p.pct); hi = Math.max(hi, p.pct);
     by[p.grade.id] = (by[p.grade.id] || 0) + 1;
+    if (p.pct < p.grade.min || p.pct > p.grade.top) inBand = false;
+    if (p.grade.id === 'SS' && !(STAT_KEYS.every((k) => p.stats[k] === 1) && m.growthMult === GROWTH_RANGE[1])) ssMax = false;
     if (i < 200 && monsterPerfection(Object.assign({}, m, { level: 90, xp: 0 })).pct !== p.pct) sameAtLevels = false;
+    for (const k of STAT_KEYS) sum[m.family + '|' + k] = (sum[m.family + '|' + k] || 0) + m.baseStats[k];
+    sum[m.family + '|g'] = (sum[m.family + '|g'] || 0) + m.growthMult;
   }
   const share = (id) => (by[id] || 0) / n;
   check('perfeição de 0 a 100, igual em qualquer nível (vem do nascimento)', lo >= 0 && hi <= 100 && sameAtLevels, lo + ' a ' + hi);
-  check('as notas têm a raridade que o texto diz: S ~2 em 100, A ~1 em 10, B ~1 em 4, C quase a metade, D ~1 em 5',
-    share('S') > 0.01 && share('S') < 0.035 && share('A') > 0.07 && share('A') < 0.14 && share('B') > 0.2 && share('B') < 0.3
-      && share('C') > 0.38 && share('C') < 0.52 && share('D') > 0.13 && share('D') < 0.25, Object.keys(by).sort().map((k) => k + ' ' + (share(k) * 100).toFixed(1) + '%').join(' · '));
+  const near = (id, want, tol) => Math.abs(share(id) - want) <= tol;
+  check('as notas nascem com as chances pedidas: D 30%, C 35%, B 30%, A 4,5%, S 0,4% e SS 0,1%',
+    near('D', 0.30, 0.012) && near('C', 0.35, 0.012) && near('B', 0.30, 0.012) && near('A', 0.045, 0.005) && near('S', 0.004, 0.0015) && near('SS', 0.001, 0.0007),
+    ['SS', 'S', 'A', 'B', 'C', 'D'].map((k) => k + ' ' + (share(k) * 100).toFixed(2) + '%').join(' · '));
+  check('a % de cada um fica na faixa da nota dele (D 0–19, C 20–39, B 40–59, A 60–79, S 80–99) e só o SS mostra 100%', inBand && PERFECTION_GRADES.find((g) => g.id === 'S').top === 99);
+  check('SS é tudo no máximo da raça (todo atributo e o crescimento)', ssMax && (by.SS || 0) > 0);
+  check('as chances somam 100% e o texto de cada nota diz a dela', Math.abs(PERFECTION_GRADES.reduce((a, g) => a + g.odds, 0) - 1) < 1e-9
+    && PERFECTION_GRADES.find((g) => g.id === 'A').rarity.startsWith('4,5%') && PERFECTION_GRADES.find((g) => g.id === 'SS').rarity.startsWith('0,1%'));
+  // as lutas não mudam: o monstro típico tem os atributos de antes (a média de cada atributo de cada raça continua no
+  // meio da faixa de nascença de antes da v0.46, familyStatDef lo a hi) e o crescimento médio continua ×1
+  let worst = 0, worstK = '';
+  for (const f of FAMILY_IDS) for (const k of STAT_KEYS) {
+    const d = familyStatDef(f, k), mid = (d.lo + d.hi) / 2, mean = sum[f + '|' + k] / (n / FAMILY_IDS.length);
+    const rel = Math.abs(mean - mid) / mid;
+    if (rel > worst) { worst = rel; worstK = f + ' ' + k; }
+  }
+  const gMean = FAMILY_IDS.reduce((a, f) => a + sum[f + '|g'], 0) / n;
+  check('a média dos atributos não muda com as chances novas (cada atributo de cada raça a até 3% da média de antes; crescimento ×1)', worst < 0.03 && Math.abs(gMean - 1) < 0.01, 'pior ' + worstK + ' ' + (worst * 100).toFixed(2) + '% · crescimento ×' + gMean.toFixed(3));
+  check('o monstro típico (inicial: atributos no meio da faixa de antes) é C', monsterPerfection(Object.assign({}, mon({ family: 'canine' }), { baseStats: Object.fromEntries(STAT_KEYS.map((k) => { const d = familyStatDef('canine', k); return [k, (d.lo + d.hi) / 2]; })), growthMult: 1 })).grade.id === 'C');
   // o máximo e o mínimo de verdade: todos os sorteios no topo dão 100; todos no fundo, 0
   const top = generateMonster({ family: 'canine', level: 5, rng }), bot = JSON.parse(JSON.stringify(top));
-  for (const k of STAT_KEYS) { const d = familyStatDef('canine', k); top.baseStats[k] = d.hi; bot.baseStats[k] = d.lo; }
+  for (const k of STAT_KEYS) { const r = birthRange('canine', k); top.baseStats[k] = r.hi; bot.baseStats[k] = r.lo; }
   top.growthMult = GROWTH_RANGE[1]; bot.growthMult = GROWTH_RANGE[0];
-  check('nascido com tudo no máximo da raça: 100% (S); com tudo no mínimo: 0% (D)', monsterPerfection(top).pct === 100 && monsterPerfection(top).grade.id === 'S' && monsterPerfection(bot).pct === 0 && monsterPerfection(bot).grade.id === 'D');
+  check('nascido com tudo no máximo da raça: 100% (SS); com tudo no mínimo: 0% (D)', monsterPerfection(top).pct === 100 && monsterPerfection(top).grade.id === 'SS' && monsterPerfection(bot).pct === 0 && monsterPerfection(bot).grade.id === 'D');
+  top.growthMult = GROWTH_RANGE[1] - 0.001;
+  check('um pouquinho abaixo do máximo já é S 99% (o 100% é só de quem tem tudo no máximo)', monsterPerfection(top).pct === 99 && monsterPerfection(top).grade.id === 'S');
   check('o reforço de DNA não conta (é melhoria, não nascimento)', monsterPerfection(Object.assign({}, bot, { genes: { hp: 5, str: 5 } })).pct === 0);
+  check('nenhum nascimento passa do que deixa o teto no nível 100', FAMILY_IDS.every((f) => STAT_KEYS.every((k) => { const r = birthRange(f, k); return r.lo <= r.hi && r.hi <= r.d.maxBase + 1e-12; })));
   // a tela: o selo em toda lista de monstros, o quadro na ficha e na docilização, a reserva por perfeição e o aviso ao libertar
   const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
-  check('o selo da perfeição (nota e %) no canto do retrato de todo cartão de monstro', /const pb = this\.perfectionBadge\(mon\);\s*if \(pb\) sb\.appendChild\(pb\);/.test(ui));
-  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(this\.perfectionBlock\(mon\)\)/.test(ui)
+  check('o selo da perfeição (nota e %) no canto do retrato de todo cartão de monstro (e o "?" enquanto ela está escondida)', /const pb = opts\.hidePf \? .*: this\.perfectionBadge\(mon\);\s*if \(pb\) sb\.appendChild\(pb\);/.test(ui));
+  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(opts\.hidePf \? this\.perfectionHidden\(\) : this\.perfectionBlock\(mon\)\)/.test(ui)
     && (gm.match(/UI\.perfectionBlock\(wild\)/g) || []).length >= 2);
+  // v0.46 (pedido do dono do jogo): a perfeição de selvagem e de inimigo só aparece depois de vencer a luta, ou com o
+  // colar Visão do Outro Mundo (Joalheiro nível 10) e o Traje de Apoiador Oficial (Pacote do Apoiador), no mapa
+  check('perfeição escondida antes de vencer: a escolha da equipe não mostra o selo nem a faixa da raça dos inimigos (só com o colar ou o traje)',
+    /const hidePf = !Game\.seesPerfection\(\);/.test(gm) && /UI\.monsterCard\(m, \{ hideHp: true, hidePf, detailOpts: \{ showDocility: ctx\.mode === 'wild', hidePf \}/.test(gm)
+    && /this\.statPanel\(mon, \{ ranges: !opts\.hidePf \}\)/.test(ui) && /seesPerfection\(\) \{ return !!\(this\.s && trainerFx\(this\.s\)\.sight\); \}/.test(gm));
+  check('venceu o selvagem: o resultado mostra a perfeição dos vencidos', /if \(ctx\.mode === 'wild' && won && !ctx\.docilized\) \{[\s\S]{0,400}UI\.monsterCard\(m, \{ hideHp: true, ignoreKo: true \}\)/.test(gm));
+  const visao = ITEMS.j_colar_visao, apo = ITEMS.sk_apoiador, apoRec = JOB_RECIPES.colar_visao;
+  check('Visão do Outro Mundo: colar do Joalheiro no nível mais alto (10), obra-prima com recursos lendários, que vê a perfeição',
+    visao && visao.kind === 'jewel' && visao.slot === 'colar' && visao.lv === JOB_MAX && visao.masterpiece && visao.fx.sight === 1 && apoRec && apoRec.job === 'jeweler' && apoRec.lv === JOB_MAX
+    && Object.keys(apoRec.cost).some((id) => ITEMS[id] && ITEMS[id].rarity === 'lendario'), JSON.stringify(apoRec));
+  check('Traje de Apoiador Oficial: skin presa à conta, só do pacote (não se fabrica), com a roupa própria (só de skin) e a mesma visão',
+    apo && apo.kind === 'skin' && apo.bound && apo.exclusive === 'apoiador' && apo.fx.sight === 1 && !Object.values(JOB_RECIPES).some((r) => r.out && r.out.item === 'sk_apoiador')
+    && AVATAR_OPTIONS.outfit[apo.look.outfit] === 'apoiador' && AVATAR_SKIN_OPTS.outfit.includes('apoiador') && !validLook(Object.assign({}, DEFAULT_LOOK, { outfit: apo.look.outfit })) && validLook(Object.assign({}, DEFAULT_LOOK, { outfit: apo.look.outfit }), true));
+  check('o efeito vem do colar ou do traje (trainerFx.sight) e o texto diz o que ele faz', trainerFx({ gear: { colar: 'j_colar_visao' } }).sight === 1 && trainerFx({ gear: { skin: 'sk_apoiador' } }).sight === 1
+    && !trainerFx({ gear: {} }).sight && /perfeição dos monstros no mapa/.test(fxText(visao.fx)));
+  const lojaRaw = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/loja.json'), 'utf8')).pacotes.pacote_apoiador;
+  check('Pacote do Apoiador Oficial (R$ 90): o título e o traje, uma vez por conta, sem poção nenhuma', lojaRaw && lojaRaw.price === 'R$ 90,00' && lojaRaw.once === true
+    && lojaRaw.rewards.items.sk_apoiador === 1 && lojaRaw.rewards.titles.includes('Apoiador Oficial') && !lojaRaw.rewards.potions && !lojaRaw.crystals);
   check('a reserva em ordem de perfeição e o aviso da perfeição antes de libertar', /sortBtn\('perfect', 'Perfeição'\)/.test(gm) && /perfeição ' \+ pf\.pct \+ '%, nota ' \+ pf\.grade\.id/.test(gm));
   check('o el() aplica variáveis do CSS (a cor da nota)', /if \(p\.startsWith\('--'\)\) node\.style\.setProperty\(p, v\[p\]\)/.test(ui));
 }

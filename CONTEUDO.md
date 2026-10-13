@@ -517,7 +517,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
   "pacotes": {
     "cristais_330": { "name": "Bolsa de Cristais", "desc": "300 cristais + 30 de bônus.", "crystals": 300, "bonus": 30, "price": "R$ 24,99" },
     "pacote_inicial": { "name": "Pacote Inicial", "desc": "...", "crystals": 200, "rewards": { "gold": 2100, "dna": 200 }, "once": true, "price": "R$ 9,99" },
-    "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 19,99" }
+    "passe_30_dias": { "name": "Passe de 30 Dias", "desc": "...", "crystals": 300, "pass": { "days": 30, "daily": 30 }, "price": "R$ 26,99" }
   }
 }
 ```
@@ -531,7 +531,7 @@ Pacotes comprados com dinheiro pela Google Play. O **id** de cada pacote é o id
 | `pass` | passe: `days` (1 a 90) e `daily` (cristais por dia, pegos na Loja de Cristais) |
 | `seasonPass` | `true`: libera a trilha premium do Passe de Temporada atual (comprado de novo na mesma temporada, vira 150 cristais) |
 | `eventPass` | id de um evento de `eventos.json` (v0.31): libera a trilha premium da edição de agora desse evento (comprado de novo na mesma edição, ou fora da data, vira 150 cristais; estorno fecha a trilha) |
-| `subscription` | `{ "days": 30 }`: **assinatura** da Play (no Play Console, em Assinaturas, não em Produtos no app). O servidor confere a validade na Google e as renovações; os benefícios ficam em `ENERGY.sub` e `SUBSCRIPTION` (`js/data/items.js`) |
+| `subscription` | `{ "days": 30 }`: **assinatura** da Play (no Play Console, em Assinaturas, não em Produtos únicos). O servidor confere a validade na Google e as renovações; os benefícios ficam em `ENERGY.sub` e `SUBSCRIPTION` (`js/data/items.js`) |
 | `price` | só referência (e o que aparece no modo de teste): o preço de verdade é o do Play Console, na moeda de cada país |
 
 Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o id.

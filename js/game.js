@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.45.0';
+const GAME_VERSION = '0.46.0';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -222,6 +222,8 @@ const Game = {
   teamMons() { return this.s ? this.s.team.map((id) => this.s.monsters[id]).filter(Boolean) : []; },
   reserveMons() { return this.s ? this.s.reserve.map((id) => this.s.monsters[id]).filter(Boolean) : []; },
   potionCount() { return this.s ? WILD_POTION_IDS.reduce((n, p) => n + (this.s.potions[p] || 0), 0) : 0; },   // poções para selvagens
+  // (v0.46) vê a perfeição dos monstros antes de vencer: o colar Visão do Outro Mundo ou o Traje de Apoiador Oficial
+  seesPerfection() { return !!(this.s && trainerFx(this.s).sight); },
   bondsOf(mon) {
     const out = [];
     for (const key in this.s.bonds) {
@@ -1053,7 +1055,9 @@ const Screens = {
       ? 'Vença a batalha para tentar a docilização (você tem ' + Game.potionCount() + ' poção(ões)).'
       : 'Vença para ganhar ouro e experiência.')));
     // (bando: cartas pequenas, 3 por linha, para a tela não ficar comprida)
-    const enemyGrid = el('div', { class: 'grid cols-3 mgrid' + (ctx.pack ? ' compact' : '') }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, detailOpts: { showDocility: ctx.mode === 'wild' },
+    // (v0.46) a perfeição dos inimigos só aparece depois de vencer (ou com o colar Visão do Outro Mundo / o traje de apoiador)
+    const hidePf = !Game.seesPerfection();
+    const enemyGrid = el('div', { class: 'grid cols-3 mgrid' + (ctx.pack ? ' compact' : '') }, ctx.enemies.map((m, i) => UI.monsterCard(m, { hideHp: true, hidePf, detailOpts: { showDocility: ctx.mode === 'wild', hidePf },
       extra: ctx.pack && i === 0 ? el('div', { class: 'tiny', style: { marginTop: '4px', color: '#ffcc4d' } }, 'LÍDER') : null })));
     // dificuldade da região: o Alfa (selvagem) e a tática dos inimigos
     const tier = regionTier(ctx.biomeId);
@@ -1247,6 +1251,11 @@ const Screens = {
       body.appendChild(el('p', { class: 'small' }, 'Você não tem poções de docilização. Compre na Loja.'));
     } else if (ctx.escaped) {
       body.appendChild(el('p', { class: 'small danger-text' }, ctx.enemies[ctx.pick || 0].name + ' venceu a revanche e fugiu.'));
+    }
+    // (v0.46) venceu o selvagem: agora a perfeição dos vencidos aparece (antes da vitória ela fica escondida)
+    if (ctx.mode === 'wild' && won && !ctx.docilized) {
+      body.appendChild(el('div', { class: 'small muted', style: { marginTop: '6px' } }, ctx.enemies.length > 1 ? 'A perfeição dos vencidos:' : 'A perfeição do vencido:'));
+      body.appendChild(el('div', { class: 'grid cols-3 mgrid compact' }, ctx.enemies.map((m) => UI.monsterCard(m, { hideHp: true, ignoreKo: true }))));
     }
     if (rw.gold) body.appendChild(el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + rw.gold), rw.dna ? ' · DNA: ' : '', rw.dna ? el('span', { class: 'dna-text' }, '+' + rw.dna) : null, rw.firstWin ? ' (primeira vitória contra este treinador)' : '']));
     // cristais (v0.36): uma chance por vitória, maior contra monstros de nível alto

@@ -30,24 +30,57 @@ function speciesName(mon) {
   return (bm ? bm.name + ' · ' : '') + FAMILIES[mon.family].name + ' de ' + ELEMENTS[mon.element].name;
 }
 
-// Sorteios de nascença: tamanho (normal em volta do da raça, cortado em 3 desvios e em 0,7 a 1,5),
-// crescimento por nível (×0,9 a ×1,1 do da raça) e docilidade (a da raça ±0,08)
+// ---------- Perfeição de nascença (v0.45; chances da v0.46) ----------
+// O quão perto do máximo da raça o monstro nasceu (monsterPerfection, mais embaixo). Pedido do dono do jogo na v0.46:
+// a nota com chances fixas — D (0 a 19%) 30%, C (20 a 39%) 35%, B (40 a 59%) 30%, A (60 a 79%) 4,5%, S (80 a 99%)
+// 0,4% e SS (100%: todo atributo e o crescimento no máximo da raça) 0,1%. O nascimento sorteia a nota, a perfeição
+// dentro da faixa dela e quanto cada atributo fica acima ou abaixo dela (birthStats). A perfeição média é ~32%
+// (PERFECTION_MEAN): para o monstro típico continuar com os atributos de antes (as lutas e os chefes não mudam), a
+// faixa de nascença de cada atributo (birthRange) e a do crescimento subiram, com a média no mesmo lugar.
+const PERFECTION_GRADES = [
+  { id: 'SS', min: 100, max: 100, odds: 0.001, name: 'Perfeito', color: '#ff7ad9' },
+  { id: 'S', min: 80, max: 100, odds: 0.004, name: 'Excepcional', color: '#ffd34d' },
+  { id: 'A', min: 60, max: 80, odds: 0.045, name: 'Excelente', color: '#c58cff' },
+  { id: 'B', min: 40, max: 60, odds: 0.3, name: 'Bom', color: '#59b8ff' },
+  { id: 'C', min: 20, max: 40, odds: 0.35, name: 'Comum', color: '#7fd67f' },
+  { id: 'D', min: 0, max: 20, odds: 0.3, name: 'Fraco', color: '#9aa3ad' },
+];
+for (const g of PERFECTION_GRADES) {
+  g.top = g.max >= 100 && g.min < 100 ? 99 : Math.max(g.min, g.max - 1);   // a maior % da nota (só a SS mostra 100%)
+  g.rarity = String(Math.round(g.odds * 1000) / 10).replace('.', ',') + '% dos monstros nascem assim';
+}
+// a perfeição média de quem nasce (cada nota vale o meio da faixa dela): ~0,32
+const PERFECTION_MEAN = PERFECTION_GRADES.reduce((s, g) => s + g.odds * (g.min + g.max) / 200, 0);
+
+// Sorteios de nascença: tamanho (normal em volta do da raça, cortado em 3 desvios e em 0,7 a 1,5), crescimento por
+// nível (×0,94 a ×1,14 do da raça, média ×1,00; antes da v0.46, ×0,9 a ×1,1) e docilidade (a da raça ±0,08)
 const SIZE_SPREAD = 0.12;
-const GROWTH_RANGE = [0.9, 1.1];
+const GROWTH_RANGE = [1 - 0.2 * PERFECTION_MEAN, 1.2 - 0.2 * PERFECTION_MEAN];
 const DOCILITY_SPREAD = 0.08;
 function familySizeRange(familyId) {
   const b = FAMILIES[familyId].sizeBias;
   return { lo: Math.max(0.7, b - 3 * SIZE_SPREAD), hi: Math.min(1.5, b + 3 * SIZE_SPREAD) };
 }
-// Faixa de cada atributo que a raça pode ter num nível, sem reforço de DNA: o sorteio de base (lo a hi) mais o
-// crescimento por nível (×0,9 a ×1,1), sempre até o teto; e as faixas de tamanho, peso, crescimento e docilidade.
+// Faixa de nascença da base (nível 1) de um atributo (v0.46): a do sorteio de antes (familyStatDef: lo a hi) subida
+// até a perfeição média cair no meio dela (a média dos atributos não muda), sem passar do que deixa o teto no nível
+// 100 (maxBase: aí só o mínimo sobe). { lo, hi, d }
+const BIRTH_RANGES = {};   // (guardadas: os dados das raças não mudam com o jogo rodando)
+function birthRange(familyId, k) {
+  const key = familyId + '|' + k;
+  if (BIRTH_RANGES[key]) return BIRTH_RANGES[key];
+  const d = familyStatDef(familyId, k), mid = (d.lo + d.hi) / 2, M = PERFECTION_MEAN;
+  const hi = Math.min(d.hi + (0.5 - M) * (d.hi - d.lo), d.maxBase);
+  return (BIRTH_RANGES[key] = { lo: Math.min(hi, (mid - M * hi) / (1 - M)), hi, d });
+}
+// Faixa de cada atributo que a raça pode ter num nível, sem reforço de DNA: a base de nascença (birthRange) mais o
+// crescimento por nível (GROWTH_RANGE), sempre até o teto; e as faixas de tamanho, peso, crescimento e docilidade.
 function familyRanges(familyId, level) {
   const fam = FAMILIES[familyId];
   const L = clamp(Math.round(level || 1), 1, MAX_LEVEL);
   const out = {};
   for (const k of STAT_KEYS) {
-    const d = familyStatDef(familyId, k);
-    out[k] = { lo: Math.min(d.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap), hi: Math.min(d.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap), cap: d.cap };
+    const { lo, hi, d } = birthRange(familyId, k);
+    out[k] = { lo: Math.min(lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap), hi: Math.min(hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap), cap: d.cap };
   }
   const sz = familySizeRange(familyId);
   out.size = sz;
@@ -79,12 +112,11 @@ function generateMonster(opts = {}) {
     special2: rng.pick(fam.parts.legs[parts.legs].pool),
   };
 
-  const baseStats = {};
-  for (const k of STAT_KEYS) {
-    const d = familyStatDef(familyId, k);
-    baseStats[k] = rng.range(d.lo, d.hi);
-  }
-  const growthMult = rng.range(GROWTH_RANGE[0], GROWTH_RANGE[1]);
+  // atributos de nascença (v0.46): a nota de perfeição pelas chances do dono do jogo (birthStats); são os mesmos
+  // sorteios de antes (um por atributo e o do crescimento), então o resto do nascimento não muda com a mesma semente
+  const u = [];
+  for (let i = 0; i <= STAT_KEYS.length; i++) u.push(rng());
+  const { baseStats, growthMult } = birthStats(familyId, u);
   const sizeR = familySizeRange(familyId);
   const size = clamp(rng.normal(fam.sizeBias, SIZE_SPREAD), sizeR.lo, sizeR.hi);
   // "O tamanho influencia diretamente no peso"
@@ -338,6 +370,20 @@ function tameLevelMult(wildLevel, topLevel) {
 // com XP. Vale para selvagens, bandos e chefes; a chance de docilizar continua a do nível de verdade (tameChance)
 const CAPTURE_MAX_LEVEL = 90;
 const capturedLevel = (level) => Math.max(1, Math.min(Math.round(level || 1), CAPTURE_MAX_LEVEL));
+// Trava das trocas (v0.46, pedido do dono do jogo: "um jogador jamais poderá receber ou entregar um monstro que seja
+// de 5 ou mais níveis maior que o seu monstro de maior nível já capturado de forma natural, sem trocas, apenas
+// utilizando poções"). m.caught marca o monstro que o dono de agora docilizou com poção (selvagem, chefe ou caçada);
+// a troca e o Mercado tiram a marca de quem recebe. Vale na troca e no Mercado, para quem entrega e para quem recebe.
+const TRADE_LEVEL_GAP = 5;
+// o nível do maior monstro que o jogador docilizou ele mesmo (0 se nenhum)
+function caughtTop(p) {
+  let top = 0;
+  const ms = (p && p.monsters) || {};
+  for (const id of Object.keys(ms)) { const m = ms[id]; if (m && m.caught && m.level > top) top = m.level; }
+  return top;
+}
+// o nível mais alto de monstro que ele pode receber ou entregar
+const tradeLevelMax = (p) => caughtTop(p) + TRADE_LEVEL_GAP - 1;
 // a chance final de docilizar um selvagem (o servidor sorteia com ela; a tela mostra a mesma conta): docilidade do monstro
 // × diferença de nível × eficácia da poção × (1 + joias, montaria e petisco), até 99%
 function tameChance(wild, topLevel, efficacy, bonus) {
@@ -501,30 +547,81 @@ function generateTrainerTeam(biomeId, idx) {
 // Pedido do dono do jogo: "um indicador de perfeição para mostrar o quão próximo dos atributos máximos um monstro é",
 // para decidir se vale docilizar o monstro que acabou de ser vencido ou libertar um da reserva. É a média de quão
 // perto do máximo da raça cada atributo chega no nível 100, sem DNA: o sorteio de nascença (a base de cada atributo,
-// de lo a hi, e o crescimento, ×0,9 a ×1,1). Não muda com o nível nem com o Laboratório. A maioria nasce perto de 50%
-// (cada atributo sorteado por igual); a nota (S a D) diz o quanto ela é rara (o teste confere as proporções).
-const PERFECTION_GRADES = [
-  { id: 'S', min: 70, name: 'Excepcional', color: '#ffd34d', rarity: 'só 2 em cada 100 nascem assim' },
-  { id: 'A', min: 62, name: 'Excelente', color: '#c58cff', rarity: '1 em cada 10 nasce assim' },
-  { id: 'B', min: 54, name: 'Bom', color: '#59b8ff', rarity: '1 em cada 4 nasce assim' },
-  { id: 'C', min: 42, name: 'Comum', color: '#7fd67f', rarity: 'quase a metade nasce assim' },
-  { id: 'D', min: 0, name: 'Fraco', color: '#9aa3ad', rarity: '1 em cada 5 nasce assim' },
-];
-// de 0 a 1: onde o atributo k deste monstro fica, no nível 100 e sem DNA, entre o mínimo e o máximo da raça
-function statPotential(mon, k) {
-  const d = familyStatDef(mon.family, k), L = MAX_LEVEL;
-  const lo = Math.min(d.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap);
-  const hi = Math.min(d.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap);
-  const v = Math.min(((mon.baseStats && mon.baseStats[k]) || 0) + d.growth * (mon.growthMult || 1) * (L - 1), d.cap);
+// birthRange, e o crescimento, GROWTH_RANGE). Não muda com o nível nem com o Laboratório. As notas e as chances de
+// cada uma (v0.46) ficam em PERFECTION_GRADES, no começo deste arquivo (o teste confere as proporções).
+// de 0 a 1: onde fica no nível 100 (sem DNA) o atributo de base b e crescimento g, entre o mínimo e o máximo da raça
+// (r: birthRange). Com tudo no máximo (b = r.hi, g = GROWTH_RANGE[1]) dá exatamente 1.
+function potentialAt(r, b, g) {
+  const d = r.d, L = MAX_LEVEL;
+  const lo = Math.min(r.lo + d.growth * GROWTH_RANGE[0] * (L - 1), d.cap);
+  const hi = Math.min(r.hi + d.growth * GROWTH_RANGE[1] * (L - 1), d.cap);
+  const v = Math.min(b + d.growth * g * (L - 1), d.cap);
   return hi > lo ? clamp((v - lo) / (hi - lo), 0, 1) : 1;
 }
-// { pct: 0 a 100, grade: um de PERFECTION_GRADES, stats: { atributo: 0 a 1 } }
+// de 0 a 1: onde o atributo k deste monstro fica, no nível 100 e sem DNA, entre o mínimo e o máximo da raça
+function statPotential(mon, k) {
+  return potentialAt(birthRange(mon.family, k), (mon.baseStats && mon.baseStats[k]) || 0, mon.growthMult || 1);
+}
+// { pct: 0 a 100, grade: um de PERFECTION_GRADES, stats: { atributo: 0 a 1 } }. 100% (SS) só com tudo no máximo da
+// raça; fora isso, no máximo 99% (S), arredondado para baixo (a nota nunca passa da faixa em que o monstro nasceu)
 function monsterPerfection(mon) {
   const stats = {};
-  let sum = 0;
-  for (const k of STAT_KEYS) { stats[k] = statPotential(mon, k); sum += stats[k]; }
-  const pct = Math.round(sum / STAT_KEYS.length * 100);
+  let sum = 0, all = true;
+  for (const k of STAT_KEYS) { stats[k] = statPotential(mon, k); sum += stats[k]; if (stats[k] < 1 - 1e-9) all = false; }
+  const pct = all ? 100 : Math.min(99, Math.floor(sum / STAT_KEYS.length * 100 + 1e-7));
   return { pct, grade: PERFECTION_GRADES.find((g) => pct >= g.min), stats };
+}
+// quanto cada atributo pode nascer acima ou abaixo da perfeição do monstro (antes de apertar para caber de 0 a 1)
+const BIRTH_SPREAD = 0.2;
+// Atributos de nascença (v0.46): a nota pelas chances de PERFECTION_GRADES, a perfeição dentro da faixa dela e a
+// base de cada atributo e o crescimento que dão exatamente essa perfeição. u: STAT_KEYS.length + 1 números de 0 a 1
+// (o primeiro escolhe a nota e a perfeição; os outros, quanto cada atributo fica acima ou abaixo dela).
+// { baseStats, growthMult, grade }
+function birthStats(familyId, u) {
+  let acc = 0, g = PERFECTION_GRADES[0], v = 0.5;
+  for (let i = PERFECTION_GRADES.length - 1; i >= 0; i--) {   // da mais comum (D) à mais rara (SS)
+    const gr = PERFECTION_GRADES[i];
+    if (u[0] < acc + gr.odds || i === 0) { g = gr; v = clamp((u[0] - acc) / gr.odds, 0, 1); break; }
+    acc += gr.odds;
+  }
+  const R = STAT_KEYS.map((k) => birthRange(familyId, k));
+  const baseStats = {};
+  if (g.min >= 100) {   // SS: tudo no máximo da raça
+    STAT_KEYS.forEach((k, i) => { baseStats[k] = R[i].hi; });
+    return { baseStats, growthMult: GROWTH_RANGE[1], grade: g.id };
+  }
+  // a perfeição dentro da faixa da nota, longe das bordas (a % mostrada nunca cai na nota do lado)
+  const T = (g.min + (g.max - g.min) * (0.005 + 0.99 * v)) / 100;
+  // cada atributo um pouco acima ou abaixo dela: desvios de soma zero, apertados para caber de 0 a 1
+  const dev = STAT_KEYS.map((k, i) => (u[i + 1] * 2 - 1) * BIRTH_SPREAD);
+  const avg = dev.reduce((s, x) => s + x, 0) / dev.length;
+  let up = 0, down = 0;
+  for (let i = 0; i < dev.length; i++) { dev[i] -= avg; up = Math.max(up, dev[i]); down = Math.max(down, -dev[i]); }
+  const sq = Math.min(1, up > 0 ? (1 - T) / up : 1, down > 0 ? T / down : 1);
+  const want = dev.map((x) => T + x * sq);
+  // a base de cada atributo vai aonde ele foi sorteado e o crescimento, aonde a perfeição foi; os tetos da raça
+  // cortam, então tudo desliza junto (delta) até a média dar exatamente a perfeição sorteada (busca binária)
+  // (a conta de potentialAt com as faixas de cada atributo no nível 100 calculadas uma vez só)
+  const n = STAT_KEYS.length, L1 = MAX_LEVEL - 1, G0 = GROWTH_RANGE[0], G1 = GROWTH_RANGE[1];
+  const P = R.map((r) => {
+    const d = r.d, lo = Math.min(r.lo + d.growth * G0 * L1, d.cap), hi = Math.min(r.hi + d.growth * G1 * L1, d.cap);
+    return { blo: r.lo, bhi: r.hi, gk: d.growth, cap: d.cap, lo, span: hi - lo };
+  });
+  const at = (q, lo, hi) => (q >= 1 ? hi : q <= 0 ? lo : lo + q * (hi - lo));
+  const avgAt = (delta) => {
+    const gm = at(T + delta, G0, G1);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const c = P[i], b = at(want[i] + delta, c.blo, c.bhi);
+      sum += c.span > 0 ? clamp((Math.min(b + c.gk * gm * L1, c.cap) - c.lo) / c.span, 0, 1) : 1;
+    }
+    return sum / n;
+  };
+  let a = -1, b = 1;
+  for (let it = 0; it < 48; it++) { const m = (a + b) / 2; if (avgAt(m) < T) a = m; else b = m; }
+  const delta = (a + b) / 2;
+  STAT_KEYS.forEach((k, i) => { baseStats[k] = at(want[i] + delta, P[i].blo, P[i].bhi); });
+  return { baseStats, growthMult: at(T + delta, G0, G1), grade: g.id };
 }
 
 // Poder aproximado (só para exibição)

@@ -160,6 +160,15 @@ function createSocial(H) {
       ctx.after = () => world.setDnd(ctx.account.id, a.on);
       return { dnd: p.dnd };
     };
+    // "Ocultar meus monstros para outros jogadores" (v0.46): os monstros da equipe continuam seguindo o treinador na
+    // tela do dono, mas o mundo não manda a fila aos outros (world.setFollowers, depois do comando)
+    Cmd['social.hideTeam'] = (ctx, a) => {
+      const p = H.need(ctx);
+      if (typeof a.on !== 'boolean') fail(400, 'Opção inválida.');
+      p.hideTeam = a.on;
+      ctx.dirty = true;
+      return { hideTeam: p.hideTeam };
+    };
   }
 
   // =============================================================
@@ -251,6 +260,17 @@ function createSocial(H) {
       if (o) { o.tradeId = null; send(o, { t: 'trade', trade: null, why: why || 'Troca cancelada.' }); }
     }
   }
+  // trava das trocas (v0.46; G.tradeLevelMax em js/monster.js): ninguém entrega nem recebe monstro de 5 ou mais níveis
+  // acima do seu maior monstro docilizado com poção. Devolvem o motivo da recusa (ou null)
+  const caughtTxt = (top) => (top ? 'do nível ' + top : 'nenhum ainda');
+  function levelGive(p, m) {
+    const max = H.G.tradeLevelMax(p);
+    return m.level > max ? m.name + ' (nível ' + m.level + ') não pode ser entregue: você só troca monstros até o nível ' + max + ', ' + (H.G.TRADE_LEVEL_GAP - 1) + ' acima do seu maior monstro docilizado com poção (' + caughtTxt(H.G.caughtTop(p)) + ').' : null;
+  }
+  function levelTake(p, name, m) {
+    const max = H.G.tradeLevelMax(p);
+    return m.level > max ? m.name + ' (nível ' + m.level + ') está acima do que ' + name + ' pode receber: até o nível ' + max + ' (' + (H.G.TRADE_LEVEL_GAP - 1) + ' acima do maior monstro que ' + name + ' docilizou com poção).' : null;
+  }
   // confere uma oferta contra o progresso atual do jogador; devolve a oferta "limpa" e o que o outro vê
   function checkOffer(p, a) {
     const off = emptyOffer();
@@ -262,6 +282,7 @@ function createSocial(H) {
       off.monsters.push(id);
     }
     if (Object.keys(p.monsters).length - ids.length < 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
+    for (const id of ids) { const why = levelGive(p, p.monsters[id]); if (why) fail(409, why); }
     const gold = a.gold == null ? 0 : a.gold;
     if (!Number.isInteger(gold) || gold < 0 || gold > 10000000) fail(400, 'Ouro inválido.');
     if (gold > p.gold) fail(409, 'Você não tem esse ouro.');
@@ -312,10 +333,15 @@ function createSocial(H) {
         if (!pa || !pb || pa.phase !== 'playing' || pb.phase !== 'playing') fail(409, 'Troca cancelada.');
         const oa = checkOffer(pa, tr.offer[tr.a]).off, ob = checkOffer(pb, tr.offer[tr.b]).off;
         const nameA = (db.characterByAccount(tr.a) || {}).name || '?', nameB = (db.characterByAccount(tr.b) || {}).name || '?';
+        // (v0.46) quem recebe: nada 5 ou mais níveis acima do maior monstro que ele docilizou (antes de mexer em nada)
+        for (const [from, to, off, toName] of [[pa, pb, oa, nameB], [pb, pa, ob, nameA]]) {
+          for (const id of off.monsters) { const why = levelTake(to, toName, from.monsters[id]); if (why) fail(409, why); }
+        }
         const move = (from, to, off, toName, fromName) => {
           for (const id of off.monsters) {
             const m = from.monsters[id];
             removeMonster(from, id);
+            delete m.caught;   // (v0.46) quem recebe não o docilizou
             if (to.monsters[m.id]) m.id = H.newId('m');
             H.addMonster(to, m);
             H.progress.seen(to, m);
@@ -520,8 +546,13 @@ function createSocial(H) {
       const tr = myTrade(s);
       if (!tr) return;
       let r;
-      try { r = checkOffer(H.upgrade(db.loadPlayer(s.accountId)), a); }
-      catch (e) { err(s, e.status ? e.message : 'Oferta inválida.'); return; }
+      try {
+        r = checkOffer(H.upgrade(db.loadPlayer(s.accountId)), a);
+        // (v0.46) e se o outro pode receber cada monstro (a troca confere de novo na hora)
+        const otherId = tradeOther(tr, s.accountId), o = world.sessionOf(otherId);
+        const po = r.off.monsters.length ? H.upgrade(db.loadPlayer(otherId)) : null;
+        if (po) for (const m of r.shown.monsters) { const why = levelTake(po, o ? o.char.name : 'o outro jogador', m); if (why) fail(409, why); }
+      } catch (e) { err(s, e.status ? e.message : 'Oferta inválida.'); return; }
       tr.offer[s.accountId] = r.off;
       tr.shown[s.accountId] = r.shown;
       for (const id of [tr.a, tr.b]) { tr.ready[id] = false; tr.confirm[id] = false; }   // mudou a oferta: todos conferem de novo

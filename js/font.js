@@ -4,6 +4,11 @@
 // para textos desenhados no canvas. Funciona offline.
 // =============================================================
 
+// Frações de pixel (v0.46): o mapa é desenhado com a câmera andando em frações de pixel (WorldView.K por pixel do
+// mundo), para a tela não tremer na diagonal; enquanto ele desenha, PX.sub = K e o que arredonda posições (as letras,
+// as elipses) arredonda para essas frações. Fora do mapa, PX.sub = 1 (pixels inteiros, como sempre)
+const PX = { sub: 1, snap(v) { return this.sub > 1 ? Math.round(v * this.sub) / this.sub : Math.round(v); } };
+
 const PixelFont = (() => {
   const G = {
     'A': ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
@@ -193,7 +198,7 @@ const PixelFont = (() => {
     if (opts.align === 'center') dx = x - Math.round(w / 2);
     else if (opts.align === 'right') dx = x - w;
     const pad = outline ? scale : 0;
-    ctx.drawImage(c, Math.round(dx - pad), Math.round(y - (isSmall ? 1 : 2) * scale - pad));
+    ctx.drawImage(c, PX.snap(dx - pad), PX.snap(y - (isSmall ? 1 : 2) * scale - pad));
     return w;
   }
 

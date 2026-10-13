@@ -391,6 +391,42 @@ const { check, section } = sb;
       check('em terra: guarda a sela', r.status === 200 && !r.json.state.gear.sela);
     }
 
+    // ---------------- v0.46: a perfeição dos monstros no mapa (colar Visão do Outro Mundo e Traje de Apoiador) ----------------
+    section('Visão do Outro Mundo: a perfeição dos monstros no mapa');
+    {
+      const bq = T.content().maps.bosque;
+      await T.teleport(A, 'bosque', bq.spawn[0], bq.spawn[1]);
+      const lastMsg = (pred) => A.c.msgs.slice().reverse().find(pred);
+      const plain = lastMsg((x) => x.t === 'map' && x.map.id === 'bosque');
+      check('sem o colar: o mapa não traz a perfeição de nenhum monstro (ela só aparece depois de vencer)', plain && plain.monsters.length > 0 && plain.monsters.every((x) => x.pf === undefined));
+      const inst = () => [...T.world._debug.channels.get('bosque')].find((i) => i.players.has(T.accId('ana_job')));
+      const bestPf = (m) => { let b = null; for (const x of [m.mon].concat(m.pack || [])) { const q = G.monsterPerfection(x); if (!b || q.pct > b.p) b = { p: q.pct, g: q.grade.id }; } return b; };
+      T.grant('ana_job', (p) => { p.items.j_colar_visao = 1; });
+      A.c.drain();
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'j_colar_visao' });
+      m = await A.c.waitFor((x) => x.t === 'mpf', 3000);
+      const mons = [...inst().monsters.values()];
+      check('equipou o colar: o mundo manda a perfeição de cada monstro do mapa (no bando, a do melhor)', r.status === 200 && m && m.pf && mons.length > 0
+        && mons.every((x) => m.pf[x.id] && m.pf[x.id].p === bestPf(x).p && m.pf[x.id].g === bestPf(x).g), JSON.stringify(m && m.pf));
+      await T.teleport(A, 'bosque', bq.spawn[0], bq.spawn[1]);
+      const seen = lastMsg((x) => x.t === 'map' && x.map.id === 'bosque');
+      check('... e o mapa que chega já vem com ela (só para quem tem o colar)', seen && seen.monsters.length > 0 && seen.monsters.every((x) => x.pf && Number.isInteger(x.pf.p) && G.PERFECTION_GRADES.some((g) => g.id === x.pf.g)));
+      A.c.drain();
+      r = await T.cmd(A.token, 'jobs.unequip', { slot: 'colar' });
+      m = await A.c.waitFor((x) => x.t === 'mpf', 3000);
+      check('tirou o colar: a perfeição sai do mapa', r.status === 200 && m && m.pf === null);
+      // o Traje de Apoiador Oficial (skin do Pacote do Apoiador) dá a mesma visão
+      T.grant('ana_job', (p) => { p.items.sk_apoiador = 1; });
+      A.c.drain();
+      r = await T.cmd(A.token, 'jobs.equip', { item: 'sk_apoiador' });
+      m = await A.c.waitFor((x) => x.t === 'mpf', 3000);
+      check('o Traje de Apoiador Oficial também mostra a perfeição (e veste a roupa de apoiador)', r.status === 200 && m && m.pf && Object.keys(m.pf).length > 0 && r.json.state.gear.skin === 'sk_apoiador');
+      A.c.drain();
+      await T.cmd(A.token, 'jobs.unequip', { slot: 'skin' });
+      await A.c.waitFor((x) => x.t === 'mpf', 3000);
+      await T.teleport(A, 'vila', vila.spawn[0], vila.spawn[1]);
+    }
+
     // ---------------- Caçador ----------------
     section('Caçador');
     T.grant('bia_job', (p) => { for (const id of p.team) { const x = p.monsters[id]; x.level = 40; x.hpFrac = 1; x.ko = false; } p.items.t_trapper_1 = 1; p.energy = { v: 200, t: Date.now() }; });
@@ -517,8 +553,8 @@ const { check, section } = sb;
     section('Mais 10 receitas por profissão de fabricação (v0.30), todas com efeito');
     {
       const before = { cook: 34, alchemist: 12, jeweler: 22, tamer: 13, tailor: 11, smith: 50 };
-      // (as receitas de evento, v0.31, ficam fora da conta: vêm só do evento)
-      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j && !G.JOB_RECIPES[id].event).length;
+      // (as receitas de evento, v0.31, ficam fora da conta: vêm só do evento; e o colar Visão do Outro Mundo, v0.46, também)
+      const count = (j) => G.JOB_RECIPE_IDS.filter((id) => G.JOB_RECIPES[id].job === j && !G.JOB_RECIPES[id].event && id !== 'colar_visao').length;
       check('cada profissão de fabricação tem 10 receitas a mais que na v0.29', G.CRAFT_JOB_IDS.every((j) => count(j) === before[j] + 10), G.CRAFT_JOB_IDS.map((j) => j + ' ' + count(j)).join(', '));
       const noFx = [];
       for (const id of G.JOB_RECIPE_IDS) {

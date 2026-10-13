@@ -144,7 +144,7 @@ function createMarket(H) {
       if (a.element != null && a.element !== '') f.element = H.oneOf(a.element, G.ELEMENT_IDS, 'Elemento');
       f.minLevel = a.minLevel != null ? int(a.minLevel, 'Nível', 1, 100) : 1;
       f.maxLevel = a.maxLevel != null ? int(a.maxLevel, 'Nível', 1, 100) : 100;
-      return { offers: db.monsterOffers(f, now(), 40).map((o) => view(o, ctx.account.id)), fee: G.MARKET_FEE };
+      return { offers: db.monsterOffers(f, now(), 40).map((o) => view(o, ctx.account.id)), fee: G.MARKET_FEE, levelMax: G.tradeLevelMax(ctx.p) };
     };
     // minhas ofertas abertas e as últimas fechadas
     Cmd['market.mine'] = (ctx) => {
@@ -178,6 +178,9 @@ function createMarket(H) {
         const m = H.own(p, a.monster);
         if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser vendido.');
         if (Object.keys(p.monsters).length <= 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
+        // trava das trocas (v0.46): nada 5 ou mais níveis acima do seu maior monstro docilizado com poção
+        const max = G.tradeLevelMax(p);
+        if (m.level > max) fail(409, m.name + ' (nível ' + m.level + ') não pode ser vendido: você só negocia monstros até o nível ' + max + ', ' + (G.TRADE_LEVEL_GAP - 1) + ' acima do seu maior monstro docilizado com poção.');
         H.social.removeMonster(p, m.id);
         Object.assign(o, { qty: 1, unit: price, monster: H.clone(m), family: m.family, element: m.element, level: m.level });
       } else {
@@ -226,6 +229,10 @@ function createMarket(H) {
         else if (o.kind === 'item') { const g = goods(o.item); if (!g) fail(409, 'Essa oferta não está mais disponível.'); goodsGive(me, g, o.qty); }
         else {
           const m = o.monster;
+          // trava das trocas (v0.46): quem compra também não leva monstro 5 ou mais níveis acima do seu maior docilizado
+          const max = G.tradeLevelMax(me);
+          if (m.level > max) fail(409, m.name + ' (nível ' + m.level + ') está acima do que você pode receber: até o nível ' + max + ', ' + (G.TRADE_LEVEL_GAP - 1) + ' acima do seu maior monstro docilizado com poção.');
+          delete m.caught;   // quem compra não o docilizou
           if (me.monsters[m.id]) m.id = H.newId('m');
           H.addMonster(me, m);
           H.progress.seen(me, m);

@@ -107,7 +107,7 @@ const HUD = { panel: '#1f3a42', border: '#2b4c51', outline: '#081014', text: '#c
 
 // elipse cheia em pixels
 function pxEllipse(ctx, cx, cy, rx, ry) {
-  cx = Math.round(cx); cy = Math.round(cy);
+  if (typeof PX !== 'undefined') { cx = PX.snap(cx); cy = PX.snap(cy); } else { cx = Math.round(cx); cy = Math.round(cy); }
   const R = Math.max(1, Math.round(ry));
   for (let dy = -R; dy <= R; dy++) {
     const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy / (ry || 1)) * (dy / (ry || 1)))));

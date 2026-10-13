@@ -483,17 +483,27 @@ const { check, section } = sb;
     let sbb = await T.state(B);
     check('atender o pedido: entrega o DNA e recebe os cristais menos a taxa', r.status === 200 && sa.dna === 4000 && sa.crystals === 12 - G.marketFee(12) + 30 - G.marketFee(30) && sbb.dna === 1000);
     // monstro à venda
-    T.grant('ana_eco', (p) => { const base = p.monsters[p.team[0]]; const m = JSON.parse(JSON.stringify(base)); m.id = 'mVenda1'; m.name = 'Vendido'; p.monsters[m.id] = m; p.reserve.push(m.id); });
+    // (o vendido é do nível 12; v0.46, trava das trocas: ninguém vende nem compra monstro 5 ou mais níveis acima do seu
+    // maior monstro docilizado com poção, m.caught)
+    T.grant('ana_eco', (p) => { const base = p.monsters[p.team[0]]; const m = JSON.parse(JSON.stringify(base)); m.id = 'mVenda1'; m.name = 'Vendido'; m.level = 12; m.xp = 0; p.monsters[m.id] = m; p.reserve.push(m.id); for (const id of Object.keys(p.monsters)) delete p.monsters[id].caught; });
+    T.grant('bia_eco', (p) => { for (const id of Object.keys(p.monsters)) delete p.monsters[id].caught; });
+    r = await T.cmd(A.token, 'market.create', { kind: 'monster', monster: 'mVenda1', price: 50 });
+    check('trava das trocas: vender monstro 5+ níveis acima do seu maior docilizado com poção, recusado', r.status === 409 && /não pode ser vendido/.test(r.json.error) && /até o nível 4,/.test(r.json.error), r.json.error);
+    T.grant('ana_eco', (p) => { p.monsters.mVenda1.caught = true; });
     r = await T.cmd(A.token, 'market.create', { kind: 'monster', monster: 'mVenda1', price: 50 });
     const offMon = r.json.offer;
     check('monstro à venda sai da coleção', r.status === 200 && !r.json.state.monsters.mVenda1 && offMon.monster.name === 'Vendido');
     r = await T.cmd(B.token, 'market.monsters', { family: offMon.monster.family });
-    check('busca de monstros por família', r.status === 200 && r.json.offers.some((o) => o.id === offMon.id));
+    check('busca de monstros por família (com o limite de troca de quem busca)', r.status === 200 && r.json.offers.some((o) => o.id === offMon.id) && r.json.levelMax === 4);
     r = await T.cmd(B.token, 'market.monsters', { family: 'dragao' });
     check('família inventada: recusada', r.status === 400);
+    r = await T.cmd(B.token, 'market.fill', { id: offMon.id });
+    check('... e comprar monstro 5+ níveis acima do seu maior docilizado também (os cristais ficam)', r.status === 409 && /acima do que você pode receber: até o nível 4,/.test(r.json.error), r.json.error);
+    T.grant('bia_eco', (p) => { const b = JSON.parse(JSON.stringify(p.monsters[p.team[0]])); b.id = 'mBiaDocil'; b.level = 8; b.xp = 0; b.caught = true; p.monsters[b.id] = b; p.reserve.push(b.id); });
     const crB = (await T.state(B)).crystals;
     r = await T.cmd(B.token, 'market.fill', { id: offMon.id });
     check('compra de monstro: vai para a coleção de quem comprou', r.status === 200 && Object.values(r.json.state.monsters).some((m) => m.name === 'Vendido') && r.json.state.crystals === crB - 50);
+    check('... sem a marca de docilizado (não foi quem comprou que docilizou)', r.status === 200 && Object.values(r.json.state.monsters).some((m) => m.name === 'Vendido' && !m.caught));
     // cancelar devolve
     r = await T.cmd(A.token, 'market.create', { kind: 'gold', side: 'sell', qty: 1000, price: 5 });
     const offC = r.json.offer;
@@ -567,6 +577,11 @@ const { check, section } = sb;
       JSON.stringify(r.json.state ? { gold: stP1.gold - stP.gold, dna: stP1.dna - stP.dna, crystals: stP1.crystals - stP.crystals, ach: achP } : r.json));
     r = await T.cmd(B.token, 'store.test', { product: 'pacote_inicial' });
     check('pacote inicial só uma vez por conta', r.status === 409);
+    // v0.46: o Pacote do Apoiador Oficial (R$ 90): o título e o traje que mostra a perfeição dos monstros no mapa
+    r = await T.cmd(B.token, 'store.test', { product: 'pacote_apoiador' });
+    check('pacote do apoiador: o Traje de Apoiador Oficial e o título Apoiador Oficial', r.status === 200 && r.json.state.items.sk_apoiador === 1 && r.json.state.titles.includes('Apoiador Oficial'), JSON.stringify(r.json.error || ''));
+    r = await T.cmd(B.token, 'store.test', { product: 'pacote_apoiador' });
+    check('pacote do apoiador só uma vez por conta', r.status === 409);
     r = await T.cmd(B.token, 'store.test', { product: 'nao_existe' });
     check('pacote inventado: recusado', r.status === 404);
     r = await T.cmd(B.token, 'store.test', { product: 'passe_30_dias' });
@@ -577,7 +592,7 @@ const { check, section } = sb;
     r = await T.cmd(B.token, 'store.pass');
     check('passe: uma vez por dia', r.status === 409);
     r = await T.cmd(B.token, 'store.history');
-    check('histórico de compras do jogador', r.status === 200 && r.json.purchases.length === 3 && r.json.purchases.every((x) => x.provider === 'teste' && x.status === 'credited'));
+    check('histórico de compras do jogador', r.status === 200 && r.json.purchases.length === 4 && r.json.purchases.every((x) => x.provider === 'teste' && x.status === 'credited'));
     r = await T.cmd(B.token, 'crystals.log');
     check('extrato mostra as compras', r.json.log.some((e) => /compra: Bolsa de Cristais/.test(e.reason) && e.delta === 330));
     r = await T.req('GET', '/.well-known/assetlinks.json');
