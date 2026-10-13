@@ -1,7 +1,9 @@
-# Beast Arena — v0.47.1 · loja à vista, ofertas no canto do mapa, equipe mais junta e a conta de teste do administrador, no ar em www.beast-arena.com
+# Beast Arena — v0.47.2 · loja à vista, ofertas no canto do mapa, equipe mais junta e a conta de teste do administrador, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.47.2, uma correção:** a lista de Eventos dava o erro "sub is not defined" para quem já tinha a Caçada aos Soberanos (quem venceu A Verdade e a conta de teste da administração depois do *Liberar tudo*) e não mostrava nada; agora abre com a Caçada e os eventos, e a explicação da Caçada fica no "?" do cabeçalho. Os testes passaram a conferir que nenhum script da tela usa um nome que não existe.
 
 **Na v0.47.1 vêm uns ajustes pequenos.** A **conta de teste do administrador**: em *Menu › Ajustes › Moderação › Admin*, o botão **Liberar tudo** dá à própria conta do administrador ouro, cristais, DNA e energia, todos os itens e poções, todos os títulos e visuais, as profissões no nível 10 com as receitas, o Passe de Temporada premium, **um monstro perfeito (SS, 100%) nível 90 de cada raça** e todos os mapas abertos, com a Caçada aos Soberanos, sem concluir a história; e o `ADMIN_USERS` agora aceita o nome do personagem (`ADMIN_USERS=Samu`). A **tela inicial ficou só com o logotipo** (sem a frase "Monstros únicos · Batalhas táticas"), o **"Ocultar os monstros de outros jogadores" vem ligado** e a **barra de cima cabe** em celulares estreitos mesmo com valores altos. Detalhes em [Ajustes antes dos testes (v0.47.1)](#ajustes-antes-dos-testes-v0471).
 
@@ -385,6 +387,12 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Correção da v0.47.2
+
+| O que | Como ficou |
+|---|---|
+| **Eventos com a Caçada aos Soberanos** ("quando cliquei em eventos recebi o seguinte erro: Sub is not defined") | A reforma da interface da v0.45 levou a explicação da tela de Eventos para o "?" do cabeçalho, mas deixou uma linha que ainda escrevia no parágrafo antigo, e ela só rodava quando a Caçada estava na lista: quem já tinha vencido A Verdade (e a conta de teste, que abre a Caçada no *Liberar tudo*) via o erro e a lista vazia. Agora a lista abre com a Caçada e os eventos, e o "?" explica a Caçada quando ela está lá. Para erros assim não voltarem, os testes leem todos os scripts da tela e conferem que todo nome usado existe (`tools/nomes-soltos.js`); a mesma varredura, feita também com o ESLint no código da tela e do servidor, não achou outro caso |
 
 ## Ajustes antes dos testes (v0.47.1)
 

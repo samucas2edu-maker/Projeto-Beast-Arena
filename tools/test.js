@@ -3105,6 +3105,87 @@ section('Ajustes da v0.47.1: a tela inicial, a barra de cima e o "liberar tudo" 
     && /if \(m\.admin\) fail\(409/.test(read('server/market.js')) && /if \(m\.admin\) fail\(409/.test(read('server/social.js')));
 }
 
+section('Código da tela sem nome solto (v0.47.2): o "sub is not defined" da lista de Eventos com a Caçada aos Soberanos');
+{
+  // a reforma da v0.45 tirou o parágrafo `sub` da lista de Eventos e deixou a linha que escrevia nele quando a Caçada
+  // está na lista: só quem já tinha vencido A Verdade (ou a conta de teste da administração) via o erro. A conferência
+  // lê todos os scripts do index.html (tools/nomes-soltos.js, com o acorn de dentro do Node)
+  const { spawnSync } = require('child_process');
+  const tool = path.join(ROOT, 'tools/nomes-soltos.js');
+  const run = (sources) => {
+    const r = spawnSync(process.execPath, ['--expose-internals', tool].concat(sources ? ['--stdin'] : []), { input: sources ? JSON.stringify(sources) : undefined, encoding: 'utf8' });
+    try { return JSON.parse(r.stdout); } catch (e) { return { error: (r.stderr || r.stdout || String(r.error)).slice(0, 300) }; }
+  };
+  const where = (r) => r.error || r.free.map((f) => f.file + ':' + f.line + ' ' + f.name).join(', ');
+  const all = run();
+  if (all.skip) console.log('  (pulado: ' + all.skip + ')');
+  else {
+    check('todo nome que os scripts do index.html usam está declarado num deles ou é do navegador (se for do navegador, entra em BROWSER de tools/nomes-soltos.js)',
+      !all.error && all.files > 50 && all.free.length === 0, where(all));
+    // a conferência acha o erro da v0.47.1 e os outros jeitos de usar um nome fora de onde ele existe...
+    const velho = run([{ file: 'velho.js', code: [
+      "const Telas = { eventos() { Jogo.carregar(async () => { const r = await Jogo.pedir('events.list'); if (r.events.some((e) => e.kind === 'cacada')) sub.textContent = 'x'; }); } };",
+      "const Jogo = { carregar(f) { return f(); }, pedir: async () => ({ events: [] }) };",
+      '{ let doBloco = 1; console.log(doBloco); } console.log(doBloco);',
+      'try { null.x; } catch (doCatch) { console.log(doCatch); } console.log(doCatch);',
+      'const seta = (doParametro) => doParametro; console.log(doParametro, seta);',
+      'for (let doLaco = 0; doLaco < 1; doLaco++) { console.log(doLaco); } console.log(doLaco);',
+      'const C = class Interna { m() { return Interna; } }; console.log(Interna, C);',
+      'const h = function nomeInterno() { return nomeInterno; }; console.log(nomeInterno, h);',
+      '({ semDeclarar } = {});',
+      'const o = { naoExiste }; console.log(o);',
+      'function g(a = faltou) { return a; } console.log(g);',
+      'console.log(`${tampouco}`, Telas);',
+    ].join('\n') }]);
+    const want = ['sub', 'doBloco', 'doCatch', 'doParametro', 'doLaco', 'Interna', 'nomeInterno', 'semDeclarar', 'naoExiste', 'faltou', 'tampouco'];
+    check('acha o "sub" solto da lista de Eventos e os nomes usados fora do bloco, do catch, da função, do laço e da classe',
+      !velho.error && velho.free.length === want.length && want.every((n) => velho.free.some((f) => f.name === n)), where(velho));
+    // ...e não reclama de código certo (escopos, desestruturação, classes, rótulos, typeof de quem talvez não exista)
+    const certo = run([{ file: 'certo.js', code: [
+      "'use strict';",
+      'const Base = { a: 1, lista: [1, 2] };',
+      'function soma(x, { y = 1, z: [w = x] = [] } = {}, ...resto) { var v = x + y + w + resto.length; return arguments.length + v; }',
+      'class Caixa extends Object {',
+      '  static total = 1;',
+      '  #segredo = 2;',
+      '  campo = Caixa.total;',
+      '  constructor() { super(); this.q = Caixa.total; }',
+      '  get segredo() { return this.#segredo; }',
+      '  static { var t = 1; this.u = t; }',
+      '  [Symbol.iterator]() { return Base.lista[Symbol.iterator](); }',
+      '}',
+      'const fat = function fatorial(n) { return n > 1 ? n * fatorial(n - 1) : 1; };',
+      'for (const [k, v] of Object.entries(Base)) console.log(k, v);',
+      'for (let i = 0; i < 2; i++) { let j = i; console.log(j); }',
+      'for (var idx in Base) console.log(idx);',
+      'console.log(idx);',
+      'fora: for (const a of [1]) { for (const b of [2]) { if (a === b) continue fora; break fora; } }',
+      "try { JSON.parse('{'); } catch { console.log('erro'); }",
+      "try { JSON.parse('{'); } catch ({ message }) { console.log(message); }",
+      "if (typeof talvezNaoExista !== 'undefined') console.log('existe');",
+      'let m, n;',
+      '({ m, n = 2 } = { m: 1 });',
+      '[m, n] = [n, m];',
+      'const obj = { m, [n]: 1, metodo() { return this; }, get g() { return m; }, set g(valor) { m = valor; } };',
+      'switch (m) { case 1: { const c = 1; console.log(c); break; } default: const d = 2; console.log(d); }',
+      'const seta = async (p = Base.a, q = p + 1) => { await null; return p + q; };',
+      'bloco: { break bloco; }',
+      'console.log(hoisted());',
+      'function hoisted() { return interno; var interno; }',
+      'function Construtor() { return new.target; }',
+      'const tagged = String.raw`a${m}b`;',
+      'const { a: renomeado, ...outros } = Base;',
+      'console.log(renomeado, outros, obj, seta, tagged, fat, soma, Construtor, new Caixa());',
+      'requestAnimationFrame(() => document.body && window.innerWidth);',
+    ].join('\n') }]);
+    check('não reclama de código certo (escopos, desestruturação, classes, rótulos, typeof de quem talvez não exista)', !certo.error && certo.free.length === 0, where(certo));
+  }
+  // a explicação da Caçada continua na lista: no "?" do cabeçalho, como as outras telas desde a v0.45
+  const ev = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8');
+  check('a lista de Eventos explica a Caçada aos Soberanos no "?" do cabeçalho quando ela está na lista',
+    /const headOf = \(hunt\) => UI\.screenHead\('Eventos', \{ hint: hunt\s*\? 'A Caçada aos Soberanos fica aqui todo dia/.test(ev) && /head\.replaceWith\(headOf\(!hunt\)\)/.test(ev));
+}
+
 section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do máximo da raça cada um nasceu');
 {
   // a conta: de 0 a 100, a mesma em qualquer nível, e as notas com as chances que o dono do jogo pediu (v0.46):
