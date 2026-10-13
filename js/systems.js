@@ -537,18 +537,11 @@ Object.assign(Screens, {
     Game.load(async () => {
       const r = await Net.cmd('achievements.list');
       if (Screens.current !== 'ach') return;
+      if (Game.s && Array.isArray(r.titles)) Game.s.titles = r.titles;   // a escolha de título lê daqui
       body.innerHTML = '';
-      const cur = Game.character ? Game.character.title : null;
-      const titleSel = el('select', null, [el('option', { value: '' }, 'Sem título')].concat(r.titles.map((t) => el('option', { value: t, selected: t === cur ? true : null }, t))));
-      body.appendChild(el('div', { class: 'panel' }, [
-        el('h2', null, 'Título'),
-        el('p', { class: 'small muted' }, 'O título aparece no seu perfil e para quem toca em você no mapa. Ganhe títulos com conquistas, missões e temporadas do Coliseu.'),
-        el('div', { class: 'row' }, [titleSel, el('button', { class: 'btn primary', disabled: !r.titles.length || null, onclick: () => Game.act(async () => {
-          const res = await Game.cmd('char.title', { title: titleSel.value || null });
-          Game.character = res.character;
-          UI.toast(res.character.title ? 'Título: ' + res.character.title : 'Sem título.', 'ok');
-        }) }, 'Usar')]),
-      ]));
+      // o título em uso e o botão de trocar (a escolha é a mesma do Menu e do mapa: Screens.titlePicker, v0.48)
+      const me = Screens.meCard();
+      if (me) body.appendChild(me);
       const done = r.achievements.filter((a) => a.done).length;
       body.appendChild(el('p', null, ['Conquistas: ', el('b', { class: 'gold-text' }, done + '/' + r.achievements.length)]));
       const list = r.achievements.slice().sort((a, b) => (!!a.done - !!b.done) || (b.value / b.target - a.value / a.target));

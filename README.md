@@ -1,7 +1,11 @@
-# Beast Arena — v0.47.1 · loja à vista, ofertas no canto do mapa, equipe mais junta e a conta de teste do administrador, no ar em www.beast-arena.com
+# Beast Arena — v0.48 · quadrúpedes com passo de verdade, título a um toque, loja à vista e ofertas no canto do mapa, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.48, os quadrúpedes andam de verdade.** Monstros, chefes e montarias de quatro patas trocaram as duas poses de pernas retas por um **passo de 8 quadros**: pernas de três ossos (o cotovelo, o punho que fecha no balanço, o joelho e o jarrete), **a pata parada no chão enquanto apoia** (o corpo passa por cima dela, sem patinar), o trote dos ágeis e o passo em quatro tempos dos pesados e dos chefes, e o corpo junto (sobe, desce, balança o peso e, nos répteis, serpenteia), com a cabeça mais firme e a cauda atrasada. Os corpos ficaram mais altos para as pernas aparecerem. E **trocar de título ficou a um toque**: o cartão com o seu personagem no alto do Menu, do Social e das Conquistas tem o botão **Trocar título**, e tocar no próprio personagem no mapa abre o mesmo atalho. Detalhes em [Quadrúpedes e título à mão (v0.48)](#quadrúpedes-e-título-à-mão-v048).
+
+**Na v0.47.2, uma correção:** a lista de Eventos dava o erro "sub is not defined" para quem já tinha a Caçada aos Soberanos (quem venceu A Verdade e a conta de teste da administração depois do *Liberar tudo*) e não mostrava nada; agora abre com a Caçada e os eventos, e a explicação da Caçada fica no "?" do cabeçalho. Os testes passaram a conferir que nenhum script da tela usa um nome que não existe.
 
 **Na v0.47.1 vêm uns ajustes pequenos.** A **conta de teste do administrador**: em *Menu › Ajustes › Moderação › Admin*, o botão **Liberar tudo** dá à própria conta do administrador ouro, cristais, DNA e energia, todos os itens e poções, todos os títulos e visuais, as profissões no nível 10 com as receitas, o Passe de Temporada premium, **um monstro perfeito (SS, 100%) nível 90 de cada raça** e todos os mapas abertos, com a Caçada aos Soberanos, sem concluir a história; e o `ADMIN_USERS` agora aceita o nome do personagem (`ADMIN_USERS=Samu`). A **tela inicial ficou só com o logotipo** (sem a frase "Monstros únicos · Batalhas táticas"), o **"Ocultar os monstros de outros jogadores" vem ligado** e a **barra de cima cabe** em celulares estreitos mesmo com valores altos. Detalhes em [Ajustes antes dos testes (v0.47.1)](#ajustes-antes-dos-testes-v0471).
 
@@ -385,6 +389,21 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Quadrúpedes e título à mão (v0.48)
+
+| O que | Como ficou |
+|---|---|
+| **Passo dos quadrúpedes** ("todos os monstros (principalmente bosses) e montarias que andam em quatro patas estão com a movimentação amadora e a estética") | O passo era duas poses: as pernas inteiras, retas, indo para a frente e para trás, e um quadro de "passagem" que só achatava o sprite. Agora é um **ciclo de 8 quadros** com **pernas de três ossos**: na dianteira o cotovelo dobra para trás e o punho fecha no balanço (a pata vira para trás); na traseira o joelho vai para a frente e o jarrete para trás. Cada pata tem a sua fase: os ágeis (Lobo, Galgo, Guepardo, Grifo, Unicórnio, Lagarto) **trotam** com as diagonais juntas; os pesados e os chefes (Leão, Tartaruga, Crocodilo, Dragão, Quimera, Centauro, Tigre da Nevasca, Rei do Bosque, Quimera Ômega, Senhor das Brasas, Hidra, Tartaruga-Mundo e Colosso de Pedra) andam **uma pata de cada vez**, três no chão quase o tempo todo. **A pata fica parada no chão enquanto apoia**: a luta e o mapa avançam o passo pela distância andada, então ela vai para trás o mesmo que o corpo anda (o teste mede). O corpo vai junto: sobe e desce a cada apoio, inclina, balança o peso de um lado para o outro (os répteis e o Senhor das Brasas também serpenteiam a coluna), a cabeça fica mais firme que o corpo e acena, e a cauda vem atrasada. O tremor dos chefes sai das passadas de verdade |
+| **Estética das pernas** | Os corpos ficaram mais altos para as pernas aparecerem (antes ficavam escondidas embaixo da barriga e da cabeça), com escápulas e ancas, ossos mais grossos em cima e a pata inclinando com o osso. O Colosso de Pedra anda apoiado nos punhos, como um gorila; a Tartaruga-Mundo em patas-pilar de elefante; o Senhor das Brasas, a Hidra e os lagartos de patas abertas, com o cotovelo para fora |
+| **Montarias de quatro patas** | O Lobo Cinzento, o Lince, a Tartaruga, o Lobo Alfa, o Tigre de Guerra e o Unicórnio continuam no galope (o assento do treinador acompanha), agora com pernas de três ossos: o punho e o jarrete dobram no ar e a pata gira com o osso; a Tartaruga anda de patas abertas |
+| **Título a um toque** ("precisamos facilitar o acesso ao menu de troca de títulos") | A troca ficava escondida no fim de *Diário › Conquistas*, numa lista suspensa. Agora o **cartão do seu personagem** (retrato, nome e título) fica no alto do *Menu*, do *Social* e das *Conquistas*, com o botão **Trocar título**; e **tocar no próprio personagem no mapa** abre um menu com *Trocar título*, *Ver meu perfil* e *Meu visual*. A janela mostra todos os seus títulos em botões grandes, os mais novos primeiro, com o de agora marcado: um toque já usa (o servidor confere que o título é seu) |
+
+## Correção da v0.47.2
+
+| O que | Como ficou |
+|---|---|
+| **Eventos com a Caçada aos Soberanos** ("quando cliquei em eventos recebi o seguinte erro: Sub is not defined") | A reforma da interface da v0.45 levou a explicação da tela de Eventos para o "?" do cabeçalho, mas deixou uma linha que ainda escrevia no parágrafo antigo, e ela só rodava quando a Caçada estava na lista: quem já tinha vencido A Verdade (e a conta de teste, que abre a Caçada no *Liberar tudo*) via o erro e a lista vazia. Agora a lista abre com a Caçada e os eventos, e o "?" explica a Caçada quando ela está lá. Para erros assim não voltarem, os testes leem todos os scripts da tela e conferem que todo nome usado existe (`tools/nomes-soltos.js`); a mesma varredura, feita também com o ESLint no código da tela e do servidor, não achou outro caso |
 
 ## Ajustes antes dos testes (v0.47.1)
 

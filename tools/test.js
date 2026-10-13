@@ -936,10 +936,11 @@ section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ri
   check('... e o corpo inteiro sobe e desce com a batida (mais alto no fim da descida que no alto da batida)',
     fly.every((m) => Models.build(m, { flyPh: 0.5 }).prims[0].bc[1] - Models.build(m, { flyPh: 0 }).prims[0].bc[1] > 0.5));
   const walker = mon({ family: 'canine', seed: 810 }), snake = Object.assign(mon({ family: 'reptile', seed: 811 }), { model: 'dama_das_aguas', size: 2.8 });
-  const steps = ['walkA', 'walkB', 'pass'];
+  // (v0.48: quem anda em quatro patas usa os quadros do ciclo do passo, step0..step7, no lugar de walkA, walkB e pass)
+  const steps = ['walkA', 'walkB', 'pass'], stepsOf = (m) => (Models.quad(m) ? MonsterSprites.QUAD : steps);
   check('quem voa usa os 6 quadros da batida e nenhum quadro de passo; quem anda não ganha quadros de voo',
-    fly.every((m) => MonsterSprites.FLY.every((p) => MonsterSprites.posesOf(m).includes(p)) && !steps.some((p) => MonsterSprites.posesOf(m).includes(p))) &&
-    !MonsterSprites.posesOf(walker).some((p) => /^fly/.test(p)) && steps.every((p) => MonsterSprites.posesOf(walker).includes(p)) &&
+    fly.every((m) => MonsterSprites.FLY.every((p) => MonsterSprites.posesOf(m).includes(p)) && !steps.concat(MonsterSprites.QUAD).some((p) => MonsterSprites.posesOf(m).includes(p))) &&
+    !MonsterSprites.posesOf(walker).some((p) => /^fly/.test(p)) && stepsOf(walker).every((p) => MonsterSprites.posesOf(walker).includes(p)) &&
     MonsterSprites.posesOf(snake).includes('walkC'));
   check('a fase da batida escolhe o quadro: uma batida passa pelos 6, em ordem, e a seguinte repete',
     JSON.stringify(Array.from({ length: 12 }, (_, i) => MonsterSprites.flapPose(i / 6 + 0.01))) === JSON.stringify(MonsterSprites.FLY.concat(MonsterSprites.FLY)));
@@ -951,6 +952,101 @@ section('Voo (v0.27): batida de asa anatômica, asas articuladas e o corpo no ri
   check('a luta, o mapa e a vitrine do título desenham o voador pelos quadros da batida (MonsterSprites.flapPose)',
     /out\.pose = MonsterSprites\.flapPose\(st\.flapPh\)/.test(src('js/render.js')) && /flapPose\(t, hz, ph\) \{ return MonsterSprites\.flapPose/.test(src('js/worldview.js')) &&
     /m\.fly \? MonsterSprites\.flapPose/.test(src('js/titleart.js')) && /fly = Models\.flies\(mon\)/.test(src('js/titleart.js')));   // a vitrine da tela inicial (v0.41)
+}
+
+section('Passo de quatro patas (v0.48): pernas de três ossos, a pata parada no chão e o corpo junto');
+{
+  // pedido do dono do jogo: "todos os monstros (principalmente bosses) e montarias que andam em quatro patas estão com a
+  // movimentação amadora e a estética"
+  const K = Models.kit, G = Models.G, d = (a, b) => K.v3.len(K.v3.sub(a, b)), src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const Q = MonsterSprites.QUAD;
+  check('o ciclo do passo tem 8 quadros (step0..step7), cada um uma fase do ciclo',
+    Models.STEP_FRAMES === 8 && Q.length === 8 && Q.every((p, i) => p === 'step' + i && MonsterSprites.POSES[p].p.walkPh === i / 8 && !MonsterSprites.POSES[p].sq));
+  // as andaduras: no trote as diagonais juntas; no passo, uma pata de cada vez (três no chão quase o tempo todo)
+  const phs = Array.from({ length: 256 }, (_, i) => i / 256);
+  const air = (g, ph) => K.gaitState({ walkPh: ph }, { gait: g }).legs.map((l, i) => (l.stance ? '' : i)).join('');
+  check('trote: as diagonais andam juntas (fl com hr, fr com hl) e sempre há duas patas no chão',
+    phs.every((ph) => ['', '03', '12'].includes(air('trot', ph))));
+  const lifts = [];
+  for (const ph of phs) for (const i of air('walk', ph)) if (!lifts.includes(+i) && !air('walk', ph - 1 / 256).includes(i)) lifts.push(+i);
+  check('passo em quatro tempos: nunca menos de 2 patas no chão, 3 ou mais em 90% do ciclo, e as patas saem na ordem dos quadrúpedes (traseira, dianteira do mesmo lado, depois o outro lado)',
+    phs.every((ph) => air('walk', ph).length <= 2) && phs.filter((ph) => air('walk', ph).length <= 1).length >= phs.length * 0.9 &&
+    JSON.stringify(lifts.slice(lifts.indexOf(2), lifts.indexOf(2) + 4).concat(lifts.slice(0, lifts.indexOf(2)))) === '[2,0,3,1]', lifts.join());
+  // a perna de três ossos: os ossos não mudam de tamanho e as juntas dobram para o lado certo
+  const L = [3, 2.6, 1.6], hip = [2, 7, 2];
+  let exact = true, side = true, planted = true;
+  for (const front of [true, false]) for (const leg of [null, { flex: 0, heel: 0 }, { flex: 1, heel: 0 }, { flex: 0.5, heel: 0 }, { flex: 0, heel: 1 }]) for (const foot of [[2, 0.9, 3], [2, 0.9, 0.5], [2, 2.5, 4], [2.4, 0.9, 1.4], [2, 0.9, 9]]) {
+    const c = K.legChain(hip, foot, L, front, leg), reach = d(hip, c.ank) <= (L[0] + L[1]) * 0.985;
+    if (d(c.foot, foot) > 1e-12 || Math.abs(d(c.ank, c.foot) - L[2]) > 1e-9) planted = false;
+    if (reach ? Math.abs(d(c.hip, c.knee) - L[0]) > 1e-6 || Math.abs(d(c.knee, c.ank) - L[1]) > 1e-6 : Math.abs(d(c.hip, c.knee) / d(c.knee, c.ank) - L[0] / L[1]) > 1e-6) exact = false;
+    if (reach && (front ? !(c.knee[2] < (c.hip[2] + c.ank[2]) / 2) : !(c.knee[2] > (c.hip[2] + c.ank[2]) / 2))) side = false;
+  }
+  check('perna de três ossos (legChain): a pata fica onde foi posta e o osso do pé nunca muda de tamanho', planted);
+  check('... os dois ossos de cima não mudam de tamanho quando alcançam (e, quando não alcançam, esticam por igual)', exact);
+  check('... o cotovelo da dianteira dobra para trás e o joelho da traseira para a frente', side);
+  const fold = (front, flex) => { const c = K.legChain(hip, [2, 0.9, 2], L, front, { flex, heel: 0 }); return c.ank[2] - c.foot[2]; };
+  check('... no balanço o punho da dianteira fecha (a pata vira para trás) e o jarrete da traseira dobra', fold(true, 1) > 1.4 && fold(true, 0) < 0.4 && fold(false, 1) < fold(false, 0) - 0.5);
+  // quem anda em quatro patas: as famílias e os chefes certos, e todos montam os 8 quadros (e o resto) sem conta quebrada
+  const QUAD_BODIES = { canine: [0, 1, 2, 3], feline: [0, 1, 2], reptile: [0, 1, 3], mythic: [0, 1, 2, 3], humanoid: [4] };
+  const QUAD_BOSSES = ['rei_do_bosque', 'colosso_de_pedra', 'senhor_das_brasas', 'hidra_do_brejo', 'tigre_da_nevasca', 'quimera_omega', 'tartaruga_mundo'];
+  const bodies = [];
+  for (const fam of FAMILY_IDS) for (let body = 0; body < 5; body++) bodies.push([fam, body, mon({ family: fam, seed: 830 + body, parts: { body, head: 1, arms: fam === 'mythic' ? 2 : 1, legs: 1 } })]);
+  const bosses = Object.keys(BOSS_MODELS).map((id) => [id, Object.assign(mon({ family: 'mythic', seed: 840 }), { model: id, size: 2.8 })]);
+  check('andam em quatro patas: Lobo, Buldogue, Galgo, Felpudo, Gato, Leão, Guepardo, Lagarto, Tartaruga, Crocodilo, Centauro e os míticos sem asas; mais ninguém',
+    bodies.every(([fam, body, m]) => Models.quad(m) === (QUAD_BODIES[fam] || []).includes(body)) &&
+    !Models.quad(mon({ family: 'mythic', seed: 845, parts: { body: 0, head: 0, arms: 0, legs: 0 } })), bodies.filter(([fam, body, m]) => Models.quad(m) !== (QUAD_BODIES[fam] || []).includes(body)).map(([f, b]) => f + b).join());
+  check('... e os chefes de quatro patas (Tigre, Rei do Bosque, Quimera, Senhor das Brasas, Hidra, Tartaruga-Mundo e Colosso)',
+    bosses.every(([id, m]) => Models.quad(m) === QUAD_BOSSES.includes(id)), bosses.filter(([id, m]) => Models.quad(m) !== QUAD_BOSSES.includes(id)).map(([id]) => id).join());
+  const finite = (B) => B.prims.length > 0 && B.prims.every((p) => p.bc.every(Number.isFinite) && Number.isFinite(p.br) && (!p.m || p.m.every(Number.isFinite)));
+  const quads = bodies.filter(([, , m]) => Models.quad(m)).map(([, , m]) => m).concat(bosses.filter(([, m]) => Models.quad(m)).map(([, m]) => m));
+  const POSES4 = Q.concat(['idle', 'breath', 'atk', 'windup', 'hurt', 'jump', 'ko1', 'ko3']);
+  check('todo quadrúpede monta os 8 quadros do passo, parado, golpe, preparação, dano, pulo e desmaio sem conta quebrada',
+    quads.every((m) => POSES4.every((p) => finite(Models.build(m, MonsterSprites.POSES[p].p)))));
+  check('... e só os quadros dele: os 8 do passo, nenhum walkA/walkB/pass; quem anda de pé continua com os de sempre',
+    quads.every((m) => Q.every((p) => MonsterSprites.posesOf(m).includes(p)) && !['walkA', 'walkB', 'pass'].some((p) => MonsterSprites.posesOf(m).includes(p))) &&
+    bodies.filter(([, , m]) => !Models.quad(m) && !Models.flies(m)).every(([, , m]) => !MonsterSprites.posesOf(m).some((p) => /^step/.test(p))));
+  check('o quadro sai da fase: um ciclo passa pelos 8 em ordem; quem anda de pé alterna walkA, passagem, walkB, passagem',
+    JSON.stringify(Array.from({ length: 16 }, (_, i) => MonsterSprites.stepPose(quads[0], i / 8 + 0.01))) === JSON.stringify(Q.concat(Q)) &&
+    JSON.stringify([0, 0.25, 0.5, 0.75].map((ph) => MonsterSprites.stepPose(bodies.find(([f]) => f === 'humanoid')[2], ph + 0.01))) === JSON.stringify(['walkA', 'pass', 'walkB', 'pass']));
+  // a pata parada no chão acompanha o chão: enquanto apoia, ela vai para trás exatamente o que o corpo anda (a tela avança
+  // a fase pela distância andada, Models.stepLength), sem subir nem descer
+  const pawAt = (m, ph, g) => { const ps = Models.build(m, { walkPh: ph }).prims.filter((p) => p.g === g); let lo = ps[0]; for (const p of ps) if (p.bc[1] < lo.bc[1]) lo = p; return lo.bc; };
+  const slide = (m, a, b) => { const p1 = pawAt(m, a, G.fl), p2 = pawAt(m, b, G.fl); return Math.abs(p2[2] - p1[2] + Models.stepLength(m) * (b - a)) + Math.abs(p2[1] - p1[1]) + Math.abs(p2[0] - p1[0]); };
+  const lobo = mon({ family: 'canine', seed: 850, parts: { body: 0, head: 0, arms: 0, legs: 0 } }), tigre = bosses.find(([id]) => id === 'tigre_da_nevasca')[1];
+  check('a pata no apoio não patina: anda para trás o mesmo que o corpo anda para a frente (trote do Lobo e passo do Tigre)',
+    slide(lobo, 0.1, 0.4) < 1e-6 && slide(tigre, 0.3, 0.7) < 1e-6, slide(lobo, 0.1, 0.4) + ' / ' + slide(tigre, 0.3, 0.7));
+  const bodyY = (m) => Q.map((p) => { const ps = Models.build(m, MonsterSprites.POSES[p].p).prims.filter((q) => q.g === G.body); return ps[0].bc[1]; });
+  check('o corpo sobe e desce no passo (dentro do quadro, sem esticar o sprite)', quads.every((m) => { const y = bodyY(m); return Math.max(...y) - Math.min(...y) > 0.05; }));
+  let lands = true;
+  for (const m of [lobo, tigre]) { let n = 0; for (let i = 0; i < 256; i++) if (Models.footfall(m, i / 256, (i + 1) / 256)) n++; if (n !== 2) lands = false; }
+  check('as patas da frente pousam duas vezes por ciclo (a tela treme com as passadas dos chefes nesses quadros)', lands && Models.footfall(tigre, 0, 1) && !Models.footfall(tigre, 0.5, 0.5));
+  check('a luta, o mapa e o gerador escolhem o quadro pela fase do passo e avançam pela passada de cada um',
+    /Models\.stepLength\(f\.mon\)/.test(src('js/render.js')) && /out\.pose = MonsterSprites\.stepPose\(f\.mon, st\.walkPh\)/.test(src('js/render.js')) &&
+    /out\.land = Models\.footfall\(/.test(src('js/render.js')) && /f\.boss && an\.land/.test(src('js/render.js')) &&
+    /stepOf\(mon, walkPh\) \{ return MonsterSprites\.stepPose\(mon, Models\.quad\(mon\)/.test(src('js/worldview.js')) && !/'walkA', 'pass', 'walkB', 'pass'\]\[/.test(src('js/worldview.js')) &&
+    /Models\.quad\(a\.mon\)\) drawInto\(a\.canvas, a, MonsterSprites\.stepPose\(/.test(src('tools/gerador.html')));
+  check('nenhum modelo usa mais o passo antigo de duas poses (quadLegs saiu do kit)', !/quadLegs\(/.test(src('js/models.js')) &&
+    ['canine', 'feline', 'reptile', 'mythic', 'humanoid', 'bosses'].every((f) => !/\bquadLegs\(/.test(src('js/models/' + f + '.js')) && /legChain\(/.test(src('js/models/' + f + '.js'))));
+  // as montarias de quatro patas: pernas de três ossos, a pata girando com o osso no galope
+  const pawM = (id, pose) => { const ps = Mounts.build(id, pose).prims.filter((p) => p.g === 10 && p.t === 0); let lo = ps[0]; for (const p of ps) if (p.bc[1] < lo.bc[1]) lo = p; return lo; };
+  check('montarias de quatro patas: pernas de três ossos (o punho e o jarrete dobram no galope) e a pata gira com o osso',
+    /function leg3\(/.test(src('js/models/mounts.js')) && (src('js/models/mounts.js').match(/leg3\(B, hip, ftp/g) || []).length >= 2 &&
+    !pawM('lobo', 'idle').m && Array.from({ length: Mounts.RUN }, (_, i) => pawM('lobo', 'run' + i)).some((p) => p.m) &&
+    ['lobo', 'lince', 'loboAlfa', 'tigre', 'unicornio', 'tartaruga'].every((id) => Array.from({ length: Mounts.RUN }, (_, i) => finite(Mounts.build(id, 'run' + i))).every(Boolean)));
+}
+
+section('Troca de título à mão (v0.48)');
+{
+  // pedido do dono do jogo: "precisamos facilitar o acesso ao menu de troca de títulos"
+  const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  check('a janela dos títulos lista os que o jogador tem (e "Sem título") e troca com um toque pelo servidor (char.title)',
+    /titlePicker\(\) \{/.test(src('js/social.js')) && /Game\.cmd\('char\.title', \{ title: t \}\)/.test(src('js/social.js')) && /'Sem título'/.test(src('js/social.js')));
+  check('o cartão do jogador com o botão "Trocar título" fica no alto do Menu, do Social e das Conquistas',
+    /UI\.screenHead\('Menu'\),\s*Screens\.meCard\(\)/.test(src('js/game.js')) && /UI\.screenHead\('Social'\),\s*Screens\.meCard\(\)/.test(src('js/social.js')) &&
+    /const me = Screens\.meCard\(\);\s*if \(me\) body\.appendChild\(me\)/.test(src('js/systems.js')) && /Trocar título/.test(src('js/social.js')));
+  check('tocar no próprio personagem no mapa abre o menu dele, com "Trocar título" em primeiro',
+    /Screens\.selfMenu\(\)/.test(src('js/worldview.js')) && /selfMenu\(\) \{[\s\S]{0,700}Screens\.titlePicker\(\)/.test(src('js/social.js')));
+  check('as opções da janela são alvos de toque grandes', /\.title-opt \{[^}]*min-height: 44px/.test(src('css/style.css')));
 }
 
 section('Golpe com as mãos e visual das raças (v0.28)');
@@ -3103,6 +3199,87 @@ section('Ajustes da v0.47.1: a tela inicial, a barra de cima e o "liberar tudo" 
   check('os monstros da conta de teste não aparecem para vender no Mercado e ficam apagados na troca (o servidor também recusa)',
     /!\(m\.origin && m\.origin\.type === 'global'\) && !m\.admin && m\.level <= lvMax/.test(sy) && /const off = high \|\| !!m\.admin;/.test(so)
     && /if \(m\.admin\) fail\(409/.test(read('server/market.js')) && /if \(m\.admin\) fail\(409/.test(read('server/social.js')));
+}
+
+section('Código da tela sem nome solto (v0.47.2): o "sub is not defined" da lista de Eventos com a Caçada aos Soberanos');
+{
+  // a reforma da v0.45 tirou o parágrafo `sub` da lista de Eventos e deixou a linha que escrevia nele quando a Caçada
+  // está na lista: só quem já tinha vencido A Verdade (ou a conta de teste da administração) via o erro. A conferência
+  // lê todos os scripts do index.html (tools/nomes-soltos.js, com o acorn de dentro do Node)
+  const { spawnSync } = require('child_process');
+  const tool = path.join(ROOT, 'tools/nomes-soltos.js');
+  const run = (sources) => {
+    const r = spawnSync(process.execPath, ['--expose-internals', tool].concat(sources ? ['--stdin'] : []), { input: sources ? JSON.stringify(sources) : undefined, encoding: 'utf8' });
+    try { return JSON.parse(r.stdout); } catch (e) { return { error: (r.stderr || r.stdout || String(r.error)).slice(0, 300) }; }
+  };
+  const where = (r) => r.error || r.free.map((f) => f.file + ':' + f.line + ' ' + f.name).join(', ');
+  const all = run();
+  if (all.skip) console.log('  (pulado: ' + all.skip + ')');
+  else {
+    check('todo nome que os scripts do index.html usam está declarado num deles ou é do navegador (se for do navegador, entra em BROWSER de tools/nomes-soltos.js)',
+      !all.error && all.files > 50 && all.free.length === 0, where(all));
+    // a conferência acha o erro da v0.47.1 e os outros jeitos de usar um nome fora de onde ele existe...
+    const velho = run([{ file: 'velho.js', code: [
+      "const Telas = { eventos() { Jogo.carregar(async () => { const r = await Jogo.pedir('events.list'); if (r.events.some((e) => e.kind === 'cacada')) sub.textContent = 'x'; }); } };",
+      "const Jogo = { carregar(f) { return f(); }, pedir: async () => ({ events: [] }) };",
+      '{ let doBloco = 1; console.log(doBloco); } console.log(doBloco);',
+      'try { null.x; } catch (doCatch) { console.log(doCatch); } console.log(doCatch);',
+      'const seta = (doParametro) => doParametro; console.log(doParametro, seta);',
+      'for (let doLaco = 0; doLaco < 1; doLaco++) { console.log(doLaco); } console.log(doLaco);',
+      'const C = class Interna { m() { return Interna; } }; console.log(Interna, C);',
+      'const h = function nomeInterno() { return nomeInterno; }; console.log(nomeInterno, h);',
+      '({ semDeclarar } = {});',
+      'const o = { naoExiste }; console.log(o);',
+      'function g(a = faltou) { return a; } console.log(g);',
+      'console.log(`${tampouco}`, Telas);',
+    ].join('\n') }]);
+    const want = ['sub', 'doBloco', 'doCatch', 'doParametro', 'doLaco', 'Interna', 'nomeInterno', 'semDeclarar', 'naoExiste', 'faltou', 'tampouco'];
+    check('acha o "sub" solto da lista de Eventos e os nomes usados fora do bloco, do catch, da função, do laço e da classe',
+      !velho.error && velho.free.length === want.length && want.every((n) => velho.free.some((f) => f.name === n)), where(velho));
+    // ...e não reclama de código certo (escopos, desestruturação, classes, rótulos, typeof de quem talvez não exista)
+    const certo = run([{ file: 'certo.js', code: [
+      "'use strict';",
+      'const Base = { a: 1, lista: [1, 2] };',
+      'function soma(x, { y = 1, z: [w = x] = [] } = {}, ...resto) { var v = x + y + w + resto.length; return arguments.length + v; }',
+      'class Caixa extends Object {',
+      '  static total = 1;',
+      '  #segredo = 2;',
+      '  campo = Caixa.total;',
+      '  constructor() { super(); this.q = Caixa.total; }',
+      '  get segredo() { return this.#segredo; }',
+      '  static { var t = 1; this.u = t; }',
+      '  [Symbol.iterator]() { return Base.lista[Symbol.iterator](); }',
+      '}',
+      'const fat = function fatorial(n) { return n > 1 ? n * fatorial(n - 1) : 1; };',
+      'for (const [k, v] of Object.entries(Base)) console.log(k, v);',
+      'for (let i = 0; i < 2; i++) { let j = i; console.log(j); }',
+      'for (var idx in Base) console.log(idx);',
+      'console.log(idx);',
+      'fora: for (const a of [1]) { for (const b of [2]) { if (a === b) continue fora; break fora; } }',
+      "try { JSON.parse('{'); } catch { console.log('erro'); }",
+      "try { JSON.parse('{'); } catch ({ message }) { console.log(message); }",
+      "if (typeof talvezNaoExista !== 'undefined') console.log('existe');",
+      'let m, n;',
+      '({ m, n = 2 } = { m: 1 });',
+      '[m, n] = [n, m];',
+      'const obj = { m, [n]: 1, metodo() { return this; }, get g() { return m; }, set g(valor) { m = valor; } };',
+      'switch (m) { case 1: { const c = 1; console.log(c); break; } default: const d = 2; console.log(d); }',
+      'const seta = async (p = Base.a, q = p + 1) => { await null; return p + q; };',
+      'bloco: { break bloco; }',
+      'console.log(hoisted());',
+      'function hoisted() { return interno; var interno; }',
+      'function Construtor() { return new.target; }',
+      'const tagged = String.raw`a${m}b`;',
+      'const { a: renomeado, ...outros } = Base;',
+      'console.log(renomeado, outros, obj, seta, tagged, fat, soma, Construtor, new Caixa());',
+      'requestAnimationFrame(() => document.body && window.innerWidth);',
+    ].join('\n') }]);
+    check('não reclama de código certo (escopos, desestruturação, classes, rótulos, typeof de quem talvez não exista)', !certo.error && certo.free.length === 0, where(certo));
+  }
+  // a explicação da Caçada continua na lista: no "?" do cabeçalho, como as outras telas desde a v0.45
+  const ev = fs.readFileSync(path.join(ROOT, 'js/events.js'), 'utf8');
+  check('a lista de Eventos explica a Caçada aos Soberanos no "?" do cabeçalho quando ela está na lista',
+    /const headOf = \(hunt\) => UI\.screenHead\('Eventos', \{ hint: hunt\s*\? 'A Caçada aos Soberanos fica aqui todo dia/.test(ev) && /head\.replaceWith\(headOf\(!hunt\)\)/.test(ev));
 }
 
 section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do máximo da raça cada um nasceu');

@@ -5,8 +5,13 @@
 // golpeiam e conjuram com as mãos; pernas = pernas e botas (no centauro, as quatro patas).
 // =============================================================
 (() => {
-  const { M, G, eyePattern, mouthPattern, builder, spike, quadLegs, rockPlate, flameFan, bubble, spark, moss,
+  const { M, G, eyePattern, mouthPattern, builder, spike, rockPlate, flameFan, bubble, spark, moss, gaitState, bodyMotion, legChain, drawLeg,
     v3, ik2, handTarget, shoulderAt, casting } = Models.kit;
+
+  // o passo do Centauro (v0.48, Models.kit.gaitState): o passo em quatro tempos do cavalo, o tronco de gente indo junto
+  // com o corpo de cavalo. Os outros andam de pé
+  const CENTAUR_GAIT = { gait: 'walk', stride: 3.6, lift: 2.0, bob: 0.35, pitch: 0.8, roll: 1.4, nod: 0.5 };
+  const pt = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
   // ---------------- pernas ----------------
   // 0 corredor (meias listradas, tênis branco) · 1 lutador (calça larga, faixas no tornozelo, pés descalços) ·
@@ -52,16 +57,21 @@
       }
     }
   }
-  function horseLegs(B, P, pose, by) {
+  // as quatro patas do Centauro (v0.48): pernas de cavalo de três ossos (Models.kit.legChain: o joelho da dianteira e o
+  // jarrete da traseira dobrando no balanço), o casco inclinando com a quartela; o quadril anda com o corpo (mo.at)
+  function horseLegs(B, P, st, mo, by) {
     const legR = P.legs === 3 ? 1.35 : 1.0, legMat = P.legs === 2 ? M.skin : M.cloth2;
-    quadLegs({ fx: 2.3, fz: 1.2, hx: 2.5, hz: -6.4, stride: 1.9 }, pose, (x, z0, fz, fy, g, sd, front) => {
-      if (!front) B.E(x * 0.9, by - 0.6, z0, 2.1, 2.8, 2.6, M.cloth2, { k: 1.4, g: G.body });
-      B.limb([[x, by - 1.6, z0], [x * 1.02, 3.6 + fy, z0 + (front ? 0.5 : -0.5)], [x * 1.02, 1.4 + fy, fz + 0.4]], legR * 1.3, legR * 1.0, legMat, { k: 0.8, g });
-      B.E(x * 1.02, 0.9 + fy, fz + 0.6, (P.legs === 4 ? 1.6 : 1.2), P.legs === 4 ? 1.2 : 0.9, (P.legs === 4 ? 1.8 : 1.3), P.legs === 4 ? M.steel : M.dark, { k: 0.4, g });   // cascos
-      if (P.legs === 0) B.C(x * 1.02, 2.8 + fy, fz + 0.2, x * 1.02, 1.4 + fy, fz + 0.4, legR * 1.1, legR * 1.05, M.white, { k: 0.3, g });   // meias brancas
-      if (P.legs === 1) B.T(x * 1.02, 3.2 + fy, fz + 0.3, legR * 1.1, 0.4, M.cloth, { k: 0.1, g });                                           // faixas
-      if (P.legs === 2) B.E(x * 1.02, 2.0 + fy, fz + 0.2, 1.6, 1.1, 1.6, M.white, { k: 0.6, g });                                             // tufos
-      if (P.legs === 3) B.E(x * 1.02, 3.6 + fy, z0 + (front ? 1.2 : -1.0), legR * 1.1, legR * 1.0, legR * 0.8, M.metal, { k: 0.3, g });      // joelheiras
+    [[2.3, 1.2, G.fl, true], [-2.3, 1.2, G.fr, true], [2.5, -6.4, G.hl, false], [-2.5, -6.4, G.hr, false]].forEach(([x, z, g, front], i) => {
+      const L = st.legs[i], foot = [x * 1.02, 0.9 + L.dy, z + 0.4 + L.dz];
+      if (!front) { const q = mo.at([x * 0.9, by - 0.6, z]); B.E(q[0], q[1], q[2], 2.1, 2.8, 2.6, M.cloth2, { k: 1.4, g: G.body }); }   // anca
+      const top = mo.at([x, by - 1.6, z]), h = top[1] - foot[1];
+      const c = legChain(top, foot, front ? [h * 0.44, h * 0.38, h * 0.24] : [h * 0.42, h * 0.42, h * 0.34], front, L, front ? { carpus: 10 } : { hock: 22 });
+      drawLeg(B, c, [legR * 1.3, legR * 1.12, legR * 0.95, legR * 0.9], legMat, g, { k: 0.8 });
+      B.at(c.foot, 0, c.tilt, 0, 1, () => B.E(0, 0, 0.2, P.legs === 4 ? 1.6 : 1.2, P.legs === 4 ? 1.2 : 0.9, P.legs === 4 ? 1.8 : 1.3, P.legs === 4 ? M.steel : M.dark, { k: 0.4, g }));   // cascos
+      if (P.legs === 0) B.C(c.ank[0], c.ank[1], c.ank[2], c.foot[0], c.foot[1], c.foot[2], legR * 1.08, legR * 1.02, M.white, { k: 0.3, g });   // meias brancas
+      if (P.legs === 1) { const m = pt(c.ank, c.foot, 0.3); B.T(m[0], m[1], m[2], legR * 1.08, 0.4, M.cloth, { k: 0.1, g }); }                 // faixas
+      if (P.legs === 2) { const m = pt(c.ank, c.foot, 0.7); B.E(m[0], m[1], m[2], 1.6, 1.1, 1.6, M.white, { k: 0.6, g }); }                     // tufos
+      if (P.legs === 3) B.E(c.ank[0], c.ank[1] + 0.2, c.ank[2] + (front ? 0.6 : -0.6), legR * 1.1, legR * 1.0, legR * 0.8, M.metal, { k: 0.3, g });   // joelheiras
     });
   }
 
@@ -70,7 +80,7 @@
   // corpo tem o seu jeito: o aventureiro com cinto, alça, bolsinha e cachecol; o anão com a barba ruiva trançada, o
   // cinturão e as ombreiras de metal; o ogro com a barriga, o cinto de corda, a ombreira de espinhos e as presas; o goblin
   // corcunda com o colete rasgado, as orelhas enormes e o narigão; o centauro com a couraça de couro e a aljava nas costas
-  function baseAventureiro(B, P, pose, lean) {
+  function baseAventureiro(B, P, pose, lean, st, parts) {
     const len = 4.0, ty = len + 4.0, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.05, th: 1.2, stride: 0.9, foot: 1.1 });
     B.E(0, ty, z, 3.5, 3.9, 2.7, M.cloth, { g: G.body });                                                // túnica
@@ -80,10 +90,10 @@
     B.C(2.5, ty + 2.6, z + 1.4, -2.3, ty - 1.4, z + 2.1, 0.4, 0.4, M.wood, { k: 0.1, g: G.deco });       // alça
     B.T(0, ty + 3.3, z - 0.1, 2.2, 0.85, M.mark, { k: 0.3, g: G.deco });                                  // cachecol
     B.limb([[-0.8, ty + 3.0, z - 2.0], [-1.6 + (pose.walk || 0) * 0.6, ty + 1.4, z - 3.6], [-2.0 + (pose.walk || 0), ty - 0.6, z - 4.4]], 0.8, 0.45, M.mark, { k: 0.4, g: G.deco });
-    return { ty, sh: (sd) => [sd * 3.2, ty + 2.2, z], hand: (sd) => [sd * 4.4, ty - 2.2, 1.2], L: [2.6, 2.5], armK: 1.0,
-      head: { c: [0, ty + 7.2, lean * 0.4], k: 1.02 }, chest: [0, ty + 1.2, z + 2.7] };
+    parts({ ty, sh: (sd) => [sd * 3.2, ty + 2.2, z], hand: (sd) => [sd * 4.4, ty - 2.2, 1.2], L: [2.6, 2.5], armK: 1.0,
+      head: { c: [0, ty + 7.2, lean * 0.4], k: 1.02 }, chest: [0, ty + 1.2, z + 2.7] });
   }
-  function baseAnao(B, P, pose, lean) {
+  function baseAnao(B, P, pose, lean, st, parts) {
     const len = 2.6, ty = len + 4.2, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.15, th: 1.35, stride: 0.7, foot: 1.2 });
     B.E(0, ty, z, 4.6, 4.0, 3.6, M.cloth, { g: G.body });
@@ -95,10 +105,10 @@
       B.C(0, ty + 1.2, z + 3.4, (pose.walk || 0) * 0.3, ty - 1.6, z + 3.8, 1.2, 0.5, M.rust, { k: 0.6, g: G.ear });
       B.T((pose.walk || 0) * 0.2, ty - 0.6, z + 3.6, 0.85, 0.3, M.metal, { k: 0, g: G.deco, rot: [0, 90, 0] });
     }
-    return { ty, sh: (sd) => [sd * 4.2, ty + 1.8, z], hand: (sd) => [sd * 5.4, ty - 2.2, 1.2], L: [2.5, 2.4], armK: 1.1,
-      head: { c: [0, ty + 6.9, lean * 0.4], k: 1.04 }, chest: [0, ty + 0.6, z + 3.5] };
+    parts({ ty, sh: (sd) => [sd * 4.2, ty + 1.8, z], hand: (sd) => [sd * 5.4, ty - 2.2, 1.2], L: [2.5, 2.4], armK: 1.1,
+      head: { c: [0, ty + 6.9, lean * 0.4], k: 1.04 }, chest: [0, ty + 0.6, z + 3.5] });
   }
-  function baseOgro(B, P, pose, lean) {
+  function baseOgro(B, P, pose, lean, st, parts) {
     const len = 3.4, ty = len + 5.4, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 1.45, th: 1.55, stride: 0.8, bow: 1.0, foot: 1.25 });
     B.E(0, len + 1.0, 0.4, 4.4, 1.9, 3.8, M.cloth2, { k: 1.0, g: G.body });                              // tanga
@@ -108,10 +118,10 @@
     B.E(0, ty + 2.8, -0.6 + z, 6.0, 3.6, 3.8, M.skin, { k: 2.4, g: G.body });                            // ombros curvados
     B.E(5.6, ty + 4.0, -0.4 + z, 2.6, 1.5, 2.6, M.steel, { k: 0.5, g: G.deco });                          // ombreira de espinhos
     for (let i = 0; i < 3; i++) B.C(4.6 + i * 1.0, ty + 5.0, -0.8 + z + i * 0.4, 5.0 + i * 1.3, ty + 7.6 - i * 0.4, -1.2 + z + i * 0.4, 0.6, 0.12, M.steel, { k: 0.2, g: G.deco });
-    return { ty, sh: (sd) => [sd * 5.6, ty + 3.2, -0.4 + z], hand: (sd) => [sd * 6.8, ty - 4.4, 2.4], L: [3.4, 3.2], armK: 1.4,
-      head: { c: [0, ty + 6.3, 2.6 + lean], k: 0.92, tusks: true }, chest: [0, ty + 2.2, z + 4.4] };
+    parts({ ty, sh: (sd) => [sd * 5.6, ty + 3.2, -0.4 + z], hand: (sd) => [sd * 6.8, ty - 4.4, 2.4], L: [3.4, 3.2], armK: 1.4,
+      head: { c: [0, ty + 6.3, 2.6 + lean], k: 0.92, tusks: true }, chest: [0, ty + 2.2, z + 4.4] });
   }
-  function baseGoblin(B, P, pose, lean) {
+  function baseGoblin(B, P, pose, lean, st, parts) {
     const len = 3.0, ty = len + 3.4, z = lean * 0.3;
     bipedLegs(B, P, pose, { len, spread: 0.95, th: 0.9, stride: 1.0 });
     B.E(0, ty, 0.4 + z, 2.9, 3.2, 2.4, M.cloth, { g: G.body, rot: [0, 16, 0] });                         // colete
@@ -123,26 +133,29 @@
       B.C(sd * 4.2, hy + 0.6, hz - 0.2, sd * 8.6, hy + 2.0, hz - 1.4, 1.7, 0.35, M.skin, { k: 0.6, g: G.ear });
       B.C(sd * 4.8, hy + 0.7, hz + 0.3, sd * 7.7, hy + 1.7, hz - 0.5, 0.75, 0.2, M.pink, { k: 0, g: G.ear });
     }
-    return { ty, sh: (sd) => [sd * 2.6, ty + 1.8, 0.6 + z], hand: (sd) => [sd * 3.8, ty - 2.0, 1.8], L: [2.2, 2.0], armK: 0.85,
-      head: { c: [0, hy, hz], k: 1.06, nose: true }, chest: [0, ty + 0.6, z + 2.6] };
+    parts({ ty, sh: (sd) => [sd * 2.6, ty + 1.8, 0.6 + z], hand: (sd) => [sd * 3.8, ty - 2.0, 1.8], L: [2.2, 2.0], armK: 0.85,
+      head: { c: [0, hy, hz], k: 1.06, nose: true }, chest: [0, ty + 0.6, z + 2.6] });
   }
-  function baseCentauro(B, P, pose, lean) {
-    const by = 7.0 + (-Math.abs(pose.walk || 0) * 0.3), sw = pose.walk || 0;
-    B.E(0, by, -2.8, 3.8, 3.8, 5.2, M.cloth2, { g: G.body });                                             // corpo de cavalo
-    B.E(0, by + 1.6, 0.8, 3.0, 3.2, 2.8, M.cloth2, { k: 1.6, g: G.body });                                // o peito, subindo para o tronco
-    horseLegs(B, P, pose, by);
-    B.limb([[0, by + 1.8, -7.6], [sw * 0.8, by - 1.2, -9.2], [sw * 1.4, by - 4.0, -9.4]], 1.4, 0.8, M.dark, { k: 0.8, g: G.tail });   // cauda
-    const ty = 11.8, z = 2.0 + lean * 0.3;
-    B.E(0, ty, z, 3.2, 3.8, 2.5, M.cloth, { k: 1.8, g: G.body });
-    B.E(0, ty + 0.4, z + 0.6, 2.9, 2.8, 2.2, M.wood, { k: 0.6, g: G.deco });                               // couraça de couro
-    B.E(3.0, ty + 2.6, z, 1.6, 1.1, 1.7, M.wood, { k: 0.4, g: G.deco });                                  // ombreira
-    B.C(-2.0, ty - 1.6, z - 2.6, 1.8, ty + 4.4, z - 3.0, 0.95, 1.15, M.wood, { k: 0.2, g: G.deco });       // aljava nas costas
-    for (const [dx, dz] of [[0, 0], [0.6, 0.5], [-0.5, 0.4]]) {
-      B.C(1.8 + dx, ty + 4.4, z - 3.0 + dz, 2.4 + dx, ty + 6.4, z - 3.2 + dz, 0.2, 0.2, M.wood, { k: 0, g: G.deco });
-      B.C(2.4 + dx, ty + 6.4, z - 3.2 + dz, 2.6 + dx, ty + 7.2, z - 3.3 + dz, 0.5, 0.1, M.white, { k: 0, g: G.deco });   // penas das flechas
-    }
-    return { ty, sh: (sd) => [sd * 3.1, ty + 1.8, z], hand: (sd) => [sd * 4.3, ty - 2.4, 3.4], L: [2.5, 2.4], armK: 0.95,
-      head: { c: [0, ty + 6.9, 2.4 + lean * 0.4], k: 1.0 }, chest: [0, ty + 1.0, lean * 0.3 + 4.5] };
+  function baseCentauro(B, P, pose, lean, st, parts) {
+    const by = 8.0, sw = st.tail;   // v0.48: mais alto, as pernas de cavalo à mostra
+    const mo = bodyMotion(st, [0, by, -2.6]);
+    horseLegs(B, P, st, mo, by);
+    mo.body(B, () => {
+      B.E(0, by, -2.8, 3.8, 3.8, 5.2, M.cloth2, { g: G.body });                                             // corpo de cavalo
+      B.E(0, by + 1.6, 0.8, 3.0, 3.2, 2.8, M.cloth2, { k: 1.6, g: G.body });                                // o peito, subindo para o tronco
+      B.limb([[0, by + 1.8, -7.6], [sw * 0.8, by - 1.2, -9.2], [sw * 1.4, by - 4.0, -9.4]], 1.4, 0.8, M.dark, { k: 0.8, g: G.tail });   // cauda
+      const ty = by + 4.8, z = 2.0 + lean * 0.3;
+      B.E(0, ty, z, 3.2, 3.8, 2.5, M.cloth, { k: 1.8, g: G.body });
+      B.E(0, ty + 0.4, z + 0.6, 2.9, 2.8, 2.2, M.wood, { k: 0.6, g: G.deco });                               // couraça de couro
+      B.E(3.0, ty + 2.6, z, 1.6, 1.1, 1.7, M.wood, { k: 0.4, g: G.deco });                                  // ombreira
+      B.C(-2.0, ty - 1.6, z - 2.6, 1.8, ty + 4.4, z - 3.0, 0.95, 1.15, M.wood, { k: 0.2, g: G.deco });       // aljava nas costas
+      for (const [dx, dz] of [[0, 0], [0.6, 0.5], [-0.5, 0.4]]) {
+        B.C(1.8 + dx, ty + 4.4, z - 3.0 + dz, 2.4 + dx, ty + 6.4, z - 3.2 + dz, 0.2, 0.2, M.wood, { k: 0, g: G.deco });
+        B.C(2.4 + dx, ty + 6.4, z - 3.2 + dz, 2.6 + dx, ty + 7.2, z - 3.3 + dz, 0.5, 0.1, M.white, { k: 0, g: G.deco });   // penas das flechas
+      }
+      parts({ ty, sh: (sd) => [sd * 3.1, ty + 1.8, z], hand: (sd) => [sd * 4.3, ty - 2.4, 3.4], L: [2.5, 2.4], armK: 0.95, sw: -st.tail * 0.5,
+        head: { c: [0, ty + 6.9, 2.4 + lean * 0.4], k: 1.0 }, chest: [0, ty + 1.0, lean * 0.3 + 4.5] });
+    });
   }
   const BASES = [baseAventureiro, baseAnao, baseOgro, baseGoblin, baseCentauro];
 
@@ -152,7 +165,7 @@
   // Braço de dois ossos (ombro, cotovelo, mão): no golpe a mão da frente vai até o alvo na altura do peito e a outra
   // recua; na conjuração as duas vêm para a frente, abertas, com a luz do elemento entre elas.
   function arms(B, P, K, pose, el) {
-    const sw = pose.walk || 0, ak = K.armK, [L1, L2] = K.L.map((v) => v * ak);
+    const sw = K.sw != null ? K.sw : pose.walk || 0, ak = K.armK, [L1, L2] = K.L.map((v) => v * ak);
     const armR = (P.arms === 3 ? 1.5 : P.arms === 4 ? 0.9 : 1.05) * ak;
     let castAt = null;
     for (const sd of [1, -1]) {
@@ -265,16 +278,20 @@
   function humanoid(mon, pose, pal) {
     const P = mon.parts, B = builder(mon.size);
     const lean = (pose.atk || 0) * 1.2;
-    const K = (BASES[P.body] || baseAventureiro)(B, P, pose, lean);
-    arms(B, P, K, pose, mon.element);
-    head(B, P, K.head, pal, mon.element);
-    bodySpecial(B, mon.element, K);
+    const st = gaitState(pose, P.body === 4 ? CENTAUR_GAIT : {});
+    // os braços, a cabeça e o enfeite entram com o corpo (no Centauro, dentro do corpo de cavalo andando)
+    (BASES[P.body] || baseAventureiro)(B, P, pose, lean, st, (K) => {
+      arms(B, P, K, pose, mon.element);
+      head(B, P, K.head, pal, mon.element);
+      bodySpecial(B, mon.element, K);
+    });
     return B;
   }
 
   const SCALE = [1.08, 1.12, 0.95, 1.08, 0.9];
   Models.register('humanoid', {
     build: humanoid,
+    gait: (mon) => (mon.parts.body === 4 ? CENTAUR_GAIT : null),
     scale: (mon) => SCALE[mon.parts.body] || 1.08,
     yaw: (mon) => (mon.parts.body === 4 ? { front: 28, side: 90, back: 152 } : { front: 20, side: 90, back: 160 }),
     hovers: () => false,

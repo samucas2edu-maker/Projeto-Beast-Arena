@@ -446,19 +446,111 @@ const Models = (() => {
     }
   }
 
-  // ---------------- esqueletos compartilhados ----------------
-  // pernas de quadrúpede com balanço de caminhada; cb(x, zQuadril, zPé, elevaçãoDoPé, grupo, lado, dianteira)
-  function quadLegs(o, pose, cb) {
-    const sw = pose.walk || 0;
-    const L = [
-      [o.fx, o.fz, G.fl, sw, 1, true], [-o.fx, o.fz, G.fr, -sw, -1, true],
-      [o.hx, o.hz, G.hl, -sw, 1, false], [-o.hx, o.hz, G.hr, sw, -1, false],
-    ];
-    const st = o.stride != null ? o.stride : 2.0;
-    // em voo (pose.fly): patas dobradas junto do corpo, as da frente para a frente e as de trás esticadas para trás
-    const tuck = pose.fly ? (o.tuck != null ? o.tuck : 2.8) : 0;
-    for (const [x, z, g, ph, side, front] of L) cb(x, z, z + ph * st + (tuck ? (front ? 1.0 : -2.0) : 0), Math.max(0, ph) * 1.0 + (front ? tuck : tuck * 0.7), g, side, front);
+  // ---------------- esqueletos compartilhados: o passo dos quadrúpedes (v0.48) ----------------
+  // Pedido do dono do jogo: "todos os monstros (principalmente bosses) e montarias que andam em quatro patas estão com a
+  // movimentação amadora e a estética". O passo era duas poses (as pernas inteiras, retas, indo para a frente e para
+  // trás). Agora é um ciclo de STEP_FRAMES quadros (step0..step7 em js/sprites.js, pose.walkPh = fase 0..1) com:
+  //  - andadura (GAITS): o trote (as diagonais juntas) dos ágeis e o passo em quatro tempos (uma pata de cada vez, três
+  //    no chão quase o tempo todo) dos pesados e dos chefes; cada pata na sua fase;
+  //  - a pata parada no chão no apoio (o corpo passa por cima: ela vai para trás no ritmo da passada) e, no balanço,
+  //    subindo num arco e voltando para a frente;
+  //  - pernas de três ossos (legChain): a da frente com o cotovelo para trás e o punho que fecha no balanço (a pata
+  //    vira para trás); a de trás com o joelho para a frente e o jarrete para trás (o "Z" dos quadrúpedes);
+  //  - o corpo junto (bodyMotion): desce depois de cada apoio e sobe na passagem, inclina, balança o peso de um lado para
+  //    o outro; a cabeça fica mais parada que o corpo e a cauda vem atrasada.
+  // A passada (stride) é o quanto a pata anda para trás no apoio, em unidades do modelo: a tela avança a fase pela
+  // distância andada (stepLength), então as patas não patinam.
+  const STEP_FRAMES = 8;
+  // offs: a fase de cada pata [fl, fr, hl, hr] (fl e hl do lado +x); a pata pousa quando a fase dela passa por 0, na fase
+  // 1 - off do ciclo. duty: quanto do ciclo cada pata fica no chão. low: onde o corpo fica mais baixo (duas vezes por
+  // ciclo); roll: quanto ele balança de lado; nod: quanto a cabeça acena
+  const GAITS = {
+    trot: { offs: [0, 0.5, 0.5, 0], duty: 0.58, low: 0.29, roll: 0.35, lift: 1, nod: 0.4 },          // fl+hr, depois fr+hl
+    walk: { offs: [0.75, 0.25, 0, 0.5], duty: 0.74, low: 0.3, roll: 1, lift: 0.8, nod: 1 },           // hl, fl, hr, fr
+  };
+  const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+  // o estado do passo na fase pose.walkPh (sem ela, parado; as poses antigas walk ±1 viram uma fase do trote). Por pata:
+  // dz (o pé à frente da posição de descanso), dy (altura), flex (0 no chão, 1 no meio do balanço), heel (o calcanhar
+  // subindo no fim do apoio). O corpo: bob (sobe e desce), pitch (graus, + = a frente desce), roll, yaw (a coluna
+  // virando de lado: répteis), head (a cabeça compensa o corpo) e tail (-1..1, a cauda atrasada).
+  // o = { gait, stride, lift, bob, pitch, roll, yaw, duty }
+  function gaitState(pose, o = {}) {
+    const g = GAITS[o.gait] || GAITS.trot;
+    const raw = pose && !(pose.ko > 0) ? (pose.walkPh != null ? pose.walkPh : pose.walk ? (pose.walk > 0 ? 0.12 : 0.62) : null) : null;
+    const st = { on: raw != null, ph: 0, legs: [], bob: 0, pitch: 0, roll: 0, yaw: 0, head: 0, nod: 0, tail: 0, spec: o };
+    if (raw == null) {
+      for (let i = 0; i < 4; i++) st.legs.push({ dz: 0, dy: 0, flex: 0, heel: 0, stance: true });
+      return st;
+    }
+    const S = o.stride != null ? o.stride : 3, H = (o.lift != null ? o.lift : 1.5) * g.lift, D = o.duty || g.duty;
+    const ph = ((raw % 1) + 1) % 1, TAU = Math.PI * 2;
+    st.ph = ph;
+    for (let i = 0; i < 4; i++) {
+      const p = (((ph + g.offs[i]) % 1) + 1) % 1;
+      if (p < D) {
+        const u = p / D;
+        st.legs.push({ dz: S * (0.5 - u), dy: 0, flex: 0, heel: smooth01((u - 0.7) / 0.3), stance: true });
+      } else {
+        const u = (p - D) / (1 - D), e = smooth01(u);
+        st.legs.push({ dz: S * (e - 0.5), dy: H * Math.sin(Math.PI * u) * (1 - 0.3 * u), flex: Math.sin(Math.PI * Math.min(1, u * 1.15)), heel: 0, stance: false });
+      }
+    }
+    const w = Math.cos(2 * TAU * (ph - g.low));
+    st.bob = -(o.bob != null ? o.bob : 0.35) * w;
+    st.pitch = (o.pitch != null ? o.pitch : 1.2) * w;
+    st.roll = (o.roll != null ? o.roll : 1.6) * g.roll * Math.sin(TAU * (ph - 0.2));
+    st.yaw = (o.yaw || 0) * Math.sin(TAU * (ph - 0.25));
+    st.head = -st.bob * 0.6;
+    st.nod = (o.nod != null ? o.nod : 0.45) * g.nod * w;
+    st.tail = Math.sin(TAU * (ph - 0.18));
+    return st;
   }
+  // o corpo andando: gira em volta do pivô (o meio do tronco) e sobe e desce. at(p) leva um ponto do corpo parado para o
+  // corpo andando (os quadris, as âncoras da cabeça e da cauda); body(B, fn) desenha fn() com o corpo andando. O que
+  // fica de fora (as patas no chão) continua parado.
+  function bodyMotion(st, pivot) {
+    const R = st.yaw || st.pitch || st.roll ? rot3(st.yaw, st.pitch, st.roll) : null;
+    const at = (p) => {
+      const d = [p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]], v = R ? mulv(R, d) : d;
+      return [pivot[0] + v[0], pivot[1] + st.bob + v[1], pivot[2] + v[2]];
+    };
+    const body = (B, fn) => {
+      B.push([pivot[0], pivot[1] + st.bob, pivot[2]], st.yaw, st.pitch, st.roll);
+      B.push([-pivot[0], -pivot[1], -pivot[2]]);
+      fn();
+      B.pop(); B.pop();
+    };
+    return { at, body };
+  }
+  // perna de três ossos: do quadril ou ombro (hip, já com o corpo andando) até o centro da pata (foot, no chão ou no
+  // balanço). L = [de cima, do meio, do pé]: na dianteira, braço, antebraço e metacarpo (o cotovelo dobra para trás; no
+  // balanço o punho fecha e a pata vira para trás); na traseira, coxa, canela e metatarso (o joelho para a frente e o
+  // jarrete para trás). leg = o estado da pata (gaitState). o.carpus/o.hock = o ângulo do osso do pé parado (graus a
+  // partir da vertical), o.fold = quanto ele dobra no balanço, o.pole = para onde a junta do meio aponta (os répteis
+  // de pernas abertas: para fora). Os dois ossos de cima nunca encolhem; se não alcançam,
+  // esticam um pouco (a pata nunca sai do chão). Devolve as juntas e tilt (graus: + = os dedos para baixo).
+  function legChain(hip, foot, L, front, leg, opt) {
+    const o = opt || {}, flex = leg ? leg.flex : 0, heel = leg ? leg.heel : 0;
+    const base = front ? (o.carpus != null ? o.carpus : 8) : -(o.hock != null ? o.hock : 26);
+    const fold = o.fold != null ? o.fold : front ? 92 : 40;
+    const ang = front ? base + fold * flex + 24 * heel : base - fold * flex - 16 * heel;
+    const a = ang * DEG;
+    const ank = [foot[0], foot[1] + Math.cos(a) * L[2], foot[2] + Math.sin(a) * L[2]];
+    let l1 = L[0], l2 = L[1];
+    const reach = v3.len(v3.sub(ank, hip)), max = (l1 + l2) * 0.985;
+    if (reach > max) { const k = reach / max; l1 *= k; l2 *= k; }
+    const j = ik2(hip, ank, l1, l2, o.pole || (front ? [0, -0.1, -1] : [0, -0.1, 1]));
+    return { hip, knee: j.el, ank: j.hand, foot, tilt: front ? ang - base : base - ang };
+  }
+  // a perna inteira em três cones: r = [no quadril, no joelho/cotovelo, no jarrete/punho, na pata]; o.mat2/o.mat3 = o
+  // material do meio e do pé (meias, luvas, escamas); o.skin = { mat2, pat } (listras, pintas) nos ossos da pelagem
+  function drawLeg(B, c, r, mat, g, o = {}) {
+    const sk = o.skin || null, m2 = o.mat2 != null ? o.mat2 : mat;
+    B.C(c.hip[0], c.hip[1], c.hip[2], c.knee[0], c.knee[1], c.knee[2], r[0], r[1], mat, Object.assign({ k: o.k != null ? o.k : 0.9, g }, sk));
+    B.C(c.knee[0], c.knee[1], c.knee[2], c.ank[0], c.ank[1], c.ank[2], r[1], r[2], m2, Object.assign({ k: 0.6, g }, m2 === mat ? sk : null));
+    B.C(c.ank[0], c.ank[1], c.ank[2], c.foot[0], c.foot[1], c.foot[2], r[2], r[3], o.mat3 != null ? o.mat3 : m2, { k: 0.45, g });
+  }
+
   // cadeia serpenteante: pontos ao longo de z com onda lateral; devolve [{x,y,z,r}]
   function spine(n, o) {
     const pts = [];
@@ -838,13 +930,37 @@ const Models = (() => {
     const d = defOf(mon);
     return !!(d && ((d.hovers && d.hovers(mon)) || (d.flies && d.flies(mon))));
   }
+  // o passo de quatro patas (v0.48): def.gait(mon) = { gait, stride, lift, ... } (ver gaitState) para os corpos que
+  // andam em quatro patas; quem voa ou rasteja não usa
+  function gaitOf(mon) {
+    const d = defOf(mon);
+    return (d && d.gait && d.gait(mon)) || null;
+  }
+  function quad(mon) { return !!gaitOf(mon) && !flies(mon) && !slithers(mon); }
+  // quantos pixels o monstro anda num ciclo do passo: a passada no tamanho dele dividida pelo tempo da pata no chão
+  // (assim a pata parada no chão acompanha o chão); quem não anda em quatro patas, 22 (o de sempre)
+  function stepLength(mon) {
+    const g = quad(mon) ? gaitOf(mon) : null;
+    if (!g) return 22;
+    const G0 = GAITS[g.gait] || GAITS.trot;
+    return Math.max(4, (g.stride != null ? g.stride : 3) * mon.size * famScale(mon) * SPRITE_SCALE / (g.duty || G0.duty));
+  }
+  // uma pata da frente pousou entre as fases a e b (em ciclos; a tela treme com as passadas dos chefes): no passo de
+  // quatro patas, quando cada dianteira pousa; nos outros, nos dois passos do ciclo (fases 0 e 0,5)
+  function footfall(mon, a, b) {
+    if (!(b > a)) return false;
+    const g = quad(mon) ? GAITS[gaitOf(mon).gait] || GAITS.trot : null;
+    const lands = g ? [1 - g.offs[0], 1 - g.offs[1]] : [0, 0.5];
+    return lands.some((c) => Math.floor(b - c) > Math.floor(a - c));
+  }
 
   const kit = {
     M, G, K, W, R, pat, eyePattern, mouthPattern, builder, rampList, flame, drop, spike, bolt, rockPlate, elementCrest, elementBits,
     flameFan, flameRing, ember, bubble, bubbles, waterSail, waveCrest, zigSpike, antenna, spark, rockCluster, crystal, crystalCluster, moss,
-    quadLegs, spine, drawSpine, yawOf, pitchOf, rot3, mulv,
+    spine, drawSpine, yawOf, pitchOf, rot3, mulv, gaitState, bodyMotion, legChain, drawLeg, GAITS,
     v3, wingArm, featherWing, membraneWing, membraneFan, headSteady, tailLag, flightPose, FLY_BOB, wingGlide: WING_GLIDE,
     ik2, handTarget, shoulderAt, casting, clawsAlong,
   };
-  return { build, viewYaw, hovers, flies, slithers, overlay, overlayGeo, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES };
+  return { build, viewYaw, hovers, flies, slithers, overlay, overlayGeo, palette, register, kit, M, G, eyePattern, mouthPattern, DEFS, flightPose, FLY_FRAMES,
+    STEP_FRAMES, GAITS, gaitOf, quad, stepLength, footfall };
 })();

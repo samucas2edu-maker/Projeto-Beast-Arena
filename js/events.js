@@ -184,9 +184,16 @@ Object.assign(Screens, {
     Screens.topbar();
     Tips.maybe('eventos');
     Sound.music('festival');
+    // o "?" do cabeçalho fala também da Caçada aos Soberanos quando ela está na lista (depois de vencer A Verdade):
+    // começa pela lista que o jogo já tem e é refeito se a que chegou agora mudou
+    const huntIn = (evs) => (evs || []).some((e) => e.kind === 'cacada');
+    const headOf = (hunt) => UI.screenHead('Eventos', { hint: hunt
+      ? 'A Caçada aos Soberanos fica aqui todo dia, com o chefe de hoje. Os eventos com data marcada têm a sua trilha de prêmios (grátis e premium) e algo especial para fazer.'
+      : 'Eventos com data marcada: cada um tem a sua trilha de prêmios (grátis e premium) e algo especial para fazer.' });
+    const hunt = huntIn(Game.events), head = headOf(hunt);
     const list = el('div', { class: 'ev-list' }, el('p', { class: 'muted' }, 'Carregando os eventos...'));
     UI.setScreen(el('div', { class: 'narrow-screen' }, [
-      UI.screenHead('Eventos', { hint: 'Eventos com data marcada: cada um tem a sua trilha de prêmios (grátis e premium) e algo especial para fazer.' }),
+      head,
       list,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
     ]));
@@ -196,7 +203,12 @@ Object.assign(Screens, {
       if (WorldView.refreshEventsBadge) WorldView.refreshEventsBadge();
       if (Screens.current !== 'events') return;
       list.innerHTML = '';
-      if (r.events.some((e) => e.kind === 'cacada')) sub.textContent = 'A Caçada aos Soberanos fica aqui todo dia, com o chefe de hoje. Os eventos com data marcada têm a sua trilha de prêmios (grátis e premium) e algo especial para fazer.';
+      if (huntIn(r.events) !== hunt) {
+        // a explicação aberta fica logo depois do cabeçalho (UI.hint): sai junto
+        const open = head.nextElementSibling;
+        if (open && open.classList.contains('hint-text')) open.remove();
+        head.replaceWith(headOf(!hunt));
+      }
       if (!r.events.length) { list.appendChild(el('div', { class: 'panel muted' }, 'Nenhum evento agora. Fique de olho: eles voltam!')); return; }
       for (const ev of r.events) list.appendChild(ev.kind === 'cacada' ? Screens.huntCard(ev) : Screens.eventCard(ev));
     });

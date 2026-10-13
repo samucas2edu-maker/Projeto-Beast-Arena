@@ -34,12 +34,25 @@ const MonsterSprites = (() => {
   // sprite inteiro: quem sobe e desce é o corpo, dentro do modelo. Quem voa não usa os quadros de passo.
   const FLY = [];
   for (let i = 0; i < Models.FLY_FRAMES; i++) { FLY.push('fly' + i); POSES['fly' + i] = { p: { flyPh: i / Models.FLY_FRAMES } }; }
+  // o passo de quatro patas (v0.48): os quadros do ciclo (Models.gaitState), sem estica-e-achata do sprite inteiro (quem
+  // sobe e desce é o corpo, dentro do modelo, com as patas paradas no chão)
+  const QUAD = [];
+  for (let i = 0; i < Models.STEP_FRAMES; i++) { QUAD.push('step' + i); POSES['step' + i] = { p: { walkPh: i / Models.STEP_FRAMES } }; }
   const STEP = ['walkA', 'walkB', 'pass'];
+  const SLITHER = ['pass', 'walkA', 'walkC', 'walkB'];       // quem rasteja: os 4 quadros da onda
+  const fase = (ph) => (((ph % 1) + 1) % 1);
   // quadro do ciclo de voo para a fase ph (em batidas: cada 1 é uma batida inteira)
-  const flapPose = (ph) => FLY[Math.floor((((ph % 1) + 1) % 1) * FLY.length) % FLY.length];
+  const flapPose = (ph) => FLY[Math.floor(fase(ph) * FLY.length) % FLY.length];
+  // quadro do passo para a fase ph (em ciclos: cada 1 é um ciclo inteiro do passo): quem anda em quatro patas pelos 8
+  // quadros do ciclo, quem rasteja pela onda, os outros pelos 4 de sempre (walkA, passagem, walkB, passagem)
+  function stepPose(mon, ph) {
+    if (Models.quad(mon)) return QUAD[Math.floor(fase(ph) * QUAD.length) % QUAD.length];
+    const i = Math.floor(fase(ph) * 4) % 4;
+    return Models.slithers(mon) ? SLITHER[i] : ['walkA', 'pass', 'walkB', 'pass'][i];
+  }
   // ordem da fila de segundo plano (o que aparece primeiro na luta vem antes)
   const WARM_ORDER = ['breath', 'walkA', 'walkB', 'pass', 'atk', 'hurt', 'windup', 'blink', 'jump', 'land', 'ko1', 'ko2', 'ko3'];
-  const ALL_ORDER = ['breath'].concat(FLY, WARM_ORDER.slice(1), 'walkC');
+  const ALL_ORDER = ['breath'].concat(FLY, QUAD, WARM_ORDER.slice(1), 'walkC');
 
   function monKey(mon) {
     const c = mon.colors || {}, t = mon.tint;
@@ -103,9 +116,11 @@ const MonsterSprites = (() => {
     }
     return queue.length;
   }
-  // quadros parados na hora (todas as vistas); o resto vai para a fila. Quem voa troca os passos pelo ciclo de voo.
+  // quadros parados na hora (todas as vistas); o resto vai para a fila. Quem voa troca os passos pelo ciclo de voo e quem
+  // anda em quatro patas, pelos 8 quadros do passo
   const posesOf = (mon) => (Models.flies(mon) ? ['breath'].concat(FLY, WARM_ORDER.filter((p) => p !== 'breath' && !STEP.includes(p)))
-    : Models.slithers(mon) ? WARM_ORDER.concat('walkC') : WARM_ORDER);
+    : Models.quad(mon) ? ['breath'].concat(QUAD, WARM_ORDER.filter((p) => p !== 'breath' && !STEP.includes(p)))
+      : Models.slithers(mon) ? WARM_ORDER.concat('walkC') : WARM_ORDER);
   function warm(mon) {
     for (const v in VIEWS) frame(mon, v, 'idle');
     for (const p of posesOf(mon)) for (const v in VIEWS) enqueue(mon, v, p, false);
@@ -169,7 +184,7 @@ const MonsterSprites = (() => {
     return f.still;
   }
 
-  return { frame, get, still, pump, warm, warmBattle, prewarm, variant, flapPose, posesOf, VIEWS, POSES, FLY, pending: () => queue.length };
+  return { frame, get, still, pump, warm, warmBattle, prewarm, variant, flapPose, stepPose, posesOf, VIEWS, POSES, FLY, QUAD, pending: () => queue.length };
 })();
 
 // Canvas ampliado para a interface (cards, fichas, tela inicial)

@@ -119,6 +119,24 @@ const Social = {
     const m = UI.modal(body, { title: 'Jogador', narrow: true });
   },
 
+  // o próprio personagem tocado no mapa (v0.48): o título em uso, trocar o título, o perfil como os outros veem e o visual
+  selfMenu() {
+    const ch = Game.character;
+    if (!ch) return;
+    const act = (fn) => () => { m.close(); fn(); };
+    const m = UI.modal(el('div', null, [
+      el('div', { class: 'row', style: { alignItems: 'center', gap: '14px' } }, [
+        ch.look ? Avatar.portrait(ch.look, 4) : null,
+        el('div', null, [el('div', { class: 'tiny' }, ch.name), el('div', { class: ch.title ? 'small gold-text' : 'small muted' }, ch.title || 'Sem título')]),
+      ]),
+      el('div', { class: 'menu-list', style: { marginTop: '10px' } }, [
+        el('button', { class: 'btn block primary', onclick: act(() => Screens.titlePicker()) }, [UI.icon('star', 14), ' Trocar título']),
+        el('button', { class: 'btn block', onclick: act(() => this.profile(ch.name)) }, 'Ver meu perfil'),
+        el('button', { class: 'btn block', onclick: act(() => Screens.character(true)) }, 'Meu visual'),
+      ]),
+    ]), { title: 'Você', narrow: true });
+  },
+
   addFriend(name) {
     return Game.act(async () => {
       const r = await Net.cmd('friend.request', { name });
@@ -336,6 +354,52 @@ const Social = {
 // =============================================================
 Object.assign(Screens, {
   playerMenu(e) { Social.playerMenu(e); },
+  selfMenu() { Social.selfMenu(); },
+
+  // ---------------- título (v0.48, pedido do dono do jogo: "facilitar o acesso ao menu de troca de títulos") ----------------
+  // todos os títulos que o jogador tem, em botões grandes, com o de agora marcado: tocar já usa (o servidor confere em
+  // char.title). Abre pelo cartão do topo do Menu, do Social e das Conquistas (Screens.meCard) e tocando no próprio
+  // personagem no mapa (Screens.selfMenu)
+  titlePicker() {
+    if (!Game.character) return;
+    const titles = ((Game.s && Game.s.titles) || []).slice().reverse();   // os mais novos primeiro
+    const cur = Game.character.title || null;
+    let m = null;
+    const use = (t) => Game.act(async () => {
+      const res = await Game.cmd('char.title', { title: t });
+      Game.character = res.character;
+      if (m) m.close();
+      UI.toast(t ? 'Título: ' + t : 'Sem título.', 'ok');
+      Screens.titleChanged();
+    });
+    const opt = (t) => el('button', { class: 'title-opt' + (t === cur ? ' on' : ''), type: 'button', 'aria-pressed': String(t === cur), onclick: () => (t === cur ? m.close() : use(t)) }, [
+      el('span', { class: 'to-name' }, t || 'Sem título'),
+      t === cur ? el('span', { class: 'to-cur' }, 'em uso') : null,
+    ]);
+    const ch = Game.character;
+    m = UI.modal(el('div', { class: 'title-picker' }, [
+      el('div', { class: 'title-preview' }, [ch.look ? Avatar.portrait(ch.look, 2) : null, el('div', { class: 'me-info' }, [el('b', null, ch.name), el('span', { class: cur ? 'gold-text small' : 'muted small' }, cur || 'Sem título')])]),
+      titles.length ? el('div', { class: 'title-list' }, [opt(null)].concat(titles.map(opt)))
+        : UI.emptyState('star', 'Você ainda não tem títulos. Eles vêm das conquistas, das missões, dos chefes e das temporadas do Coliseu.'),
+      el('p', { class: 'small muted' }, 'O título aparece embaixo do seu nome no perfil e para quem toca em você no mapa.'),
+    ]), { title: 'Título', narrow: true });
+  },
+  // depois de trocar: redesenha a tela que mostra o título
+  titleChanged() {
+    if (Screens.current === 'more') Screens.more();
+    else if (Screens.current === 'social') Screens.social(Screens.socialTab);
+    else if (Screens.current === 'ach') Screens.achievements();
+  },
+  // o seu personagem com o título e o botão de trocar (no topo do Menu e do Social)
+  meCard() {
+    const ch = Game.character;
+    if (!ch) return null;
+    return el('div', { class: 'me-card' }, [
+      ch.look ? Avatar.portrait(ch.look, 2) : null,
+      el('div', { class: 'me-info' }, [el('b', null, ch.name), el('span', { class: ch.title ? 'gold-text small' : 'muted small' }, ch.title || 'Sem título')]),
+      el('button', { class: 'btn small', type: 'button', onclick: () => Screens.titlePicker() }, [UI.icon('star', 14), ' Trocar título']),
+    ]);
+  },
   socialTab: 'friends',
   social(tab) {
     if (!Game.s) return Game.continueGame();
@@ -347,6 +411,7 @@ Object.assign(Screens, {
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando...'));
     UI.setScreen(el('div', null, [
       UI.screenHead('Social'),
+      Screens.meCard(),
       Screens.subTabs([['friends', 'Amigos', 'social', Game.badges.friends || null], ['map', 'Neste mapa', 'map'], ['party', 'Grupo', 'team'], ['mail', 'Correio', 'gift', Game.badges.mail || null]], tab, (t) => Screens.social(t)),
       body,
       el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),

@@ -183,19 +183,34 @@ const Mounts = (() => {
   function reins(B, from, to, w) {
     for (const sd of [1, -1]) B.C(from[0] + sd * 0.6, from[1], from[2], to[0] + sd * w, to[1], to[2], 0.22, 0.22, M.strap, { k: 0, g: 31 });
   }
-  // passada de uma pata: no chão (fase < duty) o pé vai para trás; no ar sobe e volta para a frente
+  // passada de uma pata: no chão (fase < duty) o pé vai para trás; no ar sobe e volta para a frente. air = o quanto está
+  // no ar (0 no chão, 1 no meio do balanço); heel = o calcanhar subindo no fim do apoio (v0.48)
   function foot(p, duty, stride, lift) {
     p = wrap(p);
-    if (p < duty) { const k = p / duty; return { dz: lerp(stride / 2, -stride / 2, k), dy: 0, air: 0 }; }
+    if (p < duty) { const k = p / duty; return { dz: lerp(stride / 2, -stride / 2, k), dy: 0, air: 0, heel: smooth(Math.max(0, (k - 0.7) / 0.3)) }; }
     const k = (p - duty) / (1 - duty);
-    return { dz: lerp(-stride / 2, stride / 2, smooth(k)), dy: Math.sin(k * Math.PI) * lift, air: Math.sin(k * Math.PI) };
+    return { dz: lerp(-stride / 2, stride / 2, smooth(k)), dy: Math.sin(k * Math.PI) * lift, air: Math.sin(Math.PI * Math.min(1, k * 1.15)), heel: 0 };
   }
-  // perna de duas juntas (quadril -> joelho -> pé) com IK; dobra para o lado do polo
-  function leg(B, hip, ft, l1, l2, pole, r, mat, g, o = {}) {
-    const k = ik(hip, ft, l1, l2, pole);
+  // perna de três ossos (v0.48, como Models.kit.legChain): quadril -> cotovelo/joelho -> punho/jarrete -> pé, com os
+  // comprimentos de duas juntas (l1, l2: o osso de baixo vira canela e metacarpo). O osso do pé fica quase em pé no chão
+  // e, no ar (f.air), dobra: na dianteira o punho fecha e a pata vira para trás, na traseira o jarrete dobra; no fim do
+  // apoio o calcanhar sobe (f.heel). r = 3 raios (como em leg) e paw(ft, g) desenha a pata girada com o osso
+  function leg3(B, hip, ft, l1, l2, front, f, r, mat, g, o = {}) {
+    const L2 = l2 * 0.62, L3 = l2 * 0.38, air = f.air || 0, heel = f.heel || 0;
+    const base = front ? 6 : -24, bend = front ? 100 * air + 22 * heel : 36 * air + 14 * heel;
+    const a = (base + (front ? bend : -bend)) * Math.PI / 180;
+    const ank = [ft[0], ft[1] + Math.cos(a) * L3, ft[2] + Math.sin(a) * L3];
+    const k = ik(hip, ank, l1, L2, front ? [0, -0.1, -1] : [0, -0.1, 1]);
+    const lo = o.lower != null ? o.lower : mat;
     B.C(hip[0], hip[1], hip[2], k.j[0], k.j[1], k.j[2], r[0], r[1], mat, { k: 0.5, g });
-    B.C(k.j[0], k.j[1], k.j[2], k.end[0], k.end[1], k.end[2], r[1], r[2], o.lower != null ? o.lower : mat, { k: 0.4, g });
-    return k;
+    B.C(k.j[0], k.j[1], k.j[2], k.end[0], k.end[1], k.end[2], r[1], r[2], lo, { k: 0.4, g });
+    B.C(k.end[0], k.end[1], k.end[2], ft[0], ft[1], ft[2], r[2], r[2] * 0.92, lo, { k: 0.35, g });
+    if (o.paw) {
+      B.push(ft, 0, bend, 0); B.push([-ft[0], -ft[1], -ft[2]]);
+      o.paw(ft, g);
+      B.pop(); B.pop();
+    }
+    return { j: k.j, ank: k.end, ft };
   }
   // pose da montaria a partir do nome do quadro: idle | breath | blink | run0..run5 | swim0..swim3 | swimI
   function poseOf(name) {
@@ -224,12 +239,12 @@ const Mounts = (() => {
     // ---------- pernas grossas, patas escuras ----------
     const legs = [[2.6, 5.8, true], [-2.6, 5.8, true], [2.7, -6.0, false], [-2.7, -6.0, false]];
     legs.forEach(([x, z, front], i) => {
-      const f = moving ? foot(ph + offs[i], duty, 6.6, 2.8) : { dz: 0, dy: 0 };
+      const f = moving ? foot(ph + offs[i], duty, 6.6, 2.8) : { dz: 0, dy: 0, air: 0, heel: 0 };
       const hip = [x, by - 1.4 + (front ? sp * 6 : -sp * 6), z];
       const ftp = [x * 1.04, 1.0 + f.dy, z + f.dz + (front ? 0.6 : -0.2)];
       const g = 10 + i;
-      leg(B, hip, ftp, front ? 4.6 : 4.8, front ? 5.0 : 5.4, front ? [0, 0, -1] : [0, 0, 1], front ? [1.95, 1.4, 1.15] : [2.35, 1.45, 1.15], M.body, g);
-      B.E(ftp[0], ftp[1] - 0.3, ftp[2] + 0.55, 1.4, 0.9, 1.75, M.dark, { k: 0.3, g });            // pata
+      leg3(B, hip, ftp, front ? 4.6 : 4.8, front ? 5.0 : 5.4, front, f, front ? [1.95, 1.4, 1.15] : [2.35, 1.45, 1.15], M.body, g,
+        { paw: (ft) => B.E(ft[0], ft[1] - 0.3, ft[2] + 0.55, 1.4, 0.9, 1.75, M.dark, { k: 0.3, g }) });   // pata
     });
     // ---------- tronco: peito alto, quadril um pouco mais baixo; a linha das costas balança ----------
     B.push([0, by, 0], 0, pitch, 0);
@@ -275,12 +290,12 @@ const Mounts = (() => {
   // pernas de quadrúpede (dianteiras e traseiras), com a passada do ciclo; legs: [x, z, dianteira], o: comprimentos e raios
   function quadLegs(B, by, sp, legs, ph, moving, gait, o) {
     legs.forEach(([x, z, front], i) => {
-      const f = moving ? foot(ph + gait.offs[i], gait.duty, gait.stride, gait.lift) : { dz: 0, dy: 0 };
+      const f = moving ? foot(ph + gait.offs[i], gait.duty, gait.stride, gait.lift) : { dz: 0, dy: 0, air: 0, heel: 0 };
       const hip = [x, by - (o.hipDrop || 1.4) + (front ? sp * Math.abs(z) : -sp * Math.abs(z)), z];
       const ftp = [x * 1.04, (o.footY || 1.0) + f.dy, z + f.dz + (front ? 0.5 : -0.2)];
       const g = 10 + i;
-      leg(B, hip, ftp, front ? o.l1f : o.l1h, front ? o.l2f : o.l2h, front ? [0, 0, -1] : [0, 0, 1], front ? o.rf : o.rh, front && o.matF != null ? o.matF : o.mat, g, { lower: o.lower });
-      if (o.paw) o.paw(ftp, g, front, i);
+      leg3(B, hip, ftp, front ? o.l1f : o.l1h, front ? o.l2f : o.l2h, front, f, front ? o.rf : o.rh, front && o.matF != null ? o.matF : o.mat, g,
+        { lower: o.lower, paw: o.paw ? (ft) => o.paw(ft, g, front, i) : null });
     });
   }
 
@@ -462,12 +477,17 @@ const Mounts = (() => {
         B.E(x + sd * 3.8, by - 1.8, z - a * 2.6 + (front ? 1.8 : -1.4), 1.8, 0.5, 1.3, M.body, { k: 0.3, g });
         return;
       }
-      const f = moving ? foot(ph + (i === 0 || i === 3 ? 0 : 0.5), 0.6, 3.0, 1.6) : { dz: 0, dy: 0 };
+      const f = moving ? foot(ph + (i === 0 || i === 3 ? 0 : 0.5), 0.6, 3.0, 1.6) : { dz: 0, dy: 0, air: 0 };
       const hip = [x * 0.92, by - 1.2, z];
-      const ftp = [x * 1.08, 1.0 + f.dy, z + f.dz];
-      B.C(hip[0], hip[1], hip[2], ftp[0], ftp[1] + 1.0, ftp[2], 1.9, 1.5, M.body, { k: 0.6, g });
+      const ftp = [x * 1.12, 1.0 + f.dy, z + f.dz];
+      // v0.48: as patas abertas de tartaruga, o cotovelo e o joelho para fora e para cima, a pata virando no passo
+      const k = ik(hip, [ftp[0], ftp[1] + 0.9, ftp[2]], 2.1, 2.1, [sd, 0.5, front ? -0.2 : 0.2]);
+      B.C(hip[0], hip[1], hip[2], k.j[0], k.j[1], k.j[2], 1.9, 1.75, M.body, { k: 0.6, g });
+      B.C(k.j[0], k.j[1], k.j[2], k.end[0], k.end[1], k.end[2], 1.75, 1.5, M.body, { k: 0.5, g });
+      B.push(ftp, 0, (f.air || 0) * 28, 0); B.push([-ftp[0], -ftp[1], -ftp[2]]);
       B.E(ftp[0], ftp[1], ftp[2] + 0.4, 1.8, 1.1, 2.1, M.body, { k: 0.5, g });
       for (const d of [-0.8, 0, 0.8]) B.E(ftp[0] + d, ftp[1] - 0.4, ftp[2] + 2.2, 0.4, 0.35, 0.5, M.horn, { k: 0, g });
+      B.pop(); B.pop();
     });
     B.push([0, by, 0], 0, 0, roll);
     // ---------- casco: domo com placas (padrão) e borda; barriga clara por baixo ----------
