@@ -1067,6 +1067,8 @@ const UI = {
     left.appendChild(el('div', { class: 'tiny' }, speciesName(mon)));
     left.appendChild(el('div', { class: 'tiny', style: { color: rar.color } }, rar.name));
     if (mon.origin) left.appendChild(el('div', { class: 'tiny gold-text' }, (mon.model ? 'Criatura única · ' : mon.origin.type === 'global' ? 'Único · ' : '') + (mon.origin.type === 'global' ? 'Boss Global docilizado' : 'Soberano docilizado')));
+    // (v0.47.1) dado pelo "Liberar tudo" da administração: não se troca nem vai ao Mercado
+    if (mon.admin) left.appendChild(el('div', { class: 'tiny gold-text' }, 'Conta de teste da administração'));
     left.appendChild(this.elementBadge(mon.element));
     if (opts.showDocility) left.appendChild(el('div', { class: 'small' }, 'Docilidade: ' + fmtPct(docilityChance(mon))));
     const xpNeed = xpToNext(mon.level);

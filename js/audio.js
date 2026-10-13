@@ -15,15 +15,18 @@ const Settings = {
   KEY: 'beastArena.settings',
   // joystick: ligado desde o começo (v0.31.1); joyPos: onde ele fica no mapa (o centro, em frações da área do
   // mapa; null = no centro do pé da tela, logo acima da aba Diário), escolhido pelo jogador (WorldView.joyEdit)
-  // hideOthersTeams (v0.46): não desenhar os monstros que seguem os outros jogadores no mapa
-  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: true, joyPos: null, joyV: 1, hideOthersTeams: false },
+  // hideOthersTeams (v0.46): não desenhar os monstros que seguem os outros jogadores no mapa; ligado por padrão desde a
+  // v0.47.1 (pedido do dono do jogo), também para quem já tinha as preferências guardadas (hideV)
+  v: { sfx: 0.7, music: 0.35, vibrate: true, bubbles: true, joystick: true, joyPos: null, joyV: 1, hideOthersTeams: true, hideV: 1 },
   load() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) { /* padrão */ }
     if (!saved || typeof saved !== 'object') saved = {};
     // preferências guardadas antes da v0.31.1 tinham o joystick desligado (era o padrão): passa a vir ligado
     if (saved.joyV !== 1) { delete saved.joystick; delete saved.joyPos; }
-    Object.assign(this.v, saved, { joyV: 1 });
+    // preferências guardadas antes da v0.47.1 tinham o ocultar desligado (era o padrão): passa a vir ligado
+    if (saved.hideV !== 1) delete saved.hideOthersTeams;
+    Object.assign(this.v, saved, { joyV: 1, hideV: 1 });
     for (const k of ['sfx', 'music']) this.v[k] = clamp(Number(this.v[k]) || 0, 0, 1);
     const p = this.v.joyPos;
     this.v.joyPos = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) } : null;

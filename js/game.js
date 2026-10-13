@@ -7,7 +7,7 @@
 // (Net.cmd para comandos, World para o mundo em tempo real).
 // =============================================================
 
-const GAME_VERSION = '0.47.0';
+const GAME_VERSION = '0.47.1';
 const MAX_TEAM = 3;
 
 const Game = {
@@ -669,11 +669,14 @@ const Screens = {
     const isActive = (id) => id && id !== 'more' && (id === cur || Screens.tabOf(cur) === id);
     const badge = (id) => { const n = Screens.tabBadge(id); return n ? el('span', { class: 'badge' }, String(n)) : null; };
     tb.appendChild(el('div', { class: 'logo', onclick: () => { if (Screens.current !== 'battle') Screens.world(); }, title: 'Voltar ao mundo' }, 'BEAST ARENA'));
+    // os valores grandes sem o espaço ("100mil", "1,0mi"): com a fonte que encolhe na tela estreita, a barra cabe em
+    // 360 px mesmo com tudo alto (v0.47.1: a conta de teste do administrador passava da largura da tela)
+    const amt = (n) => fmtAmount(n).replace(/ (mil|mi)$/, '$1');
     tb.appendChild(el('div', { class: 'res' }, [
-      el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, fmtAmount(s.gold))]),
-      el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, fmtAmount(s.dna || 0))]),
+      el('span', { title: 'Ouro' }, [UI.icon('coin', 16), el('b', null, amt(s.gold))]),
+      el('span', { class: 'res-dna', title: 'DNA: mutação e melhorias no Laboratório' }, [UI.icon('dna', 15), el('b', null, amt(s.dna || 0))]),
       // v0.47: o "+" dos cristais leva à Loja (os pacotes de cristais), como nos outros jogos
-      el('span', { class: 'res-crystal', title: 'Cristais: toque para comprar na Loja', onclick: () => { if (Screens.current !== 'battle' && Screens.store) Screens.store('crystals'); } }, [UI.icon('crystal', 16), el('b', null, fmtAmount(s.crystals || 0)), el('i', { class: 'res-plus', 'aria-hidden': 'true' }, '+')]),
+      el('span', { class: 'res-crystal', title: 'Cristais: toque para comprar na Loja', onclick: () => { if (Screens.current !== 'battle' && Screens.store) Screens.store('crystals'); } }, [UI.icon('crystal', 16), el('b', null, amt(s.crystals || 0)), el('i', { class: 'res-plus', 'aria-hidden': 'true' }, '+')]),
       el('span', { class: 'res-energy', title: 'Energia: chefes e Coliseu', onclick: () => { if (Screens.current !== 'battle' && Screens.energyInfo) Screens.energyInfo(); } }, [UI.icon('bolt', 15), el('b', null, String(energyInfo(s, Date.now()).v))]),
       // poções: só quantas o jogador tem (v0.41, pedido do dono do jogo); quais são, na Bolsa (um toque leva até lá)
       el('span', { class: 'res-pots', title: 'Poções de docilização (veja quais na Bolsa)', onclick: () => { if (Screens.current !== 'battle') Screens.bag(); } }, [UI.icon('potion', 16),
@@ -730,7 +733,8 @@ const Screens = {
     Sound.music('title');
     const scene = el('canvas', { class: 'ts-scene', 'aria-hidden': 'true' });
     const logo = el('canvas', { class: 'ts-logo', role: 'img', 'aria-label': 'Beast Arena' });
-    const head = el('div', { class: 'ts-head' }, [el('h1', { class: 'sr-only' }, 'Beast Arena'), logo, el('div', { class: 'ts-tag' }, 'Monstros únicos · Batalhas táticas')]);
+    // (v0.47.1, pedido do dono do jogo: sem a frase "Monstros únicos · Batalhas táticas" embaixo do logotipo)
+    const head = el('div', { class: 'ts-head' }, [el('h1', { class: 'sr-only' }, 'Beast Arena'), logo]);
     const stage = el('div', { class: 'ts-stage' });
     const panel = el('div', { class: 'ts-panel' });
     // som: liga e desliga a música (o volume fica nas Configurações)

@@ -307,7 +307,8 @@ function createBosses(H) {
   // Os Bosses Globais (feitos para grupos) usam a vida e o dano de "cacada" (bosses.json): a versão para uma equipe solo.
   const DAY_MS = 86400e3;
   const huntCfg = () => C().world.cacada || null;
-  const huntOpen = (p) => { const c = huntCfg(); return !!(c && p.bosses && p.bosses[c.unlock] > 0); };
+  // (v0.47.1) a conta de teste do administrador (p.adminUnlock, mod.unlockAll) já tem a caçada aberta
+  const huntOpen = (p) => { const c = huntCfg(); return !!(c && (p.adminUnlock || (p.bosses && p.bosses[c.unlock] > 0))); };
   const lastHunt = new Map();   // conta -> hora da última luta da caçada (uma simulação a cada HUNT_GAP)
   const HUNT_GAP = 3000;
   function huntToday(p, now) {

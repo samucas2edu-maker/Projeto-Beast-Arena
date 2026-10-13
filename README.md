@@ -1,7 +1,9 @@
-# Beast Arena — v0.47.0 · loja à vista, ofertas no canto do mapa e equipe mais junta, no ar em www.beast-arena.com
+# Beast Arena — v0.47.1 · loja à vista, ofertas no canto do mapa, equipe mais junta e a conta de teste do administrador, no ar em www.beast-arena.com
 
 Auto battler / gerenciador de equipes tático com monstros gerados por partes do corpo.
 Protótipo jogável feito a partir do documento `Beast Arena.txt` e da referência visual `Modelo Visual.mp4`.
+
+**Na v0.47.1 vêm uns ajustes pequenos.** A **conta de teste do administrador**: em *Menu › Ajustes › Moderação › Admin*, o botão **Liberar tudo** dá à própria conta do administrador ouro, cristais, DNA e energia, todos os itens e poções, todos os títulos e visuais, as profissões no nível 10 com as receitas, o Passe de Temporada premium, **um monstro perfeito (SS, 100%) nível 90 de cada raça** e todos os mapas abertos, com a Caçada aos Soberanos, sem concluir a história; e o `ADMIN_USERS` agora aceita o nome do personagem (`ADMIN_USERS=Samu`). A **tela inicial ficou só com o logotipo** (sem a frase "Monstros únicos · Batalhas táticas"), o **"Ocultar os monstros de outros jogadores" vem ligado** e a **barra de cima cabe** em celulares estreitos mesmo com valores altos. Detalhes em [Ajustes antes dos testes (v0.47.1)](#ajustes-antes-dos-testes-v0471).
 
 **Na v0.47 vem a sétima leva de ajustes antes dos testes: a Loja ficou à vista.** Um **botão dourado da Loja no mapa** (à direita, embaixo do canal), o **"+" ao lado dos cristais** no alto, a primeira opção de *Menu › Loja* e a tecla **L** levam à Loja nova, com os pacotes em destaque, os de cristais, os passes e a assinatura e os pacotes especiais. Embaixo do botão do mapa passam as **ofertas do momento**, uma a cada 6 segundos: um toque abre a janela da oferta, com tudo o que vem nela e o botão de comprar. Os pacotes ganharam **arte própria** e **selos**: **Promoção**, **Mais comprado**, **% de valor**, **bônus de cristais**, **Melhor preço**, **1 por conta** e **quanto falta para acabar**, todos calculados no servidor pelas regras e pelas compras de verdade (nada de selo escrito à mão, contagem regressiva falsa ou preço "de/por" inventado). E os **monstros da equipe andam mais juntos** na fila. Detalhes em [Ajustes antes dos testes (v0.47)](#ajustes-antes-dos-testes-v047).
 
@@ -138,7 +140,7 @@ Opções: `--port=8080`, `--host=0.0.0.0`, `--db=caminho.db`, `--content=pasta`,
 
 **Google Play (app e compras):** as variáveis `PLAY_PACKAGE`, `PLAY_SERVICE_ACCOUNT_FILE`, `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256` e `STORE_TEST=1` estão explicadas em [PLAY_STORE.md](PLAY_STORE.md). Sem elas, as compras ficam desligadas (no `npm run dev` elas são simuladas, sem dinheiro).
 
-**Primeiro administrador:** rode com `ADMIN_USERS=seu_usuario` (vale para a conta que já existe ou que for criada com esse nome) ou use `node tools/admin.js papel seu_usuario admin`. A equipe vê *Menu › Ajustes › Moderação* no jogo e os comandos `/mod` no chat.
+**Primeiro administrador:** rode com `ADMIN_USERS=seu_usuario` (vale para a conta que já existe ou que for criada com esse nome; desde a v0.47.1, também o nome do personagem que já existe, como `ADMIN_USERS=Samu`) ou use `node tools/admin.js papel seu_usuario admin`. A equipe vê *Menu › Ajustes › Moderação* no jogo e os comandos `/mod` no chat; o administrador tem também, na aba Admin, o **Liberar tudo** da conta de teste.
 
 **Cópias de segurança:** o servidor copia o banco uma vez por dia para `data/backups/` (guarda as 7 mais recentes). Para uma cópia na hora: `node tools/admin.js backup`. Para restaurar, desligue o servidor e copie o arquivo por cima de `data/beast-arena.db` (apague os arquivos `-wal` e `-shm`).
 
@@ -383,6 +385,16 @@ O personagem do jogador e os NPCs usam o mesmo boneco (`js/avatar.js`), feito pe
 - **Retrato de busto** (cabeça e ombros, ampliado) nas conversas com NPCs.
 
 Prévia de todas as opções, direções e poses: `tools/personagens.html` (modo dev).
+
+## Ajustes antes dos testes (v0.47.1)
+
+| O que | Como ficou |
+|---|---|
+| **Conta de teste do administrador** ("torne a conta Samu admin, liberando todos os recursos do jogo, um monstro perfeito de cada raça level 90 e todos os itens do jogo") | Em *Menu › Ajustes › Moderação › Admin*, **Liberar tudo nesta conta** (só para administrador e só na própria conta; o servidor confere o cargo e pede a confirmação; fica no histórico da moderação). Dá: ouro, cristais e DNA até 1.000.000, 100.000 e 100.000 (os cristais no extrato), energia no teto (999); **todos os itens do jogo** (99 de cada um que empilha; ferramentas, joias, selas, trajes e pergaminhos de receita, 1; os anéis, 2, um para cada dedo) e 99 de cada poção; todos os títulos e visuais (menos o Nome de Assinante, que vale só com a assinatura em dia); as 11 profissões no nível 10 com todas as receitas; o Passe de Temporada premium (e o premium do evento que estiver acontecendo); **um monstro perfeito (SS, 100%) nível 90 de cada uma das 11 raças**; e todos os mapas abertos (portais e viagem rápida), com a Caçada aos Soberanos. A **história fica onde está**: nenhuma missão é concluída (o casco do barco e a receita dele, que são da missão, ficam de fora; uma etapa de juntar itens pode passar sozinha, porque os itens já estão na Bolsa). Os monstros perfeitos dados aqui **não se trocam nem vão ao Mercado**, para não chegarem aos jogadores. Dá para repetir: completa o que faltar, sem duplicar os monstros |
+| **Primeiro administrador pelo nome do personagem** | `ADMIN_USERS` aceitava só o nome de usuário da conta (o `jogador_...` da conta Google); agora aceita também o nome do personagem que já existe quando o servidor liga (`ADMIN_USERS=Samu`). O registro do servidor diz qual conta virou administradora, e o cargo fica gravado: depois do primeiro início, a variável pode sair |
+| **Tela inicial mais limpa** ("vamos remover aquelas duas palavras na tela inicial") | Saiu a frase "Monstros únicos · Batalhas táticas" de baixo do logotipo |
+| **Ocultar os monstros dos outros, ligado** ("colocar a opção de esconder monstros dos jogadores como ativa por padrão") | *Configurações › Ocultar os monstros de outros jogadores* vem ligada: no mapa, cada um vê só a própria fila de monstros (quem quiser ver as dos outros, desliga a opção). Vale também para quem já tinha as preferências guardadas; quem desligar depois fica com ela desligada |
+| **Barra de cima que cabe** | Com valores altos (como os da conta de teste), os contadores passavam da largura da tela (31 pixels em 360). Agora os valores grandes vão sem o espaço ("100mil", "1,0mi") e, até 400 pixels de largura, a fonte e os espaços encolhem com a tela: com tudo alto, cabe em 320 pixels |
 
 ## Ajustes antes dos testes (v0.47)
 

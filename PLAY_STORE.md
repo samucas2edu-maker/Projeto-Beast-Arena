@@ -45,7 +45,7 @@ O jogo fica em **`www.beast-arena.com`** e `beast-arena.com` (sem www) redirecio
    GOOGLE_REDIRECT_URI=https://www.beast-arena.com/api/auth/google/callback
    ADMIN_USERS=seu_usuario
    ```
-   O `ADMIN_USERS` é o nome de usuário que o jogo cria para a sua conta (algo como `jogador_k3m9x2`): entre uma vez com a sua conta Google (ou vincule-a ao seu convidado), veja em **Menu › Ajustes › Conta** e ponha aqui. O cargo de administrador vale depois que o servidor reiniciar com a variável nova.
+   O `ADMIN_USERS` é o nome de usuário que o jogo cria para a sua conta (algo como `jogador_k3m9x2`): entre uma vez com a sua conta Google (ou vincule-a ao seu convidado), veja em **Menu › Ajustes › Conta** e ponha aqui. Desde a v0.47.1 vale também o nome do seu personagem, se ele já existe (por exemplo `ADMIN_USERS=Samu`). O cargo de administrador vale depois que o servidor reiniciar com a variável nova; o registro do servidor (**Deployments › View logs**) mostra a linha `[admin] conta ... (personagem ...) agora é administradora`, para conferir que é a sua conta. O cargo fica gravado no banco: depois disso, a variável pode sair. Com o cargo, **Menu › Ajustes › Moderação › Admin › Liberar tudo** faz da sua conta a conta de teste (moedas, todos os itens, as profissões no 10, o passe premium, um monstro perfeito nível 90 de cada raça e todos os mapas, sem concluir a história).
 4. **Settings › Networking › Custom Domain**: `www.beast-arena.com`, porta **8080**. A Railway mostra o **CNAME** que a HostGator precisa (algo como `xxxx.up.railway.app`) e, às vezes, um registro **TXT** de verificação.
 5. Um serviço só, com uma réplica só (o banco é um arquivo SQLite no volume). O plano Hobby da Railway basta para começar.
 
@@ -209,7 +209,7 @@ Em **Produção**, escolha os países (Brasil, e outros se quiser: o jogo é só
 | `RESPONSAVEL`, `CONTATO_EMAIL` | quem responde pelo jogo e o e-mail de contato, nas páginas legais |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | o cliente OAuth "Aplicativo da Web" do login com a conta Google (passo 1); a chave secreta nunca no repositório |
 | `GOOGLE_REDIRECT_URI` | o endereço de volta do login, igual ao cadastrado no cliente (`https://SEU-DOMINIO/api/auth/google/callback`); sem ela, vale o endereço com que o aparelho chegou |
-| `ADMIN_USERS` | nomes de usuário que viram administradores (o de cada conta aparece em Menu › Ajustes › Conta) |
+| `ADMIN_USERS` | nomes de usuário que viram administradores (o de cada conta aparece em Menu › Ajustes › Conta) ou, desde a v0.47.1, nomes de personagens que já existem; o cargo fica gravado no banco |
 | `STORE_TEST=1` | compras simuladas (sem dinheiro) num servidor que não é o de desenvolvimento |
 
 No GitHub (Actions): variáveis `BEAST_HOST`, `ANDROID_PACKAGE` e, se a chave tiver outro apelido, `ANDROID_KEY_ALIAS`; segredos `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEYSTORE_BASE64`.

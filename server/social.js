@@ -279,6 +279,8 @@ function createSocial(H) {
     for (const id of ids) {
       const m = H.own(p, id);
       if (m.origin && m.origin.type === 'global') fail(409, m.name + ' é único: não pode ser trocado.');
+      // (v0.47.1) os monstros perfeitos da conta de teste do administrador não vão para os jogadores
+      if (m.admin) fail(409, m.name + ' é da conta de teste da administração: não pode ser trocado.');
       off.monsters.push(id);
     }
     if (Object.keys(p.monsters).length - ids.length < 1) fail(409, 'Você precisa ficar com pelo menos 1 monstro.');
