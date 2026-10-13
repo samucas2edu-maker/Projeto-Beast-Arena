@@ -250,6 +250,12 @@ const World = {
     for (const p of m.players) this.upsertPlayer(p);
     for (const mo of m.monsters) this.addMonster(mo);
     for (const b of m.bosses || []) this.upsertBoss(b);
+    // (v0.49.1) na área da Caçada aos Soberanos o treinador chega olhando para o chefe do dia: a fila da equipe começa
+    // atrás dele, no caminho, e não entre ele e o chefe
+    if (first && m.map.hunt) {
+      const me = this.me(), b = this.bosses()[0];
+      if (me && b) { const nd = Avatar.dirOf(Math.sign(b.x - me.x), Math.sign(b.y - me.y)); if (nd) me.dir = nd; }
+    }
     this.nodes = new Map((m.nodes || []).map((n) => [n.id, this.nodeOf(n)]));
     this.gather = null;
     this.pendingGather = null;

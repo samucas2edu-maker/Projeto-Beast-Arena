@@ -3192,6 +3192,8 @@ section('Caçada aos Soberanos na aba Eventos (v0.35): o banner de cada chefe');
     /if \(m\.first && World\.map\) \{ if \(Screens\.current === 'world'\) this\.arrived\(\); else this\._arrival = World\.map\.id; \}/.test(gm)
     && /if \(Game\._arrival\) \{ if \(World\.map && World\.map\.id === Game\._arrival\) Game\.arrived\(\); else Game\._arrival = null; \}/.test(gm)
     && /arrived\(\) \{[\s\S]*?if \(map\.hunt\) UI\.toast\('Toque no chefe de hoje para caçar/.test(gm));
+  check('na área da caçada o treinador chega olhando para o chefe do dia (a fila começa atrás dele, no caminho)',
+    /if \(first && m\.map\.hunt\) \{[\s\S]*?Avatar\.dirOf\(Math\.sign\(b\.x - me\.x\), Math\.sign\(b\.y - me\.y\)\)/.test(fs.readFileSync(path.join(ROOT, 'js/world.js'), 'utf8')));
   const cacCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/mundo.json'), 'utf8')).cacada;
   const cacMapa = JSON.parse(fs.readFileSync(path.join(ROOT, 'conteudo/mapas/' + cacCfg.map + '.json'), 'utf8'));
   const cacSaida = cacMapa.portals[0];
