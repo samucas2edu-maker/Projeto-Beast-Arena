@@ -257,6 +257,43 @@ const CL = clientCode();
     check('comando de chat desconhecido: aviso', m && /desconhecido/.test(m.text));
 
     // ---------------------------------------------------------
+    // v0.50, pedido do dono do jogo ("precisamos trabalhar melhor ... no chat em geral"): o Mundo, um canal com todos os
+    // jogadores do jogo, em qualquer mapa e canal (as últimas falas chegam a quem entra; uma fala a cada 8 s por pessoa)
+    section('Mundo (v0.50): o chat de todos os jogadores');
+    {
+      const [bx, by] = T.freeCells('bosque', 1)[0];
+      await T.teleport(B, 'bosque', bx, by);
+      A.c.drain(); B.c.drain(); C.c.drain();
+      A.c.send({ t: 'say', ch: 'world', text: 'Olá, Mundo!' });
+      const wb = await B.c.waitFor((x) => x.t === 'say' && x.ch === 'world' && x.text === 'Olá, Mundo!');
+      const wc = await C.c.waitFor((x) => x.t === 'say' && x.ch === 'world' && x.text === 'Olá, Mundo!');
+      check('o Mundo chega a todos, em qualquer mapa (a Bia está no Bosque)', !!wb && !!wc && wb.name === 'Ana' && !wb.id);
+      check('e não entra no chat do mapa de quem está no mesmo lugar', !C.c.got((x) => x.t === 'say' && !x.ch && x.text === 'Olá, Mundo!'));
+      A.c.send({ t: 'say', ch: 'world', text: 'de novo' });
+      m = await A.c.waitFor((x) => x.t === 'err');
+      check('no Mundo, uma mensagem a cada 8 s: o servidor recusa e diz quanto falta', !!m && /8 segundos/.test(m.text) && m.chatWait > 0, m && m.text);
+      await sleep(150);
+      check('a recusada não chega a ninguém', !B.c.got((x) => x.t === 'say' && x.text === 'de novo'));
+      A.c.send({ t: 'say', text: 'no mapa pode' });
+      m = await C.c.waitFor((x) => x.t === 'say' && x.text === 'no mapa pode');
+      check('o chat do mapa não espera o do Mundo', !!m);
+      B.c.send({ t: 'say', text: '/m pelo comando' });
+      m = await A.c.waitFor((x) => x.t === 'say' && x.ch === 'world' && x.text === 'pelo comando');
+      check('/m mensagem: fala no Mundo', !!m && m.name === 'Bia Luz');
+      B.c.send({ t: 'say', ch: 'world', text: 'x'.repeat(400) });
+      m = await B.c.waitFor((x) => x.t === 'err');
+      check('o ritmo do Mundo vale também para o /m', !!m && /espere/.test(m.text));
+      // quem entra no jogo recebe as últimas falas do Mundo na chegada (welcome)
+      const c2 = await T.connect(C.token);
+      const wel = await c2.waitFor((x) => x.t === 'welcome');
+      check('quem entra recebe as últimas falas do Mundo (e o ritmo dele)', !!wel && Array.isArray(wel.world) && wel.world.some((x) => x.name === 'Ana' && x.text === 'Olá, Mundo!') && wel.world.some((x) => x.text === 'pelo comando') && wel.worldSlow === 8000
+        && wel.world.every((x) => !x.acc));
+      await c2.waitFor((x) => x.t === 'map');
+      C.c = c2;
+      await T.teleport(B, 'vila', T.content().maps.vila.spawn[0] + 1, T.content().maps.vila.spawn[1]);
+    }
+
+    // ---------------------------------------------------------
     section('Bloquear');
     r = await cmd(C.token, 'block.add', { name: 'Ana' });
     check('bloquear', r.status === 200);
@@ -266,6 +303,20 @@ const CL = clientCode();
     await B.c.waitFor((x) => x.t === 'say' && x.text === 'mensagem para todos');
     await sleep(150);
     check('quem bloqueou não recebe o chat de quem foi bloqueado', !C.c.got((x) => x.t === 'say' && x.text === 'mensagem para todos'));
+    T.world.sessionOf(A.id).worldChatT = 0;   // (sem esperar os 8 s do Mundo)
+    A.c.send({ t: 'say', ch: 'world', text: 'mundo sem o Caio' });
+    await B.c.waitFor((x) => x.t === 'say' && x.text === 'mundo sem o Caio');
+    await sleep(150);
+    check('nem as falas dele no Mundo (v0.50)', !C.c.got((x) => x.t === 'say' && x.text === 'mundo sem o Caio'));
+    {
+      const c3 = await T.connect(C.token);
+      const wel = await c3.waitFor((x) => x.t === 'welcome');
+      check('e as falas antigas dele no Mundo não vêm na entrada', !!wel && !wel.world.some((x) => x.name === 'Ana') && wel.world.some((x) => x.name === 'Bia Luz'));
+      await c3.waitFor((x) => x.t === 'map');
+      C.c = c3;
+      await T.teleport(C, 'vila', T.content().maps.vila.spawn[0], T.content().maps.vila.spawn[1] + 1);
+      C.c.drain();
+    }
     A.c.send({ t: 'whisper', to: 'Caio', text: 'oi' });
     m = await A.c.waitFor((x) => x.t === 'err');
     check('sussurro para quem bloqueou: não vai', m && !C.c.got((x) => x.t === 'whisper'));
@@ -286,6 +337,7 @@ const CL = clientCode();
     check('denúncia registrada com o chat recente como contexto', r.status === 200 && r.json.id > 0);
     const rep = db.listReports('open').find((x) => x.id === r.json.id);
     check('contexto guarda as falas da pessoa denunciada', rep && JSON.parse(rep.context).chat.some((c) => c.text === 'mensagem para todos'));
+    check('as do Mundo também (v0.50)', rep && JSON.parse(rep.context).chat.some((c) => c.text === 'Olá, Mundo!' && c.ch === 'world'));
     r = await cmd(C.token, 'report.player', { name: 'Ana', reason: 'spam' });
     check('denunciar a mesma pessoa de novo logo em seguida: 429', r.status === 429);
     r = await cmd(C.token, 'report.player', { name: 'Bia Luz', reason: 'motivo_inventado' });

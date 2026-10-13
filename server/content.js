@@ -33,7 +33,7 @@ const OPEN_UI = ['shop', 'lab', 'team', 'pvp', 'jobs', 'craft'];
 const GOALS = ['talk', 'defeat', 'docilize', 'visit', 'trainer', 'collect', 'learn', 'craft', 'gather', 'quest', 'do'];
 // objetivos de conquista e contadores (p.stats) que elas podem usar
 const ACH_GOALS = ['stat', 'dexTamed', 'dexFamilies', 'familyComplete', 'level', 'monsters', 'trainers', 'quests'];
-const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
+const STATS = ['battles', 'wins', 'losses', 'docilized', 'trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'rankedWins', 'rankedLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
   'crystalsEarned', 'crystalsSpent', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys', 'gathered', 'crafted', 'extracted',
   'hunts', 'huntKinds'];   // (v0.33) Caçadas aos Soberanos vencidas e quantos chefes diferentes já foram caçados
 const ITEM_KINDS = ['quest', 'material', 'token'];
@@ -212,7 +212,7 @@ function loadContent(G, dir = DIR) {
     if (!isInt(P.days, 7, 120)) E('"days": duração da temporada, de 7 a 120 dias');
     if (!Number.isFinite(startAt)) E('"start": data do início da primeira temporada ("AAAA-MM-DD", UTC)');
     if (!isInt(P.xpPerTier, 10, 10000)) E('"xpPerTier": pontos por nível, de 10 a 10000');
-    const KINDS = ['wild', 'trainer', 'boss', 'pvp', 'quest', 'daily'];
+    const KINDS = ['wild', 'trainer', 'boss', 'pvp', 'ranked', 'quest', 'daily'];   // ranked: vitória no Ranqueado (v0.50)
     if (!isObj(P.xp) || !Object.entries(P.xp).every(([k, v]) => KINDS.includes(k) && isInt(v, 0, 1000))) E('"xp": pontos por ' + KINDS.join(', ') + ' (0 a 1000)');
     if (!Array.isArray(P.tiers) || P.tiers.length < 1 || P.tiers.length > 100) E('"tiers": lista de 1 a 100 níveis');
     else P.tiers.forEach((t, i) => {

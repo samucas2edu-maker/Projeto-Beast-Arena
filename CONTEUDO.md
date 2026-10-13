@@ -500,7 +500,7 @@ O ícone (v0.30, `js/itemicons.js`) vem do id: com `carta` vira um envelope, `co
 
 | `goal.type` | conta |
 |---|---|
-| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `goldEarned`, `itemsSold`, `duels`, `trades`, `crystalsEarned`, `crystalsSpent`, `dnaEarned`, `dnaSpent`, `released` (monstros libertados), `mutations`, `upgrades` (melhorias no Laboratório), `marketSales`, `marketBuys`, `gathered` (recursos coletados), `crafted` (itens fabricados), `extracted` (recursos do Caçador) |
+| `stat` | um contador do jogador (`stat`): `battles`, `wins`, `losses`, `docilized`, `trainerWins`, `bossWins`, `pvpWins`, `pvpLosses`, `questsDone`, `rankedWins`, `rankedLosses` (Ranqueado, v0.50), `goldEarned`, `itemsSold`, `duels`, `trades`, `crystalsEarned`, `crystalsSpent`, `dnaEarned`, `dnaSpent`, `released` (monstros libertados), `mutations`, `upgrades` (melhorias no Laboratório), `marketSales`, `marketBuys`, `gathered` (recursos coletados), `crafted` (itens fabricados), `extracted` (recursos do Caçador) |
 | `dexTamed` / `dexFamilies` | combinações família × elemento docilizadas / famílias com pelo menos uma docilizada |
 | `familyComplete` | `family` docilizada nos 4 elementos |
 | `level` | maior nível que um monstro **treinado pelo jogador** alcançou |
@@ -546,7 +546,7 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 ```json
 {
   "name": "Passe de Temporada", "days": 28, "start": "2026-01-05", "xpPerTier": 100,
-  "xp": { "wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "quest": 30, "daily": 20 },
+  "xp": { "wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "ranked": 20, "quest": 30, "daily": 20 },
   "product": "passe_temporada",
   "tiers": [
     { "free": { "gold": 160 }, "premium": { "gold": 250, "energy": 20 } },
@@ -559,7 +559,7 @@ Mudou o que um pacote dá? Crie um produto novo na Play em vez de reaproveitar o
 |---|---|
 | `days`, `start` | a temporada é o calendário: a primeira começa em `start` (AAAA-MM-DD, UTC) e cada uma dura `days` (7 a 120). Na virada, o passe de todos recomeça do zero. **No lançamento**, ponha em `start` o dia da estreia, para a primeira temporada ser a 1 (a data de hoje no arquivo é só para testar). Com o jogo no ar, mudar `start` ou `days` muda o número da temporada e zera o passe de todos |
 | `xpPerTier` | pontos por nível |
-| `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), missão concluída (`quest`) e recompensa diária (`daily`) |
+| `xp` | pontos por vitória na natureza (`wild`), contra treinador (`trainer`), chefe vencido (`boss`), vitória no Coliseu (`pvp`), vitória no Ranqueado (`ranked`, v0.50; só as vitórias com prêmio do dia, até 10), missão concluída (`quest`) e recompensa diária (`daily`) |
 | `tiers` | 1 a 100 níveis; cada um com uma **Recompensa** `free` e/ou `premium`. Recompensas aceitam também `cosmetics` (cosméticos de `COSMETICS` em `js/data/items.js`, menos os de assinante). O `premium` é comprado com dinheiro: **sem poções** (v0.40; dê o ouro do preço da loja da vila) |
 | `product` | o pacote de `loja.json` com `"seasonPass": true` |
 

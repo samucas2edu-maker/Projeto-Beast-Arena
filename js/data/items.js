@@ -316,9 +316,9 @@ const CRYSTAL_SHOP = {
   // (TAME_LEVEL.same) × 1,00 = 0,032 → 8 / 0,032 = 250 cristais (tools/test-economia.js refaz a conta com as fórmulas).
   // As de chefe: o custo médio de antes, quando a Soberana custava 20 cristais com 8% de chance (20 / 0,08 = 250) e a
   // Celeste 80 com 3% (80 / 0,03 ≈ 2667, para 2700) (capture de conteudo/bosses.json: 0,08 em todos os Soberanos e
-  // 0,03 em todos os Globais)
+  // 0,03 em todos os Globais). Desde a v0.50 (pedido do dono do jogo) a Soberana custa 1.000 cristais.
   harmonySure:   { group: 'goods', name: 'Poção Harmonia Garantida', price: 250, goods: { potions: { harmonySure: 1 } }, desc: 'Docilize com certeza (100%) um monstro selvagem que você venceu.' },
-  sovereignSure: { group: 'goods', name: 'Poção Soberana Garantida', price: 250, goods: { potions: { sovereignSure: 1 } }, desc: 'Docilize com certeza (100%) um Soberano (Boss Regional) logo depois de vencê-lo.' },
+  sovereignSure: { group: 'goods', name: 'Poção Soberana Garantida', price: 1000, goods: { potions: { sovereignSure: 1 } }, desc: 'Docilize com certeza (100%) um Soberano (Boss Regional) logo depois de vencê-lo.' },
   celestialSure: { group: 'goods', name: 'Poção Celeste Garantida', price: 2700, goods: { potions: { celestialSure: 1 } }, desc: 'Docilize com certeza (100%) um Boss Global logo depois de vencê-lo.' },
   rescueKit:  { group: 'goods', name: 'Kit de Resgate', price: 20, goods: { items: { elixir: 5, revive: 2 } }, desc: '5 Elixires e 2 Sementes da Vida.' },
   dye:        { group: 'look', name: 'Tinta de Monstro', price: 30, desc: 'Muda a cor principal de um monstro (escolha entre 12 tons).' },

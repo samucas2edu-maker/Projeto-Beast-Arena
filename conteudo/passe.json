@@ -1,10 +1,10 @@
 {
-  "_info": "Passe de Temporada. A temporada é o calendário: começa em \"start\" e dura \"days\" (depois recomeça, com o passe zerado). Pontos por jogar em \"xp\" (vitória na natureza, contra treinador, chefe, vitória no Coliseu, missão concluída, recompensa diária). Cada nível tem um prêmio grátis e um premium (liberado pelo produto \"product\" de loja.json). O premium do nível 1 é a Grande Fênix (v0.31), a montaria exclusiva do passe; quem já tem recebe cristais no lugar.",
+  "_info": "Passe de Temporada. A temporada é o calendário: começa em \"start\" e dura \"days\" (depois recomeça, com o passe zerado). Pontos por jogar em \"xp\" (vitória na natureza, contra treinador, chefe, vitória no Coliseu, vitória no Ranqueado (v0.50), missão concluída, recompensa diária). Cada nível tem um prêmio grátis e um premium (liberado pelo produto \"product\" de loja.json). O premium do nível 1 é a Grande Fênix (v0.31), a montaria exclusiva do passe; quem já tem recebe cristais no lugar.",
   "name": "Passe de Temporada",
   "days": 28,
   "start": "2026-01-05",
   "xpPerTier": 100,
-  "xp": {"wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "quest": 30, "daily": 20},
+  "xp": {"wild": 4, "trainer": 8, "boss": 25, "pvp": 12, "ranked": 20, "quest": 30, "daily": 20},
   "product": "passe_temporada",
   "tiers": [
     {"free": {"gold": 160}, "premium": {"items": {"sl_grande_fenix": 1}}},

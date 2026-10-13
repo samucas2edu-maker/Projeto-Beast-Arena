@@ -67,6 +67,13 @@ const CL = clientCode();
     section('Coliseu: defesa, oponentes e lutas');
     let r = await cmd(A.token, 'pvp.info');
     check('começa com 1000 pontos, energia cheia e sem defesa', r.status === 200 && r.json.pvp.rating === 1000 && r.json.pvp.energy.v === T.G.ENERGY.max && r.json.pvp.energy.cost === T.G.ENERGY.cost.pvp && r.json.pvp.defense.length === 0 && r.json.pvp.season.n === 1);
+    {
+      // v0.50: a tela mostra a faixa com a barra até a próxima, o prêmio de cada faixa e quanto rende uma vitória
+      const P = r.json.pvp;
+      check('Coliseu (v0.50): a faixa e quanto falta para a próxima (Bronze, 100 pontos para a Prata)', P.tierId === 'bronze' && P.next && P.next.id === 'prata' && P.next.need === 100 && P.next.from === 0, JSON.stringify({ t: P.tierId, n: P.next }));
+      check('Coliseu (v0.50): as 5 faixas com o prêmio de cada uma (e o título da Mestre)', P.tiers.length === 5 && P.tiers.every((t) => t.id && t.reward && t.reward.gold > 0) && P.tiers[4].title === 'Mestre do Coliseu' && P.fights === 0 && P.minFights === 5);
+      check('Coliseu (v0.50): cada vitória (ouro contra domador > contra Gladiador, pontos do passe)', P.perWin.player > P.perWin.bot && P.perWin.pass === T.content().pass.xp.pvp && P.perWin.botCap === 'Ouro' && P.offers.length === 0 && P.offersLeft === 0, JSON.stringify(P.perWin));
+    }
     r = await cmd(A.token, 'pvp.search');
     check('procurar oponentes longe do Coliseu: recusado', r.status === 409);
     await T.goToNpc(A, 'coliseu');
@@ -88,6 +95,11 @@ const CL = clientCode();
     r = await cmd(A.token, 'pvp.search');
     const offB = r.json.offers.find((o) => o && !o.bot);
     check('quem tem defesa aparece como oponente (escolhido pelo servidor)', r.status === 200 && offB && offB.name === 'Bia' && offB.team.length === 1);
+    check('Coliseu (v0.50): cada oponente mostra quanto vale (mesma pontuação: +16 / −16 e o ouro pelo nível)', offB.win === 16 && offB.loss === -16 && offB.gold === Math.round(25 + 2 * offB.team[0].level) && offB.tierId === 'bronze' && r.json.offersLeft > 9 * 60e3, JSON.stringify({ w: offB.win, l: offB.loss, g: offB.gold }));
+    {
+      const info = await cmd(A.token, 'pvp.info');
+      check('Coliseu (v0.50): a lista de oponentes volta no pvp.info (a tela reabre com ela)', info.json.pvp.offers.length === 3 && info.json.pvp.offers.some((o) => o && o.name === 'Bia') && info.json.pvp.offersLeft > 0);
+    }
     r = await cmd(A.token, 'pvp.fight', { index: offB.i, monsters: [B.mon] });
     check('lutar com monstro de outra conta: recusado', r.status === 404);
     r = await cmd(A.token, 'pvp.fight', { index: 7, monsters: [A.mon] });
@@ -102,6 +114,9 @@ const CL = clientCode();
     check('a vida real do monstro não muda', fight1.state.monsters[A.mon].hpFrac === 0.2);
     const pv = fight1.result.pvp;
     check('pontuação: ±16 contra alguém de mesma pontuação', Math.abs(pv.delta) === 16 && pv.after === 1000 + pv.delta);
+    check('Coliseu (v0.50): o que a lista mostrou é o que a luta deu (pontos e ouro)', pv.delta === (pv.won ? offB.win : offB.loss) && pv.gold === (pv.won ? offB.gold : 0), JSON.stringify(pv));
+    check('Coliseu (v0.50): o resultado traz a faixa, a barra, as lutas da temporada e os pontos do passe', pv.tierId === 'bronze' && pv.beforeTier === 'bronze' && pv.next && pv.next.id === 'prata' && pv.next.need === 1100 - pv.after && pv.fights === 1 && pv.minFights === 5
+      && (pv.won ? pv.passXp === T.content().pass.xp.pvp && pv.pass && pv.pass.xp >= pv.passXp : !pv.passXp), JSON.stringify(pv));
     check('cada luta no Coliseu gasta ' + T.G.ENERGY.cost.pvp + ' de energia', fight1.energy.v === T.G.ENERGY.max - T.G.ENERGY.cost.pvp && fight1.state.energy.v === T.G.ENERGY.max - T.G.ENERGY.cost.pvp);
     const m = await B.c.waitFor((x) => x.t === 'pvp.defense');
     check('quem defendeu é avisado na hora', m && m.attacker === 'Ana' && m.delta === -Math.round(pv.delta / 2));
@@ -137,6 +152,7 @@ const CL = clientCode();
     await sleep(3100);
     r = await cmd(A.token, 'pvp.search');
     const bot2 = r.json.offers.find((o) => o && o.bot);
+    check('Coliseu (v0.50): acima da faixa Ouro, o Gladiador mostra que a vitória não dá pontos', bot2.win === 0 && bot2.loss < 0 && bot2.tierId, JSON.stringify(bot2 && { w: bot2.win, l: bot2.loss }));
     r = await cmd(A.token, 'pvp.fight', { index: bot2.i, monsters: [A.mon] });
     const pv2 = r.json.result.pvp;
     check('Gladiadores não levam além da faixa Ouro (vitória acima de 1250 não dá pontos)', r.status === 200 && ((pv2.won && pv2.delta === 0) || (!pv2.won && pv2.delta < 0)), JSON.stringify(pv2));
@@ -406,6 +422,12 @@ const CL = clientCode();
     const gb = await B.c.waitFor((x) => x.t === 'boss.fight', 5000);
     check('todos do grupo entraram: a luta começa para os dois (a mesma luta)', ga && gb && ga.battle.id === gb.battle.id && ga.type === 'global');
     check('dupla: 3 monstros de cada um, 6 no total', ga && ga.battle.setup.teamA.length === 6 && ga.yours.length === 3 && gb.yours.length === 3);
+    // (v0.50, relato do dono do jogo: "a batalha iniciou sem meu companheiro de equipe tanto para mim quanto para ele") a
+    // luta já era uma só, mas a tela só desenhava o treinador de quem olhava: agora vai quem está nela e com quais monstros
+    check('a luta do grupo diz quem está nela: os dois nomes, o visual e os monstros de cada um (a tela desenha todos os treinadores)',
+      ga && gb && Array.isArray(ga.group) && ga.group.length === 2 && JSON.stringify(ga.group) === JSON.stringify(gb.group)
+      && ga.group.map((g) => g.name).sort().join() === 'Ana,Bia' && ga.group.every((g) => g.look && g.ids.length === 3)
+      && ga.group.find((g) => g.name === 'Ana').ids.join() === ga.yours.join() && ga.group.find((g) => g.name === 'Bia').ids.join() === gb.yours.join());
     check('o chefe na luta é o monstro fixo, com os comportamentos', ga && ga.battle.setup.teamB[0].family === hid.mon.family && JSON.stringify(ga.battle.setup.teamB[0].abilities) === JSON.stringify(hid.mon.abilities) && JSON.stringify(ga.battle.setup.teamB[0].boss.mechanics) === JSON.stringify(hid.mechanics));
     check('o aparelho reproduz a luta do grupo igual ao servidor', ga && replayOk(ga.battle.setup, ga.result));
     check('vitória do grupo: recompensa para os dois', ga && gb && ga.won && ga.rewards && gb.rewards && ga.rewards.got.length > 0);
@@ -472,6 +494,25 @@ const CL = clientCode();
     });
     const oldR = (await T.state(A)).monsters[capR.id];
     check('chefe docilizado antes da v0.15 vira a criatura única (modelo, kit e tamanho de docilizado)', oldR && oldR.model === 'rei_do_bosque' && JSON.stringify(Object.values(oldR.abilities)) === JSON.stringify(T.G.BOSS_MODELS.rei_do_bosque.kit) && oldR.size === T.G.BOSS_PORTES.enorme.tamed && Math.abs(oldR.weight - T.G.round1(60 * (oldR.size / 1.5) ** 2)) < 0.11);
+    // (v0.50) a luta do grupo nunca começa com um só: a Bia em outro canal do covil não entra na sala da Ana (a Ana é
+    // avisada) e, no fim da espera, sozinha, a Ana não luta
+    grant('ana', strong); grant('bia', strong); grant('ana', fullEnergy);
+    T.world.setChannelCooldown(0);
+    B.c.send({ t: 'idle' });
+    await sleep(100);
+    B.c.drain();
+    B.c.send({ t: 'channel', n: 2 });
+    const ch2 = await B.c.waitFor((x) => x.t === 'map' && x.channel === 2, 3000);
+    await T.teleport(A, 'covil_da_hidra', cs[0][0], cs[0][1]);
+    await sleep(3100);
+    A.c.drain();
+    A.c.send({ t: 'boss.join', id: 'hidra_do_brejo', monsters: teamA });
+    const inf = await A.c.waitFor((x) => x.t === 'info' && /outro canal/.test(x.text), 15000);
+    check('do grupo, quem está em outro canal do mapa não entra na sala: quem entrou é avisado (troquem para o mesmo canal)', !!ch2 && inf && /Bia/.test(inf.text) && /canal 2/.test(inf.text), inf && inf.text);
+    instH.bosses.get('hidra_do_brejo').lobby.endsAt = 0;
+    T.world._debug.tick();
+    e = await A.c.waitFor((x) => x.t === 'err' && /insuficientes/.test(x.text), 3000);
+    check('fim da espera com um só do grupo na sala: a luta não começa (ninguém enfrenta um Boss Global sozinho)', !!e && !A.c.got((x) => x.t === 'boss.fight') && !B.c.got((x) => x.t === 'boss.fight'));
     // sair do mapa tira da sala do grupo
     grant('ana', strong);
     await T.teleport(A, 'covil_da_hidra', cs[0][0], cs[0][1]);
@@ -839,6 +880,9 @@ const CL = clientCode();
     Cc.c.send({ t: 'whisper', to: 'Bia', text: 'oi' });
     await sleep(200);
     check('silenciado também não sussurra', !B.c.got((x) => x.t === 'whisper'));
+    Cc.c.send({ t: 'say', ch: 'world', text: 'grito no Mundo' });
+    await sleep(200);
+    check('nem fala no Mundo (v0.50)', !B.c.got((x) => x.t === 'say' && x.ch === 'world'));
     r = await cmd(A.token, 'mod.unmute', { name: 'Caio' });
     await sleep(250);
     Cc.c.send({ t: 'say', text: 'voltei' });

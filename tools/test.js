@@ -2875,7 +2875,7 @@ section('Festival da Pesca (v0.31): o mini game do Stardew Valley, determinísti
   check('o prêmio premium do nível 1 do passe é a Grande Fênix', pass.tiers[0].premium.items && pass.tiers[0].premium.items.sl_grande_fenix === 1);
   // a tela: o menu do canto (4 botões), o joystick nas configurações e a música do festival
   const wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8'), au = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
-  check('menu do canto do mapa: um botão que abre Eventos, Chat, Emotes e Log', /\['events', 'Eventos'/.test(wv) && /\['chat', 'Chat'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && /\['log', 'Log'/.test(wv) && !/>\s*'Log'\),\s*$/m.test(wv));
+  check('menu do canto do mapa: um botão que abre Eventos e Emotes (v0.50: o chat ganhou o botão dele)', /\['events', 'Eventos'/.test(wv) && /\['emote', 'Emotes'/.test(wv) && !/\['chat', 'Chat'/.test(wv) && !/\['log', 'Log'/.test(wv));
   check('música animada do festival', /festival: \{ bpm: \d+/.test(au));
 }
 
@@ -2906,7 +2906,7 @@ section('Personagem: aparência');
 section('Cliente do mundo só pede (não decide)');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/systems.js') + read('js/jobs.js');
+  const src = read('js/world.js') + read('js/worldview.js') + read('js/social.js') + read('js/chat.js') + read('js/systems.js') + read('js/jobs.js');
   const gen = src.match(/\b(generateMonster|generateWild|addXp|docilityChance)\s*\(/g);
   check('o cliente do mundo não gera monstros nem dá XP', !gen, gen ? [...new Set(gen)].join(', ') : '');
   // caminhos: só a previsão do próprio passo (v0.33, World.predict), que o caminho do servidor substitui (World.syncMe)
@@ -3445,7 +3445,7 @@ section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do m�
   // a tela: o selo em toda lista de monstros, o quadro na ficha e na docilização, a reserva por perfeição e o aviso ao libertar
   const ui = fs.readFileSync(path.join(ROOT, 'js/ui.js'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
   check('o selo da perfeição (nota e %) no canto do retrato de todo cartão de monstro (e o "?" enquanto ela está escondida)', /const pb = opts\.hidePf \? .*: this\.perfectionBadge\(mon\);\s*if \(pb\) sb\.appendChild\(pb\);/.test(ui));
-  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(opts\.hidePf \? this\.perfectionHidden\(\) : this\.perfectionBlock\(mon\)\)/.test(ui)
+  check('o quadro da perfeição na ficha, na docilização e no resultado de quem foi docilizado', /left\.appendChild\(opts\.hidePf \? this\.perfectionHidden\(opts\.pfBoss, opts\.pfText\) : this\.perfectionBlock\(mon\)\)/.test(ui)
     && (gm.match(/UI\.perfectionBlock\(wild\)/g) || []).length >= 2);
   // v0.46 (pedido do dono do jogo): a perfeição de selvagem e de inimigo só aparece depois de vencer a luta, ou com o
   // colar Visão do Outro Mundo (Joalheiro nível 10) e o Traje de Apoiador Oficial (Pacote do Apoiador), no mapa
@@ -3453,6 +3453,18 @@ section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do m�
     /const hidePf = !Game\.seesPerfection\(\);/.test(gm) && /UI\.monsterCard\(m, \{ hideHp: true, hidePf, detailOpts: \{ showDocility: ctx\.mode === 'wild', hidePf \}/.test(gm)
     && /this\.statPanel\(mon, \{ ranges: !opts\.hidePf \}\)/.test(ui) && /seesPerfection\(\) \{ return !!\(this\.s && trainerFx\(this\.s\)\.sight\); \}/.test(gm));
   check('venceu o selvagem: o resultado mostra a perfeição dos vencidos', /if \(ctx\.mode === 'wild' && won && !ctx\.docilized\) \{[\s\S]{0,400}UI\.monsterCard\(m, \{ hideHp: true, ignoreKo: true \}\)/.test(gm));
+  // v0.50 (pedido do dono do jogo: "o jogador não deve saber antes de derrotar o boss qual é seu nível de perfeição nem
+  // com itens nem por menus"): o painel do chefe e o da Caçada mostram o "?" e a ficha diz que só a vitória mostra; o
+  // resultado da vitória mostra a perfeição; o colar e o traje não mostram a de chefe (o mapa só manda a de selvagens)
+  const sy50 = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), wsrv50 = fs.readFileSync(path.join(ROOT, 'server/world.js'), 'utf8');
+  check('perfeição do chefe escondida: o painel do chefe e o da Caçada mostram o "?" e a ficha também esconde',
+    (sy50.match(/UI\.monsterCard\((?:info|boss)\.mon, \{ hideHp: true, hidePf: true, pfBoss: true, detailOpts: \{ hidePf: true, pfBoss: true \}/g) || []).length === 2
+    && /perfectionHidden\(boss, text\) \{[\s\S]{0,400}Vença o chefe para ver/.test(ui) && /opts\.pfBoss \? 'Perfeição: vença o chefe para ver'/.test(ui));
+  check('perfeição do chefe: aparece no resultado da vitória contra ele (e só lá)',
+    /const bossMon = won \? \(m\.battle\.setup\.teamB \|\| \[\]\)\.find\(\(x\) => x && x\.boss && x\.baseStats\) : null;\s*if \(bossMon\) body\.appendChild\(UI\.perfectionBlock\(bossMon\)\);/.test(sy50));
+  const bossPub50 = (wsrv50.match(/function bossPublic\(bs, s\) \{[\s\S]*?\n  \}/) || [''])[0], monLook50 = (wsrv50.match(/const monLook = [^\n]*\n[^\n]*/) || [''])[0];
+  check('o mapa nunca manda a perfeição de chefe (nem com o colar ou o traje: o "pf" é só dos selvagens) nem os atributos dele',
+    bossPub50.length > 0 && !/\bpf\b/.test(bossPub50) && /monLook\(/.test(bossPub50) && monLook50.length > 0 && !/baseStats|growthMult/.test(monLook50));
   const visao = ITEMS.j_colar_visao, apo = ITEMS.sk_apoiador, apoRec = JOB_RECIPES.colar_visao;
   check('Visão do Outro Mundo: colar do Joalheiro no nível mais alto (10), obra-prima com recursos lendários, que vê a perfeição',
     visao && visao.kind === 'jewel' && visao.slot === 'colar' && visao.lv === JOB_MAX && visao.masterpiece && visao.fx.sight === 1 && apoRec && apoRec.job === 'jeweler' && apoRec.lv === JOB_MAX
@@ -3467,6 +3479,111 @@ section('Perfeição dos monstros (v0.45; chances da v0.46): o quão perto do m�
     && lojaRaw.rewards.items.sk_apoiador === 1 && lojaRaw.rewards.titles.includes('Apoiador Oficial') && !lojaRaw.rewards.potions && !lojaRaw.crystals);
   check('a reserva em ordem de perfeição e o aviso da perfeição antes de libertar', /sortBtn\('perfect', 'Perfeição'\)/.test(gm) && /perfeição ' \+ pf\.pct \+ '%, nota ' \+ pf\.grade\.id/.test(gm));
   check('o el() aplica variáveis do CSS (a cor da nota)', /if \(p\.startsWith\('--'\)\) node\.style\.setProperty\(p, v\[p\]\)/.test(ui));
+}
+
+section('Chat (v0.50): o botão no mapa, a janela com abas e o Mundo');
+{
+  // pedido do dono do jogo: "precisamos trabalhar melhor na interface do chat e no chat em geral como ele está funcionando,
+  // está péssimo". O chat do aparelho (js/world.js) num contexto próprio: cada canal guardado à parte e trocar de mapa
+  // não apaga os sussurros, o grupo nem o Mundo
+  const ctx = vm.createContext({ console, Math, Date, performance: { now: () => 1000 }, WorldArt: { objectsOf: () => [] }, Avatar: { dirOf: () => 's' }, Settings: { v: { bubbles: true } },
+    setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0, clearTimeout: () => {} });
+  for (const f of ['js/util.js', 'js/data/world.js', 'js/path.js', 'js/world.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('var JOB_MAX = 10;', ctx);
+  const W = vm.runInContext('World', ctx);
+  const sent = [];
+  W.send = (m) => { sent.push(m); return true; };
+  const now = Date.now();
+  const mk = (id, name) => ({ id, name, width: 8, height: 6, ground: Array(6).fill('g'.repeat(8)), objects: [], npcs: [], portals: [] });
+  const kinds = (k) => W.chat.filter((c) => c.kind === k);
+  W.handle({ t: 'welcome', you: 'p1', name: 'Eu', now, world: [{ name: 'Ana', text: 'oi Mundo', at: now - 60000 }, { name: 'Eu', text: 'eu também', at: now - 30000 }], worldSlow: 8000 });
+  check('a entrada traz as últimas falas do Mundo (antigas: não pulam no canto do mapa; as minhas marcadas)', kinds('world').length === 2 && kinds('world').every((c) => c.old) && kinds('world')[1].me && W.worldSlow === 8000);
+  W.handle({ t: 'map', map: mk('vila', 'Vila'), channel: 1, channels: 2, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 1, y: 1 }, players: [], monsters: [], bosses: [], nodes: [], chat: [{ name: 'Bia', text: 'oi vila', at: now - 5000 }], now });
+  check('o mapa traz as falas do lugar e a linha de onde se está (com o canal)', kinds('map').length === 1 && kinds('map')[0].text === 'oi vila' && kinds('place').length === 1 && /Vila · canal 1/.test(kinds('place')[0].text));
+  W.handle({ t: 'whisper', from: 'Bia', text: 'psiu', at: now });
+  W.handle({ t: 'say', ch: 'party', name: 'Caio', text: 'grupo!', at: now });
+  W.handle({ t: 'say', ch: 'world', name: 'Eu', text: 'olá todos', at: now });
+  W.handle({ t: 'say', id: 'p2', name: 'Dan', text: 'no mapa', at: now });
+  const wh = kinds('whisper')[0];
+  check('cada mensagem com o canal dela (sussurro com quem, grupo, Mundo e mapa)', wh && wh.with === 'Bia' && !wh.out && W.lastWhisper === 'Bia' && kinds('party').length === 1 && kinds('world').length === 3 && kinds('world')[2].me && kinds('map').length === 2);
+  W.say('pro mundo', 'world'); W.say('pro mapa'); W.partySay('pro grupo');
+  check('falar: no Mundo com ch "world", no mapa sem canal e no grupo por party.say', sent.some((m) => m.t === 'say' && m.ch === 'world' && m.text === 'pro mundo') && sent.some((m) => m.t === 'say' && !m.ch && m.text === 'pro mapa') && sent.some((m) => m.t === 'party.say' && m.text === 'pro grupo'));
+  W.handle({ t: 'map', map: mk('bosque', 'Bosque'), channel: 1, channels: 1, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 1, y: 1 }, players: [], monsters: [], bosses: [], nodes: [], chat: [], now });
+  check('trocar de mapa: saem só as falas do mapa de antes (antes da v0.50 sumia tudo, até os sussurros)', kinds('map').length === 0 && kinds('whisper').length === 1 && kinds('party').length === 1 && kinds('world').length === 3 && kinds('place').length === 1 && kinds('place')[0].text === 'Bosque');
+  W.handle({ t: 'map', map: mk('bosque', 'Bosque'), channel: 2, channels: 2, you: 'p1', me: { id: 'p1', name: 'Eu', look: {}, x: 1, y: 1 }, players: [], monsters: [], bosses: [], nodes: [], chat: [{ name: 'Eva', text: 'canal 2', at: now }], now });
+  check('trocar de canal também troca as falas do mapa', kinds('map').length === 1 && kinds('map')[0].text === 'canal 2' && /canal 2/.test(kinds('place')[0].text));
+  for (let i = 0; i < 150; i++) W.handle({ t: 'say', ch: 'world', name: 'Zé', text: 'spam ' + i, at: now });
+  check('cada canal guarda até ' + W.CHAT_KEEP + ' mensagens: o Mundo cheio não apaga os sussurros', kinds('world').length === W.CHAT_KEEP && kinds('whisper').length === 1 && kinds('world')[W.CHAT_KEEP - 1].text === 'spam 149');
+  check('a lista fica na ordem em que as mensagens chegaram', W.chat.every((c, i) => !i || c.at >= W.chat[i - 1].at));
+  // a tela: o botão, a caixa do canto, a janela e os textos de jogador só como texto
+  const ch = fs.readFileSync(path.join(ROOT, 'js/chat.js'), 'utf8'), wv = fs.readFileSync(path.join(ROOT, 'js/worldview.js'), 'utf8');
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'), so = fs.readFileSync(path.join(ROOT, 'js/social.js'), 'utf8');
+  check('index.html carrega js/chat.js (depois de js/social.js) e o mundo manda as mensagens para ele', idx.indexOf('js/chat.js') > idx.indexOf('js/social.js') && /World\.on\('chat', \(c\) => Chat\.onMessage\(c\)\)/.test(gm));
+  check('o mapa tem o botão do chat com o aviso das novas e a caixa das últimas falas abre o chat', /this\.hud\.chatBtn = el\('button', \{ class: 'wh-btn wh-chat-btn'[^]*?onclick: \(\) => Chat\.open\(\)/.test(wv) && /this\.hud\.chatlog\.addEventListener\('click', \(\) => Chat\.open\(\)\)/.test(wv) && /Chat\.badge\(\)/.test(wv));
+  check('o campo escondido de antes saiu (sumia a cada mensagem) e o Enter do mapa abre o chat', !/wh-input/.test(wv) && /if \(k === 'enter'\) \{ Chat\.open\(\);/.test(wv));
+  check('a janela: as 5 abas, para onde vai a mensagem (Mapa, Mundo, Grupo e os sussurros) e o campo continua aberto', /\['all', 'Tudo'[^]*\['map', 'Mapa'[^]*\['world', 'Mundo'[^]*\['party', 'Grupo'[^]*\['whisper', 'Sussurros'/.test(ch)
+    && /const out = \[\['map', 'Mapa'\], \['world', 'Mundo'\]\];\s*if \(World\.party\) out\.push\(\['party', 'Grupo'\]\);/.test(ch) && /v\.input\.value = '';\s*this\.updateSend\(\);\s*this\.focus\(true\);/.test(ch));
+  check('o nome de quem falou abre as ações (sussurrar, perfil, amigo, grupo, bloquear, denunciar)', /playerActions\(name\) \{[^]*' Sussurrar'[^]*'Ver perfil'[^]*'Adicionar amigo'[^]*'Convidar para o grupo'[^]*'Bloquear'[^]*'Denunciar'/.test(ch));
+  check('"Sussurrar" (perfil, amigos, jogador no mapa) abre o chat pronto para a pessoa', (so.match(/Chat\.open\('whisper', \{ to: /g) || []).length >= 4 && !/toggleChat/.test(so));
+  check('o convidado lê e o campo oferece vincular a conta (o servidor confere)', /if \(Game\.isGuest\(\)\) \{[^]*Game\.linkPrompt\(\)/.test(ch));
+  check('texto de jogador vai para a tela só como texto (sem innerHTML com dado de jogador)', !/innerHTML\s*=\s*[^'"]/.test(ch.replace(/innerHTML = ''/g, '')));
+  check('o teclado não cobre o chat (a página encolhe com o teclado: interactive-widget)', /interactive-widget=resizes-content/.test(idx));
+}
+
+section('Ranqueado (v0.50): a tela e os emblemas dos ranques');
+{
+  const rk = fs.readFileSync(path.join(ROOT, 'js/ranked.js'), 'utf8'), ra = fs.readFileSync(path.join(ROOT, 'js/rankart.js'), 'utf8');
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gm = fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8');
+  const wj = fs.readFileSync(path.join(ROOT, 'js/world.js'), 'utf8');
+  // os emblemas: a grade de pixels de cada ranque (sem canvas), cada um diferente dos outros
+  const box = vm.createContext({ console, document: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }) }) } });
+  vm.runInContext(ra, box, { filename: 'js/rankart.js' });
+  const RA = vm.runInContext('RankArt', box);
+  const ids = RA.TIERS.concat(['colocacao', 'gladiador']);
+  const grids = ids.map((id) => RA.grid(id));
+  check('8 ranques com emblema próprio (Bronze, Prata, Ouro, Platina, Diamante, Guardião, Mestre e Besta), mais o da colocação e o do Gladiador',
+    RA.TIERS.join() === 'bronze,prata,ouro,platina,diamante,guardiao,mestre,besta' && grids.every((g) => g.length === RA.N * RA.N && g.filter(Boolean).length > 200));
+  check('nenhum emblema repete outro (cada ranque se reconhece de longe)', new Set(grids.map((g) => g.join('|'))).size === ids.length);
+  check('os emblemas sobem de enfeite com o ranque (o Mestre e a Besta têm mais pixels pintados que o Bronze)', grids[6].filter(Boolean).length > grids[0].filter(Boolean).length && grids[7].filter(Boolean).length > grids[0].filter(Boolean).length);
+  check('index.html carrega js/rankart.js antes de js/ranked.js (e depois da tela do jogo)', idx.indexOf('js/rankart.js') > idx.indexOf('js/game.js') && idx.indexOf('js/ranked.js') > idx.indexOf('js/rankart.js'));
+  check('o mundo passa as mensagens do Ranqueado para a tela e a tela trata todas (encontrada, mudança, rodada, fim, cancelada e a volta ao jogo)',
+    /case 'ranked': this\.emit\('ranked', m\)/.test(wj) && /Ranked\.bind\(\)/.test(gm) && ['found', 'round', 'end', 'cancel', 'sync'].every((ev) => rk.includes("'" + ev + "'")));
+  check('a entrada do Ranqueado no Menu › Atividades, antes do Coliseu', /tile\('crest', 'Ranqueado'[\s\S]{0,300}tile\('sword', 'Coliseu'/.test(gm));
+  check('as rodadas passam inteiras, sem pular nem acelerar (contra jogador), e o replay confere com o servidor', /title: 'Ranqueado · Rodada '[\s\S]{0,200}locked: true/.test(rk) && /Game\.verifyReplay\(b, msg\.result\)/.test(rk));
+  check('os monstros do oponente: a build à vista, sem os atributos e a perfeição (só na luta)', /oppDetail\(mon\) \{ UI\.monsterDetail\(mon, \{ hidePf: true,[^}]*noStats:/.test(rk) && /hidePf: true, onclick: \(\) => this\.oppDetail\(x\)/.test(rk));
+  check('nome de jogador vai para a tela só como texto (sem innerHTML com dado de jogador)', !/innerHTML\s*=\s*[^'"]/.test(rk.replace(/innerHTML = ''/g, '')));
+}
+
+section('Coliseu (v0.50): a faixa em destaque e as recompensas à vista');
+{
+  // pedido do dono do jogo: "dar uma reformulada nas recompensas e na estética visual do menu do coliseu, quero que as
+  // recompensas fiquem mais visíveis e intuitivas assim como a interface do coliseu"
+  const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), pv = fs.readFileSync(path.join(ROOT, 'server/pvp.js'), 'utf8');
+  const fn = (name) => { const i = sy.indexOf('  ' + name + '('); return i < 0 ? '' : sy.slice(i, sy.indexOf('\n  },', i)); };
+  check('o topo mostra o emblema da faixa, a pontuação, a barra até a próxima faixa e o prêmio da temporada (lutas que faltam)',
+    /RankArt\.emblem\(P\.tierId, 96\)/.test(fn('pvpHero')) && /Screens\.pvpBar\(P\.rating, P\.next, P\.tierId\)/.test(fn('pvpHero')) && /Screens\.pvpPrizeLine\(P\.fights, P\.minFights\)/.test(fn('pvpHero')));
+  check('cada oponente mostra quanto vale (pontos da vitória e da derrota e o ouro), vindo do servidor', /x\.win/.test(fn('pvpOffersView')) && /x\.loss/.test(fn('pvpOffersView')) && /x\.gold/.test(fn('pvpOffersView'))
+    && /const worth = \(oppRating, bot, team\) =>/.test(pv) && /Object\.assign\(\{ i, name: c \? c\.name/.test(pv));
+  check('a conta do que a lista mostra é a mesma da luta (Elo, o teto dos Gladiadores e o ouro por winGold)',
+    /let win = Math\.max\(1, Math\.round\(K \* \(1 - E\)\)\);\s*if \(bot\) win = Math\.max\(0, Math\.min\(win, Math\.floor\(BOT_CAP - mine\)\)\);/.test(pv)
+    && /gold = winGold\(!!defRow, /.test(pv) && /if \(!defRow && dA > 0\) dA = Math\.max\(0, Math\.min\(dA, Math\.floor\(BOT_CAP - mine\.rating\)\)\);/.test(pv));
+  check('as recompensas: as de cada vitória (ouro e passe) e as da temporada, faixa por faixa, com a sua em destaque e o pódio',
+    /CADA VITÓRIA/.test(fn('pvpRewards')) && /pw\.pass/.test(fn('pvpRewards')) && /P\.tiers\.slice\(\)\.reverse\(\)/.test(fn('pvpRewards')) && /'você está aqui'/.test(fn('pvpRewards')) && /Campeão da Temporada/.test(fn('pvpRewards')));
+  check('o resultado da luta mostra a faixa (subiu ou caiu), os pontos, a barra, o ouro e o passe', /'Subiu para a faixa '/.test(fn('pvpResult')) && /Screens\.pvpBar\(pv\.after, pv\.next, pv\.tierId\)/.test(fn('pvpResult')) && /UI\.passGain\(pv\.passXp, pv\.pass\)/.test(fn('pvpResult')));
+  check('a defesa com os 3 lugares (vazio tracejado) e o caminho para o Ranqueado', /class: 'co-slot'/.test(fn('pvpDefensePanel')) && /Screens\.ranked\(\)/.test(fn('pvpRankedCard')) && /Screens\.pvpRankedCard\(\)/.test(fn('pvp')));
+  check('nome de jogador vai para a tela só como texto (sem innerHTML com dado de jogador)', !/innerHTML\s*=\s*[^'"]/.test(['pvp', 'pvpOffersView', 'pvpHero', 'pvpLogRow', 'pvpRanking'].map(fn).join('\n').replace(/innerHTML = ''/g, '')));
+}
+
+section('Boss Global em grupo (v0.50): o grupo inteiro aparece na luta');
+{
+  // relato do dono do jogo: "a batalha iniciou sem meu companheiro de equipe tanto para mim quanto para ele". A luta era
+  // uma só (tools/test-mmo.js confere), mas a tela só desenhava o treinador de quem olhava e a lista dizia "Seu grupo"
+  const sy = fs.readFileSync(path.join(ROOT, 'js/systems.js'), 'utf8'), rd = fs.readFileSync(path.join(ROOT, 'js/render.js'), 'utf8');
+  const bv = fs.readFileSync(path.join(ROOT, 'js/battleview.js'), 'utf8'), wsrv = fs.readFileSync(path.join(ROOT, 'server/world.js'), 'utf8');
+  check('o servidor manda quem está na luta do grupo (nome, visual e monstros de cada um)', /const group = members\.map\(\(m\) => \{[\s\S]{0,200}name: o\.char\.name, look: o\.char\.look, ids: mine\.monsterIds/.test(wsrv) && /yours: mine\.monsterIds, group,/.test(wsrv));
+  check('a luta desenha os treinadores de todo o grupo lado a lado e diz de quem é cada monstro', /playerLooks: members \? members\.map\(\(g\) => g\.look\)/.test(sy) && /this\.playerLooks\.forEach\(\(look, i\) =>/.test(rd)
+    && /this\.opts\.owners && this\.opts\.owners\[f\.uid\]/.test(bv) && /'Grupo: ' \+ members\.map\(\(g\) => g\.name\)\.join\(' \+ '\)/.test(sy));
+  check('a sala do grupo diz quem falta e por quê (outro mapa, outro canal ou ainda não entrou)', /vocês precisam estar no mesmo canal/.test(sy) && /ninguém enfrenta um Boss Global sozinho/.test(sy) && /em outro canal deste mapa: troquem para o mesmo canal/.test(wsrv));
 }
 
 section('Lutas contra chefes e jogadores (v0.45): sem pular nem acelerar');

@@ -90,6 +90,14 @@ const near = (a, b, tol = 120e3) => Math.abs(a - b) < tol;
     check('falar no chat: recusado com o convite para vincular (need: link)', !!m && m.need === 'link' && /conversar/.test(m.text));
     check('e ninguém recebe a fala do convidado', !ca.got((x) => x.t === 'say' && x.name === G.name));
     cg.drain();
+    cg.send({ t: 'say', ch: 'world', text: 'oi Mundo' });
+    m = await cg.waitFor((x) => x.t === 'err');
+    await sleep(150);
+    check('falar no Mundo (v0.50): recusado com o convite para vincular', !!m && m.need === 'link' && !ca.got((x) => x.t === 'say' && x.ch === 'world'));
+    ca.send({ t: 'say', ch: 'world', text: 'Mundo para todos' });
+    m = await cg.waitFor((x) => x.t === 'say' && x.ch === 'world');
+    check('mas lê o Mundo', !!m && m.text === 'Mundo para todos');
+    cg.drain();
     cg.send({ t: 'whisper', to: 'Ana', text: 'psiu' });
     m = await cg.waitFor((x) => x.t === 'err');
     await sleep(150);
@@ -248,8 +256,9 @@ const near = (a, b, tol = 120e3) => Math.abs(a - b) < tol;
     const file = path.join(dir, 'antigo.db');
     let antigo = openDb(file);
     const total = antigo.raw.prepare('PRAGMA user_version').get().user_version;
-    // o banco como estava antes da migração 10: uma conta de senha (sem conta Google), uma com conta Google
-    antigo.raw.exec('PRAGMA user_version = ' + (total - 1));
+    // o banco como estava antes da migração 10 (as que vêm depois dela, como a 11 do Ranqueado, rodam de novo sem mudar
+    // nada): uma conta de senha (sem conta Google), uma com conta Google
+    antigo.raw.exec('PRAGMA user_version = 9');
     const t0 = Date.now() - 3 * DAY;
     const legado = Number(antigo.raw.prepare('INSERT INTO accounts (username, pass_hash, created, last_login) VALUES (?, ?, ?, ?)').run('Samu', 'scrypt$x', t0, t0).lastInsertRowid);
     const visto = Number(antigo.raw.prepare('INSERT INTO accounts (username, pass_hash, created, last_seen) VALUES (?, ?, ?, ?)').run('Bia', 'scrypt$x', t0, t0 + DAY).lastInsertRowid);

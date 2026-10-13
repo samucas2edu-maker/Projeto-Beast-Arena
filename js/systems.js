@@ -33,14 +33,21 @@ Object.assign(Game, {
     const battle = new Battle(JSON.parse(JSON.stringify(m.battle.setup)));
     const kind = m.hunt ? 'Caçada aos Soberanos' : m.type === 'global' ? 'Boss Global' : 'Boss Regional';
     const group = m.type === 'global' && !m.hunt;
+    // (v0.50) o grupo inteiro na luta: todos os treinadores do lado de vocês e o dono de cada monstro na lista (antes só
+    // o seu treinador aparecia e cada um parecia lutar sozinho)
+    const members = group && Array.isArray(m.group) && m.group.length ? m.group : null;
+    const me = Game.character ? Game.character.name : null;
+    const owners = {};
+    if (members) for (const g of members) for (const id of g.ids || []) owners[id] = g.name === me ? 'você' : g.name;
     Screens.current = 'battle';
     Sound.play('boss');
     Sound.vibrate(60);
     BattleView.start(battle, {
-      title: kind + ' · ' + m.boss + (m.hunt ? ' (nível ' + m.hunt.level + ')' : ''),
+      title: kind + ' · ' + m.boss + (m.hunt ? ' (nível ' + m.hunt.level + ')' : '') + (members ? ' · ' + members.map((g) => g.name).join(' + ') : ''),
       rightLabel: () => (m.hunt ? 'CAÇADA' : m.type === 'global' ? 'BOSS GLOBAL' : 'BOSS REGIONAL'),
-      sideNames: [group ? 'Seu grupo' : 'Sua equipe', m.boss], side: 0, music: 'boss', locked: true,   // sem pular nem acelerar (v0.45)
+      sideNames: [group ? (members ? 'Grupo: ' + members.map((g) => g.name).join(' + ') : 'Seu grupo') : 'Sua equipe', m.boss], side: 0, music: 'boss', locked: true,   // sem pular nem acelerar (v0.45)
       playerLook: Game.character ? Game.character.look : null,
+      playerLooks: members ? members.map((g) => g.look).filter(Boolean) : null, owners: members ? owners : null,
       extract: m.rewards ? m.rewards.extract : null,   // Caçador: o bumerangue no fim da vitória
       onEnd: (b) => {
         Game.verifyReplay(b, m.result);
@@ -67,6 +74,10 @@ Object.assign(Game, {
         if (rw && rw.food) body.appendChild(el('p', { class: 'small muted' }, 'Comida com bônus: ' + (rw.food.battles > 0 ? 'vale por mais ' + rw.food.battles + (rw.food.battles > 1 ? ' lutas.' : ' luta.') : 'acabou nesta luta.')));
         if (!won) body.appendChild(el('p', { class: 'small' }, b.endReason === 'time' ? 'O tempo acabou e o chefe resistiu. ' + (group ? 'Vejam o que ele fez e voltem com a estratégia certa.' : 'Veja o que ele fez e volte com a estratégia certa.') : group ? 'O chefe venceu desta vez. Curem os monstros, olhem os comportamentos dele no painel e tentem de novo.' : 'O chefe venceu desta vez. Cure os monstros, olhe os comportamentos dele no painel e tente de novo.'));
         if (won && rw && rw.hunt) body.appendChild(el('p', { class: 'small ok-text' }, 'Caçada de hoje concluída! Amanhã tem outro chefe do vale.'));
+        // (v0.50, pedido do dono do jogo) a perfeição do chefe só aparece agora, depois de vencê-lo (antes, nem os painéis
+        // nem os itens mostram)
+        const bossMon = won ? (m.battle.setup.teamB || []).find((x) => x && x.boss && x.baseStats) : null;
+        if (bossMon) body.appendChild(UI.perfectionBlock(bossMon));
         if (!won && m.hunt) body.appendChild(el('p', { class: 'small muted' }, 'A caçada de hoje continua: dá para tentar de novo (cada tentativa gasta energia).'));
         const close = () => { md.close(); Screens.world(); if (m.hunt) Game.refreshQuests(); };
         const actions = el('div', { class: 'btn-row', style: { justifyContent: 'flex-end', marginTop: '10px' } }, BattleView.statsButton(b));
@@ -562,6 +573,7 @@ Object.assign(Screens, {
     ['quest', 'Missão concluída', 'história e moradores'],
     ['boss', 'Chefe vencido', 'Soberanos e Bosses Globais'],
     ['daily', 'Recompensa diária', 'uma vez por dia'],
+    ['ranked', 'Vitória no Ranqueado', 'até 10 por dia'],
     ['pvp', 'Vitória no Coliseu', 'perto da Mestra Soraya'],
     ['trainer', 'Treinador vencido', 'inclui revanches'],
     ['wild', 'Vitória na natureza', 'Alfas e bandos'],
@@ -1174,7 +1186,21 @@ Object.assign(Screens, {
   },
 
   // ---------------- Coliseu (PvP) ----------------
-  pvpOffers: null,
+  // (v0.50, pedido do dono do jogo: "dar uma reformulada nas recompensas e na estética visual do menu do coliseu, quero que
+  // as recompensas fiquem mais visíveis e intuitivas assim como a interface do coliseu") o emblema da faixa com a barra até a
+  // próxima, a luta (cada oponente com o que vale: os pontos da vitória e da derrota e o ouro), as recompensas (de cada vitória
+  // e as da temporada, faixa por faixa), a defesa, o histórico e o caminho para o Ranqueado. Os números vêm do servidor
+  // (pvp.info, pvp.search e pvp.fight); a tela só mostra.
+  PVP_RULES: 'Enfrente a equipe de defesa de outros domadores (ou um Gladiador do Coliseu) e suba de faixa na temporada. As lutas são simuladas no servidor com as duas equipes de vida cheia: a vida dos seus monstros não muda.',
+  pvpOffers: null,   // { until, list }: a lista de oponentes vale 10 minutos (o servidor diz quanto falta)
+  pvpSetOffers(list, left) {
+    Screens.pvpOffers = list && list.some(Boolean) ? { until: Date.now() + Math.max(0, (left || 0) - 5000), list } : null;
+  },
+  // a Mestra do Coliseu está neste mapa? (só para avisar: quem confere a distância é o servidor)
+  pvpMestraHere() {
+    for (const e of World.ents ? World.ents.values() : []) if (e.kind === 'npc' && e.role === 'pvp') return true;
+    return false;
+  },
   pvp() {
     if (!Game.s) return Game.continueGame();
     Screens.current = 'pvp';
@@ -1182,69 +1208,179 @@ Object.assign(Screens, {
     Tips.maybe('coliseu');
     Tips.maybe('energia');
     const body = el('div', null, el('p', { class: 'muted' }, 'Carregando o Coliseu...'));
-    UI.setScreen(el('div', null, [
-      UI.screenHead('Coliseu', { hint: 'Enfrente a equipe de defesa de outros domadores e suba no ranking da temporada. As lutas são simuladas no servidor com as duas equipes de vida cheia (a vida dos seus monstros não muda).' }),
-      body,
-      el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [Screens.backToWorld()]),
-    ]));
+    UI.setScreen(el('div', { class: 'co-screen' }, [UI.screenHead('Coliseu', { hint: Screens.PVP_RULES }), body]));
     Game.load(async () => {
       const r = await Game.cmd('pvp.info');
       if (Screens.current !== 'pvp') return;
       const P = r.pvp;
+      Screens._pvpInfo = P;
+      Screens.pvpSetOffers(P.offers, P.offersLeft);
       body.innerHTML = '';
-      const days = Math.max(0, Math.ceil((P.season.end - Date.now()) / 86400e3));
-      body.appendChild(el('div', { class: 'panel' }, [
-        el('div', { class: 'row panel-head' }, [el('h2', null, 'Temporada ' + P.season.n),
-          UI.hint('Cada luta gasta ' + P.energy.cost + ' de energia. Prêmio no fim da temporada para quem lutar ' + P.minFights + ' vezes ou mais (Bronze, Prata a partir de 1100, Ouro 1250, Diamante 1400, Mestre 1600).')]),
-        el('div', { class: 'pvp-score' }, [
-          el('div', null, [el('b', { class: 'gold-text' }, String(P.rating)), el('span', { class: 'small muted' }, 'pontos')]),
-          el('div', null, [el('b', null, P.tier), el('span', { class: 'small muted' }, P.rank ? P.rank + 'º lugar' : 'faixa')]),
-          el('div', null, [el('b', null, P.wins + ' / ' + P.losses), el('span', { class: 'small muted' }, 'vitórias / derrotas')]),
-        ]),
-        el('p', { class: 'small muted' }, 'A temporada termina em ' + days + ' dia(s).'),
-        el('div', { class: 'btn-row' }, [
-          el('button', { class: 'btn', onclick: () => Screens.pvpRanking() }, 'Ranking'),
-          el('button', { class: 'btn', onclick: () => Screens.pvpLog(P.log) }, 'Histórico'),
-        ]),
-      ]));
-      const def = P.defense.map((id) => Game.mon(id)).filter(Boolean);
-      body.appendChild(el('div', { class: 'panel' }, [
-        el('div', { class: 'row panel-head' }, [el('h2', null, 'Sua defesa'), UI.hint('Outros domadores enfrentam esta equipe quando quiserem (mesmo com você fora do jogo). Sem defesa, você não aparece como oponente.')]),
-        def.length ? el('div', { class: 'grid mgrid compact' }, def.map((m) => UI.monsterCard(m, { hideHp: true, ignoreKo: true }))) : el('p', { class: 'danger-text small' }, 'Nenhuma equipe de defesa escolhida.'),
-        el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', onclick: async () => {
-          const ids = await Screens.pickMonsters({ title: 'Equipe de defesa', list: Object.values(Game.s.monsters), max: 3, min: 0, selected: P.defense, allowKo: true, note: 'Até 3 monstros (lutam de vida cheia).', okLabel: 'Salvar defesa' });
-          if (!ids) return;
-          Game.act(async () => { await Game.cmd('pvp.defense', { monsters: ids }); UI.toast(ids.length ? 'Defesa salva!' : 'Defesa removida.', 'ok'); Screens.pvp(); });
-        } }, 'Escolher defesa')]),
-      ]));
-      const offersBox = el('div', null);
-      body.appendChild(el('div', { class: 'panel' }, [
-        el('div', { class: 'row panel-head' }, [el('h2', null, 'Oponentes'), UI.hint('O Coliseu escolhe 3 oponentes perto da sua pontuação. Para lutar, esteja perto da Mestra do Coliseu (na vila). Cada luta gasta ' + P.energy.cost + ' de energia.')]),
-        el('div', { class: 'btn-row' }, [el('button', { class: 'btn gold', disabled: P.energy.v < P.energy.cost || null, onclick: () => Game.act(async () => {
-          const res = await Game.cmd('pvp.search');
-          Screens.pvpOffers = { at: Date.now(), list: res.offers };
-          Screens.pvpOffersView(offersBox);
-        }) }, P.energy.v >= P.energy.cost ? 'Procurar oponentes' : 'Sem energia (' + P.energy.v + '/' + P.energy.cost + ')'), P.energy.v < P.energy.cost ? el('button', { class: 'btn', onclick: () => Screens.energyInfo() }, 'Energia') : null]),
-        offersBox,
-      ]));
-      Screens.pvpOffersView(offersBox);
+      body.appendChild(Screens.pvpHero(P));
+      body.appendChild(Screens.pvpFightPanel(P));
+      body.appendChild(Screens.pvpRewards(P));
+      body.appendChild(Screens.pvpDefensePanel(P));
+      body.appendChild(Screens.pvpHistory(P));
+      body.appendChild(Screens.pvpRankedCard());
     });
+  },
+  // a barra da pontuação até a próxima faixa
+  pvpBar(rating, next, tierId) {
+    if (!next) return el('div', { class: 'small gold-text' }, 'O topo do Coliseu: a faixa Mestre');
+    const pct = Math.round(Math.max(0, Math.min(1, (rating - next.from) / Math.max(1, next.min - next.from))) * 100);
+    return el('div', { class: 'rk-bar-box' }, [
+      el('div', { class: 'rk-bar' }, [el('i', { style: { width: pct + '%', background: RankArt.color(tierId) } }), el('span', null, fmtInt(rating) + ' / ' + fmtInt(next.min) + ' pontos')]),
+      el('span', { class: 'tiny muted' }, 'Faltam ' + fmtInt(next.need) + ' pontos para ' + next.name),
+    ]);
+  },
+  // quantas lutas faltam para o prêmio da temporada (as bolinhas) ou o prêmio garantido
+  pvpPrizeLine(fights, min) {
+    if (fights >= min) return el('div', { class: 'co-prize ok' }, [UI.icon('gift', 14), el('span', null, 'Prêmio da temporada garantido: o da faixa em que você terminar')]);
+    return el('div', { class: 'co-prize' }, [
+      el('span', { class: 'small' }, 'Prêmio da temporada: lute ' + min + ' vezes (' + fights + ' de ' + min + ')'),
+      el('div', { class: 'rk-dots' }, Array.from({ length: min }, (_, i) => el('i', { class: i < fights ? 'on' : '' }))),
+    ]);
+  },
+  pvpHero(P) {
+    const days = Math.max(0, Math.ceil((P.season.end - Date.now()) / 86400e3));
+    return el('div', { class: 'panel rk-hero co-hero rk-' + P.tierId }, [
+      el('div', { class: 'rk-hero-art' }, RankArt.emblem(P.tierId, 96)),
+      el('div', { class: 'rk-hero-txt' }, [
+        el('span', { class: 'tiny muted' }, 'TEMPORADA ' + P.season.n + ' · TERMINA EM ' + days + (days === 1 ? ' DIA' : ' DIAS')),
+        el('b', { class: 'rk-hero-rank', style: { color: RankArt.color(P.tierId) } }, P.tier),
+        el('span', { class: 'co-rating' }, [el('b', null, fmtInt(P.rating)), ' pontos' + (P.rank ? ' · ' + P.rank + 'º lugar' : '')]),
+        Screens.pvpBar(P.rating, P.next, P.tierId),
+        el('span', { class: 'small' }, P.wins + (P.wins === 1 ? ' vitória · ' : ' vitórias · ') + P.losses + (P.losses === 1 ? ' derrota' : ' derrotas') + (P.best > P.rating ? ' · maior: ' + fmtInt(P.best) : '')),
+        Screens.pvpPrizeLine(P.fights, P.minFights),
+      ]),
+    ]);
+  },
+  // lutar: a energia, a busca e os oponentes (cada um com o que vale)
+  pvpFightPanel(P) {
+    const offersBox = el('div', { class: 'co-offers' });
+    const enough = P.energy.v >= P.energy.cost;
+    const here = Screens.pvpMestraHere();
+    const label = () => (!enough ? ' Sem energia (' + P.energy.v + '/' + P.energy.cost + ')' : Screens.pvpOffers && Screens.pvpOffers.until > Date.now() ? ' Procurar outros oponentes' : ' Procurar oponentes');
+    let goBtn = null;
+    const search = () => Game.act(async () => {
+      const res = await Game.cmd('pvp.search');
+      Screens.pvpSetOffers(res.offers, res.offersLeft);
+      Screens.pvpOffersView(offersBox);
+      goBtn.lastChild.textContent = label();
+    });
+    const panel = el('div', { class: 'panel co-fight' }, [
+      el('div', { class: 'row panel-head' }, [el('h2', null, 'Lutar'), UI.hint('O Coliseu escolhe 3 oponentes perto da sua pontuação (a lista vale 10 minutos). Cada oponente mostra quanto vale: os pontos que você ganha se vencer, os que perde se perder e o ouro da vitória. Contra o mesmo domador, no máximo 3 lutas por dia. Para lutar, fique perto da Mestra Soraya, no Saguão do Coliseu (na vila).')]),
+      el('div', { class: 'co-energy' }, [UI.itemIcon('energy', 16), el('span', { class: 'small' }, ['Energia ', el('b', { class: enough ? '' : 'danger-text' }, P.energy.v + '/' + P.energy.max), ' · cada luta gasta ' + P.energy.cost])]),
+      here ? null : el('p', { class: 'small co-where' }, [UI.icon('map', 12), ' Para lutar, vá até a Mestra Soraya, no Saguão do Coliseu (na vila).']),
+      el('div', { class: 'btn-row' }, [
+        goBtn = el('button', { class: 'btn gold big co-go', disabled: !enough || null, onclick: search }, [UI.icon('sword', 16), el('span', null, label())]),
+        enough ? null : el('button', { class: 'btn', onclick: () => Screens.energyInfo() }, 'Energia'),
+      ]),
+      offersBox,
+    ]);
+    Screens.pvpOffersView(offersBox);
+    return panel;
   },
   pvpOffersView(box) {
     box.innerHTML = '';
     const o = Screens.pvpOffers;
-    if (!o || Date.now() - o.at > 9.5 * 60e3) return;
+    if (!o || o.until <= Date.now()) return;
     for (const x of o.list) {
       if (!x) continue;
-      box.appendChild(el('div', { class: 'offer' }, [
-        el('div', { class: 'row' }, [
+      const tier = x.bot ? 'gladiador' : x.tierId;
+      box.appendChild(el('div', { class: 'co-offer', style: { '--co': RankArt.color(x.tierId) } }, [
+        el('div', { class: 'co-offer-head' }, [
           x.look ? Avatar.portrait(x.look, 2) : null,
-          el('div', { class: 'fr-info' }, [el('b', null, x.name), x.title ? el('span', { class: 'small gold-text' }, x.title) : null, el('span', { class: 'small muted' }, x.rating + ' pontos · ' + x.tier + (x.bot ? ' · vale metade dos pontos' : ''))]),
-          el('button', { class: 'btn primary', onclick: () => Screens.pvpFight(x) }, 'Lutar'),
+          el('div', { class: 'co-offer-who' }, [
+            el('b', null, x.name),
+            x.title ? el('span', { class: 'tiny gold-text' }, x.title) : null,
+            el('span', { class: 'co-offer-rank' }, [RankArt.emblem(tier, 32), el('span', { class: 'small' }, [el('b', { style: { color: RankArt.color(x.tierId) } }, x.tier), ' · ' + fmtInt(x.rating) + ' pontos'])]),
+          ]),
+          el('button', { class: 'btn primary co-fight-btn', onclick: () => Screens.pvpFight(x) }, 'Lutar'),
         ]),
         el('div', { class: 'grid mgrid compact' }, x.team.map((m) => UI.monsterCard(Object.assign({ hpFrac: 1 }, m), { hideHp: true, onclick: () => {} }))),
+        el('div', { class: 'co-stakes' }, [
+          el('span', { class: 'co-stake win' }, [el('b', null, 'Vitória'), ' +' + x.win + (x.win === 1 ? ' ponto' : ' pontos')]),
+          el('span', { class: 'co-stake gold' }, [UI.itemIcon('gold', 16), ' +' + fmtInt(x.gold) + ' ouro']),
+          el('span', { class: 'co-stake loss' }, [el('b', null, 'Derrota'), ' ' + x.loss + (x.loss === -1 ? ' ponto' : ' pontos')]),
+        ]),
+        x.bot ? el('p', { class: 'small muted co-note' }, 'Gladiador do Coliseu: vale metade dos pontos, e as vitórias contra Gladiadores só levam até a faixa ' + Screens.pvpBotCap() + (x.win ? '.' : ' (você já chegou lá).')) : null,
       ]));
     }
+  },
+  _pvpInfo: null,   // o último pvp.info (as faixas e o teto dos Gladiadores)
+  pvpBotCap() { return (Screens._pvpInfo && Screens._pvpInfo.perWin && Screens._pvpInfo.perWin.botCap) || 'Ouro'; },
+  // as recompensas: as de cada vitória e as da temporada, faixa por faixa (com a sua em destaque)
+  pvpRewards(P) {
+    const pw = P.perWin;
+    const cur = P.tiers.findIndex((t) => t.id === P.tierId);
+    const rows = P.tiers.slice().reverse().map((t) => {
+      const i = P.tiers.indexOf(t);
+      const r = Object.assign({}, t.reward, t.title ? { titles: [t.title] } : null);
+      return el('div', { class: 'rk-tier' + (i === cur ? ' cur' : '') }, [
+        RankArt.emblem(t.id, 32),
+        el('div', { class: 'rk-tier-txt' }, [el('b', { style: { color: RankArt.color(t.id) } }, t.name),
+          el('span', { class: 'tiny muted' }, i === cur ? 'você está aqui' : t.min ? 'a partir de ' + fmtInt(t.min) + ' pontos' : 'a faixa do começo')]),
+        UI.rewardChips(r, 16),
+      ]);
+    });
+    return el('div', { class: 'panel rk-rewards co-rewards' }, [
+      el('div', { class: 'row panel-head' }, [el('h2', null, 'Recompensas'), UI.hint('Cada vitória dá ouro na hora (pelo nível da equipe vencida) e pontos do Passe de Temporada. No fim da temporada, quem lutou ' + P.minFights + ' vezes ou mais recebe pelo correio o prêmio da faixa em que terminou; o 1º lugar ganha o título de campeão e o 2º e o 3º, o de pódio.')]),
+      el('div', { class: 'rk-win' }, [
+        el('span', { class: 'tiny gold-text' }, 'CADA VITÓRIA'),
+        el('div', { class: 'rk-win-row' }, [
+          el('span', { class: 'rw-chip' }, [UI.itemIcon('gold', 16), el('span', null, '+' + fmtInt(pw.player) + ' ouro contra domadores')]),
+          el('span', { class: 'rw-chip' }, [UI.itemIcon('gold', 16), el('span', null, '+' + fmtInt(pw.bot) + ' contra Gladiadores')]),
+          pw.pass ? el('span', { class: 'rw-chip' }, [UI.itemIcon('pass', 16), el('span', null, '+' + pw.pass + ' pontos do passe')]) : null,
+        ]),
+        el('p', { class: 'small muted co-note' }, 'O ouro sobe com o nível da equipe vencida (a conta acima é a de uma equipe do nível da sua, ' + pw.level + '); cada oponente mostra o dele.'),
+      ]),
+      el('span', { class: 'tiny gold-text' }, 'FIM DA TEMPORADA: O PRÊMIO DA SUA FAIXA'),
+      Screens.pvpPrizeLine(P.fights, P.minFights),
+      el('div', { class: 'rk-tiers' }, rows),
+      el('div', { class: 'co-podium' }, [UI.icon('trophy', 14), el('span', { class: 'small' }, ['1º lugar: título ', el('b', { class: 'gold-text' }, 'Campeão da Temporada ' + P.season.n), ' · 2º e 3º: ', el('b', { class: 'gold-text' }, 'Pódio da Temporada ' + P.season.n)])]),
+    ]);
+  },
+  // a defesa: os 3 lugares (vazios tracejados) e o botão de escolher
+  pvpDefensePanel(P) {
+    const def = P.defense.map((id) => Game.mon(id)).filter(Boolean);
+    const slots = [0, 1, 2].map((i) => (def[i] ? UI.monsterCard(def[i], { hideHp: true, ignoreKo: true }) : el('div', { class: 'co-slot' }, [UI.icon('shield', 16), el('span', { class: 'tiny' }, 'vazio')])));
+    return el('div', { class: 'panel co-defense' }, [
+      el('div', { class: 'row panel-head' }, [el('h2', null, 'Sua defesa'), UI.hint('Outros domadores enfrentam esta equipe quando quiserem, mesmo com você fora do jogo. Quando a sua defesa vence, você ganha metade dos pontos que o atacante perde; quando perde, perde metade dos que ele ganha. Sem defesa, você não aparece como oponente.')]),
+      def.length ? null : el('p', { class: 'danger-text small' }, 'Sem defesa: ninguém enfrenta você e você não ganha pontos defendendo.'),
+      el('div', { class: 'grid mgrid compact co-slots' }, slots),
+      el('div', { class: 'btn-row' }, [el('button', { class: 'btn primary', onclick: async () => {
+        const ids = await Screens.pickMonsters({ title: 'Equipe de defesa', list: Object.values(Game.s.monsters), max: 3, min: 0, selected: P.defense, allowKo: true, note: 'Até 3 monstros (lutam de vida cheia).', okLabel: 'Salvar defesa' });
+        if (!ids) return;
+        Game.act(async () => { await Game.cmd('pvp.defense', { monsters: ids }); UI.toast(ids.length ? 'Defesa salva!' : 'Defesa removida.', 'ok'); Screens.pvp(); });
+      } }, [UI.icon('shield', 14), def.length ? ' Trocar a defesa' : ' Escolher a defesa'])]),
+    ]);
+  },
+  pvpLogRow(l, close) {
+    return el('div', { class: 'friend-row co-log' }, [
+      el('span', { class: 'co-log-tag ' + (l.won ? 'win' : 'loss') }, l.won ? 'V' : 'D'),
+      el('div', { class: 'fr-info' }, [
+        el('b', null, (l.attacking ? 'Atacou ' : 'Defendeu de ') + l.other),
+        el('span', { class: 'small muted' }, [fmtDateShort(l.at) + ' · ', el('span', { class: l.delta >= 0 ? 'ok-text' : 'danger-text' }, (l.delta >= 0 ? '+' : '-') + Math.abs(l.delta) + ' pontos')]),
+      ]),
+      l.replay ? el('button', { class: 'btn small', onclick: () => { if (close) close(); Screens.pvpReplay(l.replay); } }, [UI.icon('play', 8), ' Assistir']) : null,
+    ]);
+  },
+  pvpHistory(P) {
+    const show = P.log.slice(0, 5);
+    return el('div', { class: 'panel co-history' }, [
+      el('div', { class: 'row panel-head' }, [el('h2', null, 'Lutas recentes'), el('button', { class: 'btn small', onclick: () => Screens.pvpRanking() }, [UI.icon('trophy', 12), ' Ranking'])]),
+      show.length ? el('div', null, show.map((l) => Screens.pvpLogRow(l))) : UI.emptyState('sword', 'Nenhuma luta nesta temporada ainda.'),
+      P.log.length > show.length ? el('div', { class: 'btn-row' }, [el('button', { class: 'btn small', onclick: () => Screens.pvpLog(P.log) }, 'Ver todas (' + P.log.length + ')')]) : null,
+    ]);
+  },
+  // o caminho para o Ranqueado (ao vivo, 6 monstros no nível 100)
+  pvpRankedCard() {
+    return el('button', { class: 'panel co-ranked', onclick: () => Screens.ranked() }, [
+      RankArt.emblem('besta', 48),
+      el('div', { class: 'co-ranked-txt' }, [el('b', null, 'Ranqueado ao vivo'), el('span', { class: 'small muted' }, 'Partidas contra outro domador: 6 monstros no nível 100, do Bronze à Besta.')]),
+      el('span', { class: 'co-ranked-go' }, '›'),
+    ]);
   },
   async pvpFight(offer) {
     const team = Game.teamMons();
@@ -1254,7 +1390,7 @@ Object.assign(Screens, {
     if (!ids) return;
     Game.act(async () => {
       const r = await Net.cmd('pvp.fight', { index: offer.i, monsters: ids });
-      Screens.pvpOffers = { at: Date.now(), list: r.offers };
+      Screens.pvpSetOffers(r.offers, r.offersLeft);
       const battle = new Battle(JSON.parse(JSON.stringify(r.battle.setup)));
       Screens.current = 'battle';
       const pv = r.result.pvp;
@@ -1267,42 +1403,52 @@ Object.assign(Screens, {
           Game.verifyReplay(b, r.result);
           Game.s = r.state;
           Screens.topbar();
-          const body = el('div', null, [
-            el('p', null, pv.won ? 'Você venceu ' + pv.opponent.name + '!' : pv.opponent.name + ' venceu.'),
-            el('p', null, ['Pontuação: ' + pv.before + ' » ', el('b', { class: pv.delta >= 0 ? 'ok-text' : 'danger-text' }, pv.after + ' (' + (pv.delta >= 0 ? '+' : '') + pv.delta + ')'), ' · Faixa ' + pv.tier]),
-            pv.gold ? el('p', null, ['Ouro: ', el('span', { class: 'gold-text' }, '+' + pv.gold)]) : null,
-            el('p', { class: 'small muted' }, 'Energia: ' + r.energy.v + ' (cada luta gasta ' + r.energy.cost + ')'),
-            el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [
-              BattleView.statsButton(b),
-              el('button', { class: 'btn', onclick: () => { md.close(); Screens.world(); } }, 'Voltar ao mundo'),
-              el('button', { class: 'btn primary', onclick: () => { md.close(); Screens.pvp(); } }, 'Coliseu'),
-            ]),
-          ]);
-          const md = UI.modal(body, { title: pv.won ? 'Vitória no Coliseu!' : 'Derrota no Coliseu', narrow: true, closable: false });
+          const md = UI.modal(Screens.pvpResult(pv, r, b, () => md.close()), { title: pv.won ? 'Vitória no Coliseu!' : 'Derrota no Coliseu', narrow: true, closable: false });
           Game.notes(r.notes);
         },
       });
     });
   },
+  // o resultado da luta: a faixa (subiu? caiu?), os pontos, a barra, o ouro e o passe
+  pvpResult(pv, r, b, close) {
+    const moved = pv.beforeTier !== pv.tierId;
+    const up = moved && pv.delta > 0, down = moved && pv.delta < 0;
+    const justPrize = pv.fights === pv.minFights;
+    return el('div', { class: 'co-result' }, [
+      el('div', { class: 'panel rk-result ' + (pv.won ? 'win' : 'lose') }, [
+        el('div', { class: 'rk-result-title' }, pv.won ? 'VITÓRIA' : 'DERROTA'),
+        el('div', { class: 'small' }, 'contra ' + pv.opponent.name + (pv.opponent.bot ? ' (Gladiador do Coliseu)' : '')),
+        el('div', { class: 'rk-result-rank' }, [RankArt.emblem(pv.tierId, 64), el('div', null, [
+          el('b', { style: { color: RankArt.color(pv.tierId) } }, pv.tier + ' · ' + fmtInt(pv.after)),
+          el('div', { class: 'rk-delta ' + (pv.delta >= 0 ? 'ok-text' : 'danger-text') }, (pv.delta >= 0 ? '+' : '-') + Math.abs(pv.delta) + (Math.abs(pv.delta) === 1 ? ' ponto' : ' pontos')),
+          Screens.pvpBar(pv.after, pv.next, pv.tierId),
+        ])]),
+        up ? el('p', { class: 'rk-event good' }, 'Subiu para a faixa ' + pv.tier + '!') : down ? el('p', { class: 'rk-event' }, 'Caiu para a faixa ' + pv.tier + '.') : null,
+        pv.won && pv.gold ? el('div', { class: 'rk-win-row' }, [UI.rewardChips({ gold: pv.gold }, 32)]) : null,
+        pv.won && pv.passXp ? UI.passGain(pv.passXp, pv.pass) : null,
+        justPrize ? el('p', { class: 'rk-event good' }, 'Com ' + pv.minFights + ' lutas, o prêmio da temporada está garantido!') : pv.fights < pv.minFights ? el('p', { class: 'small muted' }, 'Lutas na temporada: ' + pv.fights + ' de ' + pv.minFights + ' para o prêmio.') : null,
+      ]),
+      el('p', { class: 'small muted' }, 'Energia: ' + r.energy.v + ' (cada luta gasta ' + r.energy.cost + ')'),
+      el('div', { class: 'btn-row', style: { justifyContent: 'flex-end' } }, [
+        BattleView.statsButton(b),
+        el('button', { class: 'btn', onclick: () => { close(); Screens.world(); } }, 'Voltar ao mundo'),
+        el('button', { class: 'btn primary', onclick: () => { close(); Screens.pvp(); } }, 'Coliseu'),
+      ]),
+    ]);
+  },
   pvpRanking() {
     Game.act(async () => {
       const r = await Net.cmd('pvp.ranking');
-      const rows = r.ranking.map((x) => el('tr', { class: x.me ? 'me' : '' }, [el('td', null, x.pos + 'º'), el('td', null, [x.name, x.title ? el('span', { class: 'small gold-text' }, ' ' + x.title) : null]), el('td', null, String(x.rating)), el('td', null, x.tier), el('td', null, x.wins + '/' + x.losses)]));
+      const rows = r.ranking.map((x) => el('tr', { class: x.me ? 'me' : '' }, [el('td', null, x.pos + 'º'), el('td', null, [x.name, x.title ? el('span', { class: 'small gold-text' }, ' ' + x.title) : null]), el('td', null, String(x.rating)),
+        el('td', null, el('span', { class: 'rk-cell' }, [RankArt.emblem(x.tierId || 'bronze', 32), el('span', null, x.tier)])), el('td', null, x.wins + '/' + x.losses)]));
       UI.modal(el('div', null, [
         el('p', { class: 'small muted' }, 'Temporada ' + r.season.n + (r.me ? ' · Você: ' + r.me.pos + 'º (' + r.me.rating + ')' : ' · Você ainda não está no ranking.')),
-        rows.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'sim-table ranking' }, [el('tr', null, ['#', 'Domador', 'Pontos', 'Faixa', 'V/D'].map((h) => el('th', null, h))), ...rows])) : el('p', { class: 'muted' }, 'Ninguém lutou nesta temporada ainda.'),
+        rows.length ? el('div', { class: 'table-scroll' }, el('table', { class: 'sim-table ranking' }, [el('tr', null, ['#', 'Domador', 'Pontos', 'Faixa', 'V/D'].map((h) => el('th', null, h))), ...rows])) : UI.emptyState('trophy', 'Ninguém lutou nesta temporada ainda.'),
       ]), { title: 'Ranking do Coliseu' });
     });
   },
   pvpLog(log) {
-    const rows = log.map((l) => el('div', { class: 'friend-row' }, [
-      el('div', { class: 'fr-info' }, [
-        el('b', { class: l.won ? 'ok-text' : 'danger-text' }, (l.won ? 'Vitória' : 'Derrota') + (l.attacking ? ' atacando ' : ' defendendo de ') + l.other),
-        el('span', { class: 'small muted' }, fmtDateShort(l.at) + ' · ' + (l.delta >= 0 ? '+' : '') + l.delta + ' pontos'),
-      ]),
-      l.replay ? el('button', { class: 'btn small', onclick: () => { md.close(); Screens.pvpReplay(l.replay); } }, 'Assistir') : null,
-    ]));
-    const md = UI.modal(el('div', null, rows.length ? rows : el('p', { class: 'muted' }, 'Nenhuma luta ainda.')), { title: 'Histórico do Coliseu', narrow: true });
+    const md = UI.modal(el('div', null, log.length ? log.map((l) => Screens.pvpLogRow(l, () => md.close())) : UI.emptyState('sword', 'Nenhuma luta ainda.')), { title: 'Histórico do Coliseu', narrow: true });
   },
   pvpReplay(id) {
     Game.act(async () => {
@@ -1383,7 +1529,8 @@ Object.assign(Screens, {
     const inLobby = global && e.st === 'lobby' && e.lobby && e.lobby.names.includes(me);
     const kindTxt = global ? 'Boss Global · grupo de ' + e.players[0] + ' a ' + e.players[1] : 'Boss Regional · solo';
     // com o painel carregado: o chefe inteiro (toque para ver habilidades e atributos); antes, só a aparência do mapa
-    if (info) b.appendChild(UI.monsterCard(info.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, kindTxt + ' · toque para ver as habilidades') }));
+    // (v0.50) a perfeição do chefe só aparece depois de vencê-lo (no resultado da vitória): aqui, um "?"
+    if (info) b.appendChild(UI.monsterCard(info.mon, { hideHp: true, hidePf: true, pfBoss: true, detailOpts: { hidePf: true, pfBoss: true }, extra: el('div', { class: 'small muted' }, kindTxt + ' · toque para ver as habilidades') }));
     else b.appendChild(el('div', { class: 'row', style: { alignItems: 'center' } }, [UI.spriteBox(e.mon, 2), el('div', null, [el('div', { class: 'tiny gold-text' }, e.name + ' · Nv ' + e.level), el('div', { class: 'small muted' }, kindTxt)])]));
     if (st.err) b.appendChild(el('p', { class: 'small danger-text' }, st.err));
     if (!info) { b.appendChild(el('p', { class: 'small muted' }, 'Carregando...')); return; }
@@ -1439,11 +1586,17 @@ Object.assign(Screens, {
       if (!World.party) { b.appendChild(el('p', { class: 'small' }, 'Boss Global só se enfrenta em grupo. Convide amigos em Social › Grupo.')); return; }
       if (e.st === 'lobby') {
         const s = Math.max(0, Math.ceil((e.lobby.endsAt - Date.now()) / 1000));
-        b.appendChild(el('div', { class: 'panel', style: { background: '#16263a' } }, [
+        // (v0.50) quem do grupo ainda não está na sala e por quê (outro mapa, outro canal ou só não entrou): a sala só vê
+        // quem está neste canal, e a luta nunca começa com menos de players[0]
+        const missing = ((World.party && World.party.members) || []).filter((pm) => !e.lobby.names.includes(pm.name));
+        const where = (pm) => (World.map && pm.map !== World.map.name ? 'está em ' + (pm.map || 'outro lugar') : pm.channel !== World.channel ? 'está no canal ' + pm.channel + ' (vocês precisam estar no mesmo canal)' : 'ainda não entrou na sala');
+        b.appendChild(el('div', { class: 'panel boss-lobby', style: { background: '#16263a' } }, [
           el('h3', null, 'Sala do grupo · começa em ' + s + ' s'),
-          el('p', { class: 'small' }, e.lobby.names.join(', ') + ' (' + e.lobby.names.length + '/' + e.players[1] + ')'),
+          el('p', { class: 'small' }, 'Na sala: ' + e.lobby.names.join(', ') + ' (' + e.lobby.names.length + '/' + e.players[1] + ')'),
+          ...missing.map((pm) => el('p', { class: 'small warn-text' }, pm.name + ' ' + where(pm) + '.')),
+          el('p', { class: 'tiny muted' }, 'A luta começa quando todos do grupo que estão neste canal entrarem (ou no fim da espera), com pelo menos ' + e.players[0] + ' do grupo: ninguém enfrenta um Boss Global sozinho.'),
         ]));
-      } else b.appendChild(el('p', { class: 'small muted' }, 'Toque em Entrar: você anda até o chefe e abre a sala do seu grupo. A luta começa quando todos do grupo que estão aqui entrarem.'));
+      } else b.appendChild(el('p', { class: 'small muted' }, 'Toque em Entrar: você anda até o chefe e abre a sala do seu grupo. A luta começa quando todos do grupo que estão aqui (no mesmo canal) entrarem, com pelo menos ' + e.players[0] + '.'));
     }
     const team = Game.teamMons().filter((x) => !x.ko);
     if (!team.length) { b.appendChild(el('p', { class: 'danger-text small' }, 'Sua equipe está nocauteada. Cure-a com a Curandeira.')); return; }
@@ -1529,7 +1682,7 @@ Object.assign(Screens, {
     if (!st.banner) st.banner = festivalCanvas(160, 88, (ctx, t, W, H) => { if (st.info) HuntArt.banner(ctx, W, H, t, st.info); }, { maxScale: 4 });
     b.appendChild(el('div', { class: 'hunt-banner' }, st.banner));
     requestAnimationFrame(() => st.banner.fit && st.banner.fit());
-    b.appendChild(UI.monsterCard(boss.mon, { hideHp: true, extra: el('div', { class: 'small muted' }, (global ? 'Boss Global' : 'Soberano') + ' · nível ' + h.level + ' · de ' + boss.mapName + ' · toque para ver as habilidades') }));
+    b.appendChild(UI.monsterCard(boss.mon, { hideHp: true, hidePf: true, pfBoss: true, detailOpts: { hidePf: true, pfBoss: true }, extra: el('div', { class: 'small muted' }, (global ? 'Boss Global' : 'Soberano') + ' · nível ' + h.level + ' · de ' + boss.mapName + ' · toque para ver as habilidades') }));
     b.appendChild(el('p', { class: 'small' }, 'Todo dia um chefe do vale volta no nível ' + h.level + ', o mesmo para todos os jogadores: cada um o enfrenta sozinho, com até ' + h.max + ' monstros da equipe ativa, na área própria da caçada' + (h.area ? ' (o ' + h.area.name + ')' : '') + '. Cada tentativa gasta ' + h.energy + ' de energia. Um chefe por dia: vencendo, a caçada de hoje acaba.'));
     if (global) b.appendChild(el('p', { class: 'small muted' }, 'Bosses Globais na caçada lutam com menos vida e menos dano (são feitos para grupos; aqui é uma equipe só).'));
     const left = el('span');

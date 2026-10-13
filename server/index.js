@@ -141,7 +141,7 @@ function createServer(opts = {}) {
   };
   const world = createWorld({ db, auth, G, version: VERSION, clientIp, connLimit: limits.ws, channelCooldown: cfg.channelCooldown });
   world.setContent(content);
-  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs });
+  const game = createGame({ db, G, dev: cfg.dev, content: () => content, world, payments: cfg.payments || null, duelWatchMs: cfg.duelWatchMs, fightWatchMs: cfg.fightWatchMs, rankedTimes: cfg.rankedTimes });
   // administradores iniciais (ADMIN_USERS): o nome de usuário vale para as contas que já existem e para as que forem
   // criadas; o nome do personagem (v0.47.1, pedido do dono do jogo: "torne a conta Samu admin"), só para o personagem
   // que já existe quando o servidor liga (o cargo fica gravado no banco: depois, a variável pode sair)
@@ -172,7 +172,7 @@ function createServer(opts = {}) {
     return n;
   };
   // de hora em hora: sessões vencidas, batalhas encerradas há mais de 30 dias, cartas antigas
-  // já resolvidas (90 dias), convidados parados há 90 dias, o fim de temporada do Coliseu e a cópia de segurança do dia
+  // já resolvidas (90 dias), convidados parados há 90 dias, o fim de temporada do Coliseu e do Ranqueado e a cópia de segurança do dia
   const hourly = () => {
     try { auth.cleanup(); db.deleteOldBattles(Date.now() - 30 * 86400e3); db.deleteOldMail(Date.now() - 90 * 86400e3); db.deleteOldModeration(Date.now() - 180 * 86400e3); }
     catch (e) { console.error('[limpeza]', e); }
@@ -553,7 +553,7 @@ function createServer(opts = {}) {
   server.requestTimeout = 30e3;
   world.attach(server);
   let closed = false;
-  server.on('close', () => { if (closed) return; closed = true; clearInterval(cleanup); world.shutdown(); db.close(); });
+  server.on('close', () => { if (closed) return; closed = true; clearInterval(cleanup); game.close(); world.shutdown(); db.close(); });
   // desligamento gracioso: para de aceitar conexões, grava a posição de todos e fecha o banco
   const shutdown = (done) => {
     world.shutdown();

@@ -153,6 +153,7 @@ const BattleView = {
       playerTrainerSeed: opts.playerTrainerSeed,
       enemyTrainerSeed: opts.enemyTrainerSeed,
       playerLook: opts.playerLook,
+      playerLooks: opts.playerLooks,   // (v0.50) o grupo inteiro numa luta contra Boss Global
       enemyLook: opts.enemyLook,
       side: opts.side || 0,
     });
@@ -378,6 +379,8 @@ const BattleView = {
           el('div', { class: 'fl-top' }, [
             el('span', { class: 'fl-el', style: { color: ELEMENTS[f.element].color }, title: ELEMENTS[f.element].name }, '■'),
             el('span', { class: 'fl-name' + (lead ? ' lead' : ''), title: lead }, f.name),
+            // (v0.50) luta em grupo: de quem é cada monstro
+            this.opts.owners && this.opts.owners[f.uid] ? el('span', { class: 'fl-owner tiny' }, this.opts.owners[f.uid]) : null,
             row.sts,
           ]),
           row.act,

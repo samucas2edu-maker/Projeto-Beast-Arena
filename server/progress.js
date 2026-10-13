@@ -41,7 +41,7 @@ function createProgress(H) {
     }
     if (!Number.isInteger(p.dna)) p.dna = 0;
     const s = p.stats;
-    for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
+    for (const k of ['trainerWins', 'bossWins', 'pvpWins', 'pvpLosses', 'rankedWins', 'rankedLosses', 'questsDone', 'goldEarned', 'itemsSold', 'duels', 'trades',
       'crystalsEarned', 'crystalsSpent', 'crystalsBought', 'dnaEarned', 'dnaSpent', 'released', 'mutations', 'upgrades', 'marketSales', 'marketBuys']) if (s[k] == null) s[k] = 0;
     // maior nível que um monstro alcançou treinando com este jogador (monstro recebido em troca não conta)
     if (s.maxLevel == null) s.maxLevel = Object.values(p.monsters || {}).reduce((m, x) => Math.max(m, x.level || 1), 1);

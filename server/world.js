@@ -40,6 +40,10 @@ const EMPTY_CHANNEL_MS = 5 * 60e3;
 const EMPTY_PRIVATE_MS = 60e3;       // cópia de estabelecimento vazia: fecha depois de 1 min
 const CHAT_MAX = 140;
 const CHAT_HISTORY = 20;
+// (v0.50, pedido do dono do jogo: "precisamos trabalhar melhor na interface do chat e no chat em geral") o Mundo:
+// um canal com todos os jogadores do jogo, com as últimas falas para quem entra e uma fala a cada WORLD_SLOW por pessoa
+const WORLD_CHAT_HISTORY = 30;
+const WORLD_SLOW = 8000;
 const RECALL_COOLDOWN = 20e3;
 const BOSS_HOLD = 15000;          // alguém foi enfrentá-lo: fica parado esperando (ms)
 const BOSS_MIN_GAP = 3000;        // intervalo mínimo entre duas lutas de chefe do mesmo jogador
@@ -59,6 +63,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   const endHooks = [];            // sessão saiu do jogo
   const enterHooks = [];          // sessão entrou num mapa
   const sayHooks = [];            // antes de publicar uma fala: false = barra; string = texto novo
+  const worldChat = [];           // (v0.50) as últimas falas do Mundo { name, text, at, acc }
   const commandHooks = [];        // fala começando com "/": true = tratado
   const helloHooks = [];          // sessão entrou no jogo (antes de entrar no mapa)
   const byName = new Map();       // chave do nome -> sessão
@@ -629,6 +634,10 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     else bs.lobby.members.push({ accountId: s.accountId, monsters, name: s.char.name });
     s.bossId = bs.def.id;
     bossUpdate(s.inst, bs);
+    // (v0.50) do grupo, quem está neste mapa mas em outro canal não aparece nesta sala: avisa quem entrou
+    const away = [];
+    for (const o of sessions.values()) if (o !== s && o.partyId === s.partyId && o.inst && o.inst.mapId === s.inst.mapId && o.inst !== s.inst) away.push(o.char.name + ' (canal ' + o.inst.n + ')');
+    if (away.length) send(s, { t: 'info', text: 'Do seu grupo, ' + away.join(', ') + (away.length > 1 ? ' estão' : ' está') + ' em outro canal deste mapa: troquem para o mesmo canal para lutarem juntos.' });
     // todos do grupo que estão neste canal entraram (ou a sala encheu): começa já
     const here = [...s.inst.players.values()].filter((o) => o.partyId === bs.lobby.party).length;
     if (bs.lobby.members.length >= Math.min(bs.def.players[1], Math.max(bs.def.players[0], here))) bossStart(s.inst, bs);
@@ -689,13 +698,17 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     bs.until = t + Math.ceil(r.duration * 1000) + 3000;
     bossUpdate(inst, bs);
     const battle = { id: newId('boss'), setup: r.setup };
+    // (v0.50) quem está na luta e com quais monstros: a tela desenha todos os treinadores do grupo e diz de quem é cada
+    // monstro (antes só o de quem olhava aparecia, e cada um parecia lutar sozinho)
+    const group = members.map((m) => { const o = inst.players.get(m.accountId), mine = r.members[m.accountId];
+      return o && mine ? { name: o.char.name, look: o.char.look, ids: mine.monsterIds } : null; }).filter(Boolean);
     for (const m of members) {
       const o = inst.players.get(m.accountId);
       const mine = r.members[m.accountId];
       if (!o || !mine) continue;
       o.bossBusyUntil = t + BOSS_MIN_GAP;
       setStatus(o, 'fight');
-      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, bossId: d.id, type: d.type, yours: mine.monsterIds, rewards: mine.rewards, notes: mine.notes, newTraits: mine.newTraits, state: mine.state });
+      send(o, { t: 'boss.fight', battle, result: r.result, won: r.won, boss: d.name, bossId: d.id, type: d.type, yours: mine.monsterIds, group, rewards: mine.rewards, notes: mine.notes, newTraits: mine.newTraits, state: mine.state });
       api.refreshVisibility(m.accountId, mine.state);
     }
   }
@@ -798,7 +811,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
   }
   // aparência no mapa: a do personagem com a skin por cima
   const lookOf = (s) => (s.skin && s.baseLook ? Object.assign({}, s.baseLook, s.skin) : s.baseLook || (s.char && s.char.look));
-  const publicChat = (inst) => inst.chat.map((c) => ({ name: c.name, text: c.text, at: c.at }));
+  // as últimas falas do canal para quem chega (sem as de quem ele bloqueou)
+  const publicChat = (inst, s) => inst.chat.filter((c) => !(s.blocked && s.blocked.has(c.acc))).map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function enterMap(s, mapId, x, y, prefer) {
     const t = Date.now();
     // Ilha dos Desafios (v0.37): só grupos de 2 ou mais jogadores. Sem grupo (o grupo acabou, voltou ao jogo sozinho...),
@@ -830,7 +844,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       monsters: [...inst.monsters.values()].map((m) => Object.assign(monsterPublic(m, s), motionOut(m, t))),
       bosses: [...inst.bosses.values()].map((bs) => bossPublic(bs, s)),
       nodes: [...inst.nodes.values()].map((n) => nodePublic(n, s)),
-      me: Object.assign(playerPublic(s, t), s.fo && s.fo.length ? { fo: s.fo } : null), chat: publicChat(inst),
+      me: Object.assign(playerPublic(s, t), s.fo && s.fo.length ? { fo: s.fo } : null), chat: publicChat(inst, s), now: t,
     });
     broadcast(inst, Object.assign({ t: '+' }, playerPublic(s, t)), s);
     if (back) send(s, { t: 'note', notes: [back + ': só grupos de ' + G.CHALLENGE_PLAYERS + ' ou mais jogadores ficam na ilha. O barco trouxe você de volta.'] });
@@ -1195,25 +1209,45 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     return text;
   }
   function onSay(s, a) {
-    let text = cleanText(a.text);
+    const text = cleanText(a.text);
     if (!text) return;
     if (text[0] === '/') {
       for (const f of commandHooks) { try { if (f(s, text)) return; } catch (e) { console.error('[mundo] comando', e); return; } }
       send(s, { t: 'err', text: 'Comando desconhecido. Use /ajuda.' });
       return;
     }
+    speak(s, text, a.ch === 'world' ? 'world' : 'map');
+  }
+  // uma fala no mapa (quem está no mesmo mapa e canal) ou no Mundo (todos os jogadores do jogo, v0.50)
+  function speak(s, text, ch) {
+    if (!text) return;
     const t = Date.now();
+    if (ch === 'world') {
+      const wait = (s.worldChatT || 0) + WORLD_SLOW - t;
+      if (wait > 0) { send(s, { t: 'err', text: 'No Mundo, uma mensagem a cada ' + WORLD_SLOW / 1000 + ' segundos: espere mais ' + Math.ceil(wait / 1000) + ' s.', chatWait: Math.ceil(wait / 1000) }); return; }
+    }
     if (text === s.lastChat && t - s.lastChatT < 6e3) return;
     if (!chatBudget(s)) return;
     text = passSay(s, text);
     if (text == null) return;
     s.lastChat = text; s.lastChatT = t;
+    // quem bloqueou quem fala não recebe
+    const heard = (o) => !(o.blocked && o.blocked.has(s.accountId));
+    if (ch === 'world') {
+      s.worldChatT = t;
+      worldChat.push({ name: s.char.name, text, at: t, acc: s.accountId });
+      if (worldChat.length > WORLD_CHAT_HISTORY) worldChat.shift();
+      const data = JSON.stringify({ t: 'say', ch: 'world', name: s.char.name, text, at: t });
+      for (const o of sessions.values()) if (heard(o)) sendRaw(o, data);
+      return;
+    }
     const msg = { t: 'say', id: s.id, name: s.char.name, text, at: t };
     s.inst.chat.push({ name: s.char.name, text, at: t, acc: s.accountId });
     if (s.inst.chat.length > CHAT_HISTORY) s.inst.chat.shift();
-    // quem bloqueou quem fala não recebe
-    broadcast(s.inst, msg, null, (o) => !(o.blocked && o.blocked.has(s.accountId)));
+    broadcast(s.inst, msg, null, heard);
   }
+  // as últimas falas do Mundo para quem entra no jogo (sem as de quem ele bloqueou)
+  const worldChatFor = (s) => worldChat.filter((c) => !(s.blocked && s.blocked.has(c.acc))).map((c) => ({ name: c.name, text: c.text, at: c.at }));
   function onEmote(s, a) {
     if (!G.EMOTE_IDS.includes(a.e)) return;
     const t = Date.now();
@@ -1324,7 +1358,7 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     for (const f of helloHooks) { try { f(s, account); } catch (e) { console.error('[mundo] entrada no jogo', e); } }
     sessions.set(account.id, s);
     byName.set(nameKey(ch.name), s);
-    send(s, { t: 'welcome', you: s.id, name: ch.name, now: Date.now() });
+    send(s, { t: 'welcome', you: s.id, name: ch.name, now: Date.now(), world: worldChatFor(s), worldSlow: WORLD_SLOW });
     const w = p.world;
     const ok = w && C.maps[w.map] && Number.isInteger(w.x) && Number.isInteger(w.y);
     const mapId = ok ? w.map : C.world.startMap;
@@ -1490,6 +1524,11 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       const s = sessions.get(accountId);
       if (s) setStatus(s, 'fight');
     },
+    // a luta acabou fora do mapa (partida do Ranqueado, v0.50): volta a ficar livre para duelo, troca e fila
+    battleOver(accountId) {
+      const s = sessions.get(accountId);
+      if (s && s.status === 'fight') setStatus(s, '');
+    },
     monsterDefeated(accountId, monsterId) {
       const t = Date.now();
       for (const list of channels.values()) for (const inst of list) {
@@ -1550,6 +1589,8 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
     allSessions: () => sessions.values(),
     sendTo: (s, msg) => send(s, msg),
     chatBudget, cleanText, passSay,
+    // fala no mapa ou no Mundo (o comando /m de server/social.js usa)
+    say: (s, text, ch) => speak(s, cleanText(text), ch === 'world' ? 'world' : 'map'),
     // distância em células entre dois jogadores (mesmo mapa e canal), senão Infinity
     distance(a, b) {
       if (!a.inst || a.inst !== b.inst) return Infinity;
@@ -1563,8 +1604,12 @@ function createWorld({ db, auth, G, version, clientIp, connLimit, channelCooldow
       return null;
     },
     mapInfo: (s) => (s.inst ? { id: s.inst.mapId, name: C.maps[s.inst.mapId].name, channel: s.inst.n } : null),
-    // falas recentes de uma conta no canal de quem denuncia (contexto da denúncia)
-    recentChat(s, accountId) { return s.inst ? s.inst.chat.filter((c) => c.acc === accountId).map((c) => ({ text: c.text, at: c.at })) : []; },
+    // falas recentes de uma conta no canal de quem denuncia e no Mundo (contexto da denúncia)
+    recentChat(s, accountId) {
+      const here = s.inst ? s.inst.chat.filter((c) => c.acc === accountId).map((c) => ({ text: c.text, at: c.at })) : [];
+      const world = worldChat.filter((c) => c.acc === accountId).map((c) => ({ text: c.text, at: c.at, ch: 'world' }));
+      return here.concat(world).sort((a, b) => a.at - b.at);
+    },
     announce(text) { for (const s of sessions.values()) send(s, { t: 'sys', text }); },
     // notícia no chat de todo mundo (ex.: vitória num duelo), sem alerta na tela;
     // quem bloqueou alguém citado (about: contas) não recebe
